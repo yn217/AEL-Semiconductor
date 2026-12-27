@@ -108,3 +108,11 @@ class HumanReviewStoreTest(unittest.TestCase):
                 self.assertEqual(result["state"], "APPROVED")
                 with self.assertRaises(ValueError):
                     reviews.decide(root, scope, "m", "T", "unknown", "APPROVE", "x", 2, "c")
+                p = reviews.decide(root, scope, "m", "T", "alice", "REOPEN", "recheck", 2, "reopen")
+                reviews.decide(root, scope, "m", "T", "alice", "REOPEN", "recheck", 2, "reopen", p["previewDigest"], True)
+                p = reviews.decide(root, scope, "m", "T", "alice", "DEFER", "waiting", 3, "defer",
+                                   due="2020-01-01", owner="bob")
+                reviews.decide(root, scope, "m", "T", "alice", "DEFER", "waiting", 3, "defer",
+                               p["previewDigest"], True, due="2020-01-01", owner="bob")
+                followup = reviews.read_page(root, scope, "m")["items"][0]["followup"]
+                self.assertEqual(followup, dict(due="2020-01-01", owner="bob", overdue=True))

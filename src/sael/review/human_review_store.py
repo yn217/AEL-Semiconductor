@@ -163,7 +163,15 @@ def read_page(root, scope, sid, offset=0, limit=50):
                 bulk = dict(eligible=True, group=digest([a[k] for k in review.GROUP_KEY]))
             except ValueError as exc:
                 bulk = dict(eligible=False, reason=str(exc))
+            followup = None
+            if o.state == "DEFERRED" and o.decisions:
+                last = o.decisions[-1]
+                due = last.get("due")
+                if isinstance(due, str) and last.get("owner"):
+                    from datetime import date
+                    followup = dict(due=due, owner=last["owner"], overdue=due < date.today().isoformat())
             out.append(dict(id=o.id, target=mid, version=o.version, state=o.state, bulk=bulk,
+                            followup=followup,
                             missingEvidence=o.missing_evidence, roles=o.required_roles, refs=json.loads(refs),
                             queue=queue))
         return dict(items=out, fresh=fresh, policy=pol["revision"], nextOffset=offset+limit if len(rows)>limit else None)

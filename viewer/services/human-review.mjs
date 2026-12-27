@@ -25,6 +25,11 @@ export function refreshedReviewIndex(items,previous){
   return items.findIndex(row=>row.target===previous.target&&row.version===previous.version)
 }
 
+export function reviewFollowupText(followup){
+  if(!followup||typeof followup.due!=='string'||typeof followup.owner!=='string')return ''
+  return (followup.overdue?'期限超過 · ':'保留 · ')+followup.due+' · 担当 '+followup.owner
+}
+
 export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEvidence}){
   const d=document.createElement('dialog');d.className='decision-preview'
   d.style.cssText='width:min(1250px,94vw);max-width:94vw;max-height:90vh;overflow:auto'
@@ -36,7 +41,7 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
     '<div style="display:grid;grid-template-columns:1fr 1fr;gap:1rem"><section style="max-height:50vh;overflow:auto">'+
     '<p>一覧内の上下キーで対象を移動できます。</p><div data-list></div><button data-prev>前のページ</button> <button data-next>次のページ</button></section>'+
     '<section><nav aria-label="レビュー対象の移動"><button data-item-prev>前の対象</button> <button data-item-next>次の対象</button></nav>'+
-    '<details><summary>対象の詳細</summary><pre data-detail style="white-space:pre-wrap;max-height:180px;overflow:auto"></pre></details><div data-evidence></div>'+
+    '<p data-followup role="status"></p><details><summary>対象の詳細</summary><pre data-detail style="white-space:pre-wrap;max-height:180px;overflow:auto"></pre></details><div data-evidence></div>'+
     '<details><summary>根拠の手動確認</summary><div data-review-checklist></div></details>'+
     '<section aria-label="根拠原文の比較"><nav><button data-excerpt-prev disabled>前の原文範囲</button> <span data-excerpt-position></span> <button data-excerpt-next disabled>次の原文範囲</button></nav><pre data-excerpt style="white-space:pre-wrap;max-height:180px;overflow:auto"></pre></section>'+
     '<label>担当者 <input data-actor></label>'+
@@ -195,6 +200,7 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
     restoreDraft(draft)
     history.seed(chosenKey,draftValue());historyControls()
     $('[data-detail]').textContent=JSON.stringify(row,null,2)
+    $('[data-followup]').textContent=reviewFollowupText(row.followup)
     evidenceLinks($('[data-evidence]'),row.refs,true)
     renderReviewEvidenceChecklist($('[data-review-checklist]'),row,async ref=>{
       if(chosen!==row)return false
@@ -231,7 +237,7 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
     const list=$('[data-list]'),scroll=list.parentElement.scrollTop
     const focused=previous&&list.contains(document.activeElement)
     const id=++seq;remember();clear();clearExcerpt();selected.clear();selectedGroup=null;chosen=null;chosenKey=null;itemIndex=-1;updateNavigation();$('[data-detail]').textContent='';$('[data-evidence]').replaceChildren();$('[data-list]').replaceChildren()
-    queuePage=null;queueIdentity=null
+    queuePage=null;queueIdentity=null;$('[data-followup]').textContent=''
     $('[data-review-checklist]').replaceChildren()
     status.textContent='取得中…'
     try{
@@ -265,6 +271,8 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
         const hint=document.createElement('small')
         hint.textContent=row.bulk?.eligible?'一括候補 · 群 '+row.bulk.group.slice(0,8):'一括対象外 · '+(row.bulk?.reason||'適格性未確認')
         const line=document.createElement('div');line.append(box,b,hint);$('[data-list]').append(line)
+        const followup=reviewFollowupText(row.followup)
+        if(followup){const note=document.createElement('small');note.textContent=followup;line.append(note)}
       }
       syncBulkChoices()
       next=data.nextOffset;$('[data-next]').disabled=next==null;$('[data-prev]').disabled=!offset
