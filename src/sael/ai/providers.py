@@ -261,12 +261,16 @@ class RequestBudget:
 
 
 def _open_with_retry(request, timeout, retries, acquire=None):
-    """Retry only explicit transient HTTP rejections when explicitly enabled."""
+    """Retry transient rejections within one connection-attempt time budget."""
+    deadline = time.monotonic() + timeout
     for attempt in range(retries + 1):
+        remaining = timeout if attempt == 0 else deadline - time.monotonic()
+        if remaining <= 0:
+            raise TimeoutError("provider request deadline exceeded")
         if acquire:
             acquire()
         try:
-            return _open_provider(request, timeout=timeout)
+            return _open_provider(request, timeout=remaining)
         except urllib.error.HTTPError as exc:
             if exc.code not in (429, 503) or attempt == retries:
                 raise
@@ -278,6 +282,8 @@ def _open_with_retry(request, timeout, retries, acquire=None):
                     raise
                 delay = max(delay, int(retry_after))
             exc.close()
+            if delay >= deadline - time.monotonic():
+                raise TimeoutError("provider retry exceeds deadline") from exc
             time.sleep(delay)
 
 
