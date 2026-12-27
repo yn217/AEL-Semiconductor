@@ -380,6 +380,15 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
     selectionTicket++;selectionController?.abort();readController.abort()
     anchorTicket++;anchorRequest?.abort();clearTimeout(anchorSearchTimer);anchorLoading=false
   })
+  el('global-items').addEventListener('keydown',e=>{
+    if(e.altKey||e.ctrlKey||e.metaKey||e.shiftKey||e.isComposing||e.keyCode===229)return
+    if(!['ArrowDown','ArrowUp','Home','End'].includes(e.key))return
+    const rows=[...el('global-items').querySelectorAll('button[data-trace-id]')]
+    const i=rows.indexOf(document.activeElement)
+    if(i<0)return
+    const next=e.key==='Home'?0:e.key==='End'?rows.length-1:Math.max(0,Math.min(rows.length-1,i+(e.key==='ArrowDown'?1:-1)))
+    e.preventDefault();rows[next].focus()
+  })
   dialog.addEventListener('keydown',e=>{
     if(e.key==='Escape'&&!writing){e.preventDefault();dialog.close()}
   })
