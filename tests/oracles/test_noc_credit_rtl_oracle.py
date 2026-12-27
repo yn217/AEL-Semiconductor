@@ -231,6 +231,16 @@ def control(fault=None):
 
 @unittest.skipUnless(shutil.which("verilator"), "Verilator is required for the RTL run")
 class NocCreditRtlOracleTest(unittest.TestCase):
+    def test_credit_gate_and_vc_accounting_control(self):
+        normal = control()
+        fault = control(FAULTS['send_charged_to_both_vcs'])
+        with tempfile.TemporaryDirectory() as directory:
+            log_dir = os.environ.get('NOC_CREDIT_LOG_DIR') or directory
+            normal_path, fault_path = write_logs(log_dir, normal, {'send_charged_to_both_vcs': fault})
+            self.assertNotEqual(normal_path, fault_path)
+            self.assertEqual(classify(normal, 'normal'), 'PASS', normal)
+            self.assertEqual(classify(fault, 'fault'), 'DETECTED', fault)
+
     def test_orphan_packet_environment_control(self):
         with tempfile.TemporaryDirectory() as workdir:
             code, text = run_bench(workdir, packet_negative=True)
