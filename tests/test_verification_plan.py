@@ -52,6 +52,7 @@ class PlanTests(unittest.TestCase):
         code, first = view.get("/api/v1/verification-plan", query)
         self.assertEqual(code, 200, first)
         self.assertEqual(len(first["data"]["rows"]), 1)
+        self.assertTrue(first["data"]["rows"][0]["acceptance"]["expected"])
         self.assertEqual(first["data"]["denominator"], first["data"]["total"] * 17)
         self.assertTrue(first["nextCursor"])
         code, second = view.get("/api/v1/verification-plan", dict(query, cursor=first["nextCursor"]))

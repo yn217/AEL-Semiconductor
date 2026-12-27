@@ -66,11 +66,20 @@ export function setupVerificationPlan(button,{request,snapshot,openRequirement,o
             const detail=$('[data-detail]');detail.replaceChildren()
             const title=document.createElement('strong');title.textContent=row.requirementId+' / '+row.acceptanceId+' · '+cell.viewpoint
             detail.append(title)
+            const acceptance=row.acceptance||{}
+            for(const [key,label] of Object.entries({condition:'仕様条件',expected:'仕様期待値',timing:'観測時点',observables:'観測対象',exceptions:'例外'})){
+              const line=document.createElement('p'), value=acceptance[key]
+              line.textContent=label+' · '+(Array.isArray(value)?value.join(' / ')||'未記録':value||'未記録')
+              detail.append(line)
+            }
             if(!cell.obligations.length){const p=document.createElement('p');p.textContent='登録義務なし';detail.append(p)}
             for(const ob of cell.obligations){
               const p=document.createElement('p')
               p.textContent=ob.id+' · '+ob.applicability+' · '+(ob.reviewed?'承認確認済み':'要確認')+' · '+ob.reason
               detail.append(p)
+              const condition=document.createElement('p')
+              condition.textContent='義務の条件 · '+(ob.condition||'未記録')+' · '+(ob.lifecycle||'版状態不明')
+              detail.append(condition)
               const links=ob.patternLinks
               if(ob.applicability==='applicable'&&!links?.count){
                 const open=document.createElement('button');open.type='button';open.textContent='要求原文と検証計画を開く'
