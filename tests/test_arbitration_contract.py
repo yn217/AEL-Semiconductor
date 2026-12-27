@@ -238,6 +238,27 @@ class ArbitrationContractTest(unittest.TestCase):
         self.assertEqual(c["pointerUpdate"]["text"], "")
         self.assertEqual(c["pointerUpdate"]["formula"], ac.UNKNOWN)
 
+    def test_polite_negated_sentences_stay_unknown(self):
+        spec = ("2 initiator\n### REQ-AWA-001 AW arbitration\nIDLE時のみ選択するわけではありません。\n\n"
+                "### REQ-AWA-006 Fairness\ntransaction完了時に完了ownerの次へ更新しません。\n")
+        c = ac.build_contract(spec, "s", "p")
+        self.assertEqual(c["eligibility"]["rule"], ac.UNKNOWN)
+        self.assertEqual(c["pointerUpdate"]["formula"], ac.UNKNOWN)
+
+    def test_state_not_named_in_spec_is_unknown_not_ineligible(self):
+        table = ac.requester_table(self.c, [1, 0], "BOGUS")
+        self.assertIsNone(table["rows"][0]["eligible"])
+        self.assertEqual(table["selected"], ac.UNKNOWN)
+
+    def test_requester_outside_table_is_an_issue_and_leaves_owner_unset(self):
+        ev = [{"cycle": 1, "kind": "grant_present", "requester": -1},
+              {"cycle": 2, "kind": "accept", "requester": -1},
+              {"cycle": 3, "kind": "complete", "requester": -1}]
+        t = ac.timeline(self.c, ev)
+        self.assertEqual(len(t["issues"]), 3)
+        self.assertIsNone(t["events"][-1]["owner"])
+        self.assertEqual(t["events"][-1]["pointerPost"], ac.UNKNOWN)
+
 
 if __name__ == "__main__":
     unittest.main()
