@@ -37,7 +37,7 @@ def check_setup(width, fields, enable, pending):
     """Structural findings plus role/access mismatches. `enable`/`pending` = {field, expectedAccess, anchorRef?, span?} from the spec."""
     findings = [f for f in csr.check_register(width, fields) if f["code"] != "UNSPECIFIED_BITS"]
     for role, decl in (("enable", enable), ("pending", pending)):
-        position = {k: decl[k] for k in ("anchorRef", "span") if k in decl}
+        position = {k: decl[k] for k in ("anchorRef", "span", "rtlAnchorRef", "rtlSpan") if k in decl}
         field = _pick(fields, decl.get("field"))
         if field is None:
             findings.append(dict(code="ROLE_FIELD_MISSING", role=role, field=decl.get("field"), **position))
@@ -118,11 +118,15 @@ def report(model, candidate):
     if not isinstance(candidate, dict) or (candidate.get('snapshotId'), candidate.get('profileId')) != (
             model.snapshot_id, model.profile):
         raise ValueError('Candidate snapshot or profile changed')
-    if (not isinstance(candidate.get('fields'), list) or not all(isinstance(f, dict) for f in candidate['fields'])
+    def rtl_ref_ok(decl):
+        return decl.get('rtlAnchorRef') is None or isinstance(decl.get('rtlAnchorRef'), str)
+
+    if (not isinstance(candidate.get('fields'), list) or not all(isinstance(f, dict) and rtl_ref_ok(f) for f in candidate['fields'])
             or not isinstance(candidate.get('steps'), list) or not all(isinstance(s, dict) for s in candidate['steps'])
             or not all(isinstance(candidate.get(k), dict) and isinstance(candidate[k].get('field'), str)
                        and isinstance(candidate[k].get('expectedAccess'), str)
-                       and isinstance(candidate[k].get('anchorRef'), str) for k in ('enable', 'pending'))
+                       and isinstance(candidate[k].get('anchorRef'), str) and rtl_ref_ok(candidate[k])
+                       for k in ('enable', 'pending'))
             or type(candidate.get('width')) is not int):
         raise ValueError('Invalid CSR candidate structure')
     for step in candidate['steps']:
@@ -136,18 +140,24 @@ def report(model, candidate):
             raise ValueError('Invalid CSR read')
     sources = {}
 
-    def resolve(ref):
+    def resolve(ref, kind='spec'):
         anchor = model.records.get(ref, {})
         artifact = model.records.get(anchor.get('artifact'), {})
         if (anchor.get('kind') != 'Anchor' or ref not in model.resolved
-                or artifact.get('artifactKind') != 'spec' or ref not in model.anchor_spans):
-            raise ValueError('Resolved specification anchor required: ' + str(ref))
+                or artifact.get('artifactKind') != kind or ref not in model.anchor_spans):
+            raise ValueError('Resolved ' + kind + ' anchor required: ' + str(ref))
         span = model.anchor_spans[ref]
         sources[ref] = dict(artifact=artifact['id'], path=artifact['path'], span=span)
         return span
 
-    fields = [dict(field, span=resolve(field.get('anchorRef'))) for field in candidate['fields']]
-    roles = {key: dict(candidate[key], span=resolve(candidate[key]['anchorRef'])) for key in ('enable', 'pending')}
+    def locate(decl):
+        located = dict(decl, span=resolve(decl.get('anchorRef')))
+        if decl.get('rtlAnchorRef') is not None:
+            located['rtlSpan'] = resolve(decl['rtlAnchorRef'], 'rtl')
+        return located
+
+    fields = [locate(field) for field in candidate['fields']]
+    roles = {key: locate(candidate[key]) for key in ('enable', 'pending')}
     args = candidate['width'], fields, roles['enable'], roles['pending']
     try:
         rows = trace(*args, candidate['steps'], candidate.get('priority'))

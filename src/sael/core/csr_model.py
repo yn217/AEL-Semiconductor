@@ -11,7 +11,7 @@ PRIORITIES = (None, "hw_set", "sw_clear")
 
 
 def _field_label(field):
-    return {key: field[key] for key in ("name", "anchorRef", "span") if key in field}
+    return {key: field[key] for key in ("name", "anchorRef", "span", "rtlAnchorRef", "rtlSpan") if key in field}
 
 
 def _is_int(value):
