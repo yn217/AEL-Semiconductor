@@ -2,6 +2,16 @@
 
 import model_loader
 import reviews
+from collections import OrderedDict
+from threading import Lock
+from sael.verification.verification_impl_review import ROLES, ROLE_APPLICABILITY
+
+
+class InventoryIndex(dict):
+    def __init__(self, values):
+        super().__init__(values)
+        self.summaries = OrderedDict()
+        self.lock = Lock()
 
 
 def build_index(model):
@@ -15,7 +25,33 @@ def build_index(model):
         pattern = model.records.get(source.get("id"), {})
         if pattern.get("kind") == "VerificationPattern":
             index.setdefault(pattern["id"], []).append(trace["id"])
-    return {k: sorted(v) for k, v in index.items()}
+    return InventoryIndex({k: sorted(v) for k, v in index.items()})
+
+
+def role_summary(model, index, pattern_id):
+    """Count explicit role links only. A link is not a semantic or execution verdict."""
+    with index.lock:
+        if pattern_id in index.summaries:
+            index.summaries.move_to_end(pattern_id)
+            return index.summaries[pattern_id]
+    counts = {}
+    for tid in index.get(pattern_id, ()):
+        trace = model.records[tid]
+        role = trace.get("role", "").upper()
+        checkpoint = trace["from"].get("fieldId")
+        if role not in ROLES or not checkpoint:
+            continue
+        state = reviews.describe(model, trace, include_digest=False)["reviewState"]
+        bucket = ("approved" if state == "approved" else "stale" if state == "stale" else
+                  "candidate" if state in ("proposed", "reproposed") else "unresolved")
+        row = counts.setdefault(checkpoint, {}).setdefault(role, {})
+        row[bucket] = row.get(bucket, 0) + 1
+    with index.lock:
+        index.summaries[pattern_id] = counts
+        index.summaries.move_to_end(pattern_id)
+        while len(index.summaries) > 16:
+            index.summaries.popitem(last=False)
+    return counts
 
 
 def page(model, index, pattern_id, offset=0):
@@ -41,5 +77,11 @@ def page(model, index, pattern_id, offset=0):
                           path=artifact.get("path"), artifactKind=artifact.get("artifactKind"),
                           anchors=anchors, resolved=bool(eligible),
                           reviewState=reviews.describe(model, trace, include_digest=False)["reviewState"] if eligible else "unresolved"))
+    summary = role_summary(model, index, pattern_id)
+    checkpoints = pattern.get("expected", ())
+    checkpoint_ids = {c["id"] for c in checkpoints[offset:offset+50]}
+    checkpoint_ids.update(item["checkpointId"] for item in items if item["checkpointId"])
     return dict(patternId=pattern_id, profileId=model.profile, total=len(ids), start=offset,
-                next=offset+50 if offset+50 < len(ids) else None, items=items)
+                roleSummary={cid: summary.get(cid, {}) for cid in sorted(checkpoint_ids)},
+                roleApplicability=ROLE_APPLICABILITY,
+                next=offset+50 if offset+50 < max(len(ids), len(checkpoints)) else None, items=items)

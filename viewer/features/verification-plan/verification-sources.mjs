@@ -5,7 +5,7 @@ export function setupVerificationSources(button,{request,snapshot,getSelection=(
   dialog.innerHTML='<header><strong>検証実装の根拠</strong><button data-close>閉じる</button></header>'+
     '<p>登録された関連と原文位置を表示します。関連の存在は意味一致や実行成功を示しません。</p>'+
     '<form><label>検証パタン ID <input data-pattern required maxlength="128" placeholder="VP-FIFO-002-01"></label> <button>表示</button></form>'+
-    '<p data-status role="status"></p><section data-rows></section><section data-review></section>'+
+    '<p data-status role="status"></p><section data-roles></section><section data-rows></section><section data-review></section>'+
     '<nav><button data-prev>前へ</button><button data-next>次へ</button></nav>'
   document.body.append(dialog)
   const $=name=>dialog.querySelector('[data-'+name+']')
@@ -13,6 +13,33 @@ export function setupVerificationSources(button,{request,snapshot,getSelection=(
   let controller=null,reviewController=null,offset=0,following=null,pattern=''
   const drafts=new Map()
   let pageItems=[], split='horizontal'
+  function renderRoles(data){
+    const host=$('roles'), checkpoints=node('select',''), kind=node('select',''), table=node('table','')
+    host.replaceChildren(node('strong','チェックポイント別 role 関連状況'))
+    host.append(node('p','適用種別を選択してください。関連承認は意味一致・実行・PASSを保証しません。'))
+    checkpoints.setAttribute('aria-label','チェックポイント')
+    kind.setAttribute('aria-label','必要 role の種別')
+    for(const id of Object.keys(data.roleSummary||{}))checkpoints.add(new Option(id,id))
+    kind.add(new Option('種別未選択',''))
+    for(const key of Object.keys(data.roleApplicability||{}))kind.add(new Option(key,key))
+    function draw(){
+      table.replaceChildren()
+      const required=data.roleApplicability?.[kind.value]||[]
+      if(!required.length||!checkpoints.value)return
+      const head=table.createTHead().insertRow()
+      for(const label of ['必要 role','承認リンク','候補','失効','未解決','意味・実行']){
+        const th=document.createElement('th');th.textContent=label;head.append(th)
+      }
+      const body=table.createTBody(), values=data.roleSummary[checkpoints.value]||{}
+      for(const role of required){
+        const row=body.insertRow(), counts=values[role]||{}
+        for(const value of [role,counts.approved||0,counts.candidate||0,counts.stale||0,counts.unresolved||0,'未確認'])
+          row.insertCell().textContent=String(value)
+      }
+    }
+    checkpoints.onchange=kind.onchange=draw
+    host.append(checkpoints,kind,table);draw()
+  }
   async function semantic(operation,body,signal){
     const response=await request('/api/v1/verification-semantic-review',{method:'POST',signal,
       headers:{'Content-Type':'application/json','X-SAEL-Session':snapshot.session||'','X-SAEL-Confirm':'yes'},
@@ -239,6 +266,7 @@ export function setupVerificationSources(button,{request,snapshot,getSelection=(
       if(signal.aborted)return
       if(result.snapshotId!==snapshot.snapshotId)throw Error('snapshot が変更されました。')
       const data=result.data;offset=start;following=data.next;pageItems=data.items
+      renderRoles(data)
       $('status').textContent=data.total+' 件 · '+data.profileId+' · 構文・関連の確認用'
       const selected=getSelection()
       for(const item of data.items){
