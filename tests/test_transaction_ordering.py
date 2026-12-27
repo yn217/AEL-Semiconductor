@@ -264,6 +264,25 @@ class DraftOrderingTest(unittest.TestCase):
         self.assertIn("unknown", dkinds(r))
         self.assertNotIn("extra-response", dkinds(r))
 
+    def test_retry_same_identity_attaches_to_original(self):
+        c = {**DRAFT, "retryRule": "same_identity"}
+        r = analyze(c, [dev(1, "accept", "A"), dev(2, "accept", "A", retry=True), dev(3, "complete", "A")])
+        self.assertEqual([t["acceptSequence"] for t in r["instances"]], [1])
+        self.assertEqual(dkinds(r), [])
+
+    def test_retry_same_identity_without_original_is_unknown(self):
+        c = {**DRAFT, "retryRule": "same_identity"}
+        r = analyze(c, [dev(1, "accept", "A", retry=True), dev(2, "complete", "A")])
+        self.assertEqual(r["instances"], [])
+        self.assertIn("unknown", dkinds(r))
+        self.assertNotIn("extra-response", dkinds(r))
+
+    def test_unrecognised_retry_rule_value_is_unknown_not_new_instance(self):
+        c = {**DRAFT, "retryRule": "by_sequence"}
+        r = analyze(c, [dev(1, "accept", "A"), dev(2, "accept", "A", retry=True)])
+        self.assertEqual([t["acceptSequence"] for t in r["instances"]], [1])
+        self.assertIn("unknown", dkinds(r))
+
     def test_d03_duplicate_and_extra(self):
         r = analyze(DRAFT, [dev(1, "accept", "A"), dev(2, "complete", "A"),
                         dev(3, "complete", "A"), dev(4, "complete", "Z")])

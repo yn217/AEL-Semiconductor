@@ -440,9 +440,17 @@ def analyze(contract, events):
     for i, ev in enumerate(evs):
         kind, tid = ev.get("kind"), ev.get("id")
         timeline.setdefault(tid, []).append({"seq": ev.get("seq"), "kind": kind})
-        if kind == "accept" and ev.get("retry") and not isinstance(contract.get("retryRule"), str):
+        retry_rule = contract.get("retryRule")
+        if kind == "accept" and ev.get("retry") and retry_rule not in _RETRY_RULES:
             unresolved_retry.add(tid)
             find("unknown", ev, "retry identity rule not defined")
+        elif kind == "accept" and ev.get("retry") and retry_rule == "same_identity":
+            original = [t for t in open_ if t["id"] == tid]
+            if original:
+                original[-1]["events"].append(ev.get("seq"))
+            else:
+                unresolved_retry.add(tid)
+                find("unknown", ev, "retry without an outstanding original")
         elif kind == "accept":
             n_accept += 1
             e = epoch.get(tid, 0)

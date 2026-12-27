@@ -390,7 +390,7 @@ export function setupHierarchy(panel,snapshotId,session,openSource){
             if(body.data.status!=='available'){result.textContent='未判定: '+(body.data.reason||'順序契約なし');return}
             for(const item of body.data.items){
               const host=element('div');host.dataset.orderingItem=item.id;result.append(host)
-              renderOrdering(host,item,{snapshot:body.snapshotId,profile:body.profileId},a=>jumpToAnchor(a.id))
+              renderOrdering(host,item,{snapshot:body.snapshotId,profile:body.profileId},a=>window.dispatchEvent(new CustomEvent('sael:source-jump',{detail:{artifact:a.file,span:{startLine:a.line,startColumn:1,endLine:a.line,endColumn:2},search:true}})))
             }
           }catch(error){result.textContent=error.message}
         }

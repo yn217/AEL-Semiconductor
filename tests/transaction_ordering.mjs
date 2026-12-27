@@ -36,4 +36,7 @@ assert.deepEqual(JSON.parse(root.dataset.selected),{id:'A',anchor:{file:'spec.md
 const timeline=root.children.find(c=>c.dataset.table==='timeline')
 timeline.children[0].onclick()
 assert.deepEqual(JSON.parse(root.dataset.selected),{id:'A',anchor:null,snapshot:'s1',profile:'p'})
+renderOrdering(root,{result:res,orderingRules:[{scope:'same-id',relation:'in-order',exceptions:[]},{scope:'different-id',relation:'free'}]},{snapshot:'s1',profile:'p'})
+const rules=root.children.find(c=>c.dataset.table==='rules')
+assert.deepEqual(rules.children.map(li=>li.textContent),['same-id: in-order / 例外なし','different-id: free / 例外の記載なし(未判定)'])
 console.log('ok')

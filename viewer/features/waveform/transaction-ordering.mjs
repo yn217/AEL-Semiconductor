@@ -19,6 +19,11 @@ export function renderOrdering(root,item,expected,onJump){
   root.replaceChildren()
   const status=add('p','状態: '+STATE[view.state]);status.setAttribute('role','status');status.dataset.state=view.state
   if(view.state==='stale')return
+  const rules=add('ul','');rules.dataset.table='rules'
+  for(const r of item.orderingRules||[]){
+    const exceptions=r.exceptions===undefined?'例外の記載なし(未判定)':r.exceptions.length?'例外あり(未判定)':'例外なし'
+    add('li',r.scope+': '+r.relation+' / '+exceptions,rules)
+  }
   const timeline=add('ul','');timeline.dataset.table='timeline'
   const select=(id,anchor)=>{root.dataset.selected=JSON.stringify({id,anchor:anchor??null,snapshot:expected?.snapshot??null,profile:expected?.profile??null})}
   for(const r of view.rows){const li=add('li',r.id+': '+r.events.map(e=>e.kind+'@'+e.seq).join(' → '),timeline);li.dataset.id=r.id;li.onclick=()=>select(r.id)}

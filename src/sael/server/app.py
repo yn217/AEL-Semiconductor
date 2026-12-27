@@ -5958,7 +5958,8 @@ class Handler(BaseHTTPRequestHandler):
                         if contract.get("snapshot") != model.snapshot_id or contract.get("profile") != profile:
                             raise ValueError("snapshot or profile mismatch")
                         result = transaction_ordering.analyze(contract, c["events"])
-                        items.append(dict(id=c["id"], profile=profile, result=result,
+                        items.append(dict(id=c["id"], profile=profile, orderingRules=contract.get("orderingRules") or [],
+                                          result=result,
                                           comparison=transaction_ordering.compare_reports(result, c.get("report"))))
                 except (ValueError, KeyError, TypeError, AttributeError) as error:
                     return self.send(encode(dict(snapshotId=model.snapshot_id, profileId=model.profile, data=dict(

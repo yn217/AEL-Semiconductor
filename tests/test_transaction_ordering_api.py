@@ -86,6 +86,21 @@ class ApiTest(unittest.TestCase):
         self.assertEqual(item['comparison']['state'], 'compared')
         self.assertEqual(item['comparison']['reportOnly'], report)
 
+    def test_response_carries_ordering_rules_for_display(self):
+        sid = self.model.snapshot_id
+        rules = [{'scope': 'same-id', 'relation': 'in-order', 'exceptions': []}]
+        self.model.transaction_ordering_cases = [dict(id='TO-1', contract=contract(sid, orderingRules=rules), events=EVENTS)]
+        item = self.get(snapshot=sid)[1]['data']['items'][0]
+        self.assertEqual(item['orderingRules'], rules)
+
+    def test_retry_without_identity_rule_is_unknown_through_api(self):
+        sid = self.model.snapshot_id
+        events = [{'seq': 1, 'kind': 'accept', 'id': 'A'}, {'seq': 2, 'kind': 'accept', 'id': 'A', 'retry': True}]
+        self.model.transaction_ordering_cases = [dict(id='TO-1', contract=contract(sid), events=events)]
+        result = self.get(snapshot=sid)[1]['data']['items'][0]['result']
+        self.assertEqual([t['acceptSequence'] for t in result['instances']], [1])
+        self.assertIn('unknown', {f['kind'] for f in result['findings']})
+
     def test_limit_exceeded_is_reported(self):
         sid = self.model.snapshot_id
         self.model.transaction_ordering_cases = [dict(id='TO-1', contract=contract(sid, outstandingLimit=1), events=EVENTS)]
