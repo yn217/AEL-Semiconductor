@@ -115,6 +115,8 @@ def cycles_to_seconds(cycles, domain, clocks):
         return unknown("missing-clock")
     if c is None:
         return unknown("missing-input")
+    if c < 0:
+        return unknown("invalid-input")
     return dict(status="ok", seconds=str(c / f))
 
 
@@ -164,14 +166,22 @@ def latency_summary(samples, percentiles=(), method=None):
     xs = [_num(s) for s in samples]
     if not xs or None in xs:
         return unknown("missing-input")
+    if percentiles and method not in PERCENTILE_METHODS:
+        return unknown("percentile-method-required")
     return dict(status="ok", mean=str(sum(xs) / len(xs)), max=str(max(xs)), count=len(xs),
                 percentiles=[percentile(xs, p, method) for p in percentiles])
 
 
+INCOMPLETE_POLICY = {"include": True, "exclude": False}
+
+
 def window_transactions(transactions, window):
-    """transactions: [{start,end|None,bits}]; window: {start,end,includeIncomplete}. Unfinished handling must be declared."""
+    """transactions: [{start, end|None, bits, accepted}]; window: {start, end, includeIncomplete}.
+    Only accepted transactions count. A counted transaction that starts before the window has no
+    rule in docs/48 9.2, so it yields unknown."""
     window = window or {}
-    inc = window.get("includeIncomplete")
+    policy = window.get("includeIncomplete")
+    inc = INCOMPLETE_POLICY.get(policy) if isinstance(policy, str) else policy
     s, e = _num(window.get("start")), _num(window.get("end"))
     if s is None or e is None or e <= s:
         return unknown("measurement-window-undefined")
@@ -184,9 +194,17 @@ def window_transactions(transactions, window):
         start, end, bits = _num(t.get("start")), _num(t.get("end")), _num(t.get("bits"))
         if start is None or bits is None or bits < 0 or (t.get("end") is not None and (end is None or end < start)):
             return unknown("invalid-transaction")
+        if not isinstance(t.get("accepted"), bool):
+            return unknown("acceptance-unknown")
+        if not t["accepted"]:
+            continue
         if end is not None and s <= end <= e:
+            if start < s:
+                return unknown("window-boundary-rule-undefined")
             done.append(t)
         elif end is None and start <= e:
+            if start < s and inc:
+                return unknown("window-boundary-rule-undefined")
             open_.append(t)
     used = done + (open_ if inc else [])
     bits = sum((_num(t["bits"]) for t in used), Decimal(0))
