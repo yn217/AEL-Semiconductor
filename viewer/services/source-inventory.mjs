@@ -32,7 +32,7 @@ export function setupSourceInventory(button,{request,snapshot,files}){
     const option=document.createElement('option')
     option.value=item.id;option.textContent=item.path||item.id;file.append(option)
   }
-  let active=null, previewRequest=null,cursors=[null], index=0, next=null
+  let active=null, previewRequest=null,cursors=[null], index=0, next=null, returnUnit=null
   async function preview(unit,artifact){
     previewRequest?.abort();const controller=previewRequest=new AbortController()
     const panel=$('[data-preview]'), heading=document.createElement('h3'), text=document.createElement('pre')
@@ -98,6 +98,7 @@ export function setupSourceInventory(button,{request,snapshot,files}){
         const artifact=filesById.get(data.artifactId)
         inspect.disabled=!span||!artifact?.hash;inspect.onclick=()=>preview(unit,artifact)
         inspect.dataset.inspect=''
+        inspect.dataset.unit=unit.id
         inspect.addEventListener('keydown',event=>{
           if(event.isComposing||!['ArrowUp','ArrowDown'].includes(event.key))return
           const rows=[...body.querySelectorAll('button[data-inspect]')]
@@ -105,19 +106,25 @@ export function setupSourceInventory(button,{request,snapshot,files}){
           if(rows[index]&&!rows[index].disabled){event.preventDefault();rows[index].focus();rows[index].click()}
         })
         jump.onclick=()=>{
+          returnUnit={id:unit.id,artifact:data.artifactId}
           dialog.close()
           window.dispatchEvent(new CustomEvent('sael:source-jump',{
-            detail:{artifact:data.artifactId,span,search:true}}))
+          detail:{artifact:data.artifactId,span,search:true}}))
         }
         cell.append(inspect,jump);row.append(cell);body.append(row)
       }
       if(!body.children.length)status.textContent+=' · このページに該当なし'
       $('[data-next]').disabled=!next
+      if(returnUnit&&returnUnit.artifact===file.value){
+        const target=[...body.querySelectorAll('[data-unit]')].find(item=>item.dataset.unit===returnUnit.id)
+        if(target){target.focus();target.click()}
+      }
+      returnUnit=null
     }catch(error){
       if(!controller.signal.aborted)status.textContent=error.message
     }
   }
-  function reset(){cursors=[null];index=0;page()}
+  function reset(){returnUnit=null;cursors=[null];index=0;page()}
   file.onchange=reset
   filter.onchange=()=>{body.replaceChildren();reset()}
   $('[data-close]').onclick=()=>dialog.close()
