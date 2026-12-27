@@ -72,7 +72,7 @@ def check_bundle(records, snapshot_id, profile_id, anchors=None, instances=None)
         by_id.pop(rid, None)
     for rec in valid:
         kind = rec.get("kind")
-        for ref in _ids(rec.get("anchorRefs")):
+        for ref in _ids(rec.get("sourceAnchorRefs")):
             if anchors is None or ref not in anchors:
                 findings.append(dict(code="UNRESOLVED_ANCHOR", id=rec.get("id"), ref=ref))
         for ref in _ids(rec.get("instanceRefs")):

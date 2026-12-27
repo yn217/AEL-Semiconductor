@@ -7,8 +7,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import power_contract as pc
 
-COMMON = dict(schemaVersion=1, snapshotId="SNAP1", profileId="PROF1", instanceScope=["top.u_core"],
-              anchorRefs=["ANC-PWR-1"], lifecycle="draft", layer="spec_intent")
+COMMON = dict(schemaVersion=1, snapshotId="SNAP1", profileId="PROF1", instancePath=["top", "u_core"],
+              sourceAnchorRefs=["ANC-PWR-1"], lifecycle="draft", layer="spec_intent")
 ANCHORS = {"ANC-PWR-1"}
 INSTANCES = {"U_CORE"}
 
@@ -50,7 +50,7 @@ class PowerContract(unittest.TestCase):
         rec[0]["instanceRefs"] = ["U_CORE"]
         self.assertEqual(pc.check_bundle(rec, "SNAP1", "PROF1", ANCHORS, INSTANCES), [])
         rec[0]["instanceRefs"] = ["NO-SUCH"]
-        rec[1]["anchorRefs"] = ["NO-ANCHOR"]
+        rec[1]["sourceAnchorRefs"] = ["NO-ANCHOR"]
         found = pc.check_bundle(rec, "SNAP1", "PROF1", ANCHORS, INSTANCES)
         self.assertEqual(sorted(codes(found)), ["UNRESOLVED_ANCHOR", "UNRESOLVED_INSTANCE"])
         self.assertEqual(codes(pc.check_bundle(bundle(), "SNAP1", "PROF1")).count("UNRESOLVED_ANCHOR"), 6)
@@ -110,12 +110,12 @@ class PowerContract(unittest.TestCase):
         self.assertTrue(pc.validate_record(rec))
 
     def test_common_fields_required(self):
-        for key in ("snapshotId", "profileId", "instanceScope", "anchorRefs", "id"):
+        for key in ("snapshotId", "profileId", "instancePath", "sourceAnchorRefs", "id"):
             rec = bundle()[0]
             del rec[key]
             self.assertTrue(pc.validate_record(rec), key)
         rec = bundle()[0]
-        rec["anchorRefs"] = []
+        rec["sourceAnchorRefs"] = []
         self.assertTrue(pc.validate_record(rec))
 
     def test_common_types_match_record_schema(self):
@@ -127,7 +127,7 @@ class PowerContract(unittest.TestCase):
         # instance path: same shape as record.schema.json instancePath (non-empty string segments, >= 1)
         path = next(v["properties"]["instancePath"] for k, v in rec_schema["$defs"].items()
                     if isinstance(v, dict) and "instancePath" in v.get("properties", {}))
-        scope = cand["common"]["properties"]["instanceScope"]
+        scope = cand["common"]["properties"]["instancePath"]
         self.assertEqual({k: scope[k] for k in ("type", "items", "minItems")},
                          {k: path[k] for k in ("type", "items", "minItems")})
 
@@ -141,13 +141,13 @@ class PowerContract(unittest.TestCase):
             rec["profileId"] = ok
             self.assertEqual(pc.validate_record(rec), [], ok)
 
-    def test_instance_scope_is_a_path_and_instance_refs_are_ids(self):
+    def test_instance_path_is_a_path_and_instance_refs_are_ids(self):
         rec = bundle()[0]
-        rec["instanceScope"] = ["top", "u_core", "top"]      # repeated segments are legal in a path
+        rec["instancePath"] = ["top", "u_core", "top"]      # repeated segments are legal in a path
         self.assertEqual(pc.validate_record(rec), [])
         for bad in ([], [""], "top.u_core"):
             rec = bundle()[0]
-            rec["instanceScope"] = bad
+            rec["instancePath"] = bad
             self.assertTrue(pc.validate_record(rec), repr(bad))
         rec = bundle()[0]
         rec["instanceRefs"] = ["top.u_core"]                 # a path is not a definition/instance ID
