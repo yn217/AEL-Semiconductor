@@ -5700,6 +5700,13 @@ window.addEventListener('sael:source-jump',async event=>{
   }
   const jump={id:'JUMP-'+artifact.id,artifact:artifact.id,kind:'Anchor',valid:true,snapshot:{span}}
   render(jump)
+  if(detail.focusSource){
+    const sourcePane=$(targetPane)
+    if(sourcePane){
+      if(!sourcePane.hasAttribute('tabindex'))sourcePane.tabIndex=-1
+      sourcePane.focus({preventScroll:true})
+    }
+  }
 })
 let relatedNavigation=null
 const quickOpen=document.createElement('dialog')
