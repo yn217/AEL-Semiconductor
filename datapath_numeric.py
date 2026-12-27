@@ -99,6 +99,15 @@ def apply_overflow(value, width, signed, policy):
     return {"status": "ok", "value": out, "overflowed": out != value}
 
 
+def check_overflow_result(value, width, signed, policy, actual):
+    res = apply_overflow(value, width, signed, policy)
+    if res["status"] != "ok":
+        return {"status": UNKNOWN, "reason": res["reason"]}
+    if not _is_int(actual):
+        return {"status": UNKNOWN, "reason": "actual result must be an integer"}
+    return {"status": "pass" if actual == res["value"] else "fail", "expected": res["value"], "actual": actual}
+
+
 def check_float_profile(requested, supported):
     """Float special values/FTZ/rounding only within the adopted scope."""
     if not supported:
@@ -176,6 +185,13 @@ def reference_model_stale(evidence_digest, current_digest):
     if evidence_digest != current_digest:
         return {"status": "stale", "reason": "reference model digest changed"}
     return {"status": "current"}
+
+
+def evidence_staleness(evidence, model):
+    """Judge an evidence record against the current reference model record by digest."""
+    if not isinstance(evidence, dict) or not isinstance(model, dict):
+        return {"status": UNKNOWN, "reason": "evidence or reference model record missing"}
+    return reference_model_stale(evidence.get("referenceModelDigest"), model.get("digest"))
 
 
 

@@ -122,6 +122,15 @@ class NumD03SaturateVsWrap(unittest.TestCase):
         self.assertEqual(r['value'], -128)
         self.assertNotEqual(r['value'], m.apply_overflow(128, 8, True, 'saturate')['value'])
 
+    def test_wrong_overflow_result_is_detected(self):
+        m = dn()
+        self.assertEqual(m.check_overflow_result(128, 8, True, 'saturate', 127)['status'], 'pass')
+        self.assertEqual(m.check_overflow_result(128, 8, True, 'wrap', -128)['status'], 'pass')
+        r = m.check_overflow_result(128, 8, True, 'saturate', -128)
+        self.assertEqual((r['status'], r['expected']), ('fail', 127))
+        r = m.check_overflow_result(128, 8, True, 'wrap', 127)
+        self.assertEqual((r['status'], r['expected']), ('fail', -128))
+
 
 class NumAt04SaturateWrapDistinct(unittest.TestCase):
     def test_unspecified_overflow_policy_is_unknown(self):
@@ -212,6 +221,17 @@ class NumAt08ReferenceModelStale(unittest.TestCase):
     def test_missing_digest_is_unknown_not_current(self):
         self.assertEqual(dn().reference_model_stale(None, 'a' * 64)['status'], 'unknown')
         self.assertEqual(dn().reference_model_stale('a' * 64, 'unknown')['status'], 'unknown')
+
+    def test_evidence_record_is_stale_after_model_revision(self):
+        m = dn()
+        evidence = dict(referenceModelDigest='a' * 64)
+        self.assertEqual(m.evidence_staleness(evidence, dict(digest='b' * 64, version=2))['status'], 'stale')
+        self.assertEqual(m.evidence_staleness(evidence, dict(digest='a' * 64, version=1))['status'], 'current')
+
+    def test_evidence_without_digest_or_model_is_unknown(self):
+        m = dn()
+        self.assertEqual(m.evidence_staleness(dict(), dict(digest='a' * 64))['status'], 'unknown')
+        self.assertEqual(m.evidence_staleness(dict(referenceModelDigest='a' * 64), None)['status'], 'unknown')
 
 
 class NumAt07BidirectionalCompare(unittest.TestCase):
