@@ -19,6 +19,7 @@ import re
 
 import elaboration
 from hierarchy import signal_range
+from semiconductor_ir import IRError, declared_range, index_to_offset, offset_to_index
 
 STAGES = (
     (1, "include_resolution"), (2, "preprocess_macro_spans"), (3, "syntax_parse"),
@@ -740,11 +741,35 @@ def _pieces(node, casts):
     return [dict(ref=None, selection="unknown", width=None)]
 
 
+def _declared_lsb(piece, ranges):
+    """(LSB-based offset, declared back-conversion) of a piece; (None, None) when the declared range is missing."""
+    if piece["selection"] == "whole":
+        return 0, None
+    if piece["selection"] != "packed_slice" or ranges.get(piece["ref"]) is None:
+        return None, None
+    try:
+        rng = declared_range(*ranges[piece["ref"]])
+        a, b = index_to_offset(rng, piece["low"]), index_to_offset(rng, piece["high"])
+    except IRError:
+        return None, None
+    lsb = min(a, b)
+    if abs(a - b) + 1 != piece["width"]:
+        return None, None
+    return lsb, {"left": offset_to_index(rng, lsb + piece["width"] - 1), "right": offset_to_index(rng, lsb)}
+
+
+def _dynamic_candidate(ref, widths):
+    width = (widths or {}).get(ref)
+    if type(width) is int and width > 0:
+        return {"certainty": "conservative", "low": 0, "high": width - 1}
+    return {"certainty": "unknown"}
+
+
 def connection_ir(row, signal_ranges=None, signal_widths=None):
     """Convert one frontend connection row (actualText/actualSpan/formalWidth/direction) into the 89 8.3/8.4
     Connection shape. Anything not evidenced stays None/unknown; nothing is inferred from RTL conventions.
-    Endpoint ids are local to this Connection. signal_ranges: {name: (left, right)} declared packed ranges,
-    used only for descending ranges; ascending or missing ranges leave sourceLsbOffset None."""
+    Endpoint ids are local to this Connection. signal_ranges: {name: (left, right)} declared packed ranges;
+    a slice without its declared range leaves bitMapping None."""
     port = row.get("port")
     direction = _direction(row)
     target = dict(endpointId="target", portOrSignalRef=port, selection="whole")
@@ -778,20 +803,20 @@ def connection_ir(row, signal_ranges=None, signal_widths=None):
         if piece["width"] is None:
             break
         if piece["selection"] != "constant":
-            lsb = 0 if piece["selection"] == "whole" else None
-            if piece["selection"] == "packed_slice":
-                declared = ranges.get(piece["ref"])
-                if declared and declared[0] >= declared[1]:
-                    lsb = piece["low"] - declared[1]
-            segments.append(dict(sourceEndpointId=piece["endpointId"], targetEndpointId="target",
-                                 sourceLsbOffset=lsb, targetLsbOffset=offset, length=piece["width"],
-                                 order="forward" if lsb is not None else "unknown"))
+            lsb, declared = _declared_lsb(piece, ranges)
+            segment = dict(sourceEndpointId=piece["endpointId"], targetEndpointId="target",
+                           sourceLsbOffset=lsb, targetLsbOffset=offset, length=piece["width"], order="forward")
+            if declared is not None:
+                segment["sourceDeclaredRange"] = declared
+            segments.append(segment)
         offset += piece["width"]
     for piece in pieces:
         if piece["selection"] != "constant":
             end = dict(endpointId=piece["endpointId"], portOrSignalRef=piece["ref"], selection=piece["selection"])
             if piece["selection"] == "packed_slice":
                 end.update(low=piece["low"], high=piece["high"])
+            if piece["selection"] == "dynamic":
+                end.update(_dynamic_candidate(piece["ref"], signal_widths))
             out["sourceEndpoints"].append(end)
     conversion = list(casts)
     shape = node.get("conversion") or {}
@@ -805,12 +830,18 @@ def connection_ir(row, signal_ranges=None, signal_widths=None):
         conversion.append(dict(kind="unknown", fromWidth=None, toWidth=shape["targetWidth"]))
     out["conversion"] = conversion
     if known and node["kind"] != "unknown":
-        out["bitMapping"] = segments
-        unresolved = any(s["sourceLsbOffset"] is None for s in segments) or any(c["kind"] == "unknown" for c in conversion)
+        offset_unknown = any(s["sourceLsbOffset"] is None for s in segments)
+        out["bitMapping"] = None if offset_unknown else segments
+        if offset_unknown:
+            out["reason"] = "declared_range_unknown"
+        unresolved = offset_unknown or any(c["kind"] == "unknown" for c in conversion)
         out["certainty"] = "unknown" if unresolved else "exact"
     else:
-        out["reason"] = "dynamic_select" if any(p["selection"] == "dynamic" for p in pieces) else "width_unknown"
-        out["certainty"] = "conservative" if out["reason"] == "dynamic_select" else "unknown"
+        dynamic = [p for p in pieces if p["selection"] == "dynamic"]
+        out["reason"] = "dynamic_select" if dynamic else "width_unknown"
+        candidates_known = all(_dynamic_candidate(p["ref"], signal_widths)["certainty"] == "conservative"
+                               for p in dynamic)
+        out["certainty"] = "conservative" if dynamic and candidates_known else "unknown"
     if is_output:
         # The formal drives the actual lvalue. Reverse the endpoint orientation
         # and clip mappings to the formal width before reporting them.
@@ -823,9 +854,12 @@ def connection_ir(row, signal_ranges=None, signal_widths=None):
                 start = segment["targetLsbOffset"]
                 length = min(segment["length"], max(0, formal - start)) if type(formal) is int else 0
                 if length:
-                    mapped.append(dict(sourceEndpointId="port", targetEndpointId=segment["sourceEndpointId"],
-                                       sourceLsbOffset=start, targetLsbOffset=segment["sourceLsbOffset"],
-                                       length=length, order=segment["order"]))
+                    item = dict(sourceEndpointId="port", targetEndpointId=segment["sourceEndpointId"],
+                                sourceLsbOffset=start, targetLsbOffset=segment["sourceLsbOffset"],
+                                length=length, order=segment["order"])
+                    if "sourceDeclaredRange" in segment and length == segment["length"]:
+                        item["targetDeclaredRange"] = segment["sourceDeclaredRange"]
+                    mapped.append(item)
             out["bitMapping"] = mapped if type(formal) is int else None
         actual = row.get("actualWidth")
         if type(formal) is int and type(actual) is int and formal != actual:

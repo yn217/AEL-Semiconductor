@@ -889,13 +889,18 @@ class ConnectionIRTests(unittest.TestCase):
 
     def test_missing_declared_range_and_dynamic_index_are_not_guessed(self):
         ir = ed.connection_ir(crow("b[3:0]", formalWidth=4), None, self.W)
-        self.assertIsNone(ir["bitMapping"][0]["sourceLsbOffset"])
-        self.assertEqual(ir["certainty"], "unknown")
+        self.assertEqual((ir["bitMapping"], ir["reason"], ir["certainty"]), (None, "declared_range_unknown", "unknown"))
         asc = ed.connection_ir(crow("b[3:0]", formalWidth=4), {"b": (0, 7)}, self.W)
-        self.assertIsNone(asc["bitMapping"][0]["sourceLsbOffset"])
+        segment = asc["bitMapping"][0]
+        self.assertEqual((segment["sourceLsbOffset"], segment["order"]), (4, "forward"))
+        self.assertEqual(segment["sourceDeclaredRange"], {"left": 0, "right": 3})
         dyn = ed.connection_ir(crow("b[i]", formalWidth=1), None, self.W)
         self.assertEqual((dyn["bitMapping"], dyn["certainty"], dyn["reason"]), (None, "conservative", "dynamic_select"))
-        self.assertEqual([(e["portOrSignalRef"], e["selection"]) for e in dyn["sourceEndpoints"]], [("b", "dynamic")])
+        self.assertEqual([(e["portOrSignalRef"], e["selection"], e["low"], e["high"]) for e in dyn["sourceEndpoints"]],
+                         [("b", "dynamic", 0, 7)])
+        unknown_width = ed.connection_ir(crow("b[i]", formalWidth=1), None, {"b": None})
+        self.assertEqual((unknown_width["certainty"], unknown_width["sourceEndpoints"][0]["certainty"]),
+                         ("unknown", "unknown"))
         self.assertEqual(ed.connection_ir(crow("f(a)"), None, self.W)["certainty"], "unknown")
 
     def test_special_directions_and_unconnected(self):

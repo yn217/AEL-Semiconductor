@@ -8,6 +8,7 @@ STAGES = ("parse", "elaborate")
 # Only toolMode "pyslang" has a source (docs/13, docs/38). The languageMode values are not listed in docs/92 or docs/13.
 LANGUAGE_MODES =("systemverilog-2017", "systemverilog-2012", "verilog-2005")
 TOOL_MODES = ("pyslang",)
+NOT_INTERPRETED_BY_PYSLANG_RUNNER = ("topModules", "parameterOverrides", "libraryMappings", "languageMode", "libraryAllowlist")
 RESULT_FIELDS = ("stage", "quality", "coveredFiles", "coveredScopes", "diagnostics", "inputDigest", "toolVersion")
 _ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:-]*$")
 _SHELL = re.compile(r"[$`;&|<>*?\n\r\0]|\$\(|~")
@@ -158,6 +159,9 @@ def pyslang_runner(stage, profile, snapshot):
     import tempfile
     from pathlib import Path
     import pyslang as slang
+    if str(slang.__version__) != profile["toolVersion"]:
+        return dict(quality="unknown", diagnostics=[dict(severity="error", code="parser-version-mismatch",
+                    message="declared parser version %s, installed pyslang %s" % (profile["toolVersion"], slang.__version__))])
     if any(u["defines"] or u["includeDirs"] for u in profile["compilationUnits"]):
         return dict(quality="unknown", diagnostics=[dict(severity="error",
                     message="unit-level macro scope is not interpreted by this runner")])
@@ -187,6 +191,10 @@ def pyslang_runner(stage, profile, snapshot):
             if not errors:
                 covered += unit["sources"]
     failed = bool(diagnostics)
+    for item in NOT_INTERPRETED_BY_PYSLANG_RUNNER:
+        if profile[item]:
+            diagnostics.append(dict(severity="info", code="profile-item-not-interpreted", item=item,
+                                    message="%s is recorded but not applied by the L1 syntax runner" % item))
     return dict(quality="unknown" if failed else "L1", coveredFiles=[] if failed else covered,
                 coveredScopes=[] if failed else [u["id"] for u in profile["compilationUnits"]], diagnostics=diagnostics)
 

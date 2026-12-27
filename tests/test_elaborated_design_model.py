@@ -148,13 +148,31 @@ class MacroScopeTests(unittest.TestCase):
 class PyslangRunnerTests(unittest.TestCase):
     def setUp(self):
         try:
-            import pyslang  # noqa: F401
+            import pyslang
         except ImportError:
             self.skipTest("pyslang is not installed")
-        self.adapter = ea.Adapter("pyslang", "1.0", runner=ea.pyslang_runner)
+        self.adapter = ea.Adapter("pyslang", pyslang.__version__, runner=ea.pyslang_runner)
 
     def profile(self, **edits):
         return dict(deepcopy(PROFILE), **edits)
+
+    def test_declared_parser_version_must_match_installed_pyslang(self):
+        stale = ea.Adapter("pyslang", "1.0", runner=ea.pyslang_runner)
+        result = stale.parse(PROFILE, SNAP)
+        self.assertEqual(result["quality"], "unknown")
+        self.assertIn("parser-version-mismatch", [d.get("code") for d in result["diagnostics"]])
+
+    def test_uninterpreted_profile_items_are_reported(self):
+        result = self.adapter.parse(self.profile(), SNAP)
+        self.assertEqual(result["quality"], "L1")
+        items = {d["item"] for d in result["diagnostics"] if d.get("code") == "profile-item-not-interpreted"}
+        self.assertEqual(items, {"topModules", "parameterOverrides", "libraryMappings", "languageMode", "libraryAllowlist"})
+
+    def test_header_change_changes_result_digest(self):
+        snap = dict(SNAP, **{"a.sv": b'`include "h.svh"\nmodule top; endmodule', "inc/h.svh": b"`define H 1\n"})
+        changed = dict(snap, **{"inc/h.svh": b"`define H 2\n"})
+        before, after = self.adapter.parse(self.profile(), snap), self.adapter.parse(self.profile(), changed)
+        self.assertNotEqual(before["inputDigest"], after["inputDigest"])
 
     def test_real_l1_parse_and_elaborate_cover_files_without_l3(self):
         for result in (self.adapter.parse(PROFILE, SNAP), self.adapter.elaborate(PROFILE, SNAP)):

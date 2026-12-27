@@ -20,6 +20,7 @@
       "enum": [
         "Assignment",
         "Connection",
+        "Conversion",
         "Dependency",
         "DesignUnit",
         "Domain",
@@ -341,6 +342,38 @@
         "properties": {
           "kind": {
             "const": "Connection"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "Conversion"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "connectionRef",
+          "conversion",
+          "sourceEndpointId",
+          "targetEndpointId",
+          "sourceWidth",
+          "targetWidth",
+          "widthState"
+        ],
+        "properties": {
+          "kind": {
+            "const": "Conversion"
+          },
+          "widthState": {
+            "enum": [
+              "known",
+              "unknown",
+              "unsupported"
+            ]
           }
         }
       }
