@@ -48,7 +48,8 @@ ENUMS = {
 TARGET_KINDS = {"typeRef": ("Type",), "definitionRef": ("DesignUnit",), "parentRef": ("Instance",),
                 "instanceRef": ("Instance",), "portOrSignalRef": ("Port", "Signal"), "signalRef": ("Port", "Signal"),
                 "processRef": ("Process",), "portRefs": ("Port",), "domainRefs": ("Domain",),
-                "assignmentRefs": ("Assignment",), "parameterRefs": ("Signal",), "connectionRef": ("Connection",)}
+                "assignmentRefs": ("Assignment",), "parameterRefs": ("Signal",), "connectionRef": ("Connection",),
+                "sourceEndpoints": ("Endpoint",), "targetEndpoints": ("Endpoint",)}
 OWNER_KINDS = {"Port": ("DesignUnit",), "Signal": ("DesignUnit",), "Process": ("DesignUnit",)}
 
 # kind -> (required fields, fields that hold references to other nodes)
@@ -1188,6 +1189,7 @@ SELECTIONS = {"whole", "packed_slice", "unpacked_index", "dynamic"}
 DEP_KINDS = {"data", "control", "connect", "clock", "reset"}
 CERTAINTY = {"conservative", "unknown"}
 SPAN_LAYERS = {"syntax", "elaborated"}
+READ_KINDS = ("Endpoint", "Port", "Signal")
 SINGLE_REFS = {"parentRef", "definitionRef", "ownerRef", "typeRef", "instanceRef", "portOrSignalRef",
                "targetRef", "exprRef", "processRef", "signalRef", "fromRef", "toRef", "connectionRef"}
 LIST_REFS = {"declarationRefs", "parameterRefs", "portRefs", "domainRefs", "eventRefs", "assignmentRefs",
@@ -1275,11 +1277,14 @@ def check_format(node, snapshot_id, profile_id):
     for field in KINDS[kind]:
         if field not in node:
             errors.append("missing field: " + field)
+    for field in sorted(SINGLE_REFS):
+        if node.get(field) is not None and not _is_id(node[field]):
+            errors.append("%s must be an ID or null" % field)
+    for field in sorted(LIST_REFS):
+        if field in node and not _id_list(node[field]):
+            errors.append("%s must be a list of ids" % field)
     if errors:
         return errors
-    for field in sorted(LIST_REFS & set(KINDS[kind])):
-        if not _id_list(node[field]):
-            errors.append("%s must be a list of ids" % field)
     if kind in ("DesignUnit", "Port", "Signal") and not _nonempty(node["name"]):
         errors.append("name must be non-empty")
     if kind == "Instance" and node["layer"] == "intent":
@@ -1422,7 +1427,44 @@ def check_node(node, nodes, artifacts):
                         "unsupported"))
     if kind == "Endpoint":
         out += _check_endpoint(node, nodes)
+    if kind == "Connection":
+        out += _check_connection_widths(node, nodes)
     return out + _check_spans(node, artifacts)
+
+
+def _endpoint_width(nodes, ref):
+    ep = nodes.get(ref)
+    if ep is None or ep["kind"] != "Endpoint":
+        return None
+    target = nodes.get(ep["portOrSignalRef"])
+    t = nodes.get(target.get("typeRef")) if target is not None else None
+    if t is None or t["kind"] != "Type" or t["widthState"] != "known":
+        return None
+    sel = ep["selection"]
+    if sel["kind"] == "whole":
+        return int(t["width"])
+    if sel["kind"] == "packed_slice":
+        return abs(sel["left"] - sel["right"]) + 1
+    return None
+
+
+def _check_connection_widths(node, nodes):
+    out, nid, conv = [], node["id"], node["conversion"]
+    for side, refs, declared in (("source", node["sourceEndpoints"], conv["sourceWidth"]),
+                                 ("target", node["targetEndpoints"], conv["targetWidth"])):
+        for ref in refs:
+            width = _endpoint_width(nodes, ref)
+            if width is not None and declared is not None and int(declared) != width:
+                out.append(Diag("IR-CONN-WIDTH", "%s width %s differs from endpoint %s width %d"
+                                % (side, declared, ref, width), nid, quality="partial"))
+    for seg in node["bitMapping"]:
+        for ref, lsb, side in ((seg["sourceEndpointId"], seg["sourceLsbOffset"], "source"),
+                               (seg["targetEndpointId"], seg["targetLsbOffset"], "target")):
+            width = _endpoint_width(nodes, ref)
+            if width is not None and lsb + seg["length"] > width:
+                out.append(Diag("IR-CONN-RANGE", "%s segment [%d+%d] exceeds endpoint %s width %d"
+                                % (side, lsb, seg["length"], ref, width), nid, quality="partial"))
+    return out
 
 
 def _check_instance(node, nodes):
@@ -1457,9 +1499,12 @@ def _check_endpoint(node, nodes):
     inst = node["instanceRef"]
     if inst is not None and inst in nodes and nodes[inst]["kind"] != "Instance":
         out.append(Diag("IR-ENDPOINT", "instanceRef does not refer to an Instance", nid, quality="unresolved"))
-    t = nodes.get(target["typeRef"])
-    if t is None or t["kind"] != "Type" or sel["kind"] == "whole":
+    if sel["kind"] == "whole":
         return out
+    t = nodes.get(target["typeRef"])
+    if t is None or t["kind"] != "Type":
+        return out + [Diag("IR-SLICE-UNDECIDED", "selection cannot be checked: the target type is unresolved",
+                           nid, "warning", "partial")]
     packed, unpacked = t["dimensions"].get("packed", []), t["dimensions"].get("unpacked", [])
     if sel["kind"] == "unpacked_index":
         if not unpacked or not 0 <= sel["index"] < unpacked[0]["count"]:
@@ -1467,13 +1512,20 @@ def _check_endpoint(node, nodes):
                             nid, quality="unresolved"))
         return out
     if t["widthState"] != "known" or len(packed) != 1:
-        return out  # bounds not decidable: neither accepted nor rejected
+        return out + [Diag("IR-SLICE-UNDECIDED", "bounds not decidable: %d packed dimension(s), width %s"
+                           % (len(packed), t["widthState"]), nid, "warning", "partial")]
+    if sel["kind"] == "dynamic" and "low" not in sel:
+        return out + [Diag("IR-SLICE-UNDECIDED", "dynamic selection has no candidate range", nid, "warning",
+                           "partial")]
+    left, right = ((sel["left"], sel["right"]) if sel["kind"] == "packed_slice"
+                   else (sel["low"], sel["high"]))
     lo, hi = sorted((packed[0]["left"], packed[0]["right"]))
-    pair = ((sel["left"], sel["right"]) if sel["kind"] == "packed_slice"
-            else ((sel["low"], sel["high"]) if "low" in sel else ()))
-    if any(not lo <= i <= hi for i in pair):
+    if any(not lo <= i <= hi for i in (left, right)):
         out.append(Diag("IR-SLICE", "select is outside the declared packed range [%d:%d]"
                         % (packed[0]["left"], packed[0]["right"]), nid, quality="unresolved"))
+    elif sel["kind"] == "packed_slice" and (left >= right) != (packed[0]["left"] >= packed[0]["right"]):
+        out.append(Diag("IR-SLICE-DIRECTION", "select direction is opposite to the declared packed range",
+                        nid, "warning", "partial"))
     return out
 
 
@@ -1492,6 +1544,8 @@ def _check_spans(node, artifacts):
         if node["origin"].get("generated") and node["origin"].get("generatedReason"):
             return []
         return [Diag("IR-SPAN", "no source span and not marked generated", nid, "warning", "partial")]
+    if not isinstance(spans, list):
+        return [Diag("IR-SPAN", "source spans must be a list", nid, quality="partial")]
     out = []
     for span in spans:
         ok = (isinstance(span, dict) and isinstance(span.get("artifactId"), str)
@@ -1502,6 +1556,10 @@ def _check_spans(node, artifacts):
             out.append(Diag("IR-SPAN", "span artifact is not known: " + span["artifactId"], nid, quality="partial"))
         elif span["end"] > artifacts[span["artifactId"]]["length"]:
             out.append(Diag("IR-SPAN", "span exceeds artifact length", nid, quality="partial"))
+        elif artifacts[span["artifactId"]].get("digest") is not None \
+                and node["origin"].get("inputDigest") != artifacts[span["artifactId"]]["digest"]:
+            out.append(Diag("IR-DIGEST", "origin inputDigest differs from the source artifact digest", nid,
+                            quality="partial"))
     return out
 
 
@@ -1523,7 +1581,7 @@ def _merge_certainty(*values):
 
 def build_dependencies(nodes):
     """Edges (from, to, kind, certainty, via) plus assignments whose read set is unknown."""
-    edges, opaque = set(), []
+    edges, opaque = set(), set()
     for nid in sorted(nodes):
         n = nodes[nid]
         if n["kind"] == "Dependency":
@@ -1537,15 +1595,30 @@ def build_dependencies(nodes):
         elif n["kind"] == "Assignment":
             tk, tc = _endpoint_key(nodes, n["targetRef"])
             expr = n["exprRef"]
-            if expr in nodes and nodes[expr]["kind"] in ("Endpoint", "Port", "Signal"):
+            if expr in nodes and nodes[expr]["kind"] in READ_KINDS:
                 ek, ec = _endpoint_key(nodes, expr)
                 edges.add((ek, tk, "data", _merge_certainty(ec, tc), nid))
             else:
-                opaque.append(nid)
+                opaque.add(nid)
             for g in n["guardRefs"]:
-                gk, gc = _endpoint_key(nodes, g)
-                edges.add((gk, tk, "control", _merge_certainty(gc, tc), nid))
+                if g in nodes and nodes[g]["kind"] in READ_KINDS:
+                    gk, gc = _endpoint_key(nodes, g)
+                    edges.add((gk, tk, "control", _merge_certainty(gc, tc), nid))
+                else:
+                    opaque.add(nid)
     return sorted(edges, key=lambda e: tuple(str(x) for x in e)), sorted(opaque)
+
+
+def _quarantine_scope(entry, nid, valid, edges):
+    """Affected scope of an isolated node: itself, the signals it names and their downstream."""
+    seeds = {nid}
+    if isinstance(entry, dict):
+        seeds |= {r for _, r in _refs(entry) if isinstance(r, str) and r in valid}
+    keys = {_endpoint_key(valid, s)[0] for s in seeds if s in valid and valid[s]["kind"] in READ_KINDS}
+    scope = set(_reverse_closure(valid, seeds)) | keys
+    for key in keys:
+        scope |= set(reachable({"dependencies": edges}, key))
+    return sorted(scope)
 
 
 def find_sccs(edges):
@@ -1668,13 +1741,15 @@ def _analyse(raw, snapshot_id, profile_id, artifacts, cache=None, dirty=None):
 
     def reusable(nid, kind):
         return dirty is not None and nid not in dirty and nid in cache.get(kind, {})
+    def key_of(entry):
+        nid = entry.get("id") if isinstance(entry, dict) else None
+        return nid if isinstance(nid, str) else None
     counts = {}
     for entry in raw:
-        nid = entry.get("id") if isinstance(entry, dict) else None
-        counts[nid] = counts.get(nid, 0) + 1
-    quarantined, valid, format_new = {}, {}, {}
+        counts[key_of(entry)] = counts.get(key_of(entry), 0) + 1
+    quarantined, quarantined_entries, valid, format_new = {}, {}, {}, {}
     for entry in raw:
-        nid = entry.get("id") if isinstance(entry, dict) else None
+        nid = key_of(entry)
         errors = (cache["format"][nid] if reusable(nid, "format")
                   else check_format(entry, snapshot_id, profile_id))
         format_new[nid] = errors
@@ -1682,10 +1757,12 @@ def _analyse(raw, snapshot_id, profile_id, artifacts, cache=None, dirty=None):
             errors = errors + ["duplicate id"]
         if errors:
             quarantined[str(nid)] = errors
+            quarantined_entries[str(nid)] = entry
         else:
             valid[nid] = entry
     for nid in hierarchy_cycles(valid):
         quarantined[nid] = ["hierarchy cycle"]
+        quarantined_entries[nid] = valid[nid]
     for nid in quarantined:
         valid.pop(nid, None)
     diags = {nid: (cache["checks"][nid] if reusable(nid, "checks") else check_node(valid[nid], valid, artifacts))
@@ -1710,7 +1787,7 @@ def _analyse(raw, snapshot_id, profile_id, artifacts, cache=None, dirty=None):
         if nid in opaque:
             quality = _worst(quality, "partial")
             out.append({"id": "IR-DEP-OPAQUE:%s:0" % nid, "code": "IR-DEP-OPAQUE", "severity": "warning",
-                        "nodeId": nid, "message": "read set of exprRef is not determinable; left unknown"})
+                        "nodeId": nid, "message": "read set of exprRef or guardRefs is not determinable; left unknown"})
         nodes_out[nid] = dict(valid[nid], quality=quality)
     for scc in sccs:
         out.append({"id": "IR-DEP-CYCLE:%s:0" % scc[0], "code": "IR-DEP-CYCLE", "severity": "info",
@@ -1735,8 +1812,11 @@ def _analyse(raw, snapshot_id, profile_id, artifacts, cache=None, dirty=None):
     for d in out:
         if "affectedScope" not in d:
             nid = d["nodeId"]
-            d["affectedScope"] = (scope_cache.setdefault(nid, sorted(_reverse_closure(valid, {nid})))
-                                  if nid in valid else [nid])
+            if nid in valid:
+                d["affectedScope"] = scope_cache.setdefault(nid, sorted(_reverse_closure(valid, {nid})))
+            else:
+                d["affectedScope"] = scope_cache.setdefault(
+                    nid, _quarantine_scope(quarantined_entries.get(nid), nid, valid, edges))
     out.sort(key=lambda d: d["id"])
     degraded = [d for d in out if d["severity"] != "info"]
     scope = sorted({x for d in degraded for x in d["affectedScope"]} |

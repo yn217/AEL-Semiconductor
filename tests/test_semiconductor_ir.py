@@ -727,5 +727,89 @@ class ReferenceKindTest(unittest.TestCase):
         self.assertIn(("elaborated", "J"), result["isolated"])
 
 
+class PipelineRobustnessTest(unittest.TestCase):
+    def test_list_or_non_string_ids_are_isolated_without_raising(self):
+        snap = build([unit("U"), port("A", "U", ["T"]), vtype("T", 7, 0)])
+        self.assertIn("A", snap["quarantined"])
+        snap = build([dict(unit("U"), id=["x"]), vtype("T", 7, 0)])
+        self.assertEqual(snap["quality"], "partial")
+
+    def test_invalid_enum_and_empty_name_are_quarantined(self):
+        cases = (
+            ("U", [dict(unit("U"), unitKind="zzz")]),
+            ("U", [dict(unit("U"), name="")]),
+            ("T", [unit("U"), vtype("T", 7, 0, typeKind="zzz"), port("A", "U", "T")]),
+            ("T", [unit("U"), vtype("T", 7, 0, signedness="zzz"), port("A", "U", "T")]),
+            ("T", [unit("U"), vtype("T", 7, 0, logicStates="zzz"), port("A", "U", "T")]),
+        )
+        for node_id, nodes in cases:
+            with self.subTest(node=node_id, nodes=nodes[0]["kind"]):
+                snap = build(nodes)
+                self.assertIn(node_id, snap["quarantined"])
+                self.assertNotEqual(snap["quality"], "complete")
+
+    def test_connection_with_type_endpoint_is_not_complete(self):
+        snap = build([unit("U"), port("A", "U", "T"), port("B", "U", "T"), vtype("T", 7, 0),
+                      conn("C", ["T"], ["T"])])
+        self.assertIn("IR-REF-KIND", codes(snap))
+        self.assertNotEqual(snap["nodes"]["C"]["quality"], "complete")
+
+    def test_undecidable_multidim_slice_is_reported_not_complete(self):
+        multi = vtype("T", 3, 0, width="16",
+                      dimensions={"packed": [{"left": 3, "right": 0}, {"left": 3, "right": 0}], "unpacked": []})
+        snap = build([unit("U"), port("A", "U", "T"), multi, endpoint("E", "A", {"kind": "packed_slice", "left": 99, "right": 0})])
+        self.assertIn("IR-SLICE-UNDECIDED", codes(snap))
+        self.assertEqual(snap["nodes"]["E"]["quality"], "partial")
+
+    def test_reversed_selection_is_reported(self):
+        snap = build([unit("U"), port("A", "U", "T"), vtype("T", 7, 0),
+                      endpoint("E", "A", {"kind": "packed_slice", "left": 0, "right": 7})])
+        self.assertIn("IR-SLICE-DIRECTION", codes(snap))
+        self.assertEqual(snap["nodes"]["E"]["quality"], "partial")
+
+    def test_in_range_selection_stays_complete(self):
+        snap = build([unit("U"), port("A", "U", "T"), vtype("T", 7, 0),
+                      endpoint("E", "A", {"kind": "packed_slice", "left": 7, "right": 4})])
+        self.assertEqual(snap["nodes"]["E"]["quality"], "complete")
+
+    def test_dynamic_selection_without_range_is_undecided(self):
+        snap = build([unit("U"), port("A", "U", "T"), vtype("T", 7, 0),
+                      endpoint("E", "A", {"kind": "dynamic", "certainty": "unknown"})])
+        self.assertIn("IR-SLICE-UNDECIDED", codes(snap))
+        self.assertNotEqual(snap["nodes"]["E"]["quality"], "complete")
+
+    def test_bit_mapping_beyond_endpoint_width_is_reported(self):
+        seg = {"sourceEndpointId": "E1", "targetEndpointId": "E2", "sourceLsbOffset": 0, "targetLsbOffset": 0,
+               "length": 9, "order": "forward"}
+        snap = build([unit("U"), port("A", "U", "T"), port("B", "U", "T"), vtype("T", 7, 0),
+                      endpoint("E1", "A"), endpoint("E2", "B"),
+                      dict(conn("C", ["E1"], ["E2"]), bitMapping=[seg])])
+        self.assertIn("IR-CONN-RANGE", codes(snap))
+        self.assertNotEqual(snap["nodes"]["C"]["quality"], "complete")
+
+    def test_span_digest_mismatch_is_reported(self):
+        node = vtype("T", 7, 0)
+        same = ir.build_snapshot([node], S, P, {"a.sv": {"length": 1000, "digest": "a" * 64}})
+        self.assertNotIn("IR-DIGEST", codes(same))
+        self.assertEqual(same["nodes"]["T"]["quality"], "complete")
+        other = ir.build_snapshot([node], S, P, {"a.sv": {"length": 1000, "digest": "b" * 64}})
+        self.assertIn("IR-DIGEST", codes(other))
+        self.assertNotEqual(other["nodes"]["T"]["quality"], "complete")
+
+    def test_guard_on_type_is_opaque_not_a_control_edge(self):
+        snap = build([unit("U"), port("A", "U", "T"), port("B", "U", "T"), vtype("T", 7, 0),
+                      assign("AS", "A", "B", guards=["T"])])
+        self.assertIn("IR-DEP-OPAQUE", codes(snap))
+        self.assertFalse(any(e[2] == "control" for e in snap["dependencies"]))
+        self.assertNotEqual(snap["nodes"]["AS"]["quality"], "complete")
+
+    def test_quarantined_assignment_scope_includes_target_signal(self):
+        snap = build([unit("U"), port("A", "U", "T"), vtype("T", 7, 0), endpoint("E", "A"),
+                      dict(assign("AS", "E", "E"), origin={})])
+        self.assertIn("AS", snap["quarantined"])
+        scope = [d["affectedScope"] for d in snap["diagnostics"] if d["nodeId"] == "AS"]
+        self.assertTrue(scope and "A" in scope[0])
+
+
 if __name__ == "__main__":
     unittest.main()
