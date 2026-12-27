@@ -146,7 +146,7 @@ def run_plugin(manifest, trusted_root, method, params=None, timeout_s=None, max_
                            exitCode=code, stderr=stderr)
         try:
             resp = json.loads(lines[0])
-        except ValueError:
+        except (ValueError, RecursionError):
             return _record("invalid_response", detail="not JSON", exitCode=code, stderr=stderr)
         if not isinstance(resp, dict) or resp.get("jsonrpc") != "2.0" or resp.get("id") != request["id"]:
             return _record("invalid_response", detail="not a matching JSON-RPC 2.0 response", exitCode=code, stderr=stderr)

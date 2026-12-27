@@ -117,6 +117,25 @@ class T(unittest.TestCase):
         self.assertEqual(e.exception.code, "DUPLICATE_SUBMISSION")
         self.assertEqual(len(ledger), 1)
 
+    def test_overflowing_number_rejected(self):
+        raw = json.dumps(RESP).replace('"stages": 0', '"stages": 1e999')
+        with self.assertRaises(pc.Rejected) as c:
+            pc.validate(raw, REG, TARGET, "cdc.detect")
+        self.assertEqual(c.exception.code, "INVALID_JSON")
+
+    def test_reference_unknown_key_and_hierarchy_type(self):
+        self.rej(lambda r: r["results"][0]["references"][0].update(approved=True), "UNKNOWN_FIELD")
+        self.rej(lambda r: r["results"][0]["references"][0].update(hierarchy=5), "INVALID_TYPE")
+        r = copy.deepcopy(RESP)
+        r["results"][0]["references"][0]["hierarchy"] = "top.u_dma.req_valid"
+        self.assertEqual(pc.validate(json.dumps(r), REG, TARGET, "cdc.detect")["state"], "candidate")
+
+    def test_deeply_nested_json_rejected(self):
+        raw = '{"x":' + "[" * 200000 + "]" * 200000 + "}"
+        with self.assertRaises(pc.Rejected) as c:
+            pc.validate(raw, REG, TARGET, "cdc.detect")
+        self.assertEqual(c.exception.code, "INVALID_JSON")
+
 
 if __name__ == "__main__":
     unittest.main()

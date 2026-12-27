@@ -4,6 +4,7 @@ import json
 import sys
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -124,6 +125,32 @@ class T(unittest.TestCase):
         with self.assertRaises(pc.Rejected) as e:
             pc.admit(ledger, go()["candidate"])
         self.assertEqual(e.exception.code, "DUPLICATE_SUBMISSION")
+
+    def test_repeated_host_submission_rejected_by_receiving_path(self):
+        ledger = set()
+        first = pc.run_fixture_and_record(M, FIX, CAP, TARGET, {"mode": "ok"}, ledger=ledger)
+        second = pc.run_fixture_and_record(M, FIX, CAP, TARGET, {"mode": "ok"}, ledger=ledger)
+        self.assertEqual(first["outcome"], "candidate")
+        self.assertEqual((second["outcome"], second["rejection"]["code"]), ("rejected", "DUPLICATE_SUBMISSION"))
+        self.assertIsNone(second["candidate"])
+        self.assertEqual(len(ledger), 1)
+
+    def test_host_response_with_overflowing_number_rejected(self):
+        raw = ('{"pluginId":"ael.fixture.fake","pluginVersion":"1.0.0","snapshotId":"SNAPSHOT-FIXTURE-1",'
+               '"capability":"fake.analyze","results":[{"resultId":"R-1","ruleId":"CDC-001","severity":"error",'
+               '"message":"m","references":[],"evidence":{"stages":1e999}}]}')
+        stub = {"status": "ok", "result": None, "raw": raw.encode("utf-8"), "detail": "", "exitCode": 0, "stderr": ""}
+        with mock.patch.object(h, "run_plugin", return_value=stub):
+            r = pc.run_fixture_and_record(M, FIX, CAP, TARGET, {"mode": "ok"})
+        self.assertEqual((r["outcome"], r["rejection"]["code"]), ("rejected", "INVALID_JSON"))
+        self.assertIsNone(r["candidate"])
+
+    def test_host_response_too_deeply_nested_rejected(self):
+        raw = '{"x":' + "[" * 200000 + "]" * 200000 + "}"
+        stub = {"status": "ok", "result": None, "raw": raw.encode("utf-8"), "detail": "", "exitCode": 0, "stderr": ""}
+        with mock.patch.object(h, "run_plugin", return_value=stub):
+            r = pc.run_fixture_and_record(M, FIX, CAP, TARGET, {"mode": "ok"})
+        self.assertEqual((r["outcome"], r["rejection"]["code"]), ("rejected", "INVALID_JSON"))
 
 
 if __name__ == "__main__":

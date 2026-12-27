@@ -3,10 +3,12 @@
 Never writes approved links, EvidenceRun or canonical data. Approval is a separate human record."""
 import hashlib
 import json
+import math
 import uuid
 
 SEVERITIES = ("info", "warning", "error")
 REF_TYPES = ("rtl", "requirement", "verification")
+REF_KEYS = ("type", "entityId", "hierarchy")
 TOP_REQUIRED = ("pluginId", "pluginVersion", "snapshotId", "capability", "results")
 RESULT_REQUIRED = ("resultId", "ruleId", "severity", "message", "references")
 RESULT_OPTIONAL = ("evidence",)
@@ -36,6 +38,13 @@ def _invalid_constant(_value):
     raise ValueError("non-finite JSON value")
 
 
+def _finite_float(text):
+    value = float(text)
+    if not math.isfinite(value):
+        raise ValueError("non-finite JSON number")
+    return value
+
+
 def _well_formed(v):
     if isinstance(v, str):
         try:
@@ -48,6 +57,16 @@ def _well_formed(v):
     if isinstance(v, dict):
         return all(_well_formed(k) and _well_formed(x) for k, x in v.items())
     return True
+
+
+def _check_reference(ref, q):
+    if not isinstance(ref, dict) or ref.get("type") not in REF_TYPES or not _s(ref.get("entityId")):
+        raise Rejected("INVALID_REFERENCE", q)
+    for k in ref:
+        if k not in REF_KEYS:
+            raise Rejected("UNKNOWN_FIELD", f"{q}/{k}")
+    if "hierarchy" in ref and not _s(ref["hierarchy"]):
+        raise Rejected("INVALID_TYPE", f"{q}/hierarchy")
 
 
 def _check_result(r, i):
@@ -68,9 +87,7 @@ def _check_result(r, i):
     if not isinstance(r["references"], list):
         raise Rejected("INVALID_TYPE", f"{p}/references")
     for j, ref in enumerate(r["references"]):
-        q = f"{p}/references/{j}"
-        if not isinstance(ref, dict) or ref.get("type") not in REF_TYPES or not _s(ref.get("entityId")):
-            raise Rejected("INVALID_REFERENCE", q)
+        _check_reference(ref, f"{p}/references/{j}")
     if "evidence" in r and not isinstance(r["evidence"], dict):
         raise Rejected("INVALID_TYPE", f"{p}/evidence")
 
@@ -86,12 +103,14 @@ def validate(raw_text, registration, target, capability, entity_index=None):
     if not isinstance(raw, bytes):
         raise Rejected("INVALID_TYPE", "")
     try:
-        resp = json.loads(raw.decode("utf-8"), object_pairs_hook=_unique_object, parse_constant=_invalid_constant)
-    except (ValueError, UnicodeDecodeError):
+        resp = json.loads(raw.decode("utf-8"), object_pairs_hook=_unique_object,
+                          parse_constant=_invalid_constant, parse_float=_finite_float)
+        well_formed = _well_formed(resp)
+    except (ValueError, UnicodeDecodeError, RecursionError):
         raise Rejected("INVALID_JSON")
     if not isinstance(resp, dict):
         raise Rejected("INVALID_TYPE", "")
-    if not _well_formed(resp):
+    if not well_formed:
         raise Rejected("INVALID_TEXT", "")
     for k in TOP_REQUIRED:
         if k not in resp:
@@ -141,9 +160,10 @@ def admit(ledger, candidate):
     return candidate
 
 
-def run_fixture_and_record(manifest, trusted_root, capability, target, params=None, entity_index=None):
+def run_fixture_and_record(manifest, trusted_root, capability, target, params=None, entity_index=None, ledger=None):
     """Run one isolated-host request (plugin_host; trusted fixture root only) and validate the response.
     Returns a run record: fixture, target version, command, host status and candidate or rejection.
+    ledger: idempotency keys of admitted candidates; a repeated submission is rejected.
     Never approves, and never writes links, EvidenceRun or canonical data."""
     import plugin_host
     host = plugin_host.run_plugin(manifest, trusted_root, capability, params)
@@ -171,7 +191,10 @@ def run_fixture_and_record(manifest, trusted_root, capability, target, params=No
     registration = {"pluginId": manifest["id"], "version": manifest["version"],
                     "capabilities": manifest["capabilities"]}
     try:
-        rec["candidate"] = validate(host["raw"], registration, target, capability, entity_index)
+        candidate = validate(host["raw"], registration, target, capability, entity_index)
+        if ledger is not None:
+            admit(ledger, candidate)
+        rec["candidate"] = candidate
         rec["outcome"] = "candidate"
     except Rejected as e:
         rec["outcome"] = "rejected"
