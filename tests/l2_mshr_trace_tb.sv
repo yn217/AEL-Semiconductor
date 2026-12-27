@@ -6,7 +6,7 @@
 //
 //   TR <rst_n> <req_valid> <req_ready> <req_id> <req_addr> <mem_valid> <mem_ready> <mem_entry>
 //      <mem_line> <refill_valid> <refill_ready> <refill_entry> <refill_tag> <refill_violation>
-//      <resp_valid> <resp_ready> <resp_id> <resp_tag>
+//      <resp_valid> <resp_ready> <resp_id> <resp_tag> <mem_bank>
 // The memory model writes the line of the command into the low 32 bits of the refill data (tag), so a
 // response names its line from the ports alone. Scenario: +SCN=mix|full|merge|cmdstall|respstall|
 // reset|violation, +SEED=<n>.
@@ -67,10 +67,10 @@ module l2_mshr_trace_tb;
   end
 
   task automatic sample_edge();
-    $display("TR %0d %0d %0d %0d %h %0d %0d %0d %h %0d %0d %0d %h %0d %0d %0d %0d %h",
+    $display("TR %0d %0d %0d %0d %h %0d %0d %0d %h %0d %0d %0d %h %0d %0d %0d %0d %h %0d",
              rst_n, req_valid, req_ready, req_id, req_addr, mem_valid, mem_ready, mem_entry,
              mem_line, refill_valid, refill_ready, refill_entry, refill_data[31:0], refill_violation,
-             resp_valid, resp_ready, resp_id, resp_data[31:0]);
+             resp_valid, resp_ready, resp_id, resp_data[31:0], mem_bank);
     if (rst_n) begin
       req_taken = req_valid && req_ready;                  // dropped at the next falling edge
       if (resp_valid && resp_ready) id_busy[resp_id] = 0;

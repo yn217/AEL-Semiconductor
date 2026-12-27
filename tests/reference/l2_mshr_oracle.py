@@ -52,6 +52,8 @@ class Oracle:
             ln = ev["mem_hs"]
             ok = ln in pre and pre[ln]["phase"] == "WAIT_REFILL" and not pre[ln]["sent"]
             self._res(cycle, "mem_cmd_once", ["REQ-MSHR-004"], True, ok)
+            if "mem_bank" in ev:
+                self._res(cycle, "mem_bank", ["REQ-MSHR-001", "REQ-MSHR-004"], bank_of(ln), ev["mem_bank"])
         refill_ok = False
         if ev.get("refill") is not None:
             ln = ev["refill"]

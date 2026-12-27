@@ -1,0 +1,538 @@
+{
+  "kind": "fault",
+  "entries": {
+    "wrong bank": {
+      "verdict": "DETECTED",
+      "result": {
+        "runs": {
+          "full/1": {
+            "edges": 683,
+            "checks": 887,
+            "requests": 114,
+            "responses": 114,
+            "merges": 23,
+            "stalls": 477,
+            "oracle_errors": 91,
+            "failed_checkpoints": [
+              "mem_bank"
+            ],
+            "first_oracle_error": {
+              "cycle": 7,
+              "checkpoint": "mem_bank",
+              "requirementRefs": [
+                "REQ-MSHR-001",
+                "REQ-MSHR-004"
+              ],
+              "expected": 1,
+              "actual": 0,
+              "status": "fail",
+              "environmentViolation": false
+            },
+            "env_violations": 0,
+            "env_unflagged": 0,
+            "ended": true,
+            "sim_returncode": 0,
+            "sva_returncode": 0,
+            "sva_failed": []
+          },
+          "merge/1": {
+            "edges": 683,
+            "checks": 896,
+            "requests": 143,
+            "responses": 143,
+            "merges": 58,
+            "stalls": 440,
+            "oracle_errors": 85,
+            "failed_checkpoints": [
+              "mem_bank"
+            ],
+            "first_oracle_error": {
+              "cycle": 7,
+              "checkpoint": "mem_bank",
+              "requirementRefs": [
+                "REQ-MSHR-001",
+                "REQ-MSHR-004"
+              ],
+              "expected": 0,
+              "actual": 1,
+              "status": "fail",
+              "environmentViolation": false
+            },
+            "env_violations": 0,
+            "env_unflagged": 0,
+            "ended": true,
+            "sim_returncode": 0,
+            "sva_returncode": 0,
+            "sva_failed": []
+          },
+          "respstall/1": {
+            "edges": 683,
+            "checks": 742,
+            "requests": 59,
+            "responses": 59,
+            "merges": 11,
+            "stalls": 528,
+            "oracle_errors": 48,
+            "failed_checkpoints": [
+              "mem_bank"
+            ],
+            "first_oracle_error": {
+              "cycle": 5,
+              "checkpoint": "mem_bank",
+              "requirementRefs": [
+                "REQ-MSHR-001",
+                "REQ-MSHR-004"
+              ],
+              "expected": 1,
+              "actual": 0,
+              "status": "fail",
+              "environmentViolation": false
+            },
+            "env_violations": 0,
+            "env_unflagged": 0,
+            "ended": true,
+            "sim_returncode": 0,
+            "sva_returncode": 0,
+            "sva_failed": []
+          }
+        },
+        "oracle_errors": 224,
+        "env_violations": 0,
+        "env_unflagged": 0,
+        "sva_failures": []
+      }
+    },
+    "wrong response ID": {
+      "verdict": "DETECTED",
+      "result": {
+        "runs": {
+          "full/1": {
+            "edges": 683,
+            "checks": 950,
+            "requests": 106,
+            "responses": 106,
+            "merges": 35,
+            "stalls": 584,
+            "oracle_errors": 364,
+            "failed_checkpoints": [
+              "mem_cmd_once",
+              "refill_violation",
+              "req_ready",
+              "resp_fifo"
+            ],
+            "first_oracle_error": {
+              "cycle": 18,
+              "checkpoint": "resp_fifo",
+              "requirementRefs": [
+                "REQ-MSHR-005"
+              ],
+              "expected": true,
+              "actual": false,
+              "status": "fail",
+              "environmentViolation": false
+            },
+            "env_violations": 80,
+            "env_unflagged": 80,
+            "ended": true,
+            "sim_returncode": 0,
+            "sva_returncode": 0,
+            "sva_failed": []
+          },
+          "merge/1": {
+            "edges": 683,
+            "checks": 968,
+            "requests": 138,
+            "responses": 138,
+            "merges": 131,
+            "stalls": 578,
+            "oracle_errors": 412,
+            "failed_checkpoints": [
+              "mem_cmd_once",
+              "refill_violation",
+              "req_ready",
+              "resp_fifo"
+            ],
+            "first_oracle_error": {
+              "cycle": 15,
+              "checkpoint": "resp_fifo",
+              "requirementRefs": [
+                "REQ-MSHR-005"
+              ],
+              "expected": true,
+              "actual": false,
+              "status": "fail",
+              "environmentViolation": false
+            },
+            "env_violations": 76,
+            "env_unflagged": 76,
+            "ended": true,
+            "sim_returncode": 0,
+            "sva_returncode": 0,
+            "sva_failed": []
+          },
+          "respstall/1": {
+            "edges": 683,
+            "checks": 808,
+            "requests": 68,
+            "responses": 68,
+            "merges": 35,
+            "stalls": 574,
+            "oracle_errors": 221,
+            "failed_checkpoints": [
+              "mem_cmd_once",
+              "refill_violation",
+              "req_ready",
+              "resp_fifo"
+            ],
+            "first_oracle_error": {
+              "cycle": 9,
+              "checkpoint": "resp_fifo",
+              "requirementRefs": [
+                "REQ-MSHR-005"
+              ],
+              "expected": true,
+              "actual": false,
+              "status": "fail",
+              "environmentViolation": false
+            },
+            "env_violations": 48,
+            "env_unflagged": 48,
+            "ended": true,
+            "sim_returncode": 0,
+            "sva_returncode": 0,
+            "sva_failed": []
+          }
+        },
+        "oracle_errors": 997,
+        "env_violations": 204,
+        "env_unflagged": 204,
+        "sva_failures": []
+      }
+    },
+    "free on refill": {
+      "verdict": "DETECTED",
+      "result": {
+        "runs": {
+          "full/1": {
+            "edges": 683,
+            "checks": 104,
+            "requests": 16,
+            "responses": 0,
+            "merges": 6,
+            "stalls": 64,
+            "oracle_errors": 29,
+            "failed_checkpoints": [
+              "mem_cmd_once",
+              "refill_violation",
+              "req_ready"
+            ],
+            "first_oracle_error": {
+              "cycle": 17,
+              "checkpoint": "req_ready",
+              "requirementRefs": [
+                "REQ-MSHR-001",
+                "REQ-MSHR-002",
+                "REQ-MSHR-003"
+              ],
+              "expected": false,
+              "actual": true,
+              "status": "fail",
+              "environmentViolation": false
+            },
+            "env_violations": 9,
+            "env_unflagged": 9,
+            "ended": true,
+            "sim_returncode": 0,
+            "sva_returncode": 0,
+            "sva_failed": []
+          },
+          "merge/1": {
+            "edges": 683,
+            "checks": 96,
+            "requests": 16,
+            "responses": 0,
+            "merges": 13,
+            "stalls": 59,
+            "oracle_errors": 30,
+            "failed_checkpoints": [
+              "mem_cmd_once",
+              "refill_violation",
+              "req_ready"
+            ],
+            "first_oracle_error": {
+              "cycle": 20,
+              "checkpoint": "req_ready",
+              "requirementRefs": [
+                "REQ-MSHR-001",
+                "REQ-MSHR-002",
+                "REQ-MSHR-003"
+              ],
+              "expected": false,
+              "actual": true,
+              "status": "fail",
+              "environmentViolation": false
+            },
+            "env_violations": 9,
+            "env_unflagged": 9,
+            "ended": true,
+            "sim_returncode": 0,
+            "sva_returncode": 0,
+            "sva_failed": []
+          },
+          "respstall/1": {
+            "edges": 683,
+            "checks": 47,
+            "requests": 16,
+            "responses": 0,
+            "merges": 8,
+            "stalls": 12,
+            "oracle_errors": 24,
+            "failed_checkpoints": [
+              "mem_cmd_once",
+              "refill_violation",
+              "req_ready"
+            ],
+            "first_oracle_error": {
+              "cycle": 8,
+              "checkpoint": "req_ready",
+              "requirementRefs": [
+                "REQ-MSHR-001",
+                "REQ-MSHR-002",
+                "REQ-MSHR-003"
+              ],
+              "expected": false,
+              "actual": true,
+              "status": "fail",
+              "environmentViolation": false
+            },
+            "env_violations": 7,
+            "env_unflagged": 7,
+            "ended": true,
+            "sim_returncode": 0,
+            "sva_returncode": 0,
+            "sva_failed": []
+          }
+        },
+        "oracle_errors": 83,
+        "env_violations": 25,
+        "env_unflagged": 25,
+        "sva_failures": []
+      }
+    },
+    "merge requires free": {
+      "verdict": "DETECTED",
+      "result": {
+        "runs": {
+          "full/1": {
+            "edges": 683,
+            "checks": 883,
+            "requests": 106,
+            "responses": 106,
+            "merges": 22,
+            "stalls": 491,
+            "oracle_errors": 40,
+            "failed_checkpoints": [
+              "mem_cmd_once",
+              "refill_violation",
+              "req_ready"
+            ],
+            "first_oracle_error": {
+              "cycle": 67,
+              "checkpoint": "req_ready",
+              "requirementRefs": [
+                "REQ-MSHR-001",
+                "REQ-MSHR-002",
+                "REQ-MSHR-003"
+              ],
+              "expected": true,
+              "actual": false,
+              "status": "fail",
+              "environmentViolation": false
+            },
+            "env_violations": 4,
+            "env_unflagged": 4,
+            "ended": true,
+            "sim_returncode": 0,
+            "sva_returncode": 0,
+            "sva_failed": []
+          },
+          "merge/1": {
+            "edges": 683,
+            "checks": 896,
+            "requests": 143,
+            "responses": 143,
+            "merges": 58,
+            "stalls": 440,
+            "oracle_errors": 0,
+            "failed_checkpoints": [],
+            "first_oracle_error": null,
+            "env_violations": 0,
+            "env_unflagged": 0,
+            "ended": true,
+            "sim_returncode": 0,
+            "sva_returncode": 0,
+            "sva_failed": []
+          },
+          "respstall/1": {
+            "edges": 683,
+            "checks": 770,
+            "requests": 66,
+            "responses": 66,
+            "merges": 24,
+            "stalls": 530,
+            "oracle_errors": 64,
+            "failed_checkpoints": [
+              "mem_cmd_once",
+              "refill_violation",
+              "req_ready",
+              "resp_fifo"
+            ],
+            "first_oracle_error": {
+              "cycle": 85,
+              "checkpoint": "req_ready",
+              "requirementRefs": [
+                "REQ-MSHR-001",
+                "REQ-MSHR-002",
+                "REQ-MSHR-003"
+              ],
+              "expected": true,
+              "actual": false,
+              "status": "fail",
+              "environmentViolation": false
+            },
+            "env_violations": 12,
+            "env_unflagged": 12,
+            "ended": true,
+            "sim_returncode": 0,
+            "sva_returncode": 0,
+            "sva_failed": []
+          }
+        },
+        "oracle_errors": 104,
+        "env_violations": 16,
+        "env_unflagged": 16,
+        "sva_failures": []
+      }
+    },
+    "allocate when waiter full": {
+      "verdict": "DETECTED",
+      "result": {
+        "runs": {
+          "full/1": {
+            "edges": 683,
+            "checks": 910,
+            "requests": 132,
+            "responses": 122,
+            "merges": 52,
+            "stalls": 464,
+            "oracle_errors": 313,
+            "failed_checkpoints": [
+              "mem_cmd_once",
+              "refill_violation",
+              "req_ready",
+              "resp_fifo"
+            ],
+            "first_oracle_error": {
+              "cycle": 30,
+              "checkpoint": "req_ready",
+              "requirementRefs": [
+                "REQ-MSHR-001",
+                "REQ-MSHR-002",
+                "REQ-MSHR-003"
+              ],
+              "expected": false,
+              "actual": true,
+              "status": "fail",
+              "environmentViolation": false
+            },
+            "env_violations": 72,
+            "env_unflagged": 68,
+            "ended": true,
+            "sim_returncode": 0,
+            "sva_returncode": 0,
+            "sva_failed": []
+          },
+          "merge/1": {
+            "edges": 683,
+            "checks": 331,
+            "requests": 79,
+            "responses": 64,
+            "merges": 75,
+            "stalls": 72,
+            "oracle_errors": 251,
+            "failed_checkpoints": [
+              "mem_cmd_once",
+              "refill_violation",
+              "req_ready",
+              "resp_fifo"
+            ],
+            "first_oracle_error": {
+              "cycle": 7,
+              "checkpoint": "req_ready",
+              "requirementRefs": [
+                "REQ-MSHR-001",
+                "REQ-MSHR-002",
+                "REQ-MSHR-003"
+              ],
+              "expected": false,
+              "actual": true,
+              "status": "fail",
+              "environmentViolation": false
+            },
+            "env_violations": 60,
+            "env_unflagged": 56,
+            "ended": true,
+            "sim_returncode": 0,
+            "sva_returncode": 0,
+            "sva_failed": [
+              "a_resp_hold"
+            ]
+          },
+          "respstall/1": {
+            "edges": 683,
+            "checks": 375,
+            "requests": 58,
+            "responses": 43,
+            "merges": 33,
+            "stalls": 169,
+            "oracle_errors": 143,
+            "failed_checkpoints": [
+              "mem_cmd_once",
+              "refill_violation",
+              "req_ready",
+              "resp_fifo"
+            ],
+            "first_oracle_error": {
+              "cycle": 71,
+              "checkpoint": "req_ready",
+              "requirementRefs": [
+                "REQ-MSHR-001",
+                "REQ-MSHR-002",
+                "REQ-MSHR-003"
+              ],
+              "expected": false,
+              "actual": true,
+              "status": "fail",
+              "environmentViolation": false
+            },
+            "env_violations": 37,
+            "env_unflagged": 36,
+            "ended": true,
+            "sim_returncode": 0,
+            "sva_returncode": 0,
+            "sva_failed": [
+              "a_resp_hold"
+            ]
+          }
+        },
+        "oracle_errors": 707,
+        "env_violations": 169,
+        "env_unflagged": 160,
+        "sva_failures": [
+          "merge/1: a_resp_hold",
+          "respstall/1: a_resp_hold"
+        ]
+      }
+    }
+  }
+}
