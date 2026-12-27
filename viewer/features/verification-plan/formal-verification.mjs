@@ -154,6 +154,9 @@ export function setupLocalFormal({request,snapshot}){
     '<h4>仮定監査</h4><button data-assumption-check disabled>仮定整合性を検査</button>'+
     '<pre data-assumption-status style="white-space:pre-wrap;max-height:15vh;overflow:auto"></pre>'+
     '<pre data-assumptions style="white-space:pre-wrap;max-height:20vh;overflow:auto"></pre>'+
+    '<label>除外する仮定 <select data-without disabled></select></label> <button data-what-preview disabled>比較を確認</button> '+
+    '<section data-what-confirm hidden><pre data-what-plan style="white-space:pre-wrap;max-height:20vh;overflow:auto"></pre>'+
+    '<button data-what-run>仮定を除いて検査</button> <button data-what-cancel>取消</button></section><pre data-what-result style="white-space:pre-wrap;max-height:25vh;overflow:auto"></pre>'+
     '<h4>Solver 結果・範囲</h4><p data-result-summary role="status"></p><pre data-result style="white-space:pre-wrap;max-height:35vh;overflow:auto"></pre>'+
     '<details><summary>Solver 入力（SMT-LIB）</summary><pre data-smtlib style="white-space:pre-wrap;max-height:25vh;overflow:auto"></pre></details>'+
     '<div data-witness></div><button data-review>独立承認を確認</button> <button data-approve disabled>承認</button> '+
@@ -166,9 +169,10 @@ export function setupLocalFormal({request,snapshot}){
   const node=(tag,text)=>{const n=document.createElement(tag);n.textContent=text;return n}
   const pretty=v=>JSON.stringify(v,null,2)
   let generation=0,editVersion=0,controller=null,model=null,offset=0,modelNext=null,selected=null,preview=null,approval=null
-  let busy=false,translationNext=null,runPreview=null
+  let busy=false,translationNext=null,runPreview=null,whatPreview=null
   function clearRunPreview(){runPreview=null;$('run-confirm').hidden=true;$('run-plan').textContent=''}
-  function invalidate(){editVersion++;preview=approval=null;clearRunPreview();$('save').disabled=$('approve').disabled=true}
+  function clearWhat(){whatPreview=null;$('what-confirm').hidden=true;$('what-plan').textContent=''}
+  function invalidate(){editVersion++;preview=approval=null;clearRunPreview();clearWhat();$('save').disabled=$('approve').disabled=true}
   function identity(){
     const actor=$('actor').value.trim(),reason=$('reason').value.trim()
     if(!actor||!reason)throw Error('担当者と操作理由を入力してください。')
@@ -199,9 +203,11 @@ export function setupLocalFormal({request,snapshot}){
     $('assumption-status').textContent=''
     $('result-summary').textContent=''
     $('mapping').textContent='';$('translation-next').disabled=true;translationNext=null
+    clearWhat();$('without').replaceChildren();$('without').disabled=$('what-preview').disabled=true;$('what-result').textContent=''
   }
   async function inspect(index){
     if(!model)return
+    clearWhat();$('what-result').textContent='';$('without').replaceChildren();$('without').disabled=$('what-preview').disabled=true
     const d=await scoped('inspect',{modelDigest:model.modelDigest,index});selected=index
     const refs=new Set(d.obligation.evidenceRefs||[])
     $('source').textContent=pretty({obligation:d.obligation,types:d.types,evidence:Object.fromEntries([...refs].map(k=>[k,d.evidence[k]]))})
@@ -221,6 +227,10 @@ export function setupLocalFormal({request,snapshot}){
     lane.append(node('small','シミュレーション波形は別の実行証跡です。'))
     $('diagnose').disabled=!model.approval||!d.result||d.obligation.mode==='BMC'||d.obligation.kind==='REPLAY'
     $('retry').disabled=!model.approval||!d.result||['SAT','UNSAT'].includes(r.result)
+    if(model.approval&&d.result&&d.obligation.mode!=='BMC'&&d.obligation.kind!=='REPLAY'){
+      for(const a of d.assumptions)$('without').add(new Option(a.id+' · '+a.origin,a.id))
+      $('without').disabled=$('what-preview').disabled=!d.assumptions.length
+    }
   }
   async function obligations(start=0){
     if(!model)return
@@ -305,6 +315,17 @@ export function setupLocalFormal({request,snapshot}){
     await obligations(offset);$('status').textContent='次の義務の実行を記録しました。'})
   action('diagnose',async()=>{if(!model||selected===null)return
     await scoped('formal-diagnose',{modelDigest:model.modelDigest,index:selected},true);await inspect(selected)})
+  $('without').onchange=clearWhat
+  action('what-preview',async()=>{if(!model||selected===null||!$('without').value)return
+    clearWhat();const dg=model.modelDigest,i=selected,aid=$('without').value,version=editVersion
+    const p=await scoped('sensitivity-preview',{modelDigest:dg,index:i,assumptionId:aid})
+    if(version!==editVersion||dg!==model?.modelDigest||i!==selected||aid!==$('without').value)return
+    whatPreview={dg,i,aid,token:p.previewDigest};$('what-plan').textContent=pretty(p);$('what-confirm').hidden=false})
+  action('what-cancel',async()=>clearWhat())
+  action('what-run',async()=>{const p=whatPreview
+    if(!p||p.dg!==model?.modelDigest||p.i!==selected||p.aid!==$('without').value)throw Error('比較を再確認してください。')
+    clearWhat();const r=await scoped('formal-sensitivity',{modelDigest:p.dg,index:p.i,assumptionId:p.aid,previewDigest:p.token},true)
+    $('what-result').textContent='未承認の仮定変更による比較\n'+pretty(r)})
   action('retry',async()=>{if(!model||selected===null)return;const i=selected
     await scoped('formal-retry',{modelDigest:model.modelDigest,index:i},true);await obligations(offset);await inspect(i)})
   for(const k of ['actor','reason','spec'])$(k).oninput=invalidate

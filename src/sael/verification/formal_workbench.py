@@ -12,6 +12,19 @@ from formal_obligations import KINDS, query, conjunction, replay, replay_trace
 VERSION = "SEC023-z3-1"
 
 
+def sensitivity_plan(spec, binding, model_digest, index, assumption_id):
+    if type(index) is not int or not 0 <= index < len(spec["obligations"]):
+        raise ValueError("invalid obligation index")
+    obligation = spec["obligations"][index]
+    if obligation.get("mode") == "BMC" or obligation["kind"] == "REPLAY":
+        raise ValueError("assumption sensitivity supports static queries only")
+    assumption = next((a for a in spec.get("assumptions", []) if a["id"] == assumption_id), None)
+    if assumption is None:
+        raise ValueError("unknown assumption")
+    return dict(index=index, assumption=assumption, obligation=obligation,
+                previewDigest=digest([binding, model_digest, index, assumption_id, "WITHOUT"]))
+
+
 def prepare(root, scope, spec):
     if not isinstance(spec, dict):
         raise ValueError("formal model required")
@@ -190,6 +203,8 @@ def action(root, scope, operation, actor, reason, payload):
             PRIMARY KEY(binding,model,ordinal));
           CREATE TABLE IF NOT EXISTS assumption_audits(binding TEXT,model TEXT,engine TEXT,body TEXT,
             PRIMARY KEY(binding,model,engine));
+          CREATE TABLE IF NOT EXISTS sensitivity_runs(binding TEXT,model TEXT,token TEXT,body TEXT,
+            PRIMARY KEY(binding,model,token));
         """)
         if operation == "formal-evidence-preview":
             return dict(evidence=bound_evidence(root, scope, payload.get("evidence", [])))
@@ -253,6 +268,27 @@ def action(root, scope, operation, actor, reason, payload):
             return report
         if not db.execute("SELECT 1 FROM approvals WHERE binding=? AND digest=?", (binding, dg)).fetchone():
             raise ValueError("formal model approval required")
+        if operation == "formal-sensitivity":
+            i, aid = payload.get("index"), payload.get("assumptionId")
+            plan = sensitivity_plan(spec, binding, dg, i, aid)
+            token = plan["previewDigest"]
+            if payload.get("previewDigest") != token:
+                raise ValueError("formal sensitivity preview changed")
+            original = db.execute("SELECT body FROM results WHERE binding=? AND model=? AND ordinal=?",
+                                  (binding, dg, i)).fetchone()
+            if not original:
+                raise ValueError("run the original obligation first")
+            cached = db.execute("SELECT body FROM sensitivity_runs WHERE binding=? AND model=? AND token=?",
+                                (binding, dg, token)).fetchone()
+            if cached:
+                return dict(json.loads(cached[0]), reused=True)
+            draft = dict(spec, assumptions=[a for a in spec.get("assumptions", []) if a["id"] != aid])
+            result = execute_static_batch(draft, [spec["obligations"][i]])[0]
+            result["modelReview"] = "WHAT_IF_UNAPPROVED"
+            report = dict(original=json.loads(original[0]), without=result, removedAssumption=aid,
+                          modelDigest=dg, index=i, actor=actor, reason=reason, reused=False)
+            db.execute("INSERT OR IGNORE INTO sensitivity_runs VALUES (?,?,?,?)", (binding, dg, token, json.dumps(report)))
+            return report
         if operation == "formal-run":
             size = payload.get("size", 1)
             if type(size) is not int or not 1 <= size <= 4:

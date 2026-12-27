@@ -53,6 +53,16 @@ class FormalGatewayTests(unittest.TestCase):
             self.assertIn("smtlib", result)
             progress = call("obligations", modelDigest=dg)["model"]["progress"]
             self.assertEqual(progress, dict(decided=1, remaining=0, statuses={"SAT": 1}))
+            plan = call("sensitivity-preview", modelDigest=dg, index=0, assumptionId="A1")
+            self.assertEqual(plan["assumption"]["id"], "A1")
+            with self.assertRaises(ValueError):
+                call("formal-sensitivity", "reviewer", modelDigest=dg, index=0, assumptionId="A1", previewDigest="stale")
+            args = dict(modelDigest=dg, index=0, assumptionId="A1", previewDigest=plan["previewDigest"])
+            comparison = call("formal-sensitivity", "reviewer", **args)
+            self.assertEqual(comparison["without"]["modelReview"], "WHAT_IF_UNAPPROVED")
+            self.assertFalse(comparison["reused"])
+            self.assertTrue(call("formal-sensitivity", "reviewer", **args)["reused"])
+            self.assertEqual(call("inspect", modelDigest=dg, index=0)["result"], result)
             with patch("readonly_scope_cache.current_scope", return_value=([], dict(scope, snapshotId="s2"))):
                 with self.assertRaises(ValueError):
                     call("inspect", modelDigest=dg, index=0)

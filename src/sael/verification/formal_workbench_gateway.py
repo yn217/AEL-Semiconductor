@@ -12,7 +12,7 @@ from security_confidentiality import check_relative_path
 
 OPERATIONS = {"formal-evidence-preview", "formal-preview", "formal-save", "formal-approve-preview",
               "formal-approve", "formal-run", "formal-page", "formal-detail", "formal-retry", "formal-diagnose",
-              "formal-assumption-audit"}
+              "formal-assumption-audit", "formal-sensitivity"}
 
 
 def _ledger(root):
@@ -70,7 +70,7 @@ def dispatch(root, snapshot, profile, operation, payload=None, actor="", reason=
     if scope is None or (scope.get("snapshotId"), scope.get("profileId")) != (snapshot, profile):
         raise ValueError("Source scope unavailable")
     args = {k: v for k, v in payload.items() if k != "scopeId"}
-    if operation in ("models", "obligations", "inspect", "translation", "run-preview"):
+    if operation in ("models", "obligations", "inspect", "translation", "run-preview", "sensitivity-preview"):
         db = _ledger(root)
         if db is None:
             if operation == "models":
@@ -112,6 +112,20 @@ def dispatch(root, snapshot, profile, operation, payload=None, actor="", reason=
                 return dict(index=index, obligation=spec["obligations"][index], assumptions=spec.get("assumptions", []),
                             approximation=spec["approximation"], timeoutMs=spec.get("timeoutMs", 1000),
                             previewDigest=digest([scope_binding(scope), dg, index, "RUN"]))
+            if operation == "sensitivity-preview":
+                if set(args) != {"modelDigest", "index", "assumptionId"}:
+                    raise ValueError("Invalid sensitivity preview parameters")
+                dg = args["modelDigest"]
+                spec, info = _model(db, scope, dg)
+                if not info["approval"]:
+                    raise ValueError("Approved model required")
+                plan = workbench.sensitivity_plan(spec, scope_binding(scope), dg, args["index"], args["assumptionId"])
+                row = db.execute("SELECT body FROM results WHERE binding=? AND model=? AND ordinal=?",
+                                 (scope_binding(scope), dg, args["index"])).fetchone()
+                if not row:
+                    raise ValueError("Original result required")
+                return dict(plan, original=json.loads(row[0]), approximation=spec["approximation"],
+                            timeoutMs=spec.get("timeoutMs", 1000))
             if operation == "obligations":
                 if set(args) - {"modelDigest", "offset"}:
                     raise ValueError("Invalid obligation page")
