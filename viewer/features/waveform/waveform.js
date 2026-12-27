@@ -273,7 +273,7 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
     if(canvas.height!==pixelHeight)canvas.height=pixelHeight
     ctx.setTransform(dpr,0,0,dpr,0,0)
     ctx.fillStyle='#111b25';ctx.fillRect(0,0,width,height)
-    if(!wave){$('wave-table-body').replaceChildren();return}
+    if(!wave){renderSignalTable();return}
     const start=BigInt(wave.start), end=BigInt(wave.end), span=end-start||1n
     if($('wave-table').open)renderSignalTable()
     const px=t=>label+Number((BigInt(t)-start)*1000000n/span)/1000000*(width-label-12)
