@@ -387,7 +387,8 @@
    "legacy_path": "schemas/semiconductor-ir-candidate.schema.json",
    "area": "schemas",
    "status": "candidate",
-   "sha256": "2cf6d945a8115c90ff71f9197ac748be36b4d189844eb1b28ac7d8164a1708bc"
+   "sha256": "88badaad1bcc387e3075bbdfae72a8cd4b7fc4a972ad3e109cd364b4b690a1ab",
+   "revised_after_move": "4472436b (#213)"
   },
   {
    "path": "contracts/schemas/soc-consistency-candidate.schema.json",
