@@ -341,6 +341,7 @@ export function setupVerificationSources(button,{request,snapshot,getSelection=(
         finally{
           aspect.disabled=state.disabled=reason.disabled=reload.disabled=false
           navigation.forEach((button,index)=>{button.disabled=disabledBefore[index]})
+          undo.disabled=!history?.canUndo;redo.disabled=!history?.canRedo
         }
       }
       const actions=node('section','');actions.className='verification-semantic-actions'
