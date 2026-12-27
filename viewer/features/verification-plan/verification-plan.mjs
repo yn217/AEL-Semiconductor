@@ -86,11 +86,28 @@ export function setupVerificationPlan(button,{request,snapshot,openRequirement,o
               const condition=document.createElement('p')
               condition.textContent='義務の条件 · '+(ob.condition||'未記録')+' · '+(ob.lifecycle||'版状態不明')
               detail.append(condition)
+              const basis=document.createElement('p')
+              basis.textContent='期待根拠 · '+(ob.sourceAnchorRefs?.join(' / ')||'未記録')+
+                ' · 期待値 '+(ob.expectedBehavior||'TBD')
+              detail.append(basis)
               const links=ob.patternLinks
               if(ob.applicability==='applicable'&&!links?.count){
                 const open=document.createElement('button');open.type='button';open.textContent='要求原文と検証計画を開く'
                 open.onclick=()=>{dialog.close();openRequirement(row.requirementId)}
                 detail.append(open)
+                const draft=document.createElement('button');draft.type='button';draft.textContent='パタン下書き候補を出力'
+                draft.onclick=()=>{
+                  // A sidecar proposal preserves unknowns for the editor/reviewer.
+                  const proposal={kind:'VerificationPatternProposal',status:'draft',snapshotId:snapshot.snapshotId,
+                    profileId:snapshot.profileId,requirements:[row.requirementId],obligationRefs:[ob.id],
+                    sourceAnchorRefs:ob.sourceAnchorRefs||[],precondition:ob.condition||'TBD',
+                    stimulus:'TBD',expected:ob.expectedBehavior||'TBD',observables:'TBD',timing:'TBD',
+                    checker:'TBD',reviewState:'unreviewed'}
+                  const url=URL.createObjectURL(new Blob([JSON.stringify(proposal,null,2)],{type:'application/json'}))
+                  const a=document.createElement('a');a.href=url;a.download='pattern-proposal.json';a.click()
+                  setTimeout(()=>URL.revokeObjectURL(url),1000)
+                }
+                detail.append(draft)
               }
               if(links){
                 const note=document.createElement('p')
