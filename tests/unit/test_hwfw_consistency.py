@@ -61,3 +61,17 @@ class HwFw(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+class EvidenceIsolationTest(unittest.TestCase):
+    def test_comparison_retains_both_sides_without_mutating_evidence(self):
+        import copy
+        hw = [copy.deepcopy(STATUS)]
+        sw = fw(address=0x14, access="RW", reset=1)
+        hw[0]["sourceRefs"] = ["hw#L1"]
+        sw[0]["sourceRefs"] = ["fw#L2"]
+        findings = hf.compare_registers(hw, sw)
+        sw[0]["sourceRefs"].append("later")
+        address = next(f for f in findings if f["kind"] == "address")
+        self.assertEqual((address["hwRefs"], address["fwRefs"]), (["hw#L1"], ["fw#L2"]))
+        self.assertEqual({f["kind"] for f in findings if f["status"] == "diff_candidate"},
+                         {"address", "access", "reset"})
