@@ -43,8 +43,10 @@ async function run(){
     operations.push({action:'select',anchor:id})
     await modal.locator('[data-action="add"]').click()
     await modal.getByLabel('選択した原文の置換候補').fill('仕様編集の受入候補')
+    await modal.getByRole('tab',{name:'Markdown'}).click()
+    assert.equal(await modal.getByLabel('選択した原文の置換候補').inputValue(),'仕様編集の受入候補')
     await modal.getByRole('button',{name:'閉じる'}).click()
-    await modal.getByRole('alert').filter({hasText:'編集中の原文'}).waitFor()
+    await modal.getByRole('alert').filter({hasText:'閉じてください'}).waitFor()
     await modal.getByRole('button',{name:'編集に戻る'}).click()
     assert.equal(await modal.getByLabel('選択した原文の置換候補').inputValue(),'仕様編集の受入候補')
     await modal.getByRole('button',{name:'Draft に反映'}).click()
@@ -99,3 +101,4 @@ async function run(){
   }finally{if(browser)await browser.close();if(server)server.kill()}
 }
 run().catch(e=>{console.error(e);process.exitCode=1})
+

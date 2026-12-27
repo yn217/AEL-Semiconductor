@@ -61,6 +61,43 @@ def validate_ledger(records):
     return records
 
 
+def validate_mapping_groups(records, groups):
+    """Check explicit many-to-many mappings without collapsing legacy identities.
+
+    Groups contain legacyIds and targetIds. Unmapped/new/conflicting records
+    remain outside these groups and are reported by the ledger summary.
+    """
+    validate_ledger(records)
+    ledger = {r['legacyId']: r for r in records}
+    seen = set()
+    for group in groups:
+        legacy, targets = group.get('legacyIds'), group.get('targetIds')
+        if any(not isinstance(ids, list) or not ids or
+               any(not isinstance(i, str) or not i for i in ids) or len(ids) != len(set(ids))
+               for ids in (legacy, targets)):
+            raise ValueError('mapping group needs unique legacyIds and targetIds')
+        kind = ('1' if len(legacy) == 1 else 'N') + ':' + ('1' if len(targets) == 1 else 'N' if len(legacy) == 1 else 'M')
+        linked = set()
+        for key in legacy:
+            if key in seen or key not in ledger or ledger[key]['mappingKind'] != kind:
+                raise ValueError('inconsistent mapping group: ' + key)
+            record = ledger[key]
+            components = record.get('targetComponentIds', [record.get('targetComponentId')])
+            if (not isinstance(components, list) or not components or
+                    any(not isinstance(c, str) or not c for c in components) or
+                    len(components) != len(set(components)) or not set(components) <= set(targets)):
+                raise ValueError('inconsistent target components: ' + key)
+            linked.update(components)
+            seen.add(key)
+        if linked != set(targets):
+            raise ValueError('inconsistent target components in mapping group')
+    required = {key for key, r in ledger.items() if r['status'] in MAPPED_STATUSES
+                and r['mappingKind'] in ('1:1', '1:N', 'N:1', 'N:M')}
+    if required - seen:
+        raise ValueError('missing mapping group: ' + ', '.join(sorted(required - seen)))
+    return True
+
+
 def summarize(records, legacy_universe=None):
     """L = legacy functions, M = mapped, V = compatibility verified, X = approved removals.
 

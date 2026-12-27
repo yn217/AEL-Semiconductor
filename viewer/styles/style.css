@@ -99,6 +99,8 @@ main{flex:1;min-height:0;display:grid;grid-template-columns:var(--left,45%) 28px
 #trace-dock .trace-tabs [aria-selected="true"]{border-color:var(--a);color:var(--a)}
 #trace-dock .trace-toolbar{grid-column:1/-1;justify-content:space-between}
 #trace-dock .trace-toolbar label{display:flex;align-items:center;gap:5px}
+#trace-dock .trace-toolbar{flex-wrap:wrap}
+#trace-dock .trace-status-links:not([hidden]){display:flex;gap:4px;flex-wrap:wrap}
 #trace-dock select{width:auto;margin:0;padding:2px 6px}
 #trace-dock [data-trace-count],#trace-dock [data-trace-page]{color:var(--dim);font-size:12px}
 #trace-dock [role="tabpanel"]:not([hidden]){height:clamp(104px,20vh,210px)}

@@ -13,6 +13,20 @@ def att(dec, st="COMPLETED", ev=True):
 
 
 class UsabilityEval(unittest.TestCase):
+    def test_paired_comparison_clusters_participants_and_reports_missing(self):
+        rows = [{"participantId": p, "taskId": t, "condition": c, "value": v}
+                for p in ("P1", "P2") for t in ("T1", "T2")
+                for c, v in (("A", 10), ("B", 7))]
+        rows.append({"participantId": "P3", "taskId": "T1", "condition": "A", "value": 1})
+        report = u.paired_comparison(rows, min_n=2, resamples=100)
+        self.assertEqual((report["paired_tasks"], report["unpaired_tasks"]), (4, 1))
+        self.assertEqual(report["participant_mean_differences"]["n"], 2)
+        self.assertEqual(report["participant_mean_differences"]["ci95"], [-3, -3])
+        self.assertEqual(report["task_differences"]["T1"]["median"], -3)
+        self.assertIsNone(u.paired_comparison(rows)["participant_mean_differences"]["ci95"])
+        with self.assertRaises(ValueError):
+            u.paired_comparison(rows + [rows[0]])
+
     def test_task_valid_and_oracle_independence(self):
         self.assertEqual(u.validate_task(TASK), [])
         bad = dict(TASK, oracle={"accept": ["x"], "source": "ai", "reviewed_by": "a", "accepted": True})

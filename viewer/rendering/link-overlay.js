@@ -78,6 +78,69 @@ export function setupLinkOverlay(){
   retry.hidden=true
   button.after(retry)
   retry.onclick=()=>window.dispatchEvent(new CustomEvent('sael:trace-retry'))
+  const directionControls=document.createElement('span')
+  directionControls.className='trace-direction-controls'
+  directionControls.setAttribute('role','group')
+  directionControls.setAttribute('aria-label','画面外の関連範囲')
+  directionControls.hidden=true
+  let directionSummary=null, directionKey=''
+  const directions=[['rtl','above'],['rtl','below'],['source','above'],['source','below']]
+  const otherStates=document.createElement('details'), otherTitle=document.createElement('summary')
+  otherTitle.textContent='他の状態';otherStates.append(otherTitle)
+  function directionButton(pane,direction,state,parent){
+    const b=document.createElement('button')
+    b.type='button';parent.append(b)
+    b.onclick=()=>{
+      const summary=directionSummary
+      const selected=state?summary?.states?.[state]:summary
+      const target=(pane==='source'?selected?.source:selected)?.[direction+'Target']
+      if(target)window.dispatchEvent(new CustomEvent('sael:source-jump',{detail:{
+        artifact:target.artifact,span:target.span,search:true,relatedIds:[target.owner]}}))
+    }
+    return b
+  }
+  const directionButtons=directions.map(([pane,direction])=>directionButton(pane,direction,null,directionControls))
+  const stateNames={approved:'承認済み',proposed:'候補',stale:'失効'}
+  const otherRows=new Map()
+  for(const state of Object.keys(stateNames)){
+    const row=document.createElement('div'), label=document.createElement('strong')
+    label.textContent=stateNames[state];row.append(label)
+    const buttons=directions.map(([pane,direction])=>directionButton(pane,direction,state,row))
+    otherStates.append(row);otherRows.set(state,{row,buttons})
+  }
+  directionControls.append(otherStates)
+  retry.after(directionControls)
+  function updateDirections(summary=traceState?.edges?.offscreen||null){
+    const key=JSON.stringify([enabled,summary])
+    if(key===directionKey)return
+    directionKey=key;directionSummary=summary
+    const hasCounts=part=>!!(part&&(part.above||part.below||part.source?.above||part.source?.below))
+    directionControls.hidden=!enabled||!summary||!(hasCounts(summary)||Object.values(summary.states||{}).some(hasCounts))
+    for(const [index,[pane,direction]] of directions.entries()){
+      const part=pane==='source'?summary?.source:summary
+      const button=directionButtons[index], count=part?.[direction]||0
+      const state=stateNames[summary?.state]||'承認済み'
+      const name=pane==='source'?'仕様':'RTL'
+      button.textContent=name+' '+(direction==='above'?'↑':'↓')+' '+state+' '+count
+      button.title=name+'の'+(direction==='above'?'上':'下')+'にある最寄りの関連範囲へ移動'
+      button.hidden=pane==='source'&&!summary?.source
+      button.disabled=!count
+    }
+    let available=false
+    for(const [state,{row,buttons}] of otherRows){
+      const part=summary?.states?.[state]
+      row.hidden=state===summary?.state||!part||!(part.above||part.below||part.source?.above||part.source?.below)
+      if(!row.hidden)available=true
+      for(const [i,[pane,direction]] of directions.entries()){
+        const count=(pane==='source'?part?.source:part)?.[direction]||0
+        const name=pane==='source'?'仕様':'RTL', arrow=direction==='above'?'↑':'↓'
+        buttons[i].textContent=name+' '+arrow+' '+count
+        buttons[i].title=stateNames[state]+' · '+name+'の'+(direction==='above'?'上':'下')+'の最寄り範囲へ移動'
+        buttons[i].disabled=!count
+      }
+    }
+    otherStates.hidden=!available
+  }
   const panes=['spec','rtl','verification'].map(id=>document.getElementById(id))
   const ns='http://www.w3.org/2000/svg'
   const svg=document.createElementNS(ns,'svg')
@@ -164,7 +227,7 @@ export function setupLinkOverlay(){
   }
   function drawFrame(){
     drawCompare()
-    if(!enabled){hide();return}
+    if(!enabled){updateDirections();hide();return}
     const left=panes[0], right=panes[1].hidden?panes[2]:panes[1]
     const a=left.getBoundingClientRect(), b=right.getBoundingClientRect()
     if(traceState?.rtl||traceState?.pattern){
@@ -179,7 +242,7 @@ export function setupLinkOverlay(){
       if(traceState.rtl)drawTraces(left,right,a,bounds)
       else drawPattern(left,target,a,bounds)
     }
-    else hide()
+    else{updateDirections(null);hide()}
   }
   function drawPattern(left,right,a,b){
     const reference=traceState.pattern
@@ -301,6 +364,7 @@ export function setupLinkOverlay(){
       const destinationWindow=artifact&&visibleSourceLines(sourceRows(right,artifact),rightBounds,measure,true,true)
       const sourceArtifact=firstSourceArtifact(left)
       const sourceWindow=sourceArtifact&&visibleSourceLines(sourceRows(left,sourceArtifact),leftBounds,measure,true,true)
+      updateDirections(traceState.directions?.({artifact,sourceArtifact,sourceWindow,destinationWindow})||null)
       // Horizontal scrolling can reveal a different range on the same lines.
       const key=JSON.stringify([sourceArtifact,sourceWindow,left.scrollLeft,a.width,
         artifact,destinationWindow,right.scrollLeft,b.width])
@@ -357,6 +421,7 @@ export function setupLinkOverlay(){
   }
   button.addEventListener('click',()=>{
     enabled=!enabled
+    updateDirections()
     lastTraceFrame=''
     button.setAttribute('aria-pressed',String(enabled))
     schedule()
@@ -369,6 +434,7 @@ export function setupLinkOverlay(){
     geometryEpoch++;lastTraceFrame=''
     retry.hidden=true
     traceState=event.detail;indexPending=event.detail.indexState?.pending||0;indexError=!!event.detail.indexState?.error
+    updateDirections()
     if(indexPending)button.setAttribute('aria-busy','true');else button.removeAttribute('aria-busy')
     clearResolutions();schedule()
   })

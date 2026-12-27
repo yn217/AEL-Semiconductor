@@ -53,7 +53,20 @@ export function setupTraceDock({loadPage,loadSources,loadEvidence,jump,review}){
     }
   }
   const label={approved:'承認済み',proposed:'候補',stale:'失効',rejected:'却下'}
-  let owner=null, offset=0, total=0, controller=null, sourceController=null, selected=null, items=[], rowButtons=[], needsPage=true, counts=null
+  // Counts cover the complete matching result, including rows outside the current page.
+  const statusLinks=document.createElement('div')
+  statusLinks.className='trace-status-links'
+  statusLinks.setAttribute('role','group')
+  statusLinks.setAttribute('aria-label','関連付けの状態別件数と一覧')
+  dock.querySelector('[data-trace-count]').closest('.trace-toolbar').append(statusLinks)
+  const statusButtons=new Map()
+  for(const [key,name] of Object.entries(label)){
+    const button=document.createElement('button')
+    button.type='button';button.textContent=name
+    button.onclick=()=>{filter.value=filter.value===key?'all':key;page(0)}
+    statusLinks.append(button);statusButtons.set(key,button)
+  }
+  let owner=null, offset=0, total=0, controller=null, sourceController=null, selected=null, items=[], rowButtons=[], needsPage=true, counts=null, countsQuery=null
   function cancelSources(){sourceController?.abort();sourceController=null}
   const node=(tag,text)=>{const n=document.createElement(tag);n.textContent=text;return n}
   function inspect(item,index){
@@ -124,6 +137,12 @@ export function setupTraceDock({loadPage,loadSources,loadEvidence,jump,review}){
       td.colSpan=4;tr.append(td);tbody.append(tr)}
     dock.querySelector('[data-trace-count]').textContent=(owner?.id||'')+' · '+total+' 範囲'+
       (counts?' · '+Object.entries(label).map(([key,name])=>name+' '+counts[key]).join(' / '):'')
+    statusLinks.hidden=!counts
+    for(const [key,button] of statusButtons){
+      button.textContent=label[key]+' '+(counts?.[key]??0)
+      button.disabled=!counts?.[key]&&filter.value!==key
+      button.setAttribute('aria-pressed',String(filter.value===key))
+    }
     dock.querySelector('[data-trace-page]').textContent=total?(offset+1)+'–'+Math.min(offset+100,total)+' / '+total:'0'
     prev.disabled=offset===0;next.disabled=offset+100>=total
   }
@@ -133,13 +152,16 @@ export function setupTraceDock({loadPage,loadSources,loadEvidence,jump,review}){
     needsPage=false
     controller?.abort();controller=new AbortController()
     const signal=controller.signal
-    items=[];selected=null;counts=null;renderRows()
+    // Filtering changes the page, while the counts still cover the same query.
+    // Keep the status controls mounted and focused until the response arrives.
+    if(countsQuery!==query){counts=null;countsQuery=null}
+    items=[];selected=null;renderRows()
     detail.textContent='関連付けを取得中…'
     prev.disabled=true;next.disabled=true
     try{
       const result=await loadPage(owner.id,start,filter.value,signal,query)
       if(signal.aborted)return
-      offset=start;total=result.total;items=result.items;counts=result.counts||null;selected=null
+      offset=start;total=result.total;items=result.items;counts=result.counts||null;countsQuery=query;selected=null
       detail.textContent='関連付けを選択してください。';renderRows()
     }catch(error){
       if(!signal.aborted){
@@ -171,7 +193,7 @@ export function setupTraceDock({loadPage,loadSources,loadEvidence,jump,review}){
     if(owner?.id===requirement?.id)return
     cancelSources()
     controller?.abort();controller=null
-    owner=requirement;offset=0;total=0;items=[];selected=null;counts=null;needsPage=true
+    owner=requirement;offset=0;total=0;items=[];selected=null;counts=null;countsQuery=null;needsPage=true
     detail.textContent='関連付けを選択してください。';renderRows()
     if(!body.hidden&&active===0)page(0)
   }

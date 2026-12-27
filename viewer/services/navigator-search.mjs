@@ -107,17 +107,25 @@ export async function navigatorPage(data,{tab,term='',start=0,collapsed=[],bookm
     let positions=cache.get(key)
     if(positions){cache.delete(key);cache.set(key,positions)}
     else{
+      // A complete cached prefix is a safe candidate set for a longer query.
+      let candidates=null, prefixLength=0
+      for(const [cachedKey,cachedPositions] of cache){
+        const [cachedTab,cachedQuery]=JSON.parse(cachedKey)
+        if(cachedTab===tab&&cachedQuery.length>prefixLength&&query.startsWith(cachedQuery)){
+          candidates=cachedPositions;prefixLength=cachedQuery.length
+        }
+      }
       let matches=[]
       const items=[];let total=0
-      for(let i=0;i<rows.length;i++){
+      for(let i=0;i<(candidates?candidates.length:rows.length);i++){
         if(i&&i%4096===0){await yieldControl();if(!current())return null}
-        const row=rows[i]
+        const position=candidates?candidates[i]:i, row=rows[position]
         if(!(row.text||(row.id+' '+row.title+' '+(row.path||'')).toLocaleLowerCase()).includes(query))continue
         if(total>=start&&items.length<60)items.push(row)
         total++
         if(matches){
           if(total>1000000)matches=null
-          else matches.push(i)
+          else matches.push(position)
         }
       }
       if(!current())return null

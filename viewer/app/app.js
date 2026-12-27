@@ -31,6 +31,7 @@ import {rightSearchPane} from '../features/spec-rtl/source-search-target.mjs'
 import {createArtifactCatalog} from '../services/artifact-catalog.mjs'
 import {rtlAvailability} from '../features/spec-rtl/link-availability.mjs'
 import {setupTraceDock} from '../features/trace-graph/trace-dock.mjs'
+import {setupReverseTarget,setupForwardTarget} from '../features/trace-graph/reverse-target.mjs'
 import {RecordStore} from '../state/record-store.mjs'
 import {firstRowAfter,reusableWindowRow,mappedFocusIndex,mappedRows,mappedRowIndex,invalidateMappedRows,syncMappedTabStop,sourcePageForViewport,sourceWindowStep,sourceWindowFirst,sourceWindowKey,createSourceRowLoader,createSourcePageCache,createPrefetchSlots,createPaneCenterQueue,createSelectionLookup,sourceColumnLength,sourceColumns,focusHorizontalDelta,linkedColumnPage,spanTouchesLine,latestSourceScroll} from '../features/spec-rtl/source-window.mjs'
 import {unpackDisplaySpans,readDisplaySpans,createDisplaySpanCache,createDisplayWindowCache,displayWindowKey} from '../rendering/span-wire.mjs'
@@ -41,6 +42,7 @@ import {createCommandRegistry} from '../state/command-registry.mjs'
 import {setupLinkOverlay} from '../rendering/link-overlay.js'
 import {setupAnchorScrollSync,createScrollAnchorResolver} from '../rendering/anchor-scroll-sync.mjs'
 import {traceEndpointGroups,candidateRanges,visibleLineWindow,visibleSpanElements,sourceRangePoint,createSourceRowCache,createRowGeometry,createTracePageCache,createTraceSourceIndex} from '../rendering/trace-edges.mjs'
+import {localTraceDirectionStates} from '../rendering/local-trace-directions.mjs'
 import {setupProjectSettings} from '../services/project-settings.js'
 import {setupAntecedentCoverage} from '../features/gap-review/antecedent-coverage.mjs'
 import {createWorkspace,tabKey,resolveLayout} from '../components/multi-pane.mjs'
@@ -60,7 +62,11 @@ import {keepSelectionVisible} from '../state/keep-selection.mjs'
 import {dirtyRowRuns,restoreSourceJump,validSourceJumpSpan,changedHighlightRows,rtlPreviewMode,preferRtlEndpoint,comparisonSourceFile,verificationPreviewMode,candidatePreviewOwner,createSvContextCache,createDetachedWindowCache,slidingSourceFirst,renderSourceMetadataFailure,withPrimaryRange,includePrimaryPaint,createDefaultArtifactLookup,initialRequirement} from '../features/spec-rtl/source-window.mjs'
 window.dispatchEvent(new Event('sael:modules-ready'))
 const $ = id => document.getElementById(id)
+let accessRevoked=false
 window.addEventListener('sael:permission-revoked',()=>{
+  accessRevoked=true
+  try{sessionStorage.removeItem('sael.source-reload')}catch{}
+  window.history.replaceState(null,'',location.pathname+location.search)
   const panel=document.createElement('main');panel.className='permission-revoked'
   const heading=document.createElement('h1');heading.textContent='アクセス権限が失効しました'
   const message=document.createElement('p');message.textContent='表示中の内容を閉じました。再読み込みして接続を確認してください。'
@@ -81,10 +87,10 @@ let remoteEdgeContext=null,remoteEdgeRequest=null,remoteEdgeTimer=0,remoteEdgeKe
 const edgeWindowRows=createSourceRowCache()
 const tracePageCache=createTracePageCache()
 let activeTraceIndex=null
-function emitEdges(rtl,edges,resolve=null,pattern=null,index=null){
+function emitEdges(rtl,edges,resolve=null,pattern=null,index=null,directions=null){
   if(activeTraceIndex!==index)activeTraceIndex?.dispose()
   activeTraceIndex=index
-  window.dispatchEvent(new CustomEvent('sael:trace-edges',{detail:{rtl,edges,resolve,pattern,indexState:index?.state()}}))
+  window.dispatchEvent(new CustomEvent('sael:trace-edges',{detail:{rtl,edges,resolve,pattern,directions,indexState:index?.state()}}))
 }
 function queueRemoteEdges(){
   remoteEdgeDirty=true
@@ -866,6 +872,28 @@ function requestVerificationRanges(id,kind='assertions'){
   }).finally(()=>{if(verificationRequest?.controller===controller)verificationRequest=null})
 }
 const browse='/api/browse/'+snapshot.snapshotId+'/'
+const reverseTargetButton=document.createElement('button')
+reverseTargetButton.textContent='成果物逆引き'
+$('navigator-toggle').after(reverseTargetButton)
+setupReverseTarget({button:reverseTargetButton,currentTarget:()=>mounted.get('rtl')?.art||mounted.get('spec')?.art,
+  request:async(target,start,signal)=>{
+    const response=await fetch(browse+'reverse-target/'+encodeURIComponent(target)+'?start='+start+'&size=20',{signal})
+    if(!response.ok)throw Error('関連要求を取得できません。IDと対象版を確認してください。')
+    return response.json()
+  },openRequirement:id=>openCatalogItem(id)})
+const forwardTargetButton=document.createElement('button')
+forwardTargetButton.textContent='要求の関連成果物'
+reverseTargetButton.before(forwardTargetButton)
+setupForwardTarget({button:forwardTargetButton,currentRequirement:()=>current.id,
+  request:async(id,start,signal)=>{
+    const response=await fetch(browse+'forward-target/'+id+'?start='+start+'&size=20',{signal})
+    if(!response.ok)throw Error('要求の関連成果物を取得できません。')
+    return response.json()
+  },openTarget:(row,id)=>{
+    if(row.anchor&&row.span)window.dispatchEvent(new CustomEvent('sael:source-jump',{detail:{
+      artifact:row.target,span:row.span,hash:row.contentHash,search:true,relatedIds:[id]}}))
+    else openCatalogItem(row.target)
+  }})
 const traceDock=setupTraceDock({
   loadSources:async(id,start,signal)=>{
     const response=await fetch(browse+'trace-dock-sources/'+id+'?'+new URLSearchParams({start:String(start)}),{signal})
@@ -1357,7 +1385,7 @@ function implementation(r){
           }
         }
         let group=groups.get(ref.anchorId)
-        if(!group){group={anchor:db.get(ref.anchorId),refs:[],renderRefs:[],count:0,allApproved:true,anyApproved:false,anyProposed:false,anyDirect:false,anyIndirect:false,anyActive:false,anyStale:false};groups.set(ref.anchorId,group)}
+        if(!group){group={anchor:db.get(ref.anchorId),refs:[],renderRefs:[],staleRefs:[],count:0,allApproved:true,anyApproved:false,anyProposed:false,anyDirect:false,anyIndirect:false,anyActive:false,anyStale:false};groups.set(ref.anchorId,group)}
         group.count++
         group.allApproved&&=t.reviewState==='approved'
         group.anyApproved||=t.reviewState==='approved'
@@ -1369,6 +1397,7 @@ function implementation(r){
         const entry={ref,t,node}
         if(group.refs.length<20)group.refs.push(entry)
         if(t.reviewState==='approved'||t.reviewState==='proposed')group.renderRefs.push(entry)
+        else if(t.reviewState==='stale'&&owner===r.id)group.staleRefs.push(entry)
       }
     }
   }
@@ -1392,7 +1421,7 @@ function implementation(r){
                components:[...components.values()],
                active:targets.filter(x=>x.anyActive).map(x=>x.anchor).filter(a=>a?.valid)}
   // Keep a weighted LRU and at most one oversized result.
-  const weight=Math.max(1,components.size+targets.reduce((sum,target)=>sum+1+target.refs.length+target.renderRefs.length,0))
+  const weight=Math.max(1,components.size+targets.reduce((sum,target)=>sum+1+target.refs.length+target.renderRefs.length+target.staleRefs.length,0))
   if(weight<=impactCacheBudget){
     const previous=impactCache.get(r.id)
     if(previous)impactCacheWeight-=previous.weight
@@ -1430,7 +1459,8 @@ function linkBar(r,result=implementation(r),offset=0){
   const items=(result.remoteId?targets:targets.slice(offset,offset+100)).map(({anchor:a,refs,count,allApproved,anyApproved,anyProposed,anyDirect,anyIndirect,anyActive,anyStale},index)=>{
     const ordinal=offset+index+1
     const position=ordinal+'/'+total
-    const detail=refs.slice(0,20).map(({ref,t,node})=>t.id+' / '+short(node)+' · '+ref.role+' · '+t.reviewState).join(' | ')+
+    const roles=[...new Set(refs.map(({ref})=>ref.role||'役割未登録'))]
+    const detail=refs.slice(0,20).map(({ref,t,node})=>t.id+' / '+short(node)+' · '+(ref.role||'役割未登録')+' · '+t.reviewState).join(' | ')+
       (count>20?' | 他 '+(count-20)+' 件':'')
     if(!a?.valid)return '<small>'+position+' · '+esc(detail)+' 未解決</small>'
     const file=db.get(a.artifact)
@@ -1438,7 +1468,8 @@ function linkBar(r,result=implementation(r),offset=0){
     const state=anyActive===false?'失効':anyApproved&&anyProposed?'承認済・候補':allApproved?'承認済':anyApproved?'承認済・要確認':'候補'
     const origin=direct&&(anyIndirect??refs.some(x=>x.node.id!==r.id))?'直接・子要求経由':direct?'直接':'子要求経由'
     const label=position+' · '+state+(anyStale&&anyActive?' · 失効を含む':'')+' · '+origin+
-      ' · '+(file?.path||a.artifact)+' L'+line(a)+' · '+refs[0].ref.role+' · rev '+(file?.revision??'未記録')
+      ' · '+(file?.path||a.artifact)+' L'+line(a)+' · '+roles.slice(0,4).join(' / ')+
+      (roles.length>4?' 他'+(roles.length-4)+'役割':'')+' · rev '+(file?.revision??'未記録')
     const context='profile '+snapshot.profileId+' · snapshot '+snapshot.snapshotId+' · '+detail
     return '<button title="'+esc(context)+'" '+(anyActive===false?'disabled':'data-id="'+a.id+'"')+'>'+esc(label)+
       (indirect?' · '+refs.slice(0,10).map(x=>short(x.node)).join(', ')+(count>10?' 他'+(count-10)+'件':''):'')+
@@ -1946,7 +1977,7 @@ for(const event of ['pointerdown','keydown','wheel','touchstart']){
 const historySession=crypto.randomUUID()
 let historySerial=0
 function bookmark(push=false, key=null){
-  if(!snapshot.snapshotId||pendingMissingRequirement)return
+  if(accessRevoked||!snapshot.snapshotId||pendingMissingRequirement)return
   const url=new URLSearchParams({project:snapshot.projectId,profile:snapshot.profileId,
     req:current.id,rev:snapshot.snapshotId})
   if(follow)url.set('follow','1')
@@ -1989,6 +2020,7 @@ function storeScroll(){
   }
 }
 function recordView(jump){
+  if(accessRevoked)return
   lastJump=jump
   if(!restoring){
     const prev=visits[pos]
@@ -1997,15 +2029,24 @@ function recordView(jump){
        prev.selectedPattern!==selectedPattern||prev.selectedCheckpoint!==selectedCheckpoint||prev.leftPattern!==leftPattern||
        prev.leftRtlFollow!==leftRtlFollow||prev.leftRtlPreviewOwner!==leftRtlPreviewOwner||prev.matrixGap!==matrixGap||prev.jump!==jump||
        prev.tabId!==(artifactTabs.current?.id||null)||prev.specTabId!==(specTabs.current?.id||null)||prev.maxPane!==maxPane){
+      // Layout changes update the current visit. Target and work changes create a visit.
+      const layoutOnly=!!prev&&prev.current===current&&prev.raw===raw&&prev.follow===follow&&
+        prev.candidatePreview===candidatePreview&&prev.pinned===pinned&&prev.assertions===assertions&&
+        prev.rightKind===rightKind&&prev.selectedPattern===selectedPattern&&prev.selectedCheckpoint===selectedCheckpoint&&
+        prev.leftPattern===leftPattern&&prev.leftRtlFollow===leftRtlFollow&&prev.leftRtlPreviewOwner===leftRtlPreviewOwner&&
+        prev.matrixGap===matrixGap&&prev.jump===jump&&prev.tabId===(artifactTabs.current?.id||null)&&
+        prev.specTabId===(specTabs.current?.id||null)
       storeScroll()
-      const key=historySession+'-'+(++historySerial)
-      visits.splice(++pos,Infinity,{key,current,raw,follow,candidatePreview,pinned,swapped,stackedView,threePane,
+      const key=layoutOnly?prev.key:historySession+'-'+(++historySerial)
+      const visit={key,current,raw,follow,candidatePreview,pinned,swapped,stackedView,threePane,
         priorCompare,priorRightKind,priorThreeLeft,assertions,rightKind,selectedPattern,selectedCheckpoint,leftPattern,leftRtlFollow,
         leftRtlAnchor:leftRtlPreviewOwner?null:leftRtlAnchor,leftRtlPreviewOwner,matrixGap,jump,
         tabId:artifactTabs.current?.id||null,specTabId:specTabs.current?.id||null,maxPane,
-        selectionCheckpoint:selectionContext.checkpoint()})
+        selectionCheckpoint:selectionContext.checkpoint(),...(layoutOnly?{scroll:prev.scroll,sourcePositions:prev.sourcePositions}:{})}
+      if(layoutOnly)visits[pos]=visit
+      else visits.splice(++pos,Infinity,visit)
       if(visits.length>128){visits.shift();pos--}
-      bookmark(pos>0,key)
+      bookmark(!layoutOnly&&pos>0,key)
     }
   }
   $('back').disabled=pos<=0
@@ -2063,7 +2104,7 @@ async function restore(index){
   scheduleRender(view.tabId||view.specTabId?undefined:view.jump)
 }
 window.addEventListener('pagehide',()=>{
-  if(workGuide.leaving())return
+  if(accessRevoked||workGuide.leaving())return
   bookmark();workGuide.flush();storeScroll()
   const positions={}
   for(const [id,p] of Object.entries(visits[pos]?.sourcePositions||{})){
@@ -2075,6 +2116,7 @@ window.addEventListener('pagehide',()=>{
   }catch{}
 })
 window.addEventListener('popstate',event=>{
+  if(accessRevoked){window.history.replaceState(null,'',location.pathname+location.search);return}
   const index=visits.findIndex(view=>view.key===event.state?.saelView)
   if(index>=0){if(index!==pos)restore(index)}
   else location.reload() // Recover from the URL when the in-memory history expired.
@@ -4986,7 +5028,9 @@ function render(jump){
       }
       return r.sourceAnchors?.length?sourceIndex(r,artifact,window):patternEdge.sources
     }
-    emitEdges(rightKind==='rtl',[],hasEdges?visible=>traceEndpointGroups(impact,r,lookup,{...options,...visible,sourceIndex}):null,patternEdge,sourceIndex)
+    const directions=hasEdges?visible=>localTraceDirectionStates(impact,r,lookup,{...options,...visible,
+      state:previewMode.candidateShown||explicitCandidate?'proposed':'approved'}):null
+    emitEdges(rightKind==='rtl',[],hasEdges?visible=>traceEndpointGroups(impact,r,lookup,{...options,...visible,sourceIndex}):null,patternEdge,sourceIndex,directions)
   }
   persistWorkspace()
 }
@@ -5034,8 +5078,8 @@ async function showLinkReasons(index){
       panel.replaceChildren()
       for(const {ref,t,node} of rows){
         const article=document.createElement('article'), heading=document.createElement('strong'), reason=document.createElement('p')
-        heading.textContent=t.id+' · '+node.id+' · '+ref.role+' · '+(t.reviewState||'')
-        reason.textContent=t.rationale||'理由を取得できませんでした。'
+        heading.textContent=t.id+' · '+node.id+' · '+(ref.role||'役割未登録')+' · '+(t.reviewState||'')
+        reason.textContent=t.rationale?.trim()||'理由は未登録です。'
         const review=document.createElement('button')
         review.textContent='Traceをレビュー'
         review.onclick=()=>{

@@ -21,6 +21,8 @@ def main():
         browser = pw.chromium.launch(channel="msedge", headless=True)
         try:
             page = browser.new_page(viewport={"width": 1440, "height": 900})
+            page_errors = []
+            page.on("pageerror", lambda error: page_errors.append(str(error)))
             server_errors = []
             page.on("response", lambda response: server_errors.append(response.url) if response.status >= 500 else None)
             page.goto(f"http://127.0.0.1:{server.server_port}/")
@@ -31,6 +33,11 @@ def main():
             expect(page.locator("#dock-links-tab")).to_be_focused()
             expect(page.locator("#trace-dock-body")).to_be_visible()
             expect(page.locator("[data-trace-count]")).to_contain_text("承認済み")
+            status = page.locator('.trace-status-links button:not(:disabled)').first
+            status.click()
+            expect(status).to_have_attribute('aria-pressed', 'true')
+            status.click()
+            expect(page.locator('[data-trace-filter]')).to_have_value('all')
             page.evaluate("window.dispatchEvent(new CustomEvent('sael:trace-overflow',{detail:false}))")
             expect(page.locator("#trace-list-toggle")).to_be_hidden()
             page.locator("#dock-links tbody button").first.click()
@@ -43,6 +50,7 @@ def main():
             expect(page.locator("#rtl mark").first).to_be_visible()
             expect(page.locator("#jump")).to_have_value("REQ-FIFO-003-A")
             assert not server_errors, server_errors
+            assert not page_errors, page_errors
             if os.environ.get("SAEL_UI_EVIDENCE"):
                 out = Path(os.environ["SAEL_UI_EVIDENCE"])
                 out.mkdir(parents=True, exist_ok=True)

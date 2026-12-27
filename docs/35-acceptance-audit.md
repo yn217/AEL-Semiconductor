@@ -1,5 +1,15 @@
 # 35 受入証跡の確認
 
+## GUI-029 義務レビューの入力
+
+`python -m sael.core.gui_obligation_review decisions.json` は、固定した Issue 原文と候補に対する人間の判断を検証し、義務候補と未処理 ID を JSON で出力する。`decisions.json` は判断の配列とする。各判断には `candidateId`、`revisionDigest`、`provenance: human_approval`、`reviewerType: human`、`reviewerId`、`result: approved`、`reason` を指定する。
+
+候補を分割する場合は `disposition: split` と `obligations` を指定する。各義務は `validate_obligation` の必須項目を持ち、`specIssueId` と `specRevision` を候補に合わせ、`sourceAnchor` に候補 ID、`reviewState` に `PROPOSED` を指定する。除外には `disposition: excluded` と理由を指定する。等価性は `equivalenceLinks` の `from`、`to`、`reason` で別途記録し、義務を統合しない。
+
+出力は原文の網羅性、試験実行、承認を証明しない。候補にない規則の棚卸しと独立レビューを完了するまで分母は暫定とする。
+
+GUI Gate の G0 は `provisional: false` に加え、基準版の `denominatorReview` を要求する。人間の承認記録に `scopeComplete: true`、基準の `commitSha`、`specRevision`、`fixtureDigest`、`obligation_set_digest` で計算した `obligationSetDigest` を含める。義務の変更後は再レビューが必要となる。
+
 ## 1920×1080 内蔵ブラウザ画面記録
 
 同期FIFOのDEMO fixtureを内蔵ブラウザで操作し、指定viewportで取得した画面を掲載する。

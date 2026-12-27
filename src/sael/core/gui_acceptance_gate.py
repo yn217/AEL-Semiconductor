@@ -3,6 +3,8 @@
 Pure data checks: nothing is executed and no result is inferred without evidence.
 """
 import re
+import hashlib
+import json
 
 OBLIGATION_FIELDS = ("obligationId", "specIssueId", "specRevision", "ruleId", "sourceAnchor", "workflowId",
                      "microStepId", "componentId", "precondition", "expected", "severity", "testMethod",
@@ -126,7 +128,19 @@ def gate_blockers(obligations, cov):
 GUI_GATES = tuple("G%d" % n for n in range(9))
 
 
-def evaluate_gui_gates(obligations, runs, approvals, specs, baseline, human_reviews=()):
+def obligation_set_digest(obligations):
+    """Bind a denominator review to the exact obligation definitions."""
+    ordered = sorted(obligations, key=lambda o: o['obligationId'])
+    digest = hashlib.sha256(b'[')
+    for index, item in enumerate(ordered):
+        if index:
+            digest.update(b',')
+        digest.update(json.dumps(item, sort_keys=True, ensure_ascii=False, separators=(',', ':')).encode('utf-8'))
+    digest.update(b']')
+    return digest.hexdigest()
+
+
+def evaluate_gui_gates(obligations, runs, approvals, specs, baseline, human_reviews=(), *, provisional=True):
     """Evaluate an explicit GUI gate policy against current manifests and human evidence.
 
     Gate definitions and their obligation sets must be supplied by the caller.
@@ -151,18 +165,29 @@ def evaluate_gui_gates(obligations, runs, approvals, specs, baseline, human_revi
     current_runs = [r for r in runs if all(r.get(k) == baseline[k] for k in binding)]
     current_approvals = [a for a in approvals if all(a.get(k) == baseline[k] for k in binding)
                          and identified_human_approval(a)]
+    denominator_review = baseline.get('denominatorReview') or {}
+    denominator_verified = (identified_human_approval(denominator_review)
+                            and denominator_review.get('scopeComplete') is True
+                            and all(denominator_review.get(k) == baseline[k] for k in binding)
+                            and denominator_review.get('obligationSetDigest') == obligation_set_digest(obligations))
     cov = coverage(obligations, current_runs, current_approvals)
     remaining = set(cov["remaining"])
     results = {}
     for gid in order:
         ids = specs[gid].get("obligationIds")
         reasons = []
+        if gid == 'G0' and provisional:
+            reasons.append('EXPECTED_SET_PROVISIONAL')
+        if gid == 'G0' and not denominator_verified:
+            reasons.append('DENOMINATOR_REVIEW_REQUIRED')
         if not isinstance(ids, list) or not ids or len(set(ids)) != len(ids):
             reasons.append("EXPECTED_SET_UNKNOWN")
             ids = []
         missing = [i for i in ids if i not in by_id or i in remaining]
         if missing:
             reasons.append("OBLIGATIONS_REMAIN")
+        if any(validate_obligation(by_id[i]) for i in ids if i in by_id):
+            reasons.append("INVALID_OBLIGATION")
         if any(by_id[i]["specRevision"] != baseline["specRevision"] for i in ids if i in by_id):
             reasons.append("SPEC_REVISION_MISMATCH")
         if gid in ("G7", "G8"):

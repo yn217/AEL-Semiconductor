@@ -36,18 +36,20 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
     <div id="review-resize" role="separator" aria-label="レビュー領域の高さ"
       aria-orientation="horizontal" tabindex="0"></div>
     <div class="review-head"><strong>関連付けのレビュー</strong><small id="review-owner" role="status"></small><small id="review-version"></small>
-      <button id="review-close">閉じる　Esc</button></div>
+      <button id="review-close">閉じる　Esc</button>
+      <div id="review-status" role="status" aria-live="polite"></div></div>
     <p id="review-source-context" hidden></p>
     <button id="review-capture" type="button">現在の原文選択を取得</button>
     <div class="review-bar"><select id="review-target" aria-label="対象リンク"></select>
       <button id="review-new">関連付けを提案</button></div>
     <div class="review-bar"><label>候補を絞込 <input id="review-filter" type="search" placeholder="ID・種別・状態"></label>
-      <button id="review-global">全要求の候補</button><button id="review-hold">保留</button><button id="review-held">保留一覧</button></div>
+      <button id="review-global">全要求の候補</button><button id="review-hold" title="理由欄に保留理由を入力してください">理由付きで保留</button><button id="review-held">保留一覧</button></div>
     <section id="review-global-list" hidden>
       <label>要求・ID・担当・理由 <input id="review-global-query" type="search"></label>
       <label>状態 <select id="review-global-state"><option value="proposed">候補</option>
         <option value="stale">要再確認</option><option value="all">すべて</option></select></label>
-      <div id="review-global-items"></div>
+      <button id="review-global-refresh">候補一覧を更新</button>
+      <div id="review-global-items" tabindex="-1" aria-label="レビュー候補一覧"></div>
       <button id="review-global-prev">前へ</button><small id="review-global-count"></small>
       <button id="review-global-next">次へ</button>
     </section>
@@ -91,8 +93,7 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
       <strong>関連付けの保存待ち</strong><div id="review-batch-list"></div>
       <label><input type="checkbox" id="review-batch-confirm"> 保存待ちの全草案を確認しました。</label>
       <button id="review-batch-save">まとめて保存</button>
-    </section>
-    <div id="review-status" role="alert"></div>`
+    </section>`
   document.body.append(dialog)
   const el = key => dialog.querySelector('#review-' + key)
   const handle=el('resize')
@@ -214,6 +215,12 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
   }
   const queue = []
   const held = new Map()
+  function syncQueueSelection(){
+    for(const button of el('global-items').querySelectorAll('[data-trace-id]')){
+      if(button.dataset.traceId===target.value&&!proposalMode)button.setAttribute('aria-current','true')
+      else button.removeAttribute('aria-current')
+    }
+  }
   let globalTicket=0, globalTimer, globalOffset=0
   let selectionTicket=0, selectionController=null
   const selectTrace=async(id,label,sourceId=null)=>{
@@ -238,12 +245,17 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
   async function loadGlobal(start=0){
     const ticket=++globalTicket, query=el('global-query').value.trim().slice(0,128)
     const state=el('global-state').value, list=el('global-items')
-    list.textContent='取得中…'
+    el('global-count').textContent='候補を取得中…'
     try{
       let page
       if(snapshot.windowed){
         const params=new URLSearchParams({q:query,state,start:String(start),size:'20'})
         const response=await fetch('/api/browse/'+snapshotId+'/review-traces?'+params,{signal:readController.signal})
+        if(ticket!==globalTicket)return
+        if([401,403,409].includes(response.status)){
+          list.replaceChildren()
+          throw Error('認可または版が変わりました。最新版を読み込んでください。')
+        }
         if(!response.ok)throw Error('候補を取得できません。')
         page=await response.json()
       } else {
@@ -254,16 +266,32 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
       }
       if(ticket!==globalTicket)return
       globalOffset=start
-      list.replaceChildren()
+      // Reuse rows by stable ID so a refresh does not displace keyboard focus
+      // or reset the queue's scroll position.
+      const old=new Map([...list.querySelectorAll('button[data-trace-id]')].map(b=>[b.dataset.traceId,b]))
+      const focused=list.contains(document.activeElement)?document.activeElement:null
+      const scroll=list.scrollTop
+      let cursor=list.firstElementChild
       for(const row of page.items){
-        const button=add(list,'button',[row.id,row.from.id+' → '+row.to.id,row.relation,
-          row.owner||'担当未設定','v'+row.revision,row.rationale||''].join(' · '))
+        const button=old.get(row.id)||document.createElement('button')
+        old.delete(row.id)
+        button.dataset.traceId=row.id
+        const caption=[row.id,row.from.id+' → '+row.to.id,row.relation,
+          row.owner||'担当未設定','v'+row.revision,row.rationale||''].join(' · ')
+        if(button.textContent!==caption)button.textContent=caption
         button.onclick=()=>selectTrace(row.id,row.id+' → '+endpoint(row.to),row.from.id)
+        if(button!==cursor)list.insertBefore(button,cursor)
+        cursor=button.nextElementSibling
       }
+      for(const button of old.values())button.remove()
+      syncQueueSelection()
+      if(focused&&focused!==list&&!list.contains(focused))list.focus({preventScroll:true})
+      else if(focused&&document.activeElement!==focused)focused.focus({preventScroll:true})
+      list.scrollTop=scroll
       el('global-count').textContent=page.total ? (start+1)+'–'+(start+page.items.length)+' / '+page.total : '0 件'
       el('global-prev').disabled=start===0
       el('global-next').disabled=start+20>=page.total
-    }catch(error){if(ticket===globalTicket)list.textContent=error.message}
+    }catch(error){if(ticket===globalTicket)el('global-count').textContent=error.message}
   }
   el('global').onclick=()=>{
     const section=el('global-list')
@@ -272,6 +300,7 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
   }
   el('global-query').oninput=()=>{globalTicket++;clearTimeout(globalTimer);globalTimer=setTimeout(()=>loadGlobal(),250)}
   el('global-state').onchange=()=>loadGlobal()
+  el('global-refresh').onclick=()=>loadGlobal(globalOffset)
   el('global-prev').onclick=()=>loadGlobal(Math.max(0,globalOffset-20))
   el('global-next').onclick=()=>loadGlobal(globalOffset+20)
   const filterTarget=()=>{
@@ -280,20 +309,25 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
   }
   el('filter').oninput=filterTarget
   el('hold').onclick=()=>{
-    if(!target.value||proposal())return
-    held.set(target.value,target.selectedOptions[0]?.textContent||target.value)
+    if(!target.value||proposal()||!reason.value.trim()||writing||frozen){
+      if(!reason.value.trim())status.textContent='理由欄に保留理由を入力してください。'
+      return
+    }
+    held.set(target.value,{label:target.selectedOptions[0]?.textContent||target.value,
+      reason:reason.value.trim(),snapshotId})
+    confirm.checked=false;update()
     status.textContent='保留しました。この画面を閉じるまで保持します。'
   }
   el('held').onclick=()=>{
     const list=el('held-list')
     list.hidden=!list.hidden
     list.replaceChildren()
-    for(const [id,label] of held){
-      const row=add(list,'p',label+' ')
+    for(const [id,entry] of held){
+      const row=add(list,'p',entry.label+' · '+entry.reason+' · '+entry.snapshotId.slice(0,12)+' ')
       add(row,'button','確認').onclick=()=>{
-        if(!Array.from(target.options).some(option=>option.value===id))target.add(new Option(label,id))
+        if(!Array.from(target.options).some(option=>option.value===id))target.add(new Option(entry.label,id))
         target.value=id
-        reason.value=''
+        reason.value=entry.reason
         proposalMode=false
         revisionSourceStale=false
         fields.hidden=true
@@ -301,6 +335,7 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
         el('approve').hidden=el('reject').hidden=false
         el('save').hidden=el('queue').hidden=true
         inspect()
+        status.textContent='保留理由を復元しました。対象と根拠を再確認してください。'
       }
       add(row,'button','保留解除').onclick=()=>{held.delete(id);list.hidden=true}
     }
@@ -335,14 +370,35 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
   })
   el('reload').onclick = () => location.reload()
 
+  let savingAction=null
   function update() {
+    if(savingAction&&(!(writing||frozen)||document.activeElement!==savingAction)){
+      savingAction.removeAttribute('aria-disabled')
+      savingAction=null
+    }
+    const disable=(button,disabled)=>{
+      const keep=button===savingAction&&(writing||frozen)&&document.activeElement===button
+      button.disabled=keep?false:disabled
+      if(keep)button.setAttribute('aria-disabled','true')
+    }
     const ready = !writing && !frozen && !revisionSourceStale && pending && reason.value.trim() && confirm.checked
-    el('approve').disabled = !ready || !pending.canApprove
-    el('reject').disabled = el('save').disabled = !ready
-    if (queue.length) el('save').disabled = true
+    disable(el('approve'),!ready || !pending.canApprove)
+    disable(el('reject'),!ready)
+    disable(el('save'),!ready||!!queue.length)
     el('queue').disabled = !ready || queue.length >= 100
-    el('batch-save').disabled = writing || frozen || !queue.length || !el('batch-confirm').checked
+    disable(el('batch-save'),writing || frozen || !queue.length || !el('batch-confirm').checked)
     confirm.disabled = !pending || !reason.value.trim() || writing || frozen
+    // Disabling the focused native button drops keyboard focus in browsers.
+    // Keep that action focusable while the write is pending or finalized.
+    if(savingAction){
+      if((writing||frozen)&&document.activeElement===savingAction){
+        savingAction.disabled=false
+        savingAction.setAttribute('aria-disabled','true')
+      }else{
+        savingAction.removeAttribute('aria-disabled')
+        savingAction=null
+      }
+    }
   }
 
   function reset() {
@@ -736,6 +792,7 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
   }
 
   async function inspect() {
+    syncQueueSelection()
     reset()
     const ticket = generation
     try {
@@ -928,9 +985,16 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
   }
 
   function lock(busy, finished) {
+    if(busy){
+      const focused=document.activeElement
+      if([el('approve'),el('reject'),el('save'),el('batch-save')].includes(focused))savingAction=focused
+    }
     writing = busy
     frozen = finished
-    for (const input of dialog.querySelectorAll('button, input, select, textarea')) input.disabled = busy || finished
+    for (const input of dialog.querySelectorAll('button, input, select, textarea')) {
+      if(input===savingAction&&document.activeElement===input)continue
+      input.disabled = busy || finished
+    }
     el('reload').hidden = !finished
     el('reload').disabled = el('close').disabled = busy
     update()
@@ -989,10 +1053,6 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
     } catch {
       if (!frozen) status.textContent = '保存結果を確認できません。再読み込みして履歴をご確認ください。'
       lock(false, true)
-    } finally {
-      const box=status.getBoundingClientRect(), bounds=dialog.getBoundingClientRect()
-      if(box.top<bounds.top)dialog.scrollTop+=box.top-bounds.top
-      else if(box.bottom>bounds.bottom)dialog.scrollTop+=box.bottom-bounds.bottom
     }
   }
 
