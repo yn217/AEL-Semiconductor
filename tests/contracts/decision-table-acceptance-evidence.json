@@ -41,12 +41,12 @@
     {
       "id": "DT-AT-02",
       "issue": 69,
-      "targetVersion": "dee95fd の上に積んだ作業ツリー（試験追加のみ）",
+      "targetVersion": "c9b47f70（作業ツリーはクリーン、git status で確認）",
       "verification": "partial",
       "runs": [
         {
           "command": "python -m unittest discover -s tests -p test_decision_table.py",
-          "result": "Ran 16 tests OK（test_missing_rule_and_contradicting_rule_are_separate_controls を含む。規則の除去は unknown、矛盾規則の追加は conflict として別々に確認）"
+          "result": "Ran 20 tests OK（c9b47f70 で再実行。規則の除去は unknown、矛盾規則の追加は conflict として別々に確認）"
         },
         {
           "command": "python -m unittest discover -s tests -p test_decision_table.py (issue 27 監査時)",
@@ -58,6 +58,7 @@
         }
       ],
       "notRun": [
+        "c9b47f70 での tests/browser_decision_rule_review.py の再実行: この作業では実ブラウザ試験を実行しない。現行版での成否は未確認（監査時の記録のみ）",
         "実ブラウザでの隔離 fixture 表示と欠落・競合の目視確認: 未実施",
         "ライト/ダークのスクリーンショット: 未取得",
         "独立人手レビュー: 未実施",
@@ -125,23 +126,24 @@
     {
       "id": "DT-AT-06",
       "issue": 69,
-      "targetVersion": "dee95fd の上に積んだ作業ツリー（試験追加のみ）",
+      "targetVersion": "c9b47f70（作業ツリーはクリーン、git status で確認）",
       "verification": "partial",
       "runs": [
         {
           "command": "python -m unittest discover -s tests -p test_decision_drafts.py",
-          "result": "Ran 9 tests OK（軸の追加で新規行 12 件と未変更規則の承認要再確認、部分改名で旧行 8 件・新行 8 件と承認済み規則の変更、区分と規則の削除で削除行 8 件、参照中区分の削除は保存拒否、承認済み規則の変更を検出）"
+          "result": "Ran 11 tests OK（c9b47f70 で再実行。保存候補版の承認は基準版の承認影響に含めない（docs/33:97-98 の基準版限定の規定に従う）。旧記録: 9 tests OK（軸の追加で新規行 12 件と未変更規則の承認要再確認、部分改名で旧行 8 件・新行 8 件と承認済み規則の変更、区分と規則の削除で削除行 8 件、参照中区分の削除は保存拒否、承認済み規則の変更を検出）"
         },
         {
           "command": "python -m unittest discover -s tests -p test_decision_diff.py",
-          "result": "Ran 2 tests OK"
+          "result": "Ran 3 tests OK（c9b47f70 で再実行）"
         },
         {
           "command": "node tests/decision_preview.mjs",
-          "result": "Decision preview: PASS（承認影響の表示行 approvalImpactLines を含む）"
+          "result": "Decision preview: PASS（c9b47f70 で再実行。承認影響の表示行 approvalImpactLines を含む）"
         }
       ],
       "notRun": [
+        "直前の保存候補版で記録した承認への影響: 未実装。docs/33:97-98 は基準版のローカル承認に限定しているため、候補版承認を含めるかは仕様判断として未決定",
         "実ブラウザで保存候補の差分ダイアログを軸編集後に開く操作: 未実施",
         "ライト/ダークのスクリーンショット: 未取得",
         "独立人手レビュー: 未実施",
