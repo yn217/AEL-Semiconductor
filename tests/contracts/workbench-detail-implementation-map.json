@@ -34,7 +34,7 @@
   {"doc": "docs/70-multi-pane.md", "title": "多画面比較・同期表示",
    "requirementIds": ["GUI-70-01","SYNC-D01","SYNC-D02","SYNC-D03","SYNC-D04","SYNC-D05","SYNC-D06","SYNC-D07"],
    "python": ["multi_pane.py", "multi_pane_model.py"], "viewer": ["viewer/multi-pane.mjs", "viewer/artifact-tabs.js"],
-   "tests": [{"path": "tests/test_multi_pane_model.py", "ran": true}, {"path": "tests/test_multi_pane.py", "ran": false}, {"path": "tests/multi_pane_state.mjs", "ran": true}],
+   "tests": [{"path": "tests/unit/test_multi_pane_model.py", "ran": true}, {"path": "tests/unit/test_multi_pane.py", "ran": false}, {"path": "tests/multi_pane_state.mjs", "ran": true}],
    "viewerWired": "artifact-tabs.jsは接続済み、multi-pane.mjsは取り込みimportなし"},
   {"doc": "docs/71-trace-graph.md", "title": "トレースグラフ(後続候補)",
    "requirementIds": ["GUI-71-01","GRAPH-D01","GRAPH-D02","GRAPH-D03","GRAPH-D04","GRAPH-D05","GRAPH-D06"],

@@ -322,7 +322,7 @@
     "domain_model.py"
    ],
    "tests": [
-    "tests/test_clock_reset_domain.py",
+    "tests/unit/test_clock_reset_domain.py",
     "tests/unit/test_clock_reset_domain_model.py",
     "tests/unit/test_clock_reset_domain_matrix.py",
     "tests/unit/test_clock_reset_domain_exploration.py",

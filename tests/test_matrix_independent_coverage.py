@@ -7,7 +7,10 @@ from tempfile import TemporaryDirectory
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import test_matrix_mixed_states_http as mixed
+import sys as _trace_sys
+from pathlib import Path as _TracePath
+_trace_sys.path.insert(0, str(_TracePath(__file__).resolve().parents[0]))
+from integration import test_matrix_mixed_states_http as mixed
 
 
 def build_coverage_mixed(directory):
