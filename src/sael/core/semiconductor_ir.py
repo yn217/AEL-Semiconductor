@@ -649,6 +649,8 @@ def validate_store_node(node):
     if not isinstance(node, dict):
         raise IRError("node はobject")
     _text(node, "id")
+    if not _is_id(node["id"]):
+        raise IRError("id は有効なレイヤ内識別子が必要")
     kind = _text(node, "kind")
     if kind not in SPECS and not (kind == "OperationCombinationCase" and node.get("layer") == "intent"):
         raise IRError("kind 不正")
@@ -667,11 +669,20 @@ def validate_store_node(node):
     if layer in ANALYSIS_LAYERS:
         _text(node, "snapshotId")
         _text(node, "profileId")
+        if not all(_is_id(node[k]) for k in ("snapshotId", "profileId")):
+            raise IRError("snapshotId/profileId は有効な識別子が必要")
+        refs = node.get("diagnosticRefs")
+        if not _id_list(refs) or len(refs) != len(set(refs)):
+            raise IRError("diagnosticRefs は重複のない ID 配列が必要")
         if node.get("quality") not in QUALITIES:
             raise IRError("解析レイヤは quality が必須（未指定は未判定として扱わない）")
         origin = node.get("origin")
         if not isinstance(origin, dict):
             raise IRError("解析レイヤは origin が必須")
+        origin_errors = []
+        _origin_errors(node, lambda path, message: origin_errors.append(path + ": " + message))
+        if origin_errors:
+            raise IRError("IR-ORIGIN", origin_errors[0])
         _text(origin, "adapter")
         _text(origin, "version")
         if not isinstance(origin.get("inputDigest"), str) or DIGEST_PATTERN.fullmatch(origin["inputDigest"]) is None:
