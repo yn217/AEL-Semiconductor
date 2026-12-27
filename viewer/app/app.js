@@ -2077,7 +2077,7 @@ function recordView(jump){
         priorCompare,priorRightKind,priorThreeLeft,assertions,rightKind,selectedPattern,selectedCheckpoint,leftPattern,leftRtlFollow,
         leftRtlAnchor:leftRtlPreviewOwner?null:leftRtlAnchor,leftRtlPreviewOwner,matrixGap,jump,
         tabId:artifactTabs.current?.id||null,specTabId:specTabs.current?.id||null,maxPane,
-        selectionCheckpoint:selectionContext.checkpoint(),...(layoutOnly?{scroll:prev.scroll,sourcePositions:prev.sourcePositions}:{})}
+        selectionCheckpoint:selectionContext.checkpoint(),...(layoutOnly?{scroll:prev.scroll,sourcePositions:prev.sourcePositions,paneFocus:prev.paneFocus}:{})}
       if(layoutOnly)visits[pos]=visit
       else visits.splice(++pos,Infinity,visit)
       if(visits.length>128){visits.shift();pos--}
