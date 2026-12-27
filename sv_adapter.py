@@ -514,7 +514,9 @@ class Index:
                         break
                     connection_rows.append({
                         "name": item.name.valueText,
-                        "expression": str(item.expr).strip() if item.expr is not None else None,
+                        # .name is an implicit named connection; .name() is open.
+                        "expression": (str(item.expr).strip() if item.expr is not None else
+                                       item.name.valueText if not str(item.openParen).strip() else None),
                     })
                 self.instances[module_name].append({
                     "module": node.type.valueText,
