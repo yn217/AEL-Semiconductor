@@ -167,18 +167,25 @@ def _model_gaps(task, model):
     return gaps
 
 
-def run_task(task, exprs, models, cancel=None):
+def run_task(task, exprs, models, cancel=None, cache=None):
     """exprs: {exprRef: expression text}; models: {key: dict(variables, domain?)} looked up by modelDigest,
     or a reachability model (states, inputs?, initial, transition) by transitionModelRef.
-    An unresolved ref yields unknown, never a guess. Every result carries the resolved inputs as reproduction."""
-    result = _run_task(task, exprs, models, cancel)
+    An unresolved ref yields unknown, never a guess. Every result carries the resolved inputs as reproduction.
+    With cancel, the engine runs in a worker that is stopped on cancel and its partial is kept in cache."""
+    result = _run_task(task, exprs, models, cancel, cache)
     resolved = _resolved(task, exprs, models) if not validate_task(task) else None
     return dict(result, reproduction=dict(entry='run_task', solverVersion=result['solverVersion'],
                                           inputDigest=result['inputDigest'], task=deepcopy(task),
                                           resolved=deepcopy(resolved)))
 
 
-def _run_task(task, exprs, models, cancel=None):
+def _engine(kind, payload, cancel, cache):
+    if cancel is None:
+        return (bounded_solver.reach if kind == 'reach' else bounded_solver.solve)(payload)
+    return run_cancellable(kind, payload, cancel=cancel, cache=cache)
+
+
+def _run_task(task, exprs, models, cancel=None, cache=None):
     started = time.monotonic()
     problems = validate_task(task)
     if problems:
@@ -228,17 +235,18 @@ def _run_task(task, exprs, models, cancel=None):
     gaps = _model_gaps(task, model) if model else []
     if gaps:
         return _result(task, 'unknown', started=started, digest=digest, diagnostics=diagnostics + gaps)
-    limits = dict(timeoutMs=task['timeoutMs'], maxAssignments=task['resourceLimit'])
+    limits = dict(timeoutMs=task['timeoutMs'], maxAssignments=task['resourceLimit'],
+                  snapshotId=task['snapshotId'], profileId=task['profileId'])
     try:
         if kind == 'reachability':
             payload = dict(model, id=task['id'], bound=task['bound'], target=exprs[refs[0]],
                            assumptions=approved, **limits)
-            raw = bounded_solver.reach(payload, cancel=cancel)
+            raw = _engine('reach', payload, cancel, cache)
         else:
             payload = dict(id=task['id'], kind=kind, variables=model['variables'],
                            domain=model.get('domain', []), assumptions=approved,
                            queries=[exprs[r] for r in refs], **limits)
-            raw = bounded_solver.solve(payload, cancel=cancel)
+            raw = _engine('solve', payload, cancel, cache)
         if raw.get('status') == 'sat':
             checked = validate_witness(payload, dict(raw, kind=kind))
             if checked['status'] != 'sat':
@@ -328,6 +336,17 @@ def _holds(text, bindings):
     return _truth(text, bindings, [])
 
 
+def _comparable_pairs(expectations, count):
+    if not isinstance(expectations, list) or len(expectations) != count:
+        raise ValueError('expectation_conflict needs one expectation per condition')
+    keys = [tuple(e.get(k) if isinstance(e, dict) else None for k in ('observation', 'type', 'time'))
+            for e in expectations]
+    return [(i, j) for i in range(count) for j in range(i + 1, count)
+            if None not in keys[i] and keys[i] == keys[j]
+            and 'value' in expectations[i] and 'value' in expectations[j]
+            and expectations[i]['value'] != expectations[j]['value']]
+
+
 def validate_witness(task, result):
     """Re-evaluate types and constraints of the witness. A mismatch turns the result into status=error."""
     if result.get('status') != 'sat':
@@ -350,7 +369,9 @@ def validate_witness(task, result):
                        'overlap': lambda: any(values[i] and values[j] for i in range(len(values))
                                                for j in range(i + 1, len(values))),
                        'gap': lambda: not any(values), 'inclusion': lambda: values[0] and not values[1],
-                       'equivalence': lambda: values[0] != values[1]}[kind]()
+                       'equivalence': lambda: values[0] != values[1],
+                       'expectation_conflict': lambda: any(values[i] and values[j] for i, j in
+                                                           _comparable_pairs(task.get('expectations'), len(values)))}[kind]()
                 if not hit:
                     problems.append('query not satisfied')
     except (ValueError, KeyError, TypeError) as exc:
@@ -409,6 +430,11 @@ def cache_key(task, solver_version=SOLVER_VERSION, input_digest=None, resolved=N
             task.get('bound'), solver_version, whole)
 
 
+def _is_solver_task(task):
+    """SolverTask refs are opaque, so their content is only in the resolved digest."""
+    return 'queryExprRef' in task
+
+
 class ReachabilityCache(SolverCache):
     """Decided results only. timeout/unknown/error/canceled are never cached, in particular not as unsat."""
 
@@ -418,6 +444,8 @@ class ReachabilityCache(SolverCache):
         self.history = []
 
     def get(self, task, input_digest=None, resolved=None):
+        if _is_solver_task(task) and input_digest is None and resolved is None:
+            return None
         found = self._items.get(cache_key(task, input_digest=input_digest, resolved=resolved))
         return deepcopy(found) if found is not None else None
 
