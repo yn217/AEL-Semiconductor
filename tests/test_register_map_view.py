@@ -94,6 +94,18 @@ class View(unittest.TestCase):
         self.assertEqual(rmv.build_register_map_view(block())["registers"]["R-STATUS"]["fields"][0]["reset"], dict(known="full", value=0))
         self.assertEqual(rmv.build_register_map_view(block(), radix="dec")["rows"][0]["addressText"], str(0x1010))
 
+    def test_reset_out_of_range_is_reported_not_hidden(self):
+        b = block()
+        b["registers"] = [dict(STATUS, fields=[dict(STATUS["fields"][0], resetValue=2, resetKnownMask=1)])]
+        r = rmv.build_register_map_view(b)["registers"]["R-STATUS"]
+        self.assertIn("RESET_OUT_OF_RANGE", [f["code"] for f in r["findings"]])
+        self.assertIsNone(r["fields"][0]["reset"]["value"])
+
+    def test_snapshot_must_match_requested(self):
+        self.assertEqual(rmv.build_register_map_view(block(), snapshot="S2")["status"], "snapshot_mismatch")
+        v = rmv.build_register_map_view(block(), snapshot="S1")
+        self.assertEqual((v["status"], v["addressUnit"]), ("ok", "byte"))
+
     def test_bad_field_range_reported_not_crashing(self):
         b = block()
         b["registers"] = [dict(STATUS, fields=[dict(name="X", lsb=40, msb=41, access="RW")])]

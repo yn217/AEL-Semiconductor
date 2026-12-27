@@ -57,13 +57,17 @@ def _band(width, fields):
     return cells
 
 
+def _checked_reset(field):
+    value, mask = field.get("resetValue"), field.get("resetKnownMask")
+    if _valid_range(field) and _int(value) and _int(mask) and mask == (1 << (field["msb"] - field["lsb"] + 1)) - 1:
+        return value
+    return None
+
+
 def _register(reg):
     width = reg.get("widthBits")
     fields = [f for f in reg.get("fields") or [] if isinstance(f, dict)]
-    prepared = []
-    for f in fields:
-        r = _reset(f)
-        prepared.append(dict(f, reset=r["value"] if r["known"] == "full" else None))
+    prepared = [dict(f, reset=_checked_reset(f)) for f in fields]
     findings = csr_model.check_register(width, prepared)
     out_fields = [dict(name=f.get("name"), lsb=f.get("lsb"), msb=f.get("msb"),
                        width=f["msb"] - f["lsb"] + 1 if _valid_range(f) else None,
@@ -81,7 +85,7 @@ def _register(reg):
                             match=None if mv is None or av is None else mv == av))
 
 
-def view_for(root, profile=None, radix="hex"):
+def view_for(root, profile=None, radix="hex", snapshot=None):
     """Recorded candidate block under root/block.json -> view. None when unreadable (never an empty ok)."""
     import json
     from pathlib import Path
@@ -91,19 +95,22 @@ def view_for(root, profile=None, radix="hex"):
         return None
     if not isinstance(block, dict):
         return None
-    view = build_register_map_view(block, profile=profile, radix=radix)
+    view = build_register_map_view(block, profile=profile, radix=radix, snapshot=snapshot)
     view["fixtureId"] = block.get("fixtureId")
     view["provenance"] = block.get("provenance", "unspecified")
     return view
 
 
-def build_register_map_view(block, profile=None, radix="hex"):
+def build_register_map_view(block, profile=None, radix="hex", snapshot=None):
     if radix not in ("hex", "dec"):
         raise ValueError("radix must be hex or dec")
     if not isinstance(block, dict) or not _int(block.get("baseBytes")) or block["baseBytes"] < 0:
         return dict(status="invalid", reason="baseBytes must be a non-negative integer", rows=[], registers={})
     if profile is not None and block.get("profile") != profile:
         return dict(status="profile_mismatch", reason=f"block profile {block.get('profile')!r} != requested {profile!r}",
+                    blockId=block.get("id"), rows=[], registers={})
+    if snapshot is not None and block.get("snapshot") != snapshot:
+        return dict(status="snapshot_mismatch", reason=f"block snapshot {block.get('snapshot')!r} != requested {snapshot!r}",
                     blockId=block.get("id"), rows=[], registers={})
     regs = [r for r in block.get("registers") or [] if isinstance(r, dict)]
     rows, registers, diagnostics, spans = [], {}, [], []
@@ -144,4 +151,4 @@ def build_register_map_view(block, profile=None, radix="hex"):
     rows.sort(key=lambda r: (r["address"], r["registerId"]))
     return dict(status="ok", complete=not any(d["code"] == "ADDRESS_ROW_LIMIT" for d in diagnostics),
                 blockId=block.get("id"), snapshot=block.get("snapshot"), profile=block.get("profile"),
-                radix=radix, rows=rows, registers=registers, diagnostics=diagnostics)
+                addressUnit="byte", radix=radix, rows=rows, registers=registers, diagnostics=diagnostics)
