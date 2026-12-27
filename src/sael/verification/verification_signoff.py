@@ -10,6 +10,8 @@ from datetime import datetime
 import math
 from collections import Counter
 
+from .evidence_audit_record import validate_evidence
+
 STATUS = ("pass", "fail", "incomplete", "NA")
 
 TYPES = {
@@ -414,18 +416,20 @@ def classify_decisions(decisions, evaluation):
     return current, history
 
 
-def export(baseline, gates, decisions):
+def export(baseline, gates, decisions, evidence_records):
     ev = evaluate_gates(baseline, gates)
     current, history = classify_decisions(decisions, ev)
     unresolved = [dict(gateRef=r["gateRef"], status=r["status"], blockingRefs=r["blockingRefs"],
                        unapprovedRefs=r.get("unapprovedRefs", []), reason=r["reason"])
                   for r in ev["gates"] if r["status"] in ("fail", "incomplete")]
     approved = [d for d in current if d.get("decision") == "approve"]
+    audit = [f for rec in evidence_records for f in validate_evidence(rec)]
+    audited = bool(evidence_records) and not audit
     return dict(baselineDigest=ev["baselineDigest"], baseline=baseline,
                 aggregationPolicyRefs=baseline.get("aggregationPolicyRefs", []),
-                overall=ev["overall"], signedOff=ev["overall"] == "pass" and bool(approved),
+                overall=ev["overall"], signedOff=ev["overall"] == "pass" and bool(approved) and audited,
                 gates=ev["gates"], gateResultDigest=ev["gateResultDigest"],
-                unresolved=unresolved, approvals=current, approvalHistory=history)
+                unresolved=unresolved, approvals=current, approvalHistory=history, auditFindings=audit)
 
 
 def evaluate(signoff_or_baseline, gates=None):
