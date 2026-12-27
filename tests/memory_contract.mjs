@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {verdictState, expectationText, renderMemoryContract} from '../viewer/features/contracts/memory-contract.mjs'
+import {verdictState, expectationText, renderMemoryContract, moveTargets} from '../viewer/features/contracts/memory-contract.mjs'
 
 const ctx = {snapshot: 'S1', profile: 'P1'}
 assert.equal(verdictState('match'), 'match')
@@ -67,4 +67,33 @@ const coreStale = {...item, rows: [{...item.rows[1], status: 'stale'}]}
 renderMemoryContract(root, {status: 'available', items: [coreStale]}, {snapshot: 'S2', profile: 'P1'}, () => {})
 const stale = root.all().filter(n => n.attrs['data-source'] && n.attrs['data-kind']).map(r => r.attrs['data-state'])
 assert.deepEqual(stale, ['stale'])
+
+const anchors = [
+  {id: 'A-MEM-SAME', kind: 'spec', file: 'specs/sram.md', line: 8},
+  {id: 'A-RTL-READ', kind: 'rtl', file: 'rtl/sram.sv', line: 13},
+  {id: 'A-VP-SAME', kind: 'pattern', file: 'verif/sram_pattern.md', line: 3}]
+const links = [
+  {from: 'A-MEM-SAME', to: 'A-RTL-READ'}, {from: 'A-MEM-SAME', to: 'A-VP-SAME'},
+  {from: 'A-RTL-READ', to: 'A-MEM-SAME'}, {from: 'A-VP-SAME', to: 'A-MEM-SAME'}]
+assert.deepEqual(moveTargets('A-MEM-SAME', anchors, links).map(t => t.kind), ['rtl', 'pattern'])
+assert.deepEqual(moveTargets('A-RTL-READ', anchors, links).map(t => t.id), ['A-MEM-SAME'])
+assert.deepEqual(moveTargets('A-MISSING', anchors, links), [])
+assert.deepEqual(moveTargets('A-MEM-SAME', anchors, [{from: 'A-MEM-SAME', to: 'A-GONE'}]), [])
+
+const moving = {...item, anchorRefs: ['A-MEM-SAME'], notes: [{kind: 'read_result_missing', anchors: ['A-MEM-SAME']}]}
+const moved = []
+root = new Node('div')
+renderMemoryContract(root, {status: 'available', items: [moving]}, {...ctx, anchors, links}, () => {}, [], t => moved.push(t))
+const moves = root.all().filter(n => n.attrs['data-move'])
+assert.deepEqual(moves.map(n => n.attrs['data-move']), ['rtl', 'pattern'])
+moves[1].onclick()
+assert.equal(moved[0].id, 'A-VP-SAME')
+assert.ok(texts(root).some(t => /read_result_missing.*根拠: A-MEM-SAME/.test(t)))
+
+root = new Node('div')
+renderMemoryContract(root, {status: 'available', items: [{...moving, anchorRefs: ['A-MISSING']}]}, {...ctx, anchors, links}, () => {})
+assert.equal(root.all().filter(n => n.attrs['data-move']).length, 0)
+root = new Node('div')
+renderMemoryContract(root, {status: 'available', items: [moving]}, ctx, () => {})
+assert.equal(root.all().filter(n => n.attrs['data-move']).length, 0, 'no anchor data means no move target')
 console.log('memory_contract ok')
