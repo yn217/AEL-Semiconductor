@@ -49,16 +49,27 @@ class Tests(unittest.TestCase):
         holes = [d for d in r['guards'] if d['code'] == 'guard_hole']
         self.assertEqual([(h['scope']['state'], h['severity']) for h in holes], [('IDLE', 'unknown')])   # RUN is fully covered
 
-    def test_sourced_priority_orders_and_hold_rule_covers_holes(self):
+    def test_priority_values_do_not_pick_a_winner_without_stated_direction(self):
         f = deepcopy(FSM)
         f['holdPolicy'] = 'implicit_hold'
         f['transitions'][0].update(priority=2, priorityAnchors=['P1'])
         f['transitions'][1].update(priority=1, priorityAnchors=['P2'])
         r = analyze_fsm(f)
-        ordered = [d for d in r['guards'] if d['code'] == 'guard_overlap_ordered']
-        self.assertEqual(ordered[0]['scope']['winner'], 'T2')
+        overlap = [d for d in r['guards'] if d['code'] == 'guard_overlap_unresolved']
+        self.assertEqual(len(overlap), 1)
+        self.assertNotIn('winner', overlap[0]['scope'])
+        self.assertEqual([d['code'] for d in r['guards'] if d['code'].startswith('guard_hole')], ['guard_hole'])
+
+    def test_hold_rule_is_taken_only_with_source_anchor(self):
+        f = deepcopy(FSM)
+        f['holdPolicy'] = 'implicit_hold'
+        held = [d for d in analyze_fsm(f)['guards'] if d['code'] == 'guard_hole']
+        self.assertEqual([d['severity'] for d in held], ['unknown'])
+        f['holdPolicyAnchors'] = ['H1']
+        r = analyze_fsm(f)
+        self.assertEqual(codes(r, 'guards').count('guard_hole_held_by_rule'), 1)
         self.assertNotIn('guard_hole', codes(r, 'guards'))
-        self.assertIn('guard_hole_held_by_rule', codes(r, 'guards'))
+        self.assertEqual([d['sourceAnchorRefs'] for d in r['guards'] if d['code'] == 'guard_hole_held_by_rule'], [['H1']])
 
     def test_duplicate_and_out_of_width_encoding(self):
         f = deepcopy(FSM)
@@ -85,6 +96,8 @@ class Tests(unittest.TestCase):
         self.assertEqual(r['illegalEncoding'][0]['code'], 'illegal_recovery_undefined')
         self.assertEqual(r['illegalEncoding'][0]['scope']['unused'], [3])
         f['illegalStatePolicy'] = dict(recoverTo='IDLE')
+        self.assertEqual(analyze_fsm(f)['illegalEncoding'][0]['code'], 'illegal_recovery_unanchored')
+        f['illegalStatePolicy'] = dict(recoverTo='IDLE', anchors=['A-REC'])
         r = analyze_fsm(f)
         self.assertEqual(r['illegalEncoding'][0]['code'], 'illegal_recovery_stated')
         self.assertEqual(len(r['reachability']), 1)

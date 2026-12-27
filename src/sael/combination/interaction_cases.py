@@ -236,7 +236,7 @@ def numeric_interaction_candidates(table_id, candidates, profile_id, spec_versio
     return numeric_candidate_rows(table_id, profile_id, registered)
 
 
-def register_fsm_candidates(targets, profile_id, snapshot_id=None):
+def register_fsm_candidates(targets, profile_id, snapshot_id=None, guard_payloads=None):
     """Register doc 41 s9.3 FSM exploration targets as 33-35 combination candidates for one profile/snapshot.
 
     Targets bound to another profile/snapshot come back as `rejected` with a reason. Targets without a 09
@@ -260,7 +260,8 @@ def register_fsm_candidates(targets, profile_id, snapshot_id=None):
             id=t["id"], source="fsm_contract", kind=t["kind"], profileId=profile_id, scope=t["scope"],
             axisValues=dict(t["axisValues"]), explorationState=t["status"], reason=t.get("gap"),
             exclusion=t.get("exclusion"), reviewState="candidate", obligationRefs=list(t["obligationRefs"]),
-            unknownChannels=sorted(k for k, v in t["aspects"].items() if v["expected"] == "unknown")))
+            unknownChannels=sorted(k for k, v in t["aspects"].items() if v["expected"] == "unknown"),
+            guardPayloads=None if guard_payloads is None else guard_payloads.get(t["scope"]["state"], [])))
     return dict(registered=sorted(registered, key=lambda r: r["id"]), rejected=sorted(rejected, key=lambda r: r["id"]),
                 behaviorVerified=False)
 
@@ -341,6 +342,21 @@ def plan_configuration_candidates(table_id, profile_id, snapshot_id, explored, p
     queue, cursor = page(plan, new_cursor(plan["id"], plan["revision"]), len(rows), lambda i: rows[i], size=page_size)
     return dict(rows=rows, registrations=registrations, rejected=registration["rejected"],
                 queue=queue, cursor=cursor, behaviorVerified=False)
+
+
+def plan_ordering_candidates(table_id, contract_id, profile_id, snapshot, candidates, cursor=None, page_size=100):
+    """Place transaction_ordering.register_candidates() rows on the 33 table, the 34 interaction list and the 35 queue."""
+    from exploration_plan import new_cursor, page
+    from decision_table import ordering_candidate_rows
+    rows, registrations = ordering_candidate_rows(table_id, profile_id, snapshot, candidates)
+    plan = dict(id="ordering-" + table_id + "-" + contract_id, revision=snapshot)
+    queue, next_cursor = page(plan, cursor or new_cursor(plan["id"], plan["revision"]), len(rows),
+                              lambda i: rows[i], size=page_size)
+    interactions = [dict(id=r["id"], candidateId=r["candidateId"], category=r["selections"]["orderingCategory"],
+                         case=r["selections"]["orderingCase"], timing="unknown", resource="unknown",
+                         behaviorVerified=False) for r in rows]
+    return dict(rows=rows, registrations=registrations, interactions=interactions, queue=queue,
+                cursor=next_cursor, behaviorVerified=False)
 
 
 def register_ras_candidates(candidates, mapping, profile_id, spec_version=None):

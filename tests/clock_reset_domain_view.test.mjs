@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { matrixRows, crossingsOfCell, linkTargets, sameCycleScope } from '../viewer/features/contracts/clock-reset-domain.mjs';
 
 const m = { cells: [{ source: 'A', dest: 'B', relation: 'asynchronous', crossingIds: ['CX1'], findingCodes: [] }],
-  crossings: [{ id: 'CX1', sourceClock: 'A', destClock: 'B', links: { circuit: 'RTL-1', sdc: null, source: 'SRC-1', evidence: '' } }] };
+  crossings: [{ id: 'CX1', sourceClock: 'A', destClock: 'B', links: { circuit: 'RTL-1', declaration: null, source: 'SRC-1', evidence: '' } }] };
 assert.equal(matrixRows(m)[0].key, 'A->B');
 assert.deepEqual(matrixRows(null), []);
 assert.equal(crossingsOfCell(m, 'A->B').length, 1);
@@ -23,9 +23,9 @@ const doc = { createElement: (t) => new El(t) };
 const view = { snapshotId: 's1', profileId: 'p', status: 'ok', reason: null, clocks: ['A', 'B', 'C'],
   cells: [{ source: 'A', dest: 'B', relation: 'unknown', crossingIds: ['CX1'], findingCodes: ['relation-unknown'] }],
   crossings: [{ id: 'CX1', sourceClock: 'A', destClock: 'B', transferKind: 'unknown', syncMethod: '2ff', stages: 'unknown', relation: 'unknown',
-    links: { circuit: 'top/u1', sdc: null, source: 'ANC-1', evidence: null } }],
+    links: { circuit: 'top/u1', declaration: null, source: 'ANC-1', evidence: null } }],
   unassigned: [{ id: 'CX2', sourceClock: null, destClock: null, transferKind: 'unknown', syncMethod: 'unknown', stages: 'unknown', relation: 'unknown',
-    links: { circuit: 'top', sdc: null, source: null, evidence: null } }],
+    links: { circuit: 'top', declaration: null, source: null, evidence: null } }],
   findings: [{ code: 'rejected', id: 'X', detail: 'bad' }] };
 const host = new El('div');
 const jumps = [];
@@ -47,7 +47,7 @@ assert.equal(open.dataset.sharedCycle, 'false');
 assert.match(open.textContent, /送信cycle\(A\).*受信cycle\(B\)/);
 assert.doesNotMatch(open.textContent, /unknown/);
 const links = open.all((n) => n.dataset.link);
-assert.deepEqual(links.map((b) => [b.dataset.link, b.disabled]), [['circuit', false], ['sdc', true], ['source', false], ['evidence', true]]);
+assert.deepEqual(links.map((b) => [b.dataset.link, b.disabled]), [['circuit', false], ['declaration', true], ['source', false], ['evidence', true]]);
 assert.match(links[1].textContent, /未リンク/);
 links[1].onclick();
 assert.equal(jumps.length, 0);

@@ -389,7 +389,7 @@
    "legacy_path": "schemas/semiconductor-ir-candidate.schema.json",
    "area": "schemas",
    "status": "candidate",
-   "sha256": "c84bf16ad5c70b81a8f37cad15061fcec0ce00d86c2d4e4c1a370ef41dd5da78",
+   "sha256": "92fa1ad50a3c505102e7a49e2904e01842ba82cc0266a6a70e53e91c5223ac66",
    "revised_after_move": "4472436b (#213)",
    "move_sha256": "2cf6d945a8115c90ff71f9197ac748be36b4d189844eb1b28ac7d8164a1708bc",
    "amendment": "Committed contract revision 2d5823c9b4b5e8778d3c2e1e6e9ebbab6d327df1"

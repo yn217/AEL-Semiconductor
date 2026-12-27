@@ -84,6 +84,13 @@ class FsmContractTest(unittest.TestCase):
         _, diags = check_fsm_candidates(records)
         self.assertEqual(rules(diags), ["FSM-PRI"])
 
+    def test_state_without_path_from_reset_is_reported(self):
+        records = good() + [state("S-ISLE", 3)]
+        records[0]["stateRefs"] = ["S-IDLE", "S-RUN", "S-ISLE"]
+        self.assertEqual(rules(check_fsm_candidates(records)[1]), ["FSM-REACH"])
+        records[0]["resetRule"] = {"status": "unknown"}
+        self.assertEqual(check_fsm_candidates(records)[1], [])
+
     def test_duplicate_and_overflowing_encoding(self):
         records = good()
         records[2] = state("S-RUN", 0)

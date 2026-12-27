@@ -7,7 +7,7 @@ guessed. This does not establish behavioral correctness of an RTL or a testbench
 import re
 from itertools import groupby
 
-_RANK ={"reset": 0, "accept": 1, "complete": 2}
+_RANK = {"reset": 0, "accept": 1, "complete": 2, "abort": 3}
 _RELATIONS = {"in_order", "free"}
 _RESET_RULES = {"flush", "retain", "resend"}
 _RETRY_RULES = {"same_identity", "new_identity"}
@@ -58,6 +58,7 @@ def analyze_ordering(contract, events, observation_complete=False):
     accept_kind = contract["acceptEvent"]
     done_kind = contract.get("responseEvent") or contract["completionEvent"]
     kinds = {accept_kind: "accept", done_kind: "complete", "reset": "reset"}
+    kinds.setdefault("abort", "abort")
     seq = [(e["time"], _RANK[kinds[e["kind"]]], i, e) for i, e in enumerate(events) if e["kind"] in kinds]
     seq.sort(key=lambda t: t[:3])
     reset_rule, retry_rule = contract.get("resetRule"), contract.get("retryRule")
@@ -120,11 +121,13 @@ def analyze_ordering(contract, events, observation_complete=False):
                 outstanding.append(inst)
                 if retry:
                     find("retry", "legal", time=time, transactionKey=inst["transactionKey"], identity="new")
-            else:
+            elif rank == 2:
                 if accept_first is None:
                     accept_first = len(outstanding)
                 _complete(e, time, outstanding, limbo, instances, unresolved_retry, reset_rule,
                           same_rule, diff_rule, find, rule_status)
+            else:
+                find("abort_rule_unspecified", "unknown", time=time, id=e["id"])
         if accept_first is None:
             accept_first = len(outstanding)
         samples.append(dict(time=time, settled=len(outstanding), acceptFirst=accept_first,
@@ -214,10 +217,10 @@ def _check_limit(contract, samples, find):
 
 # ---- Combination exploration candidates for docs/51 section 9.3 (Transaction / Ordering).
 # Pure functions. Nothing is executed and no behavior is inferred from RTL or prose.
-# - Seven fixed categories are registered as exploration candidates (docs/33-35).
-# - Applicability comes only from an explicit declaration. No declaration is `unknown`;
+# - Seven categories are split into conditions (CASES); each condition is one candidate (docs/33-35).
+# - Applicability comes only from an explicit declaration per condition. No declaration is `unknown`;
 #   a `not_applicable` declaration without source anchors is rejected.
-# - Exploration progress is kept apart from applicability.
+# - Exploration progress needs an evidence reference and is kept apart from applicability.
 # - Candidates map to docs/09 obligations only via an explicit `orderingCategories` field.
 
 CATEGORIES = (
@@ -229,7 +232,19 @@ CATEGORIES = (
     "timeout",
     "order_inversion",
 )
+CASES = {
+    "same_id_vs_distinct_id": ("same_id", "distinct_id"),
+    "multiple_in_flight": ("same_id", "distinct_id"),
+    "accept_x_complete": ("accept_before_complete", "complete_before_accept", "same_time"),
+    "retry_x_response": ("retry_before_response", "response_before_retry", "same_time"),
+    "reset_x_stall": ("reset_before_stall", "reset_during_stall", "reset_after_stall"),
+    "timeout": ("response_before_timeout", "response_after_timeout"),
+    "order_inversion": ("same_id", "different_id"),
+}
+CASE_IDS = tuple(c + "." + k for c in CATEGORIES for k in CASES[c])
 APPLICABILITY = ("applicable", "not_applicable", "unknown")
+REACHABILITY = ("unknown", "reachable", "unreachable")
+EXPECTED_DEFINITIONS = ("unknown", "defined")
 _ID = re.compile(r"[A-Za-z0-9_.-]{1,128}")
 
 
@@ -248,25 +263,31 @@ def _anchors(decl):
     return refs
 
 
-def register_candidates(contract_id, profile_id, snapshot, declarations=None, explored=()):
-    """Return one candidate per category.
+def register_candidates(contract_id, profile_id, snapshot, declarations=None, explored=None):
+    """Return one candidate per condition (CASE_IDS).
 
-    declarations: {category: {"applicability": "applicable"|"not_applicable", "sourceAnchors": [...]}}
-    explored: category ids whose exploration has been performed (applicable ones only).
+    declarations: {condition id: {"applicability": "applicable"|"not_applicable", "sourceAnchors": [...],
+                                  "instanceScope": str, "reachability": ..., "expectedDefinition": ...}}
+    explored: {condition id: evidence reference} for applicable conditions whose exploration was executed.
+    Applicability, reachability, expected definition and evidence are kept as independent fields.
     """
     _ident(contract_id, "contract id")
     _ident(profile_id, "profile id")
     if not isinstance(snapshot, str) or not snapshot:
         raise ValueError("Invalid snapshot")
     declarations = declarations or {}
-    explored = set(explored)
+    explored = explored or {}
     for key in list(declarations) + list(explored):
-        if key not in CATEGORIES:
-            raise ValueError("Unknown ordering category: " + repr(key))
+        if key not in CASE_IDS:
+            raise ValueError("Unknown ordering condition: " + repr(key))
+    for key, ref in explored.items():
+        if not isinstance(ref, str) or not ref:
+            raise ValueError("Exploration requires an evidence reference: " + key)
     rows = []
-    for category in CATEGORIES:
-        decl = declarations.get(category)
-        anchors = []
+    for case_id in CASE_IDS:
+        category, case = case_id.split(".")
+        decl = declarations.get(case_id)
+        anchors, scope, reach, expected = [], "unknown", "unknown", "unknown"
         if decl is None:
             applicability = "unknown"
         else:
@@ -275,23 +296,45 @@ def register_candidates(contract_id, profile_id, snapshot, declarations=None, ex
                 raise ValueError("Declaration must be applicable or not_applicable")
             anchors = _anchors(decl)
             if applicability == "not_applicable" and not anchors:
-                raise ValueError("Exclusion of " + category + " requires source anchors")
-        if category in explored and applicability != "applicable":
-            raise ValueError("Only an applicable category can be explored: " + category)
+                raise ValueError("Exclusion of " + case_id + " requires source anchors")
+            scope = decl.get("instanceScope") or "unknown"
+            if not isinstance(scope, str):
+                raise ValueError("instanceScope must be a string")
+            reach = decl.get("reachability", "unknown")
+            expected = decl.get("expectedDefinition", "unknown")
+            if reach not in REACHABILITY or expected not in EXPECTED_DEFINITIONS:
+                raise ValueError("Invalid reachability or expectedDefinition: " + case_id)
+        ref = explored.get(case_id)
+        if ref is not None and applicability != "applicable":
+            raise ValueError("Only an applicable condition can be explored: " + case_id)
         if applicability == "applicable":
-            progress = "explored" if category in explored else "unexplored"
+            progress = "explored" if ref is not None else "unexplored"
         else:
             progress = "not_started" if applicability == "unknown" else "excluded"
-        rows.append(dict(id=contract_id + ":" + category, contractId=contract_id, category=category,
-                         profileId=profile_id, snapshot=snapshot, applicability=applicability,
-                         progress=progress, sourceAnchors=anchors))
+        rows.append(dict(id=contract_id + ":" + case_id, contractId=contract_id, category=category, case=case,
+                         profileId=profile_id, snapshot=snapshot, instanceScope=scope,
+                         approvalState="unapproved", applicability=applicability, reachability=reach,
+                         expectedDefinition=expected, progress=progress, evidenceRef=ref, sourceAnchors=anchors))
     return rows
 
 
+def register_loaded_contract(loaded, contract_id, declarations=None, explored=None):
+    """Register candidates for a contract validated by model_loader.load_transaction_ordering()."""
+    contract = loaded.get(contract_id)
+    if contract is None or contract.get("kind") != "TransactionContract":
+        raise ValueError("Unknown transaction contract: " + repr(contract_id))
+    return register_candidates(contract_id, contract["profileId"], contract["baseSnapshotId"],
+                               declarations, explored)
+
+
 def map_obligations(candidates, obligations):
-    """Attach obligation ids by explicit `orderingCategories` only; a profile mismatch never maps."""
+    """Attach obligation ids by explicit `orderingCategories` only; a profile mismatch never maps.
+
+    Only current VerificationObligation records take part; deprecated or other records are ignored."""
     by_category = {}
     for ob in obligations:
+        if ob.get("kind") != "VerificationObligation" or ob.get("lifecycle") == "deprecated":
+            continue
         _ident(ob["id"], "obligation id")
         cats = ob.get("orderingCategories", [])
         if not isinstance(cats, list) or any(c not in CATEGORIES for c in cats):
@@ -308,8 +351,11 @@ def map_obligations(candidates, obligations):
     return result
 
 
-def summarize(candidates):
-    """Separate counts; unexplored, unknown and excluded are never merged."""
+def summarize(candidates, profile_id, snapshot):
+    """Separate counts; unexplored, unknown, excluded and stale are never merged.
+
+    Candidates bound to another profile or snapshot are stale and never make the summary complete."""
+    current = lambda r: r["profileId"] == profile_id and r["snapshot"] == snapshot
     count = lambda pred: sum(1 for r in candidates if pred(r))
     return dict(total=len(candidates),
                 unexplored=count(lambda r: r["progress"] == "unexplored"),
@@ -317,8 +363,9 @@ def summarize(candidates):
                 notApplicable=count(lambda r: r["applicability"] == "not_applicable"),
                 unknown=count(lambda r: r["applicability"] == "unknown"),
                 unmappedObligations=count(lambda r: r.get("obligationMapping") == "unmapped"),
+                stale=count(lambda r: not current(r)),
                 complete=bool(candidates) and all(
-                    r["progress"] in ("explored", "excluded") and r.get("obligationMapping") != "unmapped"
+                    current(r) and r["progress"] in ("explored", "excluded") and r.get("obligationMapping") != "unmapped"
                     for r in candidates))
 
 
@@ -393,9 +440,17 @@ def analyze(contract, events):
     for i, ev in enumerate(evs):
         kind, tid = ev.get("kind"), ev.get("id")
         timeline.setdefault(tid, []).append({"seq": ev.get("seq"), "kind": kind})
-        if kind == "accept" and ev.get("retry") and not isinstance(contract.get("retryRule"), str):
+        retry_rule = contract.get("retryRule")
+        if kind == "accept" and ev.get("retry") and retry_rule not in _RETRY_RULES:
             unresolved_retry.add(tid)
             find("unknown", ev, "retry identity rule not defined")
+        elif kind == "accept" and ev.get("retry") and retry_rule == "same_identity":
+            original = [t for t in open_ if t["id"] == tid]
+            if original:
+                original[-1]["events"].append(ev.get("seq"))
+            else:
+                unresolved_retry.add(tid)
+                find("unknown", ev, "retry without an outstanding original")
         elif kind == "accept":
             n_accept += 1
             e = epoch.get(tid, 0)

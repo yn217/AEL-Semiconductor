@@ -210,17 +210,23 @@ def power_candidate_rows(table_id, profile_id, candidates):
 def ordering_candidate_rows(table_id, profile_id, snapshot, candidates):
     """Register transaction-ordering candidates (transaction_ordering.register_candidates()) as unverified rows.
 
-    Only applicable candidates that are unexplored, or registered under another profile or
-    snapshot (stale), are registered; explored, unknown and not_applicable ones are skipped.
+    Unknown (unprocessed) and unexplored conditions are registered, as are conditions registered under
+    another profile or snapshot (stale), including not_applicable ones. Explored and not_applicable
+    conditions of the current profile and snapshot are skipped.
     Returns (rows, registrations) with candidate id -> row id."""
     rows, registrations = [], {}
     for item in candidates:
         stale = item["profileId"] != profile_id or item["snapshot"] != snapshot
-        if item["applicability"] != "applicable" or not (item["progress"] == "unexplored" or stale):
+        if not stale and (item["applicability"] == "not_applicable" or (
+                item["applicability"] == "applicable" and item["progress"] == "explored")):
             continue
-        selections = {"orderingContract": item["contractId"], "orderingCategory": item["category"]}
+        selections = {"orderingContract": item["contractId"], "orderingCategory": item["category"],
+                      "orderingCase": item["case"]}
         row_id = case_id(table_id, profile_id, selections)
         rows.append(dict(id=row_id, selections=selections, candidateId=item["id"],
+                         profileId=item["profileId"], snapshot=item["snapshot"],
+                         instanceScope=item["instanceScope"], sourceAnchors=list(item["sourceAnchors"]),
+                         approvalState=item["approvalState"],
                          specificationState="unknown", gapKind=gap_kind("unknown"),
                          candidateValue=None, verified=False,
                          obligationRefs=[], traceRefs=[], evidenceRefs=[]))

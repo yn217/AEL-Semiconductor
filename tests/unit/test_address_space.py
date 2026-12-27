@@ -15,7 +15,7 @@ def space(**kw):
 
 
 def reg(i, base, size, **kw):
-    r = {"id": i, "base": base, "size": size, "permissions": RW, "priority": 1}
+    r = {"id": i, "base": base, "size": size, "permissions": RW, "priority": 1, "decodeCondition": "always"}
     r.update(kw)
     return r
 
@@ -45,7 +45,7 @@ class AddressSpaceTests(unittest.TestCase):
     def test_d04_alias_vs_unintended(self):
         a = reg("a", 0x1000, 0x100, priority=2)
         b = reg("b", 0x1000, 0x100, aliasRef="a", translationRef="t", anchor="spec#1")
-        tr = {"t": {"kind": "alias"}}
+        tr = {"t": {"kind": "remap"}}
         r = A.find_overlaps(space(), [a, b], tr)
         self.assertEqual((r["status"], r["overlaps"][0]["class"]), ("ok", "explicit_alias"))
         r = A.find_overlaps(space(), [a, dict(b, anchor=None)], tr)
@@ -117,7 +117,8 @@ from address_space import analyze_space, check_access
 
 
 def R(i, base, size, **kw):
-    return dict(id=i, base=base, size=size, decodeAnchor=f"rtl:{i}", errorSpecAnchor=f"spec:{i}", **kw)
+    return dict(dict(id=i, base=base, size=size, decodeAnchor=f"rtl:{i}", errorSpecAnchor=f"spec:{i}",
+                     decodeCondition="always"), **kw)
 
 
 def aspace(*regions, bits=16):
@@ -127,8 +128,8 @@ def aspace(*regions, bits=16):
 class AnalyzedAddressSpaceTests(unittest.TestCase):
     def test_word_normalization_and_partial_priority_crossing(self):
         a = analyze_space(dict(unit='word', wordBytes=4, addressBits=8, regions=[
-            dict(id='A', base=0, size=8, permissions=['read'], priority=1),
-            dict(id='B', base=2, size=2, permissions=['read'], priority=2)]))
+            dict(id='A', base=0, size=8, permissions=['read'], priority=1, decodeCondition='always'),
+            dict(id='B', base=2, size=2, permissions=['read'], priority=2, decodeCondition='always')]))
         self.assertEqual((a['regions'][1]['base'], a['regions'][1]['end']), (8, 16))
         self.assertEqual(check_access(a, dict(address=1, lengthBytes=8, operation='read'))['result'], 'crossing')
         self.assertEqual(check_access(a, dict(address=2, lengthBytes=4, operation='read'))['result'], 'hit')
@@ -195,7 +196,9 @@ class AnalyzedAddressSpaceTests(unittest.TestCase):
         a = aspace(R("a", None, 16), R("b", 0x1000, 0x100, permissions=["read"]))
         self.assertEqual(a["regions"][0]["status"], "unknown")
         self.assertEqual(check_access(a, {"address": 0x5000, "lengthBytes": 1})["result"], "unknown")
-        self.assertEqual(check_access(a, {"address": 0x1000, "lengthBytes": 1, "operation": "read"})["result"], "hit")
+        self.assertEqual(check_access(a, {"address": 0x1000, "lengthBytes": 1, "operation": "read"})["result"], "unknown")
+        full = aspace(R("a", 0, 16, permissions=["read"]))
+        self.assertEqual(check_access(full, {"address": 0, "lengthBytes": 1, "operation": "read"})["result"], "hit")
 
     def test_invalid_and_missing(self):
         self.assertEqual(aspace(R("a", 0, 0))["regions"][0]["status"], "invalid")
@@ -212,9 +215,85 @@ class AnalyzedAddressSpaceTests(unittest.TestCase):
         r = check_access(aspace(R("a", 0, 16)), {"address": 0, "lengthBytes": 1, "operation": "read"})
         self.assertEqual(r["reason"], "permissions not specified")
 
+    def test_alias_mode_value_must_be_known(self):
+        self.assertEqual(self._alias_verdict({"t": {"id": "t", "kind": "zzz"}}, anchor="spec#1", priority=2)["aliasVerdict"], "unknown")
+
+    def test_translation_ref_unresolved_is_unknown(self):
+        regs = [reg("a", 0x1000, 0x100), reg("b", 0x1080, 0x100, translationRef="missing")]
+        self.assertEqual(A.find_overlaps(space(), regs, {})["status"], "unknown")
+        self.assertEqual(A.find_overlaps(space(), regs, {"missing": {"kind": "remap"}})["status"], "violation")
+
+    def test_partial_overlap_is_judged_per_byte(self):
+        a = aspace(R("a", 0, 16, permissions=["read"], priority=1), R("b", 4, 4, permissions=None, priority=2))
+        self.assertEqual(check_access(a, {"address": 0, "lengthBytes": 16, "operation": "read"})["result"], "crossing")
+        self.assertEqual(check_access(a, {"address": 0, "lengthBytes": 4, "operation": "read"})["result"], "hit")
+        self.assertEqual(check_access(a, {"address": 4, "lengthBytes": 4, "operation": "read"})["result"], "unknown")
+        b = aspace(R("a", 0, 8, permissions=["read"], priority=1), R("b", 4, 8, permissions=["read"], priority=2))
+        self.assertEqual(check_access(b, {"address": 0, "lengthBytes": 8, "operation": "read"})["result"], "crossing")
+        c = aspace(R("a", 0, 16, permissions=["read"], priority=1), R("b", 4, 4, permissions=["read"], priority=1))
+        self.assertEqual(check_access(c, {"address": 4, "lengthBytes": 4, "operation": "read"})["result"], "unknown")
+
+    def test_events_separate_response_and_side_effect(self):
+        spec = {"decodeMiss": {"response": "DECERR", "sideEffect": "none"}}
+        a = analyze_space({"addressBits": 16, "unit": "byte", "errorSpec": spec,
+                           "regions": [R("a", 0, 2, permissions=["read"])]}, "s1", "p1")
+        r = check_access(a, {"address": 1, "lengthBytes": 2, "operation": "read"})
+        self.assertEqual(r["result"], "crossing")
+        kinds = {e["kind"]: e for e in r["events"]}
+        self.assertEqual((kinds["decodeMiss"]["response"], kinds["decodeMiss"]["sideEffect"]), ("DECERR", "none"))
+        self.assertEqual(kinds["crossing"]["sideEffect"], "unknown")
+
+    def test_permission_and_crossing_reported_together(self):
+        a = aspace(R("a", 0, 4, permissions=["read", "write"], priority=1), R("b", 4, 4, permissions=["read"], priority=2))
+        r = check_access(a, {"address": 2, "lengthBytes": 4, "operation": "write"})
+        self.assertEqual({e["kind"] for e in r["events"]}, {"permission", "crossing"})
+        self.assertEqual(r["result"], "crossing")
+
+    def test_missing_operation_or_decode_condition_is_unknown(self):
+        a = aspace(R("a", 0, 16, permissions=["read"]))
+        self.assertEqual(check_access(a, {"address": 0, "lengthBytes": 1})["result"], "unknown")
+        b = aspace(R("a", 0, 16, permissions=["read"], decodeCondition="table"))
+        self.assertEqual(check_access(b, {"address": 0, "lengthBytes": 1, "operation": "read"})["result"], "unknown")
+
     def test_carries_snapshot_profile_and_evidence(self):
         r = check_access(aspace(R("a", 0, 16, permissions=["read"])), {"address": 0, "lengthBytes": 1, "operation": "read"})
         self.assertEqual((r["snapshot"], r["profile"], r["evidence"][0]["decodeAnchor"]), ("s1", "p1", "rtl:a"))
+
+
+class EvidenceForAccess(unittest.TestCase):
+    READ = {"address": 0, "lengthBytes": 1, "operation": "read"}
+
+    def test_remap_only_region_with_resolved_mode_is_hit(self):
+        sp = {"addressBits": 16, "unit": "byte", "translations": [{"id": "t", "kind": "remap"}],
+              "regions": [R("a", 0, 16, permissions=["read"], translationRef="t")]}
+        self.assertEqual(check_access(analyze_space(sp), self.READ)["result"], "hit")
+
+    def test_remap_only_region_with_unresolved_reference_is_unknown(self):
+        self.assertEqual(check_access(aspace(R("a", 0, 16, permissions=["read"], translationRef="missing")),
+                                      self.READ)["result"], "unknown")
+
+    def test_alias_with_mode_outside_vocabulary_is_unknown(self):
+        sp = {"addressBits": 16, "unit": "byte", "translations": [{"id": "t", "kind": "zzz"}],
+              "regions": [R("a", 0, 16, permissions=["read"], priority=2),
+                          R("b", 0, 16, permissions=["read"], priority=1, aliasRef="a",
+                            translationRef="t", anchor="spec#1")]}
+        self.assertEqual(check_access(analyze_space(sp), self.READ)["result"], "unknown")
+
+    def test_alias_without_anchor_is_unknown(self):
+        sp = {"addressBits": 16, "unit": "byte", "translations": [{"id": "t", "kind": "remap"}],
+              "regions": [R("a", 0, 16, permissions=["read"], priority=2),
+                          R("b", 0, 16, permissions=["read"], priority=1, aliasRef="a", translationRef="t")]}
+        self.assertEqual(check_access(analyze_space(sp), self.READ)["result"], "unknown")
+
+    def test_access_outside_invalid_region_is_still_decoded(self):
+        regs = [R("a", 0, 0x10, permissions=["read"]), R("bad", 0x8000, 0x9000, permissions=["read"])]
+        self.assertEqual(check_access(aspace(*regs), {"address": 0x10, "lengthBytes": 1, "operation": "read"})["result"],
+                         "decode_miss")
+
+    def test_access_touching_invalid_region_is_unknown_not_decode_miss(self):
+        regs = [R("a", 0, 0x10, permissions=["read"]), R("bad", 0x8000, 0x9000, permissions=["read"])]
+        self.assertEqual(check_access(aspace(*regs), {"address": 0x8000, "lengthBytes": 1, "operation": "read"})["result"],
+                         "unknown")
 
 
 if __name__ == "__main__":

@@ -3,11 +3,13 @@
 Stage order is fixed. Missing evidence yields "unknown", never a guessed value.
 A local (per-IP) PASS is never promoted to an SoC PASS by itself.
 """
-from collections import defaultdict, deque
+from collections import Counter, defaultdict, deque
 
 STAGES = ("ip_version", "hierarchy", "connection", "address",
           "domain", "interrupt", "transaction", "performance", "evidence")
 VERDICTS = ("FAIL", "PARTIAL", "UNKNOWN", "PASS")
+LIST_KEYS = ("ipBindings", "connectionRefs", "addressSpaceRefs", "domainRefs", "interruptRoutes",
+             "performanceBudgets", "transactionRefs", "powerRefs")
 
 
 def _finding(rule, stage, refs, cls, detail, anchors=(), deps=()):
@@ -30,18 +32,23 @@ def _ip_version(c, out, partial):
         elif not b.get("versionDigest"):
             out.append(_finding("ip.version_unknown", "ip_version", [inst], "unknown",
                                 "versionDigest missing"))
-        elif b.get("profileRef") and c.get("profileRef") and b["profileRef"] != c["profileRef"]:
+        elif not b.get("profileRef"):
+            out.append(_finding("ip.profile_unknown", "ip_version", [inst], "unknown",
+                                "IP profileRef missing"))
+        elif c.get("profileRef") and b["profileRef"] != c["profileRef"]:
             out.append(_finding("ip.profile_mismatch", "ip_version", [inst], "fail",
                                 "IP profile differs from SoC profile"))
 
 
 def _hierarchy(c, out):
-    insts = [b.get("instanceRef") for b in c.get("ipBindings") or []]
     if not c.get("topRef"):
         out.append(_finding("hier.top_unknown", "hierarchy", [], "unknown", "topRef missing"))
     seen = set()
-    for i in insts:
-        if i in seen:
+    for b in c.get("ipBindings") or []:
+        i = b.get("instanceRef")
+        if not i:
+            out.append(_finding("hier.instance_unknown", "hierarchy", [], "unknown", "binding has no instanceRef"))
+        elif i in seen:
             out.append(_finding("hier.duplicate_instance", "hierarchy", [i], "fail",
                                 "instanceRef bound more than once"))
         seen.add(i)
@@ -110,16 +117,21 @@ def _connection(c, out, ctx):
                                     "connection absent from elaboration result", anchors))
                 continue
             ew = [_int((ek.get(s) or {}).get("width")) for s in ("from", "to")]
+            end_diff = [f"{s}.{key}" for s, e in zip(("from", "to"), ends) for key in ("instanceRef", "direction")
+                        if (ek.get(s) or {}).get(key) is not None and e.get(key) is not None
+                        and ek[s][key] != e[key]]
             if None in ew or None in w:
                 out.append(_finding("conn.elab_unknown", "connection", refs, "unknown",
                                     "width missing in elaboration or contract", anchors))
-            elif ew != w:
+            elif ew != w or end_diff:
                 out.append(_finding("conn.elab_mismatch", "connection", refs, "fail",
-                                    f"contract widths {w} != elaboration widths {ew}", anchors))
+                                    f"elaboration differs: widths contract {w} vs elaboration {ew}; fields {end_diff}",
+                                    anchors))
 
 
 def _transaction(c, out):
     conns = {k.get("id") for k in c.get("connectionRefs") or []}
+    insts = {b.get("instanceRef") for b in c.get("ipBindings") or []}
     for t in c.get("transactionRefs") or []:
         refs = [t.get("id")] + [t.get("initiator"), t.get("target")]
         refs = [r for r in refs if r]
@@ -127,6 +139,11 @@ def _transaction(c, out):
         if not t.get("initiator") or not t.get("target") or not route:
             out.append(_finding("txn.undefined", "transaction", refs, "unknown",
                                 "initiator/target/route undefined"))
+            continue
+        unknown_inst = [r for r in (t["initiator"], t["target"]) if r not in insts]
+        if unknown_inst:
+            out.append(_finding("txn.instance_dangling", "transaction", refs, "fail",
+                                "initiator/target not a bound instance: " + ", ".join(map(str, unknown_inst))))
             continue
         missing = [r for r in route if r not in conns]
         if missing:
@@ -248,6 +265,8 @@ def _evidence(c, ctx, out):
         local += 1
         if res == "FAIL":
             out.append(_finding("local.fail", "evidence", [ref], "fail", "individual check failed"))
+        elif res != "PASS":
+            out.append(_finding("local.unknown", "evidence", [ref], "unknown", "individual check not judged"))
     for lc in ctx.get("localChecks") or []:
         local += 1
         res = lc.get("result")
@@ -291,12 +310,24 @@ def contract_dependencies(c):
             deps[d["resetRef"]] = ([d["instanceRef"]] if d.get("instanceRef") else []) + list(d.get("after") or [])
     for r in c.get("interruptRoutes") or []:
         deps[r["id"]] = [x for x in (r.get("source"), r.get("target")) if x]
+    for t in c.get("transactionRefs") or []:
+        deps[t["id"]] = [x for x in [t.get("initiator"), t.get("target")] + list(t.get("route") or []) if x]
+    for p in c.get("powerRefs") or []:
+        deps[p["id"]] = [p["domain"]] if p.get("domain") else []
+    for p in c.get("performanceBudgets") or []:
+        deps[p["id"]] = [p["instanceRef"]] if p.get("instanceRef") else []
     return deps
 
 
 def analyze(contract, ctx=None):
     """Evaluate in fixed stage order; separate causes from derived impact."""
     ctx = ctx or {}
+    if not isinstance(contract, dict) or not isinstance(ctx, dict):
+        raise TypeError("contract and ctx must be mappings")
+    for key in LIST_KEYS:
+        v = contract.get(key)
+        if v is not None and not (isinstance(v, list) and all(isinstance(x, dict) for x in v)):
+            raise TypeError(f"{key} must be a list of mappings")
     out, partial = [], set()
     _ip_version(contract, out, partial)
     _hierarchy(contract, out)
@@ -307,8 +338,11 @@ def analyze(contract, ctx=None):
     _transaction(contract, out)
     _performance(contract, out)
     current, local = _evidence(contract, ctx, out)
-    for i, f in enumerate(out):
-        f["id"] = f"F{i + 1:03d}"
+    seen = Counter()
+    for f in out:
+        base = f"{f['ruleId']}@{'|'.join(f['affectedRefs'])}"
+        seen[base] += 1
+        f["id"] = base if seen[base] == 1 else f"{base}#{seen[base]}"
 
     order = {s: i for i, s in enumerate(STAGES)}
     cause_by_inst = {}
@@ -349,7 +383,8 @@ def reevaluate(contract, ctx, changed):
     """Re-run analysis and report which findings/refs fall in the change closure."""
     closure = dependency_closure(contract_dependencies(contract), set(changed))
     ctx = dict(ctx or {})
-    hit = {e.get("ref") for e in ctx.get("evidence") or [] if closure & set(e.get("dependsOn") or ())}
+    hit = {e.get("ref") for e in ctx.get("evidence") or []
+           if closure and (e.get("dependsOn") is None or closure & set(e["dependsOn"]))}
     ctx["evidence"] = [dict(e, snapshotId=None) if e.get("ref") in hit else e
                        for e in ctx.get("evidence") or []]
     result = analyze(contract, ctx)
