@@ -57,6 +57,8 @@ def evaluate(events, signal, tick, *, mode, covered_ranges, region=None):
     値(0/1/X/Z/ベクタ文字列等)は変換せずそのまま返す。"""
     if mode not in MODES:
         raise ValueError(f"invalid mode: {mode!r}")
+    _check_events(events)
+    _check_ranges(covered_ranges)
     rows = _changes(events, signal)
     same = [e for e in rows if e["tick"] == tick]
     ordered = [{"value": e["value"], "sequenceWithinTick": e.get("sequenceWithinTick"),
@@ -96,18 +98,61 @@ def evaluate(events, signal, tick, *, mode, covered_ranges, region=None):
     return {**base, "status": "known", "value": value}
 
 
-def correspond(tick, unit_a, unit_b, *, causal_links=()):
-    """異domainは絶対時刻の厳密一致か因果リンクでのみ対応づける。"""
-    matches = [link for link in causal_links if link.get("from") == tick and link.get("evidence") and "to" in link]
-    if len({link["to"] for link in matches}) > 1:
+VERSION_KEYS = ("runId", "sourceDigest", "profile", "snapshot")
+
+
+def correspond(tick, unit_a, unit_b, *, causal_links=(), source=None, target=None):
+    """異domainは絶対時刻の厳密一致か、source/target の artifact 組と版に結び付いた因果リンクでのみ対応づける。"""
+    if causal_links and (source is None or target is None):
+        raise ValueError("causal links need the source and target artifacts")
+    try:
+        absolute = convert_tick(tick, unit_a, unit_b)
+    except ValueError:
+        return unknown("tick-unit-unknown")
+    at_tick = [link for link in causal_links if link.get("from") == tick]
+    if any(not _valid_link(link) for link in at_tick):
+        return unknown("invalid-causal-link")
+    links = [link for link in at_tick if _in_scope(link, source, target)]
+    version = {k: source.get(k) for k in VERSION_KEYS} if source is not None else None
+    if any(link["version"] != version for link in links):
+        return unknown("causal-link-version-mismatch")
+    if len({link["to"] for link in links}) > 1:
         return unknown("conflicting-causal-links")
-    if matches:
-        link = matches[0]
+    if links:
+        link = links[0]
+        if absolute is not None and absolute != link["to"]:
+            return unknown("conflicting-correspondence")
         return {"status": "known", "tick": link["to"], "basis": "causal-link", "evidence": link["evidence"]}
-    t = convert_tick(tick, unit_a, unit_b)
-    if t is None:
+    if absolute is None:
         return unknown("not-aligned-to-target-tick")
-    return {"status": "known", "tick": t, "basis": "absolute-time"}
+    return {"status": "known", "tick": absolute, "basis": "absolute-time"}
+
+
+def _in_scope(link, source, target):
+    return link.get("fromArtifact") == source.get("artifactRef") and link.get("toArtifact") == target.get("artifactRef")
+
+
+def _valid_link(link):
+    to, evidence = link.get("to"), link.get("evidence")
+    return (type(to) is int and to >= 0 and isinstance(evidence, str) and bool(evidence)
+            and isinstance(link.get("fromArtifact"), str) and isinstance(link.get("toArtifact"), str)
+            and isinstance(link.get("version"), dict))
+
+
+def _check_ranges(ranges):
+    previous = None
+    for start, end in ranges:
+        if type(start) is not int or type(end) is not int or not 0 <= start < end \
+                or (previous is not None and start < previous):
+            raise ValueError("covered ranges must be sorted, non-overlapping [start,end) integers")
+        previous = end
+
+
+def _check_events(events):
+    for e in events:
+        if not isinstance(e, dict) or not isinstance(e.get("signalId"), str) or type(e.get("tick")) is not int \
+                or e["tick"] < 0 or "value" not in e:
+            raise ValueError("invalid WaveEvent")
 
 
 EDGES = ("rise", "fall")
@@ -145,14 +190,15 @@ def evaluate_at_edge(events, clock_artifact, data_artifact, signal, edge_tick, *
     """clock edge に対する data の sample/post。run/digestが異なる証跡は混用せず unknown。
     edge_tick に clock の edge(rise/fall) が実在しなければ unknown。"""
     if clock_artifact["runId"] != data_artifact["runId"] or \
-            clock_artifact["sourceDigest"] != data_artifact["sourceDigest"]:
+            clock_artifact["sourceDigest"] != data_artifact["sourceDigest"] or \
+            any(clock_artifact.get(k) != data_artifact.get(k) for k in ("profile", "snapshot")):
         return unknown("artifact-mismatch", signalId=signal)
     checked = verify_clock_edge(events, clock_signal, edge_tick, edge,
                                 covered_ranges if clock_ranges is None else clock_ranges)
     if checked["status"] != "known":
         return checked
     mapped = correspond(edge_tick, clock_artifact["tickUnit"], data_artifact["tickUnit"],
-                        causal_links=causal_links)
+                        causal_links=causal_links, source=clock_artifact, target=data_artifact)
     if mapped["status"] != "known":
         return {**mapped, "signalId": signal}
     out = evaluate(events, signal, mapped["tick"], mode=mode,

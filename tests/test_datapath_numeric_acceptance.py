@@ -36,6 +36,13 @@ class NumAt01WidthSignedness(unittest.TestCase):
         self.assertIn('width_mismatch', m.check_operand_formats(dict(width=8, signed=True), dict(width=16, signed=True)))
         self.assertIn('signedness_mismatch', m.check_operand_formats(dict(width=8, signed=True), dict(width=8, signed=False)))
 
+    def test_unknown_width_or_sign_is_not_compared_as_a_value(self):
+        m = nc()
+        self.assertEqual(m.check_operand_formats(dict(width='unknown', signed=True), dict(width=8, signed=True)),
+                         ['width_unknown'])
+        self.assertEqual(m.check_operand_formats(dict(width=8, signed='unknown'), dict(width=8, signed=True)),
+                         ['signedness_unknown'])
+
 
 def dn():
     import datapath_numeric
@@ -47,15 +54,15 @@ class NumD01MultiplyAccumulate(unittest.TestCase):
 
     def test_int18_accumulator_holds_65536(self):
         m = dn()
-        self.assertEqual(m.sum_of_products_width(8, 4), 18)
-        r = m.check_sum_of_products(8, 4, 18, self.V)
+        self.assertEqual(m.sum_of_products_width(8, 4, True), 18)
+        r = m.check_sum_of_products(8, 4, 18, self.V, True, True)
         self.assertEqual(r['mathValue'], 65536)
         self.assertFalse(r['overflow'])
         self.assertEqual(r['status'], 'pass')
 
     def test_int16_accumulator_fault_is_detected(self):
         m = dn()
-        r = m.check_sum_of_products(8, 4, 16, self.V)
+        r = m.check_sum_of_products(8, 4, 16, self.V, True, True)
         self.assertTrue(r['overflow'])
         self.assertEqual(r['status'], 'fail')
         self.assertNotEqual(m.wrap(r['mathValue'], 16, True), 65536)
@@ -99,14 +106,16 @@ class NumD04StallHold(unittest.TestCase):
 
 
 class NumD05UndefinedNaN(unittest.TestCase):
-    def test_undefined_nan_convention_is_unknown(self):
-        r = dn().float_condition(dict(format='fp16', nan=None, rounding='rne'))
-        self.assertEqual(r['status'], 'unknown')
-        self.assertEqual(r['missing'], ['nan'])
+    SCOPE = {'special_values': ('quiet_propagate',), 'ftz': ('off',), 'rounding': ('rne',)}
 
-    def test_defined_convention_is_not_unknown(self):
-        r = dn().float_condition(dict(format='fp16', nan='quiet_propagate', rounding='rne'))
-        self.assertNotEqual(r['status'], 'unknown')
+    def test_undefined_nan_convention_is_unknown(self):
+        r = dn().float_condition(dict(format='fp16', nan=None, ftz='off', rounding='rne'), self.SCOPE)
+        self.assertEqual(r['status'], 'unknown')
+        self.assertIn('special_values', r['reason'])
+
+    def test_defined_convention_inside_scope_is_ok(self):
+        r = dn().float_condition(dict(format='fp16', nan='quiet_propagate', ftz='off', rounding='rne'), self.SCOPE)
+        self.assertEqual(r['status'], 'ok')
 
 
 if __name__ == '__main__':

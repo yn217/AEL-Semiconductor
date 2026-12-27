@@ -223,7 +223,8 @@ class BoundedReachabilityTests(unittest.TestCase):
         self.assertEqual(reach(dict(chain(2), target=''))['status'], 'unknown')
 
     def test_transition_model_metadata_is_kept_and_multiple_domains_are_unsupported(self):
-        got = reach(chain(3, domainRef='D1', sourceLayer='spec', assumptionRefs=['A1']))
+        got = reach(chain(3, domainRef='D1', sourceLayer='spec', assumptionRefs=['A1'],
+                          assumptions=[dict(id='A1', expr='n >= 0', reviewState='approved')]))
         self.assertEqual((got['status'], got['domainRef'], got['sourceLayer'], got['assumptionRefs']),
                          ('sat', 'D1', 'spec', ['A1']))
         self.assertEqual(reach(chain(3, domainRef=['D1', 'D2']))['status'], 'unsupported')

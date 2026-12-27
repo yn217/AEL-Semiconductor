@@ -781,6 +781,7 @@ class State:
         self.impact_build_slots = threading.BoundedSemaphore(2)
         self.global_catalog_lock = threading.Lock()
         self.versions = ()
+        self.retired_snapshot_ids = []
         self.busy = False
         self.problem = False
         self.checked = 0
@@ -1308,6 +1309,8 @@ class State:
         self._attach_task_models(model)
         self.stamp = stamp
         self.suppressed_signature = None
+        kept = {v.snapshot_id for v in versions}
+        self.retired_snapshot_ids = (self.retired_snapshot_ids + [v.snapshot_id for v in self.versions if v.snapshot_id not in kept])[-256:]
         self.versions = versions
         return model
 
@@ -3939,7 +3942,6 @@ class Handler(BaseHTTPRequestHandler):
         spec_editor = re.fullmatch(r"/api/spec-editor/([a-f0-9]{64})/([A-Z][A-Z0-9_-]*)", request_url.path)
         if spec_editor:
             import sael.source.spec_editor_payload as spec_editor_payload
-            from sael.source.source_index import Changed
             model = next((m for m in versions if m.snapshot_id == spec_editor[1]), None)
             if model is None or request_url.query:
                 return self.error(409, "Reload the snapshot")
@@ -4138,6 +4140,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.error(400, "Invalid waveform window or index")
         elaborated = re.fullmatch(r"/api/elaboration/([a-f0-9]{64})", request_url.path)
         if elaborated:
+            import elaborated_design
             import elaboration
             import subprocess
             model = next((m for m in versions if m.snapshot_id == elaborated[1]), None)
@@ -4158,6 +4161,18 @@ class Handler(BaseHTTPRequestHandler):
                     result = getattr(model, "elaboration_result", None)
                     if result is None:
                         result = elaboration.run(model)
+                        older = versions[versions.index(model) + 1:]
+                        previous = next((m.elaboration_result for m in older if getattr(m, "elaboration_result", None) is not None), None)
+                        if previous is not None:
+                            try:
+                                elaboration.require_same_record(previous, result)
+                            except ValueError:
+                                return self.error(409, "Stored elaboration uses another profile")
+                        outcome = elaborated_design.publish(previous, result)[1]
+                        model.elaboration_publication = outcome
+                        if not outcome["published"]:
+                            return self.send(encode(dict(snapshotId=model.snapshot_id, status="failed", items=[], total=0,
+                                offset=0, diagnostics=result.get("diagnostics", ""), publication=outcome)))
                         model.elaboration_result = result
                 except (ValueError, subprocess.TimeoutExpired):
                     return self.error(422, "Profile exceeds elaboration limits or has unsupported inputs")
@@ -4174,16 +4189,18 @@ class Handler(BaseHTTPRequestHandler):
                         # The background worker already compared the same baseline using its input.
                         impact = dict(result["_impact"])
                     else:
-                        impact = elaboration.impact(previous.elaboration_result, elaboration.payload(model))
+                        import rtl_semantic_store
+                        impact = elaborated_design.change_impact(previous.elaboration_result, elaboration.payload(model),
+                                                                 current_items=items, traces=rtl_semantic_store.trace_candidates(model))
                     impact["baselineSnapshotId"] = previous.snapshot_id
-                    for key in ("affectedPaths", "unaffectedPaths", "connectionPaths"):
+                    for key in ("affectedPaths", "unaffectedPaths", "unknownPaths", "connectionPaths", "reresolution"):
                         if key not in impact:
                             continue
                         impact[key + "Total"] = len(impact[key])
                         impact[key] = impact[key][:IMPACT_PATH_LIMIT]
-                except (ValueError, KeyError, TypeError, OSError) as exc:
+                except (ValueError, KeyError, TypeError, OSError, AttributeError) as exc:
                     sys.stderr.write("elaboration impact unavailable: " + type(exc).__name__ + "\n")
-                    impact = None
+                    impact = dict(status="unavailable", reason=type(exc).__name__, baselineSnapshotId=previous.snapshot_id)
             return self.send(encode(dict(snapshotId=model.snapshot_id, status=result["status"], impact=impact,
                 diagnostics=result.get("diagnostics", ""), truncated=result.get("truncated", False),
                 total=len(items), offset=offset, items=items[offset:offset+50],
@@ -4192,18 +4209,32 @@ class Handler(BaseHTTPRequestHandler):
                 unresolved=result.get("unresolved", [])[:100],
                 unselected=result.get("unselected", [])[:100],
                 unselectedTotal=len(result.get("unselected", [])),
-                unselectedTruncated=bool(result.get("unselectedTruncated")))))
+                unselectedTruncated=bool(result.get("unselectedTruncated")),
+                publication=getattr(model, "elaboration_publication", None))))
         numeric = re.fullmatch(r"/api/datapath-numeric/([a-f0-9]{64})", request_url.path)
         if numeric:
             import sael.core.datapath_numeric as datapath_numeric
+            import sael.core.datapath_numeric_model as datapath_numeric_model
             model = next((m for m in versions if m.snapshot_id == numeric[1]), None)
             if model is None:
                 return self.error(409, "Reload the snapshot")
             if request_url.query:
                 return self.error(400, "Unexpected query")
-            return self.send(encode(datapath_numeric.numeric_view(
-                model.snapshot_id, model.profile, model.by_kind.get("DataFormat", []),
-                model.by_kind.get("NumericOperation", []), model.by_kind.get("PipelineStage", []))))
+            kinds = ("DataFormat", "NumericOperation", "PipelineStage", "ErrorBudget", "ReferenceVector")
+            admitted, rejected = {}, []
+            for kind in kinds:
+                admitted[kind], found = datapath_numeric_model.admit(
+                    model.by_kind.get(kind, []), model.snapshot_id, model.profile)
+                rejected += found
+            scoped = [r for kind in kinds for r in admitted[kind] if isinstance(r, dict)
+                      and (r.get("snapshotId"), r.get("profileId")) == (model.snapshot_id, model.profile)]
+            reference_errors = datapath_numeric_model.check_references(scoped)
+            view = datapath_numeric.numeric_view(model.snapshot_id, model.profile, admitted["DataFormat"],
+                                                 admitted["NumericOperation"], admitted["PipelineStage"])
+            if rejected or reference_errors:
+                view = dict(view, status="unknown", reason="records rejected or references unresolved",
+                            stages=[], operations=[], rejected=rejected, referenceErrors=reference_errors)
+            return self.send(encode(view))
         fsm_route = re.fullmatch(r"/api/fsm/([a-f0-9]{64})", request_url.path)
         if fsm_route:
             import sael.analysis.fsm_view_model as fsm_view_model
@@ -6022,7 +6053,10 @@ class Handler(BaseHTTPRequestHandler):
                     import sael.core.interface_contract as interface_contract
                     result = interface_contract.connections(result)
                 return self.send(encode(dict(snapshotId=model.snapshot_id, profileId=model.profile, data=result)))
-            model = next((m for m in versions if m.snapshot_id == params.get("snapshot")),versions[0])
+            requested = params.get("snapshot")
+            if url.path.startswith("/api/v1/") and requested in self.state.retired_snapshot_ids:
+                return self.error(404, "Snapshot is no longer retained; reindex the project")
+            model = next((m for m in versions if m.snapshot_id == requested),versions[0])
             with self.state.view_lock if not hasattr(model,"view") else nullcontext():
                 if not hasattr(model,"view"):
                     model.view = View(model)
@@ -6031,6 +6065,8 @@ class Handler(BaseHTTPRequestHandler):
                 status, result = combination_read_api.get(model.view, url.path, params)
             else:
                 status, result = model.view.get(url.path,params)
+            if url.path == "/api/v1/snapshots/current" and status == 200 and self.state.problem:
+                result["data"]["indexState"] = "failed"
             return self.send(encode(result),status)
         self.error(404,"Unknown route")
 

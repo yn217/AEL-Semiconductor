@@ -164,7 +164,7 @@
    "legacy_path": "schemas/datapath-numeric-candidate.schema.json",
    "area": "schemas",
    "status": "candidate",
-   "sha256": "c7cd46f25110b5dade442daa29d219b480d47fc1b7153821198bb162a6f82fc0"
+   "sha256": "69fbf877b7220089856f4420fbcf5a0ab96377c2387dbcfb7f75f018130c5d94"
   },
   {
    "path": "contracts/schemas/design-decision-candidate.schema.json",
@@ -185,14 +185,16 @@
    "legacy_path": "schemas/elaborated-design-candidate.schema.json",
    "area": "schemas",
    "status": "candidate",
-   "sha256": "a89dab5ca366ca13adacfb26703f776b7b47e7d4820d3d551ff6d7f220fddf5c"
+   "sha256": "56a239c3d42e1a0ef8b511e3e9cd5120ffcad8b4296e1f7709da5b06c2e78016"
   },
   {
    "path": "contracts/schemas/expression-engine-candidate.schema.json",
    "legacy_path": "schemas/expression-engine-candidate.schema.json",
    "area": "schemas",
    "status": "candidate",
-   "sha256": "81aa0a40c4170654e00e361a9360df5c13a9420b07d550ee4b0cd4e45df07e39"
+   "sha256": "3305c74865cdf032b244362e13196656bc0367a75e44973a903e0221e229a43a",
+   "move_sha256": "81aa0a40c4170654e00e361a9360df5c13a9420b07d550ee4b0cd4e45df07e39",
+   "amendment": "Committed contract revision bfa32e9187c143f2488d211996f571c2528534fd"
   },
   {
    "path": "contracts/schemas/external-integration-candidate.schema.json",
@@ -250,7 +252,7 @@
    "legacy_path": "schemas/interface-contract-candidate.schema.json",
    "area": "schemas",
    "status": "candidate",
-   "sha256": "1972f98439b58a9b6a3c65db1606cb3939acb5ac59468018252b23cfa27de6c1"
+   "sha256": "3a04492aa898a118bb39fddb394b1789707f8e3bd27007d4d0fb1a1b0c1c2442"
   },
   {
    "path": "contracts/schemas/interrupt-contract-candidate.schema.json",
@@ -387,8 +389,10 @@
    "legacy_path": "schemas/semiconductor-ir-candidate.schema.json",
    "area": "schemas",
    "status": "candidate",
-   "sha256": "88badaad1bcc387e3075bbdfae72a8cd4b7fc4a972ad3e109cd364b4b690a1ab",
-   "revised_after_move": "4472436b (#213)"
+   "sha256": "c84bf16ad5c70b81a8f37cad15061fcec0ce00d86c2d4e4c1a370ef41dd5da78",
+   "revised_after_move": "4472436b (#213)",
+   "move_sha256": "2cf6d945a8115c90ff71f9197ac748be36b4d189844eb1b28ac7d8164a1708bc",
+   "amendment": "Committed contract revision 2d5823c9b4b5e8778d3c2e1e6e9ebbab6d327df1"
   },
   {
    "path": "contracts/schemas/soc-consistency-candidate.schema.json",
@@ -481,7 +485,7 @@
    "legacy_path": "api/openapi.json",
    "area": "api",
    "status": "official",
-   "sha256": "a8257becd649e1be889babc6e9519ee70bb092ade2e8faa28d28f6c20b8b2c1f",
+   "sha256": "efdd8a1ad37da32ae503be299f9854b3afe5cb29c856bc9d140b68923fb7c3c1",
    "move_sha256": "54455af52433fe07a304d4dfb0ad225333a73e525b465f8a03b897590fb3ed5b",
    "amendment": "Issue 120: combination read routes"
   },

@@ -19,6 +19,7 @@ import re
 
 import elaboration
 from hierarchy import signal_range
+from semiconductor_ir import IRError, declared_range, index_to_offset, offset_to_index
 
 STAGES = (
     (1, "include_resolution"), (2, "preprocess_macro_spans"), (3, "syntax_parse"),
@@ -109,14 +110,16 @@ def attach_macro_spans(result, sources):
 
 def quality_problems(result):
     """Reference/span checks a snapshot must pass before publication."""
-    problems, paths = [], set()
+    problems, paths, identities = [], set(), set()
     for number, item in enumerate(result.get("items") or []):
         path = item.get("path")
         if not isinstance(path, str) or not path:
             problems.append(dict(item=number, problem="path_missing"))
             continue
-        if path in paths:
+        key = elaboration.identity(item)
+        if key in identities:
             problems.append(dict(item=number, path=path, problem="path_duplicate"))
+        identities.add(key)
         paths.add(path)
         if item.get("artifactId") is None:
             problems.append(dict(item=number, path=path, problem="artifact_unresolved"))
@@ -180,6 +183,8 @@ def stage_report(result):
             row.update(state="unsupported", reason=UNSUPPORTED[number])
         elif number == 1 and cycles:
             row.update(state="failed", reason="include cycle", cycles=cycles)
+        elif number == 1 and "includeEdges" not in result:
+            row.update(state="unknown", reason="include graph not evidenced")
         elif number == 3 and failed:
             row.update(state="failed", reason=result.get("diagnostics") or "parse failed")
         elif number == 4 and unresolved:
@@ -229,7 +234,9 @@ def publish(previous, result):
 
 
 PATH_KINDS = ("instance", "generate", "array_index")
-PARAM_SOURCES = ("default", "instance_override", "profile_override", "derived")
+PROVENANCE_KEYS = ("profileId", "configDigest", "configParts", "fileDigests", "includeEdges",
+                   "parserVersion", "normalizedDigest", "executionEvidence")
+PARAM_SOURCES = ("default","instance_override", "profile_override", "derived")
 RESOLUTIONS = ("resolved", "unresolved", "unknown")
 
 
@@ -281,7 +288,7 @@ def parameter_binding(raw):
     source = raw.get("source")
     resolution = raw.get("resolution")
     problems = []
-    if source not in PARAM_SOURCES:
+    if source is not None and source not in PARAM_SOURCES:
         source = None
         problems.append("source")
     if resolution not in RESOLUTIONS:
@@ -362,6 +369,8 @@ def normalize(raw_instances, top=None):
         }
         if item["definitionId"] is None:
             diagnostics.append(_diag("definition-unresolved", where, "definition reference not provided"))
+        if isinstance(raw.get("ports"), list):
+            item["ports"] = raw["ports"]
         if "width" in raw:
             w = raw["width"]
             if isinstance(w, dict) and "resolved" in w and isinstance(w.get("expression"), str):
@@ -385,19 +394,37 @@ def normalize(raw_instances, top=None):
     return {"instances": instances, "inactive": inactive, "diagnostics": diagnostics}
 
 
+def _connection_for_row(row):
+    signals = row.get("signals") or {}
+    ranges = {name: (s["left"], s["right"]) for name, s in signals.items() if "left" in s}
+    widths = {name: s.get("width") for name, s in signals.items()}
+    return connection_ir(row, ranges, widths)
+
+
 def from_result(result, top=None):
     """normalize() over a real elaboration result (elaboration.compile_profile / run).
 
     Instance rows carry the frontend's pathSegments and parameterBindings; nothing is
     added here. A result that did not elaborate (no items) yields no instances."""
     raw = [dict(pathSegments=row.get("pathSegments"), definitionRef=row.get("definitionRef"),
-                parameters=row.get("parameterBindings"), active=row.get("active"))
+                parameters=row.get("parameterBindings"), active=row.get("active"), ports=row.get("ports"))
            for row in (result or {}).get("items") or []]
     out = normalize(raw, top)
     out["unselected"] = list((result or {}).get("unselected") or [])
     out["status"] = (result or {}).get("status")
-    out["connectionIR"] = {row["path"]: [connection_ir(c) for c in row.get("connections") or []]
-                           for row in (result or {}).get("items") or [] if isinstance(row.get("path"), str)}
+    out["provenance"] = {key: (result or {})[key] for key in PROVENANCE_KEYS if key in (result or {})}
+    out["connectionIR"], out["processes"], out["dependencies"] = {}, {}, {}
+    for row in (result or {}).get("items") or []:
+        segments = [path_segment(s) for s in row.get("pathSegments") or []]
+        if segments and None not in segments:
+            iid = instance_id(segments, top)
+            out["connectionIR"][iid] = [_connection_for_row(c) for c in row.get("connections") or []]
+            if row.get("connectionsTruncated"):
+                out["diagnostics"].append(_diag("connections-truncated", display_path(segments),
+                                                "only the first %d port connections are listed" % elaboration.CONNECTION_LIMIT))
+            if "processes" in row:
+                out["processes"][iid] = [dict(id=p.get("id"), **classify_process(p)) for p in row["processes"]]
+                out["dependencies"][iid] = classify_driver_load(row["processes"])
     return out
 
 
@@ -413,6 +440,7 @@ PORT_KINDS = {"input": "input", "output": "output", "inout": "inout",
               "ref": "unsupported", "interface": "interface"}
 PROCESS_KINDS = {"continuous": "continuous_assign", "blocking": "blocking_assign",
                  "nba": "nonblocking_assign", "alias": "alias"}
+EDGE_KINDS = ("EdgeKind.PosEdge", "EdgeKind.NegEdge")
 
 
 def span(start, end):
@@ -657,10 +685,18 @@ def classify_process(proc):
     if kind == "alias":
         out["certainty"] = "unknown"
         out["diagnostics"].append({"code": "alias_not_resolved"})
+    chain = _guard_chain(proc.get("guard"))
+    if chain:
+        out["guards"] = chain
+    if any(entry.get("unknown") for entry in chain):
+        out["certainty"] = "unknown"
+        out["diagnostics"].append({"code": "guard_not_evaluated"})
     for role in ("lhs", "rhs", "guard", "clock", "reset"):
         item = proc.get(role)
         if item and item.get("span"):
             out["spans"][role] = {"text": item.get("text"), **item["span"]}
+            if item.get("negated"):
+                out["spans"][role]["negated"] = True
     for role in ("lhs", "rhs"):
         item = proc.get(role)
         if item and item.get("text") and "span" in item:
@@ -668,41 +704,84 @@ def classify_process(proc):
     return out
 
 
+def _guard_chain(guard):
+    """Every enclosing guard, innermost first, with its own source span; unknown guards stay marked."""
+    chain = []
+    while guard:
+        entry = {}
+        if guard.get("unknown"):
+            entry["unknown"] = True
+        if guard.get("span"):
+            entry.update(text=guard.get("text"), **guard["span"])
+            if guard.get("negated"):
+                entry["negated"] = True
+        if guard.get("selector"):
+            entry["selector"] = dict(text=guard["selector"].get("text"), **guard["selector"]["span"])
+        chain.append(entry)
+        guard = guard.get("outer")
+    return chain
+
+
 def classify_driver_load(processes):
-    """Structural driver/load rows. Ordering between processes is never asserted."""
-    drivers, loads, unknown, aliased = {}, {}, [], set()
+    """Structural driver/load rows. Ordering between processes is never asserted.
+
+    A process whose read set cannot be fully enumerated (unknown expression, unknown guard,
+    missing RHS) is listed in unknownLoadProcesses; its reads are not guessed."""
+    drivers, loads, unknown, aliased, unknown_loads = {}, {}, [], set(), []
     for proc in processes:
         info = classify_process(proc)
         if info["statementKind"] == "alias":
-            aliased.update(_signals(info.get("lhs")) + _signals(info.get("rhs")))
+            aliased.update(_reads(info.get("lhs"))[0] + _reads(info.get("rhs"))[0])
             unknown.append(proc.get("id"))
+            unknown_loads.append(proc.get("id"))
             continue
         if info.get("lhs", {}).get("kind", "unknown") == "unknown":
             unknown.append(proc.get("id"))
-        for ref in _signals(info.get("lhs")):
+        lhs_names, complete = _reads(info.get("lhs"))
+        for ref in lhs_names:
             drivers.setdefault(ref, []).append(proc.get("id"))
-        for role in ("rhs", "guard"):
-            expr = proc.get(role)
-            if expr and expr.get("text"):
-                for ref in _signals(expression_ir(expr["text"])):
-                    loads.setdefault(ref, []).append(proc.get("id"))
-    return {"drivers": drivers, "loads": loads, "unknownDriverProcesses": unknown, "ordering": "unspecified",
-            "timing": "not_modeled", "propagation": "structural_only",
+        reads = [proc.get("rhs")]
+        if proc.get("compound"):
+            reads.append(proc.get("lhs"))
+        guard = proc.get("guard")
+        while guard:
+            if guard.get("selector"):
+                reads.append(guard["selector"])
+            reads.append(guard)
+            guard = guard.get("outer")
+        for item in reads:
+            if not item or not item.get("text"):
+                complete = False
+                continue
+            names, ok = _reads(expression_ir(item["text"]))
+            complete = complete and ok
+            for ref in names:
+                loads.setdefault(ref, []).append(proc.get("id"))
+        if not complete and proc.get("id") not in unknown_loads:
+            unknown_loads.append(proc.get("id"))
+    return {"drivers": drivers, "loads": loads, "unknownDriverProcesses": unknown,
+            "unknownLoadProcesses": unknown_loads, "loadsComplete": not unknown_loads,
+            "ordering": "unspecified", "timing": "not_modeled", "propagation": "structural_only",
             "multipleDrivers": sorted(s for s, p in drivers.items() if len(set(p)) > 1 and s not in aliased),
             "aliasedSignals": sorted(aliased)}
 
 
-def _signals(node):
+def _reads(node):
+    """(signal names read by an expression IR node, whether every read was enumerated)."""
     if not node:
-        return []
+        return [], True
     if "signal" in node:
-        return [node["signal"]]
-    found = []
-    for key in ("operand",):
-        found += _signals(node.get(key))
-    for part in node.get("parts", ()):
-        found += _signals(part)
-    return found
+        return [node["signal"]], True
+    if node.get("reason") == "dynamic_index":
+        return [node["baseSignal"]], False
+    if node["kind"] == "unknown":
+        return [], False
+    names, complete = [], True
+    for child in [node.get("operand"), *node.get("parts", ())]:
+        found, ok = _reads(child)
+        names += found
+        complete = complete and ok
+    return names, complete
 
 
 def _direction(row):
@@ -740,15 +819,39 @@ def _pieces(node, casts):
     return [dict(ref=None, selection="unknown", width=None)]
 
 
+def _declared_lsb(piece, ranges):
+    """(LSB-based offset, declared back-conversion) of a piece; (None, None) when the declared range is missing."""
+    if piece["selection"] == "whole":
+        return 0, None
+    if piece["selection"] != "packed_slice" or ranges.get(piece["ref"]) is None:
+        return None, None
+    try:
+        rng = declared_range(*ranges[piece["ref"]])
+        a, b = index_to_offset(rng, piece["low"]), index_to_offset(rng, piece["high"])
+    except IRError:
+        return None, None
+    lsb = min(a, b)
+    if abs(a - b) + 1 != piece["width"]:
+        return None, None
+    return lsb, {"left": offset_to_index(rng, lsb + piece["width"] - 1), "right": offset_to_index(rng, lsb)}
+
+
+def _dynamic_candidate(ref, widths):
+    width = (widths or {}).get(ref)
+    if type(width) is int and width > 0:
+        return {"certainty": "conservative", "low": 0, "high": width - 1}
+    return {"certainty": "unknown"}
+
+
 def connection_ir(row, signal_ranges=None, signal_widths=None):
     """Convert one frontend connection row (actualText/actualSpan/formalWidth/direction) into the 89 8.3/8.4
     Connection shape. Anything not evidenced stays None/unknown; nothing is inferred from RTL conventions.
-    Endpoint ids are local to this Connection. signal_ranges: {name: (left, right)} declared packed ranges,
-    used only for descending ranges; ascending or missing ranges leave sourceLsbOffset None."""
+    Endpoint ids are local to this Connection. signal_ranges: {name: (left, right)} declared packed ranges;
+    a slice without its declared range leaves bitMapping None."""
     port = row.get("port")
     direction = _direction(row)
     target = dict(endpointId="target", portOrSignalRef=port, selection="whole")
-    out = dict(port=port, direction=direction, state=row.get("state"), sourceEndpoints=[],
+    out = dict(port=port, direction=direction, state=row.get("state"), connectionStyle=row.get("style"), sourceEndpoints=[],
                targetEndpoints=[target], bitMapping=None, conversion=[], sourceSpans={},
                certainty="unknown", reason=None)
     if row.get("actualSpan"):
@@ -768,6 +871,10 @@ def connection_ir(row, signal_ranges=None, signal_widths=None):
         node = _extend(node, None if is_output else formal)
     casts = []
     pieces = _pieces(node, casts)
+    unsupported = {n for n, s in (row.get("signals") or {}).items() if s.get("shape") == "unsupported"}
+    for piece in pieces:
+        if piece["ref"] in unsupported and piece["selection"] == "packed_slice":
+            piece["width"] = None
     ranges = signal_ranges or {}
     segments, offset, known = [], 0, True
     for number, piece in enumerate(pieces):
@@ -778,20 +885,20 @@ def connection_ir(row, signal_ranges=None, signal_widths=None):
         if piece["width"] is None:
             break
         if piece["selection"] != "constant":
-            lsb = 0 if piece["selection"] == "whole" else None
-            if piece["selection"] == "packed_slice":
-                declared = ranges.get(piece["ref"])
-                if declared and declared[0] >= declared[1]:
-                    lsb = piece["low"] - declared[1]
-            segments.append(dict(sourceEndpointId=piece["endpointId"], targetEndpointId="target",
-                                 sourceLsbOffset=lsb, targetLsbOffset=offset, length=piece["width"],
-                                 order="forward" if lsb is not None else "unknown"))
+            lsb, declared = _declared_lsb(piece, ranges)
+            segment = dict(sourceEndpointId=piece["endpointId"], targetEndpointId="target",
+                           sourceLsbOffset=lsb, targetLsbOffset=offset, length=piece["width"], order="forward")
+            if declared is not None:
+                segment["sourceDeclaredRange"] = declared
+            segments.append(segment)
         offset += piece["width"]
     for piece in pieces:
         if piece["selection"] != "constant":
             end = dict(endpointId=piece["endpointId"], portOrSignalRef=piece["ref"], selection=piece["selection"])
             if piece["selection"] == "packed_slice":
                 end.update(low=piece["low"], high=piece["high"])
+            if piece["selection"] == "dynamic":
+                end.update(_dynamic_candidate(piece["ref"], signal_widths))
             out["sourceEndpoints"].append(end)
     conversion = list(casts)
     shape = node.get("conversion") or {}
@@ -805,12 +912,18 @@ def connection_ir(row, signal_ranges=None, signal_widths=None):
         conversion.append(dict(kind="unknown", fromWidth=None, toWidth=shape["targetWidth"]))
     out["conversion"] = conversion
     if known and node["kind"] != "unknown":
-        out["bitMapping"] = segments
-        unresolved = any(s["sourceLsbOffset"] is None for s in segments) or any(c["kind"] == "unknown" for c in conversion)
+        offset_unknown = any(s["sourceLsbOffset"] is None for s in segments)
+        out["bitMapping"] = None if offset_unknown else segments
+        if offset_unknown:
+            out["reason"] = "declared_range_unknown"
+        unresolved = offset_unknown or any(c["kind"] == "unknown" for c in conversion)
         out["certainty"] = "unknown" if unresolved else "exact"
     else:
-        out["reason"] = "dynamic_select" if any(p["selection"] == "dynamic" for p in pieces) else "width_unknown"
-        out["certainty"] = "conservative" if out["reason"] == "dynamic_select" else "unknown"
+        dynamic = [p for p in pieces if p["selection"] == "dynamic"]
+        out["reason"] = "dynamic_select" if dynamic else "width_unknown"
+        candidates_known = all(_dynamic_candidate(p["ref"], signal_widths)["certainty"] == "conservative"
+                               for p in dynamic)
+        out["certainty"] = "conservative" if dynamic and candidates_known else "unknown"
     if is_output:
         # The formal drives the actual lvalue. Reverse the endpoint orientation
         # and clip mappings to the formal width before reporting them.
@@ -823,9 +936,12 @@ def connection_ir(row, signal_ranges=None, signal_widths=None):
                 start = segment["targetLsbOffset"]
                 length = min(segment["length"], max(0, formal - start)) if type(formal) is int else 0
                 if length:
-                    mapped.append(dict(sourceEndpointId="port", targetEndpointId=segment["sourceEndpointId"],
-                                       sourceLsbOffset=start, targetLsbOffset=segment["sourceLsbOffset"],
-                                       length=length, order=segment["order"]))
+                    item = dict(sourceEndpointId="port", targetEndpointId=segment["sourceEndpointId"],
+                                sourceLsbOffset=start, targetLsbOffset=segment["sourceLsbOffset"],
+                                length=length, order=segment["order"])
+                    if "sourceDeclaredRange" in segment and length == segment["length"]:
+                        item["targetDeclaredRange"] = segment["sourceDeclaredRange"]
+                    mapped.append(item)
             out["bitMapping"] = mapped if type(formal) is int else None
         actual = row.get("actualWidth")
         if type(formal) is int and type(actual) is int and formal != actual:
@@ -841,24 +957,43 @@ def connection_ir(row, signal_ranges=None, signal_widths=None):
 
 
 def extract_processes(text):
-    """Assignment records with separate LHS/RHS/guard/clock/reset source spans, from one SystemVerilog text
-    (offsets index into `text`). Clock/reset are set only when the sensitivity list and the outermost
-    `if` condition give evidence: a reset is an event signal that is the outermost condition (optionally
-    negated); a clock is the single remaining event. Otherwise the role is left out (unknown)."""
+    """Assignment records of one SystemVerilog text, with every instance walked (offsets index into `text`)."""
     import pyslang as slang
     manager = slang.SourceManager()
     bag = slang.Bag()
     tree = slang.syntax.SyntaxTree.fromBuffers([manager.assignText("src", text)], manager, bag)
     compilation = slang.ast.Compilation(bag)
     compilation.addSyntaxTree(tree)
+    bodies = [top.body for top in compilation.getRoot().topInstances]
+    return process_records(slang, bodies, lambda _buffer: text, lambda _position: {}, descend=True)
+
+
+def process_records(slang, bodies, text_of, locate, descend=False):
+    """Assignment records with separate LHS/RHS/guard/clock/reset source spans for the given scope bodies.
+
+    text_of(buffer_id) gives the source text; locate(position) adds artifact/line to each span. Child
+    instances are walked only when descend is set, so an instance row keeps just its own processes.
+    Clock/reset are set only when the sensitivity list and the outermost `if` condition give evidence:
+    a reset is an event signal that is the outermost condition (optionally negated); a clock is the
+    single remaining event. Otherwise the role is left out (unknown)."""
     records = []
+    alias = getattr(slang.ast, "NetAliasSymbol", None)
+    primitive = getattr(slang.ast, "PrimitiveInstanceSymbol", None)
 
     def item(node):
         rng = node.sourceRange
-        return dict(text=text[rng.start.offset:rng.end.offset], span=dict(start=rng.start.offset, end=rng.end.offset))
+        text = text_of(rng.start.buffer)
+        return dict(text=text[rng.start.offset:rng.end.offset],
+                    span=dict(start=rng.start.offset, end=rng.end.offset, **locate(rng.start)))
 
     def assign_record(node, kind, guard, clock, reset):
-        return dict(id="p%d" % len(records), kind=kind, lhs=item(node.left), rhs=item(node.right),
+        compound = getattr(node, "op", None) is not None
+        rhs = item(node.right.right if compound else node.right)
+        return dict(id="p%d" % len(records), kind=kind, lhs=item(node.left), rhs=rhs,
+                    guard=guard, clock=clock, reset=reset, **({"compound": True} if compound else {}))
+
+    def unknown_record(guard=None, clock=None, reset=None):
+        return dict(id="p%d" % len(records), kind="unknown_statement", lhs=None, rhs=None,
                     guard=guard, clock=clock, reset=reset)
 
     def walk(stmt, guard, clock, reset, top):
@@ -869,10 +1004,24 @@ def extract_processes(text):
                 found_reset, found_clock = _reset_clock(cond, top)
                 if found_reset is not None:
                     reset, clock = found_reset, found_clock
-            walk(stmt.ifTrue, cond, clock, reset, None)
+            nested = dict(outer=guard) if guard else {}
+            walk(stmt.ifTrue, dict(cond, **nested), clock, reset, None)
             if stmt.ifFalse is not None:
-                walk(stmt.ifFalse, cond, clock, reset, None)
+                walk(stmt.ifFalse, dict(cond, negated=True, **nested), clock, reset, None)
             return
+        if name == "BlockStatement":
+            walk(stmt.body, guard, clock, reset, top)
+            return
+        if name == "StatementList":
+            for index, sub in enumerate(stmt.list):
+                walk(sub, guard, clock, reset, top if index == 0 else None)
+            return
+        if name == "ExpressionStatement" and type(stmt.expr).__name__ != "AssignmentExpression":
+            records.append(unknown_record(guard, clock, reset))
+            return
+        if name != "ExpressionStatement":
+            selector = {"selector": item(stmt.expr)} if name == "CaseStatement" else {}
+            guard = dict(unknown=True, **selector, **({"outer": guard} if guard else {}))
         found = []
 
         def visitor(node):
@@ -890,24 +1039,26 @@ def extract_processes(text):
                 stmt, events = child.body, []
                 if type(stmt).__name__ == "TimedStatement":
                     timing = stmt.timing
-                    events = [item(e.expr) for e in (getattr(timing, "events", None) or [timing])
-                              if hasattr(e, "expr")]
+                    raw = [e for e in (getattr(timing, "events", None) or [timing]) if hasattr(e, "expr")]
+                    if raw and all(str(e.edge) in EDGE_KINDS for e in raw):
+                        events = [item(e.expr) for e in raw]
                     stmt = stmt.stmt
                 walk(stmt, None, events[0] if len(events) == 1 else None, None, events or None)
+            elif isinstance(child, slang.ast.InstanceSymbol):
+                if descend:
+                    collect(child.body)
             elif isinstance(child, (slang.ast.GenerateBlockSymbol,)) and not child.isUninstantiated:
                 collect(child)
             elif isinstance(child, slang.ast.GenerateBlockArraySymbol):
                 for entry in child.entries:
                     collect(entry)
+            elif alias is not None and isinstance(child, alias):
+                records.append(dict(id="p%d" % len(records), kind="alias"))
+            elif primitive is not None and isinstance(child, primitive):
+                records.append(unknown_record())
 
-    for top in compilation.getRoot().topInstances:
-        collect(top.body)
-    alias = getattr(slang.ast, "NetAliasSymbol", None)
-    if alias is not None:
-        for top in compilation.getRoot().topInstances:
-            for child in top.body:
-                if isinstance(child, alias):
-                    records.append(dict(id="p%d" % len(records), kind="alias"))
+    for body in bodies:
+        collect(body)
     return records
 
 
@@ -928,14 +1079,14 @@ def reresolution_candidates(stored, current_items):
     Candidates are current instances of the same module; no ranking or best match is chosen (the spec gives no rule)."""
     old = [r for r in (stored or {}).get("items") or [] if isinstance(r, dict) and isinstance(r.get("path"), str)]
     now = [r for r in current_items or [] if isinstance(r, dict) and isinstance(r.get("path"), str)]
-    present = {r["path"] for r in now}
+    present = {elaboration.identity(r) for r in now}
     rows = []
     for row in old:
-        if row["path"] in present:
+        if elaboration.identity(row) in present:
             continue
         same = sorted(r["path"] for r in now if row.get("module") is not None and r.get("module") == row.get("module"))
-        rows.append(dict(oldPath=row["path"], oldArtifactId=row.get("artifactId"), status="candidates" if same else "unresolved",
-                         candidates=same, autoReplaced=False))
+        rows.append(dict(oldPath=row["path"], oldPathSegments=row.get("pathSegments"), oldArtifactId=row.get("artifactId"),
+                         status="candidates" if same else "unresolved", candidates=same, autoReplaced=False))
     return rows
 
 
@@ -944,13 +1095,18 @@ def change_impact(stored, data, current_items=None, traces=None):
     without it the trace stage is 'unknown', not empty. A full re-analysis is always a valid substitute for this narrowing."""
     base = elaboration.impact(stored, data)
     affected = base.get("affectedPaths", [])
+    lower = base.get("lowerBound") is True
+    unknown = list(base.get("unaffectedPaths", [])) if lower else []
     if traces is None:
-        trace = dict(status="unknown", candidates=[])
+        trace = dict(status="unknown", candidates=[], unconfirmed=[])
     else:
         ids = sorted({t for p in affected for t in traces.get(p, [])})
-        trace = dict(status="known", candidates=ids)
+        unconfirmed = sorted({t for p in unknown for t in traces.get(p, [])})
+        trace = dict(status="partial" if unknown else "known", candidates=ids, unconfirmed=unconfirmed)
     return dict(base, stages=list(IMPACT_STAGES), stageResults=_stage_results(stored, data, base, trace),
                 traceCandidates=trace,
+                unknownPaths=unknown,
+                unknownReason="package, macro and typedef dependencies are not traced" if lower else None,
                 reresolution=[] if current_items is None else reresolution_candidates(stored, current_items),
                 incremental="optional")
 
@@ -963,7 +1119,7 @@ def _include_closure(stored, data, files):
 
 def _stage_results(stored, data, base, trace):
     """Per-stage invalidation in IMPACT_STAGES order; each stage is derived only from the earlier ones.
-    'unknown' stages are not narrowed: the spec names no rule to detect type or dependency (package/macro) changes."""
+    Type and dependency (package/macro/typedef) changes are not traced, so every instance is listed for them."""
     if base.get("scope") == "none":
         return [dict(stage=s, state="none", items=[]) for s in IMPACT_STAGES]
     items = [r for r in (stored or {}).get("items") or [] if isinstance(r, dict) and isinstance(r.get("path"), str)]
@@ -973,12 +1129,15 @@ def _stage_results(stored, data, base, trace):
     reached = sorted(_include_closure(stored, data, files) - set(files)) if not everything else []
     affected = set(base.get("affectedPaths") or [])
     definitions = sorted({r["module"] for r in items if r["path"] in affected and isinstance(r.get("module"), str)})
+    every = sorted(r["path"] for r in items)
+    connections = sorted(affected) if everything else list(base.get("connectionPaths") or [])
     return [
         dict(stage="changed_file", state="known" if files else "unknown", items=files),
         dict(stage="include_dependency", state="unknown" if everything else "known", items=reached),
         dict(stage="definition", state=state, items=definitions),
         dict(stage="instance", state=state, items=sorted(affected)),
         dict(stage="connection_type_dependency", state="partial",
-             items=dict(connections=list(base.get("connectionPaths") or []), types="unknown", dependencies="unknown")),
-        dict(stage="trace_candidate", state=trace["status"], items=list(trace["candidates"])),
+             items=dict(connections=connections, types=every, dependencies=every, conservative=["types", "dependencies"])),
+        dict(stage="trace_candidate", state=trace["status"], items=list(trace["candidates"]),
+             unconfirmed=list(trace["unconfirmed"])),
     ]

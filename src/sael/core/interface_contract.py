@@ -9,8 +9,15 @@ from hierarchy import signal_parts
 OK, MISMATCH, UNKNOWN = "ok", "mismatch", "unknown"
 
 
+COMMON_FIELDS = ("profile", "snapshot", "revision", "lifecycle", "sourceAnchorRefs")
+
+
+def _common(binding):
+    return {k: binding[k] for k in COMMON_FIELDS if k in binding}
+
+
 def _finding(binding, check, status, reason, **extra):
-    return {"bindingRef": binding.get("id"), "check": check, "status": status,
+    return {"bindingRef": binding.get("id"), **_common(binding), "check": check, "status": status,
             "reason": reason, **extra}
 
 
@@ -22,17 +29,17 @@ def _slice_width(endpoint):
     sel = endpoint.get("selection")
     if sel is not None and sel not in SELECTIONS:
         return None
-    if sel in ("dynamic", "unpacked_index") and endpoint.get("slice") is None:
-        return None
-    if sel == "packed_slice" and endpoint.get("slice") is None:
-        return None
     s = endpoint.get("slice")
+    if s is None and "low" in endpoint and "high" in endpoint:
+        s = {"lsb": endpoint["low"], "msb": endpoint["high"]}
+    if sel in ("dynamic", "unpacked_index", "packed_slice") and s is None:
+        return None
     if s is not None:
         if not isinstance(s, dict):
             return None
         lo, hi = s.get("lsb"), s.get("msb")
-        if type(lo) is int and type(hi) is int and 0 <= lo <= hi:
-            return hi - lo + 1
+        if type(lo) is int and type(hi) is int and lo >= 0 and hi >= 0:
+            return abs(hi - lo) + 1
         return None
     w = endpoint.get("width")
     return w if type(w) is int and w > 0 else None
@@ -43,6 +50,8 @@ def _check_direction(b, p, c):
     pd, cd = (normalize.get(e.get("direction"), e.get("direction")) for e in (p, c))
     if pd not in ("in", "out", "inout") or cd not in ("in", "out", "inout"):
         return _finding(b, "direction", UNKNOWN, "direction_undefined")
+    if "inout" in (pd, cd):
+        return _finding(b, "direction", UNKNOWN, "direction_bidirectional_unspecified")
     if pd == "in" or cd == "out":
         return _finding(b, "direction", MISMATCH, "direction_reversed")
     return _finding(b, "direction", OK, "producer_drives_consumer")
@@ -56,7 +65,7 @@ def _check_width(b, p, c, adapters):
         return _finding(b, "width", OK, "width_equal", producerWidth=pw, consumerWidth=cw)
     ref = b.get("adapterRef")
     if ref and ref in adapters:
-        spec = adapters[ref] if isinstance(adapters, dict) else None
+        spec = adapters[ref]
         if not isinstance(spec, dict):
             return _finding(b, "width", UNKNOWN, "width_adapter_contract_unavailable",
                             adapterRef=ref, producerWidth=pw, consumerWidth=cw)
@@ -64,10 +73,52 @@ def _check_width(b, p, c, adapters):
         if missing:
             return _finding(b, "width", MISMATCH, "width_adapter_contract_incomplete",
                             adapterRef=ref, missing=missing, producerWidth=pw, consumerWidth=cw)
+        if not _approved(spec):
+            return _finding(b, "width", UNKNOWN, "width_adapter_unapproved",
+                            adapterRef=ref, producerWidth=pw, consumerWidth=cw)
+        scope = _scope_of(p)
+        if None in scope or _scope_of(spec) != scope:
+            return _finding(b, "width", UNKNOWN, "width_adapter_scope_unconfirmed",
+                            adapterRef=ref, producerWidth=pw, consumerWidth=cw)
         return _finding(b, "width", OK, "width_conversion_contract", adapterRef=ref,
                         producerWidth=pw, consumerWidth=cw)
     reason = "adapter_not_found" if ref else "width_conversion_contract_missing"
     return _finding(b, "width", MISMATCH, reason, producerWidth=pw, consumerWidth=cw)
+
+
+ORDERS = ("forward", "reverse")
+
+
+def _legacy_span(v):
+    if isinstance(v, dict):
+        lo, hi = v.get("lsb"), v.get("msb")
+    elif isinstance(v, (list, tuple)) and len(v) == 2:
+        lo, hi = v
+    else:
+        raise ValueError("mapping_range_unknown")
+    if type(lo) is not int or type(hi) is not int:
+        raise ValueError("mapping_range_unknown")
+    return lo, hi
+
+
+def _segment(m):
+    """One bitMapping segment as (producer span, consumer span, endpoint ids, order).
+
+    Accepts docs/89 §8.4 segments (sourceLsbOffset/targetLsbOffset/length/order) and the
+    legacy from/to and producerSlice/consumerSlice forms. Raises ValueError with a reason code."""
+    if not isinstance(m, dict):
+        raise ValueError("mapping_range_unknown")
+    if "sourceLsbOffset" in m or "targetLsbOffset" in m or "length" in m:
+        if m.get("order") not in ORDERS:
+            raise ValueError("mapping_order_unknown")
+        src, tgt, n = m.get("sourceLsbOffset"), m.get("targetLsbOffset"), m.get("length")
+        if any(type(v) is not int for v in (src, tgt, n)) or min(src, tgt) < 0 or n < 1:
+            raise ValueError("mapping_range_unknown")
+        ids = (m.get("sourceEndpointId"), m.get("targetEndpointId"))
+        return (src, src + n - 1), (tgt, tgt + n - 1), ids, m["order"]
+    src = _legacy_span(m.get("from", m.get("producerSlice")))
+    dst = _legacy_span(m.get("to", m.get("consumerSlice")))
+    return src, dst, (None, None), "forward"
 
 
 def _check_bits(b, p, c):
@@ -77,17 +128,16 @@ def _check_bits(b, p, c):
     pw, cw = _slice_width(p), _slice_width(c)
     if pw is None or cw is None:
         return _finding(b, "bitMapping", UNKNOWN, "width_unknown")
-    try:
-        def span(m, legacy, contract):
-            if contract in m:
-                s = m[contract]
-                return (s['lsb'], s['msb'])
-            return tuple(m[legacy])
-        ranges = [(span(m, 'from', 'producerSlice'), span(m, 'to', 'consumerSlice')) for m in mappings]
-        if any(len(r) != 2 or any(type(v) is not int for v in r) for pair in ranges for r in pair):
-            raise ValueError("invalid range")
-    except (KeyError, TypeError, ValueError):
-        return _finding(b, "bitMapping", UNKNOWN, "mapping_range_unknown")
+    ranges, orders = [], set()
+    for m in mappings:
+        try:
+            src, dst, ids, order = _segment(m)
+        except ValueError as e:
+            return _finding(b, "bitMapping", UNKNOWN, str(e))
+        if ids[0] not in (None, p.get("id")) or ids[1] not in (None, c.get("id")):
+            return _finding(b, "bitMapping", UNKNOWN, "mapping_endpoint_mismatch")
+        ranges.append((src, dst))
+        orders.add(order)
     for (flo, fhi), (tlo, thi) in ranges:
         if fhi < flo or thi < tlo or fhi - flo != thi - tlo:
             return _finding(b, "bitMapping", MISMATCH, "mapping_range_invalid")
@@ -105,7 +155,7 @@ def _check_bits(b, p, c):
         pos = hi + 1
     if pos < cw:
         return _finding(b, "bitMapping", MISMATCH, "consumer_slice_gap", firstGap=pos)
-    return _finding(b, "bitMapping", OK, "bits_fully_mapped")
+    return _finding(b, "bitMapping", OK, "bits_fully_mapped", orders=sorted(orders))
 
 
 def _check_domain(b, p, c):
@@ -171,6 +221,32 @@ def _check_profile(b, p, c, clauses):
     return _finding(b, "profile", OK, "same_profile_and_snapshot")
 
 
+def _check_protocol_version(b, p, c):
+    pv, cv = p.get("protocolVersion"), c.get("protocolVersion")
+    if pv is None or cv is None:
+        return _finding(b, "protocolVersion", UNKNOWN, "protocol_version_unknown")
+    if pv != cv:
+        return _finding(b, "protocolVersion", MISMATCH, "protocol_version_differs",
+                        producerVersion=pv, consumerVersion=cv)
+    return _finding(b, "protocolVersion", OK, "protocol_version_equal")
+
+
+def _scope_of(x):
+    return (x.get("snapshot", x.get("baseSnapshotId")), x.get("profile", x.get("profileId")))
+
+
+def _adapter_map(adapters):
+    if isinstance(adapters, dict):
+        return adapters
+    out = {}
+    for a in adapters or ():
+        if isinstance(a, dict) and a.get("id") is not None:
+            out[a["id"]] = a
+        elif isinstance(a, str):
+            out[a] = None
+    return out
+
+
 def _check_contract(b, p, c, clauses, solver_context=None):
     guarantees = [x for x in clauses if x.get("kind") == "guarantee"
                   and x.get("endpointRef") == p.get("id")]
@@ -180,6 +256,11 @@ def _check_contract(b, p, c, clauses, solver_context=None):
         missing = [n for n, v in (("producerGuarantee", guarantees),
                                   ("consumerAssumption", assumptions)) if not v]
         return _finding(b, "contract", UNKNOWN, "clause_missing", missing=missing)
+    scopes = {_scope_of(x) for x in (p, c, *guarantees, *assumptions)}
+    if any(None in s for s in scopes):
+        return _finding(b, "contract", UNKNOWN, "clause_scope_missing")
+    if len(scopes) > 1:
+        return _finding(b, "contract", UNKNOWN, "clause_scope_differs")
     if solver_context is not None:
         if len(guarantees) != 1 or len(assumptions) != 1:
             return _finding(b, 'contract', UNKNOWN, 'clause_composition_unspecified')
@@ -205,16 +286,17 @@ def evaluate_binding(binding, endpoints, clauses=(), adapters=(), solver_context
                 "findings": [_finding(binding, "endpoint", UNKNOWN, reason, missing=missing)]}
     clauses = [x for x in clauses if x.get("endpointRef") in (p["id"], c["id"])]
     findings = [_check_direction(binding, p, c),
-                _check_width(binding, p, c, adapters if isinstance(adapters, dict) else set(adapters)),
+                _check_width(binding, p, c, _adapter_map(adapters)),
                 _check_bits(binding, p, c),
                 _check_domain(binding, p, c),
                 _check_reset(binding, p, c),
                 _check_dependency(binding, p, c),
                 _check_profile(binding, p, c, clauses),
+                _check_protocol_version(binding, p, c),
                 _check_contract(binding, p, c, clauses, solver_context)]
     states = {f["status"] for f in findings}
     status = MISMATCH if MISMATCH in states else UNKNOWN if UNKNOWN in states else OK
-    return {"bindingRef": binding.get("id"), "status": status, "findings": findings,
+    return {"bindingRef": binding.get("id"), **_common(binding), "status": status, "findings": findings,
             "sources": {"producer": _source(p), "consumer": _source(c)}}
 
 
@@ -223,10 +305,14 @@ _WIDTH_CODES = {"width_conversion_contract_missing": "width_adapter_contract_mis
 
 def check_binding(binding, producer, consumer, adapters=None):
     """Width/adapter findings as [{code, ...}]; empty means no finding."""
-    f = _check_width(binding, producer, consumer, adapters if adapters is not None else {})
+    f = _check_width(binding, producer, consumer, _adapter_map(adapters))
     if f["status"] == OK:
         return []
     return [{**f, "code": _WIDTH_CODES.get(f["reason"], f["reason"])}]
+
+
+def _approved(clause):
+    return clause.get("lifecycle", clause.get("reviewState")) == "approved"
 
 
 def compatibility(guarantee, assumption, solver_context=None):
@@ -237,6 +323,9 @@ def compatibility(guarantee, assumption, solver_context=None):
         return {"verdict": UNKNOWN, "basis": "domain_unknown"}
     if gd != ad:
         return {"verdict": "incompatible", "basis": "domain_differs", "crossingContractRequired": True}
+    for key in ("snapshot", "profile"):
+        if not guarantee.get(key) or guarantee.get(key) != assumption.get(key):
+            return {"verdict": UNKNOWN, "basis": "profile_or_snapshot_unknown_or_differs"}
     if solver_context is not None:
         for key in ('snapshot', 'profile', 'event'):
             if (not guarantee.get(key) or guarantee.get(key) != assumption.get(key)
@@ -263,6 +352,8 @@ def compatibility(guarantee, assumption, solver_context=None):
         verdict = {'sat': 'incompatible', 'unsat': 'compatible'}.get(result['status'], UNKNOWN)
         return {"verdict": verdict, "basis": "bounded_counterexample_search", "solver": result}
     if guarantee.get("predicate") and guarantee.get("predicate") == assumption.get("predicate"):
+        if not (_approved(guarantee) and _approved(assumption)):
+            return {"verdict": UNKNOWN, "basis": "unapproved_clause"}
         return {"verdict": "compatible", "basis": "identical_predicate"}
     return {"verdict": UNKNOWN, "basis": "pending_counterexample_search_doc91"}
 
@@ -372,8 +463,24 @@ def comb_loop_candidates(edges):
              "evidence": "structural_only"} for c in sorted(out)]
 
 
+def from_candidate_records(records):
+    """Map docs/39 §7.1 candidate records (schema field names) to the analyze() input."""
+    model = {"endpoints": [], "bindings": [], "clauses": []}
+    for r in records:
+        scope = {"profile": r.get("profileId"), "snapshot": r.get("baseSnapshotId")}
+        if r["kind"] == "Endpoint":
+            model["endpoints"].append({**r, **scope, "port": r["portRef"],
+                                       "sourceAnchors": r["sourceAnchorRefs"]})
+        elif r["kind"] == "Binding":
+            model["bindings"].append({**r, **scope})
+        elif r["kind"] == "Clause":
+            model["clauses"].append({**r, **scope, "kind": r["clauseKind"],
+                                     "predicate": r["predicateRef"], "event": r["eventRef"]})
+    return model
+
+
 def analyze(model):
-    results = [evaluate_binding(b, model.get("endpoints", []), model.get("clauses", []),
+    results =[evaluate_binding(b, model.get("endpoints", []), model.get("clauses", []),
                                 model.get("adapters", []), model.get('solverContext')) for b in model.get("bindings", [])]
     return {"results": results,
             "combLoopCandidates": comb_loop_candidates(model.get("combEdges", []))}

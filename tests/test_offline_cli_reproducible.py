@@ -10,6 +10,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import unittest.mock
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -31,6 +32,26 @@ socket.socket.sendto = _deny
 '''
 
 COMMANDS = (["check"], ["check", "--strict"], ["coverage"], ["evidence", "inputs"])
+
+
+def head_commit():
+    try:
+        done = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True)
+    except OSError:
+        return None
+    return done.stdout.strip() if done.returncode == 0 else None
+
+
+def build_report(cases, environ):
+    commit = environ.get("GITHUB_SHA") or head_commit()
+    return dict(issue=21, requirements=["PRD-012"], acceptance=["AT-011", "AT-025"], commit=commit,
+                commitSource="GITHUB_SHA" if environ.get("GITHUB_SHA") else "git HEAD",
+                checkoutCommit=head_commit(), ciCommit=environ.get("GITHUB_SHA") or None,
+                platform=platform.platform(), python=platform.python_version(), network="blocked by sitecustomize",
+                reproduce="python -m unittest discover -s tests -p test_offline_cli_reproducible.py -v",
+                passCriteria="stdout, stderr and exit code identical across two runs with hash seeds 0 and 12345; "
+                             "no network attempt; no source file changed; the drifted fixture reports differently",
+                result="pass", cases=cases)
 
 
 def sources(root):
@@ -90,15 +111,23 @@ class OfflineCli(unittest.TestCase):
         self.assertFalse(self.log.exists() and self.log.read_text(encoding="utf-8").strip(),
                          "network access was attempted: " + (self.log.read_text(encoding="utf-8") if self.log.exists() else ""))
         if destination := os.environ.get("SAEL_OFFLINE_REPORT"):
-            commit = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip()
-            report = dict(commit=commit, ciCommit=os.environ.get('GITHUB_SHA'), platform=platform.platform(),
-                          python=platform.python_version(), network="blocked by sitecustomize",
-                          reproduction='python -m unittest discover -s tests -p test_offline_cli_reproducible.py -v',
-                          passCondition='identical stdout, stderr and exit codes; no network attempts or source changes; drift differs',
-                          result="pass", cases=cases)
+            report = build_report(cases, os.environ)
             path = Path(destination)
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf8")
+
+    def test_report_names_the_github_commit_when_given(self):
+        report = build_report([], {"GITHUB_SHA": "abc123"})
+        self.assertEqual((report["commit"], report["commitSource"]), ("abc123", "GITHUB_SHA"))
+
+    def test_report_falls_back_to_the_local_head_commit(self):
+        report = build_report([], {"GITHUB_SHA": ""})
+        self.assertEqual((report["commit"], report["commitSource"]), (head_commit(), "git HEAD"))
+        self.assertRegex(report["commit"], r"^[0-9a-f]{40}$")
+
+    def test_report_has_no_commit_outside_git(self):
+        with unittest.mock.patch.object(subprocess, "run", side_effect=OSError("no git")):
+            self.assertIsNone(head_commit())
 
     def test_the_blocker_really_blocks(self):
         probe = subprocess.run([sys.executable, "-c", "import socket\ntry:\n socket.create_connection(('127.0.0.1', 9), 1)\nexcept OSError as e:\n print('blocked', e)"],

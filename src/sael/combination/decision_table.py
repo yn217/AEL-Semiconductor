@@ -41,10 +41,10 @@ def _resolve(candidates):
         if all(rule.get("priority") is not None and rule.get("priorityAnchorRefs") for rule in rules):
             highest = max(rule["priority"] for rule in rules)
             winners = [value for rule, value in candidates if rule["priority"] == highest]
-            # The M2 contract requires a unique highest-priority rule when
-            # resolving conflicting values. Ties remain for review.
             if len(winners) == 1:
                 values = winners
+            elif len({_value(value) for value in winners}) > 1:
+                return "conflict", winners
         if len({_value(value) for value in values}) > 1:
             kinds = {value["kind"] for value in values}
             # A literal expected value contradicted by another approved expectation is a conflict (DT-02);
@@ -90,6 +90,8 @@ def split_candidate_rows(table_id, profile_id, split):
     A cell with a computed value is only a candidate expectation; one without is unknown."""
     if split.get("status") != "split":
         return []
+    if split.get("profileId") not in (None, profile_id):
+        raise ValueError("Split profile does not match the candidate table profile")
     rows = []
     for cell in split["cells"]:
         known = cell["status"] == "value"
@@ -97,6 +99,10 @@ def split_candidate_rows(table_id, profile_id, split):
                          specificationState="needs_review" if known else "unknown",
                          gapKind=gap_kind("needs_review" if known else "unknown"),
                          candidateValue=cell.get("value"), verified=False,
+                         partitionId=split["partitionId"], inputDigest=split["inputDigest"],
+                         ruleVersion=split["ruleVersion"], snapshotId=split.get("snapshotId"),
+                         profileId=profile_id, phase=split["phase"], domain=split["domain"],
+                         provenance=split["provenance"], diagnostics=cell["diagnostics"],
                          obligationRefs=[], traceRefs=[], evidenceRefs=[]))
     return rows
 
@@ -271,6 +277,26 @@ def soc_candidate_rows(table_id, profile_id, rows):
                         candidateValue=None, verified=False,
                         obligationRefs=[], traceRefs=[], evidenceRefs=[]))
         registrations[item["candidateId"]] = row_id
+    return out, registrations
+
+
+def numeric_candidate_rows(table_id, profile_id, registered):
+    """Register register_numeric_candidates()["registered"] entries as unverified rows.
+
+    Only unexplored candidates are registered; out_of_scope ones are skipped. Returns (rows, registrations)
+    with candidate id -> row id."""
+    out, registrations = [], {}
+    for item in registered:
+        if item["explorationState"] != "unexplored":
+            continue
+        selections = {"numericKind": item["kind"], "numericCandidate": item["id"]}
+        row_id = case_id(table_id, profile_id, selections)
+        out.append(dict(id=row_id, selections=selections, candidateId=item["id"],
+                        operands=list(item["operands"]), unknownChannels=list(item["unknownChannels"]),
+                        specificationState="unknown", gapKind=gap_kind("unknown"),
+                        candidateValue=None, verified=False,
+                        obligationRefs=list(item["obligationRefs"]), traceRefs=[], evidenceRefs=[]))
+        registrations[item["id"]] = row_id
     return out, registrations
 
 

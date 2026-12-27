@@ -366,13 +366,15 @@ def _profile_view(profile, parameters, constraints, widths, requirements, eviden
     snapshot = profile.get("snapshotId")
     resolved = resolve(parameters, profile.get("overrides"), constraints, profile=profile["id"], snapshot=snapshot)
     digest = profile_identity(profile["id"], resolved, config_digest)
+    dependency_known = config_digest is not None
     return {
-        "id": profile["id"], "identity": digest, "legalStatus": resolved["status"],
+        "id": profile["id"], "identity": digest, "dependencyKnown": dependency_known,
+        "legalStatus": resolved["status"],
         "parameters": resolved["parameters"],
         "widths": {n: width(e, resolved) for n, e in widths.items()},
         "requirements": {r["id"]: _applicability(r, resolved) for r in requirements},
         "evidence": [dict(e, currentForProfile=True) for e in evidence
-                     if snapshot and e.get("snapshotId") == snapshot
+                     if dependency_known and snapshot and e.get("snapshotId") == snapshot
                      and e.get("profileRef") == profile["id"] and e.get("profileIdentity") == digest],
     }
 
@@ -415,7 +417,7 @@ def profile_diff(parameters, left, right, constraints=(), widths=None, requireme
     return {
         "left": a, "right": b, "changes": changes,
         "instanceComparison": instance_comparison,
-        "sameIdentity": a["identity"] == b["identity"],
+        "sameIdentity": a["identity"] == b["identity"] and a["dependencyKnown"] and b["dependencyKnown"],
         "rightUnverifiedRequirements": [r for r in unverified
                                         if b["requirements"].get(r, {}).get("applicability") != "not_applicable"],
         "reuse": "not_reviewed" if a["evidence"] else "none",

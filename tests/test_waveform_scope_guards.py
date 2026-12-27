@@ -34,5 +34,10 @@ class WaveScopeGuards(unittest.TestCase):
         self.assertEqual(waveform_analysis.evaluate(events, "s", 7, mode="post", covered_ranges=ranges)["reason"], "ambiguous-order")
         self.assertEqual(waveform_analysis.evaluate(events[:1], "s", 7, mode="post", covered_ranges=ranges)["value"], "0")
         links = [dict(from_=1)]
-        links = [{"from": 1, "to": t, "evidence": "e"} for t in (2, 3)]
-        self.assertEqual(waveform_analysis.correspond(1, "1ns", "1ps", causal_links=links)["reason"], "conflicting-causal-links")
+        version = {k: None for k in waveform_analysis.VERSION_KEYS}
+        links = [{"from": 1, "to": t, "evidence": "e", "fromArtifact": "a", "toArtifact": "b", "version": version}
+                 for t in (2, 3)]
+        source, target = dict(artifactRef="a"), dict(artifactRef="b")
+        self.assertEqual(waveform_analysis.correspond(1, "1ns", "1ps", causal_links=links,
+                                                      source=source, target=target)["reason"],
+                         "conflicting-causal-links")

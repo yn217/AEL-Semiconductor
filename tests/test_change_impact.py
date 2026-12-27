@@ -8,8 +8,16 @@ import model_loader, serve
 import change_impact
 from task_router import ProviderSpec
 
+def _approved_policy():
+    import ai_policy_gate
+    policy={'policyId':'POL-LOCAL-IMPACT-FIXTURE','forbidden':{},'obligations':[],'requiredObligationIds':[],
+        'noRequiredChecks':True,'approved':True,'approvedBy':'fixture-reviewer'}
+    policy['policyDigest']=ai_policy_gate.policy_digest(policy)
+    return policy
+
 class ImpactProvider:
     provider_id='MODEL-B'; model_id='Local-Impact-Fixture'; is_local=True
+    ai_policy=_approved_policy()
     def generate(self, task, assignment):
         ref,payload=assignment.contexts[0]
         lines=payload.decode('utf8').splitlines()

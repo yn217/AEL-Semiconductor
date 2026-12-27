@@ -85,6 +85,10 @@ def question_bundle(model, request):
                 provenance='local source anchors; review before sharing')
 
 
+def answer_digest(answer):
+    return sha256(json.dumps(answer, sort_keys=True, ensure_ascii=False, separators=(',', ':')).encode()).hexdigest()
+
+
 def preview_answer(model, answer):
     fields = {'snapshotId', 'profileId', 'requirementId', 'targetRefs', 'modelLabel',
               'verdict', 'summary', 'findings', 'limitations'}
@@ -127,10 +131,9 @@ def preview_answer(model, answer):
         if item['quote'] != actual:
             raise ValueError('Quote differs from the registered anchor')
         findings.append(dict(item, artifactId=anchor['artifact'], span=span))
-    digest = sha256(json.dumps(answer, sort_keys=True, ensure_ascii=False, separators=(',', ':')).encode()).hexdigest()
     return dict(snapshotId=model.snapshot_id, profileId=model.profile, requirementId=req['id'],
                 targetRefs=answer['targetRefs'],
-                targetId=', '.join(answer['targetRefs']) or req['id'], inputDigest=digest,
+                targetId=', '.join(answer['targetRefs']) or req['id'], inputDigest=answer_digest(answer),
                 modelId=answer['modelLabel'] + '（自己申告）', verdict=answer['verdict'], summary=answer['summary'],
                 findings=findings, limitations=answer['limitations'], status='candidate_review')
 

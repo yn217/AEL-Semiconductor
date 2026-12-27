@@ -339,8 +339,11 @@ def validate_interface_contract(obj):
         raise ValueError(f"{error.json_path}: {error.message[:240]}")
 
 
-def check_interface_contracts(records):
-    """Candidate-only checks: shape, duplicate ids, one profile/snapshot, dangling refs."""
+def check_interface_contracts(records, instance_ids=None, anchor_ids=None, external_ids=None):
+    """Candidate-only checks: shape, duplicate ids, one profile/snapshot, dangling refs.
+
+    instanceRef, source anchors and references to records outside the bundle are resolved
+    only when instance_ids / anchor_ids / external_ids are given."""
     problems, by_id = [], {}
     for index, record in enumerate(records):
         try:
@@ -356,14 +359,38 @@ def check_interface_contracts(records):
         problems.append((None, "records mix profile/snapshot"))
     for rid, record in by_id.items():
         refs = []
-        if record["kind"] == "InterfaceDefinition":
+        kind = record["kind"]
+        if kind == "InterfaceDefinition":
             refs = [("channelRefs", r, "Channel") for r in record["channelRefs"]]
-        elif record["kind"] == "Binding":
+            refs.append(("protocolRef", record["protocolRef"], None))
+        elif kind == "Channel":
+            refs = [("payloadRefs", r, None) for r in record["payloadRefs"]]
+            refs += [(f, record[f], None) for f in ("acceptPredicate", "stabilityRule", "orderingRef") if record[f]]
+        elif kind == "Endpoint":
+            refs = [("domainRefs", r, None) for r in record["domainRefs"]]
+            refs += [("typeRef", record["typeRef"], None)] if record["typeRef"] else []
+        elif kind == "Binding":
             refs = [(f, record[f], "Endpoint") for f in ("producerRef", "consumerRef") if record[f]]
-        for field, ref, kind in refs:
+            refs += [("adapterRef", record["adapterRef"], None)] if record["adapterRef"] else []
+        elif kind == "Clause":
+            refs = [("predicateRef", record["predicateRef"], None)]
+            refs += [(f, record[f], None) for f in ("eventRef",) if record[f]]
+            refs += [("endpointRef", record["endpointRef"], "Endpoint")] if record["endpointRef"] else []
+        for field, ref, expected in refs:
             target = by_id.get(ref)
-            if target is None or target["kind"] != kind:
-                problems.append((None, f"{rid}.{field}: {ref} is not a {kind} in this bundle"))
+            if expected is None:
+                if external_ids is not None and target is None and ref not in external_ids:
+                    problems.append((None, f"{rid}.{field}: {ref} does not resolve"))
+                continue
+            if target is None or target["kind"] != expected:
+                problems.append((None, f"{rid}.{field}: {ref} is not a {expected} in this bundle"))
+        if anchor_ids is not None:
+            for field in ("sourceAnchorRefs", "sourceAnchors"):
+                for aid in record.get(field) or []:
+                    if aid not in anchor_ids:
+                        problems.append((None, f"{rid}.{field}: {aid} does not resolve"))
+        if instance_ids is not None and record["kind"] == "Endpoint" and record["instanceRef"] not in instance_ids:
+            problems.append((None, f"{rid}.instanceRef: {record['instanceRef']} does not resolve"))
     return problems
 
 
@@ -2771,6 +2798,19 @@ def check_adapter_candidate(name, value):
     if name not in ADAPTER_CANDIDATE_TYPES:
         raise ValueError("unknown adapter candidate type")
     return sorted(error.message for error in adapter_candidate_validators()[name].iter_errors(value))
+
+
+@lru_cache(maxsize=None)
+def expression_candidate_validators():
+    from jsonschema import Draft202012Validator
+    schema = read_object(RESOURCE_ROOT / "contracts" / "schemas" / "expression-engine-candidate.schema.json")
+    return {name: Draft202012Validator({"$ref": "#/$defs/" + name, "$defs": schema["$defs"]})
+            for name in ("exprNode", "evalContext", "evalResult")}
+
+
+def check_expression_candidate(name, value):
+    """Return sorted schema error messages for a docs/90 8.2 candidate type; empty means well-formed only."""
+    return sorted(e.message for e in expression_candidate_validators()[name].iter_errors(value))
 
 
 @lru_cache(maxsize=1)

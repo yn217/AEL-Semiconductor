@@ -15,9 +15,21 @@ def full_normal():
     return [row(0, 1, 1, 0, 1, 7)]
 
 
+CONTRACT = dict(snapshotId="S", obligationRef="O", checkpointRef="CP", checkerRef="K",
+                oracleRef="R", clock="clk", reset="rst_n", bounds="8 cycles")
+
+
+def reset_aware(rows, initial=0):
+    if all(r.get("rst_n", 1) == 0 for r in rows):
+        return [dict(cycle=r["cycle"], checkpoint="CP-RST") for r in rows
+                if (r["occupancy"], r["wr_accept"], r["rd_accept"]) != (0, 0, 0)]
+    return ca.checker_full(rows, initial)
+
+
 class CheckerAssessmentTest(unittest.TestCase):
     def case(self, kind, rows, initial=8, **extra):
-        return dict(caseRef="C", kind=kind, rows=rows, initial=initial, **extra)
+        return dict(dict(caseRef="C", kind=kind, rows=rows, initial=initial, oracleApproved=True,
+                         **CONTRACT), **extra)
 
     def test_earlier_unrelated_report_does_not_count_as_detection(self):
         case = self.case('negative', [row(0, 0, 0, 0, 0, 8), row(1, 1, 1, 1, 1, 7)],
@@ -99,6 +111,50 @@ class CheckerAssessmentTest(unittest.TestCase):
         self.assertEqual(s["unresolved"], 1)
         self.assertFalse(s["approvable"])
         self.assertIsNone(s["detectionRate"])
+
+    def test_unsupported_signal_or_bad_type_is_unknown(self):
+        extra = [dict(row(0, 0, 0, 0, 0, 8), foo=1)]
+        r = ca.assess(self.case("normal", extra), ca.checker_full)
+        self.assertEqual((r["oracleVerdict"], r["status"]), ("unknown", "inconclusive"))
+        xbit = [row(0, 'x', 0, 0, 0, 8)]
+        r = ca.assess(self.case("normal", xbit), ca.checker_full)
+        self.assertEqual((r["oracleVerdict"], r["status"]), ("unknown", "inconclusive"))
+
+    def test_reset_row_is_modelled_by_oracle(self):
+        rst = [dict(row(0, 0, 0, 0, 0, 0), rst_n=0)]
+        init4 = self.case("normal", rst, initial=4)
+        self.assertEqual(ca.assess(init4, reset_aware)["status"], "correct_accept")
+        self.assertEqual(ca.assess(init4, ca.checker_full)["status"], "false_positive")
+        bad = [dict(row(0, 0, 0, 0, 0, 3), rst_n=0)]
+        self.assertEqual(ca.assess(self.case("negative", bad, initial=4,
+                                             expected=dict(cycle=0, checkpoint="CP-RST")), reset_aware)["status"],
+                         "correct_reject")
+
+    def test_unapproved_oracle_or_missing_contract_is_unknown(self):
+        ok = full_normal()
+        unapproved = self.case("normal", ok, oracleApproved=False)
+        self.assertEqual(ca.assess(unapproved, ca.checker_full)["status"], "inconclusive")
+        no_contract = self.case("normal", ok, clock=None)
+        r = ca.assess(no_contract, ca.checker_full)
+        self.assertEqual((r["oracleVerdict"], r["status"]), ("unknown", "inconclusive"))
+
+    def test_not_applicable_case_is_not_scored_as_detection(self):
+        r = ca.assess(self.case("negative", full_normal(), applicable=False), ca.checker_suppressed)
+        self.assertEqual((r["oracleVerdict"], r["status"]), ("not_applicable", "not_applicable"))
+        r = ca.assess(self.case("negative", [row(0, 1, 1, 1, 1, 7)], applicable=False), ca.checker_full)
+        self.assertEqual(r["status"], "not_applicable")
+        self.assertIn("report outside applicability; separate judgement required", r["limitations"])
+
+    def test_stale_result_after_checker_change(self):
+        r = ca.assess(self.case("normal", full_normal(), recordedCheckerDigest="old"), ca.checker_full)
+        self.assertEqual(r["status"], "stale")
+        self.assertEqual(ca.summarize([r])["unresolved"], 1)
+
+    def test_assessment_ref_is_stable_and_input_bound(self):
+        a = ca.assess(self.case("normal", full_normal()), ca.checker_full)["assessmentRef"]
+        b = ca.assess(self.case("normal", full_normal()), ca.checker_full)["assessmentRef"]
+        c = ca.assess(self.case("normal", [row(0, 0, 0, 0, 0, 8)]), ca.checker_full)["assessmentRef"]
+        self.assertEqual((a, a != c), (b, True))
 
 
 if __name__ == "__main__":

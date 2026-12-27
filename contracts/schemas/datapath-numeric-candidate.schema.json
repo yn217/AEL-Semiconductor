@@ -6,7 +6,8 @@
     {"$ref": "#/$defs/DataFormat"},
     {"$ref": "#/$defs/NumericOperation"},
     {"$ref": "#/$defs/PipelineStage"},
-    {"$ref": "#/$defs/ErrorBudget"}
+    {"$ref": "#/$defs/ErrorBudget"},
+    {"$ref": "#/$defs/ReferenceVector"}
   ],
   "$defs": {
     "unknown": {"const": "unknown"},
@@ -14,22 +15,57 @@
     "nonNegInt": {"oneOf": [{"type": "integer", "minimum": 0}, {"$ref": "#/$defs/unknown"}]},
     "scalar": {"oneOf": [{"type": ["string", "number"], "minLength": 1}, {"$ref": "#/$defs/unknown"}]},
     "refs": {"oneOf": [{"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}}, {"$ref": "#/$defs/unknown"}]},
+    "refScalar": {"oneOf": [{"type": "string", "minLength": 1}, {"$ref": "#/$defs/unknown"}]},
+    "errorMetric": {"oneOf": [{"enum": ["abs", "rel", "ulp", "bit_exact"]}, {"$ref": "#/$defs/unknown"}]},
     "common": {
       "id": {"type": "string", "pattern": "^[A-Z][A-Z0-9_-]*$"},
       "snapshotId": {"type": "string", "minLength": 1},
       "profileId": {"type": "string", "pattern": "^[A-Za-z0-9_.-]+$"},
+      "reviewState": {"type": "string", "minLength": 1},
       "instance": {"type": "string", "minLength": 1},
-      "anchor": {"type": "object", "minProperties": 1}
+      "anchor": {
+        "type": "object",
+        "required": ["id", "artifact", "anchorKind", "locator", "snapshot"],
+        "properties": {
+          "id": {"type": "string", "pattern": "^[A-Z][A-Z0-9_-]*$"},
+          "artifact": {"type": "string", "pattern": "^[A-Z][A-Z0-9_-]*$"},
+          "anchorKind": {"enum": ["md_block", "sv_ast", "range", "pattern_field"]},
+          "locator": {
+            "type": "object",
+            "required": ["type", "fingerprint"],
+            "properties": {"fingerprint": {"type": "string", "pattern": "^[a-f0-9]{64}$"}}
+          },
+          "snapshot": {
+            "type": "object",
+            "required": ["contentHash", "span"],
+            "properties": {
+              "contentHash": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+              "span": {
+                "type": "object",
+                "required": ["startLine", "startColumn", "endLine", "endColumn"],
+                "properties": {
+                  "startLine": {"type": "integer", "minimum": 1},
+                  "startColumn": {"type": "integer", "minimum": 1},
+                  "endLine": {"type": "integer", "minimum": 1},
+                  "endColumn": {"type": "integer", "minimum": 1}
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
     },
     "DataFormat": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["id", "type", "snapshotId", "profileId", "width", "signed", "encoding", "fractionBits", "scale", "zeroPoint", "laneCount", "laneOrder"],
+      "required": ["id", "type", "snapshotId", "profileId", "reviewState", "anchor", "width", "signed", "encoding", "fractionBits", "scale", "zeroPoint", "laneCount", "laneOrder", "packing", "floatFormat", "specialValues", "signedZero", "ftz"],
       "properties": {
         "id": {"$ref": "#/$defs/common/id"},
         "type": {"const": "DataFormat"},
         "snapshotId": {"$ref": "#/$defs/common/snapshotId"},
         "profileId": {"$ref": "#/$defs/common/profileId"},
+        "reviewState": {"$ref": "#/$defs/common/reviewState"},
         "instance": {"$ref": "#/$defs/common/instance"},
         "anchor": {"$ref": "#/$defs/common/anchor"},
         "width": {"$ref": "#/$defs/posInt"},
@@ -39,66 +75,106 @@
         "scale": {"$ref": "#/$defs/scalar"},
         "zeroPoint": {"$ref": "#/$defs/scalar"},
         "laneCount": {"$ref": "#/$defs/posInt"},
-        "laneOrder": {"$ref": "#/$defs/scalar"}
+        "laneOrder": {"$ref": "#/$defs/scalar"},
+        "packing": {"$ref": "#/$defs/scalar"},
+        "floatFormat": {"$ref": "#/$defs/scalar"},
+        "specialValues": {"$ref": "#/$defs/scalar"},
+        "signedZero": {"$ref": "#/$defs/scalar"},
+        "ftz": {"$ref": "#/$defs/scalar"}
       }
     },
     "NumericOperation": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["id", "type", "snapshotId", "profileId", "operandRefs", "resultRef", "mathDefinition", "intermediateFormats", "rounding", "overflowPolicy", "exceptionPolicy", "referenceModelRef"],
+      "required": ["id", "type", "snapshotId", "profileId", "reviewState", "anchor", "operandRefs", "resultRef", "mathDefinition", "intermediateFormats", "rounding", "overflowPolicy", "underflowPolicy", "invalidValuePolicy", "exceptionPolicy", "accumulatorWidth", "referenceModelRef"],
       "properties": {
         "id": {"$ref": "#/$defs/common/id"},
         "type": {"const": "NumericOperation"},
         "snapshotId": {"$ref": "#/$defs/common/snapshotId"},
         "profileId": {"$ref": "#/$defs/common/profileId"},
+        "reviewState": {"$ref": "#/$defs/common/reviewState"},
         "instance": {"$ref": "#/$defs/common/instance"},
         "anchor": {"$ref": "#/$defs/common/anchor"},
         "operandRefs": {"$ref": "#/$defs/refs"},
-        "resultRef": {"$ref": "#/$defs/scalar"},
+        "resultRef": {"$ref": "#/$defs/refScalar"},
         "mathDefinition": {"$ref": "#/$defs/scalar"},
         "intermediateFormats": {"$ref": "#/$defs/refs"},
         "rounding": {"$ref": "#/$defs/scalar"},
         "overflowPolicy": {"$ref": "#/$defs/scalar"},
+        "underflowPolicy": {"$ref": "#/$defs/scalar"},
+        "invalidValuePolicy": {"$ref": "#/$defs/scalar"},
         "exceptionPolicy": {"$ref": "#/$defs/scalar"},
-        "referenceModelRef": {"$ref": "#/$defs/scalar"}
+        "accumulatorWidth": {"$ref": "#/$defs/posInt"},
+        "referenceModelRef": {"$ref": "#/$defs/refScalar"}
       }
     },
     "PipelineStage": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["id", "type", "snapshotId", "profileId", "inputRefs", "outputRefs", "acceptEvent", "produceEvent", "stallRule", "flushRule", "latency", "ii"],
+      "required": ["id", "type", "snapshotId", "profileId", "reviewState", "anchor", "operation", "inputRefs", "outputRefs", "acceptEvent", "produceEvent", "outputAcceptEvent", "stallRule", "flushRule", "resetRule", "bubbleRule", "transactionId", "latency", "latencyKind", "ii", "reductionOrder", "roundingPoint", "maskRule", "tailRule"],
       "properties": {
         "id": {"$ref": "#/$defs/common/id"},
         "type": {"const": "PipelineStage"},
         "snapshotId": {"$ref": "#/$defs/common/snapshotId"},
         "profileId": {"$ref": "#/$defs/common/profileId"},
+        "reviewState": {"$ref": "#/$defs/common/reviewState"},
         "instance": {"$ref": "#/$defs/common/instance"},
         "anchor": {"$ref": "#/$defs/common/anchor"},
+        "operation": {"$ref": "#/$defs/scalar"},
         "inputRefs": {"$ref": "#/$defs/refs"},
         "outputRefs": {"$ref": "#/$defs/refs"},
         "acceptEvent": {"$ref": "#/$defs/scalar"},
         "produceEvent": {"$ref": "#/$defs/scalar"},
+        "outputAcceptEvent": {"$ref": "#/$defs/scalar"},
         "stallRule": {"$ref": "#/$defs/scalar"},
         "flushRule": {"$ref": "#/$defs/scalar"},
+        "resetRule": {"$ref": "#/$defs/scalar"},
+        "bubbleRule": {"$ref": "#/$defs/scalar"},
+        "transactionId": {"$ref": "#/$defs/scalar"},
         "latency": {"$ref": "#/$defs/nonNegInt"},
-        "ii": {"$ref": "#/$defs/nonNegInt"}
+        "latencyKind": {"$ref": "#/$defs/scalar"},
+        "ii": {"$ref": "#/$defs/nonNegInt"},
+        "reductionOrder": {"$ref": "#/$defs/scalar"},
+        "roundingPoint": {"$ref": "#/$defs/scalar"},
+        "maskRule": {"$ref": "#/$defs/scalar"},
+        "tailRule": {"$ref": "#/$defs/scalar"}
       }
     },
     "ErrorBudget": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["id", "type", "snapshotId", "profileId", "metric", "limit", "domain", "zeroReferencePolicy"],
+      "required": ["id", "type", "snapshotId", "profileId", "reviewState", "anchor", "metric", "limit", "domain", "zeroReferencePolicy"],
       "properties": {
         "id": {"$ref": "#/$defs/common/id"},
         "type": {"const": "ErrorBudget"},
         "snapshotId": {"$ref": "#/$defs/common/snapshotId"},
         "profileId": {"$ref": "#/$defs/common/profileId"},
+        "reviewState": {"$ref": "#/$defs/common/reviewState"},
         "instance": {"$ref": "#/$defs/common/instance"},
         "anchor": {"$ref": "#/$defs/common/anchor"},
-        "metric": {"$ref": "#/$defs/scalar"},
+        "metric": {"$ref": "#/$defs/errorMetric"},
         "limit": {"$ref": "#/$defs/scalar"},
         "domain": {"$ref": "#/$defs/scalar"},
         "zeroReferencePolicy": {"$ref": "#/$defs/scalar"}
+      }
+    },
+    "ReferenceVector": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "type", "snapshotId", "profileId", "reviewState", "anchor", "modelVersion", "dependency", "precision", "seed", "inputDigest"],
+      "properties": {
+        "id": {"$ref": "#/$defs/common/id"},
+        "type": {"const": "ReferenceVector"},
+        "snapshotId": {"$ref": "#/$defs/common/snapshotId"},
+        "profileId": {"$ref": "#/$defs/common/profileId"},
+        "reviewState": {"$ref": "#/$defs/common/reviewState"},
+        "instance": {"$ref": "#/$defs/common/instance"},
+        "anchor": {"$ref": "#/$defs/common/anchor"},
+        "modelVersion": {"$ref": "#/$defs/scalar"},
+        "dependency": {"$ref": "#/$defs/scalar"},
+        "precision": {"$ref": "#/$defs/scalar"},
+        "seed": {"$ref": "#/$defs/scalar"},
+        "inputDigest": {"$ref": "#/$defs/scalar"}
       }
     }
   }

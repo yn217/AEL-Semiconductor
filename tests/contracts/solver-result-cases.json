@@ -8,9 +8,13 @@
     "tgt": "s == 3"
   },
   "models": {
-    "m": {"variables": {"x": {"type": "Int", "min": 0, "max": 7}}},
+    "m": {"variables": {"x": {"type": "Int", "min": 0, "max": 7}}, "domain": []},
     "tm": {
       "states": {"s": {"type": "Int", "min": 0, "max": 5}},
+      "inputs": {},
+      "domainRef": "clk_main",
+      "assumptionRefs": [],
+      "sourceLayer": "spec",
       "initial": ["s == 0"],
       "transition": ["(s == 0 && next_s == 1) || (s == 1 && next_s == 2) || (s == 2 && next_s == 3) || (s == 3 && next_s == 4)"]
     }

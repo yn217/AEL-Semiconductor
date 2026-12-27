@@ -33,7 +33,7 @@ class PatternToSvaTests(unittest.TestCase):
         sm = r["artifacts"][0]["sourceMap"]
         self.assertEqual((sm["patternRef"], sm["stimulusRef"], sm["preconditionRefs"], sm["obligationRefs"]),
                          ("VP-FIFO-003-03", "ST-01", ["PRE-01"], ["OB-003-03-01"]))
-        self.assertEqual(r["unmappedCheckpointRefs"], ["CP-02", "CP-03", "CP-05"])
+        self.assertEqual(r["unmappedCheckpointRefs"], ["CP-02", "CP-03", "CP-04", "CP-05"])
         self.assertEqual({u["checkpointRef"] for u in r["needsInput"]}, {"CP-02", "CP-03", "CP-05"})
         self.assertFalse(r["autoApproved"] or r["autoExecuted"])
         self.assertEqual(r["compileRefs"], [])
@@ -95,6 +95,55 @@ class PatternToSvaTests(unittest.TestCase):
             r = conv.convert(PATTERN, {"CP-01": dict(B1, preconditionRefs=bad)})
             self.assertEqual(r["artifacts"], [])
             self.assertIn("preconditionRefs", r["unsupported"][0]["reason"])
+
+    def test_unconverted_observation_is_explicit_and_not_mapped(self):
+        r = conv.convert(PATTERN, {"CP-04": B4})
+        self.assertEqual(len(r["artifacts"]), 1)
+        self.assertEqual(r["artifacts"][0]["status"], "draft")
+        self.assertEqual([u for u in r["unconvertedSyntax"] if u.get("checkpointRef") == "CP-04"
+                          and u.get("field") == "observables"],
+                         [dict(checkpointRef="CP-04", field="observables", text="wr_accept")])
+        self.assertIn("CP-04", r["unmappedCheckpointRefs"])
+        self.assertEqual(r["status"], "partial")
+
+    def test_fully_covered_observables_are_mapped(self):
+        full = dict(BIND, result=[{"signal": "wr_accept", "value": 0}, {"signal": "rd_accept", "value": 1}])
+        r = conv.convert(PATTERN, {"CP-04": full})
+        self.assertEqual([u for u in r["unconvertedSyntax"] if u.get("checkpointRef") == "CP-04"
+                          and u.get("field") == "observables"], [])
+        self.assertNotIn("CP-04", r["unmappedCheckpointRefs"])
+
+    def test_rejected_checkpoint_keeps_stimulus_observation_and_precondition_ids(self):
+        r = conv.convert(PATTERN, {"CP-01": dict(B1, preconditionRefs=[])})
+        self.assertEqual(r["needsInput"][0]["stimulusRef"], "ST-01")
+        self.assertEqual(r["needsInput"][0]["observationRefs"], ["wr_accept"])
+        self.assertEqual(r["needsInput"][0]["preconditionRefs"], ["PRE-01"])
+
+    def test_unconverted_items_listed_for_single_binding(self):
+        r = conv.convert(PATTERN, {"CP-01": B1})
+        self.assertIn(dict(preconditionRef="PRE-01", field="text", text="満杯、reset解除"), r["unconvertedSyntax"])
+        self.assertIn(dict(stimulusRef="ST-01", field="action", text="wr_en=1, rd_en=1"), r["unconvertedSyntax"])
+        self.assertIn(dict(stimulusRef="ST-01", field="event", text="posedge clk sequence"), r["unconvertedSyntax"])
+        self.assertIn(dict(checkpointRef="CP-02", field="expected", text="wr_ptr保持"), r["unconvertedSyntax"])
+        self.assertIn(dict(checkpointRef="CP-02", field="observables", text="wr_ptr"), r["unconvertedSyntax"])
+        self.assertFalse([u for u in r["unconvertedSyntax"]
+                          if u.get("checkpointRef") == "CP-01" and u.get("field") == "expected"])
+
+    def test_stimulus_ledger_lists_referencing_checkpoints(self):
+        r = conv.convert(PATTERN, {})
+        self.assertEqual(r["stimulusLedger"], [dict(stimulusRef="ST-01", checkpointRefs=["CP-01", "CP-02", "CP-03", "CP-04", "CP-05"])])
+
+    def test_missing_reset_binding_needs_input(self):
+        no_key = {k: v for k, v in B1.items() if k != "resetSignal"}
+        for b in (no_key, dict(B1, resetSignal=None)):
+            r = conv.convert(PATTERN, {"CP-01": b})
+            self.assertEqual((r["status"], r["artifacts"]), ("needs_input", []))
+            self.assertEqual(r["needsInput"][0]["checkpointRef"], "CP-01")
+            self.assertIn("reset", r["needsInput"][0]["reason"])
+
+    def test_bound_reset_is_in_antecedent(self):
+        r = conv.convert(PATTERN, {"CP-01": B1})
+        self.assertIn("(rst_n && full && wr_en && rd_en)", r["artifacts"][0]["text"])
 
     def test_no_bindings_needs_input_and_pattern_untouched(self):
         before = json.dumps(PATTERN, sort_keys=True)

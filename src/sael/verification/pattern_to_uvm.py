@@ -6,7 +6,7 @@ run, never compiled. The driver is always a non-executable stub (driver protocol
 """
 import re
 
-from pattern_to_sva import POST_MARK, _ident
+from pattern_to_sva import POST_MARK, _ident, precondition_text_entries
 
 MAX_REPEAT = 1024
 
@@ -33,7 +33,7 @@ def convert(pattern, bindings):
     checkpoints:{cpId:{preconditionRefs?, sourceAnchorRefs?}}}. Returns a GenerationResult-like dict."""
     bindings = bindings or {}
     artifacts, unsupported, needs_input, unconverted, seen = [], [], [], [], set()
-    pre_ids = {p.get("id") for p in pattern.get("preconditions", [])}
+    pre_ids = [p.get("id") for p in pattern.get("preconditions", [])]
     stimuli = pattern.get("stimulus", [])
     stim_ids = {s.get("id") for s in stimuli}
     item_type, vif_type = bindings.get("itemType"), bindings.get("vifType")
@@ -52,17 +52,20 @@ def convert(pattern, bindings):
                               sourceMap=dict(patternRef=pattern.get("id"), **sm)))
         return True
 
+    action_text_sids = set()
     for st in stimuli:
         sid = st.get("id")
         if not _ident(item_type):
             needs_input.append(dict(stimulusRef=sid, reason="sequence_item type binding missing"))
             unconverted.append(dict(stimulusRef=sid, text=st.get("action")))
+            action_text_sids.add(sid)
             continue
         asg = _assignments((stim_bind.get(sid) or {}).get("assignments"))
         rep = st.get("repeat")
         if asg is None:
             needs_input.append(dict(stimulusRef=sid, reason="typed assignments missing; action text is not converted"))
             unconverted.append(dict(stimulusRef=sid, text=st.get("action")))
+            action_text_sids.add(sid)
             continue
         if not isinstance(rep, int) or isinstance(rep, bool) or not 1 <= rep <= MAX_REPEAT:
             unsupported.append(dict(stimulusRef=sid, reason="repeat must be an integer in 1.." + str(MAX_REPEAT)))
@@ -77,6 +80,12 @@ def convert(pattern, bindings):
                    preconditionRefs=[p.get("id") for p in pattern.get("preconditions", [])], obligationRefs=ob,
                    sourceAnchorRefs=[]):
             unsupported.append(dict(stimulusRef=sid, reason="generated identifier invalid or colliding"))
+    for st in stimuli:
+        sid = st.get("id")
+        for key in st:
+            if key in ("id", "repeat") or (key == "action" and sid in action_text_sids):
+                continue
+            unconverted.append(dict(stimulusRef=sid, field=key, text=st[key]))
     if stimuli:
         drv_id = "drv_" + re.sub(r"[^A-Za-z0-9_]", "_", str(pattern.get("id")))
         add(drv_id, "driver_adapter",
@@ -90,10 +99,10 @@ def convert(pattern, bindings):
         obs = list(cp.get("observables", []))
 
         def reject(bucket, reason):
-            bucket.append(dict(checkpointRef=cid, reason=reason))
+            bucket.append(dict(checkpointRef=cid, stimulusRef=cp.get("stimulusRef"), observationRefs=obs,
+                               preconditionRefs=pre_ids, checkpointPreconditionRefs=pre, reason=reason))
         if cid not in cp_bind:
             reject(needs_input, "no binding supplied; natural-language expectation is not converted")
-            unconverted.append(dict(checkpointRef=cid, text=cp.get("expected")))
             continue
         if POST_MARK in str(cp.get("timing", "")):
             reject(unsupported, "post/next-sample observation needs an approved observation adapter")
@@ -123,7 +132,16 @@ def convert(pattern, bindings):
                    obligationRefs=list(cp.get("obligationRefs", [])), sourceAnchorRefs=anchors):
             reject(unsupported, "generated identifier invalid or colliding")
 
-    mapped = {a["sourceMap"].get("checkpointRef") for a in artifacts}
+    drafted = {a["sourceMap"]["checkpointRef"] for a in artifacts if a["role"] == "monitor_adapter"}
+    for cp in pattern.get("expected", []):
+        cid = cp.get("id")
+        unconverted.append(dict(checkpointRef=cid, field="expected", text=cp.get("expected")))
+        if cid in drafted:
+            unconverted.append(dict(checkpointRef=cid, field="timing", text=cp.get("timing")))
+        else:
+            unconverted += [dict(checkpointRef=cid, field="observables", text=o) for o in cp.get("observables", [])]
+    unconverted += precondition_text_entries(pattern)
+    mapped = drafted - {u["checkpointRef"] for u in unconverted if u.get("field") in ("expected", "observables")}
     unmapped = [c.get("id") for c in pattern.get("expected", []) if c.get("id") not in mapped]
     drafts = [a for a in artifacts if a["status"] == "draft"]
     if not drafts:

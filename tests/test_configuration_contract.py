@@ -107,8 +107,9 @@ class ConfigurationContractTests(unittest.TestCase):
         reqs = [{"id": "REQ-A"}, {"id": "REQ-WIDE", "applicableWhen": "DEPTH > 4"},
                 {"id": "REQ-UNK", "applicableWhen": "OTHER > 1"}]
         widths = {"ptr": "max(1, clog2(DEPTH))"}
-        l, r = {"id": "p8", "snapshotId": "s1", "overrides": {"DEPTH": 8}}, {"id": "p3", "snapshotId": "s1", "overrides": {"DEPTH": 3}}
-        lid = cc.profile_identity("p8", cc.resolve(PARAMS, l["overrides"]))
+        l = {"id": "p8", "snapshotId": "s1", "overrides": {"DEPTH": 8}, "elaboration": {"configDigest": "dg8"}}
+        r = {"id": "p3", "snapshotId": "s1", "overrides": {"DEPTH": 3}, "elaboration": {"configDigest": "dg3"}}
+        lid = cc.profile_identity("p8", cc.resolve(PARAMS, l["overrides"]), "dg8")
         ev = [{"id": "E1", "snapshotId": "s1", "profileRef": "p8", "profileIdentity": lid, "requirementRef": "REQ-A", "result": "pass"},
               {"id": "E2", "snapshotId": "s1", "profileRef": "p8", "profileIdentity": lid, "requirementRef": "REQ-WIDE", "result": "pass"},
               {"id": "E3", "profileRef": "p3", "profileIdentity": "sha256:stale", "requirementRef": "REQ-A", "result": "pass"}]
@@ -127,9 +128,11 @@ class ConfigurationContractTests(unittest.TestCase):
         self.assertEqual(d["reuse"], "not_reviewed")
 
     def test_profile_diff_same_and_unsupported(self):
-        l = {"id": "a", "overrides": {"DEPTH": 8}}
-        d = cc.profile_diff(PARAMS, l, {"id": "b", "overrides": {"DEPTH": 8}})
+        l = {"id": "a", "overrides": {"DEPTH": 8}, "elaboration": {"configDigest": "dg"}}
+        d = cc.profile_diff(PARAMS, l, {"id": "b", "overrides": {"DEPTH": 8}, "elaboration": {"configDigest": "dg"}})
         self.assertTrue(d["sameIdentity"])
+        unknown = cc.profile_diff(PARAMS, {"id": "a", "overrides": {"DEPTH": 8}}, {"id": "b", "overrides": {"DEPTH": 8}})
+        self.assertFalse(unknown["sameIdentity"])
         self.assertEqual(d["changes"], {"parameters": [], "widths": [], "requirements": []})
         d = cc.profile_diff(PARAMS, l, {"id": "c", "overrides": {"DEPTH": 1}}, widths={"p": "clog2(DEPTH)"})
         self.assertEqual(d["right"]["widths"]["p"]["status"], "error")
@@ -263,6 +266,19 @@ class ConfigurationContract(unittest.TestCase):
         self.assertEqual(got["O1"], "runPresent")
         self.assertEqual(got["O2"], "notExecuted")
 
+    def test_result_checkpoint_run_marks_only_its_obligation_in_product_shape(self):
+        patterns = {"P": dict(profiles=["a", "b"], expected=[dict(id="C1", obligationRefs=["O1"]),
+                                                        dict(id="C2", obligationRefs=["O2"])])}
+        run_a = dict(id="R", profileId="a", results=[dict(patternId="P", checkpointId="C1", status="pass")])
+        run_b = dict(id="S", profileId="b", results=[dict(patternId="P", checkpointId="C2", status="pass")])
+        base = side("a", 3, [ob("O1", "a"), ob("O2", "a")],
+                    [dict(id="R", profileId="a", freshness="current", obligationRefs=cc.run_obligation_refs(run_a, patterns))])
+        target = side("b", 3, [ob("O1", "b"), ob("O2", "b")],
+                      [dict(id="S", profileId="b", freshness="current", obligationRefs=cc.run_obligation_refs(run_b, patterns))])
+        got = {o["id"]: (o["base"], o["target"]) for o in cc.diff(base, target)["obligations"]}
+        self.assertEqual(got["O1"], ("runPresent", "notExecuted"))
+        self.assertEqual(got["O2"], ("notExecuted", "runPresent"))
+
     def test_rtl_change_makes_profile_evidence_stale(self):
         text = "module leaf #(parameter int W=8)(input logic [W-1:0] a); endmodule\nmodule top; leaf u(.a('0)); endmodule\n"
 
@@ -285,6 +301,17 @@ class ConfigurationContract(unittest.TestCase):
         self.assertEqual(stale["left"]["evidence"], [])
         self.assertNotEqual(stale["left"]["identity"], identity)
         self.assertFalse(stale["sameIdentity"])
+
+    def test_unknown_dependency_identity_never_makes_evidence_current(self):
+        no_elab_a = dict(id="a", snapshotId="s")
+        no_elab_b = dict(id="b", snapshotId="s")
+        identity = cc.profile_diff({}, no_elab_a, no_elab_b)["left"]["identity"]
+        evidence = [dict(id="E1", profileRef="a", snapshotId="s", profileIdentity=identity, result="pass",
+                         requirementRef="R1")]
+        diff = cc.profile_diff({}, no_elab_a, no_elab_b, evidence=evidence)
+        self.assertEqual(diff["left"]["evidence"], [])
+        self.assertFalse(diff["left"]["dependencyKnown"])
+        self.assertFalse(diff["sameIdentity"])
 
 
 if __name__ == "__main__":

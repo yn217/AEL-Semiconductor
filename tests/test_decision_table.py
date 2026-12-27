@@ -200,6 +200,24 @@ class DecisionTableTest(unittest.TestCase):
         table["rules"][2]["expectations"]["wr_accept"] = literal(2)
         self.assertEqual(first_cell()["specificationState"], "conflict")
 
+    def test_same_priority_expressions_with_different_text_conflict(self):
+        table = fifo_table()
+        table["rules"] = [
+            dict(id="TOP1", selector={}, expectations={"wr_accept": dict(kind="expression", text="a", sourceAnchorRefs=["A"])},
+                 priority=2, priorityAnchorRefs=["P"]),
+            dict(id="TOP2", selector={}, expectations={"wr_accept": dict(kind="expression", text="b", sourceAnchorRefs=["B"])},
+                 priority=2, priorityAnchorRefs=["P"]),
+        ]
+        cell = DecisionTablePreview(table, verified_rule_ids=["TOP1", "TOP2"]).page(0, 1)["rows"][0]["cells"][0]
+        self.assertEqual(cell["specificationState"], "conflict")
+        table["rules"][1]["priority"] = 3
+        cell = DecisionTablePreview(table, verified_rule_ids=["TOP1", "TOP2"]).page(0, 1)["rows"][0]["cells"][0]
+        self.assertEqual((cell["specificationState"], cell["expectationCandidates"][0]["text"]), ("defined", "b"))
+        table["rules"][1]["priority"] = 2
+        table["rules"][0]["expectations"]["wr_accept"] = dict(kind="expression", text="b", sourceAnchorRefs=["A"])
+        cell = DecisionTablePreview(table, verified_rule_ids=["TOP1", "TOP2"]).page(0, 1)["rows"][0]["cells"][0]
+        self.assertEqual(cell["specificationState"], "defined")
+
     def test_missing_rule_and_contradicting_rule_are_separate_controls(self):
         # D07 (#158, DT-AT-02 / DT-D03): run the controls separately; never mix missing / conflict / no priority basis.
         base = self._states(fifo_table())

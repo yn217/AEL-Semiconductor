@@ -44,12 +44,31 @@ class PatternToUvmTests(unittest.TestCase):
         self.assertEqual(a["mon_CP_04"]["sourceMap"]["observationRefs"], ["wr_accept", "rd_accept"])
         self.assertEqual(a["seq_ST_01"]["sourceMap"]["checkpointRefs"],
                          ["CP-01", "CP-02", "CP-03", "CP-04", "CP-05"])
-        self.assertEqual(r["unmappedCheckpointRefs"], ["CP-02", "CP-03", "CP-05"])
+        self.assertEqual(r["unmappedCheckpointRefs"], ["CP-01", "CP-02", "CP-03", "CP-04", "CP-05"])
         self.assertEqual({u["checkpointRef"] for u in r["needsInput"]}, {"CP-02", "CP-03", "CP-05"})
         self.assertEqual({u["checkpointRef"] for u in r["unconvertedSyntax"] if "checkpointRef" in u},
-                         {"CP-02", "CP-03", "CP-05"})
+                         {"CP-01", "CP-02", "CP-03", "CP-04", "CP-05"})
         self.assertFalse(r["autoApproved"] or r["autoExecuted"])
         self.assertEqual((r["compileRefs"], r["controlRunRefs"], r["reviewRef"]), ([], [], None))
+
+    def test_expectation_never_evaluated_so_draft_is_not_complete(self):
+        r = uvm.convert(PATTERN, B)
+        self.assertNotEqual(r["status"], "draft")
+        self.assertIn("CP-01", r["unmappedCheckpointRefs"])
+        self.assertIn(dict(checkpointRef="CP-01", field="expected", text="write不受理"), r["unconvertedSyntax"])
+
+    def test_unused_stimulus_fields_are_explicit(self):
+        r = uvm.convert(PATTERN, B)
+        self.assertIn(dict(stimulusRef="ST-01", field="event", text="posedge clk sequence"), r["unconvertedSyntax"])
+        self.assertIn(dict(stimulusRef="ST-01", field="action", text="wr_en=1, rd_en=1"), r["unconvertedSyntax"])
+        self.assertFalse([u for u in r["unconvertedSyntax"] if u.get("field") == "repeat"])
+
+    def test_unread_stimulus_field_on_rejected_repeat_is_explicit(self):
+        p = copy.deepcopy(PATTERN)
+        p["stimulus"][0]["repeat"] = 0
+        r = uvm.convert(p, B)
+        self.assertIn(dict(stimulusRef="ST-01", field="action", text="wr_en=1, rd_en=1"), r["unconvertedSyntax"])
+        self.assertIn(dict(stimulusRef="ST-01", field="event", text="posedge clk sequence"), r["unconvertedSyntax"])
 
     def test_no_bindings_everything_unconverted_and_explicit(self):
         before = json.dumps(PATTERN, sort_keys=True)
@@ -89,6 +108,36 @@ class PatternToUvmTests(unittest.TestCase):
         p = copy.deepcopy(PATTERN)
         p["expected"][0]["stimulusRef"] = "ST-99"
         self.assertNotIn("mon_CP_01", roles(uvm.convert(p, B)))
+
+    def test_precondition_text_is_listed_as_unconverted(self):
+        r = uvm.convert(PATTERN, B)
+        self.assertIn(dict(preconditionRef="PRE-01", field="text", text="満杯、reset解除"), r["unconvertedSyntax"])
+
+    def test_rejected_checkpoint_keeps_stimulus_observation_and_precondition_ids(self):
+        cp = next(c for c in PATTERN["expected"] if c["id"] == "CP-05")
+        r = uvm.convert(PATTERN, dict(B, checkpoints={"CP-05": {}}))
+        rej = r["unsupported"][0]
+        self.assertEqual((rej["checkpointRef"], rej["stimulusRef"], rej["observationRefs"], rej["preconditionRefs"]),
+                         ("CP-05", cp["stimulusRef"], cp["observables"], ["PRE-01"]))
+
+    def test_rejected_checkpoint_lists_expected_and_observables_as_unconverted(self):
+        cp = next(c for c in PATTERN["expected"] if c["id"] == "CP-05")
+        r = uvm.convert(PATTERN, dict(B, checkpoints={"CP-05": {}}))
+        self.assertIn(dict(checkpointRef="CP-05", field="expected", text=cp["expected"]), r["unconvertedSyntax"])
+        for o in cp["observables"]:
+            self.assertIn(dict(checkpointRef="CP-05", field="observables", text=o), r["unconvertedSyntax"])
+        self.assertIn("CP-05", r["unmappedCheckpointRefs"])
+
+    def test_unbound_checkpoint_keeps_ids_and_lists_expected(self):
+        r = uvm.convert(PATTERN, dict(B, checkpoints={}))
+        ni = next(x for x in r["needsInput"] if x["checkpointRef"] == "CP-01")
+        self.assertEqual((ni["stimulusRef"], ni["preconditionRefs"]), ("ST-01", ["PRE-01"]))
+        self.assertIn(dict(checkpointRef="CP-01", field="expected", text="write不受理"), r["unconvertedSyntax"])
+
+    def test_converted_monitor_lists_unused_timing(self):
+        cp = next(c for c in PATTERN["expected"] if c["id"] == "CP-01")
+        r = uvm.convert(PATTERN, B)
+        self.assertIn(dict(checkpointRef="CP-01", field="timing", text=cp["timing"]), r["unconvertedSyntax"])
 
     def test_never_approved_or_executed(self):
         for b in (B, {}):

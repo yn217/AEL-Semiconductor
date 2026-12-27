@@ -25,6 +25,12 @@ def counter(bound, initial=0, target=3, **extra):
                 transition=['(s == 0 && next_s == 1) || (s == 1 && next_s == 2) || (s == 2 && next_s == 3) || (s == 3 && next_s == 4)'], target=f's == {target}', bound=bound, **extra)
 
 
+def solver_task(**extra):
+    base = dict(id='ST', kind='satisfiability', snapshotId='S1', profileId='P1', modelDigest='m',
+                queryExprRef='q', assumptions=[], timeoutMs=5000, resourceLimit=100000, adapterVersion='a1')
+    return dict(base, **extra)
+
+
 class SolverAcceptance(unittest.TestCase):
     def test_overlap_witness_pair_and_forged_witness(self):
         t = task('overlap', ['x < 3', 'x == 1', 'x > 3'])
@@ -239,6 +245,123 @@ class SolverAcceptance(unittest.TestCase):
         for bad in ({}, dict(status='sat'), dict(status='bogus', reproduction={})):
             with self.assertRaises(ValueError):
                 bounded_solver.save_run('unused-never-created', bad)
+
+    def test_sys_91_04_hand_written_or_altered_result_is_not_saved_as_run(self):
+        import tempfile
+        genuine = solve(task('gap', ['x < 3', 'x > 3']))
+        handwritten = dict(status='sat', reproduction={}, solverVersion=bounded_solver.SOLVER_VERSION,
+                           inputDigest='a' * 64, witness=dict(x=3))
+        altered = dict(genuine, inputDigest='b' * 64)
+        with tempfile.TemporaryDirectory() as folder:
+            self.assertTrue(bounded_solver.save_run(folder, genuine).is_file())
+            for bad in (handwritten, altered, dict(genuine, solverVersion='enum-0', reproduction=dict(genuine['reproduction'], solverVersion='enum-1'))):
+                with self.assertRaises(ValueError):
+                    bounded_solver.save_run(folder, bad)
+            self.assertEqual(len(list(Path(folder).glob('run-*.json'))), 1)
+
+    def test_sys_91_02_task_and_model_scope_must_agree(self):
+        model = dict(variables={'x': X}, domain=[], snapshotId='S1', profileId='P1')
+        exprs = {'q': 'x < 3'}
+        self.assertEqual(solver_contract.run_task(solver_task(), exprs, {'m': model})['status'], 'sat')
+        for other in (dict(model, snapshotId='S2'), dict(model, profileId='P2')):
+            got = solver_contract.run_task(solver_task(), exprs, {'m': other})
+            self.assertEqual((got['status'], got['witness']), ('unknown', None))
+            self.assertIn('MODEL_SCOPE_MISMATCH', [d['code'] for d in got['diagnostics']])
+
+    def test_sys_91_03_failed_runs_leave_canonical_records_and_inputs_unchanged(self):
+        import tempfile
+        exprs = {'q': 'x < 3', 'bad': 'x <'}
+        models = {'m': dict(variables={'x': X}, domain=[], snapshotId='S1', profileId='P1')}
+        failing = [solver_task(resourceLimit=2), solver_task(queryExprRef='missing'),
+                   dict(solver_task(), kind='invariant_bounded', transitionModelRef='r', bound=1),
+                   dict(solver_task(), timeoutMs=-1)]
+        before_inputs = json.dumps([exprs, models], sort_keys=True)
+        outcomes = [solver_contract.run_task(t, exprs, models, cancel=lambda: True) for t in failing]
+        outcomes += [solver_contract.run_task(t, exprs, models) for t in failing]
+        self.assertEqual({r['status'] for r in outcomes}, {'canceled', 'timeout', 'unknown', 'unsupported', 'error'})
+        self.assertEqual(json.dumps([exprs, models], sort_keys=True), before_inputs)
+        with tempfile.TemporaryDirectory() as folder:
+            canonical = bounded_solver.save_run(folder, solve(task('gap', ['x < 3', 'x > 3'])))
+            kept = canonical.read_bytes()
+            names = sorted(p.name for p in Path(folder).iterdir())
+            for result in (solve(task('gap', ['x < 4', 'x >= 4']), cancel=lambda: True),
+                           solve(task('satisfiability', ['x < 4'], maxAssignments=2)),
+                           reach(dict(counter(3), domainRef=['D1', 'D2']))):
+                bounded_solver.save_run(folder, result)
+            self.assertEqual(canonical.read_bytes(), kept)
+            self.assertTrue(set(names) <= {p.name for p in Path(folder).iterdir()})
+            self.assertEqual(bounded_solver.replay(bounded_solver.load_run(canonical))['reproduced'], True)
+
+    def test_sys_91_04_solver_witness_is_refused_as_evidence_import(self):
+        import tempfile
+        import eda_adapter
+        witness = solver_contract.witness_table({}, reach(counter(3)))
+        with tempfile.TemporaryDirectory() as folder:
+            for name, payload in (('result.json', solve(task('gap', ['x < 3', 'x > 3']))), ('table.json', witness)):
+                path = Path(folder) / name
+                path.write_text(json.dumps(payload), encoding='utf-8')
+                got = eda_adapter.import_evidence_run(None, path)
+                self.assertEqual((got['status'], got['state'], got['complete']), (422, 'failed', False))
+                self.assertNotIn('written', got)
+        self.assertEqual((witness['lane'], witness['evidence']), ('solver_witness', False))
+
+    def test_sys_91_03_saved_run_is_not_overwritten_by_other_result(self):
+        import tempfile
+        t = dict(task('gap', ['x < 3', 'x > 3']), snapshotId='S', profileId='P')
+        calls = iter([False, False, True])
+        partial = solve(t, cancel=lambda: next(calls))
+        immediate = solve(t, cancel=lambda: True)
+        self.assertEqual((partial['status'], immediate['status']), ('canceled', 'canceled'))
+        self.assertNotEqual(partial['scanned'], immediate['scanned'])
+        with tempfile.TemporaryDirectory() as folder:
+            kept_path = bounded_solver.save_run(folder, partial)
+            kept = kept_path.read_bytes()
+            with self.assertRaises(FileExistsError):
+                bounded_solver.save_run(folder, immediate)
+            self.assertEqual(kept_path.read_bytes(), kept)
+            self.assertEqual(bounded_solver.save_run(folder, partial), kept_path)
+            self.assertEqual(bounded_solver.load_run(kept_path)['result']['scanned'], 2)
+
+    def test_sys_91_04_run_task_record_replays_and_refuses_altered_witness(self):
+        import tempfile
+        exprs = {'q': 'x < 3'}
+        models = {'m': dict(variables={'x': X}, domain=[], snapshotId='S1', profileId='P1')}
+        got = solver_contract.run_task(solver_task(), exprs, models)
+        self.assertEqual(got['status'], 'sat')
+        with tempfile.TemporaryDirectory() as folder:
+            record = bounded_solver.load_run(bounded_solver.save_run(folder, got))
+            self.assertTrue(bounded_solver.replay(record)['reproduced'])
+            altered = dict(got, witness=[dict(variableId='x', type='Int', value=5, time=0)])
+            with self.assertRaises(ValueError):
+                bounded_solver.save_run(folder, altered)
+            self.assertEqual(len(list(Path(folder).glob('run-*.json'))), 1)
+
+    def test_sys_91_04_independent_oracle_is_stored_with_run(self):
+        import tempfile
+        got = solve(task('gap', ['x < 3', 'x > 3']))
+        oracle = dict(method='brute force over x in 0..7', status='sat', witness=dict(x=3))
+        with tempfile.TemporaryDirectory() as folder:
+            record = bounded_solver.load_run(bounded_solver.save_run(folder, got, oracle=oracle))
+            self.assertEqual((record['oracle'], record['oracleAgrees']), (oracle, True))
+            with self.assertRaises(FileExistsError):
+                bounded_solver.save_run(folder, got, oracle=dict(oracle, status='unsat'))
+            with self.assertRaises(ValueError):
+                bounded_solver.save_run(folder, got, oracle=dict(method='no status'))
+        with tempfile.TemporaryDirectory() as folder:
+            record = bounded_solver.load_run(bounded_solver.save_run(folder, got, oracle=dict(oracle, status='unsat')))
+            self.assertFalse(record['oracleAgrees'])
+
+    def test_sys_91_04_oracle_with_other_witness_or_input_is_not_agreed_or_saved(self):
+        import tempfile
+        got = solve(task('gap', ['x < 3', 'x > 3']))
+        with tempfile.TemporaryDirectory() as folder:
+            wrong = dict(method='brute force', status='sat', witness=dict(x=5))
+            record = bounded_solver.load_run(bounded_solver.save_run(folder, got, oracle=wrong))
+            self.assertFalse(record['oracleAgrees'])
+            other = dict(method='brute force', status='sat', witness=dict(x=3), inputDigest='c' * 64)
+            with self.assertRaises(ValueError):
+                bounded_solver.save_run(folder, got, oracle=other)
+            self.assertEqual(len(list(Path(folder).glob('run-*.json'))), 1)
 
 
 if __name__ == '__main__':

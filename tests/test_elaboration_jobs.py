@@ -47,12 +47,23 @@ class ElaborationJobTests(unittest.TestCase):
     def test_completed_result_is_reused(self):
         model = SimpleNamespace(snapshot_id='snapshot')
         jobs = ElaborationJobs(threading.BoundedSemaphore(1))
-        with patch('elaboration_jobs.elaboration.run', return_value={'items': []}) as run:
+        publishable = {'status': 'elaborated', 'items': []}
+        with patch('elaboration_jobs.elaboration.run', return_value=publishable) as run:
             job = jobs.start(model)
             self.wait_for(jobs, job, 'completed')
             self.assertEqual(jobs.start(model)['state'], 'completed')
-            self.assertEqual(model.elaboration_result, {'items': []})
+            self.assertEqual(model.elaboration_result, publishable)
             run.assert_called_once()
+
+    def test_unpublishable_result_is_not_current(self):
+        model = SimpleNamespace(snapshot_id='snapshot')
+        jobs = ElaborationJobs(threading.BoundedSemaphore(1))
+        with patch('elaboration_jobs.elaboration.run', return_value={'status': 'error', 'items': []}):
+            job = jobs.start(model)
+            self.wait_for(jobs, job, 'failed')
+        self.assertFalse(hasattr(model, 'elaboration_result'))
+        self.assertFalse(model.elaboration_publication['published'])
+        self.assertEqual(jobs.get(job['jobId'], 'snapshot')['errorCode'], 'not_publishable')
 
     def test_cancel_stops_real_worker_process(self):
         cancel = threading.Event()
