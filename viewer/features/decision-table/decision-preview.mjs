@@ -114,6 +114,17 @@ export async function streamDecisionExport(fetchPage,write,gapsOnly,signal,onPro
     if(data.next===null)return {scanned:cursor,total,count}
   }
 }
+export async function writeDecisionExport(writable,fetchPage,gapsOnly,signal,onProgress){
+  try{
+    const result=await streamDecisionExport(fetchPage,chunk=>writable.write(chunk),gapsOnly,signal,onProgress)
+    if(signal.aborted)throw abortedExport(result.scanned,result.total,result.count)
+    await writable.close()
+    return result
+  }catch(error){
+    try{await writable.abort()}catch{}
+    throw error
+  }
+}
 // Evidence jumps are allowed only inside the snapshot and profile that produced the page.
 export function evidenceJumpBlock(data,snapshot){
   if(!data)return '表示中の決定表を確認できないため、根拠へ移動できません。'
@@ -214,6 +225,7 @@ export function decisionRowDisplay(row,axes){
   return {
     caseId:row.id,
     shortId:displayCaseId(row.id),
+    rowState:rowStateText(row),
     axes:axes.map(axis=>row.selections[axis]),
     cells:row.cells.map(cell=>({outputId:cell.outputId,state:cell.specificationState,
       stateLabel:stateLabels[cell.specificationState]||cell.specificationState,
@@ -224,11 +236,11 @@ export function decisionRowDisplay(row,axes){
   }
 }
 export function buildDecisionCsv(axes,outputs,rows,{header=true}={}){
-  const columns=['caseId',...axes,...outputs.flatMap(id=>[id+':state',id+':expectation']),'hasGap']
+  const columns=['caseId',...axes,'rowState',...outputs.flatMap(id=>[id+':state',id+':expectation']),'hasGap']
   const lines=header?[columns.map(formatDecisionCsvCell).join(',')]:[]
   for(const row of rows){
     const byOutput=new Map(row.cells.map(cell=>[cell.outputId,cell]))
-    const values=[row.id,...axes.map(axis=>row.selections[axis]??'')]
+    const values=[row.id,...axes.map(axis=>row.selections[axis]??''),rowStateText(row)]
     for(const output of outputs){
       const cell=byOutput.get(output)
       values.push(cell?.specificationState??'unknown')
@@ -956,10 +968,9 @@ export function setupDecisionPreview(button,{request,snapshot}){
       id.textContent=displayCaseId(row.id);id.title=row.id
       id.setAttribute('aria-label',row.id)
       id.className='decision-case-id'
-      const states=[...new Set(row.cells.map(cell=>cell.specificationState))]
-      state.textContent=rowStateText(row,states)
-      tr.append(id,state)
       const display=decisionRowDisplay(row,data.axes)
+      state.textContent=display.rowState
+      tr.append(id,state)
       for(const value of display.axes){
         const td=document.createElement('td');td.textContent=value;tr.append(td)
       }
@@ -1123,7 +1134,6 @@ export function setupDecisionPreview(button,{request,snapshot}){
     const active=exportController=new AbortController()
     exportCsv.disabled=true;cancelCsv.hidden=false
     const exportFilters=new Map(filters), exportGaps=gapsOnly.checked, exportSearch=search
-    let writable=null
     try{
       const fetchPage=async(cursor,batch,gaps)=>{
         const query=new URLSearchParams({snapshot:snapshot.snapshotId,start:String(cursor),size:String(batch)})
@@ -1145,12 +1155,8 @@ export function setupDecisionPreview(button,{request,snapshot}){
         const handle=await window.showSaveFilePicker({suggestedName:'decision-preview.csv',
           types:[{description:'CSV',accept:{'text/csv':['.csv']}}]})
         if(active.signal.aborted)return
-        writable=await handle.createWritable()
-        const result=await streamDecisionExport(fetchPage,chunk=>writable.write(chunk),exportGaps,active.signal,
+        const result=await writeDecisionExport(await handle.createWritable(),fetchPage,exportGaps,active.signal,
           ({scanned,total,count})=>{status.textContent='CSV 出力中 · '+scanned+' / '+total+' 行、出力 '+count+' 行'})
-        if(active.signal.aborted)throw abortedExport(result.scanned,result.total,result.count)
-        await writable.close()
-        writable=null
         status.textContent='CSV を出力しました（走査 '+result.scanned+' / '+result.total+' 行、出力 '+result.count+' 行）。'
         return
       }
@@ -1167,7 +1173,6 @@ export function setupDecisionPreview(button,{request,snapshot}){
         'CSV を出力しました（走査 '+scanned+' / '+total+' 行、出力 '+rows.length+' 行）。':
         'CSV を部分出力しました（走査 '+scanned+' / '+total+' 行、出力 '+rows.length+' 行）。'
     }catch(error){
-      if(writable){try{await writable.abort()}catch{}}
       if(error.progress&&cancelled===active||!active.signal.aborted&&error.name!=='AbortError')status.textContent=error.message
     }
     finally{if(exportController===active){exportCsv.disabled=false;cancelCsv.hidden=true}}
