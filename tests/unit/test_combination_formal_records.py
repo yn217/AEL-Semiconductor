@@ -29,6 +29,37 @@ class Records:
 
 
 class FormalCombinationTest(unittest.TestCase):
+    def test_resource_coordinates_and_obligation_profile_are_checked(self):
+        records = [copy.deepcopy(c["record"]) for c in CASES if c["valid"]
+                   and c["record"]["kind"] in {"DomainDefinition", "ResourceDefinition", "OperationDefinition", "InteractionCase"}]
+        case = next(r for r in records if r["kind"] == "InteractionCase")
+        resource = next(r for r in records if r["kind"] == "ResourceDefinition")
+        resource["identityAxes"] = [dict(id="BANK", values=["0", "1"])]
+        case["expectations"][0]["obligationRefs"] = ["OB-OTHER"]
+        records.append(dict(id="OB-OTHER", kind="VerificationObligation", profileId="other"))
+        model = Records(records)
+        model.profiles = {"default": {}}
+        check_record(model, case)
+        messages = [message for _, message in model.errors]
+        self.assertTrue(any("resource coordinates" in message for message in messages))
+        self.assertIn("Incompatible profile: OB-OTHER", messages)
+        case["resourceBindings"][0]["coordinates"] = {"BANK": "2"}
+        model.errors.clear()
+        check_record(model, case)
+        self.assertTrue(any("resource coordinates" in message for _, message in model.errors))
+        case["resourceBindings"][0]["coordinates"] = {"BANK": "1"}
+        model.errors.clear()
+        check_record(model, case)
+        self.assertFalse(any("resource coordinates" in message for _, message in model.errors))
+
+    def test_interaction_observable_component_must_be_available(self):
+        case = copy.deepcopy(next(c["record"] for c in CASES if c["valid"] and c["record"]["kind"] == "InteractionCase"))
+        case["expectations"][0]["observable"]["componentRef"] = "COMP-OTHER"
+        model = Records([dict(id="COMP-OTHER", kind="Component", profiles=["other"], lifecycle="draft")])
+        model.profiles = {"default": {}}
+        check_record(model, case)
+        self.assertIn(("REF-001", "Component unavailable for profile: COMP-OTHER"), model.errors)
+
     def test_promoted_schema_accepts_only_valid_cases(self):
         kinds = {"OperationDefinition", "InteractionCase", "DomainDefinition", "ResourceDefinition"}
         for case in CASES:

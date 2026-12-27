@@ -2117,8 +2117,11 @@ class Model:
                         for item in value:
                             yield from nested_anchors(item)
                 deps.extend(nested_anchors(obj))
-                if obj["kind"] == "DecisionTable":
+                if obj.get("componentRef"):
                     deps.append(obj["componentRef"])
+                if obj["kind"] == "DomainDefinition":
+                    deps.append(obj["clock"]["componentRef"])
+                if obj["kind"] == "DecisionTable":
                     deps.extend(item["observable"]["componentRef"] for group in ("axes", "outputs")
                                 for item in obj[group])
                 elif obj["kind"] == "OperationDefinition":
@@ -2128,6 +2131,11 @@ class Model:
                     deps.append(obj["domainRef"])
                     deps.extend(o["operationId"] for o in obj["occurrences"])
                     deps.extend(b["resourceRef"] for b in obj["resourceBindings"])
+                    deps.extend(item["observable"]["componentRef"] for item in
+                                obj["initialConditions"] + obj["expectations"])
+                    deps.extend(item["observable"]["componentRef"] for step in obj["steps"]
+                                for item in step["stimuli"])
+                    deps.extend(ref for item in obj["expectations"] for ref in item["obligationRefs"])
                 elif obj["kind"] == "GapAction":
                     deps.append(obj["gapRef"])
                     if obj["previousActionId"]:

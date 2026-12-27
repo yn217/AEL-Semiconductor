@@ -27,8 +27,19 @@ def check_record(model, record):
     anchors(record)
     if record["profileId"] not in model.profiles:
         model.report("REF-001", rid, "Unknown profile: " + record["profileId"])
-    if "componentRef" in record:
-        model.ref(rid, record["componentRef"], "Component")
+    component_refs = [record["componentRef"]] if "componentRef" in record else []
+    if record["kind"] == "DomainDefinition":
+        component_refs.append(record["clock"]["componentRef"])
+    if record["kind"] == "InteractionCase":
+        component_refs.extend(item["observable"]["componentRef"] for item in
+                              record["initialConditions"] + record["expectations"])
+        component_refs.extend(stimulus["observable"]["componentRef"] for step in record["steps"]
+                              for stimulus in step["stimuli"])
+    for component_id in dict.fromkeys(component_refs):
+        component = model.ref(rid, component_id, "Component")
+        if component and (component.get("lifecycle") == "deprecated" or
+                          record["profileId"] not in component.get("profiles", [])):
+            model.report("REF-001", rid, "Component unavailable for profile: " + component_id)
     kind = record["kind"]
     if kind == "DomainDefinition":
         return
@@ -56,11 +67,15 @@ def check_record(model, record):
         bindings = {b["label"]: b["resourceRef"] for b in record["resourceBindings"]}
         for binding in record["resourceBindings"]:
             resource = reference(binding["resourceRef"], "ResourceDefinition")
-            if resource and not set(binding["coordinates"]) <= {a["id"] for a in resource["identityAxes"]}:
-                model.report("REF-001", rid, "Unknown resource coordinate")
+            if resource:
+                axes = {a["id"]: set(a["values"]) for a in resource["identityAxes"]}
+                coordinates = binding["coordinates"]
+                if set(coordinates) != set(axes) or any(value not in axes.get(axis, ())
+                                                         for axis, value in coordinates.items()):
+                    model.report("REF-001", rid, "Invalid or incomplete resource coordinates: " + binding["label"])
         for expectation in record["expectations"]:
             for ref in expectation["obligationRefs"]:
-                model.ref(rid, ref, "VerificationObligation")
+                reference(ref, "VerificationObligation")
         operations = {}
         for occurrence in record["occurrences"]:
             op = reference(occurrence["operationId"], "OperationDefinition")
