@@ -1,3 +1,20 @@
+// Navigate only populated cells. Missing denominator cells stay unselectable.
+export function coverageCellDestination(cells,row,col,key,{control=false}={}){
+  if(!cells.size)return null
+  const positions=[...cells.keys()].map(k=>k.split(',').map(Number)).sort((a,b)=>a[0]-b[0]||a[1]-b[1])
+  if(key==='Home'||key==='End'){
+    const same=control?positions:positions.filter(([r])=>r===row)
+    const p=key==='Home'?same[0]:same.at(-1)
+    return p?cells.get(p.join(',')):null
+  }
+  if(control)return null
+  const delta={ArrowUp:[-1,0],ArrowDown:[1,0],ArrowLeft:[0,-1],ArrowRight:[0,1]}[key]
+  if(!delta)return null
+  const candidates=positions.filter(([r,c])=>delta[0]?c===col&&(r-row)*delta[0]>0:r===row&&(c-col)*delta[1]>0)
+  candidates.sort((a,b)=>Math.abs(a[0]-row)+Math.abs(a[1]-col)-Math.abs(b[0]-row)-Math.abs(b[1]-col))
+  return candidates.length?cells.get(candidates[0].join(',')):null
+}
+
 export function setupCoverageDashboard(button,{request,snapshot,openRequirement=()=>{}}){
   const dialog=document.createElement('dialog')
   dialog.className='decision-preview'
@@ -69,14 +86,13 @@ export function setupCoverageDashboard(button,{request,snapshot,openRequirement=
             b.title='承認 '+r.approved+' · 承認対象外 '+r.excluded
             b.setAttribute('aria-label',r.document+' '+r.group+' '+b.textContent+' '+b.title)
             buttons.set(i+','+j,b)
+            b.tabIndex=buttons.size===1?0:-1
+            b.onfocus=()=>{
+              for(const control of buttons.values())control.tabIndex=control===b?0:-1
+            }
             b.onkeydown=e=>{
-              const delta={ArrowUp:[-1,0],ArrowDown:[1,0],ArrowLeft:[0,-1],ArrowRight:[0,1]}[e.key]
-              if(!delta||e.altKey||e.ctrlKey||e.metaKey)return
-              let y=i+delta[0],x=j+delta[1],next
-              while(y>=0&&y<rows.length&&x>=0&&x<cols.length){
-                next=buttons.get(y+','+x);if(next)break
-                y+=delta[0];x+=delta[1]
-              }
+              if(e.altKey||e.metaKey||e.shiftKey)return
+              const next=coverageCellDestination(buttons,i,j,e.key,{control:e.ctrlKey})
               if(next){e.preventDefault();next.focus()}
             }
             td.append(b)
