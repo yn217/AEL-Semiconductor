@@ -82,39 +82,14 @@ def validate_manifest(run):
 
 
 def verify_evidence_files(run, root):
-    """Verify declared evidence without loading logs or traces into memory."""
-    from pathlib import Path
+    from .gui_evidence import verify_run_evidence
     if root is None:
         return ["EVIDENCE_ROOT_REQUIRED"]
-    base = Path(root).resolve()
-    files = run.get("evidenceFiles") or {}
-    if not isinstance(files, dict):
-        return ["INVALID_EVIDENCE_FILES"]
-    problems = []
-    for field in ("logDigest", "screenshotDigest", "traceDigest"):
-        digest = run.get(field)
-        if not digest:
-            continue
-        relative = files.get(field)
-        if not isinstance(digest, str) or not DIGEST.fullmatch(digest) or not isinstance(relative, str):
-            problems.append("MISSING_EVIDENCE_FILE:" + field)
-            continue
-        try:
-            path = (base / relative).resolve()
-            if Path(relative).is_absolute() or not path.is_relative_to(base) or not path.is_file():
-                problems.append("INVALID_EVIDENCE_PATH:" + field)
-                continue
-            hashed = hashlib.sha256()
-            with path.open("rb") as stream:
-                for chunk in iter(lambda: stream.read(1024 * 1024), b""):
-                    hashed.update(chunk)
-            if hashed.hexdigest() != digest:
-                problems.append("EVIDENCE_DIGEST_MISMATCH:" + field)
-        except (OSError, RuntimeError, ValueError):
-            problems.append("EVIDENCE_READ_FAILED:" + field)
-    if not any(run.get(k) for k in ("logDigest", "screenshotDigest", "traceDigest")):
-        problems.append("EVIDENCE_DIGEST_REQUIRED")
-    return problems
+    try:
+        result = verify_run_evidence([run], root)
+        return result["runs"][0]["errors"]
+    except (OSError, ValueError, RuntimeError):
+        return ["EVIDENCE_ROOT_UNAVAILABLE"]
 
 
 def effective_result(obligation, run):

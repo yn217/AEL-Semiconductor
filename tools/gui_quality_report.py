@@ -62,7 +62,7 @@ def report(data, evidence_root=None):
             evidence = dict(status="BLOCKED", error=type(exc).__name__)
         if evidence["status"] != "VERIFIED":
             problems.append("local evidence verification failed")
-    cov = gate.coverage(obligations, runs, data.get("approvals", []), provisional=data.get("provisional", True))
+    cov = gate.coverage(obligations, runs, data.get("approvals", []), provisional=data.get("provisional", True), evidence_root=evidence_root)
     migration_result = None
     behavior_result = None
     if "migration" in data:
