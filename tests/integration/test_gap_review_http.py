@@ -114,6 +114,43 @@ class GapReviewHttp(unittest.TestCase):
             body['expectedCurrentDigest'] = view['currentDigest']
         return self.call('/api/v1/gap-review', dict(body, **changes))
 
+    def test_gap_list_filters_by_code_and_search_text_and_rejects_malformed_filters(self):
+        self.candidate_gap()
+        listing = self.gaps()
+        self.assertTrue(listing['gaps'], 'fixture must provide at least one gap')
+        target = listing['gaps'][0]
+        expected = [g['id'] for g in listing['gaps'] if g['code'] == target['code']]
+        status, by_code = self.call('/api/v1/gaps?' + urlencode(dict(
+            snapshot=self.snapshot(), start=0, size=100, code=target['code'])))
+        self.assertEqual(status, 200, by_code)
+        self.assertEqual(sorted(g['id'] for g in by_code['gaps']), sorted(expected))
+        status, by_text = self.call('/api/v1/gaps?' + urlencode(dict(
+            snapshot=self.snapshot(), start=0, size=100, q=target['id'].upper())))
+        self.assertEqual(status, 200, by_text)
+        self.assertEqual([g['id'] for g in by_text['gaps']], [target['id']])
+        status, rejected = self.call('/api/v1/gaps?' + urlencode(dict(
+            snapshot=self.snapshot(), start=0, size=100, code='Bad Code')))
+        self.assertEqual(status, 400, rejected)
+
+    def test_gap_list_filters_by_review_state_and_assignee_and_reports_candidate_counts(self):
+        gap_id = self.candidate_gap()
+        status, before = self.call('/api/v1/gaps?' + urlencode(dict(snapshot=self.snapshot(), start=0, size=100)))
+        self.assertEqual(before['candidate'], before['total'])
+        self.assertEqual(before['undecided'], 0)
+        self.assertEqual(self.review(self.view(gap_id), gap_id, 'confirm', 'A')[0], 200)
+        query = dict(snapshot=self.snapshot(), start=0, size=100)
+        status, confirmed = self.call('/api/v1/gaps?' + urlencode(dict(query, state='confirmed')))
+        self.assertEqual(status, 200, confirmed)
+        self.assertEqual([g['id'] for g in confirmed['gaps']], [gap_id])
+        status, candidates = self.call('/api/v1/gaps?' + urlencode(dict(query, state='candidate')))
+        self.assertNotIn(gap_id, [g['id'] for g in candidates['gaps']])
+        status, by_actor = self.call('/api/v1/gaps?' + urlencode(dict(query, assignee='reviewer')))
+        self.assertEqual([g['id'] for g in by_actor['gaps']], [gap_id])
+        status, nobody = self.call('/api/v1/gaps?' + urlencode(dict(query, assignee='nobody')))
+        self.assertEqual(nobody['gaps'], [])
+        status, rejected = self.call('/api/v1/gaps?' + urlencode(dict(query, state='done')))
+        self.assertEqual(status, 400, rejected)
+
     def test_missing_local_policy_refuses_review_without_writing(self):
         gap_id = self.candidate_gap()
         (self.project / '.sael/human-review-policy.json').unlink()

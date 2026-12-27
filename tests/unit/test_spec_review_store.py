@@ -7,6 +7,24 @@ from sael.review import spec_review_store as store
 
 
 class SpecReviewStoreTest(unittest.TestCase):
+    def test_approval_rejects_rtl_only_basis(self):
+        from types import SimpleNamespace
+        from unittest import mock
+        span = dict(startLine=1, startColumn=1, endLine=1, endColumn=2)
+        model = SimpleNamespace(
+            root=Path(tempfile.gettempdir()), snapshot_id="s1", profile="p1",
+            records={"anc-rtl": {"kind": "Anchor", "artifact": "art-rtl"},
+                     "art-rtl": {"kind": "Artifact", "artifactKind": "rtl", "path": "a.sv"}},
+            resolved={"anc-rtl"}, anchor_spans={"anc-rtl": span}, sources={})
+        obligation = dict(id="ob1", targetId="REQ-1", targetDigest="d", reviewKind="source_quality",
+                          expectedBasis=["anc-rtl"])
+        payload = dict(snapshotId="s1", profileId="p1", targetId="REQ-1", targetDigest="d",
+                       kind="source_quality", version=0, action="approve", reason="ok",
+                       approvedScope=["source_quality"], key=str(uuid.uuid4()), confirmed=True)
+        with mock.patch.object(store, "obligation", return_value=obligation):
+            with self.assertRaisesRegex(ValueError, "Resolved source basis required"):
+                store.write(model, payload, "test")
+
     def test_review_is_scoped_and_idempotent(self):
         from sael.source.model_loader import load
         model = load("examples/sync_fifo")
