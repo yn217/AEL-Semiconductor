@@ -7,6 +7,7 @@ The coverage report shape is a candidate (not an adopted schema).
 """
 from formal_report import UNCOUNTED_PROVENANCE, normalize_report as normalize_formal
 from functional_coverage import aggregate
+from .uvm_report import normalize_report as normalize_uvm
 
 COVERAGE = 'coverage'
 
@@ -36,7 +37,7 @@ def normalize_coverage(report, snapshot_id, profile_id):
                 verified=False, provesProperty=False)  # coverage hits are not proof or PASS (FCOV-D05)
 
 
-ADAPTERS = {COVERAGE: normalize_coverage, 'formal': normalize_formal}
+ADAPTERS = {COVERAGE: normalize_coverage, 'formal': normalize_formal, 'uvm': normalize_uvm}
 
 
 def register_reports(reports, snapshot_id, profile_id):

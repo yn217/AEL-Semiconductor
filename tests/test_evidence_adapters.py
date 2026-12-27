@@ -39,7 +39,7 @@ class AdapterTests(unittest.TestCase):
     def test_wrong_kind_and_malformed_reports_are_rejected_not_crashing(self):
         out = register_reports([dict(kind='sim'), 'x', None, dict(cov(), bins='no'), dict(cov(), definitionDigest='')],
                                'S', 'default')
-        self.assertEqual(out['registered'], dict(coverage=[], formal=[]))
+        self.assertEqual(out['registered'], dict(coverage=[], formal=[], uvm=[]))
         self.assertEqual(len(out['rejected']), 5)
         with self.assertRaises(ValueError):
             normalize_coverage(FORMAL, 'S', 'default')
