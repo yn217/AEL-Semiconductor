@@ -224,7 +224,7 @@ def _compile_profile(data, root_dir=None, file_ids=None):
         if isinstance(symbol, slang.ast.InstanceSymbol):
             path = symbol.hierarchicalPath
             definition = symbol.definition
-            own = _instance_segments(slang, symbol, segs)
+            own = _instance_segments(symbol, segs)
             loc = definition.location
             ports = [p for p in symbol.body.portList if isinstance(p, slang.ast.PortSymbol)]
             port_count += min(len(ports), 100)
@@ -234,13 +234,15 @@ def _compile_profile(data, root_dir=None, file_ids=None):
             artifact = (file_ids or {}).get(_key(filename), filename if not root_dir else None)
             rows.append(dict(path=path, parent=parent, module=definition.name,
                 artifactId=artifact, line=manager.getLineNumber(loc),
-                parameters={p.name: str(p.value)[:256] for p in symbol.body.parameters},
-                ports=[dict(name=p.name, type=str(p.type)[:256], direction=str(p.direction))
+                parameters={p.name: str(p.value)[:256] for p in symbol.body.parameters
+                            if not isinstance(p, slang.ast.TypeParameterSymbol)},
+                ports=[dict(name=p.name, type=str(p.type)[:256], direction=str(p.direction),
+                            width=dict(resolved=_width(p), expression=_declared_text(p)))
                        for p in ports[:100]], portCount=len(ports),
                 connections=_connections(slang, symbol),
                 pathSegments=list(own),
                 definitionRef=("%s#%s" % (artifact, definition.name)) if artifact else None,
-                parameterBindings=_parameter_bindings(symbol, depth, data["parameters"], manager,
+                parameterBindings=_parameter_bindings(slang, symbol, depth, data["parameters"], manager,
                                                       file_ids, root_dir),
                 active=True))
             _collect_drivers(slang, symbol.body, path, drivers, manager)
@@ -299,44 +301,53 @@ def _int(value):
         return None
 
 
-def _instance_segments(slang, symbol, segs):
-    """Structured pathSegments of one instance; array elements become array_index segments."""
+def _instance_segments(symbol, segs):
+    """Structured pathSegments of one instance. An array element already carries its declared index
+    from the enclosing InstanceArraySymbol; arrayPath holds offsets for every dimension, so it is not read here."""
     if not symbol.name:
-        if segs and segs[-1]["kind"] == "array_index":
-            return segs
-        path = list(symbol.arrayPath)
-        index = _int(path[-1]) if path else None
-        if index is not None and segs and segs[-1]["kind"] == "instance":
-            return segs + (dict(kind="array_index", name=segs[-1]["name"], index=index),)
         return segs
     return segs + (dict(kind="instance", name=symbol.name),)
 
 
-def _parameter_bindings(symbol, depth, profile_parameters, manager, file_ids, root_dir):
+def _parameter_bindings(slang, symbol, depth, profile_parameters, manager, file_ids, root_dir):
     """Raw parameterBinding rows from the frontend's resolved parameters.
 
-    source is set only where the frontend evidences it: a top-level parameter the profile
-    names (passed to the frontend as paramOverrides; slang does not flag these as overridden) is profile_override, an override on a non-top instance is instance_override, a parameter
-    the frontend reports as not overridden is default. Anything else is left unset (unknown)."""
+    source is set only where the frontend evidences it: a localparam is derived; a top-level parameter the
+    profile names (passed as paramOverrides, which slang does not flag as overridden) is profile_override; an
+    override on a non-top instance is instance_override; a parameter not flagged as overridden whose value equals
+    its own initializer is default. Anything else (e.g. a defparam, which changes the value without a flag) is
+    unknown with no value. expressionSpan is given only where the span is the adopted expression."""
     rows = []
     for p in symbol.body.parameters:
-        init = p.initializer
+        is_type = isinstance(p, slang.ast.TypeParameterSymbol)
+        init = None if is_type else p.initializer
+        if is_type:
+            type_text = str(p.targetType.type)[:256]
+            value = type_text
+        else:
+            type_text = str(p.type)[:256]
+            value = None if p.value is None else str(p.value)[:256]
+        initial = getattr(init, "constant", None) if init is not None else None
+        if p.isLocalParam:
+            source = "derived"
+        elif depth == 0 and p.name in profile_parameters:
+            source = "profile_override"
+        elif p.isOverridden:
+            source = None if depth == 0 else "instance_override"
+        elif is_type or (value is not None and initial is not None and str(initial)[:256] == value):
+            source = "default"
+        else:
+            source = None
         span = None
-        if init is not None:
+        if source in ("default", "instance_override", "derived") and init is not None:
             rng = init.sourceRange
             filename = str(manager.getFileName(rng.start))
             span = dict(artifactId=(file_ids or {}).get(_key(filename), filename if not root_dir else None),
                         line=manager.getLineNumber(rng.start), start=rng.start.offset, end=rng.end.offset)
-        if depth == 0 and p.name in profile_parameters:
-            source = "profile_override"
-        elif p.isOverridden:
-            source = None if depth == 0 else "instance_override"
-        else:
-            source = "default"
-        value = None if p.value is None else str(p.value)[:256]
-        rows.append(dict(parameterRef=p.name, source=source, typeRef=str(p.type)[:256], expressionSpan=span,
-                         resolution="resolved" if value is not None else "unknown",
-                         **({"value": value} if value is not None else {}),
+        resolved = source is not None and value is not None
+        rows.append(dict(parameterRef=p.name, source=source, typeRef=type_text, expressionSpan=span,
+                         resolution="resolved" if resolved else "unknown",
+                         **({"value": value} if resolved else {}),
                          local=bool(p.isLocalParam)))
     return rows
 
@@ -344,6 +355,14 @@ def _parameter_bindings(symbol, depth, profile_parameters, manager, file_ids, ro
 def _width(node):
     try:
         return int(node.type.bitWidth)
+    except Exception:
+        return None
+
+
+def _declared_text(port):
+    """Source text of the port's declared type (the expression the width was resolved from)."""
+    try:
+        return str(port.internalSymbol.declaredType.typeSyntax).strip()[:256]
     except Exception:
         return None
 
@@ -684,6 +703,7 @@ def run(model, cancel_event=None, baseline=None):
     result["configParts"] = config_parts(data)
     result["fileDigests"] = file_digests(data)
     result["includeEdges"] = data.get("includeEdges", {})
+    result["profileId"] = model.profile
     if baseline is not None and baseline.get("status") != "error":
         if cancel_event is not None and cancel_event.is_set():
             raise IndexCancelled("Elaboration canceled")

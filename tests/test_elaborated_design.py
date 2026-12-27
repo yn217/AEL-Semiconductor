@@ -852,6 +852,65 @@ class FrontendResultTests(unittest.TestCase):
         self.assertNotIn("value", got["instances"][0]["parameters"][0])
 
 
+class ElaborationSourceTests(unittest.TestCase):
+    def elab(self, text, parameters=None):
+        data = dict(sources=[dict(id="A", path="t.sv", text=text)], includes=[], tops=["top"],
+                    defines={}, parameters=parameters or {}, includeDirs=[], hasIncludes=False, includeEdges={})
+        return elaboration.compile_profile(data)
+
+    def bindings(self, result, path):
+        return {b["parameterRef"]: b for b in next(r for r in result["items"] if r["path"] == path)["parameterBindings"]}
+
+    def test_multidimensional_array_with_equal_ranges_keeps_every_index(self):
+        result = self.elab("module leaf; endmodule\nmodule top; leaf u[1:0][1:0](); endmodule\n")
+        self.assertEqual(result["status"], "elaborated", result.get("diagnostics"))
+        self.assertEqual({r["path"] for r in result["items"]},
+                         {"top", "top.u[0][0]", "top.u[0][1]", "top.u[1][0]", "top.u[1][1]"})
+        out = ed.from_result(result, top="top")
+        self.assertEqual(len({i["instanceId"] for i in out["instances"]}), 5)
+        self.assertEqual(out["diagnostics"], [])
+
+    def test_localparam_is_derived_and_type_parameter_is_bound(self):
+        result = self.elab("module leaf #(parameter W=1, parameter type T=logic, localparam L=W*2); endmodule\n"
+                           "module top; leaf u(); endmodule\n")
+        self.assertEqual(result["status"], "elaborated", result.get("diagnostics"))
+        b = self.bindings(result, "top.u")
+        self.assertEqual((b["L"]["source"], b["L"]["value"], b["L"]["resolution"]), ("derived", "2", "resolved"))
+        self.assertEqual((b["W"]["source"], b["W"]["value"]), ("default", "1"))
+        self.assertEqual((b["T"]["source"], b["T"]["resolution"]), ("default", "resolved"))
+        self.assertIn("logic", b["T"]["typeRef"])
+
+    def test_defparam_value_is_unknown_not_default(self):
+        result = self.elab("module leaf #(parameter W=1, localparam L=W*2); endmodule\n"
+                           "module top; leaf u(); defparam u.W = 5; endmodule\n")
+        self.assertEqual(result["status"], "elaborated", result.get("diagnostics"))
+        b = self.bindings(result, "top.u")
+        self.assertEqual((b["W"]["source"], b["W"]["resolution"], b["W"]["expressionSpan"]), (None, "unknown", None))
+        self.assertNotIn("value", b["W"])
+        self.assertEqual((b["L"]["source"], b["L"]["value"]), ("derived", "10"))
+        out = ed.from_result(result, top="top")
+        w = {p["parameterRef"]: p for i in out["instances"] if i["displayPath"] == "top.u" for p in i["parameters"]}["W"]
+        self.assertEqual((w["source"], w["resolution"]), (None, "unknown"))
+        self.assertNotIn("value", w)
+
+    def test_profile_override_has_no_default_expression_span(self):
+        result = self.elab("module top #(parameter N=2); endmodule\n", {"N": "3"})
+        n = self.bindings(result, "top")["N"]
+        self.assertEqual((n["source"], n["value"], n["expressionSpan"]), ("profile_override", "3", None))
+
+    def test_port_width_keeps_resolved_value_and_declared_expression(self):
+        out = ed.from_result(self.elab("module leaf #(parameter W=4) (input logic [W-1:0] a); endmodule\n"
+                                       "module top; leaf u(.a()); endmodule\n"), top="top")
+        u = {i["displayPath"]: i for i in out["instances"]}["top.u"]
+        self.assertEqual(u["ports"][0]["width"], {"resolved": 4, "expression": "logic [W-1:0]"})
+
+    def test_provenance_is_kept_and_absent_result_has_none(self):
+        ok = ed.from_result(self.elab("module top; endmodule\n"), top="top")
+        self.assertIn("normalizedDigest", ok["provenance"])
+        self.assertIn("executionEvidence", ok["provenance"])
+        self.assertEqual(ed.from_result(None)["provenance"], {})
+
+
 def crow(text, **kw):
     row = dict(port="p", direction="ArgumentDirection.In", state="connected", actualText=text,
                actualSpan=dict(start=10, end=10 + len(text or "")), formalWidth=None)

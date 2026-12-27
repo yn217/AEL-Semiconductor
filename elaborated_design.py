@@ -232,6 +232,8 @@ def publish(previous, result):
 
 
 PATH_KINDS = ("instance", "generate", "array_index")
+PROVENANCE_KEYS = ("profileId", "configDigest", "configParts", "fileDigests", "includeEdges",
+                   "parserVersion", "normalizedDigest", "executionEvidence")
 PARAM_SOURCES = ("default", "instance_override", "profile_override", "derived")
 RESOLUTIONS = ("resolved", "unresolved", "unknown")
 
@@ -365,6 +367,8 @@ def normalize(raw_instances, top=None):
         }
         if item["definitionId"] is None:
             diagnostics.append(_diag("definition-unresolved", where, "definition reference not provided"))
+        if isinstance(raw.get("ports"), list):
+            item["ports"] = raw["ports"]
         if "width" in raw:
             w = raw["width"]
             if isinstance(w, dict) and "resolved" in w and isinstance(w.get("expression"), str):
@@ -394,11 +398,12 @@ def from_result(result, top=None):
     Instance rows carry the frontend's pathSegments and parameterBindings; nothing is
     added here. A result that did not elaborate (no items) yields no instances."""
     raw = [dict(pathSegments=row.get("pathSegments"), definitionRef=row.get("definitionRef"),
-                parameters=row.get("parameterBindings"), active=row.get("active"))
+                parameters=row.get("parameterBindings"), active=row.get("active"), ports=row.get("ports"))
            for row in (result or {}).get("items") or []]
     out = normalize(raw, top)
     out["unselected"] = list((result or {}).get("unselected") or [])
     out["status"] = (result or {}).get("status")
+    out["provenance"] = {key: (result or {})[key] for key in PROVENANCE_KEYS if key in (result or {})}
     out["connectionIR"] = {row["path"]: [connection_ir(c) for c in row.get("connections") or []]
                            for row in (result or {}).get("items") or [] if isinstance(row.get("path"), str)}
     return out
