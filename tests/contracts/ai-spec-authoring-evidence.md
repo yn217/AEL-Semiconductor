@@ -31,3 +31,22 @@ python -m unittest discover -s tests -p test_ai_spec_authoring.py
 - 章適用判定の既定値（判定無し=適用）は仕様未確定のため暫定。
 - 原文の実ファイル編集は MVP 対象外（67）のため行わない。
 - 実ブラウザ確認、別OS確認、外部ツールは未実施。
+
+## 記録（#34 不足分の確認時点）
+- 対象コミット: `42256887`（gap2/a）。作業ツリーは確認時点で clean
+- 環境: Windows 10 Home 10.0.19045、Python 3.10.9（pytest 未導入）
+- 再現コマンドと結果:
+```
+python -m unittest discover -s tests/acceptance -p test_ai_spec_authoring_acceptance.py
+  Ran 23 tests ... OK (expected failures=1)
+python -m unittest discover -s tests -p test_ai_generation_queue.py
+  Ran 7 tests ... OK
+python -m unittest discover -s tests -p test_provider*.py
+  Ran 36 tests ... OK
+```
+- REM-041 の未達: 棚卸しの完了判定への接続、仕様レビュー検出、製品経路（仕様判断待ち）
+- REM-042 の未達: 検証生成キューの製品経路接続、実プロセス停止を含む復旧試験
+- REM-043 の未達: 製品内の同値/包含・独立反証・統合の実行経路と結合試験
+- REM-044 の状態: 呼出回数上限（`SAEL_MAX_TASK_REQUESTS`）と出力トークン上限（`SAEL_MAX_TASK_OUTPUT_TOKENS`）は実装済み。金額予算は単価・使用量の取得方法が未決のため未達
+- REM-045 の未達: AI評価セット、誤報/漏れ測定
+- EXP-AT-02 の未達: 実ブラウザ確認、独立レビュー、別OS確認
