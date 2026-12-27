@@ -61,23 +61,31 @@ export function relationOptions(registered){
     return {value,label:isRegistered?relationLabels[value]:relationLabels[value]+' · 未登録',registered:isRegistered}
   })
 }
-export function interactionExport(cases,kind,gapsOnly,truncated=false){
-  // Spec-side gap state only. Execution/verification state is a separate axis and is not exported here.
-  const rows=cases.map(c=>({id:c.id,title:c.title,specificationGaps:c.gaps||[]}))
+function interactionExportRow(c,includeStatus){
+  return {id:c.id,title:c.title,specificationGaps:c.gaps||[],
+    ...(includeStatus?{status:c.status??null}:{})}
+}
+function interactionCsvRow(row,includeStatus){
+  return [row.id,row.title,row.specificationGaps.join(' '),
+    ...(includeStatus?[row.status?.specification??'',row.status?.plan??'',row.status?.execution??'']:[])]
+    .map(formatDecisionCsvCell).join(',')
+}
+export function interactionExport(cases,kind,gapsOnly,truncated=false,includeStatus=false){
+  const rows=cases.map(c=>interactionExportRow(c,includeStatus))
   if(kind==='json')return JSON.stringify({gapsOnly,verified:false,truncated,count:rows.length,cases:rows},null,2)+'\n'
-  const lines=[['case_id','title','specification_gaps'].map(formatDecisionCsvCell).join(',')]
-  for(const r of rows)lines.push([r.id,r.title,r.specificationGaps.join(' ')].map(formatDecisionCsvCell).join(','))
-  if(truncated)lines.push(['(truncated)','出力は上限で打ち切られています',''].map(formatDecisionCsvCell).join(','))
+  const lines=[['case_id','title','specification_gaps',...(includeStatus?['specification_state','plan_state','execution_state']:[])].map(formatDecisionCsvCell).join(',')]
+  for(const r of rows)lines.push(interactionCsvRow(r,includeStatus))
+  if(truncated)lines.push(['(truncated)','出力は上限で打ち切られています','',...(includeStatus?['','','']:[])].map(formatDecisionCsvCell).join(','))
   return lines.join('\r\n')+'\r\n'
 }
 
 // Stream immutable, filtered pages without retaining the complete result.
-export async function streamInteractionExport(fetchPage,write,kind,gapsOnly,signal,progress=()=>{}){
+export async function streamInteractionExport(fetchPage,write,kind,gapsOnly,signal,progress=()=>{},includeStatus=false){
   const check=()=>{if(signal.aborted)throw Error('出力を中止しました。')}
   let cursor=0,total=null,count=0
   check()
   await write(kind==='json'?' {"gapsOnly":'+JSON.stringify(gapsOnly)+',"verified":false,"truncated":false,"cases":[':
-    interactionExport([], 'csv', gapsOnly))
+    interactionExport([], 'csv', gapsOnly,false,includeStatus))
   while(true){
     check()
     const page=await fetchPage(cursor,100,gapsOnly)
@@ -89,8 +97,9 @@ export async function streamInteractionExport(fetchPage,write,kind,gapsOnly,sign
     if(page.next!==(end<total?end:null))throw Error('出力ページの位置が無効です。')
     let chunk=''
     for(const item of page.cases){
-      if(kind==='json')chunk+=(count?',':'')+JSON.stringify({id:item.id,title:item.title,specificationGaps:item.gaps||[]})
-      else chunk+=[item.id,item.title,(item.gaps||[]).join(' ')].map(formatDecisionCsvCell).join(',')+'\r\n'
+      const row=interactionExportRow(item,includeStatus)
+      if(kind==='json')chunk+=(count?',':'')+JSON.stringify(row)
+      else chunk+=interactionCsvRow(row,includeStatus)+'\r\n'
       count++
     }
     if(chunk)await write(chunk)
@@ -717,7 +726,7 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
   async function exportAll(type){
     exportController?.abort()
     const active=exportController=new AbortController(), signal=active.signal
-    const gaps=gapsOnly, draft=el('draft-view').checked?draftRevision:null
+    const gaps=gapsOnly, draft=el('draft-view').checked?draftRevision:null, execution=el('execution').value
     let expectedDigest=digest, writable=null
     el('export-csv').disabled=el('export-json').disabled=true
     el('export-cancel').hidden=false
@@ -725,7 +734,7 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
     try{
       const fetchPage=async(start,size)=>{
         const query=new URLSearchParams({snapshot:snapshot.snapshotId,start:String(start),size:String(size),
-          ...(gaps?{gaps:'1'}:{}),...(draft?{draft:String(draft)}:{})})
+          ...(gaps?{gaps:'1'}:{}),...(draft?{draft:String(draft)}:{}),...(execution?{execution}:{})})
         const response=await request('/api/v1/interaction-preview?'+query,{signal,
           headers:{'X-SAEL-Session':snapshot.session||''}})
         if(!response.ok)throw Error('出力ページを取得できません。')
@@ -742,7 +751,7 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
         if(signal.aborted)return
         writable=await handle.createWritable()
         const result=await streamInteractionExport(fetchPage,chunk=>writable.write(chunk),type,gaps,signal,
-          ({count,total})=>{status.textContent='出力中 · '+count+' / '+total+' 件'})
+          ({count,total})=>{status.textContent='出力中 · '+count+' / '+total+' 件'},Boolean(execution))
         if(signal.aborted)throw Error('出力を中止しました。')
         await writable.close();writable=null
         status.textContent=result.count+' 件を出力しました。'
@@ -759,7 +768,7 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
         if(page===19){truncated=true;status.textContent='上限（2,000件）で打ち切りました。出力は不完全です。'}
       }
       if(signal.aborted)return
-      const text=interactionExport(all,type,gaps,truncated)
+      const text=interactionExport(all,type,gaps,truncated,Boolean(execution))
       const url=URL.createObjectURL(new Blob([text],{type:type==='json'?'application/json':'text/csv;charset=utf-8'}))
       const a=document.createElement('a');a.href=url;a.download='interaction-cases.'+type;a.click()
       setTimeout(()=>URL.revokeObjectURL(url),1000)
