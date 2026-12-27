@@ -40,6 +40,24 @@ class SolverAcceptance(unittest.TestCase):
         forged = dict(result, witness={'x': 2})
         self.assertEqual(solver_contract.validate_witness(t, forged)['status'], 'error')
 
+    def test_run_task_gate_refuses_unsupported_operator_before_solving(self):
+        models = {'m': dict(variables={'x': X}, domain=[])}
+        refused = solver_contract.run_task(solver_task(kind='satisfiability'), {'q': 'x + 1 == 2'}, models)
+        self.assertEqual(refused['status'], 'unsupported')
+        self.assertIsNone(refused['witness'])
+        self.assertEqual(solver_contract.run_task(solver_task(kind='satisfiability'), {'q': 'x == 2'}, models)['status'], 'sat')
+
+    def test_run_task_result_is_saved_and_replayed_or_refused_when_tampered(self):
+        import tempfile
+        models = {'m': dict(variables={'x': X}, domain=[])}
+        result = solver_contract.run_task(solver_task(kind='satisfiability'), {'q': 'x == 2'}, models)
+        with tempfile.TemporaryDirectory() as folder:
+            saved = bounded_solver.save_run(folder, result)
+            self.assertTrue(bounded_solver.replay(bounded_solver.load_run(saved))['reproduced'])
+            tampered = dict(result, status='unsat', witness=None)
+            with self.assertRaises(ValueError):
+                bounded_solver.save_run(folder, tampered)
+
     def test_solver_table_is_separate_from_simulation(self):
         result = reach(counter(3))
         table = solver_contract.witness_table({}, result)
