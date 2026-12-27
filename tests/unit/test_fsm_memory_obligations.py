@@ -64,8 +64,7 @@ class FsmTests(unittest.TestCase):
         for move in two['transitions']:
             if move['id'] in ('T1', 'T6'):
                 move.update(priority=1 if move['id'] == 'T1' else 2, priorityAnchors=['A-P'])
-        self.assertFalse([r for r in fsm_obligations(two) if r['kind'] == 'fsm_priority_undefined'])
-        two['transitions'][-1]['priority'] = 1  # equal priorities do not order anything
+        self.assertFalse([r for r in fsm_obligations(two) if r['kind'] == 'fsm_priority'])
         self.assertTrue([r for r in fsm_obligations(two) if r['kind'] == 'fsm_priority_undefined'])
 
     def test_malformed_input_is_a_value_error_and_duplicate_transition_ids_are_refused(self):
@@ -93,8 +92,9 @@ class FsmTests(unittest.TestCase):
         for move in ordered['transitions']:
             if move['id'] in ('T1', 'T6'):
                 move.update(priority=2 if move['id'] == 'T1' else 1, priorityAnchors=['A-P'])
-        rule = next(r for r in fsm_obligations(ordered) if r['kind'] == 'fsm_priority')
-        self.assertEqual((rule['expected'], rule['sourceAnchorRefs']), ('T6', ['A-P']))
+        self.assertFalse([r for r in fsm_obligations(ordered) if r['kind'] == 'fsm_priority'])
+        gap = next(r for r in fsm_obligations(ordered) if r['kind'] == 'fsm_priority_undefined')
+        self.assertEqual(sorted(gap['sourceAnchorRefs']), ['A-START', 'A-X'])
         stray = deepcopy(FSM)
         stray['eventPriority'] = [dict(events=['start', 'reset'], winner='stop', anchors=['A-BAD'])]
         gap = next(r for r in fsm_obligations(stray) if r['kind'] == 'fsm_event_priority_undefined')
@@ -119,8 +119,9 @@ class FsmBindingAndReachTests(unittest.TestCase):
         f['states'].append(dict(id='LOOP'))
         f['transitions'].append(dict(id='TX', event=f['events'][0], to='LOOP', **{'from': 'LOOP'}))
         f['resetRule'] = dict(initial=f['states'][0]['id'])
-        f['holdPolicy'] = 'implicit_hold'
-        self.assertEqual([r['scope']['state'] for r in fsm_obligations(f) if r['kind'] == 'fsm_unreachable_state'], ['LOOP'])
+        for policy in (dict(holdPolicy='implicit_hold'), dict(unlistedPolicy='forbidden')):
+            closed = dict(f, **policy)
+            self.assertEqual([r['scope']['state'] for r in fsm_obligations(closed) if r['kind'] == 'fsm_unreachable_state'], ['LOOP'])
 
 
 class MemoryTests(unittest.TestCase):

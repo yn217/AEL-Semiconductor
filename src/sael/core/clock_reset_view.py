@@ -83,7 +83,7 @@ def read_view(snapshot_id, profile_id, records):
                     stages=r["stages"] if isinstance(r["stages"], int) and not isinstance(r["stages"], bool) else UNKNOWN,
                     relation=UNKNOWN, anchors=anchors,
                     links=dict(circuit="/".join(r["instancePath"]),
-                               sdc=_text(domains[src]["sourceRef"]) if src in domains else None,
+                               declaration=_text(domains[src]["sourceRef"]) if src in domains else None,
                                source=anchors[0] if anchors else None, evidence=None))
         if not src or not dst:
             unassigned.append(item)
