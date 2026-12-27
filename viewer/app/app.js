@@ -621,6 +621,14 @@ bindLazyButton(interruptButton,async()=>{
   setupInterruptContract(interruptButton,{request:fetch,snapshot,onAnchor:id=>
     window.dispatchEvent(new CustomEvent('sael:anchor-jump',{detail:{id}}))})
 },error=>{$('notice').textContent=error.message})
+const powerButton=document.createElement('button')
+powerButton.textContent='電力契約'
+diagnosticsButton.before(powerButton)
+bindLazyButton(powerButton,async()=>{
+  const {setupPowerContract}=await import('../features/contracts/power-contract.mjs')
+  setupPowerContract(powerButton,{request:fetch,snapshot,onAnchor:id=>
+    window.dispatchEvent(new CustomEvent('sael:anchor-jump',{detail:{id}}))})
+},error=>{$('notice').textContent=error.message})
 const datapathNumericButton=document.createElement('button')
 datapathNumericButton.textContent='データパス数値'
 diagnosticsButton.before(datapathNumericButton)

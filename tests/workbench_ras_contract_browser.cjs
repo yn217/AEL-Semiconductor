@@ -4,9 +4,21 @@
  * Judged by DOM and the API payload, never by images. */
 const assert = require('node:assert/strict')
 const {chromium} = require(process.env.PLAYWRIGHT_MODULE || 'playwright')
-const URL_BASE = process.env.AEL_WORKBENCH_URL || 'http://127.0.0.1:8765/'
+const {spawn} = require('node:child_process')
+const {createInterface} = require('node:readline')
+const {resolve} = require('node:path')
 
 async function run() {
+  let server
+  const URL_BASE = process.env.AEL_WORKBENCH_URL || await new Promise((ok, fail) => {
+    server = spawn(process.env.AEL_PYTHON || 'python', ['-u','-c','from serve import run; run(port=0)'], {cwd:resolve(__dirname,'..')})
+    const timer = setTimeout(() => fail(Error('Server startup timed out')), 30000)
+    server.once('error', fail)
+    createInterface({input:server.stdout}).on('line', line => {
+      const match = line.match(/http:\/\/127\.0\.0\.1:\d+\//)
+      if (match) { clearTimeout(timer); ok(match[0]) }
+    })
+  })
   const browser = await chromium.launch({executablePath: process.env.CHROMIUM_EXECUTABLE || undefined,
     args: process.env.CHROMIUM_EXECUTABLE ? ['--no-sandbox', '--disable-gpu'] : []})
   try {
@@ -15,6 +27,7 @@ async function run() {
     const errors = []
     page.on('pageerror', e => errors.push(e.message))
     await page.goto(URL_BASE)
+    await page.getByText('ファイル',{exact:true}).click()
     await page.getByRole('button', {name: 'RAS', exact: true}).click()
     const view = page.locator('#ras-view')
     await page.waitForFunction(() => document.querySelector('#ras-view').dataset.rasStale === 'false')
@@ -49,6 +62,7 @@ async function run() {
     console.log('PASS: RAS view separates control/injection, keeps unknown, marks stale, shows errors')
   } finally {
     await browser.close()
+    server?.kill()
   }
 }
 run().catch(e => { console.error(e); process.exitCode = 1 })
