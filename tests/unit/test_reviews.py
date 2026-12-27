@@ -421,6 +421,28 @@ class ReviewTests(unittest.TestCase):
         for target_id in kept:
             self.assertNotIn(target_id, impact)
 
+    def test_spec_lines_moved_by_insertion_keep_unique_approvals(self):
+        targets = ("TR-RTL-001", "TR-RTL-002", "TR-RTL-003-A", "TR-RTL-003-B")
+        for target_id in targets:
+            self.approve(target_id)
+        spec = self.project / "specs/fifo.md"
+        spec.write_bytes("補足の追加行\n".encode("utf8") + spec.read_bytes())
+        self.reload()
+        for target_id in targets:
+            state = reviews.describe(self.model, self.model.records[target_id])
+            self.assertEqual(state["reviewState"], "approved", target_id)
+            self.assertTrue(state["canApprove"], target_id)
+
+    def test_ambiguous_spec_text_after_insertion_requires_review(self):
+        self.approve("TR-RTL-002")
+        spec = self.project / "specs/fifo.md"
+        lines = spec.read_bytes().split(b"\n")
+        spec.write_bytes(b"\n".join([lines[34], *lines]))
+        self.reload()
+        state = reviews.describe(self.model, self.model.records["TR-RTL-002"])
+        self.assertEqual(state["reviewState"], "stale")
+        self.assertFalse(state["canApprove"])
+
     def test_inverted_write_condition_requires_new_review(self):
         target = self.model.records["TR-RTL-003-A"]
         state = reviews.describe(self.model, target)

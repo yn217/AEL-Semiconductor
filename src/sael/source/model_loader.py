@@ -1948,9 +1948,11 @@ class Model:
                         and self.range_anchor_counts.get(art, 0) <= 256)
             # An unchanged specification range remains valid at its original
             # coordinates even when another section of the file was edited.
-            # Never relocate specification text implicitly.
+            # If its lines moved, only a unique exact text match is accepted.
             verify_span = art in self.stale and self.records[art].get("artifactKind") == "spec"
             result = resolve(source, r, search=relocate, verify_span=verify_span)
+            if verify_span and result["status"] != "resolved":
+                result = resolve(source, r, search=True)
             if result["status"] != "resolved" or (art in self.stale and not (relocate or verify_span)):
                 if result["status"] == "ambiguous":
                     self.ambiguous_anchors.add(rid)
