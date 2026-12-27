@@ -388,8 +388,13 @@ def _pattern_proposal(model, raw, reason):
     if model.profile not in record.get("profiles", []):
         raise ValueError("Pattern draft is outside the current profile")
     provenance = record.get("extensions", {}).get("aiProposal")
-    if not isinstance(provenance, dict) or provenance.get("status") != "candidate":
+    if (not isinstance(provenance, dict) or provenance.get("status") != "candidate"
+            or not all(isinstance(provenance.get(key), str) and provenance[key].strip()
+                       for key in ("taskId", "modelId", "templateVersion", "generatedAt", "inputDigest",
+                                   "snapshotId", "profileId"))):
         raise ValueError("Only a validated AI candidate can be saved through this route")
+    if provenance["snapshotId"] != model.snapshot_id or provenance["profileId"] != model.profile:
+        raise Conflict("Pattern candidate snapshot or profile changed")
     trial = _validation_trial(model)
     trial.records[record["id"]] = record
     trial.check_pattern(record)

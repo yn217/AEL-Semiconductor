@@ -3525,6 +3525,7 @@ def validate_pattern_response(model, task, plan, assignment, materialized, respo
                   "extensions": {"aiProposal": {"taskId": task.task_id,
                       "modelId": assignment.model_id, "templateVersion": response["templateVersion"],
                       "generatedAt": response["generatedAt"], "inputDigest": assignment.input_digest,
+                      "snapshotId": task.snapshot_id, "profileId": task.profile_id,
                       "status": "candidate"}}}
         if record_id in ids:
             raise ValueError("duplicate generated candidate ID")
