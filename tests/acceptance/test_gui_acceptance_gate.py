@@ -1,6 +1,8 @@
 from pathlib import Path
 import sys
 import unittest
+import tempfile
+import hashlib
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
@@ -48,8 +50,19 @@ class GateTest(unittest.TestCase):
             [ob('O1')], manifests, [], specs, baseline, reviews, provisional=False)['gates']['G0']['reasons'])
         baseline['denominatorReview'] = dict(human, scopeComplete=True,
             obligationSetDigest=gate.obligation_set_digest([ob('O1')]))
-        self.assertEqual(gate.evaluate_gui_gates([ob("O1")], manifests, [], specs, baseline, reviews,
-                                                provisional=False)["status"], "PASS")
+        with tempfile.TemporaryDirectory() as directory:
+            evidence = Path(directory) / "run.log"
+            evidence.write_bytes(b"fixture evidence")
+            manifests[0]["logDigest"] = hashlib.sha256(evidence.read_bytes()).hexdigest()
+            manifests[0]["evidenceFiles"] = {"logDigest": "run.log"}
+            self.assertEqual(gate.evaluate_gui_gates([ob("O1")], manifests, [], specs, baseline, reviews,
+                provisional=False, evidence_root=directory)["status"], "PASS")
+            evidence.write_bytes(b"changed evidence")
+            blocked = gate.evaluate_gui_gates([ob("O1")], manifests, [], specs, baseline, reviews,
+                provisional=False, evidence_root=directory)
+            self.assertIn("EVIDENCE_FILES_UNVERIFIED", blocked["gates"]["G1"]["reasons"])
+            manifests[0]["evidenceFiles"]["logDigest"] = "../outside.log"
+            self.assertTrue(gate.verify_evidence_files(manifests[0], directory))
         self.assertIn('DENOMINATOR_REVIEW_REQUIRED', gate.evaluate_gui_gates(
             [ob('O1', expected='changed')], manifests, [], specs, baseline, reviews,
             provisional=False)['gates']['G0']['reasons'])

@@ -81,6 +81,42 @@ def validate_manifest(run):
     return problems
 
 
+def verify_evidence_files(run, root):
+    """Verify declared evidence without loading logs or traces into memory."""
+    from pathlib import Path
+    if root is None:
+        return ["EVIDENCE_ROOT_REQUIRED"]
+    base = Path(root).resolve()
+    files = run.get("evidenceFiles") or {}
+    if not isinstance(files, dict):
+        return ["INVALID_EVIDENCE_FILES"]
+    problems = []
+    for field in ("logDigest", "screenshotDigest", "traceDigest"):
+        digest = run.get(field)
+        if not digest:
+            continue
+        relative = files.get(field)
+        if not isinstance(digest, str) or not DIGEST.fullmatch(digest) or not isinstance(relative, str):
+            problems.append("MISSING_EVIDENCE_FILE:" + field)
+            continue
+        try:
+            path = (base / relative).resolve()
+            if Path(relative).is_absolute() or not path.is_relative_to(base) or not path.is_file():
+                problems.append("INVALID_EVIDENCE_PATH:" + field)
+                continue
+            hashed = hashlib.sha256()
+            with path.open("rb") as stream:
+                for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+                    hashed.update(chunk)
+            if hashed.hexdigest() != digest:
+                problems.append("EVIDENCE_DIGEST_MISMATCH:" + field)
+        except (OSError, RuntimeError, ValueError):
+            problems.append("EVIDENCE_READ_FAILED:" + field)
+    if not any(run.get(k) for k in ("logDigest", "screenshotDigest", "traceDigest")):
+        problems.append("EVIDENCE_DIGEST_REQUIRED")
+    return problems
+
+
 def effective_result(obligation, run):
     """Result of a run for an obligation; a run on another spec revision is STALE."""
     if obligation["obligationId"] not in (run.get("obligationIds") or []):
@@ -158,7 +194,7 @@ def obligation_set_digest(obligations):
     return digest.hexdigest()
 
 
-def evaluate_gui_gates(obligations, runs, approvals, specs, baseline, human_reviews=(), *, provisional=True):
+def evaluate_gui_gates(obligations, runs, approvals, specs, baseline, human_reviews=(), *, provisional=True, evidence_root=None):
     """Evaluate an explicit GUI gate policy against current manifests and human evidence.
 
     Gate definitions and their obligation sets must be supplied by the caller.
@@ -188,12 +224,16 @@ def evaluate_gui_gates(obligations, runs, approvals, specs, baseline, human_revi
                             and denominator_review.get('scopeComplete') is True
                             and all(denominator_review.get(k) == baseline[k] for k in binding)
                             and denominator_review.get('obligationSetDigest') == obligation_set_digest(obligations))
+    evidence_problems = {str(i) + ":" + str(r.get("runId", "")): verify_evidence_files(r, evidence_root)
+                         for i, r in enumerate(current_runs) if r.get("result") == "PASS"}
     cov = coverage(obligations, current_runs, current_approvals)
     remaining = set(cov["remaining"])
     results = {}
     for gid in order:
         ids = specs[gid].get("obligationIds")
         reasons = []
+        if gid == "G1" and any(evidence_problems.values()):
+            reasons.append("EVIDENCE_FILES_UNVERIFIED")
         if gid == 'G0' and provisional:
             reasons.append('EXPECTED_SET_PROVISIONAL')
         if gid == 'G0' and not denominator_verified:
@@ -220,7 +260,7 @@ def evaluate_gui_gates(obligations, runs, approvals, specs, baseline, human_revi
             reasons.append("DEPENDENCY_BLOCKED")
         results[gid] = dict(status="BLOCKED" if reasons else "PASS", reasons=reasons,
                             remaining=missing, blockedBy=blocked)
-    return dict(gates=results, status="PASS" if all(r["status"] == "PASS" for r in results.values())
+    return dict(gates=results, evidenceProblems={k: v for k, v in evidence_problems.items() if v}, status="PASS" if all(r["status"] == "PASS" for r in results.values())
                 else "BLOCKED")
 
 
