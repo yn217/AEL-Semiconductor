@@ -216,3 +216,32 @@ def evaluate_rollback(plan):
     if not plan.get("stopConditions") or not plan.get("recoveryProcedure"):
         reasons.append("stop conditions and recovery procedure required")
     return dict(status="BLOCKED" if reasons else "REQUIRES_EVIDENCE_REVIEW", reasons=reasons)
+
+
+def evaluate_flag_contract(flag, now):
+    """Check a proposed staged UI switch without changing persisted state.
+
+    now is an aware datetime supplied by the caller. Evidence remains subject
+    to review; a well-formed contract alone never authorizes rollout.
+    """
+    from datetime import datetime
+    reasons = []
+    for field in ('workId', 'audience', 'schemaCompatibility', 'expiresAt'):
+        if not flag.get(field):
+            reasons.append(field + ' required')
+    if not isinstance(flag.get('dependencyIds'), list):
+        reasons.append('dependencyIds required')
+    try:
+        expiry = datetime.fromisoformat(flag.get('expiresAt', '').replace('Z', '+00:00'))
+        if expiry.tzinfo is None or now.tzinfo is None or expiry <= now:
+            reasons.append('flag expired or timezone missing')
+    except (ValueError, TypeError, AttributeError):
+        reasons.append('invalid expiry')
+    for field in ('sharedCanonicalStore', 'sharedCAS', 'sharedIdempotency',
+                  'draftPreserved', 'selectionPreserved', 'permissionsRechecked', 'snapshotBound'):
+        if flag.get(field) is not True:
+            reasons.append(field + ' unverified')
+    digest = flag.get('evidenceDigest')
+    if not isinstance(digest, str) or not re.fullmatch(r'[a-f0-9]{64}', digest):
+        reasons.append('evidenceDigest required')
+    return dict(status='BLOCKED' if reasons else 'REQUIRES_EVIDENCE_REVIEW', reasons=reasons)

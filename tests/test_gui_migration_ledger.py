@@ -17,6 +17,18 @@ def rec(i="L1", **kw):
 
 
 class LedgerTest(unittest.TestCase):
+    def test_flag_switch_requires_preserved_state_and_unexpired_scope(self):
+        from datetime import datetime, timezone
+        now = datetime(2026, 1, 1, tzinfo=timezone.utc)
+        flag = dict(workId='MG01', dependencyIds=[], audience='pilot', schemaCompatibility='v1',
+                    expiresAt='2027-01-01T00:00:00Z', evidenceDigest=H)
+        for key in ('sharedCanonicalStore', 'sharedCAS', 'sharedIdempotency', 'draftPreserved',
+                    'selectionPreserved', 'permissionsRechecked', 'snapshotBound'):
+            flag[key] = True
+        self.assertEqual(led.evaluate_flag_contract(flag, now)['status'], 'REQUIRES_EVIDENCE_REVIEW')
+        self.assertEqual(led.evaluate_flag_contract(dict(flag, draftPreserved=False), now)['status'], 'BLOCKED')
+        self.assertEqual(led.evaluate_flag_contract(dict(flag, expiresAt='2025-01-01T00:00:00Z'), now)['status'], 'BLOCKED')
+
     def test_many_to_many_mapping_groups(self):
         records = [rec('L1', mappingKind='N:M', targetComponentId='T1'),
                    rec('L2', mappingKind='N:M', targetComponentIds=['T1', 'T2'])]

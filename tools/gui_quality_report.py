@@ -1,5 +1,6 @@
 """Inspect supplied GUI acceptance evidence or inventory static viewer controls."""
 import argparse
+from datetime import datetime, timezone
 import hashlib
 from html.parser import HTMLParser
 import json
@@ -85,6 +86,15 @@ def report(data, evidence_root=None):
     elif data.get("requireBehaviorInventory"):
         problems.append("behavior inventory required")
     rollback_result = None
+    flag_results = []
+    if 'flagContracts' in data:
+        try:
+            now = datetime.now(timezone.utc)
+            flag_results = [migration.evaluate_flag_contract(flag, now) for flag in data['flagContracts']]
+            if any(r['status'] == 'BLOCKED' for r in flag_results):
+                problems.append('migration: flag contract incomplete')
+        except (TypeError, AttributeError) as exc:
+            problems.append('flag contract: ' + str(exc))
     if "rollback" in data:
         try:
             rollback_result = migration.evaluate_rollback(data["rollback"])
@@ -127,7 +137,7 @@ def report(data, evidence_root=None):
             problems.append("Usability paired observations: " + str(exc))
     return dict(status="BLOCKED" if problems or task_errors or not cov["closable"] or
                 (gui_gates is not None and gui_gates["status"] != "PASS") else "REQUIRES_EVIDENCE_REVIEW",
-                problems=problems, migration=migration_result, behaviorCompatibility=behavior_result, rollback=rollback_result,
+                problems=problems, migration=migration_result, flagContracts=flag_results, behaviorCompatibility=behavior_result, rollback=rollback_result,
                 coverage=cov, criticalBlockers=gate.gate_blockers(obligations, cov),
                 guiGates=gui_gates, localEvidence=evidence,
                 usability=usability_result,
