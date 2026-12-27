@@ -30,6 +30,8 @@ class FormalGatewayTests(unittest.TestCase):
             self.assertEqual(initial["model"]["progress"], dict(decided=0, remaining=1, statuses={}))
             detail = call("inspect", modelDigest=dg, index=0)
             self.assertIsNone(detail["result"])
+            with self.assertRaises(ValueError):
+                call("evidence-bundle", modelDigest=dg, index=0)
             self.assertEqual(detail["assumptions"][0]["evidenceRefs"], ["e"])
             self.assertEqual(detail["evidence"]["e"]["occurrenceId"], "occ")
             self.assertEqual((detail["approximation"], detail["timeoutMs"]), ("OVER", 1234))
@@ -51,6 +53,11 @@ class FormalGatewayTests(unittest.TestCase):
             result = call("inspect", modelDigest=dg, index=0)["result"]
             self.assertEqual(result["result"], "SAT")
             self.assertIn("smtlib", result)
+            package = call("evidence-bundle", modelDigest=dg, index=0)
+            self.assertEqual(package["bundle"]["snapshotId"], "s1")
+            self.assertEqual(package["bundle"]["result"], result)
+            self.assertEqual(package["bundle"]["resultApproval"], "NOT_REVIEWED")
+            self.assertEqual(package["bundleDigest"], wb.digest(package["bundle"]))
             progress = call("obligations", modelDigest=dg)["model"]["progress"]
             self.assertEqual(progress, dict(decided=1, remaining=0, statuses={"SAT": 1}))
             plan = call("sensitivity-preview", modelDigest=dg, index=0, assumptionId="A1")

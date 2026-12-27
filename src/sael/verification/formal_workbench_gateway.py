@@ -70,7 +70,7 @@ def dispatch(root, snapshot, profile, operation, payload=None, actor="", reason=
     if scope is None or (scope.get("snapshotId"), scope.get("profileId")) != (snapshot, profile):
         raise ValueError("Source scope unavailable")
     args = {k: v for k, v in payload.items() if k != "scopeId"}
-    if operation in ("models", "obligations", "inspect", "translation", "run-preview", "sensitivity-preview"):
+    if operation in ("models", "obligations", "inspect", "translation", "run-preview", "sensitivity-preview", "evidence-bundle"):
         db = _ledger(root)
         if db is None:
             if operation == "models":
@@ -150,6 +150,19 @@ def dispatch(root, snapshot, profile, operation, payload=None, actor="", reason=
             obligation = spec["obligations"][index]
             result = db.execute("SELECT body FROM results WHERE binding=? AND model=? AND ordinal=?",
                                 (scope_binding(scope), args["modelDigest"], index)).fetchone()
+            if operation == "evidence-bundle":
+                if result is None:
+                    raise ValueError("Recorded formal result required")
+                refs = set(obligation["evidenceRefs"])
+                for assumption in spec.get("assumptions", []):
+                    refs.update(assumption["evidenceRefs"])
+                bundle = dict(schema="sael.formal-evidence.v1", snapshotId=snapshot, profileId=profile,
+                              scopeId=scope_id, modelDigest=args["modelDigest"], modelApproval=info["approval"],
+                              approximation=spec["approximation"], timeoutMs=spec.get("timeoutMs", 1000),
+                              obligation=obligation, assumptions=spec.get("assumptions", []), types=spec["types"],
+                              evidence={k: spec["evidence"][k] for k in sorted(refs)}, result=json.loads(result[0]),
+                              resultApproval="NOT_REVIEWED", rtlProof="NOT_ESTABLISHED")
+                return dict(bundle=bundle, bundleDigest=digest(bundle))
             diagnostic = db.execute("SELECT body FROM diagnostics WHERE binding=? AND model=? AND ordinal=?",
                                     (scope_binding(scope), args["modelDigest"], index)).fetchone()
             audit = None

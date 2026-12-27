@@ -160,6 +160,7 @@ export function setupLocalFormal({request,snapshot}){
     '<h4>Solver 結果・範囲</h4><p data-result-summary role="status"></p><pre data-result style="white-space:pre-wrap;max-height:35vh;overflow:auto"></pre>'+
     '<details><summary>Solver 入力（SMT-LIB）</summary><pre data-smtlib style="white-space:pre-wrap;max-height:25vh;overflow:auto"></pre></details>'+
     '<div data-witness></div><button data-review>独立承認を確認</button> <button data-approve disabled>承認</button> '+
+    '<button data-export disabled>選択義務の証跡 JSON を保存</button> '+
     '<button data-run disabled>次の義務を実行確認</button> <button data-diagnose disabled>仮定感度</button> '+
     '<section data-run-confirm hidden><h4>実行範囲の確認</h4><pre data-run-plan style="white-space:pre-wrap;max-height:25vh;overflow:auto"></pre>'+
     '<button data-run-execute>この義務を実行</button> <button data-run-cancel>取り消し</button></section>'+
@@ -200,6 +201,7 @@ export function setupLocalFormal({request,snapshot}){
   function clearDetail(){
     selected=null;for(const k of ['source','assumptions','result','witness','smtlib'])$(k).replaceChildren()
     $('diagnose').disabled=$('retry').disabled=true
+    $('export').disabled=true
     $('assumption-status').textContent=''
     $('result-summary').textContent=''
     $('mapping').textContent='';$('translation-next').disabled=true;translationNext=null
@@ -214,6 +216,7 @@ export function setupLocalFormal({request,snapshot}){
     $('assumptions').textContent=pretty(d.assumptions.map(a=>({...a,evidence:(a.evidenceRefs||[]).map(k=>d.evidence[k])})))
     $('assumption-status').textContent=d.assumptionAudit?pretty(d.assumptionAudit):'未検査'
     const r=d.result||{}
+    $('export').disabled=!d.result
     const summary=formalResultSummary(r,d.obligation)
     $('result-summary').textContent=summary.status+' · '+summary.meaning+' · '+summary.scope+' · 元 RTL 全体の証明ではありません。'
     const {smtlib,...result}=r
@@ -315,6 +318,11 @@ export function setupLocalFormal({request,snapshot}){
     await obligations(offset);$('status').textContent='次の義務の実行を記録しました。'})
   action('diagnose',async()=>{if(!model||selected===null)return
     await scoped('formal-diagnose',{modelDigest:model.modelDigest,index:selected},true);await inspect(selected)})
+  action('export',async()=>{if(!model||selected===null)return
+    const i=selected,d=await scoped('evidence-bundle',{modelDigest:model.modelDigest,index:i})
+    const url=URL.createObjectURL(new Blob([pretty(d)],{type:'application/json'}))
+    const a=document.createElement('a');a.href=url;a.download='formal-evidence-'+model.modelDigest.slice(0,12)+'-'+i+'.json'
+    document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000)})
   $('without').onchange=clearWhat
   action('what-preview',async()=>{if(!model||selected===null||!$('without').value)return
     clearWhat();const dg=model.modelDigest,i=selected,aid=$('without').value,version=editVersion
