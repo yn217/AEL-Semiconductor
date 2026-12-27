@@ -145,6 +145,12 @@ def parse(argv):
     manifest.add_argument("manifest", type=Path)
     manifest.add_argument("--dry-run", action="store_true")
     manifest.add_argument("--command-artifact", help="Registered log artifact containing the JSON command list")
+    fifo = evidence.add_parser("fifo-manifest", help="write an EvidenceRun manifest for the async FIFO inspection receipt")
+    fifo.add_argument("--artifact", required=True, help="Registered log artifact holding the exact receipt bytes")
+    fifo.add_argument("--run", required=True)
+    fifo.add_argument("--started-at", required=True)
+    fifo.add_argument("--ended-at", required=True)
+    fifo.add_argument("--output", type=Path, required=True)
     serve = commands.add_parser("serve")
     serve.add_argument("--host", choices=["127.0.0.1"], default="127.0.0.1")
     serve.add_argument("--port", type=int, default=8765)
@@ -616,6 +622,13 @@ def execute(args):
             if not isinstance(reports, list) or len(reports) > 100:
                 raise ValueError("Expected at most 100 report objects")
             return register_reports(reports, m.snapshot_id, m.profile), 0
+        if args.action == "fifo-manifest":
+            from sael.verification.async_fifo_workbench import evidence_manifest, inspect_fifo
+            receipt = inspect_fifo(m)
+            run = evidence_manifest(m, receipt, args.artifact, args.run, args.started_at, args.ended_at)
+            args.output.write_text(json.dumps(run, ensure_ascii=False, sort_keys=True), encoding="utf8")
+            return dict(output=str(args.output), runId=args.run,
+                        results=[(r["patternId"], r["status"]) for r in run["results"]]), 0
         return evidence.import_manifest(m, args.manifest, args.dry_run, command_artifact=args.command_artifact), 0
     return result, 0
 
