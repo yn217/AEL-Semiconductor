@@ -83,8 +83,9 @@ class MemoryExplorationTests(unittest.TestCase):
         gaps = {o['id']: o for o in memory_obligations(MEM) if o['kind'] == 'mem_same_address_undefined'}
         self.assertEqual(refs, sorted(gaps))
         self.assertTrue(all(r.startswith('GAP-') for r in refs))
-        stated = by(explore_memory(dict(MEM, sameAddressPolicy='old')))['read_write']['obligationRefs']
-        self.assertTrue(stated and all(r.startswith('OBL-') for r in stated))
+        stated = by(explore_memory(dict(MEM, sameAddressPolicy='old')))['read_write']
+        self.assertIn('OBL-', ''.join(r[:4] for r in stated['obligationRefs']))
+        self.assertEqual(stated['expectedDefinition'], 'unknown')
 
     def test_non_int_bank_count_is_unknown(self):
         for bad in (True, False, 2.0, '2', None):
@@ -217,7 +218,7 @@ class MemoryExplorationTests(unittest.TestCase):
         cells = by(explore_memory(mem))
         self.assertEqual(cells['read_read']['status'], 'unexplored')
         self.assertEqual(cells['read_read']['obligationState'], 'mapped')
-        self.assertEqual(cells['read_read']['expectedDefinition'], 'defined')
+        self.assertEqual(cells['read_read']['expectedDefinition'], 'unknown')
         obs = {o['id']: o for o in memory_obligations(mem) + memory_port_combinations(mem)}
         for ref in cells['read_read']['obligationRefs']:
             self.assertEqual(obs[ref]['scope']['ports'], ['p0', 'p1'])
@@ -267,6 +268,43 @@ class MemoryExplorationTests(unittest.TestCase):
         rows_u1, _ = memory_candidate_rows('T1', 'P1', explore_memory(dict(MEM, instance='U1')))
         self.assertTrue(rows_u0)
         self.assertFalse({r['id'] for r in rows_u0} & {r['id'] for r in rows_u1})
+
+    def test_read_write_expectation_needs_stated_update_result(self):
+        stated = by(explore_memory(dict(MEM, sameAddressPolicy='old', sameAddressWriteResult='written')))
+        self.assertEqual(stated['read_write']['expectedDefinition'], 'defined')
+        unstated = by(explore_memory(dict(MEM, sameAddressPolicy='old')))
+        self.assertEqual(unstated['read_write']['expectedDefinition'], 'unknown')
+        hold = by(explore_memory(dict(MEM, sameAddressPolicy='no_change', sameAddressWriteResult='not_written')))
+        obs = {o['id']: o for o in memory_obligations(dict(MEM, sameAddressPolicy='no_change',
+                                                           sameAddressWriteResult='not_written'))}
+        kinds = {obs[r]['kind'] for r in hold['read_write']['obligationRefs'] if r in obs}
+        self.assertIn('mem_read_output_hold', kinds)
+
+    def test_missing_or_malformed_inputs_are_not_defined_or_accepted(self):
+        no_anchor = by(explore_memory({k: v for k, v in MEM.items() if k != 'sourceAnchors'}))
+        self.assertEqual(no_anchor['address_first']['expectedDefinition'], 'unknown')
+        for bad in (dict(MEM, sourceAnchors='A-MEM'), dict(MEM, byteMask='no'), dict(MEM, ecc='yes'),
+                    dict(MEM, resetPolicy=0), dict(MEM, sameAddressPolicy='maybe')):
+            with self.assertRaises(ValueError):
+                explore_memory(bad)
+
+    def test_cross_domain_write_collision_is_gap_and_same_domain_needs_policy(self):
+        cross = dict(MEM, ports=[dict(id='w0', kind='w', domainRef='clkA'), dict(id='w1', kind='w', domainRef='clkB')])
+        cell = by(explore_memory(cross))['write_write']
+        gap_ids = {o['id'] for o in memory_obligations(cross) if o['kind'] == 'mem_cross_domain_collision_undefined'}
+        self.assertTrue(gap_ids and gap_ids <= set(cell['obligationRefs']))
+        self.assertEqual(cell['expectedDefinition'], 'unknown')
+        same = dict(MEM, ports=[dict(id='w0', kind='w', domainRef='clkA'), dict(id='w1', kind='w', domainRef='clkA')])
+        self.assertEqual(by(explore_memory(same))['write_write']['expectedDefinition'], 'unknown')
+        stated = by(explore_memory(dict(same, writeCollisionPolicy='last')))['write_write']
+        self.assertEqual(stated['expectedDefinition'], 'defined')
+
+    def test_cells_record_condition_action_resource_time_division(self):
+        cell = by(explore_memory(MEM))['read_write']
+        self.assertEqual(cell['division']['action'], 'read_write')
+        self.assertEqual(cell['division']['condition'], ['r0', 'r1', 'w0', 'w1'])
+        self.assertEqual(cell['division']['resource'], dict(bankCount=2, ports=4))
+        self.assertEqual(cell['division']['time'], dict(readLatency={'r0': None, 'r1': None}))
 
 
 if __name__ == '__main__':

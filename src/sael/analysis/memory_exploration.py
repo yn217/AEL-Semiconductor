@@ -23,12 +23,21 @@ CATEGORIES = ('read_read', 'read_write', 'write_write', 'mask_all', 'mask_partia
               'init', 'reset', 'bank_conflict', 'address_first', 'address_last', 'address_out_of_range',
               'ecc_scrub_write')
 OBLIGATION_KINDS = {
-    'read_read': ('mem_port_combination',), 'read_write': ('mem_same_address', 'mem_same_address_undefined'),
-    'write_write': ('mem_write_collision', 'mem_write_collision_undefined'),
-    'mask_all': (), 'mask_partial': ('mem_mask_isolation',), 'mask_none': (),
+    'read_read': ('mem_port_combination',),
+    'read_write': ('mem_same_address', 'mem_same_address_undefined', 'mem_same_address_update',
+                   'mem_same_address_update_unknown', 'mem_read_output_hold'),
+    'write_write': ('mem_write_collision', 'mem_write_collision_undefined', 'mem_cross_domain_collision_undefined'),
+    'mask_all': (), 'mask_partial': ('mem_mask_isolation', 'mem_retention'), 'mask_none': (),
     'init': ('mem_initialization',), 'reset': (), 'bank_conflict': ('mem_bank_mapping_undefined',),
     'address_first': ('mem_boundary',), 'address_last': ('mem_boundary',),
     'address_out_of_range': ('mem_boundary', 'mem_out_of_range_undefined'), 'ecc_scrub_write': ()}
+EXPECTATION_KINDS = {
+    'read_write': ('mem_same_address', 'mem_same_address_update'), 'write_write': ('mem_write_collision',),
+    'mask_partial': ('mem_mask_isolation',), 'init': ('mem_initialization',), 'address_first': ('mem_boundary',),
+    'address_last': ('mem_boundary',), 'address_out_of_range': ('mem_boundary',)}
+CONDITION_PORTS = {
+    'read_read': 'reads', 'read_write': 'all', 'write_write': 'writes', 'mask_partial': 'writes',
+    'mask_all': 'writes', 'mask_none': 'writes', 'bank_conflict': 'all', 'ecc_scrub_write': 'writes'}
 
 
 def _selected(category, obligation, context):
@@ -44,10 +53,13 @@ def _selected(category, obligation, context):
 def _cell(category, status, reason, anchors, obligations, context, identity):
     snapshot, profile, instance = identity
     seed = json.dumps([category, snapshot, profile, instance], ensure_ascii=False)
-    refs = sorted(o['id'] for o in obligations if _selected(category, o, context))
+    selected = [o for o in obligations if _selected(category, o, context)]
+    refs = sorted(o['id'] for o in selected)
     kinds = OBLIGATION_KINDS[category]
     state = 'no_obligation_kind' if not kinds else 'mapped' if refs else 'no_obligation_for_this_memory'
-    defined = any(r.startswith('OBL-') for r in refs)
+    stated = {o['kind'] for o in selected if o['id'].startswith('OBL-')}
+    expected = EXPECTATION_KINDS.get(category, ())
+    defined = bool(anchors) and bool(expected) and set(expected) <= stated
     return dict(id='MEMX-' + sha256(seed.encode()).hexdigest()[:12].upper(), category=category, status=status,
                 reason=reason, sourceAnchorRefs=sorted(anchors or []), snapshot=snapshot, profile=profile,
                 instanceScope=instance, obligationRefs=refs, obligationState=state,
@@ -55,6 +67,27 @@ def _cell(category, status, reason, anchors, obligations, context, identity):
                 expectedDefinition='defined' if defined else UNKNOWN,
                 expectedBasis='stated obligation' if defined else 'no stated expectation for this cell',
                 reviewState='candidate', generated=True)
+
+
+def _check_fields(memory):
+    for key in ('snapshot', 'profile', 'instance', 'initializationPolicy', 'resetPolicy', 'outOfRangePolicy',
+                'writeCollisionPolicy'):
+        if memory.get(key) is not None and not (isinstance(memory[key], str) and memory[key]):
+            raise ValueError(key + ' must be a non-empty string or absent')
+    for key in ('byteMask', 'ecc', 'scrub'):
+        if memory.get(key) is not None and type(memory[key]) is not bool:
+            raise ValueError(key + ' must be true, false or absent')
+    if memory.get('sameAddressPolicy') not in (None, 'old', 'new', 'no_change'):
+        raise ValueError('sameAddressPolicy must be old, new, no_change or absent')
+    if memory.get('sameAddressWriteResult') not in (None, 'written', 'not_written'):
+        raise ValueError('sameAddressWriteResult must be written, not_written or absent')
+    anchors = memory.get('sourceAnchors')
+    if anchors is not None and not (isinstance(anchors, list) and all(isinstance(a, str) and a for a in anchors)):
+        raise ValueError('sourceAnchors must be a list of anchor strings or absent')
+    ports = memory.get('ports', [])
+    for port in ports if isinstance(ports, list) else []:
+        if isinstance(port, dict) and port.get('domainRef') is not None and not isinstance(port['domainRef'], str):
+            raise ValueError('domainRef must be a string or absent')
 
 
 def explore_memory(memory, ledger=None):
@@ -70,6 +103,7 @@ def explore_memory(memory, ledger=None):
     if not isinstance(absent, dict) or any(not isinstance(v, list) or not all(isinstance(a, str) and a for a in v)
                                           for v in absent.values()):
         raise ValueError('absentFeatures must map features to anchor lists')
+    _check_fields(memory)
     count = memory.get('bankCount')
     base = memory if 'bankCount' not in memory or (type(count) is int and count >= 1) else {
         k: v for k, v in memory.items() if k != 'bankCount'}
@@ -154,6 +188,14 @@ def explore_memory(memory, ledger=None):
         gate('address_out_of_range', True),
         gate('ecc_scrub_write', ecc_write, 'ecc', 'no ECC or no write port', 'ECC and scrub', ecc is True),
     ]
+    selected_ports = {'reads': [p['id'] for p in reads], 'writes': [p['id'] for p in writes],
+                      'all': [p['id'] for p in ports]}
+    for item in cells:
+        item['division'] = dict(
+            condition=selected_ports[CONDITION_PORTS[item['category']]] if item['category'] in CONDITION_PORTS else [],
+            action=item['category'],
+            resource=dict(bankCount=bank_count if type(bank_count) is int else None, ports=len(ports)),
+            time=dict(readLatency={p['id']: p.get('readLatency') for p in reads}))
     for item in cells:
         if item['status'] != 'unexplored':
             continue

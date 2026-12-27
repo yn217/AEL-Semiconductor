@@ -155,7 +155,8 @@ def memory_candidate_rows(table_id, profile_id, cells):
                          sourceAnchors=cell["sourceAnchorRefs"], reviewState=cell["reviewState"],
                          specificationState="unknown", gapKind=gap_kind("unknown"),
                          candidateValue=None, verified=False,
-                         obligationRefs=list(cell["obligationRefs"]), traceRefs=[], evidenceRefs=[]))
+                         obligationRefs=list(cell["obligationRefs"]), division=cell["division"],
+                         traceRefs=[], evidenceRefs=[]))
         registrations[cell["id"]] = row_id
     return rows, registrations
 

@@ -262,7 +262,8 @@ def register_memory_candidates(cells, profile_id, snapshot_id=None):
             id=c["id"], source="memory_contract", kind=c["category"], profileId=profile_id, snapshot=c["snapshot"],
             instanceScope=c["instanceScope"], explorationState=c["status"], reason=c["reason"] or None,
             sourceAnchors=list(c["sourceAnchorRefs"]), reviewState=c["reviewState"],
-            obligationRefs=list(c["obligationRefs"]), obligationState=c["obligationState"]))
+            obligationRefs=list(c["obligationRefs"]), obligationState=c["obligationState"],
+            division=c["division"]))
     return dict(registered=sorted(registered, key=lambda r: r["id"]), rejected=sorted(rejected, key=lambda r: r["id"]),
                 behaviorVerified=False)
 
