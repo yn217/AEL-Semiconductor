@@ -164,14 +164,15 @@ class BrowseIndex:
             kind, key = row["kind"], row["id"]
             if kind == "Trace":
                 self.review_trace_ids.append(key)
-                self.review_ids_by_state[row["reviewState"]].append(key)
+                listed_state = "proposed" if row["reviewState"] == "invalid" else row["reviewState"]
+                self.review_ids_by_state[listed_state].append(key)
                 src = row["from"]["id"]
                 for anchor_id in {ref["anchorId"] for ref in row["anchors"]}:
                     self.traces_by_anchor[anchor_id].append(key)
                 self.links[src].append(row)
                 if row["relation"] == "implemented_by":
                     self.implementation_review_ids.append(key)
-                    self.implementation_review_ids_by_state[row["reviewState"]].append(key)
+                    self.implementation_review_ids_by_state[listed_state].append(key)
                     self.implementation_review_links[src].append(row)
                 if (row["relation"] in ("implemented_by", "allocated_to")
                         and row["reviewState"] != "rejected"

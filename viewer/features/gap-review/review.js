@@ -1,8 +1,9 @@
 import {request as fetch} from '../../services/connection.mjs'
 import {createRangeReader,mapConcurrent,readRangePreview} from '../../services/range-reader.mjs'
 import {reconcileRanges} from './review-ranges.mjs'
+import {traceCandidateDiff} from './trace-candidate-diff.mjs'
 // The server checks the snapshot and target digest again under its write lock.
-const states = {proposed:'候補', approved:'承認済み', rejected:'却下', stale:'要再確認'}
+const states = {proposed:'候補', approved:'承認済み', rejected:'却下', stale:'要再確認', invalid:'欠損'}
 const endpoint = e => [e.id, e.fieldId].filter(Boolean).join('/')
 const uid = prefix => prefix + '-' + crypto.randomUUID().toUpperCase()
 
@@ -157,7 +158,7 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
   // Update the range rows while typing. A blur-time layout change can move
   // the preview button between pointerdown and click.
   spans.oninput=refreshRangeOrder
-  let current, related, pending, generation = 0, writing = false, frozen = false, revisionOf=null
+  let current, related, pending, generation = 0, writing = false, frozen = false, revisionOf=null, revisionBase=null
   let readController=new AbortController()
   let extract=createRangeReader(readController.signal)
   let proposalMode = false, revisionSourceStale = false
@@ -366,6 +367,7 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
   async function beginRangeRevision(trace, selectedSpans=null, sourceStale=false){
     mode(true)
     revisionOf=trace.id
+    revisionBase=structuredClone(trace)
     relation.value=trace.relation
     destinations()
     if(!Array.from(from.options).some(option=>option.value===endpoint(trace.from)))
@@ -686,6 +688,18 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
     if (ticket !== generation) return
     if (proposal()) {
       if(revisionSourceStale)add(panel,'p','保存には登録 Artifact の contentHash 更新と最新版の読み込みが必要です。')
+      if(revisionBase&&revisionOf===revisionBase.id){
+        const comparison=add(panel,'section','')
+        comparison.dataset.candidateDiff=''
+        add(comparison,'strong','修正元と候補の差分 · '+revisionOf)
+        const changes=traceCandidateDiff(revisionBase,trace)
+        if(!changes.length)add(comparison,'p','関連付けフィールドの変更はありません。')
+        for(const change of changes){
+          add(comparison,'strong',change.field)
+          add(comparison,'pre','修正元\n'+JSON.stringify(change.old,null,2)+'\n候補\n'+JSON.stringify(change.new,null,2))
+        }
+        add(comparison,'small','保存すると新しい候補を作成します。元リンクの承認状態は変更しません。')
+      }
       const matches = (snapshot.grouped.get(trace.from.id)||[]).filter(t => endpoint(t.from) === endpoint(trace.from) &&
         t.relation === trace.relation && endpoint(t.to) === endpoint(trace.to))
       if (matches.length) add(panel, 'p', '同じ起点・関連先のリンク　' + matches.map(t => t.id).join('、'))
@@ -910,6 +924,7 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
   function mode(newLink) {
     revisionSourceStale=false
     revisionOf=null
+    revisionBase=null
     if(newLink)verifiedRequest++
     el('verified-pages').hidden=newLink||!verifiedOwner
     proposalMode = newLink
