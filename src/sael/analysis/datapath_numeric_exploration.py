@@ -20,6 +20,7 @@ UNSTATED_DIMENSIONS = (('operand', 'boundary_value'), ('result', 'overflow'), ('
                        ('rounding', 'rounding_tie'), ('lanes', 'mask_lane'), ('float', 'float_special'),
                        ('errorBudget', 'error_metric'))
 GENERATED_KINDS = ({kind for _, kind in UNSTATED_DIMENSIONS} | {'carry', 'sign_combination', 'continuous_input',
+                    'accumulate_boundary',
                     'lane_order', 'zero_reference', 'unstated_dimension'} | {r[0] for r in PIPELINE_RULES})
 
 
@@ -158,6 +159,20 @@ def _numeric_candidates(spec):
         for pattern, v in (('all_max', hi), ('all_min', lo)):
             expect = {'value': n * v * v} if operand is not None and stated_sum else {}
             add('continuous_input', dict(length=n, pattern=pattern), ['operand'], expect)
+        if operand is not None and stated_sum:
+            # The negative extreme uses opposite signs, which neither all-min
+            # nor all-max products exercise. Keep the mathematical sum separate
+            # from the result format's representability.
+            products = [('min_product', lo, hi), ('max_product', lo, lo)]
+            if not operand['signed']:
+                products = [('min_product', lo, lo), ('max_product', hi, hi)]
+            for name, a, b in products:
+                value = n * a * b
+                expect = dict(value=value)
+                if result is not None:
+                    rlo, rhi = _range(result)
+                    expect['value'] = dict(mathematicalValue=value, fitsResult=rlo <= value <= rhi)
+                add('accumulate_boundary', dict(length=n, name=name, a=a, b=b), ['operand', 'result'], expect)
 
     rounding = spec.get('rounding')
     if rounding is not None:

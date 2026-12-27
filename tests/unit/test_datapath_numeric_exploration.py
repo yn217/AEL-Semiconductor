@@ -213,7 +213,7 @@ class ProfileVersionTest(unittest.TestCase):
         by_kind = {r['id']: r['kind'] for r in reg}
         self.assertTrue(all(by_kind[i] == 'boundary_value' or by_kind[i] == 'rounding_tie' for i in res['mapped']))
         self.assertEqual({by_kind[i] for i in res['danglingRefs']}, {'rounding_tie', 'overflow'})
-        self.assertEqual({by_kind[i] for i in res['unmapped']} - {'accumulate_length', 'accept_stall',
+        self.assertEqual({by_kind[i] for i in res['unmapped']} - {'accumulate_length', 'accumulate_boundary', 'accept_stall',
                                                                     'valid_flush', 'reset_output', 'continuous_input',
                                                                     'sign_combination', 'carry', 'lane_order',
                                                                     'unstated_dimension'},
