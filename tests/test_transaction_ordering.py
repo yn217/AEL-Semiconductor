@@ -210,6 +210,20 @@ DRAFT = {"snapshot": "s1", "profile": "p", "outstandingLimit": 4,
                        {"scope": "different-id", "relation": "free", "exceptions": []}]}
 
 
+class AbortTest(unittest.TestCase):
+    def test_abort_is_unknown_and_does_not_drop_outstanding(self):
+        result = analyze_ordering(contract(resetRule="flush"), [
+            ev(0, "accept", "A"), ev(1, "abort", "A"), ev(2, "resp", "A")], True)
+        self.assertEqual(codes(result, "unknown"), ["abort_rule_unspecified"])
+        self.assertEqual(codes(result, "violation"), [])
+        self.assertEqual(result["outstanding"][-1]["settled"], 0)
+
+    def test_abort_without_open_transaction_is_not_an_extra_response(self):
+        result = analyze_ordering(contract(), [ev(0, "abort", "A"), ev(1, "accept", "A"), ev(2, "resp", "A")], True)
+        self.assertEqual(codes(result, "unknown"), ["abort_rule_unspecified"])
+        self.assertNotIn("extra_response", codes(result))
+
+
 class DraftOrderingTest(unittest.TestCase):
     def test_d01_same_id_reverse(self):
         r = analyze(DRAFT, [dev(1, "accept", "A"), dev(2, "accept", "A"),

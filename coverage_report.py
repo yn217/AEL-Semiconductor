@@ -250,11 +250,12 @@ def map_power_candidates_to_obligations(registrations, mapping, known_obligation
     return map_interrupt_candidates_to_obligations(registrations, mapping, known_obligation_ids)
 
 
-def map_ordering_candidates_to_obligations(registrations, mapping, known_obligation_ids):
-    """Map registered transaction-ordering candidates to 09 obligations; same contract as the interrupt mapping.
+def map_ordering_candidates_to_obligations(registrations, mapping, obligations, profile_id):
+    """Map registered transaction-ordering candidates to 09 obligations; same contract as arbitration.
 
-    Candidates absent from mapping stay unmapped."""
-    return map_interrupt_candidates_to_obligations(registrations, mapping, known_obligation_ids)
+    Candidates absent from mapping stay unmapped; deprecated or other-profile obligations never count."""
+    return map_interrupt_candidates_to_obligations(
+        registrations, mapping, known_obligation_ids(obligations, profile_id))
 
 
 def known_obligation_ids(obligations, profile_id):
