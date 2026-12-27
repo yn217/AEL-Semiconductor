@@ -547,7 +547,7 @@ class ChangeImpactTests(unittest.TestCase):
         traces = {'top.u0': ['T1'], 'top.u1': ['T2'], 'top': ['T0']}
         r = ed.change_impact(stored(DATA), new, traces=traces)
         self.assertEqual(r['affectedPaths'], ['top.u0', 'top.u1'])
-        self.assertEqual(r['traceCandidates'], dict(status='known', candidates=['T1', 'T2']))
+        self.assertEqual(r['traceCandidates'], dict(status='partial', candidates=['T1', 'T2'], unconfirmed=['T0']))
 
     def test_trace_stage_is_unknown_without_trace_data(self):
         new = deepcopy(DATA)
@@ -631,8 +631,28 @@ class StagedImpactTests(unittest.TestCase):
         new['sources'][1]['text'] = 'module leaf; endmodule // x'
         stage = self.stages(ed.change_impact(stored(DATA), new))['connection_type_dependency']
         self.assertEqual(stage['state'], 'partial')
-        self.assertEqual((stage['items']['types'], stage['items']['dependencies']), ('unknown', 'unknown'))
+        self.assertEqual((stage['items']['types'], stage['items']['dependencies']), (['top', 'top.u0', 'top.u1'],) * 2)
+        self.assertEqual(stage['items']['conservative'], ['types', 'dependencies'])
         self.assertEqual(self.stages(ed.change_impact(stored(DATA), new))['trace_candidate']['state'], 'unknown')
+
+    def test_all_scope_lists_every_instance_as_connection_and_type_candidate(self):
+        new = deepcopy(DATA)
+        new['defines']['B'] = '1'
+        items = self.stages(ed.change_impact(stored(DATA), new))['connection_type_dependency']['items']
+        self.assertEqual(items['connections'], ['top', 'top.u0', 'top.u1'])
+        self.assertEqual(items['types'], ['top', 'top.u0', 'top.u1'])
+
+    def test_untraced_instances_make_trace_stage_partial_with_unconfirmed_traces(self):
+        new = deepcopy(DATA)
+        new['sources'][1]['text'] = 'module leaf; wire x; endmodule'
+        r = ed.change_impact(stored(DATA), new, traces={'top.u0': ['T1'], 'top': ['T0']})
+        self.assertEqual(r['traceCandidates'], dict(status='partial', candidates=['T1'], unconfirmed=['T0']))
+        trace = self.stages(r)['trace_candidate']
+        self.assertEqual((trace['state'], trace['items'], trace['unconfirmed']), ('partial', ['T1'], ['T0']))
+
+    def test_trace_stage_is_known_only_when_no_instance_is_untraced(self):
+        r = ed.change_impact(stored(DATA), dict(deepcopy(DATA), defines={'A': '2'}), traces={'top': ['T0']})
+        self.assertEqual(r['traceCandidates'], dict(status='known', candidates=['T0'], unconfirmed=[]))
 
     def test_profile_change_is_all_and_include_stage_is_unknown(self):
         new = deepcopy(DATA)
@@ -709,7 +729,7 @@ class ProductionTraceAndUntracedTests(unittest.TestCase):
                 patch('reviews._eligible', return_value=True), patch('model_loader.profiles', return_value=['P']):
             result = elaboration.run(FakeModel([TRACE], [COMPONENT]), baseline=stored(DATA))
         self.assertEqual(result['_impact']['affectedPaths'], ['top.u0', 'top.u1'])
-        self.assertEqual(result['_impact']['traceCandidates'], dict(status='known', candidates=['T1']))
+        self.assertEqual(result['_impact']['traceCandidates'], dict(status='partial', candidates=['T1'], unconfirmed=[]))
 
     def test_instances_untraced_for_package_or_macro_dependencies_are_unknown_not_unaffected(self):
         new = deepcopy(DATA)

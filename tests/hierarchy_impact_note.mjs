@@ -46,4 +46,8 @@ assert.match(staged.reresolutionText,/再解決候補/); assert.doesNotMatch(sta
 assert.match(staged.traceText,/未確認/)
 assert.match(staged.stageText,/definition narrowed/); assert.match(staged.stageText,/trace候補 unknown/)
 assert.equal(impactNote({scope:'instances',changedFiles:['A'],affectedPaths:['x'],affectedPathsTotal:1}).unknownText,'')   // older server: no section
+const partial=impactNote({scope:'instances',changedFiles:['A'],affectedPaths:['top.u0'],affectedPathsTotal:1,unknownPaths:['top'],unknownPathsTotal:1,
+  traceCandidates:{status:'partial',candidates:['T1'],unconfirmed:['T0']},stageResults:[{stage:'trace_candidate',state:'partial',items:['T1']}]})
+assert.match(partial.traceText,/実装 trace 候補: 1 件.*未判定/); assert.doesNotMatch(partial.traceText,/対応表がないため/)
+assert.match(partial.stageText,/trace候補 partial/)
 console.log('staged impact ok')

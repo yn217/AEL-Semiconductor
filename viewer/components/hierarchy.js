@@ -81,9 +81,12 @@ function staged(impact){
   const reresolution=Array.isArray(impact.reresolution)?impact.reresolution.filter(row=>row&&typeof row.oldPath==='string'):[]
   const reresolutionTotal=Number.isInteger(impact.reresolutionTotal)?impact.reresolutionTotal:reresolution.length
   const reresolutionText=reresolutionTotal?'前の版にあり今の版にないインスタンス: '+reresolutionTotal+' 件（自動では置き換えず、再解決候補として表示）':''
-  const traceText=impact.traceCandidates&&impact.traceCandidates.status==='known'
-    ?'実装 trace 候補: '+(impact.traceCandidates.candidates||[]).length+' 件'
-    :'trace候補: 未確認（対応表がないため）'
+  const trace=impact.traceCandidates||{}
+  const traceText=trace.status==='known'
+    ?'実装 trace 候補: '+(trace.candidates||[]).length+' 件'
+    :trace.status==='partial'
+      ?'実装 trace 候補: '+(trace.candidates||[]).length+' 件（未確認のインスタンスの trace '+(trace.unconfirmed||[]).length+' 件は含まず、未判定）'
+      :'trace候補: 未確認（対応表がないため）'
   return {stageText,unknownText,reresolutionText,traceText}
 }
 
