@@ -344,7 +344,32 @@ export function setupVerificationSources(button,{request,snapshot,getSelection=(
           timing('commit','success')
           if(signal.aborted)return
           drafts.delete(savedDraftKey);updateDraftStatus();data.judgments[payload.aspect]=result;display();status.textContent='保存しました · version '+result.version;channel?.postMessage({snapshotId:ctx.snapshotId,profileId:ctx.profileId,traceId,aspect:payload.aspect,version:result.version})
-        }catch(error){timing('commit',signal.aborted?'interrupted':'failed');if(!signal.aborted){status.textContent=error.message+' · 入力は保持しています。';save.disabled=false}}
+        }catch(error){
+          timing('commit',signal.aborted?'interrupted':'failed')
+          if(!signal.aborted){
+            status.textContent='保存結果を照会中…'
+            try{
+              const receipt=await semantic('read',{snapshotId:ctx.snapshotId,profileId:ctx.profileId,traceId},signal)
+              const judgment=receipt.judgments[payload.aspect]
+              if(signal.aborted)return
+              if(judgment?.key===payload.key&&judgment.version===payload.version+1){
+                drafts.delete(savedDraftKey);updateDraftStatus()
+                data.judgments[payload.aspect]=judgment;display()
+                status.textContent='保存済みを確認しました · version '+judgment.version
+                channel?.postMessage({snapshotId:ctx.snapshotId,profileId:ctx.profileId,traceId,
+                  aspect:payload.aspect,version:judgment.version})
+              }else{
+                status.textContent='保存を確認できません。下書きを保持しています。'
+                save.disabled=externallyChanged
+              }
+            }catch{
+              if(!signal.aborted){
+                status.textContent='保存結果を照会できません。下書きを保持しています。'
+                save.disabled=externallyChanged
+              }
+            }
+          }
+        }
         finally{
           aspect.disabled=state.disabled=reason.disabled=reload.disabled=false
           navigation.forEach((button,index)=>{button.disabled=disabledBefore[index]})
