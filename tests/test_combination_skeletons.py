@@ -175,3 +175,30 @@ class CombinationSkeletonTests(unittest.TestCase):
             self.assertEqual(queue.finalize(conn, "R", t2), "partial")
             finish_two(conn)
             self.assertEqual(queue.finalize(conn, "R", t2), "completed")
+
+    def test_product_path_reports_three_separate_completion_stages(self):
+        model, entries, _, _ = fixture()
+        model.config = {"projectId": "P"}
+        ops = ["OP-RD", "OP-WR"]
+        t0, t1, later = "2026-01-01T00:00:00Z", "2026-01-01T00:00:01Z", "2026-01-01T01:00:00Z"
+        with closing(queue.open_queue(":memory:")) as conn:
+            partial = register_page(model, entries, "ordered_pair", ops, conn, "R", 2)["progress"]["completion"]
+            self.assertEqual((partial["state"], partial["remaining"], partial["enumerationComplete"]),
+                             ("partial", 2, False))
+            register_page(model, entries, "ordered_pair", ops, conn, "R", 2)
+            for index, status in enumerate(["blocked", "proposed", "proposed", "proposed"]):
+                token = "w%d" % index
+                lease = queue.acquire(conn, "R", token, t0, later)
+                queue.commit_item(conn, "R", lease["targetKey"], token, status, t1, "{}")
+            blocked = inspect_run(model, entries, "ordered_pair", ops, conn, "R")["progress"]["completion"]
+            self.assertEqual((blocked["state"], blocked["enumerationComplete"], blocked["evaluationComplete"]),
+                             ("enumerated", True, False))
+            self.assertEqual((blocked["blocked"], blocked["evaluated"], blocked["total"]), (1, 3, 4))
+            register_page(model, entries, "ordered_pair", ops, conn, "S", 4)
+            for index in range(4):
+                token = "s%d" % index
+                lease = queue.acquire(conn, "S", token, t0, later)
+                queue.commit_item(conn, "S", lease["targetKey"], token, "proposed", t1, "{}")
+            done = inspect_run(model, entries, "ordered_pair", ops, conn, "S")["progress"]["completion"]
+            self.assertEqual((done["state"], done["evaluationComplete"], done["reviewComplete"]),
+                             ("evaluated", True, False))
