@@ -47,6 +47,21 @@ D04_IN = [{"req": 0b001, "ready": 1}, {"req": 0b110, "ready": 0, "last": 0},
           {"req": 0b110, "ready": 1, "last": 1}, {"req": 0b110, "ready": 1}]
 
 
+# Expectations written by hand from the rules in the module docstring (pointer starts at 2, N=3).
+HAND = {
+    "D01": (D01_IN, [{"grant": 0, "pointer": 2, "owner": None}]),
+    "D02": (D02_IN, [{"grant": 1, "pointer": 2, "owner": None}] * 3
+            + [{"grant": None, "pointer": 1, "owner": 1}]),
+    "D03": (D03_IN, [{"grant": 2, "pointer": 2, "owner": None}] * 3),
+    "D04": (D04_IN, [{"grant": 0, "pointer": 2, "owner": None},
+                     {"grant": None, "pointer": 0, "owner": 0},
+                     {"grant": None, "pointer": 0, "owner": 0},
+                     {"grant": 1, "pointer": 0, "owner": None}]),
+    "low_single": ([{"req": 0b001, "ready": 1}], [{"grant": 0, "pointer": 2, "owner": None}]),
+    "wrap_single": ([{"req": 0b100, "ready": 1}], [{"grant": 2, "pointer": 2, "owner": None}]),
+}
+
+
 def good_observed(inputs):
     return [dict(r) for r in oracle(inputs)]
 
@@ -109,11 +124,16 @@ class ArbitrationAcceptance(unittest.TestCase):
         self.assertNotEqual(p.judge_fairness(base, finite_run_only=True)["status"], "proven")
 
     def test_AT01_normal_and_boundary_against_oracle(self):
-        for inputs in (D01_IN, D02_IN, D03_IN, D04_IN,
-                       [{"req": 0b001, "ready": 1}],
-                       [{"req": 0b100, "ready": 1}]):
-            self.assertEqual(self.check(inputs, good_observed(inputs))["findings"], [])
-        self.assertEqual(oracle([{"req": 0b100, "ready": 1}])[0]["grant"], 2)
+        for name, (inputs, expected) in HAND.items():
+            self.assertEqual(oracle(inputs), expected, name)
+            self.assertEqual(self.check(inputs, expected)["findings"], [], name)
+
+    def test_AT01_boundary_fault_pair(self):
+        inputs, expected = HAND["wrap_single"]
+        bad = [dict(expected[0], grant=0)]
+        hits = [f for f in self.check(inputs, bad)["findings"] if f["rule"] == "ARB-D01"]
+        self.assertTrue(hits)
+        self.assertEqual((hits[0]["expected"], hits[0]["observed"]), (2, 0))
 
     def test_AT02_fault_injection_shows_basis(self):
         for rule, inputs, c, k, v in (("ARB-D01", D01_IN, 0, "grant", 1),
@@ -139,6 +159,11 @@ class ArbitrationAcceptance(unittest.TestCase):
             self.assertIn(key, fwd)
         self.assertEqual(p.locate_from_anchor(fwd["rtl_anchor"])["rule"], f["rule"])
         self.assertEqual(p.locate_from_anchor(fwd["spec_anchor"])["rule"], f["rule"])
+
+    @unittest.expectedFailure
+    def test_AT04_pattern_anchor_resolved_unimplemented(self):
+        f = self.check(D01_IN, fault(D01_IN, 0, "grant", 2))["findings"][0]
+        self.assertIsNotNone(product().locate(f)["pattern_anchor"])
 
     def test_AT05_stale_after_profile_or_snapshot_change(self):
         p = product()
