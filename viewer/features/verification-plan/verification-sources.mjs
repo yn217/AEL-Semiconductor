@@ -1,3 +1,4 @@
+import {createDraftHistory} from '../gap-review/draft-history.mjs'
 import {pollAnalysis} from '../../components/analysis-poll.mjs'
 import {verificationAspectEvidence} from './verification-aspect-evidence.mjs'
 export function setupVerificationSources(button,{request,snapshot,getSelection=()=>null}){
@@ -12,7 +13,7 @@ export function setupVerificationSources(button,{request,snapshot,getSelection=(
   const $=name=>dialog.querySelector('[data-'+name+']')
   const node=(tag,text)=>{const e=document.createElement(tag);e.textContent=text;return e}
   let controller=null,reviewController=null,offset=0,following=null,pattern=''
-  const drafts=new Map()
+  const drafts=new Map(), histories=new Map()
   const channel=typeof BroadcastChannel==='function'?new BroadcastChannel('sael-verification-judgments'):null
   const draftStatus=document.createElement('p')
   draftStatus.setAttribute('role','status')
@@ -238,9 +239,13 @@ export function setupVerificationSources(button,{request,snapshot,getSelection=(
       }
       const confirm=node('input','');confirm.type='checkbox'
       const confirmation=node('label','');confirmation.append(confirm,' 対象版と原文を確認した')
+      const undo=node('button','元に戻す'), redo=node('button','やり直す')
+      let history=null
       let judgmentKey=null
       const draftKey=()=>JSON.stringify([ctx.snapshotId,ctx.profileId,ctx.traceId,ctx.traceDigest,aspect.value,data.judgments[aspect.value].version])
-      function remember(){
+      function remember(record=true){
+        if(record)history?.record({state:state.value,reason:reason.value})
+        undo.disabled=!history?.canUndo;redo.disabled=!history?.canRedo
         drafts.set(draftKey(),{state:state.value,reason:reason.value})
         judgmentKey=null;confirm.checked=false;discardArmed=false
         discard.textContent='この項目の下書きを破棄';discard.disabled=false;updateDraftStatus()
@@ -277,7 +282,9 @@ export function setupVerificationSources(button,{request,snapshot,getSelection=(
             node('pre',old.reason),recover)
         }
         const draft=drafts.get(currentKey)
-        state.value=draft?.state??j.state;reason.value=draft?.reason??j.reason??'';judgmentKey=null;confirm.checked=false
+        state.value=draft?.state??j.state;reason.value=draft?.reason??'';judgmentKey=null;confirm.checked=false
+        history=histories.get(currentKey)??createDraftHistory({state:state.value,reason:reason.value})
+        histories.set(currentKey,history);undo.disabled=!history.canUndo;redo.disabled=!history.canRedo
         status.textContent=externallyChanged?'別タブで更新されました。下書きを保持して再取得してください。':'関連レビュー '+ctx.reviewState+' · '+j.freshness+' · version '+j.version
         save.disabled=externallyChanged||!ctx.eligible||ctx.reviewState!=='approved'
       }
@@ -290,7 +297,17 @@ export function setupVerificationSources(button,{request,snapshot,getSelection=(
         save.disabled=true
       }
       aspect.onchange=display
-      state.onchange=reason.oninput=remember
+      state.onchange=reason.oninput=()=>remember()
+      function restoreHistory(value){
+        state.value=value.state;reason.value=value.reason;remember(false)
+      }
+      undo.onclick=()=>restoreHistory(history.undo())
+      redo.onclick=()=>restoreHistory(history.redo())
+      let composing=false
+      reason.addEventListener('compositionstart',()=>{composing=true;undo.disabled=redo.disabled=true})
+      reason.addEventListener('compositionend',()=>{composing=false;remember()})
+      reason.oninput=()=>{if(!composing)remember()}
+      state.onchange=()=>remember()
       reload.onclick=()=>review(traceId)
       save.onclick=async()=>{
         if(!reason.value.trim()||!confirm.checked){status.textContent='判断の根拠と対象版の確認が必要です。';return}
@@ -327,7 +344,7 @@ export function setupVerificationSources(button,{request,snapshot,getSelection=(
         }
       }
       const actions=node('section','');actions.className='verification-semantic-actions'
-      actions.append(state,reason,confirmation,save,reload,discard)
+      actions.append(state,reason,undo,redo,confirmation,save,reload,discard)
       host.append(recovery)
       host.append(progress,aspect,previous,next,unresolved,evidence,actions);display()
     }catch(error){if(!signal.aborted)host.replaceChildren(node('p',error.message))}
