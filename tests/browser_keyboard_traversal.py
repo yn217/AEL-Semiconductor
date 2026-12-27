@@ -70,16 +70,6 @@ def visible_focus(page):
     }"""), "Keyboard focus must have a visible outline in the viewport"
 
 
-def expected_failure(reason, check):
-    """A known unmet step: passes only while the check still fails."""
-    try:
-        check()
-    except AssertionError as error:
-        print(f"EXPECTED FAILURE ({reason}): {error}")
-        return
-    raise AssertionError(f"Unexpected pass, remove the expected failure: {reason}")
-
-
 def negative_controls(playwright):
     """Without trace links, keys must not move the selection and focus must stay visible."""
     with project_server(remove_traces=True) as server:
@@ -115,7 +105,9 @@ def negative_controls(playwright):
 
 
 def return_and_dock(page, scroll):
-    tab_to(page, "#back")
+    assert page.evaluate("document.activeElement.id === 'status'"), "Focus must stay on the status line after choosing a related requirement"
+    visible_focus(page)
+    tab_to(page, "#back", key="Shift+Tab")
     page.keyboard.press("Enter")
     requirement(page, "REQ-FIFO-003-A")
     tab_to(page, "#trace-dock [data-trace-toggle]")
@@ -128,7 +120,7 @@ def return_and_dock(page, scroll):
     assert page.evaluate("document.activeElement.matches('#trace-dock [data-trace-toggle]')"), "Focus must stay on the dock toggle after closing"
     visible_focus(page)
     assert page.evaluate(scroll) == before, "Closing the dock must not move panes"
-    tab_to(page, "#right-kind")
+    tab_to(page, "#right-kind", key="Shift+Tab")
     visible_focus(page)
     pattern_index = page.locator('#right-kind option[value="pattern"]').evaluate("e => e.index")
     page.keyboard.press("Home")
@@ -197,11 +189,9 @@ def main():
         page.keyboard.press("Space")
         requirement(page, "REQ-FIFO-005")
         scroll = "() => [document.scrollingElement.scrollTop, ...['#spec', '#rtl'].map(s => document.querySelector(s).scrollTop)]"
-        expected_failure(
-            "after selecting a related requirement from #status, focus is lost (the item is no longer in the list)",
-            lambda: return_and_dock(page, scroll))
+        return_and_dock(page, scroll)
         assert not errors, errors
-        print("AT-023 partial: keyboard Spec → RTL → related range (F8/Shift+F8) → related requirement; back/dock/pattern pending")
+        print("AT-023 keyboard traversal: Spec → RTL → related range → related requirement → back → dock → pattern")
         browser.close()
 
 

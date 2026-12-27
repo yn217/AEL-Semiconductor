@@ -5684,7 +5684,10 @@ document.onclick=async e=>{
   if(item?.kind==='Requirement'){
     if(e.target.closest('#status')){
       raw=true;preserveRTLScroll=rightKind==='rtl'
-      return chooseLinkedRequirement(item)
+      $('status').tabIndex=-1
+      chooseLinkedRequirement(item)
+      $('status').focus({preventScroll:true})
+      return
     }
     return choose(item)
   }
