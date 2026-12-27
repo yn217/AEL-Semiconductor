@@ -10,6 +10,8 @@ import hmac
 import json
 import re
 from bisect import bisect_right
+from collections import OrderedDict
+from threading import Lock
 
 RELATIONS = ("same_edge", "before", "during", "overlap", "interrupted_by")
 ID = re.compile(r"[A-Z][A-Z0-9_-]{0,127}")
@@ -17,6 +19,7 @@ PROFILE = re.compile(r"[A-Za-z0-9_.-]+")
 MAX_LIMIT = 200
 SCAN_BUDGET = 2000
 CASE_INDEX_MAX = 50_000
+_CASE_CACHE_LOCK = Lock()
 
 _ROUTES = (
     (re.compile(r"/api/v1/decision-tables"), "tables", {"cursor", "limit"}),
@@ -201,6 +204,7 @@ def _cases(view, table_id, params):
             position = ordinal + index
             if state is None or any(cell["specificationState"] == state for cell in row["cells"]):
                 items.append(dict(row, ordinal=str(position)))
+                _remember_case(view, digest, row["id"], position)
                 if len(items) == query.limit:
                     ordinal = position + 1
                     break
@@ -216,6 +220,29 @@ def _cases(view, table_id, params):
     token = None if exhausted else query.next(str(ordinal - 1))
     total = str(preview.total) if state is None else None
     return dict(items=items, total=total, complete=token is None), token, diagnostics
+
+
+def _remember_case(view, digest, case_id, ordinal):
+    """Keep listed cases addressable even when the full product exceeds the index limit."""
+    key = (view.snapshot, digest, case_id)
+    with _CASE_CACHE_LOCK:
+        cache = getattr(view, "_listed_combination_cases", None)
+        if cache is None:
+            cache = view._listed_combination_cases = OrderedDict()
+        cache[key] = ordinal
+        cache.move_to_end(key)
+        while len(cache) > CASE_INDEX_MAX:
+            cache.popitem(last=False)
+
+
+def _listed_case(view, digest, case_id):
+    key = (view.snapshot, digest, case_id)
+    with _CASE_CACHE_LOCK:
+        cache = getattr(view, "_listed_combination_cases", {})
+        ordinal = cache.get(key)
+        if ordinal is not None:
+            cache.move_to_end(key)
+        return ordinal
 
 
 def _case_ordinals(view, preview, table, digest):
@@ -234,7 +261,9 @@ def _case_ordinals(view, preview, table, digest):
 
 def _case(view, table_id, case_id):
     table, preview, digest = _require_table(view, table_id)
-    ordinal = _case_ordinals(view, preview, table, digest).get(case_id)
+    ordinal = _listed_case(view, digest, case_id)
+    if ordinal is None:
+        ordinal = _case_ordinals(view, preview, table, digest).get(case_id)
     if ordinal is None:
         raise Error(404, "Unknown decision case")
     page = _decision_page(view, table, preview, digest, ordinal, 1)
