@@ -9,6 +9,9 @@ for(const text of ['| a | b |',' a | b ','| 日本語 | 値 |',' | | ','a|b|c','
   const bounds=[start,...pipes.filter(p=>p>start&&p<end),end]
   assert.deepEqual(tableCells(text),bounds.slice(0,-1).map((a,i)=>[a+1,bounds[i+1]]))
 }
+assert.deepEqual(tableCells('|'.repeat(10000)),[])
+assert.deepEqual(tableCells('`x`'+'|'.repeat(10000)),[])
+assert.ok(markdownLine('*'+'a'.repeat(4096)).html.includes('*'+'a'.repeat(4096)))
 
 // Repeated generated rows share the rendered HTML only in the same context.
 {

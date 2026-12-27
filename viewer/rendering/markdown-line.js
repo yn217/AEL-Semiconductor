@@ -103,7 +103,10 @@ export function tableCells(text){
   // needed to recognize code spans and escapes.
   if(!text.includes(String.fromCharCode(96))&&!text.includes('\\')&&!/[\uD800-\uDBFF]/.test(text)){
     const pipes=[]
-    for(let at=text.indexOf('|');at>=0;at=text.indexOf('|',at+1))pipes.push(at)
+    for(let at=text.indexOf('|');at>=0;at=text.indexOf('|',at+1)){
+      pipes.push(at)
+      if(pipes.length>129)return []
+    }
     const start=!text.slice(0,pipes[0]).trim()?pipes[0]:-1
     const end=!text.slice(pipes.at(-1)+1).trim()?pipes.at(-1):text.length
     const bounds=[start,...pipes.filter(p=>p>start&&p<end),end]
@@ -117,7 +120,10 @@ export function tableCells(text){
       let end=i+1;while(chars[end]==='`')end++
       i=following.get(i)??end;continue
     }
-    if(chars[i]==='|')pipes.push(i)
+    if(chars[i]==='|'){
+      pipes.push(i)
+      if(pipes.length>129)return []
+    }
     i++
   }
   if(!pipes.length)return []
@@ -280,7 +286,9 @@ export function markdownLine(text,intervals=[],fenced=false,resolveDiagram=null,
       let close=i+token.length
       while(close+token.length<=end){
         if(chars[close]==='\\'&&token!=='`'){close+=2;continue}
-        const matches=chars.slice(close,close+token.length).join('')===token
+        // Delimiters are one or two ASCII characters. Avoid allocating a
+        // sliced array for every character of a long unmatched span.
+        const matches=chars[close]===token[0]&&(token.length===1||chars[close+1]===token[1])
         const single=token==='*'||token==='_'
         if(matches&&(!single||(close>i+1&&!/\s/.test(chars[close-1])&&
           chars[close-1]!==token&&chars[close+1]!==token&&(token!=='_'||!word(chars[close+1])))))break
