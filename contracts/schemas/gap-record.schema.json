@@ -408,7 +408,15 @@
           ]
         },
         "action": {
-          "$ref": "#/$defs/gapAction/properties/action"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/gapAction/properties/action"
+            },
+            {
+              "const": "reassess"
+            }
+          ],
+          "description": "reassess rows record an independent re-evaluation of a stale candidate and are not GapAction values."
         },
         "actorId": {
           "anyOf": [

@@ -74,6 +74,7 @@ class GapApprovalTest(unittest.TestCase):
         self.assertEqual(reassessed["previousState"],
                          dict(review=before.review, disposition=before.disposition, head=before.head))
         self.assertEqual(reassessed["nextState"], dict(review="candidate", disposition="open", head=None))
+        self.assertEqual(approval_entry_issues(reassessed), [])
         self.assertEqual(approved["actionId"], "GACT-1")
 
     def test_authority_is_required_and_refusal_stores_nothing(self):
