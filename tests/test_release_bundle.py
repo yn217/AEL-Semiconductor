@@ -255,28 +255,40 @@ class ReleaseBundleTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             tmp = Path(tmp)
             release_bundle.build(Path(os.environ["SAEL_TEST_WHEELHOUSE"]), tmp / "bundle")
-            result = subprocess.run(self._install_command(tmp / "bundle"), capture_output=True,
-                                    text=True, encoding="utf8", errors="replace", timeout=600)
-            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-            with socket.socket() as probe:
-                probe.bind(("127.0.0.1", 0))
-                port = probe.getsockname()[1]
-            proc = subprocess.Popen(
-                [str(self._venv_python(tmp)), "-B", str(tmp / "bundle" / "sael.py"), "--project",
-                 str(tmp / "bundle" / "examples/sync_fifo"), "serve", "--no-open", "--port", str(port)],
-                cwd=tmp / "bundle", stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf8")
+            release_bundle.verify(tmp / "bundle")
+            rebuilt_parent = tmp / "rebuilt"
+            rebuilt_parent.mkdir()
+            with patch.object(release_bundle, "ROOT", tmp / "bundle"):
+                release_bundle.build(tmp / "bundle" / "wheels", rebuilt_parent / "bundle")
+            release_bundle.verify(rebuilt_parent / "bundle")
+            self.assertEqual(json.loads((tmp / "bundle/manifest.json").read_text(encoding="utf8")).keys(),
+                             json.loads((rebuilt_parent / "bundle/manifest.json").read_text(encoding="utf8")).keys())
+            for parent in (tmp, rebuilt_parent):
+                self._check_installed_fixture(parent)
+
+    def _check_installed_fixture(self, tmp):
+        result = subprocess.run(self._install_command(tmp / "bundle"), capture_output=True,
+                                text=True, encoding="utf8", errors="replace", timeout=600)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        with socket.socket() as probe:
+            probe.bind(("127.0.0.1", 0))
+            port = probe.getsockname()[1]
+        proc = subprocess.Popen(
+            [str(self._venv_python(tmp)), "-B", str(tmp / "bundle" / "sael.py"), "--project",
+             str(tmp / "bundle" / "examples/sync_fifo"), "serve", "--no-open", "--port", str(port)],
+            cwd=tmp / "bundle", stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf8")
+        try:
+            line = proc.stdout.readline()
+            self.assertTrue(line.startswith("http://127.0.0.1:"), line + (proc.stderr.read() if proc.poll() else ""))
+            with urllib.request.urlopen(line.split()[0] + "api/status", timeout=30) as response:
+                self.assertEqual(response.status, 200)
+        finally:
+            proc.terminate()
             try:
-                line = proc.stdout.readline()
-                self.assertTrue(line.startswith("http://127.0.0.1:"), line + (proc.stderr.read() if proc.poll() else ""))
-                with urllib.request.urlopen(line.split()[0] + "api/status", timeout=30) as response:
-                    self.assertEqual(response.status, 200)
-            finally:
-                proc.terminate()
-                try:
-                    proc.communicate(timeout=10)
-                except subprocess.TimeoutExpired:
-                    proc.kill()
-                    proc.communicate()
+                proc.communicate(timeout=10)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                proc.communicate()
 
     def test_source_diff_lists_added_removed_and_modified_files(self):
         with tempfile.TemporaryDirectory() as tmp:
