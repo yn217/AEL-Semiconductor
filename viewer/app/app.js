@@ -632,7 +632,8 @@ rasContractButton.textContent='RAS'
 diagnosticsButton.before(rasContractButton)
 bindLazyButton(rasContractButton,async()=>{
   const {setupRasContract}=await import('../features/contracts/ras-contract.mjs')
-  setupRasContract(rasContractButton,{request:fetch,snapshot})
+  setupRasContract(rasContractButton,{request:fetch,snapshot,onAnchor:id=>
+    window.dispatchEvent(new CustomEvent('sael:anchor-jump',{detail:{id}}))})
 },error=>{$('notice').textContent=error.message})
 window.addEventListener('sael:anchor-jump',event=>{
   const id=event.detail.id

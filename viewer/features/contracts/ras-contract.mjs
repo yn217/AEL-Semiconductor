@@ -18,7 +18,7 @@ function describeFinding(f) {
   return [f.code, ...where].join(" ");
 }
 
-export function renderRasComparison(doc, host, result) {
+export function renderRasComparison(doc, host, result, onAnchor = () => {}) {
   const model = rasRowsModel(result);
   host.replaceChildren();
   for (const [name, items] of [["control", model.controls], ["injection", model.injections]]) {
@@ -45,6 +45,13 @@ export function renderRasComparison(doc, host, result) {
         const note = doc.createElement("caption");
         note.dataset.findings = it.findings.map((f) => f.code).join(",");
         note.textContent = it.findings.map(describeFinding).join("; ");
+        for (const finding of it.findings) {
+          if (!finding.anchorRef) continue;
+          const open = doc.createElement('button'); open.textContent = '原文 ' + finding.anchorRef;
+          open.disabled = it.stale;
+          open.onclick = () => { if (!it.stale) onAnchor(finding.anchorRef); };
+          note.append(open);
+        }
         table.append(note);
       }
       sec.append(table);
@@ -59,7 +66,7 @@ export function acceptRasResponse(result, snapshot) {
   return { ok: true };
 }
 
-export function setupRasContract(button, { request, snapshot, currentSnapshot = () => snapshot.snapshotId }) {
+export function setupRasContract(button, { request, snapshot, currentSnapshot = () => snapshot.snapshotId, onAnchor = () => {} }) {
   const dialog = document.createElement("dialog");
   dialog.id = "ras-view";
   dialog.className = "decision-preview";
@@ -85,7 +92,10 @@ export function setupRasContract(button, { request, snapshot, currentSnapshot = 
       dialog.dataset.rasVersion = data.snapshotId;
       dialog.dataset.rasStale = "false";
       status.textContent = data.status === "ok" ? "取得済み (profile " + data.profileId + ")" : "未判定: " + (data.reason || "");
-      renderRasComparison(document, body, data);
+      renderRasComparison(document, body, data, id => {
+        if (asked !== currentSnapshot()) { status.textContent = '版が変わりました。再読込してください'; return; }
+        dialog.close(); onAnchor(id);
+      });
     } catch (error) {
       if (error.name !== "AbortError") { status.textContent = error.message; body.replaceChildren(); }
     }
