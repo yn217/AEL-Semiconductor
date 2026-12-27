@@ -2587,9 +2587,44 @@ bindLazyButton(mappingButton,async()=>{
   const {setupMapping}=await import('../features/contracts/bit-mapping.mjs')
   setupMapping(mappingButton,{request:fetch,snapshot})
 })
+const ipCompatButton=document.createElement('button')
+ipCompatButton.textContent='IP互換性'
+mappingButton.after(ipCompatButton)
+bindLazyButton(ipCompatButton,async()=>{
+  const {setupIpCompatibility}=await import('../features/contracts/ip-compatibility.mjs')
+  setupIpCompatibility(ipCompatButton,{request:fetch,snapshot})
+})
+const physicalButton=document.createElement('button')
+physicalButton.textContent='物理測定照合'
+ipCompatButton.after(physicalButton)
+bindLazyButton(physicalButton,async()=>{
+  const {setupPhysical}=await import('../features/contracts/physical-consistency.mjs')
+  setupPhysical(physicalButton,{request:fetch,snapshot})
+})
+const ecoButton=document.createElement('button')
+ecoButton.textContent='ECO再検証'
+physicalButton.after(ecoButton)
+bindLazyButton(ecoButton,async()=>{
+  const {setupEcoReview}=await import('../features/contracts/eco-review.mjs')
+  setupEcoReview(ecoButton,{request:fetch,snapshot})
+})
+const perfCompareButton=document.createElement('button')
+perfCompareButton.textContent='性能比較'
+ecoButton.after(perfCompareButton)
+bindLazyButton(perfCompareButton,async()=>{
+  const {setupPerformanceCompare}=await import('../features/contracts/performance-compare.mjs')
+  setupPerformanceCompare(perfCompareButton,{request:fetch,snapshot})
+})
+const defectButton=document.createElement('button')
+defectButton.textContent='不具合回帰'
+perfCompareButton.after(defectButton)
+bindLazyButton(defectButton,async()=>{
+  const {setupDefectRegression}=await import('../features/contracts/defect-regression.mjs')
+  setupDefectRegression(defectButton,{request:fetch,snapshot})
+})
 const dftButton=document.createElement('button')
 dftButton.textContent='DFT契約'
-mappingButton.after(dftButton)
+defectButton.after(dftButton)
 bindLazyButton(dftButton,async()=>{
   const {setupDftContract}=await import('../features/contracts/dft-contract.mjs')
   setupDftContract(dftButton,{request:fetch,snapshot})
@@ -6167,11 +6202,12 @@ for(const [side,label,binding] of [['spec','仕様へ','Ctrl+Alt+1'],['right','�
 }
 paneCommands.register({id:'search.commands',label:'コマンドパレット',scope:'workbench',ariaLabel:'コマンドパレット',
   defaultBinding:'Ctrl+K',enabledPredicate:()=>!quickOpen.open,execute:()=>openQuick('commands')})
-for(const [label,scope] of [['検索を開く','all'],['コマンドパレット','commands']]){
-  const button=document.createElement('button')
-  button.textContent=label;button.onclick=()=>openQuick(scope)
-  $('ai-open').before(button)
-}
+const searchOpenButton=document.createElement('button')
+searchOpenButton.textContent='検索を開く';searchOpenButton.onclick=()=>openQuick('all')
+$('ai-open').before(searchOpenButton)
+const commandPaletteButton=document.createElement('button')
+commandPaletteButton.textContent='コマンドパレット';commandPaletteButton.onclick=()=>openQuick('commands')
+$('ai-open').before(commandPaletteButton)
 const shortcutSettings=document.createElement('fieldset')
 shortcutSettings.className='pane-shortcut-settings'
 const shortcutMenu=document.createElement('details'),shortcutSummary=document.createElement('summary')

@@ -1,15 +1,19 @@
 // Profile difference view: parameters, widths, instances, obligations and evidence from the snapshot-pinned API.
-const LABEL={unknown:'未判定',notExecuted:'未実施',runPresent:'現行の実行あり(義務との対応は未確認)',notApplicable:'対象外',undecided:'適用未決'}
+const LABEL={unknown:'未判定',notExecuted:'未実施',runPresent:'現行の実行あり(義務との対応は未確認)',notApplicable:'対象外',undecided:'適用未決',applicable:'対象',notPresent:'記録なし'}
 
 export function configurationRows(result){
-  if(result.status!=='compared')return [{kind:'status',id:'status',cells:['未判定',result.reason||'比較できません']}]
   const rows=[]
-  for(const p of result.parameters)rows.push({kind:'parameter',id:p.path+'#'+p.name,cells:[p.path+' '+p.name,p.change,String(p.base??'-'),String(p.target??'-')]})
-  for(const w of result.widths)rows.push({kind:'width',id:w.path+'.'+w.port,cells:[w.path+'.'+w.port,w.change==='unknown'?'未判定':w.change,String(w.baseWidth??'未判定'),String(w.targetWidth??'未判定')]})
-  for(const k of ['added','removed','unselected'])for(const path of result.instances[k])rows.push({kind:'instance',id:path,cells:[path,k,'','']})
+  if(result.status!=='compared')rows.push({kind:'status',id:'status',cells:['未判定',result.reason||'比較できません']})
+  for(const p of result.parameters||[])rows.push({kind:'parameter',id:p.path+'#'+p.name,cells:[p.path+' '+p.name,p.change,String(p.base??'-'),String(p.target??'-')],
+    detail:[p.baseOrigin&&'比較元の出所 '+p.baseOrigin,p.targetOrigin&&'対象側の出所 '+p.targetOrigin].filter(Boolean).join(' / ')})
+  for(const w of result.widths||[])rows.push({kind:'width',id:w.path+'.'+w.port,cells:[w.path+'.'+w.port,w.change==='unknown'?'未判定':w.change,String(w.baseWidth??'未判定'),String(w.targetWidth??'未判定')]})
+  for(const k of ['added','removed','unselected'])for(const path of result.instances?.[k]||[])rows.push({kind:'instance',id:path,cells:[path,k,'','']})
   for(const path of result.unresolvedInstances||[])rows.push({kind:'instance',id:path,cells:[path,'未判定','','']})
-  for(const o of result.obligations)rows.push({kind:'obligation',id:o.id,cells:[o.id,'',LABEL[o.base]||o.base,LABEL[o.target]||o.target]})
-  for(const e of result.evidence)rows.push({kind:'evidence',id:e.id,cells:[e.id,e.freshness,'',e.counts?'現行':'現行ではない']})
+  for(const o of result.obligations||[])rows.push({kind:'obligation',id:o.id,cells:[o.id,'',LABEL[o.base]||o.base,LABEL[o.target]||o.target]})
+  for(const r of result.requirements||[])rows.push({kind:'requirement',id:r.id,cells:[r.id,r.change,LABEL[r.base]||r.base,LABEL[r.target]||r.target],
+    detail:[r.baseRecord?.condition,r.targetRecord?.condition].filter(Boolean).join(' / ')})
+  if(result.requirementsStatus==='unknown')rows.push({kind:'status',id:'requirements-unknown',cells:['要求適用性','未判定','要求一覧を取得できません','']})
+  for(const e of result.evidence||[])rows.push({kind:'evidence',id:e.id,cells:[e.id,e.freshness,'',e.counts?'現行':'現行ではない']})
   if(!rows.length)rows.push({kind:'status',id:'none',cells:['差分なし','','','']})
   return rows
 }
@@ -78,6 +82,7 @@ export function setupConfigurationContract(button,{request,snapshot}){
         const tr=document.createElement('tr')
         tr.dataset.kind=row.kind;tr.dataset.id=row.id
         for(const text of row.cells){const td=document.createElement('td');td.textContent=text;tr.append(td)}
+        if(row.detail){const detail=document.createElement('small');detail.textContent=row.detail;tr.firstChild.append(detail)}
         body.append(tr)
       }
     }catch(error){if(error.name!=='AbortError')status.textContent=error.message}

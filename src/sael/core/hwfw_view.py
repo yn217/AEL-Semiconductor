@@ -6,12 +6,15 @@ from pathlib import Path
 
 from analysis_artifact import read_json
 from hwfw_consistency import compare_registers, w1c_rmw_hazards
+from sael.core.hwfw_access_conditions import compare_access_conditions
 
 
 def analyze_model(model):
     if not isinstance(model, dict):
         raise ValueError("HW/FW model must be an object")
     findings = compare_registers(model.get("hw"), model.get("fw"))
+    if "accesses" in model:
+        findings.extend(compare_access_conditions(model["hw"], model["accesses"]))
     rmw = model.get("rmw")
     if rmw is not None:
         if (not isinstance(rmw, dict) or not isinstance(rmw.get("intended"), list) or

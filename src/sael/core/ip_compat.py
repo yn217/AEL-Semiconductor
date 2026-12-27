@@ -94,12 +94,16 @@ def main(argv=None):
 
 def write_record(path, report):
     """Write immutable-by-convention evidence without replacing an existing file."""
-    record = {"schema": "ip-compat-record/v1", "report": report,
-              "reportDigest": release_digest(report),
-              "reviewStatus": "pending"}
+    record = compatibility_record(report)
     with open(path, "x", encoding="utf-8", newline="\n") as stream:
         json.dump(record, stream, ensure_ascii=False, indent=2, sort_keys=True)
         stream.write("\n")
+
+
+def compatibility_record(report):
+    """Portable evidence awaiting review; does not modify or replace a release."""
+    return {"schema": "ip-compat-record/v1", "report": report,
+            "reportDigest": release_digest(report), "reviewStatus": "pending"}
 
 
 def release_digest(release):

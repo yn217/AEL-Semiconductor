@@ -63,6 +63,8 @@ class ReleaseBundleTest(unittest.TestCase):
                 staged = Path(tmp) / path.relative_to(release_bundle.ROOT)
                 staged.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(path, staged)
+            for folder in ("contracts", "viewer"):
+                shutil.copytree(release_bundle.ROOT / folder, Path(tmp) / folder)
             result = subprocess.run(
                 [sys.executable, "-I", "-c",
                  "import sys; sys.path.insert(0, sys.argv[1]); import serve, sael", tmp],
@@ -99,7 +101,8 @@ class ReleaseBundleTest(unittest.TestCase):
                 shutil.copytree(release_bundle.ROOT / folder, root / folder)
             script = (
                 "import sys,time; from pathlib import Path; from threading import BoundedSemaphore; "
-                "sys.path.insert(0,sys.argv[1]); import model_loader; from elaboration_jobs import ElaborationJobs; "
+                "sys.path.insert(0,sys.argv[1]); sys.path.insert(0,str(Path(sys.argv[1])/'src')); "
+                "import model_loader; from sael.ai.elaboration_jobs import ElaborationJobs; "
                 "m=model_loader.load(Path(sys.argv[1])/'examples/sync_fifo'); "
                 "assert not m.fatal, m.fatal; jobs=ElaborationJobs(BoundedSemaphore(1)); job=jobs.start(m); "
                 "deadline=time.monotonic()+30\n"
@@ -314,7 +317,7 @@ class ReleaseBundleTest(unittest.TestCase):
             self.assertEqual(diff["modified"], [])
             for name in ("requirements.lock", "sbom.json", "install.ps1", "install.sh", "wheels/demo_pkg-1.0-py3-none-any.whl"):
                 self.assertIn(name, diff["added"])
-            self.assertIn("tests/test_release_bundle.py", diff["removed"])
+            self.assertIn("tests/unit/test_release_bundle.py", diff["removed"])
             self.assertIn(release_bundle.DIFF, json.loads((tmp / "bundle" / "manifest.json").read_text(encoding="utf8")))
             (tmp / "bundle" / release_bundle.DIFF).write_text("{}", encoding="utf8")
             with self.assertRaises(ValueError):

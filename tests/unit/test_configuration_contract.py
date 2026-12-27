@@ -260,6 +260,36 @@ def ob(oid, profile, applicability="applicable"):
 
 
 class ConfigurationContract(unittest.TestCase):
+    def test_declared_requirement_scope_and_parameter_values_are_compared(self):
+        requirements = [
+            dict(id="REQ-ONE", revision=1, lifecycle="draft", applicability=dict(profiles=["p1"], condition="p1 only")),
+            dict(id="REQ-BOTH", revision=1, applicability=dict(profiles=["p1", "p3"], condition="both")),
+            dict(id="REQ-UNKNOWN", applicability={}),
+        ]
+        a, b = side("p1", 1), side("p3", 3)
+        a["requirements"] = b["requirements"] = requirements
+        result = cc.diff(a, b)
+        self.assertEqual(result["requirementsStatus"], "compared")
+        rows = {r["id"]: r for r in result["requirements"]}
+        self.assertEqual((rows["REQ-ONE"]["base"], rows["REQ-ONE"]["target"]), ("applicable", "notApplicable"))
+        self.assertNotIn("REQ-BOTH", rows)
+        self.assertEqual(rows["REQ-UNKNOWN"]["change"], "unknown")
+        self.assertTrue(any(p["name"] == "DEPTH" and p["base"] == "1" and p["target"] == "3"
+                            for p in result["parameters"]))
+
+    def test_requirement_inventory_missing_is_unknown_and_not_a_removal(self):
+        a, b = side("p1", 1), side("p3", 3)
+        a["requirements"] = [dict(id="REQ-ONE", applicability=dict(profiles=["p1"], condition="p1"))]
+        result = cc.diff(a, b)
+        self.assertEqual((result["requirements"], result["requirementsStatus"]), ([], "unknown"))
+        b["requirements"] = []
+        self.assertEqual(cc.diff(a, b)["requirements"][0]["change"], "removed")
+        b["elaboration"] = None
+        b["requirements"] = [dict(id="REQ-ONE", applicability=dict(profiles=["p1"], condition="p1"))]
+        result = cc.diff(a, b)
+        self.assertEqual(result["status"], "unknown")
+        self.assertEqual(result["requirements"][0]["target"], "notApplicable")
+
     def test_port_width(self):
         self.assertEqual(cc.port_width("logic"), 1)
         self.assertEqual(cc.port_width("logic[1:0]"), 2)

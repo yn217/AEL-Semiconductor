@@ -411,15 +411,55 @@ def _definition(item):
     return item.get("module"), item.get("definitionRef")
 
 
+def _requirement_states(side):
+    """Read declared profile scope. Free-text conditions are displayed, never evaluated as expressions."""
+    if not isinstance(side.get("requirements"), (list, tuple)):
+        return None
+    profile = side.get("profileId")
+    rows = {}
+    for requirement in side["requirements"] or []:
+        rid = requirement.get("id")
+        if not isinstance(rid, str):
+            continue
+        scope = requirement.get("applicability")
+        profiles = scope.get("profiles") if isinstance(scope, dict) else None
+        if not profile or not isinstance(profiles, list) or not profiles:
+            state = UNKNOWN
+        else:
+            state = "applicable" if profile in profiles else "notApplicable"
+        entry = dict(applicability=state, condition=scope.get("condition") if isinstance(scope, dict) else None,
+                     revision=requirement.get("revision"), lifecycle=requirement.get("lifecycle"))
+        # Ambiguous IDs cannot safely be aligned across snapshots.
+        rows[rid] = dict(applicability=UNKNOWN, condition=None, revision=None, lifecycle=None) if rid in rows else entry
+    return rows
+
+
+def _requirement_diff(base, target):
+    a, b = _requirement_states(base), _requirement_states(target)
+    if a is None or b is None:
+        return [], "unknown"
+    rows = []
+    for rid in sorted(a.keys() | b.keys()):
+        left, right = a.get(rid), b.get(rid)
+        sa = left["applicability"] if left else "notPresent"
+        sb = right["applicability"] if right else "notPresent"
+        if left == right and sa != UNKNOWN:
+            continue
+        change = UNKNOWN if UNKNOWN in (sa, sb) else "added" if left is None else "removed" if right is None else "changed"
+        rows.append(dict(id=rid, change=change, base=sa, target=sb, baseRecord=left, targetRecord=right))
+    return rows, "compared"
+
+
 def diff(base, target):
     """base/target: dict(snapshotId, profileId, profile, elaboration, obligations, runs)."""
     result = dict(base=dict(snapshotId=base.get("snapshotId"), profileId=base.get("profileId")),
                   target=dict(snapshotId=target.get("snapshotId"), profileId=target.get("profileId")))
     missing = [name for name, side in (("base", base), ("target", target)) if not _usable(side)]
     if missing:
+        requirements, requirements_status = _requirement_diff(base, target)
         return dict(result, status=UNKNOWN, reason="elaboration unavailable: " + ", ".join(missing),
                     parameters=[], widths=[], instances=dict(added=[], removed=[], changed=[], unselected=[]),
-                    obligations=[], evidence=[])
+                    obligations=[], evidence=[], requirements=requirements, requirementsStatus=requirements_status)
     pa, pb = _parameters(base), _parameters(target)
     parameters = []
     for key in sorted(set(pa) | set(pb)):
@@ -470,10 +510,14 @@ def diff(base, target):
     evidence = [dict(id=rid, profileId=row["profileId"], freshness=row.get("freshness", UNKNOWN),
                      counts=row.get("freshness") == "current" and bool(row.get("obligationRefs")))
                 for rid, row in sorted(rb.items())]
+    requirements, requirements_status = _requirement_diff(base, target)
     partial = bool(not _complete(base) or not _complete(target)
-                   or any(k[1] is None for k in list(ta) + list(tb)))
+                   or any(k[1] is None for k in list(ta) + list(tb))
+                   or any(r["change"] == UNKNOWN for r in requirements)
+                   or (requirements_status == "unknown" and ("requirements" in base or "requirements" in target)))
     return dict(result, status="compared", partial=partial, parameters=parameters, widths=widths,
-                instances=instances, unresolvedInstances=sorted(unresolved), obligations=obligations, evidence=evidence)
+                instances=instances, unresolvedInstances=sorted(unresolved), obligations=obligations, evidence=evidence,
+                requirements=requirements, requirementsStatus=requirements_status)
 
 
 def profile_identity(profile_id, resolved, config_digest=None):

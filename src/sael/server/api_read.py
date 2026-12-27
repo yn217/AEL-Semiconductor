@@ -380,6 +380,61 @@ class View:
                 following = cursor(offset + limit)
             data = dict({k: v for k, v in built.items() if k != "pages"}, snapshotId=self.snapshot, profileId=m.profile, contentHash=source.hash,
                         complete=built["complete"] and not unavailable, unavailableArtifacts=unavailable, units=units)
+        elif route == "defect-regression":
+            from sael.review.defect_regression_view import build_regression_review
+            raw = p.get("records", "{}")
+            require(len(raw) <= 16000, 400, "Defect input exceeds limit")
+            try:
+                record = json.loads(raw)
+                require(isinstance(record, dict) and isinstance(record.get("current"), dict)
+                        and record["current"].get("snapshotId") == self.snapshot
+                        and record["current"].get("profileId") == m.profile, 409, "Defect scope conflict")
+                data = build_regression_review(record["defect"], record.get("occurrence"), record.get("before"),
+                    record.get("after"), record.get("baseline"), record["current"], record.get("case"), record.get("fix"))
+                data["candidateOnly"] = True
+            except (ValueError, TypeError, KeyError) as exc:
+                raise RequestError(422, "Invalid defect review: " + str(exc)) from exc
+        elif route == "performance-compare":
+            from sael.analysis.performance_comparison_preview import compare_pinned
+            raw = p.get("records", "{}")
+            require(len(raw) <= 16000, 400, "Performance comparison input exceeds limit")
+            try:
+                record = json.loads(raw)
+                require(isinstance(record, dict) and record.get("scopeB") == [self.snapshot, m.profile],
+                        409, "Target performance scope conflict")
+                data = compare_pinned(record.get("a"), record.get("b"), record.get("scopeA"),
+                                      record["scopeB"], record.get("bases"), record.get("cycleDomains"))
+                data["candidateOnly"] = True
+            except (ValueError, TypeError, KeyError) as exc:
+                raise RequestError(422, "Invalid performance comparison: " + str(exc)) from exc
+        elif route == "physical-consistency":
+            from sael.core.physical_consistency import compare_measurement, power_reduction
+            raw = p.get("records", "{}")
+            require(len(raw) <= 16000, 400, "Physical comparison input exceeds limit")
+            try:
+                record = json.loads(raw)
+                require(isinstance(record, dict) and isinstance(record.get("expected"), dict)
+                        and isinstance(record.get("observed"), dict), 422, "Expected physical records")
+                require(all(r.get("profileId") == m.profile and r.get("snapshotId") == self.snapshot
+                            for r in (record["expected"], record["observed"])), 409, "Physical scope conflict")
+                kind = record.get("kind")
+                require(kind in ("measurement", "power_reduction"), 422, "Unknown physical comparison")
+                compare = compare_measurement if kind == "measurement" else power_reduction
+                data = dict(kind=kind, finding=compare(record["expected"], record["observed"]), candidateOnly=True)
+            except (ValueError, TypeError, KeyError) as exc:
+                raise RequestError(422, "Invalid physical records: " + str(exc)) from exc
+        elif route == "ip-compatibility":
+            from sael.core.ip_compat import compare_releases, compatibility_record
+            raw = p.get("records", "{}")
+            require(len(raw) <= 16000, 400, "IP comparison input exceeds limit")
+            try:
+                record = json.loads(raw)
+                require(isinstance(record, dict), 422, "Expected release pair")
+                report = compare_releases(record["old"], record["new"])
+                report["scope"] = dict(snapshotId=self.snapshot, profileId=m.profile)
+                data = compatibility_record(report)
+            except (ValueError, TypeError, KeyError) as exc:
+                raise RequestError(422, "Invalid IP release pair: " + str(exc)) from exc
         elif route == "bit-mapping":
             from sael.core.bit_mapping import mapping_window
             raw = p.get("records", "{}")

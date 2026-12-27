@@ -26,11 +26,24 @@ class ImpactRows(list):
         self._retest = None
         self._retest_key = None
         self._retest_lock = Lock()
+        self._eco = None
+        self._eco_key = None
+        self._eco_lock = Lock()
+
+    def eco_review(self, baseline, current):
+        from sael.analysis.eco_change_review import build_review
+        with self._eco_lock:
+            if self._eco is None or self._eco_key is not current:
+                self._eco = build_review(baseline, current, self)
+                self._eco_key = current
+            return self._eco
 
     def retest(self, current):
         with self._retest_lock:
-            key = (current.project_id, current.profile, current.snapshot_id)
-            if self._retest is None or self._retest_key != key:
+            # Loaded models identify their project in config. Keep the model
+            # alive with the cache entry so object identity cannot be reused.
+            key = current
+            if self._retest is None or self._retest_key is not key:
                 self._retest = retest_preview(self, current)
                 self._retest_key = key
             return self._retest
