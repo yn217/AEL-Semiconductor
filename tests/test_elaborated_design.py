@@ -14,7 +14,7 @@ from elaborated_design import (classify_driver_load, classify_process, expressio
 
 def compile_text(text, tops=("top",)):
     data = dict(sources=[dict(id="A", path="t.sv", text=text)], includes=[], tops=list(tops),
-                defines={}, parameters={}, includeDirs=[], hasIncludes=False)
+                defines={}, parameters={}, includeDirs=[], hasIncludes=False, includeEdges={})
     return elaboration.compile_profile(data)
 
 

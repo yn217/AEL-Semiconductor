@@ -181,6 +181,8 @@ def stage_report(result):
             row.update(state="unsupported", reason=UNSUPPORTED[number])
         elif number == 1 and cycles:
             row.update(state="failed", reason="include cycle", cycles=cycles)
+        elif number == 1 and "includeEdges" not in result:
+            row.update(state="unknown", reason="include graph not evidenced")
         elif number == 3 and failed:
             row.update(state="failed", reason=result.get("diagnostics") or "parse failed")
         elif number == 4 and unresolved:

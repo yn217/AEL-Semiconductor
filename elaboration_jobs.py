@@ -4,6 +4,7 @@ import threading
 import uuid
 import subprocess
 
+import elaborated_design
 import elaboration
 from source_index import Changed, IndexCancelled
 
@@ -44,7 +45,9 @@ class ElaborationJobs:
                     else:
                         if baseline is not None and '_impact' in result:
                             result['_baselineSnapshotId'] = baseline.snapshot_id
+                        previous = baseline.elaboration_result if baseline is not None else None
                         model.elaboration_result = result
+                        model.elaboration_publication = elaborated_design.publish(previous, result)[1]
                         job['state'] = 'completed'
             except IndexCancelled:
                 with self.lock:

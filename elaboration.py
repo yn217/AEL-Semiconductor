@@ -134,6 +134,8 @@ def compile_profile(data):
         parser = None
     import platform
     output_digest = normalized_digest(result)
+    if "includeEdges" in data:
+        result["includeEdges"] = data["includeEdges"]
     result.update(parserVersion=parser, platform=platform.platform(), normalizedDigest=output_digest,
                   executionEvidence=dict(inputDigest=config_digest(data), outputDigest=output_digest,
                                          parserVersion=parser, status=result.get("status")))
@@ -383,8 +385,10 @@ def _connections(slang, instance):
                    actualWidth=None, formalWidth=None, conversion=None)
         if isinstance(port, slang.ast.InterfacePortSymbol):
             iface = conn.ifaceConn
+            modport = iface[1] if isinstance(iface, tuple) and len(iface) > 1 else None
             iface = iface[0] if isinstance(iface, tuple) else iface
-            row.update(state="connected" if iface is not None else "unconnected", formKind="interface")
+            row.update(state="connected" if iface is not None else "unconnected", formKind="interface",
+                       modport=getattr(modport, "name", None) or None)
             rows.append(row)
             continue
         expr = conn.expression
