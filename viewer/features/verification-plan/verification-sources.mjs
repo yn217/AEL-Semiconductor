@@ -58,8 +58,21 @@ export function setupVerificationSources(button,{request,snapshot,getSelection=(
       headers:{'Content-Type':'application/json','X-SAEL-Session':snapshot.session||'','X-SAEL-Confirm':'yes'},
       body:JSON.stringify({operation,...body})})
     const result=await response.json()
-    if(!response.ok)throw Error(result.message||'判断を取得できませんでした。')
+    if(!response.ok){
+      const error=Error(result.message||'判断を取得できませんでした。')
+      error.status=response.status
+      throw error
+    }
     return result
+  }
+  function revokeReviewAccess(host){
+    reviewController?.abort()
+    drafts.clear()
+    histories.clear()
+    updateDraftStatus()
+    host.replaceChildren(node('p','アクセス権限を確認できません。再認可後に開き直してください。'))
+    $('rows').replaceChildren()
+    controller?.abort()
   }
   async function review(traceId){
     reviewController?.abort();reviewController=new AbortController();const signal=reviewController.signal
@@ -365,6 +378,7 @@ export function setupVerificationSources(button,{request,snapshot,getSelection=(
           if(signal.aborted)return
           drafts.delete(savedDraftKey);updateDraftStatus();data.judgments[payload.aspect]=result;display();status.textContent='保存しました · version '+result.version;channel?.postMessage({snapshotId:ctx.snapshotId,profileId:ctx.profileId,traceId,aspect:payload.aspect,version:result.version})
         }catch(error){
+          if(error.status===401||error.status===403){revokeReviewAccess(host);return}
           timing('commit',signal.aborted?'interrupted':'failed')
           if(!signal.aborted){
             status.textContent='保存結果を照会中…'
@@ -400,7 +414,7 @@ export function setupVerificationSources(button,{request,snapshot,getSelection=(
       actions.append(state,reason,undo,redo,confirmation,save,reload,discard)
       host.append(recovery)
       host.append(progress,aspect,previous,next,unresolved,evidence,actions);display()
-    }catch(error){if(!signal.aborted)host.replaceChildren(node('p',error.message))}
+    }catch(error){if(error.status===401||error.status===403){revokeReviewAccess(host);return}if(!signal.aborted)host.replaceChildren(node('p',error.message))}
   }
   async function load(start=0,openItem=null){
     controller?.abort();reviewController?.abort();$('review').replaceChildren()
