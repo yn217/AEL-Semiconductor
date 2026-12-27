@@ -70,8 +70,9 @@ class DftExplorationTests(unittest.TestCase):
     def test_dispositions_and_obligation_links(self):
         ids = [c['id'] for c in explore(SPEC)['candidates']]
         spec = dict(deepcopy(SPEC), dispositions=[
-            dict(candidateId=ids[0], status='explored', evidenceRefs=['RUN-1']),
-            dict(candidateId=ids[1], status='not_applicable', reason='no exit path in this profile', sourceAnchorRefs=['A9'])],
+            dict(candidateId=ids[0], status='explored', evidenceRefs=['RUN-1'], profile='P1', snapshot='S1'),
+            dict(candidateId=ids[1], status='not_applicable', reason='no exit path in this profile', sourceAnchorRefs=['A9'],
+                 profile='P1', snapshot='S1')],
             obligationLinks=[dict(candidateId=ids[0], obligationId='OB-1')])
         r = explore(spec, obligations=['OB-1'])
         self.assertEqual(r['counts']['explored'], 1)
@@ -82,16 +83,25 @@ class DftExplorationTests(unittest.TestCase):
 
     def test_completes_only_when_every_candidate_is_disposed(self):
         ids = [c['id'] for c in explore(SPEC)['candidates']]
-        spec = dict(deepcopy(SPEC), dispositions=[dict(candidateId=i, status='explored', evidenceRefs=['R']) for i in ids])
+        spec = dict(deepcopy(SPEC), dispositions=[dict(candidateId=i, status='explored', evidenceRefs=['R'], profile='P1',
+                                                       snapshot='S1') for i in ids])
         self.assertTrue(explore(spec)['complete'])
 
     def test_stale_disposition_from_other_snapshot_or_profile_not_counted(self):
         cid = explore(SPEC)['candidates'][0]['id']
-        for extra in (dict(snapshot='S0'), dict(profile='P0')):
+        for extra in (dict(profile='P1', snapshot='S0'), dict(profile='P0', snapshot='S1')):
             spec = dict(deepcopy(SPEC), dispositions=[dict(candidateId=cid, status='explored', evidenceRefs=['R'], **extra)])
             r = explore(spec)
             self.assertEqual(r['counts']['stale'], 1)
             self.assertEqual(r['counts']['explored'], 0)
+
+    def test_disposition_without_version_is_unknown_not_current(self):
+        cid = explore(SPEC)['candidates'][0]['id']
+        spec = dict(deepcopy(SPEC), dispositions=[dict(candidateId=cid, status='explored', evidenceRefs=['R'])])
+        r = explore(spec)
+        self.assertEqual(r['counts']['explored'], 0)
+        self.assertEqual(r['counts']['unknown'], 1)
+        self.assertFalse(r['complete'])
 
     def test_invalid_input_rejected(self):
         cid = explore(SPEC)['candidates'][0]['id']
@@ -128,9 +138,10 @@ class RegistrationTests(unittest.TestCase):
         base = explore(SPEC)
         ids = [c['id'] for c in base['candidates']]
         spec = dict(deepcopy(SPEC), dispositions=[
-            dict(candidateId=ids[0], status='explored', evidenceRefs=['R']),
-            dict(candidateId=ids[2], status='not_applicable', reason='n/a', sourceAnchorRefs=['A9']),
-            dict(candidateId=ids[3], status='explored', evidenceRefs=['R'], snapshot='S0')])
+            dict(candidateId=ids[0], status='explored', evidenceRefs=['R'], profile='P1', snapshot='S1'),
+            dict(candidateId=ids[2], status='not_applicable', reason='n/a', sourceAnchorRefs=['A9'], profile='P1',
+                 snapshot='S1'),
+            dict(candidateId=ids[3], status='explored', evidenceRefs=['R'], profile='P1', snapshot='S0')])
         r = explore(spec)
         rows, reg = dft_candidate_rows('T1', 'P1', r)
         self.assertEqual(set(reg), set(ids) - {ids[0], ids[2]})

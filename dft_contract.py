@@ -296,7 +296,9 @@ def memory_assignment(memories, tests):
         else:
             status = "unassigned"
             findings.append(dict(code="MEMORY_UNASSIGNED", **_label(mem)))
-        rows.append(dict(_label(mem), status=status, testRefs=[t.get("id") for t in assigned]))
+        rows.append(dict(_label(mem), status=status, testRefs=[t.get("id") for t in assigned],
+                         repairPolicies=[_shown(t.get("repairPolicy")) if _present(t.get("repairPolicy")) else "unknown"
+                                         for t in assigned]))
     for test in tests:
         if _marker(test.get("memoryRef")):
             findings.append(dict(code="TEST_MEMORY_UNKNOWN", **_label(test)))

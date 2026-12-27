@@ -84,7 +84,7 @@ class At(unittest.TestCase):
 
     def test_at05_stale_after_profile_or_snapshot_change(self):
         cid = explore(SPEC)['candidates'][0]['id']
-        disp = dict(candidateId=cid, status='explored', evidenceRefs=['RUN-1'])
+        disp = dict(candidateId=cid, status='explored', evidenceRefs=['RUN-1'], profile='P1', snapshot='S1')
         cur = explore(dict(SPEC, dispositions=[disp]))
         self.assertEqual((cur['counts']['explored'], cur['counts']['stale']), (1, 0))
         for change in (dict(snapshot='S2'), dict(profile='P2')):

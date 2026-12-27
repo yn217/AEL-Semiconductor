@@ -119,6 +119,15 @@ class DftGui(unittest.TestCase):
         self.assertEqual([x["status"] for x in r["rows"]], ["assigned", "unassigned"])
         self.assertIn("MEMORY_UNASSIGNED", codes(r["findings"]))
 
+    def test_repair_policy_is_shown_and_missing_is_unknown(self):
+        tests = [dict(TESTS[0], repairPolicy="repair on fail")]
+        row = dft.memory_assignment(MEMS, tests)["rows"][0]
+        self.assertEqual(row["repairPolicies"], ["repair on fail"])
+        row = dft.memory_assignment(MEMS, TESTS)["rows"][0]
+        self.assertEqual(row["repairPolicies"], ["unknown"])
+        row = dft.memory_assignment(MEMS, [dict(TESTS[0], repairPolicy=dict(status="unknown"))])["rows"][0]
+        self.assertEqual(row["repairPolicies"], ["unknown"])
+
     def test_out_of_scope_must_be_declared(self):
         r = dft.memory_assignment([dict(id="X", outOfScope=True)], [])
         self.assertEqual(r["rows"][0]["status"], "outOfScope")

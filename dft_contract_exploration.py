@@ -116,7 +116,9 @@ def explore(spec, obligations=None):
             status = UNKNOWN
         elif d is None:
             status = UNEXPLORED
-        elif d.get('profile', profile) != profile or d.get('snapshot', snapshot) != snapshot:
+        elif 'profile' not in d or 'snapshot' not in d:
+            status = UNKNOWN
+        elif d['profile'] != profile or d['snapshot'] != snapshot:
             status = STALE
         else:
             status = d['status']
