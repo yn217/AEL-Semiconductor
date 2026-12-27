@@ -22,7 +22,7 @@ import subprocess
 import tempfile
 import unittest
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 RTL = ROOT / "examples/axi_write_arbiter/rtl/axi_write_arbiter.sv"
 SVA = ROOT / "examples/axi_write_arbiter/verif/axi_write_arbiter_sva.sv"
 TB = ROOT / "tests/axi_write_arbiter_trace_tb.sv"

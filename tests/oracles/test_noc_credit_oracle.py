@@ -8,7 +8,7 @@ from pathlib import Path
 import importlib.util
 import unittest
 
-PATH = Path(__file__).resolve().parents[1] / "examples/noc_credit/verif/noc_credit_oracle.py"
+PATH = Path(__file__).resolve().parents[2] / "examples/noc_credit/verif/noc_credit_oracle.py"
 spec = importlib.util.spec_from_file_location("noc_credit_oracle", PATH)
 orc = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(orc)

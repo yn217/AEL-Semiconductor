@@ -20,7 +20,7 @@ import subprocess
 import tempfile
 import unittest
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 RTL_DIR = ROOT / "examples/noc_credit/rtl"
 VERIF = ROOT / "examples/noc_credit/verif"
 TB = ROOT / "tests/noc_credit_trace_tb.sv"

@@ -27,8 +27,8 @@ jobs:
           NOC_CREDIT_LOG_DIR: ${{ github.workspace }}/noc-credit-logs
           PYTHONDONTWRITEBYTECODE: '1'
         run: |
-          python3 -m unittest discover -s tests -p test_noc_credit_oracle.py -v
-          python3 -m unittest discover -s tests -p test_noc_credit_rtl_oracle.py -v
+          python3 -m unittest discover -s tests/oracles -p test_noc_credit_oracle.py -v
+          python3 -m unittest discover -s tests/oracles -p test_noc_credit_rtl_oracle.py -v
       - name: Upload separate normal and fault evidence
         if: always()
         uses: actions/upload-artifact@v4

@@ -10,7 +10,7 @@ import importlib.util
 import unittest
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 spec = importlib.util.spec_from_file_location(
     "awa_oracle", ROOT / "examples/axi_write_arbiter/verif/axi_write_arbiter_oracle.py")
 awa = importlib.util.module_from_spec(spec)

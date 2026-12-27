@@ -56791,6 +56791,203 @@
           "reason": ""
         }
       ]
+    },
+    {
+      "old_path": "test_axi_write_arbiter_oracle.py",
+      "new_path": "oracles/test_axi_write_arbiter_oracle.py",
+      "category": "oracles",
+      "status": "existing-test",
+      "sha256_before": "b6605e03fe33b9930c26cf7cbfd87c05d84bd17bc53f690aa76d2aaddc97c342",
+      "sha256_after": "34ed5377a002e7549b5024e66f6267e987e9eb1827134a2cfdc70f82401f32eb",
+      "content_changed": true,
+      "test_ids": 6,
+      "skip_markers": 0,
+      "collection": [
+        {
+          "id": "test_axi_write_arbiter_oracle.AxiWriteArbiterOracleTest.test_each_fault_is_detected_at_its_checkpoint",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_axi_write_arbiter_oracle.AxiWriteArbiterOracleTest.test_env_violation_is_separate_from_failure",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_axi_write_arbiter_oracle.AxiWriteArbiterOracleTest.test_gold_passes_with_all_requirements_checked",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_axi_write_arbiter_oracle.AxiWriteArbiterOracleTest.test_gold_trace_edited_baseline_unchanged",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_axi_write_arbiter_oracle.AxiWriteArbiterOracleTest.test_max_awlen_counts_256_accepted_beats",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_axi_write_arbiter_oracle.AxiWriteArbiterOracleTest.test_observed_accept_does_not_steer_the_ledger",
+          "skip": false,
+          "reason": ""
+        }
+      ]
+    },
+    {
+      "old_path": "test_axi_write_arbiter_rtl_oracle.py",
+      "new_path": "oracles/test_axi_write_arbiter_rtl_oracle.py",
+      "category": "oracles",
+      "status": "existing-test",
+      "sha256_before": "83710bc607eb35b8b3801e2519a5abe411938ca4dc17cff3884d1ca5394e9211",
+      "sha256_after": "3b1c3b77e7957ec2cb3f490fd7203e81ec312fc7a3b595d319f83eb28c4fbd5d",
+      "content_changed": true,
+      "test_ids": 6,
+      "skip_markers": 1,
+      "collection": [
+        {
+          "id": "test_axi_write_arbiter_rtl_oracle.AxiWriteArbiterRtlOracleTest.test_normal_and_fault_controls_with_oracle_and_sva",
+          "skip": true,
+          "reason": "Verilator is required for the RTL run"
+        },
+        {
+          "id": "test_axi_write_arbiter_rtl_oracle.TraceParserAndLogTest.test_bid_mismatch_is_an_environment_violation",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_axi_write_arbiter_rtl_oracle.TraceParserAndLogTest.test_conforming_trace_passes",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_axi_write_arbiter_rtl_oracle.TraceParserAndLogTest.test_logs_are_separate",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_axi_write_arbiter_rtl_oracle.TraceParserAndLogTest.test_malformed_line_is_rejected",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_axi_write_arbiter_rtl_oracle.TraceParserAndLogTest.test_wrong_target_payload_and_wrong_b_route_fail",
+          "skip": false,
+          "reason": ""
+        }
+      ]
+    },
+    {
+      "old_path": "test_noc_credit_oracle.py",
+      "new_path": "oracles/test_noc_credit_oracle.py",
+      "category": "oracles",
+      "status": "existing-test",
+      "sha256_before": "792df6a9a67468cdc44fca89b041df0f3bd33dc9a60fb375335802652f9a5f89",
+      "sha256_after": "e372e97bbc96bec98b93b1c71fa8d78cb3301852c2de76d6c93e78ac034659e9",
+      "content_changed": true,
+      "test_ids": 10,
+      "skip_markers": 0,
+      "collection": [
+        {
+          "id": "test_noc_credit_oracle.OracleTest.test_conforming_traces_pass",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_noc_credit_oracle.OracleTest.test_credit_exhaustion_is_exercised",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_noc_credit_oracle.OracleTest.test_each_fault_is_detected",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_noc_credit_oracle.OracleTest.test_illegal_return_is_recorded_and_must_be_flagged",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_noc_credit_oracle.OracleTest.test_missing_violation_flag_is_detected",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_noc_credit_oracle.OracleTest.test_orphan_body_and_tail_are_environment_violations_until_reset",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_noc_credit_oracle.OracleTest.test_owner_held_until_tail_accepted",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_noc_credit_oracle.OracleTest.test_same_edge_return_at_zero_credit_not_usable",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_noc_credit_oracle.OracleTest.test_send_and_return_same_vc_keeps_credit_and_other_vc_separate",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_noc_credit_oracle.OracleTest.test_send_without_credit_is_flagged",
+          "skip": false,
+          "reason": ""
+        }
+      ]
+    },
+    {
+      "old_path": "test_noc_credit_rtl_oracle.py",
+      "new_path": "oracles/test_noc_credit_rtl_oracle.py",
+      "category": "oracles",
+      "status": "existing-test",
+      "sha256_before": "5f6b8aa8ab7762810914e5e2e2f4c5afa0822b68dade5d56497f86175272df1a",
+      "sha256_after": "3995b119a1368ba98d9042ede18df38e2a926ee665ee64faec8a5db9d71b2568",
+      "content_changed": true,
+      "test_ids": 7,
+      "skip_markers": 1,
+      "collection": [
+        {
+          "id": "test_noc_credit_rtl_oracle.NocCreditRtlOracleTest.test_normal_and_fault_controls_with_oracle_and_sva",
+          "skip": true,
+          "reason": "Verilator is required for the RTL run"
+        },
+        {
+          "id": "test_noc_credit_rtl_oracle.NocCreditRtlOracleTest.test_orphan_packet_environment_control",
+          "skip": true,
+          "reason": "Verilator is required for the RTL run"
+        },
+        {
+          "id": "test_noc_credit_rtl_oracle.TraceParserAndLogTest.test_classification_and_separate_logs",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_noc_credit_rtl_oracle.TraceParserAndLogTest.test_injected_fault_in_text_trace_is_detected",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_noc_credit_rtl_oracle.TraceParserAndLogTest.test_malformed_line_is_rejected",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_noc_credit_rtl_oracle.TraceParserAndLogTest.test_non_trace_lines_are_ignored_and_done_is_read",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_noc_credit_rtl_oracle.TraceParserAndLogTest.test_roundtrip_of_conforming_trace_passes_oracle",
+          "skip": false,
+          "reason": ""
+        }
+      ]
     }
   ]
 }

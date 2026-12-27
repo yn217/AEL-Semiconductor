@@ -2044,8 +2044,8 @@
       },
       "tests": [
         {
-          "path": "tests/test_noc_credit_oracle.py",
-          "command": "python -m unittest discover -s tests -p test_noc_credit_oracle.py",
+          "path": "tests/oracles/test_noc_credit_oracle.py",
+          "command": "python -m unittest discover -s tests/oracles -p test_noc_credit_oracle.py",
           "result": "not_run"
         },
         {
