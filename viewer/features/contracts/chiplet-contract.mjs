@@ -41,17 +41,17 @@ export function currentEvidence(logs=[],pin){
 // Core (chiplet_view.py) judges endpoints, accept permission, lanes and logs; this only reshapes them for drawing.
 export function buildChipletView(payload,pin){
   const anchors=(v)=>Array.isArray(v)&&v.length?[...v]:UNKNOWN
-  const links=(payload?.links||[]).map(l=>({id:l.id,contract:l.contract,state:l.state,lanes:l.lanes,
+  const links=(payload?.links||[]).map(l=>({id:l.id,contract:l.contract,state:l.state,lanes:l.lanes,judgement:l.judgement,
     sourceAnchorRefs:anchors(l.sourceAnchorRefs),rtlAnchorRefs:anchors(l.rtlAnchorRefs)}))
   return {pin:pinCheck(payload,pin),dies:buildDieTree(payload?.dies),links,logs:payload?.logs||[]}
 }
 
-export function setupChipletContract(button,{request,snapshot,profileId}){
+export function setupChipletContract(button,{request,snapshot,profileId,jump}){
   const dialog=document.createElement('dialog')
   dialog.id='chiplet-contract-view';dialog.className='decision-preview';dialog.setAttribute('aria-label','Chiplet契約')
   dialog.innerHTML='<header><strong>Chiplet契約 (候補)</strong><button data-close>閉じる</button></header>'+
     '<label>対象profile <input data-cc-target-profile></label> <label>対象版 <input data-cc-target-snapshot></label> <button data-cc-load>読込</button>'+
-    '<p role="status" data-cc-status></p><div data-cc-dies></div><div data-cc-links></div><div data-cc-logs></div><p data-cc-selected></p>'
+    '<p role="status" data-cc-status></p><div data-cc-dies></div><div data-cc-links></div><div data-cc-logs></div><p data-cc-selected></p><div data-cc-anchors></div>'
   document.body.append(dialog)
   const q=s=>dialog.querySelector(s)
   const status=q('[data-cc-status]')
@@ -73,10 +73,18 @@ export function setupChipletContract(button,{request,snapshot,profileId}){
       b.dataset.ccLink=l.id;b.dataset.ccAccept=text(l.state.acceptAllowed);b.dataset.ccActive=text(l.state.active)
       b.dataset.ccDegraded=text(l.lanes.degraded);b.dataset.ccLaneTotal=text(l.lanes.totalWidth)
       b.dataset.ccMismatch=l.contract.rows.filter(r=>r.result==='mismatch').map(r=>r.field).join(',')
+      const findings=(l.judgement?.findings||[]).map(f=>f.code)
+      b.dataset.ccJudgement=text(l.judgement?.status);b.dataset.ccFindings=findings.join(',')
       b.textContent=`${l.id} active ${text(l.state.active)} / accept ${text(l.state.acceptAllowed)} / lanes ${text(l.lanes.totalWidth)} degraded ${text(l.lanes.degraded)} / `+
-        l.contract.rows.map(r=>`${r.field}:${r.result}`).join(' ')
+        l.contract.rows.map(r=>`${r.field}:${r.result}`).join(' ')+` / judgement ${text(l.judgement?.status)}`+(findings.length?` [${findings.join(', ')}]`:'')
       b.addEventListener('click',()=>{
         const id='link:'+l.id;dialog.dataset.ccSelected=id;q('[data-cc-selected]').textContent=id+' source '+[].concat(l.sourceAnchorRefs).join(',')+' rtl '+[].concat(l.rtlAnchorRefs).join(',')
+        const box=q('[data-cc-anchors]');box.replaceChildren()
+        for(const [side,refs] of [['原文',l.sourceAnchorRefs],['RTL/検証',l.rtlAnchorRefs]])for(const ref of [].concat(refs||[])){
+          const a=document.createElement('button');a.dataset.ccAnchor=ref;a.textContent=side+' '+ref
+          a.addEventListener('click',()=>{dialog.dataset.ccJump=ref;record({jump:ref});jump?.(ref)})
+          box.append(a)
+        }
         record({select:'link',id:l.id,sourceAnchorRefs:l.sourceAnchorRefs,rtlAnchorRefs:l.rtlAnchorRefs})
       })
       q('[data-cc-links]').append(b)

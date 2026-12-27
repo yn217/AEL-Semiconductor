@@ -116,15 +116,37 @@ class ReadApi(unittest.TestCase):
     def test_route_ok_and_pinning(self):
         view = make_view()
         code, body = view.get(URL, dict(snapshot="S1", profile="P1"))
-        self.assertEqual((code, body["snapshotId"], body["profileId"], body["data"]["status"]), (200, "S1", "P1", "ok"))
+        self.assertEqual((code, body["snapshotId"], body["profileId"], body["data"]["status"]), (200, "S1", "P1", "profile_mismatch"))
         self.assertEqual(view.get(URL, dict(snapshot="OLD", profile="P1"))[0], 409)
         self.assertEqual(view.get(URL, dict(snapshot="S1", profile="P2"))[0], 409)
         self.assertEqual(view.get(URL, dict(snapshot="S1"))[0], 400)
 
+    def test_route_loaded_profile_and_snapshot_are_judged(self):
+        view = make_view()
+        view.model.profile = "P-CHIPLET-DEMO"
+        view.snapshot = "SNAP-CHIPLET-DEMO"
+        code, body = view.get(URL, dict(snapshot="SNAP-CHIPLET-DEMO", profile="P-CHIPLET-DEMO"))
+        self.assertEqual((code, body["data"]["status"]), (200, "ok"))
+
     def test_route_target_profile_and_snapshot(self):
         view = make_view()
         self.assertEqual(view.get(URL, dict(snapshot="S1", profile="P1", targetProfile="X"))[1]["data"]["status"], "profile_mismatch")
-        self.assertEqual(view.get(URL, dict(snapshot="S1", profile="P1", targetSnapshot="X"))[1]["data"]["status"], "snapshot_mismatch")
+        self.assertEqual(view.get(URL, dict(snapshot="S1", profile="P1", targetProfile="P-CHIPLET-DEMO",
+                                            targetSnapshot="X"))[1]["data"]["status"], "snapshot_mismatch")
+
+
+class CoreJudgementOnLinks(unittest.TestCase):
+    def test_contradiction_fails_and_missing_evidence_stays_unknown(self):
+        links = {l["id"]: l["judgement"] for l in cv.view_for(FIXTURE)["links"]}
+        l1 = {f["code"] for f in links["L1"]["findings"]}
+        self.assertEqual((links["L1"]["status"], "CREDIT_UNIT_MISMATCH" in l1), ("fail", True))
+        self.assertEqual(links["L3"]["status"], "unknown")
+        self.assertIn("RECOVERY_UNKNOWN", {f["code"] for f in links["L3"]["findings"]})
+
+    def test_zero_width_is_an_error_not_unknown(self):
+        links = {l["id"]: l["judgement"] for l in cv.view_for(FIXTURE)["links"]}
+        self.assertIn("WIDTH_INVALID", {f["code"] for f in links["L2"]["findings"]})
+        self.assertEqual(links["L2"]["status"], "fail")
 
 
 class ViewerWiring(unittest.TestCase):

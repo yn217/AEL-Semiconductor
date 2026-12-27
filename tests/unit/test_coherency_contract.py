@@ -59,6 +59,12 @@ class Coherency(unittest.TestCase):
         rows[1]["stateRef"] = "C"
         self.assertEqual(coh.check_invariants(MODEL, rows)[0]["status"], "unknown")
 
+    def test_undeclared_protocol_never_passes_an_invariant(self):
+        rows = [dict(lineRef="L0", agentRef="a0", stateRef="A"), dict(lineRef="L0", agentRef="a1", stateRef="B")]
+        self.assertEqual(coh.check_invariants(MODEL, rows)[0]["status"], "pass")
+        result = coh.check_invariants(dict(MODEL, protocolRef=None), rows)
+        self.assertEqual((result[0]["status"], result[0]["reason"]), ("unknown", "protocol not declared"))
+
     def test_unadopted_invariant_and_no_data_are_unknown(self):
         m = dict(MODEL, invariants=[dict(id="I", kind="single_writer")])
         rows = [dict(lineRef="L0", agentRef="a0", stateRef="A")]

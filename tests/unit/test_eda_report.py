@@ -1,4 +1,5 @@
 import csv
+from decimal import Decimal
 import hashlib
 import json
 from pathlib import Path
@@ -71,6 +72,18 @@ class EdaTests(unittest.TestCase):
         self.assertEqual(eda.compare(c, dict(m, mode="active"))["status"], "incomparable")
         self.assertEqual(eda.compare(c, dict(m, unit="cycles"))["status"], "incomparable")
         self.assertEqual(eda.compare(c, dict(m, value=.006))["status"], "fail")
+
+    def test_frequency_units_convert_and_cycles_never_match_time(self):
+        c = dict(metric="frequency", operator=">=", value=800, unit="MHz", scope="fifo", mode="active",
+                 corner="ss", domain="clk", conditionsDigest="0"*64)
+        hz = eda.compare(c, dict(c, value="800000000", unit="Hz"))
+        self.assertEqual((hz["status"], Decimal(hz["margin"])), ("pass", 0))
+        self.assertEqual(eda.compare(c, dict(c, value="750000000", unit="Hz"))["status"], "fail")
+        ghz = eda.compare(dict(c, unit="Hz", value="800000000"), dict(c, value="0.8", unit="GHz"))
+        self.assertEqual((ghz["status"], Decimal(ghz["margin"])), ("pass", 0))
+        latency = dict(c, metric="latency", operator="<=", value=10, unit="cycles")
+        self.assertEqual(eda.compare(latency, dict(latency, value=5, unit="ns")),
+                         dict(status="incomparable", reasons=["unit"]))
 
     def test_stage_and_power_state_context(self):
         c = dict(metric="power", operator="<=", value=5, unit="mW", scope="fifo", mode="idle",
@@ -200,6 +213,41 @@ class EdaTests(unittest.TestCase):
             row = eda.page(updated, req["id"])["items"][0]
             self.assertEqual(row["status"], "pass")
             self.assertEqual(row["margin"], "1")
+
+    def test_synthetic_eda_measurement_is_never_a_formal_result(self):
+        fx = ImportFixture(self, "p.csv", csv_text([GOOD_ROW]))
+        req_path = fx.root / ".sael/requirements/REQ-FIFO-003-A.json"
+        req = json.loads(req_path.read_text("utf8"))
+        constraint = dict(id="LIMIT-01", metric="power", operator="<=", value=5, unit="mW", scope="fifo",
+                          mode="idle", corner="ss", domain="clk", conditionsDigest="0"*64, profiles=["default"])
+        req_path.write_text(json.dumps(dict(req, edaConstraints=[constraint])), "utf8")
+        model = model_loader.load(fx.root)
+        template = json.loads(fx.template.read_text("utf8"))
+        fx.template.write_text(json.dumps(dict(template, provenance="synthetic")), "utf8")
+        normalized = eda.normalize(model, fx.template, "ART-IN")
+        fx.template.write_text(json.dumps(normalized), "utf8")
+        evidence.import_manifest(model, fx.template, False)
+        updated = model_loader.load(fx.root)
+        self.assertEqual(updated.runs["EV-IN"], "demo")
+        row = eda.page(updated, req["id"])["items"][0]
+        self.assertEqual((row["status"], row["reason"], row["runState"]), ("informational", "demo", "demo"))
+        self.assertNotIn("margin", row)
+
+    def test_sarif_report_pointer_resolves_to_source_result(self):
+        text = json.dumps({"version": "2.1.0", "runs": [{"tool": {"driver": {"name": "lint-tool", "version": "1"}},
+            "results": [{"ruleId": "A", "message": {"text": "first"}},
+                        {"ruleId": "B", "message": {"text": "second"}}]}]})
+        fx = ImportFixture(self, "l.sarif", text, tool=("lint-tool", "1"))
+        items = sarif_adapter.normalize(fx.model, fx.template, "ART-IN", "lint")["edaDiagnostics"]
+        self.assertEqual(len(items), 2)
+        for item in items:
+            self.assertEqual((item["artifactId"], item["contentHash"]),
+                             ("ART-IN", hashlib.sha256(text.encode("utf8")).hexdigest()))
+            node = json.loads(text)
+            for part in item["reportPointer"].split("/")[1:]:
+                node = node[int(part)] if isinstance(node, list) else node[part]
+            self.assertEqual((node["ruleId"], node["message"]["text"]),
+                             (item["ruleId"], item["message"]))
 
 
 CONSTRAINT = dict(id="LIMIT-01", metric="power", operator="<=", value=5, unit="mW", scope="fifo", mode="idle",

@@ -35,10 +35,69 @@ class AsyncFifoInspectionEvidenceTests(unittest.TestCase):
             loaded = model_loader.load(project)
             self.assertEqual(loaded.runs["EV-STRUCT-01"], "current")
             self.assertNotEqual(loaded.execution.get("REQ-AF-003"), "pass")  # physical check remains missing
+            self.assertNotEqual(loaded.execution.get("REQ-AF-004"), "pass")  # FX-02 behavior is not executed
             changed = dict(receipt, inputIdentity="bad")
             with self.assertRaises(ValueError):
                 evidence_manifest(loaded, changed, "ART-INSPECTION", "STRUCT-02",
                                   run["startedAt"], run["endedAt"])
+
+    def test_fx02_full_from_read_pointer_domain_is_refused(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            project = shutil.copytree(ROOT / "examples/async_fifo", Path(tmp) / "fifo")
+            rtl = project / "rtl/async_fifo.sv"
+            text = rtl.read_text(encoding="utf8")
+            wrong = text.replace("assign full = (wgray == {~wq2_rgray", "assign full = (wgray == {~rq2_wgray")
+            self.assertNotEqual(wrong, text)
+            rtl.write_text(wrong, encoding="utf8", newline="\n")
+            with self.assertRaises(ValueError):
+                inspect_fifo(model_loader.load(project))
+
+    def test_cli_fifo_manifest_imports_current_run(self):
+        from contextlib import redirect_stdout
+        import io
+        from sael.cli.main import main
+        with tempfile.TemporaryDirectory() as tmp:
+            project = shutil.copytree(ROOT / "examples/async_fifo", Path(tmp) / "fifo")
+            raw = receipt_bytes(inspect_fifo(model_loader.load(project)))
+            (project / "verif/inspection.log").write_bytes(raw)
+            log = dict(schemaVersion=1, kind="Artifact", id="ART-INSPECTION", title="Inspection receipt",
+                       revision=1, lifecycle="draft", owner="fixture", artifactKind="log",
+                       path="verif/inspection.log", contentHash=hashlib.sha256(raw).hexdigest(), profiles=["default"])
+            (project / ".sael/artifacts/ART-INSPECTION.json").write_text(json.dumps(log), encoding="utf8")
+            manifest = Path(tmp) / "run.json"
+            argv = ["--project", str(project), "--format", "json", "evidence", "fifo-manifest",
+                    "--artifact", "ART-INSPECTION", "--run", "STRUCT-03",
+                    "--started-at", "2026-01-01T00:00:00Z", "--ended-at", "2026-01-01T00:00:01Z",
+                    "--output", str(manifest)]
+            with redirect_stdout(io.StringIO()):
+                self.assertEqual(main(argv), 0)
+            run = json.loads(manifest.read_text(encoding="utf8"))
+            status = {r["patternId"]: r["status"] for r in run["results"]}
+            self.assertEqual(status["VP-AF-07"], "pass")
+            self.assertEqual(status["VP-AF-01"], "inconclusive")
+            evidence.import_manifest(model_loader.load(project), manifest, False)
+            self.assertEqual(model_loader.load(project).runs["EV-STRUCT-03"], "current")
+
+    def test_cli_fifo_manifest_refuses_receipt_not_matching_log(self):
+        from contextlib import redirect_stdout
+        import io
+        from sael.cli.main import main
+        with tempfile.TemporaryDirectory() as tmp:
+            project = shutil.copytree(ROOT / "examples/async_fifo", Path(tmp) / "fifo")
+            raw = receipt_bytes(dict(inspect_fifo(model_loader.load(project)), inputIdentity="stale"))
+            (project / "verif/inspection.log").write_bytes(raw)
+            log = dict(schemaVersion=1, kind="Artifact", id="ART-INSPECTION", title="Inspection receipt",
+                       revision=1, lifecycle="draft", owner="fixture", artifactKind="log",
+                       path="verif/inspection.log", contentHash=hashlib.sha256(raw).hexdigest(), profiles=["default"])
+            (project / ".sael/artifacts/ART-INSPECTION.json").write_text(json.dumps(log), encoding="utf8")
+            manifest = Path(tmp) / "run.json"
+            argv = ["--project", str(project), "--format", "json", "evidence", "fifo-manifest",
+                    "--artifact", "ART-INSPECTION", "--run", "STRUCT-04",
+                    "--started-at", "2026-01-01T00:00:00Z", "--ended-at", "2026-01-01T00:00:01Z",
+                    "--output", str(manifest)]
+            with redirect_stdout(io.StringIO()):
+                self.assertEqual(main(argv), 2)
+            self.assertFalse(manifest.exists())
 
     def test_inspection_detects_first_stage_fanout(self):
         from sael.verification.async_fifo_workbench import _sync_structure
