@@ -5,7 +5,7 @@ import os
 import re
 import sys
 import threading
-from contextlib import nullcontext
+from contextlib import ExitStack, nullcontext
 from concurrent.futures import Future, ThreadPoolExecutor, TimeoutError, wait
 from array import array
 from bisect import bisect_left, bisect_right, insort
@@ -735,48 +735,48 @@ class Source:
         first_block = (first - 1) // STRIDE
         last_block = (first + count - 2) // STRIDE
         blocks = []
-        for block in range(first_block, last_block + 1):
-            key = self.path, self.stamp, self.hash, block
-            with _line_block_lock:
-                entry = _line_blocks.get(key)
-                if entry is not None:
-                    _line_blocks.move_to_end(key)
-                elif key in _line_block_seen:
-                    _line_block_seen.move_to_end(key)
-                    repeated = True
-                else:
-                    _line_block_seen[key] = None
-                    if len(_line_block_seen) > 2048:
-                        _line_block_seen.popitem(last=False)
-                    repeated = False
-            if entry is None or entry[1] is None:
-                start = self.offsets[block]
-                end = self.offsets[block + 1] if block + 1 < len(self.offsets) else self.stamp[2]
-                if (entry is None and not repeated) or end - start > 64 * 1024:
-                    return None
-                # Verify the open file before publishing any newly built block.
-                with self.path.open("rb") as stream:
-                    self.check(stream)
-                    self._cached_line_block(stream, block, build=True)
-                    self.check(stream)
+        with ExitStack() as stack:
+            stream = None
+            for block in range(first_block, last_block + 1):
+                key = self.path, self.stamp, self.hash, block
                 with _line_block_lock:
                     entry = _line_blocks.get(key)
+                    if entry is not None:
+                        _line_blocks.move_to_end(key)
+                    elif key in _line_block_seen:
+                        _line_block_seen.move_to_end(key)
+                        repeated = True
+                    else:
+                        _line_block_seen[key] = None
+                        if len(_line_block_seen) > 2048:
+                            _line_block_seen.popitem(last=False)
+                        repeated = False
                 if entry is None or entry[1] is None:
-                    return None
-            blocks.append(entry)
-        if version(self.path.stat()) != self.stamp:
-            raise Changed
-        result = []
-        row = (first - 1) % STRIDE
-        for _, lines in blocks:
-            take = min(count - len(result), len(lines) - row)
-            result.extend(lines[row:row + take])
-            row = 0
-        if len(result) != count:
-            return None
-        if version(self.path.stat()) != self.stamp:
-            raise Changed
-        return result
+                    start = self.offsets[block]
+                    end = self.offsets[block + 1] if block + 1 < len(self.offsets) else self.stamp[2]
+                    if (entry is None and not repeated) or end - start > 64 * 1024:
+                        return None
+                    # Reuse one checked handle across adjacent block builds.
+                    if stream is None:
+                        stream = stack.enter_context(self.path.open("rb"))
+                        self.check(stream)
+                    self._cached_line_block(stream, block, build=True)
+                    with _line_block_lock:
+                        entry = _line_blocks.get(key)
+                        if entry is None or entry[1] is None:
+                            return None
+                blocks.append(entry)
+            result = []
+            row = (first - 1) % STRIDE
+            for _, lines in blocks:
+                take = min(count - len(result), len(lines) - row)
+                result.extend(lines[row:row + take])
+                row = 0
+            if stream is None:
+                self.check_cached_path()
+            else:
+                self.check(stream)
+            return result if len(result) == count else None
 
     def _seek_line(self, stream, first):
         block, skip = divmod(first - 1, STRIDE)
