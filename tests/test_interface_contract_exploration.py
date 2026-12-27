@@ -142,6 +142,7 @@ class CombinationExpansionTest(unittest.TestCase):
         self.assertIn("CH0:request_stall:no_request_stalled", ids(items))
         self.assertIn("CH0:accept_next_request", ids(items))
         self.assertIn("CH0:accept_next_request:no_next_request", ids(items))
+        self.assertIn("CH0:accept_next_request:next_request_later_edge", ids(items))
         self.assertEqual(len([i for i in items if i["category"] == "request_stall"]), 4)
 
     def test_variant_inherits_missing_feature_as_unknown(self):
@@ -157,8 +158,10 @@ class CombinationExpansionTest(unittest.TestCase):
         self.assertTrue(all(i["id"] == "A+B:multi_channel_order:" + i["variant"] for i in pairs))
         self.assertEqual(len([i for i in explore([channel(id=c) for c in "ABC"], "P") if "+" in i["channelId"]]),
                          3 * len(PAIR_ORDERS))
-        self.assertEqual(len([i for i in explore([channel(id="A"), channel(id="B", features=["valid"])], "P")
-                              if "+" in i["channelId"]]), 0)
+        mixed = [i for i in explore([channel(id="A"), channel(id="B", features=["valid"])], "P")
+                 if "+" in i["channelId"]]
+        self.assertEqual(len(mixed), len(PAIR_ORDERS))
+        self.assertTrue(all(i["status"] == "unknown" and i["missingFeatures"] == ["ordering"] for i in mixed))
 
     def test_pair_expectations_stay_unknown_without_clause(self):
         pairs = [i for i in explore([channel(id="A"), channel(id="B")], "P") if "+" in i["channelId"]]

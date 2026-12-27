@@ -26,7 +26,8 @@ VARIANTS = {
     "reset": ("during_reset", "first_cycle_after_release", "valid_during_reset", "valid_after_release"),
     "id": ("same_id", "different_id", "reused_id"),
     "request_stall": ("request_stalled", "request_not_stalled", "no_request_stalled", "no_request_not_stalled"),
-    "accept_next_request": ("next_request_same_edge", "next_request_next_edge", "no_next_request"),
+    "accept_next_request": ("next_request_same_edge", "next_request_next_edge", "next_request_later_edge",
+                            "no_next_request"),
     "response_reset": ("response_before_reset", "response_after_reset", "response_same_edge_as_reset"),
     "multi_channel_order": ("single_channel",),
 }
@@ -90,19 +91,20 @@ def explore(channels, profile, registrations=None, obligations=None,
             ref not in known_combinations for ref in registrations.values()):
         raise ValueError("Registration refers to unknown combination")
     not_applicable, known = not_applicable or {}, set(obligations or ())
-    seen, items, ordered = set(), [], []
+    seen, items, cids, unordered = set(), [], [], set()
     for channel in channels:
         cid = _check_id(channel["id"], "channel id")
         if cid in seen:
             raise ValueError("Duplicate channel")
         seen.add(cid)
+        cids.append(cid)
         if channel.get("profile") != profile:
             raise ValueError("Channel profile differs from requested profile")
         if channel.get("snapshot") != snapshot:
             raise ValueError("Channel snapshot differs from requested snapshot")
         features = set(channel.get("features", ()))
-        if "ordering" in features:
-            ordered.append(cid)
+        if "ordering" not in features:
+            unordered.add(cid)
         for category, needs in CATEGORIES.items():
             missing = sorted(set(needs) - features)
             category_clauses = channel.get("clauses", {}).get(category, {})
@@ -112,12 +114,13 @@ def explore(channels, profile, registrations=None, obligations=None,
                 items.append(_item(candidate, cid, category, variant, missing, clauses, profile,
                                    snapshot, registrations, not_applicable, obligation_map, known))
     pair_clauses = pair_clauses or {}
-    for first, second in itertools.combinations(ordered, 2):
+    for first, second in itertools.combinations(cids, 2):
         pair = first + "+" + second
+        missing = ["ordering"] if first in unordered or second in unordered else []
         for variant in PAIR_ORDERS:
             candidate = pair + ":multi_channel_order:" + variant
             clauses = pair_clauses.get(pair, {}).get(variant, {})
-            items.append(_item(candidate, pair, "multi_channel_order", variant, [], clauses, profile,
+            items.append(_item(candidate, pair, "multi_channel_order", variant, missing, clauses, profile,
                                snapshot, registrations, not_applicable, obligation_map, known))
     unknown_keys = (set(registrations) | set(obligation_map) | set(not_applicable)) - {i["id"] for i in items}
     if unknown_keys:
