@@ -33,6 +33,19 @@ def run(pol, provider=None, sensitivity="internal", send=False):
 
 
 class PolicyGateTest(unittest.TestCase):
+    def test_external_send_requires_literal_opt_in_and_known_locality(self):
+        approved = policy(allowExternalSend=True)
+        for flag in (False, None, 'false', 'true', 1):
+            with self.subTest(flag=flag):
+                out, provider = run(approved, FakeProvider(is_local=False), send=flag)
+                self.assertEqual((out['status'], provider.calls), ('blocked', 0))
+        for locality in (None, 'false', 1):
+            with self.subTest(locality=locality):
+                out, provider = run(approved, FakeProvider(is_local=locality), send=True)
+                self.assertEqual((out['status'], provider.calls), ('blocked', 0))
+        out, provider = run(approved, FakeProvider(is_local=False), send=True)
+        self.assertEqual((out['status'], provider.calls), ('ready', 1))
+
     def test_policy_changed_after_approval_is_blocked(self):
         p = policy()
         p['allowExternalSend'] = True
