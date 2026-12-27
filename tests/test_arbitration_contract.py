@@ -145,6 +145,18 @@ class ArbitrationContractTest(unittest.TestCase):
         self.assertEqual(c["pointerReset"], ac.UNKNOWN)
         self.assertIn("requester count", c["unknowns"])
 
+    def test_requester_count_accepts_requester_wording(self):
+        c = ac.build_contract("3 requester\n### REQ-AWA-001 AW\nIDLE時のみ\n", "s", "p")
+        self.assertEqual([r["id"] for r in c["requesters"]], ["initiator0", "initiator1", "initiator2"])
+
+    def test_negated_requester_count_and_reset_value_stay_unknown(self):
+        spec = ("9 initiator構成は対象外\n### REQ-AWA-001 AW\nIDLE時のみ\n\n"
+                "### REQ-AWA-007 Reset\npointer=0にはしない\n")
+        c = ac.build_contract(spec, "s", "p")
+        self.assertEqual(c["requesters"], [])
+        self.assertIn("requester count", c["unknowns"])
+        self.assertEqual(c["pointerReset"], ac.UNKNOWN)
+
     def test_requester_table(self):
         self.assertEqual(ac.requester_table(self.c, [0, 1], "IDLE")["selected"], "initiator1")
         self.assertIsNone(ac.requester_table(self.c, [0, 0], "IDLE")["selected"])

@@ -266,7 +266,7 @@ def _req_body(spec, req_id):
     return m.group(1).strip() if m else None
 
 
-_NEGATION = ("ない", "以外", "除く", "未定", "TBD")
+_NEGATION = ("ない", "以外", "除く", "未定", "対象外", "TBD")
 
 
 def _states(body, phrase):
@@ -284,8 +284,8 @@ def build_contract(spec_text, snapshot, profile):
     arb = _req_body(spec_text, "REQ-AWA-001")
     fair = _req_body(spec_text, "REQ-AWA-006")
     reset = _req_body(spec_text, "REQ-AWA-007")
-    n = re.search(r"(\d+)\s*initiator", spec_text)
-    count = int(n.group(1)) if n else None
+    n = re.search(r"(\d+)\s*(?:initiator|requester)", spec_text)
+    count = int(n.group(1)) if n and _states(spec_text, n.group(0)) else None
     requesters = [] if count is None else [{"id": "initiator%d" % i, "index": i} for i in range(count)]
     unknowns = []
     if count is None:
@@ -307,7 +307,7 @@ def build_contract(spec_text, snapshot, profile):
             "wrap": UNKNOWN,
             "anchor": "REQ-AWA-006",
             "text": (fair.splitlines() or [""])[0]},
-        "pointerReset": 0 if reset and "pointer=0" in reset else UNKNOWN,
+        "pointerReset": 0 if _states(reset, "pointer=0") else UNKNOWN,
         "fairness": fairness, "unknowns": unknowns,
     }
 
