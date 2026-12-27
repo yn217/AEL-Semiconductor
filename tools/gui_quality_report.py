@@ -55,7 +55,7 @@ def report(data, evidence_root=None):
         if not set(r.get("obligationIds") or []) <= ids: problems.append("unknown run obligation")
     if problems: return dict(status="BLOCKED", problems=problems)
     evidence = None
-    if evidence_root is not None:
+    if evidence_root is not None and "guiGatePolicy" not in data:
         try:
             evidence = verify_run_evidence(runs, evidence_root)
         except (OSError, ValueError) as exc:
@@ -123,6 +123,9 @@ def report(data, evidence_root=None):
             gui_gates = gate.evaluate_gui_gates(obligations, runs, data.get("approvals", []),
                 data["guiGatePolicy"], baseline, data.get("humanGateReviews", []),
                 provisional=data.get("provisional", True), evidence_root=evidence_root)
+            evidence = gui_gates.pop("evidenceReport", None)
+            if evidence is not None and evidence["status"] != "VERIFIED":
+                problems.append("local evidence verification failed")
         except (KeyError, TypeError, ValueError) as exc:
             problems.append("GUI gates: " + str(exc))
     usability_result = None

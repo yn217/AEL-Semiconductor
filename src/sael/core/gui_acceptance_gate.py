@@ -199,8 +199,21 @@ def evaluate_gui_gates(obligations, runs, approvals, specs, baseline, human_revi
                             and denominator_review.get('scopeComplete') is True
                             and all(denominator_review.get(k) == baseline[k] for k in binding)
                             and denominator_review.get('obligationSetDigest') == obligation_set_digest(obligations))
-    evidence_problems = {str(i) + ":" + str(r.get("runId", "")): verify_evidence_files(r, evidence_root)
-                         for i, r in enumerate(current_runs) if r.get("result") == "PASS"}
+    evidence_report = None
+    if evidence_root is not None:
+        from .gui_evidence import verify_run_evidence
+        try:
+            evidence_report = verify_run_evidence(runs, evidence_root)
+        except (OSError, ValueError, RuntimeError):
+            evidence_report = dict(status="BLOCKED", error="EVIDENCE_ROOT_UNAVAILABLE", runs=[])
+    evidence_rows = evidence_report.get("runs", []) if evidence_report else []
+    evidence_problems = {}
+    for i, run in enumerate(runs):
+        if run.get("result") != "PASS" or not all(run.get(k) == baseline[k] for k in binding):
+            continue
+        errors = evidence_rows[i]["errors"] if i < len(evidence_rows) else ["EVIDENCE_ROOT_REQUIRED"]
+        if errors:
+            evidence_problems[str(i) + ":" + str(run.get("runId", ""))] = errors
     assigned = {oid for spec in specs.values() if isinstance(spec.get("obligationIds"), list)
                 for oid in spec["obligationIds"] if isinstance(oid, str)}
     unassigned = sorted(set(by_id) - assigned)
@@ -240,7 +253,7 @@ def evaluate_gui_gates(obligations, runs, approvals, specs, baseline, human_revi
             reasons.append("DEPENDENCY_BLOCKED")
         results[gid] = dict(status="BLOCKED" if reasons else "PASS", reasons=reasons,
                             remaining=missing, blockedBy=blocked)
-    return dict(gates=results, unassignedObligations=unassigned, evidenceProblems={k: v for k, v in evidence_problems.items() if v}, status="PASS" if all(r["status"] == "PASS" for r in results.values())
+    return dict(gates=results, evidenceReport=evidence_report, unassignedObligations=unassigned, evidenceProblems={k: v for k, v in evidence_problems.items() if v}, status="PASS" if all(r["status"] == "PASS" for r in results.values())
                 else "BLOCKED")
 
 
