@@ -277,3 +277,29 @@ def result_problems(result):
     if not _text(result.get('inputDigest')):
         problems.append('inputDigest is required')
     return problems
+
+
+def _contract_literal(value):
+    kind = value['type']
+    if kind == 'Bool':
+        return dict(type='Bool', value=value['value'])
+    if kind == 'Int':
+        return dict(type='Int', value=str(value['value']))
+    return dict(type='Bits', width=value['width'], signed=value['signed'], digits=value['bits'],
+                logicStates=any(c in 'xz' for c in value['bits']))
+
+
+def eval_result(raw):
+    """Map an evaluator outcome (docs/90 §2 EvalResult). 'cancelled' has no EvalResult status and is refused."""
+    status = raw['status']
+    if status == 'cancelled':
+        raise ValueError('cancelled is not an EvalResult status')
+    diagnostics = raw.get('diagnostics', [])
+    result = dict(status=status,
+                  diagnosticRefs=[d['code'] + (f":{d['ref']}" if 'ref' in d else '') for d in diagnostics],
+                  dependencyRefs=[d['ref'] for d in diagnostics if d['code'] == 'UNOBSERVED'],
+                  inputDigest=raw['inputDigest'])
+    if status == 'value':
+        result['value'] = _contract_literal(raw['value'])
+        result['typeRef'] = raw['value']['type']
+    return result
