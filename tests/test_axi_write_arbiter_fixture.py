@@ -72,12 +72,26 @@ class AxiWriteArbiterFixtureTest(unittest.TestCase):
         self.assertEqual(records('patterns')['VP-AWA-05']['requirements'], ['REQ-AWA-004'])
 
     def test_fx04_hold_patterns_link_stimulus_and_checkpoint_to_test_source(self):
-        expected = {
+        self.assert_linked({
             ('VP-AWA-02', 'ST-01'): ('stimulus', 'm_awready'),
             ('VP-AWA-02', 'CP-01'): ('check', 'AWVALID or payload changed before AWREADY'),
             ('VP-AWA-05', 'ST-01'): ('stimulus', 'm_wready'),
             ('VP-AWA-05', 'CP-01'): ('check', 'WVALID, data or WLAST changed before WREADY'),
-        }
+        })
+
+    def test_fx03_patterns_link_stimulus_and_checkpoint_to_test_source(self):
+        self.assert_linked({
+            ('VP-AWA-01', 'ST-01'): ('stimulus', 's_awvalid[i]'),
+            ('VP-AWA-01', 'CP-01'): ('check', 'round robin expects'),
+            ('VP-AWA-04', 'ST-01'): ('stimulus', 's_wvalid[i]'),
+            ('VP-AWA-04', 'CP-01'): ('check', 'outside its W phase'),
+            ('VP-AWA-06', 'ST-01'): ('stimulus', 's_wlast[i]'),
+            ('VP-AWA-06', 'CP-01'): ('check', 'WLAST does not match AWLEN'),
+            ('VP-AWA-07', 'ST-01'): ('stimulus', 's_bready[i]'),
+            ('VP-AWA-07', 'CP-01'): ('check', 'BVALID to initiator'),
+        })
+
+    def assert_linked(self, expected):
         anchors = records('anchors')
         lines = (BASE / 'verif/axi_write_arbiter_smoke_tb.sv').read_text('utf8').split('\n')
         linked = {}
