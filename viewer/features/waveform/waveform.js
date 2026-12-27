@@ -246,7 +246,13 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
     $('wave-cursor').hidden=true
     $('wave-lane').hidden=true
     const width=Math.max(480,canvas.parentElement.parentElement.clientWidth||700), lane=42, label=180
-    const expectedIds=[...new Set(expectedRows().map(e=>e.id))].filter(id=>chosen.has(id))
+    const expectedBySignal=new Map()
+    for(const row of expectedRows()){
+      if(!chosen.has(row.id))continue
+      if(!expectedBySignal.has(row.id))expectedBySignal.set(row.id,[])
+      expectedBySignal.get(row.id).push(row)
+    }
+    const expectedIds=[...expectedBySignal.keys()]
     const height=Math.max(70,32+((wave?.signals.length||0)+expectedIds.length)*lane), dpr=window.devicePixelRatio||1
     canvas.style.width=width+'px';canvas.style.height=height+'px'
     canvas.width=width*dpr;canvas.height=height*dpr;ctx.scale(dpr,dpr)
@@ -327,7 +333,7 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
     expectedIds.forEach((id,i)=>{
       const y=26+(wave.signals.length+i)*lane
       ctx.fillStyle='#e8b85c';ctx.fillText(('期待 '+chosen.get(id).name).slice(-24),5,y+20)
-      for(const e of expectedRows().filter(e=>e.id===id&&e.tick>=start&&e.tick<=end)){
+      for(const e of expectedBySignal.get(id).filter(e=>e.tick>=start&&e.tick<=end)){
         const x=px(e.tick);ctx.strokeStyle='#e8b85c';ctx.strokeRect(x-3,y+8,6,18)
         ctx.fillText(e.value,x+5,y+20,Math.max(1,width-x-6))
       }
