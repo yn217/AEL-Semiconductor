@@ -1166,9 +1166,10 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
         const step=grid.steps.find(item=>item.id===e.stepRef)
         panel.replaceChildren(node('strong',e.observable+' · '+e.phase+' · '+expectationValueLabel(e.value)),
           node('p','観測点 '+e.stepRef+' · edge '+(step?.edge??'不明')+' · clock domain '+(step?.domainRef??'不明')))
+        if(!e.sourceAnchorRefs.length)panel.append(node('p','仕様根拠は未登録です。期待値を RTL から補完しません。'))
         for(const ref of e.sourceAnchorRefs){
           const a=data.anchors[ref]
-          if(a)panel.append(action(ref+' · 原文へ',()=>jump(a.artifact,a.span)))
+          if(a)sourceExcerpt(panel,ref,a,signal)
           else panel.append(node('p',ref+' · 根拠未解決'))
           if(a&&!el('draft-view').checked)panel.append(action(ref+' · 修正案を編集',()=>editDraft(id,e.id,ref,data.previewDigest)))
           for(const link of data.relatedLinks[ref]?.items||[]){
