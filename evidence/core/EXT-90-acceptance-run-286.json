@@ -1,0 +1,163 @@
+{
+  "oracleSha256": "0003dd4fd8bffb29184c5a7c94c21d5a77e182be783d85188dae996ec79927dd",
+  "cases": [
+    {
+      "id": "EXPR-D01-A",
+      "expected": {
+        "status": "value",
+        "value": "256"
+      },
+      "result": {
+        "status": "value",
+        "value": {
+          "type": "Int",
+          "value": 256
+        },
+        "diagnostics": [],
+        "stage": "evaluate",
+        "dependencies": [],
+        "inputDigest": "027ec8e941071197f3143f4ea3600a0118622c751b70612aa4e32911703e0223"
+      },
+      "verdict": "pass"
+    },
+    {
+      "id": "EXPR-D01-B",
+      "expected": {
+        "status": "unsupported"
+      },
+      "result": {
+        "status": "unsupported",
+        "stage": "operations",
+        "diagnostics": [
+          {
+            "code": "BITS_ARITHMETIC",
+            "message": "+ on Bits is unsupported until width/sign/overflow are specified"
+          }
+        ],
+        "dependencies": [],
+        "inputDigest": "edb96adceb58add79efafa3b53a0e871beca1c8537b506612e1322cbbd2b3241"
+      },
+      "verdict": "pass"
+    },
+    {
+      "id": "EXPR-D02-A",
+      "expected": {
+        "status": "value",
+        "value": "-2"
+      },
+      "result": {
+        "status": "value",
+        "value": {
+          "type": "Int",
+          "value": -2
+        },
+        "diagnostics": [],
+        "stage": "evaluate",
+        "dependencies": [],
+        "inputDigest": "edb5e85ec76c060629ab8ba69457d26b3b9d39a45fa347a2c342ca992da8cde9"
+      },
+      "verdict": "pass"
+    },
+    {
+      "id": "EXPR-D02-B",
+      "expected": {
+        "status": "value",
+        "value": "-1"
+      },
+      "result": {
+        "status": "value",
+        "value": {
+          "type": "Int",
+          "value": -1
+        },
+        "diagnostics": [],
+        "stage": "evaluate",
+        "dependencies": [],
+        "inputDigest": "7c83641111ede7bba9b71bc03f3a907390e87c2a0a441fe121093f88da7b88d3"
+      },
+      "verdict": "pass"
+    },
+    {
+      "id": "EXPR-D03-A",
+      "expected": {
+        "status": "value",
+        "value": true
+      },
+      "result": {
+        "status": "value",
+        "value": {
+          "type": "Bool",
+          "value": true
+        },
+        "diagnostics": [],
+        "stage": "evaluate",
+        "dependencies": [],
+        "inputDigest": "29fb01e82985bd9df99e9ab01f320a062e1b3b9a049c20444748a4778cfc40e4"
+      },
+      "verdict": "pass"
+    },
+    {
+      "id": "EXPR-D03-B",
+      "expected": {
+        "status": "unknown"
+      },
+      "result": {
+        "status": "unknown",
+        "diagnostics": [
+          {
+            "code": "FOUR_STATE",
+            "operator": "eq"
+          }
+        ],
+        "stage": "evaluate",
+        "dependencies": [],
+        "inputDigest": "50ff7691f4d1e233b9601bffb738fef727a80f63762724638f6074e310b898ea"
+      },
+      "verdict": "pass"
+    },
+    {
+      "id": "EXPR-D06-A",
+      "expected": {
+        "status": "error"
+      },
+      "result": {
+        "status": "error",
+        "diagnostics": [
+          {
+            "code": "DOMAIN",
+            "message": "clog2 needs a positive integer"
+          }
+        ],
+        "stage": "evaluate",
+        "dependencies": [],
+        "inputDigest": "fb280a92eebfc16a5f502160f90473acf6d34a208c0b6e5682989a7f4918a019"
+      },
+      "verdict": "pass"
+    },
+    {
+      "id": "EXPR-D06-B",
+      "expected": {
+        "status": "value",
+        "value": "0"
+      },
+      "result": {
+        "status": "value",
+        "value": {
+          "type": "UInt",
+          "value": 0
+        },
+        "diagnostics": [],
+        "stage": "evaluate",
+        "dependencies": [],
+        "inputDigest": "82b238cd73c3a72022d319ceeb891cfc6a4b28c7be996aea84f9090fa293a4eb"
+      },
+      "verdict": "pass"
+    }
+  ],
+  "environment": {
+    "python": "3.10.9",
+    "platform": "Windows-10-10.0.19045-SP0"
+  },
+  "baseSha": "3f820417eaa1d3228d07b9ed19c68c8e11fd2475",
+  "command": "python tools/expr90_acceptance_evidence.py --output evidence\\core\\EXT-90-acceptance-run-286.json"
+}

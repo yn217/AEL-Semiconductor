@@ -1,0 +1,76 @@
+{
+  "results": [
+    {
+      "id": "SOL-D02",
+      "kind": "overlap",
+      "expected": "unsat",
+      "actual": "unsat",
+      "witness": null,
+      "matches": true
+    },
+    {
+      "id": "SOL-D02",
+      "kind": "gap",
+      "expected": "unsat",
+      "actual": "unsat",
+      "witness": null,
+      "matches": true
+    },
+    {
+      "id": "SOL-D03",
+      "kind": "gap",
+      "expected": "sat",
+      "actual": "sat",
+      "witness": {
+        "x": 3
+      },
+      "matches": true
+    },
+    {
+      "id": "SOL-D05",
+      "bound": 2,
+      "expected": "unsat",
+      "actual": "unsat",
+      "witness": null,
+      "matches": true
+    },
+    {
+      "id": "SOL-D05",
+      "bound": 3,
+      "expected": "sat",
+      "actual": "sat",
+      "witness": [
+        {
+          "s": 0
+        },
+        {
+          "s": 1
+        },
+        {
+          "s": 2
+        },
+        {
+          "s": 3
+        }
+      ],
+      "matches": true
+    },
+    {
+      "id": "SOL-D06",
+      "bound": 0,
+      "expected": "sat",
+      "actual": "sat",
+      "witness": [
+        {
+          "s": 0
+        }
+      ],
+      "matches": true
+    }
+  ],
+  "python": "3.10.9",
+  "platform": "Windows-10-10.0.19045-SP0",
+  "baseSha": "36e749ebd2a2549690822d229bde8d8ddcad7af6",
+  "oracleSha256": "0003dd4fd8bffb29184c5a7c94c21d5a77e182be783d85188dae996ec79927dd",
+  "command": "python tools/solver91_acceptance_preview.py --output evidence\\core\\SEC-91-acceptance-run-293.json"
+}
