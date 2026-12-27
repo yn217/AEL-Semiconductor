@@ -87,7 +87,7 @@ export function setupVerificationSources(button,{request,snapshot,getSelection=(
       basis.append(node('summary','照合対象の版'),node('p','Snapshot '+ctx.snapshotId),
         node('p','原文 '+(ctx.sourceHash||'未解決')),node('p','関連 '+ctx.traceDigest))
       source.append(basis)
-      let serial=0, selectedAnchor=null
+      let serial=0, syntaxSerial=0, selectedAnchor=null
       const anchorButtons=[], openSource=node('button','選択範囲を原文ビューアーで開く')
       openSource.disabled=!ctx.anchors.length
       openSource.onclick=()=>{
@@ -105,13 +105,13 @@ export function setupVerificationSources(button,{request,snapshot,getSelection=(
       inspectSyntax.onclick=()=>inspectStatic('uvm')
       inspectSva.onclick=()=>inspectStatic('sva')
       async function inspectStatic(kind){
-        const anchor=selectedAnchor||ctx.anchors[0], ticket=++serial
+        const anchor=selectedAnchor||ctx.anchors[0], ticket=++syntaxSerial
         syntax.replaceChildren(node('p','構文索引を取得中…'))
         try{
           const response=await request('/api/v1/'+kind+'/'+ctx.snapshotId+'/'+ctx.artifactId+
             '?anchor='+encodeURIComponent(anchor.id),{signal})
           const result=await response.json()
-          if(signal.aborted||ticket!==serial)return
+          if(signal.aborted||ticket!==syntaxSerial)return
           if(!response.ok)throw Error('静的構文を取得できません。')
           if(result.state!=='ready'){
             syntax.replaceChildren(node('p',result.state==='failed'?'解析失敗: '+(result.message||'不明'):'解析中または待機中です。再取得してください。'))
@@ -154,10 +154,10 @@ export function setupVerificationSources(button,{request,snapshot,getSelection=(
           }
           if(result.truncated)syntax.append(node('p','表示上限に達しました。'))
           if(!result.total)syntax.append(node('p','この範囲の構文候補はありません。'))
-        }catch(error){if(!signal.aborted&&ticket===serial)syntax.replaceChildren(node('p',error.message))}
+        }catch(error){if(!signal.aborted&&ticket===syntaxSerial)syntax.replaceChildren(node('p',error.message))}
       }
       async function excerpt(anchor){
-        selectedAnchor=anchor;syntax.replaceChildren()
+        selectedAnchor=anchor;syntaxSerial++;syntax.replaceChildren()
         for(const entry of anchorButtons)entry.button.setAttribute('aria-pressed',String(entry.id===anchor.id))
         const ticket=++serial,s=anchor.span,end=Math.min(s.endLine,s.startLine+7)
         preview.textContent='取得中…'
@@ -171,7 +171,7 @@ export function setupVerificationSources(button,{request,snapshot,getSelection=(
       }
       for(const a of ctx.anchors){
         const b=node('button',a.id+' · L'+a.span.startLine)
-        b.onclick=()=>excerpt(a);anchorButtons.push({id:a.id,button:b});source.append(b)
+        b.disabled=!ctx.sourceHash;b.onclick=()=>excerpt(a);anchorButtons.push({id:a.id,button:b});source.append(b)
       }
       source.append(preview,openSource,inspectSyntax,inspectSva,syntax);comparison.append(plan,source);host.append(comparison)
       if(ctx.anchors.length&&ctx.sourceHash)excerpt(ctx.anchors[0])
