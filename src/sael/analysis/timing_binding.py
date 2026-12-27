@@ -113,6 +113,8 @@ def resolve(binding, request, meta, wave_signals):
     domain, refusal = supported_domain(binding, domain_id)
     if refusal:
         return refusal
+    if "period" in request and request["period"] != domain["period"]:
+        return fail("unsupported", reason="period", domainId=domain_id)
     scale, unit = unit_fs(meta.get("scale", "")), unit_fs(domain.get("timeUnit", ""))
     if scale is None or unit != scale:
         return fail("unsupported", reason="timeUnit", waveScale=meta.get("scale"), domainUnit=domain.get("timeUnit"))

@@ -136,6 +136,10 @@ class TimingBindingTests(unittest.TestCase):
         self.assertEqual(timing_binding.reverse(self.binding, self.meta, self.signals, 1, 0, "slow", version)["status"],
                          "domainOrSignalMismatch")
 
+    def test_chart_period_must_match_binding_period(self):
+        self.assertEqual(self.resolve(period=10)["status"], "ok")
+        self.assertEqual(self.resolve(period=20), dict(status="unsupported", reason="period", domainId="core"))
+
     def test_time_unit_and_range_checks(self):
         self.binding["clockDomains"]["core"]["timeUnit"] = "1ps"
         self.assertEqual(self.resolve()["reason"], "timeUnit")
