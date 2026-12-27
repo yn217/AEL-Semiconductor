@@ -97,9 +97,28 @@ class ReviewTests(unittest.TestCase):
         mixed = dict(member, targetId=other['id'], targetDigest='stale')
         with self.assertRaisesRegex(ValueError, 'share kind'):
             self.write(dict(self.request, reviews=[member, mixed], confirmedIds=[member['targetId'], other['id']]))
+        import hashlib
+        other_digest = self.model.target_digest(other['id'])
+        seed = next(str(n) for n in range(1000) if hashlib.sha256((str(n)+'\n'+other['id']).encode()).digest() <
+                    hashlib.sha256((str(n)+'\n'+member['targetId']).encode()).digest())
+        audit = dict(seed=seed, size=1, population=[dict(id=member['targetId'], digest=member['targetDigest']),
+                                                   dict(id=other['id'], digest=other_digest)])
+        with self.assertRaisesRegex(ValueError, 'Only sampled'):
+            self.write(dict(self.request, reviews=[member], confirmedIds=[member['targetId']], sampleAudit=audit))
         group['confirmedIds'] = [member['targetId']]
         group['sampleAudit'] = dict(seed='audit-42', size=1, population=[
             dict(id=member['targetId'], digest=member['targetDigest'])])
+        before = set(self.sidecar.rglob('*.json'))
+        preview = reviews.preview_review_group(self.project, self.model, group)
+        self.assertEqual(preview['targets'][0]['id'], member['targetId'])
+        self.assertEqual(before, set(self.sidecar.rglob('*.json')))
+        with self.assertRaises(reviews.Conflict):
+            self.write(group)
+        with self.assertRaises(reviews.Conflict):
+            self.write(dict(group, previewDigest=preview['previewDigest'],
+                            reviews=[dict(member, reason='Changed after preview')]))
+        self.assertEqual(before, set(self.sidecar.rglob('*.json')))
+        group['previewDigest'] = preview['previewDigest']
         ids = self.write(group)
         self.reload()
         self.assertEqual(self.model.records[ids[0]]['decision'], 'approved')
@@ -110,6 +129,29 @@ class ReviewTests(unittest.TestCase):
         self.assertEqual(warm.resolved, self.model.resolved)
         self.assertEqual(warm.anchor_spans, self.model.anchor_spans)
         self.assertIn("TR-RTL-001", warm.valid_traces)
+
+    def test_group_publication_failure_leaves_no_partial_reviews(self):
+        targets = [r for r in self.model.records.values() if r['kind'] == 'Requirement'
+                   and reviews.describe(self.model, r)['canApprove']][:2]
+        self.assertEqual(len(targets), 2)
+        members = [dict(targetId=r['id'], targetDigest=self.model.target_digest(r['id']),
+                        decision='approved', reason='Checked source') for r in targets]
+        group = dict(self.request, reviews=members, confirmedIds=[r['id'] for r in targets])
+        preview = reviews.preview_review_group(self.project, self.model, group)
+        self.assertEqual([r['id'] for r in preview['targets']], group['confirmedIds'])
+        group['previewDigest'] = preview['previewDigest']
+        before = set(self.sidecar.rglob('*.json'))
+        save = reviews._save
+        calls = []
+        def fail_second(path, record):
+            calls.append(record['targetId'])
+            if len(calls) == 2:
+                raise OSError('Simulated write failure')
+            save(path, record)
+        with patch('reviews._save', side_effect=fail_second), self.assertRaises(OSError):
+            self.write(group)
+        self.assertEqual(before, set(self.sidecar.rglob('*.json')))
+        self.assertEqual(len(self.write(group)), 2)
 
     def test_batch_is_atomic_and_snapshot_bound(self):
         first = dict(deepcopy(self.target), id="TR-BATCH-ONE", rationale="Check guard")

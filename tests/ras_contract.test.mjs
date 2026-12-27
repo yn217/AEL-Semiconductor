@@ -41,6 +41,14 @@ assert.equal(tables.filter(t => t.dataset.stale === 'true').length, 1)
 assert.equal(host.all(e => e.tag === 'caption')[0].dataset.findings, 'OUT_OF_GUARANTEE')
 assert.equal(byAspect('notification')[0].dataset.status, 'unknown')
 
+// a finding shows its evidence (anchor and span) instead of only the code
+const evidenceHost = new El('div')
+renderRasComparison(doc, evidenceHost, {controls: [], injections: [{run: 'injection', targetRef: 'P1', stale: false, rows: [],
+  findings: [{code: 'TARGET_NOT_PROTECTED', id: 'FI-9', anchorRef: 'ANC-7', span: {start: 3, end: 9}}]}]})
+const evidenceCaption = evidenceHost.all(e => e.tag === 'caption')[0]
+assert.equal(evidenceCaption.textContent, 'TARGET_NOT_PROTECTED 原文 ANC-7 位置 {"start":3,"end":9}')
+assert.equal(evidenceCaption.dataset.findings, 'TARGET_NOT_PROTECTED')
+
 // abnormal: empty and undefined sections, unknown label for unexpected status
 renderRasComparison(doc, host, {})
 assert.equal(host.children.length, 2)

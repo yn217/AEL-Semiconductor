@@ -26,3 +26,18 @@ export function zoomWindow(start,end,last,anchor=null){
   const half=(end-start)/4n||1n
   return [center-half>start?center-half:start,center+half<end?center+half:end]
 }
+
+// Keep the canvas backing store proportional to the visible lanes. Coordinates
+// remain in the full surface's coordinate system for overlays and hit testing.
+export function waveLaneViewport(scrollTop,viewportHeight,count,top=26,lane=42,overscan=3){
+  if(!Number.isFinite(scrollTop)||!Number.isFinite(viewportHeight)||viewportHeight<0||
+      !Number.isSafeInteger(count)||count<0||!Number.isFinite(top)||top<0||
+      !Number.isFinite(lane)||lane<=0||!Number.isSafeInteger(overscan)||overscan<0)throw RangeError('Invalid viewport')
+  const height=Math.max(70,top+count*lane)
+  const scroll=Math.max(0,Math.min(scrollTop,height))
+  const first=Math.min(count,Math.max(0,Math.floor((scroll-top)/lane)-overscan))
+  const last=Math.min(count,Math.max(first,Math.ceil((scroll+viewportHeight-top)/lane)+overscan))
+  const y=first===0?0:top+first*lane
+  const bottom=last===count?height:top+last*lane
+  return {first,last,top:y,bottom,height,count}
+}

@@ -79,7 +79,8 @@ class ApiTest(unittest.TestCase):
         self.assertEqual(item['result']['outstandingSet'], ['A#0.1'])
         self.assertEqual(list(item['result']['timeline']), ['A', 'B'])
         self.assertIn('unknown', {f['kind'] for f in item['result']['findings']})
-        self.assertEqual(item['report'], report)
+        self.assertEqual(item['comparison']['state'], 'compared')
+        self.assertEqual(item['comparison']['reportOnly'], report)
 
     def test_limit_exceeded_is_reported(self):
         sid = self.model.snapshot_id

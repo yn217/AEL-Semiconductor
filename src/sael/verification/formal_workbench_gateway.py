@@ -70,7 +70,8 @@ def dispatch(root, snapshot, profile, operation, payload=None, actor="", reason=
     if scope is None or (scope.get("snapshotId"), scope.get("profileId")) != (snapshot, profile):
         raise ValueError("Source scope unavailable")
     args = {k: v for k, v in payload.items() if k != "scopeId"}
-    if operation in ("models", "obligations", "inspect", "translation", "run-preview", "sensitivity-preview", "evidence-bundle"):
+    if operation in ("models", "obligations", "inspect", "translation", "run-preview", "sensitivity-preview", "evidence-bundle",
+                     "assumption-audit-preview", "retry-preview", "attempts"):
         db = _ledger(root)
         if db is None:
             if operation == "models":
@@ -112,6 +113,36 @@ def dispatch(root, snapshot, profile, operation, payload=None, actor="", reason=
                 return dict(index=index, obligation=spec["obligations"][index], assumptions=spec.get("assumptions", []),
                             approximation=spec["approximation"], timeoutMs=spec.get("timeoutMs", 1000),
                             previewDigest=digest([scope_binding(scope), dg, index, "RUN"]))
+            if operation == "assumption-audit-preview":
+                if set(args) != {"modelDigest"}:
+                    raise ValueError("Invalid assumption audit preview parameters")
+                dg = args["modelDigest"]
+                spec, _ = _model(db, scope, dg)
+                return workbench.audit_plan(spec, scope_binding(scope), dg)
+            if operation in ("retry-preview", "attempts"):
+                allowed = {"modelDigest", "index"} | ({"offset"} if operation == "attempts" else set())
+                if set(args) - allowed or not {"modelDigest", "index"} <= set(args):
+                    raise ValueError("Invalid attempt parameters")
+                dg, index = args["modelDigest"], args["index"]
+                spec, info = _model(db, scope, dg)
+                if type(index) is not int or not 0 <= index < info["total"]:
+                    raise ValueError("Invalid obligation index")
+                if operation == "retry-preview":
+                    if not info["approval"]:
+                        raise ValueError("Approved model required")
+                    row = db.execute("SELECT body FROM results WHERE binding=? AND model=? AND ordinal=?",
+                                     (scope_binding(scope), dg, index)).fetchone()
+                    attempt = db.execute("SELECT COUNT(*) FROM attempts WHERE binding=? AND model=? AND ordinal=?",
+                                         (scope_binding(scope), dg, index)).fetchone()[0]
+                    return workbench.retry_plan(spec, scope_binding(scope), dg, index, json.loads(row[0]) if row else None, attempt)
+                offset = args.get("offset", 0)
+                if type(offset) is not int or not 0 <= offset <= 10**9:
+                    raise ValueError("Invalid attempt offset")
+                rows = db.execute("SELECT attempt,body FROM attempts WHERE binding=? AND model=? AND ordinal=? "
+                                  "AND attempt>=? ORDER BY attempt LIMIT 21",
+                                  (scope_binding(scope), dg, index, offset)).fetchall()
+                return dict(items=[dict(attempt=n, result=json.loads(body)) for n, body in rows[:20]],
+                            next=rows[20][0] if len(rows)>20 else None)
             if operation == "sensitivity-preview":
                 if set(args) != {"modelDigest", "index", "assumptionId"}:
                     raise ValueError("Invalid sensitivity preview parameters")
@@ -179,6 +210,8 @@ def dispatch(root, snapshot, profile, operation, payload=None, actor="", reason=
         raise ValueError("Unknown formal operation")
     if not isinstance(actor, str) or not actor.strip() or len(actor) > 128 or not isinstance(reason, str) or not reason.strip() or len(reason) > 2000:
         raise ValueError("Actor and reason required")
+    if operation in ("formal-assumption-audit", "formal-retry") and not isinstance(args.get("previewDigest"), str):
+        raise ValueError("Formal operation preview required")
     # Running a single obligation keeps interactive requests bounded. The ledger resumes by ordinal.
     if operation == "formal-run":
         args = dict(args, size=1)

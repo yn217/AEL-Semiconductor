@@ -329,6 +329,46 @@ def configuration_candidate_rows(table_id, profile_id, candidates):
     return out, registrations
 
 
+def ras_candidate_rows(table_id, profile_id, registered):
+    """Register docs/46 s9.3 RAS candidates that are not yet explored, or whose expectation is unknown, as unverified rows.
+
+    Explored and not_applicable candidates are skipped. Returns (rows, registrations) with candidate id -> row id.
+    """
+    out, registrations = [], {}
+    for item in registered:
+        if item["explorationState"] not in ("not_explored", "unknown"):
+            continue
+        selections = {"rasAxis": item["kind"], "rasCandidate": item["id"]}
+        row_id = case_id(table_id, profile_id, selections)
+        out.append(dict(id=row_id, selections=selections, candidateId=item["id"],
+                        specificationState="unknown", gapKind=gap_kind("unknown"),
+                        candidateValue=None, verified=False,
+                        obligationRefs=list(item.get("obligationRefs", [])), traceRefs=[], evidenceRefs=[]))
+        registrations[item["id"]] = row_id
+    return out, registrations
+
+
+def performance_candidate_rows(table_id, profile_id, registered):
+    """Register docs/48 s9.3 performance candidates that still need exploration or confirmation as unverified rows.
+
+    Explored-and-confirmed and not_applicable candidates are skipped. Returns (rows, registrations) with candidate id -> row id.
+    """
+    out, registrations = [], {}
+    for item in registered:
+        if item["explorationState"] == "not_applicable":
+            continue
+        if item["explorationState"] == "registered" and item.get("caseRegistration") == "registered":
+            continue
+        selections = {"performanceKind": item["kind"], "performanceCandidate": item["id"]}
+        row_id = case_id(table_id, profile_id, selections)
+        out.append(dict(id=row_id, selections=selections, candidateId=item["id"],
+                        specificationState="unknown", gapKind=gap_kind("unknown"),
+                        candidateValue=None, verified=False,
+                        obligationRefs=list(item.get("obligationRefs", [])), traceRefs=[], evidenceRefs=[]))
+        registrations[item["id"]] = row_id
+    return out, registrations
+
+
 class DecisionTablePreview:
     """Enumerate a finite table by ordinal without materializing its product."""
     def __init__(self, table, *, verified_rule_ids=()):

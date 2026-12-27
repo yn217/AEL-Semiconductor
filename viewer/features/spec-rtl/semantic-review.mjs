@@ -39,6 +39,8 @@ export function setupSemanticReview(button,{request,snapshot,getRequirement,cata
       </div>
       <section data-aspect-evidence aria-label="判断項目の仕様根拠"></section>
       <form data-judge><label>判断項目 <select data-aspect></select></label>
+        <button type="button" data-next-unresolved>次の未一致・未判断項目</button>
+        <small data-aspect-progress role="status"></small>
         <label>意味判断 <select data-state><option>UNKNOWN</option><option>PARTIAL</option>
           <option>MISMATCH</option><option value="MATCH">MATCH</option></select></label>
         <label>根拠・理由 <textarea data-reason required maxlength="2000"></textarea></label>
@@ -195,6 +197,21 @@ export function setupSemanticReview(button,{request,snapshot,getRequirement,cata
     const anchor=anchors.find(a=>a.id===saved?.anchor)||anchors[0]
     parent.append(nav,preview);show(anchor,Math.max(anchor.span.startLine,Math.min(anchor.span.endLine,saved?.first??anchor.span.startLine)))
   }
+  function unresolvedAspects(){
+    return current?current.context.aspects.filter(aspect=>{
+      const judgment=current.judgments[aspect]
+      return judgment.freshness!=='CURRENT'||judgment.state!=='MATCH'
+    }):[]
+  }
+  $('next-unresolved').onclick=()=>{
+    if(!current||busy)return
+    const aspects=current.context.aspects, index=aspects.indexOf($('aspect').value)
+    const unresolved=new Set(unresolvedAspects())
+    for(let step=1;step<=aspects.length;step++){
+      const aspect=aspects[(index+step)%aspects.length]
+      if(unresolved.has(aspect)){$('aspect').value=aspect;showAspect();return}
+    }
+  }
   function showAspect(){
     if(!current)return
     const evidence=$('aspect-evidence'), rows=aspectRequirementEvidence(current.context.requirement,$('aspect').value)
@@ -208,6 +225,9 @@ export function setupSemanticReview(button,{request,snapshot,getRequirement,cata
       line.textContent=row.label+' · '+(typeof row.value==='string'?row.value:JSON.stringify(row.value))
       evidence.append(line)
     }
+    const unresolved=unresolvedAspects()
+    $('aspect-progress').textContent='一致未確認 '+unresolved.length+' / '+current.context.aspects.length
+    $('next-unresolved').disabled=!unresolved.length
     preferredAspect=$('aspect').value
     const j=current.judgments[$('aspect').value]
     const draft=drafts.get(draftId($('aspect').value))

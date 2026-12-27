@@ -1,6 +1,8 @@
 from pathlib import Path
 import sys
 import unittest
+import tempfile
+import hashlib
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
@@ -48,8 +50,20 @@ class GateTest(unittest.TestCase):
             [ob('O1')], manifests, [], specs, baseline, reviews, provisional=False)['gates']['G0']['reasons'])
         baseline['denominatorReview'] = dict(human, scopeComplete=True,
             obligationSetDigest=gate.obligation_set_digest([ob('O1')]))
-        self.assertEqual(gate.evaluate_gui_gates([ob("O1")], manifests, [], specs, baseline, reviews,
-                                                provisional=False)["status"], "PASS")
+        with tempfile.TemporaryDirectory() as directory:
+            evidence = Path(directory) / "run.log"
+            evidence.write_bytes(b"fixture evidence")
+            manifests[0]["logDigest"] = hashlib.sha256(evidence.read_bytes()).hexdigest()
+            manifests[0]["evidenceFiles"] = {"logDigest": "run.log"}
+            self.assertEqual(gate.evaluate_gui_gates([ob("O1")], manifests, [], specs, baseline, reviews,
+                provisional=False, evidence_root=directory,
+                test_inventory={"before": {"T1": {}}, "after": {"T1": {}}})["status"], "PASS")
+            evidence.write_bytes(b"changed evidence")
+            blocked = gate.evaluate_gui_gates([ob("O1")], manifests, [], specs, baseline, reviews,
+                provisional=False, evidence_root=directory)
+            self.assertIn("EVIDENCE_FILES_UNVERIFIED", blocked["gates"]["G1"]["reasons"])
+            manifests[0]["evidenceFiles"]["logDigest"] = "../outside.log"
+            self.assertTrue(gate.verify_evidence_files(manifests[0], directory))
         self.assertIn('DENOMINATOR_REVIEW_REQUIRED', gate.evaluate_gui_gates(
             [ob('O1', expected='changed')], manifests, [], specs, baseline, reviews,
             provisional=False)['gates']['G0']['reasons'])
@@ -58,6 +72,13 @@ class GateTest(unittest.TestCase):
         specs["G0"]["dependsOn"] = ["G8"]
         with self.assertRaisesRegex(ValueError, "CYCLE"):
             gate.evaluate_gui_gates([ob("O1")], manifests, [], specs, baseline, reviews)
+
+    def test_gate_policy_cannot_omit_an_expected_obligation(self):
+        baseline = dict(commitSha="a"*40, specRevision="r1", fixtureDigest="b"*64)
+        specs = {g: dict(dependsOn=[], obligationIds=["O1"]) for g in gate.GUI_GATES}
+        result = gate.evaluate_gui_gates([ob("O1"), ob("O2")], [], [], specs, baseline)
+        self.assertEqual(result["unassignedObligations"], ["O2"])
+        self.assertIn("GATE_POLICY_COVERAGE_INCOMPLETE", result["gates"]["G0"]["reasons"])
 
     def test_coverage_indexes_run_members_once(self):
         obs = [ob("O%d" % i) for i in range(100)]
@@ -135,6 +156,9 @@ class GateTest(unittest.TestCase):
         before = {"a": {}, "b": {}}
         after = {"a": {"skip": True}}
         self.assertEqual(gate.detect_test_relaxation(before, after), ["removed b", "skip added to a"])
+        self.assertEqual(gate.detect_test_relaxation(
+            {"a": {"expectedDigest": "old"}}, {"a": {"expectedDigest": "new"}}),
+            ["expectedDigest changed for a"])
 
 
 if __name__ == "__main__":

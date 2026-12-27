@@ -118,6 +118,7 @@ class DraftStore:
         self.drafts = {}
         self.receipts = {}
         self.receipt_requests = {}
+        self.uncertain = {}
 
     def create(self, draft_id, target_id, base_digest, fields):
         self.drafts[draft_id] = {"draftId": draft_id, "targetId": target_id, "baseDigest": base_digest,
@@ -166,21 +167,74 @@ class DraftStore:
             if prior_id != draft_id or prior_fields != d["fields"]:
                 raise ValueError("idempotency key reused for a different request")
             return copy.deepcopy(self.receipts[idem_key])
-        cur = backend.current(d["targetId"])
+        # A lost response may have followed a successful write. Never issue
+        # another write for this target until the backend has resolved it.
+        for pending_key, pending in self.uncertain.items():
+            if pending_key == idem_key or pending["targetId"] == d["targetId"]:
+                if pending_key == idem_key and (pending["draftId"] != draft_id or pending["fields"] != d["fields"]):
+                    raise ValueError("idempotency key reused for a different request")
+                d["state"] = "ERROR"
+                return {"state": "ERROR", "retry": "query-commit-state-first", "commitKey": pending_key}
+        try:
+            cur = backend.current(d["targetId"])
+        except Exception:
+            d["state"] = "ERROR"
+            return {"state": "ERROR", "retry": "reconnect-before-save"}
         if cur["digest"] != d["baseDigest"]:
             d["state"] = "CONFLICT"
             return {"state": "CONFLICT", "threeWay": {"base": copy.deepcopy(d["base"]),
                                                        "local": copy.deepcopy(d["fields"]),
                                                        "current": copy.deepcopy(cur["fields"])}}
+        request = {"draftId": draft_id, "targetId": d["targetId"], "baseDigest": d["baseDigest"],
+                   "fields": copy.deepcopy(d["fields"])}
         try:
-            new_digest = backend.write(d["targetId"], d["fields"], d["baseDigest"])
+            if hasattr(backend, "write_idempotent"):
+                new_digest = backend.write_idempotent(d["targetId"], copy.deepcopy(request["fields"]),
+                                                      d["baseDigest"], idem_key)
+            else:
+                new_digest = backend.write(d["targetId"], copy.deepcopy(request["fields"]), d["baseDigest"])
         except Exception as exc:  # response lost / failure: caller must query before resending
+            self.uncertain[idem_key] = request
             d["state"] = "ERROR"
             return {"state": "ERROR", "error": str(exc), "retry": "query-commit-state-first"}
-        d.update(baseDigest=new_digest, base=copy.deepcopy(d["fields"]), dirty=False, state="COMMITTED")
-        self.receipts[idem_key] = {"state": "COMMITTED", "digest": new_digest}
-        self.receipt_requests[idem_key] = (draft_id, copy.deepcopy(d["fields"]))
+        return self._record_commit(idem_key, request, new_digest)
+
+    def _record_commit(self, idem_key, request, digest):
+        d = self.drafts.get(request["draftId"])
+        if d and d["targetId"] == request["targetId"] and d["baseDigest"] == request["baseDigest"]:
+            d.update(baseDigest=digest, base=copy.deepcopy(request["fields"]), state="COMMITTED")
+            d["dirty"] = d["fields"] != d["base"]
+        self.receipts[idem_key] = {"state": "COMMITTED", "digest": digest}
+        self.receipt_requests[idem_key] = (request["draftId"], copy.deepcopy(request["fields"]))
         return copy.deepcopy(self.receipts[idem_key])
+
+    def recover_commit(self, idem_key, backend):
+        """Resolve an uncertain write using an authoritative backend receipt.
+
+        backend.commit_status(key) returns {'state': 'COMMITTED', 'digest': ...},
+        {'state': 'NOT_COMMITTED'} only when the write cannot still commit, or
+        an unknown state. An absent status API never authorizes a resend.
+        """
+        if idem_key in self.receipts:
+            return copy.deepcopy(self.receipts[idem_key])
+        request = self.uncertain.get(idem_key)
+        if request is None:
+            return {"state": "UNKNOWN"}
+        try:
+            status = backend.commit_status(idem_key)
+        except Exception:
+            return {"state": "UNKNOWN"}
+        if isinstance(status, dict) and status.get("state") == "COMMITTED" and status.get("digest"):
+            result = self._record_commit(idem_key, request, status["digest"])
+            del self.uncertain[idem_key]
+            return result
+        if isinstance(status, dict) and status.get("state") == "NOT_COMMITTED":
+            del self.uncertain[idem_key]
+            d = self.drafts.get(request["draftId"])
+            if d and d["state"] == "ERROR":
+                d["state"] = "EDITING"
+            return {"state": "NOT_COMMITTED"}
+        return {"state": "UNKNOWN"}
 
     def reapply(self, draft_id, current):
         """Explicit user action after conflict: keep local fields, rebase onto the current version."""
@@ -197,7 +251,7 @@ def _forbidden(value, path=""):
                 yield here
             else:
                 yield from _forbidden(v, here)
-    elif isinstance(value, list):
+    elif isinstance(value, (list, tuple)):
         for i, v in enumerate(value):
             yield from _forbidden(v, f"{path}[{i}]")
 
@@ -220,9 +274,13 @@ def restore_manifest(raw, auth, current):
         return dict(safe, reason="unauthenticated")
     if not isinstance(raw, dict):
         return dict(safe, reason="corrupt")
-    if raw.get("schemaVersion") != MANIFEST_VERSION:
+    if type(raw.get("schemaVersion")) is not int or raw["schemaVersion"] != MANIFEST_VERSION:
         return dict(safe, reason="unknown-schema-version")
-    if any(k not in raw for k in ("project", "snapshot", "profile", "instance")) or list(_forbidden(raw)):
+    identities = ("project", "snapshot", "profile", "instance")
+    if (any(not isinstance(raw.get(k), str) or not _ID.fullmatch(raw[k]) for k in identities)
+            or raw.get("primarySelection") is not None and (
+                not isinstance(raw["primarySelection"], str) or not _ID.fullmatch(raw["primarySelection"]))
+            or list(_forbidden(raw))):
         return dict(safe, reason="corrupt")
     if raw["project"] not in auth.get("allowed_projects", ()):
         return dict(safe, reason="permission")
@@ -239,7 +297,9 @@ def restore_manifest(raw, auth, current):
 
 def safe_url_params(params):
     """Only opaque identifiers may appear in URLs."""
-    bad = [k for k, v in params.items() if not isinstance(v, str) or not _ID.match(v) or k.lower() in FORBIDDEN_KEYS]
+    bad = [str(k) for k, v in params.items()
+           if not isinstance(k, str) or not _ID.fullmatch(k) or k.lower() in FORBIDDEN_KEYS
+           or not isinstance(v, str) or not _ID.fullmatch(v)]
     if bad:
         raise ValueError("unsafe URL parameters: " + ",".join(sorted(bad)))
     return "&".join(f"{k}={v}" for k, v in sorted(params.items()))

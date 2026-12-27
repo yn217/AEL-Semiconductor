@@ -5,7 +5,7 @@ import os
 import re
 import sys
 import threading
-from contextlib import nullcontext
+from contextlib import ExitStack, nullcontext
 from concurrent.futures import Future, ThreadPoolExecutor, TimeoutError, wait
 from array import array
 from bisect import bisect_left, bisect_right, insort
@@ -375,6 +375,29 @@ def index_size(lines, size):
     return 8 * (1 + (lines - 1) // STRIDE + 3 * (max(0, size - 1) // LIMIT))
 
 
+class Checkpoints:
+    """Compact triples of unsigned 64-bit values, searchable like tuples."""
+    __slots__ = ("values",)
+
+    def __init__(self, values):
+        if len(values) % 3:
+            raise ValueError("Invalid checkpoint data")
+        self.values = values
+
+    def __len__(self):
+        return len(self.values) // 3
+
+    def __getitem__(self, index):
+        if isinstance(index, slice):
+            return tuple(self[i] for i in range(*index.indices(len(self))))
+        if index < 0:
+            index += len(self)
+        if not 0 <= index < len(self):
+            raise IndexError(index)
+        start = index * 3
+        return self.values[start], self.values[start + 1], self.values[start + 2]
+
+
 class Source:
     # Keep the fields present on every indexed file out of the instance
     # dictionary. Optional caches still use __dict__ on first access.
@@ -422,7 +445,7 @@ class Source:
         self.path, self.stamp = path, stamp
         self._init_caches()
         self.offsets = array("Q", [0])
-        checkpoints = []
+        checkpoints = array("Q")
         column, incomplete = 1, b""
         sha = None
         raw_sha = hashlib.sha256()
@@ -493,7 +516,7 @@ class Source:
                         except UnicodeDecodeError:
                             # Still allow byte-based line seeking past malformed input.
                             column, incomplete = INVALID_COLUMN, b""
-                    checkpoints.append((count + 1, column, offset - len(incomplete)))
+                    checkpoints.extend((count + 1, column, offset - len(incomplete)))
             if pending:
                 unsupported_newline = True
             if decoder is not None and not invalid_encoding:
@@ -507,14 +530,13 @@ class Source:
         if unsupported_newline:
             raise UnsupportedNewline(raw_sha.hexdigest())
         self.lines = count + 1
-        self._checkpoints = tuple(checkpoints)
+        self._checkpoints = Checkpoints(checkpoints)
         self.hash = raw_sha.hexdigest()
         self.lf_hash = (sha or raw_sha).hexdigest()
 
     def pack_index(self):
         values = self.offsets[:]
-        for checkpoint in self._checkpoints:
-            values.extend(checkpoint)
+        values.extend(self._checkpoints.values)
         if sys.byteorder != "little":
             values.byteswap()
         return values.tobytes()
@@ -525,8 +547,7 @@ class Source:
             values.byteswap()
         count = 1 + (self.lines - 1) // STRIDE
         self.offsets = values[:count]
-        extra = iter(values[count:])
-        self._checkpoints = tuple(zip(extra, extra, extra, strict=True))
+        self._checkpoints = Checkpoints(values[count:])
 
     def check(self, stream):
         if version(os.fstat(stream.fileno())) != self.stamp or version(self.path.stat()) != self.stamp:
@@ -714,48 +735,48 @@ class Source:
         first_block = (first - 1) // STRIDE
         last_block = (first + count - 2) // STRIDE
         blocks = []
-        for block in range(first_block, last_block + 1):
-            key = self.path, self.stamp, self.hash, block
-            with _line_block_lock:
-                entry = _line_blocks.get(key)
-                if entry is not None:
-                    _line_blocks.move_to_end(key)
-                elif key in _line_block_seen:
-                    _line_block_seen.move_to_end(key)
-                    repeated = True
-                else:
-                    _line_block_seen[key] = None
-                    if len(_line_block_seen) > 2048:
-                        _line_block_seen.popitem(last=False)
-                    repeated = False
-            if entry is None or entry[1] is None:
-                start = self.offsets[block]
-                end = self.offsets[block + 1] if block + 1 < len(self.offsets) else self.stamp[2]
-                if (entry is None and not repeated) or end - start > 64 * 1024:
-                    return None
-                # Verify the open file before publishing any newly built block.
-                with self.path.open("rb") as stream:
-                    self.check(stream)
-                    self._cached_line_block(stream, block, build=True)
-                    self.check(stream)
+        with ExitStack() as stack:
+            stream = None
+            for block in range(first_block, last_block + 1):
+                key = self.path, self.stamp, self.hash, block
                 with _line_block_lock:
                     entry = _line_blocks.get(key)
+                    if entry is not None:
+                        _line_blocks.move_to_end(key)
+                    elif key in _line_block_seen:
+                        _line_block_seen.move_to_end(key)
+                        repeated = True
+                    else:
+                        _line_block_seen[key] = None
+                        if len(_line_block_seen) > 2048:
+                            _line_block_seen.popitem(last=False)
+                        repeated = False
                 if entry is None or entry[1] is None:
-                    return None
-            blocks.append(entry)
-        if version(self.path.stat()) != self.stamp:
-            raise Changed
-        result = []
-        row = (first - 1) % STRIDE
-        for _, lines in blocks:
-            take = min(count - len(result), len(lines) - row)
-            result.extend(lines[row:row + take])
-            row = 0
-        if len(result) != count:
-            return None
-        if version(self.path.stat()) != self.stamp:
-            raise Changed
-        return result
+                    start = self.offsets[block]
+                    end = self.offsets[block + 1] if block + 1 < len(self.offsets) else self.stamp[2]
+                    if (entry is None and not repeated) or end - start > 64 * 1024:
+                        return None
+                    # Reuse one checked handle across adjacent block builds.
+                    if stream is None:
+                        stream = stack.enter_context(self.path.open("rb"))
+                        self.check(stream)
+                    self._cached_line_block(stream, block, build=True)
+                    with _line_block_lock:
+                        entry = _line_blocks.get(key)
+                        if entry is None or entry[1] is None:
+                            return None
+                blocks.append(entry)
+            result = []
+            row = (first - 1) % STRIDE
+            for _, lines in blocks:
+                take = min(count - len(result), len(lines) - row)
+                result.extend(lines[row:row + take])
+                row = 0
+            if stream is None:
+                self.check_cached_path()
+            else:
+                self.check(stream)
+            return result if len(result) == count else None
 
     def _seek_line(self, stream, first):
         block, skip = divmod(first - 1, STRIDE)
@@ -1648,9 +1669,7 @@ INDEXED_CACHE_COUNT = 32
 def indexed_weight(source):
     """Estimate sparse index storage, excluding separately bounded caches."""
     return (sys.getsizeof(source) + sys.getsizeof(source.offsets)
-            + sys.getsizeof(source._checkpoints)
-            + sum(sys.getsizeof(point) + sum(map(sys.getsizeof, point))
-                  for point in source._checkpoints))
+            + sys.getsizeof(source._checkpoints) + sys.getsizeof(source._checkpoints.values))
 
 
 def indexed(path, stamp):

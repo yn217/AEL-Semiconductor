@@ -1,6 +1,6 @@
 // Status labels always accompany their visual encoding.
 const styles={
-  APPROVED:['✓','approved'],PASS:['✓','approved'],REJECTED:['✗','failed'],FAIL:['✗','failed'],
+  APPROVED:['✓','approved'],PASS:['✓','pass'],REJECTED:['✗','failed'],FAIL:['✗','failed'],
   STALE:['!','warning'],DEFERRED:['◷','warning'],DECISION_PROPOSED:['◇','candidate'],
   PENDING:['○','pending'],UNKNOWN:['?','pending']
 }

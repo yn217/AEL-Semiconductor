@@ -10,6 +10,50 @@ export function candidateIdentifiers(text){
   return [...new Set(words.filter(w=>w.length<=128&&!KEYWORDS.has(w)))].slice(0,24)
 }
 
+// Keep offsets intact while masking comments and strings. Locations refer to
+// the actual source text, and remain candidates until a user verifies scope.
+export function identifierLocations(text,span){
+  const source=String(text||'')
+  const clean=source.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*|"(?:\\.|[^"\\])*"|\b\d+'[sS]?[bBoOdDhH][0-9a-fA-F_xXzZ?]+/g,
+    match=>match.replace(/[^\n]/g,' '))
+  const result=[]
+  for(const match of clean.matchAll(/[A-Za-z_][A-Za-z0-9_$]*/g)){
+    const word=match[0]
+    if(word.length>128||KEYWORDS.has(word))continue
+    const prefix=source.slice(0,match.index), lines=prefix.split('\n')
+    const line=span.startLine+lines.length-1
+    const column=(lines.length===1?span.startColumn:1)+Array.from(lines.at(-1)).length
+    result.push({word,span:{startLine:line,startColumn:column,endLine:line,endColumn:column+word.length}})
+    if(result.length>=256)break
+  }
+  return result
+}
+
+export async function collectCandidateSources(anchors,files,read,signal){
+  const byId=new Map(files.map(file=>[file.id,file]))
+  const tasks=anchors.slice(0,12).flatMap(a=>{
+    const file=byId.get(a.artifactId), span=a.span
+    if(!file||file.artifactKind!=='rtl'||!file.hash||!span)return []
+    const end=Math.min(span.endLine,span.startLine+7)
+    const path=[file.id,file.hash,span.startLine,span.startColumn,end,end===span.endLine?span.endColumn:1].join('/')
+    return [{file,span,path}]
+  })
+  const rows=new Array(tasks.length)
+  let next=0
+  async function worker(){
+    while(!signal.aborted&&next<tasks.length){
+      const i=next++, {file,span,path}=tasks[i]
+      try{
+        const response=await read('/api/range/'+path,{signal})
+        if(response.ok)rows[i]=identifierLocations((await response.json()).text,span)
+          .map(location=>({...location,artifact:file.id,hash:file.hash,path:file.path}))
+      }catch(error){if(signal.aborted)return}
+    }
+  }
+  await Promise.all(Array.from({length:Math.min(3,tasks.length)},worker))
+  return signal.aborted?[]:rows.flatMap(row=>row||[])
+}
+
 // Bound concurrent reads while preserving source order. Cancellation stops new work.
 export async function collectCandidateWords(anchors,files,read,signal){
   const byId=new Map(files.map(file=>[file.id,file]))
@@ -34,7 +78,8 @@ export async function collectCandidateWords(anchors,files,read,signal){
   return signal.aborted?[]:words.flatMap(w=>w||[])
 }
 
-export function mountDiagramWaveCandidates(host,{request,snapshot,files,anchors,openSignal}){
+export function mountDiagramWaveCandidates(host,{request,snapshot,files,anchors,openSignal,
+  openSource=detail=>window.dispatchEvent(new CustomEvent('sael:source-jump',{detail}))}){
   const el=(tag,text)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;return n}
   const root=el('section'), title=el('strong','波形信号の候補'), status=el('p','RTL 原文を確認中…')
   status.setAttribute('role','status')
@@ -43,20 +88,35 @@ export function mountDiagramWaveCandidates(host,{request,snapshot,files,anchors,
   for(const f of files.filter(f=>/\.vcd$/i.test(f.path)))waves.add(new Option(f.path,f.id))
   search.type=more.type='button';more.hidden=true;search.disabled=true;waves.disabled=names.disabled=true
   const list=el('div')
+  const locations=el('select'), jump=el('button','選択識別子の RTL 原文へ')
+  locations.setAttribute('aria-label','RTL 識別子の位置');jump.type='button';jump.disabled=true
   root.append(title,el('p','原文の識別子と VCD 名の一致は候補です。instance と bit 範囲を確認してください。'),
-    waves,names,search,more,status,list);host.append(root)
+    waves,names,search,more,status,list,locations,jump);host.append(root)
   let controller=null,timer=null,disposed=false,after=null,serial=0
+  let sourceRows=[]
+  function updateLocations(){
+    const matching=sourceRows.filter(row=>row.word===names.value)
+    locations.replaceChildren(...matching.map((row,i)=>new Option(
+      (row.path||row.artifact)+':'+row.span.startLine+':'+row.span.startColumn,String(i))))
+    locations.disabled=!matching.length;jump.disabled=!matching.length
+  }
+  jump.onclick=()=>{
+    const row=sourceRows.filter(row=>row.word===names.value)[Number(locations.value)]
+    if(row)openSource({artifact:row.artifact,hash:row.hash,span:row.span,search:true})
+  }
   const headers={'X-SAEL-Session':snapshot.session||''}
   function begin(){controller?.abort();clearTimeout(timer);controller=new AbortController();serial++;return controller.signal}
   async function identifiers(){
     const signal=begin()
-    const words=await collectCandidateWords(anchors,files,(path,options)=>request(path,{...options,headers}),signal)
+    sourceRows=await collectCandidateSources(anchors,files,(path,options)=>request(path,{...options,headers}),signal)
     if(signal.aborted||disposed)return
+    const words=sourceRows.map(row=>row.word)
     names.replaceChildren(...[...new Set(words)].slice(0,24).map(w=>new Option(w,w)))
     status.textContent=!waves.value?'登録済み VCD がありません。':!names.value?'RTL 識別子を取得できません。':
       '識別子を選択して検索してください。'
     waves.disabled=!waves.options.length;names.disabled=!names.options.length
     search.disabled=!waves.value||!names.value
+    updateLocations()
   }
   async function load(offset=null,signal=begin()){
     const word=names.value, file=waves.value
@@ -83,7 +143,7 @@ export function mountDiagramWaveCandidates(host,{request,snapshot,files,anchors,
   }
   search.onclick=()=>load()
   more.onclick=()=>{if(after!=null)load(after,begin())}
-  waves.onchange=names.onchange=()=>{begin();list.replaceChildren();more.hidden=true;after=null;status.textContent='候補を検索してください。'}
+  waves.onchange=names.onchange=()=>{begin();updateLocations();list.replaceChildren();more.hidden=true;after=null;status.textContent='候補を検索してください。'}
   identifiers()
   return {dispose(){disposed=true;controller?.abort();clearTimeout(timer);root.remove()}}
 }

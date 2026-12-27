@@ -1,9 +1,22 @@
 import unittest
+from pathlib import Path
+import re
 
 import design_system as ds
 
 
 class DesignSystemTests(unittest.TestCase):
+    def test_viewer_palettes_match_and_have_contrast(self):
+        self.assertEqual(ds.validate_palettes(), [])
+        css = (Path(__file__).resolve().parents[2] / 'viewer/styles/style.css').read_text(encoding='utf-8')
+        for theme, selector in [('dark', r':root\{color-scheme:dark;([^}]+)\}'),
+                                ('light', r'\.light\{color-scheme:light;([^}]+)\}')]:
+            match = re.search(selector, css)
+            self.assertIsNotNone(match)
+            properties = dict(part.split(':', 1) for part in match.group(1).split(';'))
+            for key, value in ds.css_palette(theme).items():
+                self.assertEqual(properties.get(key), value, (theme, key))
+
     def test_tokens_valid_and_contrast(self):
         self.assertEqual(ds.validate_tokens(), [])
 

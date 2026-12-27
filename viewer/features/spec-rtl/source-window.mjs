@@ -737,18 +737,83 @@ export function createSvContextCache(fetchContext,{maxEntries=16,maxPending=3}={
   return {read,warm}
 }
 
+// Bound source transports across navigation and speculative reads. Foreground
+// work takes the next free slot; canceled transports keep their slot until
+// they actually settle, even if the transport ignores its abort signal.
+export function createSourceReadScheduler({limit=8,backgroundLimit=3,maxQueued=64}={}){
+  if(!Number.isSafeInteger(limit)||limit<1||!Number.isSafeInteger(backgroundLimit)||backgroundLimit<1||
+     backgroundLimit>limit||!Number.isSafeInteger(maxQueued)||maxQueued<0)throw RangeError('Invalid source read limits')
+  const queue=new Set()
+  let active=0,backgroundActive=0
+  const abortError=signal=>signal?.reason||new DOMException('Aborted','AbortError')
+  function start(job){
+    queue.delete(job);job.started=true;active++
+    if(job.background)backgroundActive++
+    let result
+    try{result=job.task()}catch(error){result=Promise.reject(error)}
+    Promise.resolve(result).then(job.resolve,job.reject).finally(()=>{
+      job.signal.removeEventListener('abort',job.abort)
+      job.finished=true
+      active--
+      if(job.background)backgroundActive--
+      pump()
+    })
+  }
+  function pump(){
+    while(active<limit&&queue.size){
+      let next
+      for(const job of queue)if(!job.background){next=job;break}
+      if(!next&&backgroundActive<backgroundLimit)next=queue.values().next().value
+      if(!next)break
+      start(next)
+    }
+  }
+  return {
+    schedule(task,signal,background=false){
+      let resolve,reject
+      const promise=new Promise((yes,no)=>{resolve=yes;reject=no})
+      const job={task,signal,background,resolve,reject,started:false}
+      const abort=()=>{
+        if(!job.started&&queue.delete(job))reject(abortError(signal))
+      }
+      job.abort=abort
+      if(signal.aborted)reject(abortError(signal))
+      else{
+        const mustQueue=active>=limit||background&&backgroundActive>=backgroundLimit
+        if(mustQueue&&queue.size>=maxQueued){
+          // A queued speculative read must never block a user navigation.
+          const victim=!background?[...queue].reverse().find(item=>item.background):null
+          if(!victim){reject(Error('Source read queue is full'));return {promise,promote(){}}}
+          queue.delete(victim);victim.signal.removeEventListener('abort',victim.abort)
+          victim.reject(Error('Speculative source read displaced'))
+        }
+        signal.addEventListener('abort',abort,{once:true})
+        queue.add(job);pump()
+      }
+      return {promise,promote(){
+        if(!job.background)return
+        job.background=false
+        if(job.started&&!job.finished)backgroundActive--
+        pump()
+      }}
+    }
+  }
+}
+
 // Warm reads are shared with navigation. Canceling a navigation leaves the
 // bounded warm read available to another consumer of the same immutable URL.
 export function createSourceRowLoader(pages,fetchRows,{maxWarm=3,maxOversized=128}={}){
   const pending=new Map(), flights=new Map(), oversized=new Set()
-  function sharedRead(url,signal){
+  const scheduler=createSourceReadScheduler({backgroundLimit:Math.max(1,Math.min(3,maxWarm))})
+  function sharedRead(url,signal,background=false){
     if(signal?.aborted)return Promise.reject(signal.reason||new DOMException('Aborted','AbortError'))
     let flight=flights.get(url)
     if(!flight){
       const controller=new AbortController()
       flight={controller,users:0,done:false}
       flights.set(url,flight)
-      try{flight.promise=Promise.resolve(fetchRows(url,controller.signal)).then(result=>{
+      flight.scheduled=scheduler.schedule(()=>fetchRows(url,controller.signal),controller.signal,background)
+      try{flight.promise=flight.scheduled.promise.then(result=>{
         // URLs include the source hash and first line. A size rejection is
         // stable for that version, so subsequent reads can use the preview.
         if(result?.status===422&&maxOversized>0){
@@ -764,6 +829,7 @@ export function createSourceRowLoader(pages,fetchRows,{maxWarm=3,maxOversized=12
       }
       flight.promise.then(finish,finish)
     }
+    if(!background)flight.scheduled.promote()
     flight.users++
     return new Promise((resolve,reject)=>{
       let released=false
@@ -809,7 +875,7 @@ export function createSourceRowLoader(pages,fetchRows,{maxWarm=3,maxOversized=12
       if(oversized.has(url))return Promise.resolve(null)
       if(pending.has(url))return pending.get(url)
       if(pending.size>=maxWarm)return Promise.resolve(null)
-      const task=sharedRead(url,signal).then(result=>{
+      const task=sharedRead(url,signal,true).then(result=>{
         const {status,rows}=result
         if(status===422||!Array.isArray(rows)||rows.some(row=>row.length>4096))return null
         pages.set(url,rows)

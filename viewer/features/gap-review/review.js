@@ -53,6 +53,8 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
         <option value="stale">要再確認</option><option value="all">すべて</option></select></label>
       <button id="review-global-refresh">候補一覧を更新</button>
       <div id="review-global-items" tabindex="-1" aria-label="レビュー候補一覧"></div>
+      <button id="review-global-target-prev">一覧内の前の対象を確認</button>
+      <button id="review-global-target-next">一覧内の次の対象を確認</button>
       <button id="review-global-prev">前へ</button><small id="review-global-count"></small>
       <button id="review-global-next">次へ</button>
     </section>
@@ -89,10 +91,13 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
     <label><input type="checkbox" id="review-confirm"> 対象・版・理由を確認しました。関連の承認と機能検証の合否は別です。</label>
     <button id="review-group-add" disabled>確認済み対象をグループに追加</button>
     <section id="review-group" hidden><strong>グループ承認対象</strong><div id="review-group-items"></div>
+      <button id="review-group-clear">グループ草案を破棄</button><label><input type="checkbox" id="review-group-clear-confirm"> 草案の破棄を確認</label>
       <label>抜取 seed <input id="review-sample-seed" maxlength="128"></label>
       <label>抜取件数 <input id="review-sample-size" type="number" min="1" max="100" value="1"></label>
       <button id="review-sample-preview">抜取対象を確認</button><button id="review-sample-clear">全件に戻す</button>
       <p id="review-sample-status" role="status"></p>
+      <button id="review-group-preview">対象と版をサーバーで確認</button>
+      <div id="review-group-preview-result" role="status"></div>
       <label><input type="checkbox" id="review-group-confirm"> 表示された全対象と理由を確認しました。</label>
       <button id="review-group-save" disabled>全対象を承認</button></section>
     <div class="review-actions">
@@ -139,9 +144,27 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
   window.addEventListener('sael:requirement-change',()=>{if(dialog.open)updateOwner()})
   const target = el('target'), preview = el('preview'), history = el('history')
   const reason = el('reason'), confirm = el('confirm'), status = el('status')
+  function moveQueueTarget(delta){
+    if(writing||frozen)return
+    const rows=[...el('global-items').querySelectorAll('button[data-trace-id]')]
+    const index=rows.findIndex(b=>b.dataset.traceId===target.value)
+    if(index<0){status.textContent='一覧から対象を選択してください。';return}
+    const next=rows[index+delta]
+    if(!next){status.textContent='このページの端です。ページを切り替えてください。';return}
+    next.click()
+  }
+  el('global-target-prev').onclick=()=>moveQueueTarget(-1)
+  el('global-target-next').onclick=()=>moveQueueTarget(1)
   const group=new Map(),groupDetails=new Map()
-  let samplePlan=null,sampleVersion=0
-  function clearSample(){samplePlan=null;sampleVersion++;el('sample-status').textContent='';el('group-confirm').checked=false;el('group-save').disabled=true}
+  let samplePlan=null,sampleVersion=0,groupPreview=null,previewVersion=0
+  function clearGroupPreview(){groupPreview=null;previewVersion++;el('group-preview-result').replaceChildren();el('group-confirm').checked=false;el('group-save').disabled=true}
+  function groupRequest(){
+    const reviews=samplePlan?samplePlan.ids.map(id=>group.get(id)):[...group.values()]
+    return {expectedSnapshotId:snapshotId,profileId,reviews,confirmedIds:reviews.map(r=>r.targetId),
+      ...(samplePlan?{sampleAudit:{seed:samplePlan.seed,size:samplePlan.size,population:samplePlan.population}}:{})}
+  }
+  function clearSample(){clearGroupPreview();samplePlan=null;sampleVersion++;el('sample-status').textContent='';el('group-confirm').checked=false;el('group-save').disabled=true
+    for(const badge of el('group-items').querySelectorAll('[data-sample-badge]'))badge.textContent=''}
   el('sample-seed').oninput=el('sample-size').oninput=clearSample
   el('sample-clear').onclick=clearSample
   el('sample-preview').onclick=async()=>{
@@ -157,19 +180,31 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
       ranked.sort((a,b)=>a.rank<b.rank?-1:a.rank>b.rank?1:a.id<b.id?-1:1)
       const ids=ranked.slice(0,size).map(p=>p.id)
       samplePlan={seed,size,population,ids};el('sample-status').textContent='抽出 '+size+'/'+population.length+' · '+ids.join(', ')+'。非抽出は承認しません。'
+      for(const badge of el('group-items').querySelectorAll('[data-sample-badge]'))
+        badge.textContent=ids.includes(badge.dataset.sampleBadge)?' [抽出対象] ':' [対象外・承認なし] '
     }catch(e){el('sample-status').textContent='抜取計算を利用できません。'}
   }
   function renderGroup(){
     clearSample()
+    el('group-clear-confirm').checked=false;el('group-clear').disabled=true
     const list=el('group-items');list.replaceChildren();el('group').hidden=!group.size
     for(const [id,m] of group){const detail=groupDetails.get(id)
-      const row=add(list,'p',id+' · '+(detail?.caption||'')+' · '+m.targetDigest+' · '+m.reason+' ')
+      const row=add(list,'p',id+' · '+(detail?.caption||'')+' · '+m.targetDigest+' ')
+      const badge=add(row,'span','');badge.dataset.sampleBadge=id
+      const label=add(row,'label','判断理由 '),editor=add(label,'input','')
+      editor.value=m.reason;editor.maxLength=2000
+      editor.oninput=()=>{m.reason=editor.value;clearGroupPreview()}
       const revisit=add(row,'button','対象を再確認');revisit.onclick=()=>{
         el('group-confirm').checked=false;el('group-save').disabled=true
         selectTrace(id,id,detail?.sourceId||null,detail?.kind||'Trace')
       }
       const remove=add(row,'button','削除');remove.onclick=()=>{group.delete(id);groupDetails.delete(id);renderGroup()}}
     el('group-confirm').checked=false;el('group-save').disabled=true
+  }
+  el('group-clear-confirm').onchange=()=>{el('group-clear').disabled=!el('group-clear-confirm').checked||writing||frozen||!group.size}
+  el('group-clear').onclick=()=>{
+    if(writing||frozen||!el('group-clear-confirm').checked)return
+    group.clear();groupDetails.clear();renderGroup();update();status.textContent='グループ草案を破棄しました。保存済み判断は変更していません。'
   }
   el('group-add').onclick=()=>{
     if(!pending?.canApprove||!confirm.checked||!reason.value.trim()||writing||frozen||revisionSourceStale||group.size>=100)return
@@ -182,18 +217,29 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
       caption:[pending.kind,pending.relation,pending.from?.id,pending.to?.id].filter(Boolean).join(' → ')})
     renderGroup();confirm.checked=false;update()
   }
-  el('group-confirm').onchange=()=>{el('group-save').disabled=!el('group-confirm').checked||!group.size||writing||frozen}
+  el('group-preview').onclick=async()=>{
+    if(writing||frozen||!group.size||[...group.values()].some(m=>!m.reason.trim()))return
+    clearGroupPreview();const version=previewVersion,body=JSON.stringify(groupRequest())
+    try{
+      const res=await fetch('/api/v1/review-group-preview',{method:'POST',headers:{'Content-Type':'application/json','X-SAEL-Session':session,'X-SAEL-Confirm':'yes'},body})
+      const result=await res.json()
+      if(version!==previewVersion||body!==JSON.stringify(groupRequest()))return
+      if(!res.ok)throw Error(result.message||'対象を確認できません。最新版を確認してください。')
+      groupPreview={digest:result.data.previewDigest,body}
+      const panel=el('group-preview-result');add(panel,'p','確認対象 '+result.data.targets.length+' 件 · '+groupPreview.digest)
+      for(const t of result.data.targets)add(panel,'p',t.id+' · '+t.digest+' · 前回 '+(t.previousReviewId||'なし')+' · '+t.reason)
+    }catch(e){if(version===previewVersion)el('group-preview-result').textContent=e.message}
+  }
+  el('group-confirm').onchange=()=>{el('group-save').disabled=!el('group-confirm').checked||!groupPreview||!group.size||[...group.values()].some(m=>!m.reason.trim())||writing||frozen}
   el('group-save').onclick=async()=>{
-    if(writing||frozen||!group.size||!el('group-confirm').checked)return
+    if(writing||frozen||!group.size||!groupPreview||groupPreview.body!==JSON.stringify(groupRequest())||!el('group-confirm').checked||[...group.values()].some(m=>!m.reason.trim()))return
     writing=true;update()
     try{
-      const reviews=samplePlan?samplePlan.ids.map(id=>group.get(id)):[...group.values()]
       const res=await fetch('/api/v1/reviews',{method:'POST',headers:{'Content-Type':'application/json','X-SAEL-Session':session,'X-SAEL-Confirm':'yes'},
-        body:JSON.stringify({expectedSnapshotId:snapshotId,profileId,reviews,confirmedIds:reviews.map(r=>r.targetId),
-          ...(samplePlan?{sampleAudit:{seed:samplePlan.seed,size:samplePlan.size,population:samplePlan.population}}:{})})})
+        body:JSON.stringify({...groupRequest(),previewDigest:groupPreview.digest})})
       if(!res.ok)throw Error('グループ承認を保存できません。版を再確認してください。')
       group.clear();groupDetails.clear();renderGroup();frozen=true;status.textContent='グループ承認を保存しました。最新版を読み込んでください。'
-    }catch(e){status.textContent=e.message;el('group-confirm').checked=false}
+    }catch(e){status.textContent=e.message;clearGroupPreview()}
     finally{writing=false;update()}
   }
   el('reason-template').onchange = () => {
@@ -472,7 +518,7 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
     }
     const ready = !writing && !frozen && !revisionSourceStale && pending && reason.value.trim() && confirm.checked
     el('group-add').disabled=!ready||!pending?.canApprove||!!proposal()||group.size>=100
-    el('group-save').disabled=writing||frozen||!group.size||!el('group-confirm').checked
+    el('group-save').disabled=writing||frozen||!group.size||!groupPreview||!el('group-confirm').checked||[...group.values()].some(m=>!m.reason.trim())
     disable(el('approve'),!ready || !pending.canApprove)
     disable(el('reject'),!ready)
     disable(el('save'),!ready||!!queue.length)
@@ -546,6 +592,10 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
       const item = db.get(id)
       add(history, 'p', [states[item.decision], item.reviewer, item.reviewedAt, item.reason,
         item.id, item.targetDigest.slice(0,12)].join(' · '))
+      const audit=item.extensions?.sampleAudit
+      if(audit){const details=add(history,'details','');add(details,'summary','抜取監査の記録')
+        add(details,'p','seed '+audit.seed+' · 抽出 '+audit.size+' / 母集団 '+audit.population.length)
+        for(const p of audit.population)add(details,'p',p.id+' · '+p.digest)}
       id = item.previousReviewId
     }
     title.textContent = 'レビュー履歴　' + seen.size + ' 件'

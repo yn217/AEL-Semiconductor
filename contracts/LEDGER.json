@@ -111,7 +111,7 @@
    "legacy_path": "schemas/clock-reset-domain-candidate.schema.json",
    "area": "schemas",
    "status": "candidate",
-   "sha256": "f916dd6405069c924db920653d790c1d372ff570f74fe508b55cd5a394ec52e6"
+   "sha256": "d55e4179a3b22c948ab10ca3df04e0bc13ee7d2575f17d9086c88f7cddca7393"
   },
   {
    "path": "contracts/schemas/code-coverage-candidate.schema.json",
@@ -294,7 +294,7 @@
    "legacy_path": "schemas/power-contract-candidate.schema.json",
    "area": "schemas",
    "status": "candidate",
-   "sha256": "89d09eddc220c6333c1648676ccfd0d01d51d0d3c995f715e6bbe3f2a72f6116"
+   "sha256": "f0a8869a5eb1c950fa73ec16bb6d2195f0baa15a32d33cdf3b578f4901d6df71"
   },
   {
    "path": "contracts/schemas/product-integration-candidate.schema.json",
@@ -317,7 +317,7 @@
    "legacy_path": "schemas/ras-contract-candidate.schema.json",
    "area": "schemas",
    "status": "candidate",
-   "sha256": "0cbba60a9b2f27b2cf3523b594d0e5fa605a8ad87a8c780eac83bc19d3b5d47e"
+   "sha256": "066aae438860ae242146a91344b1bc78f87b18f202af8a730503a40839d0a8bf"
   },
   {
    "path": "contracts/schemas/record-bundle.schema.json",
@@ -434,7 +434,7 @@
    "legacy_path": "schemas/transaction-ordering-candidate.schema.json",
    "area": "schemas",
    "status": "candidate",
-   "sha256": "0754ea2c59b84e218d00e69e2f5ae4309f811464bb500103351c045e4a528493"
+   "sha256": "ee334c789bb4e71e307df78024b92829526f5e715b31f7823e9383c570431470"
   },
   {
    "path": "contracts/schemas/uvm-environment-candidate.schema.json",

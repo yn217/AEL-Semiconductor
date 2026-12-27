@@ -4344,6 +4344,17 @@ class Handler(BaseHTTPRequestHandler):
                                        obligationRefs=configuration_contract.run_obligation_refs(r, patterns))
                                   for r in model.by_kind["EvidenceRun"]])
             return self.send(encode(configuration_contract.diff(*(side(m) for m in sides))))
+        config_findings = re.fullmatch(r"/api/configuration-findings/([a-f0-9]{64})", request_url.path)
+        if config_findings:
+            import configuration_contract
+            model = next((m for m in versions if m.snapshot_id == config_findings[1]), None)
+            if model is None:
+                return self.error(409, "Reload the snapshot")
+            if request_url.query:
+                return self.error(400, "Unexpected query")
+            return self.send(encode(configuration_contract.profile_report(
+                model.profile, model.by_kind["Parameter"], model.by_kind["VariantConstraint"],
+                model.by_kind["ConfigurationProfile"])))
         document = re.fullmatch(r"/api/document-location/([a-f0-9]{64})/([A-Z][A-Z0-9_-]*)", request_url.path)
         if document:
             from bisect import bisect_right
@@ -6111,7 +6122,7 @@ class Handler(BaseHTTPRequestHandler):
     def handle_post(self):
         if not self.authorize(write=True):
             return
-        if self.path not in ("/api/v1/perspective-requeue", "/api/v1/human-review-action", "/api/v1/run-action", "/api/v1/budget-preview", "/api/v1/planner-revise", "/api/v1/origin-action", "/api/v1/atomic-revise", "/api/v1/atomic-review", "/api/v1/specification-inventory", "/api/v1/projects", "/api/v1/decision-case-review", "/api/v1/decision-rule-review", "/api/v1/partition-target-assessment", "/api/v1/partition-frontier", "/api/v1/partition-explore", "/api/v1/partition-review", "/api/v1/partition-drafts", "/api/v1/integer-partition-preview", "/api/v1/plan-assessment", "/api/v1/artifact-refresh", "/api/v1/ai-question-preview", "/api/v1/ai-answer-preview", "/api/v1/ai-review-view", "/api/v1/interaction-draft", "/api/v1/decision-draft", "/api/v1/gap-drafts", "/api/v1/gap-draft-bundle", "/api/v1/gap-draft-rechecks", "/api/v1/gap-review", "/api/v1/proposals","/api/v1/proposal-batch","/api/v1/reviews","/api/v1/manual-requirements","/api/v1/index/cancel","/api/v1/source-pin","/api/v1/matrix/cancel","/api/v1/source-search/cancel","/api/v1/spec-import","/api/v1/review-export","/api/v1/waveform/cancel","/api/v1/waveform/timing-binding",
+        if self.path not in ("/api/v1/review-group-preview", "/api/v1/perspective-requeue", "/api/v1/human-review-action", "/api/v1/run-action", "/api/v1/budget-preview", "/api/v1/planner-revise", "/api/v1/origin-action", "/api/v1/atomic-revise", "/api/v1/atomic-review", "/api/v1/specification-inventory", "/api/v1/projects", "/api/v1/decision-case-review", "/api/v1/decision-rule-review", "/api/v1/partition-target-assessment", "/api/v1/partition-frontier", "/api/v1/partition-explore", "/api/v1/partition-review", "/api/v1/partition-drafts", "/api/v1/integer-partition-preview", "/api/v1/plan-assessment", "/api/v1/artifact-refresh", "/api/v1/ai-question-preview", "/api/v1/ai-answer-preview", "/api/v1/ai-review-view", "/api/v1/interaction-draft", "/api/v1/decision-draft", "/api/v1/gap-drafts", "/api/v1/gap-draft-bundle", "/api/v1/gap-draft-rechecks", "/api/v1/gap-review", "/api/v1/proposals","/api/v1/proposal-batch","/api/v1/reviews","/api/v1/manual-requirements","/api/v1/index/cancel","/api/v1/source-pin","/api/v1/matrix/cancel","/api/v1/source-search/cancel","/api/v1/spec-import","/api/v1/review-export","/api/v1/waveform/cancel","/api/v1/waveform/timing-binding",
                              "/api/v1/workflow-progress", "/api/v1/elaboration/jobs", "/api/v1/tasks/rtl/plan", "/api/v1/tasks/rtl/plan-jobs",
                              "/api/v1/tasks/rtl/execute", "/api/v1/tasks/patterns/plan", "/api/v1/tasks/patterns/plan-jobs",
                              "/api/v1/tasks/patterns/execute", "/api/v1/tasks/patterns/save",
@@ -6121,7 +6132,7 @@ class Handler(BaseHTTPRequestHandler):
                              "/api/v1/tasks/requirements/plan", "/api/v1/tasks/requirements/plan-jobs", "/api/v1/tasks/requirements/execute",
                              "/api/v1/tasks/requirements/save", "/api/v1/tasks/reviews/plan",
                              "/api/v1/tasks/reviews/execute", "/api/v1/rtl-semantic-review",
-                             "/api/v1/verification-semantic-review", "/api/v1/coverage-resolution",
+                             "/api/v1/verification-semantic-review", "/api/v1/spec-review", "/api/v1/coverage-resolution",
                              "/api/v1/formal-workbench", "/api/v1/signoff-preview", "/api/v1/impact-evidence-review", "/api/v1/source-identity-review", "/api/v1/review-threads") and not re.fullmatch(
                                  r"(?:/api/v1/diagram/selection-resolve|/api/v1/elaboration/jobs/[A-Z][A-Z0-9_-]*/cancel|/api/v1/tasks/(?:(?:rtl|patterns)/jobs/[A-Z][A-Z0-9_-]*/(?:cancel|resume)|(?:rtl|requirements|patterns)/plan-jobs/[A-Z][A-Z0-9_-]*/cancel))", self.path):
             return self.error(404,"Unknown route")
@@ -6277,6 +6288,40 @@ class Handler(BaseHTTPRequestHandler):
                 except (KeyError, TypeError, ValueError, OSError) as exc:
                     return self.error(409, str(exc))
                 return self.send(encode(dict(snapshotId=body["snapshot"], data=data)))
+            if self.path == "/api/v1/spec-review":
+                import getpass
+                import sael.review.spec_review_store as spec_review
+                page_fields = {"operation", "snapshotId", "profileId", "kind", "offset"}
+                if body.get("operation") == "page" and page_fields <= set(body) <= page_fields | {"order", "state", "priority", "queueId"}:
+                    model = self.state.versions[0] if self.state.versions else None
+                    if not model or (body["snapshotId"], body["profileId"]) != (model.snapshot_id, model.profile):
+                        return self.error(409, "Snapshot changed")
+                    result = spec_review.page(model, body["kind"], body["offset"],
+                        order=body.get("order", "source"), state=body.get("state", "all"),
+                        priority=body.get("priority", "all"), queue_id=body.get("queueId"))
+                elif body.get("operation") == "history" and set(body) == {"operation", "snapshotId", "profileId", "targetId", "kind", "targetDigest", "before"}:
+                    model = self.state.versions[0] if self.state.versions else None
+                    if not model or (body["snapshotId"], body["profileId"]) != (model.snapshot_id, model.profile):
+                        return self.error(409, "Snapshot changed")
+                    result = spec_review.history(model, body["targetId"], body["kind"], body["targetDigest"], body["before"])
+                elif body.get("operation") == "write" and set(body) == {"operation", "decision"}:
+                    with self.state.lock, publication_lock(self.state.project):
+                        model = model_loader.load(self.state.project, self.state.profile,
+                            previous=self.state.versions[0] if self.state.versions else None, verify=True)
+                        if model.fatal:
+                            return self.error(422, "Invalid project")
+                        if not self.state.versions or model.snapshot_id != self.state.versions[0].snapshot_id:
+                            self.state.publish(model)
+                            return self.error(409, "Snapshot changed")
+                        try:
+                            result = spec_review.write(model, body["decision"], getpass.getuser())
+                        except ValueError as exc:
+                            if "conflict" in str(exc) or "changed" in str(exc):
+                                return self.error(409, str(exc))
+                            raise
+                else:
+                    return self.error(400, "Invalid specification review request")
+                return self.send(encode(result))
             if self.path == "/api/v1/verification-semantic-review":
                 import getpass
                 import sael.verification.verification_semantic_store as semantic
@@ -6391,6 +6436,8 @@ class Handler(BaseHTTPRequestHandler):
                     if body["operation"] == "page":
                         result = human_review_store.read_page(self.state.project, scope, p["metric"],
                             p.get("offset", 0), p.get("limit", 50))
+                    elif body["operation"] == "summary":
+                        result = human_review_store.review_summary(self.state.project, scope, p["metric"])
                     elif body["operation"] in ("preview", "commit"):
                         result = human_review_store.decide(self.state.project, scope, p["metric"], p["target"],
                             p["actor"], p["decision"], p["reason"], p["version"], p["key"],
@@ -7074,6 +7121,10 @@ class Handler(BaseHTTPRequestHandler):
                 if body.get("expectedSnapshotId") != model.snapshot_id:
                     self.state.publish(model)
                     return self.error(409,"Conflict. Reload and verify the latest version.")
+                if self.path == "/api/v1/review-group-preview":
+                    result = reviews.preview_review_group(self.state.project, model, body)
+                    return self.send(encode(dict(snapshotId=model.snapshot_id, profileId=model.profile,
+                                                 data=result, diagnostics=[], nextCursor=None)))
                 key = (reviews.write_proposal_batch(self.state.project,model,body)
                        if self.path == "/api/v1/proposal-batch"
                        else reviews.write(self.state.project,model,self.path,body))

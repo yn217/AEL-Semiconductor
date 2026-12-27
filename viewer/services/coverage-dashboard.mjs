@@ -96,6 +96,8 @@ export function setupCoverageDashboard(button,{request,snapshot,openRequirement=
               if(next){e.preventDefault();next.focus()}
             }
             td.append(b)
+            td.append(action('残件',()=>navigate({mode:'detail',sid:state.sid,
+              view:'remaining',group:r.group,document:r.document,offset:0})))
           }else td.textContent='—'
           tr.append(td)
         })
@@ -202,6 +204,8 @@ export function setupCoverageDashboard(button,{request,snapshot,openRequirement=
               line.append(action(st?(st.display||'N/A')+' ('+(st.numerator??'？')+'/'+(st.denominator??'？')+')':'詳細',
                 ()=>navigate({mode:'detail',sid:s.snapshotId,view:'remaining',offset:0})))
               line.append(action('行列',()=>navigate({mode:'matrix',sid:s.snapshotId,offset:0})))
+              line.append(action('元の分母',()=>navigate({mode:'detail',sid:s.snapshotId,view:'denominator',offset:0})))
+              line.append(action('完了残件',()=>navigate({mode:'detail',sid:s.snapshotId,view:'remaining',offset:0})))
               box.append(line)
             }
             grid.append(box)
@@ -222,9 +226,16 @@ export function setupCoverageDashboard(button,{request,snapshot,openRequirement=
         content.append(el('p','原文ハッシュ一致・DEV/TUNE のみ · '+data.freshness+(data.truncated?' · 最新50件まで':'')))
       }else if(state.mode==='detail'){
         content.append(el('h3','期待集合の詳細 · '+data.axis),el('p',data.fresh?'取得時点で一致':'上流データ変更の可能性があります'))
+        content.append(el('p','分母状態 '+data.state+' · 元の分母 '+(data.denominator??'不明')+
+          ' · 完了残件 '+(data.remaining??'不明')+' · 表示対象 '+(data.filteredCount??'—')+
+          (state.document?' · 文書 '+state.document:'')+(state.group?' · グループ '+state.group:'')))
         content.append(action('残件解消・版比較',()=>navigate({mode:'resolution',sid:state.sid})))
         const select=el('select')
-        for(const v of ['remaining','denominator','numerator','excluded','unapproved']){const o=el('option',v);o.value=v;select.append(o)}
+        select.setAttribute('aria-label','義務の表示条件')
+        for(const [v,label] of Object.entries({remaining:'完了残件',denominator:'元の分母全体',
+          numerator:'指標達成',unmet:'指標未達',unprocessed:'未処理',excluded:'承認済み除外',unapproved:'未承認'})){
+          const o=el('option',label);o.value=v;select.append(o)
+        }
         select.value=state.view||'remaining';select.onchange=()=>{state.view=select.value;state.offset=0;load()}
         content.append(select)
         content.append(table(['義務 ID','状態','原文・証跡参照'],data.items.map(r=>{

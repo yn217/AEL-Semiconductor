@@ -7,10 +7,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 import ras_contract as ras
 
 SECDED = dict(id="PRT-1", protectedRefs=["mem.line"], codeKind="SECDED", dataBits=64, checkBits=8,
-              guaranteedDetection=2, guaranteedCorrection=1, anchorRef="ANC-RAS")
+              guaranteedDetection=2, guaranteedCorrection=1, anchorRef="ANC-RAS", layoutRef="LAY-1")
 
 
-def inj(positions, point="after_store", target="mem.line"):
+def inj(positions, point="after_store", target="PRT-1"):
     return dict(id="INJ", targetRef=target, bitPositions=positions, point=point)
 
 
@@ -36,13 +36,21 @@ class RasContract(unittest.TestCase):
         self.assertEqual(ras.evaluate_case(SECDED, inj([1, 1]), expectations=exp, observed=exp)['verdict'], 'unknown')
 
     def test_d01_one_bit_is_corrected_including_check_bit(self):
+        layout = ["data"] * 64 + ["check"] * 8
         for pos, kinds in (([3], ["data"]), ([66], ["check"])):
-            r = ras.evaluate_case(SECDED, inj(pos))
+            r = ras.evaluate_case(SECDED, inj(pos), layout=layout)
             self.assertEqual((r["guarantee"], r["weight"], r["bitKinds"]), ("corrected", 1, kinds))
+        r = ras.evaluate_case(SECDED, inj([66]))
+        self.assertEqual((r["guarantee"], r["weight"], r["bitKinds"]), ("corrected", 1, "unknown"))
+        r = ras.evaluate_case(dict(SECDED, layoutRef="unknown"), inj([66]), layout=layout)
+        self.assertEqual((r["guarantee"], r["bitKinds"]), ("corrected", "unknown"))
 
     def test_d02_two_bits_detected_not_corrected(self):
-        r = ras.evaluate_case(SECDED, inj([3, 66]))
+        layout = ["data"] * 64 + ["check"] * 8
+        r = ras.evaluate_case(SECDED, inj([3, 66]), layout=layout)
         self.assertEqual((r["guarantee"], r["bitKinds"]), ("detected_uncorrectable", ["check", "data"]))
+        r = ras.evaluate_case(SECDED, inj([3, 66]), layout=["data"] * 70)
+        self.assertEqual(r["bitKinds"], "unknown")
 
     def test_d03_three_or_more_not_guaranteed(self):
         r = ras.evaluate_case(SECDED, inj([1, 2, 3]), expectations=dict(correction="none"), observed=dict(correction="none"))
@@ -70,6 +78,8 @@ class RasContract(unittest.TestCase):
         self.assertEqual(ras.evaluate_case(SECDED, inj([72]))["verdict"], "unknown")
         self.assertIn("DUPLICATE_BIT_POSITION", codes(ras.evaluate_case(SECDED, inj([1, 1]))["findings"]))
         self.assertIn("TARGET_NOT_PROTECTED", codes(ras.evaluate_case(SECDED, inj([1], target="other"))["findings"]))
+        self.assertIn("TARGET_NOT_PROTECTED", codes(ras.evaluate_case(SECDED, inj([1], target="mem.line"))["findings"]))
+        self.assertEqual(codes(ras.evaluate_case(SECDED, inj([1]))["findings"]), [])
         self.assertIn("INJECTION_POINT_UNKNOWN", codes(ras.evaluate_case(SECDED, inj([1], point=None))["findings"]))
         self.assertIn("BAD_BIT_POSITIONS", codes(ras.evaluate_case(SECDED, inj(["a"]))["findings"]))
 

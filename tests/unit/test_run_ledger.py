@@ -20,6 +20,21 @@ def keys(n, p="OBL"):
 
 
 class LedgerCase(unittest.TestCase):
+    def test_manual_resume_cannot_replace_live_attempt(self):
+        self.plan(n=2)
+        tid, att, gen = self.run_attempt()
+        self.led.request_pause(tid)
+        with self.assertRaises(LedgerError):
+            self.led.requeue(tid, reason="MANUAL_RESUME")
+        self.assertEqual(self.led.db.execute("SELECT state FROM tasks WHERE task_id=?", (tid,)).fetchone()[0],
+                         "PAUSE_REQUESTED")
+        ks = sorted(self.expected[tid])
+        self.led.stage_result(att, {ks[0]: "value"})
+        self.led.commit_result(att, gen, 1)
+        self.assertEqual(self.led.db.execute("SELECT state FROM tasks WHERE task_id=?", (tid,)).fetchone()[0], "PAUSED")
+        self.led.requeue(tid, reason="MANUAL_RESUME")
+        self.assertEqual(self.led.remaining(tid), ks[1:])
+
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.path = Path(self.tmp.name) / "ledger.db"

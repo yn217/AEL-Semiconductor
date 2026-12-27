@@ -14,17 +14,42 @@ export function configurationRows(result){
   return rows
 }
 
+const FINDING_LABEL={unknown:'未判定',illegal:'非法',legal:'合法'}
+
+export function findingRows(result){
+  if(!result.findings.length)return [{kind:'status',id:'none',cells:['指摘なし']}]
+  return result.findings.map(f=>{
+    const target=f.kind==='parameter'?'パラメータ '+f.name:f.kind==='constraint'?'制約 '+(f.ref||f.index):'プロファイル '+f.name
+    return {kind:f.kind,id:f.name||f.ref||String(f.index),cells:[target,FINDING_LABEL[f.legalStatus]||f.legalStatus,[f.reason,f.detail].filter(Boolean).join(' / ')]}
+  })
+}
+
 export function setupConfigurationContract(button,{request,snapshot}){
   const dialog=document.createElement('dialog')
   dialog.className='decision-preview'
   dialog.setAttribute('aria-label','構成差分')
   dialog.innerHTML='<header><strong>構成差分</strong><button data-close>閉じる</button></header>'+
+    '<section aria-label="不足・競合の根拠"><h3>不足・競合</h3><ul data-findings></ul></section>'+
     '<p>比較元スナップショットID: <input data-base size="66" aria-label="比較元スナップショットID"> <button data-run>比較</button></p>'+
     '<p role="status" data-status></p><div class="decision-scroll"><table><thead><tr><th>対象</th><th>変化</th><th>比較元</th><th>対象側</th></tr></thead><tbody></tbody></table></div>'
   document.body.append(dialog)
   const $=s=>dialog.querySelector(s)
   let active=null
   $('[data-close]').onclick=()=>dialog.close()
+  async function loadFindings(){
+    const list=$('[data-findings]')
+    list.replaceChildren()
+    try{
+      const response=await request('/api/configuration-findings/'+snapshot.snapshotId)
+      if(!response.ok)throw new Error(response.status===409?'スナップショットを再読込してください':'根拠を取得できません')
+      for(const row of findingRows(await response.json())){
+        const li=document.createElement('li')
+        li.dataset.kind=row.kind;li.dataset.id=row.id
+        li.textContent=row.cells.join(' / ')
+        list.append(li)
+      }
+    }catch(error){list.replaceChildren(Object.assign(document.createElement('li'),{textContent:error.message}))}
+  }
   $('[data-run]').onclick=async()=>{
     const base=$('[data-base]').value.trim(),status=$('[data-status]'),body=$('tbody')
     body.replaceChildren()
@@ -45,5 +70,5 @@ export function setupConfigurationContract(button,{request,snapshot}){
       }
     }catch(error){if(error.name!=='AbortError')status.textContent=error.message}
   }
-  button.onclick=()=>dialog.showModal()
+  button.onclick=()=>{dialog.showModal();loadFindings()}
 }

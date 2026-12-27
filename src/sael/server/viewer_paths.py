@@ -28,6 +28,7 @@ MOVED = {
     "selection-context.mjs": "state/selection-context.mjs",
     "status-badge.mjs": "components/status-badge.mjs",
     "ai-judgment-compare.mjs": "features/ai-review/ai-judgment-compare.mjs",
+    "ai-judgment-evidence.mjs": "features/ai-review/ai-judgment-evidence.mjs",
     "ai-judgment-list.mjs": "features/ai-review/ai-judgment-list.mjs",
     "ai-question-list.mjs": "features/ai-review/ai-question-list.mjs",
     "judgment-workbench.mjs": "features/judgment/judgment-workbench.mjs",
@@ -60,6 +61,7 @@ MOVED = {
     "code-minimap.mjs": "rendering/code-minimap.mjs",
     "combination-navigation.mjs": "state/combination-navigation.mjs",
     "command-registry.mjs": "state/command-registry.mjs",
+    "palette-scope.mjs": "state/palette-scope.mjs",
     "compare-presets.mjs": "features/spec-rtl/compare-presets.mjs",
     "configuration-contract.mjs": "features/contracts/configuration-contract.mjs",
     "connection.mjs": "services/connection.mjs",
@@ -389,7 +391,21 @@ LEGACY_URLS = frozenset({
     "/workspace-layout.mjs",
 })
 
-CANONICAL_URLS = frozenset("/" + path for path in MOVED.values()) | {"/state/navigation-intents.mjs", "/features/gap-review/review-holds.mjs"}
+CANONICAL_URLS = frozenset("/" + path for path in MOVED.values()) | {
+    "/state/navigation-intents.mjs",
+    "/state/gui-migration-mode.mjs",
+    "/features/gap-review/review-holds.mjs",
+    "/components/analysis-poll.mjs",
+    "/features/spec-rtl/review-draft-history.mjs",
+    "/features/spec-rtl/review-session-drafts.mjs",
+    "/features/spec-rtl/spec-review-history.mjs",
+    "/features/spec-rtl/spec-review-workbench.mjs",
+    "/features/verification-plan/judgment-receipt.mjs",
+    "/features/verification-plan/pattern-comparison.mjs",
+    "/features/verification-plan/pattern-handoff.mjs",
+    "/features/verification-plan/verification-aspect-evidence.mjs",
+    "/services/change-impact-panel.mjs",
+}
 
 def resolve_static(url_path):
     """Return the file path below viewer/ for a served URL, or None."""

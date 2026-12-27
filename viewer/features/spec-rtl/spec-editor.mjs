@@ -328,16 +328,31 @@ export function mountSpecEditor(doc, host, {editor, elements = [], snapshotId, t
     lastError = null
     try {
       const sel = currentElements().find(e => lastSelection && String(e.id) === lastSelection.id)
-      if(id === 'undo') editor.undo()
-      else if(id === 'redo') editor.redo()
+      if(id === 'undo' || id === 'redo'){
+        if(id==='undo')editor.undo()
+        else editor.redo()
+        diff=null;merge=null;right='diff'
+        const remaining=editor.draft.operations
+        const selected=sel?remaining.find(op=>op.targetAnchorRef===sel.sourceMap?.anchorRef):remaining.at(-1)
+        if(selected){action('diff');return}
+      }
       else if(id === 'diff'){
         const op = sel ? editor.draft.operations.find(item=>item.targetAnchorRef===sel.sourceMap?.anchorRef) : editor.draft.operations.at(-1)
         if(!op)throw Error('差分を表示する Draft 編集を選択してください')
         const t = typeof currentDigest === 'string'
-          ? threeWay({base: baseText, theirs: currentText, mine: op?.replacement, baseDigest: editor.draft.baseDigest, currentDigest})
+          ? threeWay({base: baseText??sourceText, theirs: currentText, mine: typeof sourceText==='string'
+            ? applyDraftToSource(sourceText,operations) : op.replacement, baseDigest: editor.draft.baseDigest, currentDigest})
           : {conflict: false}
         if(t.conflict){ right = 'merge'; merge = t }
-        else { right = 'diff'; merge = null; diff = diffView({oldText: sel?.text ?? '', candidate: op.kind==='delete_span'?'':op.replacement??'', impact: impact ?? {}}) }
+        else {
+          const original=typeof sourceText==='string'&&op.range
+            ? new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(new TextEncoder().encode(sourceText).slice(op.range.start,op.range.end))
+            : sel?.text??''
+          const hasSource=typeof sourceText==='string'
+          const candidate=op.kind==='delete_span'?'':hasSource&&op.kind==='insert_before'?(op.replacement??'')+original:
+            hasSource&&op.kind==='insert_after'?original+(op.replacement??''):op.replacement??''
+          right='diff'; merge=null; diff=diffView({oldText:original,candidate,impact:impact??{}})
+        }
       }
       else if(id === 'validate') return editor.validate(check ?? (async () => ({ok:false, diagnostics:['check_unavailable']}))).then(draw)
       else if(id==='add'&&typeof sourceText==='string'){
@@ -507,6 +522,29 @@ export function createNavigator(links=[]){
     back(){if(index<=0)return {ok:false,reason:'no_history'};index--;return {ok:true,...history[index]}},
     forward(){if(index>=history.length-1)return {ok:false,reason:'no_history'};index++;return {ok:true,...history[index]}}
   }
+}
+
+// Draft ranges are UTF-8 byte offsets in the original document.
+export function applyDraftToSource(source, operations){
+  const bytes=new TextEncoder().encode(source)
+  const decoder=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true})
+  const ordered=operations.slice().sort((a,b)=>a.range.start-b.range.start)
+  const parts=[]
+  let offset=0
+  for(const op of ordered){
+    const {start,end}=op.range
+    if(!Number.isSafeInteger(start)||!Number.isSafeInteger(end)||start<offset||end<start||end>bytes.length)
+      throw Error('Draft の原文範囲が不正です')
+    parts.push(decoder.decode(bytes.slice(offset,start)))
+    const original=decoder.decode(bytes.slice(start,end))
+    if(op.kind==='insert_before')parts.push(op.replacement??'',original)
+    else if(op.kind==='insert_after')parts.push(original,op.replacement??'')
+    else if(op.kind==='replace_span')parts.push(op.replacement??'')
+    else if(op.kind!=='delete_span')throw Error('未知の Draft 操作です')
+    offset=end
+  }
+  parts.push(decoder.decode(bytes.slice(offset)))
+  return parts.join('')
 }
 
 export function diffView({oldText,candidate,impact={}}){

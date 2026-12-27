@@ -58,8 +58,22 @@ export function setupVerificationSources(button,{request,snapshot,getSelection=(
       headers:{'Content-Type':'application/json','X-SAEL-Session':snapshot.session||'','X-SAEL-Confirm':'yes'},
       body:JSON.stringify({operation,...body})})
     const result=await response.json()
-    if(!response.ok)throw Error(result.message||'判断を取得できませんでした。')
+    if(!response.ok){
+      const error=Error(result.message||'判断を取得できませんでした。')
+      error.status=response.status
+      throw error
+    }
     return result
+  }
+  function revokeReviewAccess(host,notify=true){
+    if(notify)channel?.postMessage({type:'access-unconfirmed',snapshotId:snapshot.snapshotId,profileId:snapshot.profileId})
+    reviewController?.abort()
+    drafts.clear()
+    histories.clear()
+    updateDraftStatus()
+    host.replaceChildren(node('p','アクセス権限を確認できません。再認可後に開き直してください。'))
+    $('rows').replaceChildren()
+    controller?.abort()
   }
   async function review(traceId){
     reviewController?.abort();reviewController=new AbortController();const signal=reviewController.signal
@@ -293,11 +307,20 @@ export function setupVerificationSources(button,{request,snapshot,getSelection=(
         state.value=draft?.state??j.state;reason.value=draft?.reason??'';judgmentKey=null;confirm.checked=false
         history=histories.get(currentKey)??createDraftHistory({state:state.value,reason:reason.value})
         histories.set(currentKey,history);undo.disabled=!history.canUndo;redo.disabled=!history.canRedo
-        status.textContent=externallyChanged?'別タブで更新されました。下書きを保持して再取得してください。':'関連レビュー '+ctx.reviewState+' · '+j.freshness+' · version '+j.version
-        save.disabled=externallyChanged||!ctx.eligible||ctx.reviewState!=='approved'
+        status.textContent=connectionStale?'接続状態を確認し、現行版を再取得してください。':externallyChanged?'別タブで更新されました。下書きを保持して再取得してください。':'関連レビュー '+ctx.reviewState+' · '+j.freshness+' · version '+j.version
+        save.disabled=externallyChanged||connectionStale||!ctx.eligible||ctx.reviewState!=='approved'
       }
       let externallyChanged=false
+      let connectionStale=!navigator.onLine
+      function connectionChanged(){
+        connectionStale=true
+        save.disabled=true
+        status.textContent=navigator.onLine?'再接続しました。現行版を再取得してください。':'接続が切れました。下書きを保持しています。'
+      }
+      window.addEventListener('offline',connectionChanged,{signal})
+      window.addEventListener('online',connectionChanged,{signal})
       if(channel)channel.onmessage=({data:notice})=>{
+        if(notice?.type==='access-unconfirmed'&&notice.snapshotId===ctx.snapshotId&&notice.profileId===ctx.profileId){revokeReviewAccess(host,false);return}
         if(notice?.snapshotId!==ctx.snapshotId||notice?.profileId!==ctx.profileId||notice?.traceId!==traceId)return
         if(!ctx.aspects.includes(notice.aspect)||notice.version<=data.judgments[notice.aspect].version)return
         externallyChanged=true
@@ -314,10 +337,21 @@ export function setupVerificationSources(button,{request,snapshot,getSelection=(
       let composing=false
       reason.addEventListener('compositionstart',()=>{composing=true;undo.disabled=redo.disabled=true})
       reason.addEventListener('compositionend',()=>{composing=false;remember()})
+      reason.addEventListener('keydown',event=>{
+        if(composing||event.isComposing||event.altKey||!(event.ctrlKey||event.metaKey))return
+        const key=event.key.toLowerCase()
+        const isUndo=key==='z'&&!event.shiftKey
+        const isRedo=(key==='z'&&event.shiftKey)||key==='y'
+        if(!isUndo&&!isRedo)return
+        if(isUndo&&!history?.canUndo||isRedo&&!history?.canRedo)return
+        event.preventDefault()
+        restoreHistory(isUndo?history.undo():history.redo())
+      })
       reason.oninput=()=>{if(!composing)remember()}
       state.onchange=()=>remember()
       reload.onclick=()=>review(traceId)
       save.onclick=async()=>{
+        if(connectionStale||!navigator.onLine){connectionChanged();return}
         if(!reason.value.trim()||!confirm.checked){status.textContent='判断の根拠と対象版の確認が必要です。';return}
         judgmentKey??=crypto.randomUUID()
         const savedDraftKey=draftKey()
@@ -346,6 +380,7 @@ export function setupVerificationSources(button,{request,snapshot,getSelection=(
           if(signal.aborted)return
           drafts.delete(savedDraftKey);updateDraftStatus();data.judgments[payload.aspect]=result;display();status.textContent='保存しました · version '+result.version;channel?.postMessage({snapshotId:ctx.snapshotId,profileId:ctx.profileId,traceId,aspect:payload.aspect,version:result.version})
         }catch(error){
+          if(error.status===401||error.status===403){revokeReviewAccess(host);return}
           timing('commit',signal.aborted?'interrupted':'failed')
           if(!signal.aborted){
             status.textContent='保存結果を照会中…'
@@ -361,12 +396,12 @@ export function setupVerificationSources(button,{request,snapshot,getSelection=(
                   aspect:payload.aspect,version:judgment.version})
               }else{
                 status.textContent='保存を確認できません。下書きを保持しています。'
-                save.disabled=externallyChanged
+                save.disabled=externallyChanged||connectionStale
               }
             }catch{
               if(!signal.aborted){
                 status.textContent='保存結果を照会できません。下書きを保持しています。'
-                save.disabled=externallyChanged
+                save.disabled=externallyChanged||connectionStale
               }
             }
           }
@@ -381,7 +416,7 @@ export function setupVerificationSources(button,{request,snapshot,getSelection=(
       actions.append(state,reason,undo,redo,confirmation,save,reload,discard)
       host.append(recovery)
       host.append(progress,aspect,previous,next,unresolved,evidence,actions);display()
-    }catch(error){if(!signal.aborted)host.replaceChildren(node('p',error.message))}
+    }catch(error){if(error.status===401||error.status===403){revokeReviewAccess(host);return}if(!signal.aborted)host.replaceChildren(node('p',error.message))}
   }
   async function load(start=0,openItem=null){
     controller?.abort();reviewController?.abort();$('review').replaceChildren()

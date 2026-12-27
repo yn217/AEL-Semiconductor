@@ -434,6 +434,14 @@ class RunLedger:
 
     def requeue(self, task_id, now=0.0, reason="RESUME"):
         with self._tx():
+            if reason == "MANUAL_RESUME":
+                row = self.db.execute("SELECT state FROM tasks WHERE task_id=?", (task_id,)).fetchone()
+                if not row or row[0] not in ("PAUSED", "PARTIAL", "RETRY_WAIT", "FAILED"):
+                    raise LedgerError("task cannot be resumed in its current state")
+                live = self.db.execute("SELECT 1 FROM attempts WHERE task_id=? AND state IN "
+                                       "('CREATED','RUNNING','RESULT_STAGED') LIMIT 1", (task_id,)).fetchone()
+                if live:
+                    raise LedgerError("active attempt must reach a checkpoint before resume")
             self._set_task(task_id, "READY", reason, now)
 
     def record_error(self, task_id, attempt_id, kind, detail, now=0.0):

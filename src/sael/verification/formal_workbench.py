@@ -12,6 +12,23 @@ from formal_obligations import KINDS, query, conjunction, replay, replay_trace
 VERSION = "SEC023-z3-1"
 
 
+def audit_plan(spec, binding, model_digest):
+    return dict(modelDigest=model_digest, assumptions=spec.get("assumptions", []),
+                timeoutMs=spec.get("timeoutMs", 1000), approximation=spec["approximation"],
+                previewDigest=digest([binding, model_digest, "ASSUMPTION_AUDIT"]))
+
+
+def retry_plan(spec, binding, model_digest, index, result, attempt):
+    if type(index) is not int or not 0 <= index < len(spec["obligations"]):
+        raise ValueError("invalid obligation index")
+    if not result or result.get("result") in ("SAT", "UNSAT"):
+        raise ValueError("only undecided results can be retried")
+    return dict(modelDigest=model_digest, index=index, obligation=spec["obligations"][index],
+                previousResult=result.get("result"), assumptions=spec.get("assumptions", []),
+                timeoutMs=spec.get("timeoutMs", 1000), approximation=spec["approximation"],
+                previewDigest=digest([binding, model_digest, index, digest(result), attempt, "RETRY"]))
+
+
 def sensitivity_plan(spec, binding, model_digest, index, assumption_id):
     if type(index) is not int or not 0 <= index < len(spec["obligations"]):
         raise ValueError("invalid obligation index")
@@ -238,6 +255,8 @@ def action(root, scope, operation, actor, reason, payload):
             db.execute("INSERT OR IGNORE INTO approvals VALUES (?,?,?,?)", (binding, dg, actor, reason))
             return dict(approved=True)
         if operation == "formal-assumption-audit":
+            if "previewDigest" in payload and payload["previewDigest"] != audit_plan(spec, binding, dg)["previewDigest"]:
+                raise ValueError("formal assumption audit preview changed")
             from importlib.metadata import version, PackageNotFoundError
             try:
                 engine = VERSION + ":" + version("z3-solver")
@@ -339,6 +358,9 @@ def action(root, scope, operation, actor, reason, payload):
                 if not row or json.loads(row[0]).get("result") in ("SAT", "UNSAT"):
                     raise ValueError("only undecided results can be retried")
                 attempt = db.execute("SELECT COUNT(*) FROM attempts WHERE binding=? AND model=? AND ordinal=?", (binding, dg, i)).fetchone()[0]
+                if "previewDigest" in payload and payload["previewDigest"] != retry_plan(
+                        spec, binding, dg, i, json.loads(row[0]), attempt)["previewDigest"]:
+                    raise ValueError("formal retry preview changed")
                 db.execute("INSERT INTO attempts VALUES (?,?,?,?,?)", (binding, dg, i, attempt, row[0]))
                 result = execute_static_batch(spec, [spec["obligations"][i]])[0]
                 db.execute("UPDATE results SET body=? WHERE binding=? AND model=? AND ordinal=?",

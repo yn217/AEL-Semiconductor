@@ -49,6 +49,8 @@ test('editing: six toolbar buttons operate the real editor',()=>{
   assert.equal(q(n=>'anchors' in n.dataset)[0].textContent,'アンカー: unknown')
   assert.equal(q(n=>'old' in n.dataset)[0].textContent,'旧: a1')
   assert.equal(q(n=>'candidate' in n.dataset)[0].textContent,'候補: x')
+  press('undo');assert.equal(q(n=>'candidate' in n.dataset).length,0)
+  press('redo');assert.equal(q(n=>'candidate' in n.dataset)[0].textContent,'候補: x')
 })
 test('diff DOM shows old, candidate and impact lists',()=>{
   const editor=createSpecEditor({draftId:'d',artifactId:'a',baseSnapshotId:'s',baseDigest:'x'});editor.startEdit()

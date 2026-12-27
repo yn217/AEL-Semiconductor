@@ -91,8 +91,8 @@ class Domains(unittest.TestCase):
         self.assertEqual(codes(dm.check_crossing(dict(id='x'), CLOCKS, []))[:1], ['RELATION_UNKNOWN'])
         self.assertIn('RELATION_UNKNOWN', codes(dm.check_crossing(dict(id='x', sourceClockk='A', destClock='A'), CLOCKS, [])))
         both = [dict(id='G', a='A', b='B', relation='synchronous'), dict(id='F', a='A', b='B', relation='asynchronous', mode='func')]
-        self.assertEqual(dm.relation(CLOCKS, both, 'A', 'B', 'func')['relation'], 'asynchronous')   # specific mode beats generic
-        self.assertEqual(dm.relation(CLOCKS, list(reversed(both)), 'A', 'B', 'func')['relation'], 'asynchronous')
+        self.assertEqual(dm.relation(CLOCKS, both, 'A', 'B', 'func')['basis'], 'conflicting_declarations')
+        self.assertEqual(dm.relation(CLOCKS, list(reversed(both)), 'A', 'B', 'func')['relation'], 'unknown')
         self.assertEqual(dm.relation(CLOCKS, both, 'A', 'B', 'other')['relation'], 'synchronous')    # falls back to the generic one
         clash = [dict(id='1', a='A', b='B', relation='asynchronous'), dict(id='2', a='A', b='B', relation='synchronous')]
         for order in (clash, list(reversed(clash))):

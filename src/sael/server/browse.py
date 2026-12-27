@@ -1648,19 +1648,18 @@ class BrowseIndex:
             else:
                 ranges.append((*start, *end, anchor["id"], anchor["artifact"]))
         single, multi, starts, ends = [], [], [], []
-        single_starts, single_ends, multi_ends = [], [], []
+        single_starts, multi_ends = [], []
         for item in ranges:
             starts.append(item[:2])
             ends.append(item[2:4])
             if item[0] == item[2]:
                 single.append(item)
                 single_starts.append(item[:2])
-                single_ends.append(item[2:4])
             else:
                 multi.append(item)
                 multi_ends.append(item[2])
         return dict(starts=starts, ends=ends, ranges=ranges, multiEnds=multi_ends, multi=multi,
-                    single=single, singleStarts=single_starts, singleEnds=single_ends)
+                    single=single, singleStarts=single_starts)
 
     @staticmethod
     def _paint_record(item):
@@ -1760,28 +1759,28 @@ class BrowseIndex:
         index = impact["rangeIndexes"].get(artifact)
         if not index:
             return b"" if binary else []
-        if columns is None and column_first is None:
+        if column_first is not None:
+            # All merged intervals are disjoint and ordered. Seek directly to
+            # both ends of the Unicode window, including multiline intervals.
+            begin = bisect_right(index["ends"], (first, column_first))
+            stop = bisect_left(index["starts"], (last, column_last))
+            result = (index["ranges"][i] for i in range(begin, stop))
+            return pack_paint_ranges_binary(result) if binary else [self._paint_record(item) for item in result]
+        if columns is None:
             ends, ranges = index["ends"], index["ranges"]
         else:
             ends, ranges = index["multiEnds"], index["multi"]
-        start = bisect_left(ends, first if columns is not None or column_first is not None else (first, 0))
-        result = []
-        for i in range(start, len(ranges)):
-            item = ranges[i]
-            if item[0] > last:
-                break
-            if column_first is not None and (item[:2] >= (last, column_last)
-                                             or item[2:4] <= (first, column_first)):
-                continue
-            result.append(item)
-        if column_first is not None:
-            begin = bisect_right(index["singleEnds"], (first, column_first))
-            stop = bisect_left(index["singleStarts"], (first, column_last))
-            mixed = bool(result) and stop > begin
-            result.extend(index["single"][begin:stop])
-            if mixed:
-                result.sort(key=lambda item: item[:4])
-        elif columns is not None:
+        start = bisect_left(ends, first if columns is not None else (first, 0))
+
+        def intersecting_ranges():
+            for i in range(start, len(ranges)):
+                item = ranges[i]
+                if item[0] > last:
+                    break
+                yield item
+
+        result = intersecting_ranges()
+        if columns is not None:
             # Stream sorted single-line ranges into the wire encoder. Dense
             # windows need not allocate and sort a second list of every span.
             def single_ranges():
@@ -1800,7 +1799,9 @@ class BrowseIndex:
                                 and index["ranges"][following][2] == line):
                             yield index["ranges"][following]
                     begin = bisect_left(starts, (line + 1, 0), stop, limit)
-            result = merge(result, single_ranges(), key=lambda item: item[:4])
+            # Intervals are disjoint and sorted by start, so tuple ordering
+            # already gives the same order without allocating a key per span.
+            result = merge(result, single_ranges())
         return pack_paint_ranges_binary(result) if binary else [self._paint_record(item) for item in result]
 
     def impact_has_anchor(self, rid, anchor):

@@ -249,6 +249,54 @@ def decide(root, scope, sid, target, actor, decision, reason, version, key, prev
         if _db is None: db.close()
 
 
+def review_summary(root, scope, sid):
+    """Count obligations against the published expected set, never against a page."""
+    pol, pd = policy(root)
+    snap, fresh = dashboard.selected(root, scope, sid)
+    if snap["status"] != "PUBLISHED":
+        raise ValueError("published metric required")
+    if not fresh or snap["state"] != "FIXED":
+        return dict(denominatorState="UNKNOWN", fresh=fresh, expected=None, valid=None,
+                    approved=None, excluded=None, remaining=None, processedRate=None, approvalRate=None)
+    binding = scope_binding(scope)
+    src = dashboard.readonly(root, "metrics.sqlite3")
+    db = store(root)
+    expected = valid = approved = 0
+    states = {}
+    try:
+        # Read both sets consistently while decisions are being recorded.
+        db.execute("BEGIN")
+        for (target,) in src.execute("SELECT id FROM members WHERE binding=? AND snapshot=?",
+                                     (binding, sid)):
+            expected += 1
+            oid = digest([binding, sid, target, pd])
+            row = db.execute("""SELECT body FROM decisions WHERE binding=? AND metric=? AND member=?
+                                ORDER BY version DESC LIMIT 1""", (binding, sid, oid)).fetchone()
+            if not row:
+                states["PENDING"] = states.get("PENDING", 0) + 1
+                continue
+            body = json.loads(row[0])
+            state = body["state"]
+            if state == "APPROVED" and dependencies(scope, sid, target, pol, pd, src, db)["blocked"]:
+                state = "BLOCKED"
+            states[state] = states.get(state, 0) + 1
+            if body["record"]["decision"] != "REOPEN" and state != "BLOCKED":
+                valid += 1
+            if state == "APPROVED":
+                approved += 1
+        if policy(root)[1] != pd:
+            raise ValueError("review policy changed")
+        # This workflow does not grant exclusions. Proposals are not approved exclusions.
+        return dict(denominatorState="FIXED", fresh=True, expected=expected, valid=valid,
+                    approved=approved, excluded=0, remaining=expected-approved, states=states,
+                    processedRate=valid/expected if expected else None,
+                    approvalRate=approved/expected if expected else None)
+    finally:
+        db.rollback()
+        db.close()
+        src.close()
+
+
 def bulk_approve(root, scope, sid, members, actor, reason, key, preview=None, commit=False,
                  confirmed_targets=(), common_confirmed=False):
     """Approve only explicitly classified, equivalent members in one local transaction."""

@@ -1278,7 +1278,11 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
       runView=d
       runDigest=d.shardDigest
       const summary=$('[data-run-summary]');summary.replaceChildren()
-      renderRunLedger($('[data-run-ledger]'),d,selected)
+      renderRunLedger($('[data-run-ledger]'),d,selected,{onSelectAction:op=>{
+        $('[data-run-op]').value=op
+        runImpact()
+        $('[data-run-actor]').focus()
+      }})
       for(const value of [d.initialized?'状態 '+d.state:'台帳未作成',
         '確定 '+(d.committed?.length??0)+' · 残存 '+(d.remaining?.length??'—'),
         'checkpoint '+(d.checkpoints?.length??0),

@@ -245,11 +245,13 @@ def map_interrupt_candidates_to_obligations(registrations, mapping, known_obliga
     return map_split_to_obligations(rows, {registrations[c]: ids for c, ids in mapping.items()}, known_obligation_ids)
 
 
-def map_power_candidates_to_obligations(registrations, mapping, known_obligation_ids):
-    """Map registered power candidates to 09 obligations; same contract as the interrupt mapping.
+def map_power_candidates_to_obligations(registrations, mapping, obligations, profile_id):
+    """Map registered power candidates to real 09 obligations of this profile.
 
-    docs/09 states no power obligation kind, so candidates absent from mapping stay unmapped."""
-    return map_interrupt_candidates_to_obligations(registrations, mapping, known_obligation_ids)
+    mapping is reviewer-supplied {candidate id: [obligation ids]}; other-profile, deprecated or unknown
+    obligation IDs leave the candidate unmapped. docs/09 states no power obligation kind."""
+    return map_interrupt_candidates_to_obligations(
+        registrations, mapping, known_obligation_ids(obligations, profile_id))
 
 
 def map_ordering_candidates_to_obligations(registrations, mapping, known_obligation_ids):
@@ -349,12 +351,14 @@ def map_configuration_candidates(model, registered):
 def map_ras_candidates(model, registered):
     """Map registered RAS candidates to 09 obligations by explicit ref.
 
-    `unknown` candidates are listed apart (spec gap, not a missing obligation); not_applicable ones are out of scope.
+    `unknown` candidates are listed apart (spec gap, not a missing obligation) but keep their explicit obligation refs;
+    not_applicable ones are out of scope.
     """
     unknown = sorted(c["id"] for c in registered if c["explorationState"] == "unknown")
     rest = [dict(c, explorationState="out_of_scope") if c["explorationState"] == "not_applicable" else c
-            for c in registered if c["explorationState"] != "unknown"]
+            for c in registered]
     result = map_numeric_candidates(model, rest)
+    result["unmapped"] = [cid for cid in result["unmapped"] if cid not in unknown]
     result["unknown"] = unknown
     return result
 
@@ -380,8 +384,13 @@ def map_csr_candidates(model, registered):
 
 
 def map_performance_candidates(model, registered):
-    """Map registered performance candidates to 09 obligations by explicit ref; not_applicable listed apart as outOfScope."""
-    return map_configuration_candidates(model, registered)
+    """Map registered performance candidates to 09 obligations by explicit ref; unknown listed apart, not_applicable as outOfScope.
+
+    Candidates whose 33-35 case registration is not confirmed are kept in `registrationUnknown` alongside their mapping.
+    """
+    result = map_ras_candidates(model, registered)
+    result["registrationUnknown"] = sorted(c["id"] for c in registered if c.get("caseRegistration") == "unknown")
+    return result
 
 
 def map_clock_reset_candidates(model, registered):

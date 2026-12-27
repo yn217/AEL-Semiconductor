@@ -24,7 +24,7 @@ def _count(value):
 
 def relation(clocks, relations, a, b, mode=None):
     """Declared relation of two clocks in a mode, or 'unknown'. Missing clock names, malformed or conflicting declarations
-    and an equal frequency are all 'unknown' (never guessed). A declaration for exactly this mode beats one for no mode."""
+    and an equal frequency are all 'unknown' (never guessed). Declarations for this mode and for no mode are read together; disagreement is 'unknown', no priority is assumed."""
     if not (_name(a) and _name(b)):
         return dict(relation="unknown", basis="clock_missing")
     if a == b:
@@ -32,10 +32,8 @@ def relation(clocks, relations, a, b, mode=None):
     clocks = clocks if isinstance(clocks, dict) else {}
     rows = [r for r in (relations if isinstance(relations, (list, tuple)) else ()) if isinstance(r, dict)
             and _name(r.get("a")) and _name(r.get("b")) and {r["a"], r["b"]} == {a, b}]
-    for wanted in ([mode] if mode is not None else []) + [None]:
-        hits = [r for r in rows if r.get("mode") == wanted]
-        if not hits:
-            continue
+    hits = [r for r in rows if r.get("mode") in (mode, None)]
+    if hits:
         kinds = {r.get("relation") for r in hits}
         if len(kinds) > 1:
             return dict(relation="unknown", basis="conflicting_declarations", ids=sorted(str(r.get("id")) for r in hits))
