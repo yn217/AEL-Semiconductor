@@ -4309,6 +4309,17 @@ class Handler(BaseHTTPRequestHandler):
                                        obligationRefs=configuration_contract.run_obligation_refs(r, patterns))
                                   for r in model.by_kind["EvidenceRun"]])
             return self.send(encode(configuration_contract.diff(*(side(m) for m in sides))))
+        config_findings = re.fullmatch(r"/api/configuration-findings/([a-f0-9]{64})", request_url.path)
+        if config_findings:
+            import configuration_contract
+            model = next((m for m in versions if m.snapshot_id == config_findings[1]), None)
+            if model is None:
+                return self.error(409, "Reload the snapshot")
+            if request_url.query:
+                return self.error(400, "Unexpected query")
+            return self.send(encode(configuration_contract.profile_report(
+                model.profile, model.by_kind["Parameter"], model.by_kind["VariantConstraint"],
+                model.by_kind["ConfigurationProfile"])))
         document = re.fullmatch(r"/api/document-location/([a-f0-9]{64})/([A-Z][A-Z0-9_-]*)", request_url.path)
         if document:
             from bisect import bisect_right

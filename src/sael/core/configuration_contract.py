@@ -228,9 +228,43 @@ def findings(resolved):
     out = [dict(kind="parameter", name=name, legalStatus=entry["legalStatus"], reason=entry.get("reason"))
            for name, entry in resolved["parameters"].items() if entry["legalStatus"] != LEGAL]
     out += [dict(kind="constraint", index=c["index"], legalStatus=c["legalStatus"],
-                 reason=c.get("reason") or c.get("detail"))
+                 reason=c.get("reason"), detail=c.get("detail"))
             for c in resolved["constraints"] if c["legalStatus"] != LEGAL]
     return out
+
+
+def _override(value):
+    kind = value.get("type")
+    if kind == "integer":
+        return int(value["value"])
+    if kind in ("bool", "string"):
+        return value["value"]
+    return None
+
+
+def profile_report(profile_id, parameters, constraints, profiles):
+    """Findings for one profile from its candidate records; a profile without parameter records is unknown, never legal."""
+    own = [p for p in parameters if p.get("profileId") == profile_id]
+    if not own:
+        return dict(profileId=profile_id, status=UNKNOWN, findings=[dict(
+            kind="profile", name=profile_id, legalStatus=UNKNOWN, reason="no parameter records for this profile")])
+    specs = {p["id"]: dict(type=p["typeRef"], legalDomain=p["legalDomain"], defaultValue=p["defaultValue"],
+                           dependencyRefs=p["dependencyRefs"], derivedExprRef=p["derivedExprRef"]) for p in own}
+    overrides = {}
+    for profile in profiles:
+        if profile.get("profileId") != profile_id:
+            continue
+        for binding in profile["parameterBindings"]:
+            value = _override(binding["value"])
+            if value is not None:
+                overrides[binding["parameterRef"]] = value
+    constrained = [c for c in constraints if c.get("profileId") == profile_id]
+    resolved = resolve(specs, overrides, [dict(reason=c["reason"]) for c in constrained], profile=profile_id)
+    items = findings(resolved)
+    for item in items:
+        if item["kind"] == "constraint":
+            item["ref"] = constrained[item["index"]]["id"]
+    return dict(profileId=profile_id, status=resolved["status"], findings=items)
 
 
 def width(expression, resolved):

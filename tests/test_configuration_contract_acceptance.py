@@ -1,8 +1,8 @@
 """#339: docs/44 acceptance (44-AT-01..05, CFG-D01..D05) on isolated in-memory fixtures.
 
 Expected values come from the docs/44 text through the small reference rules in this file, not from
-configuration_contract's output. Unimplemented items are marked expectedFailure (AT-04 navigation) and listed in the PR;
-nothing is skipped.
+configuration_contract's output. Only the unimplemented AT-04 browser navigation is marked expectedFailure, and it is
+listed in the PR; nothing is skipped.
 Passing here is not acceptance: independent review is still required (docs/11 section 5, docs/35).
 """
 import json
@@ -149,6 +149,22 @@ class At02FaultInjection(unittest.TestCase):
         self.assertEqual([(f["kind"], f["legalStatus"], f["reason"]) for f in found if f["kind"] == "constraint"],
                          [("constraint", "unknown", "min")])
 
+    def test_report_gives_reason_for_unknown_parameter_and_constraint(self):
+        param = dict(id="P-DEPTH", profileId="P1", name="DEPTH", typeRef="T-UINT", legalDomain=dict(type="unknown"),
+                     defaultValue=dict(type="unknown"), dependencyRefs=[], derivedExprRef=None)
+        con = dict(id="C-MIN", profileId="P1", predicateRef="PR-1", reason="min depth")
+        r = cc.profile_report("P1", [param], [con], [])
+        self.assertEqual(r["status"], "unknown")
+        self.assertEqual(r["findings"], [
+            dict(kind="parameter", name="P-DEPTH", legalStatus="unknown", reason="type is missing or not supported"),
+            dict(kind="constraint", index=0, ref="C-MIN", legalStatus="unknown", reason="min depth",
+                 detail="no predicate text")])
+
+    def test_profile_without_parameter_records_is_unknown_not_legal(self):
+        r = cc.profile_report("P1", [], [], [])
+        self.assertEqual(r["status"], "unknown")
+        self.assertEqual(r["findings"][0]["reason"], "no parameter records for this profile")
+
     def test_illegal_parameter_is_listed_and_its_constraint_stays_undecided(self):
         r = cc.resolve(params(), {"DEPTH": 0}, [{"predicateText": "DEPTH >= 1", "reason": "min depth"}])
         found = cc.findings(r)
@@ -192,6 +208,18 @@ class At04GuiNavigation(unittest.TestCase):
     def test_serve_exposes_a_configuration_endpoint(self):
         text = (ROOT / "src/sael/server/app.py").read_text(encoding="utf-8")
         self.assertIn(r'/api/configuration-diff/([a-f0-9]{64})/([a-f0-9]{64})', text)
+
+    def test_findings_route_is_served_and_called_by_viewer(self):
+        text = (ROOT / "src/sael/server/app.py").read_text(encoding="utf-8")
+        view = (ROOT / "viewer/features/contracts/configuration-contract.mjs").read_text(encoding="utf-8")
+        self.assertIn(r'/api/configuration-findings/([a-f0-9]{64})', text)
+        self.assertIn("'/api/configuration-findings/'", view)
+
+    def test_findings_route_rejects_a_path_that_is_not_a_snapshot_id(self):
+        import re
+        pattern = r"/api/configuration-findings/([a-f0-9]{64})"
+        self.assertIsNone(re.fullmatch(pattern, "/api/configuration-findings/../../etc"))
+        self.assertIsNotNone(re.fullmatch(pattern, "/api/configuration-findings/" + "a" * 64))
 
     @unittest.expectedFailure
     def test_view_navigates_to_source_and_rtl_both_ways(self):
