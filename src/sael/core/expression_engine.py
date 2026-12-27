@@ -326,6 +326,14 @@ def _same_int(op, a, b):
         raise _err('DOMAIN_MISMATCH', f'{op} needs the same clock domain')
 
 
+def _domain_tag(name, args):
+    domains = {a.get('domain') for a in args if a is not None}
+    if len(domains) > 1:
+        raise _err('DOMAIN_MISMATCH', f'{name} needs the same clock domain')
+    domain = next(iter(domains - {None}), None)
+    return {} if domain is None else dict(domain=domain)
+
+
 def _bits(v, op):
     if v['type'] != 'Bits':
         raise _err('TYPE_MISMATCH', f'{op} needs Bits, got {v["type"]}')
@@ -431,6 +439,7 @@ def _call(name, args):
     if name in ('ceil_div', 'wrap_inc'):
         if len(args) != 2:
             raise _err('ARITY', f'{name} takes 2 arguments')
+        tag = _domain_tag(name, args)
         numbers = [None if a is None else _integer(a, name) for a in args]
         if None in numbers:
             return None
@@ -438,19 +447,20 @@ def _call(name, args):
         if name == 'ceil_div':
             if x < 0 or y <= 0:
                 raise _err('DOMAIN', 'ceil_div needs a non-negative dividend and a positive divisor')
-            return _int('UInt', -(-x // y))
+            return dict(_int('UInt', -(-x // y)), **tag)
         if y <= 0 or not 0 <= x < y:
             raise _err('DOMAIN', 'wrap_inc needs a positive depth and 0 <= x < depth')
-        return _int('UInt', (x + 1) % y)
+        return dict(_int('UInt', (x + 1) % y), **tag)
     if name == 'clog2':
         if len(args) != 1:
             raise _err('ARITY', 'clog2 takes 1 argument')
+        tag = _domain_tag(name, args)
         if args[0] is None:
             return None
         n = _integer(args[0], name)
         if n <= 0:
             raise _err('DOMAIN', 'clog2 needs a positive integer')
-        return _int('UInt', (n - 1).bit_length())
+        return dict(_int('UInt', (n - 1).bit_length()), **tag)
     raise _Stop('unsupported', 'FUNCTION_NOT_ALLOWED', f'function {name!r} is not in the allow-list')
 
 

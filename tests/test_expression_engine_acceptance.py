@@ -35,17 +35,6 @@ def val(result):
     return v['value'] if v['type'] in ('Bool', 'Int', 'UInt') else v
 
 
-def oracle_verdict(case, result):
-    if result is None or not result.get('inputDigest'):
-        return 'not_run'
-    expected = case['expected']
-    if result['status'] != expected['status']:
-        return 'fail'
-    if 'value' in expected and str(val(result)).lower() != str(expected['value']).lower():
-        return 'fail'
-    return 'pass'
-
-
 class ExprD01(unittest.TestCase):
     def test_int_255_plus_1_is_256(self):
         r = run('255 + 1')
@@ -164,6 +153,29 @@ class ExprD07(unittest.TestCase):
         self.assertEqual((r['status'], val(r)), ('value', 2))
         self.assertEqual(r['value']['domain'], 'clk_a')
 
+    def test_cross_domain_through_ceil_div_rejected(self):
+        r = run('ceil_div(a, a) + ceil_div(b, b)', dict(a=self.cyc('clk_a'), b=self.cyc('clk_b')))
+        self.assertEqual((r['status'], codes(r)[-1]), ('error', 'DOMAIN_MISMATCH'))
+
+    def test_cross_domain_through_wrap_inc_rejected(self):
+        r = run('wrap_inc(a, 8) == wrap_inc(b, 8)', dict(a=self.cyc('clk_a'), b=self.cyc('clk_b')))
+        self.assertEqual((r['status'], codes(r)[-1]), ('error', 'DOMAIN_MISMATCH'))
+
+    def test_cross_domain_arguments_of_ceil_div_rejected(self):
+        r = run('ceil_div(a, b)', dict(a=self.cyc('clk_a'), b=self.cyc('clk_b')))
+        self.assertEqual((r['status'], codes(r)[-1]), ('error', 'DOMAIN_MISMATCH'))
+
+    def test_same_domain_through_ceil_div_accepted_and_keeps_domain(self):
+        bindings = dict(a=self.cyc('clk_a'), b=self.cyc('clk_a'))
+        r = run('ceil_div(a, a) + ceil_div(b, b)', bindings)
+        self.assertEqual((r['status'], val(r)), ('value', 2))
+        self.assertEqual(r['value']['domain'], 'clk_a')
+
+    def test_function_result_keeps_domain_for_later_comparison(self):
+        bindings = dict(a=self.cyc('clk_a'), b=self.cyc('clk_b'))
+        r = run('clog2(a) == clog2(b)', bindings)
+        self.assertEqual((r['status'], codes(r)[-1]), ('error', 'DOMAIN_MISMATCH'))
+
 
 class ExprD08(unittest.TestCase):
     def test_disallowed_function_rejected(self):
@@ -251,6 +263,22 @@ class Sys9002(unittest.TestCase):
                                           dict(x=self.tagged('s1', 'p1'), y=self.tagged('s1', 'p1')))
         self.assertEqual(r['status'], 'value')
 
+    def test_product_condition_path_rejects_mixed_snapshot(self):
+        ctx = dict(snapshotId='s1', profileId='p1')
+        r = run('x == y', dict(x=self.tagged('s2', 'p1'), y=self.tagged('s1', 'p1')), context=ctx)
+        self.assertEqual((r['status'], codes(r)), ('error', ['CONTEXT_MISMATCH']))
+
+    def test_product_condition_path_accepts_matching_context(self):
+        ctx = dict(snapshotId='s1', profileId='p1')
+        r = run('x == y', dict(x=self.tagged('s1', 'p1'), y=self.tagged('s1', 'p1')), context=ctx)
+        self.assertEqual((r['status'], val(r)), ('value', True))
+
+    def test_mixed_snapshot_inside_function_argument_rejected(self):
+        ctx = dict(snapshotId='s1', profileId='p1')
+        r = run('min(x, y) == 0', dict(x=dict(type='Int', value=1, snapshotId='s2'),
+                                       y=dict(type='Int', value=0, snapshotId='s1')), context=ctx)
+        self.assertEqual(r['status'], 'error')
+
 
 class Sys9003(unittest.TestCase):
     def test_failure_and_unsupported_are_explicit_and_not_value(self):
@@ -282,6 +310,25 @@ class Sys9003(unittest.TestCase):
         self.assertEqual(r['status'], 'error')
         self.assertEqual(json.dumps(b, sort_keys=True), before)
 
+    def test_non_typed_binding_is_explicit_error_not_exception(self):
+        ctx = dict(snapshotId='s1', profileId='p1')
+        r = expr_eval.evaluate_in_context('x', ctx, {'x': 1})
+        self.assertEqual((r['status'], codes(r)), ('error', ['BAD_BINDING']))
+
+    def test_cancelled_evaluation_leaves_bindings_unchanged(self):
+        b = dict(x=bits('11xz'))
+        before = json.dumps(b, sort_keys=True)
+        r = run("x == 4'hf", b, cancelled=lambda: True)
+        self.assertEqual(r['status'], 'cancelled')
+        self.assertEqual(json.dumps(b, sort_keys=True), before)
+
+    def test_error_result_leaves_bindings_unchanged(self):
+        b = dict(x=bits('1'), y=bits('11'))
+        before = json.dumps(b, sort_keys=True)
+        r = run('x == y', b)
+        self.assertEqual(r['status'], 'error')
+        self.assertEqual(json.dumps(b, sort_keys=True), before)
+
     def test_successful_evaluation_has_no_failure_diagnostic(self):
         r = run('x == y', dict(x=bits('1'), y=bits('1')))
         self.assertEqual((r['status'], r['diagnostics']), ('value', []))
@@ -297,9 +344,24 @@ class Sys9004(unittest.TestCase):
         failures = []
         for case in CASES['expression']:
             r = run(case['expr'])
-            if oracle_verdict(case, r) != 'pass':
+            if expr_eval.oracle_verdict(case, r) != 'pass':
                 failures.append((case['id'], r['status'], case['expected']))
         self.assertEqual(failures, [])
+
+    def test_oracle_mismatch_value_is_fail(self):
+        case = dict(id='X', expected=dict(status='value', value=3))
+        r = run('1 + 1')
+        self.assertEqual(expr_eval.oracle_verdict(case, r), 'fail')
+
+    def test_oracle_status_mismatch_is_fail(self):
+        case = dict(id='X', expected=dict(status='error'))
+        self.assertEqual(expr_eval.oracle_verdict(case, run('1 + 1')), 'fail')
+
+    def test_oracle_match_is_pass_only_with_digest(self):
+        case = dict(id='X', expected=dict(status='value', value=2))
+        r = run('1 + 1')
+        self.assertEqual(expr_eval.oracle_verdict(case, r), 'pass')
+        self.assertEqual(expr_eval.oracle_verdict(case, dict(r, inputDigest='')), 'not_run')
 
     def test_result_carries_input_digest_for_evidence(self):
         first = run("x == 4'hf", dict(x=bits('1111')))['inputDigest']
@@ -316,7 +378,7 @@ class Sys9004(unittest.TestCase):
         self.assertNotEqual(base, other_ctx)
 
     def test_unexecuted_contract_is_not_a_pass(self):
-        self.assertEqual(oracle_verdict(CASES['expression'][0], None), 'not_run')
+        self.assertEqual(expr_eval.oracle_verdict(CASES['expression'][0], None), 'not_run')
 
 
 if __name__ == '__main__':
