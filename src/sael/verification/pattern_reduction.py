@@ -201,12 +201,12 @@ def unresolved_refutation_keys(refutations):
                  or r.get('verdict') == 'scope_empty')}
 
 
-def _cover_refs(pattern, key):
-    """sourceRefs/evidenceRefs recorded on the cover entries of `key` (string entries carry none)."""
+def _cover_refs(pattern, key, fields=("sourceRefs", "evidenceRefs")):
+    """Refs recorded on the cover entries of `key` (string entries carry none)."""
     refs = []
     for e in pattern.get("covers", []):
         if isinstance(e, dict) and e.get("key") == key:
-            for f in ("sourceRefs", "evidenceRefs"):
+            for f in fields:
                 refs += [r for r in e.get(f, []) if r not in refs]
     return refs
 
@@ -261,8 +261,8 @@ def build_merge_proposal(proposal_id, remove_ids, survivor_ids, patterns, scope_
                       and not any(_checkpoint_conflict(by_id[i], by_id[s], key) for i in source_ids)), None)
         source_valid = all(key in valid_covers(by_id[i]) for i in remove_ids if key in _declared_targets(by_id[i]))
         if found:
-            survivor_refs = set(_cover_refs(by_id[found], key))
-            source_refs = {r for i in source_ids for r in _cover_refs(by_id[i], key)}
+            survivor_refs = set(_cover_refs(by_id[found], key, ("sourceRefs",)))
+            source_refs = {r for i in source_ids for r in _cover_refs(by_id[i], key, ("sourceRefs",))}
             if survivor_refs and source_refs and survivor_refs != source_refs:
                 diagnostics.append("evidence refs differ for %s; not merged" % key)
                 found = None

@@ -97,7 +97,7 @@ def evaluate(job):
     comparison = job.get("comparisonScope")
     if comparison is not None:
         reasons += ["scope differs: %s (%s)" % (p["id"], ", ".join(mismatch))
-                    for p in patterns if (mismatch := scope_mismatch(comparison, p))]
+                    for p in patterns if (mismatch := scope_mismatch(comparison, dict(p, **p.get("scope", {}))))]
     reasons += ["%s unresolved: %s" % (p["id"], ", ".join(f for f in COMBINE_GUARD_FIELDS if not p.get(f)))
                 for p in patterns if any(not p.get(f) for f in COMBINE_GUARD_FIELDS)]
     diff = reduction_diff(universe, ids, selected, patterns, mandatory)
