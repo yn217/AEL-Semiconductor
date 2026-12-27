@@ -91,7 +91,7 @@ class L2MshrSmokeTest(unittest.TestCase):
 
     def test_directed_merge_boundaries(self):
         with tempfile.TemporaryDirectory() as workdir:
-            code, output = run_smoke(workdir, tb=ROOT / "tests/l2_mshr_merge_boundaries_tb.sv",
+            code, output = run_smoke(workdir, tb=RTL_DIR.parent / "verif/l2_mshr_merge_boundaries_tb.sv",
                                      top="l2_mshr_merge_boundaries_tb")
         self.assertEqual(code, 0, output)
         for pattern in ("02", "03", "09"):

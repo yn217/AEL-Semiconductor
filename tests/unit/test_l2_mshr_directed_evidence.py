@@ -33,7 +33,7 @@ class DirectedEvidenceTest(unittest.TestCase):
             timestamp = lambda: datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
             started = timestamp()
             with TemporaryDirectory() as build:
-                code, output = run_smoke(build, tb=ROOT / "tests/l2_mshr_merge_boundaries_tb.sv",
+                code, output = run_smoke(build, tb=root / "verif/l2_mshr_merge_boundaries_tb.sv",
                                          top="l2_mshr_merge_boundaries_tb")
             ended = timestamp()
             self.assertEqual(code, 0, output)

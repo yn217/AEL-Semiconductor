@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "id": "TR-DIRECTED-09",
+  "title": "TR-DIRECTED-09",
+  "revision": 1,
+  "lifecycle": "draft",
+  "owner": "fixture",
+  "kind": "Trace",
+  "from": {
+    "id": "VP-MSHR-09",
+    "fieldId": "ST-01"
+  },
+  "relation": "realized_by",
+  "to": {
+    "id": "ART-DIRECTED"
+  },
+  "anchors": [
+    {
+      "anchorId": "ANC-DIRECTED-09",
+      "role": "stimulus",
+      "order": 0
+    }
+  ],
+  "role": "stimulus",
+  "rationale": "指向試験の刺激候補。独立レビュー前。",
+  "scope": [
+    "default"
+  ],
+  "origin": "manual"
+}
