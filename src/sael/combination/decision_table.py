@@ -293,7 +293,7 @@ def numeric_candidate_rows(table_id, profile_id, registered):
                         operands=list(item["operands"]), unknownChannels=list(item["unknownChannels"]),
                         specificationState="unknown", gapKind=gap_kind("unknown"),
                         candidateValue=None, verified=False,
-                        obligationRefs=[], traceRefs=[], evidenceRefs=[]))
+                        obligationRefs=list(item["obligationRefs"]), traceRefs=[], evidenceRefs=[]))
         registrations[item["id"]] = row_id
     return out, registrations
 

@@ -13,6 +13,14 @@ from datapath_numeric import ERROR_METRICS, shift_right_nearest_even
 
 CHANNELS = ('value', 'valid', 'tag', 'hold', 'exception')
 FLOAT_SPECIAL_VALUES = ('nan', 'inf', 'subnormal', 'signed_zero')
+PIPELINE_RULES = (('accept_stall', 'stallRule', ('accept', 'stall'), 'stall'),
+                  ('valid_flush', 'flushRule', ('valid', 'flush'), 'flush'),
+                  ('reset_output', 'resetRule', ('reset', 'output_present'), 'reset'))
+UNSTATED_DIMENSIONS = (('operand', 'boundary_value'), ('result', 'overflow'), ('accumulateLengths', 'accumulate_length'),
+                       ('rounding', 'rounding_tie'), ('lanes', 'mask_lane'), ('float', 'float_special'),
+                       ('errorBudget', 'error_metric'))
+GENERATED_KINDS = ({kind for _, kind in UNSTATED_DIMENSIONS} | {'carry', 'sign_combination', 'continuous_input',
+                    'lane_order', 'zero_reference', 'unstated_dimension'} | {r[0] for r in PIPELINE_RULES})
 
 
 def _need(condition, message):
@@ -91,6 +99,7 @@ def _numeric_candidates(spec):
     for item in spec.get('outOfScope', []):
         _need(isinstance(item, dict) and isinstance(item.get('kind'), str) and item.get('reason'),
               'Each outOfScope entry needs kind and a non-empty reason')
+        _need(item['kind'] in GENERATED_KINDS, 'outOfScope kind is not a known candidate kind: ' + item['kind'])
         excluded[item['kind']] = item['reason']
 
     def add(kind, scope, operands, expect):
@@ -107,7 +116,8 @@ def _numeric_candidates(spec):
     stated_sum = spec.get('operation') == 'sum_of_products'
     lo, hi = _range(operand) if operand is not None else (None, None)
     if operand is not None:
-        for name, v in (('min', lo), ('max', hi), ('zero', 0), ('plus_one', 1), ('minus_one', -1)):
+        for name, v in (('min', lo), ('min_plus_one', lo + 1), ('max_minus_one', hi - 1), ('max', hi), ('zero', 0),
+                        ('plus_one', 1), ('minus_one', -1)):
             if not lo <= v <= hi:
                 out.append(_cand('boundary_value', dict(name=name, value=v), ['operand'], {}, obligations, anchors,
                                  'out_of_scope', 'value is not representable in the operand format'))
@@ -198,17 +208,24 @@ def _numeric_candidates(spec):
     _need(pipe is None or isinstance(pipe, dict), 'pipeline must be an object')
     if pipe is not None or out:
         pipe = pipe or {}
-        for kind, rule_key, ops in (('accept_stall', 'stallRule', ['accept', 'stall']),
-                                    ('valid_flush', 'flushRule', ['valid', 'flush']),
-                                    ('reset_output', 'resetRule', ['reset', 'output_present'])):
+        for kind, rule_key, ops, trigger in PIPELINE_RULES:
             rule = pipe.get(rule_key)
             _need(rule is None or isinstance(rule, dict), rule_key + ' must be an object')
             expect = {k: rule[k] for k in CHANNELS if k in rule} if rule else {}
             for first in (0, 1):
                 for second in (0, 1):
-                    add(kind, dict(rule=rule_key, stated=bool(expect), **{ops[0]: first, ops[1]: second}), ops, expect)
+                    scope = dict(rule=rule_key, stated=bool(expect), **{ops[0]: first, ops[1]: second})
+                    applies = scope[trigger] == 1
+                    add(kind, scope, list(ops), expect if applies else {})
     if not out:
         out.append(_cand('unclassified', dict(reason='spec states no numeric section'), [], {}, obligations, anchors))
+    else:
+        missing = sorted(set(excluded) - {c['kind'] for c in out})
+        _need(not missing, 'outOfScope kind is not generated for this spec: ' + ', '.join(missing))
+        for dimension, kind in UNSTATED_DIMENSIONS:
+            if spec.get(dimension) is None:
+                out.append(_cand('unstated_dimension', dict(dimension=dimension, expectedKind=kind), [], {},
+                                 obligations, anchors, 'unexplored', 'spec does not state ' + dimension))
     return sorted(out, key=lambda r: (r['kind'], json.dumps(r['scope'], sort_keys=True)))
 
 

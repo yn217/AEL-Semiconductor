@@ -110,7 +110,7 @@ class NumericExplorationTest(unittest.TestCase):
 
     def test_pipeline_channels_are_separate_and_unstated_unknown(self):  # NUM-D04
         items = numeric_candidates(SPEC)
-        stall = pick(items, 'accept_stall')[0]
+        stall = pick(items, 'accept_stall', stall=1)[0]
         self.assertEqual(stall['expectations']['hold']['value'], True)
         self.assertEqual(stall['expectations']['tag']['value'], 'held')
         self.assertEqual(stall['expectations']['exception']['state'], 'unknown')
@@ -208,23 +208,29 @@ class ProfileVersionTest(unittest.TestCase):
         spec = dict(SPEC, outOfScope=[dict(kind='mask_lane', reason='n/a')],
                     obligationMap={'boundary_value': ['OB-1'], 'rounding_tie': ['OB-MISSING', 'OB-2'],
                                    'overflow': ['OB-OLD']})
-        reg = register_numeric_candidates(numeric_candidates(spec, None), None)['registered']
+        reg = register_numeric_candidates(numeric_candidates(spec, 'p'), 'p')['registered']
         res = map_numeric_candidates(model(['OB-1', 'OB-2', 'OB-3']), reg)
         by_kind = {r['id']: r['kind'] for r in reg}
         self.assertTrue(all(by_kind[i] == 'boundary_value' or by_kind[i] == 'rounding_tie' for i in res['mapped']))
         self.assertEqual({by_kind[i] for i in res['danglingRefs']}, {'rounding_tie', 'overflow'})
         self.assertEqual({by_kind[i] for i in res['unmapped']} - {'accumulate_length', 'accept_stall',
                                                                     'valid_flush', 'reset_output', 'continuous_input',
-                                                                    'sign_combination', 'carry', 'lane_order'},
+                                                                    'sign_combination', 'carry', 'lane_order',
+                                                                    'unstated_dimension'},
                          {'overflow'})
+        self.assertEqual(res['profileMismatch'], [])
         self.assertTrue(all(by_kind[i] == 'mask_lane' for i in res['outOfScope']))
         self.assertFalse(set(res['outOfScope']) & set(res['unmapped']))
         self.assertEqual(res['obligationsWithoutCandidate'], ['OB-3'])
 
-    def test_mapping_ignores_other_profile_obligations(self):
-        reg = register_numeric_candidates(numeric_candidates(SPEC), None)['registered']
-        res = map_numeric_candidates(model(['OB-1', 'OB-2'], profile='other-profile-of-model'), reg)
-        self.assertTrue(res['mapped'])
+    def test_mapping_rejects_candidates_of_another_profile(self):
+        reg = register_numeric_candidates(numeric_candidates(SPEC, 'p'), 'p')['registered']
+        res = map_numeric_candidates(model(['OB-1', 'OB-2'], profile='other'), reg)
+        self.assertEqual((res['mapped'], res['unmapped'], res['danglingRefs']), ({}, [], {}))
+        self.assertEqual(sorted(res['profileMismatch']), sorted(r['id'] for r in reg))
+        ok = map_numeric_candidates(model(['OB-1', 'OB-2'], profile='p'), reg)
+        self.assertTrue(ok['mapped'])
+        self.assertEqual(ok['profileMismatch'], [])
         other = SimpleNamespace(profile='p', by_kind={'VerificationObligation': [
             dict(id='OB-1', profileId='x', requirementId='R', acceptanceId='A')]})
         self.assertEqual(map_numeric_candidates(other, reg)['mapped'], {})
@@ -329,12 +335,63 @@ class UnstatedRuleTest(unittest.TestCase):
                 self.assertTrue(all(v['state'] == 'unknown' for v in c['expectations'].values()))
                 self.assertEqual(c['explorationState'], 'unexplored')
 
-    def test_pipeline_stated_combinations_keep_rule_expectations(self):
+    def test_pipeline_stated_rule_applies_only_to_triggering_combinations(self):
         spec = dict(pipeline=dict(stallRule=dict(hold=True, tag='held', valid='held')))
         stalls = pick(numeric_candidates(spec), 'accept_stall')
         self.assertEqual(len(stalls), 4)
-        self.assertTrue(all(c['expectations']['hold']['value'] is True for c in stalls))
-        self.assertTrue(all(c['expectations']['exception']['state'] == 'unknown' for c in stalls))
+        applied = [c for c in stalls if c['scope']['stall'] == 1]
+        self.assertEqual(len(applied), 2)
+        self.assertTrue(all(c['expectations']['hold']['value'] is True for c in applied))
+        self.assertTrue(all(c['expectations']['exception']['state'] == 'unknown' for c in applied))
+        for c in stalls:
+            if c['scope']['stall'] == 0:
+                self.assertTrue(all(v['state'] == 'unknown' for v in c['expectations'].values()))
+                self.assertEqual(c['explorationState'], 'unexplored')
+
+
+class CompletenessTest(unittest.TestCase):
+    def test_inner_boundaries_are_enumerated(self):
+        items = numeric_candidates(SPEC)
+        self.assertEqual(len(pick(items, 'boundary_value', name='min_plus_one', value=-127)), 1)
+        self.assertEqual(len(pick(items, 'boundary_value', name='max_minus_one', value=126)), 1)
+
+    def test_unstated_dimensions_remain_unexplored_unknown(self):
+        items = numeric_candidates(dict(operand=dict(width=8, signed=True)))
+        placeholders = pick(items, 'unstated_dimension')
+        self.assertEqual({c['scope']['dimension'] for c in placeholders},
+                         {'result', 'accumulateLengths', 'rounding', 'lanes', 'float', 'errorBudget'})
+        for c in placeholders:
+            self.assertEqual(c['explorationState'], 'unexplored')
+            self.assertTrue(all(v['state'] == 'unknown' for v in c['expectations'].values()))
+            self.assertTrue(c['reason'])
+        self.assertEqual(pick(items, 'unstated_dimension', dimension='operand'), [])
+
+    def test_stated_dimensions_have_no_placeholder(self):
+        dims = {c['scope']['dimension'] for c in pick(numeric_candidates(SPEC), 'unstated_dimension')}
+        self.assertEqual(dims, {'float', 'errorBudget'})
+
+    def test_out_of_scope_kind_must_be_known_and_generated(self):
+        with self.assertRaises(ValueError):
+            numeric_candidates(dict(SPEC, outOfScope=[dict(kind='bogus', reason='x')]))
+        with self.assertRaises(ValueError):
+            numeric_candidates(dict(operand=dict(width=8, signed=True), outOfScope=[dict(kind='rounding_tie', reason='x')]))
+
+    def test_flush_and_reset_rules_apply_only_to_triggering_combinations(self):
+        spec = dict(pipeline=dict(flushRule=dict(hold=False), resetRule=dict(tag='cleared')))
+        items = numeric_candidates(spec)
+        flush = pick(items, 'valid_flush', flush=1)
+        self.assertTrue(flush and all(c['expectations']['hold']['value'] is False for c in flush))
+        self.assertTrue(all(c['expectations']['hold']['state'] == 'unknown' for c in pick(items, 'valid_flush', flush=0)))
+        reset = pick(items, 'reset_output', reset=1)
+        self.assertTrue(reset and all(c['expectations']['tag']['value'] == 'cleared' for c in reset))
+        self.assertTrue(all(c['expectations']['tag']['state'] == 'unknown'
+                            for c in pick(items, 'reset_output', reset=0)))
+
+    def test_interaction_rows_keep_obligation_refs(self):
+        rows, _ = numeric_interaction_candidates('NUM-TABLE', numeric_candidates(PROFILE_SPEC, 'p'), 'p', 'v1')
+        by_candidate = {r['candidateId']: r for r in rows}
+        boundary = pick(numeric_candidates(PROFILE_SPEC, 'p'), 'boundary_value')
+        self.assertEqual(by_candidate[boundary[0]['id']]['obligationRefs'], ['OB-1'])
 
 
 if __name__ == '__main__':
