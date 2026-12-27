@@ -1,0 +1,57 @@
+"""Exercise the specification review queue against an isolated FIFO fixture."""
+import os
+from pathlib import Path
+from browser_pattern_sections import fixture_server, sync_playwright
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def main():
+    with fixture_server() as url, sync_playwright() as playwright:
+        browser = playwright.chromium.launch(channel="msedge", headless=True)
+        try:
+            page = browser.new_page(viewport={"width": 1440, "height": 900})
+            page.goto(url)
+            button = page.locator("button").filter(has_text="仕様レビュー")
+            button.wait_for(state="attached", timeout=15000)
+            menu = page.locator("details.command-menu").filter(has=button)
+            if menu.count() and not menu.evaluate("(element) => element.open"):
+                menu.locator("summary").click()
+            button.click(timeout=15000)
+            dialog = page.locator("dialog[open]").filter(has=page.locator("[data-save-next]"))
+            dialog.locator("[data-obligation]").first.wait_for(timeout=15000)
+            screenshot_dir = os.environ.get("SAEL_SCREENSHOT_DIR")
+            if screenshot_dir:
+                directory = Path(screenshot_dir)
+                directory.mkdir(parents=True, exist_ok=True)
+                page.screenshot(path=str(directory / "spec-review-dark.png"))
+                dialog.locator("[data-close]").click()
+                theme = page.locator("#theme")
+                theme_menu = page.locator("details.command-menu").filter(has=theme)
+                if not theme_menu.evaluate("e => e.open"):
+                    theme_menu.locator("summary").click()
+                theme.click()
+                if not menu.evaluate("e => e.open"):
+                    menu.locator("summary").click()
+                button.click()
+                dialog.locator("[data-obligation]").first.wait_for(timeout=15000)
+                page.screenshot(path=str(directory / "spec-review-light.png"))
+            first = dialog.locator("[data-obligation][aria-current=true]").get_attribute("data-obligation")
+            dialog.locator("[data-reason]").fill("FIFO source reviewed")
+            dialog.locator("[data-keep]").click()
+            dialog.locator("[data-reason]").fill("temporary edit")
+            page.once("dialog", lambda prompt: prompt.accept())
+            dialog.locator("[data-restore]").click()
+            assert dialog.locator("[data-reason]").input_value() == "FIFO source reviewed"
+            dialog.locator("[data-confirm]").check()
+            dialog.locator("[data-save-next]").click()
+            page.wait_for_function(
+                "(first) => document.querySelector('dialog[open] [data-obligation][aria-current=true]')?.dataset.obligation !== first",
+                arg=first, timeout=15000)
+            assert "記録しました" in dialog.locator("[data-status]").inner_text()
+        finally:
+            browser.close()
+
+
+if __name__ == "__main__":
+    main()

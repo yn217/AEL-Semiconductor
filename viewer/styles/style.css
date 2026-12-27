@@ -844,3 +844,27 @@ body[data-density=comfortable] :is(button,select){min-height:var(--control-heigh
 .status-badge.status-candidate{color:var(--status-ai)}
 .status-badge.status-pending{color:var(--status-unknown)}
 .code{font-family:Consolas,"Yu Gothic UI",Meiryo,monospace}
+
+/* Specification review keeps the queue, evidence and decision controls in view. */
+.spec-review-dialog[open]{display:flex;flex-direction:column;width:min(1280px,96vw);height:min(840px,90vh);padding:14px;gap:8px;overflow:hidden}
+.spec-review-dialog>header,.spec-review-dialog>.spec-review-filters,.spec-review-dialog>p{flex:none}
+.spec-review-dialog>.spec-review-filters{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px}
+.spec-review-dialog>p{margin:0;overflow-wrap:anywhere;font-size:12px;color:var(--dim)}
+.spec-review-dialog>[data-restart],.spec-review-dialog>[data-return]{align-self:flex-start}
+.spec-review-workspace{display:grid;grid-template-columns:minmax(190px,27%) minmax(0,1fr);gap:12px;flex:1;min-height:0}
+.spec-review-queue,.spec-review-main{min-height:0;min-width:0;border:1px solid var(--line);border-radius:6px;padding:10px}
+.spec-review-queue,.spec-review-main{display:flex;flex-direction:column;gap:8px}
+.spec-review-queue [data-queue]{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:4px}
+.spec-review-queue [data-queue] button{text-align:left;white-space:normal;overflow-wrap:anywhere;flex:none}
+.spec-review-queue [aria-current=true]{border-color:var(--a);color:var(--a);background:color-mix(in srgb,var(--a) 10%,var(--panel))}
+.spec-review-dialog .spec-review-main [data-detail]{flex:1;min-height:0;max-height:none;overflow:auto;padding:8px;overflow-wrap:anywhere}
+.spec-review-main [data-detail] pre{white-space:pre-wrap;overflow-wrap:anywhere}
+.spec-review-main [data-form]{flex:none;max-height:45%;overflow:auto;display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;border-top:1px solid var(--line);padding-top:8px}
+.spec-review-main [data-form] label:has(textarea){display:grid;grid-template-columns:auto minmax(0,1fr);align-items:start;gap:6px;width:100%}
+.spec-review-main textarea{width:100%;min-height:3em;resize:vertical;background:var(--bar);color:var(--text);border:1px solid var(--line);border-radius:4px}
+.spec-review-main [data-blocker]{margin:0;color:var(--dim);font-size:12px}
+@media(max-width:760px){
+ .spec-review-workspace{grid-template-columns:1fr;grid-template-rows:minmax(90px,22%) minmax(0,1fr);gap:6px}
+ .spec-review-queue,.spec-review-main{padding:6px;gap:4px}
+ .spec-review-main [data-form]{max-height:50%}
+}
