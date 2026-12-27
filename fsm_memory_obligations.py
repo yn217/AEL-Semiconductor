@@ -157,17 +157,9 @@ def _fsm_obligations(fsm):
                                      policy_anchors))
                 continue
             if len(moves) > 1:
-                priorities = [m.get('priority') for m in moves]
-                ranked = all(type(p) is int for p in priorities) and len(set(priorities)) == len(priorities) \
-                    and all(m.get('priorityAnchors') for m in moves)
-                if ranked:
-                    winner = min(moves, key=lambda m: m['priority'])
-                    out.append(_item(OBLIGATION, 'fsm_priority', scope, 'sourced priority orders the applicable transitions',
-                                     _anchors(*(m.get('priorityAnchors') for m in moves)), winner['id']))
-                else:
-                    out.append(_item(GAP, 'fsm_priority_undefined', scope,
-                                     'several transitions can apply and no sourced priority orders them',
-                                     _anchors(*(m.get('sourceAnchors') for m in moves))))
+                out.append(_item(GAP, 'fsm_priority_undefined', scope,
+                                 'several transitions can apply and no sourced priority direction orders them',
+                                 _anchors(*(m.get('sourceAnchors') for m in moves))))
             for move in moves:
                 kind = 'fsm_hold' if move['to'] == state else 'fsm_transition'
                 out.append(_item(OBLIGATION, kind, dict(scope, transition=move['id']),
