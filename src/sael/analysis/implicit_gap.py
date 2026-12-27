@@ -6,6 +6,7 @@ RTL, tests and AI guesses are not accepted as evidence (see EVIDENCE_ORIGINS).
 """
 from hashlib import sha256
 import json
+from copy import deepcopy
 
 EVIDENCE_ORIGINS = ("requirement", "table", "general_rule", "referenced_doc", "approved_design_contract")
 CLASSES = ("defined_direct", "defined_derived", "conflict_candidate", "ambiguous",
@@ -58,6 +59,8 @@ def classify(probe, rules, inspected_refs, searched_version):
         expected = sorted(explicit)
     if missing or undecided or not probe["requiredSourceRefs"]:
         cls = "incomplete_search"
+    elif not all(probe[k] for k in ("targetKey", "caseRef", "observableRef", "phase")):
+        cls = "incomplete_search"
     elif not applicable:
         cls = "missing_candidate"
     elif len({frozenset(v) for v in by_interpretation.values()}) > 1:
@@ -66,13 +69,36 @@ def classify(probe, rules, inspected_refs, searched_version):
         cls = "conflict_candidate"
     else:
         cls = "defined_direct" if any(r["kind"] == "direct" for r in applicable) else "defined_derived"
+    # Keep the readings separate from the flattened expectation list used by
+    # older views. A reading can cite several anchors and carry assumptions.
+    readings = {}
+    if cls == "ambiguous":
+        for r in applicable:
+            label = r.get("interpretation")
+            if not label:
+                continue
+            reading = readings.setdefault(label, dict(id=label, expected=r["expected"],
+                sourceAnchorRefs=[], ruleRefs=[], assumptions=[], unresolvedRefs=[], sources=[]))
+            if reading["expected"] != r["expected"]:
+                # A label alone cannot establish a consistent interpretation.
+                continue
+            reading["sourceAnchorRefs"].append(r["sourceAnchorRef"])
+            reading["ruleRefs"].append(r["id"])
+            reading["sources"].append(dict(ruleRef=r["id"], anchorRef=r["sourceAnchorRef"],
+                **{k: deepcopy(r[k]) for k in ("sourceText", "condition", "derivation") if k in r}))
+            for field in ("assumptions", "unresolvedRefs"):
+                reading[field].extend(deepcopy(r.get(field) or []))
+            for field in ("condition", "derivation", "sourceText"):
+                if field in r:
+                    reading[field] = deepcopy(r[field])
     return dict(
         probeRef=_digest({k: probe[k] for k in PROBE_KEYS}), classification=cls,
         sourceAnchorRefs=sorted({r["sourceAnchorRef"] for r in applicable}),
         missingUnits=missing, undecidedRules=undecided,
         alternativeInterpretations=expected if cls in ("conflict_candidate", "ambiguous") else [],
         derivation=[r["id"] for r in applicable], scopeDigest=probe["scopeDigest"],
-        searchedVersion=searched_version,
+        searchedVersion=searched_version, probe=deepcopy(probe),
+        interpretationCandidates=list(readings.values()),
         review="candidate", humanConfirmed=False,
         note="Candidate only; absence of evidence is not a confirmed undefined specification.")
 
@@ -83,7 +109,9 @@ def register(probes, rules, inspected_refs, searched_version):
     counts = {c: 0 for c in CLASSES}
     for f in findings:
         counts[f["classification"]] += 1
+    from sael.analysis.gap_questions_candidate import questions_from_findings
     return dict(findings=findings, counts=counts, total=len(findings),
+                questions=questions_from_findings(findings),
                 candidates=[f for f in findings if f["classification"] in CANDIDATE_CLASSES])
 
 

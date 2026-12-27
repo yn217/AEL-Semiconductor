@@ -4,6 +4,7 @@ Pure, deterministic classification of already-collected rule evidence. Output is
 candidate only: nothing is confirmed, approved or written, and an expectation is
 withheld (None) while any question is unresolved.
 """
+from copy import deepcopy
 
 BASIS_ORIGINS = ('direct', 'table', 'general', 'reference', 'design_contract')
 NON_BASIS_ORIGINS = ('rtl', 'test', 'ai')
@@ -23,10 +24,11 @@ def classify(probe, rules, *, search_complete, missing_units=(), interpretations
     sourceRefs, optional explicitPriority (id of the approved rule it overrides).
     interpretations: [{id, expected, sourceRefs}] from independent readings.
     """
-    evidence = {'probe': dict(probe), 'sourceRefs': [], 'ignoredBasis': [],
+    interpretations = tuple(interpretations)
+    evidence = {'probe': deepcopy(probe), 'sourceRefs': [], 'ignoredBasis': [],
                 'missingUnits': list(missing_units), 'witness': None,
-                'alternativeInterpretations': []}
-    if not probe.get('targetKey') or not probe.get('observableRef'):
+                'alternativeInterpretations': deepcopy(list(interpretations))}
+    if any(not probe.get(k) for k in ('targetKey', 'caseRef', 'observableRef', 'phase')):
         evidence['missingUnits'].append('target')
         return _finding('incomplete_search', None, 'target_unknown',
                         'Target or observable is not identified', evidence)
@@ -39,6 +41,7 @@ def classify(probe, rules, *, search_complete, missing_units=(), interpretations
     for rule in used:
         if rule.get('phase') != probe.get('phase'):
             raise ValueError('Rule %s phase differs from probe phase' % rule['id'])
+    evidence['sourceRefs'] = sorted({ref for r in used for ref in r.get('sourceRefs', ())})
     undecided = [r['id'] for r in used if r.get('applicable') is not True]
     if search_complete is not True or undecided:
         evidence['missingUnits'] += undecided
@@ -76,7 +79,7 @@ def classify(probe, rules, *, search_complete, missing_units=(), interpretations
         return _finding('conflict_candidate', None, 'conflicting_rules',
                         'Applicable rules give incompatible expectations', evidence)
     if len(alts) > 1 or (values and any(a['expected'] != values[0] for a in alts)):
-        evidence['alternativeInterpretations'] = [dict(a) for a in alts]
+        evidence['alternativeInterpretations'] = deepcopy(list(interpretations))
         return _finding('ambiguous', None, 'multiple_interpretations',
                         'Reasonable readings give different expectations', evidence)
     return _finding('missing_candidate', None, 'undefined',
