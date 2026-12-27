@@ -354,6 +354,19 @@ class SolverAcceptance(unittest.TestCase):
                 bounded_solver.save_run(folder, altered)
             self.assertEqual(len(list(Path(folder).glob('run-*.json'))), 1)
 
+    def test_sys_91_04_unsupported_run_task_result_is_saved_replayed_and_forgery_refused(self):
+        import tempfile
+        models = {'m': dict(variables={'x': X}, domain=[], snapshotId='S1', profileId='P1')}
+        got = solver_contract.run_task(solver_task(), {'q': 'x + 1 == 2'}, models)
+        self.assertEqual(got['status'], 'unsupported')
+        with tempfile.TemporaryDirectory() as folder:
+            record = bounded_solver.load_run(bounded_solver.save_run(folder, got))
+            self.assertTrue(bounded_solver.replay(record)['reproduced'])
+            forged = dict(got, status='sat', witness=[dict(variableId='x', type='Int', value=2, time=0)])
+            with self.assertRaises(ValueError):
+                bounded_solver.save_run(folder, forged)
+            self.assertEqual(len(list(Path(folder).glob('run-*.json'))), 1)
+
     def test_sys_91_04_independent_oracle_is_stored_with_run(self):
         import tempfile
         got = solve(task('gap', ['x < 3', 'x > 3']))
