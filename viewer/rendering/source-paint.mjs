@@ -10,10 +10,12 @@ function cachedRows(index){
   return rows
 }
 function rememberPaint(rows,key,spans){
-  if(!spans.length||spans.length>128)return
+  // Dense source lines are expensive to decode on every scroll. Retain them
+  // within the same global span budget instead of excluding them entirely.
+  if(!spans.length||spans.length>2048)return
   const value=Object.freeze(spans.map(span=>Object.freeze(span)))
   rows.entries.set(key,value);rows.count+=value.length
-  while(rows.entries.size>512||rows.count>2048){
+  while(rows.entries.size>512||rows.count>16384){
     const oldest=rows.entries.keys().next().value
     rows.count-=rows.entries.get(oldest).length;rows.entries.delete(oldest)
   }

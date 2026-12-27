@@ -17,6 +17,17 @@ assert.equal(sourcePaintSpans(indexes[0],1,'😀').columns,null)
 // Repeated paints reuse decoded packed spans, but Unicode column counts remain exact.
 const packed=indexes[1]
 assert.equal(sourcePaintSpans(packed,2,'abcde').spans,sourcePaintSpans(packed,2,'xyzab').spans)
+// Dense rows reuse decoded spans too, while the total span budget evicts old rows.
+{
+  const coords=[]
+  for(let line=1;line<=100;line++)for(let i=0;i<200;i++)coords.push(line,i*2+1,line,i*2+2)
+  const index={artifact:'RTL',packed:Float64Array.from(coords)}, text='x'.repeat(500)
+  const first=sourcePaintSpans(index,1,text).spans
+  assert.equal(first.length,200)
+  assert.equal(sourcePaintSpans(index,1,text).spans,first)
+  for(let line=2;line<=100;line++)assert.equal(sourcePaintSpans(index,line,text).spans.length,200)
+  assert.notEqual(sourcePaintSpans(index,1,text).spans,first,'dense rows remain within the span budget')
+}
 assert.deepEqual(sourcePaintSpans(packed,2,'😀😀').spans,
   visibleHighlights(packed,2,2).map(a=>a.snapshot.span))
 // A long UTF-16 row can contain fewer source columns than its code-unit length.
