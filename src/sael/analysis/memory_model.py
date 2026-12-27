@@ -137,7 +137,7 @@ def check_model(records):
             out.append(dict(code="SNAPSHOT_MISMATCH", id=src["id"], field=field, ref=target_id))
         sp, tp = src.get("profiles"), target.get("profiles")
         if (isinstance(sp, list) and isinstance(tp, list) and all(isinstance(p, str) for p in sp + tp)
-                and not set(sp) & set(tp)):
+                and not set(sp) <= set(tp)):
             out.append(dict(code="PROFILE_MISMATCH", id=src["id"], field=field, ref=target_id))
         if target.get("instancePath") != src.get("instancePath"):
             out.append(dict(code="INSTANCE_MISMATCH", id=src["id"], field=field, ref=target_id))
