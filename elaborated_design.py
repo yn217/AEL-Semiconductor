@@ -419,6 +419,9 @@ def from_result(result, top=None):
         if segments and None not in segments:
             iid = instance_id(segments, top)
             out["connectionIR"][iid] = [_connection_for_row(c) for c in row.get("connections") or []]
+            if row.get("connectionsTruncated"):
+                out["diagnostics"].append(_diag("connections-truncated", display_path(segments),
+                                                "only the first %d port connections are listed" % elaboration.CONNECTION_LIMIT))
             if "processes" in row:
                 out["processes"][iid] = [dict(id=p.get("id"), **classify_process(p)) for p in row["processes"]]
                 out["dependencies"][iid] = classify_driver_load(row["processes"])
@@ -682,7 +685,10 @@ def classify_process(proc):
     if kind == "alias":
         out["certainty"] = "unknown"
         out["diagnostics"].append({"code": "alias_not_resolved"})
-    if (proc.get("guard") or {}).get("unknown"):
+    chain = _guard_chain(proc.get("guard"))
+    if chain:
+        out["guards"] = chain
+    if any(entry.get("unknown") for entry in chain):
         out["certainty"] = "unknown"
         out["diagnostics"].append({"code": "guard_not_evaluated"})
     for role in ("lhs", "rhs", "guard", "clock", "reset"):
@@ -696,6 +702,24 @@ def classify_process(proc):
         if item and item.get("text") and "span" in item:
             out[role] = expression_ir(item["text"])
     return out
+
+
+def _guard_chain(guard):
+    """Every enclosing guard, innermost first, with its own source span; unknown guards stay marked."""
+    chain = []
+    while guard:
+        entry = {}
+        if guard.get("unknown"):
+            entry["unknown"] = True
+        if guard.get("span"):
+            entry.update(text=guard.get("text"), **guard["span"])
+            if guard.get("negated"):
+                entry["negated"] = True
+        if guard.get("selector"):
+            entry["selector"] = dict(text=guard["selector"].get("text"), **guard["selector"]["span"])
+        chain.append(entry)
+        guard = guard.get("outer")
+    return chain
 
 
 def classify_driver_load(processes):
@@ -721,6 +745,8 @@ def classify_driver_load(processes):
             reads.append(proc.get("lhs"))
         guard = proc.get("guard")
         while guard:
+            if guard.get("selector"):
+                reads.append(guard["selector"])
             reads.append(guard)
             guard = guard.get("outer")
         for item in reads:
@@ -845,6 +871,10 @@ def connection_ir(row, signal_ranges=None, signal_widths=None):
         node = _extend(node, None if is_output else formal)
     casts = []
     pieces = _pieces(node, casts)
+    unsupported = {n for n, s in (row.get("signals") or {}).items() if s.get("shape") == "unsupported"}
+    for piece in pieces:
+        if piece["ref"] in unsupported and piece["selection"] == "packed_slice":
+            piece["width"] = None
     ranges = signal_ranges or {}
     segments, offset, known = [], 0, True
     for number, piece in enumerate(pieces):
@@ -990,7 +1020,8 @@ def process_records(slang, bodies, text_of, locate, descend=False):
             records.append(unknown_record(guard, clock, reset))
             return
         if name != "ExpressionStatement":
-            guard = dict(unknown=True)
+            selector = {"selector": item(stmt.expr)} if name == "CaseStatement" else {}
+            guard = dict(unknown=True, **selector, **({"outer": guard} if guard else {}))
         found = []
 
         def visitor(node):

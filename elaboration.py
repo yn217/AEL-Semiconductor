@@ -14,6 +14,7 @@ from pathlib import PurePosixPath, PureWindowsPath
 
 MAX_INPUT = 32 * 1024**2
 MAX_NODES = 20000
+CONNECTION_LIMIT = 100
 
 # Skip comments, strings and escaped identifiers before inspecting directives.
 # Keep match offsets rather than slicing the remaining file for each include.
@@ -240,6 +241,7 @@ def _compile_profile(data, root_dir=None, file_ids=None):
                             width=dict(resolved=_width(p), expression=_declared_text(p)))
                        for p in ports[:100]], portCount=len(ports),
                 connections=_connections(slang, symbol, manager),
+                connectionsTruncated=len(symbol.portConnections) > CONNECTION_LIMIT,
                 pathSegments=list(own),
                 definitionRef=("%s#%s" % (artifact, definition.name)) if artifact else None,
                 parameterBindings=_parameter_bindings(slang, symbol, depth, data["parameters"], manager,
@@ -424,7 +426,9 @@ def _named_signals(slang, expr):
             entry = dict(width=_width(symbol))
             declared = getattr(symbol, "declaredType", None)
             typ = getattr(declared, "type", None)
-            if typ is not None and typ.hasFixedRange:
+            if typ is not None and (typ.isUnpackedArray or (typ.isPackedArray and typ.elementType.isPackedArray)):
+                entry["shape"] = "unsupported"
+            elif typ is not None and typ.hasFixedRange:
                 entry.update(left=typ.fixedRange.left, right=typ.fixedRange.right)
             found[symbol.name] = entry
     expr.visit(visitor)
@@ -439,7 +443,7 @@ def _connections(slang, instance, manager):
     except Exception:
         return []
     rows = []
-    for index, conn in enumerate(conns[:100]):
+    for index, conn in enumerate(conns[:CONNECTION_LIMIT]):
         port = conn.port
         name = port.name
         style = named.get(name) or (ordered[index] if index < len(ordered) else None) \
@@ -463,7 +467,8 @@ def _connections(slang, instance, manager):
                 actual = expr.left
             while "Conversion" in str(actual.kind) and getattr(actual, "isImplicit", True):
                 actual = actual.operand
-            row.update(state="connected", actualWidth=_width(actual),
+            invalid = bool(actual.type.isError)
+            row.update(state="unresolved" if invalid else "connected", actualWidth=_width(actual),
                        formKind=_FORMS.get(str(actual.kind).split(".")[-1], "expression"))
             try:
                 rng = actual.sourceRange

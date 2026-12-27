@@ -1043,6 +1043,66 @@ class ConnectionIRTests(unittest.TestCase):
         self.assertEqual(conv({"N": "8"}), [])
         self.assertEqual(ed.from_result(None)["connectionIR"], {})
 
+    def test_undeclared_type_connection_is_unresolved_not_exact(self):
+        out = ed.from_result(compile_text("module leaf(input [3:0] d); endmodule\n"
+                                          "module top; missing_t x; leaf u(.d(x)); endmodule\n"), top="top")
+        ids = {i["displayPath"]: i["instanceId"] for i in out["instances"]}
+        ir = out["connectionIR"][ids["top.u"]][0]
+        self.assertEqual((ir["state"], ir["certainty"], ir["reason"], ir["bitMapping"]),
+                         ("unresolved", "unknown", "connection_unresolved", None))
+
+    def test_element_select_of_unpacked_or_multidimensional_signal_is_unknown(self):
+        for decl, actual in (("wire [3:0] m [2]", "m[1]"), ("wire [1:0][3:0] p", "p[1]")):
+            out = ed.from_result(compile_text("module leaf(input [3:0] d); endmodule\n"
+                                              "module top; %s; leaf u(.d(%s)); endmodule\n" % (decl, actual)),
+                                 top="top")
+            ids = {i["displayPath"]: i["instanceId"] for i in out["instances"]}
+            ir = out["connectionIR"][ids["top.u"]][0]
+            self.assertEqual(ir["sourceEndpoints"][0]["selection"], "packed_slice")
+            self.assertEqual((ir["certainty"], ir["bitMapping"]), ("unknown", None))
+
+    def test_connection_list_beyond_the_limit_is_reported(self):
+        ports = ", ".join("input p%d" % i for i in range(101))
+        conns = ", ".join(".p%d(1'b0)" % i for i in range(101))
+        out = ed.from_result(compile_text("module leaf(%s); endmodule\nmodule top; leaf u(%s); endmodule\n"
+                                          % (ports, conns)), top="top")
+        ids = {i["displayPath"]: i["instanceId"] for i in out["instances"]}
+        self.assertEqual(len(out["connectionIR"][ids["top.u"]]), 100)
+        self.assertIn("connections-truncated", [d["code"] for d in out["diagnostics"]])
+
+
+class GuardChainTests(unittest.TestCase):
+    TEXT = ("module top(input a, input b, input c, output reg q);\n"
+            "always @* if (a) begin if (b) q = 1; else q = 0; end\n"
+            "always @* case (c) 1: q = a; default: q = b; endcase\n"
+            "endmodule\n")
+
+    def records(self):
+        return {r["rhs"]["text"]: r for r in ed.extract_processes(self.TEXT)}
+
+    def test_nested_if_keeps_outer_condition_with_its_span(self):
+        guards = classify_process(self.records()["1"])["guards"]
+        self.assertEqual([g["text"] for g in guards], ["b", "a"])
+        self.assertEqual(self.TEXT[guards[1]["start"]:guards[1]["end"]], "a")
+        self.assertNotIn("negated", guards[1])
+
+    def test_else_branch_is_negated_and_keeps_outer_condition(self):
+        guards = classify_process(self.records()["0"])["guards"]
+        self.assertEqual((guards[0]["text"], guards[0].get("negated")), ("b", True))
+        self.assertEqual(guards[1]["text"], "a")
+
+    def test_case_guard_is_unknown_with_selector_span(self):
+        info = classify_process(self.records()["a"])
+        self.assertEqual(info["certainty"], "unknown")
+        selector = info["guards"][0]["selector"]
+        self.assertEqual(self.TEXT[selector["start"]:selector["end"]], "c")
+
+    def test_case_selector_and_expression_operands_are_loads(self):
+        deps = classify_driver_load(ed.extract_processes(self.TEXT))
+        self.assertIn("c", deps["loads"])
+        self.assertIn("a", deps["loads"])
+        self.assertFalse(deps["loadsComplete"])
+
 
 class ProcessExtractionTests(unittest.TestCase):
     SRC = ("module top(input clk, input rst_n, input en, input d, output reg q, output w, output reg m);\n"
@@ -1109,12 +1169,13 @@ class ProcessExtractionTests(unittest.TestCase):
         records = ed.extract_processes(src)
         self.assertEqual(len(records), 2)
         for rec in records:
-            self.assertEqual(rec["guard"], {"unknown": True})
+            self.assertTrue(rec["guard"]["unknown"])
+            self.assertEqual(rec["guard"]["selector"]["text"], "s")
             info = classify_process(rec)
             self.assertEqual(info["certainty"], "unknown")
             self.assertEqual(info["diagnostics"], [{"code": "guard_not_evaluated"}])
         loads = classify_driver_load(records)["loads"]
-        self.assertNotIn("s", loads)
+        self.assertEqual(sorted(loads["s"]), ["p0", "p1"])
 
     def test_nested_if_keeps_outer_condition_in_guard_chain(self):
         src = ("module t(input c, input a, input b, output reg q);\n"
@@ -1149,7 +1210,7 @@ class UnknownReadTests(unittest.TestCase):
         r = classify_driver_load(records)
         self.assertFalse(r["loadsComplete"])
         self.assertEqual(sorted(r["unknownLoadProcesses"]), sorted(rec["id"] for rec in records))
-        self.assertNotIn("s", r["loads"])
+        self.assertEqual(r["loads"]["s"], ["p1", "p2"])
         self.assertNotIn("a", r["loads"])
         self.assertNotIn("b", r["loads"])
 
