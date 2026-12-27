@@ -15,7 +15,8 @@ COMMON = {'snapshotId': 'snap1', 'profileId': 'default', 'reviewState': m.UNKNOW
 
 def fmt(**kw):
     r = {'id': 'FMT-1', 'type': 'DataFormat', 'width': 8, 'signed': True, 'encoding': 'twos', 'fractionBits': 0,
-         'scale': 1, 'zeroPoint': 0, 'laneCount': 1, 'laneOrder': 'lsb-first', **COMMON}
+         'scale': 1, 'zeroPoint': 0, 'laneCount': 1, 'laneOrder': 'lsb-first', 'packing': m.UNKNOWN,
+         'floatFormat': m.UNKNOWN, 'specialValues': m.UNKNOWN, 'signedZero': m.UNKNOWN, 'ftz': m.UNKNOWN, **COMMON}
     r.update(kw)
     return r
 
@@ -23,15 +24,18 @@ def fmt(**kw):
 def op(**kw):
     r = {'id': 'OP-1', 'type': 'NumericOperation', 'operandRefs': ['FMT-1'], 'resultRef': 'FMT-1',
          'mathDefinition': 'a*b', 'intermediateFormats': ['FMT-1'], 'rounding': m.UNKNOWN,
-         'overflowPolicy': m.UNKNOWN, 'exceptionPolicy': m.UNKNOWN, 'referenceModelRef': m.UNKNOWN, **COMMON}
+         'overflowPolicy': m.UNKNOWN, 'underflowPolicy': m.UNKNOWN, 'invalidValuePolicy': m.UNKNOWN,
+         'exceptionPolicy': m.UNKNOWN, 'accumulatorWidth': m.UNKNOWN, 'referenceModelRef': m.UNKNOWN, **COMMON}
     r.update(kw)
     return r
 
 
 def stage(**kw):
-    r = {'id': 'ST-1', 'type': 'PipelineStage', 'inputRefs': ['FMT-1'], 'outputRefs': ['FMT-1'],
-         'acceptEvent': 'valid', 'produceEvent': 'done', 'stallRule': m.UNKNOWN, 'flushRule': m.UNKNOWN,
-         'latency': 3, 'ii': 1, **COMMON}
+    r = {'id': 'ST-1', 'type': 'PipelineStage', 'operation': m.UNKNOWN, 'inputRefs': ['FMT-1'],
+         'outputRefs': ['FMT-1'], 'acceptEvent': 'valid', 'produceEvent': 'done', 'outputAcceptEvent': m.UNKNOWN,
+         'stallRule': m.UNKNOWN, 'flushRule': m.UNKNOWN, 'resetRule': m.UNKNOWN, 'bubbleRule': m.UNKNOWN,
+         'transactionId': m.UNKNOWN, 'latency': 3, 'latencyKind': m.UNKNOWN, 'ii': 1, 'reductionOrder': m.UNKNOWN,
+         'roundingPoint': m.UNKNOWN, 'maskRule': m.UNKNOWN, 'tailRule': m.UNKNOWN, **COMMON}
     r.update(kw)
     return r
 
@@ -63,8 +67,25 @@ class DatapathNumericTest(unittest.TestCase):
             self.assertEqual(m.validate_record(r, 'snap1', 'default'), [])
 
     def test_unknown_is_accepted_and_reported_unresolved(self):
-        self.assertEqual(m.unresolved_fields(op()), ['rounding', 'overflowPolicy', 'exceptionPolicy', 'referenceModelRef'])
+        self.assertEqual(m.unresolved_fields(op()), ['rounding', 'overflowPolicy', 'underflowPolicy',
+                                                     'invalidValuePolicy', 'exceptionPolicy', 'accumulatorWidth',
+                                                     'referenceModelRef'])
         self.assertEqual(m.validate_record(fmt(scale=m.UNKNOWN, width=m.UNKNOWN)), [])
+
+    def test_numeric_and_pipeline_attributes_are_required(self):
+        for kind, rec in (('DataFormat', fmt()), ('NumericOperation', op()), ('PipelineStage', stage())):
+            for name in m.FIELDS[kind]:
+                r = dict(rec)
+                del r[name]
+                self.assertTrue(m.validate_record(r, 'snap1', 'default'), (kind, name))
+
+    def test_accumulator_width_and_operation_values(self):
+        self.assertEqual(m.validate_record(op(accumulatorWidth=19)), [])
+        self.assertTrue(m.validate_record(op(accumulatorWidth=0)))
+        self.assertTrue(m.validate_record(op(accumulatorWidth=True)))
+        self.assertEqual(m.validate_record(stage(operation='mul', latencyKind='fixed')), [])
+        self.assertEqual(m.validate_record(fmt(specialValues='nan,inf', packing='2x8')), [])
+        self.assertTrue(m.validate_record(fmt(specialValues=['nan', 'inf'])))
 
     def test_missing_field_is_error_not_default(self):
         r = fmt()

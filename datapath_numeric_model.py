@@ -5,11 +5,14 @@ import math
 UNKNOWN = 'unknown'
 
 FIELDS = {
-    'DataFormat': ('width', 'signed', 'encoding', 'fractionBits', 'scale', 'zeroPoint', 'laneCount', 'laneOrder'),
+    'DataFormat': ('width', 'signed', 'encoding', 'fractionBits', 'scale', 'zeroPoint', 'laneCount', 'laneOrder',
+                   'packing', 'floatFormat', 'specialValues', 'signedZero', 'ftz'),
     'NumericOperation': ('operandRefs', 'resultRef', 'mathDefinition', 'intermediateFormats', 'rounding',
-                         'overflowPolicy', 'exceptionPolicy', 'referenceModelRef'),
-    'PipelineStage': ('inputRefs', 'outputRefs', 'acceptEvent', 'produceEvent', 'stallRule', 'flushRule',
-                      'latency', 'ii'),
+                         'overflowPolicy', 'underflowPolicy', 'invalidValuePolicy', 'exceptionPolicy',
+                         'accumulatorWidth', 'referenceModelRef'),
+    'PipelineStage': ('operation', 'inputRefs', 'outputRefs', 'acceptEvent', 'produceEvent', 'outputAcceptEvent',
+                      'stallRule', 'flushRule', 'resetRule', 'bubbleRule', 'transactionId', 'latency', 'latencyKind',
+                      'ii', 'reductionOrder', 'roundingPoint', 'maskRule', 'tailRule'),
     'ErrorBudget': ('metric', 'limit', 'domain', 'zeroReferencePolicy'),
     'ReferenceVector': ('modelVersion', 'dependency', 'precision', 'seed', 'inputDigest'),
 }
@@ -24,7 +27,7 @@ REF_TYPES = {'operandRefs': 'DataFormat', 'intermediateFormats': 'DataFormat', '
              'outputRefs': 'DataFormat', 'resultRef': 'DataFormat', 'referenceModelRef': 'ReferenceVector'}
 ERROR_METRICS = {'abs', 'rel', 'ulp', 'bit_exact'}
 NONNEG_INTS = {'fractionBits', 'latency', 'ii'}
-POSITIVE_INTS = {'width', 'laneCount'}
+POSITIVE_INTS = {'width', 'laneCount', 'accumulatorWidth'}
 SPAN_KEYS = ('startLine', 'startColumn', 'endLine', 'endColumn')
 
 

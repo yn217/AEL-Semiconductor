@@ -66,14 +66,14 @@ def shift_right_nearest_even(value, shift):
     return divide_nearest_even(value, 1 << shift)
 
 
-def saturate(value, width, signed=True):
+def saturate(value, width, signed):
     r = range_of(width, signed)
     if r is None or not _is_int(value):
         return None
     return min(max(value, r[0]), r[1])
 
 
-def wrap(value, width, signed=True):
+def wrap(value, width, signed):
     r = range_of(width, signed)
     if r is None or not _is_int(value):
         return None
@@ -129,7 +129,7 @@ def stage_values(math_value, stages):
     return {"mathValue": math_value, "stages": out}
 
 
-def signed_range(width, signed=True):
+def signed_range(width, signed):
     if not _is_int(width) or width < 1 or type(signed) is not bool:
         raise ValueError("width must be positive and signed must be boolean")
     return range_of(width, signed)
@@ -153,13 +153,14 @@ def round_shift_nearest_even(value, shift):
 
 
 
-def check_sum_of_products(operand_width, terms, accumulator_width, values, signed=None):
+def check_sum_of_products(operand_width, terms, accumulator_width, values, signed, accumulator_signed):
     """Compare an accumulator width and mathematical sum for a vector.
 
-    Operand signedness and widths must be given; missing or inconsistent evidence is unknown.
+    Operand and accumulator signedness, widths and terms must be given; missing or inconsistent evidence is unknown.
     """
-    if (type(signed) is not bool or operand_width is None or accumulator_width is None or terms is None):
-        return {"status": UNKNOWN, "reason": "operand signedness, widths or terms not specified"}
+    if (type(signed) is not bool or type(accumulator_signed) is not bool or operand_width is None
+            or accumulator_width is None or terms is None):
+        return {"status": UNKNOWN, "reason": "operand or accumulator signedness, widths or terms not specified"}
     needed = sum_of_products_width(operand_width, terms, signed)
     lo_operand, hi_operand = signed_range(operand_width, signed)
     if (not isinstance(values, (list, tuple)) or len(values) != terms or
@@ -167,7 +168,7 @@ def check_sum_of_products(operand_width, terms, accumulator_width, values, signe
                 any(not _is_int(v) or not lo_operand <= v <= hi_operand for v in pair) for pair in values)):
         return {"status": UNKNOWN, "reason": "values do not match terms or operand width"}
     total = sum(a * b for a, b in values)
-    lo, hi = signed_range(accumulator_width)
+    lo, hi = signed_range(accumulator_width, accumulator_signed)
     return {"status": "pass" if lo <= total <= hi and accumulator_width >= needed else "fail",
             "requiredWidth": needed, "mathValue": total, "accumulatorWidth": accumulator_width,
             "overflow": not lo <= total <= hi}

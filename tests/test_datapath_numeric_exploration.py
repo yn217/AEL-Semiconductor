@@ -28,6 +28,15 @@ class NumericExplorationTest(unittest.TestCase):
     def test_nearest_even(self):  # NUM-D02
         self.assertEqual([round_shift_nearest_even(v, 1) for v in (3, 5, -3, -5)], [2, 2, -2, -2])
 
+    def test_float_special_candidates_only_for_stated_values(self):
+        items = numeric_candidates(dict(float=dict(specialValues=['nan', 'subnormal', 'signed_zero'])))
+        self.assertEqual(sorted(c['scope']['value'] for c in pick(items, 'float_special')),
+                         ['nan', 'signed_zero', 'subnormal'])
+        self.assertEqual(pick(numeric_candidates(dict(operand=dict(width=8, signed=True))), 'float_special'), [])
+        for bad in (dict(float=dict(specialValues=['bogus'])), dict(float=dict(specialValues='nan'))):
+            with self.assertRaises(ValueError):
+                numeric_candidates(bad)
+
     def test_boundaries(self):
         items = numeric_candidates(SPEC)
         for name, v in (('min', -128), ('max', 127), ('zero', 0), ('plus_one', 1), ('minus_one', -1)):

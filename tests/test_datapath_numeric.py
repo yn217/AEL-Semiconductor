@@ -18,7 +18,7 @@ class NumericTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             dn.signed_range(8, None)
         for values in ([], [(128, 1)], [(True, 1)], None, 5):
-            self.assertEqual(dn.check_sum_of_products(8, 1, 16, values)["status"], "unknown")
+            self.assertEqual(dn.check_sum_of_products(8, 1, 16, values, True, True)["status"], "unknown")
 
     def test_mac_int8(self):
         r = dn.mac_required_width(8, True, 8, True, 4)
@@ -74,10 +74,10 @@ class DatapathNumeric(unittest.TestCase):
     def test_d01_int8_sum_needs_18_bits(self):
         self.assertEqual(d.sum_of_products_width(8, 4, True), 18)
         v = [(-128, -128)] * 4
-        self.assertEqual(d.check_sum_of_products(8, 4, 18, v, signed=True)["mathValue"], 65536)
-        r = d.check_sum_of_products(8, 4, 16, v, signed=True)
+        self.assertEqual(d.check_sum_of_products(8, 4, 18, v, True, True)["mathValue"], 65536)
+        r = d.check_sum_of_products(8, 4, 16, v, True, True)
         self.assertEqual((r["status"], r["overflow"]), ("fail", True))
-        self.assertEqual(d.check_sum_of_products(8, 4, 18, v, signed=True)["status"], "pass")
+        self.assertEqual(d.check_sum_of_products(8, 4, 18, v, True, True)["status"], "pass")
 
     def test_d02_nearest_even(self):
         self.assertEqual([d.round_shift_nearest_even(x, 1) for x in (3, 5, -3, -5)], [2, 2, -2, -2])
@@ -85,9 +85,19 @@ class DatapathNumeric(unittest.TestCase):
         self.assertEqual(d.round_shift_nearest_even(7, 2), 2)
 
     def test_d03_saturate_vs_wrap(self):
-        self.assertEqual(d.saturate(128, 8), 127)
-        self.assertEqual(d.wrap(128, 8), -128)
-        self.assertEqual(d.saturate(-129, 8), -128)
+        self.assertEqual(d.saturate(128, 8, True), 127)
+        self.assertEqual(d.wrap(128, 8, True), -128)
+        self.assertEqual(d.saturate(-129, 8, True), -128)
+        self.assertEqual(d.saturate(300, 8, False), 255)
+        self.assertEqual(d.wrap(300, 8, False), 44)
+
+    def test_saturate_and_wrap_require_explicit_signedness(self):
+        with self.assertRaises(TypeError):
+            d.saturate(128, 8)
+        with self.assertRaises(TypeError):
+            d.wrap(128, 8)
+        with self.assertRaises(TypeError):
+            d.signed_range(8)
 
     def test_d05_nan_unknown(self):
         sup = {"special_values": ("nan",), "ftz": ("off",), "rounding": ("rne",)}
@@ -119,35 +129,44 @@ class DatapathNumeric(unittest.TestCase):
         self.assertEqual((mac["sumWidth"], mac["sumSigned"]), (18, False))
 
     def test_sum_of_products_unknown_when_vector_inconsistent(self):
-        self.assertEqual(d.check_sum_of_products(8, 1, 32, [(1000, 1000), (1, 1)], signed=True)["status"], "unknown")
-        self.assertEqual(d.check_sum_of_products(8, 2, 32, [(1, 1)], signed=True)["status"], "unknown")
-        self.assertEqual(d.check_sum_of_products(8, 1, 32, [(1, 1, 1)], signed=True)["status"], "unknown")
-        self.assertEqual(d.check_sum_of_products(8, 1, 32, [(1, 1)], signed=True)["status"], "pass")
+        self.assertEqual(d.check_sum_of_products(8, 1, 32, [(1000, 1000), (1, 1)], True, True)["status"], "unknown")
+        self.assertEqual(d.check_sum_of_products(8, 2, 32, [(1, 1)], True, True)["status"], "unknown")
+        self.assertEqual(d.check_sum_of_products(8, 1, 32, [(1, 1, 1)], True, True)["status"], "unknown")
+        self.assertEqual(d.check_sum_of_products(8, 1, 32, [(1, 1)], True, True)["status"], "pass")
 
     def test_sum_of_products_unknown_when_signedness_or_width_missing(self):
         v = [(1, 1)]
         for signed in (None, "yes", 1):
-            self.assertEqual(d.check_sum_of_products(8, 1, 32, v, signed=signed)["status"], "unknown", signed)
-        self.assertEqual(d.check_sum_of_products(8, 1, 32, v)["status"], "unknown")
-        self.assertEqual(d.check_sum_of_products(None, 1, 32, v, signed=True)["status"], "unknown")
-        self.assertEqual(d.check_sum_of_products(8, 1, None, v, signed=True)["status"], "unknown")
-        self.assertEqual(d.check_sum_of_products(8, None, 32, v, signed=True)["status"], "unknown")
+            self.assertEqual(d.check_sum_of_products(8, 1, 32, v, signed, True)["status"], "unknown", signed)
+            self.assertEqual(d.check_sum_of_products(8, 1, 32, v, True, signed)["status"], "unknown", signed)
+        self.assertEqual(d.check_sum_of_products(8, 1, 32, v, None, None)["status"], "unknown")
+        self.assertEqual(d.check_sum_of_products(None, 1, 32, v, True, True)["status"], "unknown")
+        self.assertEqual(d.check_sum_of_products(8, 1, None, v, True, True)["status"], "unknown")
+        self.assertEqual(d.check_sum_of_products(8, None, 32, v, True, True)["status"], "unknown")
+
+    def test_accumulator_signedness_is_explicit(self):
+        v = [(200, 200)] * 4
+        self.assertEqual(d.check_sum_of_products(8, 4, 18, v, False, None)["status"], "unknown")
+        signed_acc = d.check_sum_of_products(8, 4, 18, v, False, True)
+        self.assertEqual((signed_acc["status"], signed_acc["overflow"]), ("fail", True))
+        unsigned_acc = d.check_sum_of_products(8, 4, 19, v, False, False)
+        self.assertEqual((unsigned_acc["status"], unsigned_acc["overflow"]), ("pass", False))
 
     def test_sum_of_products_unsigned_operands(self):
         v = [(200, 200)] * 4
-        self.assertEqual(d.check_sum_of_products(8, 4, 19, v, signed=False)["status"], "pass")
-        r = d.check_sum_of_products(8, 4, 18, v, signed=False)
-        self.assertEqual((r["status"], r["requiredWidth"], r["overflow"]), ("fail", 19, True))
-        self.assertEqual(d.check_sum_of_products(8, 4, 19, [(256, 1)], signed=False)["status"], "unknown")
-        self.assertEqual(d.check_sum_of_products(8, 4, 19, [(-1, 1)] * 4, signed=False)["status"], "unknown")
+        self.assertEqual(d.check_sum_of_products(8, 4, 19, v, False, False)["status"], "pass")
+        r = d.check_sum_of_products(8, 4, 18, v, False, False)
+        self.assertEqual((r["status"], r["requiredWidth"], r["overflow"]), ("fail", 19, False))
+        self.assertEqual(d.check_sum_of_products(8, 4, 19, [(256, 1)], False, False)["status"], "unknown")
+        self.assertEqual(d.check_sum_of_products(8, 4, 19, [(-1, 1)] * 4, False, False)["status"], "unknown")
 
     def test_sum_of_products_rejects_invalid_structure(self):
         with self.assertRaises(ValueError):
-            d.check_sum_of_products(8, 0, 32, [], signed=True)
+            d.check_sum_of_products(8, 0, 32, [], True, True)
         with self.assertRaises(ValueError):
-            d.check_sum_of_products(0, 1, 32, [(1, 1)], signed=True)
+            d.check_sum_of_products(0, 1, 32, [(1, 1)], True, True)
         with self.assertRaises(ValueError):
-            d.check_sum_of_products(8, 1, 0, [(1, 1)], signed=True)
+            d.check_sum_of_products(8, 1, 0, [(1, 1)], True, True)
 
     def test_error_metrics_judge_maximum_not_mean(self):
         pairs = [(0, 0)] * 9 + [(10, 0)]
@@ -185,7 +204,7 @@ class DatapathNumeric(unittest.TestCase):
         self.assertEqual(rows[0]["widths"], {"a": 8, "b": "unknown"})
 
     def test_invalid_inputs(self):
-        for f in (lambda: d.signed_range(0), lambda: d.round_shift_nearest_even(1, 0),
+        for f in (lambda: d.signed_range(0, True), lambda: d.round_shift_nearest_even(1, 0),
                   lambda: d.sum_of_products_width(8, 0, True)):
             with self.assertRaises(ValueError):
                 f()

@@ -12,6 +12,7 @@ import json
 from datapath_numeric import ERROR_METRICS, shift_right_nearest_even
 
 CHANNELS = ('value', 'valid', 'tag', 'hold', 'exception')
+FLOAT_SPECIAL_VALUES = ('nan', 'inf', 'subnormal', 'signed_zero')
 
 
 def _need(condition, message):
@@ -172,6 +173,14 @@ def _numeric_candidates(spec):
             add('mask_lane', dict(mask=m, lanes=lanes), ['mask', 'lane'], {})
         for i in range(lanes):
             add('lane_order', dict(lane=i, lanes=lanes), ['lane'], {})
+
+    flt = spec.get('float')
+    if flt is not None:
+        _need(isinstance(flt, dict) and isinstance(flt.get('specialValues'), list)
+              and all(v in FLOAT_SPECIAL_VALUES for v in flt['specialValues']),
+              'float needs specialValues from ' + ', '.join(FLOAT_SPECIAL_VALUES))
+        for sv in flt['specialValues']:
+            add('float_special', dict(value=sv), ['result'], {})
 
     pipe = spec.get('pipeline')
     if pipe is not None:

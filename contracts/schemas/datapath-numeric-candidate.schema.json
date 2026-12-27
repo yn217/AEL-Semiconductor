@@ -59,7 +59,7 @@
     "DataFormat": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["id", "type", "snapshotId", "profileId", "reviewState", "anchor", "width", "signed", "encoding", "fractionBits", "scale", "zeroPoint", "laneCount", "laneOrder"],
+      "required": ["id", "type", "snapshotId", "profileId", "reviewState", "anchor", "width", "signed", "encoding", "fractionBits", "scale", "zeroPoint", "laneCount", "laneOrder", "packing", "floatFormat", "specialValues", "signedZero", "ftz"],
       "properties": {
         "id": {"$ref": "#/$defs/common/id"},
         "type": {"const": "DataFormat"},
@@ -75,13 +75,18 @@
         "scale": {"$ref": "#/$defs/scalar"},
         "zeroPoint": {"$ref": "#/$defs/scalar"},
         "laneCount": {"$ref": "#/$defs/posInt"},
-        "laneOrder": {"$ref": "#/$defs/scalar"}
+        "laneOrder": {"$ref": "#/$defs/scalar"},
+        "packing": {"$ref": "#/$defs/scalar"},
+        "floatFormat": {"$ref": "#/$defs/scalar"},
+        "specialValues": {"$ref": "#/$defs/scalar"},
+        "signedZero": {"$ref": "#/$defs/scalar"},
+        "ftz": {"$ref": "#/$defs/scalar"}
       }
     },
     "NumericOperation": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["id", "type", "snapshotId", "profileId", "reviewState", "anchor", "operandRefs", "resultRef", "mathDefinition", "intermediateFormats", "rounding", "overflowPolicy", "exceptionPolicy", "referenceModelRef"],
+      "required": ["id", "type", "snapshotId", "profileId", "reviewState", "anchor", "operandRefs", "resultRef", "mathDefinition", "intermediateFormats", "rounding", "overflowPolicy", "underflowPolicy", "invalidValuePolicy", "exceptionPolicy", "accumulatorWidth", "referenceModelRef"],
       "properties": {
         "id": {"$ref": "#/$defs/common/id"},
         "type": {"const": "NumericOperation"},
@@ -96,14 +101,17 @@
         "intermediateFormats": {"$ref": "#/$defs/refs"},
         "rounding": {"$ref": "#/$defs/scalar"},
         "overflowPolicy": {"$ref": "#/$defs/scalar"},
+        "underflowPolicy": {"$ref": "#/$defs/scalar"},
+        "invalidValuePolicy": {"$ref": "#/$defs/scalar"},
         "exceptionPolicy": {"$ref": "#/$defs/scalar"},
+        "accumulatorWidth": {"$ref": "#/$defs/posInt"},
         "referenceModelRef": {"$ref": "#/$defs/refScalar"}
       }
     },
     "PipelineStage": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["id", "type", "snapshotId", "profileId", "reviewState", "anchor", "inputRefs", "outputRefs", "acceptEvent", "produceEvent", "stallRule", "flushRule", "latency", "ii"],
+      "required": ["id", "type", "snapshotId", "profileId", "reviewState", "anchor", "operation", "inputRefs", "outputRefs", "acceptEvent", "produceEvent", "outputAcceptEvent", "stallRule", "flushRule", "resetRule", "bubbleRule", "transactionId", "latency", "latencyKind", "ii", "reductionOrder", "roundingPoint", "maskRule", "tailRule"],
       "properties": {
         "id": {"$ref": "#/$defs/common/id"},
         "type": {"const": "PipelineStage"},
@@ -112,14 +120,24 @@
         "reviewState": {"$ref": "#/$defs/common/reviewState"},
         "instance": {"$ref": "#/$defs/common/instance"},
         "anchor": {"$ref": "#/$defs/common/anchor"},
+        "operation": {"$ref": "#/$defs/scalar"},
         "inputRefs": {"$ref": "#/$defs/refs"},
         "outputRefs": {"$ref": "#/$defs/refs"},
         "acceptEvent": {"$ref": "#/$defs/scalar"},
         "produceEvent": {"$ref": "#/$defs/scalar"},
+        "outputAcceptEvent": {"$ref": "#/$defs/scalar"},
         "stallRule": {"$ref": "#/$defs/scalar"},
         "flushRule": {"$ref": "#/$defs/scalar"},
+        "resetRule": {"$ref": "#/$defs/scalar"},
+        "bubbleRule": {"$ref": "#/$defs/scalar"},
+        "transactionId": {"$ref": "#/$defs/scalar"},
         "latency": {"$ref": "#/$defs/nonNegInt"},
-        "ii": {"$ref": "#/$defs/nonNegInt"}
+        "latencyKind": {"$ref": "#/$defs/scalar"},
+        "ii": {"$ref": "#/$defs/nonNegInt"},
+        "reductionOrder": {"$ref": "#/$defs/scalar"},
+        "roundingPoint": {"$ref": "#/$defs/scalar"},
+        "maskRule": {"$ref": "#/$defs/scalar"},
+        "tailRule": {"$ref": "#/$defs/scalar"}
       }
     },
     "ErrorBudget": {
