@@ -660,6 +660,9 @@ def classify_process(proc):
     if kind == "alias":
         out["certainty"] = "unknown"
         out["diagnostics"].append({"code": "alias_not_resolved"})
+    if (proc.get("guard") or {}).get("unknown"):
+        out["certainty"] = "unknown"
+        out["diagnostics"].append({"code": "guard_not_evaluated"})
     for role in ("lhs", "rhs", "guard", "clock", "reset"):
         item = proc.get(role)
         if item and item.get("span"):
@@ -686,8 +689,12 @@ def classify_driver_load(processes):
             unknown.append(proc.get("id"))
         for ref in _signals(info.get("lhs")):
             drivers.setdefault(ref, []).append(proc.get("id"))
-        for role in ("rhs", "guard"):
-            expr = proc.get(role)
+        exprs = [proc.get("rhs")]
+        guard = proc.get("guard")
+        while guard:
+            exprs.append(guard)
+            guard = guard.get("outer")
+        for expr in exprs:
             if expr and expr.get("text"):
                 for ref in _signals(expression_ir(expr["text"])):
                     loads.setdefault(ref, []).append(proc.get("id"))
@@ -907,10 +914,20 @@ def extract_processes(text):
                 found_reset, found_clock = _reset_clock(cond, top)
                 if found_reset is not None:
                     reset, clock = found_reset, found_clock
-            walk(stmt.ifTrue, cond, clock, reset, None)
+            nested = dict(outer=guard) if guard else {}
+            walk(stmt.ifTrue, dict(cond, **nested), clock, reset, None)
             if stmt.ifFalse is not None:
-                walk(stmt.ifFalse, dict(cond, negated=True), clock, reset, None)
+                walk(stmt.ifFalse, dict(cond, negated=True, **nested), clock, reset, None)
             return
+        if name == "BlockStatement":
+            walk(stmt.body, guard, clock, reset, top)
+            return
+        if name == "StatementList":
+            for index, sub in enumerate(stmt.list):
+                walk(sub, guard, clock, reset, top if index == 0 else None)
+            return
+        if name != "ExpressionStatement":
+            guard = dict(unknown=True)
         found = []
 
         def visitor(node):

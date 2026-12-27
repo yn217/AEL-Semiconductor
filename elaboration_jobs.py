@@ -46,9 +46,13 @@ class ElaborationJobs:
                         if baseline is not None and '_impact' in result:
                             result['_baselineSnapshotId'] = baseline.snapshot_id
                         previous = baseline.elaboration_result if baseline is not None else None
-                        model.elaboration_result = result
-                        model.elaboration_publication = elaborated_design.publish(previous, result)[1]
-                        job['state'] = 'completed'
+                        outcome = elaborated_design.publish(previous, result)[1]
+                        model.elaboration_publication = outcome
+                        if outcome['published']:
+                            model.elaboration_result = result
+                            job['state'] = 'completed'
+                        else:
+                            job.update(state='failed', errorCode='not_publishable', message='公開条件を満たさないため、現行の展開結果は変わりません。')
             except IndexCancelled:
                 with self.lock:
                     job['state'] = 'canceled'

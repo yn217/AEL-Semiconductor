@@ -4158,8 +4158,12 @@ class Handler(BaseHTTPRequestHandler):
                         result = elaboration.run(model)
                         older = versions[versions.index(model) + 1:]
                         previous = next((m.elaboration_result for m in older if getattr(m, "elaboration_result", None) is not None), None)
+                        outcome = elaborated_design.publish(previous, result)[1]
+                        model.elaboration_publication = outcome
+                        if not outcome["published"]:
+                            return self.send(encode(dict(snapshotId=model.snapshot_id, status="failed", items=[], total=0,
+                                offset=0, diagnostics=result.get("diagnostics", ""), publication=outcome)))
                         model.elaboration_result = result
-                        model.elaboration_publication = elaborated_design.publish(previous, result)[1]
                 except (ValueError, subprocess.TimeoutExpired):
                     return self.error(422, "Profile exceeds elaboration limits or has unsupported inputs")
                 finally:

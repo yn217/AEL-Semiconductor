@@ -999,6 +999,30 @@ class ProcessExtractionTests(unittest.TestCase):
         self.assertEqual((true_branch["guard"]["text"], true_branch["guard"].get("negated")), ("c", None))
         self.assertEqual((else_branch["guard"]["text"], else_branch["guard"].get("negated")), ("c", True))
 
+    def test_case_guard_is_unknown_and_not_treated_as_unconditional(self):
+        src = ("module t(input s, input d, output reg q);\n"
+               "always_comb case (s) 1'b1: q = d; default: q = 1'b0; endcase\n"
+               "endmodule\n")
+        records = ed.extract_processes(src)
+        self.assertEqual(len(records), 2)
+        for rec in records:
+            self.assertEqual(rec["guard"], {"unknown": True})
+            info = classify_process(rec)
+            self.assertEqual(info["certainty"], "unknown")
+            self.assertEqual(info["diagnostics"], [{"code": "guard_not_evaluated"}])
+        loads = classify_driver_load(records)["loads"]
+        self.assertNotIn("s", loads)
+
+    def test_nested_if_keeps_outer_condition_in_guard_chain(self):
+        src = ("module t(input c, input a, input b, output reg q);\n"
+               "always_comb begin if (c) begin if (a) q = b; end end\n"
+               "endmodule\n")
+        rec = ed.extract_processes(src)[0]
+        self.assertEqual(rec["guard"]["text"], "a")
+        self.assertEqual(rec["guard"]["outer"]["text"], "c")
+        loads = classify_driver_load([rec])["loads"]
+        self.assertEqual(sorted(loads), ["a", "b", "c"])
+
     def test_driver_load_over_real_records_does_not_order_processes(self):
         r = classify_driver_load(self.records)
         self.assertEqual((r["ordering"], r["timing"]), ("unspecified", "not_modeled"))
