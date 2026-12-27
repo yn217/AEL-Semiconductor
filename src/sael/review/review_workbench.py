@@ -13,6 +13,8 @@ CREATE TABLE IF NOT EXISTS gap_review_inputs (id TEXT PRIMARY KEY, plan_id TEXT 
 CREATE TABLE IF NOT EXISTS gap_review_results (id TEXT PRIMARY KEY, input_digest TEXT NOT NULL, body TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS gap_review_result_actors (id TEXT PRIMARY KEY, actor TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS gap_review_result_times (id TEXT PRIMARY KEY, recorded_at REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS gap_review_order (seq INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, ref TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS gap_review_order_ref ON gap_review_order(kind,ref,seq);
 CREATE TABLE IF NOT EXISTS gap_review_findings (id TEXT PRIMARY KEY, obligation_id TEXT NOT NULL, body TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS gap_review_history (seq INTEGER PRIMARY KEY AUTOINCREMENT, finding_id TEXT NOT NULL,
  actor TEXT NOT NULL, reason TEXT NOT NULL, at REAL NOT NULL, body TEXT NOT NULL);
@@ -237,6 +239,7 @@ def record_result(db, obligation, package, result, evidence_ids, actor=None):
         if actor:
             db.execute('INSERT INTO gap_review_result_actors VALUES (?,?)', (ident, actor))
         db.execute('INSERT INTO gap_review_result_times VALUES (?,?)', (ident, time.time()))
+        db.execute('INSERT INTO gap_review_order(kind,ref) VALUES (?,?)', ('RESULT_RECORDED', ident))
         for finding in result.get('findings', []):
             fid = 'FIND-' + planner.digest([ident, finding['localFindingId']])[:24]
             body = dict(state='OPEN', finding=finding, fixer=None, rechecker=None,
@@ -277,7 +280,16 @@ def transition(db, finding_id, state, actor, reason, recheck_id=None, plan=None,
                                'JOIN gap_review_result_times t ON t.id=r.id WHERE r.id=?', (recheck_id,)).fetchone()
             if not check or json.loads(check[0]).get('result') != 'NO_FINDING' or check[1] != actor:
                 raise ValueError('accepted NO_FINDING from rechecker required')
-            if not ledger.findings[finding_id].get('fixProposedAt') or check[2] <= ledger.findings[finding_id]['fixProposedAt']:
+            proposed = ledger.findings[finding_id]
+            result_order = db.execute('SELECT seq FROM gap_review_order WHERE kind=? AND ref=? ORDER BY seq DESC LIMIT 1',
+                                      ('RESULT_RECORDED', recheck_id)).fetchone()
+            if proposed.get('fixProposedSequence') is not None:
+                after_fix = bool(result_order and result_order[0] > proposed['fixProposedSequence'])
+            else:
+                # Older databases have no ordering events. Preserve the strict
+                # timestamp check for those records rather than assuming order.
+                after_fix = bool(proposed.get('fixProposedAt') and check[2] > proposed['fixProposedAt'])
+            if not after_fix:
                 raise ValueError('recheck must be recorded after the proposed fix')
             inp = db.execute('SELECT body FROM gap_review_inputs WHERE id=?', (recheck_id,)).fetchone()
             fix = json.loads(inp[0]).get('fixReview') if inp else None
@@ -289,6 +301,8 @@ def transition(db, finding_id, state, actor, reason, recheck_id=None, plan=None,
         body = ledger.findings[finding_id]
         if state == 'FIX_PROPOSED':
             body['fixProposedAt'] = time.time()
+            body['fixProposedSequence'] = db.execute('INSERT INTO gap_review_order(kind,ref) VALUES (?,?)',
+                                                     ('FIX_PROPOSED', finding_id)).lastrowid
             body['fixDescription'] = reason
             body['fixCandidate'] = fix_candidate
             body['fixCandidateDigest'] = planner.digest(fix_candidate)
