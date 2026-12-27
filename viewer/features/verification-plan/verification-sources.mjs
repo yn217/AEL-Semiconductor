@@ -12,6 +12,7 @@ export function setupVerificationSources(button,{request,snapshot,getSelection=(
   const node=(tag,text)=>{const e=document.createElement(tag);e.textContent=text;return e}
   let controller=null,reviewController=null,offset=0,following=null,pattern=''
   const drafts=new Map()
+  let pageItems=[]
   async function semantic(operation,body,signal){
     const response=await request('/api/v1/verification-semantic-review',{method:'POST',signal,
       headers:{'Content-Type':'application/json','X-SAEL-Session':snapshot.session||'','X-SAEL-Confirm':'yes'},
@@ -30,6 +31,13 @@ export function setupVerificationSources(button,{request,snapshot,getSelection=(
       if(ctx.snapshotId!==snapshot.snapshotId||ctx.profileId!==snapshot.profileId||ctx.traceId!==traceId)
         throw Error('表示対象の版が一致しません。')
       host.replaceChildren(title,status)
+      const index=pageItems.findIndex(item=>item.traceId===traceId)
+      const prior=node('button','前の実装'), followingButton=node('button','次の実装')
+      prior.disabled=index<=0&&offset===0
+      followingButton.disabled=index<0||(index===pageItems.length-1&&following===null)
+      prior.onclick=()=>index>0?review(pageItems[index-1].traceId):load(Math.max(0,offset-50),'last')
+      followingButton.onclick=()=>index<pageItems.length-1?review(pageItems[index+1].traceId):load(following,'first')
+      host.append(prior,followingButton)
       const comparison=node('div',''), plan=node('section',''), source=node('section',''), preview=node('pre','')
       comparison.style.cssText='display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:1rem'
       preview.style.cssText='white-space:pre-wrap;max-height:260px;overflow:auto'
@@ -113,7 +121,7 @@ export function setupVerificationSources(button,{request,snapshot,getSelection=(
       host.append(aspect,previous,next,evidence,state,reason,confirmation,save,reload);display()
     }catch(error){if(!signal.aborted)host.replaceChildren(node('p',error.message))}
   }
-  async function load(start=0){
+  async function load(start=0,openItem=null){
     controller?.abort();reviewController?.abort();$('review').replaceChildren()
     controller=new AbortController();const signal=controller.signal
     $('status').textContent='取得中…';$('rows').replaceChildren()
@@ -126,7 +134,7 @@ export function setupVerificationSources(button,{request,snapshot,getSelection=(
       if(!response.ok)throw Error(result.message||'取得できませんでした。')
       if(signal.aborted)return
       if(result.snapshotId!==snapshot.snapshotId)throw Error('snapshot が変更されました。')
-      const data=result.data;offset=start;following=data.next
+      const data=result.data;offset=start;following=data.next;pageItems=data.items
       $('status').textContent=data.total+' 件 · '+data.profileId+' · 構文・関連の確認用'
       const selected=getSelection()
       for(const item of data.items){
@@ -151,6 +159,7 @@ export function setupVerificationSources(button,{request,snapshot,getSelection=(
         $('rows').append(row)
       }
       $('prev').disabled=!offset;$('next').disabled=following===null
+      if(openItem&&pageItems.length)await review(pageItems[openItem==='last'?pageItems.length-1:0].traceId)
     }catch(error){if(!signal.aborted)$('status').textContent=error.message}
   }
   dialog.querySelector('form').onsubmit=e=>{e.preventDefault();pattern=$('pattern').value.trim();load()}
