@@ -2,7 +2,7 @@ export function summarizeSamples(values) {
   if(!values.length)return null
   const sorted=values.slice().sort((a,b)=>a-b)
   const percentile=p=>sorted[Math.ceil(sorted.length*p)-1]
-  return {samples:sorted.length,p50Ms:percentile(.5),p95Ms:percentile(.95),maxMs:sorted.at(-1)}
+  return {samples:sorted.length,p50Ms:percentile(.5),p95Ms:percentile(.95),p99Ms:percentile(.99),p99SampleSufficient:sorted.length>=100,maxMs:sorted.at(-1)}
 }
 
 // A preview alone is insufficient: both panes must have rendered for the

@@ -61,6 +61,32 @@ def instance_evidence(model, artifact_id, instance):
                 ports=check.get("ports"), reason="named-port and parameter path check")
 
 
+def trace_candidates(model):
+    """Instance display path -> eligible implemented_by trace ids, via the explicit path-checked Component mapping only.
+    None when an eligible trace has no path-checked instance, so the caller reports the trace stage as unknown."""
+    mapping, complete = {}, True
+    components = [c for c in model.by_kind.get("Component", ()) if model.profile in model_loader.profiles(c)]
+    for trace in model.by_kind.get("Trace", ()):
+        if (trace.get("relation") != "implemented_by" or model.profile not in trace.get("scope", [])
+                or not reviews._eligible(model, trace)):
+            continue
+        artifact = trace["to"]["id"]
+        names = set()
+        for component in components:
+            ext = component.get("extensions", {}).get("semiconductor", {})
+            top, path = ext.get("rtlTopModule"), ext.get("rtlInstancePath")
+            if ext.get("rtlArtifactId") != artifact or not isinstance(top, str) or not isinstance(path, list):
+                continue
+            name = ".".join([top, *path])
+            if instance_evidence(model, artifact, name)["status"] == "PATH_RESOLVED":
+                names.add(name)
+        if not names:
+            complete = False
+        for name in names:
+            mapping.setdefault(name, []).append(trace["id"])
+    return {name: sorted(ids) for name, ids in mapping.items()} if complete else None
+
+
 def context(model, trace_id, instance):
     if not isinstance(instance, str) or not re.fullmatch(r"[A-Za-z_][\w$]*(?:\.[A-Za-z_][\w$]*(?:\[\d+\])?)*", instance) or len(instance) > 256:
         raise ValueError("Instance path is required")

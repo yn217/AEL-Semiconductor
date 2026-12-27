@@ -26,6 +26,8 @@ export function setupVerificationSources(button,{request,snapshot,getSelection=(
       const data=await semantic('read',{snapshotId:snapshot.snapshotId,profileId:snapshot.profileId,traceId},signal)
       if(signal.aborted)return
       const ctx=data.context, title=node('strong',traceId+' · 意味レビュー'), status=node('p','関連レビュー '+ctx.reviewState)
+      if(ctx.snapshotId!==snapshot.snapshotId||ctx.profileId!==snapshot.profileId||ctx.traceId!==traceId)
+        throw Error('表示対象の版が一致しません。')
       host.replaceChildren(title,status)
       const comparison=node('div',''), plan=node('section',''), source=node('section',''), preview=node('pre','')
       comparison.style.cssText='display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:1rem'
@@ -34,6 +36,7 @@ export function setupVerificationSources(button,{request,snapshot,getSelection=(
       for(const p of ctx.preconditions)plan.append(node('p',p.id+' · '+p.text))
       for(const s of ctx.stimulus)plan.append(node('p',s.id+' · '+s.event+' · '+s.action))
       source.append(node('strong',ctx.path||ctx.artifactId))
+      source.append(node('p',(ctx.relation||'関連不明')+' · '+(ctx.artifactKind||'種別不明')+' · '+ctx.profileId))
       let serial=0
       async function excerpt(anchor){
         const ticket=++serial,s=anchor.span,end=Math.min(s.endLine,s.startLine+7)
@@ -52,7 +55,12 @@ export function setupVerificationSources(button,{request,snapshot,getSelection=(
       }
       source.append(preview);comparison.append(plan,source);host.append(comparison)
       if(ctx.anchors.length&&ctx.sourceHash)excerpt(ctx.anchors[0])
-      for(const cp of ctx.expected)plan.append(node('p',cp.id+' · '+cp.timing+' · '+cp.expected))
+      for(const cp of ctx.expected){
+        plan.append(node('p',cp.id+' · '+(cp.timing||'観測時点未記録')+' · '+(cp.expected||'期待値未記録')),
+          node('p','観測対象 '+(cp.observables?.join(', ')||'未記録')+' · 刺激 '+(cp.stimulusRef||'未記録')+
+            ' · 検証義務 '+(cp.obligationRefs?.join(', ')||'未参照')))
+      }
+      if(!ctx.expected.length)plan.append(node('p','対象の期待値は未取得です。'))
       const aspect=node('select','');aspect.setAttribute('aria-label','確認項目')
       for(const a of ctx.aspects)aspect.add(new Option(a,a))
       const state=node('select','');state.setAttribute('aria-label','意味判断')
@@ -62,7 +70,7 @@ export function setupVerificationSources(button,{request,snapshot,getSelection=(
       const confirm=node('input','');confirm.type='checkbox'
       const confirmation=node('label','');confirmation.append(confirm,' 対象版と原文を確認した')
       let judgmentKey=null
-      const draftKey=()=>JSON.stringify([ctx.snapshotId,ctx.traceId,aspect.value])
+      const draftKey=()=>JSON.stringify([ctx.snapshotId,ctx.profileId,ctx.traceId,ctx.traceDigest,aspect.value,data.judgments[aspect.value].version])
       function remember(){
         drafts.set(draftKey(),{state:state.value,reason:reason.value})
         if(drafts.size>128)drafts.delete(drafts.keys().next().value)

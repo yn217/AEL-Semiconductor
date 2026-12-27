@@ -21,6 +21,15 @@ def run(ids, result="PASS", rev="r1", **extra):
 
 
 class GateTest(unittest.TestCase):
+    def test_invalid_obligation_blocks_even_with_pass(self):
+        baseline = dict(commitSha="a"*40, specRevision="r1", fixtureDigest="b"*64)
+        specs = {g: dict(dependsOn=[], obligationIds=["O1"]) for g in gate.GUI_GATES}
+        invalid = ob("O1")
+        del invalid["sourceAnchor"]
+        report = gate.evaluate_gui_gates([invalid], [run(["O1"], **baseline)], [], specs, baseline)
+        self.assertIn("INVALID_OBLIGATION", report["gates"]["G0"]["reasons"])
+        self.assertEqual(report["status"], "BLOCKED")
+
     def test_gui_gate_dependencies_and_human_evidence(self):
         baseline = dict(commitSha="a"*40, specRevision="r1", fixtureDigest="b"*64,
                         implementationAuthorIds=["author"])
@@ -33,7 +42,17 @@ class GateTest(unittest.TestCase):
         human = dict(provenance="human_approval", reviewerType="human", result="approved",
                      reviewerId="reviewer", **{k: baseline[k] for k in ("commitSha", "specRevision", "fixtureDigest")})
         reviews = [dict(human, gateId=g) for g in ("G7", "G8")]
-        self.assertEqual(gate.evaluate_gui_gates([ob("O1")], manifests, [], specs, baseline, reviews)["status"], "PASS")
+        self.assertIn('EXPECTED_SET_PROVISIONAL', gate.evaluate_gui_gates(
+            [ob('O1')], manifests, [], specs, baseline, reviews)['gates']['G0']['reasons'])
+        self.assertIn('DENOMINATOR_REVIEW_REQUIRED', gate.evaluate_gui_gates(
+            [ob('O1')], manifests, [], specs, baseline, reviews, provisional=False)['gates']['G0']['reasons'])
+        baseline['denominatorReview'] = dict(human, scopeComplete=True,
+            obligationSetDigest=gate.obligation_set_digest([ob('O1')]))
+        self.assertEqual(gate.evaluate_gui_gates([ob("O1")], manifests, [], specs, baseline, reviews,
+                                                provisional=False)["status"], "PASS")
+        self.assertIn('DENOMINATOR_REVIEW_REQUIRED', gate.evaluate_gui_gates(
+            [ob('O1', expected='changed')], manifests, [], specs, baseline, reviews,
+            provisional=False)['gates']['G0']['reasons'])
         reviews[1]["reviewerId"] = "author"
         self.assertEqual(gate.evaluate_gui_gates([ob("O1")], manifests, [], specs, baseline, reviews)["status"], "BLOCKED")
         specs["G0"]["dependsOn"] = ["G8"]
@@ -65,9 +84,16 @@ class GateTest(unittest.TestCase):
         self.assertIn("PASS without evidence digest", gate.validate_manifest(run(["O1"], logDigest=None)))
         self.assertIn("failure reason required", gate.validate_manifest(run(["O1"], "FAIL")))
         self.assertIn("invalid result", gate.validate_manifest(run(["O1"], "OK")))
-        retry = run(["O1"], attempts=[{"result": "FAIL"}, {"result": "PASS"}])
+        retry = run(["O1"], attempts=[{"result": "FAIL", "failureReason": "assertion"}, {"result": "PASS"}])
         self.assertTrue(gate.validate_manifest(retry))
         self.assertEqual(gate.validate_manifest({**retry, "flaky": True}), [])
+        flaky = {**retry, "flaky": True}
+        self.assertEqual(gate.coverage([ob("O1")], [flaky])["results"]["O1"], "FLAKY")
+        self.assertFalse(gate.coverage([ob("O1")], [flaky])["closable"])
+        self.assertIn("flaky PASS requires failure history", gate.validate_manifest(run(["O1"], flaky=True)))
+        self.assertIn("invalid attempt history", gate.validate_manifest(run(["O1"], attempts=["PASS"])))
+        self.assertIn("final attempt does not match result", gate.validate_manifest(
+            run(["O1"], attempts=[{"result": "FAIL", "failureReason": "timeout"}])))
 
     def test_coverage_separates_sets_and_stale(self):
         obs = [ob("O1"), ob("O2"), ob("O3"), ob("O4")]

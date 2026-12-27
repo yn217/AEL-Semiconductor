@@ -43,10 +43,12 @@ def evaluate_policy(policy, *, provider_id, is_local, sensitivity, external_send
         violations.append(f"provider {provider_id} is forbidden")
     if sensitivity in (forbidden.get("sensitivities") or ()):
         violations.append(f"sensitivity {sensitivity} is forbidden")
-    if not is_local:
+    if not isinstance(is_local, bool):
+        violations.append("provider locality is unknown")
+    elif not is_local:
         if forbidden.get("externalSend") or policy.get("allowExternalSend") is not True:
             violations.append("external send is not permitted by policy")
-        if not external_send_enabled:
+        if external_send_enabled is not True:
             violations.append("external send is disabled")
     if violations:
         return dict(status=BLOCKED, diagnostics=violations)

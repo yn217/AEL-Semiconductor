@@ -31,6 +31,7 @@ import {rightSearchPane} from '../features/spec-rtl/source-search-target.mjs'
 import {createArtifactCatalog} from '../services/artifact-catalog.mjs'
 import {rtlAvailability} from '../features/spec-rtl/link-availability.mjs'
 import {setupTraceDock} from '../features/trace-graph/trace-dock.mjs'
+import {setupReverseTarget,setupForwardTarget} from '../features/trace-graph/reverse-target.mjs'
 import {RecordStore} from '../state/record-store.mjs'
 import {firstRowAfter,reusableWindowRow,mappedFocusIndex,mappedRows,mappedRowIndex,invalidateMappedRows,syncMappedTabStop,sourcePageForViewport,sourceWindowStep,sourceWindowFirst,sourceWindowKey,createSourceRowLoader,createSourcePageCache,createPrefetchSlots,createPaneCenterQueue,createSelectionLookup,sourceColumnLength,sourceColumns,focusHorizontalDelta,linkedColumnPage,spanTouchesLine,latestSourceScroll} from '../features/spec-rtl/source-window.mjs'
 import {unpackDisplaySpans,readDisplaySpans,createDisplaySpanCache,createDisplayWindowCache,displayWindowKey} from '../rendering/span-wire.mjs'
@@ -41,6 +42,7 @@ import {createCommandRegistry} from '../state/command-registry.mjs'
 import {setupLinkOverlay} from '../rendering/link-overlay.js'
 import {setupAnchorScrollSync,createScrollAnchorResolver} from '../rendering/anchor-scroll-sync.mjs'
 import {traceEndpointGroups,candidateRanges,visibleLineWindow,visibleSpanElements,sourceRangePoint,createSourceRowCache,createRowGeometry,createTracePageCache,createTraceSourceIndex} from '../rendering/trace-edges.mjs'
+import {localTraceDirectionStates} from '../rendering/local-trace-directions.mjs'
 import {setupProjectSettings} from '../services/project-settings.js'
 import {setupAntecedentCoverage} from '../features/gap-review/antecedent-coverage.mjs'
 import {createWorkspace,tabKey,resolveLayout} from '../components/multi-pane.mjs'
@@ -60,7 +62,11 @@ import {keepSelectionVisible} from '../state/keep-selection.mjs'
 import {dirtyRowRuns,restoreSourceJump,validSourceJumpSpan,changedHighlightRows,rtlPreviewMode,preferRtlEndpoint,comparisonSourceFile,verificationPreviewMode,candidatePreviewOwner,createSvContextCache,createDetachedWindowCache,slidingSourceFirst,renderSourceMetadataFailure,withPrimaryRange,includePrimaryPaint,createDefaultArtifactLookup,initialRequirement} from '../features/spec-rtl/source-window.mjs'
 window.dispatchEvent(new Event('sael:modules-ready'))
 const $ = id => document.getElementById(id)
+let accessRevoked=false
 window.addEventListener('sael:permission-revoked',()=>{
+  accessRevoked=true
+  try{sessionStorage.removeItem('sael.source-reload')}catch{}
+  window.history.replaceState(null,'',location.pathname+location.search)
   const panel=document.createElement('main');panel.className='permission-revoked'
   const heading=document.createElement('h1');heading.textContent='アクセス権限が失効しました'
   const message=document.createElement('p');message.textContent='表示中の内容を閉じました。再読み込みして接続を確認してください。'
@@ -81,10 +87,10 @@ let remoteEdgeContext=null,remoteEdgeRequest=null,remoteEdgeTimer=0,remoteEdgeKe
 const edgeWindowRows=createSourceRowCache()
 const tracePageCache=createTracePageCache()
 let activeTraceIndex=null
-function emitEdges(rtl,edges,resolve=null,pattern=null,index=null){
+function emitEdges(rtl,edges,resolve=null,pattern=null,index=null,directions=null){
   if(activeTraceIndex!==index)activeTraceIndex?.dispose()
   activeTraceIndex=index
-  window.dispatchEvent(new CustomEvent('sael:trace-edges',{detail:{rtl,edges,resolve,pattern,indexState:index?.state()}}))
+  window.dispatchEvent(new CustomEvent('sael:trace-edges',{detail:{rtl,edges,resolve,pattern,directions,indexState:index?.state()}}))
 }
 function queueRemoteEdges(){
   remoteEdgeDirty=true
@@ -551,6 +557,26 @@ setupHierarchy($('topology'),snapshot.snapshotId,snapshot.session,(artifact,line
   rightKind='rtl';follow=false;assertions=false
   render();load('rtl',artifact,[],line)
 })
+const profileHierarchy=document.createElement('button')
+profileHierarchy.textContent='プロファイル階層'
+profileHierarchy.hidden=!(snapshot.profile?.topModules||[]).length
+$('aux-toggle').after(profileHierarchy)
+profileHierarchy.onclick=()=>{
+  const dialog=document.createElement('dialog'), panel=document.createElement('div')
+  dialog.setAttribute('aria-label','プロファイル階層')
+  const close=document.createElement('button');close.textContent='閉じる';close.onclick=()=>dialog.close()
+  const explorer=document.createElement('div');explorer.className='hierarchy-explorer'
+  panel.append(explorer);dialog.append(close,panel);document.body.append(dialog)
+  setupHierarchy(panel,snapshot.snapshotId,snapshot.session,(artifact,line)=>{
+    dialog.close();rightKind='rtl';follow=false;assertions=false;render();load('rtl',artifact,[],line)
+  })
+  dialog.onclose=()=>dialog.remove();dialog.showModal()
+  // Each configured top is independently selectable even without Component records.
+  for(const top of snapshot.profile.topModules){
+    const button=document.createElement('button');button.dataset.exploreModule=top
+    button.textContent=top+' の周辺階層';panel.insertBefore(button,explorer)
+  }
+}
 const files=records.filter(r=>r.kind==='Artifact')
 const diagnosticsButton=document.createElement('button')
 diagnosticsButton.textContent='索引・契約診断'
@@ -866,6 +892,28 @@ function requestVerificationRanges(id,kind='assertions'){
   }).finally(()=>{if(verificationRequest?.controller===controller)verificationRequest=null})
 }
 const browse='/api/browse/'+snapshot.snapshotId+'/'
+const reverseTargetButton=document.createElement('button')
+reverseTargetButton.textContent='成果物逆引き'
+$('navigator-toggle').after(reverseTargetButton)
+setupReverseTarget({button:reverseTargetButton,currentTarget:()=>mounted.get('rtl')?.art||mounted.get('spec')?.art,
+  request:async(target,start,signal)=>{
+    const response=await fetch(browse+'reverse-target/'+encodeURIComponent(target)+'?start='+start+'&size=20',{signal})
+    if(!response.ok)throw Error('関連要求を取得できません。IDと対象版を確認してください。')
+    return response.json()
+  },openRequirement:id=>openCatalogItem(id)})
+const forwardTargetButton=document.createElement('button')
+forwardTargetButton.textContent='要求の関連成果物'
+reverseTargetButton.before(forwardTargetButton)
+setupForwardTarget({button:forwardTargetButton,currentRequirement:()=>current.id,
+  request:async(id,start,signal)=>{
+    const response=await fetch(browse+'forward-target/'+id+'?start='+start+'&size=20',{signal})
+    if(!response.ok)throw Error('要求の関連成果物を取得できません。')
+    return response.json()
+  },openTarget:(row,id)=>{
+    if(row.anchor&&row.span)window.dispatchEvent(new CustomEvent('sael:source-jump',{detail:{
+      artifact:row.target,span:row.span,hash:row.contentHash,search:true,relatedIds:[id]}}))
+    else openCatalogItem(row.target)
+  }})
 const traceDock=setupTraceDock({
   loadSources:async(id,start,signal)=>{
     const response=await fetch(browse+'trace-dock-sources/'+id+'?'+new URLSearchParams({start:String(start)}),{signal})
@@ -1357,18 +1405,19 @@ function implementation(r){
           }
         }
         let group=groups.get(ref.anchorId)
-        if(!group){group={anchor:db.get(ref.anchorId),refs:[],renderRefs:[],count:0,allApproved:true,anyApproved:false,anyProposed:false,anyDirect:false,anyIndirect:false,anyActive:false,anyStale:false};groups.set(ref.anchorId,group)}
+        if(!group){group={anchor:db.get(ref.anchorId),refs:[],renderRefs:[],staleRefs:[],count:0,allApproved:true,anyApproved:false,anyProposed:false,anyDirect:false,anyIndirect:false,anyActive:false,anyStale:false};groups.set(ref.anchorId,group)}
         group.count++
         group.allApproved&&=t.reviewState==='approved'
         group.anyApproved||=t.reviewState==='approved'
         group.anyProposed||=t.reviewState==='proposed'
         group.anyStale||=t.reviewState==='stale'
-        group.anyActive||=t.reviewState!=='stale'
+        group.anyActive||=t.reviewState==='approved'||t.reviewState==='proposed'
         group.anyDirect||=owner===r.id
         group.anyIndirect||=owner!==r.id
         const entry={ref,t,node}
         if(group.refs.length<20)group.refs.push(entry)
         if(t.reviewState==='approved'||t.reviewState==='proposed')group.renderRefs.push(entry)
+        else if(t.reviewState==='stale'&&owner===r.id)group.staleRefs.push(entry)
       }
     }
   }
@@ -1392,7 +1441,7 @@ function implementation(r){
                components:[...components.values()],
                active:targets.filter(x=>x.anyActive).map(x=>x.anchor).filter(a=>a?.valid)}
   // Keep a weighted LRU and at most one oversized result.
-  const weight=Math.max(1,components.size+targets.reduce((sum,target)=>sum+1+target.refs.length+target.renderRefs.length,0))
+  const weight=Math.max(1,components.size+targets.reduce((sum,target)=>sum+1+target.refs.length+target.renderRefs.length+target.staleRefs.length,0))
   if(weight<=impactCacheBudget){
     const previous=impactCache.get(r.id)
     if(previous)impactCacheWeight-=previous.weight
@@ -1427,18 +1476,22 @@ function linkBar(r,result=implementation(r),offset=0){
   const {targets,direct,indirect,active}=result
   const total=result.targetCount??targets.length
   const count=indirect?'<small>直接 '+direct+' · 子要求経由 '+indirect+' · '+(result.activeCount??active.length)+' 範囲</small>':''
-  const items=(result.remoteId?targets:targets.slice(offset,offset+100)).map(({anchor:a,refs,count,allApproved,anyApproved,anyProposed,anyDirect,anyIndirect,anyActive,anyStale},index)=>{
+  const items=(result.remoteId?targets:targets.slice(offset,offset+100)).map(({anchor:a,refs,count,anyApproved,anyProposed,anyDirect,anyIndirect,anyActive,anyStale},index)=>{
     const ordinal=offset+index+1
     const position=ordinal+'/'+total
-    const detail=refs.slice(0,20).map(({ref,t,node})=>t.id+' / '+short(node)+' · '+ref.role+' · '+t.reviewState).join(' | ')+
+    const roles=[...new Set(refs.map(({ref})=>ref.role||'役割未登録'))]
+    const detail=refs.slice(0,20).map(({ref,t,node})=>t.id+' / '+short(node)+' · '+(ref.role||'役割未登録')+' · '+t.reviewState).join(' | ')+
       (count>20?' | 他 '+(count-20)+' 件':'')
-    if(!a?.valid)return '<small>'+position+' · '+esc(detail)+' 未解決</small>'
+    const states=[[anyApproved,'承認済み'],[anyProposed,'候補'],[anyStale,'失効・要レビュー']]
+      .filter(([present])=>present).map(([,name])=>name).join(' / ')||'状態未登録'
+    if(!a?.valid)return '<small>'+position+' · '+states+' · 欠損・範囲未解決 · '+esc(detail)+'</small>'+
+      (a?.id?'<button class="link-reason" data-link-reasons="'+(index+(result.remoteId?0:offset))+'">根拠</button>':'')
     const file=db.get(a.artifact)
     const direct=anyDirect??refs.some(x=>x.node.id===r.id)
-    const state=anyActive===false?'失効':anyApproved&&anyProposed?'承認済・候補':allApproved?'承認済':anyApproved?'承認済・要確認':'候補'
     const origin=direct&&(anyIndirect??refs.some(x=>x.node.id!==r.id))?'直接・子要求経由':direct?'直接':'子要求経由'
-    const label=position+' · '+state+(anyStale&&anyActive?' · 失効を含む':'')+' · '+origin+
-      ' · '+(file?.path||a.artifact)+' L'+line(a)+' · '+refs[0].ref.role+' · rev '+(file?.revision??'未記録')
+    const label=position+' · '+states+' · '+origin+
+      ' · '+(file?.path||a.artifact)+' L'+line(a)+' · '+roles.slice(0,4).join(' / ')+
+      (roles.length>4?' 他'+(roles.length-4)+'役割':'')+' · rev '+(file?.revision??'未記録')
     const context='profile '+snapshot.profileId+' · snapshot '+snapshot.snapshotId+' · '+detail
     return '<button title="'+esc(context)+'" '+(anyActive===false?'disabled':'data-id="'+a.id+'"')+'>'+esc(label)+
       (indirect?' · '+refs.slice(0,10).map(x=>short(x.node)).join(', ')+(count>10?' 他'+(count-10)+'件':''):'')+
@@ -1448,7 +1501,7 @@ function linkBar(r,result=implementation(r),offset=0){
   const page=total>100?'<div class="link-pages"><button data-link-page="-1" '+(offset===0?'disabled':'')+'>前へ</button><small>'+
     (offset+1)+'–'+Math.min(offset+100,total)+' / '+total+'</small><button data-link-page="1" '+
     (offset+100>=total?'disabled':'')+'>次へ</button></div>':''
-  return count+(items||'直接リンクなし')+page
+  return count+(items||'関連付け未登録')+page
 }
 function interfaceBar(result){
   if(!result.components.length)return ''
@@ -1946,7 +1999,7 @@ for(const event of ['pointerdown','keydown','wheel','touchstart']){
 const historySession=crypto.randomUUID()
 let historySerial=0
 function bookmark(push=false, key=null){
-  if(!snapshot.snapshotId||pendingMissingRequirement)return
+  if(accessRevoked||!snapshot.snapshotId||pendingMissingRequirement)return
   const url=new URLSearchParams({project:snapshot.projectId,profile:snapshot.profileId,
     req:current.id,rev:snapshot.snapshotId})
   if(follow)url.set('follow','1')
@@ -1989,6 +2042,7 @@ function storeScroll(){
   }
 }
 function recordView(jump){
+  if(accessRevoked)return
   lastJump=jump
   if(!restoring){
     const prev=visits[pos]
@@ -1997,15 +2051,24 @@ function recordView(jump){
        prev.selectedPattern!==selectedPattern||prev.selectedCheckpoint!==selectedCheckpoint||prev.leftPattern!==leftPattern||
        prev.leftRtlFollow!==leftRtlFollow||prev.leftRtlPreviewOwner!==leftRtlPreviewOwner||prev.matrixGap!==matrixGap||prev.jump!==jump||
        prev.tabId!==(artifactTabs.current?.id||null)||prev.specTabId!==(specTabs.current?.id||null)||prev.maxPane!==maxPane){
+      // Layout changes update the current visit. Target and work changes create a visit.
+      const layoutOnly=!!prev&&prev.current===current&&prev.raw===raw&&prev.follow===follow&&
+        prev.candidatePreview===candidatePreview&&prev.pinned===pinned&&prev.assertions===assertions&&
+        prev.rightKind===rightKind&&prev.selectedPattern===selectedPattern&&prev.selectedCheckpoint===selectedCheckpoint&&
+        prev.leftPattern===leftPattern&&prev.leftRtlFollow===leftRtlFollow&&prev.leftRtlPreviewOwner===leftRtlPreviewOwner&&
+        prev.matrixGap===matrixGap&&prev.jump===jump&&prev.tabId===(artifactTabs.current?.id||null)&&
+        prev.specTabId===(specTabs.current?.id||null)
       storeScroll()
-      const key=historySession+'-'+(++historySerial)
-      visits.splice(++pos,Infinity,{key,current,raw,follow,candidatePreview,pinned,swapped,stackedView,threePane,
+      const key=layoutOnly?prev.key:historySession+'-'+(++historySerial)
+      const visit={key,current,raw,follow,candidatePreview,pinned,swapped,stackedView,threePane,
         priorCompare,priorRightKind,priorThreeLeft,assertions,rightKind,selectedPattern,selectedCheckpoint,leftPattern,leftRtlFollow,
         leftRtlAnchor:leftRtlPreviewOwner?null:leftRtlAnchor,leftRtlPreviewOwner,matrixGap,jump,
         tabId:artifactTabs.current?.id||null,specTabId:specTabs.current?.id||null,maxPane,
-        selectionCheckpoint:selectionContext.checkpoint()})
+        selectionCheckpoint:selectionContext.checkpoint(),...(layoutOnly?{scroll:prev.scroll,sourcePositions:prev.sourcePositions}:{})}
+      if(layoutOnly)visits[pos]=visit
+      else visits.splice(++pos,Infinity,visit)
       if(visits.length>128){visits.shift();pos--}
-      bookmark(pos>0,key)
+      bookmark(!layoutOnly&&pos>0,key)
     }
   }
   $('back').disabled=pos<=0
@@ -2063,7 +2126,7 @@ async function restore(index){
   scheduleRender(view.tabId||view.specTabId?undefined:view.jump)
 }
 window.addEventListener('pagehide',()=>{
-  if(workGuide.leaving())return
+  if(accessRevoked||workGuide.leaving())return
   bookmark();workGuide.flush();storeScroll()
   const positions={}
   for(const [id,p] of Object.entries(visits[pos]?.sourcePositions||{})){
@@ -2075,6 +2138,7 @@ window.addEventListener('pagehide',()=>{
   }catch{}
 })
 window.addEventListener('popstate',event=>{
+  if(accessRevoked){window.history.replaceState(null,'',location.pathname+location.search);return}
   const index=visits.findIndex(view=>view.key===event.state?.saelView)
   if(index>=0){if(index!==pos)restore(index)}
   else location.reload() // Recover from the URL when the in-memory history expired.
@@ -2533,11 +2597,13 @@ bindLazyButton(aiGenerationButton,async()=>{
 },error=>{$('notice').textContent=error.message})
 bindLazyButton(specEditorButton,async()=>{
   const {createSpecEditorDetail}=await import('../features/spec-rtl/spec-editor-setup.mjs')
+  const {createSessionSpecDrafts}=await import('../features/spec-rtl/spec-editor.mjs')
+  sessionSpecDrafts??=createSessionSpecDrafts()
   const picker=document.createElement('dialog');picker.className='decision-preview'
   picker.innerHTML='<header><strong>仕様原文を選択</strong><button data-close>閉じる</button></header><select data-file></select><button data-open>編集を開始</button><p role="status"></p>'
   const select=picker.querySelector('select')
   for(const f of files.filter(f=>f.artifactKind==='spec')){
-    const o=document.createElement('option');o.value=f.id;o.textContent=f.path;select.append(o)
+    const o=document.createElement('option');o.value=f.id;o.textContent=f.path+(sessionSpecDrafts.has(specDraftScope(f.id))?' · 保持中の Draft':'');select.append(o)
   }
   document.body.append(picker)
   picker.querySelector('[data-close]').onclick=()=>picker.close()
@@ -3825,10 +3891,11 @@ async function loadCompareEvidence(container,pattern,checkpoint,start=0,dedicate
         const details=document.createElement('details'), summary=document.createElement('summary')
         summary.textContent='実行条件・入力版';details.append(summary)
         const manifest=item.manifest, fields=document.createElement('dl')
-        for(const [name,value] of Object.entries({Profile:manifest.profileId,Seed:manifest.seed,
-          '開始':manifest.startedAt,'終了':manifest.endedAt,...manifest.inputs})){
+        for(const [name,value] of Object.entries({Run:manifest.runId,Profile:manifest.profileId,Seed:manifest.seed,
+          'ツール':manifest.tool,'出所':manifest.provenance,'原本成果物':manifest.artifacts,
+          'コマンド原本':manifest.commandArtifactId,'開始':manifest.startedAt,'終了':manifest.endedAt,...manifest.inputs})){
           const term=document.createElement('dt'), definition=document.createElement('dd')
-          term.textContent=name;definition.textContent=value??'未記録';definition.style.overflowWrap='anywhere'
+          term.textContent=name;definition.textContent=value==null?'未記録':typeof value==='object'?JSON.stringify(value):String(value);definition.style.overflowWrap='anywhere'
           fields.append(term,definition)
         }
         details.append(fields);row.append(details)
@@ -4984,7 +5051,9 @@ function render(jump){
       }
       return r.sourceAnchors?.length?sourceIndex(r,artifact,window):patternEdge.sources
     }
-    emitEdges(rightKind==='rtl',[],hasEdges?visible=>traceEndpointGroups(impact,r,lookup,{...options,...visible,sourceIndex}):null,patternEdge,sourceIndex)
+    const directions=hasEdges?visible=>localTraceDirectionStates(impact,r,lookup,{...options,...visible,
+      state:previewMode.candidateShown||explicitCandidate?'proposed':'approved'}):null
+    emitEdges(rightKind==='rtl',[],hasEdges?visible=>traceEndpointGroups(impact,r,lookup,{...options,...visible,sourceIndex}):null,patternEdge,sourceIndex,directions)
   }
   persistWorkspace()
 }
@@ -5032,8 +5101,8 @@ async function showLinkReasons(index){
       panel.replaceChildren()
       for(const {ref,t,node} of rows){
         const article=document.createElement('article'), heading=document.createElement('strong'), reason=document.createElement('p')
-        heading.textContent=t.id+' · '+node.id+' · '+ref.role+' · '+(t.reviewState||'')
-        reason.textContent=t.rationale||'理由を取得できませんでした。'
+        heading.textContent=t.id+' · '+node.id+' · '+(ref.role||'役割未登録')+' · '+(t.reviewState||'')
+        reason.textContent=t.rationale?.trim()||'理由は未登録です。'
         const review=document.createElement('button')
         review.textContent='Traceをレビュー'
         review.onclick=()=>{
@@ -5496,6 +5565,12 @@ window.addEventListener('sael:source-trace',async event=>{
 })
 
 window.addEventListener('sael:source-jump',async event=>{
+  const sourceContext=event.detail?.sourceContext
+  if(sourceContext&&(sourceContext.snapshotId!==snapshot.snapshotId||sourceContext.profileId!==snapshot.profileId||
+      (sourceContext.projectId&&sourceContext.projectId!==snapshot.projectId))){
+    $('notice').textContent='参照元の版・profile・プロジェクトが変わりました。決定表を再読込してください。'
+    return
+  }
   const pane=event.detail?.pane, view=mounted.get(pane)
   if(event.detail?.search&&view?.archiveFile&&view.art===event.detail.artifact&&view.hash===event.detail.hash){
     if(!validSourceJumpSpan(event.detail.span,view.file.lines))return
@@ -6830,8 +6905,12 @@ if(snapshot.session){
 
 workNav=setupWorkNavigator(worker,snapshot.projectId,snapshot.profileId,()=>current,openCatalogItem)
 let specEditorViewer=null
+let sessionSpecDrafts=null
+window.addEventListener('sael:permission-revoked',()=>sessionSpecDrafts?.clear())
+const specDraftScope=artifactId=>({projectId:snapshot.projectId,profileId:snapshot.profileId,snapshotId:snapshot.snapshotId,artifactId})
 window.addEventListener('sael:open-spec-editor',async event=>{
-  const {createSpecEditor,mountSpecEditor}=await import('../features/spec-rtl/spec-editor.mjs')
+  const {createSpecEditor,mountSpecEditor,createSessionSpecDrafts,restoreSpecDraft}=await import('../features/spec-rtl/spec-editor.mjs')
+  sessionSpecDrafts??=createSessionSpecDrafts()
   const detail=event.detail||{}
   document.getElementById('spec-editor-dialog')?.remove()
   const modal=document.createElement('dialog');modal.id='spec-editor-dialog';modal.className='decision-preview'
@@ -6843,11 +6922,42 @@ window.addEventListener('sael:open-spec-editor',async event=>{
   const editor=createSpecEditor({draftId:detail.draftId,artifactId:detail.artifactId,baseSnapshotId:snapshot.snapshotId,baseDigest:detail.baseDigest})
   if(detail.edit)editor.startEdit()
   specEditorViewer=mountSpecEditor(document,host,{editor,elements:detail.elements||[],snapshotId:snapshot.snapshotId,rightKind:detail.rightKind||'rtl',rightText:detail.rightText,impact:detail.impact,currentDigest:detail.currentDigest,baseText:detail.baseText,currentText:detail.currentText,sourceText:detail.sourceText,views:detail.views,check:detail.check,newOp:detail.newOp,onSelect:detail.onSelect})
+  const scope=specDraftScope(detail.artifactId)
+  const retained=sessionSpecDrafts.read(scope)
+  if(retained&&typeof detail.check==='function'){
+    const resume=document.createElement('button');resume.textContent='保持した Draft を再開'
+    const message=document.createElement('p');message.setAttribute('role','status')
+    resume.onclick=async()=>{
+      resume.disabled=true
+      try{
+        if(editor.state==='read_only')editor.startEdit()
+        await restoreSpecDraft(editor,retained,detail.check)
+        sessionSpecDrafts.remove(scope);resume.remove();message.textContent='Draft を再検査して再開しました。'
+        specEditorViewer?.redraw?.()
+      }catch(error){message.textContent=error.message;resume.disabled=false}
+    }
+    choices.before(resume,message)
+  }
   const finish=()=>{modal.close();modal.remove();specEditorViewer=null}
   const requestClose=()=>{
+    if(specEditorViewer?.hasPendingEdit?.()){
+      choices.hidden=false;choices.replaceChildren()
+      const warning=document.createElement('p');warning.setAttribute('role','alert')
+      warning.textContent='編集中の原文があります。Draft に反映するか、編集を取り消してから閉じてください。'
+      const back=document.createElement('button');back.textContent='編集に戻る';back.onclick=()=>{choices.hidden=true}
+      choices.append(warning,back);return
+    }
     if(!editor.draft.operations.length){finish();return}
     choices.hidden=false;choices.replaceChildren()
-    for(const [label,action] of [['Draft を保存',()=>{
+    for(const [label,action] of [['このセッションで保持',()=>{
+      if(sessionSpecDrafts.has(scope)&&!confirm('保持中の Draft を現在の編集内容で置き換えますか？'))return
+      if(!sessionSpecDrafts.write(scope,editor.draft)){
+        const error=document.createElement('p');error.setAttribute('role','alert')
+        error.textContent='保持上限に達したか対象が一致しません。Draft をファイルに保存してください。'
+        choices.append(error);return
+      }
+      finish()
+    }],['Draft を保存',()=>{
       const url=URL.createObjectURL(new Blob([JSON.stringify(editor.draft,null,2)],{type:'application/json'}))
       const a=document.createElement('a');a.href=url;a.download=detail.artifactId+'-draft.json';a.click();URL.revokeObjectURL(url);finish()
     }],['破棄',finish],['取消',()=>{choices.hidden=true}]]){

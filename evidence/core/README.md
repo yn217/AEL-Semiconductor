@@ -70,6 +70,8 @@ Windows 記録とは fixture の内容ハッシュが異なるため、両者を
 
 `fifo-mutations.json` は `python tests/run_fifo_decisions.py --mutations` による行動検査の結果です。正常版と故障9種を分離して実行し、この計測では SVA を無効にしています。
 
+`fifo-mutations-linux-reproduction.json` は Linux、公式タグから build した Verilator 5.052 で `python tests/run_fifo_decisions.py --mutations --compare evidence/core/fifo-mutations.json --log-dir <出力> --review-packet <出力>` を実行し、上の記録の24行と故障9種を観測行まで差分なしで再現した結果です（2026-12-24、Debian 版 5.020 でも差分なし）。記録の期待値・RTL の SHA-256 は CRLF の作業ツリーで取られているため、照合は `line_endings_only` と表示し、LF にそろえた値も残しています。正常対照と故障対照の観測は `fifo-linux-reproduction/` の `normal-operation-log.json` と `fault-operation-log.json` に分け、SVA 前件の到達回数は `run_fifo_sim.py --coverage` の `fifo-sva-antecedents-linux.log` と `fifo-sva-coverage-linux.json`（`.dat` が raw）に分けています。前件14種の到達回数は既存の記録と同じでした。`fifo-oracle-review-request.json` は固定期待値24行を未査読のまま人へ渡す査読依頼で、承認の記録ではありません。
+
 sv-context-scale.json は `python tests/sv_context_scale.py --report .sael-cache/sv-context-scale.json` の実行結果です。100万行の行コメントと末尾のブロックコメントを含む合成ファイルを使用しました。
 
 索引構築を除き、未照会の Source で末尾の構文状態を取得する時間を各3回測定しました。lineScan はコメント行ブロックの高速経路を無効にした比較です。両経路の結果が通常状態で一致することも確認しています。

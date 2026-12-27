@@ -37,6 +37,12 @@ class ProfileTests(unittest.TestCase):
             with self.assertRaises(ea.ProfileError):
                 ea.normalize_profile(p)
 
+    def test_project_profile_vocabulary_is_accepted(self):
+        p = deepcopy(PROFILE)
+        p.update(languageMode="systemverilog", toolMode="generic")
+        normalized = ea.normalize_profile(p)
+        self.assertEqual((normalized["languageMode"], normalized["toolMode"]), ("systemverilog", "generic"))
+
     def test_shell_expansion_and_unsafe_paths_are_rejected(self):
         for edit in (lambda p: p.update(orderedSources=["$HOME/a.sv"]), lambda p: p.update(args=["$(id)"]),
                      lambda p: p.update(defines=[["A", "`x`"]]), lambda p: p.update(includeDirs=["../x"]),
@@ -98,6 +104,7 @@ class AdapterTests(unittest.TestCase):
             self.assertEqual(r["quality"], "L1")
             self.assertEqual(r["unsupported"], ["L2", "L3"])
             self.assertEqual(r["toolVersion"], "1.0")
+            self.assertEqual(r["profileId"], "P1")
 
     def test_overclaimed_quality_is_downgraded_to_unknown(self):
         ad = ea.Adapter("pyslang", "1.0", runner=lambda *a: dict(quality="L3"))
@@ -148,13 +155,32 @@ class MacroScopeTests(unittest.TestCase):
 class PyslangRunnerTests(unittest.TestCase):
     def setUp(self):
         try:
-            import pyslang  # noqa: F401
+            import pyslang
         except ImportError:
             self.skipTest("pyslang is not installed")
-        self.adapter = ea.Adapter("pyslang", "1.0", runner=ea.pyslang_runner)
+        self.adapter = ea.Adapter("pyslang", pyslang.__version__, runner=ea.pyslang_runner)
 
     def profile(self, **edits):
         return dict(deepcopy(PROFILE), **edits)
+
+    def test_declared_parser_version_must_match_installed_pyslang(self):
+        stale = ea.Adapter("pyslang", "1.0", runner=ea.pyslang_runner)
+        result = stale.parse(PROFILE, SNAP)
+        self.assertEqual(result["quality"], "unknown")
+        self.assertIn("parser-version-mismatch", [d.get("code") for d in result["diagnostics"]])
+
+    def test_uninterpreted_profile_items_are_reported(self):
+        result = self.adapter.parse(self.profile(), SNAP)
+        self.assertEqual(result["quality"], "L1")
+        items = {d["item"] for d in result["diagnostics"] if d.get("code") == "profile-item-not-interpreted"}
+        self.assertEqual(items, {"topModules", "parameterOverrides", "libraryMappings", "languageMode", "toolMode",
+                                 "libraryAllowlist"})
+
+    def test_header_change_changes_result_digest(self):
+        snap = dict(SNAP, **{"a.sv": b'`include "h.svh"\nmodule top; endmodule', "inc/h.svh": b"`define H 1\n"})
+        changed = dict(snap, **{"inc/h.svh": b"`define H 2\n"})
+        before, after = self.adapter.parse(self.profile(), snap), self.adapter.parse(self.profile(), changed)
+        self.assertNotEqual(before["inputDigest"], after["inputDigest"])
 
     def test_real_l1_parse_and_elaborate_cover_files_without_l3(self):
         for result in (self.adapter.parse(PROFILE, SNAP), self.adapter.elaborate(PROFILE, SNAP)):
@@ -183,6 +209,15 @@ class PyslangRunnerTests(unittest.TestCase):
         units = [dict(id="U1", sources=["a.sv", "b.sv"], defines=[["X", "1"]])]
         result = self.adapter.parse(self.profile(compilationUnits=units), SNAP)
         self.assertEqual(result["quality"], "unknown")
+
+    def test_partial_success_names_only_the_clean_units(self):
+        units = [dict(id="U1", sources=["a.sv"]), dict(id="U2", sources=["b.sv"])]
+        snap = dict(SNAP, **{"b.sv": b"module b( ;; endmodule extra garbage ("})
+        result = self.adapter.parse(self.profile(compilationUnits=units), snap)
+        self.assertEqual(result["quality"], "unknown")
+        self.assertEqual(result["coveredFiles"], ["a.sv"])
+        self.assertEqual(result["coveredScopes"], ["U1"])
+        self.assertTrue(any(d.get("unit") == "U2" for d in result["diagnostics"]))
 
 
 class CandidateLoaderTests(unittest.TestCase):

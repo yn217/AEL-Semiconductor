@@ -46,10 +46,11 @@ def build_report(cases, environ):
     commit = environ.get("GITHUB_SHA") or head_commit()
     return dict(issue=21, requirements=["PRD-012"], acceptance=["AT-011", "AT-025"], commit=commit,
                 commitSource="GITHUB_SHA" if environ.get("GITHUB_SHA") else "git HEAD",
+                checkoutCommit=head_commit(), ciCommit=environ.get("GITHUB_SHA") or None,
                 platform=platform.platform(), python=platform.python_version(), network="blocked by sitecustomize",
-                reproduce="python -m unittest discover -s tests -p test_offline_cli_reproducible.py",
+                reproduce="python -m unittest discover -s tests -p test_offline_cli_reproducible.py -v",
                 passCriteria="stdout, stderr and exit code identical across two runs with hash seeds 0 and 12345; "
-                             "no network attempt; no source file changed",
+                             "no network attempt; no source file changed; the drifted fixture reports differently",
                 result="pass", cases=cases)
 
 

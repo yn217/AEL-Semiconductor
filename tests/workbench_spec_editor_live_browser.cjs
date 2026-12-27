@@ -41,8 +41,15 @@ async function run(){
     const operations=[]
     await anchor.click()
     operations.push({action:'select',anchor:id})
-    page.once('dialog',d=>d.accept('仕様編集の受入候補'))
     await modal.locator('[data-action="add"]').click()
+    await modal.getByLabel('選択した原文の置換候補').fill('仕様編集の受入候補')
+    await modal.getByRole('tab',{name:'Markdown'}).click()
+    assert.equal(await modal.getByLabel('選択した原文の置換候補').inputValue(),'仕様編集の受入候補')
+    await modal.getByRole('button',{name:'閉じる'}).click()
+    await modal.getByRole('alert').filter({hasText:'閉じてください'}).waitFor()
+    await modal.getByRole('button',{name:'編集に戻る'}).click()
+    assert.equal(await modal.getByLabel('選択した原文の置換候補').inputValue(),'仕様編集の受入候補')
+    await modal.getByRole('button',{name:'Draft に反映'}).click()
     operations.push({action:'add',draft:await modal.locator('[data-draft]').innerText()})
     await modal.locator('[data-action="validate"]').click()
     operations.push({action:'validate'})
@@ -69,6 +76,22 @@ async function run(){
     operations.push({action:'close-cancel'})
     assert.equal(await modal.isVisible(),true)
     await modal.getByRole('button',{name:'閉じる'}).click()
+    await modal.getByRole('button',{name:'このセッションで保持'}).click()
+    operations.push({action:'retain'})
+    assert.equal(await modal.count(),0)
+    for(let i=0;i<5;i++){
+      const menu=page.locator('details:not([open])').filter({has:button}).first()
+      if(!await menu.count())break
+      await menu.locator('summary').first().click()
+    }
+    await button.click()
+    await picker.locator('[data-open]').click()
+    await modal.getByRole('button',{name:'保持した Draft を再開'}).click()
+    await modal.getByText('Draft を再検査して再開しました。').waitFor()
+    assert.match(await modal.locator('[data-draft]').innerText(),/dirty/)
+    assert.equal(await modal.locator('[data-action="undo"]').isEnabled(),true)
+    operations.push({action:'resume'})
+    await modal.getByRole('button',{name:'閉じる'}).click()
     await modal.getByRole('button',{name:'破棄'}).click()
     operations.push({action:'discard'})
     assert.equal(await modal.count(),0)
@@ -78,3 +101,4 @@ async function run(){
   }finally{if(browser)await browser.close();if(server)server.kill()}
 }
 run().catch(e=>{console.error(e);process.exitCode=1})
+

@@ -12,9 +12,10 @@
     "diagnostics": {"type": "array", "items": {"type": "object"}},
     "inputDigest": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
     "toolVersion": {"type": "string", "minLength": 1},
-    "unsupported": {"type": "array", "items": {"enum": ["L1", "L2", "L3"]}, "uniqueItems": true}
+    "unsupported": {"type": "array", "items": {"enum": ["L1", "L2", "L3"]}, "uniqueItems": true},
+    "profileId": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"}
   },
   "required": ["kind", "schemaVersion", "stage", "quality", "coveredFiles", "coveredScopes", "diagnostics",
-               "inputDigest", "toolVersion", "unsupported"],
+               "inputDigest", "toolVersion", "unsupported", "profileId"],
   "additionalProperties": false
 }

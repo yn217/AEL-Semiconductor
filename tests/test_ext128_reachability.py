@@ -21,7 +21,7 @@ def fifo_model():
         clauses.append(f'!(n == {n}) || ' + ' || '.join(cases))  # one clause per pre-state
     return dict(states={'n': dict(type='Int', min=0, max=DEPTH + 1)},
                 inputs={k: dict(type='Bool') for k in ('rst_n', 'wr_en', 'rd_en')},
-                initial=['n == 0'], transition=clauses)
+                initial=['n == 0'], transition=clauses, domainRef='clk_main', sourceLayer='spec', assumptionRefs=[])
 
 
 EXPRS = {'full': f'n == {DEPTH}', 'over': f'n == {DEPTH + 1}'}
@@ -50,7 +50,7 @@ class Ext128Tests(unittest.TestCase):
     def test_reachable_with_shortest_witness(self):
         r = run('full', 8)
         self.assertEqual((r['status'], r['exploredDepth']), ('reachable_model', 8))
-        self.assertEqual([w['value'] for w in r['witness']], list(range(9)))
+        self.assertEqual([w['value'] for w in r['witness'] if w['variableId'] == 'n'], list(range(9)))
 
     def test_bound_too_small_is_bounded_no_witness_not_proof(self):
         r = run('full', 7)

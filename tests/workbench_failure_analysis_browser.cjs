@@ -27,13 +27,14 @@ async function run() {
     const errors = []
     page.on('pageerror', e => errors.push(e.message))
     await page.goto(url)
+    await page.locator('details').filter({has:page.locator('#failure-analysis-open')}).locator('summary').first().click()
     await page.getByRole('button', {name: 'FAIL原因解析', exact: true}).click()
     const view = page.locator('#failure-analysis-view')
     const logLength = async () => JSON.parse(await view.getAttribute('data-fa-log')).length
     const act = async (locator) => {
       const n = await logLength()
       await locator.click()
-      await page.waitForFunction(c => JSON.parse(document.querySelector('#failure-analysis-view').dataset.faLog).length > c, n)
+      await page.waitForFunction(c => JSON.parse(document.querySelector('#failure-analysis-view')?.dataset.faLog || '[]').length > c, n)
     }
     const status = () => view.locator('[data-fa-status]').getAttribute('data-fa-status')
 
@@ -57,6 +58,13 @@ async function run() {
     assert.equal(await col('first').locator('[data-fa-first]').getAttribute('data-fa-first-time'), '50')
     assert.deepEqual(await col('reported').locator('[data-fa-failure]').evaluateAll(els => els.map(e => e.dataset.faFailure)), ['CP-SB', 'CP-NOTIME'])
     assert.match(await col('reported').locator('[data-fa-failure="CP-NOTIME"]').textContent(), /t=unknown/)
+    await act(view.getByRole('button',{name:'次の FAIL'}))
+    assert.match(await view.locator('[data-fa-comparison]').textContent(), /CP-SB/)
+    await act(view.getByRole('button',{name:'次の FAIL'}))
+    assert.match(await view.locator('[data-fa-comparison]').textContent(), /CP-NOTIME/)
+    assert.equal(await view.getByRole('button',{name:'次の FAIL'}).isDisabled(), true)
+    await act(view.getByRole('button',{name:'前の FAIL'}))
+    assert.match(await view.locator('[data-fa-comparison]').textContent(), /CP-SB/)
     const cands = await col('candidates').locator('[data-fa-candidate]').evaluateAll(els => Object.fromEntries(els.map(e => [e.dataset.faCandidate, e.dataset.faState])))
     assert.deepEqual(cands, {C1: 'unreviewed', C2: 'insufficient_evidence', C3: 'confirmed'})
     assert.match(await col('candidates').locator('[data-fa-candidate="C1"]').textContent(), /仮説/)

@@ -166,11 +166,16 @@ def classify_interaction_pairs(case, operations):
     pairs = []
     for i, a in enumerate(occurrences):
         for b in occurrences[i + 1:]:
-            same_domain = steps[a["stepRef"]]["domainRef"] == steps[b["stepRef"]]["domainRef"]
+            left, right = steps[a['stepRef']], steps[b['stepRef']]
+            same_domain = left['domainRef'] == right['domainRef']
+            edge_relation = ('unknown' if not same_domain else 'same_edge' if left['edge'] == right['edge']
+                             else 'before' if left['edge'] < right['edge'] else 'after')
+            ta, tb = (o.get('transactionLabel', o.get('transactionRef')) for o in (a, b))
+            transaction = 'unknown' if ta is None or tb is None else 'same' if ta == tb else 'distinct'
             resource = resource_pair_state(occurrence_labels(a), occurrence_labels(b), root, distinct)
             pairs.append(dict(occurrences=[a["id"], b["id"]],
                               timing="same_domain" if same_domain else "cross_domain_unexpanded",
-                              resource=resource))
+                              edgeRelation=edge_relation, transaction=transaction, resource=resource))
     return dict(pairs=pairs,
                 expansion="three_or_more_unexpanded" if len(occurrences) > 2 else "pair",
                 behaviorVerified=False)
@@ -205,6 +210,15 @@ def register_numeric_candidates(candidates, profile_id, spec_version=None):
             unknownChannels=sorted(k for k, v in c["expectations"].items() if v["state"] == "unknown")))
     return dict(registered=sorted(registered, key=lambda r: r["id"]), rejected=sorted(rejected, key=lambda r: r["id"]),
                 behaviorVerified=False)
+
+
+def numeric_interaction_candidates(table_id, candidates, profile_id, spec_version=None):
+    """Register doc 38 s8.3 numeric candidates as 33-35 decision-table rows (unverified, unexplored only).
+
+    Returns (rows, registrations); rejected and out_of_scope candidates are not turned into rows."""
+    from decision_table import numeric_candidate_rows
+    registered = register_numeric_candidates(candidates, profile_id, spec_version)["registered"]
+    return numeric_candidate_rows(table_id, profile_id, registered)
 
 
 def register_fsm_candidates(targets, profile_id, snapshot_id=None):

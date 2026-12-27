@@ -79,6 +79,15 @@ class CheckpointEvidenceTest(unittest.TestCase):
         page = CheckpointEvidence(model).page("VP", "CP")
         self.assertEqual((page["state"], page["items"][0]["commandCheck"]), ("fail", "matched"))
 
+    def test_manifest_retains_tool_origin_and_source_references(self):
+        run = dict(id='RUN', runId='RUN-1', profileId='default', provenance='imported',
+                   tool=dict(name='simulator', version='1.2'), artifacts=['LOG-1'], commandArtifactId='CMD-1',
+                   results=[dict(patternId='VP', checkpointId='CP', status='pass', reason='observed')])
+        model = SimpleNamespace(by_kind={'EvidenceRun': [run]}, runs={'RUN': 'current'}, profile='default')
+        manifest = CheckpointEvidence(model).page('VP', 'CP')['items'][0]['manifest']
+        for key in ('runId', 'profileId', 'provenance', 'tool', 'artifacts', 'commandArtifactId'):
+            self.assertEqual(manifest[key], run[key])
+
     def test_pass_warnings_do_not_replace_recorded_result(self):
         runs = [dict(id=name, runId=name, profileId="p", provenance=provenance,
                      results=[dict(patternId="VP", checkpointId="CP", status="pass", reason="recorded")])

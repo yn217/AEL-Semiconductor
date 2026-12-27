@@ -1,5 +1,6 @@
 // SVA for the AXI write arbiter (REM-037), written from specs/axi_write_arbiter.md.
 // Executed with Verilator --assert by tests/test_ip_sva_rtl.py.
+// Run with Verilator 5.020 and 5.052 by tests/test_axi_write_arbiter_rtl_oracle.py (#205).
 // Observes external ports plus a small independent ledger; no DUT internal registers.
 module axi_write_arbiter_sva #(parameter int ID_W = 4, parameter int ADDR_W = 32, parameter int DATA_W = 32) (
   input logic clk, rst_n,

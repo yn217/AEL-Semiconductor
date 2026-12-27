@@ -1,4 +1,12 @@
 import {yieldToEventLoop} from './cooperative-yield.mjs'
+// Catalogs are immutable snapshots. Keep a small set of complete query
+// results so paging does not rescan every source or requirement.
+const queryIndexes=new WeakMap()
+function queryCache(data){
+  let cache=queryIndexes.get(data)
+  if(!cache){cache=new Map();queryIndexes.set(data,cache)}
+  return cache
+}
 // Compact catalog for the navigation worker. Keep hierarchy traversal iterative.
 export async function buildNavigatorCatalog(records,{
   yieldControl=yieldToEventLoop,current=()=>true
@@ -94,6 +102,43 @@ export async function navigatorPage(data,{tab,term='',start=0,collapsed=[],bookm
   const rows=tab==='bookmarks'?bookmarks.map(id=>data.byId.get(id)).filter(Boolean):data.catalog.get(tab)||[]
   const query=term.toLocaleLowerCase(), closed=new Set(collapsed), hiddenDepth=[]
   const expanded=[]
+  if(query&&tab!=='bookmarks'){
+    const cache=queryCache(data), key=JSON.stringify([tab,query])
+    let positions=cache.get(key)
+    if(positions){cache.delete(key);cache.set(key,positions)}
+    else{
+      // A complete cached prefix is a safe candidate set for a longer query.
+      let candidates=null, prefixLength=0
+      for(const [cachedKey,cachedPositions] of cache){
+        const [cachedTab,cachedQuery]=JSON.parse(cachedKey)
+        if(cachedTab===tab&&cachedQuery.length>prefixLength&&query.startsWith(cachedQuery)){
+          candidates=cachedPositions;prefixLength=cachedQuery.length
+        }
+      }
+      let matches=[]
+      const items=[];let total=0
+      for(let i=0;i<(candidates?candidates.length:rows.length);i++){
+        if(i&&i%4096===0){await yieldControl();if(!current())return null}
+        const position=candidates?candidates[i]:i, row=rows[position]
+        if(!(row.text||(row.id+' '+row.title+' '+(row.path||'')).toLocaleLowerCase()).includes(query))continue
+        if(total>=start&&items.length<60)items.push(row)
+        total++
+        if(matches){
+          if(total>1000000)matches=null
+          else matches.push(position)
+        }
+      }
+      if(!current())return null
+      if(matches){
+        cache.set(key,Uint32Array.from(matches))
+        while(cache.size>4)cache.delete(cache.keys().next().value)
+      }
+      return {items,total,start,expanded}
+    }
+    const first=Math.max(0,Math.ceil(start))
+    const items=Array.from(positions.subarray(first,first+60),i=>rows[i])
+    return current()?{items,total:positions.length,start,expanded}:null
+  }
   if(reveal&&!query&&tab!=='bookmarks'){
     const target=data.byId.get(reveal), visited=new Set()
     let parent=target?.parent

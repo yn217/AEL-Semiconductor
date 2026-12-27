@@ -1,0 +1,161 @@
+"""Read-only source coverage map over the effective source ledger."""
+from collections import OrderedDict
+import threading
+
+import ai_task_planner as planner
+import source_coverage_ledger as ledger
+from reference_workbench import scope_binding
+from source_coverage_map import TARGET_TYPES
+from security_confidentiality import check_relative_path, open_checked
+
+LAYERS = ("構造解析", "観点処理", "要求抽出", "根拠対応", "否定判定", "独立Pass",
+          "人間承認", "参照解決", "仕様漏れ候補", "矛盾候補", "変更・STALE", "RTL・検証")
+_cache = OrderedDict()
+_lock = threading.Lock()
+
+
+def index(scope):
+    token = planner.digest([scope.get("projectId"), scope_binding(scope), scope.get("storeVersion"),
+                            scope.get("inventoryDigest"), scope.get("decompositionDigest"), "MAP-1"])
+    with _lock:
+        if token in _cache:
+            _cache.move_to_end(token)
+            return token, _cache[token][0]
+    view = ledger.current_view(scope)
+    units = {u["unitRef"]: u for u in scope["units"]}
+    entries = {e["entryId"]: e for e in scope["entries"]}
+    rows = []
+    for r in view["rows"]:
+        e = entries[r["entryId"]]
+        unit = units[r["unitRef"]]
+        kind = e.get("kind") or unit.get("kind")
+        layers = {"L01": unit.get("decomposition", "UNKNOWN"), "L02": r["state"],
+                  "L03": r["disposition"], "L04": "LINKED" if r["requirementRefs"] else "UNKNOWN",
+                  "L05": r["disposition"] if r["disposition"] in ("NO_REQUIREMENT", "NOT_APPLICABLE") else "UNKNOWN",
+                  "L07": r["review"], "L11": "STALE" if r["state"] == "STALE" else "UNKNOWN"}
+        rows.append(dict(id=r["entryId"], sourceId=r["sourceId"], unitRef=r["unitRef"],
+                         targetType=kind if kind in TARGET_TYPES else None,
+                         position=e.get("sourcePosition"), locator=e.get("locator"), state=r["state"], disposition=r["disposition"],
+                         review=r["review"], reasons=r["reasons"], requirements=r["requirementRefs"], layers=layers))
+    covered_docs = {u["sourceId"] for u in scope["units"]}
+    for u in scope["units"]:
+        if u.get("decomposition") != "COMPLETE":
+            rows.append(dict(id="unit:"+u["unitRef"], sourceId=u["sourceId"], unitRef=u["unitRef"],
+                             targetType=None, locator=None, position=None, state="UNPARSED",
+                             disposition="UNKNOWN", review="PENDING", reasons=["UNIT_NOT_DECOMPOSED"],
+                             requirements=[], layers={"L01":u.get("decomposition","UNKNOWN"), "L02":"UNPARSED"}))
+    for d in scope["documents"]:
+        if d["sourceId"] not in covered_docs and d.get("expectedUnitCount") != 0:
+            rows.append(dict(id="document:"+d["sourceId"], sourceId=d["sourceId"], unitRef=None,
+                             targetType="DOCUMENT", locator=None, position=None, state="UNPARSED",
+                             disposition="UNKNOWN", review="PENDING", reasons=["UNIT_SET_UNKNOWN"],
+                             requirements=[], layers={"L01":"UNKNOWN","L02":"UNPARSED"}))
+    positions = {}
+    by_source = {}
+    for i, row in enumerate(rows):
+        for ref in (row["id"], row["sourceId"], row.get("unitRef")):
+            if ref:
+                positions.setdefault(ref, i)
+        by_source.setdefault(row["sourceId"], []).append(row)
+    with _lock:
+        _cache[token] = (rows, {r["id"]: r for r in rows}, positions, by_source, OrderedDict())
+        while len(_cache) > 2:
+            _cache.popitem(last=False)
+    return token, rows
+
+
+def source_element(scope, token, entry_id):
+    current, rows = index(scope)
+    if current != token: raise ValueError("map snapshot changed")
+    with _lock:
+        cached = _cache.get(current)
+        row = cached[1].get(entry_id) if cached else None
+    if cached is None:
+        row = next((r for r in rows if r["id"] == entry_id), None)
+    if not row: raise KeyError("map element unavailable")
+    doc = next((d for d in scope["documents"] if d["sourceId"] == row["sourceId"]), None)
+    return row, doc
+
+
+def original_pdf(root, scope, token, entry_id):
+    import hashlib
+    from document_source import MAX_DOCUMENT
+    row, doc = source_element(scope, token, entry_id)
+    locator = row.get("locator") or {}
+    if (not doc or not doc.get("sha256") or not doc.get("relativePath", "").lower().endswith(".pdf")
+            or type(locator.get("page")) is not int or locator["page"] < 1):
+        raise ValueError("registered PDF page required")
+    with open_checked(root, doc["relativePath"]) as stream:
+        data = stream.read(MAX_DOCUMENT + 1)
+    if len(data) > MAX_DOCUMENT or hashlib.sha256(data).hexdigest() != doc["sha256"]:
+        raise ValueError("source revision changed or exceeds viewer limit")
+    return data
+
+
+def original_window(root, scope, token, entry_id):
+    row, doc = source_element(scope, token, entry_id)
+    locator = row.get("locator") or {}
+    if (doc and doc.get("sha256") and doc.get("relativePath", "").lower().endswith(".pdf")
+            and type(locator.get("page")) is int and locator["page"] > 0):
+        return dict(available=False, locator=locator, reason="NATIVE_PDF_AVAILABLE")
+    if locator.get("kind") != "markdown":
+        return dict(available=False, locator=locator, reason="SOURCE_VIEW_UNAVAILABLE")
+    if not doc or not doc.get("sha256") or not doc.get("relativePath"):
+        raise ValueError("source revision unavailable")
+    first, last = locator.get("startLine"), locator.get("endLine")
+    if type(first) is not int or type(last) is not int or first < 1 or last < first:
+        raise ValueError("invalid source locator")
+    path = check_relative_path(root, doc["relativePath"])
+    import source_index
+    source = source_index.open_source(path)
+    if source.hash != doc["sha256"] or first > source.lines:
+        raise ValueError("source revision changed")
+    start = max(1, first - 3)
+    size = min(source_index.PAGE, last - start + 4)
+    lines = source.read(start, size)
+    return dict(available=True, locator=locator, firstLine=start, lines=lines, truncated=last >= start+len(lines))
+
+
+def locate(scope, reference, limit=50):
+    if not isinstance(reference, str) or not reference or not 1 <= limit <= 100:
+        raise ValueError("invalid reference")
+    token, rows = index(scope)
+    with _lock:
+        cached = _cache.get(token)
+        i = cached[2].get(reference) if cached else None
+    if cached is None:
+        i = next((i for i, row in enumerate(rows) if reference in (row["id"], row["sourceId"], row["unitRef"])), None)
+    if i is not None:
+        return dict(mapSnapshotId=token, entryId=rows[i]["id"], offset=(i // limit)*limit)
+    raise KeyError("source reference unavailable")
+
+
+def page(scope, token=None, source=None, layer="L02", state=None, offset=0, limit=50):
+    if layer not in {f"L{i:02}" for i in range(1, 13)} or offset < 0 or not 1 <= limit <= 100:
+        raise ValueError("invalid map query")
+    current, rows = index(scope)
+    if token and token != current:
+        raise ValueError("map snapshot changed")
+    key = (source, layer, state)
+    with _lock:
+        cached = _cache.get(current)
+        filtered = cached[4].get(key) if cached else None
+        if filtered is not None:
+            cached[4].move_to_end(key)
+        candidates = cached[3].get(source, []) if cached and source else rows
+    if source and cached is None:
+        candidates = [r for r in rows if r["sourceId"] == source]
+    if filtered is None:
+        filtered = [r for r in candidates if not state or r["layers"].get(layer, "UNKNOWN") == state] if state else candidates
+        with _lock:
+            cached = _cache.get(current)
+            if cached:
+                cached[4][key] = filtered
+                while len(cached[4]) > 8:
+                    cached[4].popitem(last=False)
+    total = len(filtered)
+    items = filtered[offset:offset + limit]
+    return dict(mapSnapshotId=current, scopeId=scope["coverageScopeId"], generation=scope["generation"],
+                documents=[dict(id=d["sourceId"], registration=d.get("registration")) for d in scope["documents"]],
+                layers=[dict(id=f"L{i:02}", name=n) for i, n in enumerate(LAYERS, 1)],
+                items=items, total=total, nextOffset=offset+limit if offset+limit < total else None)

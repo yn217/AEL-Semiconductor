@@ -1,0 +1,120 @@
+"""Local M3 candidate adapter for resolved, versioned solver tasks (docs/91 §8).
+
+Expressions are typed ASTs accepted by formal_solver. No model is inferred
+from RTL. Results are solver reports, not independently checked proofs.
+"""
+from time import monotonic
+
+from . import formal_solver as backend
+
+
+def _op(name, *args):
+    return dict(op=name, args=list(args))
+
+
+def _and(args):
+    return _op("and", *args) if args else dict(op="lit", type={"kind": "bool"}, value=True)
+
+
+def _query(kind, terms):
+    if kind == "satisfiability":
+        return terms["condition"]
+    if kind == "overlap":
+        return _op("and", terms["a"], terms["b"])
+    if kind == "gap":
+        guards = terms["guards"]
+        if not isinstance(guards, list):
+            raise ValueError("guards must be a list")
+        return _op("not", _op("or", *guards)) if guards else dict(op="lit", type={"kind": "bool"}, value=True)
+    if kind == "equivalence":
+        return _op("ne", terms["a"], terms["b"])
+    if kind == "inclusion":
+        return _op("and", terms["a"], _op("not", terms["b"]))
+    raise ValueError("unsupported condition kind")
+
+
+def execute(task, solve=backend.solve):
+    """Execute one resolved task. Caller supplies explicit domain and approved assumptions."""
+    started = monotonic()
+    result = dict(taskId=task.get("id"), scope="condition_only", status="unsupported",
+                  assumptionStatus="unknown", inputDigest=backend.digest(task),
+                  solverVersion=None, diagnostics=[], certificate="not_available")
+
+    def finish(status, **fields):
+        result.update(status=status, elapsedMs=round((monotonic()-started)*1000, 3), **fields)
+        return result
+
+    try:
+        if not all(isinstance(task.get(k), str) and task[k] for k in
+                   ("id", "snapshotId", "profileId", "modelDigest", "adapterVersion")):
+            raise ValueError("explicit task identity, snapshot, profile, model and adapter version required")
+        assumptions = task["assumptions"]
+        if not isinstance(assumptions, list) or any(
+            not isinstance(a, dict) or a.get("reviewState") != "approved" or
+            not a.get("id") or not a.get("origin") or not isinstance(a.get("sourceAnchorRefs"), list)
+            or "expression" not in a for a in assumptions
+        ):
+            raise ValueError("only explicitly approved assumptions with provenance are supported")
+        if len({a["id"] for a in assumptions}) != len(assumptions):
+            raise ValueError("duplicate assumption ID")
+        kind = task["kind"]
+        common = dict(types=task["types"], assumptions=[task["domain"]] + [a["expression"] for a in assumptions],
+                      timeoutMs=task["timeoutMs"], resourceLimit=task["resourceLimit"])
+        if kind in ("reachability", "invariant_bounded"):
+            result["scope"] = "bounded"
+            model = task["transitionModel"]
+            bound = task["bound"]
+            if type(bound) is not int or not 0 <= bound <= 64:
+                raise ValueError("bound must be 0..64")
+            consistency_query = model["initial"]
+            request = dict(common, kind="bmc", state=model["state"], bound=bound,
+                           initial=model["initial"], transition=model["transition"], bad=task["target"])
+            result["bound"] = bound
+        else:
+            consistency_query = _and([])
+            request = dict(common, kind="static", query=_query(kind, task["terms"]))
+        # Empty or inconsistent assumptions must not turn a downstream UNSAT into a proof.
+        check = solve(dict(common, kind="static", query=consistency_query))
+        result["solverVersion"] = check.get("solver")
+        if check["result"] != "SAT":
+            if check["result"] == "UNSAT":
+                result["assumptionStatus"] = "inconsistent"
+                result["diagnostics"].append("empty domain, assumptions or initial state")
+                return finish("unknown")
+            result["diagnostics"].append(check.get("reason", "consistency check did not finish"))
+            return finish(_status(check["result"]))
+        result["assumptionStatus"] = "consistent"
+        raw = solve(request)
+        result["solverVersion"] = raw.get("solver", result["solverVersion"])
+        if raw.get("inputDigest"):
+            result["backendInputDigest"] = raw["inputDigest"]
+        status = _status(raw["result"])
+        if status == "sat":
+            frames = raw["witness"] if result["scope"] == "bounded" else [raw["witness"]]
+            # A solver model is not an independent proof. Replay scalar values
+            # independently when supported, and retain UNKNOWN for other types.
+            from sael.verification.formal_obligations import replay, replay_trace
+            validation = (replay_trace(request, frames) if result["scope"] == "bounded" else
+                          replay(_and(common["assumptions"] + [request["query"]]), task["types"], frames[0]))
+            result["witnessReplay"] = validation
+            if validation == "MISMATCH":
+                result["diagnostics"].append("solver witness failed independent replay")
+                return finish("error")
+            result["witness"] = [dict(time=i if result["scope"] == "bounded" else None,
+                values=[dict(id=n, type=task["types"][n], value=v) for n, v in frame.items()])
+                for i, frame in enumerate(frames)]
+            if "depth" in raw:
+                result["depth"] = raw["depth"]
+        elif status != "unsat":
+            result["diagnostics"].append(raw.get("reason", raw["result"]))
+        if status == "unsat" and result["scope"] == "bounded":
+            result["interpretation"] = "bounded_no_witness"
+        return finish(status)
+    except (KeyError, TypeError, ValueError) as exc:
+        result["diagnostics"].append(str(exc))
+        return finish("unsupported")
+
+
+def _status(value):
+    return {"SAT": "sat", "UNSAT": "unsat", "UNKNOWN": "unknown", "TIMEOUT": "timeout",
+            "BLOCKED": "unsupported", "ERROR": "error", "CANCELED": "canceled"}.get(value, "error")

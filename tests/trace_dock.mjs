@@ -29,7 +29,8 @@ test('dock requests global state pages and discards obsolete responses',async()=
   const filtered=get('[data-trace-filter]').onchange()
   assert.equal(pending[0].args[3].aborted,true)
   assert.equal(pending[1].args[2],'stale')
-  pending[1].resolve({items:[item],total:101});await filtered
+  pending[1].resolve({items:[item],total:101,counts:{approved:1,proposed:2,stale:101,rejected:0}});await filtered
+  assert.match(get('[data-trace-count]').textContent,/失効 101/)
   pending[0].resolve({items:[],total:0});await Promise.resolve()
   const row=get('tbody').children[0]
   row.children[1].children[0].onclick()

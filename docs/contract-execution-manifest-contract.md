@@ -1,6 +1,6 @@
 # v0.99j 実行証跡Manifest詳細契約（候補）
 
-前提: [実行証跡管理](contract-test-execution-evidence.md)、[隔離実行](contract-harness-isolated-execution-contract.md)、[計画検査](contract-runner-plan-validation-contract.md)。[候補Schema](../schemas/contract-execution-manifest-candidate.schema.json)は確定済み実行記録の構造を規定する。既存正式契約を置換しない。
+前提: [実行証跡管理](contract-test-execution-evidence.md)、[隔離実行](contract-harness-isolated-execution-contract.md)、[計画検査](contract-runner-plan-validation-contract.md)。[候補Schema](../contracts/schemas/contract-execution-manifest-candidate.schema.json)は確定済み実行記録の構造を規定する。既存正式契約を置換しない。
 
 ## 1. レコード境界
 Runは計画単位、Attemptはrunnerの一回の試行。runIdは再試行で共通、attemptIdは新規発行。実行中の可変状態は作業DB、確定記録はimmutable Manifest、公開状態は別index、判定は別CaseResultとする。ManifestにPASSや製品受入を格納しない。v0.99hのstdoutDigest/stderrDigest/artifactDigestsはartifactsのroleとsha256へ正規化する候補。旧記録の欠落値を捏造して移行しない。

@@ -65,6 +65,8 @@ STAGES = [
      [PY, "-m", "unittest", "discover", "-s", "tests/readiness", "-p", "test_contract_execution.py"], None),
     ("rtl-oracle-async-fifo", "rtl", unittest_file("test_async_fifo_rtl_oracle.py"), None),
     ("rtl-oracle-noc-credit", "rtl", unittest_file("test_noc_credit_rtl_oracle.py"), None),
+    ("rtl-oracle-l2-mshr", "rtl", unittest_file("test_l2_mshr_rtl_oracle.py"), None),
+    ("rtl-oracle-axi-write-arbiter", "rtl", unittest_file("test_axi_write_arbiter_rtl_oracle.py"), None),
     ("viewer-node", "viewer", ["node", "--test"] + node_tests(), lambda: need_tool("node")),
     ("browser-e2e", "browser", [PY, "tests/browser_three_pane.py"], need_browser),
     ("ledger-dir", "ledger", unittest_file("test_dir_inventory.py"), None),

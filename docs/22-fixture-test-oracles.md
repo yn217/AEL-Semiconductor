@@ -73,6 +73,14 @@ WSL2 Linux、Verilator 5.052 で実行した。固定期待値 24 行の受付�
 
 MUT-09〜12 は解析層の検査であり、`python -B tests/test_fifo_analysis_mutations.py`（Windows、シミュレータ不使用）で確認する。MUT-09 は SVA アンカーの未解決（ANC-001）と成果物 stale になるだけで機能 FAIL にはしない。MUT-10 は範囲が10行ずれて解決する。MUT-11 は複製で ambiguous、削除では候補なし（実装の状態は `missing` ではなく `changed`）。MUT-12 は入力版の不一致で stale、証跡削除で現行成功に算入しない。
 
+### 2026-12-24 Linux での再現
+
+`python tests/run_fifo_decisions.py --mutations --compare evidence/core/fifo-mutations.json --report <出力JSON> --log-dir <出力フォルダ> --review-packet <査読依頼JSON>`
+
+Linux（公式タグから build した Verilator 5.052、Python 3.13）で、上の記録と同じ固定期待値24行と故障9種（データ順序故障、MUT-01〜08）を再実行した。`--compare` は各実行の終了コード、最初の FAIL 行、行・checkpoint の観測行を記録と1行ずつ照合し、1件でも違えば終了コード1で止まる。今回は差分なしで[再現した](../evidence/core/fifo-mutations-linux-reproduction.json)。Debian 版 Verilator 5.020 でも差分はなかった。記録の期待値と RTL の SHA-256 は CRLF の作業ツリーで計算されており、LF の作業ツリーとは改行だけが異なる。照合結果は `line_endings_only` と表示し、改行を LF にそろえた `oracleLfSha256`・`rtlLfSha256` も残す。
+
+正常対照と故障対照は `--log-dir` で[正常ログ](../evidence/core/fifo-linux-reproduction/normal-operation-log.json)と[故障ログ](../evidence/core/fifo-linux-reproduction/fault-operation-log.json)に分け、どちらも SVA を無効にした実行である。SVA 前件の到達回数は `python tests/run_fifo_sim.py <新規ディレクトリ> --coverage` の[別ログ](../evidence/core/fifo-sva-antecedents-linux.log)と[集計](../evidence/core/fifo-sva-coverage-linux.json)に分けた。前件14種の到達回数は既存の記録と一致した。`--review-packet` は24行を `awaiting_independent_review`・`unreviewed` のまま書き出す[査読依頼](../evidence/core/fifo-oracle-review-request.json)で、DUT の結果を期待値の査読に数えない。独立した人による査読は未実施。
+
 `coverage` 種別の JSON 成果物として `posedge_antecedent_hits` レポートを登録すると、Workbench の「前件カバレッジ」でヒット数と未ヒット項目を確認できる。表示は登録原文の値であり、実行の真正性や現行版への適合性を独立に判定しない。[FIFO 実行結果](../evidence/core/README.md)に計測範囲を示す。
 
 SVA 原文を選ぶと、同名の `assert` 候補を検索して原文の範囲を表示できる。同名だけでは実行時の対応を保証しない。重複候補は個別に選択する。

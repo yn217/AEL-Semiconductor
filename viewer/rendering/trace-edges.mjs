@@ -267,11 +267,11 @@ export function createTraceSourceIndex(lookup,{onStart,onReady,onError,
       return
     }
     if(existing)return
-    let examined=0
+    let examined=0,referenceWork=0
     for(const {target} of entry.index.iterate(window.first,window.last)){
       // Many overlapping ranges can make even a viewport query expensive.
       // Build a root-specific index only for this dense case, off the frame.
-      if(++examined>512){
+      if(++examined>512||referenceWork>=2048){
         if(!existing&&densePending<4){
           const job={index:null};dense.set(denseKey,job);densePending++
           while(dense.size>8)dense.delete(dense.keys().next().value)
@@ -327,6 +327,9 @@ export function createTraceSourceIndex(lookup,{onStart,onReady,onError,
         if(!job?.refs)continue
         refs=job.refs
       }else{
+        // Several moderately dense lines can be as expensive as one huge
+        // line. Switch to the cooperative index after a bounded frame budget.
+        referenceWork+=input.length
         const seen=new Set()
         for(const ref of input)addReference(ref,refs,seen)
       }
@@ -383,7 +386,11 @@ export function traceEndpointGroups(impact,requirement,lookup,options={}){
   const {artifact,onlyAnchor,includeProposed=false,directOnly=false,acceptSource=()=>true,acceptDest=()=>true,destinationWindow,
     sourceArtifact,sourceWindow,sourceIndex}=options
   const groups=new Map(), sourcesByOwner=new Map(), belongs=new Map([[requirement.id,true]])
-  let sourceCount=0,destCount=0
+  let sourceCount=0,destCount=0,work=0
+  // A line can contain thousands of horizontally off-screen anchors. Bound
+  // geometry and ownership checks even when none yield a drawable group.
+  const workLimit=4096
+  const partial=()=>({groups:[...groups.values()],overflow:true})
   function inSubtree(id){
     const path=new Set()
     while(id&&!belongs.has(id)&&!path.has(id)){path.add(id);id=lookup(id)?.parent}
@@ -397,10 +404,12 @@ export function traceEndpointGroups(impact,requirement,lookup,options={}){
   const visibleTargets=sourceIndex?.windowTargets?sourceIndex.windowTargets(candidates,artifact,destinationWindow,directOnly?undefined:requirement.id,includeProposed):
     windowTargets(candidates,artifact,destinationWindow)
   for(const target of visibleTargets){
+    if(++work>workLimit)return partial()
     const dest=target.anchor
     if(!dest?.valid||dest.artifact!==artifact||(onlyAnchor&&dest.id!==onlyAnchor))continue
     let destVisible
     for(const {t,node} of drawingRefs(target)){
+      if(++work>workLimit)return partial()
       if(directOnly&&node?.id!==requirement.id)continue
       if(!inSubtree(node?.id)||t.reviewState!=='approved'&&!(includeProposed&&t.reviewState==='proposed'))continue
       // Geometry reads can trigger layout. Check ownership and review state first,
@@ -412,8 +421,9 @@ export function traceEndpointGroups(impact,requirement,lookup,options={}){
       if(!sourcesByOwner.has(owner.id)){
         const sources=[]
         const candidates=sourceIndex?sourceIndex(owner,sourceArtifact,sourceWindow):
-          (owner.sourceAnchors||[]).map(id=>lookup(id))
+          (function*(){for(const id of owner.sourceAnchors||[])yield lookup(id)})()
         for(const source of candidates){
+          if(++work>workLimit)return partial()
           if(source?.valid&&acceptSource(source))sources.push(source)
           if(sources.length===9)break
         }

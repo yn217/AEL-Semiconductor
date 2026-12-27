@@ -31,6 +31,18 @@ function rowElement(body, row, compare) {
   add(tr, 'td', count('rtl') || '—')
   add(tr, 'td', new Set(cps.map(c => c.pattern.id)).size + ' / ' + cps.length)
   for (const kind of ['sva','uvm','coverage']) add(tr, 'td', count(kind) || '—')
+  const measurement=add(tr,'td'), measured=row.measuredCoverage
+  if(!measured?.count)measurement.textContent='現行実測なし'
+  else{
+    const detail=add(measurement,'details')
+    add(detail,'summary',measured.count+' 件（要求単位）')
+    for(const m of measured.items){
+      const percent=m.total?Math.round(10000*m.covered/m.total)/100:null
+      add(detail,'div',m.runId+' · '+m.artifactId+' · '+m.metric+' '+m.covered+'/'+m.total+
+        (percent===null?' (N/A)':' ('+percent+'%)'))
+    }
+    if(measured.count>measured.items.length)add(detail,'div','ほか '+(measured.count-measured.items.length)+' 件')
+  }
   add(tr, 'td', (count('diagram') || 0) + (count('timing') || 0) || '—')
   add(tr, 'td', [...new Set(observations)].join('・') || (ob?.naApproved ? '対象外' : cps.length ? '未実施' : '期待なし'))
   const gaps = flagList.filter(flag => flag !== '未実施' && flag !== '対象外・承認済み')
@@ -179,10 +191,22 @@ function build(dialog, worker, profile, snapshotId, compare, coverageArtifacts) 
   add(tools, 'small', '検索・絞り込みは表の行にのみ適用します。')
   const filter = add(tools, 'select')
   filter.setAttribute('aria-label', '状態で絞り込み')
-  for (const label of ['すべて','適用未決','対象外の申請','対象外・承認済み','義務未登録','RTL 不足','RTL 候補のみ','パターン未リンク','パターン候補のみ',
-    '期待未登録','観測未リンク','範囲未解決','未実施','証跡不足','FAIL 記録','DEMO']) {
+  const flagLabels=['適用未決','対象外の申請','対象外・承認済み','義務未登録','RTL 不足','RTL 候補のみ','パターン未リンク','パターン候補のみ',
+    '期待未登録','観測未リンク','範囲未解決','未実施','証跡不足','FAIL 記録','DEMO']
+  for (const label of ['すべて',...flagLabels]) {
     add(filter, 'option', label)
   }
+  const multi=add(tools,'details'), multiTitle=add(multi,'summary','複数状態で絞る')
+  const match=add(multi,'select');match.setAttribute('aria-label','状態の一致条件')
+  for(const [value,label] of [['all','すべて一致'],['any','いずれか一致']]){
+    const option=add(match,'option',label);option.value=value
+  }
+  const checks=flagLabels.map(label=>{
+    const wrap=add(multi,'label'), input=add(wrap,'input');input.type='checkbox';input.value=label
+    wrap.append(document.createTextNode(label));return input
+  })
+  const clearFlags=add(multi,'button','複数条件を解除')
+  const selectedFlags=()=>checks.filter(input=>input.checked).map(input=>input.value).join('|')
   const count = add(tools, 'small')
   count.setAttribute('aria-live', 'polite')
   const retry=add(tools,'button','再試行')
@@ -191,7 +215,7 @@ function build(dialog, worker, profile, snapshotId, compare, coverageArtifacts) 
   const scroll = add(dialog, 'div', undefined, 'mx-scroll')
   const table = add(scroll, 'table')
   const head = add(add(table, 'thead'), 'tr')
-  for (const name of ['要求 ↗','義務・観点 ▾','適用','RTL','パターン / 期待','SVA','UVM','Coverage','図・波形','証跡','要確認'])
+  for (const name of ['要求 ↗','義務・観点 ▾','適用','RTLリンク','パターン / 期待','SVAリンク','UVMリンク','Coverageリンク','Coverage実測（要求）','図・波形','実行結果','要確認'])
     add(head, 'th', name)
   const body = add(table, 'tbody')
   let start=0, ticket=0, searchTimer=0, requestStarted=0, requestKind='initial', measure=false
@@ -204,7 +228,7 @@ function build(dialog, worker, profile, snapshotId, compare, coverageArtifacts) 
     retry.hidden=true
     prev.disabled=next.disabled=true
     worker.postMessage({ticket:++ticket,start:offset,size,
-      term:input.value.trim().toLowerCase(),flag:filter.selectedIndex?filter.value:''})
+      term:input.value.trim().toLowerCase(),flag:filter.selectedIndex?filter.value:'',flags:selectedFlags(),match:match.value})
   }
   worker.addEventListener('message',async ({data})=>{
     if(data?.type==='search')return
@@ -248,6 +272,9 @@ function build(dialog, worker, profile, snapshotId, compare, coverageArtifacts) 
     searchTimer=setTimeout(()=>render(0,'filter',inputStarted),150)
   }
   filter.onchange=()=>render(0,'filter')
+  match.onchange=()=>render(0,'filter')
+  for(const check of checks)check.onchange=()=>render(0,'filter')
+  clearFlags.onclick=()=>{for(const check of checks)check.checked=false;filter.selectedIndex=0;render(0,'filter')}
   retry.onclick=()=>render(0)
   prev.onclick=()=>render(start-size)
   next.onclick=()=>render(start+size)

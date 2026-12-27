@@ -1,6 +1,7 @@
 """DIR-03 regression: entry points, legacy import compatibility, import cycles and distribution of src/sael."""
 import ast
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -40,10 +41,20 @@ def import_graph():
     return nodes
 
 
+def import_time_nodes(tree):
+    """Walk executable module/class bodies, excluding deferred function bodies."""
+    stack = [tree]
+    while stack:
+        node = stack.pop()
+        yield node
+        if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)):
+            stack.extend(ast.iter_child_nodes(node))
+
+
 def imports_of(path, name, flat, packaged):
     found = set()
     is_package = path.name == "__init__.py"
-    for node in ast.walk(ast.parse(path.read_text(encoding="utf8"), filename=str(path))):
+    for node in import_time_nodes(ast.parse(path.read_text(encoding="utf8"), filename=str(path))):
         targets = []
         if isinstance(node, ast.Import):
             targets = [a.name for a in node.names]
@@ -116,6 +127,11 @@ class CycleCheckTest(unittest.TestCase):
         found = cyclic_components({"a": {"b"}, "b": {"c"}, "c": {"a"}, "d": {"a"}})
         self.assertEqual(found, [["a", "b", "c"]])
         self.assertEqual(cyclic_components({"a": {"b"}, "b": set()}), [])
+
+    def test_deferred_imports_do_not_create_import_time_cycles(self):
+        tree = ast.parse("import eager\ndef f():\n import deferred\nclass C:\n import class_time")
+        imports = {node.names[0].name for node in import_time_nodes(tree) if isinstance(node, ast.Import)}
+        self.assertEqual(imports, {"eager", "class_time"})
 
     def test_no_import_cycle_through_the_package(self):
         graph = import_graph()
@@ -230,7 +246,8 @@ class DistributionTest(unittest.TestCase):
             names = set(z.namelist())
             entry = z.read([n for n in names if n.endswith("entry_points.txt")][0]).decode()
         for needed in ("sael/__init__.py", "sael/cli/main.py", "sael/server/app.py", "sael/integration/mcp.py",
-                       "model_loader.py"):
+                       "model_loader.py", "viewer/app/index.html", "contracts/schemas/project.schema.json",
+                       "examples/sync_fifo/sael.project.yaml"):
             self.assertIn(needed, names)
         for sub in ("cli", "server", "core", "project", "source", "parsers", "traceability", "analysis",
                     "combination", "verification", "review", "ai", "integration", "storage"):
@@ -242,7 +259,7 @@ class DistributionTest(unittest.TestCase):
             self.assertIn(line, entry)
 
     def test_every_root_module_is_shipped(self):
-        listed = {p.stem for p in ROOT.glob("*.py")} - {"sael", "serve", "sael_mcp"}
+        listed = {p.stem for p in ROOT.glob("*.py")} - {"sael", "serve", "sael_mcp", "setup"}
         with zipfile.ZipFile(self.wheel) as z:
             shipped = {n[:-3] for n in z.namelist() if n.endswith(".py") and "/" not in n}
         self.assertEqual(sorted(listed - shipped), [])
@@ -258,17 +275,36 @@ class DistributionTest(unittest.TestCase):
 class MoveLedgerTest(unittest.TestCase):
     def test_every_recorded_move_matches_the_tree(self):
         ledger = json.loads((ROOT / "inventory" / "dir03-package-moves.json").read_text(encoding="utf8"))
-        self.assertEqual({m["old_path"] for m in ledger["moves"]}, set(WRAPPERS))
+        moved = {m["old_path"] for m in ledger["moves"]}
+        self.assertEqual(len(moved), len(ledger["moves"]))
+        discovered = {p.name for p in ROOT.glob("*.py")
+                      if p.read_text(encoding="utf8").startswith('"""Compatibility module.')}
+        self.assertEqual(moved, set(WRAPPERS) | discovered)
         for move in ledger["moves"]:
             self.assertTrue((ROOT / move["new_path"]).is_file(), move["new_path"])
             self.assertTrue(move["new_path"].startswith("src/sael/" + move["subpackage"] + "/"))
             self.assertTrue((ROOT / move["old_path"]).is_file(), move["old_path"])
-            self.assertIn("src", (ROOT / move["old_path"]).read_text(encoding="utf8"))
+            wrapper = (ROOT / move["old_path"]).read_text(encoding="utf8")
+            if move["old_path"] in WRAPPERS:
+                self.assertIn("src", wrapper)
+            else:
+                self.assertIn(f"from sael.{move['subpackage']} import ", wrapper)
+                self.assertIn("sys.modules[__name__]", wrapper)
             for extra in move.get("split", {}).values():
                 self.assertTrue((ROOT / extra).is_file(), extra)
 
 
 class PackageLayoutTest(unittest.TestCase):
+    def test_runtime_resource_manifest_tracks_repository_assets(self):
+        registered = {line.removeprefix("include ") for line in
+                      (ROOT / "MANIFEST.in").read_text(encoding="utf8").splitlines()
+                      if line.startswith("include ")}
+        tracked = set(subprocess.check_output(
+            ["git", "ls-files", "viewer", "contracts", "examples"], cwd=ROOT,
+            text=True, encoding="utf8",
+            env={k: v for k, v in os.environ.items() if not k.startswith("GIT_CONFIG_")}).splitlines())
+        self.assertEqual(registered, tracked)
+
     def test_package_implementations_exist_at_new_paths(self):
         for new in ("cli/main.py", "server/app.py", "integration/mcp.py"):
             self.assertTrue((PKG / new).is_file(), new)

@@ -5,12 +5,17 @@ from copy import deepcopy
 import json
 from pathlib import Path
 import sys
+import threading
 import unittest
 from tempfile import TemporaryDirectory
+from types import SimpleNamespace as Namespace
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 import elaboration
+import elaboration_jobs
+import elaborated_design
 from source_index import open_source
 import sv_macros
 
@@ -28,6 +33,21 @@ def elaborate(text, **kw):
 
 def by_path(result):
     return {row["path"]: row for row in result["items"]}
+
+
+def record(prof):
+    return dict(configDigest=elaboration.config_digest(prof), configParts=elaboration.config_parts(prof))
+
+
+def run_job(model, baseline, result):
+    """Run one elaboration job whose worker returns `result`; return the job's final public state."""
+    slot = threading.Semaphore(1)
+    jobs = elaboration_jobs.ElaborationJobs(slot)
+    with patch.object(elaboration, "run", return_value=result):
+        started = jobs.start(model, baseline=baseline)
+        slot.acquire(timeout=30)
+        slot.release()
+    return jobs.get(started["jobId"], model.snapshot_id)
 
 
 WIDTH_OK = ("module leaf #(parameter WIDTH=1)(input [WIDTH-1:0] d, output [WIDTH-1:0] q); assign q=d; endmodule\n"
@@ -115,6 +135,18 @@ class ElabD(unittest.TestCase):
         self.assertEqual(scanned[0], {})
         self.assertEqual(self._call_offsets(scanned[1]), [16])
 
+    def test_d05_definition_and_call_end_offsets(self):
+        spans = elaborated_design.macro_spans("`define W 8\nmodule m; wire [`W-1:0] x; endmodule\n")
+        self.assertEqual(spans["definitions"], [dict(name="W", line=1, offset=8, end=9)])
+        self.assertEqual([(c["name"], c["line"], c["column"], c["offset"], c["end"], c["definition"])
+                          for c in spans["calls"]], [("W", 2, 17, 28, 30, "defined")])
+
+    def test_d05_fault_call_without_definition_has_unknown_definition(self):
+        spans = elaborated_design.macro_spans("module m; wire [`W-1:0] x; endmodule\n")
+        self.assertEqual(spans["definitions"], [])
+        self.assertEqual([(c["name"], c["line"], c["column"], c["offset"], c["end"], c["definition"])
+                          for c in spans["calls"]], [("W", 1, 17, 16, 18, "unknown")])
+
     @staticmethod
     def _call_offsets(bits):
         return [i * 8 + b for i, byte in enumerate(bits) for b in range(8) if byte >> b & 1]
@@ -151,6 +183,24 @@ class ElabD(unittest.TestCase):
     def test_d08_fault_single_driver_reports_none(self):
         result = elaborate("module top; wire w; assign w=1'b0; endmodule\n")
         self.assertEqual(result.get("drivers"), [])
+
+    def test_d08_same_name_in_two_instances_is_not_mixed(self):
+        text = ("module leaf; wire w; assign w=1'b0; assign w=1'b1; endmodule\n"
+                "module top; wire w; assign w=1'b1; leaf u1(); leaf u2(); endmodule\n")
+        drivers = {d["signal"]: d["count"] for d in elaborate(text).get("drivers", [])}
+        self.assertEqual(drivers, {"top.u1.w": 2, "top.u2.w": 2})
+
+    def test_d08_fault_instance_driver_does_not_add_to_top_signal(self):
+        text = ("module leaf; wire w; assign w=1'b0; endmodule\n"
+                "module top; wire w; assign w=1'b0; assign w=1'b1; leaf u(); endmodule\n")
+        drivers = {d["signal"]: d["count"] for d in elaborate(text).get("drivers", [])}
+        self.assertEqual(drivers, {"top.w": 2})
+
+    def test_d08_same_name_in_generate_blocks_is_not_mixed(self):
+        text = ("module top; for (genvar i=0;i<2;i++) begin : g wire w; assign w=1'b0; assign w=1'b1; end\n"
+                " wire w; assign w=1'b0; endmodule\n")
+        drivers = {d["signal"]: d["count"] for d in elaborate(text).get("drivers", [])}
+        self.assertEqual(drivers, {"top.g[0].w": 2, "top.g[1].w": 2})
 
     def test_d09_profile_change_invalidates_old_result(self):
         old = profile(WIDTH_OK)
@@ -215,6 +265,24 @@ class Sys92(unittest.TestCase):
         self.assertTrue(hasattr(elaboration, "require_same_profile"))
         elaboration.require_same_profile(profile(WIDTH_OK), profile(WIDTH_OK))
 
+    def test_sys02_job_refuses_result_from_another_profile(self):
+        old = dict(elaborate(WIDTH_OK), **record(profile(WIDTH_OK)))
+        other = dict(elaborate(WIDTH_OK, defines={"X": "1"}), **record(profile(WIDTH_OK, defines={"X": "1"})))
+        model, baseline = Namespace(snapshot_id="S2", profile="p", elaboration_result=None), Namespace(snapshot_id="S1", profile="p", elaboration_result=old)
+        state = run_job(model, baseline, other)
+        self.assertEqual(state["state"], "failed")
+        self.assertEqual(state["errorCode"], "invalid_input")
+        self.assertIsNone(model.elaboration_result)
+        self.assertIs(baseline.elaboration_result, old)
+
+    def test_sys02_job_accepts_result_from_same_profile(self):
+        old = dict(elaborate(WIDTH_OK), **record(profile(WIDTH_OK)))
+        new = dict(elaborate(WIDTH_OK), **record(profile(WIDTH_OK)))
+        model, baseline = Namespace(snapshot_id="S2", profile="p", elaboration_result=None), Namespace(snapshot_id="S1", profile="p", elaboration_result=old)
+        state = run_job(model, baseline, new)
+        self.assertEqual(state["state"], "completed")
+        self.assertIs(model.elaboration_result, new)
+
     def test_sys03_failure_is_explicit_and_not_success(self):
         result = elaborate("module top; wire w; assign w = undeclared_y; endmodule\n")
         self.assertEqual(result["status"], "error")
@@ -238,6 +306,49 @@ class Sys92(unittest.TestCase):
             self.assertIs(current, old)
             self.assertFalse(outcome["published"])
             self.assertTrue(outcome["failedScopes"])
+
+    def test_sys03_job_failed_run_keeps_stored_result(self):
+        old = elaborate("module top; endmodule\n")
+        model = Namespace(snapshot_id="S2", profile="p", elaboration_result=None)
+        baseline = Namespace(snapshot_id="S1", profile="p", elaboration_result=old)
+        state = run_job(model, baseline, elaborate("module top; missing u(); endmodule\n"))
+        self.assertEqual((state["state"], state["errorCode"]), ("failed", "not_publishable"))
+        self.assertIsNone(model.elaboration_result)
+        self.assertIs(baseline.elaboration_result, old)
+        self.assertFalse(model.elaboration_publication["published"])
+
+    def test_sys03_job_interrupted_and_unsupported_runs_keep_stored_result(self):
+        old = elaborate("module top; endmodule\n")
+        limit = dict(old, status="limit", truncated=True)
+        partial = elaborate("module top; import pk::*; endmodule\n")
+        for result in (limit, partial):
+            model = Namespace(snapshot_id="S2", profile="p", elaboration_result=None)
+            baseline = Namespace(snapshot_id="S1", profile="p", elaboration_result=old)
+            state = run_job(model, baseline, result)
+            self.assertEqual(state["state"], "failed")
+            self.assertIsNone(model.elaboration_result)
+            self.assertIs(baseline.elaboration_result, old)
+
+    def test_d06_job_partial_keeps_stored_result_and_names_unresolved_package(self):
+        old = elaborate("module top; endmodule\n")
+        model = Namespace(snapshot_id="S2", profile="p", elaboration_result=None)
+        baseline = Namespace(snapshot_id="S1", profile="p", elaboration_result=old)
+        state = run_job(model, baseline, elaborate("module top; import pk::*; leaf u(); endmodule\nmodule leaf; endmodule\n"))
+        self.assertEqual((state["state"], state["errorCode"]), ("failed", "not_publishable"))
+        self.assertEqual([(s["kind"], s["name"]) for s in state["failedScopes"]], [("package", "pk")])
+        self.assertIsNone(model.elaboration_result)
+        self.assertIs(baseline.elaboration_result, old)
+
+    def test_d09_job_new_source_version_is_published_and_old_result_is_stale(self):
+        old_profile, new_profile = profile(WIDTH_OK), profile(WIDTH_BAD)
+        old = dict(elaborate(WIDTH_OK), **record(old_profile))
+        new = dict(elaborate(WIDTH_BAD), **record(new_profile))
+        model = Namespace(snapshot_id="S2", profile="p", elaboration_result=None)
+        baseline = Namespace(snapshot_id="S1", profile="p", elaboration_result=old)
+        state = run_job(model, baseline, new)
+        self.assertEqual(state["state"], "completed")
+        self.assertIs(model.elaboration_result, new)
+        self.assertEqual(elaboration.invalidated_by(record(old_profile), new_profile), ["sources"])
 
     def test_sys03_good_run_replaces_stored_result(self):
         old = elaborate("module top; endmodule\n")

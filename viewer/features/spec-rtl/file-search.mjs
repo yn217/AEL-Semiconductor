@@ -1,5 +1,19 @@
 import {yieldToEventLoop} from '../../services/cooperative-yield.mjs'
 const kinds=new Set(['spec','rtl','test','uvm','sva','checker','coverage'])
+// At most 8 MiB per active search cache for dense result membership.
+const maxBitsetRows=64*1024*1024
+function* matchingBitIndexes(bits){
+  for(let word=0;word<bits.length;word++){
+    // Yield a scheduling marker even for long runs of empty words.
+    if(word&&word%4096===0)yield -1
+    let value=bits[word]>>>0
+    while(value){
+      const bit=31-Math.clz32(value&-value)
+      yield word*32+bit
+      value=(value&(value-1))>>>0
+    }
+  }
+}
 // Normalize only the search key. Artifact IDs and paths retain their source spelling.
 export const searchKey=value=>value.normalize('NFKC').toLowerCase()
 
@@ -30,7 +44,7 @@ export async function searchFiles(catalog,term,isCurrent=()=>true,
   if(!isCurrent())return null
   const query=searchKey(term), ids=[]
   if(!query){
-    if(cache){cache.query='';cache.positions=null;cache.checkpoints=null}
+    if(cache){cache.query='';cache.positions=null;cache.bits=null;cache.checkpoints=null}
     return {ids:catalog.slice(offset,offset+100).map(r=>r.id),total:catalog.length}
   }
   if(cache?.query===query){
@@ -55,6 +69,8 @@ export async function searchFiles(catalog,term,isCurrent=()=>true,
     }
   }
   const previous=cache?.positions&&query.startsWith(cache.query)?cache.positions:null
+  const previousBits=cache?.bits&&query.startsWith(cache.query)?cache.bits:null
+  let bits=null
   const positions=cache?[]:null
   const checkpoints=cache?new Map([[0,0]]):null
   // Spread the fixed checkpoint budget over the entire catalog, including
@@ -62,12 +78,15 @@ export async function searchFiles(catalog,term,isCurrent=()=>true,
   // the catalog length, so this also bounds the number of checkpoints.
   const checkpointStride=Math.max(10000,Math.ceil(catalog.length/255))
   let total=0
-  for(let i=0;i<(previous?previous.length:catalog.length);i++){
-    if(i&&i%4096===0){
+  const candidates=previousBits?matchingBitIndexes(previousBits):previous||catalog.keys()
+  let examined=0
+  for(const index of candidates){
+    if(index<0||examined&&examined%4096===0){
       await yieldControl()
       if(!isCurrent())return null
     }
-    const index=previous?previous[i]:i
+    if(index<0)continue
+    examined++
     if(catalog[index].text.includes(query)){
       // Sparse checkpoints keep paging bounded even when the match list
       // exceeds the in-memory position limit.
@@ -75,11 +94,21 @@ export async function searchFiles(catalog,term,isCurrent=()=>true,
       if(total>=offset&&ids.length<100)ids.push(catalog[index].id)
       total++
       if(positions&&total<=200000)positions.push(index)
+      if(cache&&total===200001&&catalog.length<=maxBitsetRows){
+        bits=new Uint32Array(Math.ceil(catalog.length/32))
+        for(let i=0;i<positions.length;i++){
+          const prior=positions[i]
+          bits[prior>>>5]|=1<<(prior&31)
+          if(i%4096===4095){await yieldControl();if(!isCurrent())return null}
+        }
+      }
+      if(bits)bits[index>>>5]|=1<<(index&31)
     }
   }
   if(cache&&isCurrent()){
     cache.query=query
     cache.positions=total<=200000?Uint32Array.from(positions):null
+    cache.bits=cache.positions?null:bits
     cache.total=total
     cache.checkpoints=cache.positions?null:checkpoints
   }

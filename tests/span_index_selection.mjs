@@ -33,6 +33,30 @@ assert.equal(wide.total,10002)
 assert.equal(wide.items.length,20)
 assert.ok(reads<200,'wide selections must count covered subtrees without scanning')
 
+// Dense single-line anchors should not require a full scan per selection.
+const dense=buildSpanIndexes(Array.from({length:20000},(_,i)=>
+  anchor('D'+i,7,i*3+1,7,i*3+3))).get('SPEC')
+selectionAnchorPage(dense,7,1,7,4) // initialize the lazy column bounds
+reads=0
+const densePage=selectionAnchorPage(dense,7,30001,7,45001,4900,20)
+assert.equal(densePage.total,5000)
+assert.deepEqual(densePage.items.map(a=>a.id),Array.from({length:20},(_,i)=>'D'+(14900+i)))
+assert.ok(reads<300,'dense single-line pages must prune unrelated columns')
+const crossing=buildSpanIndexes(Array.from({length:1000},(_,i)=>{
+  const line=6+i%3, col=1+(i*37)%100
+  return anchor('C'+i,line,col,line+(i%4===0?2:0),i%4===0?1:col+2)
+})).get('SPEC')
+for(const col of [1,20,50,90]){
+  const expected=crossing.items.filter(a=>{
+    const s=a.snapshot.span
+    return (s.startLine<7||s.startLine===7&&s.startColumn<col+5)&&
+      (s.endLine>7||s.endLine===7&&s.endColumn>col)
+  })
+  const page=selectionAnchorPage(crossing,7,col,7,col+5,15,20)
+  assert.equal(page.total,expected.length)
+  assert.deepEqual(page.items,expected.slice(15,35))
+}
+
 let seed=17
 const random=n=>{seed=(seed*1664525+1013904223)>>>0;return seed%n}
 const mixed=Array.from({length:600},(_,i)=>{

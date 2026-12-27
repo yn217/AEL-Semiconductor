@@ -98,6 +98,12 @@ class ExternalSend(unittest.TestCase):
             serve.run = real
         self.assertEqual([kw["external_send_enabled"] for kw in captured], [False, True])   # only the explicit flag turns it on
 
+    def test_non_boolean_server_setting_does_not_enable_external_send(self):
+        self.serve_with(external_send_enabled='false')
+        self.assertFalse(self.state.external_send_enabled)
+        plan = self.plan(externalAllowed=True)
+        self.assertEqual((plan['status'], self.spy.calls, self.attempts), ('needs_input', 0, []))
+
     def test_default_server_refuses_a_remote_provider_even_when_the_task_allows_it(self):
         self.serve_with()                                                                  # external_send_enabled not set
         self.assertFalse(self.state.external_send_enabled)

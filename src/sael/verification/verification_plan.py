@@ -56,6 +56,7 @@ def build(model):
             confirmed = reviewed and (state == "applicable" or
                 (state == "NA" and bool(ob.get("reason", "").strip()) and approved_na(model, ob)))
             evidence.append(dict(id=ob["id"], applicability=state, reason=ob.get("reason", ""),
+                                 condition=ob.get("condition"), lifecycle=ob.get("lifecycle"),
                                  reviewed=bool(confirmed),
                                  patternLinks=linked.get(ob["id"], dict(count=0, patterns=[]))))
         states = {e["applicability"] for e in evidence if e["applicability"] != "undecided"}
@@ -77,7 +78,11 @@ def build(model):
     for key, cell in cells.items():
         unplanned[key[:2]] += sum(ob["applicability"] == "applicable" and not ob["patternLinks"]["count"]
                                   for ob in cell["obligations"])
+    acceptance = {(req["id"], ac["id"]): {k: ac.get(k) for k in
+                   ("condition", "expected", "timing", "observables", "exceptions")}
+                  for req in requirements for ac in req["acceptance"]}
     return dict(viewpoints=list(VIEWPOINT_ORDER), counts=counts, total=len(rows), keys=keys,
+                acceptance=acceptance,
                 denominator=len(rows) * len(VIEWPOINT_ORDER), rows=rows, cells=cells,
                 unplannedRows=[key for key in rows if unplanned[key]], unplannedCount=sum(unplanned.values()))
 
@@ -86,6 +91,6 @@ def page(plan, offset, limit, rows=None):
     """Expand the 17 columns only for the requested acceptance window."""
     if type(offset) is not int or offset < 0 or type(limit) is not int or not 1 <= limit <= 500:
         raise ValueError("invalid verification plan page")
-    return [dict(requirementId=req, acceptanceId=ac, cells=[
+    return [dict(requirementId=req, acceptanceId=ac, acceptance=plan["acceptance"].get((req, ac), {}), cells=[
         dict(plan["cells"].get((req, ac, vp), dict(viewpoint=vp, state="not_assessed", obligations=[])))
         for vp in VIEWPOINT_ORDER]) for req, ac in (plan["rows"] if rows is None else rows)[offset:offset + limit]]

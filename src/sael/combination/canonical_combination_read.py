@@ -1,0 +1,68 @@
+"""Snapshot-local indexes over canonical M2 records."""
+from collections import defaultdict
+
+from decision_table import DecisionTablePreview
+from interaction_preview import InteractionIndexes
+from model_loader import digest
+
+
+def records(model, kind):
+    return {r["id"]: r for r in getattr(model, "by_kind", {}).get(kind, ())
+            if r["profileId"] == model.profile and r["lifecycle"] != "deprecated"}
+
+
+def table(model, table_id):
+    record = records(model, "DecisionTable").get(table_id)
+    if record is None:
+        return None
+    review = model.reviews.get(table_id, {})
+    approved = record["lifecycle"] == "approved" and review.get("decision") == "approved"
+    verified = [r["id"] for r in record["rules"] if approved and r["sourceAnchorRefs"]
+                and all(v["sourceAnchorRefs"] for v in r["expectations"].values())
+                and all(a in model.resolved for a in
+                        r["sourceAnchorRefs"] + r["priorityAnchorRefs"] +
+                        [a for v in r["expectations"].values() for a in v["sourceAnchorRefs"]])]
+    return record, DecisionTablePreview(record, verified_rule_ids=verified), digest([record, verified, review])
+
+
+def interactions(model):
+    operations = records(model, "OperationDefinition")
+    cases = records(model, "InteractionCase")
+    if not operations and not cases:
+        return None
+    from interaction_cases import validate_interaction
+    pairs = defaultdict(set)
+    for case in cases.values():
+        validate_interaction(case, operations)
+        occurrences = {o["id"]: o for o in case["occurrences"]}
+        for relation in case["relations"]:
+            left, right = (occurrences[relation[k]]["operationId"] for k in ("from", "to"))
+            if relation["kind"] == "same_edge":
+                left, right = sorted((left, right))
+            pairs[(relation["kind"], left, right)].add(case["id"])
+    pairs = {k: tuple(sorted(v)) for k, v in pairs.items()}
+    generation = digest([operations, cases, model.snapshot_id])
+    return dict(operations=operations, cases=list(cases.values()), canonical=True), cases, pairs, generation, InteractionIndexes(
+        cases, operations, pairs)
+
+
+def gap_codes(case, resolved):
+    """Classify explicit specification gaps without deriving expectations from RTL."""
+    if not case["expectations"]:
+        return ["no_expectation"]
+    codes, literals = set(), {}
+    for item in case["expectations"]:
+        value = item["expectation"]
+        if value["kind"] == "undefined":
+            codes.add("undefined")
+        elif value["kind"] == "unknown":
+            codes.add("unknown")
+        if not value["sourceAnchorRefs"] or any(a not in resolved for a in value["sourceAnchorRefs"]):
+            codes.add("basis_unconfirmed")
+        if value["kind"] == "literal":
+            from model_loader import digest
+            point = (item["stepRef"], item["phase"], digest(item["observable"]))
+            literals.setdefault(point, set()).add(digest(value["value"]))
+    if any(len(values) > 1 for values in literals.values()):
+        codes.add("conflict")
+    return sorted(codes)

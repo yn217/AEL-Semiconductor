@@ -141,8 +141,8 @@ module top #(parameter N=1)();
   end
 endmodule
 """
-        result = elaboration.compile_profile(dict(sources=[dict(id="ART-RTL", text=source)],
-            tops=["top"], defines={"BASE": "2"}, parameters={"N": "3"}))
+        result = elaboration.compile_profile(dict(sources=[dict(id="ART-RTL", path="top.sv", text=source)],
+            includes=[], includeDirs=[], tops=["top"], defines={"BASE": "2"}, parameters={"N": "3"}))
         self.assertEqual(result["status"], "elaborated", result.get("diagnostics"))
         leaves = [row for row in result["items"] if row["module"] == "leaf"]
         self.assertEqual([row["path"] for row in leaves], ["top.g[0].u", "top.g[1].u", "top.g[2].u"])
@@ -150,8 +150,8 @@ endmodule
         self.assertEqual(leaves[2]["artifactId"], "ART-RTL")
 
     def test_invalid_design_is_not_reported_as_elaborated(self):
-        result = elaboration.compile_profile(dict(sources=[dict(id="ART-RTL", text="module top; missing u(); endmodule")],
-            tops=["top"], defines={}, parameters={}))
+        result = elaboration.compile_profile(dict(sources=[dict(id="ART-RTL", path="top.sv", text="module top; missing u(); endmodule")],
+            includes=[], includeDirs=[], tops=["top"], defines={}, parameters={}))
         self.assertEqual(result["status"], "error")
         self.assertFalse(result["items"])
 

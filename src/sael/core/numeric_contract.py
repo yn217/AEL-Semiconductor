@@ -3,9 +3,15 @@
 
 def check_operand_formats(op, result):
     diags = []
-    if op.get('width') != result.get('width'):
+    widths = (op.get('width'), result.get('width'))
+    if 'unknown' in widths or None in widths:
+        diags.append('width_unknown')
+    elif widths[0] != widths[1]:
         diags.append('width_mismatch')
-    if bool(op.get('signed')) != bool(result.get('signed')):
+    signs = (op.get('signed'), result.get('signed'))
+    if not all(type(s) is bool for s in signs):
+        diags.append('signedness_unknown')
+    elif signs[0] != signs[1]:
         diags.append('signedness_mismatch')
     return diags
 

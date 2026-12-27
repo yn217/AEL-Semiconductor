@@ -13,6 +13,8 @@
 #matrix .mx-bar, #matrix .mx-metrics { display: flex; align-items: center; gap: 10px; flex-wrap: wrap }
 #matrix .mx-bar strong { font-size: 16px }
 #matrix .mx-bar strong + small, #matrix .mx-bar select { margin-right: auto }
+#matrix .mx-bar details label { display: flex; align-items: center; gap: 5px; }
+#matrix .mx-bar details input[type="checkbox"] { width: auto; margin: 0; }
 #matrix .mx-metrics { padding: 9px 0; border-block: 1px solid var(--line); color: var(--a) }
 #matrix .mx-metrics span { padding: 0 12px; border-right: 1px solid var(--line) }
 #matrix .mx-coverage { color: var(--text); border-block-end: 0 }

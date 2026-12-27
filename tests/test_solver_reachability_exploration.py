@@ -27,7 +27,26 @@ class Tests(unittest.TestCase):
             ip.propose(axis="x", lower="5", upper="4", comparisons=[], boundaries=[], context={})
         r = ip.propose(axis="x", lower="0", upper="3", comparisons=[dict(operator="<", constant="99")],
                        boundaries=[], context={})
-        self.assertEqual(len(r["partitions"]), 1)
+        self.assertEqual(len(r["partitions"]), 4)
+
+    def test_endpoint_perspectives_are_singled(self):
+        r = ip.propose(axis="x", lower="0", upper="5", comparisons=[], boundaries=[], context={})
+        self.assertEqual([(p["lower"], p["upper"]) for p in r["partitions"]],
+                         [("0", "0"), ("1", "1"), ("2", "3"), ("4", "4"), ("5", "5")])
+
+    def test_diagnose_gap_overlap_outside_empty(self):
+        def part(a, b):
+            return dict(lower=a, upper=b)
+        self.assertEqual(ip.diagnose("0", "8", fifo()["partitions"]), [])
+        self.assertEqual(ip.diagnose("0", "8", [part("0", "2"), part("4", "8")]),
+                         [dict(kind="gap", lower="3", upper="3")])
+        self.assertEqual(ip.diagnose("0", "8", [part("0", "4"), part("3", "8")]),
+                         [dict(kind="overlap", lower="3", upper="4")])
+        self.assertEqual(ip.diagnose("0", "8", [part("-1", "8")]),
+                         [dict(kind="outside", lower="-1", upper="8"), dict(kind="gap", lower="0", upper="8")])
+        self.assertEqual(ip.diagnose("0", "8", [part("5", "4"), part("0", "8")]),
+                         [dict(kind="empty", lower="5", upper="4")])
+        self.assertEqual(ip.diagnose("0", "2", []), [dict(kind="gap", lower="0", upper="2")])
 
     def test_skeleton_counts_and_transactions(self):
         self.assertEqual(h.skeleton_count("simultaneous_k", 3, 4, 6), 15)
@@ -57,6 +76,9 @@ class Tests(unittest.TestCase):
         self.assertEqual(ep.classify(inputs_complete=False), "unknown")
         self.assertEqual(ep.classify(solver_result="unsat"), "proven_unsat")
         self.assertEqual(ep.classify(solver_result="timeout"), "unknown")
+        for result in ("error", "canceled", "sat", "unsupported", "anything-else"):
+            self.assertEqual(ep.classify(solver_result=result), "unknown")
+            self.assertEqual(ep.classify(solver_result=result, expanded=True), "unknown")
         self.assertEqual(ep.classify(budget_exhausted=True), "deferred")
         self.assertEqual(ep.classify(), "pending")
 

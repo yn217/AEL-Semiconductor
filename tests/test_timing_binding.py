@@ -29,6 +29,20 @@ b1 "
 
 
 class TimingBindingTests(unittest.TestCase):
+    def test_versioned_reverse_and_ambiguous_or_wrong_width_signals(self):
+        version = dict(timingId='T1', revision='r2', contentHash='c2')
+        sid = next(sid for sid, name, _ in self.signals if name == 'top.data')
+        self.assertTrue(timing_binding.reverse(self.binding, self.meta, self.signals, sid, 20, 'core', version)
+                        ['chartVersionChecked'])
+        self.assertEqual(timing_binding.reverse(self.binding, self.meta, self.signals, sid, 20, 'core',
+                         dict(version, revision='old'))['status'], 'versionMismatch')
+        self.binding['signals'][0]['width'] = 8
+        self.assertEqual(timing_binding.reverse(self.binding, self.meta, self.signals, sid, 20, 'core', version)
+                         ['status'], 'domainOrSignalMismatch')
+        self.binding['signals'].append(dict(self.binding['signals'][1]))
+        self.assertEqual(timing_binding.resolve(self.binding, self.request, self.meta, self.signals)['status'],
+                         'invalidRequest')
+
     def setUp(self):
         self.tmp = TemporaryDirectory()
         root = Path(self.tmp.name)

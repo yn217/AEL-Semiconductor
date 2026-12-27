@@ -7,7 +7,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import external_integration as ei
 import sael_mcp
-from external_integration import SyncSession, check_capability, may_auto_follow, resolve_ids
+from external_integration import SyncSession, check_capability, may_auto_follow, resolve_ids, artifact_version_matches
 
 ROOT = Path(__file__).resolve().parents[1]
 M = {"selectionKinds": ["instance", "net"]}
@@ -28,6 +28,11 @@ def sess():
 
 
 class T(unittest.TestCase):
+    def test_missing_artifact_identity_never_matches(self):
+        self.assertFalse(artifact_version_matches({}, None, None))
+        self.assertFalse(artifact_version_matches({'profileId': 'p', 'revisionDigest': ''}, 'p', ''))
+        self.assertTrue(artifact_version_matches({'profileId': 'p', 'revisionDigest': 'd'}, 'p', 'd'))
+
     def test_capability(self):
         self.assertEqual(check_capability(M, "instance"), "resolved")
         self.assertEqual(check_capability(M, "port"), "unsupported")

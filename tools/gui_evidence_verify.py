@@ -6,6 +6,11 @@ from pathlib import Path
 import re
 
 DIGEST_FIELDS = ("logDigest", "screenshotDigest", "traceDigest")
+SECRET_PATTERNS = (
+    re.compile(rb"-----BEGIN (?:[A-Z0-9 ]+ )?PRIVATE KEY-----"),
+    re.compile(rb"\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{30,}|AKIA[A-Z0-9]{16})\b"),
+    re.compile(rb"authorization\s*:\s*bearer\s+[A-Za-z0-9._~+/=-]{16,}", re.I),
+)
 
 
 def verify_run_evidence(runs, root):
@@ -41,15 +46,27 @@ def verify_run_evidence(runs, root):
                     errors.append(field + ":OUTSIDE_ROOT_OR_NOT_FILE")
                     continue
                 h = hashlib.sha256()
+                size, tail, sensitive = 0, b"", False
                 with path.open("rb") as stream:
                     for block in iter(lambda: stream.read(1024 * 1024), b""):
                         h.update(block)
+                        size += len(block)
+                        if field == "logDigest":
+                            sample = tail + block
+                            sensitive |= any(pattern.search(sample) is not None for pattern in SECRET_PATTERNS)
+                            tail = sample[-512:]
+                if not size:
+                    errors.append(field + ":EMPTY_FILE")
+                if sensitive:
+                    errors.append(field + ":POSSIBLE_SECRET")
                 if h.hexdigest() != digest:
                     errors.append(field + ":DIGEST_MISMATCH")
             except (OSError, ValueError, RuntimeError):
                 errors.append(field + ":UNAVAILABLE")
         if run.get("result") == "PASS" and not any(run.get(f) for f in DIGEST_FIELDS):
             errors.append("PASS_WITHOUT_EVIDENCE")
+        elif run.get("result") == "PASS" and not (run.get("logDigest") or run.get("traceDigest")):
+            errors.append("PASS_WITHOUT_EXECUTION_EVIDENCE")
         results.append(dict(runId=run.get("runId"), errors=errors))
     return dict(status="BLOCKED" if not results or any(r["errors"] for r in results) else "VERIFIED",
                 runs=results)

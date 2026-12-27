@@ -47,8 +47,11 @@ class Arithmetic(unittest.TestCase):
         self.assertEqual(run('true_ || 1 / 0 == 1', dict(true_=dict(type='Bool', value=True)))['status'], 'error')
 
     def test_malformed_is_not_a_value(self):
-        for text in ('1 +', '* 2', '1 + * 2', '- 7', 'min(1,', 'min(1 2)'):
+        for text in ('1 +', '* 2', '1 + * 2', 'min(1,', 'min(1 2)'):
             self.assertEqual(run(text)['status'], 'unsupported', text)
+
+    def test_unary_minus_is_a_value(self):
+        self.assertEqual(num(run('- 7')), -7)
 
 
 class Functions(unittest.TestCase):

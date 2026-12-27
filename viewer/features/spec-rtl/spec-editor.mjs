@@ -208,9 +208,66 @@ export function renderSpecEditorShell(doc, host, input = {}, handlers = {}){
     }
     root.append(bar)
   }
+  if(handlers.restoreDraft&&input.draftState==='editing'&&!input.editing){
+    const label=doc.createElement('label'),file=doc.createElement('input')
+    label.textContent='保存した Draft を再開 '
+    file.type='file';file.accept='.json,application/json'
+    file.addEventListener('change',()=>{if(file.files[0])handlers.restoreDraft(file.files[0])})
+    label.append(file);root.append(label)
+  }
   renderPanes(doc, root, model, input, handlers)
   host.replaceChildren(root)
   return model
+}
+
+// Session-only drafts remain in memory and are scoped to the exact workspace
+// identity. Never evict a user's retained draft silently.
+export function createSessionSpecDrafts({maxEntries=8,maxBytes=2_000_000}={}){
+  const entries=new Map()
+  const key=scope=>JSON.stringify([scope.projectId,scope.profileId,scope.snapshotId,scope.artifactId])
+  return {
+    has(scope){return entries.has(key(scope))},
+    read(scope){const value=entries.get(key(scope));return value?structuredClone(value):null},
+    write(scope,draft){
+      if(!scope.projectId||!scope.profileId||!scope.snapshotId||!scope.artifactId||
+        draft?.artifactId!==scope.artifactId||draft.baseSnapshotId!==scope.snapshotId)return false
+      const id=key(scope),encoded=JSON.stringify(draft)
+      if(new TextEncoder().encode(encoded).length>maxBytes||(!entries.has(id)&&entries.size>=maxEntries))return false
+      entries.set(id,JSON.parse(encoded));return true
+    },
+    remove(scope){entries.delete(key(scope))},
+    clear(){entries.clear()}
+  }
+}
+
+// Restore only into a clean editor after rechecking the current source anchors.
+export async function restoreSpecDraft(editor,saved,check){
+  const current=editor.draft
+  if(editor.state!=='editing'||current.operations.length)throw Error('空の編集画面で再開してください')
+  if(!saved||saved.artifactId!==current.artifactId||saved.baseSnapshotId!==current.baseSnapshotId||
+    saved.baseDigest!==current.baseDigest)throw Error('Draft の対象または版が一致しません')
+  if(!Array.isArray(saved.operations)||!saved.operations.length||saved.operations.length>1000)
+    throw Error('Draft の編集内容が不正です')
+  const operations=saved.operations.map((op,i)=>{
+    if(!op||!['replace_span','insert_before','insert_after','delete_span'].includes(op.kind)||
+      !validSpan(op.range)||typeof op.targetAnchorRef!=='string'||!op.targetAnchorRef||
+      !/^[a-f0-9]{64}$/.test(op.expectedOldDigest??'')||
+      (op.kind!=='delete_span'&&typeof op.replacement!=='string'))
+      throw Error('Draft の編集範囲が不正です')
+    return {id:'draft:op-'+(i+1),kind:op.kind,range:{start:op.range.start,end:op.range.end},
+      targetAnchorRef:op.targetAnchorRef,expectedOldDigest:op.expectedOldDigest,
+      ...(op.kind==='delete_span'?{}:{replacement:op.replacement}),
+      affectedEntityRefs:Array.isArray(op.affectedEntityRefs)?op.affectedEntityRefs.filter(x=>typeof x==='string'):[]}
+  })
+  const ranges=operations.map(op=>op.range).sort((a,b)=>a.start-b.start)
+  if(ranges.some((r,i)=>i>0&&r.start<ranges[i-1].end))throw Error('Draft の編集範囲が重複しています')
+  const result=await check({...current,operations})
+  if(result.status===409)throw Error('原文の版が変わりました。Draft を再確認してください')
+  if(result.ok!==true||result.diagnostics?.length)throw Error('原文アンカーの検査に失敗しました')
+  if(editor.state!=='editing'||editor.draft.revision!==current.revision||editor.draft.operations.length)
+    throw Error('検査中に編集状態が変わりました')
+  for(const op of operations)editor.apply(op)
+  return editor.draft
 }
 
 // Mounts the shell as a CompareWorkspace viewer and wires toolbar and selection to a real editor.
@@ -221,7 +278,23 @@ export function mountSpecEditor(doc, host, {editor, elements = [], snapshotId, t
     tab, snapshotId, rightKind: right, rightText, elements:currentElements(),
     sourceText:tab==='source'?sourceText:undefined, diff, threeWay: merge, draftState: editor.state,
     selectedId:lastSelection?.id,editing,error:lastError,canEditSource:typeof sourceText==='string'
-  }, {select, action, tab:id=>{tab=id;lastSelection=null;editing=null;draw()},
+  }, {select, action, tab:id=>{
+    if(editing&&id!==tab){lastError='編集中の原文を Draft に反映するか取り消してください。';draw();return}
+    tab=id;lastSelection=null;draw()
+  },
+    restoreDraft:typeof check==='function'?async file=>{
+      try{
+        if(file.size>2_000_000)throw Error('Draft ファイルが大きすぎます')
+        const saved=JSON.parse(await file.text())
+        await restoreSpecDraft(editor,saved,async draft=>{
+          const result=await check(draft)
+          if(editing)throw Error('原文の編集中です。反映または取消の後に再開してください')
+          return result
+        })
+        lastError=null
+      }catch(error){lastError=error.message}
+      draw()
+    }:null,
     editText:value=>{if(editing)editing.text=value},
     cancelEdit:()=>{editing=null;draw()},
     applyEdit:()=>{
@@ -245,11 +318,13 @@ export function mountSpecEditor(doc, host, {editor, elements = [], snapshotId, t
       draw()
     }})
   function select(kind, source, id){
+    if(editing){lastError='編集中の原文を Draft に反映するか取り消してください。';return {accepted:false,reason:'pending_edit'}}
     const r = acceptSelection(kind, source, id)
     if(r.accepted){ lastSelection = r.selection; onSelect?.(r.selection) }
     return r
   }
   function action(id){
+    if(editing){lastError='編集中の原文を Draft に反映するか取り消してください。';draw();return}
     lastError = null
     try {
       const sel = currentElements().find(e => lastSelection && String(e.id) === lastSelection.id)
@@ -295,6 +370,7 @@ export function mountSpecEditor(doc, host, {editor, elements = [], snapshotId, t
   }
   draw()
   return {select: (k, s, i) => { const r = select(k, s, i); draw(); return r }, action, redraw: draw,
+    hasPendingEdit:()=>!!editing,
     get error(){ return lastError }, get selection(){ return lastSelection }}
 }
 
@@ -403,7 +479,7 @@ export function createResponseGate(initialSnapshotId){
   let current=initialSnapshotId,seq=0
   return {
     get snapshotId(){return current},
-    setVersion(id){current=id},
+    setVersion(id){if(current!==id){current=id;seq++}},
     request(){return {snapshotId:current,seq:++seq}},
     accept(ticket){
       if(!ticket||ticket.snapshotId!==current)return {accepted:false,reason:'stale_version'}

@@ -59,7 +59,9 @@ def run_rtl(rtl_text, plusargs, workdir):
     rtl = work / "async_fifo.sv"
     rtl.write_text(rtl_text, encoding="utf8")
     build = subprocess.run(
-        ["verilator", "--binary", "--timing", "--top-module", "async_fifo_trace_tb",
+        # The bench's clock offsets and periods are run-time plusargs, all non-zero. Verilator 5.052
+        # warns (ZERODLY) that such a delay is not known at compile time; 5.020 does not.
+        ["verilator", "--binary", "--timing", "-Wno-ZERODLY", "--top-module", "async_fifo_trace_tb",
          "--Mdir", str(work / "obj_dir"), "-o", "sim", str(rtl), str(TB)],
         capture_output=True, text=True, cwd=work)
     if build.returncode:

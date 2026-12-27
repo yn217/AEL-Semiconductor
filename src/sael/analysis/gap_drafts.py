@@ -136,6 +136,31 @@ def export_review(model, case_id, expectation_id, draft_id, revision, *, impact_
         impact[name] = dict(status=links['status'], targets=links['targets'], targetCount=links['targetCount'],
                             byRequirement={rid: by_requirement[rid] for rid in standing['requirements'][:50]},
                             unapprovedRequirementCount=sum(1 for state in by_requirement.values() if state != 'approved'))
+    # A draft does not change the specification or discharge any downstream work.
+    # Keep existing approved links visible as evidence to recheck, not as proof
+    # that the proposed replacement has been implemented or verified.
+    remaining = []
+    records = getattr(model, 'records', {}) or {}
+    selected = set(standing['requirements'][:50])
+    obligations, patterns = {}, {}
+    for key in standing['obligations']:
+        rid = records.get(key, {}).get('requirementId')
+        if rid in selected:
+            obligations.setdefault(rid, []).append(key)
+    for key in standing['patterns']:
+        for rid in selected.intersection(records.get(key, {}).get('requirements') or ()):
+            patterns.setdefault(rid, []).append(key)
+    for rid in standing['requirements'][:50]:
+        rtl = standing['rtl']['byRequirement'][rid]
+        verification = standing['verification']['byRequirement'][rid]
+        remaining.append(dict(requirementId=rid,
+            specification='draft_review_required',
+            rtl='review_existing_link' if rtl == 'approved' else 'resolve_link',
+            verification='review_existing_link' if verification == 'approved' else 'resolve_link',
+            obligations=obligations.get(rid, [])[:50], patterns=patterns.get(rid, [])[:50],
+            execution='not_assessed'))
+    impact['remainingWork'] = dict(total=len(standing['requirements']), items=remaining,
+                                   truncated=len(standing['requirements']) > len(remaining), status='candidate')
     return dict(format='sael-gap-review-v1', status='draft', diffScope='anchor-snippet',
                 draft=draft, unifiedDiff=diff, impact=impact)
 

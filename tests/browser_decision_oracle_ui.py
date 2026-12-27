@@ -14,7 +14,7 @@ import serve
 
 ORACLE = json.loads((ROOT / "tests/contracts/fifo-decision-oracle.json").read_text(encoding="utf-8"))
 PRE_BY_OCC = {"empty": 0, "middle": 4, "full": 8}
-STATE_PREFIXES = {"記述あり", "根拠未確認"}
+FIFO_INITIAL_STATE = "根拠未確認"
 
 
 def open_dialog(page):
@@ -53,9 +53,13 @@ EXPRESSIONS = {"pre": lambda pre: pre, "pre-1": lambda pre: pre - 1, "pre+1": la
 
 
 def shown_value(text, pre):
-    value = text.partition(" · ")[2]
+    state, separator, value = text.partition(" · ")
+    assert separator and state, text
     if value.startswith("integer: "):
-        return int(value[len("integer: "):])
+        literal = value[len("integer: "):]
+        assert literal.lstrip("-").isdigit(), text
+        return int(literal)
+    assert value in EXPRESSIONS, text
     return EXPRESSIONS[value](pre)
 
 
@@ -76,7 +80,8 @@ def check_fifo_rows(page, dialog):
         for output, expected in ref["expected"].items():
             text = row[output]
             state = text.partition(" · ")[0]
-            assert state in STATE_PREFIXES, (ref["id"], output, text)
+            assert state == FIFO_INITIAL_STATE, (ref["id"], output, text)
+            assert type(expected) is int, (ref["id"], output, expected)
             if not text.partition(" · ")[2].startswith("integer: "):
                 expression_cells += 1
             assert shown_value(text, pre) == expected, (ref["id"], output, text, expected)

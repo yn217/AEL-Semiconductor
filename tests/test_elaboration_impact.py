@@ -21,6 +21,22 @@ def stored(data, items=ITEMS):
                 fileDigests=elaboration.file_digests(data), items=items)
 
 
+class StructuredIdentity(unittest.TestCase):
+    def test_same_display_path_with_different_segments_is_not_the_same_instance(self):
+        top = dict(kind='instance', name='top')
+        escaped = dict(path='top.a.b', artifactId='F2', parent='top',
+                       pathSegments=[top, dict(kind='instance', name='a.b')])
+        nested = dict(path='top.a.b', artifactId='F3', parent='top',
+                      pathSegments=[top, dict(kind='instance', name='a'), dict(kind='instance', name='b')])
+        items = [dict(path='top', artifactId='F1', pathSegments=[top]), escaped, nested]
+        new = deepcopy(DATA)
+        new['sources'][1]['text'] = 'module leaf; wire w; endmodule'                   # F2 = leaf.sv
+        result = elaboration.impact(stored(DATA, items), new)
+        self.assertEqual(result['affectedPaths'], ['top.a.b'])
+        self.assertEqual(result['unaffectedPaths'], ['top', 'top.a.b'])
+        self.assertEqual(elaboration.identity(escaped)[-1], ('instance', 'a.b', None))
+
+
 class Impact(unittest.TestCase):
     def test_unchanged_configuration_affects_nothing(self):
         self.assertEqual(elaboration.impact(stored(DATA), deepcopy(DATA))['scope'], 'none')

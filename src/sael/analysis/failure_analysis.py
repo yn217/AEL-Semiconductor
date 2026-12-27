@@ -1,0 +1,306 @@
+"""FAIL analysis procedure (docs/62 9.2). Pure functions over plain dicts; no execution, no AI.
+Causality is never confirmed here: candidates stay reviewState "candidate" until a human classifies."""
+from collections import deque
+
+CLASSES = ("rtl", "verification_env", "spec_ambiguity", "config", "infra", "undetermined")
+UNKNOWN = "unknown"
+
+
+def _time(value):
+    return value if isinstance(value, int) and not isinstance(value, bool) and value >= 0 else None
+
+
+def _in_run(record, session):
+    return (all(record.get(k, session.get(k)) == session.get(k)
+                for k in ("runId", "snapshotId", "profileId"))
+            and str(record.get("provenance") or "").lower() not in ("demo", "synthetic"))
+
+
+def _evidence_values(source, session):
+    """Unwrap scoped adapter evidence; reject foreign runs before comparing values."""
+    if not isinstance(source, dict):
+        return None
+    if "values" in source and isinstance(source["values"], dict):
+        if not all(source.get(k) == session.get(k) for k in ("runId", "snapshotId", "profileId")):
+            return None
+        if not _in_run(source, session):
+            return None
+        return source["values"]
+    return source  # In-process caller supplies the run-local map.
+
+
+def check_freshness(session, run):
+    """Step 1: manifest/freshness. Returns (ok, reasons); anything but current/same snapshot+profile is blocked."""
+    reasons = []
+    if not run:
+        return False, ["run_missing"]
+    reasons += ["manifest_missing_" + k for k in ("runId", "snapshotId", "profileId")
+                if not isinstance(run.get(k), str) or not run.get(k)]
+    if run.get("freshness") != "current":
+        reasons.append("run_" + str(run.get("freshness") or UNKNOWN))
+    if str(run.get("provenance") or "").lower() == "synthetic":
+        reasons.append("synthetic_run")
+    if str(run.get("provenance") or "").lower() == "demo":
+        reasons.append("demo_run")
+    if run.get("snapshotId") != session.get("snapshotId"):
+        reasons.append("snapshot_mismatch")
+    if run.get("profileId") != session.get("profileId"):
+        reasons.append("profile_mismatch")
+    if run.get("runId") != session.get("runId"):
+        reasons.append("run_mismatch")
+    return not reasons, reasons
+
+
+def restore_failure(row, run_id):
+    """Step 2: FailureEvent from a checkpoint result. Absent values are unknown, never zero/empty-as-fact."""
+    if row.get("status") != "fail":
+        raise ValueError("Checkpoint result is not a FAIL")
+    return dict(runId=run_id, checkpointRef=row.get("checkpointRef"), instanceRef=row.get("instanceRef", UNKNOWN),
+                eventTime=row.get("eventTime"), expected=row.get("expected", UNKNOWN), actual=row.get("actual", UNKNOWN),
+                logAnchorRefs=list(row.get("logAnchorRefs") or ()), waveRefs=list(row.get("waveRefs") or ()),
+                classification=UNKNOWN)
+
+
+def prior_mismatches(failure, events):
+    """Step 3: mismatches of the same run, with time relation. Other runs are excluded (DBG-D04)."""
+    out = []
+    for event in events:
+        if event.get("runId") != failure["runId"] or event.get("checkpointRef") == failure["checkpointRef"]:
+            continue
+        t, f = _time(event.get("eventTime")), _time(failure["eventTime"])
+        relation = UNKNOWN if t is None or f is None else "before" if t < f else "same_time" if t == f else "after"
+        out.append(dict(event, relation=relation))
+    out.sort(key=lambda e: (e["relation"] != "before", _time(e.get("eventTime")) is None,
+                            _time(e.get("eventTime")) or 0, str(e.get("checkpointRef"))))
+    return out
+
+
+STRUCTURAL_KINDS = ("data", "control", "connect", "clock", "reset")
+
+
+def build_dependency_graph(edges):
+    """docs/75 6.1 PathEdge list {fromEndpoint,toEndpoint,kind} -> {load: [drivers]}. Structural edges only;
+    malformed edges are rejected rather than guessed. certainty/guards are not interpreted here."""
+    graph = {}
+    for edge in edges:
+        if not isinstance(edge, dict):
+            raise ValueError("PathEdge must be an object")
+        src, dst = edge.get("fromEndpoint"), edge.get("toEndpoint")
+        if not all(isinstance(x, str) and x for x in (src, dst)):
+            raise ValueError("PathEdge needs fromEndpoint and toEndpoint")
+        if edge.get("kind") not in STRUCTURAL_KINDS:
+            raise ValueError("PathEdge kind must be one of " + ",".join(STRUCTURAL_KINDS))
+        ups = graph.setdefault(dst, [])
+        if src not in ups:
+            ups.append(src)
+    return graph
+
+
+def upstream_paths(graph, start, limit=100):
+    """Step 4: BFS over structural dependencies (node -> upstream nodes), cycle-safe. Returns {node: path}."""
+    if not isinstance(graph, dict):
+        graph = build_dependency_graph(graph)
+    paths, queue = {}, deque([(start, (start,))])
+    seen = {start}
+    while queue and len(paths) < limit:
+        node, path = queue.popleft()
+        for up in graph.get(node, ()):
+            if up not in seen:
+                seen.add(up)
+                paths[up] = list(path + (up,))
+                queue.append((up, path + (up,)))
+    return paths
+
+
+def verify_values(failure, wave, log):
+    """Step 5: compare reported actual with waveform/log at the event time. Missing data -> missingEvidence."""
+    missing, checks = [], []
+    for kind, source in (("wave", wave), ("log", log)):
+        refs = failure["waveRefs"] if kind == "wave" else failure["logAnchorRefs"]
+        if not source or not refs:
+            missing.append(kind)
+            continue
+        for ref in refs:
+            if ref not in source:
+                missing.append(f"{kind}:{ref}")
+            elif failure["eventTime"] is None or failure["actual"] == UNKNOWN:
+                checks.append(dict(ref=ref, result=UNKNOWN))
+            else:
+                value = source[ref].get(failure["eventTime"], None)
+                checks.append(dict(ref=ref, observed=value, result=UNKNOWN if value is None else
+                                   "match" if value == failure["actual"] else "differs"))
+    for c in checks:
+        if c["result"] == UNKNOWN and c["ref"] not in missing:
+            missing.append(c["ref"])
+    return dict(checks=checks, missingEvidence=missing)
+
+
+def build_candidates(failure, mismatches, paths, verification):
+    """Step 6: candidates with counter-evidence. Never confirmed; temporal precedence alone is not causal."""
+    out = []
+    contradicted = any(c["result"] == "differs" for c in verification["checks"])
+    for m in mismatches:
+        ref = m.get("instanceRef")
+        path = paths.get(ref)
+        if path is None:
+            continue
+        counter = []
+        if m["relation"] != "before":
+            counter.append(f"mismatch_not_earlier:{m['relation']}")
+        if contradicted:
+            counter.append("wave_or_log_differs_from_reported_actual")
+        out.append(dict(failureRef=failure["checkpointRef"], upstreamRefs=[ref], dependencyPaths=[" -> ".join(path)],
+                        observedMismatchRefs=[m["checkpointRef"]], hypothesis="upstream_mismatch",
+                        counterEvidenceRefs=counter, missingEvidenceRefs=list(verification["missingEvidence"]),
+                        reviewState="candidate"))
+    out.append(dict(failureRef=failure["checkpointRef"], upstreamRefs=[], dependencyPaths=[], observedMismatchRefs=[],
+                    hypothesis="checker_error", counterEvidenceRefs=[],
+                    missingEvidenceRefs=list(verification["missingEvidence"]), reviewState="candidate"))
+    return out
+
+
+def reproduction_request(failure):
+    """A request for the explicit docs/63 rerun operation. Nothing is executed or approved here."""
+    return dict(operation="63_explicit_rerun", state="not_executed", approval="required",
+                runId=failure["runId"], checkpointRef=failure["checkpointRef"])
+
+
+def record_rerun(history, rerun):
+    """Append a rerun result (made by the 63 operation) to the history. Earlier entries, including the
+    original FAIL, are kept; a runId is never reused (docs/63 9.1)."""
+    for key in ("runId", "status"):
+        if not isinstance(rerun.get(key), str) or not rerun[key]:
+            raise ValueError("rerun needs " + key)
+    if any(h.get("runId") == rerun["runId"] for h in history):
+        raise ValueError("runId already in history")
+    return [dict(h) for h in history] + [dict(rerun, origin="63_explicit_rerun")]
+
+
+def navigation_links(failure):
+    """Both directions between the FAIL and its evidence refs. Only refs the failure already carries."""
+    targets = ([("checkpoint", failure["checkpointRef"]), ("instance", failure.get("instanceRef"))]
+               + [("log", r) for r in failure.get("logAnchorRefs", ())]
+               + [("wave", r) for r in failure.get("waveRefs", ())])
+    targets = [(k, r) for k, r in targets if r and r != UNKNOWN]
+    key = dict(runId=failure["runId"], checkpointRef=failure["checkpointRef"])
+    return dict(forward=[dict(kind=k, ref=r) for k, r in targets],
+                backward=[dict(kind=k, ref=r, failure=key) for k, r in targets])
+
+
+def classify(record, category, reviewer):
+    """Step 7: human classification only. Returns a new record; original FAIL is kept."""
+    if category not in CLASSES:
+        raise ValueError("Unknown classification")
+    if not reviewer:
+        raise ValueError("Reviewer required")
+    return dict(record, classification=category, reviewedBy=reviewer,
+                reviewState="undetermined" if category == "undetermined" else "human_classified")
+
+
+def analyze(session, run, row, events, graph, wave=None, log=None):
+    ok, reasons = check_freshness(session, run)
+    if not ok:
+        return dict(state="blocked", reasons=reasons, candidates=[])
+    failure = restore_failure(row, run["runId"])
+    mismatches = prior_mismatches(failure, [e for e in events if _in_run(e, session)])
+    paths = upstream_paths(graph, failure["instanceRef"])
+    verification = verify_values(failure, _evidence_values(wave, session), _evidence_values(log, session))
+    return dict(state="analyzed", failure=failure, mismatches=mismatches, verification=verification,
+                candidates=build_candidates(failure, mismatches, paths, verification),
+                reproduction="requires_explicit_63_operation", reproductionRequest=reproduction_request(failure))
+
+
+# Read-only display model for FAIL analysis (docs/62 9.3). Manual records only; nothing is inferred.
+REQUIRED_FAILURE = ("runId", "checkpointRef", "expected", "actual")
+
+
+def _failure_row(event):
+    return dict(runId=event["runId"], checkpointRef=event["checkpointRef"], instanceRef=event.get("instanceRef"),
+                eventTime=event.get("eventTime"), expected=event["expected"], actual=event["actual"],
+                logAnchorRefs=list(event.get("logAnchorRefs", [])), waveRefs=list(event.get("waveRefs", [])),
+                classification=event.get("classification") or "unknown")
+
+
+def candidate_state(candidate):
+    """'confirmed' needs human approval, an observed mismatch and no missing evidence."""
+    if candidate.get("reviewState") != "approved":
+        return "unreviewed"
+    if not candidate.get("observedMismatchRefs") or candidate.get("missingEvidenceRefs"):
+        return "insufficient_evidence"
+    return "confirmed"
+
+
+def wave_range(event, margin):
+    time = event.get("eventTime")
+    if not isinstance(time, int) or isinstance(time, bool) or not isinstance(margin, int) or margin < 0:
+        return None
+    return dict(start=max(0, time - margin), end=time + margin, runId=event["runId"])
+
+
+def build_view(session, failures, mismatches, candidates, margin=10):
+    """Three separate columns plus excluded records. Other-run/snapshot/profile data is excluded, never merged."""
+    run = session["runId"]
+    for event in failures:
+        missing = [k for k in REQUIRED_FAILURE if event.get(k) in (None, "")]
+        if missing:
+            raise ValueError("FailureEvent missing " + ",".join(missing))
+
+    def in_scope(r):
+        return (r.get("snapshotId", session["snapshotId"]) == session["snapshotId"]
+                and r.get("profileId", session["profileId"]) == session["profileId"]
+                and str(r.get("provenance") or "").lower() not in ("demo", "synthetic"))
+
+    excluded = [e for e in failures if not in_scope(e)]
+    usable = [e for e in failures if in_scope(e)]
+    reported = sorted((e for e in usable if e["runId"] == run),
+                      key=lambda e: (_time(e.get("eventTime")) is None, _time(e.get("eventTime")) or 0))
+    history = [_failure_row(e) for e in usable if e["runId"] != run]
+    same = [m for m in mismatches if m.get("runId") == run and in_scope(m)]
+    excluded += [m for m in mismatches if m not in same]
+    timed = [m for m in same if _time(m.get("eventTime")) is not None]
+    if not same:
+        first = dict(state="unknown", reason="no observed mismatch registered")
+    elif len(timed) != len(same):
+        first = dict(state="unknown", reason="mismatch without time; order undetermined",
+                     mismatchRefs=[m["id"] for m in same])
+    else:
+        top = min(m["eventTime"] for m in timed)
+        first = dict(state="observed", eventTime=top,
+                     mismatchRefs=sorted(m["id"] for m in timed if m["eventTime"] == top))
+    cands = []
+    for c in candidates:
+        if not in_scope(c) or c.get("runId", run) != run or str(c.get("provenance") or "").lower() in ("demo", "synthetic"):
+            excluded.append(c)
+            continue
+        state = candidate_state(c)
+        cands.append(dict(c, displayState=state, displayLabel="確定(承認済)" if state == "confirmed" else "仮説"))
+    return dict(sessionId=session["id"], snapshotId=session["snapshotId"], profileId=session["profileId"],
+                runId=run, firstObservedMismatch=first,
+                reportedFailures=[_failure_row(e) for e in reported], priorRunFailures=history,
+                causalCandidates=cands,
+                waveRanges=[r for r in (wave_range(e, margin) for e in reported) if r],
+                excluded=excluded)
+
+
+def view_for(root, target_profile=None, target_snapshot=None):
+    """Manually registered fixture root/fixture.json -> display view (docs/62 9.3); None when unreadable.
+    A different profile or snapshot returns a status with no rows; nothing is carried over."""
+    import json
+    from pathlib import Path
+    try:
+        data = json.loads((Path(root) / "fixture.json").read_text("utf-8"))
+        session = data["session"]
+        pin = (session["snapshotId"], session["profileId"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+    meta = dict(fixtureId=data.get("fixtureId"), provenance=data.get("provenance", "unspecified"),
+                snapshot=pin[0], profile=pin[1])
+    if target_profile is not None and target_profile != pin[1]:
+        return dict(meta, status="profile_mismatch", reason="fixture profile %r != requested %r" % (pin[1], target_profile))
+    if target_snapshot is not None and target_snapshot != pin[0]:
+        return dict(meta, status="snapshot_mismatch", reason="fixture snapshot %r != requested %r" % (pin[0], target_snapshot))
+    try:
+        view = build_view(session, data["failures"], data["mismatches"], data["candidates"])
+    except (KeyError, ValueError) as error:
+        return dict(meta, status="invalid", reason=str(error))
+    return dict(meta, status="ok", **view)

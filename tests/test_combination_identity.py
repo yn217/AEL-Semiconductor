@@ -10,6 +10,29 @@ from combination_identity import canonical, decision_canonical, interaction_cano
 
 
 class CombinationIdentityTests(unittest.TestCase):
+    def test_index_preserves_semantic_key_for_referenced_catalog(self):
+        from combination_index import populate
+        vectors = json.loads((ROOT / 'tests/contracts/combination-identity-vectors.json').read_text('utf8'))['cases']
+        case = next(c for c in vectors if c['id'] == 'VEC-IC-01')
+        class IndexDb:
+            def __init__(self): self.key = None
+            def execute(self, sql, args=()):
+                if "kind='InteractionCase'" in sql and 'SELECT entity_id,json' in sql:
+                    return [('C1', json.dumps(case['record']))]
+                if 'SELECT entity_id,json' in sql:
+                    kind = args[1] if len(args) > 1 else None
+                    rows = case['operations'] if kind == 'OperationDefinition' else case['resources']
+                    return [(r['id'], json.dumps(r)) for r in rows]
+                if 'INSERT INTO comb_interaction' in sql:
+                    self.key = args[2]
+                return []
+            def executemany(self, sql, rows): list(rows)
+        db = IndexDb()
+        populate(db, 'S')
+        expected = identity_key(interaction_canonical(case['record'], case['operations'], case['resources']), interaction=True)
+        self.assertIsNotNone(expected)
+        self.assertEqual(db.key, expected)
+
     def test_duplicate_referenced_ids_do_not_produce_a_key(self):
         cases = json.loads((ROOT / 'tests/contracts/combination-identity-vectors.json').read_text('utf8'))['cases']
         case = next(c for c in cases if c['id'] == 'VEC-IC-01')

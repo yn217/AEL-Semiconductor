@@ -1,6 +1,17 @@
 // Review comment thread model and safe drawer rendering (docs/76 §6.1-6.3).
 // Pure functions only: no network, no storage, no approval side effects.
 export const THREAD_STATUSES=Object.freeze(['open','resolved','stale','reopened'])
+// Findings remain review comments. They never change a requirement's approval state.
+export const SPEC_FINDING_KINDS=Object.freeze([
+  ['ambiguity','曖昧'],['conflict','矛盾'],['undefined','未定義'],['evidence','根拠不足'],
+  ['condition','条件'],['exception','例外'],['time','時間・サンプル'],['numeric','数値'],['reference','参照']
+])
+export function specFindingBody({kind,evidence,reason}){
+  const label=SPEC_FINDING_KINDS.find(([id])=>id===kind)?.[1]
+  if(!label||!evidence?.trim()||!reason?.trim())return null
+  return `仕様レビュー指摘 [${label}]\n根拠: ${evidence.trim()}\n指摘: ${reason.trim()}`
+}
+const selectionKey=s=>JSON.stringify([s?.anchorRefs??[],s?.targetRefs??[]])
 const THREAD_KEYS=['id','revision','baseSnapshotId','profileId','targetRefs','anchorRefs','status','comments','historyRefs']
 const COMMENT_KEYS=['id','actorId','createdAt','body','revision']
 const esc=t=>String(t).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'",'&#39;')
@@ -135,6 +146,8 @@ export function setupReviewComments(button,{request=fetch,snapshot,getSelection,
   const action=(label,fn)=>{const n=el('button',label);n.type='button';n.onclick=fn;return n}
   const headers={'X-SAEL-Session':snapshot.session||''}
   let sequence=0, threads=[], selected=null, selection=null, draft='', actor='', replyTo=null
+  let finding={kind:'',evidence:'',reason:''}
+  const savedDrafts=new Map()
   const status=el('p');status.setAttribute('role','status')
   const body=el('div'), controls=el('div')
   drawer.append(action('閉じる',()=>toggle(false)),status,body,controls)
@@ -144,7 +157,14 @@ export function setupReviewComments(button,{request=fetch,snapshot,getSelection,
   }
   button.onclick=()=>toggle(drawer.hidden)
   async function load(){
-    const ticket=++sequence;selection=getSelection?.()||null
+    const ticket=++sequence, nextSelection=getSelection?.()||null
+    if(selectionKey(selection)!==selectionKey(nextSelection)){
+      savedDrafts.set(selectionKey(selection),{draft,finding,replyTo})
+      const saved=savedDrafts.get(selectionKey(nextSelection))
+      draft=saved?.draft??'';finding=saved?.finding??{kind:'',evidence:'',reason:''};replyTo=saved?.replyTo??null
+      selected=null;threads=[];body.replaceChildren();controls.replaceChildren()
+    }
+    selection=nextSelection
     if(!selection?.anchorRefs?.length){status.textContent='比較画面で原文アンカーを選択してください。';body.replaceChildren();controls.replaceChildren();return}
     status.textContent='コメントを取得中…'
     try{
@@ -183,6 +203,21 @@ export function setupReviewComments(button,{request=fetch,snapshot,getSelection,
       return
     }
     controls.append(action('スレッド作成',()=>post('create',{body:draft})))
+    const findingBox=el('fieldset'), legend=el('legend','仕様レビュー指摘を作成')
+    const kind=el('select');kind.setAttribute('aria-label','指摘分類')
+    const placeholder=el('option','分類を選択');placeholder.value='';kind.append(placeholder)
+    for(const [id,label] of SPEC_FINDING_KINDS){const opt=el('option',label);opt.value=id;kind.append(opt)}
+    kind.value=finding.kind;kind.onchange=()=>finding.kind=kind.value
+    const evidence=el('textarea');evidence.setAttribute('aria-label','原文・参照の根拠')
+    evidence.placeholder='原文・参照の根拠';evidence.value=finding.evidence;evidence.oninput=()=>finding.evidence=evidence.value
+    const reason=el('textarea');reason.setAttribute('aria-label','指摘理由')
+    reason.placeholder='指摘理由';reason.value=finding.reason;reason.oninput=()=>finding.reason=reason.value
+    findingBox.append(legend,kind,evidence,reason,action('指摘を登録',()=>{
+      const body=specFindingBody(finding)
+      if(!body){status.textContent='分類、根拠、指摘理由を入力してください。';return}
+      void post('create',{body},true)
+    }))
+    controls.append(findingBox)
     if(selected){
       controls.append(action('返信'+(replyTo?' · '+replyTo:''),()=>post('reply',{body:draft,...(replyTo?{replyTo}:{})})))
       for(const c of selected.comments)controls.append(action(c.id+' に返信',()=>{replyTo=c.id;render()}))
@@ -196,7 +231,10 @@ export function setupReviewComments(button,{request=fetch,snapshot,getSelection,
     }
     controls.append(action('再取得',load))
   }
-  async function post(operation,extra){
+  async function post(operation,extra,isFinding=false){
+    if(selectionKey(selection)!==selectionKey(getSelection?.())){
+      await load();status.textContent='対象が変わりました。内容を確認して再操作してください。';return
+    }
     if(!actor.trim()){status.textContent='投稿者を入力してください。';return}
     const ticket=++sequence
     try{
@@ -207,7 +245,10 @@ export function setupReviewComments(button,{request=fetch,snapshot,getSelection,
       if(ticket!==sequence)return
       if(r.status===409){await load();status.textContent='競合しました。未送信文を保持しています。';return}
       if(!r.ok)throw Error('投稿できません。入力を保持しています。')
-      const data=await r.json();selected=data.thread;draft='';replyTo=null;await load()
+      const data=await r.json();selected=data.thread
+      if(isFinding)finding={kind:'',evidence:'',reason:''}
+      else {draft='';replyTo=null}
+      await load()
     }catch(e){if(ticket===sequence)status.textContent=e.message}
   }
   return {refresh:()=>{if(!drawer.hidden)load()},close:()=>toggle(false)}

@@ -5,10 +5,22 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from decision_diff import difference
+from decision_diff import difference, overlapping_approval_impact
 
 
 class DecisionDiffTests(unittest.TestCase):
+    def test_changed_rule_overlap_marks_only_relevant_approvals(self):
+        def rule(name, values, output='Q'):
+            return dict(id=name, selector={'state': values}, expectations={output: {'kind': 'literal'}})
+        before = dict(axes=[dict(id='state', partitions=[dict(id=x) for x in ('empty', 'full')])],
+                      rules=[rule('EMPTY', ['empty']), rule('FULL', ['full']), rule('OTHER', ['full'], 'Z')])
+        after = dict(before, rules=before['rules'] + [rule('CONTRADICTION', ['full'])])
+        impact = overlapping_approval_impact(before, after, ['EMPTY', 'FULL', 'OTHER'])
+        self.assertEqual(impact, dict(ruleIds=['FULL'], complete=True))
+        limited = overlapping_approval_impact(before, after, ['EMPTY', 'FULL', 'OTHER'], max_checks=0)
+        self.assertFalse(limited['complete'])
+        self.assertIn('FULL', limited['ruleIds'])
+
     def test_matches_explicit_coordinates(self):
         rng = random.Random(42)
         for _ in range(100):

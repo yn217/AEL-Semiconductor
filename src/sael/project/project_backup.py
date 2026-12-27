@@ -8,6 +8,7 @@ import json
 import os
 import shutil
 import sqlite3
+import tempfile
 from contextlib import closing
 from pathlib import Path
 
@@ -144,20 +145,60 @@ def restore(backup, target, expected_project_id=None, overwrite_approved=False):
                 validationResult="hash_verified", derivedIndex="rebuild_required")
 
 
+def _check_database(path):
+    with closing(sqlite3.connect(Path(path).resolve().as_uri() + "?mode=ro", uri=True)) as db:
+        if db.execute("PRAGMA integrity_check").fetchall() != [("ok",)]:
+            raise BackupError("integrity_check_failed")
+        if db.execute("PRAGMA foreign_key_check").fetchall():
+            raise BackupError("foreign_key_check_failed")
+
+
+def _offline_paths(paths):
+    paths = [Path(p).resolve() for p in paths]
+    if len(set(paths)) != len(paths):
+        raise BackupError("duplicate_database")
+    for p in paths:
+        if not p.is_file():
+            raise BackupError("database_missing:" + p.name)
+        if any(p.with_name(p.name + suffix).exists() for suffix in ("-wal", "-journal")):
+            raise BackupError("database_not_quiescent:" + p.name)
+    return paths
+
+
+def _sqlite_copy(source, destination):
+    with closing(sqlite3.connect(source.resolve().as_uri() + "?mode=ro", uri=True)) as src, \
+            closing(sqlite3.connect(destination)) as dst:
+        src.backup(dst)
+    _check_database(destination)
+
+
 def migrate_databases(paths, steps, target_version, interrupt_after=None):
     """Migrate SQLite files via user_version steps ({from_version: sql}).
 
     All migrations run on copies after a backup of every DB. Any failure leaves all
     originals untouched; a failure while swapping rolls swapped DBs back from backups.
     """
-    paths = [Path(p) for p in paths]
+    paths = _offline_paths(paths)
+    if type(target_version) is not int or target_version < 0:
+        raise BackupError("invalid_target_version")
     work, backups = {}, {}
+    created = []
+    completed = False
     try:
         for p in paths:
             backups[p] = p.with_name(p.name + ".bak")
-            shutil.copy2(p, backups[p])
-            work[p] = p.with_name(p.name + ".mig")
-            shutil.copy2(p, work[p])
+            checksum = p.with_name(p.name + ".bak.sha256")
+            if backups[p].exists() or checksum.exists():
+                raise BackupError("backup_exists:" + p.name)
+            backups[p].touch(exist_ok=False)
+            created.append(backups[p])
+            _sqlite_copy(p, backups[p])
+            checksum.write_text(sha256(backups[p]), encoding="ascii")
+            created.append(checksum)
+            fd, name = tempfile.mkstemp(prefix=p.name + ".", suffix=".mig", dir=p.parent)
+            os.close(fd)
+            work[p] = Path(name)
+            _sqlite_copy(backups[p], work[p])
             with closing(sqlite3.connect(work[p])) as db:
                 v = db.execute("PRAGMA user_version").fetchone()[0]
                 if v > target_version:
@@ -167,36 +208,53 @@ def migrate_databases(paths, steps, target_version, interrupt_after=None):
                         raise BackupError(f"no_migration_path:{p.name}:{v}")
                     db.executescript("BEGIN;" + steps[v] + f";PRAGMA user_version={v + 1};COMMIT;")
                     v += 1
-                if db.execute("PRAGMA integrity_check").fetchall() != [("ok",)]:
-                    raise BackupError("integrity_check_failed")
+            _check_database(work[p])
         swapped = []
         try:
+            _offline_paths(paths)
             for i, p in enumerate(paths):
                 if interrupt_after == i:
                     raise BackupError("interrupted")
                 os.replace(work[p], p)
                 swapped.append(p)
         except BaseException:
+            # Keep every backup if restoring a swapped database itself fails.
+            completed = bool(swapped)
             for p in swapped:
                 shutil.copy2(backups[p], p)
+            completed = False
             raise
+        completed = True
     finally:
         for p in work.values():
             p.unlink(missing_ok=True)
+        if not completed:
+            for p in created:
+                p.unlink(missing_ok=True)
     return {p.name: backups[p].name for p in paths}
 
 
 def rollback_databases(paths):
-    for p in map(Path, paths):
+    paths = _offline_paths(paths)
+    backups = {}
+    for p in paths:
         b = p.with_name(p.name + ".bak")
-        if not b.is_file():
+        checksum = p.with_name(p.name + ".bak.sha256")
+        if not b.is_file() or not checksum.is_file():
             raise BackupError("backup_missing:" + p.name)
+        if sha256(b) != checksum.read_text(encoding="ascii").strip():
+            raise BackupError("backup_digest_mismatch:" + p.name)
+        _check_database(b)
+        backups[p] = b
+    # Validate the complete set before replacing any database.
+    for p, b in backups.items():
         shutil.copy2(b, p)
 
 
-def release_decision(checks):
+def release_decision(checks, required_checks=()):
     """checks: {name: True|False|None}. Missing/None is not-evaluated, never pass."""
     failed = sorted(k for k, v in checks.items() if v is False)
-    unknown = sorted(k for k, v in checks.items() if v is None)
+    unknown = sorted(set(required_checks) - set(checks) |
+                     {k for k, v in checks.items() if v is not True and v is not False})
     verdict = "blocked" if failed else "not_evaluated" if unknown or not checks else "ready"
     return dict(verdict=verdict, failed=failed, notEvaluated=unknown)

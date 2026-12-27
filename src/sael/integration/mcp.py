@@ -7,6 +7,7 @@ import sys
 
 import model_loader
 from source_index import Changed, PAGE
+from .external_integration import artifact_version_matches
 
 VERSION = "2025-06-18"
 MAX_MESSAGE = 1024 * 1024
@@ -108,7 +109,8 @@ class Server:
             state, reason = "unsupported", "unknown selectionKind"
         elif ref["artifactId"] not in m.sources:
             state, reason = "missing", "artifact unavailable in this profile"
-        elif ref["revisionDigest"] != m.sources[ref["artifactId"]].hash:
+        elif not artifact_version_matches(dict(ref, profileId=args["profileId"]), m.profile,
+                                          m.sources[ref["artifactId"]].hash):
             state, reason = "stale", "artifact digest differs"
         else:
             state, reason = "unsupported", "version verified; no approved payload mapping exists"

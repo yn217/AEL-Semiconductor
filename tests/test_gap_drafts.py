@@ -119,6 +119,12 @@ class GapDraftTest(unittest.TestCase):
         self.assertEqual(impact['verification']['byRequirement'], {'R1': 'no_link', 'R2': 'candidate_only'})
         self.assertEqual(impact['verification']['unapprovedRequirementCount'], 2)
         self.assertEqual(impact['executed'], 'not_assessed')
+        work = {item['requirementId']: item for item in impact['remainingWork']['items']}
+        self.assertEqual(work['R1']['rtl'], 'review_existing_link')
+        self.assertEqual(work['R2']['rtl'], 'resolve_link')
+        self.assertEqual(work['R2']['verification'], 'resolve_link')
+        self.assertEqual(work['R2']['patterns'], ['VP2'])
+        self.assertEqual(work['R1']['execution'], 'not_assessed')
         recheck = gap_drafts.recheck(self.model, 'C', 'E', first['draftId'], 1, 'd4' * 16, 'mixed check')
         self.assertEqual(recheck['impact']['rtl']['unapprovedRequirementCount'], 1)
 
@@ -221,6 +227,38 @@ class GapDraftTest(unittest.TestCase):
         b, _ = gap_drafts.list_drafts(self.model, 'C', 'E', 20)
         self.assertEqual((len(a), len(b), count), (20, 2, 22))
         self.assertEqual(len({r['draftId'] for r in a+b}), 22)
+
+
+    def test_request_and_revision_match_openapi_contract(self):
+        import json
+        from jsonschema import Draft202012Validator
+        api = json.loads((Path(__file__).resolve().parents[1] / 'contracts/api/openapi.json').read_text(encoding='utf8'))
+        operation = api['paths']['/api/v1/gap-drafts']
+        def validator(schema):
+            return Draft202012Validator(dict(schema, components=api['components']))
+        request = validator(operation['post']['requestBody']['content']['application/json']['schema'])
+        revision = validator({'$ref': '#/components/schemas/GapDraftRevision'})
+        history = validator(operation['get']['responses']['200']['content']['application/json']['schema'])
+        self.ctx['anchors']['A'].update(artifact='ART-SPEC', artifactHash='h',
+            span=dict(startLine=1, startColumn=1, endLine=1, endColumn=9))
+        self.assertTrue(request.is_valid(self.body))
+        first = gap_drafts.save(self.model, self.body)
+        self.assertTrue(revision.is_valid(first), list(revision.iter_errors(first)))
+        update = dict(self.body, draftId=first['draftId'], expectedRevision=1, requestId='b'*32, rebase=False)
+        self.assertTrue(request.is_valid(update))
+        second = gap_drafts.save(self.model, update)
+        page, cursor = gap_drafts.draft_history(self.model, 'C', 'E', first['draftId'])
+        self.assertTrue(history.is_valid(dict(history=page, nextBefore=cursor)))
+        self.assertEqual([r['revision'] for r in page], [second['revision'], first['revision']])
+        # The contract rejects what save() rejects.
+        for bad in (dict(self.body, extra=1), {k: v for k, v in self.body.items() if k != 'reason'},
+                    dict(self.body, requestId='A'*32), dict(self.body, draftId='GDR-1'),
+                    dict(self.body, reason=''), dict(self.body, expectedRevision=-1)):
+            with self.subTest(bad=sorted(set(bad) ^ set(self.body)) or bad):
+                self.assertFalse(request.is_valid(bad))
+                with self.assertRaises(ValueError):
+                    gap_drafts.save(self.model, dict(bad, requestId=bad.get('requestId', 'c'*32)))
+        self.assertFalse(revision.is_valid(dict(first, status='approved')))
 
 
 if __name__ == '__main__':

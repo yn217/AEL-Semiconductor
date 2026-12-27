@@ -188,6 +188,13 @@ await assert.rejects(()=>collectDecisionMatrix(async()=>({total:'2',rows:[],next
   assert.equal(run.record(id2,300n),true)
   assert.equal(run.snapshot().status,'complete')
   assert.equal(run.record(id2,200n),false)
+  const range=run.begin(5000n,2000n)
+  assert.equal(describeEvaluation(run.snapshot()),'対象 5000 件 · 評価済み なし · 未評価 1–2000、2001–5000 · 評価中')
+  assert.equal(run.record(range,3000n),true)
+  assert.equal(describeEvaluation(run.snapshot()),'対象 5000 件 · 評価済み 2001–3000 · 未評価 1–2000、3001–5000 · 評価中')
+  assert.equal(run.record(range,5000n),true)
+  assert.match(describeEvaluation(run.snapshot()),/未評価 1–2000 · 範囲の評価完了/)
+  assert.throws(()=>run.begin(10n,11n),RangeError)
 
   const stop=new AbortController(),abort=new AbortController()
   const seen=[]
@@ -228,9 +235,12 @@ await assert.rejects(()=>collectDecisionMatrix(async()=>({total:'2',rows:[],next
   // A rejected late page after the stop is swallowed.
   const stop2=new AbortController()
   const late=collectDecisionMatrix(()=>new Promise((_,reject)=>setTimeout(()=>reject(Error('late')),20)),
-    {rowAxis:'rst',colAxis:'wr',outputId:'o',signal:abort.signal,stopSignal:stop2.signal})
+    {rowAxis:'rst',colAxis:'wr',outputId:'o',signal:abort.signal,stopSignal:stop2.signal,total:5000n})
   stop2.abort()
-  assert.equal((await late).stopped,true)
+  const stoppedBeforeFirst=await late
+  assert.equal(stoppedBeforeFirst.stopped,true)
+  assert.equal(stoppedBeforeFirst.total,5000n)
+  assert.equal(stoppedBeforeFirst.scanned,0n)
   await new Promise(r=>setTimeout(r,40))
 }
 {

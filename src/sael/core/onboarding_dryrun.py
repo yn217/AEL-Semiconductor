@@ -1,0 +1,104 @@
+"""EXT-110 dry-run: list unregistered artifacts and planned sidecars. Never writes to the project."""
+import argparse
+import hashlib
+import json
+import os
+import sys
+from pathlib import Path
+
+KINDS = {".md": "spec", ".markdown": "spec", ".sv": "rtl", ".v": "rtl", ".svh": "rtl", ".vh": "rtl"}
+SKIP_DIRS = {".git", ".sael-cache", ".sael"}
+SIDECAR_LIMIT = 1 << 20
+
+
+def sha256(path):
+    h = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def walk(root):
+    """Yield (relative, path, state) for every file; symlinks are never followed."""
+    for base, dirs, names in os.walk(root, followlinks=False):
+        base = Path(base)
+        kept = []
+        for d in sorted(dirs):
+            if d in SKIP_DIRS:
+                continue
+            if (base / d).is_symlink():
+                yield (base / d).relative_to(root).as_posix(), base / d, "denied"
+            else:
+                kept.append(d)
+        dirs[:] = kept
+        for n in sorted(names):
+            p = base / n
+            yield p.relative_to(root).as_posix(), p, "denied" if p.is_symlink() else "ok"
+
+
+def snapshot(root):
+    return {rel: sha256(p) for rel, p, st in walk(root) if st == "ok"}
+
+
+def registered(root):
+    paths, problems = {}, []
+    folder = root / ".sael" / "artifacts"
+    if folder.is_dir():
+        for f in sorted(folder.glob("*.json")):
+            try:
+                if f.stat().st_size > SIDECAR_LIMIT:
+                    raise ValueError("too large")
+                obj = json.loads(f.read_text(encoding="utf8"))
+                paths[obj["path"]] = obj
+            except (ValueError, KeyError, TypeError, OSError) as e:
+                problems.append(f"Unreadable sidecar {f.name}: {type(e).__name__}")
+    return paths, problems
+
+
+def dry_run(root):
+    root = Path(root).resolve()
+    if not root.is_dir():
+        raise ValueError("Expected a project directory")
+    before = snapshot(root)
+    sidecars_before = snapshot(root / ".sael") if (root / ".sael").is_dir() else {}
+    regs, problems = registered(root)
+    entries, planned = [], []
+    for rel, path, st in walk(root):
+        kind = KINDS.get(path.suffix.lower())
+        if st == "denied":
+            entries.append(dict(path=rel, disposition="denied", reason="symlink"))
+        elif kind is None:
+            entries.append(dict(path=rel, disposition="unsupported", reason="format not supported"))
+        elif rel in regs:
+            state = "unchanged" if regs[rel].get("contentHash") == before.get(rel) else "digest_differs"
+            entries.append(dict(path=rel, kind=kind, disposition="registered", state=state, rawDigest=before.get(rel)))
+        else:
+            aid = f"ART-{kind.upper()}-" + hashlib.sha256(rel.encode()).hexdigest()[:20].upper()
+            sidecar = f".sael/artifacts/{aid}.json"
+            entries.append(dict(path=rel, kind=kind, disposition="unregistered", rawDigest=before[rel],
+                                plannedSidecar=sidecar))
+            planned.append(sidecar)
+    after = snapshot(root)
+    sidecars_after = snapshot(root / ".sael") if (root / ".sael").is_dir() else {}
+    return dict(root=str(root), dryRun=True, entries=entries, plannedSidecars=planned, problems=problems,
+                sourceHashesUnchanged=before == after and sidecars_before == sidecars_after,
+                filesHashed=len(before), reviewState="candidate", verification="not_run",
+                limits=["inventory only; no parse, profile or requirement recovery",
+                        "total of unknown assets is not asserted"])
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("root", type=Path)
+    args = ap.parse_args(argv)
+    try:
+        print(json.dumps(dry_run(args.root), ensure_ascii=False, indent=2))
+    except ValueError as e:
+        print(str(e), file=sys.stderr)
+        return 2
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

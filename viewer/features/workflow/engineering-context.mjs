@@ -50,6 +50,7 @@ export function mountEngineeringContext(host,{request,openArea=()=>{},jumpSource
     stop()
     const c=context()
     $('owner').textContent=c?c.requirementId+' · '+(c.title||'')+' · '+c.snapshotId+
+      ' · profile '+(c.profileId||'不明')+
       (pinned?' · 固定中':''):'対象未選択'
     $('pin').disabled=!c
     $('pin').textContent=pinned?'固定を解除':'固定'

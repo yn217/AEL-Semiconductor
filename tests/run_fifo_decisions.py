@@ -102,6 +102,68 @@ def input_digests(sva=False):
     return {path.relative_to(ROOT).as_posix(): sha256(path.read_bytes()).hexdigest() for path in paths}
 
 
+def lf_sha256(data):
+    """Digest of the content with CRLF line ends folded to LF."""
+    return sha256(data.replace(b'\r\n', b'\n')).hexdigest()
+
+
+def digest_match(recorded, path):
+    """Compare a recorded file digest with the current file, allowing a CRLF checkout."""
+    data = path.read_bytes()
+    if recorded == sha256(data).hexdigest():
+        return 'raw'
+    lf = data.replace(b'\r\n', b'\n')
+    if recorded in (sha256(lf).hexdigest(), sha256(lf.replace(b'\n', b'\r\n')).hexdigest()):
+        return 'line_endings_only'
+    return 'mismatch'
+
+
+def first_failure(result):
+    return next((line for line in result['observations'] if line.startswith('FAIL ')), None)
+
+
+def compare(report, recorded):
+    """List the ways a fresh run differs from a recorded one. Empty means reproduced."""
+    differences = []
+    for key, path in (('oracleSha256', ORACLE), ('rtlSha256', RTL)):
+        if digest_match(recorded.get(key, ''), path) == 'mismatch':
+            differences.append(key + ' does not match the current file')
+    if bool(recorded.get('svaEnabled')) != bool(report['svaEnabled']):
+        differences.append('svaEnabled differs')
+    old = {r['mode']: r for r in recorded.get('results', [])}
+    new = {r['mode']: r for r in report['results']}
+    for mode in sorted(old.keys() - new.keys()):
+        differences.append('missing mode: ' + mode)
+    for mode in sorted(new.keys() - old.keys()):
+        differences.append('extra mode: ' + mode)
+    for mode in sorted(old.keys() & new.keys()):
+        before, after = old[mode], new[mode]
+        if not (before['passed'] and after['passed']):
+            differences.append(mode + ': not passed in both runs')
+        if before['exitCode'] != after['exitCode']:
+            differences.append(mode + ': exit code differs')
+        if first_failure(before) != first_failure(after):
+            differences.append(mode + ': first failure differs')
+        # Rows and checkpoints are compared line by line, not only counted.
+        elif before['observations'] != after['observations']:
+            differences.append(mode + ': observations differ')
+    return differences
+
+
+def review_packet(report):
+    """Hand the fixed expectations to a person. Nothing here approves them."""
+    oracle = json.loads(ORACLE.read_text(encoding='utf8'))
+    return dict(kind='fifo-decision-oracle-review-request', state='awaiting_independent_review',
+                reviewer=None, decision=None, oracle=ORACLE.relative_to(ROOT).as_posix(),
+                oracleSha256=report['oracleSha256'], oracleLfSha256=report['oracleLfSha256'],
+                oracleStatus=oracle['status'], oracleNote=oracle['note'],
+                rtlLfSha256=report['rtlLfSha256'], tool=report['tool'],
+                dutResultsAreNotReview=True,
+                rows=[dict(id=row['id'], input=row['input'], expected=row['expected'],
+                           requirementRefs=row.get('requirementRefs', []), reviewState='unreviewed')
+                      for row in oracle['rows']])
+
+
 def run(verilator, make, make_args=(), sva=False, mutations=False, mutation_ids=None, sva_control=False):
     sva = sva or sva_control
     inputs = input_digests(sva)
@@ -169,7 +231,9 @@ def run(verilator, make, make_args=(), sva=False, mutations=False, mutation_ids=
         raise ValueError('FIFO inputs changed during execution; discard this run')
     return dict(tool=version, svaEnabled=sva, svaControl=sva_control, inputSha256=inputs, makeArgs=list(make_args),
                 oracleSha256=sha256(ORACLE.read_bytes()).hexdigest(),
-                rtlSha256=sha256(RTL.read_bytes()).hexdigest(), results=results,
+                rtlSha256=sha256(RTL.read_bytes()).hexdigest(),
+                oracleLfSha256=lf_sha256(ORACLE.read_bytes()), rtlLfSha256=lf_sha256(RTL.read_bytes()),
+                results=results,
                 passed=all(r['passed'] for r in results))
 
 
@@ -232,7 +296,13 @@ def main():
     parser.add_argument('--analysis-only', action='store_true', help='Run only MUT-09..12 (no Verilator)')
     parser.add_argument('--log-dir', type=Path, help='Write normal and fault operation logs separately')
     parser.add_argument('--report', type=Path)
+    parser.add_argument('--compare', type=Path,
+                        help='Recorded report to reproduce: modes, row results and first failures must match')
+    parser.add_argument('--review-packet', type=Path,
+                        help='Write the fixed expectations for independent human review (not an approval)')
     args = parser.parse_args()
+    if args.analysis_only and (args.compare or args.review_packet):
+        parser.error('--compare and --review-packet need a simulator run')
     if args.analysis_only:
         report = dict(tool=None, results=[], passed=True)
     else:
@@ -241,14 +311,25 @@ def main():
         report['analysis'] = run_analysis()
         report['platform'] = report['analysis']['platform']
         report['passed'] = report['passed'] and report['analysis']['passed']
+    ok = report['passed']
+    if args.compare:
+        recorded = json.loads(args.compare.read_text(encoding='utf8'))
+        differences = compare(report, recorded)
+        report['reproduction'] = dict(recordedTool=recorded.get('tool'), reproduced=not differences,
+            oracleDigestMatch=digest_match(recorded.get('oracleSha256', ''), ORACLE),
+            rtlDigestMatch=digest_match(recorded.get('rtlSha256', ''), RTL), differences=differences)
+        ok = ok and not differences
     if args.log_dir:
         write_split_logs(report, args.log_dir)
     payload = json.dumps(report, ensure_ascii=False, indent=2)
-    if args.report:
-        args.report.parent.mkdir(parents=True, exist_ok=True)
-        args.report.write_text(payload + '\n', encoding='utf8')
+    for path, text in ((args.report, payload + '\n'),
+                       (args.review_packet, json.dumps(review_packet(report), ensure_ascii=False, indent=2) + '\n'
+                        if args.review_packet else None)):
+        if path:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text, encoding='utf8')
     print(payload)
-    return 0 if report['passed'] else 1
+    return 0 if ok else 1
 
 
 if __name__ == '__main__':

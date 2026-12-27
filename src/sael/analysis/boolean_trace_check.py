@@ -49,6 +49,18 @@ def _four_literal(text):
     return '1' if _literal(text) else '0'
 
 
+def _spec_condition(condition):
+    """Specification conditions have no bitwise operators (docs/90 §8.1); RTL expressions keep them."""
+    tree = parse_condition(condition)
+    def bitwise(node):
+        return (node['kind'] in ('bit_and', 'bit_or', 'bit_xor', 'bit_not')
+                or any(bitwise(node[key]) for key in ('left', 'right', 'operand') if key in node)
+                or any(bitwise(arg) for arg in node.get('args', [])))
+    if bitwise(tree):
+        raise ValueError('Bitwise operator in a specification condition is a later extension')
+    return tree
+
+
 def _check_bitwise_width(tree):
     # Unsized SV literals have context-dependent width. Reject them inside
     # bitwise expressions until width propagation is available.
@@ -105,7 +117,7 @@ def check_assignment(condition, expected, source, *, signal_widths=None):
     try:
         wanted = _literal(outcome['value']['text'])
         names = set()
-        guard = _compile(parse_condition(condition), names)
+        guard = _compile(_spec_condition(condition), names)
         actual = _compile(parse_condition(assignment[2]), names)
         if _width_issue(names, assignment[1], signal_widths):
             return unknown('Non-scalar or unresolved declared port width')
@@ -182,7 +194,7 @@ def check_four_state(condition, expected, source, *, signal_widths=None):
     try:
         wanted = _four_literal(outcome['value']['text'])
         names = set()
-        guard = _four_compile(parse_condition(condition), names)
+        guard = _four_compile(_spec_condition(condition), names)
         actual = _four_compile(parse_condition(assignment[2]), names)
         if _width_issue(names, assignment[1], signal_widths):
             return unknown('Non-scalar or unresolved declared port width')

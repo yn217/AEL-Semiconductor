@@ -15,6 +15,16 @@ import source_index
 
 
 class DocumentTests(unittest.TestCase):
+    def test_pdf_page_without_text_is_marked_without_claiming_ocr(self):
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'scan.pdf'
+            path.write_bytes(b'fixture')
+            with patch.object(docs, 'document_units', return_value=iter(['text', '  '])):
+                text, provenance = docs.extract(path)
+            self.assertIn(b'<!-- PDF page 2 -->', text)
+            self.assertIn(b'OCR was not performed', text)
+            self.assertEqual([loc['unit'] for loc in provenance['locations']], [1, 2])
+
     def test_extract_streams_original_and_rejects_changes(self):
         with TemporaryDirectory() as tmp:
             path = Path(tmp) / 'source.docx'
