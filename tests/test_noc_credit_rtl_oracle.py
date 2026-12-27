@@ -11,6 +11,7 @@ skipped without it. Run with Verilator 5.020 and 5.052 on Linux (#593); not run 
 """
 from pathlib import Path
 import importlib.util
+import hashlib
 import json
 import os
 import re
@@ -213,12 +214,15 @@ def control(fault=None):
         code, text = run_bench(plain, fault)
         result = judge_trace(text)
         result["sim_returncode"] = code
+        result['traceLogSha256'] = hashlib.sha256(text.encode('utf8')).hexdigest()
         sva_code, sva_text = run_bench(with_sva, fault, sva=True)
         failed, env = split_sva_failures(sva_text)
         result["sva_failed"] = bool(failed) or sva_code != 0
         result["sva_first_failure"] = failed[0] if failed else None
         result["sva_env_violations"] = len(env)
         result["sva_returncode"] = sva_code
+        result['svaLogSha256'] = hashlib.sha256(sva_text.encode('utf8')).hexdigest()
+        result['fault'] = fault[0] if fault else None
     return result
 
 
