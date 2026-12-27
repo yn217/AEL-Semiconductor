@@ -97,3 +97,10 @@ class ContextTest(unittest.TestCase):
         self.assertTrue(any(e.startswith("blind_leak") for e in result["diagnostics"]))
         direct = collect([secret], targets=[("secret", "u0")], role="independent_review")["parent"]
         self.assertEqual(direct["omittedUnits"][0]["reason"], "denied")
+
+class InvalidResumeScopeTest(unittest.TestCase):
+    def test_missing_version_or_overlapping_work_cannot_resume(self):
+        from sael.ai.ai_context_management import check_resume
+        self.assertEqual(check_resume({}, {})["status"], "version_mismatch")
+        saved = dict(snapshotId="S", profileId="P", targets=["A"], done=["A"], remaining=["A"])
+        self.assertEqual(check_resume(saved, saved)["status"], "invalid_partition")

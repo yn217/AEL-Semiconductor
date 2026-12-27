@@ -109,3 +109,10 @@ class CoverageDeltaTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+class EqualSizeDenominatorTest(unittest.TestCase):
+    def test_replaced_member_changes_denominator_identity(self):
+        result = compare(side([mem("a")]), side([mem("b")]))
+        self.assertTrue(result["denominatorChanged"])
+        self.assertEqual(result["outsideCommon"]["added"], ["b"])
+        self.assertIsNone(result["common"]["rateDelta"])

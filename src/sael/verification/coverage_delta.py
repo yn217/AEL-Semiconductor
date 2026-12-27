@@ -97,10 +97,17 @@ def compare(baseline, candidate):
         covered_new = len(transitions["retained_hit"]) + len(transitions["gained_hit"])
         rate_delta = round(100 * (covered_new - covered_old) / len(common), 2)
     base, cand = _side_summary(baseline), _side_summary(candidate)
+    old_normal = {k for k, v in old.items() if v.get("kind", "normal") == "normal"}
+    new_normal = {k for k, v in new.items() if v.get("kind", "normal") == "normal"}
+    denominator_changed = None
+    if both_complete:
+        if old_normal != new_normal or any(k in old_normal & new_normal for k in modified):
+            denominator_changed = True
+        elif not unresolved_definition:
+            denominator_changed = False
     return dict(
         baseline=base, candidate=cand,
-        denominatorChanged=(base["denominator"] != cand["denominator"]
-                            if both_complete else None),
+        denominatorChanged=denominator_changed,
         comparable=comparable,
         common=dict(eligible=len(common) if comparable else 0, known=known, unmeasured=sorted(unmeasured), unknown=sorted(unknown),
                     hitTransitions={k: sorted(v) for k, v in transitions.items()}, rateDelta=rate_delta),

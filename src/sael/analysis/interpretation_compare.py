@@ -111,9 +111,14 @@ def compare_lanes(plan, left_records, right_records, *, independence_verified=Fa
             limits.append('agreement_is_not_correctness')
         if not independence_verified:
             limits.append('independence_unverified')
+        left_anchors = {a for x in l for a in x.get('sourceAnchorRefs', ())}
+        right_anchors = {a for x in r for a in x.get('sourceAnchorRefs', ())}
+        evidence_comparison = dict(common=sorted(left_anchors & right_anchors),
+                                   leftOnly=sorted(left_anchors - right_anchors),
+                                   rightOnly=sorted(right_anchors - left_anchors))
         diffs.append({'targetKey': key, 'relation': relation,
                       'leftRefs': [x['id'] for x in l], 'rightRefs': [x['id'] for x in r],
-                      'leftEvidence': l, 'rightEvidence': r,
+                      'leftEvidence': l, 'rightEvidence': r, 'evidenceComparison': evidence_comparison,
                       'unmatchedRefs': [], 'limitations': limits})
     extra = sorted((set(left) | set(right)) - set(targets))
     union = [x['id'] for lane in (left, right) for k in sorted(lane) for x in lane[k]]

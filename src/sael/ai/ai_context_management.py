@@ -280,14 +280,19 @@ def detect_scope_conflicts(units, *, claimed_scope, name):
 
 
 def check_resume(saved, current):
-    versions_match = (saved.get("snapshotId"), saved.get("profileId")) == \
-        (current.get("snapshotId"), current.get("profileId"))
+    versions_match = (all(isinstance(saved.get(k), str) and saved[k].strip()
+                          for k in ("snapshotId", "profileId"))
+                      and (saved.get("snapshotId"), saved.get("profileId")) ==
+                          (current.get("snapshotId"), current.get("profileId")))
     targets = list(saved.get("targets", []))
     done = list(saved.get("done", []))
     remaining = list(saved["remaining"]) if "remaining" in saved else [t for t in targets if t not in done]
     lost = sorted(set(targets) - set(done) - set(remaining))
     if not versions_match:
         status = "version_mismatch"
+    elif (set(done) & set(remaining) or len(done) != len(set(done))
+          or len(remaining) != len(set(remaining)) or (set(done) | set(remaining)) - set(targets)):
+        status = "invalid_partition"
     elif lost:
         status = "target_lost"
     else:

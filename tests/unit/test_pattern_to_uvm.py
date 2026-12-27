@@ -148,3 +148,10 @@ class PatternToUvmTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+class StrictAssignmentTypeTest(unittest.TestCase):
+    def test_non_integer_values_remain_unconverted(self):
+        from sael.verification.pattern_to_uvm import _assignments
+        for value in (True, 1.0, "1"):
+            self.assertIsNone(_assignments([dict(signal="wr_en", value=value)]))
+        self.assertEqual(_assignments([dict(signal="wr_en", value=1)]), [("wr_en", 1)])
