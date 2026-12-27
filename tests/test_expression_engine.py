@@ -403,5 +403,35 @@ class NumericOperandsBeforeEvaluationTests(unittest.TestCase):
         result = engine.evaluate_spec_expression('a == 1 && b', dict(a=I(1), b=B(True)))
         self.assertEqual((result['status'], result['stage'], result['dependencies']), ('value', 'evaluate', ['a', 'b']))
 
+
+class PublicPathStagingTests(unittest.TestCase):
+    def test_case_equality_on_non_bits_is_typecheck_error_in_unevaluated_branch(self):
+        result = evaluate_condition('x && (1 === 1)', {'x': B(False)})
+        self.assertEqual((result['status'], result['stage']), ('error', 'typecheck'))
+        self.assertEqual(codes(result), ['TYPE_MISMATCH'])
+
+    def test_case_equality_on_bits_still_evaluates(self):
+        result = evaluate_condition('a === b', {'a': bits('10'), 'b': bits('10')})
+        self.assertEqual(result['status'], 'value')
+
+    def test_non_dict_binding_is_a_diagnostic_not_an_exception(self):
+        result = evaluate_condition('a == 1', {'a': 1})
+        self.assertEqual((result['status'], codes(result)), ('error', ['BAD_BINDING']))
+        result = engine.evaluate_spec_expression('a == 1', {'a': 1})
+        self.assertEqual((result['status'], codes(result)), ('error', ['BAD_BINDING']))
+
+    def test_public_path_resolves_names_against_scope(self):
+        result = evaluate_condition('a == 1', {}, scope={'b': ('Int',)})
+        self.assertEqual((result['status'], result['stage']), ('error', 'scope'))
+        self.assertEqual(codes(result), ['UNRESOLVED_SYMBOL'])
+        result = engine.evaluate_spec_expression('a == 1', {'a': I(1)}, scope={'a': ('Int',)})
+        self.assertEqual((result['status'], result['stage']), ('value', 'evaluate'))
+
+    def test_scope_is_part_of_the_input_digest(self):
+        with_scope = evaluate_condition('a == 1', {}, scope={'a': ('Int',)})
+        without_scope = evaluate_condition('a == 1', {})
+        self.assertNotEqual(with_scope['inputDigest'], without_scope['inputDigest'])
+
+
 if __name__ == '__main__':
     unittest.main()

@@ -58,7 +58,7 @@ def _later_kind(tree, text):
     return None
 
 
-def evaluate_spec_expression(text, bindings=None, language=GRAMMAR):
+def evaluate_spec_expression(text, bindings=None, language=GRAMMAR, scope=None):
     """Evaluate a specification expression under the sael-expr-v1 profile only."""
     if language != GRAMMAR:
         return dict(status='unsupported', diagnostics=[dict(
@@ -74,7 +74,7 @@ def evaluate_spec_expression(text, bindings=None, language=GRAMMAR):
     if tree['kind'] == 'unknown' and any(op in text for op in _ARITHMETIC):
         return dict(status='unsupported', diagnostics=[dict(
             code='BITS_ARITHMETIC', message='arithmetic needs explicit cast/width contracts; unsupported')])
-    result = analyze(tree, bindings)
+    result = analyze(tree, bindings, scope)
     if result['status'] == 'unknown' and any(item['kind'] in expr_eval._ARITHMETIC for item, _ in _walk(tree)):
         # untyped operands cannot be told apart from Bits, whose arithmetic is unsupported
         return dict(status='unsupported', diagnostics=[dict(
@@ -158,6 +158,10 @@ def _static_type(item, bindings, scope):
         return ('Bool',)
     if kind in _COMPARE:
         left, right = (_static_type(item[side], bindings, scope) for side in ('left', 'right'))
+        if kind in ('case_eq', 'case_ne'):
+            for side_type in (left, right):
+                if side_type is not None and side_type[0] != 'Bits':
+                    raise _Stop('error', 'TYPE_MISMATCH', f'{kind} needs Bits operands, got {side_type[0]}')
         if left is not None and right is not None and 'Numeric' in (left[0], right[0]):
             for side_type in (left, right):
                 if side_type[0] not in ('Int', 'UInt', 'Numeric'):

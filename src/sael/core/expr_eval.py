@@ -78,6 +78,8 @@ def _valid_binding(value):
 
 
 def check_binding(name, value):
+    if not isinstance(value, dict):
+        raise _Stop('error', 'BAD_BINDING', f'binding {name} is not a typed value')
     if value.get('type') not in ('Bool', 'Int', 'Bits'):
         raise _Stop('error', 'BAD_BINDING', f"binding {name} has no supported type")
     if not _valid_binding(value):
@@ -247,9 +249,9 @@ def binding_from_text(text):
         raise ValueError(str(exc)) from None
 
 
-def evaluate_condition(text, bindings=None, *, cancelled=None, context=None):
+def evaluate_condition(text, bindings=None, *, cancelled=None, context=None, scope=None):
     try:
-        payload = json.dumps(dict(text=text, bindings=bindings or {}, context=context),
+        payload = json.dumps(dict(text=text, bindings=bindings or {}, context=context, scope=scope),
                              sort_keys=True, separators=(',', ':'), ensure_ascii=False, allow_nan=False)
         digest = hashlib.sha256(payload.encode('utf-8')).hexdigest()
     except (TypeError, ValueError):
@@ -260,7 +262,7 @@ def evaluate_condition(text, bindings=None, *, cancelled=None, context=None):
             code='AST_LIMIT', message='expression exceeds the depth or node limit')])
     else:
         import expression_engine
-        result = expression_engine.analyze(tree, bindings, cancelled=cancelled)
+        result = expression_engine.analyze(tree, bindings, scope, cancelled=cancelled)
     return dict(result, inputDigest=digest)
 
 
