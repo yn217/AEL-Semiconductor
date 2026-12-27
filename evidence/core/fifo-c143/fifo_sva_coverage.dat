@@ -1,0 +1,15 @@
+# SystemC::Coverage-3
+C 'f/tmp/sael-fifo-c143-sva/verif/fifo_sva_verilator.svl52n25pagev_user/fifo_svaoc_sael_a_full_rejecthTOP.sync_fifo.u_fifo_sva.c_sael_a_full_reject' 6
+C 'f/tmp/sael-fifo-c143-sva/verif/fifo_sva_verilator.svl53n26pagev_user/fifo_svaoc_sael_a_empty_rejecthTOP.sync_fifo.u_fifo_sva.c_sael_a_empty_reject' 2
+C 'f/tmp/sael-fifo-c143-sva/verif/fifo_sva_verilator.svl54n24pagev_user/fifo_svaoc_sael_a_write_holdhTOP.sync_fifo.u_fifo_sva.c_sael_a_write_hold' 14
+C 'f/tmp/sael-fifo-c143-sva/verif/fifo_sva_verilator.svl55n23pagev_user/fifo_svaoc_sael_a_read_holdhTOP.sync_fifo.u_fifo_sva.c_sael_a_read_hold' 60
+C 'f/tmp/sael-fifo-c143-sva/verif/fifo_sva_verilator.svl56n22pagev_user/fifo_svaoc_sael_a_mem_holdhTOP.sync_fifo.u_fifo_sva.c_sael_a_mem_hold' 14
+C 'f/tmp/sael-fifo-c143-sva/verif/fifo_sva_verilator.svl57n31pagev_user/fifo_svaoc_sael_a_full_simultaneoushTOP.sync_fifo.u_fifo_sva.c_sael_a_full_simultaneous' 1
+C 'f/tmp/sael-fifo-c143-sva/verif/fifo_sva_verilator.svl58n32pagev_user/fifo_svaoc_sael_a_empty_simultaneoushTOP.sync_fifo.u_fifo_sva.c_sael_a_empty_simultaneous' 1
+C 'f/tmp/sael-fifo-c143-sva/verif/fifo_sva_verilator.svl59n24pagev_user/fifo_svaoc_sael_a_occ_updatehTOP.sync_fifo.u_fifo_sva.c_sael_a_occ_update' 88
+C 'f/tmp/sael-fifo-c143-sva/verif/fifo_sva_verilator.svl60n19pagev_user/fifo_svaoc_sael_a_resethTOP.sync_fifo.u_fifo_sva.c_sael_a_reset' 14
+C 'f/tmp/sael-fifo-c143-sva/verif/fifo_sva_verilator.svl61n29pagev_user/fifo_svaoc_sael_a_reset_admissionhTOP.sync_fifo.u_fifo_sva.c_sael_a_reset_admission' 14
+C 'f/tmp/sael-fifo-c143-sva/verif/fifo_sva_verilator.svl62n24pagev_user/fifo_svaoc_sael_a_write_wraphTOP.sync_fifo.u_fifo_sva.c_sael_a_write_wrap' 7
+C 'f/tmp/sael-fifo-c143-sva/verif/fifo_sva_verilator.svl63n23pagev_user/fifo_svaoc_sael_a_read_wraphTOP.sync_fifo.u_fifo_sva.c_sael_a_read_wrap' 2
+C 'f/tmp/sael-fifo-c143-sva/verif/fifo_sva_verilator.svl64n24pagev_user/fifo_svaoc_sael_a_read_validhTOP.sync_fifo.u_fifo_sva.c_sael_a_read_valid' 88
+C 'f/tmp/sael-fifo-c143-sva/verif/fifo_sva_verilator.svl65n28pagev_user/fifo_svaoc_sael_a_read_data_holdhTOP.sync_fifo.u_fifo_sva.c_sael_a_read_data_hold' 60

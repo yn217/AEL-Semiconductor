@@ -9,6 +9,17 @@ export function judgmentState(value, itemContext, context) {
   return CONFIRMED.has(value) ? value : 'unknown'
 }
 
+export function unresolvedRows(payload) {
+  const rows = []
+  for (const u of payload.unconnected || []) rows.push({kind: 'unconnected', label: '未接続', text: `${u.instance}.${u.port}`})
+  for (const t of payload.tieOffs || []) rows.push({kind: 'tie_off', label: '定数接続', text: `${t.instance}.${t.port} = ${t.value}`})
+  for (const s of payload.skipped || []) {
+    const where = s.instance ? `${s.instance}${s.port ? '.' + s.port : ''}` : `${s.net}${s.slice ? `[${s.slice[1]}:${s.slice[0]}]` : ''}`
+    rows.push({kind: 'unknown', label: '未判定', text: `${where} (${s.reason})`})
+  }
+  return rows
+}
+
 export function comparisonPaths(item) {
   const side = item.sides || {}
   const hasRtl = (item.endpoints || []).some(e => e.artifactId)
@@ -35,6 +46,9 @@ export function renderInterfaceContract(root, payload, context, onSelect, log = 
     return log
   }
   if (payload.complete === false) root.append(el(doc, 'small', {'data-incomplete': '1'}, '一部の接続を処理していません'))
+  for (const r of unresolvedRows(payload)) {
+    root.append(el(doc, 'div', {'data-unresolved': r.kind}, `${r.label}: ${r.text}`))
+  }
   for (const item of payload.items || []) {
     const row = el(doc, 'div', {'data-connection': item.id})
     row.append(el(doc, 'span', {}, item.id))

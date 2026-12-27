@@ -132,9 +132,11 @@ def interface_candidate_rows(table_id, profile_id, items):
     for item in items:
         if item["status"] not in ("unexplored", "registered"):
             continue
-        selections = {"channel": item["channelId"], "category": item["category"]}
+        selections = {"channel": item["channelId"], "category": item["category"], "variant": item["variant"]}
         row_id = case_id(table_id, profile_id, selections)
         rows.append(dict(id=row_id, selections=selections, candidateId=item["id"],
+                         profileId=item["profile"], snapshot=item["snapshot"],
+                         sourceAnchors=item["sourceAnchors"], reviewState=item["reviewState"],
                          specificationState="unknown", gapKind=gap_kind("unknown"),
                          candidateValue=None, verified=False,
                          obligationRefs=[], traceRefs=[], evidenceRefs=[]))

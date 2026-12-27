@@ -1,5 +1,5 @@
 // Radix switching for numeric trace rows. Values come from Core; unknown stays unknown.
-export function formatNumeric(value,width,radix,fractionBits){
+export function formatNumeric(value,width,radix,fractionBits,signed){
   if(value==null||!Number.isInteger(width)||width<1||width>4096||
      (typeof value==='number'&&!Number.isSafeInteger(value)))return 'unknown'
   let v
@@ -7,23 +7,24 @@ export function formatNumeric(value,width,radix,fractionBits){
   const mod=1n<<BigInt(width), lo=-(mod>>1n), hi=(mod>>1n)-1n
   if(v<lo||v>=mod)return 'unknown'
   const raw=v<0n?v+mod:v
-  const signed=raw>hi?raw-mod:raw
+  const interpreted=raw>hi?raw-mod:raw
   if(radix==='hex')return '0x'+raw.toString(16).padStart(Math.ceil(width/4),'0')
-  if(radix==='real'){
-    if(!Number.isInteger(fractionBits)||fractionBits<0||fractionBits>4096)return 'unknown'
-    if(!fractionBits)return String(signed)
-    const negative=signed<0n, magnitude=negative?-signed:signed
-    const digits=(magnitude*5n**BigInt(fractionBits)).toString().padStart(fractionBits+1,'0')
-    const whole=digits.slice(0,-fractionBits), fraction=digits.slice(-fractionBits).replace(/0+$/,'')
-    return (negative?'-':'')+whole+(fraction?'.'+fraction:'')
-  }
-  if(radix==='signed')return String(signed)
   if(radix==='unsigned')return String(raw)
-  return 'unknown'
+  if(radix!=='signed'&&radix!=='real')return 'unknown'
+  if(typeof signed!=='boolean')return 'unknown'
+  if(!signed&&v<0n)return 'unknown'
+  const shown=signed?interpreted:raw
+  if(radix==='signed')return String(shown)
+  if(!Number.isInteger(fractionBits)||fractionBits<0||fractionBits>4096)return 'unknown'
+  if(!fractionBits)return String(shown)
+  const negative=shown<0n, magnitude=negative?-shown:shown
+  const digits=(magnitude*5n**BigInt(fractionBits)).toString().padStart(fractionBits+1,'0')
+  const whole=digits.slice(0,-fractionBits), fraction=digits.slice(-fractionBits).replace(/0+$/,'')
+  return (negative?'-':'')+whole+(fraction?'.'+fraction:'')
 }
 export function traceRow(row,radix){
   const cols=['input','intermediate','expected','actual']
-  return Object.fromEntries(cols.map(c=>[c,row[c]==null?'unknown':formatNumeric(row[c],row.width,radix,row.fractionBits)]))
+  return Object.fromEntries(cols.map(c=>[c,row[c]==null?'unknown':formatNumeric(row[c],row.width,radix,row.fractionBits,row.signed)]))
 }
 const text=v=>v==null||v==='unknown'?'未判定':String(v)
 const widths=w=>Object.entries(w||{}).map(([k,v])=>k+':'+(Number.isInteger(v)?v+'bit':'未判定')).join(', ')||'未判定'
@@ -33,12 +34,13 @@ const timing=(t={})=>[
   'latency '+text(t.latency)+' / II '+text(t.ii)+' / latencyKind '+text(t.latencyKind),
   'valid/ready: '+text(t.acceptEvent)+' → '+text(t.produceEvent)+' / 出力受理 '+text(t.outputAcceptEvent),
   'stall '+text(t.stallRule)+' / flush '+text(t.flushRule)+' / reset '+text(t.resetRule)+' / bubble '+text(t.bubbleRule),
-  'transactionId '+text(t.transactionId)+' / mask '+text(t.maskRule)+' / tail '+text(t.tailRule)]
+  'transactionId '+text(t.transactionId)+' / mask '+text(t.maskRule)+' / tail '+text(t.tailRule)+
+    ' / reduction '+text(t.reductionOrder)+' / 丸め位置 '+text(t.roundingPoint)]
 export function numericRows(result,radix='signed'){
   if(!result||result.status!=='ok')return [{kind:'status',id:'status',cells:['未判定',(result&&result.reason)||'取得できません','','']}]
   const rows=[]
   for(const s of result.stages||[]){
-    rows.push({kind:'stage',id:s.id,cells:[s.id,text(s.operation),widths(s.widths),s.status==='resolved'?'確定':'未判定']})
+    rows.push({kind:'stage',id:s.id,cells:[s.id,text(s.operation),widths(s.widths),'幅 '+(s.status==='resolved'?'解決':'未判定')+' / 審査 '+text(s.reviewState)]})
     const [latency,handshake,hazards,ids]=timing(s.timing)
     rows.push({kind:'timing',id:s.id+'-timing',cells:[s.id+' 時間',latency,handshake,hazards+' / '+ids]})
   }
@@ -48,7 +50,8 @@ export function numericRows(result,radix='signed'){
     rows.push({kind:'datatype',id:o.id+'-type',cells:[o.id+' 型',dataTypes(o.operandDataTypes),'結果 {'+typeText(o.resultDataType)+'}','']})
     const pending=Array.isArray(o.unresolved)?o.unresolved.join(', ')||'なし':'未判定'
     const rules=(o.rules||[]).map(r=>r.name+': '+text(r.value)).join(' / ')||'未判定'
-    rows.push({kind:'rule',id:o.id+'-rule',cells:[o.id+' 規則',rules,'未判定項目: '+pending,'']})
+    rows.push({kind:'rule',id:o.id+'-rule',cells:[o.id+' 規則',rules,'未判定項目: '+pending,
+      '審査 '+text(o.reviewState)+' / 浮動小数点 '+text(o.floatScope&&o.floatScope.status)]})
   }
   ;(result.traceRows||[]).forEach((r,i)=>{
     const t=traceRow(r,radix)

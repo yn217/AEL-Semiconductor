@@ -1,0 +1,9 @@
+{
+  "os": "Windows-10-10.0.19045-SP0",
+  "python": "3.10.9",
+  "snapshotId": "89fd74236af1b51da003ee82d41561330d173f5808fd65a9c48cada785538600",
+  "health": true,
+  "workbenchHttp": true,
+  "occupiedPortRejected": true,
+  "restart": true
+}

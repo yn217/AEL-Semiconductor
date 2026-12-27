@@ -9,15 +9,16 @@ def _unknown(reason, **extra):
 
 
 def _stale(rec, snapshot, profile):
-    return rec.get("snapshotId", rec.get("snapshot")) != snapshot or rec.get("profileId", rec.get("profile")) != profile
+    return rec.get("snapshotId") != snapshot or rec.get("profileId") != profile
 
 
 def _field(rec, key):
     return rec[key] if key in rec and rec[key] is not None else "unknown"
 
 
-def _anchors(rec):
-    return dict(specAnchor=rec.get("specAnchor"), rtlAnchor=rec.get("rtlAnchor"))
+def _provenance(rec):
+    return dict(sourceAnchorRefs=_field(rec, "sourceAnchorRefs"), instancePath=_field(rec, "instancePath"),
+                recordClass=_field(rec, "recordClass"), approvalState=_field(rec, "approvalState"))
 
 
 def line_state_table(line_states, snapshot, profile):
@@ -28,7 +29,7 @@ def line_state_table(line_states, snapshot, profile):
         if not line or not agent:
             lines.setdefault(line or "unknown", []).append(_unknown("ref_missing", recordId=rec.get("id")))
             continue
-        base = dict(recordId=rec.get("id"), agentRef=agent, **_anchors(rec))
+        base = dict(recordId=rec.get("id"), agentRef=agent, **_provenance(rec))
         if _stale(rec, snapshot, profile):
             row = dict(base, **_unknown("stale_snapshot_or_profile"))
         else:
@@ -46,7 +47,7 @@ def agent_timeline(operations, snapshot, profile):
         agent = op.get("requesterRef") or "unknown"
         slot = agents.setdefault(agent, dict(agentRef=agent, ordered=[], unordered=[]))
         entry = dict(recordId=op.get("id"), kind=op.get("kind"), lineRef=op.get("lineRef"),
-                     phase=_field(op, "phase"), **_anchors(op))
+                     phase=_field(op, "phase"), **_provenance(op))
         if _stale(op, snapshot, profile):
             slot["unordered"].append(dict(entry, **_unknown("stale_snapshot_or_profile")))
             continue
@@ -77,7 +78,7 @@ def litmus_results(litmus, observed, snapshot, profile):
     rows = []
     for obs in observed or []:
         base = dict(litmusId=litmus.get("id"), observationId=obs.get("id"), outcome=obs.get("outcome"),
-                    **_anchors(obs))
+                    **_provenance(obs))
         if _stale(obs, snapshot, profile):
             rows.append(dict(base, **_unknown("stale_snapshot_or_profile")))
             continue
@@ -85,7 +86,10 @@ def litmus_results(litmus, observed, snapshot, profile):
         verdict = coherency_contract.judge_outcome(
             dict(allowedOutcomes=sorted(allowed) if isinstance(allowed_values, list) else "unknown",
                  forbiddenOutcomes=sorted(forbidden) if isinstance(forbidden_values, list) else "unknown"), k)
-        if verdict["status"] == coherency_contract.UNDEFINED:
+        if verdict["status"] == coherency_contract.PASS and any(
+                coherency_contract.check_barrier(b) for b in litmus.get("barriers", [])):
+            rows.append(dict(base, **_unknown("barrier_observation_incomplete")))
+        elif verdict["status"] == coherency_contract.UNDEFINED:
             rows.append(dict(base, **_unknown("spec_conflict")))
         elif verdict["status"] == coherency_contract.VIOLATION:
             rows.append(dict(base, status="fail", reason="forbidden_outcome_observed"))
@@ -111,7 +115,7 @@ def read_view(snapshot_id, profile_id, records):
     litmus = []
     for lit in of("Litmus"):
         mine = [o for o in of("LitmusObservation") if o.get("litmusRef") == lit.get("id")]
-        litmus.append(dict(litmusId=lit.get("id"), specAnchor=lit.get("specAnchor"), rtlAnchor=lit.get("rtlAnchor"),
+        litmus.append(dict(litmusId=lit.get("id"), **_provenance(lit),
                            results=litmus_results(lit, mine, snapshot_id, profile_id)))
     return dict(snapshotId=snapshot_id, profileId=profile_id, status="ok", reason=None,
                 lines=line_state_table(of("LineState"), snapshot_id, profile_id),

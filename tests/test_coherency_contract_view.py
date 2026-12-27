@@ -10,7 +10,7 @@ sys.path.insert(0, str(ROOT))
 import coherency_contract as core
 import coherency_view as cv
 
-S = dict(snapshot="s1", profile="p")
+S = dict(snapshotId="s1", profileId="p")
 
 
 class ViewTests(unittest.TestCase):
@@ -34,7 +34,7 @@ class ViewTests(unittest.TestCase):
         self.assertEqual((r["dirty"], r["sharers"]), (False, []))
 
     def test_stale_and_missing_ref(self):
-        t = cv.line_state_table([dict(id="a", lineRef="L0", agentRef="A0", snapshot="s0", profile="p"),
+        t = cv.line_state_table([dict(id="a", lineRef="L0", agentRef="A0", snapshotId="s0", profileId="p"),
                                  dict(id="b", agentRef="A0", **S)], "s1", "p")
         self.assertEqual(t[0]["rows"][0]["reason"], "stale_snapshot_or_profile")
         self.assertEqual(t[1]["rows"][0]["reason"], "ref_missing")
@@ -43,7 +43,7 @@ class ViewTests(unittest.TestCase):
         ops = [dict(id="2", kind="evict", lineRef="L0", requesterRef="A0", time=5, **S),
                dict(id="1", kind="write", lineRef="L0", requesterRef="A0", time=1, **S),
                dict(id="3", kind="snoop", lineRef="L0", requesterRef="A0", **S),
-               dict(id="4", kind="read", lineRef="L0", requesterRef="A0", time=2, profile="q", snapshot="s1")]
+               dict(id="4", kind="read", lineRef="L0", requesterRef="A0", time=2, profileId="q", snapshotId="s1")]
         a = cv.agent_timeline(ops, "s1", "p")[0]
         self.assertEqual([e["recordId"] for e in a["ordered"]], ["1", "2"])
         self.assertEqual({e["recordId"]: e["reason"] for e in a["unordered"]},
@@ -52,7 +52,7 @@ class ViewTests(unittest.TestCase):
     def test_litmus(self):
         lit = dict(id="LT", allowedOutcomes=[dict(r0=1, r1=1)], forbiddenOutcomes=[dict(r0=0, r1=0)], **S)
         obs = [dict(id="o1", outcome=dict(r1=1, r0=1), **S), dict(id="o2", outcome=dict(r0=0, r1=0), **S),
-               dict(id="o3", outcome=dict(r0=1, r1=0), **S), dict(id="o4", outcome=dict(r0=1, r1=1), snapshot="s0", profile="p")]
+               dict(id="o3", outcome=dict(r0=1, r1=0), **S), dict(id="o4", outcome=dict(r0=1, r1=1), snapshotId="s0", profileId="p")]
         r = cv.litmus_results(lit, obs, "s1", "p")
         self.assertEqual([(x["status"], x["reason"]) for x in r],
                          [("pass", "allowed_outcome"), ("fail", "forbidden_outcome_observed"),

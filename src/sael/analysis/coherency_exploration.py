@@ -67,6 +67,8 @@ def explore(model):
     _check_rules(exclusions, 'exclusions')
     expectations = model.get('expectations', [])
     _check_rules(expectations, 'expectations')
+    evidence = model.get('evidence', [])
+    _need(isinstance(evidence, list), 'evidence must be a list')
 
     rejected = []
     valid_exclusions = []
@@ -81,6 +83,13 @@ def explore(model):
             valid_expectations.append(entry)
         else:
             rejected.append(dict(kind='expectation', match=entry['match'], reason='expectation needs an outcome and an anchor'))
+    valid_evidence = []
+    for entry in evidence:
+        if isinstance(entry, dict) and _text(entry.get('combinationId')) and entry.get('result') in ('pass', 'fail') \
+                and _text(entry.get('profile')) and _text(entry.get('snapshot')):
+            valid_evidence.append(entry)
+        else:
+            rejected.append(dict(kind='evidence', reason='evidence needs combinationId, pass/fail result, profile and snapshot'))
 
     items = []
     ordered = [op for op in OPERATIONS if op in operations]
@@ -102,6 +111,12 @@ def explore(model):
                 outcomes = {e['outcome'] for e in valid_expectations if _matches(e['match'], item)}
                 item['expected'] = outcomes.pop() if len(outcomes) == 1 else UNKNOWN
                 item['expectationConflict'] = len(outcomes) > 1
+                item['applicability'] = 'not_applicable' if item['status'] == OUT_OF_SCOPE else UNKNOWN
+                item['reachability'] = UNKNOWN
+                recorded = [e for e in valid_evidence if e['combinationId'] == item['id']]
+                current = [e for e in recorded if e['profile'] == model['profile'] and e['snapshot'] == model['snapshot']]
+                item['evidence'] = 'current' if current else ('stale' if recorded else 'none')
+                item['evidenceResults'] = sorted({e['result'] for e in current})
                 item['reviewState'] = 'candidate'
                 items.append(item)
 
@@ -109,10 +124,21 @@ def explore(model):
                    unexplored=sum(i['status'] == UNEXPLORED for i in items),
                    outOfScope=sum(i['status'] == OUT_OF_SCOPE for i in items),
                    unmappedToObligation=sum(not i['obligationMapped'] and i['status'] == UNEXPLORED for i in items),
-                   expectationUnknown=sum(i['expected'] == UNKNOWN for i in items))
+                   expectationUnknown=sum(i['expected'] == UNKNOWN for i in items),
+                   reachabilityUnknown=sum(i['reachability'] == UNKNOWN for i in items),
+                   evidenceCurrent=sum(i['evidence'] == 'current' for i in items),
+                   evidenceStale=sum(i['evidence'] == 'stale' for i in items))
     summary['complete'] = summary['unexplored'] == 0
     return dict(profile=model['profile'], snapshot=model['snapshot'], items=items, rejectedRules=rejected, summary=summary)
 
 
 def is_current(result, profile, snapshot):
     return result.get('profile') == profile and result.get('snapshot') == snapshot
+
+
+def model_from_candidate(doc, obligations=(), exclusions=(), expectations=(), evidence=()):
+    """Neutral explore() input from a validated docs/52 9.1 candidate; rules and evidence come only from the caller."""
+    kinds = list(dict.fromkeys(op['kind'] for op in doc.get('operations', [])))
+    return dict(profile=doc['profileId'], snapshot=doc['snapshotId'], operations=kinds,
+                obligations=list(obligations), exclusions=list(exclusions),
+                expectations=list(expectations), evidence=list(evidence))

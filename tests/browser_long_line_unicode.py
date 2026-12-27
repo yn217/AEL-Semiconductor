@@ -29,6 +29,13 @@ def main():
         record = json.loads(artifact.read_text(encoding="utf8"))
         record["contentHash"] = digest
         artifact.write_text(json.dumps(record, ensure_ascii=False, indent=2), encoding="utf8")
+        # Other anchors in the same trace still point to unchanged lines in the
+        # new fixture revision. Keep their source identity consistent as well.
+        for anchor_file in (project / ".sael/anchors").glob("*.json"):
+            other = json.loads(anchor_file.read_text(encoding="utf8"))
+            if other.get("artifact") == "ART-RTL":
+                other["snapshot"]["contentHash"] = digest
+                anchor_file.write_text(json.dumps(other, ensure_ascii=False, indent=2), encoding="utf8")
         anchor = project / ".sael/anchors/ANC-RTL-RD-DATA.json"
         record = json.loads(anchor.read_text(encoding="utf8"))
         record["snapshot"]["contentHash"] = digest
@@ -43,6 +50,8 @@ def main():
             server.project = project
             server.state = serve.State(server)
             server.state.refresh()
+            model = server.state.versions[0]
+            assert "ANC-RTL-RD-DATA" in model.resolved
             thread = Thread(target=server.serve_forever, daemon=True)
             thread.start()
             try:
@@ -53,7 +62,10 @@ def main():
                     page.locator("#spec .raw").first.wait_for()
                     page.locator("#rtl .row").first.wait_for()
                     page.locator("#jump").select_option("REQ-FIFO-001")
-                    page.locator('#links [data-id="ANC-RTL-RD-DATA"]').click()
+                    # The RD-DATA range is the second range in this fixture trace.
+                    target = page.locator('#links button').filter(has_text="2/4")
+                    expect(target).to_be_enabled()
+                    target.click()
                     panel = page.locator("#rtl").locator("..").locator(".linked-column-panel")
                     expect(panel).to_be_visible(timeout=15000)
                     expect(panel.locator("mark")).to_have_text(statement)

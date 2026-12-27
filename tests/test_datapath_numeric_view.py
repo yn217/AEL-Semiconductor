@@ -108,6 +108,34 @@ class NumericViewTests(unittest.TestCase):
         self.assertEqual(dn.data_type(None, {})["width"], "unknown")
         self.assertEqual(dn.data_type("FA", {"FA": "bad"})["width"], "unknown")
 
+    def test_review_state_is_shown_and_missing_is_unknown(self):
+        v = dn.numeric_view(S, P, [fmt("FA", 8)],
+                            [dict(id="OP1", snapshotId=S, profileId=P, operandRefs=["FA"], resultRef="FA",
+                                  reviewState="approved"),
+                             dict(id="OP2", snapshotId=S, profileId=P, operandRefs=["FA"], resultRef="FA")],
+                            [dict(id="ST1", snapshotId=S, profileId=P, inputRefs=["FA"], outputRefs=["FA"],
+                                  reviewState="candidate")])
+        self.assertEqual(v["stages"][0]["reviewState"], "candidate")
+        self.assertEqual(v["operations"][0]["reviewState"], "approved")
+        self.assertEqual(v["operations"][1]["reviewState"], "unknown")
+
+    def test_float_scope_is_never_reported_as_ieee(self):
+        fa = dict(fmt("FA", 32), floatFormat="binary32", specialValues="ieee", ftz=False)
+        v = dn.numeric_view(S, P, [fa, fmt("FB", 8)],
+                            [dict(id="OP1", snapshotId=S, profileId=P, operandRefs=["FA"], resultRef="FA"),
+                             dict(id="OP2", snapshotId=S, profileId=P, operandRefs=["FB"], resultRef="FB")], [])
+        self.assertEqual(v["operations"][0]["floatScope"]["status"], "unknown")
+        self.assertEqual(v["operations"][0]["floatScope"]["reason"], "no adopted float scope")
+        self.assertEqual(v["operations"][1]["floatScope"], {"status": "unknown", "reason": "float format not stated"})
+
+    def test_timing_reduction_and_rounding_point_are_listed(self):
+        v = dn.numeric_view(S, P, [fmt("FA", 8)], [],
+                            [dict(id="ST1", snapshotId=S, profileId=P, reductionOrder="tree",
+                                  roundingPoint="after-sum")])
+        self.assertEqual(v["stages"][0]["timing"]["reductionOrder"], "tree")
+        self.assertEqual(v["stages"][0]["timing"]["roundingPoint"], "after-sum")
+        self.assertEqual(v["stages"][0]["timing"]["latency"], "unknown")
+
 
 class ApiAndViewerWiring(unittest.TestCase):
     def test_openapi_documents_route_served_by_serve(self):

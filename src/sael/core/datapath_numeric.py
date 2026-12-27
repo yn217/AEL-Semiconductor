@@ -157,6 +157,43 @@ def round_shift_nearest_even(value, shift):
     return divide_nearest_even(value, 1 << shift)
 
 
+def check_rounded_results(values, shift, actual):
+    """Compare observed right-shift results with nearest-even rounding of each value."""
+    if (not isinstance(values, (list, tuple)) or not isinstance(actual, (list, tuple))
+            or len(values) != len(actual) or not _is_int(shift) or shift < 1
+            or not all(_is_int(v) for v in list(values) + list(actual))):
+        return {"status": UNKNOWN, "reason": "values and actual results must be integer lists of equal length"}
+    mismatches = [{"index": i, "value": v, "expected": round_shift_nearest_even(v, shift), "actual": a}
+                  for i, (v, a) in enumerate(zip(values, actual)) if round_shift_nearest_even(v, shift) != a]
+    return {"status": "pass" if not mismatches else "fail", "mismatches": mismatches}
+
+
+def reference_model_stale(evidence_digest, current_digest):
+    """Evidence is stale when the reference model digest it was produced with differs from the current one."""
+    if (not isinstance(evidence_digest, str) or not isinstance(current_digest, str)
+            or evidence_digest in ("", UNKNOWN) or current_digest in ("", UNKNOWN)):
+        return {"status": UNKNOWN, "reason": "evidence or current reference model digest not recorded"}
+    if evidence_digest != current_digest:
+        return {"status": "stale", "reason": "reference model digest changed"}
+    return {"status": "current"}
+
+
+def evidence_staleness(evidence, model):
+    """Judge an evidence record against the current reference model record by digest."""
+    if not isinstance(evidence, dict) or not isinstance(model, dict):
+        return {"status": UNKNOWN, "reason": "evidence or reference model record missing"}
+    return reference_model_stale(evidence.get("referenceModelDigest"), model.get("digest"))
+
+
+def check_overflow_result(value, width, signed, policy, actual):
+    res = apply_overflow(value, width, signed, policy)
+    if res["status"] != "ok":
+        return {"status": UNKNOWN, "reason": res["reason"]}
+    if not _is_int(actual):
+        return {"status": UNKNOWN, "reason": "actual result must be an integer"}
+    return {"status": "pass" if actual == res["value"] else "fail", "expected": res["value"], "actual": actual}
+
+
 def check_sum_of_products(operand_width, terms, accumulator_width, values, signed, accumulator_signed):
     """Compare an accumulator width and mathematical sum for a vector.
 
@@ -235,22 +272,34 @@ def numeric_view(snapshot_id, profile_id, formats, operations, stages):
                     stages=[], operations=[])
     by_id = {f["id"]: f for f in fmts}
     width_of = lambda ref: by_id[ref].get("width", UNKNOWN) if ref in by_id else UNKNOWN
-    op_rows = [{"id": o.get("id"),
-                "operandWidths": {r: width_of(r) for r in (o.get("operandRefs") if isinstance(o.get("operandRefs"), list) else [])},
-                "resultWidth": width_of(o.get("resultRef")),
-                "operandDataTypes": {r: data_type(r, by_id) for r in (o.get("operandRefs") if isinstance(o.get("operandRefs"), list) else [])},
-                "resultDataType": data_type(o.get("resultRef"), by_id),
-                "expression": o.get("mathDefinition", UNKNOWN),
-                "referenceModelRef": o.get("referenceModelRef", UNKNOWN),
-                "anchor": o.get("anchor"), "instance": o.get("instance"),
-                "rounding": o.get("rounding", UNKNOWN),
-                "overflowPolicy": o.get("overflowPolicy", UNKNOWN),
-                "rules": [{"name": k, "value": o.get(k, UNKNOWN)} for k in ("rounding", "overflowPolicy")],
-                "unresolved": [k for k in ("mathDefinition", "intermediateFormats", "rounding", "overflowPolicy",
-                                           "exceptionPolicy", "referenceModelRef")
-                               if o.get(k, UNKNOWN) == UNKNOWN]}
-               for o in ops]
+    op_rows = []
+    for o in ops:
+        refs = o.get("operandRefs") if isinstance(o.get("operandRefs"), list) else []
+        operand_types = {r: data_type(r, by_id) for r in refs}
+        result_type = data_type(o.get("resultRef"), by_id)
+        op_rows.append({"id": o.get("id"),
+                        "operandWidths": {r: width_of(r) for r in refs},
+                        "resultWidth": width_of(o.get("resultRef")),
+                        "operandDataTypes": operand_types,
+                        "resultDataType": result_type,
+                        "expression": o.get("mathDefinition", UNKNOWN),
+                        "referenceModelRef": o.get("referenceModelRef", UNKNOWN),
+                        "anchor": o.get("anchor"), "instance": o.get("instance"),
+                        "reviewState": o.get("reviewState", UNKNOWN),
+                        "floatScope": float_scope(list(operand_types.values()) + [result_type]),
+                        "rounding": o.get("rounding", UNKNOWN),
+                        "overflowPolicy": o.get("overflowPolicy", UNKNOWN),
+                        "rules": [{"name": k, "value": o.get(k, UNKNOWN)} for k in ("rounding", "overflowPolicy")],
+                        "unresolved": [k for k in ("mathDefinition", "intermediateFormats", "rounding", "overflowPolicy",
+                                                   "exceptionPolicy", "referenceModelRef")
+                                       if o.get(k, UNKNOWN) == UNKNOWN]})
     return dict(base, status="ok", stages=stage_table(stgs, by_id), operations=op_rows)
+
+
+def float_scope(data_types):
+    """No floating-point scope is adopted in the spec yet, so a float format is never shown as IEEE-compliant."""
+    stated = any(t.get("floatFormat", UNKNOWN) != UNKNOWN for t in data_types)
+    return {"status": UNKNOWN, "reason": "no adopted float scope" if stated else "float format not stated"}
 
 
 def data_type(ref, formats):
@@ -270,6 +319,7 @@ def stage_table(stages, formats):
         widths = {r: (formats[r]["width"] if r in formats and _is_int(formats[r].get("width")) else UNKNOWN)
                   for r in refs}
         rows.append({"id": s.get("id"), "operation": s.get("operation"), "widths": widths,
+                     "reviewState": s.get("reviewState", UNKNOWN),
                      "timing": {name: s.get(name, UNKNOWN) for name in TIMING_FIELDS},
                      "dataTypes": {r: data_type(r, formats) for r in refs},
                      "status": "resolved" if listed and UNKNOWN not in widths.values() else UNKNOWN})

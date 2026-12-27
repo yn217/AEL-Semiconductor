@@ -166,7 +166,8 @@ class CsrModel(unittest.TestCase):
     def test_same_edge_unknown_reset_access_and_bad_input_are_not_guessed(self):
         f = dict(name="F", lsb=0, msb=3, access="RW")
         r = csr.same_edge_update(8, f, 0xF, reset=True)
-        self.assertEqual((r["status"], r["next"], r["reason"]), ("undefined", None, "reset value unknown"))
+        self.assertEqual((r["status"], r["next"]), ("undefined", None))
+        self.assertEqual(r["reason"], "reset value unknown or outside field width")
         self.assertEqual(csr.same_edge_update(8, f, 0xF, reset=False)["next"], 0xF)
         self.assertEqual(csr.same_edge_update(8, dict(f, reset=None), 0xF, reset=True)["status"], "undefined")
         r = csr.same_edge_update(8, dict(f, access="BOGUS"), 0xF, sw=dict(data=0))
@@ -182,6 +183,27 @@ class CsrModel(unittest.TestCase):
                   csr.same_edge_update(8, dict(f, reset=None), 5, reset=True)):
             self.assertIsNone(r["display"])
             self.assertIsNone(r["next"])
+
+    def test_w1c_or_w1s_write_of_zero_is_held_and_does_not_race_with_hw(self):
+        w1c = dict(name="P", lsb=0, msb=0, access="W1C", reset=0)
+        self.assertEqual(csr.sw_write(8, [w1c], 1, 0)[0]["status"], "held")
+        r = csr.same_edge_update(8, w1c, 1, sw=dict(data=0), hw=1)
+        self.assertEqual((r["status"], r["next"], r["sources"]), ("resolved", 1, ["hw"]))
+        w1s = dict(name="S", lsb=0, msb=0, access="W1S", reset=0)
+        self.assertEqual(csr.same_edge_update(8, w1s, 0, sw=dict(data=0), hw=1)["next"], 1)
+
+    def test_reset_wider_than_field_is_undefined_not_resolved(self):
+        f = dict(name="N", lsb=0, msb=3, access="RW", reset=99)
+        self.assertIn("RESET_OUT_OF_RANGE", codes(csr.check_register(8, [f])))
+        r = csr.same_edge_update(8, f, 0, reset=True)
+        self.assertEqual((r["status"], r["next"], r["display"]), ("undefined", None, None))
+
+    def test_rc_placeholder_clear_time_is_unknown_not_stated(self):
+        for label in ("unknown", "TBD", "undefined"):
+            with self.subTest(label=label):
+                r = csr.rc_read(5, label)
+                self.assertEqual((r["status"], r["next"], r["returned"]), ("unknown", None, 5))
+        self.assertEqual(csr.rc_read(5, "read_accept")["next"], 0)
 
 
 if __name__ == "__main__":
