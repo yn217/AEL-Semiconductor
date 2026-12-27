@@ -34,7 +34,7 @@ import {rtlAvailability} from '../features/spec-rtl/link-availability.mjs'
 import {setupTraceDock} from '../features/trace-graph/trace-dock.mjs'
 import {setupReverseTarget,setupForwardTarget} from '../features/trace-graph/reverse-target.mjs'
 import {RecordStore} from '../state/record-store.mjs'
-import {firstRowAfter,reusableWindowRow,mappedFocusIndex,mappedRows,mappedRowIndex,invalidateMappedRows,syncMappedTabStop,sourcePageForViewport,sourceWindowStep,sourceWindowFirst,sourceWindowKey,createSourceRowLoader,createSourcePageCache,createPrefetchSlots,createPaneCenterQueue,createSelectionLookup,sourceColumnLength,sourceColumns,focusHorizontalDelta,linkedColumnPage,spanTouchesLine,latestSourceScroll} from '../features/spec-rtl/source-window.mjs'
+import {firstRowAfter,reusableWindowRow,mappedFocusIndex,mappedRows,mappedRowIndex,invalidateMappedRows,syncMappedTabStop,sourcePageForViewport,sourceWindowStep,sourceWindowFirst,sourceWindowKey,sourceMapCoverage,createSourceRowLoader,createSourcePageCache,createPrefetchSlots,createPaneCenterQueue,createSelectionLookup,sourceColumnLength,sourceColumns,focusHorizontalDelta,linkedColumnPage,spanTouchesLine,latestSourceScroll} from '../features/spec-rtl/source-window.mjs'
 import {unpackDisplaySpans,readDisplaySpans,createDisplaySpanCache,createDisplayWindowCache,displayWindowKey} from '../rendering/span-wire.mjs'
 import {setupArtifactTabs} from '../components/artifact-tabs.js'
 import {syncMarkdownCellTabStops} from '../components/markdown-cell-navigation.mjs'
@@ -2977,13 +2977,22 @@ async function loadSource(id,art,active,requested,preserveScroll=false,windowMov
     if(keep)return prior.mappedLines
     const key=art+'/'+first+'/'+expectedRows
     if(sourceMaps.has(key))return sourceMaps.get(key)
-    const query=new URLSearchParams({artifact:art,first:String(first),last:String(first+expectedRows-1)})
     let lines
     if(pendingSourceMaps.has(key)){
       try{lines=await waitForShared(pendingSourceMaps.get(key),controller.signal)}
       catch(error){if(controller.signal.aborted)throw error}
     }
-    if(!lines)lines=new Set(await json(browse+'source-map?'+query))
+    if(!lines){
+      const coverage=sourceMapCoverage(sourceMaps,art,first,expectedRows)
+      // Avoid many requests for a fragmented cache.
+      const gaps=coverage.missing.length>3?[[first,first+expectedRows]]:coverage.missing
+      lines=gaps.length===1&&gaps[0][0]===first&&gaps[0][1]===first+expectedRows?new Set():coverage.lines
+      const pages=await Promise.all(gaps.map(([lo,hi])=>{
+        const params=new URLSearchParams({artifact:art,first:String(lo),last:String(hi-1)})
+        return json(browse+'source-map?'+params)
+      }))
+      for(const page of pages)for(const line of page)lines.add(line)
+    }
     if(controller.signal.aborted)return null
     return remember(sourceMaps,key,lines,128)
   }
@@ -4522,6 +4531,11 @@ bindLazyButton(aiDockToggle,ensureAiDock,error=>{
 })
 const aiDock={update(id){aiDockOwner=id;aiDockView?.update(id)}}
 function render(jump){
+  // Automatic reveal respects the pane's current follow and pin controls.
+  // An explicit source jump remains available even when automatic follow is off.
+  selectionContext.paneView('spec',{follow:true,pinned:false})
+  selectionContext.paneView('rtl',{follow,pinned:!!pinned})
+  selectionContext.paneView('verification',{follow,pinned:false})
   $('spec-anchor-status').hidden=true
   if(selectedSpecFile?.owner!==current?.id)selectedSpecFile=null
   if(jump?.artifact&&db.get(jump.artifact)?.artifactKind==='spec')
@@ -4817,7 +4831,7 @@ function render(jump){
     explicitTarget.anyProposed
   showCandidateBadge(explicitCandidate?explicitRTL.anchor:previewMode.candidateShown?autoAnchor:null)
   const autoKey=autoAnchor?code.id+'|'+autoAnchor.id:null
-  const autoLine=autoKey&&autoKey!==lastAutoRTL?line(autoAnchor):undefined
+  const autoLine=selectionContext.canReveal('rtl')&&autoKey&&autoKey!==lastAutoRTL?line(autoAnchor):undefined
   lastAutoRTL=autoKey
   const codeFile=comparisonSourceFile({jump:jumpRTL?jump.artifact:null,explicit:explicitRTL?.anchor,
     anchor:autoAnchor,follow,mounted:mounted.get('rtl')?.art,fallback:follow?null:defaultFile('rtl')})
