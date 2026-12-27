@@ -48,6 +48,8 @@ def make_window(window_id, *, snapshot_id, profile_id, pvt, clock, load, environ
     )
     missing = [g + "." + f for g in ("pvt", "clock") for f, v in groups[g].items() if v == "unknown"]
     missing += [g for g in ("profile", "load") if groups[g] == "unknown"]
+    if not _present(snapshot_id):
+        missing.append("snapshotId")
     if environment is None:
         missing.append("environment")
     body = dict(groups, snapshotId=snapshot_id, environment=environment or "unknown")
@@ -61,7 +63,10 @@ def bind_measurement(window, spec):
     measurement = {f: d[0] if d else "unknown" for f, d in durations.items()}
     include = spec.get("includeIncomplete")
     measurement["includeIncomplete"] = include if isinstance(include, bool) else "unknown"
-    missing = list(window["missing"]) + ["measurement." + f for f, v in measurement.items() if v == "unknown"]
+    # Rebinding replaces the previous measurement window, including its
+    # missing-field diagnostics. Keep only the operating conditions here.
+    missing = [field for field in window["missing"] if not field.startswith("measurement.")]
+    missing += ["measurement." + f for f, v in measurement.items() if v == "unknown"]
     if durations["start"] and durations["end"] and durations["start"][1] >= durations["end"][1]:
         missing.append("measurement.range (start must precede end)")
     body = {f: window[f] for f in ("pvt", "clock", "profile", "load", "snapshotId", "environment")}
