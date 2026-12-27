@@ -25,6 +25,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[2]
 RTL = ROOT / "examples/axi_write_arbiter/rtl/axi_write_arbiter.sv"
 SVA = ROOT / "examples/axi_write_arbiter/verif/axi_write_arbiter_sva.sv"
+B_SVA = ROOT / "tests/axi_write_arbiter_b_response_sva.sv"
 TB = ROOT / "tests/axi_write_arbiter_trace_tb.sv"
 TOP = "axi_write_arbiter_trace_tb"
 spec = importlib.util.spec_from_file_location(
@@ -57,6 +58,7 @@ FAULTS = {
         "grant_valid = rst_n && (state == IDLE || state == RESP) && (s_awvalid != 2'b00);"),
     "target AW valid during reset": ("assign m_awvalid = rst_n && (state == AW_PENDING);",
                                      "assign m_awvalid = (state == AW_PENDING);"),
+    "B response corrupted": ("assign s_bresp = m_bresp;", "assign s_bresp = ~m_bresp;"),
 }
 
 
@@ -76,9 +78,9 @@ def parse_trace(text):
             raise ValueError("malformed trace line: " + line)
         (rst_n, s_awvalid, s_awready, awid0, awid1, awaddr0, awaddr1, awlen0, awlen1, awsize0, awsize1,
          awburst0, awburst1, s_wvalid, s_wready, wdata0, wdata1, wstrb0, wstrb1, s_wlast,
-         s_bvalid, s_bready, _s_bid, _s_bresp, m_awvalid, m_awready, m_awid, m_awaddr, m_awlen,
+         s_bvalid, s_bready, s_bid, s_bresp, m_awvalid, m_awready, m_awid, m_awaddr, m_awlen,
          m_awsize, m_awburst, m_wvalid, m_wready, m_wdata, m_wstrb, m_wlast, m_bvalid, m_bready,
-         m_bid, _m_bresp) = f
+         m_bid, m_bresp) = f
         h = lambda v: int(v, 16)
         aw = lambda i, a, l, s, b: dict(id=h(i), addr=h(a), len=h(l), size=h(s), burst=h(b))
         w = lambda d, s, l: dict(data=h(d), strb=h(s), last=int(l))
@@ -93,7 +95,8 @@ def parse_trace(text):
             s_wvalid=wv, s_wready=bits2(s_wready), s_w=[data[i] if wv[i] else None for i in (0, 1)],
             m_wvalid=int(m_wvalid), m_wready=int(m_wready),
             m_w=w(m_wdata, m_wstrb, m_wlast) if m_wvalid == "1" else None,
-            m_bvalid=int(m_bvalid), m_bid=h(m_bid), s_bvalid=bits2(s_bvalid), s_bready=bits2(s_bready),
+            m_bvalid=int(m_bvalid), m_bid=h(m_bid), m_bresp=h(m_bresp), s_bid=h(s_bid), s_bresp=h(s_bresp),
+            s_bvalid=bits2(s_bvalid), s_bready=bits2(s_bready),
             m_bready=int(m_bready)))
     return edges
 
@@ -119,7 +122,7 @@ def build(workdir, rtl_text, sva=False):
             "-o", "sim", str(rtl), str(TB)]
     if sva:
         args[1:1] = ["--assert"]
-        args.append(str(SVA))
+        args.extend((str(SVA), str(B_SVA)))
     done = subprocess.run(args, capture_output=True, text=True, cwd=workdir)
     if done.returncode:
         raise AssertionError("Verilator build failed:\n" + done.stdout + done.stderr)
@@ -174,14 +177,16 @@ def write_logs(log_dir, normal, faults):
 
 
 def tr(rst_n=1, awv="00", awr="00", wv="00", wr="00", last="00", bv="00", br="00", m_awv=0, m_awr=0,
-       m_aw=(0, 0, 0), m_wv=0, m_wr=0, m_w=(0, 0, 0), m_bv=0, m_br=0, m_bid=0, s_aw0=(1, 0x100, 0)):
+       m_aw=(0, 0, 0), m_wv=0, m_wr=0, m_w=(0, 0, 0), m_bv=0, m_br=0, m_bid=0,
+       s_bid=None, m_bresp=0, s_bresp=None, s_aw0=(1, 0x100, 0)):
     """One bench line for the parser tests; initiator 0 asks with s_aw0 = (id, addr, len)."""
     i0, a0, l0 = s_aw0
     mi, ma, ml = m_aw
     md, ms, mlast = m_w
     return (f"TR {rst_n} {awv} {awr} {i0:x} 0 {a0:x} 0 {l0:x} 0 2 0 1 0 {wv} {wr} 5 0 f 0 {last} "
-            f"{bv} {br} 0 0 {m_awv} {m_awr} {mi:x} {ma:x} {ml:x} 2 1 {m_wv} {m_wr} {md:x} {ms:x} {mlast} "
-            f"{m_bv} {m_br} {m_bid:x} 0")
+            f"{bv} {br} {m_bid if s_bid is None else s_bid:x} {m_bresp if s_bresp is None else s_bresp:x} "
+            f"{m_awv} {m_awr} {mi:x} {ma:x} {ml:x} 2 1 {m_wv} {m_wr} {md:x} {ms:x} {mlast} "
+            f"{m_bv} {m_br} {m_bid:x} {m_bresp:x}")
 
 
 class TraceParserAndLogTest(unittest.TestCase):
@@ -208,6 +213,13 @@ class TraceParserAndLogTest(unittest.TestCase):
         bad[4] = tr(bv="01", br="01", m_bv=1, m_br=1, m_bid=7)
         result = judge("\n".join(bad))
         self.assertEqual((result["oracle_errors"], result["env_violations"]), (0, 1))
+
+    def test_b_response_and_id_are_forwarded(self):
+        for changed in (dict(s_bresp=1), dict(s_bid=7)):
+            bad = list(self.GOOD)
+            bad[4] = tr(bv="01", br="01", m_bv=1, m_br=1, m_bid=1, m_bresp=2, **changed)
+            result = judge("\n".join(bad))
+            self.assertEqual(result['first_oracle_error']['checkpointId'], 'b-response-payload')
 
     def test_malformed_line_is_rejected(self):
         with self.assertRaises(ValueError):
