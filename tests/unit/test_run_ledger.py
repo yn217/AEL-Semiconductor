@@ -9,7 +9,7 @@ import time
 import unittest
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
 from run_ledger import RunLedger, LedgerError, TASK_TRANSITIONS, digest_of

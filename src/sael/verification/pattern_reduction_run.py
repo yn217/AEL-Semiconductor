@@ -18,7 +18,7 @@ from pattern_reduction import (build_merge_proposal, classify_stimulus, greedy_r
 RUN_SCHEMA = "pattern-reduction-run-0.1"
 PATTERN_REDUCTION_VERSION = "pattern-reduction-0.1"
 LIMITATIONS = ["no_external_solver", "no_independent_oracle", "plan_only", "store_not_modified"]
-REPRODUCE = "python -m unittest discover -s tests -p test_pattern_reduction_run.py"
+REPRODUCE = "python -m unittest discover -s tests/unit -p test_pattern_reduction_run.py"
 RUN_ID_PATTERN = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 
 

@@ -265,8 +265,8 @@
       },
       "tests": [
         {
-          "path": "tests/test_reviews.py",
-          "command": "python -m unittest discover -s tests -p test_reviews.py",
+          "path": "tests/unit/test_reviews.py",
+          "command": "python -m unittest discover -s tests/unit -p test_reviews.py",
           "result": "not_run"
         },
         {
@@ -345,8 +345,8 @@
           "result": "not_run"
         },
         {
-          "path": "tests/test_reviews.py",
-          "command": "python -m unittest discover -s tests -p test_reviews.py",
+          "path": "tests/unit/test_reviews.py",
+          "command": "python -m unittest discover -s tests/unit -p test_reviews.py",
           "result": "not_run"
         },
         {
@@ -475,8 +475,8 @@
           "result": "not_run"
         },
         {
-          "path": "tests/test_reviews.py",
-          "command": "python -m unittest discover -s tests -p test_reviews.py",
+          "path": "tests/unit/test_reviews.py",
+          "command": "python -m unittest discover -s tests/unit -p test_reviews.py",
           "result": "not_run"
         },
         {
@@ -740,8 +740,8 @@
           "result": "not_run"
         },
         {
-          "path": "tests/test_reviews.py",
-          "command": "python -m unittest discover -s tests -p test_reviews.py",
+          "path": "tests/unit/test_reviews.py",
+          "command": "python -m unittest discover -s tests/unit -p test_reviews.py",
           "result": "not_run"
         }
       ],
@@ -1304,8 +1304,8 @@
       },
       "tests": [
         {
-          "path": "tests/test_reviews.py",
-          "command": "python -m unittest discover -s tests -p test_reviews.py",
+          "path": "tests/unit/test_reviews.py",
+          "command": "python -m unittest discover -s tests/unit -p test_reviews.py",
           "result": "not_run"
         },
         {
@@ -1469,8 +1469,8 @@
       },
       "tests": [
         {
-          "path": "tests/test_reviews.py",
-          "command": "python -m unittest discover -s tests -p test_reviews.py",
+          "path": "tests/unit/test_reviews.py",
+          "command": "python -m unittest discover -s tests/unit -p test_reviews.py",
           "result": "not_run"
         },
         {

@@ -1,7 +1,7 @@
 """#303 / docs/37 8.4: pinned read API route, OpenAPI entry and viewer wiring for the register map view."""
 import json, os, sys, unittest
 from pathlib import Path
-ROOT = Path(__file__).resolve().parents[1]; sys.path.insert(0, str(ROOT))
+ROOT = Path(__file__).resolve().parents[2]; sys.path.insert(0, str(ROOT))
 import api_read
 import register_map_view as rmv
 
