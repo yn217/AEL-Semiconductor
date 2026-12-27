@@ -116,6 +116,8 @@ def parse(argv):
     high.add_argument("--max-arity", type=int, required=True)
     high.add_argument("--domain", action="append", required=True, help="clock domain per occurrence")
     high.add_argument("--resources", help="JSON object mapping occurrence IDs to finite resource values")
+    history = commands.add_parser("operation-history", help="read-only display of an operation history JSON Lines file")
+    history.add_argument("--input", required=True, help="project-relative JSON Lines history file")
     export = commands.add_parser("export-review", help="write a scoped review pack to a new file")
     export.add_argument("--requirement", action="append", required=True)
     export.add_argument("--kind", choices=["json", "csv", "markdown", "html"], required=True)
@@ -371,6 +373,13 @@ def execute(args):
         plan['planDigest'] = digest([plan['inputDigest'], m.profile, input_digest])
         plan['entryPoint'] = 'high-order-plan'
         return dict(data=plan, inputDigest=input_digest), 0
+    if args.command == "operation-history":
+        from sael.analysis import operation_history
+        history = operation_history.load(loader.safe_path(m.root, args.input))
+        chain = operation_history.verify_chain(history['events'])
+        data = {'rows': operation_history.render(history['events']).splitlines(),
+                'diagnostics': history['diagnostics'], 'chain': chain}
+        return data, 0 if chain['ok'] and not history['diagnostics'] else 1
     if args.command == "combination-explore":
         from sael.core.combination_catalog import CombinationCatalog
         from sael.combination.combination_skeletons import explore
