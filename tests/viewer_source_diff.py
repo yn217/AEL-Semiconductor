@@ -43,6 +43,8 @@ def main():
                     dialog.get_by_role("button", name="比較する").click()
                     expect(dialog.locator(".diff-cell.removed").first).to_contain_text("!full")
                     expect(dialog.locator(".diff-cell.added").first).to_contain_text("full")
+                    expect(dialog.locator(".diff-cell.removed .diff-change-marker").first).to_have_text("−")
+                    expect(dialog.locator(".diff-cell.added .diff-change-marker").first).to_have_text("+")
                     expect(dialog.locator("[data-status]")).to_contain_text("範囲比較")
                     browser.close()
             finally:
