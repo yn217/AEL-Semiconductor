@@ -1,4 +1,9 @@
 import hashlib
+import json
+from pathlib import Path
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
 import unittest
 
 from sael.ai.quality_evidence import digest, evaluate
@@ -36,6 +41,9 @@ class QualityEvidenceTests(unittest.TestCase):
         self.assertEqual(metrics["recall"]["value"], .5)
         self.assertEqual(metrics["controlFalseAlarmRate"]["value"], 1)
         self.assertEqual(metrics["duplicates"], 1)
+        self.assertEqual(metrics["falsePositives"], 1)
+        self.assertEqual(metrics["missedRequired"], 1)
+        self.assertEqual(metrics["precision"]["value"], .5)
         self.assertFalse(report["independentlyAuthenticated"])
         self.assertEqual(report["evidenceClass"], "synthetic_fixture")
 
@@ -58,6 +66,29 @@ class QualityEvidenceTests(unittest.TestCase):
         report = evaluate(gold, run, {})
         self.assertEqual(report["metrics"]["recall"]["value"], 0)
         self.assertEqual(len(report["provenanceFailures"]), 3)
+        self.assertEqual(report["metrics"]["provenanceFailures"], 3)
+        self.assertEqual({f["reason"] for f in report["provenanceFailures"]}, {"source_missing"})
+
+    def test_failed_response_is_not_a_hit_and_cli_reads_fixed_labels(self):
+        gold, run, sources = fixture()
+        run["results"][0]["status"] = "failed"
+        run["events"][0]["resultDigest"] = digest(run["results"][0])
+        report = evaluate(gold, run, sources)
+        self.assertEqual(report["metrics"]["recall"]["value"], 0)
+        self.assertEqual(report["metrics"]["missedRequired"], 2)
+        self.assertEqual(report["metrics"]["unprocessedCases"], 1)
+        with TemporaryDirectory() as folder:
+            paths = [Path(folder) / name for name in ("gold.json", "run.json", "sources.json")]
+            for path, value in zip(paths, (gold, run, sources)):
+                path.write_text(json.dumps(value), encoding="utf8")
+            result = subprocess.run([sys.executable, "-m", "sael.ai.quality_evidence", *map(str, paths)],
+                                    capture_output=True, text=True, encoding="utf8")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(json.loads(result.stdout), report)
+            paths[0].write_text("{}", encoding="utf8")
+            failed = subprocess.run([sys.executable, "-m", "sael.ai.quality_evidence", *map(str, paths)],
+                                    capture_output=True, text=True, encoding="utf8")
+            self.assertEqual((failed.returncode, failed.stdout), (2, ""))
 
 
 if __name__ == "__main__":

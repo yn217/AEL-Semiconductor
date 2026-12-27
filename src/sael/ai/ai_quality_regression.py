@@ -174,6 +174,8 @@ def score(gold_cases, results, known_ids=None):
         'undefinedDetection': _ratio(undef_found, undef_cases),
         'controlFalseAlarmRate': _ratio(alarms, controls),
         'wrongRelations': t['wrong'],
+        'falsePositives': t['unique'] - t['matched'],
+        'missedRequired': t['required'] - t['matched'],
         'duplicates': t['duplicates'],
         'hallucinatedIds': None if known is None else t['halluc'],
         'unprocessedCases': unprocessed,

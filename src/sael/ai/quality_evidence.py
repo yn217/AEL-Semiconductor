@@ -72,12 +72,44 @@ def evaluate(gold, run, source_texts):
             text = source_texts.get(candidate.get("sourceRef"))
             actual = hashlib.sha256(text.encode("utf8")).hexdigest() if isinstance(text, str) else None
             anchor = candidate.get("anchor")
-            if not actual or actual != candidate.get("sourceDigest") or not anchor or anchor not in text:
-                invalid.append(dict(caseId=entry["caseId"], anchor=anchor))
+            reason = ("source_missing" if actual is None else
+                      "digest_mismatch" if actual != candidate.get("sourceDigest") else
+                      "anchor_missing" if not isinstance(anchor, str) or not anchor or anchor not in text else None)
+            if reason:
+                invalid.append(dict(caseId=entry["caseId"], anchor=anchor, reason=reason))
             else:
                 cleaned.append(candidate)
+        # Failed or unprocessed attempts cannot contribute hits even if a
+        # stale response was accidentally included in the execution log.
+        if entry.get("status") in ("failed", "unprocessed"):
+            cleaned = []
         verified.append(dict(entry, candidates=cleaned))
     scored = quality.score(cases, verified)
+    scored["metrics"]["provenanceFailures"] = len(invalid)
     return dict(goldDigest=gold["digest"], runDigest=digest(run), metrics=scored["metrics"],
                 gates=scored["gates"], reviewerDisagreements=disagreements, provenanceFailures=invalid,
                 evidenceClass=run["evidenceClass"], independentlyAuthenticated=False, published=False)
+
+
+def main(argv=None):
+    import argparse
+    import sys
+    parser = argparse.ArgumentParser(description="Measure a recorded AI run against versioned gold labels")
+    parser.add_argument("gold", help="Gold JSON file")
+    parser.add_argument("run", help="Recorded run JSON file")
+    parser.add_argument("sources", help="JSON mapping source IDs to original text")
+    args = parser.parse_args(argv)
+    try:
+        def read(path):
+            with open(path, encoding="utf8") as stream:
+                return json.load(stream)
+        report = evaluate(read(args.gold), read(args.run), read(args.sources))
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        print("error: %s" % exc, file=sys.stderr)
+        return 2
+    print(json.dumps(report, ensure_ascii=False, indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
