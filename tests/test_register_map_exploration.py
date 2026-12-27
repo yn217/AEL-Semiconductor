@@ -103,6 +103,32 @@ class Exploration(unittest.TestCase):
         self.assertEqual(r["cases"][0]["expectations"]["fieldUpdate"]["value"], "unknown")
 
 
+class InputChecks(unittest.TestCase):
+    def test_wrong_type_or_out_of_range_inputs_are_rejected(self):
+        bad = (("hit_miss", dict(address="zzz")), ("hit_miss", dict(address=-1)),
+               ("hit_miss", dict(address=True)), ("alignment", dict(address=0, size=1.5)),
+               ("old_value", dict(old=0x10000, data=0, byteEnable=1)),
+               ("byte_enable", dict(old=1, data=0, byteEnable=4)),
+               ("lock_write", dict(locked="yes", data=1)),
+               ("shadow_commit_reset", dict(shadowPending=1, reset=0)),
+               ("permission", dict(address=0, access=3)),
+               ("sw_clear_hw_set", dict(old=1, swClear=1, hwSet=1, priority=1)))
+        for axis, case in bad:
+            with self.assertRaises(ValueError, msg=f"{axis} {case}"):
+                rme.explore(REG, explored(axis, **case))
+
+    def test_locked_or_unspecified_byte_enable_stays_unknown(self):
+        locked = explored("old_value", old=0xFFFF, data=0, byteEnable=1, locked=True, anchorRefs=["ANC-1"])
+        self.assertEqual(rme.explore(REG, locked)["cases"][0]["expectations"]["fieldUpdate"]["value"], "unknown")
+        no_lanes = explored("old_value", old=0xFFFF, data=0, anchorRefs=["ANC-1"])
+        self.assertEqual(rme.explore(REG, no_lanes)["cases"][0]["expectations"]["fieldUpdate"]["value"], "unknown")
+
+    def test_unanchored_priority_and_lock_are_not_resolved(self):
+        r = rme.explore(REG, explored("sw_clear_hw_set", old=1, swClear=1, hwSet=1, priority="hw_set",
+                                      anchorRefs=["ANC-4"], locked=True, priorityAnchorRefs=["ANC-5"]))
+        self.assertEqual(r["cases"][0]["expectations"]["fieldUpdate"]["value"], "unknown")
+
+
 class NoRuleAxesAndRegistration(unittest.TestCase):
     def test_every_no_rule_axis_stays_unknown_and_is_declared(self):
         self.assertEqual(set(rme.NO_RULE_AXES),

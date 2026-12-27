@@ -43,8 +43,41 @@ def _unowned_mask(register):
     return ((1 << register["width"]) - 1) & ~owned
 
 
+_INT_INPUTS = ("address", "size", "old", "data", "swClear", "hwSet", "byteEnable")
+_BOOL_INPUTS = ("locked", "shadowPending")
+
+
+def _check_inputs(register, case):
+    width = register["width"]
+    for key in _INT_INPUTS:
+        if key not in case:
+            continue
+        value = case[key]
+        if type(value) is not int or value < 0:
+            raise ValueError(f"{key} must be a non-negative integer")
+    for key in ("old", "data", "swClear", "hwSet"):
+        if key in case and case[key] >= 1 << width:
+            raise ValueError(f"{key} exceeds register width")
+    if "byteEnable" in case and width % 8 == 0 and case["byteEnable"] >= 1 << (width // 8):
+        raise ValueError("byteEnable exceeds lane count")
+    for key in _BOOL_INPUTS:
+        if key in case and type(case[key]) is not bool:
+            raise ValueError(f"{key} must be a boolean")
+    if "access" in case and not isinstance(case["access"], str):
+        raise ValueError("access must be a string")
+    if "priority" in case and case["priority"] is not None and not isinstance(case["priority"], str):
+        raise ValueError("priority must be a string")
+
+
 def _derived(axis, register, case):
-    """Values csr_model computes from the inputs; only returned when the case carries a source anchor."""
+    """Values csr_model computes from the inputs; only returned when the case carries a source anchor.
+
+    docs/37 gives no lock rule and no default byte-enable lanes, so those inputs leave the value unknown.
+    """
+    if case.get("locked") is True:
+        return {}
+    if axis in ("byte_enable", "old_value") and "byteEnable" not in case:
+        return {}
     if axis in ("byte_enable", "old_value"):
         width, fields = register["width"], register["fields"]
         rows = csr_model.sw_write(width, fields, case["old"], case["data"], case.get("byteEnable"))
@@ -77,6 +110,7 @@ def build_case(axis, register, case, index):
     missing = [k for k in REQUIRED_INPUTS[axis] if k not in case]
     if missing:
         raise ValueError(f"{axis} case needs inputs: {', '.join(missing)}")
+    _check_inputs(register, case)
     derived = _derived(axis, register, case)
     given = case.get("expected", {})
     if set(given) - set(EXPECTATIONS):
