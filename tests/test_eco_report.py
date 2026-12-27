@@ -74,6 +74,17 @@ class EcoReportTests(unittest.TestCase):
         self.assertIn('EV-B', {r['id'] for r in rep['unverified']})
         self.assertEqual(rep['unrelatedEvidenceIds'], [])
 
+    def test_post_eco_run_not_unverified_and_deleted_pattern_undetermined(self):
+        base, cur = self.models()
+        cur.records['EV-NEW'] = dict(kind='EvidenceRun', results=[dict(patternId='VP-B', checkpointId='CP-01', status='pass')])
+        cur.record_digests['EV-NEW'] = 'd-EV-NEW'
+        del cur.records['VP-A']
+        del cur.record_digests['VP-A']
+        rep = change_impact.eco_report(base, cur)
+        self.assertIn('EV-NEW', rep['postEcoRunIds'])
+        self.assertNotIn('EV-NEW', {r['id'] for r in rep['unverified']})
+        self.assertIn('VP-A', {r['id'] for r in rep['undetermined']})
+
     def test_same_snapshot_rejected(self):
         with tempfile.TemporaryDirectory() as tmp:
             _, base = self.load(tmp)

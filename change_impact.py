@@ -259,10 +259,12 @@ def eco_report(baseline, current):
     """
     rows = compare(baseline, current)
     hit = {row["id"] for row in rows}
-    retest = [dict(id=r["id"], kind=r["kind"], reason=r["reason"], root=r["root"])
-              for r in rows if r["requiredAction"] == "retest"]
     post_eco_runs = sorted(r["id"] for r in rows
                            if r["kind"] == "EvidenceRun" and r["change"] == "added" and r["present"])
+    retest = [dict(id=r["id"], kind=r["kind"], reason=r["reason"], root=r["root"])
+              for r in rows if r["requiredAction"] == "retest" and r["id"] not in post_eco_runs]
+    undetermined = [dict(id=r["id"], kind=r["kind"], reason="deleted_verification_target", root=r["root"])
+                    for r in rows if r["kind"] in VERIFICATION_KINDS and not r["present"]]
     unexpanded = [r["id"] for r in rows if r["kind"] == "Artifact" and r["change"] == "review_candidate"]
     unrelated = sorted(k for k, r in current.records.items()
                        if r.get("kind") == "EvidenceRun" and k not in hit)
@@ -273,7 +275,8 @@ def eco_report(baseline, current):
                                dependencyKind=r["dependencyKind"], reasonPath=r["reasonPath"],
                                certainty=r["certainty"], scopeDigest=r["scopeDigest"])
                           for r in rows],
-                unverified=retest, postEcoRunIds=post_eco_runs, retestPreview=rows.retest(current),
+                unverified=retest, undetermined=undetermined, postEcoRunIds=post_eco_runs,
+                retestPreview=rows.retest(current),
                 unrelatedEvidenceIds=unrelated,
                 limits=dict(unexpandedArtifactIds=unexpanded, notEvaluated=NOT_EVALUATED),
                 unaffectedClaim="not_established", approval="not_applied")
