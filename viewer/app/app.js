@@ -2573,9 +2573,16 @@ bindLazyButton(lifecycleButton,async()=>{
   const {setupLifecycle}=await import('../features/contracts/transaction-lifecycle.mjs')
   setupLifecycle(lifecycleButton,{request:fetch,snapshot})
 })
+const pressureButton=document.createElement('button')
+pressureButton.textContent='背圧経路'
+lifecycleButton.after(pressureButton)
+bindLazyButton(pressureButton,async()=>{
+  const {setupPressure}=await import('../features/contracts/backpressure.mjs')
+  setupPressure(pressureButton,{request:fetch,snapshot})
+})
 const dftButton=document.createElement('button')
 dftButton.textContent='DFT契約'
-lifecycleButton.after(dftButton)
+pressureButton.after(dftButton)
 bindLazyButton(dftButton,async()=>{
   const {setupDftContract}=await import('../features/contracts/dft-contract.mjs')
   setupDftContract(dftButton,{request:fetch,snapshot})

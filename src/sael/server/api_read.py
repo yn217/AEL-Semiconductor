@@ -380,6 +380,22 @@ class View:
                 following = cursor(offset + limit)
             data = dict({k: v for k, v in built.items() if k != "pages"}, snapshotId=self.snapshot, profileId=m.profile, contentHash=source.hash,
                         complete=built["complete"] and not unavailable, unavailableArtifacts=unavailable, units=units)
+        elif route == "backpressure":
+            from sael.core.backpressure import trace_pressure
+            raw = p.get("records", "{}")
+            require(len(raw) <= 16000, 400, "Backpressure input exceeds limit")
+            try:
+                record = json.loads(raw)
+                require(isinstance(record, dict) and isinstance(record.get("edges"), list)
+                        and len(record["edges"]) <= 2000, 422, "Invalid pressure graph")
+                source = record.get("source")
+                domains = record.get("domains")
+                require(isinstance(source, str) and source and isinstance(domains, dict) and domains,
+                        422, "Source and explicit domains are required")
+                data = dict(stalled=trace_pressure(record["edges"], source, True, domains),
+                            clear=trace_pressure(record["edges"], source, False, domains), candidateOnly=True)
+            except (ValueError, TypeError, KeyError) as exc:
+                raise RequestError(422, "Invalid pressure graph: " + str(exc)) from exc
         elif route == "transaction-lifecycle":
             from sael.analysis.transaction_lifecycle_view import timeline
             raw = p.get("records", "[]")
