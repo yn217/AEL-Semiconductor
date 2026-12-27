@@ -1,4 +1,5 @@
 import {request as coreRequest} from '../../services/connection.mjs'
+import {createRetestDraftPanel} from './impact-retest-draft.mjs'
 
 export function setupSourceDiff(snapshot,worker,openImpactCheckpoint=()=>{}){
   const files=snapshot.records.filter(r=>r.kind==='Artifact'&&r.hash&&r.path)
@@ -34,6 +35,8 @@ export function setupSourceDiff(snapshot,worker,openImpactCheckpoint=()=>{}){
       <button data-prev-change disabled>前の変更へ</button><button data-next-change disabled>次の変更へ</button></nav>`
   document.body.append(dialog)
   const el=name=>dialog.querySelector('[data-'+name+']')
+  const retestDraft=createRetestDraftPanel({snapshot,request:coreRequest})
+  el('columns').before(retestDraft.root)
   const columnsDialog=document.createElement('dialog')
   columnsDialog.id='source-diff-columns-dialog'
   columnsDialog.setAttribute('aria-label','長い行の原文')
@@ -111,6 +114,7 @@ export function setupSourceDiff(snapshot,worker,openImpactCheckpoint=()=>{}){
   let previousChange=null, nextChange=null
   function setMode(value){
     mode=value
+    if(value!=='retest')retestDraft.hide()
     for(const name of ['prev-change','next-change']){
       el(name).hidden=value!=='source'
       el(name).disabled=true
@@ -139,7 +143,7 @@ export function setupSourceDiff(snapshot,worker,openImpactCheckpoint=()=>{}){
     options(data.ids.map(id=>filesById.get(id)).filter(Boolean));select.disabled=false
   })
   el('close').onclick=()=>dialog.close()
-  dialog.onclose=()=>{request?.abort();ticket++;cancelSearch();select.disabled=false}
+  dialog.onclose=()=>{request?.abort();retestDraft.hide();ticket++;cancelSearch();select.disabled=false}
   document.getElementById('diff-open').onclick=()=>dialog.showModal()
   function cell(line,text,kind,truncated=false,openFull=null){
     const node=document.createElement('div')
@@ -482,7 +486,7 @@ export function setupSourceDiff(snapshot,worker,openImpactCheckpoint=()=>{}){
   }
   el('impact').onclick=()=>compareImpact()
   async function compareRetest(offset=0,baseline=null){
-    setMode('retest');request?.abort();request=new AbortController()
+    setMode('retest');retestDraft.hide();request?.abort();request=new AbortController()
     const current=++ticket
     el('status').textContent='再検証候補を集計中…'
     el('prev').disabled=el('next').disabled=true
@@ -495,12 +499,15 @@ export function setupSourceDiff(snapshot,worker,openImpactCheckpoint=()=>{}){
       if(!response.ok)throw Error(response.status===409?'比較可能な snapshot がありません。':data.message)
       if(current!==ticket)return
       first=data.start;next=data.next;pinned=data.baselineSnapshotId
+      retestDraft.show(data)
       const rows=document.createDocumentFragment()
       for(const item of data.items){
         const detail=item.obligationId?'profile '+item.profileId+' · パタン '+(item.patternIds.join(', ')||'未特定')+
           ' · '+item.checkpoints.join(', ')+' · 変更元 '+item.reasons.join(', ')+(item.detailsTruncated?' …':''):'未解決 · '+item.reason
         const explanation=cell(item.obligationId||item.unresolvedId,detail,item.obligationId?'equal':'removed')
         explanation.classList.add('diff-explanation')
+        const draftControl=retestDraft.row(item)
+        if(draftControl)explanation.append(draftControl)
         if(item.requirementId)for(const target of item.targets||[]){
           const button=document.createElement('button');button.type='button'
           button.textContent=target.patternId+' / '+target.checkpointId

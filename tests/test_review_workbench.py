@@ -2,6 +2,7 @@ import sqlite3
 import unittest
 import tempfile
 from pathlib import Path
+from unittest.mock import patch
 
 import review_workbench as rw
 
@@ -80,7 +81,8 @@ class ReviewWorkbenchTest(unittest.TestCase):
             self.assertEqual(rw.action(tmp, shard, db, 'gap-submit', 'reviewer', 'test',
                                        dict(args, result=result))['status'], 'SAVED')
 
-    def test_blind_review_and_conflicting_replay(self):
+    @patch('review_workbench.time.time', return_value=1234.0)
+    def test_blind_review_and_conflicting_replay(self, _clock):
         db = sqlite3.connect(':memory:', isolation_level=None)
         db.execute('CREATE TABLE results(task_id TEXT,key TEXT,digest TEXT)')
         shard = {'plan': {'scopeDigest': 'scope', 'snapshotId': 'snapshot', 'profileId': 'profile',
@@ -119,6 +121,12 @@ class ReviewWorkbenchTest(unittest.TestCase):
             __import__('json').dumps({'fixReview': {'findingId': fid, 'proposedAt': fix['fixProposedAt'],
                                                    'candidateDigest': fix['fixCandidateDigest']}})))
         rw.record_result(db, recheck, check_package, check_result, {'E'}, actor='reviewer')
+        seq = db.execute("SELECT seq FROM gap_review_order WHERE kind='RESULT_RECORDED' AND ref='other'").fetchone()[0]
+        db.execute('UPDATE gap_review_order SET seq=-1 WHERE seq=?', (seq,))
+        with self.assertRaisesRegex(ValueError, 'after the proposed fix'):
+            rw.transition(db, fid, 'RESOLVED', 'reviewer', 'too early', recheck_id='other',
+                          plan={'obligations': [ob, recheck]})
+        db.execute('UPDATE gap_review_order SET seq=? WHERE seq=-1', (seq,))
         state = rw.transition(db, fid, 'RESOLVED', 'reviewer', 'verified', recheck_id='other',
                               plan={'obligations': [ob, recheck]})
         self.assertEqual(state['recheckObligationId'], 'other')

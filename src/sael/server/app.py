@@ -5990,7 +5990,7 @@ class Handler(BaseHTTPRequestHandler):
                 if url.path.startswith("/api/v1/interface-contract/"):
                     import interface_contract
                     result = interface_contract.connections(result)
-                return self.send(encode(dict(snapshotId=model.snapshot_id, data=result)))
+                return self.send(encode(dict(snapshotId=model.snapshot_id, profileId=model.profile, data=result)))
             model = next((m for m in versions if m.snapshot_id == params.get("snapshot")),versions[0])
             with self.state.view_lock if not hasattr(model,"view") else nullcontext():
                 if not hasattr(model,"view"):
@@ -6219,10 +6219,16 @@ class Handler(BaseHTTPRequestHandler):
                     if not model or (body["snapshotId"], body["profileId"]) != (model.snapshot_id, model.profile):
                         return self.error(409, "Snapshot changed")
                     result = semantic.read(model, body["traceId"], body["instance"])
-                elif operation == "reverse":
+                elif operation in ("reverse", "signal"):
                     import rtl_reverse_inventory as reverse
-                    if set(body) != {"operation", "snapshotId", "profileId", "artifactId", "module", "offset"}:
+                    required = {"operation", "snapshotId", "profileId", "artifactId", "module", "offset"}
+                    if operation == "signal":
+                        required.add("symbol")
+                    if set(body) != required:
                         return self.error(400, "Invalid reverse inventory request")
+                    if operation == "signal" and (not isinstance(body["symbol"], str) or
+                            not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_$]{0,255}", body["symbol"])):
+                        return self.error(400, "Invalid signal name")
                     model = self.state.versions[0] if self.state.versions else None
                     if not model or (body["snapshotId"], body["profileId"]) != (model.snapshot_id, model.profile):
                         return self.error(409, "Snapshot changed")
@@ -6237,7 +6243,8 @@ class Handler(BaseHTTPRequestHandler):
                     try:
                         inventory = model.rtl_reverse_indexes.get_or_build((art, module),
                             lambda: reverse.Inventory(model, art, module))
-                        result = inventory.page(model, body["offset"])
+                        result = (inventory.signal_page(model, body["symbol"], body["offset"])
+                                  if operation == "signal" else inventory.page(model, body["offset"]))
                     finally:
                         self.state.search_slots.release()
                 elif operation == "write" and set(body) == {"operation", "judgment"}:

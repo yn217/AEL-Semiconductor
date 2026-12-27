@@ -43,6 +43,7 @@ let selected=null
 const located={...normal[0],snapshotId:'s',profileId:'p',
   findings:[{...normal[0].findings[0],span:{startLine:3,startColumn:1,endLine:5,endColumn:4}}]}
 const navigable=renderJudgmentList(doc,[located],{onEvidence:(ref,result)=>{selected={ref,result}}})
+assert.ok(texts(navigable).includes('snapshot s · profile p · instance 不明 · 入力 digest 不明'))
 walk(navigable,e=>{if(e.tag==='button')e.onclick()})
 assert.equal(selected.ref.artifactId,'spec')
 assert.equal(selected.result.snapshotId,'s')

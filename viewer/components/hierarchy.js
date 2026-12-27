@@ -139,12 +139,28 @@ export function setupHierarchy(panel,snapshotId,session,openSource){
       const params=new URLSearchParams({snapshot:snapshotId,module,signal,start:String(start),size:'50'})
       const response=await fetch('/api/v1/hierarchy/net?'+params,{headers})
       if(!response.ok)throw Error('接続先を取得できません。')
-      const {data}=await response.json()
+      const {data,profileId,snapshotId:returnedSnapshot}=await response.json()
       if(!container.isConnected||container.ticket!==ticket)return
+      if(returnedSnapshot!==snapshotId)throw Error('スナップショットが一致しません。')
       container.replaceChildren(element('strong',signal+' · 同名の接続先 '+data.total+' 件'))
       container.append(signalDiagram(signal,data.items))
-      for(const item of data.items)container.append(element('div',item.instance+'.'+item.port+' · '+item.module+
-        ' · '+item.expression+(item.match==='width_unknown'?'（全幅との重なりは未確定）':'')))
+      for(const item of data.items){
+        const line=element('div',item.instance+'.'+item.port+' · '+item.module+
+          ' · '+item.expression+(item.match==='width_unknown'?'（全幅との重なりは未確定）':''))
+        const symbol=item.segment?.match(/^([A-Za-z_][A-Za-z0-9_$]{0,255})(?:\s*\[|$)/)?.[1]
+        if(symbol&&profileId&&data.artifactId){
+          const compare=element('button','親モジュールの仕様と照合'),host=element('div')
+          compare.onclick=async()=>{
+            if(host.childElementCount){host.replaceChildren();return}
+            try{
+              const {renderSignalCompare}=await import('../features/spec-rtl/rtl-signal-compare.mjs')
+              renderSignalCompare(host,{snapshotId,profileId,session,artifactId:data.artifactId,module,symbol,openSource})
+            }catch(error){host.textContent=error.message}
+          }
+          line.append(' ',compare,host)
+        }
+        container.append(line)
+      }
       const nav=element('div')
       if(start){const prev=element('button','前へ');prev.onclick=()=>net(container,module,signal,Math.max(0,start-50));nav.append(prev)}
       if(start+50<data.total){const next=element('button','次へ');next.onclick=()=>net(container,module,signal,start+50);nav.append(next)}

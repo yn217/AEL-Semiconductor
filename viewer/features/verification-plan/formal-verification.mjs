@@ -65,6 +65,7 @@ export function setupFormalVerification(button,{request,snapshot,currentSnapshot
     active?.abort()
     const controller=active=new AbortController(),asked=currentSnapshot()
     status.textContent='取得中…';dialog.dataset.fvStale='true'
+    body.replaceChildren()
     try{
       const response=await request(`/api/formal-verification/${asked}`,{signal:controller.signal,headers:{'X-SAEL-Session':snapshot.session||''}})
       if(!response.ok)throw new Error(response.status===409?'スナップショットを再読込してください':'取得できません')
@@ -77,10 +78,13 @@ export function setupFormalVerification(button,{request,snapshot,currentSnapshot
       status.textContent=`取得済み (profile ${data.profileId})`
       body.append(renderFormal(document,data.report))
     }catch(error){
-      if(error.name!=='AbortError'){status.textContent=error.message;body.replaceChildren()}
+      if(!controller.signal.aborted&&controller===active&&error.name!=='AbortError'){
+        status.textContent=error.message;body.replaceChildren()
+      }
     }
   }
   dialog.querySelector('[data-close]').onclick=()=>dialog.close()
+  dialog.addEventListener('close',()=>{active?.abort();active=null})
   dialog.querySelector('[data-fv-reload]').onclick=load
   const local=setupLocalFormal({request,snapshot})
   dialog.querySelector('[data-local-formal]').onclick=local.open
