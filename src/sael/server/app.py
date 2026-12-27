@@ -4179,17 +4179,18 @@ class Handler(BaseHTTPRequestHandler):
                         # The background worker already compared the same baseline using its input.
                         impact = dict(result["_impact"])
                     else:
+                        import rtl_semantic_store
                         impact = elaborated_design.change_impact(previous.elaboration_result, elaboration.payload(model),
-                                                                 current_items=items)
+                                                                 current_items=items, traces=rtl_semantic_store.trace_candidates(model))
                     impact["baselineSnapshotId"] = previous.snapshot_id
-                    for key in ("affectedPaths", "unaffectedPaths", "connectionPaths", "reresolution"):
+                    for key in ("affectedPaths", "unaffectedPaths", "unknownPaths", "connectionPaths", "reresolution"):
                         if key not in impact:
                             continue
                         impact[key + "Total"] = len(impact[key])
                         impact[key] = impact[key][:IMPACT_PATH_LIMIT]
-                except (ValueError, KeyError, TypeError, OSError) as exc:
+                except (ValueError, KeyError, TypeError, OSError, AttributeError) as exc:
                     sys.stderr.write("elaboration impact unavailable: " + type(exc).__name__ + "\n")
-                    impact = None
+                    impact = dict(status="unavailable", reason=type(exc).__name__, baselineSnapshotId=previous.snapshot_id)
             return self.send(encode(dict(snapshotId=model.snapshot_id, status=result["status"], impact=impact,
                 diagnostics=result.get("diagnostics", ""), truncated=result.get("truncated", False),
                 total=len(items), offset=offset, items=items[offset:offset+50],

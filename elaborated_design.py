@@ -1085,8 +1085,8 @@ def reresolution_candidates(stored, current_items):
         if elaboration.identity(row) in present:
             continue
         same = sorted(r["path"] for r in now if row.get("module") is not None and r.get("module") == row.get("module"))
-        rows.append(dict(oldPath=row["path"], oldArtifactId=row.get("artifactId"), status="candidates" if same else "unresolved",
-                         candidates=same, autoReplaced=False))
+        rows.append(dict(oldPath=row["path"], oldPathSegments=row.get("pathSegments"), oldArtifactId=row.get("artifactId"),
+                         status="candidates" if same else "unresolved", candidates=same, autoReplaced=False))
     return rows
 
 
@@ -1100,8 +1100,11 @@ def change_impact(stored, data, current_items=None, traces=None):
     else:
         ids = sorted({t for p in affected for t in traces.get(p, [])})
         trace = dict(status="known", candidates=ids)
+    lower = base.get("lowerBound") is True
     return dict(base, stages=list(IMPACT_STAGES), stageResults=_stage_results(stored, data, base, trace),
                 traceCandidates=trace,
+                unknownPaths=list(base.get("unaffectedPaths", [])) if lower else [],
+                unknownReason="package, macro and typedef dependencies are not traced" if lower else None,
                 reresolution=[] if current_items is None else reresolution_candidates(stored, current_items),
                 incremental="optional")
 

@@ -69,18 +69,40 @@ function connectionPart(impact){
     connectionText:'ポート接続の再確認対象（親インスタンス、自身のテキストは変更なし）: '+total+' 件'+(total>paths.length?'（先頭 '+paths.length+' 件のみ表示）':'')}
 }
 
+const STAGE_LABELS={changed_file:'変更ファイル',include_dependency:'include依存',definition:'definition',instance:'instance',
+  connection_type_dependency:'接続/型/依存',trace_candidate:'trace候補'}
+
+function staged(impact){
+  const stages=Array.isArray(impact.stageResults)?impact.stageResults.filter(s=>s&&STAGE_LABELS[s.stage]):[]
+  const stageText=stages.length?'無効化の段階: '+stages.map(s=>STAGE_LABELS[s.stage]+' '+s.state).join(' · '):''
+  const unknown=Array.isArray(impact.unknownPaths)?impact.unknownPaths.filter(path=>typeof path==='string'):[]
+  const unknownTotal=Number.isInteger(impact.unknownPathsTotal)?impact.unknownPathsTotal:unknown.length
+  const unknownText=unknownTotal?'他の定義への依存を追跡できず、影響の有無が未確認のインスタンス: '+unknownTotal+' 件':''
+  const reresolution=Array.isArray(impact.reresolution)?impact.reresolution.filter(row=>row&&typeof row.oldPath==='string'):[]
+  const reresolutionTotal=Number.isInteger(impact.reresolutionTotal)?impact.reresolutionTotal:reresolution.length
+  const reresolutionText=reresolutionTotal?'前の版にあり今の版にないインスタンス: '+reresolutionTotal+' 件（自動では置き換えず、再解決候補として表示）':''
+  const traceText=impact.traceCandidates&&impact.traceCandidates.status==='known'
+    ?'実装 trace 候補: '+(impact.traceCandidates.candidates||[]).length+' 件'
+    :'trace候補: 未確認（対応表がないため）'
+  return {stageText,unknownText,reresolutionText,traceText}
+}
+
 export function impactNote(impact){
-  if(!impact||typeof impact!=='object'||!['all','instances'].includes(impact.scope))return null
+  if(!impact||typeof impact!=='object')return null
+  if(impact.status==='unavailable')return {paths:[],connectionPaths:[],connectionText:'',...staged({}),
+    text:'前の版からの影響範囲は計算できませんでした（'+String(impact.reason||'不明')+'）。影響がないという意味ではありません。'}
+  if(!['all','instances'].includes(impact.scope))return null
   const listed=Array.isArray(impact.affectedPaths)?impact.affectedPaths.filter(path=>typeof path==='string').slice(0,100):[]
   const total=Number.isInteger(impact.affectedPathsTotal)?impact.affectedPathsTotal:listed.length
   const files=Array.isArray(impact.changedFiles)?impact.changedFiles.length:0
   const cut=total>listed.length?'（先頭 '+listed.length+' 件のみ表示）':''
   const connection=connectionPart(impact)
-  if(total===0)return {paths:[],...connection,text:'前回の版のインスタンスのうち、影響を受けるものは見つかりませんでした。'+
+  const extra=staged(impact)
+  if(total===0)return {paths:[],...connection,...extra,text:'前回の版のインスタンスのうち、影響を受けるものは見つかりませんでした。'+
     (impact.scope==='instances'?'パッケージやマクロなど他の定義が依存するファイルは追跡していません。':'')}
-  if(impact.scope==='all')return {paths:listed,...connection,
+  if(impact.scope==='all')return {paths:listed,...connection,...extra,
     text:'変更を局所化できないため、前回の版のすべてのインスタンス（'+total+' 件）が影響を受けうるものとして扱います。'+cut}
-  return {paths:listed,...connection,
+  return {paths:listed,...connection,...extra,
     text:'変更されたファイル '+files+' 件から、影響を受けうるインスタンスは '+total+' 件です。パッケージやマクロなど他の定義が依存するファイルは追跡していないため、これより多い可能性があります。'+cut}
 }
 
@@ -220,6 +242,8 @@ export function setupHierarchy(panel,snapshotId,session,openSource){
           list.append(element('p',impactInfo.connectionText))
           for(const path of impactInfo.connectionPaths)list.append(element('div',path))
         }
+        for(const line of [impactInfo.stageText,impactInfo.unknownText,impactInfo.reresolutionText,impactInfo.traceText])
+          if(line)list.append(element('p',line))
         container.append(list)
       }
       if(notes.partial)container.append(element('p',notes.partialText))

@@ -1,8 +1,12 @@
 from copy import deepcopy
+import json
 from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
+import threading
+from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -662,6 +666,62 @@ class StagedImpactTests(unittest.TestCase):
         new['sources'][2]['text'] = 'package p; localparam A=1; endpackage'
         r = ed.change_impact(old, new)
         self.assertEqual((r['scope'], r['changedFiles']), ('all', ['F3']))
+
+
+COMPONENT = dict(id='C1', extensions=dict(semiconductor=dict(rtlTopModule='top', rtlInstancePath=['u0'], rtlArtifactId='ART', rtlModule='leaf')))
+TRACE = dict(id='T1', kind='Trace', relation='implemented_by', scope=['P'], to=dict(id='ART'))
+
+
+class FakeModel:
+    profile = 'P'
+
+    def __init__(self, traces, components, module='leaf'):
+        self.by_kind = {'Trace': traces, 'Component': components}
+        self.records = {c['id']: c for c in components}
+        self.typed_components = {c['id']: dict(instanceCheck=dict(status='matched', module=module, parameters={}, ports=[]))
+                                 for c in components}
+        self._rtl_instance_lock = threading.Lock()
+        self._rtl_instances = None
+
+
+class ProductionTraceAndUntracedTests(unittest.TestCase):
+    def test_eligible_trace_maps_to_its_path_checked_instance(self):
+        import rtl_semantic_store
+        with patch('reviews._eligible', return_value=True), patch('model_loader.profiles', return_value=['P']):
+            self.assertEqual(rtl_semantic_store.trace_candidates(FakeModel([TRACE], [COMPONENT])), {'top.u0': ['T1']})
+
+    def test_trace_without_path_checked_instance_is_unknown_not_empty(self):
+        import rtl_semantic_store
+        with patch('reviews._eligible', return_value=True), patch('model_loader.profiles', return_value=['P']):
+            self.assertIsNone(rtl_semantic_store.trace_candidates(FakeModel([TRACE], [])))
+            self.assertIsNone(rtl_semantic_store.trace_candidates(FakeModel([TRACE], [COMPONENT], module='other')))
+
+    def test_no_eligible_trace_is_known_and_empty(self):
+        import rtl_semantic_store
+        with patch('reviews._eligible', return_value=True), patch('model_loader.profiles', return_value=['P']):
+            self.assertEqual(rtl_semantic_store.trace_candidates(FakeModel([], [COMPONENT])), {})
+
+    def test_run_passes_trace_candidates_to_the_comparison(self):
+        changed = deepcopy(DATA)
+        changed['sources'][1]['text'] = 'module leaf; wire x; endmodule'
+        worker = SimpleNamespace(returncode=0, stdout=json.dumps(dict(status='elaborated', items=deepcopy(ITEMS), diagnostics='')))
+        with patch('elaboration.payload', return_value=changed), patch('elaboration.subprocess.run', return_value=worker), \
+                patch('reviews._eligible', return_value=True), patch('model_loader.profiles', return_value=['P']):
+            result = elaboration.run(FakeModel([TRACE], [COMPONENT]), baseline=stored(DATA))
+        self.assertEqual(result['_impact']['affectedPaths'], ['top.u0', 'top.u1'])
+        self.assertEqual(result['_impact']['traceCandidates'], dict(status='known', candidates=['T1']))
+
+    def test_instances_untraced_for_package_or_macro_dependencies_are_unknown_not_unaffected(self):
+        new = deepcopy(DATA)
+        new['sources'][1]['text'] = 'module leaf; wire x; endmodule'
+        r = ed.change_impact(stored(DATA), new)
+        self.assertEqual(r['scope'], 'instances')
+        self.assertEqual(r['unknownPaths'], ['top'])
+        self.assertIn('package', r['unknownReason'])
+
+    def test_profile_wide_change_has_no_unknown_instances(self):
+        r = ed.change_impact(stored(DATA), dict(deepcopy(DATA), defines={'A': '2'}))
+        self.assertEqual((r['scope'], r['unknownPaths']), ('all', []))
 
 
 class LineMoveApprovalTests(unittest.TestCase):

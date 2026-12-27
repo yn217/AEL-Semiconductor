@@ -796,8 +796,10 @@ def run(model, cancel_event=None, baseline=None):
             raise IndexCancelled("Elaboration canceled")
         try:
             import elaborated_design
-            result["_impact"] = elaborated_design.change_impact(baseline, data, current_items=result["items"])
-        except (ValueError, KeyError, TypeError, OSError):
+            import rtl_semantic_store
+            result["_impact"] = elaborated_design.change_impact(baseline, data, current_items=result["items"],
+                                                                traces=rtl_semantic_store.trace_candidates(model))
+        except (ValueError, KeyError, TypeError, OSError, AttributeError):
             # An unavailable comparison must not discard a successful elaboration.
             pass
     return result
