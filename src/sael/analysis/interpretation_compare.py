@@ -4,6 +4,8 @@ Pure and deterministic: no majority vote, no approval, no writes. Agreement is o
 ever a candidate; unprocessed targets are never filled from the other lane.
 """
 
+from collections import Counter
+
 REQUIRED = ('id', 'targetKey', 'attemptRef', 'scopeDigest', 'classification', 'observableRefs', 'phase')
 CLASSES = {'defined_direct', 'defined_derived', 'missing_candidate', 'conflict_candidate',
            'ambiguous', 'incomplete_search', 'not_applicable_candidate'}
@@ -12,10 +14,21 @@ NEEDS_ANCHOR = {'defined_direct', 'defined_derived', 'conflict_candidate'}
 
 def validate_record(record, scope_digest):
     """Return a list of problems; an empty list means the record is valid."""
+    if not isinstance(record, dict):
+        return ['record_not_object']
     problems = [f'missing:{f}' for f in REQUIRED if record.get(f) in (None, '', [])]
-    if record.get('classification') not in CLASSES:
+    for field in ('id', 'targetKey', 'attemptRef', 'scopeDigest', 'classification', 'phase'):
+        if not isinstance(record.get(field), str) or not record[field].strip():
+            problems.append('invalid:' + field)
+    for field in ('observableRefs', 'expected', 'sourceAnchorRefs', 'assumptionRefs'):
+        value = record.get(field, [])
+        if not isinstance(value, list) or any(not isinstance(x, str) or not x.strip() for x in value):
+            problems.append('invalid:' + field)
+    if record.get('conditionRef') is not None and not isinstance(record['conditionRef'], str):
+        problems.append('invalid:conditionRef')
+    if not isinstance(record.get('classification'), str) or record['classification'] not in CLASSES:
         problems.append('bad_classification')
-    if record.get('classification') in NEEDS_ANCHOR and not record.get('sourceAnchorRefs'):
+    if isinstance(record.get('classification'), str) and record['classification'] in NEEDS_ANCHOR and not record.get('sourceAnchorRefs'):
         problems.append('missing:sourceAnchorRefs')
     if record.get('classification') in ('defined_direct', 'defined_derived') and not record.get('expected'):
         problems.append('missing:expected')
@@ -26,8 +39,12 @@ def validate_record(record, scope_digest):
 
 def _lane(records, scope_digest):
     valid, rejected = {}, []
+    counts = Counter(r['id'] for r in records if isinstance(r, dict) and isinstance(r.get('id'), str))
     for r in records:
         problems = validate_record(r, scope_digest)
+        r = r if isinstance(r, dict) else {}
+        if isinstance(r.get('id'), str) and counts[r['id']] > 1:
+            problems.append('duplicate_record_id')
         if problems:
             rejected.append({'id': r.get('id'), 'targetKey': r.get('targetKey'), 'problems': problems})
         else:

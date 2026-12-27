@@ -154,6 +154,11 @@ def _citation_status(model, item, allowed):
     source = model.sources.get(anchor['artifact'])
     if not span or source is None:
         return 'source_unavailable', None
+    artifact = model.records.get(anchor['artifact'], {})
+    accepted_hashes = {source.hash, source.lf_hash}
+    if (artifact.get('contentHash') not in accepted_hashes or
+            anchor.get('snapshot', {}).get('contentHash') not in accepted_hashes):
+        return 'source_digest_mismatch', None
     try:
         actual = source.range_text(span['startLine'], span['startColumn'], span['endLine'], span['endColumn'], 4000)
     except ValueError:
@@ -180,11 +185,12 @@ def check_citations(model, answer):
     for item in answer['findings']:
         status, span = ('stale_version', None) if stale else _citation_status(model, item, allowed)
         anchor = item.get('anchorId') if isinstance(item, dict) else None
-        result = dict(anchorId=anchor, status=status, span=span)
+        result = dict(anchorId=anchor, status=status, span=span, semanticSupport='not_evaluated')
         if span is not None:
             artifact_id = model.records[anchor]['artifact']
             artifact = model.records.get(artifact_id, {})
-            result.update(artifactId=artifact_id, contentHash=artifact.get('contentHash'))
+            result.update(artifactId=artifact_id, contentHash=artifact.get('contentHash'),
+                          sourceDigest=model.sources[artifact_id].hash)
         results.append(result)
     counts = {}
     for r in results:

@@ -126,3 +126,12 @@ class AnswerPreviewTests(unittest.TestCase):
         self.assertEqual(check_citations(model, self.answer)['citations'][0]['status'], 'invalid_reference')
         with self.assertRaises(ValueError):
             check_citations(self.model, {})
+
+    def test_citation_rejects_changed_artifact_digest(self):
+        model = copy.copy(self.model)
+        model.records = dict(self.model.records)
+        artifact_id = model.records[self.anchor]['artifact']
+        model.records[artifact_id] = dict(model.records[artifact_id], contentHash='0' * 64)
+        result = check_citations(model, self.answer)
+        self.assertEqual(result['citations'][0]['status'], 'source_digest_mismatch')
+        self.assertFalse(result['allExact'])
