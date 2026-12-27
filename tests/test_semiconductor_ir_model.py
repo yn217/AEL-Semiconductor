@@ -260,6 +260,8 @@ SAMPLES = [
 ]
 SAMPLES[10].pop("snapshotId")
 SAMPLES[10].pop("profileId")
+SAMPLES.append(node("Conversion", "cv1", connectionRef="c1", conversion="zero_extend", sourceEndpointId="e1",
+                    targetEndpointId="e1", sourceWidth=8, targetWidth=16, widthState="known"))
 
 
 def paths(n):
@@ -378,6 +380,13 @@ class TypeWidthTest(unittest.TestCase):
 
 
 class EndpointConnectionTest(unittest.TestCase):
+    def test_conservative_dynamic_select_needs_a_candidate_range(self):
+        ep = node("Endpoint", "e1", instanceRef="i1", portOrSignalRef="sg1", selection={"kind": "whole"})
+        self.assertTrue(ir.validate_node({**ep, "selection": {"kind": "dynamic", "certainty": "conservative"}}))
+        self.assertTrue(ir.validate_node({**ep, "selection": {"kind": "dynamic", "certainty": "conservative",
+                                                              "low": 5, "high": 2}}))
+        self.assertEqual(ir.validate_node({**ep, "selection": {"kind": "dynamic", "certainty": "unknown"}}), [])
+
     def test_selection_variants(self):
         ep = SAMPLES[5]
         good = [{"kind": "whole"}, {"kind": "packed_slice", "left": 3, "right": 0},

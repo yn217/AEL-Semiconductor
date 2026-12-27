@@ -48,7 +48,7 @@ ENUMS = {
 TARGET_KINDS = {"typeRef": ("Type",), "definitionRef": ("DesignUnit",), "parentRef": ("Instance",),
                 "instanceRef": ("Instance",), "portOrSignalRef": ("Port", "Signal"), "signalRef": ("Port", "Signal"),
                 "processRef": ("Process",), "portRefs": ("Port",), "domainRefs": ("Domain",),
-                "assignmentRefs": ("Assignment",), "parameterRefs": ("Signal",)}
+                "assignmentRefs": ("Assignment",), "parameterRefs": ("Signal",), "connectionRef": ("Connection",)}
 OWNER_KINDS = {"Port": ("DesignUnit",), "Signal": ("DesignUnit",), "Process": ("DesignUnit",)}
 
 # kind -> (required fields, fields that hold references to other nodes)
@@ -62,6 +62,8 @@ SPECS = {
     "Endpoint": (("instanceRef", "portOrSignalRef", "selection"), ("instanceRef", "portOrSignalRef")),
     "Connection": (("sourceEndpoints", "targetEndpoints", "bitMapping", "conversion", "sourceSpans"),
                    ("sourceEndpoints", "targetEndpoints")),
+    "Conversion": (("connectionRef", "conversion", "sourceEndpointId", "targetEndpointId", "sourceWidth",
+                    "targetWidth", "widthState"), ("connectionRef",)),
     "Process": (("ownerRef", "processKind", "eventRefs", "assignmentRefs"), ("ownerRef", "assignmentRefs")),
     "Assignment": (("targetRef", "exprRef", "guardRefs", "updatePhase", "processRef"), ("targetRef", "processRef")),
     "Domain": (("domainKind", "signalRef", "edge", "relationRefs"), ("signalRef", "relationRefs")),
@@ -188,7 +190,11 @@ def _selection_errors(sel, err):
                 "dynamic": {"certainty", "low", "high"}}[kind]
     extra = set(sel) - {"kind"}
     if kind == "dynamic":
-        valid = extra == expected or extra == {"certainty"}
+        certainty = sel.get("certainty")
+        valid = extra == expected or (extra == {"certainty"} and certainty == "unknown")
+        if certainty == "conservative" and extra != expected:
+            err("selection", "conservative dynamic select needs a candidate range (low and high)")
+            return
     else:
         valid = extra == expected
     if not valid:
@@ -199,6 +205,46 @@ def _selection_errors(sel, err):
             err("selection." + field, "must be an integer")
     if kind == "dynamic" and sel["certainty"] not in ("conservative", "unknown"):
         err("selection.certainty", "dynamic select must be conservative or unknown")
+    if kind == "dynamic" and sel["certainty"] == "conservative" and _is_int(sel.get("low")) \
+            and _is_int(sel.get("high")) and sel["low"] > sel["high"]:
+        err("selection", "candidate range is inverted")
+
+
+DECLARED_RANGE_KEYS = ("sourceDeclaredRange", "targetDeclaredRange")
+
+
+def _declared_range_errors(rng, length, path, err):
+    if not isinstance(rng, dict) or set(rng) != {"left", "right"} or not _is_int(rng["left"]) or not _is_int(rng["right"]):
+        err(path, "needs exactly integer left and right")
+    elif _is_int(length) and length >= 1 and abs(rng["left"] - rng["right"]) + 1 != length:
+        err(path, "declared range width does not match segment length %d" % length)
+
+
+def _conversion_errors(node, err):
+    if not isinstance(node["conversion"], str) or node["conversion"] not in CONVERSIONS:
+        err("conversion", "must be one of %s" % ", ".join(sorted(CONVERSIONS)))
+    for field in ("sourceEndpointId", "targetEndpointId"):
+        if not _is_id(node[field]):
+            err(field, "must be an ID")
+    widths = []
+    for field in ("sourceWidth", "targetWidth"):
+        w = node[field]
+        if w == "unknown":
+            widths.append(None)
+        elif type(w) is int and w > 0:
+            widths.append(w)
+        else:
+            err(field, "must be a positive integer or unknown")
+            widths.append(None)
+    known = all(w is not None for w in widths)
+    if node["widthState"] != ("known" if known else "unknown"):
+        err("widthState", "must be known only when both widths are known integers")
+    if known:
+        sw, tw = widths
+        if node["conversion"] in ("sign_extend", "zero_extend") and tw < sw:
+            err("conversion", "%s cannot narrow %d to %d" % (node["conversion"], sw, tw))
+        if node["conversion"] == "truncate" and tw > sw:
+            err("conversion", "truncate cannot widen %d to %d" % (sw, tw))
 
 
 def _connection_errors(node, err):
@@ -224,12 +270,15 @@ def _connection_errors(node, err):
     if not isinstance(node["bitMapping"], list):
         err("bitMapping", "must be a list of segments")
     else:
-        keys = {"sourceEndpointId", "targetEndpointId", "sourceLsbOffset", "targetLsbOffset", "length", "order"}
+        keys = set(SEGMENT_KEYS)
         for i, seg in enumerate(node["bitMapping"]):
             p = "bitMapping[%d]" % i
-            if not isinstance(seg, dict) or set(seg) != keys:
-                err(p, "segment needs exactly %s" % sorted(keys))
+            if not isinstance(seg, dict) or not keys <= set(seg) <= keys | set(DECLARED_RANGE_KEYS):
+                err(p, "segment needs exactly %s, optionally with %s" % (sorted(keys), list(DECLARED_RANGE_KEYS)))
                 continue
+            for key in DECLARED_RANGE_KEYS:
+                if key in seg:
+                    _declared_range_errors(seg[key], seg.get("length"), p + "." + key, err)
             if not _is_id(seg["sourceEndpointId"]) or not _is_id(seg["targetEndpointId"]):
                 err(p, "endpoint IDs must be IDs")
             else:
@@ -380,6 +429,8 @@ def validate_node(node):
         _selection_errors(node["selection"], err)
     elif kind == "Connection":
         _connection_errors(node, err)
+    elif kind == "Conversion":
+        _conversion_errors(node, err)
     elif kind == "Process":
         if node["processKind"] not in ENUMS["processKind"]:
             err("processKind", "must be one of %s" % ", ".join(ENUMS["processKind"]))
@@ -894,12 +945,17 @@ def validate_bit_mapping(segments):
     """Returns diagnostics; a target bit must not be mapped twice."""
     diags, used = [], {}
     for i, seg in enumerate(segments):
+        if not isinstance(seg, dict):
+            diags.append({"rule": "segment", "index": i, "message": "segment must be an object"})
+            continue
         missing = [k for k in SEGMENT_KEYS if k not in seg]
         if missing:
             diags.append({"rule": "segment", "index": i, "message": "missing " + ",".join(missing)})
             continue
-        if seg["order"] not in ORDERS or type(seg["length"]) is not int or seg["length"] < 1:
-            diags.append({"rule": "segment", "index": i, "message": "invalid order or length"})
+        if not isinstance(seg["order"], str) or seg["order"] not in ORDERS or type(seg["length"]) is not int \
+                or seg["length"] < 1 or not isinstance(seg["targetEndpointId"], str) \
+                or any(type(seg[f]) is not int or seg[f] < 0 for f in ("sourceLsbOffset", "targetLsbOffset")):
+            diags.append({"rule": "segment", "index": i, "message": "invalid endpoint, order, offset or length"})
             continue
         for bit in range(seg["targetLsbOffset"], seg["targetLsbOffset"] + seg["length"]):
             key = (seg["targetEndpointId"], bit)
@@ -935,12 +991,12 @@ def conversion_node(kind, source_endpoint, target_endpoint, source_width, target
             raise IRError("conversion", f"{kind} cannot narrow {sw} to {tw}")
         if kind == "truncate" and tw > sw:
             raise IRError("conversion", f"truncate cannot widen {sw} to {tw}")
-    return {"nodeType": "Conversion", "conversion": kind, "sourceEndpointId": source_endpoint,
+    return {"kind": "Conversion", "conversion": kind, "sourceEndpointId": source_endpoint,
             "targetEndpointId": target_endpoint, "sourceWidth": sw or "unknown",
             "targetWidth": tw or "unknown", "widthState": "known" if sw and tw else "unknown"}
 
 
-def dynamic_select(endpoint, candidate_lo=None, candidate_hi=None, certainty="conservative"):
+def dynamic_select(endpoint, candidate_lo=None, candidate_hi=None, certainty="conservative", width=None):
     if certainty not in CERTAINTIES:
         raise IRError("certainty", "certainty must be conservative or unknown")
     if certainty == "unknown":
@@ -951,6 +1007,8 @@ def dynamic_select(endpoint, candidate_lo=None, candidate_hi=None, certainty="co
     _int(candidate_hi, "candidate", "candidate_hi")
     if candidate_lo > candidate_hi:
         raise IRError("candidate", "candidate range is inverted")
+    if width is not None and candidate_hi >= _pos_width(width, "width"):
+        raise IRError("candidate", f"candidate range exceeds width {width}")
     return {"endpointId": endpoint, "candidateRange": {"lsbOffset": candidate_lo, "msbOffset": candidate_hi},
             "certainty": certainty}
 
@@ -1034,7 +1092,8 @@ def connect(source_endpoint, target_endpoint, source_width, target_width, conver
     """Connection node plus, when widths change, a separate conversion node.
 
     Differing known widths need an explicit conversion kind (none is guessed); unknown widths need a diagnostic
-    reference and get no bitMapping.
+    reference and get no bitMapping. The bit correspondence of cast is not specified, so cast maps no bits and
+    always needs a diagnostic reference.
     """
     known = _width(source_width) is not None and _width(target_width) is not None
     spans = list(source_spans)
@@ -1047,9 +1106,12 @@ def connect(source_endpoint, target_endpoint, source_width, target_width, conver
     kind = conversion or "none"
     if kind != "none" and kind not in CONVERSIONS:
         raise IRError("conversion", f"unsupported conversion {kind!r}")
+    if kind == "cast" and not diagnostic_refs:
+        raise IRError("conversion", "cast bit correspondence is not specified: a diagnostic reference is required")
     mapping = []
-    if known:
+    if known and kind != "cast":
         mapping = [bit_segment(source_endpoint, target_endpoint, 0, 0, min(source_width, target_width))]
+    quality = "complete" if known and kind != "cast" else "unresolved"
     digest = sha256(json.dumps([source_endpoint, target_endpoint, kind, source_width, target_width,
                                 snapshot_id, profile_id], sort_keys=True).encode()).hexdigest()
     origin = {"adapter": "ir", "version": "1", "inputDigest": digest, "sourceSpans": spans}
@@ -1057,7 +1119,7 @@ def connect(source_endpoint, target_endpoint, source_width, target_width, conver
         origin["reason"] = reason
     node = {"id": "CONN-" + digest[:12], "kind": "Connection", "layer": "elaborated",
             "snapshotId": snapshot_id, "profileId": profile_id, "origin": origin,
-            "quality": "complete" if known else "unresolved", "diagnosticRefs": list(diagnostic_refs),
+            "quality": quality, "diagnosticRefs": list(diagnostic_refs),
             "sourceEndpoints": [source_endpoint], "targetEndpoints": [target_endpoint], "bitMapping": mapping,
             "conversion": {"kind": kind, "sourceWidth": str(source_width) if _width(source_width) else None,
                            "targetWidth": str(target_width) if _width(target_width) else None},
@@ -1065,7 +1127,9 @@ def connect(source_endpoint, target_endpoint, source_width, target_width, conver
     conv = None
     if kind != "none":
         conv = conversion_node(kind, source_endpoint, target_endpoint, source_width, target_width)
-        conv["connectionId"] = node["id"]
+        conv.update({"id": "CONV-" + digest[:12], "layer": "elaborated", "snapshotId": snapshot_id,
+                     "profileId": profile_id, "origin": copy.deepcopy(origin), "quality": quality,
+                     "diagnosticRefs": list(diagnostic_refs), "connectionRef": node["id"]})
     return {"connection": node, "conversionNode": conv}
 
 
@@ -1096,6 +1160,8 @@ KINDS = {
     "Type": ("typeKind", "widthState", "signedness", "logicStates", "dimensions"),
     "Endpoint": ("instanceRef", "portOrSignalRef", "selection"),
     "Connection": ("sourceEndpoints", "targetEndpoints", "bitMapping", "conversion", "sourceSpans"),
+    "Conversion": ("connectionRef", "conversion", "sourceEndpointId", "targetEndpointId", "sourceWidth",
+                   "targetWidth", "widthState"),
     "Process": ("ownerRef", "processKind", "eventRefs", "assignmentRefs"),
     "Assignment": ("targetRef", "exprRef", "guardRefs", "updatePhase", "processRef"),
     "Domain": ("domainKind", "signalRef", "edge", "relationRefs"),
@@ -1113,7 +1179,7 @@ DEP_KINDS = {"data", "control", "connect", "clock", "reset"}
 CERTAINTY = {"conservative", "unknown"}
 SPAN_LAYERS = {"syntax", "elaborated"}
 SINGLE_REFS = {"parentRef", "definitionRef", "ownerRef", "typeRef", "instanceRef", "portOrSignalRef",
-               "targetRef", "exprRef", "processRef", "signalRef", "fromRef", "toRef"}
+               "targetRef", "exprRef", "processRef", "signalRef", "fromRef", "toRef", "connectionRef"}
 LIST_REFS = {"declarationRefs", "parameterRefs", "portRefs", "domainRefs", "eventRefs", "assignmentRefs",
              "guardRefs", "relationRefs", "phaseRefs", "resourceRefs", "effectRefs",
              "sourceEndpoints", "targetEndpoints"}
@@ -1234,6 +1300,8 @@ def check_format(node, snapshot_id, profile_id):
         errors += _check_selection(node["selection"])
     elif kind == "Connection":
         _connection_errors(node, lambda path, message: errors.append("%s: %s" % (path, message)))
+    elif kind == "Conversion":
+        _conversion_errors(node, lambda path, message: errors.append("%s: %s" % (path, message)))
     elif kind == "DesignUnit" and node["unitKind"] not in ENUMS["unitKind"]:
         errors.append("unitKind must be one of %s" % ", ".join(ENUMS["unitKind"]))
     elif kind == "Process" and node["processKind"] not in ENUMS["processKind"]:

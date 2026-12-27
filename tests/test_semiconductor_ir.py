@@ -500,7 +500,7 @@ class ConnectionTest(unittest.TestCase):
     def test_connect_with_conversion_makes_separate_node_and_keeps_widths(self):
         out = ir.connect("a", "b", 4, 8, conversion="sign_extend", snapshot_id="S1", profile_id="P1", reason="test")
         conv = out["conversionNode"]
-        self.assertEqual((conv["sourceWidth"], conv["targetWidth"], conv["connectionId"]), (4, 8, out["connection"]["id"]))
+        self.assertEqual((conv["sourceWidth"], conv["targetWidth"], conv["connectionRef"]), (4, 8, out["connection"]["id"]))
         self.assertEqual(out["connection"]["conversion"], {"kind": "sign_extend", "sourceWidth": "4", "targetWidth": "8"})
         self.assertEqual(out["connection"]["bitMapping"][0]["length"], 4)
         self.assertEqual(ir.validate_node(out["connection"]), [])
@@ -521,6 +521,53 @@ class ConnectionTest(unittest.TestCase):
         self.assertEqual((out["connection"]["bitMapping"], out["connection"]["quality"]), ([], "unresolved"))
         self.assertEqual(out["conversionNode"]["sourceWidth"], "unknown")
         self.assertEqual(ir.validate_node(out["connection"]), [])
+
+    def test_cast_maps_no_bits_and_needs_a_diagnostic(self):
+        with self.assertRaises(ir.IRError):
+            ir.connect("a", "b", 8, 3, conversion="cast", snapshot_id="S1", profile_id="P1", reason="t")
+        out = ir.connect("a", "b", 8, 3, conversion="cast", snapshot_id="S1", profile_id="P1", reason="t",
+                         diagnostic_refs=["D1"])
+        self.assertEqual((out["connection"]["bitMapping"], out["connection"]["quality"]), ([], "unresolved"))
+        self.assertEqual(ir.validate_node(out["connection"]), [])
+        self.assertEqual(ir.validate_node(out["conversionNode"]), [])
+
+    def test_format_stage_rejects_non_list_bit_mapping(self):
+        conn = ir.connect("a", "b", 8, 8, snapshot_id="S1", profile_id="P1", reason="t")["connection"]
+        self.assertEqual(ir.check_format(conn, "S1", "P1"), [])
+        self.assertTrue(ir.check_format({**conn, "bitMapping": "junk"}, "S1", "P1"))
+
+    def test_conversion_node_round_trips_through_validation(self):
+        out = ir.connect("a", "b", 4, 8, conversion="sign_extend", snapshot_id="S1", profile_id="P1", reason="t")
+        conv = out["conversionNode"]
+        self.assertEqual((conv["kind"], conv["layer"], conv["quality"]), ("Conversion", "elaborated", "complete"))
+        self.assertEqual(ir.validate_node(conv), [])
+        self.assertEqual(ir.validate_node({**conv, "sourceWidth": 8, "targetWidth": 4})[0][0], "conversion")
+        self.assertTrue(ir.validate_node({**conv, "widthState": "unknown"}))
+        self.assertTrue(ir.validate_node({**conv, "sourceWidth": 0}))
+        self.assertTrue(ir.validate_node({**conv, "conversion": ["sign_extend"]}))
+
+    def test_declared_range_segment_is_accepted_and_checked(self):
+        seg = ir.bit_segment("a", "b", 2, 0, 3, source_range=ir.declared_range(0, 7))
+        conn = ir.connect("a", "b", 8, 8, snapshot_id="S1", profile_id="P1", reason="t")["connection"]
+        conn["bitMapping"] = [seg]
+        conn["sourceEndpoints"], conn["targetEndpoints"] = ["a"], ["b"]
+        self.assertEqual(ir.validate_node(conn), [])
+        conn["bitMapping"] = [{**seg, "sourceDeclaredRange": {"left": 3, "right": 4}}]
+        self.assertTrue(any(path.endswith("sourceDeclaredRange") for path, _ in ir.validate_node(conn)))
+        conn["bitMapping"] = [{**seg, "sourceDeclaredRange": "3:5"}]
+        self.assertTrue(ir.validate_node(conn))
+
+    def test_bit_mapping_bad_input_gives_diagnostics_not_exceptions(self):
+        base = ir.bit_segment("a", "t", 0, 0, 2)
+        bad = [5, {**base, "targetLsbOffset": "0"}, {**base, "sourceLsbOffset": -1},
+               {**base, "order": ["forward"]}, {**base, "targetEndpointId": ["t"]}]
+        for seg in bad:
+            self.assertEqual(ir.validate_bit_mapping([seg])[0]["rule"], "segment", seg)
+
+    def test_dynamic_select_range_must_fit_width(self):
+        self.assertEqual(ir.dynamic_select("x", 0, 7, width=8)["candidateRange"]["msbOffset"], 7)
+        with self.assertRaises(ir.IRError):
+            ir.dynamic_select("x", 0, 15, width=8)
 
     def test_connection_differs_by_snapshot_and_profile(self):
         a = ir.connect("a", "b", 8, 8, snapshot_id="S1", profile_id="P1", reason="t")["connection"]
