@@ -334,7 +334,9 @@ def _matrix(view, params):
     if data.get("canonical"):
         from canonical_combination_read import gap_codes
         from canonical_combination_read import specification_anchors
-        spec_anchors = specification_anchors(view.model)
+        refs = {a for case in cases.values() for item in case["expectations"]
+                for a in item["expectation"]["sourceAnchorRefs"]}
+        spec_anchors = specification_anchors(view.model, refs)
         gaps = {key: gap_codes(case, spec_anchors) for key, case in cases.items()}
     else:
         gaps = _gap_index(view.model, cases, pairs, digest)[0]
