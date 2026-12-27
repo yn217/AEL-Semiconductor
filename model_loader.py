@@ -2772,6 +2772,19 @@ def check_adapter_candidate(name, value):
 
 
 @lru_cache(maxsize=1)
+@lru_cache(maxsize=None)
+def expression_candidate_validators():
+    from jsonschema import Draft202012Validator
+    schema = read_object(Path(__file__).resolve().parent / "contracts" / "schemas" / "expression-engine-candidate.schema.json")
+    return {name: Draft202012Validator({"$ref": "#/$defs/" + name, "$defs": schema["$defs"]})
+            for name in ("exprNode", "evalContext", "evalResult")}
+
+
+def check_expression_candidate(name, value):
+    """Return sorted schema error messages for a docs/90 8.2 candidate type; empty means well-formed only."""
+    return sorted(e.message for e in expression_candidate_validators()[name].iter_errors(value))
+
+
 def ai_quality_validator():
     from jsonschema import Draft202012Validator
     path = Path(__file__).resolve().parent / "contracts" / "schemas" / "ai-quality-regression-candidate.schema.json"

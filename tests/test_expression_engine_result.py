@@ -22,6 +22,11 @@ class EvalResultTests(unittest.TestCase):
         self.assertEqual((result['status'], result['value'], result['typeRef']),
                          ('value', dict(type='Int', value='3'), 'Int'))
 
+    def test_uint_value_is_decimal_string_without_width(self):
+        result = m.eval_result(expr_eval.evaluate_condition('clog2(8)'))
+        self.assertContractOk(result)
+        self.assertEqual((result['value'], result['typeRef']), (dict(type='UInt', value='3'), 'UInt'))
+
     def test_bool_value_keeps_boolean(self):
         result = m.eval_result(expr_eval.evaluate_condition('a == b', dict(a=dict(type='Bool', value=True),
                                                                           b=dict(type='Bool', value=True))))

@@ -8,6 +8,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 import expression_model as m
+import model_loader
 
 SPAN = dict(artifactId='spec', startByte=0, endByte=3)
 
@@ -261,6 +262,24 @@ class SchemaTests(unittest.TestCase):
             pattern = rules[kind]['then']['properties']['value']['pattern']
             self.assertIsNotNone(re.fullmatch(pattern, '5'), kind)
             self.assertIsNone(re.fullmatch(pattern, '5\n'), kind)
+
+
+class CandidateLoaderTests(unittest.TestCase):
+    def test_well_formed_literal_node_passes_schema_loader(self):
+        self.assertEqual(model_loader.check_expression_candidate('exprNode', lit(dict(type='UInt', value='5'))), [])
+
+    def test_literal_node_with_trailing_newline_is_rejected_by_schema_loader(self):
+        self.assertTrue(model_loader.check_expression_candidate('exprNode', lit(dict(type='UInt', value='5\n'))))
+
+    def test_node_with_unknown_kind_is_rejected_by_schema_loader(self):
+        invalid = lit(dict(type='Bool', value=True))
+        invalid['kind'] = 'lambda'
+        self.assertTrue(model_loader.check_expression_candidate('exprNode', invalid))
+
+    def test_context_missing_required_field_is_rejected_by_schema_loader(self):
+        invalid = context()
+        del invalid['snapshotId']
+        self.assertTrue(model_loader.check_expression_candidate('evalContext', invalid))
 
 
 if __name__ == '__main__':

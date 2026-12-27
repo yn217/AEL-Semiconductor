@@ -283,8 +283,8 @@ def _contract_literal(value):
     kind = value['type']
     if kind == 'Bool':
         return dict(type='Bool', value=value['value'])
-    if kind == 'Int':
-        return dict(type='Int', value=str(value['value']))
+    if kind in ('Int', 'UInt'):
+        return dict(type=kind, value=str(value['value']))
     return dict(type='Bits', width=value['width'], signed=value['signed'], digits=value['bits'],
                 logicStates=any(c in 'xz' for c in value['bits']))
 
