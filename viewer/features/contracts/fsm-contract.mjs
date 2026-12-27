@@ -180,6 +180,11 @@ export function setupFsmContract(button, {request, snapshot, currentSnapshot = (
       const detail=selection?tableRow(entry.fsm,selection):null
       if(detail){
         const panel=document.createElement('section'),pre=document.createElement('pre');pre.textContent=JSON.stringify(detail,null,2);panel.append(pre)
+        for(const [targetKind,label] of [['rtl','RTLと比較'],['verification','検証パタンと比較']]){
+          const open=document.createElement('button');open.textContent=label
+          open.onclick=()=>{dialog.close();window.dispatchEvent(new CustomEvent('sael:fsm-select',{
+            detail:{...selectionSync(entry.fsm,selection).event?.detail, targetKind}}))};panel.append(open)
+        }
         for(const anchor of detail.anchors){const link=document.createElement('button');link.textContent='原文 '+anchor
           link.onclick=()=>{dialog.close();window.dispatchEvent(new CustomEvent('sael:anchor-jump',{detail:{id:anchor}}))};panel.append(link)}
         if(drafts.has(entry.id)){

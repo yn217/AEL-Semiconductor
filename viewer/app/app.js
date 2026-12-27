@@ -641,6 +641,20 @@ window.addEventListener('sael:anchor-jump',event=>{
   window.dispatchEvent(new CustomEvent('sael:source-jump',{
     detail:{artifact:anchor.artifact,span:anchor.snapshot.span,search:true,relatedIds:[id]}}))
 })
+window.addEventListener('sael:fsm-select',async event=>{
+  const {anchors=[],targetKind}=event.detail||{}
+  const kinds=targetKind==='rtl'?['rtl']:targetKind==='verification'?['test','uvm','sva','checker']:['spec']
+  for(const id of anchors){
+    if(snapshot.windowed&&!db.get(id)&&known.has(id)){
+      try{await fetchWindow(id,new AbortController().signal)}catch{continue}
+    }
+    const anchor=db.get(id)||known.get(id),artifact=anchor&&(db.get(anchor.artifact)||known.get(anchor.artifact))
+    if(anchor?.kind==='Anchor'&&anchor.valid&&kinds.includes(artifact?.artifactKind)){
+      window.dispatchEvent(new CustomEvent('sael:anchor-jump',{detail:{id}}));return
+    }
+  }
+  $('notice').textContent='選択したFSMに対応する原文の根拠が見つかりません。'
+})
 const addressSpaceButton=document.createElement('button')
 addressSpaceButton.textContent='アドレス空間'
 diagnosticsButton.before(addressSpaceButton)
