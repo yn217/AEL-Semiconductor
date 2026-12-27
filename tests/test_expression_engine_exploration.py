@@ -116,6 +116,19 @@ class SplitEvaluationPathTest(unittest.TestCase):
         r = es.split_condition("m == 1", dict(m=dict(kind="enum", values=["A", "B"])))
         self.assertEqual([c["status"] for c in r["cells"]], ["unknown", "unknown"])
 
+    def test_boundary_must_match_expression(self):
+        int_dom = dict(kind="int", k=100, lower=0, upper=200)
+        for text in ("n >= 5", "n >= 5 && n < 8", "n + 1 > 0"):
+            r = es.split_condition(text, dict(n=int_dom))
+            self.assertEqual((r["status"], r["cells"]), ("unknown", []), text)
+            self.assertEqual(r["diagnostics"][0]["code"], "BOUNDARY_MISMATCH")
+        r = es.split_condition("5 <= n", dict(n=dict(kind="int", k=5, lower=0, upper=10)))
+        self.assertEqual(r["status"], "split")
+
+    def test_sample_without_domain_is_unknown(self):
+        self.assertEqual(es.sample_at({0: 1}, None, 0, None)["status"], "unknown")
+        self.assertEqual(es.sample_at({0: 1}, "clk", 0, None)["status"], "unknown")
+
     def test_missing_domain_is_unknown(self):
         r = es.split_condition("a && b", dict(a=self.BOOL))
         self.assertEqual((r["status"], r["cells"]), ("unknown", []))

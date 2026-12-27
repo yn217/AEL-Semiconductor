@@ -3,6 +3,7 @@ import itertools
 
 MAX_CELLS = 100000
 UNDEFINED = "undefined_candidate"
+COMPARE_KINDS = ("eq", "ne", "lt", "le", "gt", "ge")
 
 
 def bool_split():
@@ -127,6 +128,17 @@ def split_condition(text, domains, *, language=None, expected_context=None, actu
     missing = [r for r in refs if r not in domains]
     if missing:
         return stop("unknown", "NO_DOMAIN", "no domain declared for: " + ", ".join(missing))
+    tree = engine._parse(text)
+
+    def boundaries(ref):
+        found = set()
+        for item, _ in engine._walk(tree):
+            if item["kind"] in COMPARE_KINDS:
+                for a, b in ((item["left"], item["right"]), (item["right"], item["left"])):
+                    if a["kind"] == "ref" and a["text"] == ref and b["kind"] == "literal":
+                        found.add(int(b["text"]) if b["text"].isdigit() else None)
+        return found
+
     atoms, ranges = {}, {}
     try:
         for ref in refs:
@@ -137,6 +149,9 @@ def split_condition(text, domains, *, language=None, expected_context=None, actu
                                    else dict(type="Bool", value=c["value"])) for c in bool_split()]
             elif kind == "int":
                 s = integer_split(d["k"], d["lower"], d["upper"])
+                if boundaries(ref) != {d["k"]}:
+                    return stop("unknown", "BOUNDARY_MISMATCH",
+                                f"comparisons with {ref} do not use exactly the declared k={d['k']}")
                 atoms[ref] = [dict(label=str(v), binding=dict(type="Int", value=v)) for v in s["points"]]
                 ranges[ref] = s["ranges"]
             elif kind == "enum":
@@ -169,6 +184,6 @@ def split_condition(text, domains, *, language=None, expected_context=None, actu
 
 def sample_at(series, domain, point, want_domain):
     """No cross-domain interpolation: other domain or missing sample -> unknown."""
-    if domain != want_domain or point not in series:
+    if domain is None or want_domain is None or domain != want_domain or point not in series:
         return dict(status="unknown", value=None)
     return dict(status="known", value=series[point])
