@@ -213,6 +213,18 @@ class M(unittest.TestCase):
             g.safe_url_params({"q": "a b; select"})
         self.assertEqual(g.safe_url_params({"snapshot": "s1"}), "snapshot=s1")
 
+    def test_malformed_manifest_and_url_keys_are_rejected(self):
+        for field, value in (("project", []), ("snapshot", {}), ("primarySelection", []),
+                             ("primarySelection", "source text")):
+            m = self.man()
+            m[field] = value
+            self.assertEqual(g.restore_manifest(m, self.AUTH, self.CUR)["reason"], "corrupt")
+        with self.assertRaises(ValueError):
+            self.man(panes=({"source": "private"},))
+        for key in ("x&token", "x=bad", "x\n", 7):
+            with self.assertRaises(ValueError):
+                g.safe_url_params({key: "id"})
+
 
 if __name__ == "__main__":
     unittest.main()

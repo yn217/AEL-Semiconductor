@@ -251,7 +251,7 @@ def _forbidden(value, path=""):
                 yield here
             else:
                 yield from _forbidden(v, here)
-    elif isinstance(value, list):
+    elif isinstance(value, (list, tuple)):
         for i, v in enumerate(value):
             yield from _forbidden(v, f"{path}[{i}]")
 
@@ -274,9 +274,13 @@ def restore_manifest(raw, auth, current):
         return dict(safe, reason="unauthenticated")
     if not isinstance(raw, dict):
         return dict(safe, reason="corrupt")
-    if raw.get("schemaVersion") != MANIFEST_VERSION:
+    if type(raw.get("schemaVersion")) is not int or raw["schemaVersion"] != MANIFEST_VERSION:
         return dict(safe, reason="unknown-schema-version")
-    if any(k not in raw for k in ("project", "snapshot", "profile", "instance")) or list(_forbidden(raw)):
+    identities = ("project", "snapshot", "profile", "instance")
+    if (any(not isinstance(raw.get(k), str) or not _ID.fullmatch(raw[k]) for k in identities)
+            or raw.get("primarySelection") is not None and (
+                not isinstance(raw["primarySelection"], str) or not _ID.fullmatch(raw["primarySelection"]))
+            or list(_forbidden(raw))):
         return dict(safe, reason="corrupt")
     if raw["project"] not in auth.get("allowed_projects", ()):
         return dict(safe, reason="permission")
@@ -293,7 +297,9 @@ def restore_manifest(raw, auth, current):
 
 def safe_url_params(params):
     """Only opaque identifiers may appear in URLs."""
-    bad = [k for k, v in params.items() if not isinstance(v, str) or not _ID.match(v) or k.lower() in FORBIDDEN_KEYS]
+    bad = [str(k) for k, v in params.items()
+           if not isinstance(k, str) or not _ID.fullmatch(k) or k.lower() in FORBIDDEN_KEYS
+           or not isinstance(v, str) or not _ID.fullmatch(v)]
     if bad:
         raise ValueError("unsafe URL parameters: " + ",".join(sorted(bad)))
     return "&".join(f"{k}={v}" for k, v in sorted(params.items()))
