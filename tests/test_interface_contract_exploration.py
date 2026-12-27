@@ -197,6 +197,42 @@ class CombinationExpansionTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             explore([channel(id="a" * 129)], "P")
 
+    def test_category_clause_applies_only_to_base_variant(self):
+        clauses = {"valid_ready": {"accept": dict(value="valid&&ready", sourceAnchors=["A1"])}}
+        by_id = {i["id"]: i for i in explore([channel(clauses=clauses)], "P")}
+        self.assertEqual(by_id["CH0:valid_ready"]["expectations"]["accept"]["status"], "stated")
+        for variant in ("valid_only", "ready_only", "neither"):
+            expectation = by_id["CH0:valid_ready:" + variant]["expectations"]["accept"]
+            self.assertEqual(expectation["status"], "unknown")
+            self.assertIsNone(expectation["value"])
+
+    def test_variant_clause_keyed_by_variant_name(self):
+        clauses = {"valid_ready": {"neither": {"accept": dict(value="none", sourceAnchors=["N1"])}}}
+        by_id = {i["id"]: i for i in explore([channel(clauses=clauses)], "P")}
+        self.assertEqual(by_id["CH0:valid_ready:neither"]["expectations"]["accept"]["value"], "none")
+        self.assertEqual(by_id["CH0:valid_ready"]["expectations"]["accept"]["status"], "unknown")
+
+    def test_pair_clause_by_order_and_unknown_otherwise(self):
+        pair_clauses = {"A+B": {"first_before_second": {"accept": dict(value="A first", sourceAnchors=["O1"])}}}
+        by_id = {i["id"]: i for i in explore([channel(id="A"), channel(id="B")], "P", pair_clauses=pair_clauses)}
+        self.assertEqual(by_id["A+B:multi_channel_order:first_before_second"]["expectations"]["accept"]["value"],
+                         "A first")
+        self.assertEqual(by_id["A+B:multi_channel_order:second_before_first"]["expectations"]["accept"]["status"],
+                         "unknown")
+
+    def test_candidate_carries_profile(self):
+        items = explore([channel()], "P")
+        self.assertTrue(all(i["profile"] == "P" for i in items))
+
+    def test_interface_rows_carry_profile_snapshot_anchor_and_review_state(self):
+        from decision_table import interface_candidate_rows
+        clauses = {"reset": {"accept": dict(value="x", sourceAnchors=["R1"])}}
+        items = explore([channel(snapshot="S1", clauses=clauses)], "P", snapshot="S1")
+        rows, _ = interface_candidate_rows("T1", "P", items)
+        row = [r for r in rows if r["candidateId"] == "CH0:reset"][0]
+        self.assertEqual((row["profileId"], row["snapshot"], row["sourceAnchors"], row["reviewState"]),
+                         ("P", "S1", ["R1"], "unreviewed"))
+
 
 if __name__ == "__main__":
     unittest.main()

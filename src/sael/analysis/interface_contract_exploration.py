@@ -57,9 +57,23 @@ def _anchors(clauses):
     return sorted({a for kind in EXPECTATIONS for a in (clauses.get(kind) or {}).get("sourceAnchors", [])})
 
 
+def _variant_clauses(category_clauses, variant, index):
+    own = category_clauses.get(variant)
+    if isinstance(own, dict):
+        return own
+    if index == 0:
+        return {kind: clause for kind, clause in category_clauses.items() if kind in EXPECTATIONS}
+    return {}
+
+
 def explore(channels, profile, registrations=None, obligations=None,
-            obligation_map=None, not_applicable=None, known_combinations=None, snapshot=None):
+            obligation_map=None, not_applicable=None, known_combinations=None, snapshot=None,
+            pair_clauses=None):
     """channels: [{id, profile, snapshot?, features:[...], clauses:{category:{kind:{value,sourceAnchors}}}}].
+
+    A category's kind clauses apply to its bare base candidate only; other variants take
+    clauses keyed by variant name, and otherwise stay unknown.
+    pair_clauses: {"A+B": {pairOrder: {kind: {value,sourceAnchors}}}} with A before B in channel order.
 
     registrations: {candidateId: combinationId} (docs 33-35 registration).
     obligations: set of known 09 obligation ids; obligation_map: {candidateId: [ids]}.
@@ -91,18 +105,19 @@ def explore(channels, profile, registrations=None, obligations=None,
             ordered.append(cid)
         for category, needs in CATEGORIES.items():
             missing = sorted(set(needs) - features)
-            clauses = channel.get("clauses", {}).get(category, {})
-            variants = VARIANTS[category]
-            for index, variant in enumerate(variants):
+            category_clauses = channel.get("clauses", {}).get(category, {})
+            for index, variant in enumerate(VARIANTS[category]):
                 candidate = cid + ":" + category + ("" if index == 0 else ":" + variant)
-                items.append(_item(candidate, cid, category, variant, missing, clauses,
+                clauses = _variant_clauses(category_clauses, variant, index)
+                items.append(_item(candidate, cid, category, variant, missing, clauses, profile,
                                    snapshot, registrations, not_applicable, obligation_map, known))
-    channel_clauses = {}
+    pair_clauses = pair_clauses or {}
     for first, second in itertools.combinations(ordered, 2):
         pair = first + "+" + second
         for variant in PAIR_ORDERS:
             candidate = pair + ":multi_channel_order:" + variant
-            items.append(_item(candidate, pair, "multi_channel_order", variant, [], channel_clauses,
+            clauses = pair_clauses.get(pair, {}).get(variant, {})
+            items.append(_item(candidate, pair, "multi_channel_order", variant, [], clauses, profile,
                                snapshot, registrations, not_applicable, obligation_map, known))
     unknown_keys = (set(registrations) | set(obligation_map) | set(not_applicable)) - {i["id"] for i in items}
     if unknown_keys:
@@ -110,7 +125,7 @@ def explore(channels, profile, registrations=None, obligations=None,
     return items
 
 
-def _item(candidate, cid, category, variant, missing, clauses, snapshot,
+def _item(candidate, cid, category, variant, missing, clauses, profile, snapshot,
           registrations, not_applicable, obligation_map, known):
     na = not_applicable.get(candidate)
     if na is not None:
@@ -127,7 +142,7 @@ def _item(candidate, cid, category, variant, missing, clauses, snapshot,
     if any(ob not in known for ob in mapped):
         raise ValueError("Unknown obligation reference")
     return dict(
-        id=candidate, channelId=cid, category=category, variant=variant, snapshot=snapshot,
+        id=candidate, channelId=cid, category=category, variant=variant, profile=profile, snapshot=snapshot,
         status=status, reviewState="unreviewed",
         missingFeatures=missing if status == "unknown" else [],
         notApplicable=dict(na) if na else None,
