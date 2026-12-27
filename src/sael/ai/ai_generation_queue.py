@@ -5,6 +5,7 @@ mid-run, an expired lease or a stale snapshot never loses or double-counts a tar
 in `needs_review`; nothing is approved here. Timestamps are caller-supplied UTC strings.
 """
 import json
+from hashlib import sha256
 
 import exploration_queue as q
 from ai_verification_generation import BATCH_LIMIT, MAX_ATTEMPTS, validate_candidate
@@ -13,13 +14,38 @@ QueueError = q.QueueError
 
 
 def start_run(conn, run, keys, now, page_size=BATCH_LIMIT * 10):
-    """Register targets page by page; the run's `total` is the known denominator."""
+    """Register or resume the exact frozen target sequence after a process stop."""
     if type(page_size) is not int or page_size < 1:
         raise ValueError('positive page size required')
-    q.create_run(conn, dict(run, total=str(len(keys))), now)
+    if not isinstance(keys, (list, tuple)) or any(not isinstance(k, str) or not k for k in keys) or len(set(keys)) != len(keys):
+        raise ValueError('distinct nonempty target keys required')
+    fingerprint = sha256(json.dumps(keys, ensure_ascii=False, separators=(',', ':')).encode()).hexdigest()
+    frozen = json.dumps(dict(targetSequenceDigest=fingerprint), sort_keys=True)
+    conn.execute('BEGIN IMMEDIATE')
+    try:
+        existing = conn.execute('SELECT * FROM exploration_run WHERE run_id=?', (run['runId'],)).fetchone()
+        if existing:
+            fields = {'project_id': 'projectId', 'snapshot_id': 'snapshotId', 'profile_id': 'profileId',
+                      'plan_id': 'planId', 'plan_revision': 'planRevision', 'input_digest': 'inputDigest'}
+            if (any(existing[col] != run[field] for col, field in fields.items()) or
+                    existing['total'] != str(len(keys)) or existing['frozen_input_json'] != frozen or
+                    existing['budget'] != run.get('budget', '1000000') or
+                    existing['state'] in ('stale', 'canceled', 'failed')):
+                raise QueueError('Generation run basis or target sequence changed')
+            cursor, exhausted = int(existing['next_ordinal']), bool(existing['exhausted'])
+        else:
+            q.create_run(conn, dict(run, total=str(len(keys))), now)
+            conn.execute('UPDATE exploration_run SET frozen_input_json=? WHERE run_id=?', (frozen, run['runId']))
+            cursor, exhausted = 0, False
+        conn.execute('COMMIT')
+    except BaseException:
+        conn.execute('ROLLBACK')
+        raise
+    if exhausted:
+        return
     if not keys:
         q.save_page(conn, run['runId'], '0', [], '0', True, now)
-    for start in range(0, len(keys), page_size):
+    for start in range(cursor, len(keys), page_size):
         chunk = keys[start:start + page_size]
         q.save_page(conn, run['runId'], str(start), [(str(start + i), k) for i, k in enumerate(chunk)],
                     str(start + len(chunk)), start + len(chunk) == len(keys), now)
