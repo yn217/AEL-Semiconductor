@@ -165,8 +165,11 @@ def run_task(task, exprs, models, cancel=None):
         if model_problems:
             return _result(task, 'error', started=started, digest=digest,
                            diagnostics=diagnostics + [dict(code='INVALID_TRANSITION_MODEL', detail=model_problems)])
+    if kind == 'reachability' and len(refs) != 1:
+        return _result(task, 'unknown', started=started, digest=digest,
+                       diagnostics=diagnostics + [dict(code='MULTIPLE_QUERIES_UNSUPPORTED', refs=refs)])
     task_ids = {a['id'] for a in task['assumptions']}
-    missing = [r for r in refs if r not in exprs] + ([] if model else [model_key])
+    missing =[r for r in refs if r not in exprs] + ([] if model else [model_key])
     if kind == 'reachability' and model:
         missing += [r for r in model.get('assumptionRefs') or [] if r not in task_ids]
     if missing:

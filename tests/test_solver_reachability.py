@@ -119,6 +119,15 @@ class ContractTests(unittest.TestCase):
         t['bound'] = 1
         self.assertEqual(run_task(t, EXPRS, dict(m=MODEL, tm=tm))['status'], 'unsat')
 
+    def test_reachability_with_several_queries_is_unknown_not_silently_truncated(self):
+        tm = dict(states={'x': dict(type='Int', min=0, max=3)}, initial=['x == 0'],
+                  transition=['(x == 0 && next_x == 1) || (x == 1 && next_x == 2) || (x == 2 && next_x == 3)'])
+        t = task('reachability', ('tgt', 'bad'), transitionModelRef='tm', bound=3)
+        r = run_task(t, EXPRS, dict(m=MODEL, tm=tm))
+        self.assertEqual(r['status'], 'unknown')
+        self.assertIsNone(r['witness'])
+        self.assertTrue(any(d['code'] == 'MULTIPLE_QUERIES_UNSUPPORTED' for d in r['diagnostics']))
+
     def test_sol_d09_witness_stays_in_solver_lane_and_is_not_execution_evidence(self):
         for r in (run(task()), run(task('overlap', ('q1', 'q2'))), run(task(assumptions=[assume('approved')]))):
             self.assertEqual((r['lane'], r['executionEvidence']), ('solver', False))
