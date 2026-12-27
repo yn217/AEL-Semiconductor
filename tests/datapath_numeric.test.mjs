@@ -49,4 +49,18 @@ assert.equal(m.excluded[1],'別profile/版の記録 2 件')
 assert.equal(numericRows({status:'unknown',reason:'no numeric records for this snapshot/profile'})[0].cells[0],'未判定')
 assert.equal(numericRows(null)[0].cells[1],'取得できません')
 assert.equal(numericRows({status:'ok',stages:[],operations:[],excluded:0})[0].id,'none')
+
+// stage timing and operand data types; absent facts are shown as unknown
+const typed={status:'ok',stages:[{id:'ST1',operation:'MAC',widths:{A:8},status:'resolved',
+  timing:{latency:3,ii:1,latencyKind:'unknown',acceptEvent:'valid',produceEvent:'done',outputAcceptEvent:'unknown',stallRule:'hold',
+    flushRule:'unknown',resetRule:'unknown',bubbleRule:'unknown',transactionId:'unknown',maskRule:'unknown',tailRule:'unknown'}}],
+  operations:[{id:'OP1',operandDataTypes:{A:{width:8,signed:true,encoding:'twos',scale:'unknown'}},
+    resultDataType:{width:'unknown',signed:'unknown'}}]}
+const tm=Object.fromEntries(numericRows(typed).map(x=>[x.id,x.cells]))
+assert.deepEqual(tm['ST1-timing'],['ST1 時間','latency 3 / II 1 / latencyKind 未判定',
+  'valid/ready: valid → done / 出力受理 未判定',
+  'stall hold / flush 未判定 / reset 未判定 / bubble 未判定 / transactionId 未判定 / mask 未判定 / tail 未判定'])
+assert.equal(tm['OP1-type'][1],'A {width=8, signed=true, encoding=twos, scale=未判定}')
+assert.equal(tm['OP1-type'][2],'結果 {width=未判定, signed=未判定}')
+assert.deepEqual(numericRows({status:'ok',stages:[],operations:[{id:'OP9'}]}).find(r=>r.id==='OP9-type').cells,['OP9 型','未判定','結果 {未判定}',''])
 console.log('datapath numeric viewer rows: ok')

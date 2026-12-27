@@ -8,6 +8,11 @@ UNKNOWN = "unknown"
 UNEVALUATED = "unevaluated"
 
 FLOAT_FEATURES = ("special_values", "ftz", "rounding")
+DATA_TYPE_FIELDS = ("width", "signed", "encoding", "fractionBits", "scale", "zeroPoint", "laneCount", "laneOrder",
+                    "packing", "floatFormat", "specialValues", "signedZero", "ftz")
+TIMING_FIELDS = ("acceptEvent", "produceEvent", "outputAcceptEvent", "stallRule", "flushRule", "resetRule",
+                 "bubbleRule", "transactionId", "latency", "latencyKind", "ii", "reductionOrder", "roundingPoint",
+                 "maskRule", "tailRule")
 
 
 def _is_int(v):
@@ -234,6 +239,8 @@ def numeric_view(snapshot_id, profile_id, formats, operations, stages):
     op_rows = [{"id": o.get("id"),
                 "operandWidths": {r: width_of(r) for r in (o.get("operandRefs") if isinstance(o.get("operandRefs"), list) else [])},
                 "resultWidth": width_of(o.get("resultRef")),
+                "operandDataTypes": {r: data_type(r, by_id) for r in (o.get("operandRefs") if isinstance(o.get("operandRefs"), list) else [])},
+                "resultDataType": data_type(o.get("resultRef"), by_id),
                 "expression": o.get("mathDefinition", UNKNOWN),
                 "referenceModelRef": o.get("referenceModelRef", UNKNOWN),
                 "anchor": o.get("anchor"), "instance": o.get("instance"),
@@ -247,8 +254,15 @@ def numeric_view(snapshot_id, profile_id, formats, operations, stages):
     return dict(base, status="ok", stages=stage_table(stgs, by_id), operations=op_rows)
 
 
+def data_type(ref, formats):
+    """DataFormat attributes of one reference; a missing record or attribute is unknown."""
+    rec = formats.get(ref) if isinstance(ref, str) else None
+    rec = rec if isinstance(rec, dict) else {}
+    return {name: rec.get(name, UNKNOWN) for name in DATA_TYPE_FIELDS}
+
+
 def stage_table(stages, formats):
-    """Stage rows with operand widths; unresolved format refs are unknown, not guessed."""
+    """Stage rows with operand widths and timing; unresolved format refs are unknown, not guessed."""
     rows = []
     for s in stages:
         listed = isinstance(s.get("inputRefs"), list) and isinstance(s.get("outputRefs"), list)
@@ -257,5 +271,7 @@ def stage_table(stages, formats):
         widths = {r: (formats[r]["width"] if r in formats and _is_int(formats[r].get("width")) else UNKNOWN)
                   for r in refs}
         rows.append({"id": s.get("id"), "operation": s.get("operation"), "widths": widths,
+                     "timing": {name: s.get(name, UNKNOWN) for name in TIMING_FIELDS},
+                     "dataTypes": {r: data_type(r, formats) for r in refs},
                      "status": "resolved" if listed and UNKNOWN not in widths.values() else UNKNOWN})
     return rows

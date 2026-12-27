@@ -84,6 +84,30 @@ class NumericViewTests(unittest.TestCase):
                             [dict(id="OP1", snapshotId=S, profileId=P, operandRefs="unknown", resultRef="unknown")], [])
         self.assertEqual(v["operations"][0]["operandWidths"], {})
 
+    def test_stage_timing_and_operand_data_types_are_listed(self):
+        fa = dict(fmt("FA", 8), signed=True, encoding="twos", scale=1)
+        v = dn.numeric_view(S, P, [fa], [dict(id="OP1", snapshotId=S, profileId=P, operandRefs=["FA", "NOPE"],
+                                                resultRef="FA")],
+                            [dict(id="ST1", snapshotId=S, profileId=P, operation="mul", inputRefs=["FA"],
+                                  outputRefs=["FA"], latency=3, ii=1, stallRule="hold", acceptEvent="valid")])
+        stage = v["stages"][0]
+        self.assertEqual((stage["timing"]["latency"], stage["timing"]["ii"], stage["timing"]["stallRule"]),
+                         (3, 1, "hold"))
+        self.assertEqual(stage["timing"]["flushRule"], "unknown")
+        self.assertEqual(set(stage["timing"]), set(dn.TIMING_FIELDS))
+        self.assertEqual(stage["dataTypes"]["FA"]["signed"], True)
+        self.assertEqual(stage["dataTypes"]["FA"]["laneCount"], "unknown")
+        self.assertEqual(set(stage["dataTypes"]["FA"]), set(dn.DATA_TYPE_FIELDS))
+        op = v["operations"][0]
+        self.assertEqual(op["operandDataTypes"]["FA"]["encoding"], "twos")
+        self.assertEqual(op["operandDataTypes"]["NOPE"]["width"], "unknown")
+        self.assertEqual(op["resultDataType"]["width"], 8)
+
+    def test_missing_or_non_mapping_format_gives_unknown_data_type(self):
+        self.assertEqual(dn.data_type("NOPE", {})["signed"], "unknown")
+        self.assertEqual(dn.data_type(None, {})["width"], "unknown")
+        self.assertEqual(dn.data_type("FA", {"FA": "bad"})["width"], "unknown")
+
 
 class ApiAndViewerWiring(unittest.TestCase):
     def test_openapi_documents_route_served_by_serve(self):

@@ -27,13 +27,25 @@ export function traceRow(row,radix){
 }
 const text=v=>v==null||v==='unknown'?'未判定':String(v)
 const widths=w=>Object.entries(w||{}).map(([k,v])=>k+':'+(Number.isInteger(v)?v+'bit':'未判定')).join(', ')||'未判定'
+const typeText=t=>Object.entries(t||{}).map(([k,v])=>k+'='+text(v)).join(', ')||'未判定'
+const dataTypes=d=>Object.entries(d||{}).map(([r,t])=>r+' {'+typeText(t)+'}').join(' / ')||'未判定'
+const timing=(t={})=>[
+  'latency '+text(t.latency)+' / II '+text(t.ii)+' / latencyKind '+text(t.latencyKind),
+  'valid/ready: '+text(t.acceptEvent)+' → '+text(t.produceEvent)+' / 出力受理 '+text(t.outputAcceptEvent),
+  'stall '+text(t.stallRule)+' / flush '+text(t.flushRule)+' / reset '+text(t.resetRule)+' / bubble '+text(t.bubbleRule),
+  'transactionId '+text(t.transactionId)+' / mask '+text(t.maskRule)+' / tail '+text(t.tailRule)]
 export function numericRows(result,radix='signed'){
   if(!result||result.status!=='ok')return [{kind:'status',id:'status',cells:['未判定',(result&&result.reason)||'取得できません','','']}]
   const rows=[]
-  for(const s of result.stages||[])rows.push({kind:'stage',id:s.id,cells:[s.id,text(s.operation),widths(s.widths),s.status==='resolved'?'確定':'未判定']})
+  for(const s of result.stages||[]){
+    rows.push({kind:'stage',id:s.id,cells:[s.id,text(s.operation),widths(s.widths),s.status==='resolved'?'確定':'未判定']})
+    const [latency,handshake,hazards,ids]=timing(s.timing)
+    rows.push({kind:'timing',id:s.id+'-timing',cells:[s.id+' 時間',latency,handshake,hazards+' / '+ids]})
+  }
   for(const o of result.operations||[]){
     rows.push({kind:'operation',id:o.id,cells:[o.id,text(o.expression),widths(o.operandWidths)+' → '+(Number.isInteger(o.resultWidth)?o.resultWidth+'bit':'未判定'),
       '参照モデル: '+text(o.referenceModelRef)+(o.anchor&&o.anchor.id?' / RTL: '+o.anchor.id:' / RTL: 未判定')]})
+    rows.push({kind:'datatype',id:o.id+'-type',cells:[o.id+' 型',dataTypes(o.operandDataTypes),'結果 {'+typeText(o.resultDataType)+'}','']})
     const pending=Array.isArray(o.unresolved)?o.unresolved.join(', ')||'なし':'未判定'
     const rules=(o.rules||[]).map(r=>r.name+': '+text(r.value)).join(' / ')||'未判定'
     rows.push({kind:'rule',id:o.id+'-rule',cells:[o.id+' 規則',rules,'未判定項目: '+pending,'']})
