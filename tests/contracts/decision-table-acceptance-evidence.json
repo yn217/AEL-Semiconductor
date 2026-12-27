@@ -182,6 +182,10 @@
         {
           "command": "python tests/browser_decision_csv.py",
           "result": "Ran 5 tests OK（CSV 出力を実ブラウザで確認）"
+        },
+        {
+          "command": "python -m unittest discover -s tests -p test_decision_csv_export_scope.py",
+          "result": "Ran 7 tests OK（HEAD 57a4d4ad・作業ツリーはクリーン。CSV の rowState・セル欠落区分・hasGap を画面の行表示と突合。ブラウザ試験ではない）"
         }
       ],
       "notRun": [
