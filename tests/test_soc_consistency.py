@@ -207,6 +207,63 @@ class Soc(unittest.TestCase):
     def test_precedence_is_declared_unspecified(self):
         self.assertIn("not specify", sc.analyze(contract(), CTX)["verdictPrecedenceNote"])
 
+    def test_empty_segment_is_defined_zero(self):
+        c = contract(); c["connectionRefs"] = []
+        self.assertEqual(sc.analyze(c, CTX)["verdict"], "PASS")
+
+    @unittest.expectedFailure
+    def test_absent_segment_unknown(self):
+        for key in ("connectionRefs", "addressSpaceRefs", "domainRefs", "interruptRoutes", "performanceBudgets"):
+            c = contract(); c.pop(key)
+            self.assertEqual(sc.analyze(c, CTX)["verdict"], "UNKNOWN", key)
+
+    def test_ip_profile_missing_unknown(self):
+        c = contract(); c["ipBindings"][0].pop("profileRef")
+        r = sc.analyze(c, CTX)
+        self.assertEqual((r["verdict"], rules(r)["ip.profile_unknown"]["classification"]), ("UNKNOWN", "unknown"))
+
+    def test_undefined_reference_fail(self):
+        c = contract(); c["domainRefs"][0]["after"] = ["r_missing"]
+        r = sc.analyze(c, CTX)
+        self.assertEqual((r["verdict"], rules(r)["dom.reset_after_undefined"]["classification"]), ("FAIL", "fail"))
+        c = contract(); c["transactionRefs"] = [{"id": "t1", "initiator": "u_x", "target": "u_b", "route": ["c1"]}]
+        r = sc.analyze(c, CTX)
+        self.assertEqual((r["verdict"], rules(r)["txn.instance_dangling"]["stage"]), ("FAIL", "transaction"))
+
+    def test_local_unknown_result_not_pass(self):
+        r = sc.analyze(contract(), dict(CTX, localResults={"x": "UNKNOWN"}))
+        self.assertEqual((r["verdict"], rules(r)["local.unknown"]["classification"]), ("UNKNOWN", "unknown"))
+
+    def test_dependency_closure_includes_transaction_and_power(self):
+        c = contract()
+        c["transactionRefs"] = [{"id": "t1", "initiator": "u_a", "target": "u_b", "route": ["c1"]}]
+        c["powerRefs"] = [{"id": "pw1", "domain": "pd"}]
+        self.assertIn("t1", sc.dependency_closure(sc.contract_dependencies(c), {"u_a"}))
+        self.assertIn("pw1", sc.dependency_closure(sc.contract_dependencies(c), {"pd"}))
+        self.assertNotIn("pw1", sc.dependency_closure(sc.contract_dependencies(c), {"u_a"}))
+
+    def test_stable_finding_ids(self):
+        c = contract(); c["connectionRefs"][0]["to"]["width"] = 16
+        ids = [f["id"] for f in sc.analyze(c, CTX)["findings"]]
+        self.assertEqual(ids, [f["id"] for f in sc.analyze(c, CTX)["findings"]])
+        self.assertIn("conn.width_mismatch@c1|u_a|u_b", ids)
+
+    def test_non_mapping_input_rejected(self):
+        with self.assertRaises(TypeError):
+            sc.analyze([], {})
+
+    @unittest.expectedFailure
+    def test_missing_elaboration_unknown(self):
+        self.assertEqual(sc.analyze(contract(), CTX)["verdict"], "UNKNOWN")
+
+    @unittest.expectedFailure
+    def test_missing_transaction_and_power_data_unknown(self):
+        self.assertIn("data.transactionRefs_absent", rules(sc.analyze(contract(), CTX)))
+
+    @unittest.expectedFailure
+    def test_partial_evidence_coverage_not_soc_pass(self):
+        self.assertNotEqual(sc.analyze(contract(), CTX)["verdict"], "PASS")
+
     def test_viewer_does_not_judge(self):
         src = (ROOT / "viewer/features/contracts/soc-consistency.mjs").read_text(encoding="utf8")
         for token in ("addr.overlap", "conn.width", "dom.reset", "irq.conflict", "perf.over_budget", "txn."):

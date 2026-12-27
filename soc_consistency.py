@@ -3,7 +3,7 @@
 Stage order is fixed. Missing evidence yields "unknown", never a guessed value.
 A local (per-IP) PASS is never promoted to an SoC PASS by itself.
 """
-from collections import defaultdict, deque
+from collections import Counter, defaultdict, deque
 
 STAGES = ("ip_version", "hierarchy", "connection", "address",
           "domain", "interrupt", "transaction", "performance", "evidence")
@@ -30,7 +30,10 @@ def _ip_version(c, out, partial):
         elif not b.get("versionDigest"):
             out.append(_finding("ip.version_unknown", "ip_version", [inst], "unknown",
                                 "versionDigest missing"))
-        elif b.get("profileRef") and c.get("profileRef") and b["profileRef"] != c["profileRef"]:
+        elif not b.get("profileRef"):
+            out.append(_finding("ip.profile_unknown", "ip_version", [inst], "unknown",
+                                "IP profileRef missing"))
+        elif c.get("profileRef") and b["profileRef"] != c["profileRef"]:
             out.append(_finding("ip.profile_mismatch", "ip_version", [inst], "fail",
                                 "IP profile differs from SoC profile"))
 
@@ -120,6 +123,7 @@ def _connection(c, out, ctx):
 
 def _transaction(c, out):
     conns = {k.get("id") for k in c.get("connectionRefs") or []}
+    insts = {b.get("instanceRef") for b in c.get("ipBindings") or []}
     for t in c.get("transactionRefs") or []:
         refs = [t.get("id")] + [t.get("initiator"), t.get("target")]
         refs = [r for r in refs if r]
@@ -127,6 +131,11 @@ def _transaction(c, out):
         if not t.get("initiator") or not t.get("target") or not route:
             out.append(_finding("txn.undefined", "transaction", refs, "unknown",
                                 "initiator/target/route undefined"))
+            continue
+        unknown_inst = [r for r in (t["initiator"], t["target"]) if r not in insts]
+        if unknown_inst:
+            out.append(_finding("txn.instance_dangling", "transaction", refs, "fail",
+                                "initiator/target not a bound instance: " + ", ".join(map(str, unknown_inst))))
             continue
         missing = [r for r in route if r not in conns]
         if missing:
@@ -164,6 +173,11 @@ def _domain(c, out, ctx=None):
         if not d.get("clock") and d.get("instanceRef"):
             out.append(_finding("dom.clock_unknown", "domain", [d["instanceRef"]], "unknown",
                                 "clock domain missing"))
+    for r in sorted(graph):
+        undefined = sorted(m for m in graph[r] if m not in owner)
+        if undefined:
+            out.append(_finding("dom.reset_after_undefined", "domain", [r] + undefined, "fail",
+                                f"{r} ordered after undefined reset: " + ", ".join(undefined)))
     state = {}
 
     def visit(n, path):
@@ -248,6 +262,8 @@ def _evidence(c, ctx, out):
         local += 1
         if res == "FAIL":
             out.append(_finding("local.fail", "evidence", [ref], "fail", "individual check failed"))
+        elif res != "PASS":
+            out.append(_finding("local.unknown", "evidence", [ref], "unknown", "individual check not judged"))
     for lc in ctx.get("localChecks") or []:
         local += 1
         res = lc.get("result")
@@ -291,12 +307,20 @@ def contract_dependencies(c):
             deps[d["resetRef"]] = ([d["instanceRef"]] if d.get("instanceRef") else []) + list(d.get("after") or [])
     for r in c.get("interruptRoutes") or []:
         deps[r["id"]] = [x for x in (r.get("source"), r.get("target")) if x]
+    for t in c.get("transactionRefs") or []:
+        deps[t["id"]] = [x for x in [t.get("initiator"), t.get("target")] + list(t.get("route") or []) if x]
+    for p in c.get("powerRefs") or []:
+        deps[p["id"]] = [p["domain"]] if p.get("domain") else []
+    for p in c.get("performanceBudgets") or []:
+        deps[p["id"]] = [p["instanceRef"]] if p.get("instanceRef") else []
     return deps
 
 
 def analyze(contract, ctx=None):
     """Evaluate in fixed stage order; separate causes from derived impact."""
     ctx = ctx or {}
+    if not isinstance(contract, dict) or not isinstance(ctx, dict):
+        raise TypeError("contract and ctx must be mappings")
     out, partial = [], set()
     _ip_version(contract, out, partial)
     _hierarchy(contract, out)
@@ -307,8 +331,11 @@ def analyze(contract, ctx=None):
     _transaction(contract, out)
     _performance(contract, out)
     current, local = _evidence(contract, ctx, out)
-    for i, f in enumerate(out):
-        f["id"] = f"F{i + 1:03d}"
+    seen = Counter()
+    for f in out:
+        base = f"{f['ruleId']}@{'|'.join(f['affectedRefs'])}"
+        seen[base] += 1
+        f["id"] = base if seen[base] == 1 else f"{base}#{seen[base]}"
 
     order = {s: i for i, s in enumerate(STAGES)}
     cause_by_inst = {}
