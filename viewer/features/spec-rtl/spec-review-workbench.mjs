@@ -1,9 +1,20 @@
+import {renderReviewHistory} from './spec-review-history.mjs'
+
 export function setupSpecReview(button, {request, snapshot, getRequirement}) {
   const dialog = document.createElement('dialog')
   dialog.className = 'decision-preview'
   dialog.innerHTML = `<header><strong>仕様レビュー</strong><button data-close>閉じる</button></header>
     <label>判断種類 <select data-kind></select></label>
+    <label>状態 <select data-state><option value="all">全状態</option><option value="pending">未処理</option>
+      <option value="on_hold">保留</option><option value="approved">承認</option><option value="rejected">却下</option>
+      <option value="revision_requested">修正要求</option><option value="expired">失効</option></select></label>
+    <label>優先度 <select data-priority><option value="all">全優先度</option><option>P0</option><option>P1</option>
+      <option>P2</option><option>P3</option></select></label>
+    <label>表示順 <select data-order><option value="source">原文順</option><option value="priority">優先度順</option></select></label>
+    <p data-summary></p>
     <p data-status role="status"></p>
+    <button data-return hidden>記録した対象に戻る</button>
+    <button data-restart>対象一覧を更新</button>
     <section data-queue></section>
     <nav><button data-prev>前へ</button><button data-next>次へ</button></nav>
     <section data-detail></section>
@@ -16,27 +27,51 @@ export function setupSpecReview(button, {request, snapshot, getRequirement}) {
       <label>理由 <textarea data-reason maxlength="2000"></textarea></label>
       <label><input type="checkbox" data-confirm> 対象版・原文・判断範囲を確認</label>
       <button data-save disabled>判断を記録</button>
+      <button type="button" data-save-next disabled>記録して次へ</button>
     </form>`
   document.body.append(dialog)
   const el = name => dialog.querySelector('[data-' + name + ']')
   let offset = 0, next = null, selected = null, page = null, generation = 0, previewGeneration = 0, busy = false
+  let savedItem = null, queueId = null
   const drafts = new Map()
+  let correctionOf = null
+  let accessLost = false
+  function revokeAccess() {
+    if (accessLost) return
+    accessLost = true
+    generation++; previewGeneration++
+    drafts.clear()
+    selected = page = next = null
+    dialog.close()
+    dialog.replaceChildren()
+    dialog.remove()
+  }
   async function post(body) {
     const response = await request('/api/v1/spec-review', {
       method:'POST', headers:{'Content-Type':'application/json','X-SAEL-Session':snapshot.session||'','X-SAEL-Confirm':'yes'},
       body:JSON.stringify(body)
     })
+    if (response.status === 401 || response.status === 403) {
+      revokeAccess()
+      throw Error('仕様レビューへのアクセス権限を確認できません。')
+    }
     const data = await response.json()
     if (!response.ok) throw Error(data.message || '仕様レビューを取得できません')
     return data
   }
   function update() {
+    if (accessLost) return
     el('save').disabled = busy || !selected || !el('confirm').checked ||
-      (el('action').value !== 'approve' && !el('reason').value.trim()) ||
+      ((correctionOf !== null || el('action').value !== 'approve') && !el('reason').value.trim()) ||
       (el('action').value === 'approve' && !selected.anchors.length)
+    const index = page?.items.findIndex(item => item.obligation.id === selected?.obligation.id) ?? -1
+    el('save-next').disabled = el('save').disabled || index < 0 ||
+      (index === page.items.length - 1 && next === null)
   }
   function choose(item) {
     selected = item
+    correctionOf = null
+    el('reason').placeholder = ''
     previewGeneration++
     const ob = item.obligation
     const detail = el('detail')
@@ -59,6 +94,10 @@ export function setupSpecReview(button, {request, snapshot, getRequirement}) {
         const path = [anchor.artifact, anchor.hash, span.startLine, span.startColumn,
           end, end === span.endLine ? span.endColumn : 1].join('/')
         const response = await request('/api/range/' + path)
+        if (response.status === 401 || response.status === 403) {
+          revokeAccess()
+          return
+        }
         if (!response.ok) throw Error('原文を取得できません')
         const result = await response.json()
         if (ticket === previewGeneration) preview.textContent = result.text
@@ -83,6 +122,16 @@ export function setupSpecReview(button, {request, snapshot, getRequirement}) {
       detail.append(jump)
     }
     detail.append(preview)
+    renderReviewHistory(detail, ob, {post, snapshot, onCorrect: current => {
+      correctionOf = current.version
+      el('action').value = current.action || ({approved:'approve', rejected:'reject',
+        revision_requested:'request_revision', on_hold:'hold'}[current.state] || 'hold')
+      el('reason').value = ''
+      el('confirm').checked = false
+      el('reason').placeholder = 'v' + current.version + ' の訂正理由'
+      el('reason').focus()
+      update()
+    }})
     if (item.anchors[0]?.hash) excerpt(item.anchors[0])
     else preview.textContent = '原文位置は未解決です。'
     const draft = drafts.get(ob.id)
@@ -91,29 +140,40 @@ export function setupSpecReview(button, {request, snapshot, getRequirement}) {
     el('confirm').checked = false
     update()
   }
-  async function load(start = 0) {
+  async function load(start = 0, preferredId = null) {
+    if (accessLost) return
     const ticket = ++generation
     selected = null
+    el('return').hidden = true
     el('detail').replaceChildren()
     el('queue').replaceChildren()
     el('status').textContent = '取得中…'
     update()
     try {
       const result = await post({operation:'page', snapshotId:snapshot.snapshotId,
-        profileId:snapshot.profileId, kind:el('kind').value || 'source_quality', offset:start})
+        profileId:snapshot.profileId, kind:el('kind').value || 'source_quality', offset:start,
+        state:el('state').value, priority:el('priority').value, order:el('order').value,
+        ...(queueId ? {queueId} : {})})
       if (ticket !== generation) return
-      page = result; offset = start; next = result.next
+      page = result; offset = start; next = result.next; queueId = result.queueId || null
       if (!el('kind').options.length) {
         for (const kind of result.kinds) el('kind').add(new Option(kind, kind))
       }
-      el('status').textContent = result.total + ' 件 · ' + result.profileId
+      const counts = result.summary.counts
+      el('summary').textContent = '対象版 ' + result.snapshotId + ' · ' + result.profileId + ' · ' +
+        el('kind').value + ' · 登録要求の期待義務 ' + result.summary.denominator + ' 件（原文全体の分母は暫定） · ' +
+        '未処理 ' + result.summary.unprocessedCount + ' / 保留 ' + counts.on_hold + ' / 承認 ' + counts.approved +
+        ' / 却下 ' + counts.rejected + ' / 修正要求 ' + counts.revision_requested + ' / 失効 ' + counts.expired
+      el('status').textContent = '現在の状態・優先度フィルター：' + result.total + ' 件'
       for (const item of result.items) {
         const row = document.createElement('button')
-        row.textContent = item.obligation.targetId + ' · ' + item.title + ' · ' + item.obligation.state
+        row.textContent = item.obligation.priority + (item.prioritySource === 'default' ? '（既定）' : '') + ' · ' +
+          item.obligation.targetId + ' · ' + item.title + ' · ' + item.obligation.state
         row.onclick = () => choose(item)
         el('queue').append(row)
       }
-      const initial = result.items.find(item => item.obligation.targetId === getRequirement?.()) || result.items[0]
+      const initial = (preferredId && result.items.find(item => item.obligation.id === preferredId)) ||
+        result.items.find(item => item.obligation.targetId === getRequirement?.()) || result.items[0]
       if (initial) choose(initial)
       el('prev').disabled = !offset
       el('next').disabled = next === null
@@ -121,10 +181,17 @@ export function setupSpecReview(button, {request, snapshot, getRequirement}) {
       if (ticket === generation) el('status').textContent = error.message
     }
   }
-  el('kind').onchange = () => load()
+  el('kind').onchange = () => { queueId = null; load() }
+  for (const name of ['state', 'priority', 'order']) el(name).onchange = () => { queueId = null; load() }
   el('prev').onclick = () => load(Math.max(0, offset - 50))
   el('next').onclick = () => { if (next !== null) load(next) }
   el('close').onclick = () => dialog.close()
+  el('restart').onclick = () => { queueId = null; load() }
+  el('return').onclick = () => {
+    if (!savedItem) return
+    choose(savedItem)
+    el('status').textContent = '記録した対象を表示しています。現在のフィルター外です。'
+  }
   el('form').oninput = () => {
     if (!selected) return
     drafts.set(selected.obligation.id, {action:el('action').value, reason:el('reason').value, key:crypto.randomUUID()})
@@ -132,29 +199,60 @@ export function setupSpecReview(button, {request, snapshot, getRequirement}) {
     update()
   }
   el('confirm').onchange = update
-  el('form').onsubmit = async event => {
+  el('save-next').onclick = () => saveDecision(true)
+  el('form').onsubmit = event => {
     event.preventDefault()
+    saveDecision(false)
+  }
+  async function saveDecision(advance) {
     if (el('save').disabled || !selected) return
     const ob = selected.obligation, action = el('action').value
     const draft = drafts.get(ob.id) || {action, reason:el('reason').value, key:crypto.randomUUID()}
     drafts.set(ob.id, draft)
     busy = true; dialog.inert = true; update()
     try {
-      await post({operation:'write', decision:{snapshotId:snapshot.snapshotId, profileId:snapshot.profileId,
+      const item = selected
+      const recorded = await post({operation:'write', decision:{snapshotId:snapshot.snapshotId, profileId:snapshot.profileId,
         targetId:ob.targetId, targetDigest:ob.targetDigest, kind:ob.reviewKind, version:ob.version,
-        action, reason:el('reason').value, approvedScope:action === 'approve' ? [ob.reviewKind] : null,
+        action, reason:el('reason').value, ...(correctionOf !== null ? {correctionOf} : {}),
+        approvedScope:action === 'approve' ? [ob.reviewKind] : null,
         key:draft.key, confirmed:true}})
       drafts.delete(ob.id)
-      await load(offset)
+      const recordedIndex = page?.items.findIndex(entry => entry.obligation.id === ob.id) ?? -1
+      if (recordedIndex >= 0) page.items[recordedIndex] = {...page.items[recordedIndex], obligation:recorded}
+      if (advance) {
+        const index = page.items.findIndex(entry => entry.obligation.id === ob.id)
+        if (index >= 0 && index + 1 < page.items.length) {
+          choose(page.items[index + 1])
+          el('status').textContent = '判断を記録しました。次の対象を表示しています。'
+          return
+        }
+        if (next !== null) {
+          const destination = next
+          await load(destination)
+          if (accessLost) return
+          if (offset === destination && page?.items.length) choose(page.items[0])
+          el('status').textContent = '判断を記録しました。次のページを表示しています。'
+          return
+        }
+      }
+      await load(offset, ob.id)
+      if (accessLost) return
       el('status').textContent = '判断を記録しました。'
+      if (el('state').value !== 'all' && el('state').value !== recorded.state) {
+        savedItem = {...item, obligation:recorded}
+        el('return').hidden = false
+        el('status').textContent += ' 対象は現在のフィルターから外れました。'
+      }
     } catch (error) {
+      if (accessLost) return
       el('status').textContent = error.message + ' · 入力を保持しています。'
       el('confirm').checked = false
     } finally {
       busy = false; dialog.inert = false; update()
     }
   }
-  button.onclick = () => { dialog.showModal(); load() }
+  button.onclick = () => { dialog.showModal(); queueId = null; load() }
   dialog.showModal()
   load()
 }

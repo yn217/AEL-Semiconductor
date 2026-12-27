@@ -6280,11 +6280,19 @@ class Handler(BaseHTTPRequestHandler):
             if self.path == "/api/v1/spec-review":
                 import getpass
                 import sael.review.spec_review_store as spec_review
-                if body.get("operation") == "page" and set(body) == {"operation", "snapshotId", "profileId", "kind", "offset"}:
+                page_fields = {"operation", "snapshotId", "profileId", "kind", "offset"}
+                if body.get("operation") == "page" and page_fields <= set(body) <= page_fields | {"order", "state", "priority", "queueId"}:
                     model = self.state.versions[0] if self.state.versions else None
                     if not model or (body["snapshotId"], body["profileId"]) != (model.snapshot_id, model.profile):
                         return self.error(409, "Snapshot changed")
-                    result = spec_review.page(model, body["kind"], body["offset"])
+                    result = spec_review.page(model, body["kind"], body["offset"],
+                        order=body.get("order", "source"), state=body.get("state", "all"),
+                        priority=body.get("priority", "all"), queue_id=body.get("queueId"))
+                elif body.get("operation") == "history" and set(body) == {"operation", "snapshotId", "profileId", "targetId", "kind", "targetDigest", "before"}:
+                    model = self.state.versions[0] if self.state.versions else None
+                    if not model or (body["snapshotId"], body["profileId"]) != (model.snapshot_id, model.profile):
+                        return self.error(409, "Snapshot changed")
+                    result = spec_review.history(model, body["targetId"], body["kind"], body["targetDigest"], body["before"])
                 elif body.get("operation") == "write" and set(body) == {"operation", "decision"}:
                     with self.state.lock, publication_lock(self.state.project):
                         model = model_loader.load(self.state.project, self.state.profile,
