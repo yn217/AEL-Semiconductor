@@ -5,6 +5,8 @@ Python expressions or SystemVerilog, and leaves other extension namespaces alone
 """
 import ast
 from fractions import Fraction
+import json
+from pathlib import Path
 import re
 
 
@@ -302,7 +304,10 @@ POLICIES = ("RO", "RW", "WO", "W1C", "W1S", "RC", "unknown")
 ENDIANNESS = ("little", "big", "unknown")
 _ID = re.compile(r"[A-Z][A-Z0-9_-]*\Z")
 _PROFILE = re.compile(r"[A-Za-z0-9_.-]+\Z")
-_KINDS = ("RegisterBlock", "Register", "Field")
+_SCHEMA_DEFS = json.loads((Path(__file__).resolve().parent / "contracts" / "schemas" /
+                           "register-map-candidate.schema.json").read_text(encoding="utf8"))["$defs"]
+_DEF_OF_KIND = {"RegisterBlock": "registerBlock", "Register": "register", "Field": "field"}
+_KINDS = tuple(_DEF_OF_KIND)
 
 
 def _uint(value, minimum=0):
@@ -336,6 +341,13 @@ def validate_register_map(records, snapshot_id, profile_id, anchor_ids=None):
             diag("UNKNOWN_KIND", rid, "kind must be RegisterBlock, Register or Field")
             continue
         by_id[rid] = rec
+        spec = _SCHEMA_DEFS[_DEF_OF_KIND[rec["kind"]]]
+        for key in rec:
+            if key not in spec["properties"]:
+                diag("UNKNOWN_ATTRIBUTE", rid, f"attribute {key} is not defined for {rec['kind']}")
+        for key in spec["required"]:
+            if key not in rec:
+                diag("ATTRIBUTE_MISSING", rid, f"attribute {key} is required for {rec['kind']}")
         if rec.get("snapshotId") != snapshot_id or rec.get("profileId") != profile_id:
             diag("SNAPSHOT_PROFILE_MISMATCH", rid, "snapshotId/profileId differ from the analysed snapshot/profile")
         elif not isinstance(profile_id, str) or not _PROFILE.match(profile_id):
@@ -345,13 +357,12 @@ def validate_register_map(records, snapshot_id, profile_id, anchor_ids=None):
         if instance is not None and (not isinstance(instance, list) or not instance
                                      or not all(isinstance(s, str) and s for s in instance)):
             diag("BAD_INSTANCE_PATH", rid, "instancePath must contain non-empty path segments")
-        if rec["kind"] == "Field" or anchors is not None:
-            if not _refs(anchors) or not anchors:
-                diag("ANCHOR_MISSING", rid, "sourceAnchors must be a non-empty list of anchor IDs")
-            elif anchor_ids is not None:
-                for a in anchors:
-                    if a not in anchor_ids:
-                        diag("ANCHOR_UNRESOLVED", rid, "unknown anchor " + a)
+        if not _refs(anchors) or not anchors:
+            diag("ANCHOR_MISSING", rid, "sourceAnchors must be a non-empty list of anchor IDs")
+        else:
+            for a in anchors:
+                if anchor_ids is None or a not in anchor_ids:
+                    diag("ANCHOR_UNRESOLVED", rid, "anchor " + a + " is not resolved")
 
     def ref_list(rec, key, kind):
         value = rec.get(key)
@@ -441,16 +452,21 @@ def validate_register_map(records, snapshot_id, profile_id, anchor_ids=None):
 def reset_bits(field):
     """Per-bit reset (LSB first): 0/1 where resetKnownMask=1, None (unknown) otherwise. Unknown is never 0."""
     width = field["msb"] - field["lsb"] + 1
-    mask, value = field.get("resetKnownMask") or 0, field.get("resetValue")
-    return [(value >> i) & 1 if (mask >> i) & 1 and type(value) is int else None for i in range(width)]
+    mask, value = field.get("resetKnownMask"), field.get("resetValue")
+    if not _uint(mask) or not (value is None or _uint(value)):
+        return [None] * width
+    return [(value >> i) & 1 if (mask >> i) & 1 and value is not None else None for i in range(width)]
 
 
 def element_address(block, register, index):
-    """base + offset + index*stride in bytes; arbitrary precision. Raises on an index outside count."""
+    """base + offset + index*stride in bytes; arbitrary precision. Raises on an index outside count or unknown stride."""
     count = register.get("count", 1)
     if type(index) is not int or not 0 <= index < count:
         raise ValueError("index outside 0..count-1")
-    return block["baseBytes"] + register["offsetBytes"] + index * (register.get("strideBytes") or 0)
+    stride = register.get("strideBytes")
+    if count > 1 and not _uint(stride, 1):
+        raise ValueError("strideBytes is unknown for an array register")
+    return block["baseBytes"] + register["offsetBytes"] + index * (stride or 0)
 
 
 def check_fsm_records(records):

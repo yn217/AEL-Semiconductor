@@ -13,14 +13,14 @@ SNAP, PROF = "SNAP-1", "default"
 
 def block(**kw):
     base = dict(id="BLK-A", kind="RegisterBlock", snapshotId=SNAP, profileId=PROF, baseBytes=0x1000, addressBits=16,
-                busBits=32, endianness="little", alignmentBytes=4, registerRefs=["REG-STATUS"])
+                busBits=32, endianness="little", alignmentBytes=4, registerRefs=["REG-STATUS"], sourceAnchors=["ANC-1"])
     base.update(kw)
     return base
 
 
 def reg(**kw):
     base = dict(id="REG-STATUS", kind="Register", snapshotId=SNAP, profileId=PROF, offsetBytes=0x10, widthBits=32,
-                fieldRefs=["FLD-IRQ"])
+                fieldRefs=["FLD-IRQ"], sourceAnchors=["ANC-1"])
     base.update(kw)
     return base
 
@@ -47,6 +47,33 @@ class RegisterMapModel(unittest.TestCase):
 
     def test_valid_records_have_no_diagnostics(self):
         self.assertEqual(codes([block(), reg(), fld()], anchor_ids={"ANC-1"}), [])
+
+    def test_unknown_and_missing_attributes_are_diagnosed(self):
+        self.assertIn("UNKNOWN_ATTRIBUTE", codes([block(), reg(), fld(bogus=1)], anchor_ids={"ANC-1"}))
+        self.assertIn("UNKNOWN_ATTRIBUTE", codes([block(), reg(instancePath=["top"]), fld()], anchor_ids={"ANC-1"}))
+        without_effects = {k: v for k, v in fld().items() if k != "hwEffects"}
+        self.assertIn("ATTRIBUTE_MISSING", codes([block(), reg(), without_effects], anchor_ids={"ANC-1"}))
+
+    def test_attribute_types_are_diagnosed_without_crash(self):
+        self.assertIn("RESET_MASK_OUT_OF_RANGE", codes([block(), reg(), fld(resetKnownMask="1")], anchor_ids={"ANC-1"}))
+        self.assertIn("RESET_OUT_OF_RANGE", codes([block(), reg(), fld(resetKnownMask=0, resetValue="x")], anchor_ids={"ANC-1"}))
+        self.assertIn("BAD_REFS", codes([block(), reg(fieldRefs="FLD-IRQ"), fld()], anchor_ids={"ANC-1"}))
+        self.assertEqual(sm.reset_bits(fld(resetKnownMask="1")), [None])
+        self.assertEqual(sm.reset_bits(fld(resetValue="x", resetKnownMask=1)), [None])
+
+    def test_every_record_needs_a_resolved_anchor(self):
+        no_block_anchor = block()
+        del no_block_anchor["sourceAnchors"]
+        self.assertIn("ANCHOR_MISSING", codes([no_block_anchor, reg(), fld()], anchor_ids={"ANC-1"}))
+        self.assertIn("ANCHOR_UNRESOLVED", codes([block(sourceAnchors=["ANC-9"]), reg(), fld()], anchor_ids={"ANC-1"}))
+        self.assertIn("ANCHOR_UNRESOLVED", codes([block(), reg(sourceAnchors=["ANC-9"]), fld()], anchor_ids={"ANC-1"}))
+        self.assertIn("ANCHOR_UNRESOLVED", codes([block(), reg(), fld(sourceAnchors=["ANC-NOPE"])]))
+        self.assertIn("ANCHOR_UNRESOLVED", codes([block(), reg(), fld()]))
+
+    def test_instance_path_must_be_a_segment_list_on_block_only(self):
+        self.assertEqual(codes([block(instancePath=["top", "u0"]), reg(), fld()], anchor_ids={"ANC-1"}), [])
+        self.assertIn("BAD_INSTANCE_PATH", codes([block(instancePath="junk"), reg(), fld()], anchor_ids={"ANC-1"}))
+        self.assertIn("BAD_INSTANCE_PATH", codes([block(instancePath=[]), reg(), fld()], anchor_ids={"ANC-1"}))
 
     def test_schema_matches_spec_property_sets(self):
         defs = json.loads((ROOT / "contracts" / "schemas" / "register-map-candidate.schema.json").read_text())["$defs"]
@@ -89,11 +116,11 @@ class RegisterMapModel(unittest.TestCase):
     def test_field_bounds_and_overlap(self):
         self.assertIn("BAD_RANGE", codes([block(), reg(), fld(lsb=3, msb=1)]))
         self.assertIn("OUT_OF_RANGE", codes([block(), reg(widthBits=8), fld(lsb=4, msb=8)]))
-        self.assertEqual(codes([block(), reg(widthBits=8), fld(lsb=4, msb=7)]), [])
+        self.assertEqual(codes([block(), reg(widthBits=8), fld(lsb=4, msb=7)], anchor_ids={"ANC-1"}), [])
         two = [block(), reg(fieldRefs=["FLD-IRQ", "FLD-B"]), fld(lsb=0, msb=3), fld(id="FLD-B", lsb=3, msb=4)]
         self.assertIn("OVERLAP", codes(two))
         two[3]["lsb"] = 4
-        self.assertEqual(codes(two), [])
+        self.assertEqual(codes(two, anchor_ids={"ANC-1"}), [])
 
     def test_block_and_register_bounds(self):
         self.assertIn("BAD_BUS_BITS", codes([block(busBits=12), reg(), fld()]))
@@ -102,7 +129,7 @@ class RegisterMapModel(unittest.TestCase):
         self.assertIn("BAD_WIDTH", codes([block(), reg(widthBits=0), fld()]))
         self.assertIn("BAD_STRIDE", codes([block(), reg(count=4), fld()]))
         self.assertIn("BAD_STRIDE", codes([block(), reg(count=4, strideBytes=2), fld()]))
-        self.assertEqual(codes([block(), reg(count=4, strideBytes=4), fld()]), [])
+        self.assertEqual(codes([block(), reg(count=4, strideBytes=4), fld()], anchor_ids={"ANC-1"}), [])
         self.assertIn("BAD_COUNT", codes([block(), reg(count=0), fld()]))
         self.assertIn("BAD_BASE", codes([block(baseBytes=True), reg(), fld()]))
 
@@ -110,7 +137,7 @@ class RegisterMapModel(unittest.TestCase):
         self.assertIn("ALIAS_TARGET_MISSING", codes([block(), reg(aliasRef="REG-NONE"), fld()]))
         self.assertIn("ALIAS_TARGET_MISSING", codes([block(), reg(aliasRef="REG-STATUS"), fld()]))
         self.assertIn("UNKNOWN_POLICY", codes([block(), reg(), fld(swWritePolicy="W0C")]))
-        self.assertEqual(codes([block(), reg(), fld(swWritePolicy="unknown")]), [])
+        self.assertEqual(codes([block(), reg(), fld(swWritePolicy="unknown")], anchor_ids={"ANC-1"}), [])
 
     def test_element_address_is_arbitrary_precision_and_bounded(self):
         b, r = block(baseBytes=1 << 70), reg(count=4, strideBytes=0x20)
@@ -119,6 +146,12 @@ class RegisterMapModel(unittest.TestCase):
         for bad in (-1, 4, True):
             with self.assertRaises(ValueError):
                 sm.element_address(b, r, bad)
+
+    def test_array_register_without_stride_has_no_address(self):
+        b, unknown_stride = block(), reg(count=4)
+        for index in (0, 3):
+            with self.assertRaises(ValueError):
+                sm.element_address(b, unknown_stride, index)
 
 
 class RegisterMapLoader(unittest.TestCase):
@@ -131,9 +164,17 @@ class RegisterMapLoader(unittest.TestCase):
         self.assertEqual(result, {"ok": True, "diagnostics": [], "unknownResetFields": []})
 
     def test_unknown_reset_bits_are_reported_not_filled(self):
-        result = self.load([block(), reg(), fld(lsb=0, msb=0, resetValue=0, resetKnownMask=0)])
+        result = self.load([block(), reg(), fld(lsb=0, msb=0, resetValue=0, resetKnownMask=0)], known_anchor_ids={"ANC-1"})
         self.assertTrue(result["ok"])
         self.assertEqual(result["unknownResetFields"], ["FLD-IRQ"])
+
+    def test_string_reset_mask_is_reported_without_crash(self):
+        result = self.load([block(), reg(), fld(resetKnownMask="1")], known_anchor_ids={"ANC-1"})
+        self.assertFalse(result["ok"])
+        self.assertEqual(result["unknownResetFields"], ["FLD-IRQ"])
+
+    def test_unresolved_anchor_without_anchor_index_is_not_ok(self):
+        self.assertFalse(self.load([block(), reg(), fld(sourceAnchors=["ANC-NOPE"])])["ok"])
 
     def test_invalid_records_are_rejected(self):
         self.assertFalse(self.load([block(), reg(snapshotId="SNAP-0"), fld()])["ok"])
