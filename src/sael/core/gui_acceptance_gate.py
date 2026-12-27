@@ -1,0 +1,191 @@
+"""GUI-029 acceptance obligations, test-run manifests, coverage sets and gate evaluation.
+
+Pure data checks: nothing is executed and no result is inferred without evidence.
+"""
+import re
+
+OBLIGATION_FIELDS = ("obligationId", "specIssueId", "specRevision", "ruleId", "sourceAnchor", "workflowId",
+                     "microStepId", "componentId", "precondition", "expected", "severity", "testMethod",
+                     "fixtureId", "applicability", "reviewState")
+TEST_LAYERS = {f"AT{n:02d}" for n in range(1, 15)}
+RESULTS = {"NOT_RUN", "RUNNING", "PASS", "FAIL", "BLOCKED", "ERROR", "TIMEOUT",
+           "NOT_APPLICABLE_CANDIDATE", "WAIVED", "STALE"}
+MANIFEST_FIELDS = ("runId", "commitSha", "specRevision", "fixtureDigest", "environment", "browser",
+                   "testVersion", "seed", "startedAt", "finishedAt", "commands", "obligationIds", "result")
+SEVERITIES = {"critical", "major", "minor"}
+BLOCKING = {"FAIL", "UNKNOWN", "STALE", "BLOCKED", "NOT_RUN", "ERROR", "TIMEOUT", "RUNNING"}
+DIGEST = re.compile(r"[a-f0-9]{64}")
+RANGE_ONLY = re.compile(r"^\s*[A-Za-z-]*\d+\s*[-〜~]\s*[A-Za-z-]*\d+\s*$")
+
+
+def _blank(value):
+    return value is None or (isinstance(value, (str, list, dict)) and not value)
+
+
+def validate_obligation(item):
+    """Return a list of problems; an empty list means the obligation is well formed."""
+    if not isinstance(item, dict):
+        return ["obligation must be an object"]
+    problems = [f"missing {f}" for f in OBLIGATION_FIELDS if _blank(item.get(f))]
+    if item.get("severity") not in SEVERITIES and "missing severity" not in problems:
+        problems.append("invalid severity")
+    if isinstance(item.get("expected"), str) and RANGE_ONLY.match(item["expected"]):
+        problems.append("expected is a number range, not an individual expectation")
+    return problems
+
+
+def find_duplicate_obligations(items):
+    """Group obligations sharing the same expectation; they are linked, never merged."""
+    groups = {}
+    for item in items:
+        key = (item.get("componentId"), item.get("precondition"), item.get("expected"))
+        groups.setdefault(key, []).append(item.get("obligationId"))
+    return [ids for ids in groups.values() if len(ids) > 1]
+
+
+def validate_manifest(run):
+    """Validate one TestRunManifest. PASS without evidence digests is rejected."""
+    if not isinstance(run, dict):
+        return ["manifest must be an object"]
+    problems = [f"missing {f}" for f in MANIFEST_FIELDS if _blank(run.get(f)) and run.get(f) != 0]
+    result = run.get("result")
+    if result is not None and result not in RESULTS:
+        problems.append("invalid result")
+    digests = [run.get(k) for k in ("logDigest", "screenshotDigest", "traceDigest")]
+    present = [d for d in digests if d]
+    if any(not isinstance(d, str) or not DIGEST.fullmatch(d) for d in present):
+        problems.append("evidence digest must be sha256 hex")
+    if result == "PASS" and not present:
+        problems.append("PASS without evidence digest")
+    if result in {"FAIL", "ERROR", "TIMEOUT", "BLOCKED"} and _blank(run.get("failureReason")):
+        problems.append("failure reason required")
+    attempts = run.get("attempts") or []
+    if result == "PASS" and any(a.get("result") != "PASS" for a in attempts) and run.get("flaky") is not True:
+        problems.append("retry success must be marked flaky and keep first failure")
+    return problems
+
+
+def effective_result(obligation, run):
+    """Result of a run for an obligation; a run on another spec revision is STALE."""
+    if obligation["obligationId"] not in (run.get("obligationIds") or []):
+        return "NOT_RUN"
+    if validate_manifest(run):
+        return "UNKNOWN"
+    result = run.get("result", "NOT_RUN")
+    if run.get("specRevision") != obligation.get("specRevision"):
+        return "STALE"
+    return result
+
+
+def coverage(obligations, runs, approvals=(), provisional=False):
+    """Expected E, executed V, current PASS P, approved A and approved not-applicable X, kept separate."""
+    expected = {o["obligationId"] for o in obligations}
+    latest = {}
+    for run in runs:
+        valid = not validate_manifest(run)
+        for oid in run.get("obligationIds") or []:
+            if oid in expected:
+                latest[oid] = (run, valid)
+    results = {}
+    for o in obligations:
+        oid = o["obligationId"]
+        if oid not in latest:
+            results[oid] = "NOT_RUN"
+            continue
+        run, valid = latest[oid]
+        status = run.get("result", "NOT_RUN") if valid else "UNKNOWN"
+        results[oid] = "STALE" if valid and run.get("specRevision") != o.get("specRevision") else status
+    executed = {i for i, r in results.items() if r in {"PASS", "FAIL", "STALE", "ERROR", "TIMEOUT"}}
+    passed = {i for i, r in results.items() if r == "PASS"}
+    from release_gate import identified_human_approval
+    revisions = {o["obligationId"]: o.get("specRevision") for o in obligations}
+    reviewed = [a for a in approvals if identified_human_approval(a)
+                and a.get("obligationId") in revisions
+                and revisions[a["obligationId"]] is not None
+                and a.get("specRevision") == revisions[a["obligationId"]]
+                and isinstance(a.get("evidenceDigest"), str) and DIGEST.fullmatch(a["evidenceDigest"])]
+    approved = {a["obligationId"] for a in reviewed if a.get("notApplicable") is not True}
+    not_applicable = {a["obligationId"] for a in reviewed if a.get("notApplicable") is True
+                      and isinstance(a.get("reason"), str) and a["reason"].strip()}
+    n = len(expected)
+    rate = lambda s: len(s) / n if n else None
+    remaining = expected - (passed | not_applicable)
+    return {"results": results, "executionRate": rate(executed & expected), "passRate": rate(passed),
+            "approvalRate": rate(approved), "remaining": sorted(remaining),
+            "closable": bool(n) and not provisional and not remaining}
+
+
+def gate_blockers(obligations, cov):
+    """Critical obligations whose result is not PASS (or approved N/A) block acceptance. WAIVED never counts as PASS."""
+    remaining = set(cov["remaining"])
+    return sorted(o["obligationId"] for o in obligations
+                  if o.get("severity") == "critical" and o["obligationId"] in remaining
+                  and cov["results"].get(o["obligationId"]) in BLOCKING | {"WAIVED", "NOT_APPLICABLE_CANDIDATE"})
+
+
+GUI_GATES = tuple("G%d" % n for n in range(9))
+
+
+def evaluate_gui_gates(obligations, runs, approvals, specs, baseline, human_reviews=()):
+    """Evaluate an explicit GUI gate policy against current manifests and human evidence.
+
+    Gate definitions and their obligation sets must be supplied by the caller.
+    No test execution, human review or product acceptance is inferred.
+    """
+    from completion_gate import topological_order
+    from release_gate import identified_human_approval, independent_reviewer
+    if set(specs) != set(GUI_GATES):
+        raise ValueError("all GUI gate definitions are required")
+    deps = {}
+    for gid, spec in specs.items():
+        deps[gid] = spec.get("dependsOn")
+        if not isinstance(deps[gid], list) or not set(deps[gid]) <= set(GUI_GATES):
+            raise ValueError("invalid gate dependencies: " + gid)
+    order = topological_order(deps, set(GUI_GATES))
+    by_id = {o["obligationId"]: o for o in obligations}
+    if len(by_id) != len(obligations):
+        raise ValueError("duplicate obligation ID")
+    binding = ("commitSha", "specRevision", "fixtureDigest")
+    if any(not baseline.get(k) for k in binding):
+        raise ValueError("complete GUI baseline required")
+    current_runs = [r for r in runs if all(r.get(k) == baseline[k] for k in binding)]
+    current_approvals = [a for a in approvals if all(a.get(k) == baseline[k] for k in binding)
+                         and identified_human_approval(a)]
+    cov = coverage(obligations, current_runs, current_approvals)
+    remaining = set(cov["remaining"])
+    results = {}
+    for gid in order:
+        ids = specs[gid].get("obligationIds")
+        reasons = []
+        if not isinstance(ids, list) or not ids or len(set(ids)) != len(ids):
+            reasons.append("EXPECTED_SET_UNKNOWN")
+            ids = []
+        missing = [i for i in ids if i not in by_id or i in remaining]
+        if missing:
+            reasons.append("OBLIGATIONS_REMAIN")
+        if any(by_id[i]["specRevision"] != baseline["specRevision"] for i in ids if i in by_id):
+            reasons.append("SPEC_REVISION_MISMATCH")
+        if gid in ("G7", "G8"):
+            reviews = [r for r in human_reviews if r.get("gateId") == gid and
+                       all(r.get(k) == baseline[k] for k in binding)]
+            valid = any(independent_reviewer(r, baseline) if gid == "G8" else
+                        identified_human_approval(r) for r in reviews)
+            if not valid:
+                reasons.append("INDEPENDENT_REVIEW_REQUIRED" if gid == "G8" else "HUMAN_EVALUATION_REQUIRED")
+        blocked = [d for d in deps[gid] if results[d]["status"] != "PASS"]
+        if blocked:
+            reasons.append("DEPENDENCY_BLOCKED")
+        results[gid] = dict(status="BLOCKED" if reasons else "PASS", reasons=reasons,
+                            remaining=missing, blockedBy=blocked)
+    return dict(gates=results, status="PASS" if all(r["status"] == "PASS" for r in results.values())
+                else "BLOCKED")
+
+
+def detect_test_relaxation(before, after):
+    """Compare {test: {"skip": bool, "expectedFailure": bool}}; report removed or newly weakened tests."""
+    issues = [f"removed {t}" for t in sorted(set(before) - set(after))]
+    for t in sorted(set(before) & set(after)):
+        for flag in ("skip", "expectedFailure"):
+            if after[t].get(flag) and not before[t].get(flag):
+                issues.append(f"{flag} added to {t}")
+    return issues

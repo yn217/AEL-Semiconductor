@@ -330,6 +330,19 @@
   {"old_path": "semantic_graph_workbench.py", "new_path": "src/sael/analysis/semantic_graph_workbench.py", "old_path_now": "compat-wrapper", "subpackage": "analysis"},
   {"old_path": "signal_dataflow.py", "new_path": "src/sael/analysis/signal_dataflow.py", "old_path_now": "compat-wrapper", "subpackage": "analysis"},
   {"old_path": "signal_validity.py", "new_path": "src/sael/analysis/signal_validity.py", "old_path_now": "compat-wrapper", "subpackage": "analysis"}
+,
+  {"old_path": "gui_state.py", "new_path": "src/sael/core/gui_state.py", "old_path_now": "compat-wrapper", "subpackage": "core"},
+  {"old_path": "gui_responsiveness.py", "new_path": "src/sael/core/gui_responsiveness.py", "old_path_now": "compat-wrapper", "subpackage": "core"},
+  {"old_path": "gui_acceptance_gate.py", "new_path": "src/sael/core/gui_acceptance_gate.py", "old_path_now": "compat-wrapper", "subpackage": "core"},
+  {"old_path": "gui_migration_ledger.py", "new_path": "src/sael/core/gui_migration_ledger.py", "old_path_now": "compat-wrapper", "subpackage": "core"},
+  {"old_path": "information_architecture.py", "new_path": "src/sael/core/information_architecture.py", "old_path_now": "compat-wrapper", "subpackage": "core"},
+  {"old_path": "multi_pane.py", "new_path": "src/sael/core/multi_pane.py", "old_path_now": "compat-wrapper", "subpackage": "core"},
+  {"old_path": "multi_pane_model.py", "new_path": "src/sael/core/multi_pane_model.py", "old_path_now": "compat-wrapper", "subpackage": "core"},
+  {"old_path": "selection_context.py", "new_path": "src/sael/core/selection_context.py", "old_path_now": "compat-wrapper", "subpackage": "core"},
+  {"old_path": "selection_sync.py", "new_path": "src/sael/core/selection_sync.py", "old_path_now": "compat-wrapper", "subpackage": "core"},
+  {"old_path": "workflow_progress.py", "new_path": "src/sael/core/workflow_progress.py", "old_path_now": "compat-wrapper", "subpackage": "core"},
+  {"old_path": "workflow_transitions.py", "new_path": "src/sael/core/workflow_transitions.py", "old_path_now": "compat-wrapper", "subpackage": "core"},
+  {"old_path": "workspace_state.py", "new_path": "src/sael/core/workspace_state.py", "old_path_now": "compat-wrapper", "subpackage": "core"}
  ],
  "not_moved": "All other root-level modules remain in place and are shipped via py-modules in pyproject.toml. Which subpackage each belongs to is not specified, so no assignment is guessed."
 }
