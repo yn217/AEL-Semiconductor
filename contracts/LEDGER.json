@@ -185,7 +185,7 @@
    "legacy_path": "schemas/elaborated-design-candidate.schema.json",
    "area": "schemas",
    "status": "candidate",
-   "sha256": "a89dab5ca366ca13adacfb26703f776b7b47e7d4820d3d551ff6d7f220fddf5c"
+   "sha256": "56a239c3d42e1a0ef8b511e3e9cd5120ffcad8b4296e1f7709da5b06c2e78016"
   },
   {
    "path": "contracts/schemas/expression-engine-candidate.schema.json",
