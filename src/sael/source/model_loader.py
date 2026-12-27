@@ -550,6 +550,8 @@ def load_transaction_ordering(records, profile=None, snapshot=None, anchor_ids=N
             raise ValueError(f"{r['id']}: profile mismatch")
         if snapshot is not None and r["baseSnapshotId"] != snapshot:
             raise ValueError(f"{r['id']}: snapshot mismatch")
+        if by_id and _version_key(r) != _version_key(next(iter(by_id.values()))):
+            raise ValueError(f"{r['id']}: profile or snapshot mixed in one load")
         by_id[r["id"]] = r
     if anchor_ids is not None:
         known = set(anchor_ids)
@@ -564,15 +566,26 @@ def load_transaction_ordering(records, profile=None, snapshot=None, anchor_ids=N
         refs = (r["orderingRules"] if r["kind"] == "TransactionContract" and isinstance(r["orderingRules"], list)
                 else [])
         for ref in refs:
-            if by_id.get(ref, {}).get("kind") != "OrderingRule":
+            rule = by_id.get(ref)
+            if rule is None or rule["kind"] != "OrderingRule":
                 raise ValueError(f"{r['id']}: unresolved ordering rule {ref}")
+            if _scope_key(rule) != _scope_key(r):
+                raise ValueError(f"{r['id']}: ordering rule {ref} differs in profile, snapshot or instance")
         if r["kind"] == "TransactionInstance":
             contract = by_id.get(r["contractRef"])
             if contract is None or contract["kind"] != "TransactionContract":
                 raise ValueError(f"{r['id']}: unresolved contract {r['contractRef']}")
-            if (contract["profileId"], contract["instancePath"]) != (r["profileId"], r["instancePath"]):
-                raise ValueError(f"{r['id']}: contract profile or instance differs")
+            if _scope_key(contract) != _scope_key(r):
+                raise ValueError(f"{r['id']}: contract profile, snapshot or instance differs")
     return by_id
+
+
+def _version_key(record):
+    return (record["profileId"], record["baseSnapshotId"])
+
+
+def _scope_key(record):
+    return (record["profileId"], record["baseSnapshotId"], tuple(record["instancePath"]))
 
 
 @lru_cache(maxsize=1)
@@ -2614,17 +2627,18 @@ def ras_validator():
     return Draft202012Validator(read_object(RESOURCE_ROOT / "contracts/schemas/ras-contract-candidate.schema.json"))
 
 
-def check_ras_records(records, snapshot_id, profile_id):
+def check_ras_records(records, snapshot_id, profile_id, anchor_ids=None):
     """docs/46 §9.1 candidate check. Returns findings; never infers missing values.
 
     Records of another snapshot/profile are reported as stale and are not used to resolve refs.
+    sourceAnchorRefs are resolved only when anchor_ids is given.
     """
     findings = []
 
     def add(code, record, message):
         findings.append({"code": code, "id": record.get("id") if isinstance(record, dict) else None, "message": message})
 
-    valid, seen = [], set()
+    valid, seen, stale_ids = [], set(), set()
     for record in records:
         errors = sorted(ras_validator().iter_errors(record), key=lambda e: list(e.path))
         if errors:
@@ -2636,11 +2650,14 @@ def check_ras_records(records, snapshot_id, profile_id):
         seen.add(record["id"])
         if record["snapshotId"] != snapshot_id or record["profileId"] != profile_id:
             add("RAS-STALE", record, "snapshot or profile differs from the current one")
+            stale_ids.add(record["id"])
             continue
         valid.append(record)
     by_id = {r["id"]: r for r in valid}
     syndrome_classes = {}
     for r in valid:
+        if anchor_ids is not None and not set(r["sourceAnchorRefs"]) <= set(anchor_ids):
+            add("RAS-ANCHOR-MISSING", r, "sourceAnchorRefs not found among current-snapshot anchors")
         if r["kind"] == "Protection":
             width = r["dataBits"] + r["checkBits"]
             for field in ("guaranteedDetection", "guaranteedCorrection"):
@@ -2651,7 +2668,9 @@ def check_ras_records(records, snapshot_id, profile_id):
                 add("RAS-GUARANTEE-ORDER", r, "guaranteedCorrection exceeds guaranteedDetection")
         elif r["kind"] == "FaultInjection":
             target = by_id.get(r["targetRef"])
-            if target is None:
+            if target is None and r["targetRef"] in stale_ids:
+                add("RAS-STALE", r, "targetRef belongs to a record of another snapshot or profile")
+            elif target is None:
                 add("RAS-REF", r, "targetRef not found among current-snapshot records")
             elif target["kind"] != "Protection":
                 add("RAS-REF-KIND", r, "targetRef is not a Protection")

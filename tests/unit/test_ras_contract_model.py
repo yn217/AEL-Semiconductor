@@ -11,7 +11,8 @@ import model_loader as ml
 COMMON = dict(snapshotId="SNAP1", profileId="default", instancePath=["top", "mem"],
               sourceAnchorRefs=["ANC-RAS-1"], approval="draft")
 PROT = dict(COMMON, id="PROT-1", kind="Protection", protectedRefs=["SIG-DATA"], codeKind="SECDED",
-            dataBits=64, checkBits=8, guaranteedDetection=2, guaranteedCorrection=1, layoutRef="unknown")
+            dataBits=64, checkBits=8, guaranteedDetection=2, guaranteedCorrection=1, layoutRef="unknown",
+            undetectableRange={"state": "unknown"}, scrub={"state": "unknown"})
 FAULT = dict(COMMON, id="FI-1", kind="FaultInjection", targetRef="PROT-1", bitPositions=[3],
              eventRef="EV-1", injectionKind="flip", seed=7)
 RULE = {"state": "unknown"}
@@ -76,14 +77,26 @@ class RasContract(unittest.TestCase):
         self.assertEqual(codes([PROT, PROT]), ["RAS-DUPLICATE-ID"])
 
     def test_snapshot_and_profile_mismatch_is_stale_and_not_resolved(self):
-        self.assertEqual(codes([mod(PROT, snapshotId="OLD"), FAULT]), ["RAS-STALE", "RAS-REF"])
+        self.assertEqual(codes([mod(PROT, snapshotId="OLD"), FAULT]), ["RAS-STALE", "RAS-STALE"])
+        self.assertEqual(codes([mod(PROT, snapshotId="OLD"), mod(FAULT, targetRef="PROT-X")]), ["RAS-STALE", "RAS-REF"])
+        self.assertEqual(codes([PROT, FAULT]), [])
         self.assertEqual(codes([PROT], profile="other"), ["RAS-STALE"])
+
+    def test_source_anchor_resolution_when_anchor_set_is_given(self):
+        self.assertEqual([f["code"] for f in ml.check_ras_records([PROT], "SNAP1", "default", anchor_ids={"ANC-RAS-1"})], [])
+        self.assertEqual([f["code"] for f in ml.check_ras_records([PROT], "SNAP1", "default", anchor_ids={"ANC-OTHER"})],
+                         ["RAS-ANCHOR-MISSING"])
+        self.assertEqual(codes([PROT]), [])
 
     def test_id_instance_and_approval(self):
         self.assertEqual(codes([mod(PROT, id="prot-1")]), ["RAS-SCHEMA"])
         self.assertEqual(codes([mod(PROT, instancePath=[])]), ["RAS-SCHEMA"])
         self.assertEqual(codes([mod(PROT, approval="auto")]), ["RAS-SCHEMA"])
         self.assertEqual(codes([mod(PROT, kind="Recovery")]), ["RAS-SCHEMA"])
+
+    def test_detection_gap_and_scrub_must_be_explicit(self):
+        self.assertEqual(codes([mod(PROT, scrub={"state": "defined", "text": "scrub on read"})]), [])
+        self.assertEqual(codes([{k: v for k, v in PROT.items() if k != "undetectableRange"}]), ["RAS-SCHEMA"])
 
 
 class CommonFieldsAlignWithRecordSchema(unittest.TestCase):

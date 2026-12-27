@@ -117,6 +117,8 @@ def cycles_to_seconds(cycles, domain, clocks):
         return unknown("missing-clock")
     if c is None:
         return unknown("missing-input")
+    if c < 0:
+        return unknown("invalid-input")
     return dict(status="ok", seconds=str(c / f))
 
 
@@ -166,19 +168,39 @@ def latency_summary(samples, percentiles=(), method=None):
     xs = [_num(s) for s in samples]
     if not xs or None in xs:
         return unknown("missing-input")
+    if percentiles and method not in PERCENTILE_METHODS:
+        return unknown("percentile-method-required")
     return dict(status="ok", mean=str(sum(xs) / len(xs)), max=str(max(xs)), count=len(xs),
                 percentiles=[percentile(xs, p, method) for p in percentiles])
 
 
+INCOMPLETE_POLICY = {"include": True, "exclude": False}
+
+
+def _warmup_undefined(warmup):
+    if warmup is None:
+        return False
+    if isinstance(warmup, dict):
+        warmup = warmup.get("value") if warmup.get("state") == "known" else None
+    n = _num(warmup)
+    return n is None or n != 0
+
+
 def window_transactions(transactions, window):
-    """transactions: [{start,end|None,bits}]; window: {start,end,includeIncomplete}. Unfinished handling must be declared."""
+    """transactions: [{start, end|None, bits, accepted, clockRef?}]; window: {start, end, includeIncomplete,
+    warmup?, clockRef?}. Only accepted transactions count. Rules docs/48 9.2 does not define (straddling the
+    window edge, nonzero warmup, clock mismatch) yield unknown."""
     window = window or {}
-    inc = window.get("includeIncomplete")
+    policy = window.get("includeIncomplete")
+    inc = INCOMPLETE_POLICY.get(policy) if isinstance(policy, str) else policy
     s, e = _num(window.get("start")), _num(window.get("end"))
     if s is None or e is None or e <= s:
         return unknown("measurement-window-undefined")
     if not isinstance(inc, bool):
         return unknown("incomplete-policy-required")
+    if _warmup_undefined(window.get("warmup")):
+        return unknown("warmup-rule-undefined")
+    clock = window.get("clockRef")
     done, open_ = [], []
     for t in transactions:
         if not isinstance(t, dict):
@@ -186,10 +208,22 @@ def window_transactions(transactions, window):
         start, end, bits = _num(t.get("start")), _num(t.get("end")), _num(t.get("bits"))
         if start is None or bits is None or bits < 0 or (t.get("end") is not None and (end is None or end < start)):
             return unknown("invalid-transaction")
-        if end is not None and s <= end <= e:
-            done.append(t)
-        elif end is None and start <= e:
+        if not isinstance(t.get("accepted"), bool):
+            return unknown("acceptance-unknown")
+        if not t["accepted"]:
+            continue
+        if clock is not None and t.get("clockRef") != clock:
+            return unknown("clock-mismatch")
+        if start > e or (end is not None and end < s):
+            continue
+        if end is None:
+            if start < s and inc:
+                return unknown("window-boundary-rule-undefined")
             open_.append(t)
+        elif end > e or start < s:
+            return unknown("window-boundary-rule-undefined")
+        else:
+            done.append(t)
     used = done + (open_ if inc else [])
     bits = sum((_num(t["bits"]) for t in used), Decimal(0))
     return dict(bandwidth(bits, e - s), includeIncomplete=inc, incompleteCount=len(open_), counted=len(used))

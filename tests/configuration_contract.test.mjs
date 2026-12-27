@@ -1,5 +1,12 @@
 import assert from 'node:assert/strict'
-import {configurationRows} from '../viewer/features/contracts/configuration-contract.mjs'
+import {configurationRows,findingRows} from '../viewer/features/contracts/configuration-contract.mjs'
+
+const found=findingRows({findings:[
+  {kind:'parameter',name:'P-DEPTH',legalStatus:'unknown',reason:'no default and no override'},
+  {kind:'constraint',index:0,ref:'C-MIN',legalStatus:'unknown',reason:'min depth',detail:'no predicate text'}]})
+assert.deepEqual(found[0].cells,['パラメータ P-DEPTH','未判定','no default and no override'])
+assert.deepEqual(found[1].cells,['制約 C-MIN','未判定','min depth / no predicate text'])
+assert.deepEqual(findingRows({findings:[]})[0].cells,['指摘なし'])
 
 const unknown=configurationRows({status:'unknown',reason:'elaboration unavailable: base'})
 assert.deepEqual(unknown[0].cells,['未判定','elaboration unavailable: base'])

@@ -5,6 +5,7 @@ flipped codewords, not from ras_contract output. AT-04 covers the Core navigatio
 """
 import importlib
 import itertools
+import json
 import sys
 import unittest
 from pathlib import Path
@@ -59,7 +60,7 @@ def oracle(data, positions):
 
 
 def inj(positions, point="after_store"):
-    return dict(id="INJ", targetRef="mem.line", bitPositions=positions, point=point)
+    return dict(id="INJ", targetRef="PRT-A", bitPositions=positions, point=point)
 
 
 def codes(findings):
@@ -100,6 +101,16 @@ class Acceptance(unittest.TestCase):
         self.assertEqual(ok["aspects"]["correction"]["status"], "match")
         self.assertIn("DUPLICATE_BIT_POSITION", codes(ras.evaluate_case(PROT, inj([1, 1]))["findings"]))
 
+    def test_at02_findings_carry_anchor_and_span_evidence(self):
+        located = dict(inj([1]), anchorRef="ANC-PAT", span={"start": 3, "end": 9})
+        self.assertEqual(codes(ras.evaluate_case(PROT, located)["findings"]), [])
+        r = ras.evaluate_case(PROT, dict(located, id="INJ-7", targetRef="other.mem"))
+        self.assertEqual([(f["code"], f["anchorRef"], f["span"]) for f in r["findings"]],
+                         [("TARGET_NOT_PROTECTED", "ANC-PAT", {"start": 3, "end": 9})])
+        mismatch = ras.evaluate_case(PROT, located, observe_point="before_store")
+        self.assertEqual([(f["code"], f["anchorRef"], f["span"]) for f in mismatch["findings"]],
+                         [("INJECTION_OBSERVATION_MISMATCH", "ANC-PAT", {"start": 3, "end": 9})])
+
     def test_at03_unknown_undefined_not_applicable_are_distinct(self):
         r = ras.evaluate_case(PROT, inj([1]))
         self.assertEqual(r["aspects"]["notification"]["status"], "unknown")
@@ -133,6 +144,12 @@ class Acceptance(unittest.TestCase):
         for target in fwd["targets"]:
             self.assertIn("PROT-1", view.reverse(records, anchors, target["anchorRef"])["recordIds"])
 
+    @unittest.expectedFailure
+    def test_at04_gui_bidirectional_navigation_route_is_documented(self):
+        # Not implemented: no navigation route in OpenAPI or viewer; the GUI move is not run here.
+        spec = json.loads((ROOT / "contracts/api/openapi.json").read_text(encoding="utf-8"))
+        self.assertIn("/api/ras/{snapshot}/navigate", spec["paths"])
+
     def test_at04_fault_missing_anchor_or_record_is_unknown_not_guessed(self):
         view = importlib.import_module("ras_view")
         records = [dict(id="PROT-1", kind="Protection", sourceAnchorRefs=["ANC-GONE"])]
@@ -147,7 +164,8 @@ class Acceptance(unittest.TestCase):
     def test_at05_old_snapshot_or_profile_is_stale_not_current(self):
         common = dict(snapshotId="S1", profileId="p", instancePath=["top"], sourceAnchorRefs=["A"], approval="draft")
         prot = dict(common, id="PROT-1", kind="Protection", protectedRefs=["SIG"], codeKind="SECDED", dataBits=4,
-                    checkBits=4, guaranteedDetection=2, guaranteedCorrection=1, layoutRef="unknown")
+                    checkBits=4, guaranteedDetection=2, guaranteedCorrection=1, layoutRef="unknown",
+                    undetectableRange={"state": "unknown"}, scrub={"state": "unknown"})
         fault = dict(common, id="FI-1", kind="FaultInjection", targetRef="PROT-1", bitPositions=[1], eventRef="E",
                      injectionKind="flip", seed=1)
 
@@ -157,6 +175,21 @@ class Acceptance(unittest.TestCase):
         self.assertEqual(check(), [])
         self.assertIn("RAS-STALE", check(snapshot="S2"))
         self.assertIn("RAS-STALE", check(profile="other"))
+
+    def test_at05_observed_evidence_from_old_version_is_not_current_pass(self):
+        cur = dict(inj([1]), snapshotId="S2", profileId="p")
+        expect = dict(correction="corrected")
+        ok = ras.evaluate_case(PROT, cur, expectations=expect,
+                               observed=dict(correction="corrected", snapshotId="S2", profileId="p"), snapshot="S2", profile="p")
+        self.assertEqual((ok["aspects"]["correction"]["status"], codes(ok["findings"])), ("match", []))
+        old = ras.evaluate_case(PROT, cur, expectations=expect,
+                                observed=dict(correction="corrected", snapshotId="S1", profileId="old"), snapshot="S2", profile="p")
+        self.assertEqual((old["aspects"]["correction"]["status"], old["verdict"]), ("unknown", "unknown"))
+        self.assertIn("EVIDENCE_STALE", codes(old["findings"]))
+        old_inj = ras.evaluate_case(PROT, dict(cur, snapshotId="S1"), expectations=expect,
+                                    observed=dict(correction="corrected", snapshotId="S2", profileId="p"), snapshot="S2", profile="p")
+        self.assertIn("EVIDENCE_STALE", codes(old_inj["findings"]))
+        self.assertNotEqual(old_inj["verdict"], "pass")
 
     def test_d01_one_bit_corrected_vs_fault(self):
         self.assertEqual(oracle(0b0110, [2]), ("corrected", 0b0110))
