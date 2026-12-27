@@ -1,5 +1,5 @@
 // Renders Core results (dft_contract.py build_view) as table models. No judgement here: unknown stays unknown.
-const cell=v=>v===undefined||v===null||v===''?'unknown':Array.isArray(v)?v.join(', '):String(v)
+const cell=v=>v===undefined||v===null||v===''||(typeof v==='object'&&!Array.isArray(v))?'unknown':Array.isArray(v)?v.join(', '):String(v)
 const table=(columns,rows)=>({columns,rows:rows.map(r=>({id:r.id,anchorRef:r.anchorRef,span:r.span,cells:columns.map(c=>cell(r[c]))}))})
 export function dftTables(view){
   if(!view||!view.modes)throw new Error('dft view required')

@@ -18,8 +18,13 @@ MEM = dict(COMMON, id="MT-1", title="mbist", kind="MemoryTest", memoryRef="MEM-1
            coverageScope="all", startEvent="start", doneEvent="done", resultRule="fail flag", repairPolicy="none")
 
 
+SOURCES = dict(known_ids={"CLK-1"}, anchor_ids={"ANC-1"}, component_ids={"CMP-TOP"},
+               instances={"I1": dict(parentRef=None, pathSegments=["top"])}, memory_ids={"MEM-1"},
+               algorithm_ids={"ALG-1"}, functional_operation_ids=set())
+
+
 def run(*records, profile="P1", snapshot="SNAP1"):
-    return model_loader.check_dft_records(records, profile, snapshot, known_ids={"CLK-1"})
+    return model_loader.check_dft_records(records, profile, snapshot, **SOURCES)
 
 
 def codes(result):
@@ -88,7 +93,20 @@ class DftContract(unittest.TestCase):
         self.assertEqual(codes(result), ["INSTANCE_CYCLE", "INSTANCE_CYCLE", "UNRESOLVED_INSTANCE"])
 
     def test_unchecked_when_sources_not_given(self):
-        self.assertEqual(run(MEM)["findings"], [])
+        result = model_loader.check_dft_records([MODE, MEM], "P1", "SNAP1")
+        self.assertEqual(result["findings"], [])
+        self.assertEqual({(u["id"], u["field"]) for u in result["undetermined"] if u["status"] == "unchecked"},
+                         {("TM-1", "instancePath"), ("TM-1", "sourceAnchorRefs"), ("TM-1", "componentRef"),
+                          ("TM-1", "clockRefs"), ("MT-1", "sourceAnchorRefs"), ("MT-1", "componentRef"),
+                          ("MT-1", "instancePath"), ("MT-1", "memoryRef"), ("MT-1", "algorithmRef")})
+
+    def test_testmode_and_memory_references_resolved(self):
+        result = run(dict(MODE, clockRefs=["CLK-9"], allowedFunctionalOperations=["OP-9"]),
+                     dict(MEM, memoryRef="MEM-9", algorithmRef="ALG-9"))
+        self.assertEqual(sorted((f["id"], f["field"]) for f in result["findings"]),
+                         [("MT-1", "algorithmRef"), ("MT-1", "memoryRef"),
+                          ("TM-1", "allowedFunctionalOperations"), ("TM-1", "clockRefs")])
+        self.assertEqual(run(MODE, MEM)["findings"], [])
 
     def test_duplicate_id(self):
         self.assertEqual(codes(run(MEM, MEM)), ["DUPLICATE_ID"])

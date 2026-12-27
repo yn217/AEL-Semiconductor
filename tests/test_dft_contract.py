@@ -184,5 +184,41 @@ class DftGui(unittest.TestCase):
             dft.build_view(CONTRACT, None, "p2", "s1")
 
 
+class DftUndeterminedMarkers(unittest.TestCase):
+    MARK = {"status": "unknown"}
+
+    def test_marker_is_unknown_in_analysis_rules(self):
+        self.assertEqual(d.check_clock_reset_switch(dict(clockRefs=self.MARK, resetRules=["r"]),
+                                                    dict(clockRefs=["CLK"], resetRules=["r"]))["status"], d.UNKNOWN)
+        self.assertEqual(d.check_scan_phases({"shift": self.MARK, "capture": self.MARK})["status"], d.UNKNOWN)
+        self.assertEqual(d.check_mode_exclusion([dict(id="F", kind="functional", active=self.MARK)])["status"], d.UNKNOWN)
+        self.assertEqual(d.check_atpg_config(self.MARK, {"a": 1}), d.UNKNOWN)
+        self.assertEqual(d.memory_result(started=self.MARK, done=True, fail=False), d.UNKNOWN)
+        self.assertEqual(d.check_memory_assignment(self.MARK, [])["status"], d.UNKNOWN)
+        self.assertEqual(d.check_memory_assignment(["MEM-1"], [dict(memoryRef=self.MARK)])["status"], d.UNKNOWN)
+
+    def test_marker_expectation_is_not_an_expectation(self):
+        expectations = {event: f"exp-{event}" for event in d.MEMORY_EVENTS}
+        expectations["done"] = self.MARK
+        expectations["repair"] = None
+        result = d.check_memory_test_expectations(expectations, repair_policy=self.MARK)
+        self.assertEqual(result["events"]["done"], d.UNKNOWN)
+        self.assertEqual(result["events"]["repair"], d.UNKNOWN)
+        self.assertEqual(result["status"], d.UNKNOWN)
+
+    def test_marker_in_tables_is_shown_as_unknown_and_never_crashes(self):
+        rows = d.mode_table([dict(id="M1", kind="test", entryConditions=self.MARK, exitConditions=["x"],
+                                  clockRefs=["CLK"], resetRules=["r"], scanEnableRule="se")])
+        self.assertEqual(rows["rows"][0]["entryConditions"], "unknown")
+        self.assertIn("ENTRYCONDITIONS_UNKNOWN", [f["code"] for f in rows["findings"]])
+        chains = d.chain_list([dict(id="C1", orderedElementRefs=["F"], clockDomainRef=self.MARK, modeRef=self.MARK)], [])
+        self.assertEqual(chains["rows"][0]["clockDomainRef"], "unknown")
+        self.assertEqual(chains["rows"][0]["modeRef"], "unknown")
+        self.assertIn("CHAIN_CLOCK_UNKNOWN", [f["code"] for f in chains["findings"]])
+        memories = d.memory_assignment([dict(id="MEM-1")], [dict(id="T1", memoryRef=self.MARK, algorithmRef="A",
+                                                                 startEvent="s", doneEvent="d", resultRule="r")])
+        self.assertIn("TEST_MEMORY_UNKNOWN", [f["code"] for f in memories["findings"]])
+
+
 if __name__ == "__main__":
     unittest.main()

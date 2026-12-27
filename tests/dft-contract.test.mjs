@@ -23,6 +23,11 @@ test('missing cell shows unknown, not blank',()=>{
   const t=dftTables({modes:{rows:[{id:'M'}],findings:[]},chains:e,memories:e,report:e})
   assert.ok(t.modes.rows[0].cells.slice(1).every(c=>c==='unknown'))
 })
+test('undetermined marker object shows unknown, never [object Object]',()=>{
+  const e={rows:[],findings:[]}
+  const t=dftTables({modes:{rows:[{id:'M',entryConditions:{status:'unknown'}}],findings:[]},chains:e,memories:e,report:e})
+  assert.equal(t.modes.rows[0].cells[t.modes.columns.indexOf('entryConditions')],'unknown')
+})
 test('row selection returns id and source anchor; unknown id returns null',()=>{
   const t=dftTables(view)
   assert.deepEqual(selectDftRow(t,'memories','MEM-B'),{id:'MEM-B',anchorRef:'ANC-B',span:{startLine:1,endLine:2}})

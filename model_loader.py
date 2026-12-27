@@ -420,14 +420,16 @@ def _instance_cycles(instances):
     return bad
 
 
-def check_dft_records(records, profile, snapshot, known_ids=(), anchor_ids=None, component_ids=None, instances=None):
+def check_dft_records(records, profile, snapshot, known_ids=None, anchor_ids=None, component_ids=None, instances=None,
+                      memory_ids=None, algorithm_ids=None, functional_operation_ids=None):
     """Candidate check of docs/49 section 9.1 records; nothing is inferred.
 
     Returns {"findings", "undetermined"}. A marker value ({"status": ...}) is reported as
     undetermined, never as a value; an empty list stays a specified empty value.
     sourceAnchorRefs, componentRef and instancePath are resolved only against the
     anchor_ids / component_ids / instances (docs/89 Instance: parentRef, pathSegments)
-    given; a source left as None is not checked. instances with a parentRef cycle are rejected.
+    given; a reference whose source is None is reported with status "unchecked". Instances with a parentRef cycle
+    are rejected.
     """
     findings, undetermined, by_id = [], [], {}
     for record in records:
@@ -452,8 +454,8 @@ def check_dft_records(records, profile, snapshot, known_ids=(), anchor_ids=None,
             value = record[name]
             if isinstance(value, dict):
                 undetermined.append(dict(id=rid, field=name, status=value["status"]))
-    known = set(known_ids)
-    modes = {i for i, r in by_id.items() if r["kind"] == "TestMode"
+    known = None if known_ids is None else set(known_ids)
+    modes ={i for i, r in by_id.items() if r["kind"] == "TestMode"
              and r["profileId"] == profile and r["baseSnapshotId"] == snapshot}
     paths, cyclic = set(), set()
     if instances is not None:
@@ -461,23 +463,37 @@ def check_dft_records(records, profile, snapshot, known_ids=(), anchor_ids=None,
         paths = {tuple(v["pathSegments"]) for k, v in instances.items() if k not in cyclic}
         for iid in sorted(cyclic):
             findings.append(dict(code="INSTANCE_CYCLE", id=iid))
+    def resolve(rid, field, value, source, code="UNRESOLVED_REF"):
+        refs = [value] if isinstance(value, str) else value if isinstance(value, list) else []
+        if source is None:
+            if refs:
+                undetermined.append(dict(id=rid, field=field, status="unchecked"))
+            return
+        for ref in refs:
+            if ref not in source:
+                findings.append(dict(code=code, id=rid, field=field, ref=ref))
+
     for rid, record in by_id.items():
-        if anchor_ids is not None:
-            for aid in record["sourceAnchorRefs"]:
-                if aid not in anchor_ids:
-                    findings.append(dict(code="UNRESOLVED_ANCHOR", id=rid, ref=aid))
-        if component_ids is not None and record["componentRef"] not in component_ids:
-            findings.append(dict(code="UNRESOLVED_COMPONENT", id=rid, ref=record["componentRef"]))
-        if instances is not None and tuple(record["instancePath"]) not in paths:
+        resolve(rid, "sourceAnchorRefs", record["sourceAnchorRefs"], anchor_ids, "UNRESOLVED_ANCHOR")
+        resolve(rid, "componentRef", record["componentRef"], component_ids, "UNRESOLVED_COMPONENT")
+        if instances is None:
+            undetermined.append(dict(id=rid, field="instancePath", status="unchecked"))
+        elif tuple(record["instancePath"]) not in paths:
             findings.append(dict(code="UNRESOLVED_INSTANCE", id=rid, path=list(record["instancePath"])))
+        if record["kind"] == "TestMode":
+            resolve(rid, "clockRefs", record["clockRefs"], known)
+            resolve(rid, "allowedFunctionalOperations", record["allowedFunctionalOperations"], functional_operation_ids)
+        if record["kind"] == "MemoryTest":
+            resolve(rid, "memoryRef", record["memoryRef"], memory_ids)
+            resolve(rid, "algorithmRef", record["algorithmRef"], algorithm_ids)
         if record["kind"] == "ScanChain" and isinstance(record["modeRef"], str) and record["modeRef"] not in modes:
             findings.append(dict(code="UNRESOLVED_REF", id=rid, field="modeRef", ref=record["modeRef"]))
         elif record["kind"] == "ScanChain" and isinstance(record["modeRef"], str):
             mode = by_id[record["modeRef"]]
             if (mode["componentRef"], mode["instancePath"]) != (record["componentRef"], record["instancePath"]):
                 findings.append(dict(code="REF_INSTANCE_MISMATCH", id=rid, field="modeRef", ref=record["modeRef"]))
-        if record["kind"] == "ScanChain" and isinstance(record["clockDomainRef"], str) and record["clockDomainRef"] not in known:
-            findings.append(dict(code="UNRESOLVED_REF", id=rid, field="clockDomainRef", ref=record["clockDomainRef"]))
+        if record["kind"] == "ScanChain":
+            resolve(rid, "clockDomainRef", record["clockDomainRef"], known)
     return dict(findings=findings, undetermined=undetermined)
 
 
