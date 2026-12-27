@@ -5,7 +5,7 @@ The Core decides; the UI must not re-implement these rules.
 Nothing is inferred: missing evidence yields "unknown", an unspecified write priority is a diagnostic (never a
 guessed winner), and accesses in different clock domains never share an edge. Record shapes are provisional.
 """
-from itertools import combinations_with_replacement
+from itertools import combinations, combinations_with_replacement
 
 READ_RESULTS = ("old", "new", "no_change", "undefined", "unknown")
 MAPPING_ALIASES = {"low_interleave": "low_interleave", "low_bits": "low_interleave",
@@ -177,7 +177,7 @@ def diagnose_write_write(memory, a, b, priority=None, port_a=None, port_b=None):
         return dict(status=UNKNOWN, **rel)
     if rel["addressRelation"] != "same_address" or rel["maskRelation"] == "disjoint":
         return dict(status="no_conflict", **rel)
-    if priority in (None, ""):
+    if priority in (None, "", UNKNOWN):
         return dict(status="diagnostic", code="MISSING_WRITE_PRIORITY", **rel)
     return dict(status="resolved", priority=priority, **rel)
 
@@ -332,14 +332,14 @@ def expected_cycle(memory, pre, accesses, previous_output=None):
                 post[addr] = ('unknown', 'write mask granularity not stated')
                 continue
             pair = [g['port'] for g in group[:2]]
-            overlap = len(group) == 2 and (group[0]['bits'] & group[1]['bits']) != 0
+            overlap = any(x['bits'] & y['bits'] for x, y in combinations(group, 2))
             rule = _rule_for(memory, pair, SAME, ['write', 'write'], 'overlap' if overlap else 'disjoint') if len(group) == 2 else None
-            if not overlap and len(group) == 2:
+            if not overlap:
                 merged = current if current is not None else 0
                 for g in group:
                     merged = _apply_mask(merged, g['data'], g['bits'], width)
                 post[addr] = ('value', merged) if current is not None else ('unknown', 'pre value not given')
-            elif rule and rule.get('priority') in pair and rule.get('sourceAnchors'):
+            elif len(group) == 2 and rule and rule.get('priority') in pair and rule.get('sourceAnchors'):
                 win = next(g for g in group if g['port'] == rule['priority'])
                 post[addr] = ('value', _apply_mask(current if current is not None else 0, win['data'], win['bits'], width)) if current is not None \
                     else ('unknown', 'pre value not given')
@@ -354,7 +354,8 @@ def expected_cycle(memory, pre, accesses, previous_output=None):
                 post[addr] = ('value', w['data']) if w['bits'] == full else ('unknown', 'pre value not given for a partial write')
             else:
                 post[addr] = ('value', _apply_mask(current, w['data'], w['bits'], width))
-    # A sourced read/write collision may independently specify whether the write takes effect.
+    written = dict(post)
+    # A read/write collision takes effect only as its sourced writeResult says; without one the update is unknown.
     for addr, group in by_addr.items():
         policies = set()
         for r in (r for r in reads_in if r['address'] == addr):
@@ -363,8 +364,8 @@ def expected_cycle(memory, pre, accesses, previous_output=None):
                 if domain == 'different':
                     continue
                 rule = _rule_for(memory, [r['port'], w['port']], SAME, ['read', 'write'])
-                if rule and rule.get('sourceAnchors') and 'writeResult' in rule:
-                    policies.add(rule['writeResult'] if domain else UNKNOWN)
+                sourced = bool(rule and rule.get('sourceAnchors') and 'writeResult' in rule)
+                policies.add(rule['writeResult'] if sourced and domain and len(group) == 1 else UNKNOWN)
         if len(policies) > 1:
             post[addr] = ('unknown', 'conflicting write-result policies')
         elif policies:
@@ -395,7 +396,7 @@ def expected_cycle(memory, pre, accesses, previous_output=None):
         if result == 'old':
             reads[key] = ('value', pre[addr]) if addr in pre else ('unknown', 'pre value not given')
         elif result == 'new':
-            reads[key] = post[addr] if post[addr][0] == 'value' else ('unknown', 'post value is not known')
+            reads[key] = written[addr] if written[addr][0] == 'value' else ('unknown', 'written value is not known')
         elif result == 'no_change':
             reads[key] = ('value', previous_output) if previous_output is not None else ('unknown', 'previous output not given')
         elif result == 'undefined':

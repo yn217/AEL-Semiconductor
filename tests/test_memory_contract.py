@@ -83,6 +83,7 @@ class MemoryContract(unittest.TestCase):
         self.assertEqual(diag(a, dict(address=6, mask=3))["status"], "no_conflict")
         self.assertEqual(diag(dict(address=5), b)["status"], "unknown")
         self.assertEqual(mc.diagnose_write_write(MEM, a, b)["status"], "unknown")
+        self.assertEqual(diag(a, b, "unknown")["code"], "MISSING_WRITE_PRIORITY")
 
     def test_d05_cross_domain(self):
         a, b = dict(domainRef="clkA"), dict(domainRef="clkB")
@@ -147,7 +148,9 @@ class ExpectedTests(unittest.TestCase):
         self.assertEqual(self.run_rule('new')['reads']['R'], ('value', 0x34))
         self.assertEqual(self.run_rule('no_change', previous_output=0x99)['reads']['R'], ('value', 0x99))
         self.assertEqual(self.run_rule('no_change')['reads']['R'][0], 'unknown')
-        self.assertEqual(self.run_rule('old')['post'][3], ('value', 0x34))   # memory update is judged apart from the read
+        self.assertEqual(self.run_rule('old')['post'][3][0], 'unknown')   # no writeResult stated: the update is not guessed
+        written = mem(collisionRules=[rule('old', writeResult='written')])
+        self.assertEqual(expected_cycle(written, {3: 0x12}, CYCLE)['post'][3], ('value', 0x34))
 
     def test_missing_or_unsourced_rule_is_unknown_not_guessed(self):
         out = self.run_rule(None)
@@ -192,6 +195,19 @@ class ExpectedTests(unittest.TestCase):
         self.assertEqual(expected_cycle(m, {2: 0}, acc)['post'][2], ('value', 0x22))
         disjoint = [dict(acc[0], mask=0x0F), dict(acc[1], mask=0xF0)]
         self.assertEqual(expected_cycle(mem(ports=ports), {2: 0}, disjoint)['post'][2], ('value', 0x21))
+        m['collisionRules'] = [dict(portPair=['W1', 'W2'], addressRelation='same_address', priority='unknown', sourceAnchors=A)]
+        self.assertEqual(expected_cycle(m, {2: 0}, acc)['post'][2][0], 'unknown')
+
+    def test_three_writers_judge_overlap_across_all_pairs(self):
+        ports = [dict(id='W%d' % i, kind='w', domainRef='clk', writeMaskGranularity=1) for i in (1, 2, 3)]
+        m = mem(ports=ports)
+        acc = [dict(port='W%d' % i, op='write', address=2, data=d, mask=k)
+               for i, d, k in ((1, 0x11, 1), (2, 0x22, 2), (3, 0x44, 4))]
+        self.assertEqual(expected_cycle(m, {2: 0xF0}, acc)['post'][2], ('value', 0xF7))
+        acc[2]['mask'] = 1
+        out = expected_cycle(m, {2: 0xF0}, acc)
+        self.assertEqual(out['post'][2][0], 'unknown')
+        self.assertEqual(out['notes'][0]['kind'], 'write_priority_missing')
 
     def test_different_domains_collide_as_undefined(self):
         ports = [dict(id='R', kind='r', domainRef='a'), dict(id='W', kind='w', domainRef='b')]
@@ -205,7 +221,7 @@ class ExpectedTests(unittest.TestCase):
         plain = [dict(id='R', kind='r'), dict(id='W', kind='w', writeMaskGranularity=1)]
         out = expected_cycle(mem(ports=plain, collisionRules=[rule('new')]), {3: 0x12}, CYCLE)
         self.assertEqual(out['reads']['R'][0], 'unknown')
-        self.assertEqual(out['post'][3][0], 'value')
+        self.assertEqual(out['post'][3][0], 'unknown')
 
     def test_several_writers_to_one_address_make_the_read_unknown_in_any_order(self):
         ports = [dict(id='R', kind='r', domainRef='clk'), dict(id='W1', kind='w', domainRef='clk', writeMaskGranularity=1),
