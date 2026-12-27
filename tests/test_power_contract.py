@@ -154,6 +154,28 @@ class PowerContractTests(unittest.TestCase):
         self.assertEqual({rows[i]["orderStatus"] for i in ("A", "B")}, {"unknown"})
         self.assertEqual({rows[i]["orderNumber"] for i in ("A", "B")}, {None})
 
+    def test_independent_chains_are_not_numbered_by_id(self):
+        c = contract(steps=[{"id": "A", "domain": "D1", "action": "x"}, {"id": "B", "domain": "D1", "action": "y", "after": ["A"]},
+                            {"id": "C", "domain": "D1", "action": "z"}, {"id": "D", "domain": "D1", "action": "w", "after": ["C"]}])
+        rows = pc.build_view(c, S, P)["sequence"]
+        self.assertEqual({r["orderStatus"] for r in rows}, {"unknown"})
+        self.assertEqual({r["orderNumber"] for r in rows}, {None})
+
+    def test_numbering_stops_where_stated_order_is_ambiguous(self):
+        c = contract(steps=[{"id": "A", "domain": "D1", "action": "x"}, {"id": "B", "domain": "D1", "action": "y", "after": ["A"]},
+                            {"id": "C", "domain": "D1", "action": "z", "after": ["B"]},
+                            {"id": "D", "domain": "D1", "action": "w", "after": ["B"]}])
+        rows = {r["id"]: r for r in pc.build_view(c, S, P)["sequence"]}
+        self.assertEqual({i: rows[i]["orderNumber"] for i in "AB"}, {"A": 1, "B": 2})
+        self.assertEqual((rows["C"]["orderStatus"], rows["D"]["orderStatus"]), ("unknown", "unknown"))
+
+    def test_evidence_layer_and_anchor_are_shown_and_unknown_layer_is_not_guessed(self):
+        ev = [{"id": "E1", "snapshotId": S, "profileId": P, "kind": "upf", "layer": "spec_intent", "anchorRef": "ANC-1"},
+              {"id": "E2", "snapshotId": S, "profileId": P, "kind": "rtl", "layer": "guess"}]
+        rows = {e["id"]: e for e in pc.build_view(contract(evidence=ev), S, P)["evidence"]}
+        self.assertEqual((rows["E1"]["layer"], rows["E1"]["anchorRef"]), ("spec_intent", "ANC-1"))
+        self.assertEqual((rows["E2"]["layer"], rows["E2"]["anchorRef"]), (pc.UNKNOWN, None))
+
     def test_domain_color_palette_defined_for_both_themes(self):
         css = (Path(__file__).resolve().parents[1] / "viewer" / "styles" / "style.css").read_text(encoding="utf-8")
         for i in range(pc.PALETTE):

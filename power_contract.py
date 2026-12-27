@@ -4,7 +4,6 @@ Library only: no record.schema.json/API change. Nothing is inferred: a missing f
 power sequence, and unresolved references or stale snapshot/profile are reported rather than repaired.
 """
 import json
-import heapq
 from pathlib import Path
 
 import evaluation_window
@@ -213,6 +212,7 @@ UNKNOWN = "unknown"
 NOT_APPLICABLE = "notApplicable"
 STATE_FIELDS = ("supplyStatus", "clockPolicy", "resetPolicy")
 PALETTE = 8
+LAYERS = ("spec_intent", "rtl_extraction", "verification_plan", "execution_evidence")
 
 
 def _value(record, field):
@@ -222,45 +222,35 @@ def _value(record, field):
 
 
 def _order(steps, diagnostics):
+    """Ordered step IDs with a determined position, and cyclic IDs. A step is numbered only when stated edges fix it."""
     ids = {s["id"] for s in steps}
     if len(ids) != len(steps):
         raise ValueError("Duplicate power step ID")
-    after, indegree = {i: [] for i in ids}, {i: 0 for i in ids}
+    after, indegree, edges = {i: [] for i in ids}, {i: 0 for i in ids}, []
     for step in steps:
         for dep in step.get("after") or []:
+            indegree[step["id"]] += 1
             if dep not in ids:
                 diagnostics.append({"rule": "unknown-reference", "target": step["id"],
                                     "message": "順序の参照先 %s が存在しません。" % dep})
                 continue
             after[dep].append(step["id"])
-            indegree[step["id"]] += 1
-    ready = [i for i, n in indegree.items() if n == 0]
-    heapq.heapify(ready)
+            edges.append(dict(before=dep, after=step["id"]))
+    cyclic = {node for cycle in find_cycles(edges) for node in cycle}
+    if cyclic:
+        diagnostics.append({"rule": "order-cycle", "target": ",".join(sorted(cyclic)),
+                            "message": "順序が循環しています。確定順序は表示しません。"})
+    connected = {i for i in ids if indegree[i] or after[i]}
+    ready = [i for i in connected - cyclic if indegree[i] == 0]
     out = []
-    while ready:
-        current = heapq.heappop(ready)
+    while len(ready) == 1:
+        current = ready.pop()
         out.append(current)
         for nxt in after[current]:
             indegree[nxt] -= 1
-            if indegree[nxt] == 0:
-                heapq.heappush(ready, nxt)
-    cyclic = sorted(ids - set(out))
-    if cyclic:
-        diagnostics.append({"rule": "order-cycle", "target": ",".join(cyclic),
-                            "message": "順序が循環しています。確定順序は表示しません。"})
-    return out, set(cyclic)
-
-
-def _fixed_order(steps, order):
-    """Steps whose position follows from stated edges; a step with no edge, an unresolved or unfixed predecessor is not."""
-    by_id = {s["id"]: s for s in steps}
-    depended = {dep for s in steps for dep in (s.get("after") or [])}
-    fixed = set()
-    for sid in order:
-        deps = by_id[sid].get("after") or []
-        if (deps or sid in depended) and all(dep in fixed for dep in deps):
-            fixed.add(sid)
-    return [sid for sid in order if sid in fixed]
+            if indegree[nxt] == 0 and nxt not in cyclic:
+                ready.append(nxt)
+    return out, cyclic
 
 
 def build_view(contract, snapshot_id, profile_id, window=None):
@@ -283,8 +273,7 @@ def build_view(contract, snapshot_id, profile_id, window=None):
     by_id = {d["id"]: d for d in domains}
     steps = contract.get("steps") or []
     order, cyclic = _order(steps, diagnostics)
-    fixed = _fixed_order(steps, order)
-    position = {sid: n for n, sid in enumerate(fixed)}
+    position = {sid: n for n, sid in enumerate(order)}
     sequence = []
     for step in sorted(steps, key=lambda s: (2 if s["id"] in cyclic else 0 if s["id"] in position else 1,
                                              position.get(s["id"], 0), s["id"])):
@@ -310,7 +299,9 @@ def build_view(contract, snapshot_id, profile_id, window=None):
     evidence = []
     for item in contract.get("evidence") or []:
         current = item.get("snapshotId") == snapshot_id and item.get("profileId") == profile_id
-        row = {"id": item["id"], "kind": item.get("kind", UNKNOWN), "status": "current" if current else "stale"}
+        layer = item.get("layer")
+        row = {"id": item["id"], "kind": item.get("kind", UNKNOWN), "status": "current" if current else "stale",
+               "layer": layer if layer in LAYERS else UNKNOWN, "anchorRef": item.get("anchorRef")}
         if window is not None:
             ok, why = evaluation_window.judge(item, window)
             row["windowStatus"] = "applicable" if ok else "not_applicable"

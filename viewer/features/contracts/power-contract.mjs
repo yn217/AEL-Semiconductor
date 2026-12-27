@@ -30,6 +30,30 @@ function table(headers,rows,fill,onSelect,name){
   })
   return el
 }
+const LAYER={spec_intent:'仕様意図',rtl_extraction:'RTL抽出',verification_plan:'検証計画',execution_evidence:'実行証跡',unknown:'未定義'}
+function evidenceSection(evidence,onSelect){
+  const section=document.createElement('section')
+  section.dataset.evidence='layers'
+  for(const layer of Object.keys(LAYER)){
+    const heading=document.createElement('h4')
+    heading.textContent=LAYER[layer]
+    const list=document.createElement('ul')
+    list.dataset.layer=layer
+    for(const item of evidence.filter(e=>e.layer===layer)){
+      const li=document.createElement('li')
+      li.textContent=item.id+' ('+item.kind+') '+text(item.status)
+      if(item.anchorRef){
+        const jump=document.createElement('button')
+        jump.textContent='原文へ'
+        jump.onclick=()=>onSelect?.({id:item.id,anchor:item.anchorRef})
+        li.append(' ',jump)
+      }else li.append(' 原文位置: 未定義')
+      list.append(li)
+    }
+    section.append(heading,list)
+  }
+  return section
+}
 export function renderPowerContract(root,view,{onSelect}={}){
   root.replaceChildren()
   const stale=view.evidence.filter(e=>e.status==='stale')
@@ -56,5 +80,5 @@ export function renderPowerContract(root,view,{onSelect}={}){
     li.textContent=d.rule+': '+d.message
     list.append(li)
   }
-  root.append(list)
+  root.append(evidenceSection(view.evidence,onSelect),list)
 }
