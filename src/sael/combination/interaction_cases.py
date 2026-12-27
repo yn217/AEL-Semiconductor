@@ -236,6 +236,37 @@ def register_fsm_candidates(targets, profile_id, snapshot_id=None):
                 behaviorVerified=False)
 
 
+def register_memory_candidates(cells, profile_id, snapshot_id=None):
+    """Register docs 42 s9.3 memory exploration cells as 33-35 combination candidates.
+
+    Only unexplored and stale cells are registered. Cells bound to another profile, or to another
+    snapshot when snapshot_id is given, come back as `rejected`. Registration never marks anything
+    explored, approved or verified.
+    """
+    registered, rejected, seen = [], [], set()
+    for c in cells:
+        if c["id"] in seen:
+            raise ValueError("Duplicate candidate id")
+        seen.add(c["id"])
+        if c["status"] not in ("unexplored", "stale"):
+            continue
+        reason = None
+        if c["profile"] != profile_id:
+            reason = "profile_mismatch"
+        elif snapshot_id is not None and c["snapshot"] != snapshot_id:
+            reason = "version_mismatch"
+        if reason:
+            rejected.append(dict(id=c["id"], reason=reason))
+            continue
+        registered.append(dict(
+            id=c["id"], source="memory_contract", kind=c["category"], profileId=profile_id, snapshot=c["snapshot"],
+            instanceScope=c["instanceScope"], explorationState=c["status"], reason=c["reason"] or None,
+            sourceAnchors=list(c["sourceAnchorRefs"]), reviewState=c["reviewState"],
+            obligationRefs=list(c["obligationRefs"]), obligationState=c["obligationState"]))
+    return dict(registered=sorted(registered, key=lambda r: r["id"]), rejected=sorted(rejected, key=lambda r: r["id"]),
+                behaviorVerified=False)
+
+
 def register_configuration_candidates(candidates, profile_id, snapshot_id=None):
     """Register doc 44 s9.3 configuration_exploration.explore candidates as 33-35 combination candidates.
 

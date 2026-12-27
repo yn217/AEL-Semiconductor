@@ -150,9 +150,11 @@ def memory_candidate_rows(table_id, profile_id, cells):
         selections = {"memoryCategory": cell["category"]}
         row_id = case_id(table_id, profile_id, selections)
         rows.append(dict(id=row_id, selections=selections, candidateId=cell["id"],
+                         profileId=cell["profile"], snapshot=cell["snapshot"], instanceScope=cell["instanceScope"],
+                         sourceAnchors=cell["sourceAnchorRefs"], reviewState=cell["reviewState"],
                          specificationState="unknown", gapKind=gap_kind("unknown"),
                          candidateValue=None, verified=False,
-                         obligationRefs=[], traceRefs=[], evidenceRefs=[]))
+                         obligationRefs=list(cell["obligationRefs"]), traceRefs=[], evidenceRefs=[]))
         registrations[cell["id"]] = row_id
     return rows, registrations
 
