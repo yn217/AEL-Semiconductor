@@ -599,7 +599,9 @@ def check_fsm_records(records):
             if len(trs) < 2:
                 priority[sid] = "not_needed"
                 continue
-            values = [t["priority"]["value"] for t in trs if t["priority"]["status"] == "defined"]
+            # A priority without its source anchor is not evidence of order.
+            values = [t["priority"]["value"] for t in trs
+                      if t["priority"]["status"] == "defined" and t["priorityAnchors"]]
             if len(values) != len(trs):
                 priority[sid] = "unknown"
             elif len(set(values)) != len(values):
