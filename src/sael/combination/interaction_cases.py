@@ -212,6 +212,15 @@ def register_numeric_candidates(candidates, profile_id, spec_version=None):
                 behaviorVerified=False)
 
 
+def numeric_interaction_candidates(table_id, candidates, profile_id, spec_version=None):
+    """Register doc 38 s8.3 numeric candidates as 33-35 decision-table rows (unverified, unexplored only).
+
+    Returns (rows, registrations); rejected and out_of_scope candidates are not turned into rows."""
+    from decision_table import numeric_candidate_rows
+    registered = register_numeric_candidates(candidates, profile_id, spec_version)["registered"]
+    return numeric_candidate_rows(table_id, profile_id, registered)
+
+
 def register_fsm_candidates(targets, profile_id, snapshot_id=None):
     """Register doc 41 s9.3 FSM exploration targets as 33-35 combination candidates for one profile/snapshot.
 

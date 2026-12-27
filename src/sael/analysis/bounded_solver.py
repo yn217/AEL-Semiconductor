@@ -378,17 +378,52 @@ def reach(model, cancel=None):
     return finish('unknown' if undecided else 'unsat', witness=None)
 
 
-def save_run(directory, result):
-    """Persist a result with its reproduction steps; the same format for solve and reach results.
-    Every status is saved (a failed or undecided run is evidence too); nothing is saved as verified."""
-    if (not isinstance(result, dict) or result.get('status') not in STATUSES or 'reproduction' not in result
-            or 'solverVersion' not in result):
-        raise ValueError('Not a solver result')
+def _task_digest(repro):
+    if repro['entry'] == 'run_task':
+        resolved = repro.get('resolved')
+        return None if resolved is None else _digest(dict(task=repro['task'], **resolved))
+    return _digest(repro['task'])
+
+
+def _is_executed(result):
+    """A decided result must replay to the same status, witness and digest. An undecided one (canceled,
+    timeout, ...) cannot be replayed to its own status, so its digest must match its recorded task.
+    A result from another solver version cannot be replayed by this engine and is checked by digest only."""
+    repro = result.get('reproduction')
+    if not (isinstance(repro, dict) and repro.get('entry') in ('solve', 'reach', 'run_task') and 'task' in repro
+            and repro.get('inputDigest') == result.get('inputDigest')
+            and repro.get('solverVersion') == result.get('solverVersion')):
+        return False
+    if result['status'] in ('sat', 'unsat') and repro['solverVersion'] == SOLVER_VERSION:
+        return replay(dict(result=result))['reproduced']
+    return _task_digest(repro) == result['inputDigest']
+
+
+def save_run(directory, result, oracle=None):
+    """Persist a result with its reproduction steps; the same format for solve, reach and run_task results.
+    Every status is saved (a failed or undecided run is evidence too); nothing is saved as verified.
+    A result that cannot be replayed or whose digest does not match its own task is refused as not executed.
+    An independent oracle, when given, is stored beside the result with whether it agrees.
+    A saved run is never overwritten by a different result or oracle."""
+    if not isinstance(result, dict) or result.get('status') not in STATUSES or not _is_executed(result):
+        raise ValueError('Not an executed solver result')
     folder = Path(directory)
     folder.mkdir(parents=True, exist_ok=True)
+    record = dict(recordVersion=RUN_RECORD_VERSION, savedAt=datetime.now(timezone.utc).isoformat(), result=result)
+    if oracle is not None:
+        if not isinstance(oracle, dict) or 'status' not in oracle:
+            raise ValueError('Oracle needs a status')
+        if 'inputDigest' in oracle and oracle['inputDigest'] != result['inputDigest']:
+            raise ValueError('Oracle belongs to another input')
+        agrees = oracle['status'] == result['status'] and oracle.get('witness') == json.loads(json.dumps(result.get('witness')))
+        record.update(oracle=dict(oracle), oracleAgrees=agrees)
     target = folder / f"run-{result['inputDigest'][:16]}-{result['solverVersion']}-{result['status']}.json"
-    _write_record(target, dict(recordVersion=RUN_RECORD_VERSION, savedAt=datetime.now(timezone.utc).isoformat(),
-                               result=result))
+    if target.exists():
+        saved = load_run(target)
+        if saved['result'] != json.loads(json.dumps(result)) or saved.get('oracle') != record.get('oracle'):
+            raise FileExistsError('A saved run with this name holds a different result or oracle')
+        return target
+    _write_record(target, record)
     return target
 
 
@@ -431,16 +466,34 @@ def load_run(path):
     return record
 
 
+def _resolved_inputs(task, resolved):
+    """Rebuild the exprs and models that run_task was given from what its reproduction recorded."""
+    refs = task['queryExprRef'] if isinstance(task['queryExprRef'], list) else [task['queryExprRef']]
+    exprs = dict(zip(refs, resolved['queries']))
+    approved = [a for a in task['assumptions'] if a['reviewState'] == 'approved']
+    exprs.update((a['exprRef'], r['expr']) for a, r in zip(approved, resolved['assumptions']))
+    key = task['transitionModelRef'] if task['kind'] == 'reachability' else task['modelDigest']
+    return exprs, {key: resolved['model']}
+
+
 def replay(record):
     """Re-run the stored reproduction and report whether status, witness and digest are unchanged."""
     stored = record['result']
     repro = stored['reproduction']
     if repro.get('solverVersion') != SOLVER_VERSION:
         return dict(reproduced=False, reason='SOLVER_VERSION_DIFFERS')
-    runner = {'solve': solve, 'reach': reach}.get(repro['entry'])
-    if runner is None:
-        return dict(reproduced=False, reason='ENTRY_NOT_REPLAYABLE')
-    again = runner(deepcopy(repro['task']))
+    if repro['entry'] == 'run_task':
+        import solver_reachability
+        if repro.get('resolved') is None:
+            return dict(reproduced=False, reason='ENTRY_NOT_REPLAYABLE')
+        task = deepcopy(repro['task'])
+        exprs, models = _resolved_inputs(task, repro['resolved'])
+        again = solver_reachability.run_task(task, exprs, models)
+    else:
+        runner = {'solve': solve, 'reach': reach}.get(repro['entry'])
+        if runner is None:
+            return dict(reproduced=False, reason='ENTRY_NOT_REPLAYABLE')
+        again = runner(deepcopy(repro['task']))
     same = all(again.get(k) == stored.get(k) for k in ('status', 'witness', 'inputDigest'))
     return dict(reproduced=same, reason=None if same else 'RESULT_DIFFERS', result=again)
 

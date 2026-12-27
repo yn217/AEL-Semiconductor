@@ -18,6 +18,8 @@ assert.equal(formatNumeric(1,'unknown','hex'),'unknown')
 assert.equal(formatNumeric(1,8,'octal'),'unknown')
 assert.equal(formatNumeric('x',8,'hex'),'unknown')
 assert.equal(formatNumeric(1,8,'real',-1),'unknown')
+assert.equal(formatNumeric(64,8,'real'),'unknown')
+assert.equal(traceRow({input:64,width:8},'real').input,'unknown')
 assert.deepEqual(traceRow({input:3,intermediate:null,expected:5,actual:200,width:8},'unsigned'),{input:'3',intermediate:'unknown',expected:'5',actual:'200'})
 
 // view rows
@@ -33,6 +35,9 @@ assert.deepEqual(m.ST2,['ST2','未判定','Z:未判定','未判定'])
 assert.equal(m.OP1[2],'A:8bit → 18bit')
 assert.equal(m.OP1[3],'参照モデル: REF1 / RTL: AN1')
 assert.equal(m.OP2[1],'未判定')
+assert.deepEqual(m['OP1-rule'],['OP1 規則','未判定','未判定項目: 未判定',''])
+assert.deepEqual(numericRows({status:'ok',stages:[],operations:[{id:'OP3',unresolved:[],rules:[{name:'rounding',value:'nearest-even'},{name:'overflowPolicy',value:'unknown'}]}]}).find(r=>r.id==='OP3-rule').cells,
+  ['OP3 規則','rounding: nearest-even / overflowPolicy: 未判定','未判定項目: なし',''])
 assert.equal(m.OP2[2],'未判定 → 未判定')
 assert.equal(m.OP2[3],'参照モデル: 未判定 / RTL: 未判定')
 assert.deepEqual(m.T1,['T1','入力 -128 / 中間 unknown','期待 unknown','実測 -128'])
@@ -44,4 +49,18 @@ assert.equal(m.excluded[1],'別profile/版の記録 2 件')
 assert.equal(numericRows({status:'unknown',reason:'no numeric records for this snapshot/profile'})[0].cells[0],'未判定')
 assert.equal(numericRows(null)[0].cells[1],'取得できません')
 assert.equal(numericRows({status:'ok',stages:[],operations:[],excluded:0})[0].id,'none')
+
+// stage timing and operand data types; absent facts are shown as unknown
+const typed={status:'ok',stages:[{id:'ST1',operation:'MAC',widths:{A:8},status:'resolved',
+  timing:{latency:3,ii:1,latencyKind:'unknown',acceptEvent:'valid',produceEvent:'done',outputAcceptEvent:'unknown',stallRule:'hold',
+    flushRule:'unknown',resetRule:'unknown',bubbleRule:'unknown',transactionId:'unknown',maskRule:'unknown',tailRule:'unknown'}}],
+  operations:[{id:'OP1',operandDataTypes:{A:{width:8,signed:true,encoding:'twos',scale:'unknown'}},
+    resultDataType:{width:'unknown',signed:'unknown'}}]}
+const tm=Object.fromEntries(numericRows(typed).map(x=>[x.id,x.cells]))
+assert.deepEqual(tm['ST1-timing'],['ST1 時間','latency 3 / II 1 / latencyKind 未判定',
+  'valid/ready: valid → done / 出力受理 未判定',
+  'stall hold / flush 未判定 / reset 未判定 / bubble 未判定 / transactionId 未判定 / mask 未判定 / tail 未判定'])
+assert.equal(tm['OP1-type'][1],'A {width=8, signed=true, encoding=twos, scale=未判定}')
+assert.equal(tm['OP1-type'][2],'結果 {width=未判定, signed=未判定}')
+assert.deepEqual(numericRows({status:'ok',stages:[],operations:[{id:'OP9'}]}).find(r=>r.id==='OP9-type').cells,['OP9 型','未判定','結果 {未判定}',''])
 console.log('datapath numeric viewer rows: ok')
