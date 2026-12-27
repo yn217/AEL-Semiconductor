@@ -67,12 +67,14 @@ export function exploreTraceGraph(graph,query){
       let outIndex=0,inIndex=0
       // Both indexes are already ordered by trace ID at construction.
       while(outIndex<outgoing.length||inIndex<entering.length){
+        let edge
         if(inIndex===entering.length||(outIndex<outgoing.length&&
           byText(String(outgoing[outIndex].traceId),String(entering[inIndex].traceId))<=0)){
-          edges.push(outgoing[outIndex++])
-        }else edges.push(entering[inIndex++])
+          edge=outgoing[outIndex++]
+        }else edge=entering[inIndex++]
+        if((!kinds||kinds.has(edge.relation))&&(!states||states.has(edge.reviewState)))edges.push(edge)
       }
-      adjacent.set(k,edges.filter(e=>(!kinds||kinds.has(e.relation))&&(!states||states.has(e.reviewState))))
+      adjacent.set(k,edges)
     }
     return adjacent.get(k)
   }
