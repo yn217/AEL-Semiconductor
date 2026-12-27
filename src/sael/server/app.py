@@ -1304,6 +1304,14 @@ class State:
             raise Changed
         if cancel_event is not None and cancel_event.is_set():
             raise source_index.IndexCancelled("project indexing canceled")
+        # Keep each published version's sources readable after the working
+        # files change or disappear. Copies are shared by content hash.
+        for artifact, src in model.sources.items():
+            try:
+                self.archive.path(artifact, src.hash)
+            except ValueError:
+                continue
+            self.archive.pin(artifact, src)
         versions = (model,) + tuple(v for v in self.versions if v.snapshot_id != model.snapshot_id)[:1]
         # Serialize the final attachment and publication with cancellation.
         # Once this commit phase starts, a cancel is no longer accepted.
