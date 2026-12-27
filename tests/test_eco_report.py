@@ -131,6 +131,17 @@ class EcoReportTests(unittest.TestCase):
                          [r['scopeDigest'] for r in second['impacted']])
         self.assertEqual(first['limits']['notEvaluated'], ['scc', 'blackbox', 'unresolved_hierarchy', 'budget'])
 
+    def test_removed_requirement_with_former_source_is_recorded(self):
+        base, cur = self.models()
+        base.records['REQ-C'] = dict(kind='Requirement', sourceAnchors=['ANC-A'])
+        base.record_digests['REQ-C'] = 'd-REQ-C'
+        rep = change_impact.eco_report(base, cur)
+        row = next(r for r in rep['impacted'] if r['id'] == 'REQ-C')
+        self.assertEqual(row['change'], 'removed')
+        self.assertEqual(row['certainty'], 'changed')
+        self.assertIn('REQ-C', rep['changedIds'])
+        self.assertNotIn('REQ-C', {r['id'] for r in rep['unverified']})
+
     def test_other_profile_or_project_rejected(self):
         base, cur = self.models()
         cur.profile = 'other'
