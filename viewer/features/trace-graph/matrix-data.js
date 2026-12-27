@@ -122,7 +122,7 @@ function inspect(records, profile) {
         if (!approvedNA && req.requiredRelations.includes('verified_by') && !direct.some(t => approved(t) && t.relation === 'verified_by'))
           flags.add(candidatePatternLink(direct) ? 'パターン候補のみ' : 'パターン未リンク')
         const text = [req.id, req.title, req.statement, ac.id, ac.expected, ob?.id, ob?.condition,
-          ob?.viewpoint, ...details].join(' ').toLowerCase()
+          ob?.viewpoint, ob?.reason, ...flags, ...details].join(' ').toLowerCase()
         const values=measured.get(req.id)||[]
         rows.push({req, ac, ob, applicable, counts, cps, observations, executionEvidence, implementation, details, flags, text,
           measuredCoverage:{count:values.length,items:values.slice(0,5)}})

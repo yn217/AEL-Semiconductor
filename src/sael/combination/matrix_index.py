@@ -254,7 +254,8 @@ class MatrixIndex:
         text = " ".join(str(value) for value in (
             req["id"], req["title"], req["statement"], acceptance["id"], acceptance["expected"],
             obligation["id"] if obligation else "", obligation.get("condition", "") if obligation else "",
-            obligation.get("viewpoint", "") if obligation else "")).lower()
+            obligation.get("viewpoint", "") if obligation else "",
+            obligation.get("reason", "") if obligation else "", *flags)).lower()
         return {"req": req, "ac": acceptance, "ob": obligation, "applicable": applicable,
                 "counts": counts, "cps": cps, "observations": observations,
                 "implementation": implementation,
