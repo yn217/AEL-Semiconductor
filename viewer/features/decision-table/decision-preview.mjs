@@ -473,13 +473,15 @@ export function setupDecisionPreview(button,{request,snapshot}){
       const ctx=await response.json()
       if(!ruleDialog.open||ticket!==ruleTicket)return
       if(ctx.snapshotId!==snapshot.snapshotId||ctx.previewDigest!==digest)throw Error('候補の版が変わりました。')
+      const blocked=evidenceJumpBlock(ctx,snapshot)
+      if(blocked)throw Error(blocked)
       ruleContext=ctx
       const pre=document.createElement('pre');pre.textContent=JSON.stringify(ctx.rule,null,2);ruleEl('rule').append(pre)
       for(const [id,anchor] of Object.entries(ctx.anchors)){
         const item=document.createElement('div')
         const b=document.createElement('button');b.textContent=id+' · 原文へ'
         b.onclick=()=>{
-          ruleDialog.close();dialog.close()
+          ruleDialog.close();leaveForSource()
           window.dispatchEvent(new CustomEvent('sael:source-jump',{detail:{
             artifact:anchor.artifact,span:anchor.span,search:true}}))
         }
@@ -536,6 +538,7 @@ export function setupDecisionPreview(button,{request,snapshot}){
   const axisSelect=dialog.querySelector('[data-axis]'), valueInput=dialog.querySelector('[data-value]')
   const filters=new Map(), widths=new Map(), selected=new Map()
   let partitions={}, pivot=null, axisSignature=null, retainedCell=null
+  let resumeMatrix=null, matrixSelection=null, matrixRestore=null
   const table=dialog.querySelector('table'), cols=table.querySelector('colgroup')
   function suggestions(){
     const term=valueInput.value.toLocaleLowerCase(),matches=[]
@@ -621,6 +624,12 @@ export function setupDecisionPreview(button,{request,snapshot}){
     }
   }
   const size=20n
+  // Reopening the table resumes the same page, filters, and cell or matrix selection.
+  function leaveForSource(){
+    button.dataset.resumeCombination='1'
+    resumeMatrix=matrixToggle.checked?{matrixStart,rowOffset,colOffset,cell:matrixSelection}:null
+    dialog.close()
+  }
   function inspect(cell,anchors,relatedLinks,row){
     detail.replaceChildren()
     const title=document.createElement('strong')
@@ -630,11 +639,9 @@ export function setupDecisionPreview(button,{request,snapshot}){
     if(blocked){
       const notice=document.createElement('p');notice.setAttribute('role','alert');notice.textContent=blocked;detail.append(notice)
     }
-    // Reopening the table resumes the same page, filters and cell.
     const evidenceJump=target=>{
       if(evidenceJumpBlock(lastData,snapshot))return
-      button.dataset.resumeCombination='1'
-      dialog.close()
+      leaveForSource()
       window.dispatchEvent(new CustomEvent('sael:source-jump',{detail:target}))
     }
     if(row){
@@ -773,7 +780,9 @@ export function setupDecisionPreview(button,{request,snapshot}){
           if(!bucket){td.textContent='—';tr.append(td);continue}
           const btn=document.createElement('button')
           btn.textContent=bucket.count+' 件'+(bucket.gapCount?'（不足 '+bucket.gapCount+'）':'')
+          btn.dataset.key=JSON.stringify([rVal,cVal])
           btn.onclick=()=>{
+            matrixSelection=btn.dataset.key
             detail.replaceChildren()
             const heading=document.createElement('strong')
             heading.textContent=rAxis+'='+rVal+' × '+cAxis+'='+cVal+' · '+out+'（'+bucket.count+' 件）'
@@ -815,6 +824,11 @@ export function setupDecisionPreview(button,{request,snapshot}){
         }
       }
       rovingFocus(body,'td > button')
+      if(matrixRestore){
+        const target=[...body.querySelectorAll('td > button')].find(item=>item.dataset.key===matrixRestore)
+        matrixRestore=null
+        target?.click()
+      }
       return
     }
     const header=document.createElement('tr')
@@ -889,6 +903,7 @@ export function setupDecisionPreview(button,{request,snapshot}){
     controller?.abort()
     matrixController?.abort();matrixStop?.abort();matrixData=null
     matrixStart=0n;matrixHistory.length=0;rowOffset=colOffset=0
+    matrixSelection=null;matrixRestore=restoreMatrix?.cell??null
     if(restoreMatrix){matrixStart=restoreMatrix.matrixStart;rowOffset=restoreMatrix.rowOffset;colOffset=restoreMatrix.colOffset}
     matrixNav.hidden=!matrixToggle.checked
     const active=controller=new AbortController()
@@ -1062,7 +1077,11 @@ export function setupDecisionPreview(button,{request,snapshot}){
     digest=null;reviewDigest=null;history.length=0;filters.clear();filterLabels();page(0n)
   }
   button.onclick=()=>{
-    if(takeCombinationResume(button)){dialog.showModal();page(offset);return}
+    if(takeCombinationResume(button)){
+      const restore=resumeMatrix;resumeMatrix=null
+      dialog.showModal();page(offset,restore);return
+    }
+    resumeMatrix=null
     digest=null;reviewDigest=null;retainedCell=null;draftView.checked=false;draftRevision=null;filters.clear();gapsOnly.checked=false;search='';searchInput.value='';filterLabels();dialog.showModal();page(0n)
   }
   dialog.querySelector('[data-close]').onclick=()=>dialog.close()

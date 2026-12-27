@@ -5505,9 +5505,15 @@ window.addEventListener('sael:source-jump',async event=>{
     return
   }
   const detail=event.detail||{}, artifact=db.get(detail.artifact)
-  if(!artifact||artifact.kind!=='Artifact'||!detail.span)return
+  if(!artifact||artifact.kind!=='Artifact'||!detail.span){
+    $('status').textContent='移動先の原文が表示中の版に見つかりません。再読込してください。'
+    return
+  }
   const span=detail.span
-  if(!validSourceJumpSpan(span,artifact.lines))return
+  if(!validSourceJumpSpan(span,artifact.lines)){
+    $('status').textContent='移動先の範囲が原文と一致しません。再読込してください。'
+    return
+  }
   // An explicit source jump supersedes any pending requirement navigation,
   // even when its own requirement is already cached.
   cancelNavigation()
