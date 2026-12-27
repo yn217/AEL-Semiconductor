@@ -47,6 +47,9 @@ def enumerate_candidates(sources):
         if not isinstance(source, dict):
             raise ValueError("Source must be an object")
         ids.append(_require_id(source.get("id"), "source id"))
+        for key in ("profileId", "snapshotId"):
+            if source.get(key) is not None and not isinstance(source[key], str):
+                raise ValueError("Invalid " + key + ": " + source["id"])
     if len(ids) != len(set(ids)):
         raise ValueError("Duplicate source id")
     by_id = {source["id"]: source for source in sources}
@@ -102,7 +105,9 @@ def build_plan(sources, expectations=(), explored=(), excluded=None, obligation_
         if slots[key][slot]["reason"] != "no_expectation":
             raise ValueError("Duplicate expectation for " + key + "/" + slot)
         value, refs = item.get("value"), item.get("sourceAnchorRefs", [])
-        if value is None or isinstance(value, str) and not value.strip():
+        if any(s in foreign for s in candidates[key]["sourceRefs"]):
+            slots[key][slot] = dict(state="unknown", value=None, reason="source_mismatch")
+        elif value is None or isinstance(value, str) and not value.strip():
             slots[key][slot] = dict(state="unknown", value=None, reason="missing_value")
         elif not isinstance(refs, (list, tuple)) or not refs or any(not isinstance(r, str) or not ID.fullmatch(r) for r in refs):
             slots[key][slot] = dict(state="unknown", value=None, reason="missing_basis")
@@ -120,6 +125,9 @@ def build_plan(sources, expectations=(), explored=(), excluded=None, obligation_
             raise ValueError("Exclusion needs a source anchor: " + key)
         if not isinstance(approval.get("approvedBy"), str) or not approval["approvedBy"].strip():
             raise ValueError("Exclusion needs an approver: " + key)
+        for binding in ("snapshot", "profile"):
+            if binding in approval and not isinstance(approval[binding], str):
+                raise ValueError("Invalid exclusion " + binding + ": " + key)
         if key in explored:
             raise ValueError("Candidate is both explored and excluded: " + key)
     reach = dict(reachability or {})
@@ -131,8 +139,12 @@ def build_plan(sources, expectations=(), explored=(), excluded=None, obligation_
     rows = []
     for key, cand in candidates.items():
         bound = "mismatch" if foreign & set(cand["sourceRefs"]) else "matched"
+        approval = excluded.get(key)
+        stale_exclusion = approval is not None and (
+            (snapshot is not None and approval.get("snapshot", snapshot) != snapshot)
+            or (profile is not None and approval.get("profile", profile) != profile))
         if key in excluded:
-            state = "excluded"
+            state = "stale_evidence" if stale_exclusion else "excluded"
         elif cand["applicability"] == "not_applicable":
             state = "not_applicable"
         elif cand["applicability"] == "unknown":
@@ -145,7 +157,6 @@ def build_plan(sources, expectations=(), explored=(), excluded=None, obligation_
             state = "unexplored"
         obligation = obligation_map.get(key)
         link = "unmapped" if obligation is None else "mapped" if obligation in known else "dangling"
-        approval = excluded.get(key)
         rows.append(dict(cand, explorationState=state,
                          exclusionReason=approval["reason"] if approval else cand["reason"],
                          exclusionApproval=approval,

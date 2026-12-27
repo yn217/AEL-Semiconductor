@@ -154,6 +154,28 @@ class EvidenceBindingAndRegistrationTest(unittest.TestCase):
         self.assertEqual(self.state({"event_mask:A": "junk"}, snapshot="S1"), "stale_evidence")
         self.assertEqual(self.state(["event_mask:A"]), "explored")
 
+    def test_expectation_on_other_profile_or_snapshot_source_is_unknown(self):
+        foreign = SOURCES + [dict(id="Z", triggerKind="edge", maskStage="pending", clearRule="declared", profileId="P2", snapshotId="S9")]
+        item = dict(candidateId="event_mask:Z", slot="irq", value="1", sourceAnchorRefs=["a1"])
+        slot = {r["id"]: r for r in build_plan(foreign, profile="P1", snapshot="S1", expectations=[item])}["event_mask:Z"]["expectations"]["irq"]
+        self.assertEqual((slot["state"], slot["reason"]), ("unknown", "source_mismatch"))
+        matched = dict(item, candidateId="event_mask:A")
+        slot = {r["id"]: r for r in build_plan(foreign, profile="P1", snapshot="S1", expectations=[matched])}["event_mask:A"]["expectations"]["irq"]
+        self.assertEqual(slot["state"], "defined")
+
+    def test_exclusion_from_other_snapshot_is_stale_and_bad_binding_rejected(self):
+        def state(approval):
+            rows = {r["id"]: r for r in build_plan(SOURCES, excluded={"event_clear:B": approval}, snapshot="S1", profile="P1")}
+            return rows["event_clear:B"]["explorationState"]
+        self.assertEqual(state(dict(APPROVAL, snapshot="S0")), "stale_evidence")
+        self.assertEqual(state(dict(APPROVAL, snapshot="S1", profile="P1")), "excluded")
+        with self.assertRaises(ValueError):
+            build_plan(SOURCES, excluded={"event_clear:B": dict(APPROVAL, snapshot=1)})
+
+    def test_non_string_source_binding_rejected(self):
+        with self.assertRaises(ValueError):
+            enumerate_candidates([dict(id="A", snapshotId=1)])
+
     def test_registers_unexplored_and_stale_in_decision_table_and_maps_obligations(self):
         from decision_table import interrupt_candidate_rows
         from coverage_report import map_interrupt_candidates_to_obligations
