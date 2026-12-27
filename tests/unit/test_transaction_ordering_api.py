@@ -69,6 +69,10 @@ class ApiTest(unittest.TestCase):
         status, body = self.get(snapshot=self.model.snapshot_id)
         self.assertEqual((status, body['data']['status'], body['data']['items']), (200, 'unknown', []))
 
+    def test_response_carries_current_profile_for_staleness_check(self):
+        _, body = self.get(snapshot=self.model.snapshot_id)
+        self.assertEqual(body['profileId'], self.model.profile)
+
     def test_result_is_built_by_core_and_unstated_rules_stay_unknown(self):
         sid = self.model.snapshot_id
         report = [{'id': 'B', 'kind': 'different-id-order-violation'}]
@@ -81,6 +85,21 @@ class ApiTest(unittest.TestCase):
         self.assertIn('unknown', {f['kind'] for f in item['result']['findings']})
         self.assertEqual(item['comparison']['state'], 'compared')
         self.assertEqual(item['comparison']['reportOnly'], report)
+
+    def test_response_carries_ordering_rules_for_display(self):
+        sid = self.model.snapshot_id
+        rules = [{'scope': 'same-id', 'relation': 'in-order', 'exceptions': []}]
+        self.model.transaction_ordering_cases = [dict(id='TO-1', contract=contract(sid, orderingRules=rules), events=EVENTS)]
+        item = self.get(snapshot=sid)[1]['data']['items'][0]
+        self.assertEqual(item['orderingRules'], rules)
+
+    def test_retry_without_identity_rule_is_unknown_through_api(self):
+        sid = self.model.snapshot_id
+        events = [{'seq': 1, 'kind': 'accept', 'id': 'A'}, {'seq': 2, 'kind': 'accept', 'id': 'A', 'retry': True}]
+        self.model.transaction_ordering_cases = [dict(id='TO-1', contract=contract(sid), events=events)]
+        result = self.get(snapshot=sid)[1]['data']['items'][0]['result']
+        self.assertEqual([t['acceptSequence'] for t in result['instances']], [1])
+        self.assertIn('unknown', {f['kind'] for f in result['findings']})
 
     def test_limit_exceeded_is_reported(self):
         sid = self.model.snapshot_id
