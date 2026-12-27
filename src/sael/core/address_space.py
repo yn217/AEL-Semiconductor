@@ -293,16 +293,19 @@ def analyze_space(space, snapshot=None, profile=None):
     bits = _int(space.get("addressBits"))
     if bits is None or bits <= 0:
         return _unknown_space(snapshot, profile, "addressBits missing")
-    regions = [_region(r, bits, scale) for r in space.get("regions", [])]
+    raw_regions = space.get("regions")
+    if not isinstance(raw_regions, list):
+        return _unknown_space(snapshot, profile, "regions not stated")
+    regions = [_region(r, bits, scale) for r in raw_regions]
     ids = [r["id"] for r in regions]
     if any(not isinstance(i, str) or not i for i in ids) or len(set(ids)) != len(ids):
         return _unknown_space(snapshot, profile, "region ids must be non-empty and unique")
     valid = [r for r in regions if r["status"] == "ok"]
-    raw = {r.get("id"): r for r in space.get("regions", [])}
+    raw = {r.get("id"): r for r in raw_regions}
     trs = space.get("translations") or {}
     if isinstance(trs, list):
         trs = {t.get("id"): t for t in trs if isinstance(t, dict)}
-    issues = _evidence_issues(space.get("regions", []), trs)
+    issues = _evidence_issues(raw_regions, trs)
     for r in regions:
         r["issues"] = issues[r["id"]]
     overlaps = []

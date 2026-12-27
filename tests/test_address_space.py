@@ -208,6 +208,12 @@ class AnalyzedAddressSpaceTests(unittest.TestCase):
         self.assertEqual(check_access(a, {"address": 0, "lengthBytes": 0})["result"], "invalid")
         self.assertEqual(check_access(a, {"address": 0, "lengthBytes": 4, "burstKind": "wrap"})["result"], "unknown")
 
+    def test_regions_key_missing_is_unknown_not_decode_miss(self):
+        sp = {"addressBits": 16, "unit": "byte"}
+        self.assertEqual(analyze_space(sp)["status"], "unknown")
+        self.assertEqual(check_access(analyze_space(sp), {"address": 0, "lengthBytes": 1, "operation": "read"})["result"],
+                         "unknown")
+
     def test_miss_and_permission(self):
         a = aspace(R("a", 0, 16, permissions=["read"]))
         self.assertEqual(check_access(a, {"address": 0x100, "lengthBytes": 1})["result"], "decode_miss")
