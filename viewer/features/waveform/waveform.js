@@ -442,15 +442,18 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
     finally{if(activeSeek===controller)activeSeek=null}
   }
   const cursorSignalIndexes=new WeakMap()
-  function cursorSignals(){
-    if(activeSignal===null)return wave.signals
+  function cursorSignalIndex(){
     let index=cursorSignalIndexes.get(wave)
     if(!index){
-      index=new Map(wave.signals.map(signal=>[signal.id,signal]))
+      index=new Map(wave.signals.map((signal,position)=>[signal.id,position]))
       cursorSignalIndexes.set(wave,index)
     }
-    const signal=index.get(activeSignal)
-    return signal?[signal]:[]
+    return index
+  }
+  function cursorSignals(){
+    if(activeSignal===null)return wave.signals
+    const position=cursorSignalIndex().get(activeSignal)
+    return position===undefined?[]:[wave.signals[position]]
   }
   function setCursor(tick){
     if(!wave||tick<BigInt(wave.start)||tick>BigInt(wave.end))return
@@ -485,7 +488,7 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
   function paintCursor(){
     const mark=$('wave-cursor')
     const laneMark=$('wave-lane')
-    const index=wave&&activeSignal!==null?wave.signals.findIndex(s=>s.id===activeSignal):-1
+    const index=wave&&activeSignal!==null?(cursorSignalIndex().get(activeSignal)??-1):-1
     laneMark.hidden=!cursorGeometry||index<0
     if(!laneMark.hidden)laneMark.style.top=(26+index*42)+'px'
     mark.hidden=!cursorGeometry||cursor===null
