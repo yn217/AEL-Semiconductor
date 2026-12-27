@@ -93,6 +93,10 @@ class ReviewTests(unittest.TestCase):
         group = dict(self.request, reviews=[member], confirmedIds=[])
         with self.assertRaises(ValueError):
             self.write(group)
+        other = next(r for r in self.model.records.values() if r['kind'] == 'Requirement')
+        mixed = dict(member, targetId=other['id'], targetDigest='stale')
+        with self.assertRaisesRegex(ValueError, 'share kind'):
+            self.write(dict(self.request, reviews=[member, mixed], confirmedIds=[member['targetId'], other['id']]))
         group['confirmedIds'] = [member['targetId']]
         ids = self.write(group)
         self.reload()

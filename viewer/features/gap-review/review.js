@@ -149,8 +149,12 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
   }
   el('group-add').onclick=()=>{
     if(!pending?.canApprove||!confirm.checked||!reason.value.trim()||writing||frozen||revisionSourceStale||group.size>=100)return
+    const signature=JSON.stringify([pending.kind,pending.relation??null,pending.role??null])
+    if([...groupDetails.values()].some(d=>d.signature!==signature)){
+      status.textContent='グループには同じ種別・関係・役割の対象を追加してください。';return
+    }
     group.set(pending.id,{targetId:pending.id,targetDigest:pending.targetDigest,decision:'approved',reason:reason.value.trim()})
-    groupDetails.set(pending.id,{kind:pending.kind,sourceId:pending.from?.id,
+    groupDetails.set(pending.id,{signature,kind:pending.kind,sourceId:pending.from?.id,
       caption:[pending.kind,pending.relation,pending.from?.id,pending.to?.id].filter(Boolean).join(' → ')})
     renderGroup();confirm.checked=false;update()
   }

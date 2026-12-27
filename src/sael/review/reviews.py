@@ -535,9 +535,16 @@ def write_review_group(project, model, body):
     if len(ids) != len(members) or len(set(ids)) != len(ids) or body["confirmedIds"] != ids:
         raise ValueError("Confirm every distinct target in order")
     records = []
+    signature = None
     for m in members:
         if set(m) != {"targetId", "targetDigest", "decision", "reason"} or m["decision"] != "approved" or not isinstance(m["reason"], str) or not m["reason"].strip():
             raise ValueError("Invalid group approval")
+        target = model.records.get(m["targetId"], {})
+        current = (target.get("kind"), target.get("relation"), target.get("role"))
+        if signature is None:
+            signature = current
+        elif current != signature:
+            raise ValueError("Group targets must share kind, relation and role")
         record = _review(model, m)
         _check_sidecar_write(model, dict(body, **m), record, [])
         records.append(record)
