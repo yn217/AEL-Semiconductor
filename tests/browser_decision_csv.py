@@ -138,6 +138,33 @@ class DecisionCsvBrowserTest(unittest.TestCase):
             self.assertEqual(scanned, total)
             expect(status).to_contain_text("CSV を出力しました")
 
+    def test_download_matches_multiple_displayed_pages(self):
+        page, dialog = self.open_dialog(NO_SAVE_API)
+        axes = dialog.locator("[data-axis] option").evaluate_all("options => options.map(o => o.value)")
+        displayed, pages = {}, 0
+        while True:
+            rows = dialog.locator("tbody tr[data-case-id]").evaluate_all("""rows => rows.map(r =>
+                [r.dataset.caseId, ...Array.from(r.cells).slice(2).map(c => c.textContent)])""")
+            self.assertTrue(rows)
+            for row in rows:
+                displayed[row[0]] = row[1:1 + len(axes)]
+            pages += 1
+            nxt = dialog.locator("[data-next]")
+            if nxt.is_disabled():
+                break
+            previous = rows[0][0]
+            nxt.click()
+            expect(dialog.locator("tbody tr[data-case-id]").first).not_to_have_attribute("data-case-id", previous)
+            self.assertLess(pages, 100)
+        self.assertGreater(pages, 1)
+        with page.expect_download(timeout=60000) as download:
+            dialog.locator("[data-export-csv]").click()
+        records = parse_csv(Path(download.value.path()).read_text(encoding="utf-8"))
+        header = records[0]
+        exported = {row[0]: [row[header.index(axis)] for axis in axes] for row in records[1:]}
+        self.assertEqual(len(records) - 1, len(displayed))
+        self.assertEqual(exported, displayed)
+
 
 if __name__ == "__main__":
     unittest.main()
