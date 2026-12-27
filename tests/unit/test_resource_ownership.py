@@ -45,6 +45,28 @@ class Ownership(unittest.TestCase):
 K = ["i0", "mshr", [0]]
 
 
+class OwnershipHistory(unittest.TestCase):
+    def test_ordered_history_and_missing_evidence(self):
+        contract = dict(id="OWN", revision=1, profileId="p", resourceRef="mshr",
+                        coordinateAxes=["index"], capacity=1, mode="exclusive", acquireRule="acquire",
+                        releaseRule="release", reusePolicy="pre_free_only", resetPolicy="reset",
+                        sourceAnchorRefs=["anchor"])
+        basis = dict(kind="reset_prefix", ref="reset")
+        edges = [
+            dict(time=1, domain="clk", operations=[dict(kind="acquire", owner="A", eventRef="a", evidenceRef="s")]),
+            dict(time=2, domain="clk", operations=[dict(kind="release", owner="A", allocationKey=[K, 0, 1],
+                                                      eventRef="b", evidenceRef="s")])]
+        result = ro.ownership_history(contract, "i0", dict(index=0), basis, edges)
+        self.assertEqual(result["status"], "pass_limited")
+        self.assertEqual(result["rows"][0]["ledger"]["usedUnits"], 1)
+        self.assertEqual(result["rows"][1]["ledger"]["usedUnits"], 0)
+        del edges[0]["operations"][0]["evidenceRef"]
+        result = ro.ownership_history(contract, "i0", dict(index=0), basis, edges)
+        self.assertEqual((result["status"], len(result["rows"])), ("unknown", 1))
+        result = ro.ownership_history(contract, "i0", {}, basis, edges)
+        self.assertIsNone(result["resourceKey"])
+
+
 class Ledger(unittest.TestCase):
     def test_exclusive(self):
         L = ro.ResourceLedger(K, "exclusive")

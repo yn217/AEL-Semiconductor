@@ -380,6 +380,31 @@ class View:
                 following = cursor(offset + limit)
             data = dict({k: v for k, v in built.items() if k != "pages"}, snapshotId=self.snapshot, profileId=m.profile, contentHash=source.hash,
                         complete=built["complete"] and not unavailable, unavailableArtifacts=unavailable, units=units)
+        elif route == "resource-ownership":
+            import resource_ownership as ownership
+            raw = p.get("records", "{}")
+            require(len(raw) <= 16000, 400, "Ownership input exceeds limit")
+            try:
+                record = json.loads(raw)
+                require(isinstance(record, dict) and isinstance(record.get("contract"), dict), 422, "Invalid ownership input")
+                contract = record["contract"]
+                require(contract.get("profileId") == m.profile, 409, "Ownership profile conflict")
+                refs = contract.get("sourceAnchorRefs", [])
+                require(isinstance(refs, list) and refs and all(
+                    isinstance(ref, str) and ref not in self.denied and
+                    self.records.get(ref, {}).get("kind") == "Anchor" and ref in m.anchor_spans
+                    for ref in refs), 422, "Registered source anchors are required")
+                for edge in record.get("edges", []):
+                    for operation in edge.get("operations", []):
+                        ref = operation.get("evidenceRef")
+                        if ref and (ref not in self.records or ref in self.denied or
+                                    self.records[ref].get("kind") != "Anchor" or ref not in m.anchor_spans):
+                            raise RequestError(422, "Unresolved ownership evidence anchor")
+                data = ownership.ownership_history(contract, record.get("instance"), record.get("coordinates"),
+                                                   record.get("basis"), record.get("edges"))
+                data["candidateOnly"] = True
+            except (ValueError, TypeError, KeyError) as exc:
+                raise RequestError(422, "Invalid ownership input: " + str(exc)) from exc
         elif route == "signal-validity":
             # Read-only candidate evaluation. Source references must be registered anchors.
             import signal_validity as sv
