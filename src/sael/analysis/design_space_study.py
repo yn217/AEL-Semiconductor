@@ -59,10 +59,14 @@ def candidate_id(bindings):
 def enumerate_candidates(study):
     _check_study(study)
     a, b = study["axes"]
-    out = []
+    out, ids = [], set()
     for x, y in itertools.product(a["values"], b["values"]):
         bindings = {a["id"]: x, b["id"]: y}
-        out.append({"id": candidate_id(bindings), "bindings": bindings})
+        ident = candidate_id(bindings)
+        if ident in ids:
+            raise ValueError("Candidate IDs collide; use distinct axis values")
+        ids.add(ident)
+        out.append({"id": ident, "bindings": bindings})
     return out
 
 
