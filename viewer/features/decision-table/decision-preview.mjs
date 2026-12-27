@@ -142,9 +142,9 @@ export function buildTwoAxisMatrix(rows,rowAxis,colAxis,outputId){
 // Aggregate bounded server pages without retaining every row. Keep the first
 // evidence reference per cell so it can still open its original source.
 // stopSignal ends the scan early and keeps the pages already aggregated.
-export async function collectDecisionMatrix(fetchPage,{rowAxis,colAxis,outputId,signal,start=0n,stopSignal,onProgress}){
+export async function collectDecisionMatrix(fetchPage,{rowAxis,colAxis,outputId,signal,start=0n,total:initialTotal=null,stopSignal,onProgress}){
   const cells=new Map(),rowValues=new Set(),colValues=new Set()
-  let cursor=start,total=0n,complete=false,stopped=false
+  let cursor=start,total=initialTotal===null?null:BigInt(initialTotal),complete=false,stopped=false
   for(let page=0;page<100&&cursor-start<10000n;page++){
     if(signal.aborted)throw Error('マトリクス集計を中止しました。')
     if(stopSignal?.aborted){stopped=true;break}
@@ -158,7 +158,7 @@ export async function collectDecisionMatrix(fetchPage,{rowAxis,colAxis,outputId,
     if(signal.aborted)throw Error('マトリクス集計を中止しました。')
     if(stopSignal?.aborted||data===null){stopped=true;break}
     const count=BigInt(data.total)
-    if((page&&count!==total)||count<cursor)throw Error('マトリクスのページ位置が無効です。')
+    if((total!==null&&count!==total)||count<cursor)throw Error('マトリクスのページ位置が無効です。')
     total=count
     for(const row of data.rows){
       const r=row.selections[rowAxis]??'',c=row.selections[colAxis]??''
@@ -173,7 +173,7 @@ export async function collectDecisionMatrix(fetchPage,{rowAxis,colAxis,outputId,
         bucket.first=cell;bucket.row=row;bucket.anchors=data.anchors;bucket.relatedLinks=data.relatedLinks
       }
     }
-    if(data.next===null){cursor=total;complete=true;break}
+    if(data.next===null){cursor=total;complete=true;onProgress?.(cursor,total);break}
     const next=BigInt(data.next)
     if(next<=cursor||next>total)throw Error('マトリクスのページ位置が無効です。')
     cursor=next
@@ -220,6 +220,12 @@ export function approvalImpactLines(value){
     lines.push('軸の変更で適用範囲が変わる承認済み規則 '+count+' 件 · '+ids.join(', ')+(count>ids.length?' …':'')+
       ' · 規則自体は未変更ですが、再レビューが必要です。')
   }
+  for(const [prefix,label] of [['overlapping','変更規則と条件・出力が重なる承認済み規則'],
+    ['outputChanged','出力定義が変わる承認済み規則']]){
+    const total=Number(value[prefix+'RulesCount']||0), ids=value[prefix+'Rules']||[]
+    if(total)lines.push(label+' '+total+' 件 · '+ids.join(', ')+(total>ids.length?' …':'')+' · 再レビューが必要です。')
+  }
+  if(value.overlapAnalysisComplete===false)lines.push('重複解析は上限に達したため、未確認の承認も再レビュー対象に含めています。')
   return lines
 }
 
@@ -766,7 +772,7 @@ export function setupDecisionPreview(button,{request,snapshot}){
       dialog.querySelector('[data-col-prev]').disabled=colOffset===0
       dialog.querySelector('[data-row-next]').disabled=rowOffset+32>=matrixData.rowValues.length
       dialog.querySelector('[data-col-next]').disabled=colOffset+32>=matrixData.colValues.length
-      status.textContent='集計範囲 '+matrixFrom+'–'+scanned+' / '+total+' 行'+
+      status.textContent='集計範囲 '+(scanned>matrixFrom?(matrixFrom+1n)+'–'+scanned:'なし')+' / '+total+' 行'+
         (matrixFrom===0n&&complete?'':' · 部分集計')+' · '+describeEvaluation(matrixRun.snapshot())+
         (!axisNav.hidden?' · 行軸 '+(rowOffset+1)+'–'+(rowOffset+rowValues.length)+' / '+matrixData.rowValues.length+
           '、列軸 '+(colOffset+1)+'–'+(colOffset+colValues.length)+' / '+matrixData.colValues.length:'')
@@ -976,7 +982,7 @@ export function setupDecisionPreview(button,{request,snapshot}){
         if(result.snapshotId!==snapshot.snapshotId||result.previewDigest!==expectedDigest||result.reviewDigest!==expectedReview)
           throw Error('候補の版が変わりました。閉じて開き直してください。')
         return result
-      },{rowAxis,colAxis,outputId,signal:active.signal,start:matrixStart,stopSignal:stop.signal,
+      },{rowAxis,colAxis,outputId,signal:active.signal,start:matrixStart,total:data.total,stopSignal:stop.signal,
         onProgress:cursor=>{
           if(active.signal.aborted||!matrixRun.record(runId,cursor)||matrixData)return
           status.textContent='フィルタ範囲を集計中… · '+describeEvaluation(matrixRun.snapshot())
@@ -985,7 +991,7 @@ export function setupDecisionPreview(button,{request,snapshot}){
       if(!result.stopped)matrixRun.record(runId,result.scanned)
       matrixStopButton.disabled=true
       matrixData=result;renderRows(data,offset)
-      matrixPrev.disabled=!matrixHistory.length;matrixNext.disabled=result.complete
+      matrixPrev.disabled=!matrixHistory.length;matrixNext.disabled=result.complete||result.scanned===result.start
     }catch(error){if(!active.signal.aborted&&!pageController.signal.aborted)status.textContent=error.message}
   }
   function moveMatrix(start){

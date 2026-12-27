@@ -127,10 +127,20 @@ def diff(model, revision):
                and any(a not in new_rules[key]['selector'] for a in moved)]
     domain_changed = bool(result['newCoordinates']['count'] != '0' or result['removedCoordinates']['count'] != '0'
                           or original['outputs'] != candidate['table']['outputs'])
+    overlap = decision_diff.overlapping_approval_impact(original, candidate['table'], approved)
+    old_outputs = {o['id']: o for o in original['outputs']}
+    new_outputs = {o['id']: o for o in candidate['table']['outputs']}
+    changed_outputs = {key for key in old_outputs.keys() | new_outputs.keys()
+                       if old_outputs.get(key) != new_outputs.get(key)}
+    output_affected = [key for key in approved if key in old_rules
+                       and changed_outputs.intersection(old_rules[key]['expectations'])]
     result.update(revision=revision, baseDigest=digest,
                   baseApprovals=dict(count=len(approved), ids=approved[:100]),
                   approvalImpact=dict(changedRulesCount=len(affected), changedRules=affected[:100],
                                       coverageChangedRulesCount=len(widened), coverageChangedRules=widened[:100],
+                                      overlappingRulesCount=len(overlap['ruleIds']),
+                                      overlappingRules=overlap['ruleIds'][:100], overlapAnalysisComplete=overlap['complete'],
+                                      outputChangedRulesCount=len(output_affected), outputChangedRules=output_affected[:100],
                                       domainOrOutputsChanged=domain_changed),
                   approvalNote='保存候補は別の版として再レビューが必要です。')
     return result

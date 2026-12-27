@@ -15,6 +15,24 @@ from combination_preview import decision_page
 
 
 class DecisionDraftTests(unittest.TestCase):
+    def test_conflicting_candidate_marks_overlapping_base_approval(self):
+        initial = drafts.load(self.model)
+        table = copy.deepcopy(initial['table'])
+        original = next(r for r in table['rules'] if r['id'] == 'RESET')
+        self._approve([original['id']])
+        conflict = copy.deepcopy(original)
+        conflict['id'] = 'RESET-ALT'
+        conflict['expectations']['wr_accept']['value']['value'] = '1'
+        table['rules'].append(conflict)
+        drafts.save(self.model, expected_snapshot='snapshot', expected_digest=initial['baseDigest'],
+                    expected_revision=0, table=table, reason='Review conflicting reset rule')
+        impact = drafts.diff(self.model, 1)['approvalImpact']
+        self.assertEqual(impact['overlappingRules'], ['RESET'])
+        self.assertTrue(impact['overlapAnalysisComplete'])
+        import decision_rule_review as review
+        _, key = review.scope(self.model)
+        self.assertNotIn('RESET-ALT', review.current(self.model, key))
+
     def setUp(self):
         self.tmp = TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)

@@ -10,7 +10,9 @@ export function createEvaluationRun(){
   }
   return {
     begin(total,start=0n){
-      state={runId:++runId,total:BigInt(total),start:BigInt(start),end:BigInt(start),status:'running',log:[]}
+      total=BigInt(total);start=BigInt(start)
+      if(start<0n||start>total)throw RangeError('Invalid evaluation range')
+      state={runId:++runId,total,start,end:start,status:start===total?'complete':'running',log:[]}
       state.log.push('begin '+state.total)
       return state.runId
     },
@@ -36,8 +38,11 @@ export function describeEvaluation(snap){
   if(!snap)return ''
   const head='対象 '+snap.total+' 件'
   const done=snap.evaluated>0n?'評価済み '+(snap.start+1n)+'–'+snap.evaluatedEnd:'評価済み なし'
-  const rest=snap.unevaluated>0n?'未評価 '+(snap.evaluatedEnd+1n)+'–'+snap.total:'未評価 なし'
+  const ranges=[]
+  if(snap.start>0n)ranges.push('1–'+snap.start)
+  if(snap.evaluatedEnd<snap.total)ranges.push((snap.evaluatedEnd+1n)+'–'+snap.total)
+  const rest=ranges.length?'未評価 '+ranges.join('、'):'未評価 なし'
   const label=snap.status==='running'?'評価中':snap.status==='stopped'?'中断（残りは未評価。PASS・仕様欠落ではありません）':
-    '評価完了'
+    snap.unevaluated>0n?'範囲の評価完了':'評価完了'
   return head+' · '+done+' · '+rest+' · '+label
 }
