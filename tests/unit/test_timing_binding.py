@@ -75,8 +75,8 @@ class TimingBindingTests(unittest.TestCase):
         version = dict(timingId="T1", revision="r2", contentHash="c2")
         back = timing_binding.reverse(self.binding, self.meta, self.signals, ids[0], 20, "core", version)
         self.assertEqual(back, dict(status="ok", signalId="S-DATA", cycle=2, exact=True, domainId="core"))
-        off = timing_binding.reverse(self.binding, self.meta, self.signals, ids[0], 25, "core", version)
-        self.assertEqual((off["cycle"], off["exact"]), (2, False))
+        off = timing_binding.reverse(self.binding, self.meta, self.signals, ids[0], 15, "core", version)
+        self.assertEqual((off["cycle"], off["exact"]), (1, False))
 
     def test_stale_versions_are_rejected(self):
         for change in (dict(revision="r1"), dict(contentHash="old"), dict(timingId="T2")):
