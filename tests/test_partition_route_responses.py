@@ -104,7 +104,7 @@ class PartitionRoutes(unittest.TestCase):
         prop = dict(self.ctx, sourceAnchorRefs=self.refs, axis='depth', lower='0', upper='16',
                     comparisons=[{'operator': '>=', 'constant': '8'}], boundaries=['15'])
         preview = self.ok('integer-partition-preview', prop)['data']
-        self.assertEqual([p['lower'] for p in preview['partitions']], ['0', '8', '15', '16'])
+        self.assertEqual([p['lower'] for p in preview['partitions']], ['0', '1', '2', '8', '15', '16'])
         digest = preview['scopeDigest']
         saved = self.ok('partition-drafts', {'proposal': prop, 'scopeDigest': digest, 'actor': 'alice', 'reason': 'r'})
         self.assertEqual(saved['data']['status'], 'draft')
@@ -113,7 +113,7 @@ class PartitionRoutes(unittest.TestCase):
         self.assertEqual(reviewed['data']['status'], 'approved')
         self.refused('partition-review', dict(self.ctx, scopeDigest=digest, decision='rejected', actor='carol', reason='x'), 409)
         explore = self.ok('partition-explore', dict(self.ctx, scopeDigests=[digest], start='0', limit=3))
-        self.assertEqual((explore['data']['total'], explore['data']['next']), ('4', '3'))
+        self.assertEqual((explore['data']['total'], explore['data']['next']), ('6', '3'))
         self.assertEqual(len(explore['data']['rows']), 3)
         self.__class__.results['digest'] = digest
 

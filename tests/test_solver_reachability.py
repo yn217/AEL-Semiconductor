@@ -477,6 +477,9 @@ class ReachabilityAssumptionAndWitnessTests(unittest.TestCase):
         self.assertEqual(sr.validate_witness(m, r)['status'], 'sat')
         for path in ([dict(x=0, i=0), dict(x=1)], [dict(x=0), dict(x=1)]):
             self.assertEqual(sr.validate_witness(m, dict(r, witness=path))['status'], 'error', path)
+        out = sr.validate_witness(m, dict(r, witness=[dict(x=0, i=1), dict(x=1, i=99)]))
+        self.assertEqual(out['status'], 'error')
+        self.assertEqual(out['diagnostics'][-1]['code'], 'WITNESS_MODEL_MISMATCH')
 
     def test_unresolved_transition_model_assumption_ref_is_unknown(self):
         r = run_task(reach_task(), EXPRS, dict(tm=dict(TM_SPEC, assumptionRefs=['NOPE'])))
@@ -656,6 +659,106 @@ class AssumptionRefAndStaleTests(unittest.TestCase):
         self.assertEqual(cache.invalidate(snapshot_id='S1'), 0)
         self.assertEqual(cache.partials, {})
         self.assertEqual(cache.history[-1], dict(partial, stale=True, staleReason='INVALIDATED'))
+
+
+class RunTaskTableAndResolvedKeyTests(unittest.TestCase):
+    def test_run_task_solve_witness_becomes_labelled_table_with_provenance(self):
+        t = task()
+        r = run(t)
+        table = sr.witness_table(t, r)
+        self.assertEqual(table['rows'], [dict(time=0, x=3)])
+        self.assertEqual(table['columns'], ['time', 'x'])
+        self.assertEqual((table['lane'], table['origin'], table['evidence'], table['simulated']),
+                         ('solver_witness', 'solver', False, False))
+        self.assertEqual((table['snapshotId'], table['profileId'], table['taskId']), ('s', 'p', 'T1'))
+        self.assertEqual(table['inputDigest'], r['inputDigest'])
+
+    def test_run_task_reach_witness_becomes_one_row_per_time(self):
+        t = reach_task()
+        table = sr.witness_table(t, run_task(t, EXPRS, dict(tm=TM_SPEC)))
+        self.assertEqual([row['time'] for row in table['rows']], [0, 1, 2])
+        self.assertEqual([row['x'] for row in table['rows']], [0, 1, 2])
+
+    def test_run_task_without_witness_has_no_table(self):
+        self.assertIsNone(sr.witness_table(task(), run(task(assumptions=[assume('approved')]))))
+        self.assertIsNone(sr.witness_table(task(), run(task(refs=('q1', 'missing')))))
+
+    def test_resolved_query_content_changes_cache_key_and_misses(self):
+        t = keyed(task('satisfiability', ('q1',)))
+        first = run_task(t, dict(EXPRS, q1='x == 1'), dict(m=MODEL))
+        other = run_task(t, dict(EXPRS, q1='x == 2'), dict(m=MODEL))
+        cache = sr.ReachabilityCache()
+        self.assertTrue(cache.put(t, first, resolved=first['reproduction']['resolved']))
+        self.assertIsNotNone(cache.get(t, resolved=first['reproduction']['resolved']))
+        self.assertIsNone(cache.get(t, resolved=other['reproduction']['resolved']))
+        self.assertNotEqual(sr.cache_key(t, resolved=first['reproduction']['resolved']),
+                            sr.cache_key(t, resolved=other['reproduction']['resolved']))
+
+    def test_resolved_assumption_and_model_content_change_cache_key(self):
+        t = keyed(task('satisfiability', ('q1',)), assumptions=[assume('approved', 'q2')])
+        base = run_task(t, EXPRS, dict(m=MODEL))['reproduction']['resolved']
+        changed_assumption = run_task(t, dict(EXPRS, q2='x < 1'), dict(m=MODEL))['reproduction']['resolved']
+        wider = dict(MODEL, variables={'x': dict(type='Int', min=0, max=9)})
+        changed_model = run_task(t, EXPRS, dict(m=wider))['reproduction']['resolved']
+        key = sr.cache_key(t, resolved=base)
+        self.assertNotEqual(sr.cache_key(t, resolved=changed_assumption), key)
+        self.assertNotEqual(sr.cache_key(t, resolved=changed_model), key)
+
+    def test_resolved_key_still_separates_snapshot_and_profile(self):
+        t = keyed(task('satisfiability', ('q1',)))
+        resolved = run_task(t, EXPRS, dict(m=MODEL))['reproduction']['resolved']
+        key = sr.cache_key(t, resolved=resolved)
+        self.assertNotEqual(sr.cache_key(dict(t, snapshotId='S2'), resolved=resolved), key)
+        self.assertNotEqual(sr.cache_key(dict(t, profileId='P2'), resolved=resolved), key)
+
+
+class ReviewGapTests(unittest.TestCase):
+    def test_expectation_conflict_counterexample_passes_and_tampered_one_is_error(self):
+        t = dict(id='E1', kind='expectation_conflict', variables={'x': dict(type='Int', min=0, max=7)},
+                 domain=[], assumptions=[], queries=['x < 4', 'x > 2'], maxAssignments=100, timeoutMs=2000,
+                 expectations=[dict(observation='o', type='Bool', time=1, value=True),
+                               dict(observation='o', type='Bool', time=1, value=False)])
+        found = solve(t)
+        self.assertEqual((found['status'], found['witness']), ('sat', {'x': 3}))
+        self.assertEqual(sr.validate_witness(t, found)['status'], 'sat')
+        tampered = sr.validate_witness(t, dict(found, witness={'x': 0}))
+        self.assertEqual((tampered['status'], tampered['witness']), ('error', None))
+        self.assertEqual(tampered['diagnostics'][-1]['code'], 'WITNESS_MODEL_MISMATCH')
+
+    def test_expectation_conflict_without_one_expectation_per_condition_is_error(self):
+        t = dict(id='E2', kind='expectation_conflict', variables={'x': dict(type='Int', min=0, max=7)},
+                 domain=[], assumptions=[], queries=['x < 4', 'x > 2'], maxAssignments=100, timeoutMs=2000,
+                 expectations=[dict(observation='o', type='Bool', time=1, value=True)])
+        checked = sr.validate_witness(t, dict(status='sat', witness={'x': 3}))
+        self.assertEqual(checked['status'], 'error')
+        self.assertIn('invalid witness', checked['diagnostics'][-1]['detail'][0])
+
+    def test_solver_task_cache_needs_input_digest_and_misses_when_content_changes(self):
+        t = keyed(task('satisfiability', ('q1',)))
+        first = run_task(t, EXPRS, dict(m=MODEL))
+        changed = run_task(t, dict(EXPRS, q1='x == 2'), dict(m=MODEL))
+        cache = sr.ReachabilityCache()
+        self.assertTrue(cache.put(t, first, input_digest=first['inputDigest']))
+        self.assertIsNone(cache.get(t))
+        self.assertEqual(cache.get(t, input_digest=first['inputDigest'])['status'], 'sat')
+        self.assertIsNone(cache.get(t, input_digest=changed['inputDigest']))
+
+    def test_run_task_cancel_stops_worker_and_keeps_partial_in_cache(self):
+        big = dict(id='B1', kind='satisfiability', snapshotId='S1', profileId='P1', modelDigest='m',
+                   assumptions=[], queryExprRef=['q1'], timeoutMs=10 ** 6, resourceLimit=10 ** 7, adapterVersion='a1')
+        models = dict(m=dict(variables={'x': dict(type='Int', min=0, max=999999)}, domain=[]))
+        polls = []
+
+        def cancel():
+            polls.append(1)
+            return len(polls) > 3
+
+        cache = sr.ReachabilityCache()
+        result = run_task(big, dict(q1='x < 0'), models, cancel=cancel, cache=cache)
+        self.assertEqual(result['status'], 'canceled')
+        self.assertEqual(len(cache.partials), 1)
+        partial = next(iter(cache.partials.values()))
+        self.assertEqual((partial['status'], partial['workerStopped'], partial['partial']), ('canceled', True, True))
 
 
 if __name__ == '__main__':

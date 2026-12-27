@@ -23,7 +23,7 @@ def classify(*, structurally_valid=True, inputs_complete=True, solver_result=Non
         return "unknown"
     if solver_result == "unsat":
         return "proven_unsat"
-    if solver_result in ("timeout", "unknown", "unsupported"):
+    if solver_result is not None:
         return "unknown"
     if budget_exhausted:
         return "deferred"
