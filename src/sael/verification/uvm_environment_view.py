@@ -7,6 +7,25 @@ Anything not established is "unknown", never a definite value. The manifest regi
 import uvm_environment as env
 
 
+def registered_run(model, ref):
+    """Read an existing evidence record without treating it as a connection manifest."""
+    if not model or not ref:
+        return None
+    record = model.records.get(ref)
+    if not record or record.get("kind") != "EvidenceRun" or record.get("profileId") != model.profile:
+        return None
+    freshness = getattr(model, "runs", {}).get(ref, "unknown")
+    results = record.get("results", ())
+    return dict(id=ref, runId=record["runId"], profileId=model.profile,
+                freshness=freshness, provenance=record.get("provenance", "unknown"),
+                resultCount=len(results), connections="unavailable",
+                results=[dict(patternId=r["patternId"], checkpointId=r["checkpointId"],
+                              status=r["status"], artifactId=r.get("artifactId"),
+                              span=r.get("span") if freshness == "current" and
+                              r.get("artifactId") in model.sources else None)
+                         for r in results[:50]])
+
+
 def _navigation(runtime):
     """Expose reversible links only for source/evidence references actually present in this run."""
     links, by_ref = [], {}
@@ -52,14 +71,16 @@ def _runtime(static, snapshot_id, profile_id, run_id, manifest):
     return result
 
 
-def read_view(snapshot_id, profile_id, source_id, items, run_id=None, manifest=None):
+def read_view(snapshot_id, profile_id, source_id, items, run_id=None, manifest=None, model=None):
     static = env.build_static(items or [])
     classes = list(static["classes"].values())
     if not classes:
         return dict(snapshotId=snapshot_id, profileId=profile_id, sourceId=source_id, status="unknown",
                     reason="no UVM class in this source", static=dict(tree=[], classes=[], connections=[], constructions=[]),
+                    registeredRun=registered_run(model, run_id),
                     runtime=_runtime(static, snapshot_id, profile_id, run_id, manifest))
     return dict(snapshotId=snapshot_id, profileId=profile_id, sourceId=source_id, status="ok", reason=None,
                 static=dict(tree=env.static_tree(static), classes=classes, connections=static["connections"],
                             constructions=static["constructions"]),
+                registeredRun=registered_run(model, run_id),
                 runtime=_runtime(static, snapshot_id, profile_id, run_id, manifest))

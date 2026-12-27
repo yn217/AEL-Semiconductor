@@ -117,8 +117,25 @@ export function renderUvmEnvironment(doc, host, view, state, { current, source, 
   const pane = add(doc, host, 'div', '', { pane: state.tab })
   if (state.tab === 'runtime') {
     const input = add(doc, pane, 'input', '', { field: 'run' })
+    input.placeholder = '登録 EvidenceRun ID'
+    input.setAttribute('aria-label','登録 EvidenceRun ID')
     input.value = state.run || ''
     input.onchange = () => onRun(input.value)
+    const registered=view.registeredRun
+    if(registered){
+      const evidence=add(doc,pane,'section','',{registeredRun:registered.id})
+      add(doc,evidence,'strong',registered.id+' · '+registered.runId)
+      add(doc,evidence,'p','登録証跡 · '+registered.provenance+' · '+registered.freshness+
+        ' · 接続情報は未登録です。checkpoint 結果から接続を推定しません。')
+      for(const r of registered.results||[]){
+        const row=add(doc,evidence,'div',r.patternId+' / '+r.checkpointId+' · '+r.status)
+        if(r.span&&r.artifactId)jumpButton(doc,row,{sourceId:r.artifactId,...r.span},stale,jump)
+      }
+      if(registered.resultCount>registered.results.length)
+        add(doc,evidence,'p','先頭 '+registered.results.length+' / '+registered.resultCount+' 件')
+    }else if(state.run){
+      add(doc,pane,'p','選択した ID に対応する登録 EvidenceRun はありません。')
+    }
     const rt = view.runtime
     if (rt.status !== 'ok') {
       add(doc, pane, 'p', `${UNDECIDED}: ${rt.reason}`, { runtimeStatus: rt.status })

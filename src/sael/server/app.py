@@ -3910,7 +3910,7 @@ class Handler(BaseHTTPRequestHandler):
                                  202 if entry["state"] in ("running", "busy") else 200)
             return self.send(encode(dict(state="ready", stale=uvm_env[2] in model.stale,
                 **uvm_environment_view.read_view(model.snapshot_id, model.profile, uvm_env[2],
-                                                 entry["result"]["items"], params.get("run") or None))))
+                                                 entry["result"]["items"], params.get("run") or None, model=model))))
         code_view = re.fullmatch(r"/api/code-viewer/([a-f0-9]{64})/([A-Z][A-Z0-9_-]*)", request_url.path)
         if code_view:
             import sael.server.code_viewer_view as code_viewer_view
