@@ -763,5 +763,44 @@ class ManualCaseCarryTest(unittest.TestCase):
         self.assertEqual(nodes[0]["initial"], "Full (8)")
 
 
+def pipeline_type(**kw):
+    node = {"id": "t1", "kind": "Type", "layer": "syntax", "snapshotId": "S", "profileId": "P",
+            "quality": "complete", "diagnosticRefs": [],
+            "origin": {"adapter": "a", "version": "1", "inputDigest": "b" * 64,
+                       "sourceSpans": [{"artifactId": "A", "start": 0, "end": 4}]},
+            "typeKind": "Bits", "widthState": "known", "width": "8", "signedness": "unsigned",
+            "logicStates": "4-state", "dimensions": {"packed": [{"left": 7, "right": 0}], "unpacked": []},
+            "unit": None, "domain": None}
+    node.update(kw)
+    return node
+
+
+class PipelineFormatTest(unittest.TestCase):
+    def check(self, node):
+        return ir.check_format(node, "S", "P")
+
+    def test_well_formed_type_passes(self):
+        self.assertEqual(self.check(pipeline_type()), [])
+
+    def test_known_width_must_be_positive_and_match_dimensions(self):
+        self.assertTrue(self.check(pipeline_type(width="0")))
+        self.assertTrue(self.check(pipeline_type(width="4")))
+        self.assertEqual(self.check(pipeline_type(width="8")), [])
+
+    def test_signedness_is_an_enum(self):
+        self.assertTrue(self.check(pipeline_type(signedness="maybe")))
+
+    def test_origin_must_be_complete(self):
+        self.assertTrue(self.check(pipeline_type(origin={})))
+        self.assertTrue(self.check(pipeline_type(origin={"adapter": "a", "version": "", "inputDigest": "b" * 64,
+                                                        "sourceSpans": []})))
+
+    def test_quarantined_origin_does_not_reach_snapshot(self):
+        snap = ir.build_snapshot([pipeline_type(), pipeline_type(id="t2", origin={})], "S", "P")
+        self.assertIn("t2", snap["quarantined"])
+        self.assertNotIn("t2", snap["nodes"])
+        self.assertIn("t1", snap["nodes"])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -1163,6 +1163,8 @@ def _check_type(node):
     state, dims = node["widthState"], node["dimensions"]
     if state not in WIDTH_STATES:
         return ["widthState must be known/unknown/unsupported"]
+    if node["signedness"] not in ENUMS["signedness"]:
+        return ["signedness must be signed/unsigned/unknown"]
     if not isinstance(dims, dict):
         return ["dimensions must be an object"]
     packed = dims.get("packed", [])
