@@ -1,15 +1,18 @@
 """Performance contract (docs/48 §9.3) combination exploration axes.
 
-Each axis is reported as registered / unexplored / not_applicable.
+Each axis is reported as registered / unexplored / not_applicable / unknown.
 Nothing is inferred: an axis without an explicit entry is unexplored, a
-not_applicable entry needs a reason, and registration or obligation mapping
-never implies behavior was verified.
+not_applicable entry needs a reason and a source anchor, an unknown entry needs
+a reason, and registration or obligation mapping never implies behavior was verified.
 """
 import re
 
+from exploration_plan import new_cursor, page, skeleton_at, skeleton_count
+
 AXES = ("load_zero", "load_low", "load_saturated", "burst", "stall",
         "outstanding", "configuration", "clock_change", "warmup", "mixed_traffic")
-STATUSES = ("registered", "not_applicable")
+STATUSES = ("registered", "not_applicable", "unknown")
+PAIR_KIND = "simultaneous_pair"
 _ID = re.compile(r"[A-Za-z0-9_.-]{1,128}")
 
 
@@ -37,12 +40,18 @@ def explore(entries, known_obligations, registered_cases=None):
         if e is None:
             result.append(dict(axis=axis, status="unexplored", mapping="unmapped"))
             continue
-        if e["status"] == "not_applicable":
+        if e["status"] in ("not_applicable", "unknown"):
             reason = e.get("reason")
             if not isinstance(reason, str) or not reason.strip():
-                raise ValueError("not_applicable requires a reason")
+                raise ValueError(f"{e['status']} requires a reason")
+            if e["status"] == "unknown":
+                result.append(dict(axis=axis, status="unknown", reason=reason.strip(), mapping="unknown"))
+                continue
+            anchor = e.get("anchorRef")
+            if not isinstance(anchor, str) or not _ID.fullmatch(anchor):
+                raise ValueError("not_applicable requires a source anchor")
             result.append(dict(axis=axis, status="not_applicable", reason=reason.strip(),
-                               mapping="not_required"))
+                               anchorRef=anchor, mapping="not_required"))
             continue
         case = e.get("caseRef")
         if not isinstance(case, str) or not _ID.fullmatch(case):
@@ -76,4 +85,27 @@ def summary(axes):
     counts = {}
     for a in axes:
         counts[a["status"]] = counts.get(a["status"], 0) + 1
-    return dict(counts=counts, complete=all(a["status"] != "unexplored" for a in axes))
+    return dict(counts=counts, complete=all(a["status"] in ("registered", "not_applicable") for a in axes))
+
+
+def explore_pairs(axes, profile_id, spec_version, cursor=None, size=10):
+    """Page through every simultaneous pair of the ten axes, with a cursor that keeps the unprocessed remainder.
+
+    Each pair is `unexplored` until an explicit combination case is registered for it; the states of its two axes
+    are carried along and are never used to infer the pair's own state.
+    """
+    if not all(isinstance(v, str) and v.strip() for v in (profile_id, spec_version)):
+        raise ValueError("Profile and specification version are required")
+    status = {a["axis"]: a["status"] for a in axes}
+    if set(status) != set(AXES):
+        raise ValueError("Axis result must cover every axis once")
+    plan = dict(id=f"perf-pairs-{profile_id}", revision=spec_version)
+    total = skeleton_count(PAIR_KIND, len(AXES))
+
+    def produce(ordinal):
+        pair = skeleton_at(PAIR_KIND, AXES, ordinal)
+        return dict(axes=list(pair), axisStates=[status[a] for a in pair],
+                    combinationState="unexplored", reason="no explicit combination case registered")
+
+    items, next_cursor = page(plan, cursor or new_cursor(plan["id"], plan["revision"]), total, produce, size=size)
+    return dict(profileId=profile_id, specVersion=spec_version, total=str(total), items=items, cursor=next_cursor)
