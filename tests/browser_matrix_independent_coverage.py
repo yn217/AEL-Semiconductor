@@ -1,5 +1,6 @@
 """Verify independent coverage and execution columns in the mixed fixture."""
 from pathlib import Path
+import os
 import sys
 from tempfile import TemporaryDirectory
 from threading import Thread
@@ -29,9 +30,24 @@ def main():
                 page.locator('details:has(#matrix-open) > summary').click()
                 page.locator('#matrix-open').click()
                 dialog = page.get_by_role('dialog', name='検証マトリクス')
+                expect(dialog.get_by_text('チェックポイント評価', exact=False)).to_be_visible(timeout=15000)
+                if os.environ.get('SAEL_SCREENSHOT_DIR'):
+                    directory = Path(os.environ['SAEL_SCREENSHOT_DIR'])
+                    directory.mkdir(parents=True, exist_ok=True)
+                    page.screenshot(path=str(directory / 'matrix-dark.png'))
+                    page.keyboard.press('Escape')
+                    theme = page.locator('#theme')
+                    menu = page.locator('details.command-menu').filter(has=theme)
+                    if not menu.evaluate('e => e.open'):
+                        menu.locator('summary').click()
+                    theme.click()
+                    page.locator('details:has(#matrix-open) > summary').click()
+                    page.locator('#matrix-open').click()
+                    expect(dialog.get_by_text('チェックポイント評価', exact=False)).to_be_visible(timeout=15000)
+                    page.screenshot(path=str(directory / 'matrix-light.png'))
                 dialog.get_by_role('searchbox').fill('OB-003-01-02')
                 row = dialog.locator('tbody tr').filter(has_text='OB-003-01-02').first
-                expect(row).to_contain_text('current FAIL', timeout=15000)
+                expect(row).to_contain_text('current · FAIL', timeout=15000)
                 row.get_by_text('1 件（要求単位）').click()
                 expect(row).to_contain_text('run-mixed · ART-COV-MIX · bins 3/4 (75%)')
                 expect(row).to_contain_text('観測未リンク')
@@ -39,7 +55,7 @@ def main():
                 dialog.get_by_text('複数状態で絞る').click()
                 dialog.get_by_label('パターン候補のみ', exact=True).check()
                 dialog.get_by_label('FAIL 記録', exact=True).check()
-                expect(row).to_contain_text('current FAIL')
+                expect(row).to_contain_text('current · FAIL')
                 dialog.get_by_label('状態の一致条件').select_option('any')
                 dialog.get_by_role('button', name='複数条件を解除').click()
             finally:
@@ -50,3 +66,4 @@ def main():
 
 if __name__ == '__main__':
     main()
+
