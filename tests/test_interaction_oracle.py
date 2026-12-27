@@ -39,6 +39,22 @@ def build_case(domains, labels, relations):
 
 
 class FiniteOracleTest(unittest.TestCase):
+    def test_edges_transactions_and_resources_are_independent(self):
+        case = build_case(('WCLK', 'WCLK'), ('a', 'b'), [('a', 'b', 'distinct')])
+        a, b = case['occurrences']
+        a['transactionRef'], b['transactionRef'] = 'T1', 'T2'
+        b['stepRef'] = a['stepRef']
+        pair = classify_interaction_pairs(case, OPS)['pairs'][0]
+        self.assertEqual((pair['edgeRelation'], pair['transaction'], pair['resource']),
+                         ('same_edge', 'distinct', 'distinct'))
+        b['stepRef'] = 'S1'
+        b['transactionRef'] = 'T1'
+        pair = classify_interaction_pairs(case, OPS)['pairs'][0]
+        self.assertEqual((pair['edgeRelation'], pair['transaction'], pair['resource']),
+                         ('before', 'same', 'distinct'))
+        del b['transactionRef']
+        self.assertEqual(classify_interaction_pairs(case, OPS)['pairs'][0]['transaction'], 'unknown')
+
     def test_all_resource_relation_sets_match_model_enumeration(self):
         """REM-035 / OPC-AT-09: 27 relation sets x 3 label pairs checked against an independent model-enumeration oracle."""
         pairs = list(combinations(LABELS, 2))

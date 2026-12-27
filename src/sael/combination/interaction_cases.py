@@ -166,11 +166,16 @@ def classify_interaction_pairs(case, operations):
     pairs = []
     for i, a in enumerate(occurrences):
         for b in occurrences[i + 1:]:
-            same_domain = steps[a["stepRef"]]["domainRef"] == steps[b["stepRef"]]["domainRef"]
+            left, right = steps[a['stepRef']], steps[b['stepRef']]
+            same_domain = left['domainRef'] == right['domainRef']
+            edge_relation = ('unknown' if not same_domain else 'same_edge' if left['edge'] == right['edge']
+                             else 'before' if left['edge'] < right['edge'] else 'after')
+            ta, tb = (o.get('transactionLabel', o.get('transactionRef')) for o in (a, b))
+            transaction = 'unknown' if ta is None or tb is None else 'same' if ta == tb else 'distinct'
             resource = resource_pair_state(occurrence_labels(a), occurrence_labels(b), root, distinct)
             pairs.append(dict(occurrences=[a["id"], b["id"]],
                               timing="same_domain" if same_domain else "cross_domain_unexpanded",
-                              resource=resource))
+                              edgeRelation=edge_relation, transaction=transaction, resource=resource))
     return dict(pairs=pairs,
                 expansion="three_or_more_unexpanded" if len(occurrences) > 2 else "pair",
                 behaviorVerified=False)
