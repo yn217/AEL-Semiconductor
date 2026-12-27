@@ -36,6 +36,18 @@ class CombinationReadApiTest(unittest.TestCase):
             self.assertEqual(set(body), {"code", "message", "diagnosticId", "retryable", "details"})
         return body
 
+    def test_indexed_empty_list_is_success_not_unavailable(self):
+        empty = ({"operations": {}}, {}, {}, "empty", SimpleNamespace(case_ids=[], operations=[]))
+        with patch.object(api, "_interaction", return_value=empty):
+            body = self.get("operations")
+        self.assertEqual(body["data"], [])
+        self.assertIsNone(body["nextCursor"])
+
+    def test_invalid_preview_content_is_422(self):
+        with patch.object(api, "_operations", side_effect=ValueError("bad")):
+            body = self.get("operations", status=422)
+        self.assertEqual(body["code"], "HTTP_422")
+
     def pages(self, path, items, **params):
         seen, cursor = [], None
         while True:
