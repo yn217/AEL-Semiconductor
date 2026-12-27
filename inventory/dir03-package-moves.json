@@ -300,6 +300,14 @@
   {"old_path": "task_router.py", "new_path": "src/sael/ai/task_router.py", "old_path_now": "compat-wrapper", "subpackage": "ai"},
   {"old_path": "output_completeness_store.py", "new_path": "src/sael/ai/output_completeness_store.py", "old_path_now": "compat-wrapper", "subpackage": "ai"},
   {"old_path": "manual_submission_receipt.py", "new_path": "src/sael/ai/manual_submission_receipt.py", "old_path_now": "compat-wrapper", "subpackage": "ai"}
+,
+  {"old_path": "canonical_combination_read.py", "new_path": "src/sael/combination/canonical_combination_read.py", "old_path_now": "compat-wrapper", "subpackage": "combination"},
+  {"old_path": "combination_index.py", "new_path": "src/sael/combination/combination_index.py", "old_path_now": "compat-wrapper", "subpackage": "combination"},
+  {"old_path": "combination_preview.py", "new_path": "src/sael/combination/combination_preview.py", "old_path_now": "compat-wrapper", "subpackage": "combination"},
+  {"old_path": "combination_read_api.py", "new_path": "src/sael/combination/combination_read_api.py", "old_path_now": "compat-wrapper", "subpackage": "combination"},
+  {"old_path": "combination_skeletons.py", "new_path": "src/sael/combination/combination_skeletons.py", "old_path_now": "compat-wrapper", "subpackage": "combination"},
+  {"old_path": "matrix_index.py", "new_path": "src/sael/combination/matrix_index.py", "old_path_now": "compat-wrapper", "subpackage": "combination"},
+  {"old_path": "module_index_cache.py", "new_path": "src/sael/core/module_index_cache.py", "old_path_now": "compat-wrapper", "subpackage": "core"}
  ],
  "not_moved": "All other root-level modules remain in place and are shipped via py-modules in pyproject.toml. Which subpackage each belongs to is not specified, so no assignment is guessed."
 }
