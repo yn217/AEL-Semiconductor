@@ -1,0 +1,17 @@
+{
+  "contract": "EXT-113",
+  "version": "0.50",
+  "key": {"instanceRef": "top.ip", "channel": "aw", "identityScope": "ID7", "epoch": 0, "acceptOrdinal": 1},
+  "events": [
+    {"id": "q1", "kind": "request", "order": 1},
+    {"id": "a1", "kind": "accept", "order": 2},
+    {"id": "s1", "kind": "start", "order": 3},
+    {"id": "c1", "kind": "complete", "terminalKind": "success", "order": 4},
+    {"id": "r1", "kind": "release", "order": 5},
+    {"id": "a2", "kind": "accept", "ordinal": 2, "order": 6},
+    {"id": "x2", "kind": "abort", "terminalKind": "aborted", "ordinal": 2, "order": 7},
+    {"id": "r2", "kind": "release", "ordinal": 2, "order": 8},
+    {"id": "q_unbound", "kind": "request", "ordinal": null, "order": 0},
+    {"id": "expected_a1", "kind": "accept", "origin": "expected", "order": 2}
+  ]
+}
