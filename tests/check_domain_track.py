@@ -5,11 +5,13 @@ domain claims independent acceptance or a blanket pass, and that case IDs match 
 """
 import json
 import os
+import re
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FIELDS = ("doc", "domain", "prefix", "constraints", "counterexamples", "fixture", "judgement", "dependsOn", "stage",
           "requirements", "modules", "tests", "productImplementation", "evidence", "independentAcceptance")
+STAGE_RE = re.compile(r"依存順 (\d+)/18")
 
 
 def load(*parts):
@@ -17,9 +19,29 @@ def load(*parts):
         return json.load(handle)
 
 
+def check_stage_order(rows):
+    errors = []
+    stages = {}
+    for row in rows:
+        match = STAGE_RE.search(row.get("stage", ""))
+        if not match:
+            errors.append(f"{row.get('prefix', '?')}: stage number missing")
+            continue
+        stages[row["prefix"]] = int(match.group(1))
+    if sorted(stages.values()) != list(range(1, len(rows) + 1)):
+        errors.append("stage numbers must be unique and run 1..N")
+    for row in rows:
+        for dep in row.get("dependsOn", []):
+            if row["prefix"] in stages and dep in stages and stages[dep] >= stages[row["prefix"]]:
+                errors.append(f"{row['prefix']}: stage {stages[row['prefix']]} is not after dependency {dep} "
+                              f"({stages[dep]})")
+    return errors
+
+
 def check():
     errors = []
     mp = load("tests", "contracts", "domain-implementation-map.json")
+    errors.extend(check_stage_order(mp["domains"]))
     cases = {}
     for part in ("part1", "part2"):
         for case in load("tests", "contracts", f"hardware-domain-detail-{part}.json")["cases"]:
