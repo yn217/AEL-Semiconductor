@@ -245,7 +245,7 @@ class At04(unittest.TestCase):
 
 
 class At04Draft(unittest.TestCase):
-    RULES = [dict(scope="same-id", relation="in-order", sourceAnchors=[dict(file="spec.md", line=10)])]
+    RULES = [dict(scope="same-id", relation="in-order", exceptions=[], sourceAnchors=[dict(file="spec.md", line=10)])]
     EVENTS = [dict(seq=0, kind="accept", id="A"), dict(seq=1, kind="accept", id="A"),
               dict(seq=2, kind="complete", id="A", acceptSequence=2)]
 
@@ -255,7 +255,7 @@ class At04Draft(unittest.TestCase):
         self.assertEqual(f[0]["sourceAnchors"], [dict(file="spec.md", line=10)])
 
     def test_draft_violation_without_anchor_has_none(self):
-        rules = [dict(scope="same-id", relation="in-order")]
+        rules = [dict(scope="same-id", relation="in-order", exceptions=[])]
         r = transaction_ordering.analyze(dict(orderingRules=rules), self.EVENTS)
         f = [x for x in r["findings"] if x["kind"] == "same-id-order-violation"]
         self.assertNotIn("sourceAnchors", f[0])

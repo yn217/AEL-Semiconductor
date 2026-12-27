@@ -206,8 +206,8 @@ def dkinds(r):
 
 DRAFT = {"snapshot": "s1", "profile": "p", "outstandingLimit": 4,
      "simultaneousRule": "complete-first", "resetRule": "flush",
-     "orderingRules": [{"scope": "same-id", "relation": "in-order"},
-                       {"scope": "different-id", "relation": "free"}]}
+     "orderingRules": [{"scope": "same-id", "relation": "in-order", "exceptions": []},
+                       {"scope": "different-id", "relation": "free", "exceptions": []}]}
 
 
 class DraftOrderingTest(unittest.TestCase):
@@ -223,10 +223,32 @@ class DraftOrderingTest(unittest.TestCase):
         self.assertEqual(r["outstandingSet"], [])
 
     def test_diff_id_reverse_in_order_rule(self):
-        c = {**DRAFT, "orderingRules": [{"scope": "different-id", "relation": "in-order"},
-                                    {"scope": "same-id", "relation": "in-order"}]}
+        c = {**DRAFT, "orderingRules": [{"scope": "different-id", "relation": "in-order", "exceptions": []},
+                                    {"scope": "same-id", "relation": "in-order", "exceptions": []}]}
         r = analyze(c, [dev(1, "accept", "A"), dev(2, "accept", "B"), dev(3, "complete", "B")])
         self.assertEqual(dkinds(r), ["different-id-order-violation"])
+
+    def test_listed_exception_makes_order_result_unknown(self):
+        c = {**DRAFT, "orderingRules": [{"scope": "same-id", "relation": "in-order", "exceptions": ["A"]},
+                                    {"scope": "different-id", "relation": "free", "exceptions": []}]}
+        r = analyze(c, [dev(1, "accept", "A"), dev(2, "accept", "A"), dev(3, "complete", "A", acceptSequence=2)])
+        self.assertNotIn("same-id-order-violation", dkinds(r))
+        self.assertIn("unknown", dkinds(r))
+
+    def test_unknown_exceptions_are_not_taken_as_none(self):
+        c = {**DRAFT, "orderingRules": [{"scope": "different-id", "relation": "free",
+                                    "exceptions": {"state": "unknown"}}, {"scope": "same-id", "relation": "in-order",
+                                                                          "exceptions": []}]}
+        r = analyze(c, [dev(1, "accept", "A"), dev(2, "accept", "B"), dev(3, "complete", "B"), dev(4, "complete", "A")])
+        self.assertIn("unknown", dkinds(r))
+        self.assertNotIn("different-id-order-violation", dkinds(r))
+
+    def test_retry_without_identity_rule_is_unknown_and_not_counted(self):
+        c = {**DRAFT, "retryRule": None}
+        r = analyze(c, [dev(1, "accept", "A"), dev(2, "accept", "A", retry=True), dev(3, "complete", "A")])
+        self.assertEqual([t["acceptSequence"] for t in r["instances"]], [1])
+        self.assertIn("unknown", dkinds(r))
+        self.assertNotIn("extra-response", dkinds(r))
 
     def test_d03_duplicate_and_extra(self):
         r = analyze(DRAFT, [dev(1, "accept", "A"), dev(2, "complete", "A"),

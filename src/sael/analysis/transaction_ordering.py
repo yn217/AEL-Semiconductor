@@ -334,7 +334,9 @@ ORDER = {"in-order", "free"}
 
 def _draft_rule(contract, scope):
     matches = [r for r in contract.get("orderingRules") or [] if r.get("scope") == scope]
-    return matches[0]["relation"] if len(matches) == 1 and matches[0].get("relation") in ORDER else None
+    if len(matches) != 1 or matches[0].get("relation") not in ORDER or matches[0].get("exceptions") != []:
+        return None
+    return matches[0]["relation"]
 
 
 def _draft_anchors(contract, scope):
@@ -380,7 +382,7 @@ def analyze(contract, events):
     limit = contract.get("outstandingLimit")
     simul = contract.get("simultaneousRule")
     insts, open_, timeline, findings, outstanding = [], [], {}, [], []
-    epoch, last_done = {}, {}
+    epoch, last_done, unresolved_retry = {}, {}, set()
     n_accept = 0
 
     def find(kind, ev, why, **extra):
@@ -391,7 +393,10 @@ def analyze(contract, events):
     for i, ev in enumerate(evs):
         kind, tid = ev.get("kind"), ev.get("id")
         timeline.setdefault(tid, []).append({"seq": ev.get("seq"), "kind": kind})
-        if kind == "accept":
+        if kind == "accept" and ev.get("retry") and not isinstance(contract.get("retryRule"), str):
+            unresolved_retry.add(tid)
+            find("unknown", ev, "retry identity rule not defined")
+        elif kind == "accept":
             n_accept += 1
             e = epoch.get(tid, 0)
             if any(t["id"] == tid for t in open_) and same is None:
@@ -405,7 +410,9 @@ def analyze(contract, events):
         elif kind in ("complete", "response"):
             mine = [t for t in open_ if t["id"] == tid]
             if not mine:
-                if any(t["id"] == tid and t["status"] == "flushed" for t in insts):
+                if tid in unresolved_retry:
+                    find("unknown", ev, "response for retry whose identity rule is not defined")
+                elif any(t["id"] == tid and t["status"] == "flushed" for t in insts):
                     find("stale-response-after-flush", ev, "response to a flushed transaction")
                 elif tid in last_done:
                     find("duplicate-response", ev, "ID already completed")
