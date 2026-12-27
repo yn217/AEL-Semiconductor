@@ -150,6 +150,8 @@ def _model_gaps(task, model):
             if k in model and model[k] != task[k]]
     if task['kind'] == 'reachability':
         declared = {**(model.get('states') or {}), **(model.get('inputs') or {})}
+        if 'domainRef' not in model:
+            gaps.append(dict(code='DOMAIN_UNDEFINED'))
     else:
         if 'domain' not in model:
             gaps.append(dict(code='LEGAL_DOMAIN_UNDEFINED'))
@@ -419,7 +421,7 @@ class ReachabilityCache(SolverCache):
             self.history.append(dict(record, stale=True, staleReason='INVALIDATED'))
         for key in list(self.partials):
             if (snapshot_id is None or key[0] == snapshot_id) and (profile_id is None or key[1] == profile_id):
-                del self.partials[key]
+                self.history.append(dict(self.partials.pop(key), stale=True, staleReason='INVALIDATED'))
         return len(stale)
 
     def save_partial(self, task, partial):
@@ -529,6 +531,7 @@ def run_reachability(task, exprs, models, cancel=None):
     if not bound_refs:
         limitations.append('bound has no source anchor; its basis in the source text is unattributed')
     return dict(taskRef=raw['taskId'], status=status, assumptionStatus=raw['assumptionStatus'],
+                reproduction=raw['reproduction'],
                 transitionModelRef=task.get('transitionModelRef'), queryExprRef=task.get('queryExprRef'),
                 bound=task.get('bound'), boundSourceAnchorRefs=bound_refs,
                 boundAttribution='anchored' if bound_refs else 'unattributed',

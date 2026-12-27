@@ -251,8 +251,18 @@ def reach(model, cancel=None):
     assumption_status = 'unknown'
 
     def finish(status, **extra):
+        if status == 'unsat' and assumption_status != 'consistent':
+            status = 'unknown'  # an empty search under contradictory assumptions decides nothing
+            diagnostics.append(dict(code='ASSUMPTION_NOT_CONSISTENT', status=assumption_status))
         return dict(base, status=status, assumptionStatus=assumption_status, diagnostics=diagnostics,
                     reproduction=_reproduction('reach', model, digest), **extra)
+
+    known = {a.get('id'): a.get('reviewState') for a in model.get('assumptions', [])}
+    unresolved = [r for r in model.get('assumptionRefs') or [] if known.get(r) != 'approved']
+    if unresolved:
+        diagnostics += [dict(code='UNRESOLVED_REF' if r not in known else 'ASSUMPTION_NOT_APPROVED', ref=r)
+                        for r in unresolved]
+        return finish('unknown', witness=None, started=False)
 
     # Undefined parts are never completed (no "all states initial", no self-loop): the search does not start.
     initial = model.get('initial')
@@ -371,17 +381,37 @@ def reach(model, cancel=None):
 def save_run(directory, result):
     """Persist a result with its reproduction steps; the same format for solve and reach results.
     Every status is saved (a failed or undecided run is evidence too); nothing is saved as verified."""
-    if not isinstance(result, dict) or result.get('status') not in STATUSES or 'reproduction' not in result:
+    if (not isinstance(result, dict) or result.get('status') not in STATUSES or 'reproduction' not in result
+            or 'solverVersion' not in result):
         raise ValueError('Not a solver result')
     folder = Path(directory)
     folder.mkdir(parents=True, exist_ok=True)
-    target = folder / f"run-{result['inputDigest'][:16]}-{result['status']}.json"
-    record = dict(recordVersion=RUN_RECORD_VERSION, savedAt=datetime.now(timezone.utc).isoformat(),
-                  result=result)
+    target = folder / f"run-{result['inputDigest'][:16]}-{result['solverVersion']}-{result['status']}.json"
+    _write_record(target, dict(recordVersion=RUN_RECORD_VERSION, savedAt=datetime.now(timezone.utc).isoformat(),
+                               result=result))
+    return target
+
+
+def _write_record(target, record):
     scratch = target.with_suffix('.tmp')
     scratch.write_text(json.dumps(record, ensure_ascii=False, indent=2, sort_keys=True), encoding='utf-8')
     scratch.replace(target)  # no half-written record is ever visible
-    return target
+
+
+def mark_stale_runs(directory, solver_version):
+    """Flag saved runs made by another solver version as stale. Their result and history are kept unchanged."""
+    folder = Path(directory)
+    if not folder.is_dir():
+        return 0
+    marked = 0
+    for path in sorted(folder.glob('run-*.json')):
+        record = load_run(path)
+        if record.get('stale') or record['result'].get('solverVersion') == solver_version:
+            continue
+        record.update(stale=True, staleReason='SOLVER_VERSION_CHANGED', currentSolverVersion=solver_version)
+        _write_record(path, record)
+        marked += 1
+    return marked
 
 
 def load_run(path):
@@ -397,7 +427,10 @@ def replay(record):
     repro = stored['reproduction']
     if repro.get('solverVersion') != SOLVER_VERSION:
         return dict(reproduced=False, reason='SOLVER_VERSION_DIFFERS')
-    again = {'solve': solve, 'reach': reach}[repro['entry']](deepcopy(repro['task']))
+    runner = {'solve': solve, 'reach': reach}.get(repro['entry'])
+    if runner is None:
+        return dict(reproduced=False, reason='ENTRY_NOT_REPLAYABLE')
+    again = runner(deepcopy(repro['task']))
     same = all(again.get(k) == stored.get(k) for k in ('status', 'witness', 'inputDigest'))
     return dict(reproduced=same, reason=None if same else 'RESULT_DIFFERS', result=again)
 

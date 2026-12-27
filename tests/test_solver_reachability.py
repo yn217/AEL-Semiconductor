@@ -110,7 +110,7 @@ class ContractTests(unittest.TestCase):
         self.assertFalse(b['independentlyChecked'])
 
     def test_reachability_witness_has_time(self):
-        tm = dict(states={'x': dict(type='Int', min=0, max=3)}, initial=['x == 0'],
+        tm = dict(states={'x': dict(type='Int', min=0, max=3)}, initial=['x == 0'], domainRef='clk_main',
                   transition=['(x == 0 && next_x == 1) || (x == 1 && next_x == 2) || (x == 2 && next_x == 3)'])
         t = task('reachability', ('tgt',), transitionModelRef='tm', bound=3)
         r = run_task(t, EXPRS, dict(m=MODEL, tm=tm))
@@ -249,7 +249,8 @@ class TransitionModelTests(unittest.TestCase):
         self.assertEqual([w['time'] for w in r['witness']], [0, 1, 2])
 
     def test_engine_names_still_work(self):
-        tm = dict(states=TM_SPEC['stateRefs'], initial=['x == 0'], transition=TM_SPEC['transitionPredicate'])
+        tm = dict(states=TM_SPEC['stateRefs'], initial=['x == 0'], domainRef='clk_main',
+                  transition=TM_SPEC['transitionPredicate'])
         self.assertEqual(run_task(reach_task(), EXPRS, dict(tm=tm))['status'], 'sat')
 
     def test_malformed_fields_and_double_naming_are_errors(self):
@@ -436,11 +437,12 @@ class InputDigestAndCancelTests(unittest.TestCase):
 
 class ReachabilityAssumptionAndWitnessTests(unittest.TestCase):
     INPUT_MODEL = dict(states={'x': dict(type='Int', min=0, max=1)}, inputs={'i': dict(type='Int', min=0, max=1)},
-                       initial=['x == 0'], transition=['(i == 0 && next_x == 0) || (i == 1 && next_x == 1)'])
+                       initial=['x == 0'], domainRef='clk_main',
+                       transition=['(i == 0 && next_x == 0) || (i == 1 && next_x == 1)'])
 
     def test_reachability_assumption_status_is_consistent_or_inconsistent(self):
         r = run_task(reach_task(assumptions=[assume('approved', 'bad')]), EXPRS, dict(tm=TM_SPEC))
-        self.assertEqual((r['status'], r['assumptionStatus']), ('unsat', 'inconsistent'))
+        self.assertEqual((r['status'], r['assumptionStatus']), ('unknown', 'inconsistent'))
         r = run_task(reach_task(), EXPRS, dict(tm=TM_SPEC))
         self.assertEqual((r['status'], r['assumptionStatus']), ('sat', 'consistent'))
 
@@ -556,6 +558,71 @@ class AssumptionResolutionAndEvidenceTests(unittest.TestCase):
         self.assertIsNone(cache.get(t))
         changed = run_task(t, EXPRS, dict(tm=dict(TM_SPEC, transitionPredicate=['x == 0 && next_x == 2'])))
         self.assertIsNone(cache.get(t, changed['inputDigest']))
+
+
+class AssumptionRefAndStaleTests(unittest.TestCase):
+    def test_engine_refuses_unresolved_or_unapproved_assumption_refs(self):
+        got = reach(dict(chain(3), assumptionRefs=['MISSING']))
+        self.assertEqual(got['status'], 'unknown')
+        self.assertIn(dict(code='UNRESOLVED_REF', ref='MISSING'), got['diagnostics'])
+        draft = dict(chain(3), assumptions=[dict(id='A1', expr='n < 9', reviewState='draft')], assumptionRefs=['A1'])
+        got = reach(draft)
+        self.assertEqual(got['status'], 'unknown')
+        self.assertIn(dict(code='ASSUMPTION_NOT_APPROVED', ref='A1'), got['diagnostics'])
+
+    def test_contradicting_assumption_turns_unsat_into_unknown_and_no_exclusion(self):
+        model = dict(chain(3), assumptions=[dict(id='A1', expr='n > 8', reviewState='approved')], assumptionRefs=['A1'])
+        got = reach(model)
+        self.assertEqual((got['status'], got['assumptionStatus']), ('unknown', 'inconsistent'))
+        self.assertIn('ASSUMPTION_NOT_CONSISTENT', [d['code'] for d in got['diagnostics']])
+        t = reach_task(assumptions=[assume('approved', 'bad')], bound=1)
+        view = sr.run_reachability(t, EXPRS, dict(tm=TM_SPEC))
+        self.assertEqual((view['status'], view['assumptionStatus']), ('unknown', 'inconsistent'))
+        self.assertIsNone(sr.exclusion_candidate(None, run_task(t, EXPRS, dict(tm=TM_SPEC))))
+
+    def test_missing_domain_ref_is_unknown_not_decided(self):
+        tm = {k: v for k, v in TM_SPEC.items() if k != 'domainRef'}
+        r = run_task(reach_task(), EXPRS, dict(tm=tm))
+        self.assertEqual((r['status'], r['witness']), ('unknown', None))
+        self.assertIn('DOMAIN_UNDEFINED', [d['code'] for d in r['diagnostics']])
+
+    def test_reachability_view_keeps_reproduction_of_its_input(self):
+        view = sr.run_reachability(reach_task(bound=1), EXPRS, dict(tm=TM_SPEC))
+        self.assertEqual((view['reproduction']['inputDigest'], view['reproduction']['entry']),
+                         (view['inputDigest'], 'run_task'))
+
+    def test_version_change_marks_saved_run_stale_and_keeps_its_result(self):
+        import tempfile
+        from bounded_solver import load_run, mark_stale_runs, save_run
+        current = run_task(reach_task(), EXPRS, dict(tm=TM_SPEC))
+        older = dict(current, solverVersion='enum-0')
+        with tempfile.TemporaryDirectory() as folder:
+            current_path = save_run(folder, current)
+            older_path = save_run(folder, older)
+            self.assertEqual(mark_stale_runs(folder, SOLVER_VERSION), 1)
+            self.assertNotIn('stale', load_run(current_path))
+            record = load_run(older_path)
+            self.assertEqual((record['stale'], record['staleReason'], record['currentSolverVersion']),
+                             (True, 'SOLVER_VERSION_CHANGED', SOLVER_VERSION))
+            self.assertEqual(record['result'], older)
+            self.assertEqual(mark_stale_runs(folder, SOLVER_VERSION), 0)
+        self.assertEqual(mark_stale_runs('never-created-folder', SOLVER_VERSION), 0)
+
+    def test_run_task_record_is_not_replayed_by_bounded_solver(self):
+        import tempfile
+        from bounded_solver import load_run, replay, save_run
+        r = run_task(reach_task(), EXPRS, dict(tm=TM_SPEC))
+        with tempfile.TemporaryDirectory() as folder:
+            record = load_run(save_run(folder, r))
+        self.assertEqual(replay(record), dict(reproduced=False, reason='ENTRY_NOT_REPLAYABLE'))
+
+    def test_partial_invalidation_keeps_partial_in_history(self):
+        cache, t = sr.ReachabilityCache(), keyed(bs_task('gap', ['x < 3']))
+        partial = dict(status='canceled', taskId='T')
+        cache.save_partial(t, partial)
+        self.assertEqual(cache.invalidate(snapshot_id='S1'), 0)
+        self.assertEqual(cache.partials, {})
+        self.assertEqual(cache.history[-1], dict(partial, stale=True, staleReason='INVALIDATED'))
 
 
 if __name__ == '__main__':
