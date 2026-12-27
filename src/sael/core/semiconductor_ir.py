@@ -1131,14 +1131,21 @@ def validate_bit_mapping(segments):
             diags.append({"rule": "segment", "index": i, "message": "; ".join(errors)})
             continue
         lo, hi = seg["targetLsbOffset"], seg["targetLsbOffset"] + seg["length"]
-        ranges = used.setdefault(seg["targetEndpointId"], [])
-        for start, end, previous in ranges:
-            if lo < end and start < hi:
-                diags.append({"rule": "overlap", "index": i,
-                              "message": f"target bit {max(lo, start)} already mapped by segment {previous}"})
-                break
-        ranges.append((lo, hi, i))
-    return diags
+        used.setdefault(seg["targetEndpointId"], []).append((lo, hi, i))
+    # Sweep intervals per endpoint instead of comparing every pair of segments.
+    reported = set()
+    for ranges in used.values():
+        furthest = None
+        for lo, hi, i in sorted(ranges):
+            if furthest is not None and lo < furthest[1]:
+                previous, current = sorted((furthest[2], i))
+                if current not in reported:
+                    diags.append({"rule": "overlap", "index": current,
+                                  "message": f"target bit {lo} already mapped by segment {previous}"})
+                    reported.add(current)
+            if furthest is None or hi > furthest[1]:
+                furthest = (lo, hi, i)
+    return sorted(diags, key=lambda d: d["index"])
 
 
 def segment_bit_pairs(segment):
