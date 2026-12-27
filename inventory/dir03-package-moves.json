@@ -246,6 +246,17 @@
   {"old_path": "power_view.py", "new_path": "src/sael/analysis/power_view.py", "old_path_now": "compat-wrapper", "subpackage": "analysis"},
   {"old_path": "memory_model.py", "new_path": "src/sael/analysis/memory_model.py", "old_path_now": "compat-wrapper", "subpackage": "analysis"},
   {"old_path": "fsm_view_model.py", "new_path": "src/sael/analysis/fsm_view_model.py", "old_path_now": "compat-wrapper", "subpackage": "analysis"}
+,
+  {"old_path": "change_impact.py", "new_path": "src/sael/analysis/change_impact.py", "old_path_now": "compat-wrapper", "subpackage": "analysis"},
+  {"old_path": "change_impact_review_model.py", "new_path": "src/sael/analysis/change_impact_review_model.py", "old_path_now": "compat-wrapper", "subpackage": "analysis"},
+  {"old_path": "change_scope.py", "new_path": "src/sael/analysis/change_scope.py", "old_path_now": "compat-wrapper", "subpackage": "analysis"},
+  {"old_path": "change_workbench.py", "new_path": "src/sael/analysis/change_workbench.py", "old_path_now": "compat-wrapper", "subpackage": "analysis"},
+  {"old_path": "combination_impact.py", "new_path": "src/sael/analysis/combination_impact.py", "old_path_now": "compat-wrapper", "subpackage": "analysis"},
+  {"old_path": "design_rule_check.py", "new_path": "src/sael/analysis/design_rule_check.py", "old_path_now": "compat-wrapper", "subpackage": "analysis"},
+  {"old_path": "design_space_study.py", "new_path": "src/sael/analysis/design_space_study.py", "old_path_now": "compat-wrapper", "subpackage": "analysis"},
+  {"old_path": "failure_analysis.py", "new_path": "src/sael/analysis/failure_analysis.py", "old_path_now": "compat-wrapper", "subpackage": "analysis"},
+  {"old_path": "failure_analysis_model.py", "new_path": "src/sael/analysis/failure_analysis_model.py", "old_path_now": "compat-wrapper", "subpackage": "analysis"},
+  {"old_path": "mutation_workbench.py", "new_path": "src/sael/analysis/mutation_workbench.py", "old_path_now": "compat-wrapper", "subpackage": "analysis"}
  ],
  "not_moved": "All other root-level modules remain in place and are shipped via py-modules in pyproject.toml. Which subpackage each belongs to is not specified, so no assignment is guessed."
 }
