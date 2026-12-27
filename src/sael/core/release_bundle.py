@@ -168,7 +168,7 @@ def build(wheelhouse, output):
             '$ErrorActionPreference = "Stop"\n'
             '$envPath = Join-Path (Split-Path $PSScriptRoot -Parent) ".venv-sael"\n'
             'if (Test-Path -LiteralPath $envPath) { throw "Environment already exists: $envPath" }\n'
-            'python "$PSScriptRoot/release_bundle.py" verify "$PSScriptRoot"\n'
+            'python -B "$PSScriptRoot/release_bundle.py" verify "$PSScriptRoot"\n'
             'if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }\n'
             'python -m venv "$envPath"\nif ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }\n'
             '& "$envPath/Scripts/python.exe" -m pip install --no-index --find-links "$PSScriptRoot/wheels" --require-hashes -r "$PSScriptRoot/requirements.lock"\n'
@@ -177,7 +177,7 @@ def build(wheelhouse, output):
             '#!/bin/sh\nset -eu\nroot=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)\n'
             'envpath="$(dirname "$root")/.venv-sael"\n'
             '[ ! -e "$envpath" ] || { echo "Environment already exists: $envpath" >&2; exit 1; }\n'
-            'python3 "$root/release_bundle.py" verify "$root"\n'
+            'python3 -B "$root/release_bundle.py" verify "$root"\n'
             'python3 -m venv "$envpath"\n'
             '"$envpath/bin/python" -m pip install --no-index --find-links "$root/wheels" --require-hashes -r "$root/requirements.lock"\n',
             encoding="utf8")
