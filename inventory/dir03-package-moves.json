@@ -196,6 +196,19 @@
   {"old_path": "spec_rtl_comparison.py", "new_path": "src/sael/analysis/spec_rtl_comparison.py", "old_path_now": "compat-wrapper", "subpackage": "analysis"},
   {"old_path": "spec_expression.py", "new_path": "src/sael/core/spec_expression.py", "old_path_now": "compat-wrapper", "subpackage": "core"},
   {"old_path": "spec_review_decision.py", "new_path": "src/sael/review/spec_review_decision.py", "old_path_now": "compat-wrapper", "subpackage": "review"}
+,
+  {"old_path": "pattern_catalog_evidence.py", "new_path": "src/sael/verification/pattern_catalog_evidence.py", "old_path_now": "compat-wrapper", "subpackage": "verification"},
+  {"old_path": "pattern_checkpoint.py", "new_path": "src/sael/verification/pattern_checkpoint.py", "old_path_now": "compat-wrapper", "subpackage": "verification"},
+  {"old_path": "pattern_diff.py", "new_path": "src/sael/verification/pattern_diff.py", "old_path_now": "compat-wrapper", "subpackage": "verification"},
+  {"old_path": "pattern_drafts.py", "new_path": "src/sael/verification/pattern_drafts.py", "old_path_now": "compat-wrapper", "subpackage": "verification"},
+  {"old_path": "pattern_editor_model.py", "new_path": "src/sael/verification/pattern_editor_model.py", "old_path_now": "compat-wrapper", "subpackage": "verification"},
+  {"old_path": "pattern_reduction.py", "new_path": "src/sael/verification/pattern_reduction.py", "old_path_now": "compat-wrapper", "subpackage": "verification"},
+  {"old_path": "pattern_reduction_run.py", "new_path": "src/sael/verification/pattern_reduction_run.py", "old_path_now": "compat-wrapper", "subpackage": "verification"},
+  {"old_path": "pattern_to_sva.py", "new_path": "src/sael/verification/pattern_to_sva.py", "old_path_now": "compat-wrapper", "subpackage": "verification"},
+  {"old_path": "pattern_to_uvm.py", "new_path": "src/sael/verification/pattern_to_uvm.py", "old_path_now": "compat-wrapper", "subpackage": "verification"},
+  {"old_path": "verification_equivalence.py", "new_path": "src/sael/verification/verification_equivalence.py", "old_path_now": "compat-wrapper", "subpackage": "verification"},
+  {"old_path": "verification_pattern_detail.py", "new_path": "src/sael/verification/verification_pattern_detail.py", "old_path_now": "compat-wrapper", "subpackage": "verification"},
+  {"old_path": "verification_waiver_view.py", "new_path": "src/sael/verification/verification_waiver_view.py", "old_path_now": "compat-wrapper", "subpackage": "verification"}
  ],
  "not_moved": "All other root-level modules remain in place and are shipped via py-modules in pyproject.toml. Which subpackage each belongs to is not specified, so no assignment is guessed."
 }
