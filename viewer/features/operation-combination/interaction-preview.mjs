@@ -479,7 +479,7 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
     }
     multiCases(ops)
   }
-  const groupLabels={undefined:'未定義',basis_unconfirmed:'根拠未確認',conflict:'競合'}
+  const groupLabels={undefined:'未定義候補',spec_missing:'仕様欠落の記録',basis_unconfirmed:'根拠未確認',conflict:'競合',other:'その他'}
   // Read a bounded excerpt only on demand; the full anchor remains navigable.
   function sourceExcerpt(parent,id,anchor,signal){
     const file=artifactCatalog.get(anchor.artifact)
@@ -553,6 +553,26 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
     gapEvidence(gap,panel,sources)
     panel.append(action('case の時間軸と原文位置を開く',()=>detail(gap.caseRefs[0])))
   }
+  function formalGapCompare(gap){
+    const panel=el('detail'), signal=begin()
+    panel.replaceChildren(node('h3',groupLabels[gap.group]+' · '+gap.id),
+      node('p','登録記録 · '+gap.lifecycle+' · '+gap.gapKind),node('p',gap.reason))
+    if(gap.scopeIncomplete)panel.append(node('p','検索範囲が不完全なため仕様欠落を確定できません。'))
+    panel.append(node('p','確認済み範囲: '+(gap.searchScope.inspectedUnitRefs.join(', ')||'なし')+
+      ' · 未取得範囲: '+(gap.searchScope.missingUnitRefs.join(', ')||'なし')))
+    const sources=node('section','');panel.append(sources)
+    for(const ref of gap.sourceAnchorRefs){
+      const anchor=gap.anchors[ref]
+      if(anchor)sourceExcerpt(sources,ref,anchor,signal)
+      else sources.append(node('span',ref+' · 根拠未解決'))
+    }
+    for(const target of gap.targets){
+      if(target.kind==='decision_cell'){
+        panel.append(node('p',target.tableRef+' · '+target.outputId+' · '+JSON.stringify(target.selections)))
+      }
+    }
+    for(const id of gap.caseRefs)panel.append(action(id+' · case を開く',()=>detail(id)))
+  }
   function gapCompare(gap){
     const panel=el('detail');panel.replaceChildren(node('h3',groupLabels[gap.group]+' · '+gap.id))
     panel.append(node('p',gap.group==='basis_unconfirmed'?'根拠未確認です。仕様欠落とは判定しません。':
@@ -583,9 +603,9 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
       if(group){
         const list=node('ul','')
         for(const g of data.gaps){
-          const li=node('li',''), first=g.caseRefs[0];li.append(action((first||'(case なし)')+' · '+g.code+(g.archived?' · 過去の候補':'')+(g.expectationRefs.length?' · '+g.expectationRefs.join(', '):''),()=>{gapPos.id=g.id;if(g.group==='conflict')conflictCompare(g);else gapCompare(g)}))
+          const li=node('li',''), first=g.caseRefs[0];li.append(action((first||'(case なし)')+' · '+(g.code||g.gapKind)+(g.archived?' · 過去の候補':'')+(g.expectationRefs.length?' · '+g.expectationRefs.join(', '):''),()=>{gapPos.id=g.id;if(g.formal)formalGapCompare(g);else if(g.group==='conflict')conflictCompare(g);else gapCompare(g)}))
           li.firstChild.dataset.gapId=g.id
-          li.append(action('手動レビュー',()=>{gapPos.id=g.id;reviewGap(g.id)}))
+          if(!g.formal)li.append(action('手動レビュー',()=>{gapPos.id=g.id;reviewGap(g.id)}))
           list.append(li)
         }
         if(!data.gaps.length)list.append(node('li','この区分の候補はありません。'))

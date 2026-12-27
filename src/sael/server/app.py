@@ -5412,18 +5412,28 @@ class Handler(BaseHTTPRequestHandler):
                         or any(not params[k].isascii() or not params[k].isdecimal() or len(params[k]) > 10
                                for k in ("start", "size"))
                         or not 1 <= int(params["size"]) <= 100
-                        or params.get("group", "undefined") not in ("undefined", "basis_unconfirmed", "conflict")):
+                        or params.get("group", "undefined") not in (
+                            "undefined", "basis_unconfirmed", "conflict", "spec_missing", "other")):
                     return self.error(400, "Invalid gap arguments")
                 model = next((m for m in versions if m.snapshot_id == params["snapshot"]), None)
                 if model is None:
                     return self.error(409, "Snapshot unavailable")
                 try:
                     from sael.combination.interaction_preview import gap_candidates
-                    all_records = gap_candidates(model)
+                    from sael.combination.formal_gap_read import registered_gaps
+                    formal = registered_gaps(model)
+                    try:
+                        all_records = gap_candidates(model)
+                    except FileNotFoundError:
+                        if not formal:
+                            raise
+                        all_records = []
+                    formal_ids = {g["id"] for g in formal}
+                    all_records = [g for g in all_records if g["id"] not in formal_ids] + formal
                     import sael.analysis.gap_workbench as gap_workbench
                     all_records += gap_workbench.archived_gaps(model, all_records)
                     records = [g for g in all_records if not params.get("group") or g["group"] == params["group"]]
-                    review_counts = gap_workbench.review_counts(model, all_records)
+                    review_counts = gap_workbench.review_counts(model, [g for g in all_records if not g.get("formal")])
                 except FileNotFoundError:
                     return self.error(404, "Interaction preview unavailable")
                 start, size = int(params["start"]), int(params["size"])
