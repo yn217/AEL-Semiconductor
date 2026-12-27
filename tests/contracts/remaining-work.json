@@ -478,7 +478,7 @@
       "area": "SoC・運用",
       "task": "DOCX/PDF・STA/CDC等adapter",
       "status": "open",
-      "evidence": "未確認または未実装。完了には実ファイル・試験証跡が必要"
+      "evidence": "部分実装。記録は evidence/m5-adapters/REM-053.md。DOC-AT-03・DOC-AT-05製品接続・EDA-AT-04・EDA-AT-05は未実装、OCR・忠実表示・UPF・商用生レポートは範囲外"
     },
     {
       "id": "REM-054",
