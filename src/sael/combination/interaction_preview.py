@@ -36,6 +36,24 @@ def _gap_index(model, cases, pairs, digest):
     return result
 
 
+def resource_relation_window(relations, index, labels):
+    """Include same-resource chains and their incident declarations for visible labels."""
+    pending = list(labels)
+    seen = set(labels)
+    selected = set()
+    while pending:
+        label = pending.pop()
+        for i in index.get(label, ()):
+            selected.add(i)
+            relation = relations[i]
+            if relation['kind'] == 'same':
+                for other in (relation['leftLabel'], relation['rightLabel']):
+                    if other not in seen:
+                        seen.add(other)
+                        pending.append(other)
+    return [relations[i] for i in sorted(selected)]
+
+
 def _case_index(case):
     steps = sorted(case['steps'], key=lambda step: step['edge'])
     positions = {step['id']: i for i, step in enumerate(steps)}
@@ -378,8 +396,7 @@ def interaction_page(model, *, start=0, size=50, case_id=None, matrix=None, pair
                                      edge=steps[step_positions[by_occurrence[key]['stepRef']]]['edge'])
                            for key in endpoints}
     labels = {label for occurrence in occurrences for label in occurrence_labels(occurrence)}
-    resource_ids = {i for label in labels for i in resource_index.get(label, ())}
-    resources = [case['resourceRelations'][i] for i in sorted(resource_ids)]
+    resources = resource_relation_window(case['resourceRelations'], resource_index, labels)
     visible = dict(id=case['id'], title=case['title'], initial=case['initial'], steps=window,
                    occurrences=occurrences, expectations=observations, relations=relations,
                    relatedOccurrences=related_occurrences, resourceRelations=resources)

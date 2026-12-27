@@ -1168,6 +1168,29 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
       for(const relation of c.resourceRelations)
         relations.append(node('p',relation.leftLabel+' / '+relation.rightLabel+' · '+relation.kind))
       if(c.relations.length||c.resourceRelations.length)out.append(relations)
+      if(c.occurrences.length>1){
+        const panel=node('details',''), heading=node('summary','動作ペアの時刻・transaction・資源を比較')
+        const left=node('select',''),right=node('select',''),result=node('p','')
+        left.setAttribute('aria-label','動作ペア A');right.setAttribute('aria-label','動作ペア B')
+        for(const occurrence of c.occurrences){
+          const label=[occurrence.id,occurrence.operationId,occurrence.phaseId,
+            occurrence.transactionLabel??occurrence.transactionRef??'transaction 未指定'].join(' · ')
+          for(const select of [left,right]){
+            const option=node('option',label);option.value=occurrence.id;select.append(option)
+          }
+        }
+        right.selectedIndex=1
+        const steps=new Map(c.steps.map(step=>[step.id,step]))
+        const occurrences=new Map(c.occurrences.map(o=>[o.id,o]))
+        const labels={same_edge:'同一edge',before:'Aが先',after:'Bが先',same:'同一',distinct:'別',
+          unknown:'不明',unbound:'未指定'}
+        function update(){
+          const pair=compareOccurrencePair(occurrences.get(left.value),occurrences.get(right.value),steps,c.resourceRelations)
+          result.textContent=pair?'時刻 '+labels[pair.timing]+' · transaction '+labels[pair.transaction]+
+            ' · 資源 '+labels[pair.resource]:'異なる動作を選択してください。'
+        }
+        left.onchange=right.onchange=update;update();panel.append(heading,left,right,result);out.append(panel)
+      }
       const table=node('table',''), header=node('tr',''),phaseRow=node('tr','')
       table.className='timing-grid'
       const grid=timelineGrid(c),phaseLabels={input:'入力刺激',pre:'pre',sample:'sample',post:'post'}
@@ -1446,3 +1469,31 @@ function timingFocus(root,items,position,selected){
     if(target){event.preventDefault();target.focus()}
   }
 }
+export function compareOccurrencePair(a,b,steps,relations){
+  if(!a||!b||a.id===b.id)return null
+  const sa=steps.get(a.stepRef),sb=steps.get(b.stepRef)
+  const timing=!sa||!sb||sa.domainRef!==sb.domainRef?'unknown':
+    sa.edge===sb.edge?'same_edge':sa.edge<sb.edge?'before':'after'
+  const ta=a.transactionLabel??a.transactionRef,tb=b.transactionLabel??b.transactionRef
+  const transaction=ta==null||tb==null?'unknown':ta===tb?'same':'distinct'
+  const parent=new Map()
+  function root(label){
+    let current=label
+    while(parent.has(current)&&parent.get(current)!==current)current=parent.get(current)
+    return current
+  }
+  for(const r of relations)if(r.kind==='same'){
+    const x=root(r.leftLabel),y=root(r.rightLabel)
+    if(x!==y)parent.set(y,x)
+  }
+  const distinct=relations.filter(r=>r.kind==='distinct').map(r=>[root(r.leftLabel),root(r.rightLabel)])
+  const labels=o=>[...new Set([...(o.resourceLabels||[]),...(o.resourceLabel==null?[]:[o.resourceLabel])])]
+  const left=labels(a),right=labels(b),states=new Set()
+  for(const x of left)for(const y of right){
+    const rx=root(x),ry=root(y)
+    states.add(rx===ry?'same':distinct.some(([p,q])=>(p===rx&&q===ry)||(p===ry&&q===rx))?'distinct':'unknown')
+  }
+  const resource=!left.length||!right.length?'unbound':states.size===1?[...states][0]:'unknown'
+  return {timing,transaction,resource}
+}
+
