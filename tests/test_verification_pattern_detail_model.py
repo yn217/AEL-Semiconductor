@@ -25,6 +25,9 @@ def bind(cp="CP1", **kw):
     return d
 
 
+RESOLVED = dict(PATTERN, expected=PATTERN["expected"][:1])
+
+
 def codes(detail, pattern=PATTERN):
     r = model_loader.inspect_pattern_detail(pattern, detail)
     return r, {d["code"] for d in r["diagnostics"]}
@@ -36,7 +39,7 @@ class PatternDetailTests(unittest.TestCase):
                       "observationBindings": [bind()]})
         self.assertFalse(r["executable"])
         self.assertEqual(c, {"expected-tbd-draft"})
-        self.assertEqual(r["status"], "checked")
+        self.assertEqual(r["status"], "unknown")
         self.assertEqual(PATTERN["expected"][1]["expected"], "TBD")
 
     def test_cycle_unknown_step_repeat(self):
@@ -86,7 +89,7 @@ class PatternDetailTests(unittest.TestCase):
                    "expected": [{"id": "CP1", "expected": "未定", "observables": ["x"]}]}
         detail = {"observationBindings": [bind()]}
         r, c = codes(detail, dict(pattern, lifecycle="draft"))
-        self.assertEqual((c, r["status"]), ({"expected-tbd-draft"}, "checked"))
+        self.assertEqual((c, r["status"]), ({"expected-tbd-draft"}, "unknown"))
         r, c = codes(detail, dict(pattern, lifecycle="approved"))
         self.assertIn("tbd-approved", c)
         self.assertEqual(r["status"], "invalid")
@@ -100,8 +103,8 @@ class PatternDetailTests(unittest.TestCase):
         detail = {"snapshotId": "s1", "profileId": "p1", "stepSchedules": [step("A")],
                   "observationBindings": [bind()]}
         inspect = model_loader.inspect_pattern_detail
-        self.assertEqual(inspect(PATTERN, detail, snapshot="s1", profile="p1")["status"], "checked")
-        r = inspect(PATTERN, detail, snapshot="s2", profile="p1")
+        self.assertEqual(inspect(RESOLVED, detail, snapshot="s1", profile="p1")["status"], "checked")
+        r = inspect(RESOLVED, detail, snapshot="s2", profile="p1")
         self.assertEqual(r["status"], "invalid")
         self.assertIn("snapshot-mismatch", {d["code"] for d in r["diagnostics"]})
         r = inspect(PATTERN, {"stepSchedules": [step("A")], "observationBindings": [bind()]}, snapshot="s1")
@@ -147,7 +150,7 @@ class PatternDetailTests(unittest.TestCase):
         self.assert_invalid({"stepSchedules": {}})
 
     def test_negative_offset_is_not_invented_as_error(self):
-        r, c = codes({"stepSchedules": [step("A", offset=-3)], "observationBindings": [bind()]})
+        r, c = codes({"stepSchedules": [step("A", offset=-3)], "observationBindings": [bind()]}, RESOLVED)
         self.assertEqual(r["status"], "checked")
         self.assertNotIn("cross-domain-offset", c)
 
@@ -198,9 +201,19 @@ class PatternDetailTests(unittest.TestCase):
     def test_provenance_fields_are_typed(self):
         prov = {"instanceRef": "u0", "artifactDigest": "sha256:ab", "sourceRef": "SRC-1",
                 "approvalState": "draft", "sourceAnchorRefs": ["SRC-1"]}
-        r, _ = codes({"stepSchedules": [step("A", **prov)], "observationBindings": [bind(instanceRef="u0")]})
+        r, _ = codes({"stepSchedules": [step("A", **prov)], "observationBindings": [bind(instanceRef="u0")]},
+                     RESOLVED)
         self.assertEqual((r["status"], r["unknownAttributes"]), ("checked", []))
         self.assert_invalid({"observationBindings": [bind(instanceRef=3)]})
+
+    def test_referenced_signals_and_anchors_must_resolve_when_catalog_given(self):
+        known = {"wr_accept", "SRC-1"}
+        detail = {"observationBindings": [bind()]}
+        r = model_loader.inspect_pattern_detail(PATTERN, detail, known_refs=known)
+        self.assertNotIn("unresolved-ref", {d["code"] for d in r["diagnostics"]})
+        r = model_loader.inspect_pattern_detail(PATTERN, detail, known_refs={"SRC-1"})
+        self.assertEqual(r["status"], "invalid")
+        self.assertIn("unresolved-ref", {d["code"] for d in r["diagnostics"]})
 
     def test_schema_is_valid_json(self):
         p = Path(__file__).resolve().parents[1] / "contracts" / "schemas" / "verification-pattern-detail-candidate.schema.json"

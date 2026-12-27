@@ -1045,10 +1045,10 @@ DETAIL_KEYS = {"patternRef", "snapshotId", "profileId", "stepSchedules", "observ
 BASIS_UNSTATED = {"", "guess", "unknown"}
 INVALID_DETAIL_CODES = {"pattern-ref-mismatch", "unknown-checkpoint", "unknown-step", "duplicate-step",
                         "dependency-cycle", "repeat-not-positive", "tbd-approved",
-                        "snapshot-mismatch", "profile-mismatch"}
+                        "snapshot-mismatch", "profile-mismatch", "unresolved-ref"}
 UNKNOWN_DETAIL_CODES = {"stimulus-only", "observation-only", "expected-time-missing", "unknown-phase",
                         "missing-basis", "cross-domain-offset", "snapshot-missing", "profile-missing",
-                        "tbd-draft", "expected-value-missing", "end-condition-missing"}
+                        "tbd-draft", "expected-tbd-draft", "expected-value-missing", "end-condition-missing"}
 
 
 def _has_tbd(value):
@@ -1070,8 +1070,11 @@ def check_pattern_detail_schema(detail):
             for e in _pattern_detail_validator().iter_errors(detail)]
 
 
-def inspect_pattern_detail(pattern, detail, *, snapshot=None, profile=None):
-    """Check docs/56 9.1/9.2 extension candidates; never executes them (MVP) nor fills TBD."""
+def inspect_pattern_detail(pattern, detail, *, snapshot=None, profile=None, known_refs=None):
+    """Check docs/56 9.1/9.2 extension candidates; never executes them (MVP) nor fills TBD.
+
+    known_refs: ids of signals and anchors that exist in the pinned input; None leaves them unverified.
+    """
     schema_errors = check_pattern_detail_schema(detail)
     if schema_errors:
         return {"executable": False, "diagnostics": [], "manualReview": [], "unknownAttributes": [],
@@ -1163,6 +1166,11 @@ def inspect_pattern_detail(pattern, detail, *, snapshot=None, profile=None):
         if (not b.get("signalRefs") or not b.get("sourceAnchorRefs")
                 or str(b.get("expectedOrigin", "")).strip().lower() in BASIS_UNSTATED):
             diag("missing-basis", ref)
+        if known_refs is not None:
+            for key in ("signalRefs", "checkerAnchorRefs", "sourceAnchorRefs"):
+                for target in b.get(key, []):
+                    if target not in known_refs:
+                        diag("unresolved-ref", target)
     if (steps or pattern.get("stimulus")) and not bindings:
         diag("stimulus-only", pid)
     if bindings and not steps and not pattern.get("stimulus"):
