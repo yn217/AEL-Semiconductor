@@ -71,11 +71,11 @@ class ArbitrationContractApi(unittest.TestCase):
         self.assertEqual(status, 200)
         validator().validate(body)
         data = body['data']
-        self.assertEqual(data['contract']['pointerUpdate']['formula'], 'pointerPost = (owner + 1) mod N')
+        self.assertEqual(data['contract']['pointerUpdate']['formula'], 'pointerPost = owner + 1')
         self.assertEqual(data['requesterTable']['selected'], 'unknown')
         self.assertEqual(data['fairnessJudgment']['status'], 'unknown')
         self.assertIn('lock rule', data['contract']['unknowns'])
-        self.assertEqual([e['pointerPost'] for e in data['timeline']['events']], [0, 0, 0])
+        self.assertEqual([e['pointerPost'] for e in data['timeline']['events']], [0, 0, 'unknown'])
         self.assertEqual(data['timeline']['status'], 'current')
 
     def test_unknown_state_does_not_become_ineligible(self):

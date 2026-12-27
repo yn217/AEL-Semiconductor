@@ -181,7 +181,12 @@
       "stage": "M2",
       "target": "DEV-019",
       "scope": "manual_only",
-      "verification": "not_run"
+      "verification": "not_run",
+      "targetCommit": "c1dd32c3",
+      "environment": "Windows 10 Home 10.0.19045 / Git Bash / Python 3.10.9 / 実ブラウザなし",
+      "reproduction": "独立oracle（10動作の骨格55/100、三つ組220）と比較する試験は未作成",
+      "executionResult": "未実行",
+      "unmetReason": "10動作の独立oracle比較を本作業で実行していない"
     },
     {
       "id": "EXP-AT-02",
@@ -197,7 +202,12 @@
       "stage": "M2",
       "target": "DEV-019",
       "scope": "full",
-      "verification": "not_run"
+      "verification": "not_run",
+      "targetCommit": "c1dd32c3",
+      "environment": "Windows 10 Home 10.0.19045 / Git Bash / Python 3.10.9 / 実ブラウザなし",
+      "reproduction": "python -m unittest discover -s tests -p test_combination_skeletons.py",
+      "executionResult": "関連試験 7 tests OK（同時対称の統合は未確認）",
+      "unmetReason": "順序逆転・異transaction・異資源の保持を正式に判定していない。独立レビュー未実施"
     },
     {
       "id": "EXP-AT-04",
@@ -205,7 +215,12 @@
       "stage": "M2",
       "target": "DEV-019",
       "scope": "full",
-      "verification": "not_run"
+      "verification": "not_run",
+      "targetCommit": "c1dd32c3",
+      "environment": "Windows 10 Home 10.0.19045 / Git Bash / Python 3.10.9 / 実ブラウザなし",
+      "reproduction": "python -m unittest discover -s tests -p test_combination_skeletons.py",
+      "executionResult": "関連試験 7 tests OK（中断・再開と完了3段階の製品経路を含む）",
+      "unmetReason": "lease切れ・停止再起動の全条件を正式に判定していない。独立レビュー未実施"
     },
     {
       "id": "EXP-AT-05",
@@ -213,7 +228,12 @@
       "stage": "M2",
       "target": "DEV-019",
       "scope": "full",
-      "verification": "not_run"
+      "verification": "not_run",
+      "targetCommit": "c1dd32c3",
+      "environment": "Windows 10 Home 10.0.19045 / Git Bash / Python 3.10.9 / 実ブラウザなし",
+      "reproduction": "新plan版の作成とCLI/APIでの差分再評価は未実装のため再現手順なし",
+      "executionResult": "未実行",
+      "unmetReason": "plan revisionは1固定（combination_skeletons.py）。reevaluation_diffは製品経路から呼ばれない"
     },
     {
       "id": "EXP-AT-06",
@@ -232,7 +252,7 @@
       "verification": "partial",
       "targetVersion": "0.92",
       "evidence": "tests/test_source_completeness.py",
-      "executionEvidence": "python -m unittest discover -s tests -p test_source_completeness.py: 9 tests OK",
+      "executionEvidence": "python -m unittest discover -s tests -p test_source_completeness.py: 11 tests OK",
       "unmetReason": "fixture covers unfetched units only; no run on a real specification source, no browser run, no independent review"
     },
     {
@@ -241,7 +261,12 @@
       "stage": "M2",
       "target": "DEV-019",
       "scope": "manual_only",
-      "verification": "not_run"
+      "verification": "not_run",
+      "targetCommit": "c1dd32c3",
+      "environment": "Windows 10 Home 10.0.19045 / Git Bash / Python 3.10.9 / 実ブラウザなし",
+      "reproduction": "3動作以上の未探索領域の表示はWorkbench未実装のため再現手順なし",
+      "executionResult": "未実行",
+      "unmetReason": "Workbench（3動作以上の未探索表示）が未実装"
     },
     {
       "id": "EXP-AT-09",
@@ -252,7 +277,7 @@
       "verification": "partial",
       "targetVersion": "0.92",
       "evidence": "tests/test_source_completeness.py",
-      "executionEvidence": "python -m unittest discover -s tests -p test_source_completeness.py: 9 tests OK",
+      "executionEvidence": "python -m unittest discover -s tests -p test_source_completeness.py: 11 tests OK",
       "unmetReason": "approval basis is checked on fixtures only; RTL-only refusal is not checked in the approval UI, no browser run, no independent review"
     },
     {
@@ -261,7 +286,12 @@
       "stage": "M2",
       "target": "DEV-019",
       "scope": "manual_only",
-      "verification": "not_run"
+      "verification": "not_run",
+      "targetCommit": "c1dd32c3",
+      "environment": "Windows 10 Home 10.0.19045 / Git Bash / Python 3.10.9 / 実ブラウザなし",
+      "reproduction": "予算切れ・blocked・failedの独立継続を確認する試験は本作業で未実行",
+      "executionResult": "未実行",
+      "unmetReason": "完了偽装なしの3段階表示はCLI/JSONのみ。Workbenchと独立試験が未実施"
     },
     {
       "id": "GREV-AT-01",
@@ -269,7 +299,12 @@
       "stage": "M2",
       "target": "DEV-020",
       "scope": "full",
-      "verification": "not_run"
+      "verification": "not_run",
+      "targetCommit": "c1dd32c3",
+      "environment": "Windows 10 Home 10.0.19045 / Git Bash / Python 3.10.9 / 実ブラウザなし",
+      "reproduction": "Gap一覧の画面操作（ブラウザ）は未実施",
+      "executionResult": "未実行",
+      "unmetReason": "Gap一覧の検索・担当・状態フィルタ、件数区分の表示が未実装。ブラウザ確認未実施"
     },
     {
       "id": "GREV-AT-02",
@@ -277,7 +312,12 @@
       "stage": "M2",
       "target": "DEV-020",
       "scope": "full",
-      "verification": "not_run"
+      "verification": "not_run",
+      "targetCommit": "c1dd32c3",
+      "environment": "Windows 10 Home 10.0.19045 / Git Bash / Python 3.10.9 / 実ブラウザなし",
+      "reproduction": "Gap一覧の画面操作（ブラウザ）は未実施",
+      "executionResult": "未実行",
+      "unmetReason": "Gap一覧のフィルタ・件数区分が未実装。ブラウザ確認未実施"
     },
     {
       "id": "GREV-AT-03",
@@ -285,7 +325,12 @@
       "stage": "M2",
       "target": "DEV-020",
       "scope": "full",
-      "verification": "not_run"
+      "verification": "not_run",
+      "targetCommit": "c1dd32c3",
+      "environment": "Windows 10 Home 10.0.19045 / Git Bash / Python 3.10.9 / 実ブラウザなし",
+      "reproduction": "Gap一覧の画面操作（ブラウザ）は未実施",
+      "executionResult": "未実行",
+      "unmetReason": "Gap一覧の件数区分と原文への戻りの実機確認が未実施。独立レビュー未実施"
     },
     {
       "id": "GREV-AT-04",
@@ -293,7 +338,12 @@
       "stage": "M2",
       "target": "DEV-020",
       "scope": "full",
-      "verification": "not_run"
+      "verification": "not_run",
+      "targetCommit": "c1dd32c3",
+      "environment": "Windows 10 Home 10.0.19045 / Git Bash / Python 3.10.9 / 実ブラウザなし",
+      "reproduction": "Gap一覧の画面操作（ブラウザ）は未実施",
+      "executionResult": "未実行",
+      "unmetReason": "Gap draftの修正・競合・影響の追跡を画面で確認していない。ブラウザ確認未実施"
     },
     {
       "id": "GREV-AT-05",
@@ -301,7 +351,12 @@
       "stage": "M2",
       "target": "DEV-020",
       "scope": "full",
-      "verification": "not_run"
+      "verification": "not_run",
+      "targetCommit": "c1dd32c3",
+      "environment": "Windows 10 Home 10.0.19045 / Git Bash / Python 3.10.9 / 実ブラウザなし",
+      "reproduction": "Gap一覧の画面操作（ブラウザ）は未実施",
+      "executionResult": "未実行",
+      "unmetReason": "Gap一覧の検索・フィルタが未実装。ブラウザ確認未実施"
     },
     {
       "id": "GREV-AT-06",
@@ -309,7 +364,12 @@
       "stage": "M2",
       "target": "DEV-020",
       "scope": "full",
-      "verification": "not_run"
+      "verification": "not_run",
+      "targetCommit": "c1dd32c3",
+      "environment": "Windows 10 Home 10.0.19045 / Git Bash / Python 3.10.9 / 実ブラウザなし",
+      "reproduction": "Gap一覧の画面操作（ブラウザ）は未実施",
+      "executionResult": "未実行",
+      "unmetReason": "Gap一覧の担当・状態別の件数表示が未実装。ブラウザ確認未実施"
     },
     {
       "id": "GREV-AT-07",
@@ -317,7 +377,12 @@
       "stage": "M2",
       "target": "DEV-020",
       "scope": "full",
-      "verification": "not_run"
+      "verification": "not_run",
+      "targetCommit": "c1dd32c3",
+      "environment": "Windows 10 Home 10.0.19045 / Git Bash / Python 3.10.9 / 実ブラウザなし",
+      "reproduction": "Gap一覧の画面操作（ブラウザ）は未実施",
+      "executionResult": "未実行",
+      "unmetReason": "Gap一覧の件数区分と原文への戻りが未実装。ブラウザ確認未実施"
     }
   ]
 }

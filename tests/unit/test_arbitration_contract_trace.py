@@ -51,7 +51,13 @@ class TraceCheck(unittest.TestCase):
 
 
 class ViewUnknowns(unittest.TestCase):
-    SPEC = "# t\n2 initiators arbitrate.\n### REQ-AWA-001 a\nline\n### REQ-AWA-006 b\nline\n"
+    SPEC = "# t\n2 initiators arbitrate.\n### REQ-AWA-001 a\nIDLE時のみAW要求を選択。\n### REQ-AWA-006 b\nline\n"
+
+    def test_selection_is_unknown_when_the_spec_does_not_state_the_idle_condition(self):
+        spec = self.SPEC.replace("IDLE時のみAW要求を選択。", "fixed priority only.")
+        view = ac.view(spec, "s1", "p1", requests=[1, 0], state="IDLE")
+        self.assertIsNone(view["requesterTable"]["rows"][0]["eligible"])
+        self.assertEqual(view["requesterTable"]["selected"], ac.UNKNOWN)
 
     def test_missing_state_makes_eligibility_and_selection_unknown(self):
         view = ac.view(self.SPEC, "s1", "p1", requests=[1, 0])

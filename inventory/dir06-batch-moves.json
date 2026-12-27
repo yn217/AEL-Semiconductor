@@ -1766,9 +1766,9 @@
       "category": "unit",
       "status": "existing-test",
       "sha256_before": "c47a705bd7e62a7adbdaf016e227c22edff7eac2423baaa58644b3aaa601eae5",
-      "sha256_after": "0d6b8eeea68efdd4aeb7cf0c700bcbfc1e06ff1755758e41e4e4b89b153915cc",
+      "sha256_after": "925dfc368be8880757d7f47330b392ec7de3b2e09b4f2efcf1d23873bd9bdb16",
       "content_changed": true,
-      "test_ids": 9,
+      "test_ids": 10,
       "skip_markers": 0,
       "collection": [
         {
@@ -1812,9 +1812,67 @@
           "reason": ""
         },
         {
+          "id": "test_arbitration_contract_trace.ViewUnknowns.test_selection_is_unknown_when_the_spec_does_not_state_the_idle_condition",
+          "skip": false,
+          "reason": ""
+        },
+        {
           "id": "test_arbitration_contract_trace.ViewUnknowns.test_spec_without_rules_reports_unknowns_not_values",
           "skip": false,
           "reason": ""
+        }
+      ],
+      "post_migration_changes": [
+        {
+          "source": "origin/main merge 4138eba8",
+          "previous_sha256": "0d6b8eeea68efdd4aeb7cf0c700bcbfc1e06ff1755758e41e4e4b89b153915cc",
+          "previous_collection": [
+            {
+              "id": "test_arbitration_contract_trace.TraceCheck.test_every_finding_carries_basis_and_resolvable_anchors",
+              "skip": false,
+              "reason": ""
+            },
+            {
+              "id": "test_arbitration_contract_trace.TraceCheck.test_invalid_config_and_length_mismatch_are_rejected",
+              "skip": false,
+              "reason": ""
+            },
+            {
+              "id": "test_arbitration_contract_trace.TraceCheck.test_keys_missing_from_observed_are_unjudged_not_pass",
+              "skip": false,
+              "reason": ""
+            },
+            {
+              "id": "test_arbitration_contract_trace.TraceCheck.test_matching_trace_has_no_findings_and_is_marked_tentative",
+              "skip": false,
+              "reason": ""
+            },
+            {
+              "id": "test_arbitration_contract_trace.TraceCheck.test_pointer_fault_is_d02_and_owner_fault_is_d04",
+              "skip": false,
+              "reason": ""
+            },
+            {
+              "id": "test_arbitration_contract_trace.TraceCheck.test_unknown_anchor_or_rule_does_not_resolve",
+              "skip": false,
+              "reason": ""
+            },
+            {
+              "id": "test_arbitration_contract_trace.ViewUnknowns.test_known_state_selects_and_view_without_requests_has_no_table",
+              "skip": false,
+              "reason": ""
+            },
+            {
+              "id": "test_arbitration_contract_trace.ViewUnknowns.test_missing_state_makes_eligibility_and_selection_unknown",
+              "skip": false,
+              "reason": ""
+            },
+            {
+              "id": "test_arbitration_contract_trace.ViewUnknowns.test_spec_without_rules_reports_unknowns_not_values",
+              "skip": false,
+              "reason": ""
+            }
+          ]
         }
       ]
     },
@@ -11018,11 +11076,21 @@
       "category": "acceptance",
       "status": "existing-test",
       "sha256_before": "825e3d15fb2cabaa3a1d20631abd5733b89d7d9df9ca74bd43a3053760e865c8",
-      "sha256_after": "f13fa7b7820730d1b9e294d03f3650fef219d2c69b1ac3d52883394036f09b96",
+      "sha256_after": "1259850477f37a234b4dae6f60728a2db1e9cbf5931d4561bea285c0ba181777",
       "content_changed": true,
-      "test_ids": 20,
+      "test_ids": 29,
       "skip_markers": 0,
       "collection": [
+        {
+          "id": "test_coherency_contract_acceptance.AT01OracleCompare.test_barrier_normal_and_boundary_match_oracle",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_coherency_contract_acceptance.AT01OracleCompare.test_eviction_and_snoop_normal_and_boundary_match_oracle",
+          "skip": false,
+          "reason": ""
+        },
         {
           "id": "test_coherency_contract_acceptance.AT01OracleCompare.test_fault_boundary_two_writers_differs_from_one",
           "skip": false,
@@ -11054,6 +11122,16 @@
           "reason": ""
         },
         {
+          "id": "test_coherency_contract_acceptance.AT02FaultInjection.test_read_view_shows_detection_with_evidence",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_coherency_contract_acceptance.AT02FaultInjection.test_single_expectation_not_flagged_as_conflict",
+          "skip": false,
+          "reason": ""
+        },
+        {
           "id": "test_coherency_contract_acceptance.AT03NoConfusion.test_absent_field_is_unknown_not_zero_or_false",
           "skip": false,
           "reason": ""
@@ -11079,7 +11157,22 @@
           "reason": ""
         },
         {
+          "id": "test_coherency_contract_acceptance.AT04BidirectionalNavigation.test_core_view_without_anchor_carries_no_spec_target",
+          "skip": false,
+          "reason": ""
+        },
+        {
           "id": "test_coherency_contract_acceptance.AT04BidirectionalNavigation.test_gui_navigation_exists",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_coherency_contract_acceptance.AT04BidirectionalNavigation.test_reverse_navigation_rtl_pattern_to_spec",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_coherency_contract_acceptance.AT05AnalysisStaleness.test_stale_line_states_never_judged_pass",
           "skip": false,
           "reason": ""
         },
@@ -11122,6 +11215,124 @@
           "id": "test_coherency_contract_acceptance.ContractIds.test_contract_lists_every_coh_id_unrun",
           "skip": false,
           "reason": ""
+        },
+        {
+          "id": "test_coherency_contract_acceptance.Sec7SameLineAndBarrier.test_barrier_before_and_after_changes_ordering_but_not_line_conflict",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_coherency_contract_acceptance.Sec7SameLineAndBarrier.test_same_line_write_and_eviction_detected_only_for_other_requester",
+          "skip": false,
+          "reason": ""
+        }
+      ],
+      "post_migration_changes": [
+        {
+          "source": "origin/main merge 4138eba8",
+          "previous_sha256": "f13fa7b7820730d1b9e294d03f3650fef219d2c69b1ac3d52883394036f09b96",
+          "previous_collection": [
+            {
+              "id": "test_coherency_contract_acceptance.AT01OracleCompare.test_fault_boundary_two_writers_differs_from_one",
+              "skip": false,
+              "reason": ""
+            },
+            {
+              "id": "test_coherency_contract_acceptance.AT01OracleCompare.test_line_bytes_boundary",
+              "skip": false,
+              "reason": ""
+            },
+            {
+              "id": "test_coherency_contract_acceptance.AT01OracleCompare.test_normal_and_boundary_match_oracle",
+              "skip": false,
+              "reason": ""
+            },
+            {
+              "id": "test_coherency_contract_acceptance.AT02FaultInjection.test_injected_conflicting_expectation_flagged",
+              "skip": false,
+              "reason": ""
+            },
+            {
+              "id": "test_coherency_contract_acceptance.AT02FaultInjection.test_injected_double_owner_detected_with_evidence",
+              "skip": false,
+              "reason": ""
+            },
+            {
+              "id": "test_coherency_contract_acceptance.AT02FaultInjection.test_injected_missing_info_detected_with_code",
+              "skip": false,
+              "reason": ""
+            },
+            {
+              "id": "test_coherency_contract_acceptance.AT03NoConfusion.test_absent_field_is_unknown_not_zero_or_false",
+              "skip": false,
+              "reason": ""
+            },
+            {
+              "id": "test_coherency_contract_acceptance.AT03NoConfusion.test_not_adopted_invariant_not_judged",
+              "skip": false,
+              "reason": ""
+            },
+            {
+              "id": "test_coherency_contract_acceptance.AT03NoConfusion.test_unknown_undefined_out_of_scope_distinct",
+              "skip": false,
+              "reason": ""
+            },
+            {
+              "id": "test_coherency_contract_acceptance.AT03NoConfusion.test_unlisted_outcome_unknown_not_pass",
+              "skip": false,
+              "reason": ""
+            },
+            {
+              "id": "test_coherency_contract_acceptance.AT04BidirectionalNavigation.test_core_view_carries_source_anchor",
+              "skip": false,
+              "reason": ""
+            },
+            {
+              "id": "test_coherency_contract_acceptance.AT04BidirectionalNavigation.test_gui_navigation_exists",
+              "skip": false,
+              "reason": ""
+            },
+            {
+              "id": "test_coherency_contract_acceptance.AT05Staleness.test_old_evidence_not_current_pass",
+              "skip": false,
+              "reason": ""
+            },
+            {
+              "id": "test_coherency_contract_acceptance.AT05Staleness.test_snapshot_or_profile_change_invalidates",
+              "skip": false,
+              "reason": ""
+            },
+            {
+              "id": "test_coherency_contract_acceptance.COHD01DoubleWriter.test_pair",
+              "skip": false,
+              "reason": ""
+            },
+            {
+              "id": "test_coherency_contract_acceptance.COHD02EvictSnoopUndefined.test_pair",
+              "skip": false,
+              "reason": ""
+            },
+            {
+              "id": "test_coherency_contract_acceptance.COHD03DirtyDataSource.test_pair",
+              "skip": false,
+              "reason": ""
+            },
+            {
+              "id": "test_coherency_contract_acceptance.COHD04BarrierObservation.test_pair",
+              "skip": false,
+              "reason": ""
+            },
+            {
+              "id": "test_coherency_contract_acceptance.COHD05DifferentLine.test_pair",
+              "skip": false,
+              "reason": ""
+            },
+            {
+              "id": "test_coherency_contract_acceptance.ContractIds.test_contract_lists_every_coh_id_unrun",
+              "skip": false,
+              "reason": ""
+            }
+          ]
         }
       ]
     },
@@ -19192,9 +19403,9 @@
       "category": "unit",
       "status": "existing-test",
       "sha256_before": "330a4b80863ba894efe2e2015dfe0775cf6b6af24713ff49b4e65dfea2fc283e",
-      "sha256_after": "cf71dfe166ba4003fcbdef35763c8d9a22ee8ee15af7f708689efbb4e4b22d04",
+      "sha256_after": "11c9fd6a285e266d7b59b5b81cc2237d957709bd9e1294b7a81114ae4b8ed656",
       "content_changed": true,
-      "test_ids": 16,
+      "test_ids": 27,
       "skip_markers": 0,
       "collection": [
         {
@@ -19233,6 +19444,11 @@
           "reason": ""
         },
         {
+          "id": "test_arbitration_contract.Arbitration.test_rr_exclusive_start_is_pointer_plus_one",
+          "skip": false,
+          "reason": ""
+        },
+        {
           "id": "test_arbitration_contract.Arbitration.test_rr_unknown_and_invalid",
           "skip": false,
           "reason": ""
@@ -19253,7 +19469,27 @@
           "reason": ""
         },
         {
+          "id": "test_arbitration_contract.ArbitrationContractTest.test_empty_requirement_body_gives_empty_text_not_error",
+          "skip": false,
+          "reason": ""
+        },
+        {
           "id": "test_arbitration_contract.ArbitrationContractTest.test_missing_sections_are_unknown",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_arbitration_contract.ArbitrationContractTest.test_negated_requester_count_and_reset_value_stay_unknown",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_arbitration_contract.ArbitrationContractTest.test_negated_rule_sentences_are_not_asserted",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_arbitration_contract.ArbitrationContractTest.test_placeholder_spec_body_gives_unknown_rules",
           "skip": false,
           "reason": ""
         },
@@ -19268,7 +19504,27 @@
           "reason": ""
         },
         {
+          "id": "test_arbitration_contract.ArbitrationContractTest.test_requester_count_accepts_requester_wording",
+          "skip": false,
+          "reason": ""
+        },
+        {
           "id": "test_arbitration_contract.ArbitrationContractTest.test_requester_table",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_arbitration_contract.ArbitrationContractTest.test_rule_phrase_in_other_sentence_does_not_assert_negated_one",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_arbitration_contract.ArbitrationContractTest.test_rule_sources_are_returned_with_their_spec_text",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_arbitration_contract.ArbitrationContractTest.test_rules_not_stated_in_the_spec_body_stay_unknown",
           "skip": false,
           "reason": ""
         },
@@ -19276,6 +19532,104 @@
           "id": "test_arbitration_contract.ArbitrationContractTest.test_stale_on_snapshot_or_profile_change",
           "skip": false,
           "reason": ""
+        },
+        {
+          "id": "test_arbitration_contract.ArbitrationContractTest.test_unstated_eligibility_rule_gives_unknown_not_idle_selection",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_arbitration_contract.ArbitrationContractTest.test_unstated_pointer_update_rule_gives_unknown_pointer",
+          "skip": false,
+          "reason": ""
+        }
+      ],
+      "post_migration_changes": [
+        {
+          "source": "origin/main merge 4138eba8",
+          "previous_sha256": "cf71dfe166ba4003fcbdef35763c8d9a22ee8ee15af7f708689efbb4e4b22d04",
+          "previous_collection": [
+            {
+              "id": "test_arbitration_contract.Arbitration.test_d01_three_simultaneous_requests_follow_pointer_with_wrap",
+              "skip": false,
+              "reason": ""
+            },
+            {
+              "id": "test_arbitration_contract.Arbitration.test_d02_pointer_updates_only_at_declared_event",
+              "skip": false,
+              "reason": ""
+            },
+            {
+              "id": "test_arbitration_contract.Arbitration.test_d03_stall_grant_hold",
+              "skip": false,
+              "reason": ""
+            },
+            {
+              "id": "test_arbitration_contract.Arbitration.test_d04_lock_boundaries",
+              "skip": false,
+              "reason": ""
+            },
+            {
+              "id": "test_arbitration_contract.Arbitration.test_d05_fairness_needs_assumptions_and_is_never_proven_by_a_trace",
+              "skip": false,
+              "reason": ""
+            },
+            {
+              "id": "test_arbitration_contract.Arbitration.test_eligible_is_request_and_permit",
+              "skip": false,
+              "reason": ""
+            },
+            {
+              "id": "test_arbitration_contract.Arbitration.test_present_and_accept_are_distinct",
+              "skip": false,
+              "reason": ""
+            },
+            {
+              "id": "test_arbitration_contract.Arbitration.test_rr_unknown_and_invalid",
+              "skip": false,
+              "reason": ""
+            },
+            {
+              "id": "test_arbitration_contract.Arbitration.test_unknown_presentation_and_priority_do_not_become_decisions",
+              "skip": false,
+              "reason": ""
+            },
+            {
+              "id": "test_arbitration_contract.ArbitrationContractTest.test_anomalies_and_reset",
+              "skip": false,
+              "reason": ""
+            },
+            {
+              "id": "test_arbitration_contract.ArbitrationContractTest.test_contract_from_spec",
+              "skip": false,
+              "reason": ""
+            },
+            {
+              "id": "test_arbitration_contract.ArbitrationContractTest.test_missing_sections_are_unknown",
+              "skip": false,
+              "reason": ""
+            },
+            {
+              "id": "test_arbitration_contract.ArbitrationContractTest.test_pointer_held_during_stall",
+              "skip": false,
+              "reason": ""
+            },
+            {
+              "id": "test_arbitration_contract.ArbitrationContractTest.test_present_accept_complete_pointer",
+              "skip": false,
+              "reason": ""
+            },
+            {
+              "id": "test_arbitration_contract.ArbitrationContractTest.test_requester_table",
+              "skip": false,
+              "reason": ""
+            },
+            {
+              "id": "test_arbitration_contract.ArbitrationContractTest.test_stale_on_snapshot_or_profile_change",
+              "skip": false,
+              "reason": ""
+            }
+          ]
         }
       ]
     },
@@ -19285,7 +19639,7 @@
       "category": "unit",
       "status": "existing-test",
       "sha256_before": "69dad9b56101dcc4a6b5b44953bd5d595866d614b80e5e80313a5a63d3334b91",
-      "sha256_after": "d3e4c3be4ee70ecc785a71f3012e9829b5bdc76134fc5077c8110aeb37369f44",
+      "sha256_after": "10bee13381b516ffea9a05d2c1d72eb4c826eb00d6ccca8482ba371e3f35363f",
       "content_changed": true,
       "test_ids": 4,
       "skip_markers": 0,
@@ -19309,6 +19663,34 @@
           "id": "test_arbitration_contract_api.ArbitrationContractApi.test_unknown_state_does_not_become_ineligible",
           "skip": false,
           "reason": ""
+        }
+      ],
+      "post_migration_changes": [
+        {
+          "source": "origin/main merge 4138eba8",
+          "previous_sha256": "d3e4c3be4ee70ecc785a71f3012e9829b5bdc76134fc5077c8110aeb37369f44",
+          "previous_collection": [
+            {
+              "id": "test_arbitration_contract_api.ArbitrationContractApi.test_contract_table_timeline_and_unknowns",
+              "skip": false,
+              "reason": ""
+            },
+            {
+              "id": "test_arbitration_contract_api.ArbitrationContractApi.test_error_cases",
+              "skip": false,
+              "reason": ""
+            },
+            {
+              "id": "test_arbitration_contract_api.ArbitrationContractApi.test_snapshot_and_profile_mismatch_conflict",
+              "skip": false,
+              "reason": ""
+            },
+            {
+              "id": "test_arbitration_contract_api.ArbitrationContractApi.test_unknown_state_does_not_become_ineligible",
+              "skip": false,
+              "reason": ""
+            }
+          ]
         }
       ]
     },
@@ -30488,9 +30870,9 @@
       "category": "unit",
       "status": "existing-test",
       "sha256_before": "c5fe0f62c0897159ed6ad402fa4505c26b9b2b6684b703f2c1eaada2af7e089b",
-      "sha256_after": "8376352ff2b096bef675677f6f5e9e9b6080ece9a15ef5ad8430751ccece93c5",
+      "sha256_after": "5ae993dfa9c4133976b5fb65e4393cf81d6a45eaff5c46e55d1a9c555ff4a519",
       "content_changed": true,
-      "test_ids": 24,
+      "test_ids": 36,
       "skip_markers": 0,
       "collection": [
         {
@@ -30519,6 +30901,11 @@
           "reason": ""
         },
         {
+          "id": "test_memory_contract.ExpectedTests.test_cross_domain_read_write_makes_memory_undefined",
+          "skip": false,
+          "reason": ""
+        },
+        {
           "id": "test_memory_contract.ExpectedTests.test_different_domains_collide_as_undefined",
           "skip": false,
           "reason": ""
@@ -30529,7 +30916,27 @@
           "reason": ""
         },
         {
+          "id": "test_memory_contract.ExpectedTests.test_mask_is_lanes_of_write_mask_granularity",
+          "skip": false,
+          "reason": ""
+        },
+        {
           "id": "test_memory_contract.ExpectedTests.test_mask_keeps_unmasked_bits_and_partial_write_needs_pre",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_memory_contract.ExpectedTests.test_mask_relation_rule_is_not_applied_to_read_write",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_memory_contract.ExpectedTests.test_mask_without_granularity_is_unknown_and_bad_granularity_is_rejected",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_memory_contract.ExpectedTests.test_missing_clock_domain_on_collision_is_unknown",
           "skip": false,
           "reason": ""
         },
@@ -30554,12 +30961,37 @@
           "reason": ""
         },
         {
+          "id": "test_memory_contract.ExpectedTests.test_rule_bound_to_other_profile_or_snapshot_is_not_applied",
+          "skip": false,
+          "reason": ""
+        },
+        {
           "id": "test_memory_contract.ExpectedTests.test_rule_for_different_operation_or_timing_is_not_applied",
           "skip": false,
           "reason": ""
         },
         {
+          "id": "test_memory_contract.ExpectedTests.test_several_writers_to_one_address_make_the_read_unknown_in_any_order",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_memory_contract.ExpectedTests.test_three_writers_judge_overlap_across_all_pairs",
+          "skip": false,
+          "reason": ""
+        },
+        {
           "id": "test_memory_contract.ExpectedTests.test_unrelated_domain_does_not_poison_same_domain_collision",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_memory_contract.ExpectedTests.test_write_result_applies_only_to_a_read_write_collision",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_memory_contract.ExpectedTests.test_write_result_undefined_and_unknown_are_reflected",
           "skip": false,
           "reason": ""
         },
@@ -30594,7 +31026,17 @@
           "reason": ""
         },
         {
+          "id": "test_memory_contract.MemoryContract.test_pair_mask_relation_follows_granularity_lanes",
+          "skip": false,
+          "reason": ""
+        },
+        {
           "id": "test_memory_contract.MemoryContract.test_read_latency_points_are_distinct",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_memory_contract.MemoryContract.test_unsourced_collision_rule_is_unknown_for_read_and_update",
           "skip": false,
           "reason": ""
         },
@@ -30612,6 +31054,134 @@
           "id": "test_memory_contract.ReadCheckAndEvidenceTests.test_read_result_values_and_invalid_policy",
           "skip": false,
           "reason": ""
+        }
+      ],
+      "post_migration_changes": [
+        {
+          "source": "origin/main merge 4138eba8",
+          "previous_sha256": "8376352ff2b096bef675677f6f5e9e9b6080ece9a15ef5ad8430751ccece93c5",
+          "previous_collection": [
+            {
+              "id": "test_memory_contract.CombinationTests.test_bank_relation_needs_a_stated_mapping",
+              "skip": false,
+              "reason": ""
+            },
+            {
+              "id": "test_memory_contract.CombinationTests.test_port_combinations",
+              "skip": false,
+              "reason": ""
+            },
+            {
+              "id": "test_memory_contract.CompareTests.test_json_address_keys_compare_and_conflicts_are_rejected",
+              "skip": false,
+              "reason": ""
+            },
+            {
+              "id": "test_memory_contract.CompareTests.test_spec_macro_rtl_rows_and_staleness",
+              "skip": false,
+              "reason": ""
+            },
+            {
+              "id": "test_memory_contract.CompareTests.test_unknown_expectation_is_never_a_match",
+              "skip": false,
+              "reason": ""
+            },
+            {
+              "id": "test_memory_contract.ExpectedTests.test_different_domains_collide_as_undefined",
+              "skip": false,
+              "reason": ""
+            },
+            {
+              "id": "test_memory_contract.ExpectedTests.test_invalid_input_is_rejected",
+              "skip": false,
+              "reason": ""
+            },
+            {
+              "id": "test_memory_contract.ExpectedTests.test_mask_keeps_unmasked_bits_and_partial_write_needs_pre",
+              "skip": false,
+              "reason": ""
+            },
+            {
+              "id": "test_memory_contract.ExpectedTests.test_missing_or_unsourced_rule_is_unknown_not_guessed",
+              "skip": false,
+              "reason": ""
+            },
+            {
+              "id": "test_memory_contract.ExpectedTests.test_old_new_no_change_are_distinguished",
+              "skip": false,
+              "reason": ""
+            },
+            {
+              "id": "test_memory_contract.ExpectedTests.test_overlapping_writes_need_a_sourced_priority",
+              "skip": false,
+              "reason": ""
+            },
+            {
+              "id": "test_memory_contract.ExpectedTests.test_read_response_and_memory_write_policy_are_independent",
+              "skip": false,
+              "reason": ""
+            },
+            {
+              "id": "test_memory_contract.ExpectedTests.test_rule_for_different_operation_or_timing_is_not_applied",
+              "skip": false,
+              "reason": ""
+            },
+            {
+              "id": "test_memory_contract.ExpectedTests.test_unrelated_domain_does_not_poison_same_domain_collision",
+              "skip": false,
+              "reason": ""
+            },
+            {
+              "id": "test_memory_contract.MemoryContract.test_address_and_mask_checks",
+              "skip": false,
+              "reason": ""
+            },
+            {
+              "id": "test_memory_contract.MemoryContract.test_bank_row_mapping",
+              "skip": false,
+              "reason": ""
+            },
+            {
+              "id": "test_memory_contract.MemoryContract.test_d01_d03_read_response_and_update_are_separate",
+              "skip": false,
+              "reason": ""
+            },
+            {
+              "id": "test_memory_contract.MemoryContract.test_d04_duplicate_write_priority",
+              "skip": false,
+              "reason": ""
+            },
+            {
+              "id": "test_memory_contract.MemoryContract.test_d05_cross_domain",
+              "skip": false,
+              "reason": ""
+            },
+            {
+              "id": "test_memory_contract.MemoryContract.test_pair_classification",
+              "skip": false,
+              "reason": ""
+            },
+            {
+              "id": "test_memory_contract.MemoryContract.test_read_latency_points_are_distinct",
+              "skip": false,
+              "reason": ""
+            },
+            {
+              "id": "test_memory_contract.ReadCheckAndEvidenceTests.test_check_read_pass_fail_unknown",
+              "skip": false,
+              "reason": ""
+            },
+            {
+              "id": "test_memory_contract.ReadCheckAndEvidenceTests.test_evidence_state",
+              "skip": false,
+              "reason": ""
+            },
+            {
+              "id": "test_memory_contract.ReadCheckAndEvidenceTests.test_read_result_values_and_invalid_policy",
+              "skip": false,
+              "reason": ""
+            }
+          ]
         }
       ]
     },
@@ -30684,11 +31254,16 @@
       "category": "unit",
       "status": "existing-test",
       "sha256_before": "c5e75f22634935b5f4d95bccc121e92d3a576c307da371be64f534519b0f8410",
-      "sha256_after": "1ff1e009ece299341cd01d7db0cefa321d230732cb134658474318f6a997334b",
+      "sha256_after": "58e89f579afe870c4b2dfe362e49869b33e6a12577a744fdc059ea2e3cf6d71a",
       "content_changed": true,
-      "test_ids": 11,
+      "test_ids": 36,
       "skip_markers": 0,
       "collection": [
+        {
+          "id": "test_memory_contract_exploration.MemoryExplorationTests.test_address_categories_map_to_their_own_address",
+          "skip": false,
+          "reason": ""
+        },
         {
           "id": "test_memory_contract_exploration.MemoryExplorationTests.test_all_categories_registered_and_mapped_to_obligations",
           "skip": false,
@@ -30700,12 +31275,77 @@
           "reason": ""
         },
         {
+          "id": "test_memory_contract_exploration.MemoryExplorationTests.test_cells_carry_snapshot_profile_and_instance",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_memory_contract_exploration.MemoryExplorationTests.test_cells_record_condition_action_resource_time_division",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_memory_contract_exploration.MemoryExplorationTests.test_contradicting_absence_is_unknown_not_excluded",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_memory_contract_exploration.MemoryExplorationTests.test_cross_domain_write_collision_is_gap_and_same_domain_needs_policy",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_memory_contract_exploration.MemoryExplorationTests.test_duplicate_port_ids_are_rejected",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_memory_contract_exploration.MemoryExplorationTests.test_empty_ports_are_unknown_not_excluded",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_memory_contract_exploration.MemoryExplorationTests.test_evidence_without_identity_is_neither_explored_nor_stale",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_memory_contract_exploration.MemoryExplorationTests.test_invalid_bank_count_is_unknown_not_single_bank",
+          "skip": false,
+          "reason": ""
+        },
+        {
           "id": "test_memory_contract_exploration.MemoryExplorationTests.test_invalid_inputs",
           "skip": false,
           "reason": ""
         },
         {
+          "id": "test_memory_contract_exploration.MemoryExplorationTests.test_invalid_port_kind_is_rejected",
+          "skip": false,
+          "reason": ""
+        },
+        {
           "id": "test_memory_contract_exploration.MemoryExplorationTests.test_ledger_explored_and_stale_by_snapshot_or_profile",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_memory_contract_exploration.MemoryExplorationTests.test_ledger_from_another_instance_is_stale_not_explored",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_memory_contract_exploration.MemoryExplorationTests.test_mask_all_and_mask_none_have_no_stated_expectation",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_memory_contract_exploration.MemoryExplorationTests.test_missing_or_malformed_inputs_are_not_defined_or_accepted",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_memory_contract_exploration.MemoryExplorationTests.test_missing_ports_are_unknown_not_excluded",
           "skip": false,
           "reason": ""
         },
@@ -30720,7 +31360,57 @@
           "reason": ""
         },
         {
+          "id": "test_memory_contract_exploration.MemoryExplorationTests.test_reachability_is_unknown_and_independent_of_expected_definition",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_memory_contract_exploration.MemoryExplorationTests.test_read_only_pair_read_read_is_not_a_rw_pair",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_memory_contract_exploration.MemoryExplorationTests.test_read_write_expectation_needs_stated_update_result",
+          "skip": false,
+          "reason": ""
+        },
+        {
           "id": "test_memory_contract_exploration.MemoryExplorationTests.test_registers_in_decision_table_and_maps_to_09",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_memory_contract_exploration.MemoryExplorationTests.test_registration_checks_profile_and_snapshot",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_memory_contract_exploration.MemoryExplorationTests.test_registration_rows_differ_by_instance",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_memory_contract_exploration.MemoryExplorationTests.test_scrub_without_ecc_is_unknown",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_memory_contract_exploration.MemoryExplorationTests.test_single_read_write_port_is_not_a_port_pair",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_memory_contract_exploration.MemoryExplorationTests.test_stated_absence_of_init_and_reset_is_not_applicable",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_memory_contract_exploration.MemoryExplorationTests.test_stated_bank_mapping_has_no_09_expectation",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_memory_contract_exploration.MemoryExplorationTests.test_two_rw_ports_map_read_read_to_their_pair_obligation",
           "skip": false,
           "reason": ""
         },
@@ -30740,9 +31430,77 @@
           "reason": ""
         },
         {
+          "id": "test_memory_contract_exploration.MemoryExplorationTests.test_unstated_init_and_reset_remain_unknown",
+          "skip": false,
+          "reason": ""
+        },
+        {
           "id": "test_memory_contract_exploration.MemoryExplorationTests.test_unstated_same_address_policy_stays_a_gap_reference",
           "skip": false,
           "reason": ""
+        }
+      ],
+      "post_migration_changes": [
+        {
+          "source": "origin/main merge 4138eba8",
+          "previous_sha256": "1ff1e009ece299341cd01d7db0cefa321d230732cb134658474318f6a997334b",
+          "previous_collection": [
+            {
+              "id": "test_memory_contract_exploration.MemoryExplorationTests.test_all_categories_registered_and_mapped_to_obligations",
+              "skip": false,
+              "reason": ""
+            },
+            {
+              "id": "test_memory_contract_exploration.MemoryExplorationTests.test_categories_without_09_obligation_kind_say_so",
+              "skip": false,
+              "reason": ""
+            },
+            {
+              "id": "test_memory_contract_exploration.MemoryExplorationTests.test_invalid_inputs",
+              "skip": false,
+              "reason": ""
+            },
+            {
+              "id": "test_memory_contract_exploration.MemoryExplorationTests.test_ledger_explored_and_stale_by_snapshot_or_profile",
+              "skip": false,
+              "reason": ""
+            },
+            {
+              "id": "test_memory_contract_exploration.MemoryExplorationTests.test_non_int_bank_count_is_unknown",
+              "skip": false,
+              "reason": ""
+            },
+            {
+              "id": "test_memory_contract_exploration.MemoryExplorationTests.test_not_applicable_needs_structure_or_stated_absence",
+              "skip": false,
+              "reason": ""
+            },
+            {
+              "id": "test_memory_contract_exploration.MemoryExplorationTests.test_registers_in_decision_table_and_maps_to_09",
+              "skip": false,
+              "reason": ""
+            },
+            {
+              "id": "test_memory_contract_exploration.MemoryExplorationTests.test_unknown_ledger_category_is_rejected",
+              "skip": false,
+              "reason": ""
+            },
+            {
+              "id": "test_memory_contract_exploration.MemoryExplorationTests.test_unpinned_ledger_and_malformed_absence_do_not_confirm_coverage",
+              "skip": false,
+              "reason": ""
+            },
+            {
+              "id": "test_memory_contract_exploration.MemoryExplorationTests.test_unstated_features_are_unknown_not_excluded",
+              "skip": false,
+              "reason": ""
+            },
+            {
+              "id": "test_memory_contract_exploration.MemoryExplorationTests.test_unstated_same_address_policy_stays_a_gap_reference",
+              "skip": false,
+              "reason": ""
+            }
+          ]
         }
       ]
     },
@@ -33678,9 +34436,9 @@
       "category": "unit",
       "status": "existing-test",
       "sha256_before": "3e338817962677b6aad0ce431ae0507d4e1b42ece46e76b8f8fffe577253ed34",
-      "sha256_after": "b1aa84703ea3a6da0ccfbbb869c824a22b7b056513e021d43cf717a2699599f3",
+      "sha256_after": "423dd950ed42b6a26dc58bd20503ab36b11aac6035391385f0b2d8db8d523492",
       "content_changed": true,
-      "test_ids": 11,
+      "test_ids": 22,
       "skip_markers": 0,
       "collection": [
         {
@@ -33694,7 +34452,22 @@
           "reason": ""
         },
         {
+          "id": "test_register_map_exploration.Exploration.test_derived_values_without_source_anchor_are_unknown",
+          "skip": false,
+          "reason": ""
+        },
+        {
           "id": "test_register_map_exploration.Exploration.test_disabled_and_read_only_bits_are_non_target",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_register_map_exploration.Exploration.test_empty_or_partial_cases_are_rejected",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_register_map_exploration.Exploration.test_expectation_without_value_is_rejected",
           "skip": false,
           "reason": ""
         },
@@ -33709,12 +34482,52 @@
           "reason": ""
         },
         {
-          "id": "test_register_map_exploration.Exploration.test_race_without_priority_is_unknown",
+          "id": "test_register_map_exploration.Exploration.test_race_needs_priority_and_its_own_anchor",
           "skip": false,
           "reason": ""
         },
         {
           "id": "test_register_map_exploration.Exploration.test_unknown_access_yields_unknown_update",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_register_map_exploration.GapFixes.test_hit_miss_sides_come_from_offset_and_width",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_register_map_exploration.GapFixes.test_race_on_non_w1c_bit_stays_unknown",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_register_map_exploration.GapFixes.test_shadow_commit_and_reset_must_be_stated_booleans",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_register_map_exploration.GapFixes.test_single_w1c_bit_without_conflict_is_derived",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_register_map_exploration.GapFixes.test_structural_overlap_blocks_derivation",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_register_map_exploration.InputChecks.test_locked_or_unspecified_byte_enable_stays_unknown",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_register_map_exploration.InputChecks.test_unanchored_priority_and_lock_are_not_resolved",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_register_map_exploration.InputChecks.test_wrong_type_or_out_of_range_inputs_are_rejected",
           "skip": false,
           "reason": ""
         },
@@ -33737,6 +34550,69 @@
           "id": "test_register_map_exploration.NoRuleAxesAndRegistration.test_registration_and_obligation_mapping",
           "skip": false,
           "reason": ""
+        }
+      ],
+      "post_migration_changes": [
+        {
+          "source": "origin/main merge 4138eba8",
+          "previous_sha256": "b1aa84703ea3a6da0ccfbbb869c824a22b7b056513e021d43cf717a2699599f3",
+          "previous_collection": [
+            {
+              "id": "test_register_map_exploration.Exploration.test_byte_enable_separates_three_expectations",
+              "skip": false,
+              "reason": ""
+            },
+            {
+              "id": "test_register_map_exploration.Exploration.test_default_is_unexplored_and_not_applicable_needs_reason",
+              "skip": false,
+              "reason": ""
+            },
+            {
+              "id": "test_register_map_exploration.Exploration.test_disabled_and_read_only_bits_are_non_target",
+              "skip": false,
+              "reason": ""
+            },
+            {
+              "id": "test_register_map_exploration.Exploration.test_no_rule_axis_stays_unknown_and_unanchored_value_is_ignored",
+              "skip": false,
+              "reason": ""
+            },
+            {
+              "id": "test_register_map_exploration.Exploration.test_obligation_mapping_and_errors",
+              "skip": false,
+              "reason": ""
+            },
+            {
+              "id": "test_register_map_exploration.Exploration.test_race_without_priority_is_unknown",
+              "skip": false,
+              "reason": ""
+            },
+            {
+              "id": "test_register_map_exploration.Exploration.test_unknown_access_yields_unknown_update",
+              "skip": false,
+              "reason": ""
+            },
+            {
+              "id": "test_register_map_exploration.NoRuleAxesAndRegistration.test_boundary_lock_write_and_shadow_commit_reset_use_only_anchored_values",
+              "skip": false,
+              "reason": ""
+            },
+            {
+              "id": "test_register_map_exploration.NoRuleAxesAndRegistration.test_every_no_rule_axis_stays_unknown_and_is_declared",
+              "skip": false,
+              "reason": ""
+            },
+            {
+              "id": "test_register_map_exploration.NoRuleAxesAndRegistration.test_profile_and_version_differences_are_rejected",
+              "skip": false,
+              "reason": ""
+            },
+            {
+              "id": "test_register_map_exploration.NoRuleAxesAndRegistration.test_registration_and_obligation_mapping",
+              "skip": false,
+              "reason": ""
+            }
+          ]
         }
       ]
     },
@@ -33914,9 +34790,9 @@
       "category": "unit",
       "status": "existing-test",
       "sha256_before": "413e4bff9de53dfc5382bb8c986fb295dbeab3f73635389b863c69cfc6b1c198",
-      "sha256_after": "d35b3b4cdf9e2309d30885de847eac69dc94ce4da082d9d405c148e94e408513",
+      "sha256_after": "5a3a3e6f864be74e4d4b3b9a5d4b7456be39f219104bde860ef2726d6b0ad9bc",
       "content_changed": true,
-      "test_ids": 11,
+      "test_ids": 14,
       "skip_markers": 0,
       "collection": [
         {
@@ -33931,6 +34807,11 @@
         },
         {
           "id": "test_register_map_view.View.test_bad_field_range_reported_not_crashing",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_register_map_view.View.test_declared_alias_requires_identical_range",
           "skip": false,
           "reason": ""
         },
@@ -33965,7 +34846,17 @@
           "reason": ""
         },
         {
+          "id": "test_register_map_view.View.test_reset_out_of_range_is_reported_not_hidden",
+          "skip": false,
+          "reason": ""
+        },
+        {
           "id": "test_register_map_view.View.test_reset_unknown_and_zero_differ_and_radix",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_register_map_view.View.test_snapshot_must_match_requested",
           "skip": false,
           "reason": ""
         },
@@ -33973,6 +34864,69 @@
           "id": "test_register_map_view.View.test_unknown_reset_never_shown_as_a_value",
           "skip": false,
           "reason": ""
+        }
+      ],
+      "post_migration_changes": [
+        {
+          "source": "origin/main merge 4138eba8",
+          "previous_sha256": "d35b3b4cdf9e2309d30885de847eac69dc94ce4da082d9d405c148e94e408513",
+          "previous_collection": [
+            {
+              "id": "test_register_map_view.View.test_address_table_and_msb_left_band",
+              "skip": false,
+              "reason": ""
+            },
+            {
+              "id": "test_register_map_view.View.test_array_stride_and_unknown_stride",
+              "skip": false,
+              "reason": ""
+            },
+            {
+              "id": "test_register_map_view.View.test_bad_field_range_reported_not_crashing",
+              "skip": false,
+              "reason": ""
+            },
+            {
+              "id": "test_register_map_view.View.test_matching_profile_and_snapshot_are_carried_and_versions_not_mixed",
+              "skip": false,
+              "reason": ""
+            },
+            {
+              "id": "test_register_map_view.View.test_mirror_and_actual_are_separate",
+              "skip": false,
+              "reason": ""
+            },
+            {
+              "id": "test_register_map_view.View.test_missing_bits_never_reserved_and_links_unknown",
+              "skip": false,
+              "reason": ""
+            },
+            {
+              "id": "test_register_map_view.View.test_overlap_versus_declared_alias",
+              "skip": false,
+              "reason": ""
+            },
+            {
+              "id": "test_register_map_view.View.test_oversized_and_overlapping_arrays_are_reported",
+              "skip": false,
+              "reason": ""
+            },
+            {
+              "id": "test_register_map_view.View.test_profile_mismatch_and_bad_input",
+              "skip": false,
+              "reason": ""
+            },
+            {
+              "id": "test_register_map_view.View.test_reset_unknown_and_zero_differ_and_radix",
+              "skip": false,
+              "reason": ""
+            },
+            {
+              "id": "test_register_map_view.View.test_unknown_reset_never_shown_as_a_value",
+              "skip": false,
+              "reason": ""
+            }
+          ]
         }
       ]
     },
@@ -42920,9 +43874,9 @@
       "category": "unit",
       "status": "existing-test",
       "sha256_before": "e21d2e5d695f31a873b55ac7eedb3ad0cdb1d227cf1425d85d45b613dae1e25e",
-      "sha256_after": "a761b529fe1351e00a228a82ec09165733318c326748f68fc0504c83a62885b7",
+      "sha256_after": "7218ccc436c88289852396f450fb85043fc65334ffe6607d7e7dcd880bf88403",
       "content_changed": true,
-      "test_ids": 6,
+      "test_ids": 7,
       "skip_markers": 0,
       "collection": [
         {
@@ -42951,9 +43905,52 @@
           "reason": ""
         },
         {
+          "id": "test_combination_skeletons.CombinationSkeletonTests.test_product_path_reports_three_separate_completion_stages",
+          "skip": false,
+          "reason": ""
+        },
+        {
           "id": "test_combination_skeletons.CombinationSkeletonTests.test_work_rejects_changed_snapshot_and_conflicting_commit_recovery",
           "skip": false,
           "reason": ""
+        }
+      ],
+      "post_migration_changes": [
+        {
+          "source": "origin/main merge 4138eba8",
+          "previous_sha256": "a761b529fe1351e00a228a82ec09165733318c326748f68fc0504c83a62885b7",
+          "previous_collection": [
+            {
+              "id": "test_combination_skeletons.CombinationSkeletonTests.test_ai_count_and_self_evaluation_never_end_a_partly_enumerated_run",
+              "skip": false,
+              "reason": ""
+            },
+            {
+              "id": "test_combination_skeletons.CombinationSkeletonTests.test_catalog_paging_and_scope_binding",
+              "skip": false,
+              "reason": ""
+            },
+            {
+              "id": "test_combination_skeletons.CombinationSkeletonTests.test_cli_with_real_project_snapshot",
+              "skip": false,
+              "reason": ""
+            },
+            {
+              "id": "test_combination_skeletons.CombinationSkeletonTests.test_durable_resume_and_changed_scope",
+              "skip": false,
+              "reason": ""
+            },
+            {
+              "id": "test_combination_skeletons.CombinationSkeletonTests.test_invalid_catalog_and_selection_are_rejected",
+              "skip": false,
+              "reason": ""
+            },
+            {
+              "id": "test_combination_skeletons.CombinationSkeletonTests.test_work_rejects_changed_snapshot_and_conflicting_commit_recovery",
+              "skip": false,
+              "reason": ""
+            }
+          ]
         }
       ]
     },

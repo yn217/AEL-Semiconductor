@@ -45,6 +45,8 @@ def parse(argv):
     evaluate.add_argument("condition")
     evaluate.add_argument("--bind", action="append", default=[], metavar="NAME=LITERAL",
                           help="true/false, an integer or a sized literal like 8'b01xx0011 (x/z are four-state)")
+    solver_task = commands.add_parser("solver-task", help="run one resolved, approved solver task JSON (candidate adapter; reads no project: --project and --profile are ignored)")
+    solver_task.add_argument("task", type=Path, help="JSON task file with explicit identity, domain and approved assumptions")
     check = commands.add_parser("check")
     check.add_argument("--strict", action="store_true")
     check.add_argument("--rule", action="append")
@@ -298,6 +300,13 @@ def execute(args):
             bindings[name.strip()] = expr_eval.binding_from_text(literal.strip())
         result = expr_eval.evaluate_condition(args.condition, bindings)
         return result, 0 if result["status"] == "value" else 3        # only a defined value is a success
+    if args.command == "solver-task":
+        import sael.analysis.solver_task_adapter as solver_task_adapter
+        task = json.loads(args.task.read_text(encoding="utf8"))
+        if not isinstance(task, dict):
+            raise ValueError("solver task must be a JSON object")
+        result = solver_task_adapter.execute(task)
+        return result, 0 if result["status"] in ("sat", "unsat") else 3
     project = project_dir(args.project)
     if args.command == "gate-check":
         import sael.core.ai_change_gate as ai_change_gate

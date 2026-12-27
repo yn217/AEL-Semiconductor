@@ -58,7 +58,14 @@ class View(unittest.TestCase):
         b["registers"] = [STATUS, other]
         self.assertEqual(rmv.build_register_map_view(b)["diagnostics"][0]["code"], "ADDRESS_OVERLAP")
         b["registers"] = [STATUS, dict(other, aliasRef="R-STATUS")]
-        self.assertEqual(rmv.build_register_map_view(b)["diagnostics"][0]["code"], "DECLARED_ALIAS")
+        self.assertEqual(rmv.build_register_map_view(b)["diagnostics"][0]["code"], "ALIAS_RANGE_MISMATCH")
+
+    def test_declared_alias_requires_identical_range(self):
+        b = block()
+        b["registers"] = [STATUS, dict(STATUS, id="R-ALIAS", name="ALIAS", aliasRef="R-STATUS")]
+        self.assertEqual([d["code"] for d in rmv.build_register_map_view(b)["diagnostics"]], ["DECLARED_ALIAS"])
+        b["registers"] = [STATUS, dict(STATUS, id="R-ALIAS", name="ALIAS", widthBits=16, aliasRef="R-STATUS")]
+        self.assertEqual([d["code"] for d in rmv.build_register_map_view(b)["diagnostics"]], ["ALIAS_RANGE_MISMATCH"])
 
     def test_profile_mismatch_and_bad_input(self):
         self.assertEqual(rmv.build_register_map_view(block(), profile="P2")["status"], "profile_mismatch")
@@ -86,6 +93,18 @@ class View(unittest.TestCase):
         self.assertEqual(rmv.build_register_map_view(b)["registers"]["R-STATUS"]["fields"][0]["reset"]["known"], "none")
         self.assertEqual(rmv.build_register_map_view(block())["registers"]["R-STATUS"]["fields"][0]["reset"], dict(known="full", value=0))
         self.assertEqual(rmv.build_register_map_view(block(), radix="dec")["rows"][0]["addressText"], str(0x1010))
+
+    def test_reset_out_of_range_is_reported_not_hidden(self):
+        b = block()
+        b["registers"] = [dict(STATUS, fields=[dict(STATUS["fields"][0], resetValue=2, resetKnownMask=1)])]
+        r = rmv.build_register_map_view(b)["registers"]["R-STATUS"]
+        self.assertIn("RESET_OUT_OF_RANGE", [f["code"] for f in r["findings"]])
+        self.assertIsNone(r["fields"][0]["reset"]["value"])
+
+    def test_snapshot_must_match_requested(self):
+        self.assertEqual(rmv.build_register_map_view(block(), snapshot="S2")["status"], "snapshot_mismatch")
+        v = rmv.build_register_map_view(block(), snapshot="S1")
+        self.assertEqual((v["status"], v["addressUnit"]), ("ok", "byte"))
 
     def test_bad_field_range_reported_not_crashing(self):
         b = block()

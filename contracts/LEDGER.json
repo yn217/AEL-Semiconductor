@@ -86,7 +86,7 @@
    "legacy_path": "schemas/arbitration-contract-candidate.schema.json",
    "area": "schemas",
    "status": "candidate",
-   "sha256": "f9e7b01216b02431ea948230f37b353f37ca63b2a77cc0a1f3051d114b6b72fa"
+   "sha256": "a76dc34a74d81b17937b2c856cf33e58dcd04212465be5d42f10dbb7aeabc6cb"
   },
   {
    "path": "contracts/schemas/backup-recovery-candidate.schema.json",
