@@ -1247,6 +1247,9 @@ function cancelNavigation(keepIntent=null){
   linkRequest?.abort()
   linkRequest=null
   cancelEvidencePatternPage()
+  hitRequest++
+  hitController?.abort()
+  hitController=null
   selectionLookup.cancel()
   sourcePrefetch.cancel()
   relatedNavigation?.abort()
@@ -1266,6 +1269,7 @@ async function fetchSelectionResult(action,query,signal,onWait=()=>{}){
   const deadline=performance.now()+120000
   while(true){
     const response=await fetch(browse+action+'?'+query,{signal})
+    if(signal.aborted)throw new DOMException('Aborted','AbortError')
     if(response.status!==202&&response.status!==429){
       if(!response.ok)throw Error('関連範囲を取得できません。')
       return response.json()
@@ -5917,7 +5921,11 @@ async function navigateRelated(step,fromStart=false){
       }
       index+=step;scanned++
     }
-  }catch(error){if(!fromStart)throw error;if(error.name!=='AbortError')$('notice').textContent=error.message}
+  }catch(error){
+    if(controller.signal.aborted||(pinned||current).id!==owner||rightKind!=='rtl')return
+    if(!fromStart)throw error
+    if(error.name!=='AbortError')$('notice').textContent=error.message
+  }
 }
 async function navigateVerification(step){
   relatedNavigation?.abort()
@@ -6945,32 +6953,36 @@ if(snapshot.session){
         const row=selectionElement(body,'p',`${selectionLabels[item.match]} · ${item.id} · ${item.start.join(':')}–${item.end.join(':')} `)
         const owners=selectionElement(row,'button','関連要求')
         let list=null
+        const ownerLookup=createSelectionLookup()
         const showOwners=async(start=0)=>{
+          const ticket=ownerLookup.begin()
+          const signal=AbortSignal.any([controller.signal,ticket])
           owners.disabled=true
           try{
             const ids=snapshot.windowed?(await (async()=>{
-              const response=await fetch(browse+'reverse-batch?'+new URLSearchParams({ids:item.id,start,size:20}),{signal:controller.signal})
+              const response=await fetch(browse+'reverse-batch?'+new URLSearchParams({ids:item.id,start,size:20}),{signal})
               if(!response.ok)throw Error('関連要求を取得できません。')
               return await response.json()
             })()):(()=>{const all=reverse([item.id]).map(r=>r.id);return {items:all.slice(start,start+20),total:all.length}})()
-            if(controller.signal.aborted)return
+            if(signal.aborted||!ownerLookup.isCurrent(ticket))return
             if(!list)list=selectionElement(row,'span')
             list.replaceChildren()
             for(const id of ids.items){
               const link=selectionElement(list,'button',id)
               link.onclick=async()=>{
                 try{
-                  if(snapshot.windowed&&!loaded.has(id))await fetchWindow(id,controller.signal)
+                  if(snapshot.windowed&&!loaded.has(id))await fetchWindow(id,signal)
+                  if(signal.aborted||!ownerLookup.isCurrent(ticket))return
                   const target=known.get(id)||db.get(id)
                   if(target)chooseSelectionTarget(target,range)
-                }catch(error){$('notice').textContent=error.message}
+                }catch(error){if(!signal.aborted&&ownerLookup.isCurrent(ticket))$('notice').textContent=error.message}
               }
             }
             if(!ids.items.length)selectionElement(list,'small','関連要求なし')
             if(start>0)selectionElement(list,'button','要求 前へ').onclick=()=>showOwners(Math.max(0,start-20))
             if(start+20<ids.total)selectionElement(list,'button','要求 次へ').onclick=()=>showOwners(start+20)
-          }catch(error){if(!controller.signal.aborted)selectionElement(row,'small',error.message)}
-          finally{owners.disabled=false}
+          }catch(error){if(!signal.aborted&&ownerLookup.isCurrent(ticket))selectionElement(row,'small',error.message)}
+          finally{if(ownerLookup.isCurrent(ticket))owners.disabled=false}
         }
         owners.onclick=()=>showOwners()
       }
