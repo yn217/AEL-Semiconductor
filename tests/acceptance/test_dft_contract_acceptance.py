@@ -1,5 +1,5 @@
 """#364: docs/49 acceptance (49-AT-01..05, DFT-D01..D05) on isolated fixtures with hand-written oracles.
-Each item has a normal case and a fault-injected case. Items whose product feature does not exist fail (no skip/xfail).
+Each item has a normal case and a fault-injected case. Unimplemented items are marked expectedFailure, never skipped.
 The fixture is a provisional spec; it is not a product execution result."""
 import json
 import sys
@@ -57,6 +57,15 @@ class At(unittest.TestCase):
         one = d.check_mode_exclusion([dict(id='F', kind='functional', active=True), dict(id='T', kind='test', active=False)])
         self.assertEqual(one['findings'], [])
 
+    def test_at02_view_finding_carries_source_anchor(self):
+        anchored = dict(profile='P1', snapshot='S1', modes=[], chains=[], memoryTests=[],
+                        memories=[dict(id='m2', anchorRef='SPEC#m2', span=dict(startLine=3, endLine=4))])
+        f = d.build_view(anchored, None, 'P1', 'S1')['memories']['findings']
+        self.assertEqual(f, [dict(code='MEMORY_UNASSIGNED', id='m2', anchorRef='SPEC#m2', span=dict(startLine=3, endLine=4))])
+        bare = dict(anchored, memories=[dict(id='m2')])
+        f = d.build_view(bare, None, 'P1', 'S1')['memories']['findings']
+        self.assertEqual(f, [dict(code='MEMORY_UNASSIGNED', id='m2')])
+
     def test_at03_unknown_undefined_not_applicable_kept_apart(self):
         full = dict(start='s', done='d', fail='f', repair='r', recovery_init='i')
         ev = lambda e, p=None: d.check_memory_test_expectations(e, p)['events']
@@ -82,9 +91,27 @@ class At(unittest.TestCase):
         self.assertTrue({'snapshot', 'profile', 'contract'} <= params)
         self.assertIn("features/contracts/dft-contract.mjs", (root / 'viewer' / 'app' / 'app.js').read_text(encoding='utf-8'))
 
+    def test_at04_source_anchor_normal_and_fault(self):
+        base = dict(profile='P1', snapshot='S1', modes=[], chains=[], memoryTests=[])
+        with_anchor = dict(base, memories=[dict(id='m0', anchorRef='SPEC#m0', span=dict(startLine=3, endLine=4))])
+        row = d.build_view(with_anchor, None, 'P1', 'S1')['memories']['rows'][0]
+        self.assertEqual((row['anchorRef'], row['span']), ('SPEC#m0', dict(startLine=3, endLine=4)))
+        without_anchor = dict(base, memories=[dict(id='m0')])
+        self.assertNotIn('anchorRef', d.build_view(without_anchor, None, 'P1', 'S1')['memories']['rows'][0])
+
+    # Not implemented: docs/49 defines RTL extraction and verification plan as separate records, but does not name
+    # the RTL/pattern anchor fields, so the view cannot expose a jump target for them without a spec decision.
+    @unittest.expectedFailure
+    def test_at04_rtl_pattern_navigation_not_implemented(self):
+        contract = dict(profile='P1', snapshot='S1', modes=[], chains=[], memories=[dict(id='m0', anchorRef='SPEC#m0')],
+                        memoryTests=[dict(id='MB1', memoryRef='m0', algorithmRef='march', startEvent='s', doneEvent='d',
+                                          resultRule='r', rtlAnchorRef='RTL#mb1', patternAnchorRef='PAT#mb1')])
+        row = d.build_view(contract, None, 'P1', 'S1')['memories']['rows'][0]
+        self.assertEqual((row.get('rtlAnchorRef'), row.get('patternAnchorRef')), ('RTL#mb1', 'PAT#mb1'))
+
     def test_at05_stale_after_profile_or_snapshot_change(self):
         cid = explore(SPEC)['candidates'][0]['id']
-        disp = dict(candidateId=cid, status='explored', evidenceRefs=['RUN-1'])
+        disp = dict(candidateId=cid, status='explored', evidenceRefs=['RUN-1'], profile='P1', snapshot='S1')
         cur = explore(dict(SPEC, dispositions=[disp]))
         self.assertEqual((cur['counts']['explored'], cur['counts']['stale']), (1, 0))
         for change in (dict(snapshot='S2'), dict(profile='P2')):

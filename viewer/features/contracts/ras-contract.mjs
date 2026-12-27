@@ -3,11 +3,17 @@ const LABEL = { match: "一致", mismatch: "不一致", unknown: "unknown" };
 
 export function rasRowsModel(result) {
   const section = (items) => items.map((it) => ({
-    run: it.run, targetRef: it.targetRef, stale: !!it.stale, findings: it.findings.map((f) => f.code),
+    run: it.run, targetRef: it.targetRef, stale: !!it.stale,
+    findings: it.findings.map((f) => ({code: f.code, id: f.id ?? null, anchorRef: f.anchorRef ?? null, span: f.span ?? null})),
     rows: it.rows.map((r) => ({ aspect: r.aspect, expected: r.expected ?? null, observed: r.observed ?? null,
       status: r.status, label: LABEL[r.status] ?? "unknown" })),
   }));
   return { controls: section(result.controls || []), injections: section(result.injections || []) };
+}
+
+function describeFinding(f) {
+  const where = [f.anchorRef && `原文 ${f.anchorRef}`, f.span && `位置 ${JSON.stringify(f.span)}`].filter(Boolean);
+  return [f.code, ...where].join(" ");
 }
 
 export function renderRasComparison(doc, host, result) {
@@ -30,8 +36,8 @@ export function renderRasComparison(doc, host, result) {
       }
       if (it.findings.length) {
         const note = doc.createElement("caption");
-        note.dataset.findings = it.findings.join(",");
-        note.textContent = it.findings.join(", ");
+        note.dataset.findings = it.findings.map((f) => f.code).join(",");
+        note.textContent = it.findings.map(describeFinding).join("; ");
         table.append(note);
       }
       sec.append(table);

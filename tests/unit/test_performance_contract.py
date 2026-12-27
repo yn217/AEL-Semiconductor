@@ -15,9 +15,23 @@ class PerformanceContractTest(unittest.TestCase):
     def test_malformed_transaction_is_unknown(self):
         import performance_contract as pc
         window = dict(start=0, end=10, includeIncomplete=True)
-        for tx in (dict(start=None, end=None, bits=8), dict(start=4, end=3, bits=8),
-                   dict(start=0, end=2, bits=-1)):
+        for tx in (dict(start=None, end=None, bits=8, accepted=True), dict(start=4, end=3, bits=8, accepted=True),
+                   dict(start=0, end=2, bits=-1, accepted=True), dict(start=0, end=2, accepted=True)):
             self.assertEqual(pc.window_transactions([tx], window)['status'], 'unknown')
+
+    def test_only_accepted_transactions_count(self):
+        window = dict(start=0, end=10, includeIncomplete=True)
+        r = pc.window_transactions([dict(start=0, end=2, bits=8, accepted=False),
+                                    dict(start=0, end=2, bits=8, accepted=True)], window)
+        self.assertEqual((r["status"], r["counted"], r["bitsPerSecond"]), ("ok", 1, "0.8"))
+        self.assertEqual(pc.window_transactions([dict(start=0, end=2, bits=8)], window)["reasons"],
+                         ["acceptance-unknown"])
+
+    def test_window_straddling_transaction_unknown(self):
+        window = dict(start=5, end=10, includeIncomplete=True)
+        for tx in (dict(start=2, end=7, bits=8, accepted=True), dict(start=2, end=None, bits=8, accepted=True)):
+            self.assertEqual(pc.window_transactions([tx], window)["reasons"], ["window-boundary-rule-undefined"])
+        self.assertEqual(pc.window_transactions([dict(start=2, end=3, bits=8, accepted=True)], window)["counted"], 0)
 
     def test_peak_and_half_rate(self):  # PERF-D01/D02
         peak = pc.theoretical_peak(256, 10**9, 1)
@@ -46,6 +60,7 @@ class PerformanceContractTest(unittest.TestCase):
         self.assertEqual(pc.latency(dict(request=5, accept=3), "request-accept")["reasons"], ["negative-latency"])
 
     def test_max_not_replaced_by_mean_and_percentile_method(self):  # PERF-D03
+        self.assertEqual(pc.latency_summary([1, 2], [50])["reasons"], ["percentile-method-required"])
         s = pc.latency_summary([1, 2, 3, 4, 100], [50, 99], "nearest-rank")
         self.assertEqual(s["max"], "100")
         self.assertEqual(s["mean"], "22")
@@ -57,11 +72,17 @@ class PerformanceContractTest(unittest.TestCase):
         self.assertEqual(pc.percentile([], 50, "linear")["status"], "unknown")
 
     def test_window_policy(self):  # PERF-D04
-        tx = [dict(start=0, end=2, bits=100), dict(start=3, end=None, bits=100), dict(start=0, end=20, bits=100)]
+        tx = [dict(start=0, end=2, bits=100, accepted=True), dict(start=3, end=None, bits=100, accepted=True)]
         w = dict(start=0, end=10, includeIncomplete=False)
+        self.assertEqual(pc.window_transactions(tx + [dict(start=0, end=20, bits=100, accepted=True)], w)["reasons"],
+                         ["window-boundary-rule-undefined"])
         r = pc.window_transactions(tx, w)
         self.assertEqual((r["counted"], r["incompleteCount"], r["bitsPerSecond"]), (1, 1, "10"))
         self.assertEqual(pc.window_transactions(tx, dict(w, includeIncomplete=True))["counted"], 2)
+        self.assertEqual(pc.window_transactions(tx, dict(w, includeIncomplete="include"))["counted"], 2)
+        self.assertEqual(pc.window_transactions(tx, dict(w, includeIncomplete="exclude"))["counted"], 1)
+        self.assertEqual(pc.window_transactions(tx, dict(w, includeIncomplete="unspecified"))["reasons"],
+                         ["incomplete-policy-required"])
         self.assertEqual(pc.window_transactions(tx, dict(start=0, end=10))["reasons"], ["incomplete-policy-required"])
         self.assertEqual(pc.window_transactions(tx, dict(includeIncomplete=True))["reasons"], ["measurement-window-undefined"])
         self.assertEqual(pc.window_transactions(tx, dict(start=5, end=5, includeIncomplete=True))["status"], "unknown")
@@ -71,7 +92,23 @@ class PerformanceContractTest(unittest.TestCase):
         self.assertEqual(pc.add_cycles([(1, "a"), (1, "b")], clocks)["reasons"], ["cross-domain-cycle-sum"])
         self.assertEqual(D(pc.cycles_to_seconds(10, "b", clocks)["seconds"]), D("2e-8"))
         self.assertEqual(pc.cycles_to_seconds(10, "c", clocks)["reasons"], ["missing-clock"])
+        self.assertEqual(pc.cycles_to_seconds(-1, "b", clocks)["reasons"], ["invalid-input"])
         self.assertEqual(D(pc.add_cycles([(2, "a"), (3, "a")], clocks)["seconds"]), D("5e-9"))
+
+    def test_window_edge_warmup_and_clock_rules(self):
+        window = dict(start=0, end=10, includeIncomplete=True)
+        straddle_end = dict(start=1, end=20, bits=8, accepted=True)
+        self.assertEqual(pc.window_transactions([straddle_end], window)["reasons"], ["window-boundary-rule-undefined"])
+        self.assertEqual(pc.window_transactions([dict(start=11, end=20, bits=8, accepted=True)], window)["counted"], 0)
+        warm = dict(window, warmup={"state": "known", "value": "5"})
+        self.assertEqual(pc.window_transactions([], warm)["reasons"], ["warmup-rule-undefined"])
+        self.assertEqual(pc.window_transactions([], dict(window, warmup={"state": "unknown"}))["status"], "unknown")
+        self.assertEqual(pc.window_transactions([], dict(window, warmup={"state": "known", "value": "0"}))["status"], "ok")
+        clocked = dict(window, clockRef="CLK_A")
+        self.assertEqual(pc.window_transactions([dict(start=0, end=2, bits=8, accepted=True, clockRef="CLK_B")],
+                                                clocked)["reasons"], ["clock-mismatch"])
+        self.assertEqual(pc.window_transactions([dict(start=0, end=2, bits=8, accepted=True, clockRef="CLK_A")],
+                                                clocked)["counted"], 1)
 
 
 if __name__ == "__main__":

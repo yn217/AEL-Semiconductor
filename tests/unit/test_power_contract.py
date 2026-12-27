@@ -137,6 +137,60 @@ class PowerContractTests(unittest.TestCase):
         v = pc.build_view(c, S, P)
         self.assertEqual(v["states"][1]["clockPolicy"], pc.NOT_APPLICABLE)
 
+    def test_full_chain_is_numbered(self):
+        c = contract(steps=[{"id": "A", "domain": "D1", "action": "x"},
+                            {"id": "B", "domain": "D1", "action": "y", "after": ["A"]},
+                            {"id": "C", "domain": "D1", "action": "z", "after": ["B"]}])
+        rows = {r["id"]: r for r in pc.build_view(c, S, P)["sequence"]}
+        self.assertEqual([(rows[i]["orderStatus"], rows[i]["orderNumber"]) for i in "ABC"],
+                         [("ordered", 1), ("ordered", 2), ("ordered", 3)])
+
+    def test_unordered_step_blocks_numbering_of_the_whole_sequence(self):
+        c = contract(steps=[{"id": "A", "domain": "D1", "action": "x"},
+                            {"id": "B", "domain": "D1", "action": "y", "after": ["A"]},
+                            {"id": "C", "domain": "D1", "action": "z"}])
+        view = pc.build_view(c, S, P)
+        rows = {r["id"]: r for r in view["sequence"]}
+        self.assertEqual({rows[i]["orderNumber"] for i in "ABC"}, {None})
+        self.assertEqual({rows[i]["orderStatus"] for i in "ABC"}, {"unknown"})
+        self.assertIn("order-unknown", {d["rule"] for d in view["diagnostics"]})
+
+    def test_step_after_unresolved_reference_is_not_numbered(self):
+        c = contract(steps=[{"id": "A", "domain": "D1", "action": "x", "after": ["Z"]},
+                            {"id": "B", "domain": "D1", "action": "y", "after": ["A"]}])
+        rows = {r["id"]: r for r in pc.build_view(c, S, P)["sequence"]}
+        self.assertEqual({rows[i]["orderStatus"] for i in ("A", "B")}, {"unknown"})
+        self.assertEqual({rows[i]["orderNumber"] for i in ("A", "B")}, {None})
+
+    def test_independent_chains_are_not_numbered_by_id(self):
+        c = contract(steps=[{"id": "A", "domain": "D1", "action": "x"}, {"id": "B", "domain": "D1", "action": "y", "after": ["A"]},
+                            {"id": "C", "domain": "D1", "action": "z"}, {"id": "D", "domain": "D1", "action": "w", "after": ["C"]}])
+        rows = pc.build_view(c, S, P)["sequence"]
+        self.assertEqual({r["orderStatus"] for r in rows}, {"unknown"})
+        self.assertEqual({r["orderNumber"] for r in rows}, {None})
+
+    def test_numbering_stops_where_stated_order_is_ambiguous(self):
+        c = contract(steps=[{"id": "A", "domain": "D1", "action": "x"}, {"id": "B", "domain": "D1", "action": "y", "after": ["A"]},
+                            {"id": "C", "domain": "D1", "action": "z", "after": ["B"]},
+                            {"id": "D", "domain": "D1", "action": "w", "after": ["B"]}])
+        rows = {r["id"]: r for r in pc.build_view(c, S, P)["sequence"]}
+        self.assertEqual({rows[i]["orderNumber"] for i in "ABCD"}, {None})
+        self.assertEqual({rows[i]["orderStatus"] for i in "ABCD"}, {"unknown"})
+
+    def test_evidence_layer_and_anchor_are_shown_and_unknown_layer_is_not_guessed(self):
+        ev = [{"id": "E1", "snapshotId": S, "profileId": P, "kind": "upf", "layer": "spec_intent", "anchorRef": "ANC-1"},
+              {"id": "E2", "snapshotId": S, "profileId": P, "kind": "rtl", "layer": "guess"}]
+        rows = {e["id"]: e for e in pc.build_view(contract(evidence=ev), S, P)["evidence"]}
+        self.assertEqual((rows["E1"]["layer"], rows["E1"]["anchorRef"]), ("spec_intent", "ANC-1"))
+        self.assertEqual((rows["E2"]["layer"], rows["E2"]["anchorRef"]), (pc.UNKNOWN, None))
+
+    def test_domain_color_palette_defined_for_both_themes(self):
+        css = (Path(__file__).resolve().parents[1] / "viewer" / "styles" / "style.css").read_text(encoding="utf-8")
+        for i in range(pc.PALETTE):
+            self.assertIn('[data-domain-color="%d"]{--dc:var(--d%d)}' % (i, i), css)
+            self.assertEqual(css.count("--d%d:#" % i), 2)
+        self.assertIn("[data-domain-color]{color:var(--dc);box-shadow:inset 3px 0 var(--dc)}", css)
+
 
 if __name__ == "__main__":
     unittest.main()

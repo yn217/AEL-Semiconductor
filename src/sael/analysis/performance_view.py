@@ -1,9 +1,14 @@
 """docs/48 9.4: Core-side view model for budget vs measured, distribution, timeline, stall candidates."""
 from decimal import Decimal, InvalidOperation
 
+import re
+
 import evaluation_window
+from performance_contract import LATENCY_BASES, PERCENTILE_METHODS
 
 OPS = {"<=": lambda v, l: v <= l, ">=": lambda v, l: v >= l, "<": lambda v, l: v < l, ">": lambda v, l: v > l}
+PERCENTILE_AGGREGATION = re.compile(r"^p\d+(\.\d+)?$", re.IGNORECASE)
+TIME_UNITS = ("ps", "ns", "us", "ms", "s", "cycles")
 
 
 def _num(value):
@@ -18,6 +23,24 @@ def _num(value):
 
 def _unknown(reason, **extra):
     return dict(status="unknown", reason=reason, **extra)
+
+
+def _definition_gap(budget, m):
+    """Percentile needs the same declared method on both sides; time units need the same latency basis;
+    cycle counts need the same clock domain on both sides, since cycles from different domains are not comparable."""
+    if PERCENTILE_AGGREGATION.match(str(budget.get("aggregation"))):
+        method = budget.get("percentileMethod")
+        if method not in PERCENTILE_METHODS or m.get("percentileMethod") != method:
+            return "percentile-method-required"
+    if budget.get("unit") in TIME_UNITS:
+        basis = budget.get("latencyBasis")
+        if basis not in LATENCY_BASES or m.get("latencyBasis") != basis:
+            return "latency-basis-required"
+    if budget.get("unit") == "cycles":
+        domain = budget.get("clockDomain")
+        if not domain or m.get("clockDomain") != domain:
+            return "clock-domain-required"
+    return None
 
 
 def _anchors(item):
@@ -61,6 +84,8 @@ def budget_vs_measured(budgets, measurements, snapshot, profile, window=None):
                 rows.append(dict(row, **_unknown("aggregation_mismatch")))
             elif m.get("unit") != budget.get("unit"):
                 rows.append(dict(row, **_unknown("unit_mismatch")))
+            elif _definition_gap(budget, m):
+                rows.append(dict(row, **_unknown(_definition_gap(budget, m))))
             elif value is None or type(m.get('sampleCount')) is not int or m['sampleCount'] <= 0:
                 rows.append(dict(row, **_unknown("measurement_undefined")))
             else:
@@ -96,6 +121,7 @@ def timeline(transactions):
         rows.append(dict(id=t.get("id"), requestNs=str(start), anchorRefs=_anchors(t),
                          responseNs=None if end is None else str(end),
                          latencyNs=None if end is None or end < start else str(end - start),
+                         latencyBasis=None if end is None or end < start else "request-response",
                          status="complete" if end is not None and end >= start else "incomplete"))
     rows.sort(key=lambda r: (Decimal(r["requestNs"]), str(r["id"])))
     return dict(items=rows, unknown=unknown)

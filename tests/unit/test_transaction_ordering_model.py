@@ -143,6 +143,34 @@ class TransactionOrderingModelTest(unittest.TestCase):
         c = contract(); c["orderingRules"] = ["ORD-1", "ORD-1"]
         self.bad([rule(), c])
 
+    def test_exceptions_distinguish_unknown_from_none(self):
+        r = rule(); r["exceptions"] = UNKNOWN
+        self.assertEqual(load_transaction_ordering([r])["ORD-1"]["exceptions"], UNKNOWN)
+        r = rule(); r["exceptions"] = []
+        self.assertEqual(load_transaction_ordering([r])["ORD-1"]["exceptions"], [])
+        r = rule(); r["exceptions"] = {"state": "defined", "value": []}
+        self.bad([r])
+        r = rule(); r["exceptions"] = {"state": "unknown", "reason": ""}
+        self.bad([r])
+
+    def test_reference_scope_must_match(self):
+        r = rule(); r["baseSnapshotId"] = "S2"
+        self.bad([r, contract()])
+        c = contract(); c["baseSnapshotId"] = "S2"
+        self.bad([rule(), c])
+        r = rule(); r["profileId"] = "P2"
+        self.bad([r, contract()])
+        c = contract(); c["instancePath"] = ["top", "u1"]
+        self.bad([rule(), c])
+        i = instance(); i["baseSnapshotId"] = "S2"
+        self.bad([rule(), contract(), i])
+
+    def test_mixed_profile_snapshot_in_one_load_rejected(self):
+        r2 = rule(); r2["id"] = "ORD-2"; r2["baseSnapshotId"] = "S2"
+        self.bad([rule(), r2])
+        r3 = rule(); r3["id"] = "ORD-3"; r3["profileId"] = "P2"
+        self.bad([rule(), r3])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -17,6 +17,7 @@ from pathlib import Path, PureWindowsPath
 
 import source_index
 from sael.core import interrupt_model
+from sael.core import power_contract
 from module_index_cache import ModuleIndexCache
 
 VIEWPOINTS = frozenset("FUNC BND CONC RES BP SEQ FSM RST ARB ERR CFG CDC RDC CLK PWR PERF END".split())
@@ -448,14 +449,16 @@ def _instance_cycles(instances):
     return bad
 
 
-def check_dft_records(records, profile, snapshot, known_ids=(), anchor_ids=None, component_ids=None, instances=None):
+def check_dft_records(records, profile, snapshot, known_ids=None, anchor_ids=None, component_ids=None, instances=None,
+                      memory_ids=None, algorithm_ids=None, functional_operation_ids=None, element_ids=None):
     """Candidate check of docs/49 section 9.1 records; nothing is inferred.
 
     Returns {"findings", "undetermined"}. A marker value ({"status": ...}) is reported as
     undetermined, never as a value; an empty list stays a specified empty value.
     sourceAnchorRefs, componentRef and instancePath are resolved only against the
     anchor_ids / component_ids / instances (docs/89 Instance: parentRef, pathSegments)
-    given; a source left as None is not checked. instances with a parentRef cycle are rejected.
+    given; a reference whose source is None is reported with status "unchecked". Instances with a parentRef cycle
+    are rejected.
     """
     findings, undetermined, by_id = [], [], {}
     for record in records:
@@ -480,7 +483,7 @@ def check_dft_records(records, profile, snapshot, known_ids=(), anchor_ids=None,
             value = record[name]
             if isinstance(value, dict):
                 undetermined.append(dict(id=rid, field=name, status=value["status"]))
-    known = set(known_ids)
+    known = None if known_ids is None else set(known_ids)
     modes = {i for i, r in by_id.items() if r["kind"] == "TestMode"
              and r["profileId"] == profile and r["baseSnapshotId"] == snapshot}
     paths, cyclic = set(), set()
@@ -489,23 +492,38 @@ def check_dft_records(records, profile, snapshot, known_ids=(), anchor_ids=None,
         paths = {tuple(v["pathSegments"]) for k, v in instances.items() if k not in cyclic}
         for iid in sorted(cyclic):
             findings.append(dict(code="INSTANCE_CYCLE", id=iid))
+    def resolve(rid, field, value, source, code="UNRESOLVED_REF"):
+        refs = [value] if isinstance(value, str) else value if isinstance(value, list) else []
+        if source is None:
+            if refs:
+                undetermined.append(dict(id=rid, field=field, status="unchecked"))
+            return
+        for ref in refs:
+            if ref not in source:
+                findings.append(dict(code=code, id=rid, field=field, ref=ref))
+
     for rid, record in by_id.items():
-        if anchor_ids is not None:
-            for aid in record["sourceAnchorRefs"]:
-                if aid not in anchor_ids:
-                    findings.append(dict(code="UNRESOLVED_ANCHOR", id=rid, ref=aid))
-        if component_ids is not None and record["componentRef"] not in component_ids:
-            findings.append(dict(code="UNRESOLVED_COMPONENT", id=rid, ref=record["componentRef"]))
-        if instances is not None and tuple(record["instancePath"]) not in paths:
+        resolve(rid, "sourceAnchorRefs", record["sourceAnchorRefs"], anchor_ids, "UNRESOLVED_ANCHOR")
+        resolve(rid, "componentRef", record["componentRef"], component_ids, "UNRESOLVED_COMPONENT")
+        if instances is None:
+            undetermined.append(dict(id=rid, field="instancePath", status="unchecked"))
+        elif tuple(record["instancePath"]) not in paths:
             findings.append(dict(code="UNRESOLVED_INSTANCE", id=rid, path=list(record["instancePath"])))
+        if record["kind"] == "TestMode":
+            resolve(rid, "clockRefs", record["clockRefs"], known)
+            resolve(rid, "allowedFunctionalOperations", record["allowedFunctionalOperations"], functional_operation_ids)
+        if record["kind"] == "MemoryTest":
+            resolve(rid, "memoryRef", record["memoryRef"], memory_ids)
+            resolve(rid, "algorithmRef", record["algorithmRef"], algorithm_ids)
         if record["kind"] == "ScanChain" and isinstance(record["modeRef"], str) and record["modeRef"] not in modes:
             findings.append(dict(code="UNRESOLVED_REF", id=rid, field="modeRef", ref=record["modeRef"]))
         elif record["kind"] == "ScanChain" and isinstance(record["modeRef"], str):
             mode = by_id[record["modeRef"]]
             if (mode["componentRef"], mode["instancePath"]) != (record["componentRef"], record["instancePath"]):
                 findings.append(dict(code="REF_INSTANCE_MISMATCH", id=rid, field="modeRef", ref=record["modeRef"]))
-        if record["kind"] == "ScanChain" and isinstance(record["clockDomainRef"], str) and record["clockDomainRef"] not in known:
-            findings.append(dict(code="UNRESOLVED_REF", id=rid, field="clockDomainRef", ref=record["clockDomainRef"]))
+        if record["kind"] == "ScanChain":
+            resolve(rid, "clockDomainRef", record["clockDomainRef"], known)
+            resolve(rid, "orderedElementRefs", record["orderedElementRefs"], element_ids)
     return dict(findings=findings, undetermined=undetermined)
 
 
@@ -532,6 +550,8 @@ def load_transaction_ordering(records, profile=None, snapshot=None, anchor_ids=N
             raise ValueError(f"{r['id']}: profile mismatch")
         if snapshot is not None and r["baseSnapshotId"] != snapshot:
             raise ValueError(f"{r['id']}: snapshot mismatch")
+        if by_id and _version_key(r) != _version_key(next(iter(by_id.values()))):
+            raise ValueError(f"{r['id']}: profile or snapshot mixed in one load")
         by_id[r["id"]] = r
     if anchor_ids is not None:
         known = set(anchor_ids)
@@ -546,15 +566,26 @@ def load_transaction_ordering(records, profile=None, snapshot=None, anchor_ids=N
         refs = (r["orderingRules"] if r["kind"] == "TransactionContract" and isinstance(r["orderingRules"], list)
                 else [])
         for ref in refs:
-            if by_id.get(ref, {}).get("kind") != "OrderingRule":
+            rule = by_id.get(ref)
+            if rule is None or rule["kind"] != "OrderingRule":
                 raise ValueError(f"{r['id']}: unresolved ordering rule {ref}")
+            if _scope_key(rule) != _scope_key(r):
+                raise ValueError(f"{r['id']}: ordering rule {ref} differs in profile, snapshot or instance")
         if r["kind"] == "TransactionInstance":
             contract = by_id.get(r["contractRef"])
             if contract is None or contract["kind"] != "TransactionContract":
                 raise ValueError(f"{r['id']}: unresolved contract {r['contractRef']}")
-            if (contract["profileId"], contract["instancePath"]) != (r["profileId"], r["instancePath"]):
-                raise ValueError(f"{r['id']}: contract profile or instance differs")
+            if _scope_key(contract) != _scope_key(r):
+                raise ValueError(f"{r['id']}: contract profile, snapshot or instance differs")
     return by_id
+
+
+def _version_key(record):
+    return (record["profileId"], record["baseSnapshotId"])
+
+
+def _scope_key(record):
+    return (record["profileId"], record["baseSnapshotId"], tuple(record["instancePath"]))
 
 
 @lru_cache(maxsize=1)
@@ -2596,17 +2627,18 @@ def ras_validator():
     return Draft202012Validator(read_object(RESOURCE_ROOT / "contracts/schemas/ras-contract-candidate.schema.json"))
 
 
-def check_ras_records(records, snapshot_id, profile_id):
+def check_ras_records(records, snapshot_id, profile_id, anchor_ids=None):
     """docs/46 §9.1 candidate check. Returns findings; never infers missing values.
 
     Records of another snapshot/profile are reported as stale and are not used to resolve refs.
+    sourceAnchorRefs are resolved only when anchor_ids is given.
     """
     findings = []
 
     def add(code, record, message):
         findings.append({"code": code, "id": record.get("id") if isinstance(record, dict) else None, "message": message})
 
-    valid, seen = [], set()
+    valid, seen, stale_ids = [], set(), set()
     for record in records:
         errors = sorted(ras_validator().iter_errors(record), key=lambda e: list(e.path))
         if errors:
@@ -2618,11 +2650,14 @@ def check_ras_records(records, snapshot_id, profile_id):
         seen.add(record["id"])
         if record["snapshotId"] != snapshot_id or record["profileId"] != profile_id:
             add("RAS-STALE", record, "snapshot or profile differs from the current one")
+            stale_ids.add(record["id"])
             continue
         valid.append(record)
     by_id = {r["id"]: r for r in valid}
     syndrome_classes = {}
     for r in valid:
+        if anchor_ids is not None and not set(r["sourceAnchorRefs"]) <= set(anchor_ids):
+            add("RAS-ANCHOR-MISSING", r, "sourceAnchorRefs not found among current-snapshot anchors")
         if r["kind"] == "Protection":
             width = r["dataBits"] + r["checkBits"]
             for field in ("guaranteedDetection", "guaranteedCorrection"):
@@ -2633,7 +2668,9 @@ def check_ras_records(records, snapshot_id, profile_id):
                 add("RAS-GUARANTEE-ORDER", r, "guaranteedCorrection exceeds guaranteedDetection")
         elif r["kind"] == "FaultInjection":
             target = by_id.get(r["targetRef"])
-            if target is None:
+            if target is None and r["targetRef"] in stale_ids:
+                add("RAS-STALE", r, "targetRef belongs to a record of another snapshot or profile")
+            elif target is None:
                 add("RAS-REF", r, "targetRef not found among current-snapshot records")
             elif target["kind"] != "Protection":
                 add("RAS-REF-KIND", r, "targetRef is not a Protection")
@@ -2708,6 +2745,11 @@ def load_chiplet_contract(records, *, snapshot, profile):
                 problems.append({"id": record["id"], "code": "unresolved",
                                  "detail": "%s -> %r is not a %s" % (field, target, kind)})
     return accepted, problems
+
+
+def load_power_contract(records, *, snapshot_id, profile_id, anchor_ids=None, instance_ids=None):
+    """Check candidate docs/47 9.1 power records; returns power_contract findings, nothing is repaired."""
+    return power_contract.check_bundle(records, snapshot_id, profile_id, anchor_ids, instance_ids)
 
 
 def load_interrupt_candidate(records, *, snapshot_id, profile_id, anchor_ids, retired_ids=frozenset()):

@@ -7,8 +7,9 @@ is approved or verified here.
 """
 import hashlib
 import json
+import re
 
-UNDETERMINED = {"unbounded_domain", "default_undefined", "dependent_value_not_evaluated"}
+UNDETERMINED = {"unbounded_domain", "default_undefined", "dependent_value_not_evaluated", "predicate_not_evaluated"}
 
 
 def _int(value):
@@ -17,6 +18,10 @@ def _int(value):
 
 def _derived(spec):
     return "derivedExpr" in spec or spec.get("derivedExprRef") is not None
+
+
+def _enable(spec):
+    return spec.get("typeRef") == "enable" or spec.get("type") == "Bool"
 
 
 def _view(spec):
@@ -70,6 +75,12 @@ def explore(parameters, constraints=(), instances=(), obligations=(), evaluated=
     only when `evaluated` maps id to digest), "undetermined" (undeterminedReason: the evidence is missing)
     or "not_applicable" (notApplicableReason: the domain shows it cannot apply).
     """
+    for p in parameters:
+        if not isinstance(p, dict) or not isinstance(p.get("id"), str):
+            raise ValueError("Parameter id must be a string")
+    for c in constraints:
+        if not isinstance(c, dict) or not isinstance(c.get("id"), str):
+            raise ValueError("Constraint id must be a string")
     diagnostics, candidates = [], []
     params = {p["id"]: p for p in parameters}
     views = {p["id"]: _view(p) for p in parameters}
@@ -84,6 +95,13 @@ def explore(parameters, constraints=(), instances=(), obligations=(), evaluated=
     def derived(key):
         return key in params and _derived(params[key])
 
+    def expression_refs(spec):
+        expr = spec.get("derivedExpr")
+        if not isinstance(expr, str):
+            return []
+        names = dict.fromkeys(re.findall(r"[A-Za-z_][A-Za-z0-9_]*", expr))
+        return [n for n in names if n in params and n != spec["id"]]
+
     def legal(bindings):
         unknown = False
         for key, value in bindings.items():
@@ -91,9 +109,14 @@ def explore(parameters, constraints=(), instances=(), obligations=(), evaluated=
                 unknown = True
                 continue
             spec = params[key]
-            if spec.get("typeRef") == "enable":
+            if _enable(spec):
+                if not _int(value):
+                    unknown = True
+                    continue
                 if value not in (0, 1):
                     return "illegal"
+                if "legalDomain" not in spec:
+                    unknown = True
                 continue
             low, high = views[key]["low"], views[key]["high"]
             if not _int(value) or (low is not None and not _int(low)) or (high is not None and not _int(high)):
@@ -134,13 +157,17 @@ def explore(parameters, constraints=(), instances=(), obligations=(), evaluated=
             item["explorationStatus"] = "stale"
         else:
             item["explorationStatus"] = "explored"
+        item["applicabilityStatus"] = "not_applicable" if reason and reason not in UNDETERMINED else "unknown"
+        item["reachabilityStatus"] = "unknown"
+        item["expectationStatus"] = "defined" if item["legalStatus"] in ("legal", "illegal") else "unknown"
+        item["evidenceStatus"] = "none"
         candidates.append(item)
 
     for p in parameters:
         key = p["id"]
         view = views[key]
         low, high, default = view["low"], view["high"], view["default"]
-        if p.get("typeRef") == "enable":
+        if _enable(p):
             add("enable", key, {key: 1}, scope=p)
             add("disable", key, {key: 0}, scope=p)
             continue
@@ -163,8 +190,9 @@ def explore(parameters, constraints=(), instances=(), obligations=(), evaluated=
             add("above_max", key, {key: high + 1}, "illegal", scope=p)
         else:
             add("non_power_of_two", key, {}, "unknown", "unbounded_domain", scope=p)
-        if p.get("dependencyRefs") and not cyclic:
-            for ref in p["dependencyRefs"]:
+        dependencies = list(dict.fromkeys([*(p.get("dependencyRefs") or []), *expression_refs(p)]))
+        if dependencies and not cyclic:
+            for ref in dependencies:
                 for kind, bound in (("dependency_min", views[ref]["low"]), ("dependency_max", views[ref]["high"])):
                     if _int(bound):
                         # The dependent value is derived and is not computed here.
@@ -174,6 +202,8 @@ def explore(parameters, constraints=(), instances=(), obligations=(), evaluated=
                         add(kind, key + "." + ref, {}, "unknown", "unbounded_domain", scope=p,
                             derivedParameterRefs=[key])
     for c in constraints:
+        if "predicateRef" in c:
+            add("forbidden_combination", c["id"], {}, "unknown", "predicate_not_evaluated", scope=c)
         for index, item in enumerate(c.get("forbidden") or []):
             add("forbidden_combination", "%s.%d" % (c["id"], index), dict(item), "illegal", scope=c)
     by_definition = {}
@@ -193,8 +223,11 @@ def explore(parameters, constraints=(), instances=(), obligations=(), evaluated=
             add("same_definition_instances", definition, {}, "unknown", scope=scope, **refs,
                 instanceBindings={i["id"]: dict(i.get("bindings", {})) for i in group})
     for item in candidates:
+        touched = {item["subjectRef"].split(".")[0], *item["bindings"]}
+        for bound in item.get("instanceBindings", {}).values():
+            touched |= set(bound)
         refs = sorted(o["id"] for o in obligations
-                      if item["subjectRef"].split(".")[0] in o.get("parameterRefs", [])
+                      if touched & set(o.get("parameterRefs", []))
                       and (not o.get("candidateKinds") or item["kind"] in o["candidateKinds"]))
         item["obligationRefs"] = refs
         item["obligationStatus"] = "mapped" if refs else "unmapped"

@@ -6,7 +6,6 @@ power sequence, and unresolved references or stale snapshot/profile are reported
 
 from sael.project.resources import RESOURCE_ROOT
 import json
-import heapq
 from pathlib import Path
 
 import evaluation_window
@@ -38,11 +37,21 @@ def unknown_facts(record):
             out.append((name, value["status"]))
         elif name == "guards" and isinstance(value, list):
             out += [("guards[%d]" % i, g["status"]) for i, g in enumerate(value) if g.get("status") != "specified"]
+        elif name == "steps" and isinstance(value, list):
+            out += [("steps[%d].action" % i, s["action"]["status"]) for i, s in enumerate(value)
+                    if s.get("action", {}).get("status") != "specified"]
     return out
 
 
-def check_bundle(records, snapshot_id, profile_id):
-    """Cross-record findings: schema, duplicate IDs, snapshot/profile mismatch, dangling or kind-mismatched refs."""
+def _ids(value):
+    return value if isinstance(value, list) else []
+
+
+def check_bundle(records, snapshot_id, profile_id, anchors=None, instances=None):
+    """Cross-record findings: schema, duplicate IDs, snapshot/profile mismatch, dangling or kind-mismatched refs.
+
+    anchors/instances are the known anchor and instance IDs; without them, anchorRefs/instanceRefs cannot resolve.
+    """
     records = list(records)
     findings, by_id, valid, duplicates = [], {}, [], set()
     for rec in records:
@@ -64,12 +73,24 @@ def check_bundle(records, snapshot_id, profile_id):
         by_id.pop(rid, None)
     for rec in valid:
         kind = rec.get("kind")
-        refs = [(f, rec.get(f), want) for f, want in LIST_REFS.get(kind, {}).items()]
+        for ref in _ids(rec.get("sourceAnchorRefs")):
+            if anchors is None or ref not in anchors:
+                findings.append(dict(code="UNRESOLVED_ANCHOR", id=rec.get("id"), ref=ref))
+        for ref in _ids(rec.get("instanceRefs")):
+            if instances is None or ref not in instances:
+                findings.append(dict(code="UNRESOLVED_INSTANCE", id=rec.get("id"), ref=ref))
+        refs =[(f, rec.get(f), want) for f, want in LIST_REFS.get(kind, {}).items()]
         if kind == "PowerTransition":
             refs += [(f, rec.get(f), "PowerState") for f in ("from", "to")]
             steps = [s.get("stepId") for s in rec.get("steps", []) if isinstance(s, dict)]
+            for sid in {i for i in steps if steps.count(i) > 1}:
+                findings.append(dict(code="DUPLICATE_STEP", id=rec.get("id"), stepId=sid))
+            edges = [dict(before=dep, after=s["stepId"]) for s in rec.get("steps", []) if isinstance(s, dict)
+                     for dep in _ids(s.get("after"))]
+            for cycle in find_cycles(edges):
+                findings.append(dict(code="STEP_CYCLE", id=rec.get("id"), cycle=cycle))
             for s in rec.get("steps", []):
-                for dep in s.get("after", []) if isinstance(s, dict) else []:
+                for dep in _ids(s.get("after")) if isinstance(s, dict) else []:
                     if dep not in steps:
                         findings.append(dict(code="DANGLING_STEP", id=rec.get("id"), field="steps.after", ref=dep))
         for field, value, want in refs:
@@ -193,6 +214,7 @@ UNKNOWN = "unknown"
 NOT_APPLICABLE = "notApplicable"
 STATE_FIELDS = ("supplyStatus", "clockPolicy", "resetPolicy")
 PALETTE = 8
+LAYERS = ("spec_intent", "rtl_extraction", "verification_plan", "execution_evidence")
 
 
 def _value(record, field):
@@ -202,33 +224,36 @@ def _value(record, field):
 
 
 def _order(steps, diagnostics):
+    """Ordered step IDs, and cyclic IDs. IDs are ordered only when stated edges fix one total order over all steps."""
     ids = {s["id"] for s in steps}
     if len(ids) != len(steps):
         raise ValueError("Duplicate power step ID")
-    after, indegree = {i: [] for i in ids}, {i: 0 for i in ids}
+    after, indegree, edges = {i: [] for i in ids}, {i: 0 for i in ids}, []
     for step in steps:
         for dep in step.get("after") or []:
+            indegree[step["id"]] += 1
             if dep not in ids:
                 diagnostics.append({"rule": "unknown-reference", "target": step["id"],
                                     "message": "順序の参照先 %s が存在しません。" % dep})
                 continue
             after[dep].append(step["id"])
-            indegree[step["id"]] += 1
-    ready = [i for i, n in indegree.items() if n == 0]
-    heapq.heapify(ready)
+            edges.append(dict(before=dep, after=step["id"]))
+    cyclic = {node for cycle in find_cycles(edges) for node in cycle}
+    if cyclic:
+        diagnostics.append({"rule": "order-cycle", "target": ",".join(sorted(cyclic)),
+                            "message": "順序が循環しています。確定順序は表示しません。"})
+    ready = [i for i in ids - cyclic if indegree[i] == 0]
     out = []
-    while ready:
-        current = heapq.heappop(ready)
+    while len(ready) == 1:
+        current = ready.pop()
         out.append(current)
         for nxt in after[current]:
             indegree[nxt] -= 1
-            if indegree[nxt] == 0:
-                heapq.heappush(ready, nxt)
-    cyclic = sorted(ids - set(out))
-    if cyclic:
-        diagnostics.append({"rule": "order-cycle", "target": ",".join(cyclic),
-                            "message": "順序が循環しています。確定順序は表示しません。"})
-    return out, set(cyclic)
+            if indegree[nxt] == 0 and nxt not in cyclic:
+                ready.append(nxt)
+    if cyclic or len(out) != len(ids):
+        return [], cyclic
+    return out, cyclic
 
 
 def build_view(contract, snapshot_id, profile_id, window=None):
@@ -253,21 +278,33 @@ def build_view(contract, snapshot_id, profile_id, window=None):
     order, cyclic = _order(steps, diagnostics)
     position = {sid: n for n, sid in enumerate(order)}
     sequence = []
-    for step in sorted(steps, key=lambda s: (s["id"] in cyclic, position.get(s["id"], 0), s["id"])):
+    for step in sorted(steps, key=lambda s: (2 if s["id"] in cyclic else 0 if s["id"] in position else 1,
+                                             position.get(s["id"], 0), s["id"])):
+        sid = step["id"]
         domain = by_id.get(step.get("domain"))
         if domain is None:
-            diagnostics.append({"rule": "unknown-reference", "target": step["id"],
-                                "message": "domain が未定義です。"})
-        sequence.append({"id": step["id"], "action": _value(step, "action"),
+            diagnostics.append({"rule": "unknown-reference", "target": sid, "message": "domain が未定義です。"})
+        if sid in cyclic:
+            status = "cycle"
+        elif sid in position:
+            status = "ordered"
+        else:
+            status = "unknown"
+            diagnostics.append({"rule": "order-unknown", "target": sid,
+                                "message": "順序の根拠が仕様にないため未判定です。番号を付けません。"})
+        sequence.append({"id": sid, "action": _value(step, "action"),
                          "domainId": step.get("domain") or UNKNOWN,
                          "domainLabel": domain["label"] if domain else UNKNOWN,
                          "colorIndex": domain["colorIndex"] if domain else None,
                          "after": list(step.get("after") or []), "anchor": step.get("anchor"),
-                         "orderStatus": "cycle" if step["id"] in cyclic else "ordered"})
+                         "orderStatus": status,
+                         "orderNumber": position[sid] + 1 if status == "ordered" else None})
     evidence = []
     for item in contract.get("evidence") or []:
         current = item.get("snapshotId") == snapshot_id and item.get("profileId") == profile_id
+        layer = item.get("layer")
         row = {"id": item["id"], "kind": item.get("kind", UNKNOWN), "status": "current" if current else "stale",
+               "layer": layer if layer in LAYERS else UNKNOWN, "anchorRef": item.get("anchorRef"),
                "source": item.get("source") or UNKNOWN, "environment": item.get("environment") or UNKNOWN}
         if window is not None:
             ok, why = evaluation_window.judge(item, window)

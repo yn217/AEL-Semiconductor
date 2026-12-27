@@ -5,7 +5,7 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from types import SimpleNamespace
 import configuration_exploration as ce
-from interaction_cases import register_configuration_candidates
+from interaction_cases import register_configuration_candidates, plan_configuration_candidates
 from decision_table import configuration_candidate_rows
 from coverage_report import map_configuration_candidates
 
@@ -149,6 +149,54 @@ class ExplorationTests(unittest.TestCase):
         self.assertEqual((c["instanceScope"], c["sourceAnchor"], c["approvalState"]),
                          ("u0", "fifo.sv:12", "unapproved"))
 
+    def test_predicate_constraint_is_undetermined_row(self):
+        r = ce.explore([DEPTH], [dict(id="K2", predicateRef="p")])
+        c = by(r, "forbidden_combination", "K2")
+        self.assertEqual((c["legalStatus"], c["explorationStatus"], c["undeterminedReason"], c["bindings"]),
+                         ("unknown", "undetermined", "predicate_not_evaluated", {}))
+
+    def test_bool_type_is_enable_and_needs_domain_for_legal(self):
+        r = ce.explore([dict(id="EN", type="Bool"), dict(id="EN2", type="Bool", legalDomain=dict(min=0, max=1))])
+        self.assertEqual(by(r, "enable", "EN")["bindings"], {"EN": 1})
+        self.assertEqual(by(r, "disable", "EN")["bindings"], {"EN": 0})
+        self.assertEqual(by(r, "enable", "EN")["legalStatus"], "unknown")
+        self.assertEqual(by(r, "disable", "EN2")["legalStatus"], "legal")
+        self.assertEqual(sorted(c["kind"] for c in r["candidates"] if c["subjectRef"] == "EN2"), ["disable", "enable"])
+
+    def test_derived_expression_dependency_and_unknown_name(self):
+        w = dict(id="W", legalDomain=dict(min=1, max=2), defaultValue=1, derivedExpr="D*2 + clog2(D)")
+        r = ce.explore([dict(id="D", legalDomain=dict(min=1, max=16), defaultValue=8), w])
+        c = by(r, "dependency_max", "W.D")
+        self.assertEqual((c["bindings"], c["derivedParameterRefs"], c["explorationStatus"]),
+                         ({"D": 16}, ["W"], "undetermined"))
+        self.assertEqual(by(r, "dependency_min", "W.D")["undeterminedReason"], "dependent_value_not_evaluated")
+        r = ce.explore([w], [])
+        self.assertFalse([c for c in r["candidates"] if c["subjectRef"].startswith("W.")])
+
+    def test_instance_candidate_maps_only_to_obligation_of_bound_parameter(self):
+        inst = [dict(id="u0", definitionRef="fifo", bindings={"DEPTH": 1}, instanceScope="u0", sourceAnchor="a:1"),
+                dict(id="u1", definitionRef="fifo", bindings={"DEPTH": 3}, instanceScope="u1", sourceAnchor="a:2")]
+        obs = [dict(id="OB-D", parameterRefs=["DEPTH"]), dict(id="OB-X", parameterRefs=["X"])]
+        c = by(ce.explore([], instances=inst, obligations=obs), "same_definition_instances", "fifo")
+        self.assertEqual(c["obligationRefs"], ["OB-D"])
+        self.assertEqual(c["obligationStatus"], "mapped")
+
+    def test_malformed_ids_are_rejected(self):
+        with self.assertRaises(ValueError):
+            ce.explore([dict(legalDomain={})])
+        with self.assertRaises(ValueError):
+            ce.explore([DEPTH], [dict(forbidden=[{"DEPTH": 1}])])
+
+    def test_four_axes_are_independent_and_unknown_when_unsupported(self):
+        r = ce.explore([DEPTH, dict(id="X", legalDomain={})])
+        c = by(r, "min", "DEPTH")
+        self.assertEqual((c["applicabilityStatus"], c["reachabilityStatus"], c["expectationStatus"], c["evidenceStatus"]),
+                         ("unknown", "unknown", "defined", "none"))
+        n = by(r, "min", "X")
+        self.assertEqual((n["applicabilityStatus"], n["expectationStatus"]), ("unknown", "unknown"))
+        self.assertEqual(by(ce.explore([DEPTH], instances=[dict(id="s", definitionRef="s")]),
+                            "same_definition_instances", "s")["applicabilityStatus"], "not_applicable")
+
 
 class RegistrationTests(unittest.TestCase):
     def explore(self, **kw):
@@ -223,6 +271,32 @@ class RegistrationTests(unittest.TestCase):
             res = map_configuration_candidates(model, reg)
             self.assertEqual((res["mapped"], res["danglingRefs"]), ({}, {"cfg:DEPTH:min": ["OB1"]}))
             self.assertIn("cfg:DEPTH:min", res["unmapped"])
+
+    def test_registration_carries_four_axes(self):
+        reg = register_configuration_candidates(self.explore(profile="p", snapshot="s1")["candidates"], "p", "s1")
+        by_id = {r["id"]: r for r in reg["registered"]}
+        self.assertEqual((by_id["cfg:DEPTH:min"]["expectationStatus"], by_id["cfg:DEPTH:min"]["evidenceStatus"]),
+                         ("defined", "none"))
+        self.assertEqual(by_id["cfg:X:min"]["reachabilityStatus"], "unknown")
+
+    def test_plan_places_candidates_on_table_and_queue(self):
+        explored = self.explore(profile="p", snapshot="s1")
+        res = plan_configuration_candidates("T-CFG", "p", "s1", explored, page_size=2)
+        expected = {c["id"] for c in explored["candidates"] if c["explorationStatus"] == "unexplored"}
+        self.assertEqual(set(res["registrations"]), expected)
+        self.assertEqual(len(res["queue"]), 2)
+        self.assertFalse(res["cursor"]["exhausted"])
+        rest = plan_configuration_candidates("T-CFG", "p", "s1", explored, page_size=100)
+        self.assertTrue(rest["cursor"]["exhausted"])
+        self.assertEqual(rest["rows"][0]["verified"], False)
+        self.assertFalse(rest["behaviorVerified"])
+
+    def test_plan_rejects_other_snapshot_and_places_nothing(self):
+        explored = self.explore(profile="p", snapshot="s1")
+        res = plan_configuration_candidates("T-CFG", "p", "s2", explored)
+        self.assertEqual(res["rows"], [])
+        self.assertEqual({r["reason"] for r in res["rejected"]}, {"version_mismatch"})
+        self.assertEqual((res["queue"], res["cursor"]["exhausted"]), ([], True))
 
 
 if __name__ == "__main__":

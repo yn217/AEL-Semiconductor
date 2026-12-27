@@ -16,8 +16,13 @@
       "type": ["string", "number", "boolean", "object", "array"]
     },
     "textList": {"type": "array", "items": {"$ref": "#/$defs/text"}},
+    "reviewState": {
+      "description": "Candidate until a reviewer approves it; approval is not implied by extraction.",
+      "enum": ["candidate", "approved", "rejected"]
+    },
     "anchors": {
       "type": "array",
+      "minItems": 1,
       "items": {
         "type": "object",
         "required": ["anchorId"],
@@ -27,13 +32,14 @@
     },
     "ClockDomain": {
       "type": "object",
-      "required": ["id", "kind", "snapshotId", "profileId", "instancePath", "clockRef", "edge", "clockKind", "sourceRef", "frequencyRange", "modeRefs", "stopPolicy"],
+      "required": ["id", "kind", "snapshotId", "profileId", "instancePath", "reviewState", "anchors", "clockRef", "edge", "clockKind", "sourceRef", "frequencyRange", "modeRefs", "stopPolicy"],
       "properties": {
         "id": {"$ref": "#/$defs/id"},
         "kind": {"const": "ClockDomain"},
         "snapshotId": {"$ref": "#/$defs/text"},
         "profileId": {"type": "string", "pattern": "^[A-Za-z0-9_.-]+$"},
         "instancePath": {"type": "array", "items": {"$ref": "#/$defs/text"}, "minItems": 1},
+        "reviewState": {"$ref": "#/$defs/reviewState"},
         "anchors": {"$ref": "#/$defs/anchors"},
         "clockRef": {"$ref": "#/$defs/value"},
         "edge": {"$ref": "#/$defs/value"},
@@ -47,13 +53,14 @@
     },
     "ClockRelation": {
       "type": "object",
-      "required": ["id", "kind", "snapshotId", "profileId", "instancePath", "a", "b", "relation", "phaseConstraint", "mode", "sourceAnchors"],
+      "required": ["id", "kind", "snapshotId", "profileId", "instancePath", "reviewState", "a", "b", "relation", "phaseConstraint", "mode", "sourceAnchors"],
       "properties": {
         "id": {"$ref": "#/$defs/id"},
         "kind": {"const": "ClockRelation"},
         "snapshotId": {"$ref": "#/$defs/text"},
         "profileId": {"type": "string", "pattern": "^[A-Za-z0-9_.-]+$"},
         "instancePath": {"type": "array", "items": {"$ref": "#/$defs/text"}, "minItems": 1},
+        "reviewState": {"$ref": "#/$defs/reviewState"},
         "a": {"$ref": "#/$defs/value"},
         "b": {"$ref": "#/$defs/value"},
         "relation": {"$ref": "#/$defs/value"},
@@ -65,13 +72,14 @@
     },
     "ResetDomain": {
       "type": "object",
-      "required": ["id", "kind", "snapshotId", "profileId", "instancePath", "signalRef", "polarity", "assertion", "deassertion", "targetClockRefs", "syncStages", "minWidth", "releaseCondition"],
+      "required": ["id", "kind", "snapshotId", "profileId", "instancePath", "reviewState", "anchors", "signalRef", "polarity", "assertion", "deassertion", "targetClockRefs", "syncStages", "minWidth", "releaseCondition"],
       "properties": {
         "id": {"$ref": "#/$defs/id"},
         "kind": {"const": "ResetDomain"},
         "snapshotId": {"$ref": "#/$defs/text"},
         "profileId": {"type": "string", "pattern": "^[A-Za-z0-9_.-]+$"},
         "instancePath": {"type": "array", "items": {"$ref": "#/$defs/text"}, "minItems": 1},
+        "reviewState": {"$ref": "#/$defs/reviewState"},
         "anchors": {"$ref": "#/$defs/anchors"},
         "signalRef": {"$ref": "#/$defs/value"},
         "polarity": {"$ref": "#/$defs/value"},
@@ -86,13 +94,14 @@
     },
     "CrossingIntent": {
       "type": "object",
-      "required": ["id", "kind", "snapshotId", "profileId", "instancePath", "sourceEndpoint", "destinationEndpoint", "transferKind", "syncMethod", "stages", "stabilityWindow", "pulseInterval", "resetRelation", "clockStopPolicy"],
+      "required": ["id", "kind", "snapshotId", "profileId", "instancePath", "reviewState", "sourceEndpoint", "destinationEndpoint", "transferKind", "syncMethod", "stages", "stabilityWindow", "pulseInterval", "resetRelation", "clockStopPolicy"],
       "properties": {
         "id": {"$ref": "#/$defs/id"},
         "kind": {"const": "CrossingIntent"},
         "snapshotId": {"$ref": "#/$defs/text"},
         "profileId": {"type": "string", "pattern": "^[A-Za-z0-9_.-]+$"},
         "instancePath": {"type": "array", "items": {"$ref": "#/$defs/text"}, "minItems": 1},
+        "reviewState": {"$ref": "#/$defs/reviewState"},
         "anchors": {"$ref": "#/$defs/anchors"},
         "sourceEndpoint": {"$ref": "#/$defs/value"},
         "destinationEndpoint": {"$ref": "#/$defs/value"},
