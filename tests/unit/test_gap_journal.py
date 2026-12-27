@@ -1,5 +1,7 @@
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
 from pathlib import Path
+import sqlite3
 import sys
 from tempfile import TemporaryDirectory
 import unittest
@@ -42,6 +44,22 @@ class GapJournalTest(unittest.TestCase):
         with self.assertRaises(GapConflict):
             self.submit(dict(action, reason='Changed'), True)
         self.assertEqual(GapJournal(self.path).read('G'), state)
+
+    def test_pending_attempts_are_appended_without_rewriting_earlier_rows(self):
+        action = self.action('A')
+        self.submit(action, False)
+        self.submit(action, False)
+        self.submit(action, True)
+        self.assertEqual([(e['applied'], e['reviewAfter']) for e in self.journal.history('G')],
+                         [(False, 'candidate'), (True, 'confirmed')])
+
+    def test_history_is_rebuilt_from_rows_stored_before_the_log(self):
+        self.submit(self.action('A'), True)
+        with closing(sqlite3.connect(self.path)) as db, db:
+            db.execute('DROP TABLE gap_log')
+        [rebuilt] = self.journal.history('G')
+        self.assertEqual((rebuilt['actionId'], rebuilt['applied'], rebuilt['headAfter'], rebuilt['at'],
+                          rebuilt['previousState']), ('A', True, 'A', None, None))
 
     def test_concurrent_heads_do_not_branch(self):
         def attempt(identity):
