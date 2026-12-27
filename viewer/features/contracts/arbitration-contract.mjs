@@ -185,6 +185,13 @@ export function setupArbitrationContract(button, { request, snapshot, files }) {
     }
   }
   $('[data-load]').onclick = load
+  for (const selector of ['[data-file]', '[data-requests]', '[data-state]', '[data-events]']) {
+    $(selector).addEventListener('input', () => {
+      active?.abort()
+      $('[data-host]').replaceChildren()
+      $('[data-status]').textContent = '入力が変わりました。表示を更新してください。'
+    })
+  }
   $('[data-close]').onclick = () => dialog.close()
   dialog.onclose = () => { active?.abort(); active = null }
   button.onclick = () => { dialog.showModal(); load() }
