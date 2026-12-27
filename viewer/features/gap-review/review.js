@@ -53,6 +53,8 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
         <option value="stale">要再確認</option><option value="all">すべて</option></select></label>
       <button id="review-global-refresh">候補一覧を更新</button>
       <div id="review-global-items" tabindex="-1" aria-label="レビュー候補一覧"></div>
+      <button id="review-global-target-prev">一覧内の前の対象を確認</button>
+      <button id="review-global-target-next">一覧内の次の対象を確認</button>
       <button id="review-global-prev">前へ</button><small id="review-global-count"></small>
       <button id="review-global-next">次へ</button>
     </section>
@@ -140,6 +142,17 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
   window.addEventListener('sael:requirement-change',()=>{if(dialog.open)updateOwner()})
   const target = el('target'), preview = el('preview'), history = el('history')
   const reason = el('reason'), confirm = el('confirm'), status = el('status')
+  function moveQueueTarget(delta){
+    if(writing||frozen)return
+    const rows=[...el('global-items').querySelectorAll('button[data-trace-id]')]
+    const index=rows.findIndex(b=>b.dataset.traceId===target.value)
+    if(index<0){status.textContent='一覧から対象を選択してください。';return}
+    const next=rows[index+delta]
+    if(!next){status.textContent='このページの端です。ページを切り替えてください。';return}
+    next.click()
+  }
+  el('global-target-prev').onclick=()=>moveQueueTarget(-1)
+  el('global-target-next').onclick=()=>moveQueueTarget(1)
   const group=new Map(),groupDetails=new Map()
   let samplePlan=null,sampleVersion=0
   function clearSample(){samplePlan=null;sampleVersion++;el('sample-status').textContent='';el('group-confirm').checked=false;el('group-save').disabled=true
