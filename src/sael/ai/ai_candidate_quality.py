@@ -15,8 +15,10 @@ REQUIRED_PROV = ('anchorExists', 'digestMatch')
 
 def verify_provenance(cand, source_text, source_digest):
     anchor = cand.get('anchor')
-    exists = isinstance(anchor, str) and anchor != '' and anchor in source_text
-    return dict(anchorExists=exists, digestMatch=cand.get('sourceDigest') == source_digest)
+    exists = isinstance(source_text, str) and isinstance(anchor, str) and bool(anchor.strip()) and anchor in source_text
+    digest_match = (isinstance(source_digest, str) and bool(source_digest.strip())
+                    and cand.get('sourceDigest') == source_digest)
+    return dict(anchorExists=exists, digestMatch=digest_match)
 
 
 def source_digest(raw):

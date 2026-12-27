@@ -77,3 +77,10 @@ class CandidateQualityTest(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+class MissingProvenanceTest(unittest.TestCase):
+    def test_missing_digest_and_blank_quote_do_not_match(self):
+        self.assertEqual(verify_provenance(dict(anchor=" "), "a b", None),
+                         dict(anchorExists=False, digestMatch=False))
+        self.assertEqual(verify_provenance(dict(anchor="quote", sourceDigest="old"), "quote", "new"),
+                         dict(anchorExists=True, digestMatch=False))
