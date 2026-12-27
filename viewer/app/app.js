@@ -3844,7 +3844,7 @@ const compareSectionOffsets=new Map()
 let compareCheckpointFocus=''
 let evidencePaneRequest=null
 const evidenceStates={pass:'PASS',fail:'FAIL',not_run:'未実行',inconclusive:'判定不能',blocked:'保留',
-  stale:'旧版',demo:'DEMO',multiple:'複数実行'}
+  stale:'旧版',demo:'DEMO',multiple:'複数実行',other_profile:'不適用（別profile）'}
 const compareEvidenceCache=new Map()
 const evidenceRunSelections=new Map()
 const inlineEvidenceRequests=new WeakMap()
@@ -6734,6 +6734,8 @@ if(snapshot.session){
       const changed=status.snapshotId!==snapshot.snapshotId
       connectionState(statusMode(snapshot,status))
       indexJobId=status.indexJobId;indexState=status.indexState||'idle'
+      $('index-state').hidden=!status.indexing
+      $('index-state').textContent=status.indexing?'索引更新中 · 表示中は旧snapshotです':''
       $('fresh').hidden=!changed&&!status.problem&&!status.indexing&&indexState!=='canceled'
       $('fresh').textContent=status.indexing?(indexState==='cancelling'?'索引を停止しています…':
         '索引をキャンセル'+(status.indexProgress?' · '+indexProgressText(status.indexProgress):'')):

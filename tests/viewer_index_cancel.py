@@ -105,11 +105,13 @@ if __name__ == "__main__":
             server.state._start_index_job(force=True)
             assert entered.wait(timeout=5)
             expect(page.locator("#fresh")).to_contain_text("索引をキャンセル", timeout=15000)
+            expect(page.locator("#index-state")).to_contain_text("旧snapshot", timeout=15000)
             page.locator("#fresh").click()
             server.state.index_thread.join(timeout=5)
             assert server.state.index_state == "canceled"
             assert_old_still_shown("cancel")
             expect(page.locator("#fresh")).to_have_text("索引を再試行（現行版を保持）", timeout=15000)
+            expect(page.locator("#index-state")).to_be_hidden(timeout=15000)
 
         # Source deletion.
         source = project / "rtl/sync_fifo.sv"
@@ -135,6 +137,7 @@ if __name__ == "__main__":
         with patch.object(serve.model_loader, "load", side_effect=gated_load):
             job_id = server.state._start_index_job(force=True)
             assert loaded.wait(timeout=5)
+            expect(page.locator("#index-state")).to_contain_text("旧snapshot", timeout=15000)
             assert_old_still_shown("before publication")
             gate.set()
             server.state.index_thread.join(timeout=30)

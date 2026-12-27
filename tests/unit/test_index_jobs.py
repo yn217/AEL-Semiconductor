@@ -97,6 +97,19 @@ class IndexJobTests(unittest.TestCase):
             restored = state.refresh()
             self.assertEqual(restored.snapshot_id, initial.snapshot_id)
 
+    def test_published_source_stays_readable_after_file_removal(self):
+        with TemporaryDirectory() as temporary:
+            project = Path(temporary) / "project"
+            shutil.copytree(ROOT / "examples/sync_fifo", project)
+            state = serve.State(SimpleNamespace(project=project,
+                task_cache=Path(temporary) / "jobs.sqlite"))
+            initial = state.refresh()
+            artifact, src = next((key, src) for key, src in initial.sources.items()
+                                 if src.path.name == "sync_fifo.sv")
+            (project / "rtl/sync_fifo.sv").unlink()
+            self.assertIsNotNone(state.source_for(artifact, src.hash))
+            self.assertIsNone(state.source_for(artifact, "0" * 64))
+
     def _published_state(self, temporary):
         project = Path(temporary) / "project"
         shutil.copytree(ROOT / "examples/sync_fifo", project)

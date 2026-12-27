@@ -38,7 +38,8 @@ class CheckpointEvidence:
             state = ("multiple" if len(current) > 1 else current[0]["status"] if current else
                      "stale" if any(item["freshness"] == "stale" for item in items) else
                      "demo" if any(item["freshness"] == "demo" for item in items) else
-                     "blocked" if any(item["freshness"] == "blocked" for item in items) else "not_run")
+                     "blocked" if any(item["freshness"] == "blocked" for item in items) else
+                     "other_profile" if any(item["freshness"] == "other_profile" for item in items) else "not_run")
             self.states[key] = state, len(current)
             self.failures[key] = [item for item in items if item["status"] == "fail"]
 
