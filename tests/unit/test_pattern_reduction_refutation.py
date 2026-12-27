@@ -33,6 +33,11 @@ class RefutationGateTest(unittest.TestCase):
         self.assertTrue(m["approvable"])
         self.assertTrue(pr.reduction_gate(m, {"M1": "killed"}, {"M1": "killed"}, [self.clean])["approvable"])
 
+    def test_merge_proposal_carries_review_refs(self):
+        m = pr.build_merge_proposal("M", ["OLD"], ["NEW"], patterns(), "dg", [self.clean], review_refs=["R2", "R1"])
+        self.assertEqual(m["reviewRefs"], ["R1", "R2"])
+        self.assertEqual(pr.build_merge_proposal("M", ["OLD"], ["NEW"], patterns(), "dg")["reviewRefs"], [])
+
     def test_witness_blocks_proposal_and_gate(self):
         self.assertTrue(self.refuted["witnesses"])
         m = pr.build_merge_proposal("M", ["OLD"], ["NEW"], patterns(), "dg", [self.refuted])

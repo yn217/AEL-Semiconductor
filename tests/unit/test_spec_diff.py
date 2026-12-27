@@ -116,6 +116,14 @@ class SpecDiffTest(unittest.TestCase):
             self.assertEqual(model.records[approvals["TR-RTL-002"]]["decision"], "approved")
             self.assertNotIn("TR-RTL-002", model.reviews)
             self.assertNotIn("TR-RTL-001", affected)
+            links = {link["traceId"]: link for link in reviews.affected_links_for_spec_change(model, "REQ-FIFO-002")}
+            self.assertNotIn("TR-RTL-001", links)
+            self.assertEqual(links["TR-RTL-002"]["reviewState"], "stale")
+            self.assertEqual(links["TR-RTL-002"]["previousReviewId"], approvals["TR-RTL-002"])
+            self.assertEqual(links["TR-RTL-002"]["reviewDecision"], "approved")
+            self.assertTrue(any(links["TR-RTL-002"]["reviewChanges"].values()))
+            self.assertEqual(links["TR-RTL-002"]["targetDigest"], model.target_digest("TR-RTL-002"))
+            self.assertEqual(reviews.affected_links_for_spec_change(model, "REQ-NOT-A-SPEC"), [])
 
     def test_unchanged_spec_yields_no_affected_links(self):
         import model_loader

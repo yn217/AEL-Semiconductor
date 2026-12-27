@@ -273,6 +273,25 @@ def measure_candidates(cases):
     return dict(summary=s, verdict=verdict(run))
 
 
+def gold_set_to_measure_cases(gold_set):
+    """GoldSet (contracts/schemas) to the key-based cases scored by measure_candidates. Alternatives are not supported."""
+    cases = []
+    for c in gold_set['cases']:
+        if c.get('alternatives'):
+            raise ValueError('alternatives are not supported by the key-based scorer: %s' % c['id'])
+        cases.append(dict(id=c['id'], required=[a['anchorRef'] for a in c['requiredAnchors']],
+                          forbidden=list(c['forbiddenCandidates']), control=bool(c['normalControl'])))
+    return cases
+
+
+def disagreement_summary(gold_set):
+    """Judgment differences between reviewers per gold case. Recorded for review, not an accuracy input."""
+    by_case = {c['id']: len(c['disagreements']) for c in gold_set['cases']}
+    reviewers = sorted({d['reviewerRef'] for c in gold_set['cases'] for d in c['disagreements']})
+    return dict(total=sum(by_case.values()), byCase=by_case,
+                casesWithDisagreement=sorted(k for k, n in by_case.items() if n), reviewers=reviewers)
+
+
 CAUSES = ('retrieval_missing', 'context_missing', 'generation_error',
           'validation_error', 'review_error', 'scheduler_loss')
 UNKNOWN = 'unknown'
