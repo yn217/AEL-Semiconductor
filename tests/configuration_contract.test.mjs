@@ -25,4 +25,10 @@ assert.deepEqual(by.O2,['O2','','未判定','適用未決'])
 assert.equal(by.R2[3],'現行ではない')
 assert.equal(by['top.big'][1],'unselected')
 assert.equal(configurationRows({status:'compared',parameters:[],widths:[],instances:{added:[],removed:[],unselected:[]},obligations:[],evidence:[]})[0].id,'none')
+const scoped=configurationRows({status:'compared',parameters:[],widths:[],instances:{added:[],removed:[],unselected:[]},
+  obligations:[],evidence:[],requirements:[{id:'REQ-ONE',change:'changed',base:'applicable',target:'notApplicable',baseRecord:{condition:'p1'}}]})
+assert.deepEqual(scoped[0].cells,['REQ-ONE','changed','対象','対象外'])
+assert.equal(scoped[0].detail,'p1')
+assert.equal(configurationRows({status:'compared',parameters:[],widths:[],instances:{added:[],removed:[],unselected:[]},
+  obligations:[],evidence:[],requirementsStatus:'unknown'})[0].id,'requirements-unknown')
 console.log('configuration contract viewer rows: ok')

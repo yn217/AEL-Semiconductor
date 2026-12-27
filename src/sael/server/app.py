@@ -4367,6 +4367,7 @@ class Handler(BaseHTTPRequestHandler):
                 patterns = {p["id"]: p for p in model.by_kind["VerificationPattern"]}
                 return dict(snapshotId=model.snapshot_id, profileId=model.profile,
                             profile=model.profiles.get(model.profile),
+                            requirements=list(model.by_kind["Requirement"]),
                             elaboration=getattr(model, "elaboration_result", None),
                             obligations=list(model.by_kind["VerificationObligation"]),
                             runs=[dict(id=r["id"], profileId=r["profileId"],
