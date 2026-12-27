@@ -11,6 +11,11 @@ assert.deepEqual(one.changed,['defines'])
 assert.match(one.text,/前回の解析結果は無効/); assert.match(one.text,/変更: define/)
 const two=invalidationNote(prev,{configDigest:'D2',configParts:{...parts,tops:'x',sources:'y'}})
 assert.deepEqual(two.changed,['tops','sources']); assert.match(two.text,/top、ソース\(filelist\)/)
+const modes={...parts,profileId:'p',languageMode:'sv',toolMode:'generic'}
+const mode=invalidationNote({digest:'D1',parts:modes},{configDigest:'D2',configParts:{...modes,languageMode:'v2005',toolMode:'lint'}})
+assert.deepEqual(mode.changed,['languageMode','toolMode']); assert.match(mode.text,/変更: 言語モード、ツールモード/)
+const profile=invalidationNote({digest:'D1',parts:modes},{configDigest:'D2',configParts:{...modes,profileId:'q'}})
+assert.deepEqual(profile.changed,['profileId']); assert.match(profile.text,/変更: profile/)
 // Digest differs but no part does (parser version) and old results without parts are reported honestly.
 assert.match(invalidationNote(prev,{configDigest:'D2',configParts:parts}).text,/パーサの版/)
 assert.match(invalidationNote({digest:'D1'},{configDigest:'D2',configParts:parts}).text,/特定できません/)

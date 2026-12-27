@@ -229,7 +229,9 @@ class ElaborationConfigTests(unittest.TestCase):
                             ("define", self.digest(base, defines={"A": "1"})),
                             ("parameter override", self.digest(base, parameterOverrides={"W": "2"})),
                             ("include dir", self.digest(base, includeDirs=["inc"])),
-                            ("top", self.digest(base, topModules=["other"]))):
+                            ("top", self.digest(base, topModules=["other"])),
+                            ("language mode", self.digest(base, languageMode="verilog")),
+                            ("tool mode", self.digest(base, toolMode="lint"))):
             with self.subTest(name):
                 self.assertNotEqual(same, other)
 
