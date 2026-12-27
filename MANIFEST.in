@@ -868,6 +868,7 @@ include viewer/features/gap-review/manual-requirement.mjs
 include viewer/features/gap-review/numeric-draft.mjs
 include viewer/features/gap-review/review-comments.mjs
 include viewer/features/gap-review/review-ranges.mjs
+include viewer/features/gap-review/review-holds.mjs
 include viewer/features/gap-review/review.js
 include viewer/features/gap-review/session-draft.mjs
 include viewer/features/gap-review/statement-conversion.mjs

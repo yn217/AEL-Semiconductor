@@ -10,6 +10,30 @@ export function candidateIdentifiers(text){
   return [...new Set(words.filter(w=>w.length<=128&&!KEYWORDS.has(w)))].slice(0,24)
 }
 
+// Bound concurrent reads while preserving source order. Cancellation stops new work.
+export async function collectCandidateWords(anchors,files,read,signal){
+  const byId=new Map(files.map(file=>[file.id,file]))
+  const tasks=anchors.slice(0,12).flatMap(a=>{
+    const file=byId.get(a.artifactId), span=a.span
+    if(!file||file.artifactKind!=='rtl'||!file.hash||!span)return []
+    const end=Math.min(span.endLine,span.startLine+7)
+    return [[file.id,file.hash,span.startLine,span.startColumn,end,end===span.endLine?span.endColumn:1].join('/')]
+  })
+  const words=new Array(tasks.length)
+  let next=0
+  async function worker(){
+    while(!signal.aborted&&next<tasks.length){
+      const i=next++
+      try{
+        const response=await read('/api/range/'+tasks[i],{signal})
+        if(response.ok)words[i]=candidateIdentifiers((await response.json()).text)
+      }catch(error){if(signal.aborted)return}
+    }
+  }
+  await Promise.all(Array.from({length:Math.min(3,tasks.length)},worker))
+  return signal.aborted?[]:words.flatMap(w=>w||[])
+}
+
 export function mountDiagramWaveCandidates(host,{request,snapshot,files,anchors,openSignal}){
   const el=(tag,text)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;return n}
   const root=el('section'), title=el('strong','波形信号の候補'), status=el('p','RTL 原文を確認中…')
@@ -25,18 +49,8 @@ export function mountDiagramWaveCandidates(host,{request,snapshot,files,anchors,
   const headers={'X-SAEL-Session':snapshot.session||''}
   function begin(){controller?.abort();clearTimeout(timer);controller=new AbortController();serial++;return controller.signal}
   async function identifiers(){
-    const signal=begin(), words=[]
-    for(const a of anchors.slice(0,12)){
-      if(signal.aborted)return
-      const file=files.find(f=>f.id===a.artifactId)
-      if(!file||file.artifactKind!=='rtl'||!file.hash)continue
-      const s=a.span,end=Math.min(s.endLine,s.startLine+7)
-      try{
-        const path=[file.id,file.hash,s.startLine,s.startColumn,end,end===s.endLine?s.endColumn:1].join('/')
-        const response=await request('/api/range/'+path,{signal,headers})
-        if(response.ok)words.push(...candidateIdentifiers((await response.json()).text))
-      }catch(error){if(signal.aborted)return}
-    }
+    const signal=begin()
+    const words=await collectCandidateWords(anchors,files,(path,options)=>request(path,{...options,headers}),signal)
     if(signal.aborted||disposed)return
     names.replaceChildren(...[...new Set(words)].slice(0,24).map(w=>new Option(w,w)))
     status.textContent=!waves.value?'登録済み VCD がありません。':!names.value?'RTL 識別子を取得できません。':
