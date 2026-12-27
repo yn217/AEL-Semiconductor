@@ -3099,12 +3099,13 @@ async function loadSource(id,art,active,requested,preserveScroll=false,windowMov
         const label=unit?(data.format==='pdf'?' p.':' 段落 ')+unit:''
         name.textContent=file.path+' · '+data.path+label+' · 版 '+data.documentHash.slice(0,12)+
           (data.format==='pdf'?' · OCR未確認（未実施）':'')+(data.pageTextExtracted===false?' · 文字未取得（原PDFで確認）':'')+
-          (data.stale?' · 要更新':'')
-        if(!data.stale){
+          (data.stale?' · 要更新':'')+(unit?'':' · 位置未解決')
+        if(!data.stale&&unit){
+          const jumpable=data.format!=='pdf'||data.pageTextExtracted!==false
           const original=document.createElement('a')
           original.href='/api/document-original/'+snapshot.snapshotId+'/'+art+
-            (data.format==='pdf'&&unit?'#page='+unit:'')
-          original.textContent=data.format==='pdf'?' · 原PDFを開く':' · 原DOCXを取得'
+            (data.format==='pdf'&&jumpable?'#page='+unit:'')
+          original.textContent=data.format==='pdf'?(jumpable?' · 原PDFを開く':' · 原PDFを開く（文字未取得のため位置へ移動しない）'):' · 原DOCXを取得'
           original.target='_blank';original.rel='noopener'
           name.append(original)
         }

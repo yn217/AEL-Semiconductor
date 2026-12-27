@@ -184,6 +184,53 @@ class DocumentTests(unittest.TestCase):
                     thread.join(timeout=5)
             self.assertEqual(path.read_bytes(), before)
 
+    def test_document_location_reports_unextracted_page_and_unresolved_line(self):
+        import json
+        from threading import Thread
+        from types import SimpleNamespace
+        from urllib.error import HTTPError
+        from urllib.request import urlopen
+        import serve
+        from pypdf import PdfWriter
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path = root / "scan.pdf"
+            writer = PdfWriter()
+            writer.add_blank_page(width=100, height=100)
+            with path.open("wb") as stream:
+                writer.write(stream)
+            _, provenance = docs.extract(path)
+            provenance["path"] = "scan.pdf"
+            snapshot = "b" * 64
+            model = SimpleNamespace(snapshot_id=snapshot, sources={"ART-DOC-1": object()}, root=root,
+                                    config={"roots": {"specs": ["."]}}, ignored=lambda _: False,
+                                    records={"ART-DOC-1": {"documentSource": provenance}},
+                                    stale=set())
+            with serve.ThreadingHTTPServer(("127.0.0.1", 0), serve.Handler) as server:
+                server.project = root
+                server.task_cache = root / "jobs.db"
+                server.state = serve.State(server)
+                server.state.versions = (model,)
+                thread = Thread(target=server.serve_forever, daemon=True)
+                thread.start()
+                try:
+                    base = f"http://127.0.0.1:{server.server_port}/api/document-location/{snapshot}/ART-DOC-1"
+                    with urlopen(f"{base}?line={provenance['locations'][0]['firstLine']}", timeout=10) as response:
+                        data = json.load(response)
+                    self.assertEqual(data["location"]["unit"], 1)
+                    self.assertFalse(data["pageTextExtracted"])
+                    self.assertFalse(data["stale"])
+                    with urlopen(f"{base}?line=1", timeout=10) as response:
+                        marker = json.load(response)
+                    self.assertIsNone(marker["location"])
+                    with self.assertRaises(HTTPError) as error:
+                        urlopen(f"http://127.0.0.1:{server.server_port}/api/document-location/{'c' * 64}/ART-DOC-1?line=2",
+                                timeout=10)
+                    self.assertEqual(error.exception.code, 409)
+                finally:
+                    server.shutdown()
+                    thread.join(timeout=5)
+
 
 if __name__ == "__main__":
     unittest.main()
