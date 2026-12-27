@@ -103,6 +103,18 @@ class ImplicitGapTest(unittest.TestCase):
         self.assertAlmostEqual(out["unjudgedRate"], 1 / 3)
         self.assertEqual(out["counts"], dict(normal=1, mutant=2, unjudged=1))
 
+    def test_explicit_priority_with_evidence_resolves_conflict(self):
+        f = self.cls([rule("R1"), rule("R2", expected="exclude"), rule("P1", priority=True)])
+        self.assertEqual((f["classification"], f["derivation"]), ("defined_direct", ["R1", "R2", "P1"]))
+
+    def test_explicit_priority_without_evidence_stays_conflict(self):
+        f = self.cls([rule("R1"), rule("R2", expected="exclude"), dict(rule("P1", priority=True), sourceAnchorRef="")])
+        self.assertEqual(f["classification"], "conflict_candidate")
+
+    def test_cyclic_priority_stays_conflict(self):
+        f = self.cls([rule("R1"), rule("P1", priority=True), rule("P2", expected="exclude", priority=True)])
+        self.assertEqual(f["classification"], "conflict_candidate")
+
     def test_evaluate_pairs_empty_denominator_is_none(self):
         out = ig.evaluate_pairs([])
         self.assertEqual((out["detectionRate"], out["falsePositiveRate"], out["unjudgedRate"]), (None, None, None))

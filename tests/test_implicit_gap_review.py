@@ -16,6 +16,7 @@ class ImplicitGapReviewTest(unittest.TestCase):
         self.assertEqual(len(states), 1)
         s = states[0]
         self.assertEqual((s.review, s.disposition, s.head, s.profile), ("candidate", "open", None, "P1"))
+        self.assertRegex(s.gap_id, r"^GAP-[A-F0-9]{16}$")
         self.assertEqual(s.target_refs, ("MSHR:free_slot",))
         self.assertEqual((unjudged, len(findings)), ([], 2))
 

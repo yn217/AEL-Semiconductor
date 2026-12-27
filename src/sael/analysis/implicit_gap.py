@@ -53,6 +53,9 @@ def classify(probe, rules, inspected_refs, searched_version):
     for r in applicable:
         if r.get("interpretation"):
             by_interpretation.setdefault(r["interpretation"], set()).add(r["expected"])
+    explicit = {r["expected"] for r in applicable if r.get("priority") is True and r.get("sourceAnchorRef")}
+    if len(expected) > 1 and len(explicit) == 1 and explicit <= set(expected):
+        expected = sorted(explicit)
     if missing or undecided or not probe["requiredSourceRefs"]:
         cls = "incomplete_search"
     elif not applicable:
