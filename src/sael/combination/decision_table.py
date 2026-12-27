@@ -88,6 +88,8 @@ def split_candidate_rows(table_id, profile_id, split):
     A cell with a computed value is only a candidate expectation; one without is unknown."""
     if split.get("status") != "split":
         return []
+    if split.get("profileId") not in (None, profile_id):
+        raise ValueError("Split profile does not match the candidate table profile")
     rows = []
     for cell in split["cells"]:
         known = cell["status"] == "value"
@@ -95,6 +97,10 @@ def split_candidate_rows(table_id, profile_id, split):
                          specificationState="needs_review" if known else "unknown",
                          gapKind=gap_kind("needs_review" if known else "unknown"),
                          candidateValue=cell.get("value"), verified=False,
+                         partitionId=split["partitionId"], inputDigest=split["inputDigest"],
+                         ruleVersion=split["ruleVersion"], snapshotId=split.get("snapshotId"),
+                         profileId=profile_id, phase=split["phase"], domain=split["domain"],
+                         provenance=split["provenance"], diagnostics=cell["diagnostics"],
                          obligationRefs=[], traceRefs=[], evidenceRefs=[]))
     return rows
 

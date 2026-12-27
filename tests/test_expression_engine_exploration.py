@@ -260,5 +260,57 @@ class NegativeBoundaryAndConflictTest(unittest.TestCase):
         self.assertEqual((r["phase"], r["domain"]), ("post", "clk"))
 
 
+class MultiBoundaryEnumProfileTest(unittest.TestCase):
+    BOOL = {"kind": "bool"}
+
+    def test_multiple_boundaries_partition_domain(self):
+        r = es.split_condition("n >= 5 && n < 8", dict(n=dict(kind="int", k=5, lower=0, upper=10)))
+        self.assertEqual(r["status"], "split")
+        values = sorted(int(c["selections"]["n"]) for c in r["cells"])
+        self.assertEqual(values, [4, 5, 6, 7, 8, 9])
+        self.assertEqual([x["kind"] for x in r["ranges"]["n"]], ["below", "at", "between", "at", "above"])
+        self.assertEqual(r["ranges"]["n"][2]["lower"], 6)
+        self.assertEqual(r["ranges"]["n"][2]["upper"], 7)
+
+    def test_boundary_not_declared_or_non_constant_is_unknown(self):
+        for text, k in (("n == n", 5), ("n >= 5", 100)):
+            r = es.split_condition(text, dict(n=dict(kind="int", k=k, lower=0, upper=10)))
+            self.assertEqual((r["status"], r["cells"]), ("unknown", []), text)
+            self.assertEqual(r["diagnostics"][0]["code"], "BOUNDARY_MISMATCH")
+
+    def test_enum_values_bound_when_type_named(self):
+        dom = dict(kind="enum", values=["A", "B"], enum="State")
+        r = es.split_condition("m == n", dict(m=dom, n=dom))
+        self.assertEqual(r["status"], "split")
+        self.assertEqual(len(r["cells"]), 4)
+        same = next(c for c in r["cells"] if c["selections"] == dict(m="A", n="A"))
+        diff = next(c for c in r["cells"] if c["selections"] == dict(m="A", n="B"))
+        self.assertEqual(same["value"], dict(type="Bool", value=True))
+        self.assertEqual(diff["value"], dict(type="Bool", value=False))
+
+    def test_enum_without_type_name_stays_unknown(self):
+        dom = dict(kind="enum", values=["A", "B"])
+        r = es.split_condition("m == n", dict(m=dom, n=dom))
+        self.assertEqual({c["status"] for c in r["cells"]}, {"unknown"})
+
+    def test_sample_with_unknown_value_is_unknown(self):
+        self.assertEqual(es.sample_at({0: None}, "c", 0, "c")["status"], "unknown")
+        self.assertEqual(es.sample_at({0: {"status": "unknown"}}, "c", 0, "c")["status"], "unknown")
+        self.assertEqual(es.sample_at({0: 3}, "c", 0, "c"), dict(status="known", value=3))
+
+    def test_candidate_rows_keep_version_and_reject_other_profile(self):
+        import decision_table
+        ctx = _ctx()
+        s = es.split_condition("a", dict(a=self.BOOL), expected_context=ctx, actual_context=ctx,
+                               phase="sample", domain="clk")
+        rows = decision_table.split_candidate_rows("T1", "p1", s)
+        self.assertTrue(all(r["inputDigest"] == s["inputDigest"] for r in rows))
+        self.assertTrue(all(r["ruleVersion"] == es.RULE_VERSION for r in rows))
+        self.assertTrue(all(r["profileId"] == "p1" and r["snapshotId"] == "s1" for r in rows))
+        self.assertEqual(rows[0]["provenance"]["text"], "a")
+        with self.assertRaises(ValueError):
+            decision_table.split_candidate_rows("T1", "other", s)
+
+
 if __name__ == "__main__":
     unittest.main()

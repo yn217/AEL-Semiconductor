@@ -5,6 +5,7 @@ import json
 
 MAX_CELLS = 100000
 UNDEFINED = "undefined_candidate"
+RULE_VERSION = "docs90-8.5-candidate-v1"
 COMPARE_KINDS = ("eq", "ne", "lt", "le", "gt", "ge")
 
 
@@ -13,18 +14,32 @@ def bool_split():
             dict(value=None, kind="unknown")]
 
 
-def integer_split(k, lower, upper):
-    if not all(type(x) is int for x in (k, lower, upper)) or lower > upper:
+def integer_partition(boundaries, lower, upper):
+    bs = sorted(set(boundaries))
+    if not bs or not all(type(x) is int for x in bs + [lower, upper]) or lower > upper:
         raise ValueError("Invalid integer domain")
-    points = [v for v in (k - 1, k, k + 1) if lower <= v <= upper]
-    ranges = []
-    if lower <= k - 1:
-        ranges.append(dict(kind="below", lower=lower, upper=min(k - 1, upper)))
-    if lower <= k <= upper:
-        ranges.append(dict(kind="at", lower=k, upper=k))
-    if k + 1 <= upper:
-        ranges.append(dict(kind="above", lower=max(k + 1, lower), upper=upper))
-    return dict(points=points, ranges=ranges, kContained=lower <= k <= upper)
+    points = sorted({v for b in bs for v in (b - 1, b, b + 1) if lower <= v <= upper})
+    segments, start = [], lower
+    for b in bs:
+        if not lower <= b <= upper:
+            continue
+        if start <= b - 1:
+            segments.append(dict(kind=None, lower=start, upper=b - 1))
+        segments.append(dict(kind="at", lower=b, upper=b))
+        start = b + 1
+    if start <= upper:
+        segments.append(dict(kind=None, lower=start, upper=upper))
+    for i, s in enumerate(segments):
+        if s["kind"] is None:
+            s["kind"] = "below" if i == 0 else "above" if i == len(segments) - 1 else "between"
+    return dict(points=points, ranges=segments)
+
+
+def integer_split(k, lower, upper):
+    if type(k) is not int:
+        raise ValueError("Invalid integer domain")
+    part = integer_partition([k], lower, upper)
+    return dict(points=part["points"], ranges=part["ranges"], kContained=lower <= k <= upper)
 
 
 def enum_split(values):
@@ -144,13 +159,15 @@ def split_condition(text, domains, *, language=None, expected_context=None, actu
         return None
 
     def boundaries(ref):
-        found = set()
+        found, direct = set(), 0
         for item, _ in engine._walk(tree):
             if item["kind"] in COMPARE_KINDS:
                 for a, b in ((item["left"], item["right"]), (item["right"], item["left"])):
                     if a["kind"] == "ref" and a["text"] == ref:
+                        direct += 1
                         found.add(int_constant(b))
-        return found
+        occurrences = sum(1 for item, _ in engine._walk(tree) if item["kind"] == "ref" and item["text"] == ref)
+        return found, direct == occurrences
 
     atoms, ranges = {}, {}
     try:
@@ -161,14 +178,20 @@ def split_condition(text, domains, *, language=None, expected_context=None, actu
                 atoms[ref] = [dict(label=str(c["kind"]), binding=None if c["value"] is None
                                    else dict(type="Bool", value=c["value"])) for c in bool_split()]
             elif kind == "int":
-                s = integer_split(d["k"], d["lower"], d["upper"])
-                if boundaries(ref) != {d["k"]}:
+                found, only_comparisons = boundaries(ref)
+                if None in found or d["k"] not in found or not only_comparisons:
                     return stop("unknown", "BOUNDARY_MISMATCH",
-                                f"comparisons with {ref} do not use exactly the declared k={d['k']}")
-                atoms[ref] = [dict(label=str(v), binding=dict(type="Int", value=v)) for v in s["points"]]
-                ranges[ref] = s["ranges"]
+                                f"{ref} is not compared only with integer constants including k={d['k']}")
+                part = integer_partition(found, d["lower"], d["upper"])
+                atoms[ref] = [dict(label=str(v), binding=dict(type="Int", value=v)) for v in part["points"]]
+                ranges[ref] = part["ranges"]
             elif kind == "enum":
-                atoms[ref] = [dict(label=str(c["value"]), binding=None) for c in enum_split(d["values"])]
+                enum_name = d.get("enum")
+                if enum_name is not None and (not isinstance(enum_name, str) or not enum_name):
+                    raise ValueError("Enum type name must be a non-empty string")
+                atoms[ref] = [dict(label=str(c["value"]), binding=None if enum_name is None
+                                   else dict(type="Enum", enum=enum_name, value=c["value"]))
+                              for c in enum_split(d["values"])]
             else:
                 return stop("unknown", "BAD_DOMAIN", f"domain of {ref} has no recognised kind")
     except (KeyError, ValueError) as error:
@@ -179,11 +202,11 @@ def split_condition(text, domains, *, language=None, expected_context=None, actu
     if size > MAX_CELLS:
         return stop("limit", "CELL_LIMIT", "split exceeds the cell limit")
     cells = []
+    enum_unnamed = any(domains[r]["kind"] == "enum" and domains[r].get("enum") is None for r in refs)
     for combo in itertools.product(*(atoms[r] for r in refs)):
         bindings = {r: a["binding"] for r, a in zip(refs, combo) if a["binding"] is not None}
-        enum_only = any(domains[r]["kind"] == "enum" for r in refs)
-        if enum_only:
-            result = dict(status="unknown", diagnostics=[dict(code="ENUM_NOT_EVALUATED", message="enum values are not bound by sael-expr-v1")])
+        if enum_unnamed:
+            result = dict(status="unknown", diagnostics=[dict(code="ENUM_NOT_EVALUATED", message="enum domain has no type name")])
         else:
             result = engine.analyze(text, bindings)
         cell = dict(selections={r: a["label"] for r, a in zip(refs, combo)}, status=result["status"],
@@ -197,13 +220,13 @@ def split_condition(text, domains, *, language=None, expected_context=None, actu
                           snapshot_id=snapshot_id, profile_id=profile_id)
     return dict(status="split", cells=cells, refs=refs, ranges=ranges, rangesEvaluated=False,
                 diagnostics=[], partitionId=digest, inputDigest=digest, phase=phase, domain=domain,
-                snapshotId=snapshot_id, profileId=profile_id,
+                snapshotId=snapshot_id, profileId=profile_id, ruleVersion=RULE_VERSION,
                 provenance=dict(grammar=engine.GRAMMAR, text=text))
 
 
 def input_digest(text, domains, *, language, phase, domain, snapshot_id, profile_id):
     payload = dict(text=text, domains=domains, language=language, phase=phase, domain=domain,
-                   snapshotId=snapshot_id, profileId=profile_id)
+                   snapshotId=snapshot_id, profileId=profile_id, ruleVersion=RULE_VERSION)
     return hashlib.sha256(json.dumps(payload, sort_keys=True, default=str).encode("utf-8")).hexdigest()
 
 
@@ -213,6 +236,7 @@ def is_stale(result, current_digest):
 
 def sample_at(series, domain, point, want_domain):
     """No cross-domain interpolation: other domain or missing sample -> unknown."""
-    if domain is None or want_domain is None or domain != want_domain or point not in series:
+    if (domain is None or want_domain is None or domain != want_domain or point not in series
+            or _is_unknown(series[point])):
         return dict(status="unknown", value=None)
     return dict(status="known", value=series[point])
