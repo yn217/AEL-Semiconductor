@@ -161,6 +161,31 @@ class RegisterMapModel(unittest.TestCase):
             with self.assertRaises(ValueError):
                 sm.element_address(b, unknown_stride, index)
 
+    def test_single_register_ignores_stride_type_in_address(self):
+        self.assertEqual(sm.element_address(block(), reg(strideBytes="x"), 0), 0x1000 + 0x10)
+
+    def test_stride_type_is_diagnosed_even_for_single_register(self):
+        for bad in (0, "x", True):
+            self.assertIn("BAD_STRIDE", codes([block(), reg(strideBytes=bad), fld()], anchor_ids={"ANC-1"}))
+        self.assertEqual(codes([block(), reg(strideBytes=4), fld()], anchor_ids={"ANC-1"}), [])
+
+    def test_reset_bits_out_of_field_width_are_all_unknown(self):
+        self.assertEqual(sm.reset_bits(fld(resetValue=2, resetKnownMask=1)), [None])
+        self.assertEqual(sm.reset_bits(fld(resetValue=1, resetKnownMask=3)), [None])
+        self.assertEqual(sm.reset_bits(fld(lsb=0, msb=3, resetValue=0b1010, resetKnownMask=0b10000)), [None] * 4)
+        self.assertEqual(sm.reset_bits(fld(lsb=0, msb=3, resetValue=0b1010, resetKnownMask=0b1111)), [0, 1, 0, 1])
+
+    def test_instance_paths_must_be_distinct_per_block(self):
+        second = block(id="BLK-B", registerRefs=[], instancePath=["top", "u0"])
+        self.assertIn("INSTANCE_DUPLICATE", codes([block(instancePath=["top", "u0"]), second, reg(), fld()], anchor_ids={"ANC-1"}))
+        second["instancePath"] = ["top", "u1"]
+        self.assertEqual(codes([block(instancePath=["top", "u0"]), second, reg(), fld()], anchor_ids={"ANC-1"}), [])
+
+    def test_schema_requires_anchor_on_block_and_register(self):
+        defs = json.loads((ROOT / "contracts" / "schemas" / "register-map-candidate.schema.json").read_text())["$defs"]
+        self.assertIn("sourceAnchors", defs["registerBlock"]["required"])
+        self.assertIn("sourceAnchors", defs["register"]["required"])
+
 
 class RegisterMapLoader(unittest.TestCase):
     def load(self, records, **kw):
@@ -174,6 +199,11 @@ class RegisterMapLoader(unittest.TestCase):
     def test_unknown_reset_bits_are_reported_not_filled(self):
         result = self.load([block(), reg(), fld(lsb=0, msb=0, resetValue=0, resetKnownMask=0)], known_anchor_ids={"ANC-1"})
         self.assertTrue(result["ok"])
+        self.assertEqual(result["unknownResetFields"], ["FLD-IRQ"])
+
+    def test_reset_value_out_of_width_is_not_ok_and_unknown(self):
+        result = self.load([block(), reg(), fld(resetValue=2, resetKnownMask=1)], known_anchor_ids={"ANC-1"})
+        self.assertFalse(result["ok"])
         self.assertEqual(result["unknownResetFields"], ["FLD-IRQ"])
 
     def test_string_reset_mask_is_reported_without_crash(self):

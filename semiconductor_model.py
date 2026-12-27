@@ -329,6 +329,7 @@ def validate_register_map(records, snapshot_id, profile_id, anchor_ids=None):
         diag("BAD_CONTEXT", None, "an explicit snapshotId and valid profileId are required")
 
     by_id = {}
+    instances = {}
     for rec in records:
         rid = rec.get("id") if isinstance(rec, dict) else None
         if not isinstance(rid, str) or not _ID.match(rid):
@@ -357,6 +358,10 @@ def validate_register_map(records, snapshot_id, profile_id, anchor_ids=None):
         if instance is not None and (not isinstance(instance, list) or not instance
                                      or not all(isinstance(s, str) and s for s in instance)):
             diag("BAD_INSTANCE_PATH", rid, "instancePath must contain non-empty path segments")
+        elif instance is not None and rec["kind"] == "RegisterBlock":
+            if tuple(instance) in instances:
+                diag("INSTANCE_DUPLICATE", rid, "instancePath is already used by " + instances[tuple(instance)])
+            instances.setdefault(tuple(instance), rid)
         if not _refs(anchors) or not anchors:
             diag("ANCHOR_MISSING", rid, "sourceAnchors must be a non-empty list of anchor IDs")
         else:
@@ -400,6 +405,8 @@ def validate_register_map(records, snapshot_id, profile_id, anchor_ids=None):
                 diag("BAD_WIDTH", rid, "widthBits must be a positive integer")
             if not _uint(count, 1):
                 diag("BAD_COUNT", rid, "count must be a positive integer")
+            elif stride is not None and not _uint(stride, 1):
+                diag("BAD_STRIDE", rid, "strideBytes must be a positive integer when present")
             elif count > 1 and not (_uint(stride, 1) and (not _uint(width, 1) or stride >= (width + 7) // 8)):
                 diag("BAD_STRIDE", rid, "count>1 needs strideBytes >= register byte width")
             alias = rec.get("aliasRef")
@@ -453,7 +460,8 @@ def reset_bits(field):
     """Per-bit reset (LSB first): 0/1 where resetKnownMask=1, None (unknown) otherwise. Unknown is never 0."""
     width = field["msb"] - field["lsb"] + 1
     mask, value = field.get("resetKnownMask"), field.get("resetValue")
-    if not _uint(mask) or not (value is None or _uint(value)):
+    full = (1 << width) - 1
+    if not _uint(mask) or mask > full or not (value is None or (_uint(value) and value <= full)):
         return [None] * width
     return [(value >> i) & 1 if (mask >> i) & 1 and value is not None else None for i in range(width)]
 
@@ -468,7 +476,7 @@ def element_address(block, register, index):
     stride = register.get("strideBytes")
     if count > 1 and not _uint(stride, 1):
         raise ValueError("strideBytes is unknown for an array register")
-    return block["baseBytes"] + register["offsetBytes"] + index * (stride or 0)
+    return block["baseBytes"] + register["offsetBytes"] + index * (stride if count > 1 else 0)
 
 
 def check_fsm_records(records):

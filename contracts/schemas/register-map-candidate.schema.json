@@ -15,7 +15,7 @@
     "registerBlock": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["id", "kind", "snapshotId", "profileId", "baseBytes", "addressBits", "busBits", "endianness", "alignmentBytes", "registerRefs"],
+      "required": ["id", "kind", "snapshotId", "profileId", "baseBytes", "addressBits", "busBits", "endianness", "alignmentBytes", "registerRefs", "sourceAnchors"],
       "properties": {
         "id": {"$ref": "#/$defs/id"},
         "kind": {"const": "RegisterBlock"},
@@ -34,7 +34,7 @@
     "register": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["id", "kind", "snapshotId", "profileId", "offsetBytes", "widthBits", "count", "fieldRefs"],
+      "required": ["id", "kind", "snapshotId", "profileId", "offsetBytes", "widthBits", "count", "fieldRefs", "sourceAnchors"],
       "properties": {
         "id": {"$ref": "#/$defs/id"},
         "kind": {"const": "Register"},
