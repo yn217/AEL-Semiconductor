@@ -2036,7 +2036,16 @@ function storeScroll(){
   if(pos<0)return
   const view=visits[pos]
   view.scroll=panes.map(id=>[$(id).scrollLeft,$(id).scrollTop])
+  const focused=document.activeElement
+  view.paneFocus=null
   for(const id of panes)selectionContext.paneView(id,{scrollLeft:$(id).scrollLeft,scrollTop:$(id).scrollTop})
+  for(const id of panes){
+    if(focused?.id&&$(id).contains(focused)){
+      view.paneFocus={pane:id,id:focused.id}
+      selectionContext.paneView(id,{focusId:focused.id})
+      break
+    }
+  }
   view.sourcePositions=Object.create(null)
   for(const id of panes){
     const source=mounted.get(id),pane=$(id)
@@ -5044,6 +5053,10 @@ function render(jump){
     if(view.current===current)view.scroll?.forEach(([x,y],i)=>{
       if(!view.sourcePositions?.[panes[i]])$(panes[i]).scrollTo(x,y)
     })
+    if(view.current===current&&view.paneFocus){
+      const pane=$(view.paneFocus.pane), target=$(view.paneFocus.id)
+      if(pane&&target&&pane.contains(target))target.focus({preventScroll:true})
+    }
     restoring=false
   }
   preserveRightScroll=false
