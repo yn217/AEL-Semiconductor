@@ -40,7 +40,7 @@ class OrderingExplorationTest(unittest.TestCase):
         by = {r["id"]: r for r in rows}
         self.assertEqual(by["TC1:timeout.response_before_timeout"]["progress"], "unexplored")
         self.assertEqual(by["TC1:" + NOT_APPLICABLE_CASE]["progress"], "excluded")
-        s = summarize(map_obligations(rows, []))
+        s = summarize(map_obligations(rows, []), "P1", "snap1")
         self.assertEqual((s["unexplored"], s["notApplicable"], s["unknown"]), (1, 1, 15))
         self.assertFalse(s["complete"])
 
@@ -96,7 +96,7 @@ class OrderingExplorationTest(unittest.TestCase):
         obs = [vo("OBD", lifecycle="deprecated", orderingCategories=["timeout"]),
                dict(id="PAT", kind="VerificationPattern", profileId="P1", snapshotId="snap1",
                     orderingCategories=["timeout"])]
-        s = summarize(map_obligations(rows, obs))
+        s = summarize(map_obligations(rows, obs), "P1", "snap1")
         self.assertEqual(s["unmappedObligations"], 17)
         self.assertFalse(s["complete"])
 
@@ -106,14 +106,37 @@ class OrderingExplorationTest(unittest.TestCase):
         explored = {c: "EV" for c in CASE_IDS if c != NOT_APPLICABLE_CASE}
         rows = reg(declarations=decl, explored=explored)
         obs = [vo("OB1", orderingCategories=list(CATEGORIES))]
-        self.assertTrue(summarize(map_obligations(rows, obs))["complete"])
-        self.assertFalse(summarize(map_obligations(rows, []))["complete"])
+        self.assertTrue(summarize(map_obligations(rows, obs), "P1", "snap1")["complete"])
+        self.assertFalse(summarize(map_obligations(rows, []), "P1", "snap1")["complete"])
 
     def test_profile_or_snapshot_change_marks_stale(self):
         rows = reg()
         self.assertEqual(stale_candidates(rows, "P1", "snap1"), [])
         self.assertEqual(len(stale_candidates(rows, "P1", "snap2")), 17)
         self.assertEqual(len(stale_candidates(rows, "P2", "snap1")), 17)
+
+    def test_completed_summary_becomes_incomplete_on_version_change(self):
+        rows = map_obligations(reg(**all_applicable_explored()), [vo("OB1", orderingCategories=list(CATEGORIES))])
+        self.assertTrue(summarize(rows, "P1", "snap1")["complete"])
+        s = summarize(rows, "P1", "snap2")
+        self.assertFalse(s["complete"])
+        self.assertEqual(s["stale"], 17)
+
+    def test_reachability_and_expected_definition_are_independent_fields(self):
+        rows = reg(declarations={"timeout.response_before_timeout": dict(applicability="applicable",
+                                                                         reachability="unreachable",
+                                                                         expectedDefinition="defined")})
+        by = {r["id"]: r for r in rows}
+        row = by["TC1:timeout.response_before_timeout"]
+        self.assertEqual((row["applicability"], row["reachability"], row["expectedDefinition"], row["progress"]),
+                         ("applicable", "unreachable", "defined", "unexplored"))
+        self.assertEqual((by["TC1:timeout.response_after_timeout"]["reachability"],
+                          by["TC1:timeout.response_after_timeout"]["expectedDefinition"]), ("unknown", "unknown"))
+        with self.assertRaises(ValueError):
+            reg(declarations={"timeout.response_before_timeout": dict(applicability="applicable", reachability="maybe")})
+        with self.assertRaises(ValueError):
+            reg(declarations={"timeout.response_before_timeout": dict(applicability="applicable",
+                                                                      expectedDefinition="guessed")})
 
 
 class RegistrationTest(unittest.TestCase):
@@ -142,7 +165,7 @@ class RegistrationTest(unittest.TestCase):
         self.assertEqual(len({r["id"] for r in rows}), len(rows))
         self.assertTrue(all(r["verified"] is False and r["specificationState"] == "unknown" for r in rows))
         result = map_ordering_candidates_to_obligations(
-            regs, {"TC1:timeout.response_before_timeout": ["OB-1"]}, [vo("OB-1")], "P1")
+            regs, {"TC1:timeout.response_before_timeout": ["OB-1"]}, [vo("OB-1")], "P1", "snap1")
         states = {r["candidateId"]: r["obligationState"] for r in result["rows"]}
         self.assertEqual(states["TC1:timeout.response_before_timeout"], "mapped")
         self.assertEqual(states["TC1:reset_x_stall.reset_during_stall"], "unmapped")
@@ -152,18 +175,34 @@ class RegistrationTest(unittest.TestCase):
         from decision_table import ordering_candidate_rows
         _, stale_regs = ordering_candidate_rows("T1", "P1", "snap2", self.rows())
         self.assertIn("TC1:retry_x_response.same_time", stale_regs)
-        self.assertNotIn("TC1:multiple_in_flight.same_id", stale_regs)
+        self.assertIn("TC1:multiple_in_flight.same_id", stale_regs)
 
     def test_dangling_deprecated_and_unregistered_mapping(self):
         from decision_table import ordering_candidate_rows
         from coverage_report import map_ordering_candidates_to_obligations
         _, regs = ordering_candidate_rows("T1", "P1", "snap1", self.rows())
         mapping = {"TC1:timeout.response_before_timeout": ["OB-1"]}
-        self.assertEqual(map_ordering_candidates_to_obligations(regs, mapping, [], "P1")["counts"]["mapped"], 0)
+        self.assertEqual(map_ordering_candidates_to_obligations(regs, mapping, [], "P1", "snap1")["counts"]["mapped"], 0)
         self.assertEqual(map_ordering_candidates_to_obligations(
-            regs, mapping, [vo("OB-1", lifecycle="deprecated")], "P1")["counts"]["mapped"], 0)
+            regs, mapping, [vo("OB-1", lifecycle="deprecated")], "P1", "snap1")["counts"]["mapped"], 0)
         with self.assertRaises(ValueError):
-            map_ordering_candidates_to_obligations(regs, {"TC1:none": ["OB-1"]}, [vo("OB-1")], "P1")
+            map_ordering_candidates_to_obligations(regs, {"TC1:none": ["OB-1"]}, [vo("OB-1")], "P1", "snap1")
+
+    def test_obligation_of_other_snapshot_does_not_map(self):
+        from decision_table import ordering_candidate_rows
+        from coverage_report import map_ordering_candidates_to_obligations
+        _, regs = ordering_candidate_rows("T1", "P1", "snap1", self.rows())
+        mapping = {"TC1:timeout.response_before_timeout": ["OLD"]}
+        result = map_ordering_candidates_to_obligations(regs, mapping, [vo("OLD", snapshotId="snap0")], "P1", "snap1")
+        self.assertEqual(result["counts"]["mapped"], 0)
+
+    def test_plan_places_unprocessed_rows_in_pages(self):
+        from interaction_cases import plan_ordering_candidates
+        plan = plan_ordering_candidates("T1", "TC1", "P1", "snap1", reg(), page_size=5)
+        self.assertEqual(len(plan["rows"]), 17)
+        self.assertEqual(len(plan["registrations"]), 17)
+        self.assertEqual(len(plan["queue"]), 5)
+        self.assertFalse(plan["behaviorVerified"])
 
 
 if __name__ == "__main__":

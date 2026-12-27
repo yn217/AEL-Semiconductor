@@ -243,6 +243,8 @@ CASES = {
 }
 CASE_IDS = tuple(c + "." + k for c in CATEGORIES for k in CASES[c])
 APPLICABILITY = ("applicable", "not_applicable", "unknown")
+REACHABILITY = ("unknown", "reachable", "unreachable")
+EXPECTED_DEFINITIONS = ("unknown", "defined")
 _ID = re.compile(r"[A-Za-z0-9_.-]{1,128}")
 
 
@@ -265,8 +267,9 @@ def register_candidates(contract_id, profile_id, snapshot, declarations=None, ex
     """Return one candidate per condition (CASE_IDS).
 
     declarations: {condition id: {"applicability": "applicable"|"not_applicable", "sourceAnchors": [...],
-                                  "instanceScope": str}}
+                                  "instanceScope": str, "reachability": ..., "expectedDefinition": ...}}
     explored: {condition id: evidence reference} for applicable conditions whose exploration was executed.
+    Applicability, reachability, expected definition and evidence are kept as independent fields.
     """
     _ident(contract_id, "contract id")
     _ident(profile_id, "profile id")
@@ -284,7 +287,7 @@ def register_candidates(contract_id, profile_id, snapshot, declarations=None, ex
     for case_id in CASE_IDS:
         category, case = case_id.split(".")
         decl = declarations.get(case_id)
-        anchors, scope = [], "unknown"
+        anchors, scope, reach, expected = [], "unknown", "unknown", "unknown"
         if decl is None:
             applicability = "unknown"
         else:
@@ -297,6 +300,10 @@ def register_candidates(contract_id, profile_id, snapshot, declarations=None, ex
             scope = decl.get("instanceScope") or "unknown"
             if not isinstance(scope, str):
                 raise ValueError("instanceScope must be a string")
+            reach = decl.get("reachability", "unknown")
+            expected = decl.get("expectedDefinition", "unknown")
+            if reach not in REACHABILITY or expected not in EXPECTED_DEFINITIONS:
+                raise ValueError("Invalid reachability or expectedDefinition: " + case_id)
         ref = explored.get(case_id)
         if ref is not None and applicability != "applicable":
             raise ValueError("Only an applicable condition can be explored: " + case_id)
@@ -306,8 +313,8 @@ def register_candidates(contract_id, profile_id, snapshot, declarations=None, ex
             progress = "not_started" if applicability == "unknown" else "excluded"
         rows.append(dict(id=contract_id + ":" + case_id, contractId=contract_id, category=category, case=case,
                          profileId=profile_id, snapshot=snapshot, instanceScope=scope,
-                         approvalState="unapproved", applicability=applicability, progress=progress,
-                         evidenceRef=ref, sourceAnchors=anchors))
+                         approvalState="unapproved", applicability=applicability, reachability=reach,
+                         expectedDefinition=expected, progress=progress, evidenceRef=ref, sourceAnchors=anchors))
     return rows
 
 
@@ -335,8 +342,11 @@ def map_obligations(candidates, obligations):
     return result
 
 
-def summarize(candidates):
-    """Separate counts; unexplored, unknown and excluded are never merged."""
+def summarize(candidates, profile_id, snapshot):
+    """Separate counts; unexplored, unknown, excluded and stale are never merged.
+
+    Candidates bound to another profile or snapshot are stale and never make the summary complete."""
+    current = lambda r: r["profileId"] == profile_id and r["snapshot"] == snapshot
     count = lambda pred: sum(1 for r in candidates if pred(r))
     return dict(total=len(candidates),
                 unexplored=count(lambda r: r["progress"] == "unexplored"),
@@ -344,8 +354,9 @@ def summarize(candidates):
                 notApplicable=count(lambda r: r["applicability"] == "not_applicable"),
                 unknown=count(lambda r: r["applicability"] == "unknown"),
                 unmappedObligations=count(lambda r: r.get("obligationMapping") == "unmapped"),
+                stale=count(lambda r: not current(r)),
                 complete=bool(candidates) and all(
-                    r["progress"] in ("explored", "excluded") and r.get("obligationMapping") != "unmapped"
+                    current(r) and r["progress"] in ("explored", "excluded") and r.get("obligationMapping") != "unmapped"
                     for r in candidates))
 
 

@@ -314,6 +314,17 @@ def plan_configuration_candidates(table_id, profile_id, snapshot_id, explored, p
                 queue=queue, cursor=cursor, behaviorVerified=False)
 
 
+def plan_ordering_candidates(table_id, contract_id, profile_id, snapshot, candidates, cursor=None, page_size=100):
+    """Place transaction_ordering.register_candidates() rows on the 33 table and the 35 queue, one page at a time."""
+    from exploration_plan import new_cursor, page
+    from decision_table import ordering_candidate_rows
+    rows, registrations = ordering_candidate_rows(table_id, profile_id, snapshot, candidates)
+    plan = dict(id="ordering-" + table_id + "-" + contract_id, revision=snapshot)
+    queue, next_cursor = page(plan, cursor or new_cursor(plan["id"], plan["revision"]), len(rows),
+                              lambda i: rows[i], size=page_size)
+    return dict(rows=rows, registrations=registrations, queue=queue, cursor=next_cursor, behaviorVerified=False)
+
+
 def register_ras_candidates(candidates, mapping, profile_id, spec_version=None):
     """Register docs/46 s9.3 RAS candidates (ras_exploration.bind_scope + map_to_obligations) as 33-35 candidates.
 

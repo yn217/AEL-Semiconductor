@@ -204,13 +204,14 @@ def ordering_candidate_rows(table_id, profile_id, snapshot, candidates):
     """Register transaction-ordering candidates (transaction_ordering.register_candidates()) as unverified rows.
 
     Unknown (unprocessed) and unexplored conditions are registered, as are conditions registered under
-    another profile or snapshot (stale). Explored current and not_applicable conditions are skipped.
+    another profile or snapshot (stale), including not_applicable ones. Explored and not_applicable
+    conditions of the current profile and snapshot are skipped.
     Returns (rows, registrations) with candidate id -> row id."""
     rows, registrations = [], {}
     for item in candidates:
         stale = item["profileId"] != profile_id or item["snapshot"] != snapshot
-        if item["applicability"] == "not_applicable" or (
-                item["applicability"] == "applicable" and item["progress"] == "explored" and not stale):
+        if not stale and (item["applicability"] == "not_applicable" or (
+                item["applicability"] == "applicable" and item["progress"] == "explored")):
             continue
         selections = {"orderingContract": item["contractId"], "orderingCategory": item["category"],
                       "orderingCase": item["case"]}

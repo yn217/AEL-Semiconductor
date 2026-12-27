@@ -250,12 +250,13 @@ def map_power_candidates_to_obligations(registrations, mapping, known_obligation
     return map_interrupt_candidates_to_obligations(registrations, mapping, known_obligation_ids)
 
 
-def map_ordering_candidates_to_obligations(registrations, mapping, obligations, profile_id):
+def map_ordering_candidates_to_obligations(registrations, mapping, obligations, profile_id, snapshot_id):
     """Map registered transaction-ordering candidates to 09 obligations; same contract as arbitration.
 
-    Candidates absent from mapping stay unmapped; deprecated or other-profile obligations never count."""
+    Candidates absent from mapping stay unmapped; deprecated, other-profile or other-snapshot obligations never count."""
+    current = [o for o in obligations if o.get("snapshotId") == snapshot_id]
     return map_interrupt_candidates_to_obligations(
-        registrations, mapping, known_obligation_ids(obligations, profile_id))
+        registrations, mapping, known_obligation_ids(current, profile_id))
 
 
 def known_obligation_ids(obligations, profile_id):
