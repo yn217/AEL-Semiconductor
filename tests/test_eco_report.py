@@ -74,11 +74,83 @@ class EcoReportTests(unittest.TestCase):
         self.assertIn('EV-B', {r['id'] for r in rep['unverified']})
         self.assertEqual(rep['unrelatedEvidenceIds'], [])
 
+    def test_post_eco_run_not_unverified_and_deleted_pattern_undetermined(self):
+        base, cur = self.models()
+        cur.records['EV-NEW'] = dict(kind='EvidenceRun', results=[dict(patternId='VP-B', checkpointId='CP-01', status='pass')])
+        cur.record_digests['EV-NEW'] = 'd-EV-NEW'
+        del cur.records['VP-A']
+        del cur.record_digests['VP-A']
+        rep = change_impact.eco_report(base, cur)
+        self.assertIn('EV-NEW', rep['postEcoRunIds'])
+        self.assertNotIn('EV-NEW', {r['id'] for r in rep['unverified']})
+        self.assertIn('VP-A', {r['id'] for r in rep['undetermined']})
+
     def test_same_snapshot_rejected(self):
         with tempfile.TemporaryDirectory() as tmp:
             _, base = self.load(tmp)
             with self.assertRaises(ValueError):
                 change_impact.eco_report(base, base)
+
+    def test_removed_verification_pattern_is_unverified_and_unresolved(self):
+        base, cur = self.models()
+        del cur.records['VP-A']
+        del cur.record_digests['VP-A']
+        rep = change_impact.eco_report(base, cur)
+        self.assertIn('VP-A', {r['id'] for r in rep['unverified']})
+        row = next(r for r in rep['impacted'] if r['id'] == 'VP-A')
+        self.assertEqual(row['requiredAction'], 'retest')
+        self.assertIn(dict(unresolvedId='VP-A', reason='removed', profileId='default'), rep['retestPreview'])
+
+    def test_post_eco_pass_run_is_listed_not_unverified(self):
+        base, cur = self.models()
+        cur.records['EV-NEW'] = dict(kind='EvidenceRun', results=[dict(patternId='VP-A', checkpointId='CP-01', status='pass')])
+        cur.record_digests['EV-NEW'] = 'd-EV-NEW'
+        rep = change_impact.eco_report(base, cur)
+        self.assertIn('EV-NEW', rep['postEcoRunIds'])
+        self.assertNotIn('EV-NEW', {r['id'] for r in rep['unverified']})
+        self.assertNotIn('EV-NEW', rep['unrelatedEvidenceIds'])
+        self.assertIn('EV-A', {r['id'] for r in rep['unverified']})
+
+    def test_unresolved_anchor_is_undetermined(self):
+        base, cur = self.models()
+        rep = change_impact.eco_report(base, cur)
+        row = next(r for r in rep['impacted'] if r['id'] == 'ANC-A')
+        self.assertEqual(row['requiredAction'], 'reparse')
+        self.assertEqual(row['certainty'], 'undetermined')
+        self.assertEqual(row['dependencyKind'], 'source')
+        self.assertEqual(row['reasonPath'], ['ART-A', 'ANC-A'])
+
+    def test_impact_rows_carry_stable_scope_digest(self):
+        base, cur = self.models()
+        first = change_impact.eco_report(base, cur)
+        second = change_impact.eco_report(base, cur)
+        by_id = {r['id']: r for r in first['impacted']}
+        self.assertEqual(by_id['ART-A']['certainty'], 'changed')
+        self.assertEqual(len(by_id['ART-A']['scopeDigest']), 64)
+        self.assertEqual([r['scopeDigest'] for r in first['impacted']],
+                         [r['scopeDigest'] for r in second['impacted']])
+        self.assertEqual(first['limits']['notEvaluated'], ['scc', 'blackbox', 'unresolved_hierarchy', 'budget'])
+
+    def test_removed_requirement_with_former_source_is_recorded(self):
+        base, cur = self.models()
+        base.records['REQ-C'] = dict(kind='Requirement', sourceAnchors=['ANC-A'])
+        base.record_digests['REQ-C'] = 'd-REQ-C'
+        rep = change_impact.eco_report(base, cur)
+        row = next(r for r in rep['impacted'] if r['id'] == 'REQ-C')
+        self.assertEqual(row['change'], 'removed')
+        self.assertEqual(row['certainty'], 'changed')
+        self.assertIn('REQ-C', rep['changedIds'])
+        self.assertNotIn('REQ-C', {r['id'] for r in rep['unverified']})
+
+    def test_other_profile_or_project_rejected(self):
+        base, cur = self.models()
+        cur.profile = 'other'
+        with self.assertRaises(ValueError):
+            change_impact.eco_report(base, cur)
+        base, cur = self.models()
+        cur.root = '/other'
+        with self.assertRaises(ValueError):
+            change_impact.eco_report(base, cur)
 
 
 if __name__ == '__main__': unittest.main()

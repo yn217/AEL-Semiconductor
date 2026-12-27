@@ -18,6 +18,13 @@ class PluginHostFakeRecord(unittest.TestCase):
         self.assertEqual(host.run_plugin(manifest, root, 'fake.echo', timeout_s=0)['status'], 'rejected')
         self.assertEqual(host.run_plugin(manifest, root, 'fake.echo', max_response_bytes=-1)['status'], 'rejected')
 
+    def test_result_member_keeps_source_text(self):
+        import plugin_host as host
+        line = '{ "jsonrpc" : "2.0",\n "result": {"a" : [1, 2] , "b":"x"}, "id": "req-1" }'
+        self.assertEqual(host._member_span(line, "result"), '{"a" : [1, 2] , "b":"x"}')
+        self.assertEqual(host._member_span(line, "id"), '"req-1"')
+        self.assertEqual(host._member_span('{"result":1,"result":2}', "result"), "2")
+
     def test_run_writes_record(self):
         with tempfile.TemporaryDirectory() as d:
             out = Path(d) / "r.json"

@@ -45,6 +45,35 @@ def _reader(stream, cap, buf, flag):
             return
 
 
+_WS = " \t\r\n"
+
+
+def _skip(text, i):
+    while i < len(text) and text[i] in _WS:
+        i += 1
+    return i
+
+
+def _member_span(text, name):
+    """Source text of top-level member `name` in a valid JSON object (last occurrence, as json.loads keeps)."""
+    dec = json.JSONDecoder()
+    span = None
+    i = _skip(text, 0) + 1
+    while True:
+        i = _skip(text, i)
+        key, i = dec.raw_decode(text, i)
+        i = _skip(text, i) + 1
+        i = _skip(text, i)
+        start = i
+        _, i = dec.raw_decode(text, i)
+        if key == name:
+            span = text[start:i]
+        i = _skip(text, i)
+        if text[i] == "}":
+            return span
+        i += 1
+
+
 def run_plugin(manifest, trusted_root, method, params=None, timeout_s=None, max_response_bytes=None):
     """Run one request. Only status 'ok' carries a result."""
     if not isinstance(manifest, dict):
@@ -109,14 +138,17 @@ def run_plugin(manifest, trusted_root, method, params=None, timeout_s=None, max_
             return _record("timeout", detail="no completion within %ss" % timeout_s, exitCode=code, stderr=stderr)
         if code != 0:
             return _record("crashed", detail="nonzero exit", exitCode=code, stderr=stderr)
-        text = bytes(out).decode("utf-8", "replace")
+        try:
+            text = bytes(out).decode("utf-8")
+        except UnicodeDecodeError:
+            return _record("invalid_response", detail="not UTF-8", exitCode=code, stderr=stderr)
         lines = text.split("\n")
         if len(lines) != 2 or lines[1] != "" or not lines[0]:
             return _record("invalid_response", detail="expected exactly one newline-terminated response",
                            exitCode=code, stderr=stderr)
         try:
             resp = json.loads(lines[0])
-        except ValueError:
+        except (ValueError, RecursionError):
             return _record("invalid_response", detail="not JSON", exitCode=code, stderr=stderr)
         if not isinstance(resp, dict) or resp.get("jsonrpc") != "2.0" or resp.get("id") != request["id"]:
             return _record("invalid_response", detail="not a matching JSON-RPC 2.0 response", exitCode=code, stderr=stderr)
@@ -124,7 +156,8 @@ def run_plugin(manifest, trusted_root, method, params=None, timeout_s=None, max_
             return _record("plugin_error", detail=json.dumps(resp["error"]), exitCode=code, stderr=stderr)
         if "result" not in resp:
             return _record("invalid_response", detail="no result", exitCode=code, stderr=stderr)
-        return _record("ok", result=resp["result"], exitCode=code, stderr=stderr)
+        raw = _member_span(lines[0], "result").encode("utf-8")
+        return _record("ok", result=resp["result"], raw=raw, exitCode=code, stderr=stderr)
 
 
 def fixture_manifest(entry_path, capabilities=("fake.echo",)):

@@ -1,9 +1,21 @@
 """Deterministic snapshot comparison and conservative, local review impact."""
+import hashlib, json
 from collections import defaultdict, deque
 from threading import Lock
 
 KINDS = {"Artifact", "Anchor", "Requirement", "Trace", "VerificationPattern",
          "VerificationObligation", "EvidenceRun"}
+VERIFICATION_KINDS = {"VerificationPattern", "VerificationObligation", "EvidenceRun"}
+DEPENDENCY_KINDS = {
+    "source_anchor": "source", "source_context": "source",
+    "requirement_source": "requirement", "child_requirement": "requirement",
+    "trace_anchor": "trace", "outgoing_trace": "trace", "trace_target": "trace",
+    "trace_owner": "ownership",
+    "verification_pattern": "verification", "obligation_pattern": "verification",
+    "verification_obligation": "verification", "execution_evidence": "verification",
+    "evidence_artifact": "verification",
+}
+NOT_EVALUATED = ["scc", "blackbox", "unresolved_hierarchy", "budget"]
 
 
 class ImpactRows(list):
@@ -36,6 +48,8 @@ def explain_page(rows, start, size=100):
 def review_action(kind, present, anchor_state, change="review_candidate"):
     """Suggest a review step without changing approval or execution evidence."""
     if not present:
+        if kind in VERIFICATION_KINDS:
+            return "retest"
         return "relink" if kind in {"Anchor", "Trace"} else "investigate"
     if kind == "Anchor":
         if anchor_state in {"unresolved", "unknown"}:
@@ -48,7 +62,9 @@ def review_action(kind, present, anchor_state, change="review_candidate"):
         return "reparse" if change in {"source_changed", "added", "record_changed"} else "investigate"
     if kind == "Trace":
         return "review"
-    if kind in {"VerificationPattern", "VerificationObligation", "EvidenceRun"}:
+    if kind == "EvidenceRun" and change == "added":
+        return "review"
+    if kind in VERIFICATION_KINDS:
         return "retest"
     if kind == "Requirement":
         return "review"
@@ -198,6 +214,13 @@ def compare(baseline, current):
                               evidenceCount=len(evidence_by_checkpoint[key, cp["id"]]),
                               evidenceVersions=versions))
         return dict(total=len(items), items=items[:50])
+    def reason_path(key):
+        ids = []
+        while key is not None:
+            ids.append(key)
+            key = paths[key][1]
+        return list(reversed(ids))
+
     rows = []
     for key in sorted(paths, key=lambda k: (k not in changed, records[k].get("kind", ""), k)):
         root, via, reason = paths[key]
@@ -214,6 +237,13 @@ def compare(baseline, current):
                          resolved=(key in current.resolved) if record.get("kind") == "Anchor" else None,
                          anchorTextState=anchor_states.get(key))
         row["requiredAction"] = review_action(row["kind"], row["present"], row["anchorTextState"], row["change"])
+        row["dependencyKind"] = DEPENDENCY_KINDS.get(reason)
+        row["reasonPath"] = reason_path(key)
+        row["certainty"] = ("changed" if key in changed else
+                            "undetermined" if row["anchorTextState"] in {"unresolved", "unknown"} else "reached")
+        row["scopeDigest"] = hashlib.sha256(json.dumps(
+            dict(id=key, root=root, path=row["reasonPath"], profile=current.profile,
+                 before=row["beforeDigest"], after=row["afterDigest"]), sort_keys=True).encode("utf8")).hexdigest()
         mask = edge_sides.get((via, key, reason), 0)
         row["edgeVersions"] = [name for bit, name in ((1, "before"), (2, "after")) if mask & bit]
         if record.get("kind") == "VerificationPattern":
@@ -229,16 +259,26 @@ def eco_report(baseline, current):
     """
     rows = compare(baseline, current)
     hit = {row["id"] for row in rows}
+    post_eco_runs = sorted(r["id"] for r in rows
+                           if r["kind"] == "EvidenceRun" and r["change"] == "added" and r["present"])
     retest = [dict(id=r["id"], kind=r["kind"], reason=r["reason"], root=r["root"])
-              for r in rows if r["requiredAction"] == "retest"]
+              for r in rows if r["requiredAction"] == "retest" and r["id"] not in post_eco_runs]
+    undetermined = [dict(id=r["id"], kind=r["kind"], reason="deleted_verification_target", root=r["root"])
+                    for r in rows if r["kind"] in VERIFICATION_KINDS and not r["present"]]
+    unexpanded = [r["id"] for r in rows if r["kind"] == "Artifact" and r["change"] == "review_candidate"]
     unrelated = sorted(k for k, r in current.records.items()
                        if r.get("kind") == "EvidenceRun" and k not in hit)
     return dict(baselineSnapshotId=baseline.snapshot_id, snapshotId=current.snapshot_id,
                 changedIds=[r["id"] for r in rows if r["change"] != "review_candidate"],
                 impacted=[dict(id=r["id"], kind=r["kind"], change=r["change"], root=r["root"],
-                               via=r["via"], reason=r["reason"], requiredAction=r["requiredAction"])
+                               via=r["via"], reason=r["reason"], requiredAction=r["requiredAction"],
+                               dependencyKind=r["dependencyKind"], reasonPath=r["reasonPath"],
+                               certainty=r["certainty"], scopeDigest=r["scopeDigest"])
                           for r in rows],
-                unverified=retest, retestPreview=rows.retest(current), unrelatedEvidenceIds=unrelated,
+                unverified=retest, undetermined=undetermined, postEcoRunIds=post_eco_runs,
+                retestPreview=rows.retest(current),
+                unrelatedEvidenceIds=unrelated,
+                limits=dict(unexpandedArtifactIds=unexpanded, notEvaluated=NOT_EVALUATED),
                 unaffectedClaim="not_established", approval="not_applied")
 
 

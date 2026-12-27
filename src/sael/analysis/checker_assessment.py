@@ -6,15 +6,32 @@ not RTL fault detection. A finite control run is never an equivalence proof and
 never approves a checker.
 """
 from collections import Counter
+import hashlib
+import inspect
+import json
 
 DEPTH = 8
 REQUIRED = ("wr_en", "rd_en", "wr_accept", "rd_accept", "occupancy")
+ROW_KEYS = {"cycle", "rst_n", *REQUIRED}
+CONTRACT_KEYS = ("snapshotId", "obligationRef", "checkpointRef", "checkerRef", "oracleRef", "clock", "reset", "bounds")
+
+
+def _digest(fn):
+    try:
+        src = inspect.getsource(fn)
+    except OSError:
+        src = fn.__code__.co_code.hex()
+    return hashlib.sha256(src.encode()).hexdigest()
 
 
 def fifo_oracle(rows, depth=DEPTH, initial=0):
     """Expected accepts/occupancy from inputs only; actual observations are ignored."""
     occ, out = initial, []
     for row in rows:
+        if row.get("rst_n", 1) == 0:
+            occ = 0
+            out.append(dict(cycle=row["cycle"], wr_accept=0, rd_accept=0, occupancy=0))
+            continue
         wr = bool(row["wr_en"]) and occ < depth
         rd = bool(row["rd_en"]) and occ > 0
         occ += wr - rd
@@ -22,17 +39,26 @@ def fifo_oracle(rows, depth=DEPTH, initial=0):
     return out
 
 
+ORACLE_DIGEST = _digest(fifo_oracle)
+
+
 def _complete(rows):
-    if not rows or any(not isinstance(r, dict) or type(r.get('cycle')) is not int or r['cycle'] < 0
-                       or type(r.get('occupancy')) is not int
-                       or any(type(r.get(k)) not in (bool, int) or r[k] not in (0, 1)
-                              for k in REQUIRED[:-1]) for r in rows):
+    if not rows:
         return False
+    for r in rows:
+        if not isinstance(r, dict) or not set(r) <= ROW_KEYS:
+            return False
+        if type(r.get('cycle')) is not int or r['cycle'] < 0 or type(r.get('occupancy')) is not int:
+            return False
+        if any(type(r.get(k)) not in (bool, int) or r[k] not in (0, 1) for k in REQUIRED[:-1]):
+            return False
+        if 'rst_n' in r and (type(r['rst_n']) not in (bool, int) or r['rst_n'] not in (0, 1)):
+            return False
     return all(a['cycle'] < b['cycle'] for a, b in zip(rows, rows[1:]))
 
 
-def _oracle_verdict(rows, initial):
-    if not _complete(rows):
+def _oracle_verdict(rows, initial, approved):
+    if not approved or not _complete(rows):
         return "unknown", None
     for exp, row in zip(fifo_oracle(rows, initial=initial), rows):
         for key in ("wr_accept", "rd_accept", "occupancy"):
@@ -69,17 +95,31 @@ def checker_suppressed(rows, initial=0):
 def assess(case, checker, ran=True):
     """Return an AssessmentResult-shaped dict for one control case.
 
-    case: caseRef, kind (normal|negative), rows, initial, optional terminated,
-    and for negative controls expected {cycle, checkpoint}.
+    case: caseRef, kind (normal|negative), rows, initial, CONTRACT_KEYS, oracleApproved,
+    optional applicable (False = outside the specified applicability), terminated,
+    recordedCheckerDigest, and for negative controls expected {cycle, checkpoint}.
     """
     rows, initial = case["rows"], case.get("initial", 0)
-    base = dict(caseRef=case["caseRef"], kind=case["kind"], expectedDetectionRefs=[],
-                observedDetectionRefs=[], firstMismatchRef=None, traceRef=case.get("traceRef"),
+    digest = _digest(checker)
+    contract = {k: case.get(k) for k in CONTRACT_KEYS}
+    base = dict(caseRef=case["caseRef"], kind=case["kind"], contract=contract,
+                assessmentRef="AR-" + hashlib.sha256(json.dumps(
+                    [case["caseRef"], digest, ORACLE_DIGEST, rows, initial, contract],
+                    sort_keys=True, default=str).encode()).hexdigest()[:16],
+                checkerDigest=digest, oracleDigest=ORACLE_DIGEST,
+                expectedDetectionRefs=[], observedDetectionRefs=[], firstMismatchRef=None,
+                traceRef=case.get("traceRef"),
                 limitations=["finite fixed-trace control; not equivalence, not RTL mutation, "
                              "not independent approval"])
     if not ran:
         return dict(base, oracleVerdict="unknown", checkerVerdict="unobserved", status="not_run")
-    oracle, mismatch = _oracle_verdict(rows, initial)
+    if case.get("recordedCheckerDigest") not in (None, digest):
+        return dict(base, oracleVerdict="unknown", checkerVerdict="unobserved", status="stale")
+    contract_ok = all(v is not None for v in contract.values())
+    if case.get("applicable") is False:
+        oracle, mismatch = "not_applicable", None
+    else:
+        oracle, mismatch = _oracle_verdict(rows, initial, approved=case.get("oracleApproved") is True and contract_ok)
     complete = oracle != "unknown" and case.get("terminated", True)
     expected = case.get("expected")
     if expected:
@@ -100,6 +140,11 @@ def assess(case, checker, ran=True):
         verdict = "fail" if reports else "pass"
         base["observedDetectionRefs"] = [f"{r['checkpoint']}@{r['cycle']}" for r in reports]
     result = dict(base, oracleVerdict=oracle, checkerVerdict=verdict)
+    if oracle == "not_applicable":
+        if reports:
+            result["limitations"] = base["limitations"] + ["report outside applicability; separate judgement required"]
+        result["status"] = "not_applicable"
+        return result
     if oracle == "unknown" or verdict == "unobserved" or not complete:
         status = "inconclusive"
     elif oracle == "conformant":
