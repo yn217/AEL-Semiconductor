@@ -20,7 +20,7 @@ MEM = dict(COMMON, id="MT-1", title="mbist", kind="MemoryTest", memoryRef="MEM-1
 
 SOURCES = dict(known_ids={"CLK-1"}, anchor_ids={"ANC-1"}, component_ids={"CMP-TOP"},
                instances={"I1": dict(parentRef=None, pathSegments=["top"])}, memory_ids={"MEM-1"},
-               algorithm_ids={"ALG-1"}, functional_operation_ids=set())
+               algorithm_ids={"ALG-1"}, functional_operation_ids=set(), element_ids={"FF-1", "FF-2"})
 
 
 def run(*records, profile="P1", snapshot="SNAP1"):
@@ -107,6 +107,14 @@ class DftContract(unittest.TestCase):
                          [("MT-1", "algorithmRef"), ("MT-1", "memoryRef"),
                           ("TM-1", "allowedFunctionalOperations"), ("TM-1", "clockRefs")])
         self.assertEqual(run(MODE, MEM)["findings"], [])
+
+    def test_ordered_element_refs_resolved_or_unchecked(self):
+        self.assertEqual(run(MODE, CHAIN)["findings"], [])
+        result = run(MODE, dict(CHAIN, orderedElementRefs=["FF-1", "NOPE"]))
+        self.assertEqual([(f["field"], f["ref"]) for f in result["findings"]], [("orderedElementRefs", "NOPE")])
+        unchecked = model_loader.check_dft_records([CHAIN], "P1", "SNAP1")
+        self.assertIn(("orderedElementRefs", "unchecked"),
+                      {(u["field"], u["status"]) for u in unchecked["undetermined"]})
 
     def test_duplicate_id(self):
         self.assertEqual(codes(run(MEM, MEM)), ["DUPLICATE_ID"])

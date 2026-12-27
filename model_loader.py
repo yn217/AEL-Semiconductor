@@ -421,7 +421,7 @@ def _instance_cycles(instances):
 
 
 def check_dft_records(records, profile, snapshot, known_ids=None, anchor_ids=None, component_ids=None, instances=None,
-                      memory_ids=None, algorithm_ids=None, functional_operation_ids=None):
+                      memory_ids=None, algorithm_ids=None, functional_operation_ids=None, element_ids=None):
     """Candidate check of docs/49 section 9.1 records; nothing is inferred.
 
     Returns {"findings", "undetermined"}. A marker value ({"status": ...}) is reported as
@@ -494,6 +494,7 @@ def check_dft_records(records, profile, snapshot, known_ids=None, anchor_ids=Non
                 findings.append(dict(code="REF_INSTANCE_MISMATCH", id=rid, field="modeRef", ref=record["modeRef"]))
         if record["kind"] == "ScanChain":
             resolve(rid, "clockDomainRef", record["clockDomainRef"], known)
+            resolve(rid, "orderedElementRefs", record["orderedElementRefs"], element_ids)
     return dict(findings=findings, undetermined=undetermined)
 
 
