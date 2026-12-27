@@ -33,6 +33,19 @@ class AxiWorkbenchExportTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "Incomplete trace"):
                 export.checkpoint_results("TR", "ART-LOG")
 
+    def test_each_scenario_requires_its_own_completion(self):
+        runs = [(["sim", "+SCN=both"], "END\n"), (["sim", "+SCN=stall"], "TR incomplete\n")]
+        with patch.object(export, "checkpoint_results", return_value=[]):
+            with self.assertRaisesRegex(ValueError, "scenario trace"):
+                export.scenario_results(runs, "ART-LOG")
+
+    def test_scenario_results_merge_without_duplicate_checkpoints(self):
+        runs = [(["sim", "+SCN=both"], "END\n"), (["sim", "+SCN=stall"], "END\n")]
+        with patch.object(export.bench, "parse_trace", return_value=self.observations()):
+            results = export.scenario_results(runs, "ART-LOG")
+        self.assertEqual(len(results), 2)
+        self.assertTrue(all("+SCN=both" in r["reason"] and "+SCN=stall" in r["reason"] for r in results))
+
 
 if __name__ == "__main__":
     unittest.main()
