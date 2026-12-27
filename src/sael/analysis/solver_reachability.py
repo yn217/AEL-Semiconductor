@@ -11,6 +11,7 @@ import queue as queue_module
 import time
 
 import bounded_solver
+import solver_target
 from bounded_solver import SolverCache, SOLVER_VERSION, _combinations, _digest, _from_shown, _size, _truth
 from expr_eval import evaluate_condition
 
@@ -247,6 +248,12 @@ def _run_task(task, exprs, models, cancel=None, cache=None):
     gaps = _model_gaps(task, model) if model else []
     if gaps:
         return _result(task, 'unknown', started=started, digest=digest, diagnostics=diagnostics + gaps)
+    if kind != 'reachability':
+        target = solver_target.classify_task(dict(variables=model['variables'], domain=model.get('domain', []),
+                                                  assumptions=approved, queries=[exprs[r] for r in refs]))
+        if target['status'] != 'supported':
+            return _result(task, target['status'], started=started, digest=digest,
+                           diagnostics=diagnostics + target['issues'])
     limits = dict(timeoutMs=task['timeoutMs'], maxAssignments=task['resourceLimit'],
                   snapshotId=task['snapshotId'], profileId=task['profileId'])
     try:

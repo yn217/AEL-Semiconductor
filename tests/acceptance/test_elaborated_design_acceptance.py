@@ -308,10 +308,11 @@ class Sys92(unittest.TestCase):
             self.assertTrue(outcome["failedScopes"])
 
     def test_sys03_job_failed_run_keeps_stored_result(self):
-        old = elaborate("module top; endmodule\n")
+        old = dict(elaborate("module top; endmodule\n"), **record(profile("module top; endmodule\n")))
         model = Namespace(snapshot_id="S2", profile="p", elaboration_result=None)
         baseline = Namespace(snapshot_id="S1", profile="p", elaboration_result=old)
-        state = run_job(model, baseline, elaborate("module top; missing u(); endmodule\n"))
+        new = dict(elaborate("module top; missing u(); endmodule\n"), **record(profile("module top; missing u(); endmodule\n")))
+        state = run_job(model, baseline, new)
         self.assertEqual((state["state"], state["errorCode"]), ("failed", "not_publishable"))
         self.assertIsNone(model.elaboration_result)
         self.assertIs(baseline.elaboration_result, old)
@@ -330,10 +331,11 @@ class Sys92(unittest.TestCase):
             self.assertIs(baseline.elaboration_result, old)
 
     def test_d06_job_partial_keeps_stored_result_and_names_unresolved_package(self):
-        old = elaborate("module top; endmodule\n")
+        old = dict(elaborate("module top; endmodule\n"), **record(profile("module top; endmodule\n")))
         model = Namespace(snapshot_id="S2", profile="p", elaboration_result=None)
         baseline = Namespace(snapshot_id="S1", profile="p", elaboration_result=old)
-        state = run_job(model, baseline, elaborate("module top; import pk::*; leaf u(); endmodule\nmodule leaf; endmodule\n"))
+        text = "module top; import pk::*; leaf u(); endmodule\nmodule leaf; endmodule\n"
+        state = run_job(model, baseline, dict(elaborate(text), **record(profile(text))))
         self.assertEqual((state["state"], state["errorCode"]), ("failed", "not_publishable"))
         self.assertEqual([(s["kind"], s["name"]) for s in state["failedScopes"]], [("package", "pk")])
         self.assertIsNone(model.elaboration_result)

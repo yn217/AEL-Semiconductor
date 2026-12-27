@@ -38,7 +38,8 @@ def execute(task, solve=backend.solve):
     started = monotonic()
     result = dict(taskId=task.get("id"), scope="condition_only", status="unsupported",
                   assumptionStatus="unknown", inputDigest=backend.digest(task),
-                  solverVersion=None, diagnostics=[], certificate="not_available")
+                  solverVersion=None, diagnostics=[], certificate="not_available",
+                  lane="solver", executionEvidence=False)
 
     def finish(status, **fields):
         result.update(status=status, elapsedMs=round((monotonic()-started)*1000, 3), **fields)

@@ -70,6 +70,46 @@ class SolverTaskAdapterTests(unittest.TestCase):
         self.assertEqual(execute(task(kind="inclusion", terms=dict(a=b, b=a)))["status"], "sat")
         self.assertEqual(execute(task(kind="gap", terms=dict(guards=[])))["status"], "sat")
 
+    def test_z3_matches_exhaustive_enumeration_for_static_kinds(self):
+        exprs = [op("lt", var("x"), lit(U8, 4)), op("lt", var("x"), lit(U8, 2)),
+                 op("lt", lit(U8, 5), var("x")), op("eq", var("x"), lit(U8, 3))]
+        values = range(256)
+        for a in exprs:
+            for b in exprs:
+                pairs = {
+                    "overlap": (any(evaluate(a, x) and evaluate(b, x) for x in values), dict(a=a, b=b)),
+                    "equivalence": (any(evaluate(a, x) != evaluate(b, x) for x in values), dict(a=a, b=b)),
+                    "inclusion": (any(evaluate(a, x) and not evaluate(b, x) for x in values), dict(a=a, b=b)),
+                }
+                for kind, (exists, terms) in pairs.items():
+                    result = execute(task(kind=kind, terms=terms))
+                    self.assertEqual(result["status"], "sat" if exists else "unsat", (kind, a, b))
+                    self.assertEqual((result["lane"], result["executionEvidence"]), ("solver", False))
+        guards = [exprs[0], exprs[1], exprs[2]]
+        gap = any(not any(evaluate(g, x) for g in guards) for x in values)
+        self.assertEqual(execute(task(kind="gap", terms=dict(guards=guards)))["status"],
+                         "sat" if gap else "unsat")
+
+
+def evaluate(expr, x):
+    name = expr["op"]
+    if name == "var":
+        return x
+    if name == "lit":
+        return expr["value"]
+    args = [evaluate(arg, x) for arg in expr["args"]]
+    if name == "lt":
+        return args[0] < args[1]
+    if name == "eq":
+        return args[0] == args[1]
+    if name == "and":
+        return all(args)
+    if name == "or":
+        return any(args)
+    if name == "not":
+        return not args[0]
+    raise ValueError(name)
+
 
 if __name__ == "__main__":
     unittest.main()

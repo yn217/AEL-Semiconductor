@@ -16,6 +16,8 @@ SURFACE_BY_ID = {
     "trace-dock": "dock", "connection-warning": "connection-warning",
 }
 SURFACE_BY_CLASS = {"global-commands": "global-menu", "pane-commands": "pane-commands"}
+RUNTIME_INSERT = re.compile(r"\.(?:before|after)\((\w+)\)")
+RUNTIME_BUTTON = re.compile(r"\b(\w+)\s*=\s*document\.createElement\('button'\)")
 
 
 class _Parser(HTMLParser):
@@ -95,6 +97,15 @@ def _wiring_needles(key, override):
     return [name] if name.startswith("data-") else [f"'{key}'", f'"{key}"', f"#{key}"]
 
 
+def runtime_labels(js_text):
+    labels = {}
+    buttons = set(RUNTIME_BUTTON.findall(js_text))
+    for var in set(RUNTIME_INSERT.findall(js_text)) & buttons:
+        for label in re.findall(rf"\b{re.escape(var)}\.textContent\s*=\s*'([^']+)'", js_text):
+            labels.setdefault(label, var)
+    return labels
+
+
 def check_inventory(html, contract, js_text):
     errors = []
     rows = parse_static(html)
@@ -124,6 +135,17 @@ def check_inventory(html, contract, js_text):
         src = ROOT / "viewer" / d.get("source", "")
         if not d.get("source") or not src.is_file() or d.get("needle", "\0") not in src.read_text(encoding="utf-8"):
             errors.append(f"{d['key']}: dynamic source/needle not found in viewer code")
+    for d in dynamic:
+        var = re.match(r"(\w+)\.textContent=", d.get("needle", ""))
+        if d["key"].startswith("text:") and var and not re.search(
+                rf"bindLazyButton\(\s*{var.group(1)}\s*,|\b{var.group(1)}\.onclick|\bbutton:{var.group(1)}\b", js_text):
+            errors.append(f"{d['key']}: runtime button has no handler in viewer scripts (not provided)")
+    dlabels = [d["label"] for d in dynamic]
+    errors += [f"duplicate dynamic label {k}" for k in sorted({k for k in dlabels if dlabels.count(k) > 1})]
+    listed = set(dlabels) | {r["label"] for r in rows} | {e["label"] for e in contract.get("runtimeExcluded", [])}
+    for label, var in runtime_labels(js_text).items():
+        if label not in listed:
+            errors.append(f"{label}: runtime-added button ({var}) not in inventory (unlisted operation)")
     for entry_key, entry in [*static.items(), *((d["key"], d) for d in dynamic)]:
         for field in ("target", "condition"):
             if not str(entry.get(field, "")).strip():
