@@ -116,6 +116,53 @@ def execute(task, solve=backend.solve):
         return finish("unsupported")
 
 
+REFERENCE_ARITY = {"satisfiability": 1, "overlap": 2, "equivalence": 2, "inclusion": 2}
+
+
+def _rejected(task, reason):
+    return dict(taskId=task.get("id"), scope="condition_only", status="unsupported",
+                assumptionStatus="unknown", inputDigest=backend.digest(task),
+                solverVersion=None, diagnostics=[reason], certificate="not_available",
+                lane="solver", executionEvidence=False)
+
+
+def execute_reference(task, exprs, models, solve=backend.solve):
+    """Run a docs/91 §8.2 SolverTask whose expressions are referenced by exprRef/queryExprRef.
+
+    models: {modelDigest: dict(snapshotId, profileId, types, domain)}. A model whose snapshot or
+    profile differs from the task is rejected, never mixed in."""
+    model = models.get(task.get("modelDigest"))
+    if not isinstance(model, dict):
+        return _rejected(task, "MODEL_UNRESOLVED")
+    if model.get("snapshotId") != task.get("snapshotId") or model.get("profileId") != task.get("profileId"):
+        return _rejected(task, "MODEL_SCOPE_MISMATCH")
+    kind = task.get("kind")
+    if kind not in REFERENCE_ARITY and kind != "gap":
+        return _rejected(task, "REFERENCE_KIND_UNSUPPORTED")
+    refs = task.get("queryExprRef")
+    refs = refs if isinstance(refs, list) else [refs]
+    if any(r not in exprs for r in refs):
+        return _rejected(task, "QUERY_UNRESOLVED")
+    queries = [exprs[r] for r in refs]
+    if kind == "gap":
+        terms = dict(guards=queries)
+    elif len(queries) != REFERENCE_ARITY[kind]:
+        return _rejected(task, "QUERY_ARITY_MISMATCH")
+    elif kind == "satisfiability":
+        terms = dict(condition=queries[0])
+    else:
+        terms = dict(a=queries[0], b=queries[1])
+    assumptions = task.get("assumptions")
+    if not isinstance(assumptions, list) or any(
+            not isinstance(a, dict) or a.get("exprRef") not in exprs for a in assumptions):
+        return _rejected(task, "ASSUMPTION_UNRESOLVED")
+    if "domain" not in model or not isinstance(model.get("types"), dict):
+        return _rejected(task, "MODEL_DOMAIN_OR_TYPES_UNDEFINED")
+    inline = dict(task, assumptions=[dict(a, expression=exprs[a["exprRef"]]) for a in assumptions],
+                  types=model["types"], domain=model["domain"], terms=terms)
+    return execute(inline, solve=solve)
+
+
 def _status(value):
     return {"SAT": "sat", "UNSAT": "unsat", "UNKNOWN": "unknown", "TIMEOUT": "timeout",
             "BLOCKED": "unsupported", "ERROR": "error", "CANCELED": "canceled"}.get(value, "error")
