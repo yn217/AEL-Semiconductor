@@ -5,6 +5,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import interrupt_model as im
+import model_loader
 
 U = {"state": "unknown"}
 
@@ -133,6 +134,20 @@ class Sets(unittest.TestCase):
     def test_duplicate_id(self):
         self.assertIn("DUPLICATE_ID", codes(self.check([exc(), exc()])))
 
+    def test_retired_id_reuse_is_reported(self):
+        found = im.check_set([source(), route()], snapshot_id="S1", profile_id="P1", anchor_ids={"ANC-1"},
+                             retired_ids={"INT-1"})
+        self.assertEqual(codes(found), ["ID_REUSED", "SOURCE_REF_UNRESOLVED"])
+        self.assertEqual(self.check([source(), route()]), [])
+
+    def test_loader_checks_candidate_records(self):
+        found = model_loader.load_interrupt_candidate([source(), route()], snapshot_id="S1", profile_id="P1",
+                                                      anchor_ids={"ANC-1"})
+        self.assertEqual(found, [])
+        found = model_loader.load_interrupt_candidate([source(), route()], snapshot_id="S2", profile_id="P1",
+                                                      anchor_ids={"ANC-1"})
+        self.assertEqual(codes(found), ["SNAPSHOT_MISMATCH"] * 2)
+
     def test_unresolved_source_anchor_is_reported(self):
         self.assertEqual(codes(self.check([dict(source(), sourceAnchorRefs=["ANC-9"]), route()])), ["REF_UNRESOLVED"])
         self.assertEqual(self.check([source(), route()], anchors=frozenset({"ANC-1"})), [])
@@ -142,7 +157,7 @@ class Sets(unittest.TestCase):
         self.assertIn("routeRefs", im.undetermined(source(routeRefs=U))["unknown"])
 
 
-SRC = dict(id="S1", triggerKind="edge", maskStage="notify", anchorRef="ANC-S1", span=dict(startLine=3, endLine=4))
+SRC = dict(id="S1", triggerKind="edge", maskStage="notify", clearRule="w1c", anchorRef="ANC-S1", span=dict(startLine=3, endLine=4))
 
 
 class Semantics(unittest.TestCase):
@@ -176,6 +191,12 @@ class Semantics(unittest.TestCase):
         r = im.observe({k: v for k, v in SRC.items() if k != "maskStage"}, False, True, True)
         self.assertEqual((r["status"], r["pending"], r["irq"]), ("unknown", None, None))
 
+    def test_clear_without_stated_clear_rule_is_not_a_verdict(self):
+        for rule in (U, None):
+            r = im.observe(dict(SRC, clearRule=rule), True, False, False, clear=True)
+            self.assertEqual((r["status"], r["reason"], r["pending"]), ("unknown", "clearRule", None), rule)
+        self.assertEqual(im.observe(dict(SRC, clearRule=U), True, False, False)["pending"], True)
+
     def test_unknown_pending_mask_or_event_is_not_a_verdict(self):
         for args in ((None, False, False), (True, None, False), (False, True, None)):
             r = im.observe(SRC, *args)
@@ -191,6 +212,12 @@ class Semantics(unittest.TestCase):
         self.assertEqual(rows[1]["status"], "unknown")
         self.assertEqual(rows[1]["missing"], [dict(kind="source", ref="S9")])
         self.assertFalse(rows[1]["csrDeclared"])
+
+    def test_route_view_state_marker_reference_is_unknown(self):
+        dest = dict(id="D1", anchorRef="ANC-D1")
+        rows = im.route_view([SRC], [dict(id="R3", sourceRef="S1", destinationRef=U)], [], [dest])
+        self.assertEqual(rows[0]["status"], "unknown")
+        self.assertEqual(rows[0]["missing"], [dict(kind="destination", ref=U)])
 
 
 if __name__ == "__main__":

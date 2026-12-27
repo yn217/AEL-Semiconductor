@@ -58,10 +58,10 @@ def _route_refs(record):
     return refs if isinstance(refs, list) else None
 
 
-def check_set(records, *, snapshot_id, profile_id, anchor_ids):
-    """Findings for a record set against one snapshot/profile: well-formedness, duplicate ids, foreign snapshot/profile,
-    unresolved sourceAnchorRefs, dangling references and route back-reference mismatches. Records of another
-    snapshot/profile are never reused. An unknown routeRefs state cannot prove a missing back-reference."""
+def check_set(records, *, snapshot_id, profile_id, anchor_ids, retired_ids=frozenset()):
+    """Findings for a record set against one snapshot/profile: well-formedness, duplicate ids, reused retired ids, foreign
+    snapshot/profile, unresolved sourceAnchorRefs, dangling references and route back-reference mismatches. Records of
+    another snapshot/profile are never reused. An unknown routeRefs state cannot prove a missing back-reference."""
     findings, by_id, duplicates = [], {}, set()
     for record in records:
         errors = check_record(record)
@@ -69,6 +69,9 @@ def check_set(records, *, snapshot_id, profile_id, anchor_ids):
         rid = record.get("id") if isinstance(record, dict) else None
         if errors or not isinstance(rid, str):
             continue  # malformed references must never enter the resolution index
+        if rid in retired_ids:
+            findings.append(dict(code="ID_REUSED", id=rid))
+            continue
         if rid in by_id:
             findings.append(dict(code="DUPLICATE_ID", id=rid))
             duplicates.add(rid)
@@ -159,22 +162,26 @@ def _anchor_label(record):
     return {k: record[k] for k in ("id", "anchorRef", "span") if k in record}
 
 
+def _lookup(index, ref):
+    return index.get(ref) if isinstance(ref, str) else None
+
+
 def route_view(sources, routes, csr_fields=(), destinations=()):
-    """Source -> CSR -> destination rows. A dangling reference is `unknown` with the missing ref named."""
+    """Source -> CSR -> destination rows. A dangling or non-id reference is `unknown` with the missing ref named."""
     src = {s.get("id"): s for s in sources}
     csr_by_id = {c.get("id"): c for c in csr_fields}
     dst = {d.get("id"): d for d in destinations}
     rows = []
     for route in routes:
         missing = []
-        source = src.get(route.get("sourceRef"))
+        source = _lookup(src, route.get("sourceRef"))
         if source is None:
             missing.append(dict(kind="source", ref=route.get("sourceRef")))
-        dest = dst.get(route.get("destinationRef"))
+        dest = _lookup(dst, route.get("destinationRef"))
         if dest is None:
             missing.append(dict(kind="destination", ref=route.get("destinationRef")))
         csr_ref = route.get("csrRef")
-        csr = csr_by_id.get(csr_ref) if csr_ref is not None else None
+        csr = _lookup(csr_by_id, csr_ref) if csr_ref is not None else None
         if csr_ref is not None and csr is None:
             missing.append(dict(kind="csr", ref=csr_ref))
         rows.append(dict(
@@ -199,6 +206,8 @@ def observe(source, pending, mask, event, clear=False):
     for name, value in (("pending", pending), ("mask", mask), ("event", event)):
         if not isinstance(value, bool):
             return dict(status="unknown", reason=name, raw=None, pending=None, mask=None, irq=None)
+    if clear and not isinstance(source.get("clearRule"), str):
+        return dict(status="unknown", reason="clearRule", raw=event, pending=None, mask=mask, irq=None)
     raw = event
     gen = raw and not (mask and stage == "pending")
     if clear and gen:

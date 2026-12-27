@@ -13,6 +13,7 @@ from fnmatch import fnmatch
 from functools import lru_cache
 from pathlib import Path, PureWindowsPath
 
+import interrupt_model
 import source_index
 from module_index_cache import ModuleIndexCache
 
@@ -2675,6 +2676,12 @@ def load_chiplet_contract(records, *, snapshot, profile):
                 problems.append({"id": record["id"], "code": "unresolved",
                                  "detail": "%s -> %r is not a %s" % (field, target, kind)})
     return accepted, problems
+
+
+def load_interrupt_candidate(records, *, snapshot_id, profile_id, anchor_ids, retired_ids=frozenset()):
+    """Check candidate InterruptSource/Route/ExceptionRule records (docs/45 9.1); returns interrupt_model findings."""
+    return interrupt_model.check_set(records, snapshot_id=snapshot_id, profile_id=profile_id,
+                                     anchor_ids=anchor_ids, retired_ids=retired_ids)
 
 
 ELABORATED_SCHEMA = Path(__file__).resolve().parent / "contracts/schemas/elaborated-design-candidate.schema.json"
