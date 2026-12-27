@@ -155,9 +155,11 @@ export function markdownTableRows(rows,first,fenced=new Set(),previous=new Set()
   }
   function isDelimiter(i){
     if(!delimiters.has(i)){
-      const cells=cellsAt(i)
-      const chars=cells.length?Array.from(textAt(i)||''):[]
-      delimiters.set(i,!!cells.length&&cells.every(([a,b])=>/^\s*:?-{3,}:?\s*$/.test(chars.slice(a,b).join(''))))
+      const text=textAt(i)||''
+      // Data rows cannot be delimiter rows. The allowed characters are all
+      // BMP, so source columns are also UTF-16 offsets for the remaining rows.
+      const cells=/^[\s|:-]+$/.test(text)?cellsAt(i):[]
+      delimiters.set(i,!!cells.length&&cells.every(([a,b])=>/^\s*:?-{3,}:?\s*$/.test(text.slice(a,b))))
     }
     return delimiters.get(i)
   }
