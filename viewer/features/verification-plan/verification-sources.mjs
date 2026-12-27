@@ -260,6 +260,10 @@ export function setupVerificationSources(button,{request,snapshot,getSelection=(
       save.onclick=async()=>{
         if(!reason.value.trim()||!confirm.checked){status.textContent='判断の根拠と対象版の確認が必要です。';return}
         judgmentKey??=crypto.randomUUID()
+        const savedDraftKey=draftKey()
+        const navigation=[prior,followingButton,previous,next,unresolved]
+        const disabledBefore=navigation.map(button=>button.disabled)
+        for(const button of navigation)button.disabled=true
         const payload={snapshotId:ctx.snapshotId,profileId:ctx.profileId,traceId,traceDigest:ctx.traceDigest,
           aspect:aspect.value,state:state.value,reason:reason.value,version:data.judgments[aspect.value].version,key:judgmentKey}
         save.disabled=aspect.disabled=state.disabled=reason.disabled=reload.disabled=true
@@ -280,9 +284,12 @@ export function setupVerificationSources(button,{request,snapshot,getSelection=(
           const result=await semantic('write',{judgment:payload},signal)
           timing('commit','success')
           if(signal.aborted)return
-          drafts.delete(draftKey());updateDraftStatus();data.judgments[payload.aspect]=result;display();status.textContent='保存しました · version '+result.version
+          drafts.delete(savedDraftKey);updateDraftStatus();data.judgments[payload.aspect]=result;display();status.textContent='保存しました · version '+result.version
         }catch(error){timing('commit',signal.aborted?'interrupted':'failed');if(!signal.aborted){status.textContent=error.message+' · 入力は保持しています。';save.disabled=false}}
-        finally{aspect.disabled=state.disabled=reason.disabled=reload.disabled=false}
+        finally{
+          aspect.disabled=state.disabled=reason.disabled=reload.disabled=false
+          navigation.forEach((button,index)=>{button.disabled=disabledBefore[index]})
+        }
       }
       const actions=node('section','');actions.className='verification-semantic-actions'
       actions.append(state,reason,confirmation,save,reload,discard)
