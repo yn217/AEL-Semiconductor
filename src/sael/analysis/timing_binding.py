@@ -136,14 +136,11 @@ def resolve(binding, request, meta, wave_signals):
                 runId=binding.get("runId"), waveHash=meta["hash"])
 
 
-def reverse(binding, meta, wave_signals, wave_signal_id, tick, domain_id, chart_version=None):
+def reverse(binding, meta, wave_signals, wave_signal_id, tick, domain_id, chart_version):
     """Map a VCD signal and tick back to the chart signal and cycle in an explicit domain."""
-    if chart_version is not None:
-        bad = check_version(binding, chart_version, meta)
-        if bad:
-            return bad
-    if not binding.get("waveHash") or binding["waveHash"] != meta.get("hash"):
-        return fail("versionMismatch", reason="wave")
+    bad = check_version(binding, chart_version, meta)
+    if bad:
+        return bad
     declared = signal_registry(binding)
     if declared is None:
         return fail('invalidRequest', reason='signalRegistry')
@@ -163,5 +160,4 @@ def reverse(binding, meta, wave_signals, wave_signal_id, tick, domain_id, chart_
     converted = tick_to_cycle(domain, tick)
     if converted is None:
         return fail("outOfRange", tick=tick)
-    return dict(status="ok", signalId=owners[0]["signalId"], cycle=converted[0], exact=converted[1], domainId=domain_id,
-                chartVersionChecked=chart_version is not None)
+    return dict(status="ok", signalId=owners[0]["signalId"], cycle=converted[0], exact=converted[1], domainId=domain_id)
