@@ -81,6 +81,8 @@ def check_set(records, *, snapshot_id, profile_id, anchor_ids, retired_ids=froze
             by_id[rid] = record
     for rid in duplicates:
         by_id.pop(rid, None)  # an ambiguous identity cannot resolve a reference
+    scoped = {rid: record for rid, record in by_id.items()
+              if record.get("snapshotId") == snapshot_id and record.get("profileId") == profile_id}
     for record in by_id.values():
         label = _label(record)
         if record.get("snapshotId") != snapshot_id:
@@ -90,17 +92,19 @@ def check_set(records, *, snapshot_id, profile_id, anchor_ids, retired_ids=froze
         for anchor in record["sourceAnchorRefs"]:
             if anchor not in anchor_ids:
                 findings.append(dict(code="REF_UNRESOLVED", field="sourceAnchorRefs", ref=anchor, **label))
+        if record["id"] not in scoped:
+            continue  # foreign records cannot resolve current references
         kind = record.get("kind")
         if kind == "InterruptSource":
             for ref in _route_refs(record) or ():
-                target = by_id.get(ref)
+                target = scoped.get(ref)
                 if target is None or target.get("kind") != "Route":
                     findings.append(dict(code="ROUTE_REF_UNRESOLVED", ref=ref, **label))
                 elif target.get("sourceRef") != record["id"]:
                     findings.append(dict(code="ROUTE_SOURCE_MISMATCH", ref=ref, **label))
             names = ("priorityRef", "domainRef")
         elif kind == "Route":
-            source = by_id.get(record.get("sourceRef"))
+            source = scoped.get(record.get("sourceRef"))
             if source is None or source.get("kind") != "InterruptSource":
                 findings.append(dict(code="SOURCE_REF_UNRESOLVED", ref=record.get("sourceRef"), **label))
             elif _route_refs(source) is not None and record["id"] not in _route_refs(source):
@@ -110,7 +114,7 @@ def check_set(records, *, snapshot_id, profile_id, anchor_ids, retired_ids=froze
             names = ()
         for name in names:
             ref = record.get(name)
-            if isinstance(ref, str) and ref not in by_id:
+            if isinstance(ref, str) and ref not in scoped:
                 findings.append(dict(code="REF_UNRESOLVED", field=name, ref=ref, **label))
     return findings
 
