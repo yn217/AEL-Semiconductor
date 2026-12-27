@@ -134,6 +134,8 @@ def compile_profile(data):
         parser = None
     import platform
     output_digest = normalized_digest(result)
+    if "includeEdges" in data:
+        result["includeEdges"] = data["includeEdges"]
     result.update(parserVersion=parser, platform=platform.platform(), normalizedDigest=output_digest,
                   executionEvidence=dict(inputDigest=config_digest(data), outputDigest=output_digest,
                                          parserVersion=parser, status=result.get("status")))
@@ -222,7 +224,7 @@ def _compile_profile(data, root_dir=None, file_ids=None):
         if isinstance(symbol, slang.ast.InstanceSymbol):
             path = symbol.hierarchicalPath
             definition = symbol.definition
-            own = _instance_segments(slang, symbol, segs)
+            own = _instance_segments(symbol, segs)
             loc = definition.location
             ports = [p for p in symbol.body.portList if isinstance(p, slang.ast.PortSymbol)]
             port_count += min(len(ports), 100)
@@ -232,13 +234,15 @@ def _compile_profile(data, root_dir=None, file_ids=None):
             artifact = (file_ids or {}).get(_key(filename), filename if not root_dir else None)
             rows.append(dict(path=path, parent=parent, module=definition.name,
                 artifactId=artifact, line=manager.getLineNumber(loc),
-                parameters={p.name: str(p.value)[:256] for p in symbol.body.parameters},
-                ports=[dict(name=p.name, type=str(p.type)[:256], direction=str(p.direction))
+                parameters={p.name: str(p.value)[:256] for p in symbol.body.parameters
+                            if not isinstance(p, slang.ast.TypeParameterSymbol)},
+                ports=[dict(name=p.name, type=str(p.type)[:256], direction=str(p.direction),
+                            width=dict(resolved=_width(p), expression=_declared_text(p)))
                        for p in ports[:100]], portCount=len(ports),
                 connections=_connections(slang, symbol),
                 pathSegments=list(own),
                 definitionRef=("%s#%s" % (artifact, definition.name)) if artifact else None,
-                parameterBindings=_parameter_bindings(symbol, depth, data["parameters"], manager,
+                parameterBindings=_parameter_bindings(slang, symbol, depth, data["parameters"], manager,
                                                       file_ids, root_dir),
                 active=True))
             _collect_drivers(slang, symbol.body, path, drivers, manager)
@@ -297,51 +301,84 @@ def _int(value):
         return None
 
 
-def _instance_segments(slang, symbol, segs):
-    """Structured pathSegments of one instance; array elements become array_index segments."""
+def _instance_segments(symbol, segs):
+    """Structured pathSegments of one instance. An array element already carries its declared index
+    from the enclosing InstanceArraySymbol; arrayPath holds offsets for every dimension, so it is not read here."""
     if not symbol.name:
-        if segs and segs[-1]["kind"] == "array_index":
-            return segs
-        path = list(symbol.arrayPath)
-        index = _int(path[-1]) if path else None
-        if index is not None and segs and segs[-1]["kind"] == "instance":
-            return segs + (dict(kind="array_index", name=segs[-1]["name"], index=index),)
         return segs
     return segs + (dict(kind="instance", name=symbol.name),)
 
 
-def _parameter_bindings(symbol, depth, profile_parameters, manager, file_ids, root_dir):
+def _bounded(text):
+    """Text as given, or None when it exceeds the limit: a cut value would look like a resolved one."""
+    return text if len(text) <= 256 else None
+
+
+def _parameter_bindings(slang, symbol, depth, profile_parameters, manager, file_ids, root_dir):
     """Raw parameterBinding rows from the frontend's resolved parameters.
 
-    source is set only where the frontend evidences it: a top-level parameter the profile
-    names (passed to the frontend as paramOverrides; slang does not flag these as overridden) is profile_override, an override on a non-top instance is instance_override, a parameter
-    the frontend reports as not overridden is default. Anything else is left unset (unknown)."""
+    source is set only where the frontend evidences it: a top-level parameter the profile names (passed as
+    paramOverrides, which slang does not flag as overridden) is profile_override; an override on a non-top instance
+    is instance_override; a parameter not flagged as overridden whose value equals its own initializer is default.
+    A localparam has no rule in the spec, and a defparam changes the value without a flag, so both are unknown with
+    no value. expressionSpan is given only where the span is the adopted expression."""
     rows = []
     for p in symbol.body.parameters:
-        init = p.initializer
-        span = None
-        if init is not None:
-            rng = init.sourceRange
-            filename = str(manager.getFileName(rng.start))
-            span = dict(artifactId=(file_ids or {}).get(_key(filename), filename if not root_dir else None),
-                        line=manager.getLineNumber(rng.start), start=rng.start.offset, end=rng.end.offset)
-        if depth == 0 and p.name in profile_parameters:
+        is_type = isinstance(p, slang.ast.TypeParameterSymbol)
+        init = None if is_type else p.initializer
+        if is_type:
+            type_text = _bounded(str(p.targetType.type))
+            value = type_text
+            adopted = p.declaredType.typeSyntax.sourceRange
+        else:
+            type_text = _bounded(str(p.type))
+            value = None if p.value is None else _bounded(str(p.value))
+            adopted = init.sourceRange if init is not None else None
+        initial = getattr(init, "constant", None) if init is not None else None
+        if p.isLocalParam:
+            source = None
+        elif depth == 0 and p.name in profile_parameters:
             source = "profile_override"
         elif p.isOverridden:
             source = None if depth == 0 else "instance_override"
-        else:
+        elif is_type or (value is not None and initial is not None and _bounded(str(initial)) == value):
             source = "default"
-        value = None if p.value is None else str(p.value)[:256]
-        rows.append(dict(parameterRef=p.name, source=source, typeRef=str(p.type)[:256], expressionSpan=span,
-                         resolution="resolved" if value is not None else "unknown",
-                         **({"value": value} if value is not None else {}),
+        else:
+            source = None
+        span = None
+        if source in ("default", "instance_override") and adopted is not None:
+            rng = adopted
+            filename = str(manager.getFileName(rng.start))
+            span = dict(artifactId=(file_ids or {}).get(_key(filename), filename if not root_dir else None),
+                        line=manager.getLineNumber(rng.start), start=rng.start.offset, end=rng.end.offset)
+        resolved = source is not None and value is not None
+        rows.append(dict(parameterRef=p.name, source=source, typeRef=type_text, expressionSpan=span,
+                         resolution="resolved" if resolved else "unknown",
+                         **({"value": value} if resolved else {}),
                          local=bool(p.isLocalParam)))
     return rows
 
 
 def _width(node):
     try:
+        if node.type.isUnpackedArray:
+            return None
         return int(node.type.bitWidth)
+    except Exception:
+        return None
+
+
+def _declared_text(port):
+    """Source text of the port's declared type plus its unpacked dimensions, which follow the declarator name.
+    None when the declarator text does not start with the name, since the dimensions then cannot be isolated."""
+    try:
+        symbol = port.internalSymbol
+        base = str(symbol.declaredType.typeSyntax).strip()
+        declarator = str(symbol.syntax).strip()
+        if not declarator.startswith(symbol.name):
+            return None
+        dims = declarator[len(symbol.name):].strip()
+        return _bounded(" ".join(part for part in (base, dims) if part))
     except Exception:
         return None
 
@@ -383,8 +420,10 @@ def _connections(slang, instance):
                    actualWidth=None, formalWidth=None, conversion=None)
         if isinstance(port, slang.ast.InterfacePortSymbol):
             iface = conn.ifaceConn
+            modport = iface[1] if isinstance(iface, tuple) and len(iface) > 1 else None
             iface = iface[0] if isinstance(iface, tuple) else iface
-            row.update(state="connected" if iface is not None else "unconnected", formKind="interface")
+            row.update(state="connected" if iface is not None else "unconnected", formKind="interface",
+                       modport=getattr(modport, "name", None) or None)
             rows.append(row)
             continue
         expr = conn.expression
@@ -616,29 +655,55 @@ def impact(stored, data):
         if not reached & owners:
             return dict(everything, changedFiles=files)
         traced |= reached
-    direct = {row["path"] for row in items if row.get("artifactId") is None or row.get("artifactId") in traced}
-    affected = [row["path"] for row in items
-                if any(row["path"] == root or row["path"].startswith(root + ".") for root in direct)]
-    hit = set(affected)
-    # The parent of a directly changed instance is not itself changed, but the port connections it makes to that instance
-    # (names, widths, directions) are checked against the changed definition: list them apart from the changed subtree.
-    known = {row["path"] for row in items}
-    def parent_of(row):
-        """The nearest enclosing instance, as the worker recorded it (generate blocks and escaped names contain dots, so
-        the path text cannot be split); an older stored row without it falls back to the nearest known ancestor."""
-        if isinstance(row.get("parent"), str) and row["parent"] in known:
-            return row["parent"]
-        path = row["path"]
+    keys = [identity(row) for row in items]
+    index = {key: i for i, key in enumerate(keys)}
+    by_path = {row["path"]: i for i, row in enumerate(items)}
+    direct = {keys[i] for i, row in enumerate(items) if row.get("artifactId") is None or row.get("artifactId") in traced}
+    hit = {i for i, key in enumerate(keys) if any(_under(key, root) for root in direct)}
+
+    def parent_of(i):
+        """Nearest enclosing instance. Structured rows use the longest identity prefix; a legacy row without
+        pathSegments falls back to its recorded parent, then to the nearest known display-path ancestor."""
+        key = keys[i]
+        if key[0] != "path":
+            for cut in range(len(key) - 1, 0, -1):
+                if key[:cut] in index:
+                    return index[key[:cut]]
+            return None
+        recorded = items[i].get("parent")
+        if isinstance(recorded, str) and recorded in by_path:
+            return by_path[recorded]
+        path = items[i]["path"]
         while "." in path:
             path = path.rpartition(".")[0]
-            if path in known:
-                return path
+            if path in by_path:
+                return by_path[path]
         return None
-    parents = {parent_of(row) for row in items if row["path"] in direct} - {None}
-    connection = [row["path"] for row in items if row["path"] in parents and row["path"] not in hit]
-    return dict(scope="instances", lowerBound=True, changedParts=changed, changedFiles=files, affectedPaths=affected,
+    # The parent of a directly changed instance is not itself changed, but the port connections it makes to that instance
+    # (names, widths, directions) are checked against the changed definition: list them apart from the changed subtree.
+    parents = {parent_of(i) for i, key in enumerate(keys) if key in direct} - {None}
+    connection = [items[i]["path"] for i in sorted(parents) if i not in hit]
+    return dict(scope="instances", lowerBound=True, changedParts=changed, changedFiles=files,
+                affectedPaths=[items[i]["path"] for i in range(len(items)) if i in hit],
                 connectionPaths=connection,
-                unaffectedPaths=[row["path"] for row in items if row["path"] not in hit])
+                unaffectedPaths=[items[i]["path"] for i in range(len(items)) if i not in hit])
+
+
+def identity(row):
+    """Structured identity of an elaborated instance row. Only a row without pathSegments (a legacy result) is
+    identified by its display path, since that is all it has."""
+    segments = row.get("pathSegments")
+    if (isinstance(segments, list) and segments and all(
+            isinstance(s, dict) and isinstance(s.get("kind"), str) and isinstance(s.get("name"), str) for s in segments)):
+        return tuple((s["kind"], s["name"], s.get("index")) for s in segments)
+    return ("path", row["path"])
+
+
+def _under(key, root):
+    """True when the instance `key` is `root` or one of its descendants. Legacy and structured identities never match."""
+    if key[0] == "path" or root[0] == "path":
+        return key[0] == root[0] and (key[-1] == root[-1] or key[-1].startswith(root[-1] + "."))
+    return key[:len(root)] == root
 
 
 def run(model, cancel_event=None, baseline=None):
@@ -680,6 +745,7 @@ def run(model, cancel_event=None, baseline=None):
     result["configParts"] = config_parts(data)
     result["fileDigests"] = file_digests(data)
     result["includeEdges"] = data.get("includeEdges", {})
+    result["profileId"] = model.profile
     if baseline is not None and baseline.get("status") != "error":
         if cancel_event is not None and cancel_event.is_set():
             raise IndexCancelled("Elaboration canceled")

@@ -4,6 +4,7 @@ import threading
 import uuid
 import subprocess
 
+import elaborated_design
 import elaboration
 from source_index import Changed, IndexCancelled
 
@@ -44,8 +45,14 @@ class ElaborationJobs:
                     else:
                         if baseline is not None and '_impact' in result:
                             result['_baselineSnapshotId'] = baseline.snapshot_id
-                        model.elaboration_result = result
-                        job['state'] = 'completed'
+                        previous = baseline.elaboration_result if baseline is not None else None
+                        outcome = elaborated_design.publish(previous, result)[1]
+                        model.elaboration_publication = outcome
+                        if outcome['published']:
+                            model.elaboration_result = result
+                            job['state'] = 'completed'
+                        else:
+                            job.update(state='failed', errorCode='not_publishable', message='公開条件を満たさないため、現行の展開結果は変わりません。')
             except IndexCancelled:
                 with self.lock:
                     job['state'] = 'canceled'

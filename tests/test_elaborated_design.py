@@ -14,7 +14,7 @@ from elaborated_design import (classify_driver_load, classify_process, expressio
 
 def compile_text(text, tops=("top",)):
     data = dict(sources=[dict(id="A", path="t.sv", text=text)], includes=[], tops=list(tops),
-                defines={}, parameters={}, includeDirs=[], hasIncludes=False)
+                defines={}, parameters={}, includeDirs=[], hasIncludes=False, includeEdges={})
     return elaboration.compile_profile(data)
 
 
@@ -801,7 +801,8 @@ class FrontendResultTests(unittest.TestCase):
         self.assertEqual(self.params("top.u1[0]")["W"]["source"], "default")
         self.assertEqual(self.params("top.g[1].v")["W"]["value"], "2")
         self.assertEqual(self.params("top.g[1].v")["W"]["source"], "instance_override")
-        self.assertEqual(self.params("top.u0")["L"]["value"], "16")
+        self.assertEqual(self.params("top.u0")["L"]["resolution"], "unknown")
+        self.assertNotIn("value", self.params("top.u0")["L"])
         w = self.params("top.u0")["W"]
         self.assertEqual(w["expressionSpan"]["line"], 3)
         self.assertIn("logic", w["typeRef"])
@@ -850,6 +851,86 @@ class FrontendResultTests(unittest.TestCase):
         got = ed.normalize(raw)
         self.assertEqual(got["instances"][0]["parameters"][0]["resolution"], "unknown")
         self.assertNotIn("value", got["instances"][0]["parameters"][0])
+
+
+class ElaborationSourceTests(unittest.TestCase):
+    def elab(self, text, parameters=None):
+        data = dict(sources=[dict(id="A", path="t.sv", text=text)], includes=[], tops=["top"],
+                    defines={}, parameters=parameters or {}, includeDirs=[], hasIncludes=False, includeEdges={})
+        return elaboration.compile_profile(data)
+
+    def bindings(self, result, path):
+        return {b["parameterRef"]: b for b in next(r for r in result["items"] if r["path"] == path)["parameterBindings"]}
+
+    def test_multidimensional_array_with_equal_ranges_keeps_every_index(self):
+        result = self.elab("module leaf; endmodule\nmodule top; leaf u[1:0][1:0](); endmodule\n")
+        self.assertEqual(result["status"], "elaborated", result.get("diagnostics"))
+        self.assertEqual({r["path"] for r in result["items"]},
+                         {"top", "top.u[0][0]", "top.u[0][1]", "top.u[1][0]", "top.u[1][1]"})
+        out = ed.from_result(result, top="top")
+        self.assertEqual(len({i["instanceId"] for i in out["instances"]}), 5)
+        self.assertEqual(out["diagnostics"], [])
+
+    def test_localparam_is_unknown_and_type_parameter_is_bound(self):
+        result = self.elab("module leaf #(parameter W=1, parameter type T=logic, localparam L=W*2); endmodule\n"
+                           "module top; leaf u(); endmodule\n")
+        self.assertEqual(result["status"], "elaborated", result.get("diagnostics"))
+        b = self.bindings(result, "top.u")
+        self.assertEqual((b["L"]["source"], b["L"]["resolution"]), (None, "unknown"))
+        self.assertNotIn("value", b["L"])
+        self.assertEqual((b["W"]["source"], b["W"]["value"]), ("default", "1"))
+        self.assertEqual((b["T"]["source"], b["T"]["resolution"]), ("default", "resolved"))
+        self.assertIn("logic", b["T"]["typeRef"])
+
+    def test_defparam_value_is_unknown_not_default(self):
+        result = self.elab("module leaf #(parameter W=1, localparam L=W*2); endmodule\n"
+                           "module top; leaf u(); defparam u.W = 5; endmodule\n")
+        self.assertEqual(result["status"], "elaborated", result.get("diagnostics"))
+        b = self.bindings(result, "top.u")
+        self.assertEqual((b["W"]["source"], b["W"]["resolution"], b["W"]["expressionSpan"]), (None, "unknown", None))
+        self.assertNotIn("value", b["W"])
+        self.assertEqual((b["L"]["source"], b["L"]["resolution"]), (None, "unknown"))
+        self.assertNotIn("value", b["L"])
+        out = ed.from_result(result, top="top")
+        w = {p["parameterRef"]: p for i in out["instances"] if i["displayPath"] == "top.u" for p in i["parameters"]}["W"]
+        self.assertEqual((w["source"], w["resolution"]), (None, "unknown"))
+        self.assertNotIn("value", w)
+
+    def test_profile_override_has_no_default_expression_span(self):
+        result = self.elab("module top #(parameter N=2); endmodule\n", {"N": "3"})
+        n = self.bindings(result, "top")["N"]
+        self.assertEqual((n["source"], n["value"], n["expressionSpan"]), ("profile_override", "3", None))
+
+    def test_type_parameter_span_is_the_adopted_type_expression(self):
+        text = ("module leaf #(parameter type T=logic[7:0]) (); endmodule\n"
+                "module top; leaf u(); leaf #(.T(logic[3:0])) v(); endmodule\n")
+        result = self.elab(text)
+        self.assertEqual(result["status"], "elaborated", result.get("diagnostics"))
+        default = self.bindings(result, "top.u")["T"]
+        override = self.bindings(result, "top.v")["T"]
+        self.assertEqual((default["source"], default["resolution"]), ("default", "resolved"))
+        self.assertEqual(text[default["expressionSpan"]["start"]:default["expressionSpan"]["end"]], "logic[7:0]")
+        self.assertEqual((override["source"], override["value"]), ("instance_override", "logic[3:0]"))
+        self.assertEqual(text[override["expressionSpan"]["start"]:override["expressionSpan"]["end"]], "logic[3:0]")
+
+    def test_unpacked_port_width_is_unknown_and_packed_width_still_resolves(self):
+        out = ed.from_result(self.elab("module leaf #(parameter W=2) (input logic [3:0] p, input logic [3:0] b [W]);"
+                                       " endmodule\nmodule top; leaf u(); endmodule\n"), top="top")
+        u = {i["displayPath"]: i for i in out["instances"]}["top.u"]
+        widths = {p["name"]: p["width"]["resolved"] for p in u["ports"]}
+        self.assertEqual(widths, {"p": 4, "b": None})
+
+    def test_port_width_keeps_resolved_value_and_declared_expression(self):
+        out = ed.from_result(self.elab("module leaf #(parameter W=4) (input logic [W-1:0] a); endmodule\n"
+                                       "module top; leaf u(.a()); endmodule\n"), top="top")
+        u = {i["displayPath"]: i for i in out["instances"]}["top.u"]
+        self.assertEqual(u["ports"][0]["width"], {"resolved": 4, "expression": "logic [W-1:0]"})
+
+    def test_provenance_is_kept_and_absent_result_has_none(self):
+        ok = ed.from_result(self.elab("module top; endmodule\n"), top="top")
+        self.assertIn("normalizedDigest", ok["provenance"])
+        self.assertIn("executionEvidence", ok["provenance"])
+        self.assertEqual(ed.from_result(None)["provenance"], {})
 
 
 def crow(text, **kw):
@@ -918,14 +999,22 @@ class ConnectionIRTests(unittest.TestCase):
                 "leaf u(.d(a), .q(o), .w({c, e, a})); endmodule\n")
         result = compile_text(text)
         out = ed.from_result(result, top="top")
-        rows = {c["port"]: c for c in out["connectionIR"]["top.u"]}
+        ids = {i["displayPath"]: i["instanceId"] for i in out["instances"]}
+        rows = {c["port"]: c for c in out["connectionIR"][ids["top.u"]]}
         item = {r["path"]: r for r in result["items"]}["top.u"]
         raw = {c["port"]: c for c in item["connections"]}
         self.assertEqual(text[raw["d"]["actualSpan"]["start"]:raw["d"]["actualSpan"]["end"]], "a")
         self.assertEqual((rows["d"]["certainty"], rows["d"]["bitMapping"][0]["length"]), ("exact", 8))
         self.assertEqual(rows["q"]["direction"], "output")
         self.assertEqual(rows["w"]["conversion"][-1]["kind"], "unknown")
-        self.assertEqual(out["connectionIR"]["top"], [])
+        self.assertEqual(out["connectionIR"][ids["top"]], [])
+
+    def test_connection_ir_is_keyed_by_instance_id_not_display_path(self):
+        out = ed.from_result(compile_text("module leaf(input a); endmodule\n"
+                                          "module top; leaf u[1:0](.a(1'b0)); endmodule\n"), top="top")
+        self.assertEqual(set(out["connectionIR"]), {i["instanceId"] for i in out["instances"]})
+        self.assertEqual(len(out["connectionIR"]), 3)
+        self.assertNotIn("top.u[0]", out["connectionIR"])
 
     def test_profile_changes_the_converted_connection(self):
         text = ("module leaf #(parameter W=4)(input [W-1:0] d); endmodule\n"
@@ -934,7 +1023,9 @@ class ConnectionIRTests(unittest.TestCase):
         def conv(params):
             data = dict(sources=[dict(id="A", path="t.sv", text=text)], includes=[], tops=["top"],
                         defines={}, parameters=params, includeDirs=[], hasIncludes=False)
-            ir = ed.from_result(elaboration.compile_profile(data), top="top")["connectionIR"]["top.u"][0]
+            out = ed.from_result(elaboration.compile_profile(data), top="top")
+            ids = {i["displayPath"]: i["instanceId"] for i in out["instances"]}
+            ir = out["connectionIR"][ids["top.u"]][0]
             return [(c["kind"], c["toWidth"]) for c in ir["conversion"]]
         self.assertEqual(conv({}), [("truncate", 4)])
         self.assertEqual(conv({"N": "8"}), [])
@@ -984,6 +1075,45 @@ class ProcessExtractionTests(unittest.TestCase):
         self.assertEqual((rec["clock"], rec["reset"]), (None, None))
         self.assertEqual(ed.extract_processes("module t; endmodule\n"), [])
 
+    def test_else_branch_guard_is_negated_and_child_instances_are_walked(self):
+        src = ("module leaf(input a, output reg y);\nalways @* y = a;\nendmodule\n"
+               "module top(input c, input a, output reg q, output w);\n"
+               "leaf u(.a(a), .y(w));\n"
+               "always_comb if (c) q = a; else q = !a;\n"
+               "endmodule\n")
+        records = ed.extract_processes(src)
+        child = [r for r in records if r["lhs"]["text"] == "y"]
+        self.assertEqual(len(child), 1)
+        self.assertIsNone(child[0]["guard"])
+        true_branch = next(r for r in records if r["rhs"]["text"] == "a" and r["lhs"]["text"] == "q")
+        else_branch = next(r for r in records if r["rhs"]["text"] == "!a")
+        self.assertEqual((true_branch["guard"]["text"], true_branch["guard"].get("negated")), ("c", None))
+        self.assertEqual((else_branch["guard"]["text"], else_branch["guard"].get("negated")), ("c", True))
+
+    def test_case_guard_is_unknown_and_not_treated_as_unconditional(self):
+        src = ("module t(input s, input d, output reg q);\n"
+               "always_comb case (s) 1'b1: q = d; default: q = 1'b0; endcase\n"
+               "endmodule\n")
+        records = ed.extract_processes(src)
+        self.assertEqual(len(records), 2)
+        for rec in records:
+            self.assertEqual(rec["guard"], {"unknown": True})
+            info = classify_process(rec)
+            self.assertEqual(info["certainty"], "unknown")
+            self.assertEqual(info["diagnostics"], [{"code": "guard_not_evaluated"}])
+        loads = classify_driver_load(records)["loads"]
+        self.assertNotIn("s", loads)
+
+    def test_nested_if_keeps_outer_condition_in_guard_chain(self):
+        src = ("module t(input c, input a, input b, output reg q);\n"
+               "always_comb begin if (c) begin if (a) q = b; end end\n"
+               "endmodule\n")
+        rec = ed.extract_processes(src)[0]
+        self.assertEqual(rec["guard"]["text"], "a")
+        self.assertEqual(rec["guard"]["outer"]["text"], "c")
+        loads = classify_driver_load([rec])["loads"]
+        self.assertEqual(sorted(loads), ["a", "b", "c"])
+
     def test_driver_load_over_real_records_does_not_order_processes(self):
         r = classify_driver_load(self.records)
         self.assertEqual((r["ordering"], r["timing"]), ("unspecified", "not_modeled"))
@@ -1012,6 +1142,37 @@ class AliasTests(unittest.TestCase):
         for rec in records:
             if rec["kind"] == "alias":
                 self.assertEqual(classify_process(rec)["certainty"], "unknown")
+
+
+class StructuredIdentityTests(unittest.TestCase):
+    def row(self, segments, artifact, module='leaf'):
+        return dict(path='top.a.b', module=module, artifactId=artifact, line=1, pathSegments=segments)
+
+    def test_vanished_instance_is_not_hidden_by_a_different_instance_with_the_same_path(self):
+        top = dict(kind='instance', name='top')
+        escaped = self.row([top, dict(kind='instance', name='a.b')], 'F2')
+        nested = self.row([top, dict(kind='instance', name='a'), dict(kind='instance', name='b')], 'F3')
+        rows = ed.reresolution_candidates(dict(items=[escaped, nested]), [nested])
+        self.assertEqual([(r['oldArtifactId'], r['status']) for r in rows], [('F2', 'candidates')])
+
+    def test_quality_gate_flags_only_repeated_identities(self):
+        top = dict(kind='instance', name='top')
+        escaped = self.row([top, dict(kind='instance', name='a.b')], 'F2')
+        nested = self.row([top, dict(kind='instance', name='a'), dict(kind='instance', name='b')], 'F3')
+        self.assertNotIn('path_duplicate', [p['problem'] for p in ed.quality_problems(dict(items=[escaped, nested]))])
+        repeated = self.row([top, dict(kind='instance', name='a.b')], 'F2')
+        self.assertIn('path_duplicate', [p['problem'] for p in ed.quality_problems(dict(items=[escaped, repeated]))])
+
+    def test_legacy_rows_without_segments_keep_path_identity(self):
+        legacy = [dict(path='top.a.b', module='leaf', artifactId='F2', line=1),
+                  dict(path='top.a.b', module='leaf', artifactId='F3', line=1)]
+        self.assertIn('path_duplicate', [p['problem'] for p in ed.quality_problems(dict(items=legacy))])
+
+
+class ParameterValueLimitTests(unittest.TestCase):
+    def test_value_limit_keeps_exactly_256_and_refuses_longer_text(self):
+        self.assertEqual(elaboration._bounded('x' * 256), 'x' * 256)
+        self.assertIsNone(elaboration._bounded('x' * 257))
 
 
 if __name__ == '__main__':

@@ -4140,6 +4140,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.error(400, "Invalid waveform window or index")
         elaborated = re.fullmatch(r"/api/elaboration/([a-f0-9]{64})", request_url.path)
         if elaborated:
+            import elaborated_design
             import elaboration
             import subprocess
             model = next((m for m in versions if m.snapshot_id == elaborated[1]), None)
@@ -4160,6 +4161,13 @@ class Handler(BaseHTTPRequestHandler):
                     result = getattr(model, "elaboration_result", None)
                     if result is None:
                         result = elaboration.run(model)
+                        older = versions[versions.index(model) + 1:]
+                        previous = next((m.elaboration_result for m in older if getattr(m, "elaboration_result", None) is not None), None)
+                        outcome = elaborated_design.publish(previous, result)[1]
+                        model.elaboration_publication = outcome
+                        if not outcome["published"]:
+                            return self.send(encode(dict(snapshotId=model.snapshot_id, status="failed", items=[], total=0,
+                                offset=0, diagnostics=result.get("diagnostics", ""), publication=outcome)))
                         model.elaboration_result = result
                 except (ValueError, subprocess.TimeoutExpired):
                     return self.error(422, "Profile exceeds elaboration limits or has unsupported inputs")
@@ -4194,7 +4202,8 @@ class Handler(BaseHTTPRequestHandler):
                 unresolved=result.get("unresolved", [])[:100],
                 unselected=result.get("unselected", [])[:100],
                 unselectedTotal=len(result.get("unselected", [])),
-                unselectedTruncated=bool(result.get("unselectedTruncated")))))
+                unselectedTruncated=bool(result.get("unselectedTruncated")),
+                publication=getattr(model, "elaboration_publication", None))))
         numeric = re.fullmatch(r"/api/datapath-numeric/([a-f0-9]{64})", request_url.path)
         if numeric:
             import sael.core.datapath_numeric as datapath_numeric

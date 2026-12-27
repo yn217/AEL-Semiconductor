@@ -110,14 +110,16 @@ def attach_macro_spans(result, sources):
 
 def quality_problems(result):
     """Reference/span checks a snapshot must pass before publication."""
-    problems, paths = [], set()
+    problems, paths, identities = [], set(), set()
     for number, item in enumerate(result.get("items") or []):
         path = item.get("path")
         if not isinstance(path, str) or not path:
             problems.append(dict(item=number, problem="path_missing"))
             continue
-        if path in paths:
+        key = elaboration.identity(item)
+        if key in identities:
             problems.append(dict(item=number, path=path, problem="path_duplicate"))
+        identities.add(key)
         paths.add(path)
         if item.get("artifactId") is None:
             problems.append(dict(item=number, path=path, problem="artifact_unresolved"))
@@ -181,6 +183,8 @@ def stage_report(result):
             row.update(state="unsupported", reason=UNSUPPORTED[number])
         elif number == 1 and cycles:
             row.update(state="failed", reason="include cycle", cycles=cycles)
+        elif number == 1 and "includeEdges" not in result:
+            row.update(state="unknown", reason="include graph not evidenced")
         elif number == 3 and failed:
             row.update(state="failed", reason=result.get("diagnostics") or "parse failed")
         elif number == 4 and unresolved:
@@ -230,7 +234,9 @@ def publish(previous, result):
 
 
 PATH_KINDS = ("instance", "generate", "array_index")
-PARAM_SOURCES = ("default", "instance_override", "profile_override", "derived")
+PROVENANCE_KEYS = ("profileId", "configDigest", "configParts", "fileDigests", "includeEdges",
+                   "parserVersion", "normalizedDigest", "executionEvidence")
+PARAM_SOURCES = ("default","instance_override", "profile_override", "derived")
 RESOLUTIONS = ("resolved", "unresolved", "unknown")
 
 
@@ -282,7 +288,7 @@ def parameter_binding(raw):
     source = raw.get("source")
     resolution = raw.get("resolution")
     problems = []
-    if source not in PARAM_SOURCES:
+    if source is not None and source not in PARAM_SOURCES:
         source = None
         problems.append("source")
     if resolution not in RESOLUTIONS:
@@ -363,6 +369,8 @@ def normalize(raw_instances, top=None):
         }
         if item["definitionId"] is None:
             diagnostics.append(_diag("definition-unresolved", where, "definition reference not provided"))
+        if isinstance(raw.get("ports"), list):
+            item["ports"] = raw["ports"]
         if "width" in raw:
             w = raw["width"]
             if isinstance(w, dict) and "resolved" in w and isinstance(w.get("expression"), str):
@@ -392,13 +400,17 @@ def from_result(result, top=None):
     Instance rows carry the frontend's pathSegments and parameterBindings; nothing is
     added here. A result that did not elaborate (no items) yields no instances."""
     raw = [dict(pathSegments=row.get("pathSegments"), definitionRef=row.get("definitionRef"),
-                parameters=row.get("parameterBindings"), active=row.get("active"))
+                parameters=row.get("parameterBindings"), active=row.get("active"), ports=row.get("ports"))
            for row in (result or {}).get("items") or []]
     out = normalize(raw, top)
     out["unselected"] = list((result or {}).get("unselected") or [])
     out["status"] = (result or {}).get("status")
-    out["connectionIR"] = {row["path"]: [connection_ir(c) for c in row.get("connections") or []]
-                           for row in (result or {}).get("items") or [] if isinstance(row.get("path"), str)}
+    out["provenance"] = {key: (result or {})[key] for key in PROVENANCE_KEYS if key in (result or {})}
+    out["connectionIR"] = {}
+    for row in (result or {}).get("items") or []:
+        segments = [path_segment(s) for s in row.get("pathSegments") or []]
+        if segments and None not in segments:
+            out["connectionIR"][instance_id(segments, top)] = [connection_ir(c) for c in row.get("connections") or []]
     return out
 
 
@@ -658,10 +670,15 @@ def classify_process(proc):
     if kind == "alias":
         out["certainty"] = "unknown"
         out["diagnostics"].append({"code": "alias_not_resolved"})
+    if (proc.get("guard") or {}).get("unknown"):
+        out["certainty"] = "unknown"
+        out["diagnostics"].append({"code": "guard_not_evaluated"})
     for role in ("lhs", "rhs", "guard", "clock", "reset"):
         item = proc.get(role)
         if item and item.get("span"):
             out["spans"][role] = {"text": item.get("text"), **item["span"]}
+            if item.get("negated"):
+                out["spans"][role]["negated"] = True
     for role in ("lhs", "rhs"):
         item = proc.get(role)
         if item and item.get("text") and "span" in item:
@@ -682,8 +699,12 @@ def classify_driver_load(processes):
             unknown.append(proc.get("id"))
         for ref in _signals(info.get("lhs")):
             drivers.setdefault(ref, []).append(proc.get("id"))
-        for role in ("rhs", "guard"):
-            expr = proc.get(role)
+        exprs = [proc.get("rhs")]
+        guard = proc.get("guard")
+        while guard:
+            exprs.append(guard)
+            guard = guard.get("outer")
+        for expr in exprs:
             if expr and expr.get("text"):
                 for ref in _signals(expression_ir(expr["text"])):
                     loads.setdefault(ref, []).append(proc.get("id"))
@@ -903,10 +924,20 @@ def extract_processes(text):
                 found_reset, found_clock = _reset_clock(cond, top)
                 if found_reset is not None:
                     reset, clock = found_reset, found_clock
-            walk(stmt.ifTrue, cond, clock, reset, None)
+            nested = dict(outer=guard) if guard else {}
+            walk(stmt.ifTrue, dict(cond, **nested), clock, reset, None)
             if stmt.ifFalse is not None:
-                walk(stmt.ifFalse, cond, clock, reset, None)
+                walk(stmt.ifFalse, dict(cond, negated=True, **nested), clock, reset, None)
             return
+        if name == "BlockStatement":
+            walk(stmt.body, guard, clock, reset, top)
+            return
+        if name == "StatementList":
+            for index, sub in enumerate(stmt.list):
+                walk(sub, guard, clock, reset, top if index == 0 else None)
+            return
+        if name != "ExpressionStatement":
+            guard = dict(unknown=True)
         found = []
 
         def visitor(node):
@@ -928,6 +959,8 @@ def extract_processes(text):
                               if hasattr(e, "expr")]
                     stmt = stmt.stmt
                 walk(stmt, None, events[0] if len(events) == 1 else None, None, events or None)
+            elif isinstance(child, slang.ast.InstanceSymbol):
+                collect(child.body)
             elif isinstance(child, (slang.ast.GenerateBlockSymbol,)) and not child.isUninstantiated:
                 collect(child)
             elif isinstance(child, slang.ast.GenerateBlockArraySymbol):
@@ -962,10 +995,10 @@ def reresolution_candidates(stored, current_items):
     Candidates are current instances of the same module; no ranking or best match is chosen (the spec gives no rule)."""
     old = [r for r in (stored or {}).get("items") or [] if isinstance(r, dict) and isinstance(r.get("path"), str)]
     now = [r for r in current_items or [] if isinstance(r, dict) and isinstance(r.get("path"), str)]
-    present = {r["path"] for r in now}
+    present = {elaboration.identity(r) for r in now}
     rows = []
     for row in old:
-        if row["path"] in present:
+        if elaboration.identity(row) in present:
             continue
         same = sorted(r["path"] for r in now if row.get("module") is not None and r.get("module") == row.get("module"))
         rows.append(dict(oldPath=row["path"], oldArtifactId=row.get("artifactId"), status="candidates" if same else "unresolved",

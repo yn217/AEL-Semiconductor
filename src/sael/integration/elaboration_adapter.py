@@ -5,10 +5,12 @@ import re
 
 LEVELS = ("L1", "L2", "L3")
 STAGES = ("parse", "elaborate")
-# Only toolMode "pyslang" has a source (docs/13, docs/38). The languageMode values are not listed in docs/92 or docs/13.
-LANGUAGE_MODES =("systemverilog-2017", "systemverilog-2012", "verilog-2005")
-TOOL_MODES = ("pyslang",)
-NOT_INTERPRETED_BY_PYSLANG_RUNNER = ("topModules", "parameterOverrides", "libraryMappings", "languageMode", "libraryAllowlist")
+# docs/13 and docs/92 do not enumerate languageMode/toolMode values. These are the values used by the
+# project's existing CompileProfiles (examples/*/sael.project.yaml). The runner applies none of them.
+LANGUAGE_MODES = ("systemverilog", "systemverilog-2017", "systemverilog-2012", "verilog-2005")
+TOOL_MODES = ("generic", "pyslang")
+NOT_INTERPRETED_BY_PYSLANG_RUNNER = ("topModules", "parameterOverrides", "libraryMappings", "languageMode",
+                                     "toolMode", "libraryAllowlist")
 RESULT_FIELDS = ("stage", "quality", "coveredFiles", "coveredScopes", "diagnostics", "inputDigest", "toolVersion")
 _ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:-]*$")
 _SHELL = re.compile(r"[$`;&|<>*?\n\r\0]|\$\(|~")
@@ -182,21 +184,23 @@ def pyslang_runner(stage, profile, snapshot):
         pre.additionalIncludePaths = [str(root / d) for d in profile["includeDirs"]]
         bag = slang.Bag()
         bag.preprocessorOptions = pre
-        diagnostics, covered = [], []
+        diagnostics, covered, scopes, failed_units = [], [], [], False
         for unit in profile["compilationUnits"]:
             tree = slang.syntax.SyntaxTree.fromFiles([str(root / s) for s in unit["sources"]], manager, bag)
             errors = [d for d in tree.diagnostics if d.isError()]
             for line in slang.DiagnosticEngine.reportAll(manager, errors).splitlines() if errors else []:
                 diagnostics.append(dict(severity="error", unit=unit["id"], message=line))
-            if not errors:
+            if errors:
+                failed_units = True
+            else:
                 covered += unit["sources"]
-    failed = bool(diagnostics)
+                scopes.append(unit["id"])
     for item in NOT_INTERPRETED_BY_PYSLANG_RUNNER:
         if profile[item]:
             diagnostics.append(dict(severity="info", code="profile-item-not-interpreted", item=item,
                                     message="%s is recorded but not applied by the L1 syntax runner" % item))
-    return dict(quality="unknown" if failed else "L1", coveredFiles=[] if failed else covered,
-                coveredScopes=[] if failed else [u["id"] for u in profile["compilationUnits"]], diagnostics=diagnostics)
+    return dict(quality="unknown" if failed_units else "L1", coveredFiles=covered, coveredScopes=scopes,
+                diagnostics=diagnostics)
 
 
 class Adapter:
@@ -214,15 +218,17 @@ class Adapter:
         profile = dict(profile, toolExecutable=self.executable, toolVersion=self.version)
         digest = input_digest(profile, snapshot)
         if self.runner is None:
-            return make_result(stage, "unknown", [], [], [dict(severity="error", message="no runner; nothing was analysed")],
-                               digest, self.version, unsupported=LEVELS)
+            result = make_result(stage, "unknown", [], [], [dict(severity="error", message="no runner; nothing was analysed")],
+                                 digest, self.version, unsupported=LEVELS)
+            return dict(result, profileId=profile["id"])
         out = self.runner(stage, profile, snapshot)
         quality = out.get("quality", "unknown")
         if quality not in self.levels or (stage == "parse" and quality != "L1"):
             quality = "unknown"
         unsupported = list(LEVELS) if quality == "unknown" else [l for l in LEVELS if LEVELS.index(l) > LEVELS.index(quality)]
-        return make_result(stage, quality, out.get("coveredFiles", []), out.get("coveredScopes", []),
-                           out.get("diagnostics", []), digest, self.version, unsupported)
+        result = make_result(stage, quality, out.get("coveredFiles", []), out.get("coveredScopes", []),
+                             out.get("diagnostics", []), digest, self.version, unsupported)
+        return dict(result, profileId=profile["id"])
 
     def parse(self, profile, snapshot):
         return self._run("parse", profile, snapshot)
