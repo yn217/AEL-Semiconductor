@@ -52,11 +52,10 @@ def approve(journal: GapJournal, model, record, digest, action, *, actor_id, lim
     if action["action"] == "confirm" and basis.get("approvable") is not True:
         raise ValueError("Specification basis required: " + str(basis.get("reason")))
     initial = gap_state(model, record, digest)
-    journal.initialize(initial)
     stored = dict(action, actorId=actor_id, limitedScopeAcknowledged=bool(limited_scope_acknowledged))
 
     def verify(_, *, limited_scope_required):
         return not limited_scope_required or bool(limited_scope_acknowledged)
 
     return journal.submit(stored, verify_review=verify, references=references,
-                          snapshot_id=snapshot_id, rechecks=rechecks, basis=basis)
+                          snapshot_id=snapshot_id, rechecks=rechecks, basis=basis, initial=initial)

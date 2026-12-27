@@ -64,6 +64,18 @@ class GapWorkbenchTest(unittest.TestCase):
         with self.assertRaises(GapConflict):
             gap_workbench.submit(self.model, dict(body, id='GA-'+'B'*32))
 
+    def test_invalid_first_transition_does_not_register_a_gap(self):
+        view = gap_workbench.view(self.model, self.gap['id'])
+        body = self.body(view)
+        with self.assertRaisesRegex(ValueError, 'Related evidence or scope required'):
+            gap_workbench.submit(self.model, dict(body, action='request_input'))
+        journal = gap_workbench._journal(self.model.root)
+        with self.assertRaises(KeyError):
+            journal.read(self.gap['id'])
+        with self.assertRaises(KeyError):
+            journal.basis(self.gap['id'], 1)
+        self.assertTrue(gap_workbench.submit(self.model, body)['applied'])
+
     def test_view_shows_basis_and_rtl_only_confirmation_is_refused(self):
         view = gap_workbench.view(self.model, self.gap['id'])
         self.assertEqual((view['basis']['provenance'], view['basis']['approvable']), ('specification', True))

@@ -388,16 +388,15 @@ def submit(model, body):
                     or model.profile not in artifact.get('profiles', ())):
                 raise ValueError('Resolved specification counterevidence required')
             counter_refs[key] = 'Anchor'
-    journal.path.parent.mkdir(exist_ok=True)
     try:
-        state = journal.read(candidate.gap_id) if journal.path.exists() else journal.initialize(candidate)
+        state = journal.read(candidate.gap_id)
+        initial = None
     except KeyError:
-        state = journal.initialize(candidate)
+        state = initial = candidate
     if state.digest != candidate.digest or state.profile != candidate.profile:
         raise GapConflict('Gap basis changed')
     if (state.revision, state.digest) != (body['expectedRevision'], body['expectedDigest']):
         raise GapConflict('Gap revision changed')
-    journal.remember_basis(state, gap)
     refs = {key: model.records[key]['kind'] for key in gap['sourceAnchorRefs']
             if key in model.resolved and key in model.records}
     refs.update({key: 'Case' for key in gap['caseRefs']})
@@ -416,7 +415,9 @@ def submit(model, body):
         recheckSnapshotId=None, evaluationDigest=None)
     def verify(_, *, limited_scope_required):
         return not limited_scope_required or body['limitedScopeAcknowledged']
+    journal.path.parent.mkdir(exist_ok=True)
     result, applied = journal.submit(action, verify_review=verify, references=refs,
                                      snapshot_id=model.snapshot_id, rechecks={},
-                                     basis=anchor_basis(model, gap['sourceAnchorRefs']))
+                                     basis=anchor_basis(model, gap['sourceAnchorRefs']),
+                                     initial=initial, gap_basis=gap)
     return dict(state=asdict(result), applied=applied)

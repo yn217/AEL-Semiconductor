@@ -71,7 +71,21 @@ class GapApprovalTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.approve(dict(ACTION, action="resolve"))
         self.assertEqual(self.journal.history("GAP-1"), [])
-        self.assertEqual(self.journal.read("GAP-1").head, None)
+        with self.assertRaises(KeyError):
+            self.journal.read("GAP-1")
+
+    def test_invalid_transition_rolls_back_new_candidate_in_existing_journal(self):
+        self.approve()
+        existing = self.journal.read("GAP-1")
+        record = dict(GAP, id="GAP-2")
+        digest = record_digest(record)
+        action = dict(ACTION, id="GACT-2", gapRef="GAP-2", gapDigest=digest, action="resolve")
+        with self.assertRaisesRegex(ValueError, "Invalid gap transition"):
+            self.approve(action, record=record, digest=digest)
+        with self.assertRaises(KeyError):
+            self.journal.read("GAP-2")
+        self.assertEqual(self.journal.read("GAP-1"), existing)
+        self.assertEqual(self.journal.history("GAP-2"), [])
 
     def test_limited_scope_without_acknowledgement_stays_pending(self):
         record = dict(GAP, searchScope=dict(GAP["searchScope"], missingUnitRefs=["U2"]))

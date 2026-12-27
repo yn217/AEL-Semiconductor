@@ -34,49 +34,65 @@ class GapJournal:
         db.execute('PRAGMA foreign_keys=ON')
         return db
 
-    def initialize(self, state):
-        """Register a Core-derived initial candidate; never replace an existing head."""
+    def _ensure_tables(self, db):
+        db.execute('CREATE TABLE IF NOT EXISTS gap_state (gap_id TEXT PRIMARY KEY, state TEXT NOT NULL)')
+        db.execute('''CREATE TABLE IF NOT EXISTS gap_action (
+            action_id TEXT PRIMARY KEY, gap_id TEXT NOT NULL REFERENCES gap_state(gap_id),
+            payload TEXT NOT NULL, applied INTEGER NOT NULL, result TEXT NOT NULL)''')
+        db.execute('''CREATE TABLE IF NOT EXISTS gap_version (
+            gap_id TEXT NOT NULL REFERENCES gap_state(gap_id), revision INTEGER NOT NULL,
+            state TEXT NOT NULL, PRIMARY KEY(gap_id, revision))''')
+
+    def _initialize(self, db, state):
         if (state.review, state.disposition, state.head, state.history) != ('candidate', 'open', None, ()):
             raise ValueError('Initial candidate required')
-        with closing(self._connect()) as db, db:
-            db.execute('BEGIN IMMEDIATE')
-            db.execute('CREATE TABLE IF NOT EXISTS gap_state (gap_id TEXT PRIMARY KEY, state TEXT NOT NULL)')
-            db.execute('''CREATE TABLE IF NOT EXISTS gap_action (
-                action_id TEXT PRIMARY KEY, gap_id TEXT NOT NULL REFERENCES gap_state(gap_id),
-                payload TEXT NOT NULL, applied INTEGER NOT NULL, result TEXT NOT NULL)''')
-            db.execute('''CREATE TABLE IF NOT EXISTS gap_version (
-                gap_id TEXT NOT NULL REFERENCES gap_state(gap_id), revision INTEGER NOT NULL,
-                state TEXT NOT NULL, PRIMARY KEY(gap_id, revision))''')
-            raw = _encode(asdict(state))
-            old = db.execute('SELECT state FROM gap_state WHERE gap_id=?', (state.gap_id,)).fetchone()
-            if old:
-                existing = _state(old[0])
-                if (existing.revision, existing.digest, existing.profile) != (state.revision, state.digest, state.profile):
-                    raise GapConflict('Gap identity already registered with a different version')
-                return existing
-            db.execute('INSERT INTO gap_state VALUES (?,?)', (state.gap_id, raw))
+        raw = _encode(asdict(state))
+        old = db.execute('SELECT state FROM gap_state WHERE gap_id=?', (state.gap_id,)).fetchone()
+        if old:
+            existing = _state(old[0])
+            if (existing.revision, existing.digest, existing.profile) != (state.revision, state.digest, state.profile):
+                raise GapConflict('Gap identity already registered with a different version')
+            return existing
+        db.execute('INSERT INTO gap_state VALUES (?,?)', (state.gap_id, raw))
         return state
 
+    def initialize(self, state):
+        """Register a Core-derived initial candidate; never replace an existing head."""
+        with closing(self._connect()) as db, db:
+            self._ensure_tables(db)
+            db.execute('BEGIN IMMEDIATE')
+            return self._initialize(db, state)
+
     def read(self, gap_id):
+        if not Path(self.path).exists():
+            raise KeyError(gap_id)
         with closing(self._connect()) as db:
-            row = db.execute('SELECT state FROM gap_state WHERE gap_id=?', (gap_id,)).fetchone()
+            try:
+                row = db.execute('SELECT state FROM gap_state WHERE gap_id=?', (gap_id,)).fetchone()
+            except sqlite3.OperationalError as error:
+                if 'no such table: gap_state' not in str(error):
+                    raise
+                row = None
         if not row:
             raise KeyError(gap_id)
         return _state(row[0])
 
+    def _remember_basis(self, db, state, gap):
+        raw = _encode(gap)
+        db.execute('''CREATE TABLE IF NOT EXISTS gap_basis (
+            gap_id TEXT NOT NULL, revision INTEGER NOT NULL, payload TEXT NOT NULL,
+            PRIMARY KEY(gap_id, revision))''')
+        prior = db.execute('SELECT payload FROM gap_basis WHERE gap_id=? AND revision=?',
+                           (state.gap_id, state.revision)).fetchone()
+        if prior and prior[0] != raw:
+            raise GapConflict('Gap basis changed')
+        db.execute('INSERT OR IGNORE INTO gap_basis VALUES (?,?,?)', (state.gap_id, state.revision, raw))
+
     def remember_basis(self, state, gap):
         """Keep the exact candidate basis for later independent re-evaluation."""
-        raw = _encode(gap)
         with closing(self._connect()) as db, db:
             db.execute('BEGIN IMMEDIATE')
-            db.execute('''CREATE TABLE IF NOT EXISTS gap_basis (
-                gap_id TEXT NOT NULL, revision INTEGER NOT NULL, payload TEXT NOT NULL,
-                PRIMARY KEY(gap_id, revision))''')
-            prior = db.execute('SELECT payload FROM gap_basis WHERE gap_id=? AND revision=?',
-                               (state.gap_id, state.revision)).fetchone()
-            if prior and prior[0] != raw:
-                raise GapConflict('Gap basis changed')
-            db.execute('INSERT OR IGNORE INTO gap_basis VALUES (?,?,?)', (state.gap_id, state.revision, raw))
+            self._remember_basis(db, state, gap)
 
     def basis(self, gap_id, revision):
         with closing(self._connect()) as db:
@@ -150,11 +166,18 @@ class GapJournal:
             raise KeyError((gap_id, revision))
         return _state(row[0])
 
-    def submit(self, action, *, verify_review, references, snapshot_id, rechecks, basis=None):
+    def submit(self, action, *, verify_review, references, snapshot_id, rechecks, basis=None, initial=None,
+               gap_basis=None):
         """Retry identical actions safely. Pending actions can later be reviewed."""
         payload = _encode(action)
         with closing(self._connect()) as db, db:
+            if initial is not None:
+                self._ensure_tables(db)
             db.execute('BEGIN IMMEDIATE')
+            if initial is not None:
+                if initial.gap_id != action['gapRef']:
+                    raise GapConflict('Initial gap identity differs')
+                self._initialize(db, initial)
             prior = db.execute('SELECT payload,applied,result FROM gap_action WHERE action_id=?',
                                (action['id'],)).fetchone()
             if prior:
@@ -173,6 +196,8 @@ class GapJournal:
             state = _state(row[0])
             result, applied = apply_action(state, action, verify_review=verify_review,
                 references=references, snapshot_id=snapshot_id, rechecks=rechecks, basis=basis)
+            if gap_basis is not None:
+                self._remember_basis(db, state, gap_basis)
             raw = _encode(asdict(result))
             if prior:
                 db.execute('UPDATE gap_action SET applied=?,result=? WHERE action_id=?',
