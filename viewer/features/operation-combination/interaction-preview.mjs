@@ -47,7 +47,7 @@ export function expectationValueLabel(value){
 export const executionLabels={not_run:'未実施',stale:'旧版',fail:'FAIL',pass:'PASS',partial:'一部のみ',inconclusive:'判定不能'}
 export function executionOptions(){
   return '<option value="">全て（実行状態を表示しない）</option><option value="all">全て（実行状態を表示）</option>'+
-    ['not_run','stale','fail'].map(k=>'<option value="'+k+'">'+executionLabels[k]+'のみ</option>').join('')
+    ['not_run','stale','fail','pass','partial','inconclusive'].map(k=>'<option value="'+k+'">'+executionLabels[k]+'のみ</option>').join('')
 }
 export function caseStatusText(status){
   if(!status)return ''
@@ -414,7 +414,8 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
     el('cases').replaceChildren();el('timeline').replaceChildren();el('detail').replaceChildren()
     el('matrix').replaceChildren();status.textContent='読み込み中…'
     try{
-      const data=await get({row:String(row),col:String(col),size:String(size),relation:kind},signal)
+      const data=await get({row:String(row),col:String(col),size:String(size),relation:kind,
+        ...(gapsOnly?{gaps:'1'}:{}),...executionQuery()},signal)
       el('kind-tabs').replaceChildren(...relationOptions(data.relationKinds).map(({value,label,registered})=>{
         const tab=action(label,()=>{kind=value;matrix()})
         tab.setAttribute('aria-pressed',String(kind===value));tab.dataset.kind=value
@@ -444,6 +445,7 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
         table.append(tr)
       }
       el('matrix').append(table)
+      if(selectedPair&&!data.cells.some(c=>isSelectedRelationPair(selectedPair,c.left,c.right,kind)))selectedPair=null
       if(selectedPair)return cases(...selectedPair,0)
     }catch(error){fail(error,signal)}
   }

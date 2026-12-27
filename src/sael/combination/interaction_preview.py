@@ -336,11 +336,13 @@ def interaction_page(model, *, start=0, size=50, case_id=None, matrix=None, pair
             raise ValueError('Invalid matrix window')
         operations = indexes.operations
         rows, columns = operations[row:row+size], operations[col:col+size]
+        gap_pairs = _gap_index(model, cases, pairs, preview_digest)[2] if gaps_only else None
+        filtered_pairs = gap_pairs if gap_pairs is not None else pairs
         cells = []
         for left in rows:
             for right in columns:
                 a, b = (right, left) if kind == 'same_edge' and right < left else (left, right)
-                count = len(pairs.get((kind, a, b), ()))
+                count = len(select(filtered_pairs.get((kind, a, b), ())))
                 if count:
                     cells.append(dict(left=left, right=right, count=count, diagonal=left == right,
                                       directed=kind != 'same_edge'))

@@ -5510,7 +5510,7 @@ class Handler(BaseHTTPRequestHandler):
                                 {"snapshot", "multi", "ops", "start", "size"}):
                     return self.error(400, "Invalid interaction arguments")
                 if params.get("gaps", "0") not in ("0", "1") or (
-                        "gaps" in params and ("case" in keys or "row" in keys)):
+                        "gaps" in params and "case" in keys):
                     return self.error(400, "Invalid interaction arguments")
                 if "multi" in keys and (params["multi"] != "1" or "ops" in keys and
                         (len(params["ops"].split(",")) > 8 or any(not re.fullmatch(
@@ -5522,7 +5522,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self.error(400, "Invalid interaction page")
                 if "draft" in params and int(params["draft"]) < 1:
                     return self.error(400, "Invalid interaction draft")
-                if "execution" in params and ("case" in keys or "row" in keys or params["execution"] not in (
+                if "execution" in params and ("case" in keys or params["execution"] not in (
                         "all", "not_run", "stale", "fail", "pass", "partial", "inconclusive")):
                     return self.error(400, "Invalid interaction arguments")
                 if any(not re.fullmatch(r"[A-Z][A-Z0-9_-]{0,127}", params[k])
