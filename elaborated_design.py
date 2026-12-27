@@ -437,6 +437,7 @@ PORT_KINDS = {"input": "input", "output": "output", "inout": "inout",
               "ref": "unsupported", "interface": "interface"}
 PROCESS_KINDS = {"continuous": "continuous_assign", "blocking": "blocking_assign",
                  "nba": "nonblocking_assign", "alias": "alias"}
+EDGE_KINDS = ("EdgeKind.PosEdge", "EdgeKind.NegEdge")
 
 
 def span(start, end):
@@ -708,17 +709,20 @@ def classify_driver_load(processes):
         if info["statementKind"] == "alias":
             aliased.update(_reads(info.get("lhs"))[0] + _reads(info.get("rhs"))[0])
             unknown.append(proc.get("id"))
+            unknown_loads.append(proc.get("id"))
             continue
         if info.get("lhs", {}).get("kind", "unknown") == "unknown":
             unknown.append(proc.get("id"))
-        for ref in _reads(info.get("lhs"))[0]:
+        lhs_names, complete = _reads(info.get("lhs"))
+        for ref in lhs_names:
             drivers.setdefault(ref, []).append(proc.get("id"))
         reads = [proc.get("rhs")]
+        if proc.get("compound"):
+            reads.append(proc.get("lhs"))
         guard = proc.get("guard")
         while guard:
             reads.append(guard)
             guard = guard.get("outer")
-        complete = True
         for item in reads:
             if not item or not item.get("text"):
                 complete = False
@@ -727,7 +731,7 @@ def classify_driver_load(processes):
             complete = complete and ok
             for ref in names:
                 loads.setdefault(ref, []).append(proc.get("id"))
-        if not complete:
+        if not complete and proc.get("id") not in unknown_loads:
             unknown_loads.append(proc.get("id"))
     return {"drivers": drivers, "loads": loads, "unknownDriverProcesses": unknown,
             "unknownLoadProcesses": unknown_loads, "loadsComplete": not unknown_loads,
@@ -821,7 +825,7 @@ def connection_ir(row, signal_ranges=None, signal_widths=None):
     port = row.get("port")
     direction = _direction(row)
     target = dict(endpointId="target", portOrSignalRef=port, selection="whole")
-    out = dict(port=port, direction=direction, state=row.get("state"), sourceEndpoints=[],
+    out = dict(port=port, direction=direction, state=row.get("state"), connectionStyle=row.get("style"), sourceEndpoints=[],
                targetEndpoints=[target], bitMapping=None, conversion=[], sourceSpans={},
                certainty="unknown", reason=None)
     if row.get("actualSpan"):
@@ -944,6 +948,7 @@ def process_records(slang, bodies, text_of, locate, descend=False):
     single remaining event. Otherwise the role is left out (unknown)."""
     records = []
     alias = getattr(slang.ast, "NetAliasSymbol", None)
+    primitive = getattr(slang.ast, "PrimitiveInstanceSymbol", None)
 
     def item(node):
         rng = node.sourceRange
@@ -952,7 +957,13 @@ def process_records(slang, bodies, text_of, locate, descend=False):
                     span=dict(start=rng.start.offset, end=rng.end.offset, **locate(rng.start)))
 
     def assign_record(node, kind, guard, clock, reset):
-        return dict(id="p%d" % len(records), kind=kind, lhs=item(node.left), rhs=item(node.right),
+        compound = getattr(node, "op", None) is not None
+        rhs = item(node.right.right if compound else node.right)
+        return dict(id="p%d" % len(records), kind=kind, lhs=item(node.left), rhs=rhs,
+                    guard=guard, clock=clock, reset=reset, **({"compound": True} if compound else {}))
+
+    def unknown_record(guard=None, clock=None, reset=None):
+        return dict(id="p%d" % len(records), kind="unknown_statement", lhs=None, rhs=None,
                     guard=guard, clock=clock, reset=reset)
 
     def walk(stmt, guard, clock, reset, top):
@@ -975,6 +986,9 @@ def process_records(slang, bodies, text_of, locate, descend=False):
             for index, sub in enumerate(stmt.list):
                 walk(sub, guard, clock, reset, top if index == 0 else None)
             return
+        if name == "ExpressionStatement" and type(stmt.expr).__name__ != "AssignmentExpression":
+            records.append(unknown_record(guard, clock, reset))
+            return
         if name != "ExpressionStatement":
             guard = dict(unknown=True)
         found = []
@@ -994,8 +1008,9 @@ def process_records(slang, bodies, text_of, locate, descend=False):
                 stmt, events = child.body, []
                 if type(stmt).__name__ == "TimedStatement":
                     timing = stmt.timing
-                    events = [item(e.expr) for e in (getattr(timing, "events", None) or [timing])
-                              if hasattr(e, "expr")]
+                    raw = [e for e in (getattr(timing, "events", None) or [timing]) if hasattr(e, "expr")]
+                    if raw and all(str(e.edge) in EDGE_KINDS for e in raw):
+                        events = [item(e.expr) for e in raw]
                     stmt = stmt.stmt
                 walk(stmt, None, events[0] if len(events) == 1 else None, None, events or None)
             elif isinstance(child, slang.ast.InstanceSymbol):
@@ -1008,6 +1023,8 @@ def process_records(slang, bodies, text_of, locate, descend=False):
                     collect(entry)
             elif alias is not None and isinstance(child, alias):
                 records.append(dict(id="p%d" % len(records), kind="alias"))
+            elif primitive is not None and isinstance(child, primitive):
+                records.append(unknown_record())
 
     for body in bodies:
         collect(body)

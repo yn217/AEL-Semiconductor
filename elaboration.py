@@ -239,7 +239,7 @@ def _compile_profile(data, root_dir=None, file_ids=None):
                 ports=[dict(name=p.name, type=str(p.type)[:256], direction=str(p.direction),
                             width=dict(resolved=_width(p), expression=_declared_text(p)))
                        for p in ports[:100]], portCount=len(ports),
-                connections=_connections(slang, symbol),
+                connections=_connections(slang, symbol, manager),
                 pathSegments=list(own),
                 definitionRef=("%s#%s" % (artifact, definition.name)) if artifact else None,
                 parameterBindings=_parameter_bindings(slang, symbol, depth, data["parameters"], manager,
@@ -431,7 +431,7 @@ def _named_signals(slang, expr):
     return found
 
 
-def _connections(slang, instance):
+def _connections(slang, instance, manager):
     """Per-port connection rows; widths and conversion come from the frontend's typed expressions."""
     try:
         ordered, named, wildcard = _connection_styles(instance.syntax)
@@ -461,16 +461,18 @@ def _connections(slang, instance):
             actual = expr
             if "Assignment" in str(expr.kind):
                 actual = expr.left
-            elif "Conversion" in str(expr.kind) and getattr(expr, "isImplicit", True):
-                actual = expr.operand
+            while "Conversion" in str(actual.kind) and getattr(actual, "isImplicit", True):
+                actual = actual.operand
             row.update(state="connected", actualWidth=_width(actual),
                        formKind=_FORMS.get(str(actual.kind).split(".")[-1], "expression"))
             try:
                 rng = actual.sourceRange
-                row.update(actualText=str(actual.syntax).strip(),
-                           actualSpan=dict(start=rng.start.offset, end=rng.end.offset))
+                text = actual.syntax
+                text = str(text).strip() if text is not None else \
+                    manager.getSourceText(rng.start.buffer)[rng.start.offset:rng.end.offset].strip()
+                row.update(actualText=text, actualSpan=dict(start=rng.start.offset, end=rng.end.offset))
             except Exception:
-                pass
+                row["state"] = "unresolved"
             row["signals"] = _named_signals(slang, actual)
             a, f = row["actualWidth"], row["formalWidth"]
             if a is None or f is None or "InOut" in direction:
