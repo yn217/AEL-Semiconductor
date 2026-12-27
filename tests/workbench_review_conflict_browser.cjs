@@ -25,6 +25,8 @@ async function run(){
     })
     browser=await chromium.launch({executablePath:process.env.CHROMIUM_EXECUTABLE||undefined,args:['--no-sandbox']})
     const page=await browser.newPage({viewport:{width:1280,height:720}})
+    page.setDefaultTimeout(10000)
+    page.on('pageerror',error=>console.error('Browser error:',error.message))
     await page.goto(url)
     await page.locator('#jump option[value="REQ-FIFO-003"]').waitFor({state:'attached'})
     if(!await page.locator('#review-open').isVisible())await page.locator('#work-overflow summary').click()

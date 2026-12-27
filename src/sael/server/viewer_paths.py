@@ -142,6 +142,7 @@ MOVED = {
     "review-comments.mjs": "features/gap-review/review-comments.mjs",
     "review-export.js": "services/review-export.js",
     "review-ranges.mjs": "features/gap-review/review-ranges.mjs",
+    "trace-candidate-diff.mjs": "features/gap-review/trace-candidate-diff.mjs",
     "review.css": "styles/review.css",
     "review.js": "features/gap-review/review.js",
     "rtl-viewer.mjs": "features/spec-rtl/rtl-viewer.mjs",
