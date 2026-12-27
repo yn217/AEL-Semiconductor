@@ -9,6 +9,7 @@ from preview_file import read_preview
 from interaction_cases import (validate_interaction, interaction_diagnostics, sequence_diagnostics,
                                occurrence_labels, resource_pair_state)
 from combination_preview import related_links
+from gap_review import GapConflict, candidate_id
 
 _gap_cache_lock = Lock()
 
@@ -217,7 +218,7 @@ def gap_candidates(model, group=None, *, case_id=None):
     approved or resolved; reviewState is always candidate and disposition open.
     """
     _, cases, _, digest = load_interaction(model)
-    records = []
+    records, seen_ids = [], set()
     if case_id is not None and case_id not in cases:
         raise KeyError('Unknown interaction case')
     for case_id in ([case_id] if case_id is not None else sorted(cases)):
@@ -241,9 +242,12 @@ def gap_candidates(model, group=None, *, case_id=None):
             refs = sorted(finding['expectationIds'])
             selected = [e for _, e in sorted(by_id[key] for key in refs)]
             basis = sorted({a for e in selected for a in e['sourceAnchorRefs']})
-            seed = json.dumps([case_id, finding['code'], refs, basis], ensure_ascii=False, separators=(',', ':'))
+            ident = candidate_id(case_id, finding['code'], refs, basis)
+            if ident in seen_ids:
+                raise GapConflict('Ambiguous gap identity')
+            seen_ids.add(ident)
             records.append(dict(
-                id='GAP-' + sha256(seed.encode()).hexdigest()[:16].upper(), group=kind, gapClass=GAP_CLASSES[kind], kind=GAP_KINDS[kind],
+                id=ident, group=kind, gapClass=GAP_CLASSES[kind], kind=GAP_KINDS[kind],
                 code=finding['code'], caseRefs=[case_id], expectationRefs=refs, sourceAnchorRefs=basis,
                 expectations=[dict(id=e['id'], stepRef=e['stepRef'], phase=e['phase'], observable=e['observable'],
                                    value=e.get('value'), sourceAnchorRefs=e['sourceAnchorRefs'])

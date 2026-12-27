@@ -3,11 +3,12 @@ from pathlib import Path
 from types import SimpleNamespace
 import sys
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from combination_catalog import CombinationCatalog
-from gap_record import gap_action_issues, gap_record_issues, gap_state, operation_ref, status
-from gap_review import apply_action
+from gap_record import gap_action_issues, gap_record_issues, gap_state, operation_ref, status, invalid_action_chains
+from gap_review import apply_action, candidate_id, next_state, GapConflict
 from model_loader import digest
 
 COMMON = dict(schemaVersion=1, title="t", revision=1, lifecycle="draft", owner="o", profileId="default",
@@ -29,6 +30,34 @@ def model():
 
 
 class GapRecordTest(unittest.TestCase):
+    def test_candidate_id_preserves_existing_journal_identity(self):
+        self.assertEqual(candidate_id("IC-1", "missing", ["E2", "E1"], ["A2", "A1"]),
+                         "GAP-CDE82231A65F049D")
+        self.assertNotEqual(candidate_id("IC-1", "conflict", ["E1", "E2"], ["A1", "A2"]),
+                            "GAP-CDE82231A65F049D")
+
+    def test_duplicate_generated_identity_is_not_silently_selected(self):
+        import interaction_preview
+        expectation = dict(id="E1", stepRef="S1", phase="after", observable="x", sourceAnchorRefs=["A1"])
+        case = dict(expectations=[expectation], steps=[])
+        finding = dict(code="unresolved_basis", expectationIds=["E1"])
+        with (patch.object(interaction_preview, "load_interaction", return_value=(None, {"IC-1": case}, None, "D")),
+              patch.object(interaction_preview, "interaction_diagnostics", return_value=[finding, finding]),
+              patch.object(interaction_preview, "sequence_diagnostics", return_value=[])):
+            with self.assertRaisesRegex(GapConflict, "Ambiguous gap identity"):
+                interaction_preview.gap_candidates(SimpleNamespace(records={}, resolved=set(), anchor_spans={},
+                                                                  snapshot_id="S", profile="P"))
+
+    def test_canonical_action_history_rejects_branches_cycles_and_invalid_transitions(self):
+        first = dict(ACTION, id="GA-1")
+        second = dict(ACTION, id="GA-2", previousActionId="GA-1", action="draft_ready")
+        self.assertEqual(invalid_action_chains([second, first]), set())
+        self.assertEqual(invalid_action_chains([first, second, dict(second, id="GA-3")]), {"GA-2", "GA-3"})
+        self.assertEqual(invalid_action_chains([dict(first, previousActionId="GA-2"), second]), {"GA-1", "GA-2"})
+        self.assertEqual(invalid_action_chains([dict(first, action="resolve")]), {"GA-1"})
+        self.assertEqual(invalid_action_chains([first, dict(second, gapRevision=2)]), {"GA-2"})
+        self.assertEqual(next_state(("rejected", "open"), "reopen"), ("candidate", "open"))
+
     def test_valid_record_and_status(self):
         self.assertEqual(gap_record_issues(model(), GAP), [])
         states = {lc: status(dict(GAP, lifecycle=lc)) for lc in ("draft", "reviewed", "approved", "deprecated")}
