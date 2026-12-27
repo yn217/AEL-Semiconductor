@@ -868,3 +868,13 @@ body[data-density=comfortable] :is(button,select){min-height:var(--control-heigh
  .spec-review-queue,.spec-review-main{padding:6px;gap:4px}
  .spec-review-main [data-form]{max-height:50%}
 }
+
+/* Compact comparison keeps each source pane readable when horizontal scrolling is selected. */
+@media(max-width:900px){
+  #pane-switch{flex-wrap:wrap;align-items:center}
+  #compact-layout-hint{color:var(--dim);font-size:11px}
+  #workspace:not(.stacked)[data-mobile-split="true"][data-compare-scroll="true"]{
+    grid-template-columns:repeat(2,minmax(360px,1fr))!important;overflow-x:auto;overscroll-behavior-x:contain
+  }
+  #workspace[data-compare-scroll="true"]:focus-visible{outline:2px solid var(--a);outline-offset:-2px}
+}

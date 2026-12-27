@@ -6108,10 +6108,26 @@ for(const [side,label] of [['spec','仕様'],['right','比較対象']]){
 }
 $('work-extra').append(shortcutMenu)
 refreshPaneShortcuts()
+function setCompactScroll(enabled,remember=false){
+  const workspace=$('workspace')
+  workspace.dataset.compareScroll=String(enabled)
+  $('mobile-scroll').setAttribute('aria-pressed',String(enabled))
+  if(enabled){
+    workspace.tabIndex=0
+    workspace.setAttribute('aria-label','比較ペインの横スクロール')
+  }else{
+    workspace.removeAttribute('tabindex')
+    workspace.removeAttribute('aria-label')
+    workspace.scrollLeft=0
+  }
+  if(remember)try{localStorage.setItem(mobileSplitKey+':scroll',String(enabled))}catch{}
+}
 function setMobileSplit(enabled){
   $('workspace').dataset.mobileSplit=String(enabled)
   $('mobile-split').setAttribute('aria-pressed',String(enabled))
   $('mobile-orientation').hidden=!enabled
+  $('mobile-scroll').hidden=!enabled
+  if(!enabled)setCompactScroll(false)
   setMobilePane($('workspace').dataset.mobilePane||'spec')
   window.dispatchEvent(new Event('sael:split-measure'))
 }
@@ -6119,11 +6135,22 @@ const mobileSplitKey='sael:compact-compare:'+snapshot.projectId+':'+snapshot.pro
 $('mobile-split').onclick=()=>{
   const enabled=$('workspace').dataset.mobileSplit!=='true'
   setMobileSplit(enabled)
+  if(enabled&&!$('workspace').classList.contains('stacked')){
+    try{setCompactScroll(localStorage.getItem(mobileSplitKey+':scroll')==='true')}catch{}
+  }
   try{localStorage.setItem(mobileSplitKey,String(enabled))}catch{}
 }
 $('mobile-orientation').onclick=()=>$('split-orientation').click()
+$('mobile-scroll').onclick=()=>{
+  const enabled=$('workspace').dataset.compareScroll!=='true'
+  if(enabled&&$('workspace').classList.contains('stacked'))$('split-orientation').click()
+  setCompactScroll(enabled,true)
+  window.dispatchEvent(new Event('sael:split-measure'))
+}
 window.addEventListener('sael:split-orientation',()=>{
-  $('mobile-orientation').textContent=$('workspace').classList.contains('stacked')?'左右分割':'上下分割'
+  const stacked=$('workspace').classList.contains('stacked')
+  $('mobile-orientation').textContent=stacked?'左右分割':'上下分割'
+  if(stacked&&$('workspace').dataset.compareScroll==='true')setCompactScroll(false)
 })
 for(const button of document.querySelectorAll('#pane-switch [data-pane]'))
   button.onclick=()=>{
@@ -6341,25 +6368,18 @@ if(linkState.get('rev')===snapshot.snapshotId&&linkState.has('req')){
   splitLayout.setOrientation(linkState.get('layout')==='stacked')
 }
 stackedView=splitLayout.isStacked()
-// Keep both artifacts visible on compact screens unless the user chose a
-// single pane. Very narrow screens use the stacked comparison for readability.
-if(narrowViewport.matches){
-  let compactCompare=true
-  let savedOrientation=null
-  try{
-    compactCompare=localStorage.getItem(mobileSplitKey)!=='false'
-    savedOrientation=localStorage.getItem(splitKey+':orientation')
-  }catch{}
-  if(compactCompare){
-    if(matchMedia('(max-width: 700px)').matches&&!linkState.has('layout')&&!savedOrientation&&!stackedView){
-      splitLayout.setOrientation(true)
-      stackedView=splitLayout.isStacked()
-    }
-    setMobileSplit(true)
-  }
-}
+// Keep the compact display choice across viewport changes. The orientation is
+// changed only by an explicit action or a restored workspace.
+let compactCompare=true,compactScroll=false
+try{
+  compactCompare=localStorage.getItem(mobileSplitKey)!=='false'
+  compactScroll=localStorage.getItem(mobileSplitKey+':scroll')==='true'
+}catch{}
+setMobileSplit(compactCompare)
+if(compactCompare&&compactScroll&&!stackedView&&!linkState.has('layout'))setCompactScroll(true)
 $('split-orientation').addEventListener('click',()=>{
   stackedView=splitLayout.isStacked()
+  if(stackedView&&$('workspace').dataset.mobileSplit==='true')setCompactScroll(false,true)
   if(current&&!restoring)recordView(lastJump)
 })
 setupCompareLayout(document.querySelector('#workspace > section:nth-of-type(2)'),
