@@ -2566,9 +2566,16 @@ bindLazyButton(ownershipButton,async()=>{
   const {setupOwnership}=await import('../features/contracts/resource-ownership.mjs')
   setupOwnership(ownershipButton,{request:fetch,snapshot})
 })
+const lifecycleButton=document.createElement('button')
+lifecycleButton.textContent='Transaction 履歴'
+ownershipButton.after(lifecycleButton)
+bindLazyButton(lifecycleButton,async()=>{
+  const {setupLifecycle}=await import('../features/contracts/transaction-lifecycle.mjs')
+  setupLifecycle(lifecycleButton,{request:fetch,snapshot})
+})
 const dftButton=document.createElement('button')
 dftButton.textContent='DFT契約'
-ownershipButton.after(dftButton)
+lifecycleButton.after(dftButton)
 bindLazyButton(dftButton,async()=>{
   const {setupDftContract}=await import('../features/contracts/dft-contract.mjs')
   setupDftContract(dftButton,{request:fetch,snapshot})

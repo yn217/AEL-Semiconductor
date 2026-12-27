@@ -380,6 +380,17 @@ class View:
                 following = cursor(offset + limit)
             data = dict({k: v for k, v in built.items() if k != "pages"}, snapshotId=self.snapshot, profileId=m.profile, contentHash=source.hash,
                         complete=built["complete"] and not unavailable, unavailableArtifacts=unavailable, units=units)
+        elif route == "transaction-lifecycle":
+            from sael.analysis.transaction_lifecycle_view import timeline
+            raw = p.get("records", "[]")
+            require(len(raw) <= 16000, 400, "Lifecycle input exceeds limit")
+            try:
+                events = json.loads(raw)
+                require(isinstance(events, list) and len(events) <= 500, 422, "Expected up to 500 events")
+                data = timeline(events)
+                data["candidateOnly"] = True
+            except (ValueError, TypeError, KeyError) as exc:
+                raise RequestError(422, "Invalid lifecycle input: " + str(exc)) from exc
         elif route == "resource-ownership":
             import resource_ownership as ownership
             raw = p.get("records", "{}")
