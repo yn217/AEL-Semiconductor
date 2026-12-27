@@ -391,7 +391,21 @@ LEGACY_URLS = frozenset({
     "/workspace-layout.mjs",
 })
 
-CANONICAL_URLS = frozenset("/" + path for path in MOVED.values()) | {"/state/navigation-intents.mjs", "/features/gap-review/review-holds.mjs"}
+CANONICAL_URLS = frozenset("/" + path for path in MOVED.values()) | {
+    "/state/navigation-intents.mjs",
+    "/state/gui-migration-mode.mjs",
+    "/features/gap-review/review-holds.mjs",
+    "/components/analysis-poll.mjs",
+    "/features/spec-rtl/review-draft-history.mjs",
+    "/features/spec-rtl/review-session-drafts.mjs",
+    "/features/spec-rtl/spec-review-history.mjs",
+    "/features/spec-rtl/spec-review-workbench.mjs",
+    "/features/verification-plan/judgment-receipt.mjs",
+    "/features/verification-plan/pattern-comparison.mjs",
+    "/features/verification-plan/pattern-handoff.mjs",
+    "/features/verification-plan/verification-aspect-evidence.mjs",
+    "/services/change-impact-panel.mjs",
+}
 
 def resolve_static(url_path):
     """Return the file path below viewer/ for a served URL, or None."""
