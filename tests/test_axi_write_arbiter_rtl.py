@@ -19,13 +19,13 @@ TB = ROOT / "examples/axi_write_arbiter/verif/axi_write_arbiter_smoke_tb.sv"
 TOP = "axi_write_arbiter_smoke_tb"
 
 
-def run_smoke(rtl_text, workdir):
+def run_smoke(rtl_text, workdir, tb=TB, top=TOP):
     """Build and run the smoke bench against rtl_text; return (exit code, output)."""
     rtl = Path(workdir) / "axi_write_arbiter.sv"
     rtl.write_text(rtl_text, encoding="utf8")
     build = subprocess.run(
-        ["verilator", "--binary", "--timing", "--top-module", TOP,
-         "--Mdir", str(Path(workdir) / "obj_dir"), "-o", "sim", str(rtl), str(TB)],
+        ["verilator", "--binary", "--timing", "--top-module", top,
+         "--Mdir", str(Path(workdir) / "obj_dir"), "-o", "sim", str(rtl), str(tb)],
         capture_output=True, text=True, cwd=workdir)
     if build.returncode:
         raise AssertionError("Verilator build failed:\n" + build.stdout + build.stderr)
@@ -36,6 +36,14 @@ def run_smoke(rtl_text, workdir):
 
 @unittest.skipUnless(shutil.which("verilator"), "Verilator is required for the RTL run")
 class AxiWriteArbiterSmokeTest(unittest.TestCase):
+    def test_directed_stalls_and_resets(self):
+        with tempfile.TemporaryDirectory() as workdir:
+            code, output = run_smoke(RTL.read_text(encoding="utf8"), workdir,
+                                     ROOT / "tests/axi_write_arbiter_directed_tb.sv",
+                                     "axi_write_arbiter_directed_tb")
+        self.assertEqual(code, 0, output)
+        self.assertIn("PASS directed AXI stalls and resets", output)
+
     def test_rtl_lints_clean(self):
         lint = subprocess.run(["verilator", "--lint-only", "-Wall", str(RTL)],
                               capture_output=True, text=True)

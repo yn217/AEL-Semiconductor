@@ -77,6 +77,26 @@ FAULTS = {
 
 
 class AxiWriteArbiterOracleTest(unittest.TestCase):
+    def test_max_awlen_counts_256_accepted_beats(self):
+        aw = {"id": 3, "addr": 0x1000, "len": 255}
+        trace = [edge(s_awvalid=[1, 0], s_aw=[aw, None], s_awready=[1, 0]),
+                 edge(m_awvalid=1, m_aw=aw, m_awready=1)]
+        for beat in range(256):
+            w = W(beat, int(beat == 255))
+            if beat == 255:
+                trace.append(edge(s_wvalid=[1, 0], s_w=[w, None], m_wvalid=1, m_w=w))
+            trace.append(edge(s_wvalid=[1, 0], s_w=[w, None], m_wvalid=1, m_w=w,
+                              m_wready=1, s_wready=[1, 0]))
+        trace.append(edge(m_bvalid=1, m_bid=3, s_bvalid=[1, 0], s_bready=[1, 0], m_bready=1))
+        oracle = run(trace)
+        self.assertEqual(oracle.violations, [])
+        self.assertEqual([r for r in oracle.results if r["status"] != "pass"], [])
+        self.assertEqual(oracle.phase, "IDLE")
+        bad = copy.deepcopy(trace)
+        bad[2]["s_w"][0]["last"] = 1
+        bad[2]["m_w"]["last"] = 1
+        self.assertEqual(run(bad).violations[0]["reason"], "WLAST inconsistent with AWLEN")
+
     def test_gold_passes_with_all_requirements_checked(self):
         o = run(GOLD)
         self.assertEqual([r for r in o.results if r["status"] != "pass"], [])

@@ -985,7 +985,7 @@ class Source:
 
     def _sv_context(self, first):
         """Return display lexer state before a source line, using sparse checkpoints."""
-        from sv_lex_context import COMMENT_ONLY_BLOCK, NON_COMMENT_LINE, scan_line, state_change_offset
+        from sael.parsers.sv_lex_context import COMMENT_ONLY_BLOCK, NON_COMMENT_LINE, scan_line, state_change_offset
         if not 1 <= first <= self.lines:
             raise ValueError("Invalid source line")
         with self._cache_lock:

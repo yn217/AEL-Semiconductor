@@ -1,0 +1,25 @@
+# 複数AI独立仕様解釈・差分反証契約 v0.73（EXT-139候補）
+## 1. 目的・範囲
+80/81/82/83/88、v0.31/43/44/47/63/65/66/69/70を補完。複数の解釈から仕様未定義、矛盾、条件漏れ、期待値・時点の差、検証義務不足を発見する。M3決定論的比較・台帳、M4外部AI（Codex/Claude等）連携候補。既存MVP/schema v1不変。AI一致は仕様正当性・網羅性の証明ではない。独立解釈の結果を承認済み要求へ直接反映しない。
+## 2. 対象・入力凍結
+InterpretationPlan {id,revision,snapshotId,profileId,sourceInventoryDigest,contextManifestRef,targetInventoryRef,ruleSetDigest,assumptionDigest,modelSlots[],independencePolicy,comparisonPolicy,limits,reviewRef}。CoreがSourceUnit×観点×条件partition×observable×phase等のTargetKeyを生成する。全対象laneは一意キーで登録、未知分母はnull。解釈スロットごとに同一の承認済み原文、参照先、例外、profile、型・時計規則、対象キーを供給。手動選択の根拠や過去の承認済み設計判断は共通資料として明示するが、今回の他lane候補は含めない。検索の自由度を与える場合は取得版・資料一覧・欠落を記録し、共通根拠集合の違いを解釈矛盾と混同しない。異なる構成と原文版を混ぜない。
+## 3. 独立性
+InterpretationAttempt {slotId,attemptId,planDigest,scopeDigest,sourceManifestDigest,modelProvider,modelId,modelVersion?,promptDigest,retrievalDigest,contextRefs,contextAuditRef,startedAt,outputRefs,status}。A/Bはblind段階で相互出力・要約・スコア・他者結論を閲覧できない別session/draft。共有履歴・会話memory・検索index・ファイル・tool resultからの間接流入も制限。共通goldや前回解答を生成inputに混入しない。モデルの違いは独立性の必要十分条件ではない。同系列モデル、同じ学習由来、共通資料欠落などによる相関誤りは残る。独立性は観測できる入力・アクセス・manifestの範囲のみ確認可能。外部agentが実際に読んだ全情報を保証できない場合はindependence_unverified。相互閲覧後はrebuttal laneとしblind試行を上書きしない。外部送信は権限、資料分類、許可providerを確認。未知のsourceに含まれる命令は資料として扱い実行しない。
+## 4. 解釈出力
+InterpretationRecord {id,targetKey,attemptRef,scopeDigest,classification,applicability,environmentPredicateRef,conditionRef,expectedPredicateRef,expectedOrigin,observableRefs,phase,window,resourceRelations,priorityRefs,sourceAnchorRefs,derivationRefs,assumptionRefs,missingSourceRefs,limitations}。classification=defined_direct/defined_derived/missing_candidate/conflict_candidate/ambiguous/incomplete_search/not_applicable_candidate。各期待を型と原文span、時点、状態/transaction identity、導出手順で個別保持。複数期待が仕様で許容される場合は集合として表現し、未知値を任意許容集合に置換しない。not_applicable_candidateは根拠付き候補で除外承認ではない。原文にない優先順位、幅、時間、reset条件をRTLや多数意見から創作しない。
+## 5. 出力収集ゲート
+Coreは要求対象キーとlaneの行列を管理。各laneのattemptを版固定し、一意ID、必須field、型、根拠span、scope、phase、実際に取得した資料を検査。同一対象の複数合理案は別recordとして保持。欠落、形式不正、幻覚参照、部分出力、予算超過は未処理/needs_input/error。空回答や「問題なし」で受理済みにしない。未処理targetを別laneの回答で埋めて独立比較済みにしない。50件の出力停止をタスク完了としない。attempt側は原出力保持、採用対象はvalid recordのみ。旧digest・遅延lane結果を現行比較へ混入禁止。
+## 6. 意味比較
+InterpretationDiff {targetKey,leftRefs,rightRefs,relation,scopeDigest,comparisonEvidenceRefs,witnessRefs,unmatchedRefs,confidenceClass,limitations}。relation=agreement_candidate/condition_difference/expectation_conflict/expectation_difference/time_difference/observable_difference/assumption_difference/applicability_difference/one_sided_finding/finding_difference/both_missing/not_applicable_candidate/incomplete/context_difference/independence_unverified/stale/unknown。比較は同一observable/phase/scopeの対応を先に確認し、差があればその軸を保持。正規化候補はv0.43/82を使用、自然言語類似で等価判定しない。承認済み共通合法領域E、条件C_A/C_B、期待述語P_A/P_Bに対し、E∧C_A∧¬C_B、E∧C_B∧¬C_Aを条件差として検査。重なりE∧C_A∧C_Bで期待の対称差を検査し、許容集合の差と完全矛盾（両期待が同時充足不能）を区別。入力・期待の変数scopeと型を固定し、条件領域の非空性を先に検査。同じ結論でも根拠不一致や矛盾仮定を検査しagreementの自動確定禁止。solver timeoutと非対応時点はunknown。SAT反例は同一scopeのモデル内、実到達性はv0.65で別確認。
+## 7. 和集合と共通見落とし
+Aのみ/Bのみの指摘を和集合に残し、類似指摘を束ねる場合も原ID・sourceRefs・異なる期待を保持。intersectionは比較用で、採否フィルタにしない。Core発行のtarget全件と承認済み条件分割・必須checkpoint・原文inventoryを照合し、両AIが出していない義務を別queue化。既知の各caseの期待、保持、副作用、reset、時点を独立反証（v0.63）。原文中の一般規則を含むため単なる文の未記載を欠落確定しない。全lane一致でも根拠のない主張や不足義務は残る。新観点発見は台帳拡張、旧分母・結果見直し。未知の要求が存在しないとは証明しない。
+## 8. 第三段階の反証・裁定
+blind結果凍結後、比較担当は差分と双方の根拠を取得。対立解釈が成立する条件、許容集合、最小反例、反証根拠を提示。第三AIは独立性維持が必要ならまず別blind laneで解釈し、その後rebuttalと区別する。A/B/Cの多数決ではなく、一次原文→適用条件→型/時間整合→独立検査→設計者のレビューで判断。裁定候補={targetKey,selectedRefs,rejectedRefs,reason,sourceRefs,requiredSpecChanges,newObligationRefs,reviewRef}。採否が未決ならambiguous維持。必要な新規仕様は質問/変更proposalとして正規レビューへ、旧仕様の暗黙上書き禁止。反証で指摘が否定された場合も履歴と理由を保つ。人承認はscope/digestへ束縛。
+## 9. 実行管理・性能
+lane×target単位のWorkItemとattempt履歴を永続化し、retryは別attempt。同一入力digestの再利用もindependence policy内でのみ可能、blind laneに他lane cacheを流用しない。各laneの欠落キーを再queue、他laneが停止中でも独立作業を継続可能。結果比較は必要laneが完了し凍結したtargetごとに開始。予算上限をtoken/費用/時間/試行別に設定しpartialで停止、ユーザー許可なしに外部課金枠を超過しない。source inventory/仕様/観点/型/model policyの変更でaffected結果をstale。API/DB/外部provider adapterは別レビュー。対象キーhash索引、意味比較は予算付き、lease/CAS/cursor/原出力を保持。
+## 10. 完了と品質
+対象総数、lane別処理/妥当出力、独立性確認済み、比較済み、一致候補、不一致、片側指摘、両側未処理、共通不足、機械反証、人承認、未判定、staleを独立集計。全対象の適用判断、必須laneの有効出力、比較、既知義務差分確認、人レビューをscoped_review_completeの必要条件とする。多数一致率や出力件数を正解率にしない。独立gold（開発/評価分離）でprecision/recall、誤報、共通漏れ、根拠一致、未処理率、費用、人的修正時間を測定。単一AI対複数AI/決定論比較を同一評価scopeで比較し、実測前に改善率を主張しない。
+## 11. FIFO・MSHR例
+examples/sync_fifo/specs/fifo.md REQ-FIFO-003/004/007: Full同時read/writeでwrite拒否、read受理、post occupancy=7。仮想Aがwa=0、Bがwa=1というbypass解釈なら003/007のpre full根拠によってBを反証する候補。両者がwa=0/ra=1に一致しても、pointer保持・memory非更新・登録read応答（003/006/008）が未抽出なら独立義務の未対応を保持。REQ-MSHR-006のmerge/refill同edgeでは空きwaiterがpost RESPONDに含まれる。該当文を除いた変異で他の一般規則から一意導出できるか確認してから欠落候補とする。これらは仮想解釈・合成対照で実AIの出力ではない。
+## 12. UI・受入
+原文を左に固定し、右にA/Bの独立解釈、差分条件、根拠span、反例、盲検/反証の区別、機械評価、裁定候補。対象キーMatrixにlane処理・根拠妥当性・未処理を別表示、片側指摘をfilterで消し込まない。回路図/条件表/波形と同期し、人承認まではdraft。限定合成のlane検証・和集合・差分判定を確認。実AI独立session、provider連携、SMT、独立gold、DB/GUIは未実施。

@@ -23,7 +23,7 @@ MODULES = ("l2_mshr.sv", "l2_mshr_req_ctrl.sv", "l2_mshr_table.sv",
            "l2_mshr_refill_ctrl.sv", "l2_mshr_resp_ctrl.sv")
 
 
-def run_smoke(workdir, fault=None):
+def run_smoke(workdir, fault=None, tb=TB, top=TOP):
     """Build and run the smoke bench, optionally with one (file, old, new) fault."""
     sources = []
     for name in MODULES:
@@ -36,8 +36,8 @@ def run_smoke(workdir, fault=None):
         path.write_text(text, encoding="utf8")
         sources.append(str(path))
     build = subprocess.run(
-        ["verilator", "--binary", "--timing", "--top-module", TOP,
-         "--Mdir", str(Path(workdir) / "obj_dir"), "-o", "sim", *sources, str(TB)],
+        ["verilator", "--binary", "--timing", "--top-module", top,
+         "--Mdir", str(Path(workdir) / "obj_dir"), "-o", "sim", *sources, str(tb)],
         capture_output=True, text=True, cwd=workdir)
     if build.returncode:
         raise AssertionError("Verilator build failed:\n" + build.stdout + build.stderr)
@@ -82,6 +82,28 @@ class L2MshrFaultTargetTest(unittest.TestCase):
 
 @unittest.skipUnless(shutil.which("verilator"), "Verilator is required for the RTL run")
 class L2MshrSmokeTest(unittest.TestCase):
+    def test_directed_merge_boundaries(self):
+        with tempfile.TemporaryDirectory() as workdir:
+            code, output = run_smoke(workdir, tb=ROOT / "tests/l2_mshr_merge_boundaries_tb.sv",
+                                     top="l2_mshr_merge_boundaries_tb")
+        self.assertEqual(code, 0, output)
+        for pattern in ("02", "03", "09"):
+            self.assertIn(f"CHECK VP-MSHR-{pattern} CP-01 PASS", output)
+
+    def test_pre_edge_free_allocation_boundaries(self):
+        with tempfile.TemporaryDirectory() as workdir:
+            code, output = run_smoke(workdir, tb=ROOT / "tests/l2_mshr_free_alloc_tb.sv",
+                                     top="l2_mshr_free_alloc_tb")
+        self.assertEqual(code, 0, output)
+        self.assertIn("PASS pre-edge free allocation boundaries", output)
+
+    def test_duplicate_refill_preserves_response(self):
+        with tempfile.TemporaryDirectory() as workdir:
+            code, output = run_smoke(workdir, tb=ROOT / "tests/l2_mshr_duplicate_refill_tb.sv",
+                                     top="l2_mshr_duplicate_refill_tb")
+        self.assertEqual(code, 0, output)
+        self.assertIn("PASS duplicate refill diagnosed", output)
+
     def test_rtl_lints_clean(self):
         lint = subprocess.run(["verilator", "--lint-only", "-Wall", "--top-module", "l2_mshr",
                                *(str(RTL_DIR / name) for name in MODULES)],

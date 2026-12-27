@@ -247,7 +247,8 @@ class DistributionTest(unittest.TestCase):
             entry = z.read([n for n in names if n.endswith("entry_points.txt")][0]).decode()
         for needed in ("sael/__init__.py", "sael/cli/main.py", "sael/server/app.py", "sael/integration/mcp.py",
                        "model_loader.py", "viewer/app/index.html", "contracts/schemas/project.schema.json",
-                       "examples/sync_fifo/sael.project.yaml"):
+                       "examples/sync_fifo/sael.project.yaml", "viewer/features/trace-graph/reverse-target.mjs",
+                       "viewer/features/gap-review/trace-candidate-diff.mjs", "viewer/rendering/local-trace-directions.mjs"):
             self.assertIn(needed, names)
         for sub in ("cli", "server", "core", "project", "source", "parsers", "traceability", "analysis",
                     "combination", "verification", "review", "ai", "integration", "storage"):
@@ -270,6 +271,10 @@ class DistributionTest(unittest.TestCase):
             names = {n.split("/", 1)[1] for n in t.getnames() if "/" in n}
         for needed in ("pyproject.toml", "src/sael/cli/main.py", "src/sael/server/app.py", "model_loader.py"):
             self.assertIn(needed, names)
+            registered = {line.removeprefix("include ") for line in
+                          (ROOT / "MANIFEST.in").read_text(encoding="utf8").splitlines()
+                          if line.startswith("include ")}
+            self.assertFalse(registered - names, "missing sdist resources: " + repr(sorted(registered - names)[:10]))
 
 
 class MoveLedgerTest(unittest.TestCase):

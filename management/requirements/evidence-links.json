@@ -4,7 +4,10 @@
     {
       "id": "REM-009",
       "implementation": {
-        "files": ["source_index.py", "tests/test_unicode_utf16_reindex.py"],
+        "files": [
+          "source_index.py",
+          "tests/test_unicode_utf16_reindex.py"
+        ],
         "completeness": "complete",
         "author": "yn217"
       },
@@ -63,6 +66,2087 @@
       ],
       "issues": [],
       "prs": []
+    },
+    {
+      "id": "AT-001",
+      "implementation": {
+        "files": [],
+        "completeness": "partial"
+      },
+      "tests": [
+        {
+          "path": "tests/viewer_artifact_tabs.py",
+          "command": "python tests/viewer_artifact_tabs.py",
+          "result": "not_run"
+        },
+        {
+          "path": "tests/viewer_smoke.py",
+          "command": "python tests/viewer_smoke.py",
+          "result": "not_run"
+        }
+      ],
+      "issues": [
+        16
+      ],
+      "prs": [],
+      "source": "docs/mvp-implementation-evidence-crosswalk.md",
+      "note": "Static crosswalk references only; implementation coverage and current execution require review."
+    },
+    {
+      "id": "AT-002",
+      "implementation": {
+        "files": [],
+        "completeness": "partial"
+      },
+      "tests": [
+        {
+          "path": "tests/test_browse_http.py",
+          "command": "python -m unittest discover -s tests -p test_browse_http.py",
+          "result": "not_run"
+        },
+        {
+          "path": "tests/viewer_keyboard.py",
+          "command": "python tests/viewer_keyboard.py",
+          "result": "not_run"
+        }
+      ],
+      "issues": [
+        16
+      ],
+      "prs": [],
+      "source": "docs/mvp-implementation-evidence-crosswalk.md",
+      "note": "Static crosswalk references only; implementation coverage and current execution require review."
+    },
+    {
+      "id": "AT-003",
+      "implementation": {
+        "files": [],
+        "completeness": "partial"
+      },
+      "tests": [
+        {
+          "path": "tests/test_matrix_index.py",
+          "command": "python -m unittest discover -s tests -p test_matrix_index.py",
+          "result": "not_run"
+        },
+        {
+          "path": "tests/viewer_smoke.py",
+          "command": "python tests/viewer_smoke.py",
+          "result": "not_run"
+        }
+      ],
+      "issues": [
+        16
+      ],
+      "prs": [],
+      "source": "docs/mvp-implementation-evidence-crosswalk.md",
+      "note": "Static crosswalk references only; implementation coverage and current execution require review."
+    },
+    {
+      "id": "AT-004",
+      "implementation": {
+        "files": [],
+        "completeness": "partial"
+      },
+      "tests": [
+        {
+          "path": "tests/viewer_smoke.py",
+          "command": "python tests/viewer_smoke.py",
+          "result": "not_run"
+        }
+      ],
+      "issues": [
+        16
+      ],
+      "prs": [],
+      "source": "docs/mvp-implementation-evidence-crosswalk.md",
+      "note": "Static crosswalk references only; implementation coverage and current execution require review."
+    },
+    {
+      "id": "AT-005",
+      "implementation": {
+        "files": [],
+        "completeness": "partial"
+      },
+      "tests": [
+        {
+          "path": "tests/test_checkpoint_task.py",
+          "command": "python -m unittest discover -s tests -p test_checkpoint_task.py",
+          "result": "not_run"
+        },
+        {
+          "path": "tests/viewer_smoke.py",
+          "command": "python tests/viewer_smoke.py",
+          "result": "not_run"
+        }
+      ],
+      "issues": [
+        24
+      ],
+      "prs": [],
+      "source": "docs/mvp-implementation-evidence-crosswalk.md",
+      "note": "Static crosswalk references only; implementation coverage and current execution require review."
+    },
+    {
+      "id": "AT-006",
+      "implementation": {
+        "files": [],
+        "completeness": "partial"
+      },
+      "tests": [
+        {
+          "path": "tests/viewer_selection_burst.py",
+          "command": "python tests/viewer_selection_burst.py",
+          "result": "not_run"
+        },
+        {
+          "path": "tests/viewer_smoke.py",
+          "command": "python tests/viewer_smoke.py",
+          "result": "not_run"
+        }
+      ],
+      "issues": [
+        17
+      ],
+      "prs": [],
+      "source": "docs/mvp-implementation-evidence-crosswalk.md",
+      "note": "Static crosswalk references only; implementation coverage and current execution require review."
+    },
+    {
+      "id": "AT-007",
+      "implementation": {
+        "files": [],
+        "completeness": "partial"
+      },
+      "tests": [
+        {
+          "path": "tests/viewer_selection_burst.py",
+          "command": "python tests/viewer_selection_burst.py",
+          "result": "not_run"
+        }
+      ],
+      "issues": [
+        17
+      ],
+      "prs": [],
+      "source": "docs/mvp-implementation-evidence-crosswalk.md",
+      "note": "Static crosswalk references only; implementation coverage and current execution require review."
+    },
+    {
+      "id": "AT-008",
+      "implementation": {
+        "files": [],
+        "completeness": "partial"
+      },
+      "tests": [
+        {
+          "path": "tests/test_resolver.py",
+          "command": "python -m unittest discover -s tests -p test_resolver.py",
+          "result": "not_run"
+        },
+        {
+          "path": "tests/test_sv_adapter.py",
+          "command": "python -m unittest discover -s tests -p test_sv_adapter.py",
+          "result": "not_run"
+        }
+      ],
+      "issues": [
+        19
+      ],
+      "prs": [],
+      "source": "docs/mvp-implementation-evidence-crosswalk.md",
+      "note": "Static crosswalk references only; implementation coverage and current execution require review."
+    },
+    {
+      "id": "AT-009",
+      "implementation": {
+        "files": [],
+        "completeness": "partial"
+      },
+      "tests": [
+        {
+          "path": "tests/test_reviews.py",
+          "command": "python -m unittest discover -s tests -p test_reviews.py",
+          "result": "not_run"
+        },
+        {
+          "path": "tests/test_sv_adapter.py",
+          "command": "python -m unittest discover -s tests -p test_sv_adapter.py",
+          "result": "not_run"
+        }
+      ],
+      "issues": [
+        25
+      ],
+      "prs": [],
+      "source": "docs/mvp-implementation-evidence-crosswalk.md",
+      "note": "Static crosswalk references only; implementation coverage and current execution require review."
+    },
+    {
+      "id": "AT-010",
+      "implementation": {
+        "files": [],
+        "completeness": "partial"
+      },
+      "tests": [
+        {
+          "path": "tests/test_resolver.py",
+          "command": "python -m unittest discover -s tests -p test_resolver.py",
+          "result": "not_run"
+        },
+        {
+          "path": "tests/test_sv_unit_stream.py",
+          "command": "python -m unittest discover -s tests -p test_sv_unit_stream.py",
+          "result": "not_run"
+        }
+      ],
+      "issues": [
+        19
+      ],
+      "prs": [],
+      "source": "docs/mvp-implementation-evidence-crosswalk.md",
+      "note": "Static crosswalk references only; implementation coverage and current execution require review."
+    },
+    {
+      "id": "AT-011",
+      "implementation": {
+        "files": [],
+        "completeness": "partial"
+      },
+      "tests": [
+        {
+          "path": "tests/test_model_cli.py",
+          "command": "python -m unittest discover -s tests -p test_model_cli.py",
+          "result": "not_run"
+        },
+        {
+          "path": "tests/test_offline_diagnostics_matrix.py",
+          "command": "python -m unittest discover -s tests -p test_offline_diagnostics_matrix.py",
+          "result": "not_run"
+        }
+      ],
+      "issues": [
+        21
+      ],
+      "prs": [],
+      "source": "docs/mvp-implementation-evidence-crosswalk.md",
+      "note": "Static crosswalk references only; implementation coverage and current execution require review."
+    },
+    {
+      "id": "AT-012",
+      "implementation": {
+        "files": [],
+        "completeness": "partial"
+      },
+      "tests": [
+        {
+          "path": "tests/test_review_candidate_conflict_http.py",
+          "command": "python -m unittest discover -s tests -p test_review_candidate_conflict_http.py",
+          "result": "not_run"
+        },
+        {
+          "path": "tests/test_reviews.py",
+          "command": "python -m unittest discover -s tests -p test_reviews.py",
+          "result": "not_run"
+        },
+        {
+          "path": "tests/viewer_smoke.py",
+          "command": "python tests/viewer_smoke.py",
+          "result": "not_run"
+        }
+      ],
+      "issues": [
+        25
+      ],
+      "prs": [],
+      "source": "docs/mvp-implementation-evidence-crosswalk.md",
+      "note": "Static crosswalk references only; implementation coverage and current execution require review."
+    },
+    {
+      "id": "AT-013",
+      "implementation": {
+        "files": [],
+        "completeness": "partial"
+      },
+      "tests": [
+        {
+          "path": "tests/test_model_cli.py",
+          "command": "python -m unittest discover -s tests -p test_model_cli.py",
+          "result": "not_run"
+        }
+      ],
+      "issues": [
+        18
+      ],
+      "prs": [],
+      "source": "docs/mvp-implementation-evidence-crosswalk.md",
+      "note": "Static crosswalk references only; implementation coverage and current execution require review."
+    },
+    {
+      "id": "AT-014",
+      "implementation": {
+        "files": [],
+        "completeness": "partial"
+      },
+      "tests": [
+        {
+          "path": "tests/test_evidence.py",
+          "command": "python -m unittest discover -s tests -p test_evidence.py",
+          "result": "not_run"
+        }
+      ],
+      "issues": [
+        24
+      ],
+      "prs": [],
+      "source": "docs/mvp-implementation-evidence-crosswalk.md",
+      "note": "Static crosswalk references only; implementation coverage and current execution require review."
+    },
+    {
+      "id": "AT-015",
+      "implementation": {
+        "files": [],
+        "completeness": "partial"
+      },
+      "tests": [
+        {
+          "path": "tests/test_evidence.py",
+          "command": "python -m unittest discover -s tests -p test_evidence.py",
+          "result": "not_run"
+        }
+      ],
+      "issues": [
+        24
+      ],
+      "prs": [],
+      "source": "docs/mvp-implementation-evidence-crosswalk.md",
+      "note": "Static crosswalk references only; implementation coverage and current execution require review."
+    },
+    {
+      "id": "AT-016",
+      "implementation": {
+        "files": [],
+        "completeness": "partial"
+      },
+      "tests": [
+        {
+          "path": "tests/test_evidence.py",
+          "command": "python -m unittest discover -s tests -p test_evidence.py",
+          "result": "not_run"
+        }
+      ],
+      "issues": [
+        24
+      ],
+      "prs": [],
+      "source": "docs/mvp-implementation-evidence-crosswalk.md",
+      "note": "Static crosswalk references only; implementation coverage and current execution require review."
+    },
+    {
+      "id": "AT-017",
+      "implementation": {
+        "files": [],
+        "completeness": "partial"
+      },
+      "tests": [
+        {
+          "path": "tests/test_model_cli.py",
+          "command": "python -m unittest discover -s tests -p test_model_cli.py",
+          "result": "not_run"
+        }
+      ],
+      "issues": [
+        18
+      ],
+      "prs": [],
+      "source": "docs/mvp-implementation-evidence-crosswalk.md",
+      "note": "Static crosswalk references only; implementation coverage and current execution require review."
+    },
+    {
+      "id": "AT-018",
+      "implementation": {
+        "files": [],
+        "completeness": "partial"
+      },
+      "tests": [
+        {
+          "path": "tests/test_review_candidate_conflict_http.py",
+          "command": "python -m unittest discover -s tests -p test_review_candidate_conflict_http.py",
+          "result": "not_run"
+        },
+        {
+          "path": "tests/test_reviews.py",
+          "command": "python -m unittest discover -s tests -p test_reviews.py",
+          "result": "not_run"
+        },
+        {
+          "path": "tests/viewer_review.py",
+          "command": "python tests/viewer_review.py",
+          "result": "not_run"
+        }
+      ],
+      "issues": [
+        25
+      ],
+      "prs": [],
+      "source": "docs/mvp-implementation-evidence-crosswalk.md",
+      "note": "Static crosswalk references only; implementation coverage and current execution require review."
+    },
+    {
+      "id": "AT-019",
+      "implementation": {
+        "files": [],
+        "completeness": "partial"
+      },
+      "tests": [
+        {
+          "path": "tests/browser_search_matrix_history.py",
+          "command": "python tests/browser_search_matrix_history.py",
+          "result": "not_run"
+        },
+        {
+          "path": "tests/viewer_smoke.py",
+          "command": "python tests/viewer_smoke.py",
+          "result": "not_run"
+        },
+        {
+          "path": "tests/viewer_source_search.py",
+          "command": "python tests/viewer_source_search.py",
+          "result": "not_run"
+        }
+      ],
+      "issues": [
+        17
+      ],
+      "prs": [],
+      "source": "docs/mvp-implementation-evidence-crosswalk.md",
+      "note": "Static crosswalk references only; implementation coverage and current execution require review."
+    },
+    {
+      "id": "AT-020",
+      "implementation": {
+        "files": [],
+        "completeness": "partial"
+      },
+      "tests": [
+        {
+          "path": "tests/test_init.py",
+          "command": "python -m unittest discover -s tests -p test_init.py",
+          "result": "not_run"
+        },
+        {
+          "path": "tests/test_source_preview.py",
+          "command": "python -m unittest discover -s tests -p test_source_preview.py",
+          "result": "not_run"
+        }
+      ],
+      "issues": [
+        30
+      ],
+      "prs": [],
+      "source": "docs/mvp-implementation-evidence-crosswalk.md",
+      "note": "Static crosswalk references only; implementation coverage and current execution require review."
+    },
+    {
+      "id": "AT-021",
+      "implementation": {
+        "files": [],
+        "completeness": "partial"
+      },
+      "tests": [
+        {
+          "path": "tests/browser_long_line_unicode.py",
+          "command": "python tests/browser_long_line_unicode.py",
+          "result": "not_run"
+        },
+        {
+          "path": "tests/test_source_columns.py",
+          "command": "python -m unittest discover -s tests -p test_source_columns.py",
+          "result": "not_run"
+        },
+        {
+          "path": "tests/test_source_range.py",
+          "command": "python -m unittest discover -s tests -p test_source_range.py",
+          "result": "not_run"
+        },
+        {
+          "path": "tests/test_source_search.py",
+          "command": "python -m unittest discover -s tests -p test_source_search.py",
+          "result": "not_run"
+        },
+        {
+          "path": "tests/viewer_markdown.py",
+          "command": "python tests/viewer_markdown.py",
+          "result": "not_run"
+        }
+      ],
+      "issues": [
+        19
+      ],
+      "prs": [],
+      "source": "docs/mvp-implementation-evidence-crosswalk.md",
+      "note": "Static crosswalk references only; implementation coverage and current execution require review."
+    },
+    {
+      "id": "AT-022",
+      "implementation": {
+        "files": [],
+        "completeness": "partial"
+      },
+      "tests": [
+        {
+          "path": "tests/test_theme_contrast.py",
+          "command": "python -m unittest discover -s tests -p test_theme_contrast.py",
+          "result": "not_run"
+        },
+        {
+          "path": "tests/viewer_layout.py",
+          "command": "python tests/viewer_layout.py",
+          "result": "not_run"
+        },
+        {
+          "path": "tests/viewer_narrow.py",
+          "command": "python tests/viewer_narrow.py",
+          "result": "not_run"
+        },
+        {
+          "path": "tests/viewer_zoom.py",
+          "command": "python tests/viewer_zoom.py",
+          "result": "not_run"
+        }
+      ],
+      "issues": [
+        30
+      ],
+      "prs": [],
+      "source": "docs/mvp-implementation-evidence-crosswalk.md",
+      "note": "Static crosswalk references only; implementation coverage and current execution require review."
+    },
+    {
+      "id": "AT-023",
+      "implementation": {
+        "files": [],
+        "completeness": "partial"
+      },
+      "tests": [
+        {
+          "path": "tests/browser_keyboard_traversal.py",
+          "command": "python tests/browser_keyboard_traversal.py",
+          "result": "not_run"
+        },
+        {
+          "path": "tests/viewer_keyboard.py",
+          "command": "python tests/viewer_keyboard.py",
+          "result": "not_run"
+        }
+      ],
+      "issues": [
+        30
+      ],
+      "prs": [],
+      "source": "docs/mvp-implementation-evidence-crosswalk.md",
+      "note": "Static crosswalk references only; implementation coverage and current execution require review."
+    },
+    {
+      "id": "AT-024",
+      "implementation": {
+        "files": [],
+        "completeness": "partial"
+      },
+      "tests": [
+        {
+          "path": "tests/test_index_jobs.py",
+          "command": "python -m unittest discover -s tests -p test_index_jobs.py",
+          "result": "not_run"
+        },
+        {
+          "path": "tests/viewer_index_cancel.py",
+          "command": "python tests/viewer_index_cancel.py",
+          "result": "not_run"
+        }
+      ],
+      "issues": [
+        20
+      ],
+      "prs": [],
+      "source": "docs/mvp-implementation-evidence-crosswalk.md",
+      "note": "Static crosswalk references only; implementation coverage and current execution require review."
+    },
+    {
+      "id": "AT-025",
+      "implementation": {
+        "files": [],
+        "completeness": "partial"
+      },
+      "tests": [
+        {
+          "path": "tests/test_model_cli.py",
+          "command": "python -m unittest discover -s tests -p test_model_cli.py",
+          "result": "not_run"
+        },
+        {
+          "path": "tests/test_offline_diagnostics_matrix.py",
+          "command": "python -m unittest discover -s tests -p test_offline_diagnostics_matrix.py",
+          "result": "not_run"
+        }
+      ],
+      "issues": [
+        21
+      ],
+      "prs": [],
+      "source": "docs/mvp-implementation-evidence-crosswalk.md",
+      "note": "Static crosswalk references only; implementation coverage and current execution require review."
+    },
+    {
+      "id": "AT-026",
+      "implementation": {
+        "files": [],
+        "completeness": "partial"
+      },
+      "tests": [
+        {
+          "path": "tests/test_evidence.py",
+          "command": "python -m unittest discover -s tests -p test_evidence.py",
+          "result": "not_run"
+        },
+        {
+          "path": "tests/test_matrix_index.py",
+          "command": "python -m unittest discover -s tests -p test_matrix_index.py",
+          "result": "not_run"
+        }
+      ],
+      "issues": [
+        23
+      ],
+      "prs": [],
+      "source": "docs/mvp-implementation-evidence-crosswalk.md",
+      "note": "Static crosswalk references only; implementation coverage and current execution require review."
+    },
+    {
+      "id": "AT-027",
+      "implementation": {
+        "files": [],
+        "completeness": "partial"
+      },
+      "tests": [
+        {
+          "path": "tests/browser_spec_review_staleness.py",
+          "command": "python tests/browser_spec_review_staleness.py",
+          "result": "not_run"
+        },
+        {
+          "path": "tests/test_resolver.py",
+          "command": "python -m unittest discover -s tests -p test_resolver.py",
+          "result": "not_run"
+        },
+        {
+          "path": "tests/test_reviews.py",
+          "command": "python -m unittest discover -s tests -p test_reviews.py",
+          "result": "not_run"
+        }
+      ],
+      "issues": [
+        25
+      ],
+      "prs": [],
+      "source": "docs/mvp-implementation-evidence-crosswalk.md",
+      "note": "Static crosswalk references only; implementation coverage and current execution require review."
+    },
+    {
+      "id": "AT-028",
+      "implementation": {
+        "files": [],
+        "completeness": "partial"
+      },
+      "tests": [
+        {
+          "path": "tests/contracts/check_diagram_editor_roundtrip.py",
+          "command": "python tests/contracts/check_diagram_editor_roundtrip.py",
+          "result": "not_run"
+        }
+      ],
+      "issues": [
+        191,
+        35
+      ],
+      "prs": [],
+      "source": "docs/mvp-implementation-evidence-crosswalk.md",
+      "note": "Static crosswalk references only; implementation coverage and current execution require review."
+    },
+    {
+      "id": "AT-029",
+      "implementation": {
+        "files": [],
+        "completeness": "partial"
+      },
+      "tests": [
+        {
+          "path": "tests/test_semiconductor_model.py",
+          "command": "python -m unittest discover -s tests -p test_semiconductor_model.py",
+          "result": "not_run"
+        }
+      ],
+      "issues": [
+        32
+      ],
+      "prs": [],
+      "source": "docs/mvp-implementation-evidence-crosswalk.md",
+      "note": "Static crosswalk references only; implementation coverage and current execution require review."
+    },
+    {
+      "id": "AT-030",
+      "implementation": {
+        "files": [],
+        "completeness": "partial"
+      },
+      "tests": [
+        {
+          "path": "tests/test_evidence.py",
+          "command": "python -m unittest discover -s tests -p test_evidence.py",
+          "result": "not_run"
+        }
+      ],
+      "issues": [
+        24
+      ],
+      "prs": [],
+      "source": "docs/mvp-implementation-evidence-crosswalk.md",
+      "note": "Static crosswalk references only; implementation coverage and current execution require review."
+    },
+    {
+      "id": "DEV-001",
+      "implementation": {
+        "files": [],
+        "completeness": "partial"
+      },
+      "tests": [],
+      "issues": [
+        15
+      ],
+      "prs": [],
+      "source": "docs/mvp-implementation-evidence-crosswalk.md",
+      "note": "Static crosswalk references only; implementation coverage and current execution require review."
+    },
+    {
+      "id": "DEV-002",
+      "implementation": {
+        "files": [],
+        "completeness": "partial"
+      },
+      "tests": [],
+      "issues": [
+        1
+      ],
+      "prs": [],
+      "source": "docs/mvp-implementation-evidence-crosswalk.md",
+      "note": "Static crosswalk references only; implementation coverage and current execution require review."
+    },
+    {
+      "id": "DEV-003",
+      "implementation": {
+        "files": [],
+        "completeness": "partial"
+      },
+      "tests": [],
+      "issues": [
+        22
+      ],
+      "prs": [],
+      "source": "docs/mvp-implementation-evidence-crosswalk.md",
+      "note": "Static crosswalk references only; implementation coverage and current execution require review."
+    },
+    {
+      "id": "DEV-004",
+      "implementation": {
+        "files": [],
+        "completeness": "partial"
+      },
+      "tests": [],
+      "issues": [
+        17
+      ],
+      "prs": [],
+      "source": "docs/mvp-implementation-evidence-crosswalk.md",
+      "note": "Static crosswalk references only; implementation coverage and current execution require review."
+    },
+    {
+      "id": "DEV-005",
+      "implementation": {
+        "files": [],
+        "completeness": "partial"
+      },
+      "tests": [],
+      "issues": [
+        16
+      ],
+      "prs": [],
+      "source": "docs/mvp-implementation-evidence-crosswalk.md",
+      "note": "Static crosswalk references only; implementation coverage and current execution require review."
+    },
+    {
+      "id": "DEV-006",
+      "implementation": {
+        "files": [],
+        "completeness": "partial"
+      },
+      "tests": [],
+      "issues": [
+        16
+      ],
+      "prs": [],
+      "source": "docs/mvp-implementation-evidence-crosswalk.md",
+      "note": "Static crosswalk references only; implementation coverage and current execution require review."
+    },
+    {
+      "id": "DEV-007",
+      "implementation": {
+        "files": [
+          "model_loader.py"
+        ],
+        "completeness": "partial"
+      },
+      "tests": [],
+      "issues": [
+        18
+      ],
+      "prs": [],
+      "source": "docs/mvp-implementation-evidence-crosswalk.md",
+      "note": "Static crosswalk references only; implementation coverage and current execution require review."
+    },
+    {
+      "id": "DEV-008",
+      "implementation": {
+        "files": [],
+        "completeness": "partial"
+      },
+      "tests": [],
+      "issues": [
+        19
+      ],
+      "prs": [],
+      "source": "docs/mvp-implementation-evidence-crosswalk.md",
+      "note": "Static crosswalk references only; implementation coverage and current execution require review."
+    },
+    {
+      "id": "DEV-009",
+      "implementation": {
+        "files": [],
+        "completeness": "partial"
+      },
+      "tests": [],
+      "issues": [
+        19
+      ],
+      "prs": [],
+      "source": "docs/mvp-implementation-evidence-crosswalk.md",
+      "note": "Static crosswalk references only; implementation coverage and current execution require review."
+    },
+    {
+      "id": "DEV-010",
+      "implementation": {
+        "files": [
+          "resolver.py"
+        ],
+        "completeness": "partial"
+      },
+      "tests": [],
+      "issues": [
+        20
+      ],
+      "prs": [],
+      "source": "docs/mvp-implementation-evidence-crosswalk.md",
+      "note": "Static crosswalk references only; implementation coverage and current execution require review."
+    },
+    {
+      "id": "DEV-011",
+      "implementation": {
+        "files": [
+          "sael.py"
+        ],
+        "completeness": "partial"
+      },
+      "tests": [],
+      "issues": [
+        21
+      ],
+      "prs": [],
+      "source": "docs/mvp-implementation-evidence-crosswalk.md",
+      "note": "Static crosswalk references only; implementation coverage and current execution require review."
+    },
+    {
+      "id": "DEV-012",
+      "implementation": {
+        "files": [
+          "browse.py"
+        ],
+        "completeness": "partial"
+      },
+      "tests": [],
+      "issues": [
+        20
+      ],
+      "prs": [],
+      "source": "docs/mvp-implementation-evidence-crosswalk.md",
+      "note": "Static crosswalk references only; implementation coverage and current execution require review."
+    },
+    {
+      "id": "DEV-013",
+      "implementation": {
+        "files": [],
+        "completeness": "partial"
+      },
+      "tests": [],
+      "issues": [
+        16
+      ],
+      "prs": [],
+      "source": "docs/mvp-implementation-evidence-crosswalk.md",
+      "note": "Static crosswalk references only; implementation coverage and current execution require review."
+    },
+    {
+      "id": "DEV-014",
+      "implementation": {
+        "files": [
+          "viewer/features/trace-graph/matrix.js"
+        ],
+        "completeness": "partial"
+      },
+      "tests": [],
+      "issues": [
+        23
+      ],
+      "prs": [],
+      "source": "docs/mvp-implementation-evidence-crosswalk.md",
+      "note": "Static crosswalk references only; implementation coverage and current execution require review."
+    },
+    {
+      "id": "DEV-015",
+      "implementation": {
+        "files": [],
+        "completeness": "partial"
+      },
+      "tests": [],
+      "issues": [
+        25
+      ],
+      "prs": [],
+      "source": "docs/mvp-implementation-evidence-crosswalk.md",
+      "note": "Static crosswalk references only; implementation coverage and current execution require review."
+    },
+    {
+      "id": "DEV-016",
+      "implementation": {
+        "files": [],
+        "completeness": "partial"
+      },
+      "tests": [],
+      "issues": [
+        24
+      ],
+      "prs": [],
+      "source": "docs/mvp-implementation-evidence-crosswalk.md",
+      "note": "Static crosswalk references only; implementation coverage and current execution require review."
+    },
+    {
+      "id": "DEV-017",
+      "implementation": {
+        "files": [],
+        "completeness": "partial"
+      },
+      "tests": [],
+      "issues": [
+        30
+      ],
+      "prs": [],
+      "source": "docs/mvp-implementation-evidence-crosswalk.md",
+      "note": "Static crosswalk references only; implementation coverage and current execution require review."
+    },
+    {
+      "id": "DEV-018",
+      "implementation": {
+        "files": [],
+        "completeness": "partial"
+      },
+      "tests": [],
+      "issues": [
+        30
+      ],
+      "prs": [],
+      "source": "docs/mvp-implementation-evidence-crosswalk.md",
+      "note": "Static crosswalk references only; implementation coverage and current execution require review."
+    },
+    {
+      "id": "DEV-019",
+      "implementation": {
+        "files": [],
+        "completeness": "partial"
+      },
+      "tests": [],
+      "issues": [
+        27
+      ],
+      "prs": [],
+      "source": "docs/mvp-implementation-evidence-crosswalk.md",
+      "note": "Static crosswalk references only; implementation coverage and current execution require review."
+    },
+    {
+      "id": "DEV-020",
+      "implementation": {
+        "files": [],
+        "completeness": "partial"
+      },
+      "tests": [],
+      "issues": [
+        28
+      ],
+      "prs": [],
+      "source": "docs/mvp-implementation-evidence-crosswalk.md",
+      "note": "Static crosswalk references only; implementation coverage and current execution require review."
+    },
+    {
+      "id": "PRD-001",
+      "implementation": {
+        "files": [
+          "source_index.py",
+          "viewer/rendering/markdown-line.js"
+        ],
+        "completeness": "partial"
+      },
+      "tests": [
+        {
+          "path": "tests/test_source_range.py",
+          "command": "python -m unittest discover -s tests -p test_source_range.py",
+          "result": "not_run"
+        },
+        {
+          "path": "tests/viewer_markdown.py",
+          "command": "python tests/viewer_markdown.py",
+          "result": "not_run"
+        }
+      ],
+      "issues": [
+        19
+      ],
+      "prs": [],
+      "source": "docs/mvp-implementation-evidence-crosswalk.md",
+      "note": "Static crosswalk references only; implementation coverage and current execution require review."
+    },
+    {
+      "id": "PRD-002",
+      "implementation": {
+        "files": [
+          "model_loader.py"
+        ],
+        "completeness": "partial"
+      },
+      "tests": [
+        {
+          "path": "tests/test_model_cli.py",
+          "command": "python -m unittest discover -s tests -p test_model_cli.py",
+          "result": "not_run"
+        },
+        {
+          "path": "tests/viewer_manual_requirement.py",
+          "command": "python tests/viewer_manual_requirement.py",
+          "result": "not_run"
+        }
+      ],
+      "issues": [
+        18
+      ],
+      "prs": [],
+      "source": "docs/mvp-implementation-evidence-crosswalk.md",
+      "note": "Static crosswalk references only; implementation coverage and current execution require review."
+    },
+    {
+      "id": "PRD-003",
+      "implementation": {
+        "files": [
+          "browse.py",
+          "resolver.py"
+        ],
+        "completeness": "partial"
+      },
+      "tests": [
+        {
+          "path": "tests/test_resolver.py",
+          "command": "python -m unittest discover -s tests -p test_resolver.py",
+          "result": "not_run"
+        },
+        {
+          "path": "tests/viewer_impact.py",
+          "command": "python tests/viewer_impact.py",
+          "result": "not_run"
+        }
+      ],
+      "issues": [
+        16
+      ],
+      "prs": [],
+      "source": "docs/mvp-implementation-evidence-crosswalk.md",
+      "note": "Static crosswalk references only; implementation coverage and current execution require review."
+    },
+    {
+      "id": "PRD-004",
+      "implementation": {
+        "files": [
+          "viewer/app/app.js",
+          "viewer/rendering/link-overlay.js"
+        ],
+        "completeness": "partial"
+      },
+      "tests": [
+        {
+          "path": "tests/viewer_link_overlay.py",
+          "command": "python tests/viewer_link_overlay.py",
+          "result": "not_run"
+        },
+        {
+          "path": "tests/viewer_smoke.py",
+          "command": "python tests/viewer_smoke.py",
+          "result": "not_run"
+        }
+      ],
+      "issues": [
+        16
+      ],
+      "prs": [],
+      "source": "docs/mvp-implementation-evidence-crosswalk.md",
+      "note": "Static crosswalk references only; implementation coverage and current execution require review."
+    },
+    {
+      "id": "PRD-005",
+      "implementation": {
+        "files": [
+          "browse.py",
+          "viewer/components/artifact-tabs.js"
+        ],
+        "completeness": "partial"
+      },
+      "tests": [
+        {
+          "path": "tests/test_compact_impact.py",
+          "command": "python -m unittest discover -s tests -p test_compact_impact.py",
+          "result": "not_run"
+        },
+        {
+          "path": "tests/viewer_artifact_tabs.py",
+          "command": "python tests/viewer_artifact_tabs.py",
+          "result": "not_run"
+        }
+      ],
+      "issues": [
+        16
+      ],
+      "prs": [],
+      "source": "docs/mvp-implementation-evidence-crosswalk.md",
+      "note": "Static crosswalk references only; implementation coverage and current execution require review."
+    },
+    {
+      "id": "PRD-006",
+      "implementation": {
+        "files": [
+          "viewer/app/app.js",
+          "viewer/features/gap-review/review.js"
+        ],
+        "completeness": "partial"
+      },
+      "tests": [
+        {
+          "path": "tests/viewer_link_overlay.py",
+          "command": "python tests/viewer_link_overlay.py",
+          "result": "not_run"
+        }
+      ],
+      "issues": [
+        16
+      ],
+      "prs": [],
+      "source": "docs/mvp-implementation-evidence-crosswalk.md",
+      "note": "Static crosswalk references only; implementation coverage and current execution require review."
+    },
+    {
+      "id": "PRD-007",
+      "implementation": {
+        "files": [
+          "resolver.py",
+          "sv_adapter.py"
+        ],
+        "completeness": "partial"
+      },
+      "tests": [
+        {
+          "path": "tests/test_resolver.py",
+          "command": "python -m unittest discover -s tests -p test_resolver.py",
+          "result": "not_run"
+        },
+        {
+          "path": "tests/test_sv_adapter.py",
+          "command": "python -m unittest discover -s tests -p test_sv_adapter.py",
+          "result": "not_run"
+        }
+      ],
+      "issues": [
+        19
+      ],
+      "prs": [],
+      "source": "docs/mvp-implementation-evidence-crosswalk.md",
+      "note": "Static crosswalk references only; implementation coverage and current execution require review."
+    },
+    {
+      "id": "PRD-008",
+      "implementation": {
+        "files": [
+          "model_loader.py",
+          "reviews.py"
+        ],
+        "completeness": "partial"
+      },
+      "tests": [
+        {
+          "path": "tests/test_reviews.py",
+          "command": "python -m unittest discover -s tests -p test_reviews.py",
+          "result": "not_run"
+        },
+        {
+          "path": "tests/viewer_review.py",
+          "command": "python tests/viewer_review.py",
+          "result": "not_run"
+        }
+      ],
+      "issues": [
+        25
+      ],
+      "prs": [],
+      "source": "docs/mvp-implementation-evidence-crosswalk.md",
+      "note": "Static crosswalk references only; implementation coverage and current execution require review."
+    },
+    {
+      "id": "PRD-009",
+      "implementation": {
+        "files": [
+          "coverage_report.py",
+          "evidence.py",
+          "viewer/features/trace-graph/matrix.js"
+        ],
+        "completeness": "partial"
+      },
+      "tests": [
+        {
+          "path": "tests/test_evidence.py",
+          "command": "python -m unittest discover -s tests -p test_evidence.py",
+          "result": "not_run"
+        },
+        {
+          "path": "tests/viewer_functional_coverage.py",
+          "command": "python tests/viewer_functional_coverage.py",
+          "result": "not_run"
+        }
+      ],
+      "issues": [
+        24
+      ],
+      "prs": [],
+      "source": "docs/mvp-implementation-evidence-crosswalk.md",
+      "note": "Static crosswalk references only; implementation coverage and current execution require review."
+    },
+    {
+      "id": "PRD-010",
+      "implementation": {
+        "files": [
+          "evidence.py"
+        ],
+        "completeness": "partial"
+      },
+      "tests": [
+        {
+          "path": "tests/test_evidence.py",
+          "command": "python -m unittest discover -s tests -p test_evidence.py",
+          "result": "not_run"
+        }
+      ],
+      "issues": [
+        24
+      ],
+      "prs": [],
+      "source": "docs/mvp-implementation-evidence-crosswalk.md",
+      "note": "Static crosswalk references only; implementation coverage and current execution require review."
+    },
+    {
+      "id": "PRD-011",
+      "implementation": {
+        "files": [
+          "browse.py",
+          "model_loader.py",
+          "source_diff.py"
+        ],
+        "completeness": "partial"
+      },
+      "tests": [
+        {
+          "path": "tests/test_change_impact.py",
+          "command": "python -m unittest discover -s tests -p test_change_impact.py",
+          "result": "not_run"
+        },
+        {
+          "path": "tests/test_three_kind_change_impact.py",
+          "command": "python -m unittest discover -s tests -p test_three_kind_change_impact.py",
+          "result": "not_run"
+        },
+        {
+          "path": "tests/test_verified_load.py",
+          "command": "python -m unittest discover -s tests -p test_verified_load.py",
+          "result": "not_run"
+        }
+      ],
+      "issues": [
+        25,
+        62
+      ],
+      "prs": [],
+      "source": "docs/mvp-implementation-evidence-crosswalk.md",
+      "note": "Static crosswalk references only; implementation coverage and current execution require review."
+    },
+    {
+      "id": "PRD-012",
+      "implementation": {
+        "files": [
+          "model_loader.py",
+          "sael.py"
+        ],
+        "completeness": "partial"
+      },
+      "tests": [
+        {
+          "path": "tests/test_model_cli.py",
+          "command": "python -m unittest discover -s tests -p test_model_cli.py",
+          "result": "not_run"
+        }
+      ],
+      "issues": [
+        21
+      ],
+      "prs": [],
+      "source": "docs/mvp-implementation-evidence-crosswalk.md",
+      "note": "Static crosswalk references only; implementation coverage and current execution require review."
+    },
+    {
+      "id": "PRD-013",
+      "implementation": {
+        "files": [
+          "coverage_report.py",
+          "viewer/features/trace-graph/matrix.js"
+        ],
+        "completeness": "partial"
+      },
+      "tests": [
+        {
+          "path": "tests/test_matrix_index.py",
+          "command": "python -m unittest discover -s tests -p test_matrix_index.py",
+          "result": "not_run"
+        },
+        {
+          "path": "tests/viewer_matrix_coverage.py",
+          "command": "python tests/viewer_matrix_coverage.py",
+          "result": "not_run"
+        }
+      ],
+      "issues": [
+        23
+      ],
+      "prs": [],
+      "source": "docs/mvp-implementation-evidence-crosswalk.md",
+      "note": "Static crosswalk references only; implementation coverage and current execution require review."
+    },
+    {
+      "id": "PRD-014",
+      "implementation": {
+        "files": [
+          "reviews.py",
+          "viewer/features/spec-rtl/source-diff.js"
+        ],
+        "completeness": "partial"
+      },
+      "tests": [
+        {
+          "path": "tests/test_reviews.py",
+          "command": "python -m unittest discover -s tests -p test_reviews.py",
+          "result": "not_run"
+        },
+        {
+          "path": "tests/viewer_pattern_diff.py",
+          "command": "python tests/viewer_pattern_diff.py",
+          "result": "not_run"
+        }
+      ],
+      "issues": [
+        25
+      ],
+      "prs": [],
+      "source": "docs/mvp-implementation-evidence-crosswalk.md",
+      "note": "Static crosswalk references only; implementation coverage and current execution require review."
+    },
+    {
+      "id": "PRD-015",
+      "implementation": {
+        "files": [
+          "providers.py",
+          "serve.py"
+        ],
+        "completeness": "partial"
+      },
+      "tests": [
+        {
+          "path": "tests/test_browse_http.py",
+          "command": "python -m unittest discover -s tests -p test_browse_http.py",
+          "result": "not_run"
+        },
+        {
+          "path": "tests/test_providers.py",
+          "command": "python -m unittest discover -s tests -p test_providers.py",
+          "result": "not_run"
+        }
+      ],
+      "issues": [
+        15
+      ],
+      "prs": [],
+      "source": "docs/mvp-implementation-evidence-crosswalk.md",
+      "note": "Static crosswalk references only; implementation coverage and current execution require review."
+    },
+    {
+      "id": "PRD-016",
+      "implementation": {
+        "files": [
+          "document_source.py"
+        ],
+        "completeness": "partial"
+      },
+      "tests": [],
+      "issues": [
+        37
+      ],
+      "prs": [],
+      "source": "docs/post-mvp-implementation-evidence-crosswalk.md",
+      "note": "Static crosswalk references only; implementation coverage and current execution require review."
+    },
+    {
+      "id": "PRD-017",
+      "implementation": {
+        "files": [
+          "elaboration.py"
+        ],
+        "completeness": "partial"
+      },
+      "tests": [
+        {
+          "path": "tests/test_elaboration.py",
+          "command": "python -m unittest discover -s tests -p test_elaboration.py",
+          "result": "not_run"
+        }
+      ],
+      "issues": [
+        32
+      ],
+      "prs": [],
+      "source": "docs/post-mvp-implementation-evidence-crosswalk.md",
+      "note": "Static crosswalk references only; implementation coverage and current execution require review."
+    },
+    {
+      "id": "PRD-018",
+      "implementation": {
+        "files": [
+          "diagram.py",
+          "waveform.py"
+        ],
+        "completeness": "partial"
+      },
+      "tests": [],
+      "issues": [
+        35
+      ],
+      "prs": [],
+      "source": "docs/post-mvp-implementation-evidence-crosswalk.md",
+      "note": "Static crosswalk references only; implementation coverage and current execution require review."
+    },
+    {
+      "id": "PRD-019",
+      "implementation": {
+        "files": [
+          "uvm_adapter.py"
+        ],
+        "completeness": "partial"
+      },
+      "tests": [
+        {
+          "path": "tests/test_uvm_adapter.py",
+          "command": "python -m unittest discover -s tests -p test_uvm_adapter.py",
+          "result": "not_run"
+        }
+      ],
+      "issues": [
+        33
+      ],
+      "prs": [],
+      "source": "docs/post-mvp-implementation-evidence-crosswalk.md",
+      "note": "Static crosswalk references only; implementation coverage and current execution require review."
+    },
+    {
+      "id": "PRD-020",
+      "implementation": {
+        "files": [],
+        "completeness": "partial"
+      },
+      "tests": [
+        {
+          "path": "tests/test_eda_report.py",
+          "command": "python -m unittest discover -s tests -p test_eda_report.py",
+          "result": "not_run"
+        }
+      ],
+      "issues": [
+        37
+      ],
+      "prs": [],
+      "source": "docs/post-mvp-implementation-evidence-crosswalk.md",
+      "note": "Static crosswalk references only; implementation coverage and current execution require review."
+    },
+    {
+      "id": "PRD-021",
+      "implementation": {
+        "files": [
+          "coverage_report.py"
+        ],
+        "completeness": "partial"
+      },
+      "tests": [],
+      "issues": [
+        34
+      ],
+      "prs": [],
+      "source": "docs/post-mvp-implementation-evidence-crosswalk.md",
+      "note": "Static crosswalk references only; implementation coverage and current execution require review."
+    },
+    {
+      "id": "PRD-022",
+      "implementation": {
+        "files": [
+          "sael_mcp.py"
+        ],
+        "completeness": "partial"
+      },
+      "tests": [
+        {
+          "path": "tests/test_mcp.py",
+          "command": "python -m unittest discover -s tests -p test_mcp.py",
+          "result": "not_run"
+        }
+      ],
+      "issues": [
+        35
+      ],
+      "prs": [],
+      "source": "docs/post-mvp-implementation-evidence-crosswalk.md",
+      "note": "Static crosswalk references only; implementation coverage and current execution require review."
+    },
+    {
+      "id": "PRD-023",
+      "implementation": {
+        "files": [
+          "review_export.py"
+        ],
+        "completeness": "partial"
+      },
+      "tests": [
+        {
+          "path": "tests/test_review_export.py",
+          "command": "python -m unittest discover -s tests -p test_review_export.py",
+          "result": "not_run"
+        }
+      ],
+      "issues": [
+        44
+      ],
+      "prs": [],
+      "source": "docs/post-mvp-implementation-evidence-crosswalk.md",
+      "note": "Static crosswalk references only; implementation coverage and current execution require review."
+    },
+    {
+      "id": "PRD-024",
+      "implementation": {
+        "files": [
+          "project_init.py",
+          "spec_import.py"
+        ],
+        "completeness": "partial"
+      },
+      "tests": [
+        {
+          "path": "tests/test_init.py",
+          "command": "python -m unittest discover -s tests -p test_init.py",
+          "result": "not_run"
+        },
+        {
+          "path": "tests/test_spec_import.py",
+          "command": "python -m unittest discover -s tests -p test_spec_import.py",
+          "result": "not_run"
+        }
+      ],
+      "issues": [
+        30,
+        67
+      ],
+      "prs": [],
+      "source": "docs/mvp-implementation-evidence-crosswalk.md",
+      "note": "Static crosswalk references only; implementation coverage and current execution require review."
+    },
+    {
+      "id": "REM-032",
+      "implementation": {
+        "files": [
+          "elaboration.py"
+        ],
+        "completeness": "partial"
+      },
+      "tests": [
+        {
+          "path": "tests/test_elaboration.py",
+          "command": "python -m unittest discover -s tests -p test_elaboration.py",
+          "result": "not_run"
+        }
+      ],
+      "issues": [
+        32
+      ],
+      "prs": [],
+      "source": "docs/post-mvp-implementation-evidence-crosswalk.md",
+      "note": "Static crosswalk references only; implementation coverage and current execution require review."
+    },
+    {
+      "id": "REM-033",
+      "implementation": {
+        "files": [
+          "semiconductor_model.py",
+          "spec_expression.py"
+        ],
+        "completeness": "partial"
+      },
+      "tests": [],
+      "issues": [
+        32
+      ],
+      "prs": [],
+      "source": "docs/post-mvp-implementation-evidence-crosswalk.md",
+      "note": "Static crosswalk references only; implementation coverage and current execution require review."
+    },
+    {
+      "id": "REM-034",
+      "implementation": {
+        "files": [],
+        "completeness": "partial"
+      },
+      "tests": [],
+      "issues": [
+        32
+      ],
+      "prs": [],
+      "source": "docs/post-mvp-implementation-evidence-crosswalk.md",
+      "note": "Static crosswalk references only; implementation coverage and current execution require review."
+    },
+    {
+      "id": "REM-035",
+      "implementation": {
+        "files": [],
+        "completeness": "partial"
+      },
+      "tests": [
+        {
+          "path": "tests/contracts/check_partition_exploration.mjs",
+          "command": "python tests/contracts/check_partition_exploration.mjs",
+          "result": "not_run"
+        }
+      ],
+      "issues": [
+        32
+      ],
+      "prs": [],
+      "source": "docs/post-mvp-implementation-evidence-crosswalk.md",
+      "note": "Static crosswalk references only; implementation coverage and current execution require review."
+    },
+    {
+      "id": "REM-037",
+      "implementation": {
+        "files": [],
+        "completeness": "partial"
+      },
+      "tests": [],
+      "issues": [
+        48
+      ],
+      "prs": [],
+      "source": "docs/post-mvp-implementation-evidence-crosswalk.md",
+      "note": "Static crosswalk references only; implementation coverage and current execution require review."
+    },
+    {
+      "id": "REM-038",
+      "implementation": {
+        "files": [
+          "evidence.py",
+          "uvm_adapter.py"
+        ],
+        "completeness": "partial"
+      },
+      "tests": [
+        {
+          "path": "tests/test_uvm_adapter.py",
+          "command": "python -m unittest discover -s tests -p test_uvm_adapter.py",
+          "result": "not_run"
+        }
+      ],
+      "issues": [
+        33
+      ],
+      "prs": [],
+      "source": "docs/post-mvp-implementation-evidence-crosswalk.md",
+      "note": "Static crosswalk references only; implementation coverage and current execution require review."
+    },
+    {
+      "id": "REM-039",
+      "implementation": {
+        "files": [
+          "semiconductor_model.py"
+        ],
+        "completeness": "partial"
+      },
+      "tests": [],
+      "issues": [
+        39
+      ],
+      "prs": [],
+      "source": "docs/post-mvp-implementation-evidence-crosswalk.md",
+      "note": "Static crosswalk references only; implementation coverage and current execution require review."
+    },
+    {
+      "id": "REM-040",
+      "implementation": {
+        "files": [
+          "hierarchy.py",
+          "sarif_adapter.py",
+          "sdc_inspect.py"
+        ],
+        "completeness": "partial"
+      },
+      "tests": [],
+      "issues": [
+        39
+      ],
+      "prs": [],
+      "source": "docs/post-mvp-implementation-evidence-crosswalk.md",
+      "note": "Static crosswalk references only; implementation coverage and current execution require review."
+    },
+    {
+      "id": "REM-041",
+      "implementation": {
+        "files": [
+          "task_router.py"
+        ],
+        "completeness": "partial"
+      },
+      "tests": [],
+      "issues": [
+        34
+      ],
+      "prs": [],
+      "source": "docs/post-mvp-implementation-evidence-crosswalk.md",
+      "note": "Static crosswalk references only; implementation coverage and current execution require review."
+    },
+    {
+      "id": "REM-042",
+      "implementation": {
+        "files": [],
+        "completeness": "partial"
+      },
+      "tests": [],
+      "issues": [
+        34
+      ],
+      "prs": [],
+      "source": "docs/post-mvp-implementation-evidence-crosswalk.md",
+      "note": "Static crosswalk references only; implementation coverage and current execution require review."
+    },
+    {
+      "id": "REM-043",
+      "implementation": {
+        "files": [],
+        "completeness": "partial"
+      },
+      "tests": [
+        {
+          "path": "tests/contracts/check_pattern_reduction.mjs",
+          "command": "python tests/contracts/check_pattern_reduction.mjs",
+          "result": "not_run"
+        }
+      ],
+      "issues": [
+        34
+      ],
+      "prs": [],
+      "source": "docs/post-mvp-implementation-evidence-crosswalk.md",
+      "note": "Static crosswalk references only; implementation coverage and current execution require review."
+    },
+    {
+      "id": "REM-044",
+      "implementation": {
+        "files": [
+          "providers.py"
+        ],
+        "completeness": "partial"
+      },
+      "tests": [
+        {
+          "path": "tests/test_providers.py",
+          "command": "python -m unittest discover -s tests -p test_providers.py",
+          "result": "not_run"
+        }
+      ],
+      "issues": [
+        34
+      ],
+      "prs": [],
+      "source": "docs/post-mvp-implementation-evidence-crosswalk.md",
+      "note": "Static crosswalk references only; implementation coverage and current execution require review."
+    },
+    {
+      "id": "REM-045",
+      "implementation": {
+        "files": [],
+        "completeness": "partial"
+      },
+      "tests": [],
+      "issues": [
+        34
+      ],
+      "prs": [],
+      "source": "docs/post-mvp-implementation-evidence-crosswalk.md",
+      "note": "Static crosswalk references only; implementation coverage and current execution require review."
+    },
+    {
+      "id": "REM-046",
+      "implementation": {
+        "files": [
+          "diagram.py"
+        ],
+        "completeness": "partial"
+      },
+      "tests": [
+        {
+          "path": "tests/contracts/check_diagram_editor_roundtrip.py",
+          "command": "python tests/contracts/check_diagram_editor_roundtrip.py",
+          "result": "not_run"
+        },
+        {
+          "path": "tests/test_diagram.py",
+          "command": "python -m unittest discover -s tests -p test_diagram.py",
+          "result": "not_run"
+        }
+      ],
+      "issues": [
+        191,
+        35
+      ],
+      "prs": [],
+      "source": "docs/post-mvp-implementation-evidence-crosswalk.md",
+      "note": "Static crosswalk references only; implementation coverage and current execution require review."
+    },
+    {
+      "id": "REM-047",
+      "implementation": {
+        "files": [
+          "timing_binding.py",
+          "waveform.py"
+        ],
+        "completeness": "partial"
+      },
+      "tests": [
+        {
+          "path": "tests/contracts/check_timing_editor_roundtrip.py",
+          "command": "python tests/contracts/check_timing_editor_roundtrip.py",
+          "result": "not_run"
+        },
+        {
+          "path": "tests/test_timing_binding.py",
+          "command": "python -m unittest discover -s tests -p test_timing_binding.py",
+          "result": "not_run"
+        },
+        {
+          "path": "tests/test_timing_binding_http.py",
+          "command": "python -m unittest discover -s tests -p test_timing_binding_http.py",
+          "result": "not_run"
+        },
+        {
+          "path": "tests/test_waveform.py",
+          "command": "python -m unittest discover -s tests -p test_waveform.py",
+          "result": "not_run"
+        }
+      ],
+      "issues": [
+        35
+      ],
+      "prs": [],
+      "source": "docs/post-mvp-implementation-evidence-crosswalk.md",
+      "note": "Static crosswalk references only; implementation coverage and current execution require review."
+    },
+    {
+      "id": "REM-048",
+      "implementation": {
+        "files": [
+          "sael_mcp.py"
+        ],
+        "completeness": "partial"
+      },
+      "tests": [
+        {
+          "path": "tests/test_mcp.py",
+          "command": "python -m unittest discover -s tests -p test_mcp.py",
+          "result": "not_run"
+        }
+      ],
+      "issues": [
+        35
+      ],
+      "prs": [],
+      "source": "docs/post-mvp-implementation-evidence-crosswalk.md",
+      "note": "Static crosswalk references only; implementation coverage and current execution require review."
+    },
+    {
+      "id": "REM-049",
+      "implementation": {
+        "files": [],
+        "completeness": "partial"
+      },
+      "tests": [],
+      "issues": [
+        36
+      ],
+      "prs": [],
+      "source": "docs/post-mvp-implementation-evidence-crosswalk.md",
+      "note": "Static crosswalk references only; implementation coverage and current execution require review."
+    },
+    {
+      "id": "REM-050",
+      "implementation": {
+        "files": [
+          "examples/noc_credit/verif/noc_credit_oracle.py",
+          "examples/noc_credit/verif/noc_credit_smoke_tb.sv",
+          "examples/noc_credit/verif/noc_credit_sva.sv"
+        ],
+        "completeness": "partial"
+      },
+      "tests": [
+        {
+          "path": "tests/test_noc_credit_oracle.py",
+          "command": "python -m unittest discover -s tests -p test_noc_credit_oracle.py",
+          "result": "not_run"
+        },
+        {
+          "path": "tests/test_noc_credit_rtl.py",
+          "command": "python -m unittest discover -s tests -p test_noc_credit_rtl.py",
+          "result": "not_run"
+        }
+      ],
+      "issues": [
+        36
+      ],
+      "prs": [],
+      "source": "docs/post-mvp-implementation-evidence-crosswalk.md",
+      "note": "Static crosswalk references only; implementation coverage and current execution require review."
+    },
+    {
+      "id": "REM-051",
+      "implementation": {
+        "files": [],
+        "completeness": "partial"
+      },
+      "tests": [],
+      "issues": [
+        36
+      ],
+      "prs": [],
+      "source": "docs/post-mvp-implementation-evidence-crosswalk.md",
+      "note": "Static crosswalk references only; implementation coverage and current execution require review."
+    },
+    {
+      "id": "REM-052",
+      "implementation": {
+        "files": [],
+        "completeness": "partial"
+      },
+      "tests": [],
+      "issues": [
+        36
+      ],
+      "prs": [],
+      "source": "docs/post-mvp-implementation-evidence-crosswalk.md",
+      "note": "Static crosswalk references only; implementation coverage and current execution require review."
+    },
+    {
+      "id": "REM-053",
+      "implementation": {
+        "files": [
+          "document_source.py",
+          "eda_report.py",
+          "sdc_inspect.py"
+        ],
+        "completeness": "partial"
+      },
+      "tests": [],
+      "issues": [
+        37
+      ],
+      "prs": [],
+      "source": "docs/post-mvp-implementation-evidence-crosswalk.md",
+      "note": "Static crosswalk references only; implementation coverage and current execution require review."
+    },
+    {
+      "id": "REM-054",
+      "implementation": {
+        "files": [],
+        "completeness": "partial"
+      },
+      "tests": [],
+      "issues": [
+        37
+      ],
+      "prs": [],
+      "source": "docs/post-mvp-implementation-evidence-crosswalk.md",
+      "note": "Static crosswalk references only; implementation coverage and current execution require review."
+    },
+    {
+      "id": "REM-055",
+      "implementation": {
+        "files": [
+          "release_bundle.py"
+        ],
+        "completeness": "partial"
+      },
+      "tests": [
+        {
+          "path": "tests/contracts/check_m2_migration_rehearsal.py",
+          "command": "python tests/contracts/check_m2_migration_rehearsal.py",
+          "result": "not_run"
+        },
+        {
+          "path": "tests/test_release_bundle.py",
+          "command": "python -m unittest discover -s tests -p test_release_bundle.py",
+          "result": "not_run"
+        }
+      ],
+      "issues": [
+        37
+      ],
+      "prs": [],
+      "source": "docs/post-mvp-implementation-evidence-crosswalk.md",
+      "note": "Static crosswalk references only; implementation coverage and current execution require review."
     }
   ]
 }

@@ -23,7 +23,7 @@ MODULES = ("noc_credit.sv", "noc_input_fifo.sv", "noc_vc_arbiter.sv", "noc_packe
            "noc_credit_counter.sv", "noc_output_mux.sv")
 
 
-def run_smoke(workdir, fault=None):
+def run_smoke(workdir, fault=None, tb=TB, top=TOP):
     """Build and run the smoke bench, optionally with one (file, old, new) fault."""
     sources = []
     for name in MODULES:
@@ -36,8 +36,8 @@ def run_smoke(workdir, fault=None):
         path.write_text(text, encoding="utf8")
         sources.append(str(path))
     build = subprocess.run(
-        ["verilator", "--binary", "--timing", "--top-module", TOP,
-         "--Mdir", str(Path(workdir) / "obj_dir"), "-o", "sim", *sources, str(TB)],
+        ["verilator", "--binary", "--timing", "--top-module", top,
+         "--Mdir", str(Path(workdir) / "obj_dir"), "-o", "sim", *sources, str(tb)],
         capture_output=True, text=True, cwd=workdir)
     if build.returncode:
         raise AssertionError("Verilator build failed:\n" + build.stdout + build.stderr)
@@ -48,6 +48,13 @@ def run_smoke(workdir, fault=None):
 
 @unittest.skipUnless(shutil.which("verilator"), "Verilator is required for the RTL run")
 class NocCreditSmokeTest(unittest.TestCase):
+    def test_reset_discards_packet_and_restores_credit(self):
+        with tempfile.TemporaryDirectory() as workdir:
+            code, output = run_smoke(workdir, tb=ROOT / "tests/noc_credit_reset_boundary_tb.sv",
+                                     top="noc_credit_reset_boundary_tb")
+        self.assertEqual(code, 0, output)
+        self.assertIn("PASS reset packet discard and credit restoration", output)
+
     def test_rtl_lints_clean(self):
         lint = subprocess.run(["verilator", "--lint-only", "-Wall", "--top-module", "noc_credit",
                                *(str(RTL_DIR / name) for name in MODULES)],

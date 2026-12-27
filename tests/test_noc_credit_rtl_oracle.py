@@ -103,14 +103,14 @@ def judge_trace(text):
     o = orc.check(trace)
     return dict(edges=len(trace), accepted=o.accepted, oracle_errors=len(o.errors),
                 first_oracle_error=list(o.errors[0]) if o.errors else None,
-                env_violations=len(o.env_violations), done=done)
+                env_violations=len(o.env_violations), packet_env_violations=len(o.packet_env_violations), done=done)
 
 
 def classify(result, kind):
     """normal: PASS only if neither the oracle nor the SVA complains. fault: DETECTED if either does."""
     flagged = result["oracle_errors"] > 0 or result["sva_failed"]
     if kind == "normal":
-        return "FAIL" if flagged or result["accepted"] == 0 else "PASS"
+        return "FAIL" if flagged or result.get("packet_env_violations", 0) or result["accepted"] == 0 else "PASS"
     return "DETECTED" if flagged else "MISSED"
 
 
@@ -168,7 +168,7 @@ class TraceParserAndLogTest(unittest.TestCase):
             self.assertEqual(fault["entries"]["none"]["verdict"], "MISSED")
 
 
-def run_bench(workdir, fault=None, sva=False):
+def run_bench(workdir, fault=None, sva=False, packet_negative=False):
     workdir = Path(workdir)
     sources = []
     for name in MODULES:
@@ -189,7 +189,10 @@ def run_bench(workdir, fault=None, sva=False):
         raise AssertionError("Verilator build failed:\n" + build.stdout + build.stderr)
     # Keep running after a failed assertion so that one environment assumption hit (the injected
     # bad return) does not stop the run and hide later DUT assertion failures.
-    run = subprocess.run([str(workdir / "obj_dir/sim"), "+verilator+error+limit+1000"],
+    args = [str(workdir / "obj_dir/sim"), "+verilator+error+limit+1000"]
+    if packet_negative:
+        args.append("+PACKET_NEGATIVE=1")
+    run = subprocess.run(args,
                          capture_output=True, text=True, cwd=workdir, timeout=300)
     return run.returncode, run.stdout + run.stderr
 
@@ -228,6 +231,18 @@ def control(fault=None):
 
 @unittest.skipUnless(shutil.which("verilator"), "Verilator is required for the RTL run")
 class NocCreditRtlOracleTest(unittest.TestCase):
+    def test_orphan_packet_environment_control(self):
+        with tempfile.TemporaryDirectory() as workdir:
+            code, text = run_bench(workdir, packet_negative=True)
+        self.assertEqual(code, 0, text[-2000:])
+        trace, done = parse_trace(text)
+        oracle = orc.check(trace)
+        self.assertEqual([entry[2] for entry in oracle.packet_env_violations], [orc.BODY, orc.TAIL])
+        self.assertEqual(oracle.errors, [])
+        self.assertGreater(oracle.accepted, 0)  # valid single after reset
+        self.assertEqual(classify(dict(judge_trace(text), sva_failed=False), "normal"), "FAIL")
+        self.assertEqual(done["cycles"], "25")
+
     def test_normal_and_fault_controls_with_oracle_and_sva(self):
         log_dir = os.environ.get("NOC_CREDIT_LOG_DIR") or tempfile.mkdtemp(prefix="noc_credit_logs_")
         normal = control()

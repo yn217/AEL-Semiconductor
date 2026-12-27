@@ -1,0 +1,78 @@
+from decimal import Decimal
+import sys
+from pathlib import Path
+import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+import performance_contract as pc
+
+
+def D(v):
+    return Decimal(str(v))
+
+
+class PerformanceContractTest(unittest.TestCase):
+    def test_malformed_transaction_is_unknown(self):
+        import performance_contract as pc
+        window = dict(start=0, end=10, includeIncomplete=True)
+        for tx in (dict(start=None, end=None, bits=8), dict(start=4, end=3, bits=8),
+                   dict(start=0, end=2, bits=-1)):
+            self.assertEqual(pc.window_transactions([tx], window)['status'], 'unknown')
+
+    def test_peak_and_half_rate(self):  # PERF-D01/D02
+        peak = pc.theoretical_peak(256, 10**9, 1)
+        self.assertEqual(D(peak["gigabytesPerSecond"]), 32)
+        self.assertEqual(peak["kind"], "theoretical")
+        got = pc.bandwidth(128 * 10**9, 1)
+        self.assertEqual(D(got["gigabytesPerSecond"]), 16)
+        self.assertEqual(D(got["bytesPerSecond"]), 16 * 10**9)
+        self.assertEqual(D(pc.compare_to_peak(got, peak)["ratio"]), D("0.5"))
+
+    def test_peak_ddr_transfers(self):
+        self.assertEqual(D(pc.theoretical_peak(64, 10**9, 2)["gigabytesPerSecond"]), 16)
+
+    def test_invalid_inputs_unknown(self):
+        for r in (pc.bandwidth(None, 1), pc.bandwidth(8, 0), pc.bandwidth(-1, 1), pc.bandwidth(True, 1),
+                  pc.theoretical_peak(256, 0, 1), pc.theoretical_peak(256, "x", 1)):
+            self.assertEqual(r["status"], "unknown")
+
+    def test_latency_bases_fixed(self):
+        ev = dict(request=1, accept=3, response=10)
+        self.assertEqual(pc.latency(ev, "request-accept")["seconds"], "2")
+        self.assertEqual(pc.latency(ev, "request-response")["seconds"], "9")
+        self.assertEqual(pc.latency(ev, "accept-response")["seconds"], "7")
+        self.assertEqual(pc.latency(ev, "start-end")["reasons"], ["unknown-basis"])
+        self.assertEqual(pc.latency(dict(request=1), "accept-response")["reasons"], ["missing-event"])
+        self.assertEqual(pc.latency(dict(request=5, accept=3), "request-accept")["reasons"], ["negative-latency"])
+
+    def test_max_not_replaced_by_mean_and_percentile_method(self):  # PERF-D03
+        s = pc.latency_summary([1, 2, 3, 4, 100], [50, 99], "nearest-rank")
+        self.assertEqual(s["max"], "100")
+        self.assertEqual(s["mean"], "22")
+        self.assertEqual([p["value"] for p in s["percentiles"]], ["3", "100"])
+        self.assertEqual(s["percentiles"][0]["method"], "nearest-rank")
+        self.assertEqual(pc.percentile([1, 2, 3, 4], 50, "linear")["value"], "2.5")
+        self.assertEqual(pc.percentile([1, 2], 50, None)["reasons"], ["percentile-method-required"])
+        self.assertEqual(pc.percentile([1, 2], 101, "linear")["status"], "unknown")
+        self.assertEqual(pc.percentile([], 50, "linear")["status"], "unknown")
+
+    def test_window_policy(self):  # PERF-D04
+        tx = [dict(start=0, end=2, bits=100), dict(start=3, end=None, bits=100), dict(start=0, end=20, bits=100)]
+        w = dict(start=0, end=10, includeIncomplete=False)
+        r = pc.window_transactions(tx, w)
+        self.assertEqual((r["counted"], r["incompleteCount"], r["bitsPerSecond"]), (1, 1, "10"))
+        self.assertEqual(pc.window_transactions(tx, dict(w, includeIncomplete=True))["counted"], 2)
+        self.assertEqual(pc.window_transactions(tx, dict(start=0, end=10))["reasons"], ["incomplete-policy-required"])
+        self.assertEqual(pc.window_transactions(tx, dict(includeIncomplete=True))["reasons"], ["measurement-window-undefined"])
+        self.assertEqual(pc.window_transactions(tx, dict(start=5, end=5, includeIncomplete=True))["status"], "unknown")
+
+    def test_cross_domain_cycles(self):  # PERF-D05
+        clocks = {"a": 10**9, "b": 5 * 10**8}
+        self.assertEqual(pc.add_cycles([(1, "a"), (1, "b")], clocks)["reasons"], ["cross-domain-cycle-sum"])
+        self.assertEqual(D(pc.cycles_to_seconds(10, "b", clocks)["seconds"]), D("2e-8"))
+        self.assertEqual(pc.cycles_to_seconds(10, "c", clocks)["reasons"], ["missing-clock"])
+        self.assertEqual(D(pc.add_cycles([(2, "a"), (3, "a")], clocks)["seconds"]), D("5e-9"))
+
+
+if __name__ == "__main__":
+    unittest.main()

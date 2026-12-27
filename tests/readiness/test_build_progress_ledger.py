@@ -37,7 +37,8 @@ class ProgressLedgerTests(unittest.TestCase):
         self.assertEqual([k[x]['denominator'] for x in ('要求', '受入', 'DEV', 'REM')], [48, 96, 20, 55])
         self.assertEqual(out['summary']['totalUniqueIds'], 219)
         self.assertEqual(len(k['要求']['unclassified']), 1)
-        self.assertEqual(k['要求']['byState']['未着手'], 48)
+        self.assertGreater(k['要求']['byState']['部分'], 0)
+        self.assertEqual(k['要求']['byState']['未着手'] + k['要求']['byState']['部分'], 48)
         self.assertEqual(problems, [])
         self.assertEqual([f['kind'] for f in findings], ['unclassified-scope'])
 
@@ -111,6 +112,30 @@ class ProgressLedgerTests(unittest.TestCase):
             out, problems, _ = build(sandbox(d, links))
             self.assertEqual(state_of(out, 'PRD-001'), '未着手')
             self.assertEqual(problems[0]['problem'], 'implementation file missing')
+
+    def test_related_evidence_and_unknown_author_cannot_approve(self):
+        with tempfile.TemporaryDirectory() as d:
+            links = [{'id': 'DEV-005', 'implementation': {'files': ['impl.py'], 'completeness': 'complete'},
+                      'tests': [{'path': 'test_impl.py', 'command': 'python test_impl.py', 'result': 'pass'}],
+                      'issues': [16], 'acceptance': {'reviewer': 'reviewer', 'decision': 'approved'}}]
+            out, problems, _ = build(sandbox(d, links))
+            self.assertEqual(state_of(out, 'DEV-005'), '試験合格')
+            self.assertTrue(problems)
+            row = next(r for r in out['ledger']['rows'] if r['id'] == 'PRD-001')
+            self.assertIn('DEV-005', [r['id'] for r in row['relatedEvidence']])
+            self.assertEqual(row['state'], '未着手')
+
+    def test_scenario_design_is_not_execution_evidence(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = sandbox(d)
+            path = root / 'tests/contracts/workbench-scenarios.json'
+            path.parent.mkdir(parents=True)
+            path.write_text(json.dumps({'scenarios': [{'id': 'SC-1', 'covers': ['AT-001', 'UNKNOWN']}]}) , encoding='utf8')
+            out, _, _ = build(root)
+            row = next(r for r in out['ledger']['rows'] if r['id'] == 'AT-001')
+            self.assertEqual(row['state'], '未着手')
+            self.assertEqual(row['designEvidence'][0]['state'], 'design_only')
+            self.assertEqual(out['audit']['unmatchedDesignRefs'], [{'id': 'UNKNOWN', 'scenarios': ['SC-1']}])
 
     def test_duplicates_and_dangling_are_reported_not_double_counted(self):
         def mutate(m):

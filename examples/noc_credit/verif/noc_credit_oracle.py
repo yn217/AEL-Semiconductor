@@ -21,6 +21,7 @@ class Oracle:
         self.reset()
         self.errors = []
         self.env_violations = []
+        self.packet_env_violations = []
         self.cycle = 0
         self.accepted = 0
 
@@ -31,6 +32,8 @@ class Oracle:
         self.pend = None
         self.stall = None
         self.rr = 0
+        self.input_packet_open = [False] * 4
+        self.packet_blocked = False
 
     def fail(self, rule, text):
         self.errors.append((self.cycle, rule, text))
@@ -47,6 +50,10 @@ class Oracle:
         self.cycle += 1
         if not r["rst_n"]:
             self.reset()
+            return
+        # Recovery from malformed input packets is unspecified. Resume checking
+        # after a coordinated reset rather than inventing a recovery policy.
+        if self.packet_blocked:
             return
         src = None
         if self.stall is not None and not (r["out_valid"] and
@@ -107,6 +114,13 @@ class Oracle:
         for i in range(2):
             if r["in_valid"][i] and r["in_ready"][i]:
                 s = 2 * i + r["in_vc"][i]
+                typ = r["in_type"][i]
+                if (self.input_packet_open[s] and typ not in (BODY, TAIL) or
+                        not self.input_packet_open[s] and typ not in (HEAD, SINGLE)):
+                    self.packet_env_violations.append((self.cycle, s, typ))
+                    self.packet_blocked = True
+                    continue
+                self.input_packet_open[s] = typ in (HEAD, BODY)
                 if len(self.queue[s]) >= self.depth:
                     self.fail("REQ-NOC-006", "input accepted into a full FIFO")
                 else:

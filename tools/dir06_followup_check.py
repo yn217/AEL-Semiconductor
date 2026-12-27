@@ -20,7 +20,8 @@ def collect(path):
     sys.modules[name] = module
     try:
         spec.loader.exec_module(module)
-        suite = unittest.defaultTestLoader.loadTestsFromModule(module)
+        # Collection must not inherit a caller's `unittest -k` filter.
+        suite = unittest.TestLoader().loadTestsFromModule(module)
         def walk(item):
             if isinstance(item, unittest.TestSuite):
                 for child in item:

@@ -872,6 +872,7 @@ include viewer/features/gap-review/review.js
 include viewer/features/gap-review/session-draft.mjs
 include viewer/features/gap-review/statement-conversion.mjs
 include viewer/features/gap-review/timing-draft.mjs
+include viewer/features/gap-review/trace-candidate-diff.mjs
 include viewer/features/judgment/judgment-workbench.mjs
 include viewer/features/operation-combination/fsm-editor.mjs
 include viewer/features/operation-combination/gap-basis.mjs
@@ -908,6 +909,7 @@ include viewer/features/spec-rtl/spec-files.mjs
 include viewer/features/spec-rtl/topology.js
 include viewer/features/trace-graph/matrix-data.js
 include viewer/features/trace-graph/matrix.js
+include viewer/features/trace-graph/reverse-target.mjs
 include viewer/features/trace-graph/trace-dock.mjs
 include viewer/features/trace-graph/trace-graph-view.mjs
 include viewer/features/trace-graph/trace-graph.mjs
@@ -955,6 +957,7 @@ include viewer/rendering/diagram-paint.mjs
 include viewer/rendering/highlight-jobs.mjs
 include viewer/rendering/interval-window.mjs
 include viewer/rendering/link-overlay.js
+include viewer/rendering/local-trace-directions.mjs
 include viewer/rendering/markdown-line.js
 include viewer/rendering/math-preview.mjs
 include viewer/rendering/performance-scale.mjs
