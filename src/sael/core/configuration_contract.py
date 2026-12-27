@@ -105,11 +105,23 @@ def _candidate(spec):
     return out, None
 
 
-def resolve(parameters, overrides=None, constraints=(), profile=None, snapshot=None):
+def _bind_expressions(parameters, expressions):
+    out = {}
+    for name, spec in parameters.items():
+        ref = spec.get("derivedExprRef")
+        if ref is not None and "derivedExpr" not in spec and ref in expressions:
+            spec = dict(spec, derivedExpr=expressions[ref])
+        out[name] = spec
+    return out
+
+
+def resolve(parameters, overrides=None, constraints=(), profile=None, snapshot=None, expressions=None):
     """Resolve values with provenance (default/profile_override/derived). Missing evidence stays unknown.
 
-    profile/snapshot are echoed as given; None means not stated (unknown), never a default."""
+    profile/snapshot are echoed as given; None means not stated (unknown), never a default.
+    expressions maps derivedExprRef ids to dependency expression text."""
     overrides = overrides or {}
+    parameters = _bind_expressions(parameters, expressions or {})
     graph = dependency_order(parameters)
     result = {"order": graph, "parameters": {}, "constraints": [], "status": LEGAL,
               "profile": profile, "snapshot": snapshot}
@@ -122,12 +134,15 @@ def resolve(parameters, overrides=None, constraints=(), profile=None, snapshot=N
     unresolved = graph["unresolvedRefs"]
     for name in graph["order"]:
         spec = parameters[name]
-        if spec.get("type") not in _TYPES or (spec.get("type") == "Enum" and not isinstance(spec.get("values"), list)):
-            out[name] = _entry(UNKNOWN, reason="type or legal domain is missing or not supported")
+        if spec.get("type") not in _TYPES:
+            out[name] = _entry(UNKNOWN, reason="type is missing or not supported")
             continue
         spec, reason = _candidate(spec)
         if spec is None:
             out[name] = _entry(UNKNOWN, reason=reason)
+            continue
+        if spec.get("type") == "Enum" and not isinstance(spec.get("values"), list):
+            out[name] = _entry(UNKNOWN, reason="legal domain is missing for Enum")
             continue
         if name in unresolved:
             out[name] = _entry(UNKNOWN, reason="unresolved dependency: " + ", ".join(unresolved[name]))
@@ -166,7 +181,8 @@ def resolve(parameters, overrides=None, constraints=(), profile=None, snapshot=N
             out[name] = _entry(ILLEGAL, source, raw, str(error))
     bad_override = [n for n in overrides if n not in parameters]
     for name in bad_override:
-        out[name] = _entry(ILLEGAL, "profile_override", overrides[name], "override of an undeclared parameter")
+        out[name] = _entry(UNKNOWN, "profile_override",
+                           reason="override of an undeclared parameter; docs/44 9.2 gives no rule for it")
     for index, constraint in enumerate(constraints):
         outcome = _constraint(constraint, values, out)
         outcome["index"] = index

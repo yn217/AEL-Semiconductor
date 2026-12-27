@@ -68,7 +68,8 @@ class ConfigurationContractTests(unittest.TestCase):
         # CFG-D03
         self.assertEqual(cc.resolve(PARAMS, {"DEPTH": 0})["parameters"]["DEPTH"]["legalStatus"], "illegal")
         self.assertEqual(cc.resolve(PARAMS, {"DEPTH": 0})["status"], "illegal")
-        self.assertEqual(cc.resolve(PARAMS, {"NOPE": 1})["status"], "illegal")
+        self.assertEqual(cc.resolve(PARAMS, {"NOPE": 1})["status"], "unknown")
+        self.assertNotIn("value", cc.resolve(PARAMS, {"NOPE": 1})["parameters"]["NOPE"])
         nodefault = {"N": {"type": "UInt"}}
         r = cc.resolve(nodefault)
         self.assertEqual(r["parameters"]["N"]["legalStatus"], "unknown")
@@ -107,6 +108,24 @@ class ConfigurationContractTests(unittest.TestCase):
         r = cc.resolve({"N": dict(candidate, defaultValue={"type": "integer", "value": "0"})})
         self.assertEqual(r["parameters"]["N"]["legalStatus"], "illegal")
         self.assertEqual(cc.resolve({"N": candidate}, {"N": 17})["parameters"]["N"]["legalStatus"], "illegal")
+
+    def test_candidate_enum_domain_is_checked(self):
+        values = {"type": "enum", "values": [{"type": "string", "value": "a"}, {"type": "string", "value": "b"}]}
+        candidate = {"type": "Enum", "typeRef": "T", "legalDomain": values, "defaultValue": {"type": "string", "value": "a"}}
+        r = cc.resolve({"M": candidate})
+        self.assertEqual((r["status"], r["parameters"]["M"]["value"]), ("legal", "a"))
+        self.assertEqual(cc.resolve({"M": candidate}, {"M": "b"})["parameters"]["M"]["value"], "b")
+        self.assertEqual(cc.resolve({"M": candidate}, {"M": "c"})["parameters"]["M"]["legalStatus"], "illegal")
+        bad_default = dict(candidate, defaultValue={"type": "string", "value": "z"})
+        self.assertEqual(cc.resolve({"M": bad_default})["parameters"]["M"]["legalStatus"], "illegal")
+
+    def test_derived_expr_ref_is_bound_from_expressions(self):
+        params = {"D": {"type": "UInt", "default": 4},
+                  "P": {"type": "UInt", "derivedExprRef": "EXPR-1"}}
+        r = cc.resolve(params, expressions={"EXPR-1": "D*2"})
+        self.assertEqual((r["status"], r["parameters"]["P"]["value"]), ("legal", 8))
+        r = cc.resolve(params, expressions={"OTHER": "D*2"})
+        self.assertEqual((r["parameters"]["P"]["legalStatus"], r["status"]), ("unknown", "unknown"))
 
     def test_uninterpretable_candidate_fields_are_unknown(self):
         base = {"type": "UInt", "default": 1}
