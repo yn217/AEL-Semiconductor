@@ -10,7 +10,7 @@ OK = "ok"
 VIOLATION = "violation"
 _OPS = ("read", "write", "execute")
 TRANSLATION_MODES = ("remap", "offset")
-_DECODE_CONDITIONS_EVALUATED = (None, "always", "address_range")
+_DECODE_CONDITIONS_EVALUATED = ("always", "address_range")
 
 
 def _is_int(v):
@@ -88,6 +88,31 @@ def classify_overlap(a, b, translations=None):
     return {"class": "explicit_alias", "reasons": []}
 
 
+def _evidence_issues(raw, trs):
+    """Per region id, reasons that make any access touching the region unknown."""
+    by_id = {}
+    for r in raw:
+        by_id.setdefault(r.get("id"), r)
+    issues = {r.get("id"): [] for r in raw}
+    for r in raw:
+        rid = r.get("id")
+        tref = r.get("translationRef")
+        if tref is not None and not _mode_known(trs, tref):
+            issues[rid].append("translationRef %s unresolved or mode unknown" % tref)
+        aref = r.get("aliasRef")
+        if aref is None:
+            continue
+        partner = by_id.get(aref)
+        if partner is None or partner is r:
+            issues[rid].append("aliasRef %s unresolved" % aref)
+            continue
+        verdict = classify_overlap(r, partner, trs)
+        if verdict["class"] == UNKNOWN:
+            issues[rid].extend(verdict["reasons"])
+            issues[partner.get("id")].extend(verdict["reasons"])
+    return {k: sorted(set(v)) for k, v in issues.items()}
+
+
 def find_overlaps(space, regions, translations=None):
     """Pairwise overlap report. Invalid/unknown regions are reported, not silently skipped."""
     norm = [(r, normalize_region(space, r)) for r in regions]
@@ -119,16 +144,6 @@ def find_overlaps(space, regions, translations=None):
     return {"status": status, "overlaps": overlaps, "regionIssues": issues}
 
 
-def _access_span(scale, access):
-    """Return (start, end, reasons) in bytes. Only single/incr bursts have a defined address sequence."""
-    addr, length = access.get("address"), access.get("lengthBytes")
-    if scale is None or not _is_int(addr) or not _is_int(length) or length <= 0 or addr < 0:
-        return None, None, ["access address/length undefined or invalid"]
-    if access.get("burstKind") not in (None, "single", "incr"):
-        return None, None, ["burst address sequence not defined for burstKind"]
-    return addr * scale, addr * scale + length, []
-
-
 def _error_spec(error_spec, kind):
     spec = (error_spec or {}).get(kind) or {}
     return {"response": spec.get("response", UNKNOWN), "sideEffect": spec.get("sideEffect", UNKNOWN)}
@@ -145,16 +160,21 @@ def _permission(perms, op):
     return None
 
 
-def _judge(regions, start, end, access, error_spec, unknown_extent):
+def _may_cover(region, start, end):
+    if region["end"] is None:
+        return True
+    return max(region["base"], start) < min(region["end"], end)
+
+
+def _judge(regions, start, end, access, error_spec, blockers):
     """Judge every byte segment of [start, end) with one decode rule.
 
-    regions: dicts with id, start, end (bytes, end exclusive), priority, permissions, decodeCondition.
+    regions: dicts with id, start, end (bytes, end exclusive), priority, permissions, decodeCondition,
+    issues (evidence reasons). blockers: reasons from regions whose extent is unknown or invalid.
     Decode miss, permission violation and crossing are separate events, each with its own response
     and side effect taken from error_spec only.
     """
-    geometry, perm_reasons = [], []
-    if unknown_extent:
-        geometry.append("region with unknown extent")
+    geometry, perm_reasons = list(blockers), []
     op = access.get("operation")
     if op not in _OPS:
         perm_reasons.append("operation undefined")
@@ -165,6 +185,8 @@ def _judge(regions, start, end, access, error_spec, unknown_extent):
         if not cands:
             miss = True
             continue
+        for c in cands:
+            geometry.extend(c.get("issues", []))
         if len(cands) > 1:
             prios = [r.get("priority") for r in cands]
             if not all(_is_int(p) for p in prios) or len(set(prios)) != len(prios):
@@ -212,23 +234,14 @@ def _judge(regions, start, end, access, error_spec, unknown_extent):
 
 
 def _check_region_access(space, regions, access):
-    start, end, why = _access_span(_unit_bytes(space), access)
-    if why:
-        return {"status": UNKNOWN, "reasons": why, "events": []}
-    bits = space.get("addressBits")
-    if not _is_int(bits) or bits <= 0:
-        return {"status": UNKNOWN, "reasons": ["addressBits undefined"], "events": []}
-    if not fits_address_width((end - 1) // _unit_bytes(space) + 1, bits):
-        return {"status": VIOLATION, "reasons": ["access exceeds address space (overflow)"],
-                "events": []}
-    norm = [(r, normalize_region(space, r)) for r in regions]
-    valid = [dict(id=r.get("id"), start=n["start"], end=n["end"], priority=r.get("priority"),
-                  permissions=r.get("permissions"), decodeCondition=r.get("decodeCondition"))
-             for r, n in norm if n["status"] == OK]
-    unknown_extent = any(n["status"] == UNKNOWN for _, n in norm)
-    j = _judge(valid, start, end, access, space.get("errorSpec"), unknown_extent)
-    return {"status": j["status"], "reasons": j["reasons"], "regions": j["regions"],
-            "events": j["events"], "byteRange": [start, end]}
+    res = _check_analyzed_access(analyze_space(dict(space, regions=regions)), access)
+    if res["result"] in (UNKNOWN, "invalid"):
+        status = UNKNOWN
+    elif res["events"] or res["result"] == "out_of_space":
+        status = VIOLATION
+    else:
+        status = OK
+    return {"status": status, "reasons": res["reasons"], "regions": res["regions"], "events": res["events"]}
 
 
 def _int(value):
@@ -246,7 +259,7 @@ def _int(value):
 
 def _region(raw, bits, scale):
     base, size = _int(raw.get("base")), _int(raw.get("size"))
-    out = {"id": raw.get("id"), "base": base, "size": size, "end": None,
+    out = {"id": raw.get("id"), "base": None, "size": None, "end": None,
            "priority": raw.get("priority"), "aliasRef": raw.get("aliasRef"),
            "permissions": raw.get("permissions"),
            "decodeCondition": raw.get("decodeCondition"),
@@ -254,13 +267,13 @@ def _region(raw, bits, scale):
            "errorSpecAnchor": raw.get("errorSpecAnchor"), "status": "ok", "reason": None}
     if base is None or size is None:
         out.update(status=UNKNOWN, reason="base/size missing or not an integer")
-    elif base < 0 or size <= 0:
+        return out
+    out["base"], out["size"] = base * scale, size * scale
+    out["end"] = (base + size) * scale
+    if base < 0 or size <= 0:
         out.update(status="invalid", reason="base<0 or size<=0")
-    else:
-        out["base"], out["size"] = base * scale, size * scale
-        out["end"] = (base + size) * scale
-        if not fits_address_width(base + size, bits):
-            out.update(status="invalid", reason="end exceeds 2^addressBits")
+    elif not fits_address_width(base + size, bits):
+        out.update(status="invalid", reason="end exceeds 2^addressBits")
     return out
 
 
@@ -289,6 +302,9 @@ def analyze_space(space, snapshot=None, profile=None):
     trs = space.get("translations") or {}
     if isinstance(trs, list):
         trs = {t.get("id"): t for t in trs if isinstance(t, dict)}
+    issues = _evidence_issues(space.get("regions", []), trs)
+    for r in regions:
+        r["issues"] = issues[r["id"]]
     overlaps = []
     for i, a in enumerate(valid):
         for b in valid[i + 1:]:
@@ -315,32 +331,36 @@ def analyze_space(space, snapshot=None, profile=None):
 def _check_analyzed_access(analysis, access):
     """Judge every byte of an access against the analyzed regions."""
     res = {"snapshot": analysis.get("snapshot"), "profile": analysis.get("profile"),
-           "access": dict(access), "result": UNKNOWN, "reason": None, "regions": [],
+           "access": dict(access), "result": UNKNOWN, "reasons": [], "regions": [],
            "evidence": [], "events": []}
     if analysis["status"] != "ok":
-        res["reason"] = analysis["reason"]
+        res["reasons"] = [analysis["reason"]]
         return res
     addr, length = _int(access.get("address")), _int(access.get("lengthBytes"))
     if addr is None or length is None or addr < 0 or length <= 0:
-        res["result"] = "invalid"
-        res["reason"] = "address/lengthBytes must be integer, address>=0, length>0"
+        res.update(result="invalid", reasons=["address/lengthBytes must be integer, address>=0, length>0"])
         return res
     if access.get("burstKind") not in (None, "single", "incr"):
-        res["reason"] = "burst address sequence is not specified"
+        res["reasons"] = ["burst address sequence is not specified"]
         return res
     scale = analysis.get("unitBytes", 1)
     start = addr * scale
     end = start + length
     if not fits_address_width((end - 1) // scale + 1, analysis["addressBits"]):
-        res["result"] = "out_of_space"
-        res["reason"] = "access exceeds 2^addressBits"
+        res.update(result="out_of_space", reasons=["access exceeds 2^addressBits"])
         return res
     regions = [dict(r, start=r["base"]) for r in analysis["regions"] if r["status"] == "ok"]
-    unknown_extent = any(r["status"] == UNKNOWN for r in analysis["regions"])
-    j = _judge(regions, start, end, access, analysis.get("errorSpec"), unknown_extent)
+    blockers = [f"region {r['id']} extent unknown or invalid" for r in analysis["regions"]
+                if r["status"] != "ok" and _may_cover(r, start, end)]
+    j = _judge(regions, start, end, access, analysis.get("errorSpec"), blockers)
     by_id = {r["id"]: r for r in analysis["regions"]}
-    res.update(result=j["result"], reason=j["reason"], regions=j["regions"], events=j["events"],
+    res.update(result=j["result"], reasons=j["reasons"], regions=j["regions"], events=j["events"],
                evidence=[_evidence(by_id[i]) for i in j["regions"]])
+    return res
+
+
+def _with_reason(res):
+    res["reason"] = "; ".join(res["reasons"]) or None
     return res
 
 
@@ -362,5 +382,5 @@ def check_access(*args):
     if len(args) == 3:
         return _check_region_access(*args)
     if len(args) == 2:
-        return _check_analyzed_access(*args)
+        return _with_reason(_check_analyzed_access(*args))
     raise TypeError("check_access takes (space, regions, access) or (analysis, access)")

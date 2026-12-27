@@ -23,7 +23,8 @@ def space(**kw):
 
 
 def reg(i, base, size, **kw):
-    return dict({"id": i, "base": base, "size": size, "permissions": RW, "priority": 1}, **kw)
+    return dict({"id": i, "base": base, "size": size, "permissions": RW, "priority": 1,
+                 "decodeCondition": "always"}, **kw)
 
 
 def oracle_bytes(base, size):
@@ -72,8 +73,8 @@ class AddrD02(unittest.TestCase):
 class AddrD03(unittest.TestCase):
     def test_word_access_crossing_matches_byte_set_oracle(self):
         spec = dict(unit='word', wordBytes=4, addressBits=4, regions=[
-            dict(id='A', base=0, size=2, permissions=['read']),
-            dict(id='B', base=2, size=2, permissions=['read'])])
+            dict(id='A', base=0, size=2, permissions=['read'], decodeCondition='always'),
+            dict(id='B', base=2, size=2, permissions=['read'], decodeCondition='always')])
         analysis = A.analyze_space(spec)
         for address, length in ((1, 4), (1, 5), (2, 4)):
             covered = set(range(address * 4, address * 4 + length))
@@ -103,7 +104,7 @@ class AddrD03(unittest.TestCase):
 
 
 class AddrD04(unittest.TestCase):
-    tr = {"t": {"kind": "alias"}}
+    tr = {"t": {"kind": "remap"}}
 
     def test_explicit_alias_is_separate_from_unintended_overlap(self):
         a = reg("a", 0x1000, 0x100, priority=2)
