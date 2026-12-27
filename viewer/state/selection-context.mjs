@@ -11,8 +11,10 @@ export function createSelectionContext(project){
   function reset(){for(const lane of [...lanes.keys()])stop(lane);views.clear()}
   function queryKey(options){
     const range=options.range==null?null:JSON.stringify(options.range)
+    const pane=options.pane??null
+    const target=options.target??(pane?panes[pane]?.id:null)??primary?.id??null
     return JSON.stringify([base.project,base.revisionId,base.profile,options.instance??base.instance??null,
-      options.target??primary?.id??null,range,options.analysis??null,options.scope??null,
+      target,pane,pane?panes[pane]?.kind??null:null,range,options.analysis??null,options.scope??null,
       base.snapshotId??null,base.domain??null,comparison])
   }
   function put(key,value){

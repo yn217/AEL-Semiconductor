@@ -37,6 +37,14 @@ class UsabilityEval(unittest.TestCase):
         r = u.aggregate([TASK], [att("HOLD", ev=True), att("HOLD", ev=False)])
         self.assertEqual(r["evidence_check_rate"], 0.5)
 
+    def test_missing_assigned_attempt_stays_in_denominator(self):
+        r = u.aggregate([TASK], [att("HOLD")], assigned_tasks=[TASK["id"], TASK["id"]])
+        self.assertEqual(r["assigned"], 2)
+        self.assertEqual(r["accuracy"], 0.5)
+        self.assertEqual(r["not_run"], 1)
+        with self.assertRaises(ValueError):
+            u.aggregate([TASK], [att("HOLD")], assigned_tasks=[])
+
     def test_time_split(self):
         self.assertEqual(u.split_time({"time": {"reading": 3, "judgment": 2, "gui_wait": 1, "total": 6}})["total"], 6)
         self.assertIn("error", u.split_time({"time": {"reading": 3, "total": 9}}))

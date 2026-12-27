@@ -258,12 +258,21 @@ class DistributionTest(unittest.TestCase):
 class MoveLedgerTest(unittest.TestCase):
     def test_every_recorded_move_matches_the_tree(self):
         ledger = json.loads((ROOT / "inventory" / "dir03-package-moves.json").read_text(encoding="utf8"))
-        self.assertEqual({m["old_path"] for m in ledger["moves"]}, set(WRAPPERS))
+        moved = {m["old_path"] for m in ledger["moves"]}
+        self.assertEqual(len(moved), len(ledger["moves"]))
+        discovered = {p.name for p in ROOT.glob("*.py")
+                      if p.read_text(encoding="utf8").startswith('"""Compatibility module.')}
+        self.assertEqual(moved, set(WRAPPERS) | discovered)
         for move in ledger["moves"]:
             self.assertTrue((ROOT / move["new_path"]).is_file(), move["new_path"])
             self.assertTrue(move["new_path"].startswith("src/sael/" + move["subpackage"] + "/"))
             self.assertTrue((ROOT / move["old_path"]).is_file(), move["old_path"])
-            self.assertIn("src", (ROOT / move["old_path"]).read_text(encoding="utf8"))
+            wrapper = (ROOT / move["old_path"]).read_text(encoding="utf8")
+            if move["old_path"] in WRAPPERS:
+                self.assertIn("src", wrapper)
+            else:
+                self.assertIn(f"from sael.{move['subpackage']} import ", wrapper)
+                self.assertIn("sys.modules[__name__]", wrapper)
             for extra in move.get("split", {}).values():
                 self.assertTrue((ROOT / extra).is_file(), extra)
 

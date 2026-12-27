@@ -42,9 +42,18 @@ def score_attempt(task, att):
     return {"status": status, "correct": decision in task["oracle"]["accept"], "critical": None}
 
 
-def aggregate(tasks, attempts):
+def aggregate(tasks, attempts, assigned_tasks=None):
     """Accuracy over assigned tasks; incomplete/timeout/abort/not-run stay in the denominator."""
     by_id = {t["id"]: t for t in tasks}
+    attempts = list(attempts)
+    if assigned_tasks is not None:
+        from collections import Counter
+        assigned = Counter(assigned_tasks)
+        recorded = Counter(a["task"] for a in attempts)
+        if set(assigned) - by_id.keys() or recorded - assigned:
+            raise ValueError("Attempt records do not match the assigned task set")
+        for task, count in (assigned - recorded).items():
+            attempts.extend({"task": task, "status": "NOT_RUN"} for _ in range(count))
     n = len(attempts)
     correct = crit = checked = completed = 0
     kinds = {}

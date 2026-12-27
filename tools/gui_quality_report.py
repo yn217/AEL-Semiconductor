@@ -102,12 +102,18 @@ def report(data, evidence_root=None):
                 data["guiGatePolicy"], baseline, data.get("humanGateReviews", []))
         except (KeyError, TypeError, ValueError) as exc:
             problems.append("GUI gates: " + str(exc))
+    usability_result = None
+    if tasks and not task_errors:
+        try:
+            usability_result = usability.aggregate(tasks, data.get("attempts", []), data.get("assignedTasks"))
+        except (KeyError, TypeError, ValueError) as exc:
+            problems.append("Usability assignments: " + str(exc))
     return dict(status="BLOCKED" if problems or task_errors or not cov["closable"] or
                 (gui_gates is not None and gui_gates["status"] != "PASS") else "REQUIRES_EVIDENCE_REVIEW",
                 problems=problems, migration=migration_result, behaviorCompatibility=behavior_result, rollback=rollback_result,
                 coverage=cov, criticalBlockers=gate.gate_blockers(obligations, cov),
                 guiGates=gui_gates, localEvidence=evidence,
-                usability=usability.aggregate(tasks, data.get("attempts", [])) if tasks and not task_errors else None,
+                usability=usability_result,
                 taskErrors=task_errors,
                 note="Evidence digests and human approval identities require independent verification.")
 
