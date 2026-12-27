@@ -163,7 +163,9 @@ def reverse(binding, meta, wave_signals, wave_signal_id, tick, domain_id, chart_
     if wave_signal_id not in names:
         return fail("missing", waveSignalId=wave_signal_id)
     name, width = names[wave_signal_id]
-    owners = [s for s in declared.values() if s.get("wavePath") == name and is_int(s.get('width'), 1) and s['width'] == width
+    if sum(1 for _, path, _ in wave_signals if path == name) != 1:
+        return fail("domainOrSignalMismatch", waveSignalId=wave_signal_id)
+    owners =[s for s in declared.values() if s.get("wavePath") == name and is_int(s.get('width'), 1) and s['width'] == width
               and s.get("domainId") == domain_id]
     if len(owners) != 1:
         return fail("domainOrSignalMismatch", waveSignalId=wave_signal_id)

@@ -43,6 +43,19 @@ class TimingBindingTests(unittest.TestCase):
         self.assertEqual(timing_binding.resolve(self.binding, self.request, self.meta, self.signals)['status'],
                          'invalidRequest')
 
+    def test_reverse_refuses_unit_ambiguous_wave_path_and_out_of_range_tick(self):
+        version = dict(timingId='T1', revision='r2', contentHash='c2')
+        sid = next(sid for sid, name, _ in self.signals if name == 'top.data')
+        self.binding['clockDomains']['core']['timeUnit'] = '1ps'
+        self.assertEqual(timing_binding.reverse(self.binding, self.meta, self.signals, sid, 20, 'core', version)
+                         ['reason'], 'timeUnit')
+        self.binding['clockDomains']['core']['timeUnit'] = '1ns'
+        duplicated = self.signals + [(99, 'top.data', 4)]
+        self.assertEqual(timing_binding.reverse(self.binding, self.meta, duplicated, sid, 20, 'core', version)
+                         ['status'], 'domainOrSignalMismatch')
+        self.assertEqual(timing_binding.reverse(self.binding, self.meta, self.signals, sid, 21, 'core', version)
+                         ['status'], 'outOfRange')
+
     def setUp(self):
         self.tmp = TemporaryDirectory()
         root = Path(self.tmp.name)
