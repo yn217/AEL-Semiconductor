@@ -267,11 +267,11 @@ export function createTraceSourceIndex(lookup,{onStart,onReady,onError,
       return
     }
     if(existing)return
-    let examined=0
+    let examined=0,referenceWork=0
     for(const {target} of entry.index.iterate(window.first,window.last)){
       // Many overlapping ranges can make even a viewport query expensive.
       // Build a root-specific index only for this dense case, off the frame.
-      if(++examined>512){
+      if(++examined>512||referenceWork>=2048){
         if(!existing&&densePending<4){
           const job={index:null};dense.set(denseKey,job);densePending++
           while(dense.size>8)dense.delete(dense.keys().next().value)
@@ -327,6 +327,9 @@ export function createTraceSourceIndex(lookup,{onStart,onReady,onError,
         if(!job?.refs)continue
         refs=job.refs
       }else{
+        // Several moderately dense lines can be as expensive as one huge
+        // line. Switch to the cooperative index after a bounded frame budget.
+        referenceWork+=input.length
         const seen=new Set()
         for(const ref of input)addReference(ref,refs,seen)
       }

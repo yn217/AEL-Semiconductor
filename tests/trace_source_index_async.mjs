@@ -171,4 +171,28 @@ assert.deepEqual(targetEvents,[['start',1],['ready',0],['start',1],['ready',0]])
   }
   index.dispose()
 }
+// Many moderately dense visible rows must not multiply the synchronous
+// per-row reference budget. The filtered index completes cooperatively.
+{
+  let stateReads=0
+  const targets=Array.from({length:200},(_,i)=>({
+    anchor:{id:'D'+i,artifact:'RTL',snapshot:{span:{startLine:1,endLine:1}}},
+    refs:Array.from({length:32},(_,j)=>({node:{id:'REQ'},t:{id:`T${i}-${j}`,
+      get reviewState(){stateReads++;return i===199&&j===31?'approved':'proposed'}}}))
+  }))
+  const index=createTraceSourceIndex(()=>null,{
+    yieldControl:()=>new Promise(resolve=>pauses.push(resolve)),onReady:()=>{}
+  })
+  const window={first:1,last:1}
+  const drain=async()=>{while(pauses.length){pauses.shift()();await new Promise(resolve=>setImmediate(resolve))}}
+  assert.deepEqual(index.windowTargets(targets,'RTL',window,'REQ'),[])
+  await drain()
+  assert.deepEqual([...index.windowTargets(targets,'RTL',window,'REQ')],[])
+  assert.equal(stateReads,2048,'synchronous reference filtering is bounded')
+  await drain()
+  assert.equal(stateReads,2048+200*32,'remaining filtering runs in the cooperative build')
+  assert.deepEqual([...index.windowTargets(targets,'RTL',window,'REQ')].map(t=>t.anchor.id),['D199'])
+  assert.equal(stateReads,2048+200*32,'cached queries do not rescan references')
+  index.dispose()
+}
 console.log('Cooperative trace source and target indexes: PASS')
