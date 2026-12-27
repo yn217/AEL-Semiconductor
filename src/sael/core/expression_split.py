@@ -15,9 +15,11 @@ def bool_split():
 
 
 def integer_partition(boundaries, lower, upper):
-    bs = sorted(set(boundaries))
-    if not bs or not all(type(x) is int for x in bs + [lower, upper]) or lower > upper:
+    if (not isinstance(boundaries, (list, tuple, set, frozenset)) or not boundaries
+            or not all(type(x) is int for x in boundaries)
+            or type(lower) is not int or type(upper) is not int or lower > upper):
         raise ValueError("Invalid integer domain")
+    bs = sorted(set(boundaries))
     points = sorted({v for b in bs for v in (b - 1, b, b + 1) if lower <= v <= upper})
     segments, start = [], lower
     for b in bs:
@@ -144,6 +146,8 @@ def split_condition(text, domains, *, language=None, expected_context=None, actu
     if analysis["status"] in ("unsupported", "error", "limit"):
         return dict(status=analysis["status"], cells=[], diagnostics=analysis["diagnostics"])
     refs = analysis["dependencies"]
+    if not isinstance(domains, dict):
+        return stop("error", "BAD_DOMAIN", "domains must be an object")
     missing = [r for r in refs if r not in domains]
     if missing:
         return stop("unknown", "NO_DOMAIN", "no domain declared for: " + ", ".join(missing))
@@ -173,11 +177,16 @@ def split_condition(text, domains, *, language=None, expected_context=None, actu
     try:
         for ref in refs:
             d = domains[ref]
+            if not isinstance(d, dict):
+                raise ValueError(f"domain of {ref} must be an object")
             kind = d.get("kind")
             if kind == "bool":
                 atoms[ref] = [dict(label=str(c["kind"]), binding=None if c["value"] is None
                                    else dict(type="Bool", value=c["value"])) for c in bool_split()]
             elif kind == "int":
+                if (not all(type(d.get(name)) is int for name in ("k", "lower", "upper"))
+                        or d["lower"] > d["upper"]):
+                    raise ValueError(f"integer domain of {ref} needs integer k, lower <= upper")
                 found, only_comparisons = boundaries(ref)
                 if None in found or d["k"] not in found or not only_comparisons:
                     return stop("unknown", "BOUNDARY_MISMATCH",

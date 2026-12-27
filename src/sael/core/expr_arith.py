@@ -27,12 +27,13 @@ def _operand_problem(args):
     for arg in args:
         if isinstance(arg, dict) and arg.get('type') == 'Bits':
             return _fail('unsupported', 'BITS_ARITHMETIC', 'Bits arithmetic needs explicit cast/width contracts')
-    if any(arg is None for arg in args):
-        return _fail('unknown', 'UNOBSERVED', 'an operand was not observed')
-    if not all(_valid(arg) for arg in args):
+    known = [arg for arg in args if arg is not None]
+    if not all(_valid(arg) for arg in known):
         return _fail('error', 'TYPE_MISMATCH', 'operands must be valid Int or UInt values')
-    if len({arg['type'] for arg in args}) > 1:
+    if len({arg['type'] for arg in known}) > 1:
         return _fail('error', 'TYPE_MISMATCH', 'operands must have the same type')
+    if len(known) != len(args):
+        return _fail('unknown', 'UNOBSERVED', 'an operand was not observed')
     return None
 
 
@@ -51,7 +52,7 @@ def binary(op, a, b):
     else:
         return _fail('unsupported', 'UNSUPPORTED_OPERATOR', f'operator {op!r} is not an integer operator')
     if kind == 'UInt' and result < 0:
-        return _fail('error', 'UINT_NEGATIVE', f'UInt result {result} is negative')
+        return _fail('error', 'UINT_NEGATIVE', 'UInt result is negative')
     return _ok(kind, result)
 
 

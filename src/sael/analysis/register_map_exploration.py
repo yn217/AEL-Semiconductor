@@ -220,3 +220,61 @@ def explore(register, declarations, obligations=None, profile_id=None, spec_vers
                 unexplored=[a for a in AXES if axes[a]["status"] == "unexplored"],
                 unmappedObligations=[a for a in AXES
                                      if axes[a]["status"] == "explored" and not axes[a]["obligationRefs"]])
+
+
+def candidate_page(register, axis, values, *, profile_id, spec_version, snapshot_id, cursor=None,
+                   size=100, anchor_refs=()):
+    """Enumerate an explicitly supplied finite CSR input space without approving its cases.
+
+    The cursor is bound to the register, input axes and review context. Expectations
+    use the same anchored derivation rules as manually supplied cases.
+    """
+    from exploration_plan import mixed_radix, product_count
+    from integer_partitions import digest
+
+    if axis not in AXES or not isinstance(values, dict) or not values:
+        raise ValueError("Invalid CSR input space")
+    allowed = set(_INT_INPUTS + _BOOL_INPUTS + ("access", "priority"))
+    if not set(REQUIRED_INPUTS[axis]) <= set(values) or set(values) - allowed:
+        raise ValueError("CSR input space has missing or unsupported inputs")
+    if any(not isinstance(v, list) or not 1 <= len(v) <= 1000 for v in values.values()):
+        raise ValueError("Each CSR input needs a nonempty finite list")
+    for name, entries in values.items():
+        for value in entries:
+            _check_inputs(register, {name: value})
+        if len(set(entries)) != len(entries):
+            raise ValueError("Duplicate CSR input value: " + name)
+    if not all(isinstance(v, str) and v for v in (profile_id, spec_version, snapshot_id)):
+        raise ValueError("Profile, version and snapshot are required")
+    if not isinstance(anchor_refs, (list, tuple)) or not all(isinstance(a, str) and a for a in anchor_refs):
+        raise ValueError("Invalid source anchors")
+    if type(size) is not int or not 1 <= size <= 100:
+        raise ValueError("Invalid CSR page size")
+    names = sorted(values)
+    sizes = [len(values[n]) for n in names]
+    total = product_count(sizes)
+    scope = digest([register, axis, values, profile_id, spec_version, snapshot_id, list(anchor_refs)])
+    if cursor is None:
+        start = 0
+    else:
+        if (not isinstance(cursor, dict) or cursor.get("scopeDigest") != scope
+                or not isinstance(cursor.get("nextOrdinal"), str)
+                or not cursor["nextOrdinal"].isascii() or not cursor["nextOrdinal"].isdecimal()
+                or len(cursor["nextOrdinal"]) > 256
+                or (len(cursor["nextOrdinal"]) > 1 and cursor["nextOrdinal"][0] == "0")):
+            raise ValueError("CSR cursor does not match the current scope")
+        start = int(cursor["nextOrdinal"])
+    if start > total:
+        raise ValueError("CSR cursor outside the input space")
+    findings = csr_model.check_register(register["width"], register["fields"])
+    structural = any(f["code"] in STRUCTURAL_CODES for f in findings)
+    rows = []
+    end = min(total, start + size)
+    for ordinal in range(start, end):
+        indexes = mixed_radix(ordinal, sizes)
+        case = {name: values[name][i] for name, i in zip(names, indexes)}
+        case["anchorRefs"] = list(anchor_refs)
+        rows.append(dict(ordinal=str(ordinal), **build_case(axis, register, case, ordinal + 1, structural)))
+    return dict(scopeDigest=scope, total=str(total), rows=rows,
+                cursor=dict(scopeDigest=scope, nextOrdinal=str(end)) if end < total else None,
+                status="partial" if end < total else "enumerated", behaviorVerified=False)

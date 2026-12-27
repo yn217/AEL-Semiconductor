@@ -48,6 +48,13 @@ def run_smoke(workdir, fault=None, tb=TB, top=TOP):
 
 @unittest.skipUnless(shutil.which("verilator"), "Verilator is required for the RTL run")
 class NocCreditSmokeTest(unittest.TestCase):
+    def test_counter_rejects_send_at_zero_even_with_return(self):
+        with tempfile.TemporaryDirectory() as workdir:
+            code, output = run_smoke(workdir, tb=ROOT / "tests/noc_credit_counter_boundary_tb.sv",
+                                     top="noc_credit_counter_boundary_tb")
+        self.assertEqual(code, 0, output)
+        self.assertIn("PASS counter boundary", output)
+
     def test_reset_discards_packet_and_restores_credit(self):
         with tempfile.TemporaryDirectory() as workdir:
             code, output = run_smoke(workdir, tb=ROOT / "tests/noc_credit_reset_boundary_tb.sv",

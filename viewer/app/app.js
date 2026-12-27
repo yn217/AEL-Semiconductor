@@ -632,7 +632,8 @@ rasContractButton.textContent='RAS'
 diagnosticsButton.before(rasContractButton)
 bindLazyButton(rasContractButton,async()=>{
   const {setupRasContract}=await import('../features/contracts/ras-contract.mjs')
-  setupRasContract(rasContractButton,{request:fetch,snapshot})
+  setupRasContract(rasContractButton,{request:fetch,snapshot,onAnchor:id=>
+    window.dispatchEvent(new CustomEvent('sael:anchor-jump',{detail:{id}}))})
 },error=>{$('notice').textContent=error.message})
 window.addEventListener('sael:anchor-jump',event=>{
   const id=event.detail.id
@@ -640,6 +641,20 @@ window.addEventListener('sael:anchor-jump',event=>{
   if(!anchor){$('notice').textContent='根拠anchorを解決できません: '+id;return}
   window.dispatchEvent(new CustomEvent('sael:source-jump',{
     detail:{artifact:anchor.artifact,span:anchor.snapshot.span,search:true,relatedIds:[id]}}))
+})
+window.addEventListener('sael:fsm-select',async event=>{
+  const {anchors=[],targetKind}=event.detail||{}
+  const kinds=targetKind==='rtl'?['rtl']:targetKind==='verification'?['test','uvm','sva','checker']:['spec']
+  for(const id of anchors){
+    if(snapshot.windowed&&!db.get(id)&&known.has(id)){
+      try{await fetchWindow(id,new AbortController().signal)}catch{continue}
+    }
+    const anchor=db.get(id)||known.get(id),artifact=anchor&&(db.get(anchor.artifact)||known.get(anchor.artifact))
+    if(anchor?.kind==='Anchor'&&anchor.valid&&kinds.includes(artifact?.artifactKind)){
+      window.dispatchEvent(new CustomEvent('sael:anchor-jump',{detail:{id}}));return
+    }
+  }
+  $('notice').textContent='選択したFSMに対応する原文の根拠が見つかりません。'
 })
 const addressSpaceButton=document.createElement('button')
 addressSpaceButton.textContent='アドレス空間'
@@ -2527,9 +2542,54 @@ bindLazyButton(arbitrationButton,async()=>{
   const {setupArbitrationContract}=await import('../features/contracts/arbitration-contract.mjs')
   setupArbitrationContract(arbitrationButton,{request:fetch,snapshot,files})
 })
+const designDecisionsButton=document.createElement('button')
+designDecisionsButton.textContent='設計判断'
+arbitrationButton.after(designDecisionsButton)
+bindLazyButton(designDecisionsButton,async()=>{
+  const {setupDesignDecisions}=await import('../features/contracts/design-decision.mjs')
+  setupDesignDecisions(designDecisionsButton,{request:fetch,snapshot,jump:openAnalysisAnchor,files})
+},error=>{$('notice').textContent=error.message})
+const validityButton=document.createElement('button')
+validityButton.textContent='信号有効条件'
+designDecisionsButton.after(validityButton)
+bindLazyButton(validityButton,async()=>{
+  const {setupSignalValidity}=await import('../features/contracts/signal-validity.mjs')
+  setupSignalValidity(validityButton,{request:fetch,snapshot,jump:(artifact,line)=>{
+    window.dispatchEvent(new CustomEvent('sael:source-jump',{detail:{artifact,
+      span:{startLine:line,endLine:line,startColumn:1,endColumn:1},search:true,relatedIds:[]}}))
+  }})
+})
+const ownershipButton=document.createElement('button')
+ownershipButton.textContent='資源所有権'
+validityButton.after(ownershipButton)
+bindLazyButton(ownershipButton,async()=>{
+  const {setupOwnership}=await import('../features/contracts/resource-ownership.mjs')
+  setupOwnership(ownershipButton,{request:fetch,snapshot})
+})
+const lifecycleButton=document.createElement('button')
+lifecycleButton.textContent='Transaction 履歴'
+ownershipButton.after(lifecycleButton)
+bindLazyButton(lifecycleButton,async()=>{
+  const {setupLifecycle}=await import('../features/contracts/transaction-lifecycle.mjs')
+  setupLifecycle(lifecycleButton,{request:fetch,snapshot})
+})
+const pressureButton=document.createElement('button')
+pressureButton.textContent='背圧経路'
+lifecycleButton.after(pressureButton)
+bindLazyButton(pressureButton,async()=>{
+  const {setupPressure}=await import('../features/contracts/backpressure.mjs')
+  setupPressure(pressureButton,{request:fetch,snapshot})
+})
+const mappingButton=document.createElement('button')
+mappingButton.textContent='ビット対応'
+pressureButton.after(mappingButton)
+bindLazyButton(mappingButton,async()=>{
+  const {setupMapping}=await import('../features/contracts/bit-mapping.mjs')
+  setupMapping(mappingButton,{request:fetch,snapshot})
+})
 const dftButton=document.createElement('button')
 dftButton.textContent='DFT契約'
-arbitrationButton.after(dftButton)
+mappingButton.after(dftButton)
 bindLazyButton(dftButton,async()=>{
   const {setupDftContract}=await import('../features/contracts/dft-contract.mjs')
   setupDftContract(dftButton,{request:fetch,snapshot})

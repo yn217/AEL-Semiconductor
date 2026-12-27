@@ -18,10 +18,15 @@
       "anchorId": "ANC-SVA-004-1",
       "role": "verification",
       "order": 0
+    },
+    {
+      "anchorId": "ANC-SVA-004-2",
+      "role": "verification",
+      "order": 1
     }
   ],
   "role": "verification",
-  "rationale": "SVAの対応箇所の候補。要求全体の充足は未承認。",
+  "rationale": "SVAの対応範囲の候補。実行と要求全体の充足は未確認。",
   "scope": [
     "default"
   ],

@@ -55,7 +55,7 @@ _AXES = {
 }
 
 
-def explore(profile_id, spec_version, modes=None, out_of_scope=None):
+def explore(profile_id, spec_version, modes=None, out_of_scope=None, pulse_limits=None):
     """Enumerate the docs/40 §8.3 combination candidates (axis values only; thresholds/expectations are not invented).
 
     Pulse min values and expected behaviour are not in the spec, so every row carries unknownChannels=["expected"].
@@ -63,6 +63,18 @@ def explore(profile_id, spec_version, modes=None, out_of_scope=None):
     `out_of_scope` {category: reason} marks a whole category apart from unexplored. `complete` is never True."""
     if not _text(profile_id):
         raise ValueError("profile_id required")
+    if modes is not None and (not isinstance(modes, (list, tuple)) or not all(_text(m) for m in modes)
+                              or len(set(modes)) != len(modes)):
+        raise ValueError("modes must contain distinct nonempty names")
+    pulse_limits = {} if pulse_limits is None else pulse_limits
+    if not isinstance(pulse_limits, dict) or set(pulse_limits) - {"pulse_width", "pulse_interval"}:
+        raise ValueError("Invalid pulse limit axes")
+    for limit in pulse_limits.values():
+        if (not isinstance(limit, dict) or type(limit.get("minimum")) is not int
+                or type(limit.get("step")) is not int or not 0 < limit["step"] <= limit["minimum"]
+                or not _text(limit.get("unit")) or not isinstance(limit.get("sourceAnchors"), list)
+                or not limit["sourceAnchors"] or not all(_text(a) for a in limit["sourceAnchors"])):
+            raise ValueError("Pulse limits need a minimum, positive step, unit and source anchors")
     out_of_scope = out_of_scope or {}
     for cat, why in out_of_scope.items():
         if cat not in CATEGORIES or not _text(why):
@@ -79,6 +91,13 @@ def explore(profile_id, spec_version, modes=None, out_of_scope=None):
             combos = [dict(zip((a for a, _ in axes), vals)) for vals in itertools.product(*(v for _, v in axes))]
         for n, ops in enumerate(combos, 1):
             state, reason = "unexplored", None
+            if cat == "pulse_width_interval":
+                ops = dict(ops)
+                for axis, limit in pulse_limits.items():
+                    offset = {"below_min": -1, "at_min": 0, "above_min": 1}[ops[axis]]
+                    ops[axis + "Value"] = limit["minimum"] + offset * limit["step"]
+                    ops[axis + "Unit"] = limit["unit"]
+                    ops[axis + "SourceAnchors"] = list(limit["sourceAnchors"])
             if cat in out_of_scope:
                 state, reason = "out_of_scope", out_of_scope[cat]
             elif ops is None:

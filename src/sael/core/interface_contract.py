@@ -161,12 +161,26 @@ def _check_bits(b, p, c):
     return _finding(b, "bitMapping", OK, "bits_fully_mapped", orders=sorted(orders))
 
 
-def _check_domain(b, p, c):
+def _check_domain(b, p, c, adapters=None):
     pd, cd = p.get("domainRefs"), c.get("domainRefs")
     if not pd or not cd:
         return _finding(b, "domain", UNKNOWN, "domain_unknown")
     if set(pd) == set(cd):
         return _finding(b, "domain", OK, "domain_equal")
+    ref = b.get("adapterRef")
+    spec = (adapters or {}).get(ref) if ref else None
+    if isinstance(spec, dict) and spec.get("kind") == "cdc":
+        if not _approved(spec) or not (spec.get("sourceAnchorRefs") or spec.get("anchorRef")):
+            return _finding(b, "domain", UNKNOWN, "crossing_contract_unapproved_or_unanchored", adapterRef=ref)
+        if None in _scope_of(p) or _scope_of(spec) != _scope_of(p) or _scope_of(c) != _scope_of(p):
+            return _finding(b, "domain", UNKNOWN, "crossing_contract_scope_unconfirmed", adapterRef=ref)
+        src, dst = spec.get("sourceDomainRefs"), spec.get("targetDomainRefs")
+        if not isinstance(src, list) or not isinstance(dst, list) or not src or not dst:
+            return _finding(b, "domain", UNKNOWN, "crossing_domains_undefined", adapterRef=ref)
+        if set(src) != set(pd) or set(dst) != set(cd):
+            return _finding(b, "domain", MISMATCH, "crossing_domains_differ", adapterRef=ref)
+        return _finding(b, "domain", OK, "crossing_contract_declared", adapterRef=ref,
+                        crossingSafetyVerified=False)
     return _finding(b, "domain", MISMATCH, "domain_differs", crossingContractRequired=True)
 
 
@@ -305,7 +319,7 @@ def evaluate_binding(binding, endpoints, clauses=(), adapters=(), solver_context
     findings = [_check_direction(binding, p, c),
                 _check_width(binding, p, c, _adapter_map(adapters)),
                 _check_bits(binding, p, c),
-                _check_domain(binding, p, c),
+                _check_domain(binding, p, c, _adapter_map(adapters)),
                 _check_reset(binding, p, c),
                 _check_dependency(binding, p, c),
                 _check_profile(binding, p, c, clauses),
@@ -495,10 +509,14 @@ def comb_loop_candidates(edges):
 
 def from_candidate_records(records):
     """Map docs/39 §7.1 candidate records (schema field names) to the analyze() input."""
-    model = {"endpoints": [], "bindings": [], "clauses": []}
+    model = {"definitions": [], "channels": [], "endpoints": [], "bindings": [], "clauses": []}
     for r in records:
         scope = {"profile": r.get("profileId"), "snapshot": r.get("baseSnapshotId")}
-        if r["kind"] == "Endpoint":
+        if r["kind"] == "InterfaceDefinition":
+            model["definitions"].append({**r, **scope})
+        elif r["kind"] == "Channel":
+            model["channels"].append({**r, **scope})
+        elif r["kind"] == "Endpoint":
             model["endpoints"].append({**r, **scope, "port": r["portRef"],
                                        "sourceAnchors": r["sourceAnchorRefs"]})
         elif r["kind"] == "Binding":

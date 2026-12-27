@@ -4276,7 +4276,8 @@ class Handler(BaseHTTPRequestHandler):
                       and (r.get("snapshotId"), r.get("profileId")) == (model.snapshot_id, model.profile)]
             reference_errors = datapath_numeric_model.check_references(scoped)
             view = datapath_numeric.numeric_view(model.snapshot_id, model.profile, admitted["DataFormat"],
-                                                 admitted["NumericOperation"], admitted["PipelineStage"])
+                                                 admitted["NumericOperation"], admitted["PipelineStage"],
+                                                 admitted["ReferenceVector"])
             if rejected or reference_errors:
                 view = dict(view, status="unknown", reason="records rejected or references unresolved",
                             stages=[], operations=[], rejected=rejected, referenceErrors=reference_errors)

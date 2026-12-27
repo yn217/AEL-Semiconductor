@@ -12,7 +12,7 @@ say, or it both states and denies a feature). Nothing is excluded or filled in w
 from hashlib import sha256
 import json
 
-from fsm_memory_obligations import memory_obligations, memory_port_combinations
+from fsm_memory_obligations import classify_accesses, memory_obligations, memory_port_combinations
 
 UNKNOWN = 'unknown'
 REACHABILITY_BASIS = 'the memory model has no initial state or transition relation (docs/35 section 6)'
@@ -236,3 +236,38 @@ def summarize(cells):
     for cell in cells:
         counts[cell['status']] = counts.get(cell['status'], 0) + 1
     return dict(total=len(cells), byStatus=counts)
+
+
+def access_pair_candidate(memory, first, second):
+    """Classify an explicitly supplied pair of port accesses as a draft target.
+
+    Address and mask relations are structural. Different or missing domains do
+    not establish a common edge or a collision result.
+    """
+    obligations = memory_port_combinations(memory)
+    ports = {p['id']: p for p in memory.get('ports', [])}
+    if len(ports) != len(memory.get('ports', [])) or any(p.get('kind') not in PORT_KINDS for p in ports.values()):
+        raise ValueError('Port IDs must be distinct and port kinds valid')
+    for access in (first, second):
+        if (not isinstance(access, dict) or not isinstance(access.get('portRef'), str)
+                or access['portRef'] not in ports):
+            raise ValueError('Access needs a declared portRef')
+        op = access.get('op')
+        if op not in ('read', 'write') or op[0] not in ports[access['portRef']]['kind']:
+            raise ValueError('Access is not supported by its port')
+    if first['portRef'] == second['portRef']:
+        raise ValueError('A port pair requires distinct ports')
+    relation = classify_accesses(memory, first, second)
+    p1, p2 = (ports[a['portRef']] for a in (first, second))
+    d1, d2 = p1.get('domainRef'), p2.get('domainRef')
+    timing = 'same_domain' if d1 and d2 and d1 == d2 else 'unknown'
+    category = {'readread': 'read_read', 'readwrite': 'read_write',
+                'writeread': 'read_write', 'writewrite': 'write_write'}[first['op'] + second['op']]
+    pair = {first['portRef'], second['portRef']}
+    refs = sorted(o['id'] for o in obligations if set(o['scope'].get('ports', [])) == pair)
+    identity = [memory.get(k) for k in ('snapshot', 'profile', 'instance')] + [first, second]
+    digest = sha256(json.dumps(identity, sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:16].upper()
+    return dict(id='MEMP-' + digest, category=category, accesses=[dict(first), dict(second)],
+                relation=relation, timing=timing, obligationRefs=refs, status='unexplored',
+                expectedDefinition='unknown', reachability='unknown', reviewState='candidate',
+                snapshot=memory.get('snapshot'), profile=memory.get('profile'), instanceScope=memory.get('instance'))

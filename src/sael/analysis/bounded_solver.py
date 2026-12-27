@@ -236,9 +236,14 @@ def reach(model, cancel=None):
     limit = model.get('maxAssignments', 100000)
     # Worst case evaluations. The initial scan alone visits every state, so the limit applies even at bound 0.
     cost = state_count + state_count * state_count * input_count * bound
-    approved = [a for a in model.get('assumptions', []) if a.get('reviewState') == 'approved']
+    # A transition model selects its assumptions by reference. Legacy inline models
+    # without assumptionRefs continue to use their supplied approved assumptions.
+    assumptions = model.get('assumptions', [])
+    selected = set(model.get('assumptionRefs') or []) if 'assumptionRefs' in model else None
+    relevant = [a for a in assumptions if selected is None or a.get('id') in selected]
+    approved = [a for a in relevant if a.get('reviewState') == 'approved']
     diagnostics = [dict(code='ASSUMPTION_UNAPPROVED', assumption=a.get('id'))
-                   for a in model.get('assumptions', []) if a.get('reviewState') != 'approved']
+                   for a in relevant if a.get('reviewState') != 'approved']
     digest = sha256(json.dumps(model, sort_keys=True, separators=(',', ':'), default=str).encode()).hexdigest()
     base = dict(taskId=model.get('id'), kind='reachability', scope='bounded', bound=bound,
                 solverVersion=SOLVER_VERSION, inputDigest=digest, stateSpace=state_count,

@@ -1,15 +1,25 @@
 """docs/47 §9.2 order checks over an observed/declared event list. Only orderings passed in are checked; nothing is
 filled from a general power-control sequence, and missing grounds are reported as unknown rather than as a verdict."""
-from power_contract import IN_FLIGHT
+from power_contract import IN_FLIGHT, find_cycles
+from collections import Counter
 
 
 def check_sequence(events, rules):
     """Findings (each with a basis naming the stated rule) for events that violate a stated `before` pair."""
     ids = [e.get("id") for e in events]
-    findings = []
+    edges = [dict(before=first, after=then) for first, then in rules.get("before", [])]
+    cycles = find_cycles(edges)
+    findings = [dict(code="ORDER_CYCLE", cycle=cycle) for cycle in cycles]
+    cyclic = {node for cycle in cycles for node in cycle}
+    counts = Counter(ids)
     for first, then in rules.get("before", []):
         basis = dict(before=first, after=then)
+        if first in cyclic or then in cyclic:
+            continue
         if then not in ids:
+            continue
+        if counts[first] > 1 or counts[then] > 1:
+            findings.append(dict(code="EVENT_OCCURRENCE_UNKNOWN", basis=basis))
             continue
         if first not in ids:
             findings.append(dict(code="MISSING_BEFORE", basis=basis))

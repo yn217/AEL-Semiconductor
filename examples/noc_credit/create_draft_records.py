@@ -15,7 +15,8 @@ FILES = {'ART-SPEC': ('spec', 'specs/noc_credit.md'),
          'ART-RTL-ARB': ('rtl', 'rtl/noc_vc_arbiter.sv'),
          'ART-RTL-OWNER': ('rtl', 'rtl/noc_packet_owner.sv'),
          'ART-RTL-CREDIT': ('rtl', 'rtl/noc_credit_counter.sv'),
-         'ART-TEST': ('test', 'verif/noc_credit_smoke_tb.sv')}
+         'ART-TEST': ('test', 'verif/noc_credit_smoke_tb.sv'),
+         'ART-SVA-NOC': ('sva', 'verif/noc_credit_sva.sv')}
 
 # requirement number -> [(artifact, fragment)]; single-line fragments extend to the line end.
 RTL = {
@@ -31,7 +32,7 @@ RTL = {
         ('ART-RTL-TOP', 'assign cur_src = owner_valid ? owner_src : arb_src;'),
         ('ART-RTL-TOP', 'assign out_valid = rst_n && (owner_valid ?')],
     5: [('ART-RTL-OWNER', "assign packet_done = accept && (accept_type == 2'd2 || accept_type == 2'd3);"),
-        ('ART-RTL-OWNER', "end else if (accept_type == 2'd2) begin"),
+        ('ART-RTL-OWNER', "end else if (accept_type == 2'd2) begin\n        owner_valid <= 1'b0;"),
         ('ART-RTL-ARB', "if (packet_done) rr <= done_src + 2'd1;")],
     6: [('ART-RTL-TOP', "assign pop[s] = accept && cur_src == 2'(s);"),
         ('ART-RTL-ARB', 'if (!owner_valid && out_valid && !out_ready) begin')],
@@ -154,6 +155,25 @@ def main():
             **{'from': dict(id=pattern, fieldId='ST-01')}, relation='realized_by', to=dict(id='ART-TEST'),
             anchors=[dict(anchorId=aid, role='stimulus', order=0)], role='stimulus',
             rationale='smoke benchの該当判定・被覆箇所。独立gold/レビュー前。', scope=['default'], origin='manual'))
+
+
+    # SVA ranges are candidate links. They do not represent execution results.
+    sva_fragments = {
+        2: ['a_update: assert property', 'credit[v] == ledger[v]',
+            'a_send_needs_ledger_credit: assert property'],
+        4: ['a_owner_set: assert property', 'a_owner_keep: assert property'],
+        5: ['a_release: assert property', '$fell(owner_valid) |-> $past(accept'],
+    }
+    for req_no, fragments in sva_fragments.items():
+        suffix = f'{req_no:03d}'
+        ids = [anchor(f'ANC-SVA-{suffix}-{i+1}', 'ART-SVA-NOC', fragment)
+               for i, fragment in enumerate(fragments)]
+        write('traces', dict(base(f'TR-SVA-{suffix}-{suffix}-1', 'Trace'),
+            **{'from': dict(id='REQ-NOC-' + suffix)}, relation='verified_by',
+            to=dict(id='ART-SVA-NOC'),
+            anchors=[dict(anchorId=a, role='verification', order=i) for i, a in enumerate(ids)],
+            role='verification', rationale='SVAの対応範囲の候補。実行と要求全体の充足は未確認。',
+            scope=['default'], origin='manual'))
 
 
 if __name__ == '__main__':

@@ -12,6 +12,7 @@ from interaction_preview import gap_candidates, load_interaction
 from interaction_cases import interaction_diagnostics
 from model_loader import safe_path
 import gap_drafts
+from sael.analysis.gap_questions_candidate import question_for_manual_gap
 from source_completeness import anchor_basis
 
 
@@ -343,6 +344,7 @@ def view(model, gap_id):
     drafts = gap_drafts.review_choices(model, gap) if 'draft_ready' in actions else []
     return dict(gap=gap, state=asdict(state), currentDigest=candidate.digest, actions=actions,
                 snapshotId=model.snapshot_id, profileId=model.profile, anchors=anchors, drafts=drafts,
+                questions=[question_for_manual_gap(gap)],
                 basis=anchor_basis(model, gap['sourceAnchorRefs']),
                 downstream=downstream(model, gap))
 

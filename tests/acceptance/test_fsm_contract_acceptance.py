@@ -184,7 +184,6 @@ class Acceptance(unittest.TestCase):
     def test_at04_normal_fsm_selection_is_dispatched_to_the_viewer(self):
         self.assertTrue([p for p, text in self._viewer_sources().items() if "'sael:fsm-select'" in text])
 
-    @unittest.expectedFailure
     def test_at04_fsm_selection_has_a_receiver_that_moves_to_rtl_and_pattern(self):
         receivers = [p for p, text in self._viewer_sources().items()
                      if re.search(r"addEventListener\(\s*['\"]sael:fsm-select['\"]", text)]

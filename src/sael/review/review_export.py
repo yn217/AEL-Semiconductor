@@ -157,12 +157,21 @@ def reconcile(json_text, csv_text):
     }
     actual = {kind: set() for kind in expected}
     wrong_versions = 0
+    wrong_revisions = []
+    unknown_types = set()
+    revisions = {r["id"]: str(r["revision"]) for r in data["requirements"]}
     for row in csv.DictReader(io.StringIO(csv_text, newline="")):
         if row.get("snapshotId") != data["snapshotId"] or row.get("profileId") != data["profileId"]:
             wrong_versions += 1
-        kind = row["recordType"]
+        kind = row.get("recordType")
+        if kind not in expected:
+            unknown_types.add(kind or "<missing>")
+            continue
         if kind == "requirement":
-            actual[kind].add(row["requirementId"])
+            rid = row.get("requirementId")
+            actual[kind].add(rid)
+            if rid in revisions and row.get("revision") != revisions[rid]:
+                wrong_revisions.append(rid)
         elif kind == "trace":
             actual[kind].add(row["traceId"])
         elif kind == "verification":
@@ -175,6 +184,10 @@ def reconcile(json_text, csv_text):
             for k in expected if expected[k] != actual[k]}
     if wrong_versions:
         diff["version"] = dict(mismatchedRows=wrong_versions)
+    if wrong_revisions:
+        diff["revision"] = dict(requirementIds=sorted(set(wrong_revisions)))
+    if unknown_types:
+        diff["recordType"] = dict(unsupported=sorted(unknown_types))
     return dict(match=not diff, differences=diff, exportStatus=data.get("exportStatus"),
                 approvalStatus=data.get("approvalStatus"))
 

@@ -75,8 +75,8 @@ module async_fifo_trace_tb;
   end
 
   always @(posedge wclk) begin
-    $display("EV w t=%0d en=%0d data=%0d ready=%0d full=%0d accept=%0d gray=%0d",
-             tick($realtime), wr_en, wr_data, w_ready, full, wr_accept, dut.wgray);
+    $display("EV w t=%0d en=%0d data=%0d ready=%0d peerReady=%0d full=%0d accept=%0d gray=%0d",
+             tick($realtime), wr_en, wr_data, w_ready, r_ready, full, wr_accept, dut.wgray);
     if (w_ready && r_ready) env_go <= 1'b1;
     wr_en <= arst_n && env_go && enable(wmode, wk, 1'b0);
     wr_data <= WIDTH'(tick($realtime) * 7 + wk + 1);
@@ -84,8 +84,8 @@ module async_fifo_trace_tb;
   end
 
   always @(posedge rclk) begin
-    $display("EV r t=%0d en=%0d ready=%0d empty=%0d accept=%0d valid=%0d rdata=%0d gray=%0d",
-             tick($realtime), rd_en, r_ready, empty, rd_accept, rd_valid, rd_data, dut.rgray);
+    $display("EV r t=%0d en=%0d ready=%0d peerReady=%0d empty=%0d accept=%0d valid=%0d rdata=%0d gray=%0d",
+             tick($realtime), rd_en, r_ready, w_ready, empty, rd_accept, rd_valid, rd_data, dut.rgray);
     rd_en <= arst_n && env_go && enable(rmode, rk, 1'b1);
     rk <= rk + 1;
   end

@@ -165,6 +165,23 @@ def check_reset_deassert(reset):
         if not (isinstance(targets, list) and targets and all(_stated(t) and isinstance(t, str) for t in targets)):
             return {"completion": UNKNOWN, "diagnostics": [_diag(
                 "target_clock_unmapped", "reset has no determined target clock; completion not inferred")]}
+    if "targetClockStates" in reset:
+        targets, states = reset.get("targetClockRefs"), reset.get("targetClockStates")
+        if not isinstance(targets, list) or not targets or not isinstance(states, dict):
+            return {"completion": UNKNOWN, "diagnostics": [_diag("target_clock_unmapped", "target clock states unavailable")]}
+        per_target, diags = {}, []
+        edge = reset.get("targetEdge")
+        for target in targets:
+            state = states.get(target)
+            count = state.get("edgesSinceRelease") if isinstance(state, dict) else None
+            if (edge not in ("posedge", "negedge") or not isinstance(state, dict) or state.get("edge") != edge
+                    or type(count) is not int or count < 0):
+                per_target[target] = UNKNOWN
+                diags.append(_diag("target_edges_unknown", "qualifying target edges not established", target=target))
+            else:
+                per_target[target] = "complete" if count >= stages else "pending"
+        completion = UNKNOWN if UNKNOWN in per_target.values() else "pending" if "pending" in per_target.values() else "complete"
+        return dict(completion=completion, targets=per_target, diagnostics=diags)
     if running is True:
         return {"completion": "after_%d_target_edges" % stages, "diagnostics": []}
     code = "target_clock_stopped" if running is False else "target_clock_state_unknown"

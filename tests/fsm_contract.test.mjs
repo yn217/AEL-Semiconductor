@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {acceptResponse, fsmView, moveState} from '../viewer/features/contracts/fsm-contract.mjs'
+import {acceptResponse, fsmView, moveState, selectionFor} from '../viewer/features/contracts/fsm-contract.mjs'
 
 const entry = {id: 'FSM-A', status: 'ok',
   fsm: {id: 'FSM-A',
@@ -38,4 +38,8 @@ assert.equal(acceptResponse({snapshotId: 'a', profileId: 'p'}, 'a', 'p').ok, tru
 assert.equal(acceptResponse({snapshotId: 'b', profileId: 'p'}, 'a', 'p').reason, 'snapshot-mismatch')
 assert.equal(acceptResponse({snapshotId: 'a', profileId: 'q'}, 'a', 'p').reason, 'profile-mismatch')
 assert.equal(acceptResponse(null, 'a').ok, false)
+const selected = {fsmId: 'FSM-A', kind: 'edge', id: 'T1'}
+assert.deepEqual(selectionFor(selected, 'FSM-A'), selected)
+assert.equal(selectionFor(selected, 'FSM-B'), null)
+assert.equal(selectionFor(null, 'FSM-A'), null)
 console.log('fsm contract gui ok')

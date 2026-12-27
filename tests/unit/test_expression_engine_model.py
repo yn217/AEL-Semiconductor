@@ -35,6 +35,22 @@ def context(**over):
 
 
 class AstTests(unittest.TestCase):
+    def test_tree_limits_cycles_and_duplicate_ids(self):
+        cyclic = node('unary', operator='!')
+        cyclic['children'].append(cyclic)
+        self.assertTrue(any('cyclic tree' in p for p in m.tree_problems(cyclic)))
+        deep = ref('leaf')
+        for index in range(m.MAX_TREE_DEPTH):
+            deep = node('unary', [deep], id=str(index), operator='!')
+        self.assertTrue(any('depth limit' in p for p in m.tree_problems(deep)))
+        wide = node('call', [ref(str(i)) for i in range(m.MAX_TREE_NODES)],
+                    function='min', functionSpecVersion='1')
+        self.assertTrue(any('node limit' in p for p in m.tree_problems(wide)))
+        self.assertIn("duplicate node id 'r'", m.tree_problems(node('binary', [ref(), ref()], operator='+')))
+        malformed = ref()
+        malformed['id'] = []
+        self.assertTrue(m.tree_problems(malformed))
+
     def test_payload_must_match_node_kind(self):
         invalid = lit(dict(type='Bool', value=True))
         invalid['operator'] = 'and'

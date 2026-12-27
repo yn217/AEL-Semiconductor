@@ -3,12 +3,23 @@ import argparse
 import hashlib
 import json
 import os
+import stat
 import sys
 from pathlib import Path
 
 KINDS = {".md": "spec", ".markdown": "spec", ".sv": "rtl", ".v": "rtl", ".svh": "rtl", ".vh": "rtl"}
 SKIP_DIRS = {".git", ".sael-cache", ".sael"}
 SIDECAR_LIMIT = 1 << 20
+
+
+def _linked(path):
+    """Reject Windows junctions and other reparse points as well as symlinks."""
+    try:
+        info = path.lstat()
+        return stat.S_ISLNK(info.st_mode) or bool(getattr(info, 'st_file_attributes', 0)
+                                                 & getattr(stat, 'FILE_ATTRIBUTE_REPARSE_POINT', 0x400))
+    except OSError:
+        return True
 
 
 def sha256(path):
@@ -27,14 +38,14 @@ def walk(root):
         for d in sorted(dirs):
             if d in SKIP_DIRS:
                 continue
-            if (base / d).is_symlink():
+            if _linked(base / d):
                 yield (base / d).relative_to(root).as_posix(), base / d, "denied"
             else:
                 kept.append(d)
         dirs[:] = kept
         for n in sorted(names):
             p = base / n
-            yield p.relative_to(root).as_posix(), p, "denied" if p.is_symlink() or not p.is_file() else "ok"
+            yield p.relative_to(root).as_posix(), p, "denied" if _linked(p) or not p.is_file() else "ok"
 
 
 def snapshot(root):
@@ -44,17 +55,22 @@ def snapshot(root):
 def registered(root):
     paths, problems = {}, []
     folder = root / ".sael" / "artifacts"
-    if (root / ".sael").is_symlink() or folder.is_symlink():
+    if ((root / ".sael").exists() and _linked(root / ".sael")) or (folder.exists() and _linked(folder)):
         return paths, ["Linked sidecar directory denied"]
     if folder.is_dir():
         for f in sorted(folder.glob("*.json")):
             try:
-                if f.is_symlink() or not f.is_file():
+                if _linked(f) or not f.is_file():
                     raise ValueError("not a regular sidecar")
                 if f.stat().st_size > SIDECAR_LIMIT:
                     raise ValueError("too large")
                 obj = json.loads(f.read_text(encoding="utf8"))
-                paths[obj["path"]] = obj
+                rel = obj["path"]
+                if rel in paths:
+                    paths[rel] = None
+                    problems.append(f"Duplicate artifact path: {rel}")
+                else:
+                    paths[rel] = obj
             except (ValueError, KeyError, TypeError, OSError) as e:
                 problems.append(f"Unreadable sidecar {f.name}: {type(e).__name__}")
     return paths, problems
@@ -65,7 +81,7 @@ def dry_run(root):
     if not root.is_dir():
         raise ValueError("Expected a project directory")
     before = snapshot(root)
-    sidecars_before = snapshot(root / ".sael") if (root / ".sael").is_dir() and not (root / ".sael").is_symlink() else {}
+    sidecars_before = snapshot(root / ".sael") if (root / ".sael").is_dir() and not _linked(root / ".sael") else {}
     regs, problems = registered(root)
     entries, planned = [], []
     for rel, path, st in walk(root):
@@ -75,7 +91,8 @@ def dry_run(root):
         elif kind is None:
             entries.append(dict(path=rel, disposition="unsupported", reason="format not supported"))
         elif rel in regs:
-            state = "unchanged" if regs[rel].get("contentHash") == before.get(rel) else "digest_differs"
+            state = ("conflicting_registration" if regs[rel] is None else
+                     "unchanged" if regs[rel].get("contentHash") == before.get(rel) else "digest_differs")
             entries.append(dict(path=rel, kind=kind, disposition="registered", state=state, rawDigest=before.get(rel)))
         else:
             aid = f"ART-{kind.upper()}-" + hashlib.sha256(rel.encode()).hexdigest()[:20].upper()
@@ -84,7 +101,7 @@ def dry_run(root):
                                 plannedSidecar=sidecar))
             planned.append(sidecar)
     after = snapshot(root)
-    sidecars_after = snapshot(root / ".sael") if (root / ".sael").is_dir() and not (root / ".sael").is_symlink() else {}
+    sidecars_after = snapshot(root / ".sael") if (root / ".sael").is_dir() and not _linked(root / ".sael") else {}
     return dict(root=str(root), dryRun=True, entries=entries, plannedSidecars=planned, problems=problems,
                 sourceHashesUnchanged=before == after and sidecars_before == sidecars_after,
                 filesHashed=len(before), reviewState="candidate", verification="not_run",

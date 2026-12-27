@@ -8,7 +8,7 @@
   "kind": "Artifact",
   "artifactKind": "rtl",
   "path": "rtl/noc_credit_counter.sv",
-  "contentHash": "ae6c942eb437036d7d7d8122bd63fc3921ef1708750c51e3a293327ac8ce5649",
+  "contentHash": "f318f3e1ac8bd28dd5d7014e3c3184cc40c98120b160789de7ba32e195637944",
   "profiles": [
     "default"
   ]

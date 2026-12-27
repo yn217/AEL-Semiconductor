@@ -49,6 +49,21 @@ class LayerOwnershipTest(unittest.TestCase):
         with self.assertRaises(IRError):
             self.store.get('intent', 'unit', 's1', 'p1')
 
+    def test_lookup_uses_indexes_without_scanning_records(self):
+        self.store.add_mapping(mapping('m1', dict(layer='syntax', id='unit')))
+
+        class NoScan(dict):
+            def __iter__(self):
+                raise AssertionError('unexpected full scan')
+
+            def values(self):
+                raise AssertionError('unexpected full scan')
+
+        self.store._nodes = NoScan(self.store._nodes)
+        self.store._mappings = NoScan(self.store._mappings)
+        self.assertEqual(self.store.get('syntax', 'unit')['snapshotId'], 's1')
+        self.assertEqual([m['id'] for m in self.store.mappings_for('syntax', 'unit')], ['m1'])
+
     def test_candidate_schema_accepts_only_complete_analysis_scope(self):
         schema = json.loads((ROOT / 'contracts/schemas/semiconductor-ir-candidate.schema.json').read_text('utf8'))
         self.assertEqual(schema, candidate_schema())

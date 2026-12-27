@@ -116,7 +116,9 @@ def trace_pressure(edges, source, stalled, domains=None, max_nodes=1000):
                 boundary.append({"from": node, "to": target, "kind": e["kind"], "reason": "unknown_dependency"})
                 status = "partial"
                 continue
-            traversed.append({"from": node, "to": target, "kind": "comb"})
+            # The traversal graph includes sequential edges. Keep the original
+            # kind separately so only combinational edges enter the comb check.
+            traversed.append({"from": node, "to": target, "kind": "comb", "originalKind": e["kind"]})
             if target in seen:
                 continue
             if len(seen) >= max_nodes:
@@ -133,5 +135,6 @@ def trace_pressure(edges, source, stalled, domains=None, max_nodes=1000):
                             "status": "possible" if path_certainty == "conservative" or not stalled else "propagates"})
     return {"source": source, "stalled": stalled, "status": status, "reached": reached,
             "boundary": boundary, "cycles": comb_loops(traversed, limit=len(traversed))["loops"],
+            "combinationalLoops": comb_loops([dict(e, kind=e["originalKind"]) for e in traversed])["loops"],
             "endpoints": sorted(n for n in seen if not out.get(n)),
             "note": "structural path only; not a proof of stall or deadlock"}

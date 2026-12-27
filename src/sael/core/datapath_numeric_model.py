@@ -151,7 +151,13 @@ def check_references(records):
 
     dicts = [r for r in records if isinstance(r, dict)]
     errors = []
-    scopes = {(r.get('snapshotId'), r.get('profileId')) for r in dicts}
+    scopes = set()
+    for r in dicts:
+        scope = (r.get('snapshotId'), r.get('profileId'))
+        if all(isinstance(v, str) and v for v in scope):
+            scopes.add(scope)
+        else:
+            errors.append(f'{r.get("id")}: missing or invalid snapshot/profile scope')
     if len(scopes) > 1:
         errors.append(f'records mix {len(scopes)} snapshot/profile scopes')
     counts = {}

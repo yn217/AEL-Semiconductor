@@ -384,3 +384,45 @@ def make_finding(contract_ref, scope_digest, resource_key_, allocation_key, even
                 allocationKey=allocation_key, eventRefs=list(event_refs), obligationRef=obligation_ref,
                 status=status, reason=reason, expected=expected, observed=observed,
                 sourceRefs=list(source_refs), violationSource=violation_source)
+
+
+def ownership_history(contract, instance, coordinates, basis, edges):
+    """Evaluate a bounded, explicitly ordered single-resource trace for the workbench."""
+    problems = validate_contract(contract)
+    if problems:
+        raise ValueError("; ".join(problems))
+    key = resource_key(contract, instance, coordinates)
+    if key is None:
+        return dict(resourceKey=None, rows=[], status="unknown", reason="resource identity incomplete")
+    if not isinstance(edges, list) or len(edges) > 500:
+        raise ValueError("expected up to 500 edges")
+    mode = contract["mode"]
+    ledger = ResourceLedger(key, mode, capacity=contract["capacity"],
+                            max_holders=contract["capacity"] if mode == "shared" else None,
+                            initial_basis=basis)
+    rows = []
+    previous = None
+    for edge in edges:
+        if not isinstance(edge, dict) or type(edge.get("time")) is not int or not edge.get("domain"):
+            raise ValueError("edge needs an integer time and domain")
+        time, domain = edge["time"], edge["domain"]
+        if previous and (domain != previous[0] or time <= previous[1]):
+            rows.append(dict(time=time, status="unknown", reason="edge ordering or domain unresolved",
+                             ledger=ledger.snapshot()))
+            break
+        previous = domain, time
+        ops = edge.get("operations")
+        if not isinstance(ops, list) or len(ops) > 100 or any(not isinstance(o, dict) for o in ops):
+            raise ValueError("invalid edge operations")
+        if any(not o.get("eventRef") or not o.get("evidenceRef") for o in ops):
+            result = _res("unknown", "event evidence missing")
+        else:
+            normalized = [dict(o, domain=domain, ref=o.get("eventRef")) for o in ops]
+            result = ledger.apply_edge(normalized, contract["reusePolicy"], domain)
+        rows.append(dict(time=time, domain=domain, operations=ops, **result, ledger=ledger.snapshot()))
+        # An unknown edge cannot establish the next pre-state.
+        if result["status"] == "unknown":
+            break
+    status = ("violation" if any(r["status"] == "violation" for r in rows) else
+              "unknown" if not rows or any(r["status"] == "unknown" for r in rows) else "pass_limited")
+    return dict(resourceKey=key, rows=rows, status=status, contractRef=f'{contract["id"]}@{contract["revision"]}')

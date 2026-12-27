@@ -346,8 +346,10 @@ export function setupHierarchy(panel,snapshotId,session,openSource,profileId=nul
             const response=await fetch('/api/v1/memory-contract/comparison?'+new URLSearchParams({snapshot:snapshotId}),{headers})
             if(!response.ok)throw Error('メモリ契約を取得できません。')
             const body=await response.json()
+            if(body.snapshotId!==snapshotId)throw Error('メモリ契約の版が一致しません。')
             const {renderMemoryContract}=await import('/memory-contract.mjs')
-            renderMemoryContract(result,body.data,{snapshot:body.snapshotId,profile:null},selection=>{result.dataset.selected=JSON.stringify(selection)})
+            renderMemoryContract(result,body.data,{snapshot:body.snapshotId,profile:profileId},
+              selection=>{result.dataset.selected=JSON.stringify(selection)},[],target=>jumpToAnchor(target.id))
           }catch(error){result.textContent=error.message}
         }
         container.append(button,result)

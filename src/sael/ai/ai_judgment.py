@@ -112,7 +112,7 @@ def review(result, action, reason="", claim_ids=None):
             raise ValueError("Answer is not approvable: " + result["validationState"])
         if not claim_ids:
             raise ValueError("Approval requires explicit claim selection")
-        valid = {c["stableId"] for c in result["claims"] if c["anchorExists"]}
+        valid = {c["stableId"] for c in result["claims"] if c["anchorExists"] and c["quoteMatches"]}
         if not set(claim_ids) <= valid:
             raise ValueError("Claim is not approvable")
     if action in ("REJECTED", "HOLD", "REVISION_REQUESTED") and not reason.strip():

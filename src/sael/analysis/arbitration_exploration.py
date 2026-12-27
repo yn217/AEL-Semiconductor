@@ -5,6 +5,8 @@ plan and maps them to 09 verification obligations. It never decides priority,
 pointer-update or lock rules, and never reports PASS or coverage.
 """
 import re
+import hashlib
+import json
 
 SOURCE = "docs/43-arbitration-contract.md#9.3"
 STATES = ("unexplored", "explored", "not_applicable", "unknown", "stale")
@@ -74,3 +76,37 @@ def summary(rows):
         counts[row["state"]] += 1
     return dict(total=len(rows), byState=counts,
                 unmappedObligations=[r["id"] for r in rows if r["obligationStatus"] == "unmapped"])
+
+
+def decision_vector_page(snapshot_id, profile, requester_count, pointer_values, *, start=0, size=100):
+    """List request-mask × pointer × lock × ready candidates without choosing a grant.
+
+    Pointer values must be supplied by the specification. Their ordering does
+    not define arbitration priority or pointer updates.
+    """
+    if not all(isinstance(v, str) and v.strip() for v in (snapshot_id, profile)):
+        raise ValueError("Snapshot and profile are required")
+    if type(requester_count) is not int or not 1 <= requester_count <= 256:
+        raise ValueError("Requester count must be in 1..256")
+    if (not isinstance(pointer_values, (list, tuple)) or not pointer_values
+            or any(type(v) is not int or not 0 <= v < requester_count for v in pointer_values)
+            or len(set(pointer_values)) != len(pointer_values)):
+        raise ValueError("Distinct declared pointer values are required")
+    if type(start) is not int or start < 0 or type(size) is not int or not 1 <= size <= 100:
+        raise ValueError("Invalid vector page")
+    total = (1 << requester_count) * len(pointer_values) * 4
+    if start > total:
+        raise ValueError("Vector offset outside scope")
+    scope = [snapshot_id, profile, requester_count, list(pointer_values)]
+    digest = hashlib.sha256(json.dumps(scope, separators=(",", ":")).encode()).hexdigest()
+    rows = []
+    end = min(total, start + size)
+    for ordinal in range(start, end):
+        q, ready = divmod(ordinal, 2)
+        q, lock = divmod(q, 2)
+        mask, pointer = divmod(q, len(pointer_values))
+        rows.append(dict(id="ARBV-" + hashlib.sha256(f"{digest}:{ordinal}".encode()).hexdigest()[:20],
+                         ordinal=str(ordinal), requestMask=mask, pointer=pointer_values[pointer],
+                         lock=bool(lock), ready=bool(ready), state="unexplored", expectedGrant=None,
+                         pointerPost=None, verified=False))
+    return dict(scopeDigest=digest, total=str(total), rows=rows, nextOrdinal=str(end) if end < total else None)

@@ -22,6 +22,17 @@ class ImplicitGapTest(unittest.TestCase):
     def cls(self, rules, inspected=SRC, p=None):
         return ig.classify(p or probe(), rules, inspected, "v1")
 
+    def test_scope_and_missing_basis_do_not_define_an_expectation(self):
+        unrelated = dict(rule("other"), caseRef="different-case")
+        missing = self.cls([unrelated])
+        self.assertEqual(missing["classification"], "missing_candidate")
+        self.assertTrue(missing["candidateId"].startswith("GFC-"))
+        self.assertEqual(missing["candidateId"], self.cls([unrelated])["candidateId"])
+        ungrounded = dict(rule("bad"), sourceAnchorRef="")
+        result = self.cls([ungrounded])
+        self.assertEqual(result["classification"], "incomplete_search")
+        self.assertIsNone(result["candidateId"])
+
     def test_normal_control_not_false_positive(self):
         f = self.cls([rule("R6")])
         self.assertEqual(f["classification"], "defined_direct")

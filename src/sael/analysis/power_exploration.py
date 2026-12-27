@@ -135,11 +135,18 @@ def enumerate_candidates(contract):
                 unresolved.append(tid)
                 continue
             out.append(_candidate(did, "state", tid, [tid], "unexplored", kind="transition"))
+            if source == target:
+                continue  # A self-transition does not establish power down.
+            source_kind = _known(states[source].get("kind"))
             target_kind = _known(states[target].get("kind"))
-            if target_kind is None:
+            if target_kind == "on":
+                continue
+            if source_kind is None or target_kind in (None, "transition"):
                 unresolved.append(tid)
-            elif target_kind in ("off", "retention"):
+            elif source_kind == "on" and target_kind in ("off", "retention"):
                 down.append(tid)
+            elif target_kind in ("off", "retention") and source_kind != "on":
+                unresolved.append(tid)  # Relative supply ordering is not stated by these kinds.
         if unresolved:
             down_operand = (None, "unresolved:power_down_transition:" + ",".join(unresolved))
         elif down:

@@ -26,6 +26,20 @@ def events():
 
 
 class TransactionLifecycleViewCandidateTest(unittest.TestCase):
+    def test_read_api_preserves_origins_and_snapshot(self):
+        from types import SimpleNamespace
+        from sael.server.api_read import View
+        view = View.__new__(View)
+        view.model = SimpleNamespace(profile="p", diagnostics=[])
+        view.snapshot = "s"
+        view.key = b"test"
+        query = dict(profile="p", snapshot="s", records=json.dumps(events()))
+        status, result = view.get("/api/v1/transaction-lifecycle", query)
+        self.assertEqual(status, 200)
+        self.assertEqual({t["origin"] for t in result["data"]["transactions"]}, {"observed", "expected"})
+        self.assertFalse(result["data"]["behaviorVerified"])
+        self.assertEqual(view.get("/api/v1/transaction-lifecycle", dict(query, snapshot="old"))[0], 409)
+
     def test_markers_keep_identity_and_origin(self):
         inputs = events()
         before = deepcopy(inputs)

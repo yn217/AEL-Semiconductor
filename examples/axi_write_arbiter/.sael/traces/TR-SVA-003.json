@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "TR-SVA-003",
   "title": "TR-SVA-003",
-  "revision": 1,
+  "revision": 2,
   "lifecycle": "draft",
   "owner": "fixture",
   "kind": "Trace",
@@ -28,6 +28,21 @@
       "anchorId": "ANC-SVA-003-3",
       "role": "check",
       "order": 2
+    },
+    {
+      "anchorId": "ANC-SVA-003-4",
+      "role": "check",
+      "order": 3
+    },
+    {
+      "anchorId": "ANC-SVA-003-5",
+      "role": "check",
+      "order": 4
+    },
+    {
+      "anchorId": "ANC-SVA-003-6",
+      "role": "check",
+      "order": 5
     }
   ],
   "role": "check",

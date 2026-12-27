@@ -10,15 +10,15 @@
   "anchorKind": "range",
   "locator": {
     "type": "range",
-    "textHash": "11ebbdcba9eacd50389fe90f772b5d3618fc5c20e4ffc5d4cda575c3bbb98677"
+    "textHash": "15414777ab373285eccf532bfdbbd4db7de63e3cb2b438051ca3c85ee9dc4ff3"
   },
   "snapshot": {
     "contentHash": "53d475979c57c467469f1b96f8cb079306171fc244dc3286e5214e8bcae04470",
     "span": {
       "startLine": 51,
-      "startColumn": 1,
-      "endLine": 52,
-      "endColumn": 63
+      "startColumn": 3,
+      "endLine": 51,
+      "endColumn": 66
     }
   }
 }

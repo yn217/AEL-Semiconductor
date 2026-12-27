@@ -55,3 +55,12 @@ class CandidateConflictTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+class InvalidCandidateIdentityTest(unittest.TestCase):
+    def test_missing_digest_cannot_become_first_candidate(self):
+        from sael.review.candidate_conflict import Candidate, ConflictHold
+        ledger = ConflictHold()
+        ledger.open_target("T", "v1")
+        with self.assertRaises(ValueError):
+            ledger.submit(Candidate("C", "T", "v1", "", "agent"))
+        self.assertIsNone(ledger.report("T")["first"])

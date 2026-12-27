@@ -77,6 +77,10 @@ def explore_fsm(fsm, limit=DEFAULT_LIMIT):
     def aspects(state, event_list, linked):
         found = moves.get((state, event_list[0]), []) if len(event_list) == 1 else []
         single = found[0] if len(found) == 1 else None
+        # An explicit guard adds a condition beyond the event. Without a
+        # binding for that condition, a unique transition need not fire.
+        if single is not None and 'guard' in single and single['guard'] != {}:
+            single = None
         result = {}
         for name, key in (('state', 'to'), ('output', 'outputs'), ('resource', 'resources')):
             value = single[key] if single is not None and key in single and not axes else UNKNOWN

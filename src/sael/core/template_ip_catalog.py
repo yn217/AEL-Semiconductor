@@ -118,9 +118,16 @@ def check_ports(release, instance_ports):
 
 def evaluate(catalog, release, instance):
     """Judge one release against an instance {kind, values, ports, facts}. Read-only."""
-    if catalog.get(*_ref(release)) is None:
+    registered = catalog.get(*_ref(release))
+    if registered is None:
         return {"release": "%s@%s" % _ref(release), "status": UNKNOWN,
                 "diagnostics": [_diag("CAT-001", "release not in catalog")]}
+    # A caller cannot substitute a modified manifest under an immutable
+    # release identity, including its status, constraints or dependencies.
+    if release != registered:
+        return {"release": "%s@%s" % _ref(release), "status": UNKNOWN,
+                "diagnostics": [_diag("CAT-002", "release differs from registered manifest")]}
+    release = registered
     diags = []
     state = COMPATIBLE
     if release.get("status") == "revoked":

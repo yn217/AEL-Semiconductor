@@ -22,7 +22,9 @@ def _link_state(register, kind):
 
 
 def _valid_range(f):
-    return _int(f.get("lsb")) and _int(f.get("msb")) and 0 <= f["lsb"] <= f["msb"]
+    # Register widths are limited to 1024 bits. Never allocate a mask from an
+    # untrusted out-of-range field before the structural checker reports it.
+    return _int(f.get("lsb")) and _int(f.get("msb")) and 0 <= f["lsb"] <= f["msb"] < 1024
 
 
 def _reset(field):

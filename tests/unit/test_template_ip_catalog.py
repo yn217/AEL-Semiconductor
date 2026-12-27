@@ -89,6 +89,15 @@ class CatalogTests(unittest.TestCase):
         self.assertEqual((rel, inst()), before)
         self.assertEqual(c.versions("sync_fifo"), ["1.0"])
 
+    def test_modified_manifest_cannot_override_registered_release(self):
+        c = T.Catalog([fifo("1.0", status="revoked")])
+        altered = c.get("sync_fifo", "1.0")
+        altered["status"] = "approved"
+        result = T.evaluate(c, altered, inst())
+        self.assertEqual(result["status"], T.UNKNOWN)
+        self.assertEqual(result["diagnostics"][0]["code"], "CAT-002")
+        self.assertEqual(T.evaluate(c, c.get("sync_fifo", "1.0"), inst())["status"], T.INCOMPATIBLE)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -434,6 +434,8 @@ def validate_node(node):
             err("pathSegments", "must be a non-empty list of strings")
         if not isinstance(node["parameterBindings"], dict):
             err("parameterBindings", "must be an object")
+        elif not all(_nonempty(name) for name in node["parameterBindings"]):
+            err("parameterBindings", "parameter names must be non-empty strings")
         if node["layer"] == "intent":
             err("layer", "Instance is an elaborated result and cannot be intent")
     elif kind in ("Port", "Signal"):
@@ -804,6 +806,8 @@ class IRStore:
     def __init__(self, traces=()):
         self._nodes = {}
         self._mappings = {}
+        self._node_keys_by_id = {}
+        self._mapping_ids_by_node = {}
         self._traces = frozenset(traces)
 
     @staticmethod
@@ -813,7 +817,7 @@ class IRStore:
         return (node["layer"], None, None, node["id"])
 
     def _matches(self, layer, node_id):
-        return [k for k in self._nodes if k[0] == layer and k[3] == node_id]
+        return self._node_keys_by_id.get((layer, node_id), ())
 
     def _single(self, layer, node_id):
         keys = self._matches(layer, node_id)
@@ -827,6 +831,7 @@ class IRStore:
         if key in self._nodes:
             raise IRError(f"同一レイヤ・同一版の同名レコードは上書き不可: {key}")
         self._nodes[key] = copy.deepcopy(node)
+        self._node_keys_by_id.setdefault((node["layer"], node["id"]), []).append(key)
         return key
 
     def _resolve_ref(self, ref):
@@ -895,6 +900,9 @@ class IRStore:
             if node["layer"] in ANALYSIS_LAYERS:
                 stored[field].update(snapshotId=node["snapshotId"], profileId=node["profileId"])
         self._mappings[mid] = stored
+        for field in ("fromRef", "toRef"):
+            key = self._resolve_ref(stored[field])
+            self._mapping_ids_by_node.setdefault(key, []).append(mid)
         return mid
 
     def mappings_for(self, layer, node_id, snapshot_id=None, profile_id=None):
@@ -904,8 +912,7 @@ class IRStore:
         key = self._resolve_ref(ref)
         if key is None:
             return []
-        return [copy.deepcopy(m) for m in self._mappings.values()
-                if any(self._resolve_ref(m[k]) == key for k in ("fromRef", "toRef"))]
+        return [copy.deepcopy(self._mappings[mid]) for mid in self._mapping_ids_by_node.get(key, ())]
 
 
 def id_scope(layer):
@@ -1023,8 +1030,10 @@ def validate_records(records, diagnostics):
     """
     problems, seen = [], set()
     for index, record in enumerate(records):
-        problems.extend((rule, "[%d] %s" % (index, message)) for rule, message in validate_record(record))
-        if problems and problems[-1][1].startswith("[%d] record must" % index):
+        local = validate_record(record)
+        problems.extend((rule, "[%d] %s" % (index, message)) for rule, message in local)
+        # Invalid shapes cannot safely participate in identity or reference lookup.
+        if any(rule == "IR-FORM" for rule, _ in local):
             continue
         if not isinstance(record, dict) or not isinstance(record.get("id"), str):
             continue
@@ -1124,14 +1133,21 @@ def validate_bit_mapping(segments):
             diags.append({"rule": "segment", "index": i, "message": "; ".join(errors)})
             continue
         lo, hi = seg["targetLsbOffset"], seg["targetLsbOffset"] + seg["length"]
-        ranges = used.setdefault(seg["targetEndpointId"], [])
-        for start, end, previous in ranges:
-            if lo < end and start < hi:
-                diags.append({"rule": "overlap", "index": i,
-                              "message": f"target bit {max(lo, start)} already mapped by segment {previous}"})
-                break
-        ranges.append((lo, hi, i))
-    return diags
+        used.setdefault(seg["targetEndpointId"], []).append((lo, hi, i))
+    # Sweep intervals per endpoint instead of comparing every pair of segments.
+    reported = set()
+    for ranges in used.values():
+        furthest = None
+        for lo, hi, i in sorted(ranges):
+            if furthest is not None and lo < furthest[1]:
+                previous, current = sorted((furthest[2], i))
+                if current not in reported:
+                    diags.append({"rule": "overlap", "index": current,
+                                  "message": f"target bit {lo} already mapped by segment {previous}"})
+                    reported.add(current)
+            if furthest is None or hi > furthest[1]:
+                furthest = (lo, hi, i)
+    return sorted(diags, key=lambda d: d["index"])
 
 
 def segment_bit_pairs(segment):
@@ -1479,11 +1495,15 @@ def check_format(node, snapshot_id, profile_id):
     if kind == "Instance":
         if ("definitionRef" in node) == ("unresolvedReason" in node):
             errors.append("Instance needs exactly one of definitionRef or unresolvedReason")
+        if "unresolvedReason" in node and not _nonempty(node["unresolvedReason"]):
+            errors.append("unresolvedReason must be a non-empty string")
         if not isinstance(node["pathSegments"], list) or not node["pathSegments"] \
                 or not all(_nonempty(x) for x in node["pathSegments"]):
             errors.append("pathSegments must be a non-empty list of non-empty strings")
         if not isinstance(node["parameterBindings"], dict):
             errors.append("parameterBindings must be an object")
+        elif not all(_nonempty(name) for name in node["parameterBindings"]):
+            errors.append("parameterBindings names must be non-empty strings")
     elif kind == "Port":
         if not _one_of(node["direction"], DIRECTIONS | {"unsupported"}):
             errors.append("invalid port direction")
@@ -1537,23 +1557,9 @@ def _check_type(node):
 
 
 def _check_selection(sel):
-    if not isinstance(sel, dict) or not _one_of(sel.get("kind"), SELECTIONS):
-        return ["selection.kind must be whole/packed_slice/unpacked_index/dynamic"]
-    kind = sel["kind"]
-    if kind == "packed_slice" and not (_isint(sel.get("left")) and _isint(sel.get("right"))):
-        return ["packed_slice needs integer left/right"]
-    if kind == "unpacked_index" and not _isint(sel.get("index")):
-        return ["unpacked_index needs integer index"]
-    if kind == "dynamic":
-        if not _one_of(sel.get("certainty"), CERTAINTY):
-            return ["dynamic selection needs certainty conservative/unknown"]
-        if ("low" in sel) != ("high" in sel) or any(k in sel and not _isint(sel[k]) for k in ("low", "high")):
-            return ["dynamic candidate range needs integer low and high"]
-        if sel["certainty"] == "conservative" and "low" not in sel:
-            return ["conservative dynamic selection needs a candidate range"]
-        if "low" in sel and (sel["low"] < 0 or sel["low"] > sel["high"]):
-            return ["dynamic candidate range is negative or inverted"]
-    return []
+    errors = []
+    _selection_errors(sel, lambda path, message: errors.append("%s: %s" % (path, message)))
+    return errors
 
 
 # ---- stage 2: hierarchy ----------------------------------------------------
@@ -1954,20 +1960,21 @@ def build_indexes(nodes, edges):
            "artifactToNodes": {}, "spanToNodes": {}}
 
     def add(name, key, value):
-        bucket = idx[name].setdefault(key, [])
-        if value not in bucket:
-            bucket.append(value)
+        idx[name].setdefault(key, set()).add(value)
     instances = {i: n for i, n in nodes.items() if n["kind"] == "Instance"}
+    instances_by_owner = {}
+    for inst, node in instances.items():
+        for owner in {inst, node.get("definitionRef")} - {None}:
+            instances_by_owner.setdefault(owner, []).append(inst)
     for nid in sorted(nodes):
         n = nodes[nid]
         if n["kind"] == "Instance":
-            idx["instanceToPorts"].setdefault(nid, [])
+            idx["instanceToPorts"].setdefault(nid, set())
             if n.get("definitionRef") in nodes:
                 add("definitionToInstances", n["definitionRef"], nid)
         elif n["kind"] == "Port":
-            for inst, node in instances.items():
-                if n["ownerRef"] in (inst, node.get("definitionRef")):
-                    add("instanceToPorts", inst, nid)
+            for inst in instances_by_owner.get(n["ownerRef"], ()):
+                add("instanceToPorts", inst, nid)
         for s in _spans_of(n):
             if isinstance(s, dict) and "artifactId" in s:
                 add("artifactToNodes", s["artifactId"], nid)

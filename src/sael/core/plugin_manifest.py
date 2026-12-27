@@ -45,9 +45,9 @@ def check_manifest(manifest, host_version):
     elif mv != SUPPORTED_MANIFEST_VERSION:
         incompatible.append(dict(code="MANIFEST_VERSION_UNSUPPORTED", value=mv))
     pid, ver = manifest.get("id"), manifest.get("version")
-    if not (isinstance(pid, str) and _ID.match(pid)):
+    if not (isinstance(pid, str) and _ID.fullmatch(pid)):
         errors.append(dict(code="ID_INVALID", value=pid))
-    if not (isinstance(ver, str) and _SEMVER.match(ver)):
+    if not (isinstance(ver, str) and _SEMVER.fullmatch(ver)):
         errors.append(dict(code="VERSION_NOT_SEMVER", value=ver))
     if not (isinstance(manifest.get("name"), str) and manifest["name"].strip()):
         errors.append(dict(code="FIELD_INVALID", field="name"))
@@ -57,11 +57,17 @@ def check_manifest(manifest, host_version):
     elif sdk not in SUPPORTED_SDK_VERSIONS:
         incompatible.append(dict(code="SDK_VERSION_UNSUPPORTED", value=sdk))
     rng = manifest.get("aelCompatibility")
-    m = _RANGE.match(rng) if isinstance(rng, str) else None
+    m = _RANGE.fullmatch(rng) if isinstance(rng, str) else None
     if not m:
         errors.append(dict(code="COMPATIBILITY_RANGE_INVALID", value=rng))
-    elif _vtuple(host_version) < tuple(int(x) for x in m.groups()):
-        incompatible.append(dict(code="HOST_TOO_OLD", required=rng, host=host_version))
+    elif not isinstance(host_version, str) or not _SEMVER.fullmatch(host_version):
+        incompatible.append(dict(code="HOST_VERSION_INVALID"))
+    else:
+        minimum = tuple(int(x) for x in m.groups())
+        host = _vtuple(host_version)
+        prerelease = "-" in host_version.split("+", 1)[0]
+        if host < minimum or (host == minimum and prerelease):
+            incompatible.append(dict(code="HOST_TOO_OLD", required=rng, host=host_version))
     rt = manifest.get("runtime")
     if not isinstance(rt, dict) or not isinstance(rt.get("entry"), str) or not rt["entry"].strip() \
             or rt.get("type") != "process":
@@ -70,7 +76,7 @@ def check_manifest(manifest, host_version):
         incompatible.append(dict(code="PROTOCOL_UNSUPPORTED", value=rt.get("protocol")))
     caps = _str_list(manifest.get("capabilities"), "capabilities", errors)
     for c in caps:
-        if not _ID.match(c):
+        if not _ID.fullmatch(c):
             errors.append(dict(code="CAPABILITY_NAME_INVALID", value=c))
         elif c not in KNOWN_CAPABILITIES:
             unsupported.append(dict(code="CAPABILITY_UNKNOWN", value=c))

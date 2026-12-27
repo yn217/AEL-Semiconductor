@@ -128,8 +128,14 @@ export function setupClockResetDomain(button, { request, snapshot, currentSnapsh
       status.textContent = data.status === 'ok' ? '取得済み (profile ' + data.profileId + ')' : '未判定: ' + (data.reason || '');
       renderClockResetDomain(document, body, data, {
         current: asked,
-        select: (key) => { dialog.dataset.crdSelected = key; },
-        jump: (kind, ref, id) => { dialog.dataset.crdJump = `${kind}:${ref}`; jump?.(kind, ref, id); }
+        select: (key) => {
+          if (asked !== currentSnapshot()) { status.textContent = '版が変わりました。再読込してください'; return; }
+          dialog.dataset.crdSelected = key;
+        },
+        jump: (kind, ref, id) => {
+          if (asked !== currentSnapshot()) { status.textContent = '版が変わりました。再読込してください'; return; }
+          dialog.dataset.crdJump = `${kind}:${ref}`; jump?.(kind, ref, id);
+        }
       });
     } catch (error) {
       if (error.name !== 'AbortError') { status.textContent = error.message; body.replaceChildren(); }

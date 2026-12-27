@@ -755,6 +755,17 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
       const label=(text,control)=>{const l=node('label',text);l.append(control);return l}
       const status=node('p',state.review+' · '+state.disposition+' · r'+state.revision)
       panel.replaceChildren(node('strong',id+' · '+gap.code),status)
+      for(const question of data.questions||[]){
+        const section=node('section','')
+        const types={missing:'期待の不足',conflict:'規則の競合',ambiguity:'複数解釈',
+          scope:'根拠・範囲',target_unknown:'対象不明'}
+        section.append(node('h3','確認する質問 · '+(types[question.kind]||question.kind)),
+          node('p',question.question),node('small','未解決 · 期待値は確定していません。'))
+        const evidence=question.evidence||{}
+        section.append(node('p','ケース: '+((evidence.caseRefs||[]).join(', ')||'未確認')+
+          ' · 期待: '+((evidence.expectationRefs||[]).join(', ')||'未登録')))
+        panel.append(section)
+      }
       if(data.recheck)panel.append(node('p',data.recheck.diagnosticPresent?
         '現行版にも対象診断があります。':'現行版では対象診断を検出しませんでした。'))
       for(const e of gap.expectations||[]){

@@ -760,7 +760,7 @@ def check_configuration_records(records):
     errors, by_id = [], {}
     for index, record in enumerate(records):
         kind = record.get("kind") if isinstance(record, dict) else None
-        validator = configuration_validators().get(kind)
+        validator = configuration_validators().get(kind) if isinstance(kind, str) else None
         if validator is None:
             errors.append(dict(index=index, rule="unknown-kind", message="unknown configuration record kind"))
             continue
@@ -907,6 +907,8 @@ def check_arbitration_contract(records, *, snapshot_id, profile, anchor_ids=None
             ref = _specified(record, "fairnessRef")
             if ref is not None and ref not in fairness:
                 finding("FAIRNESS_REF_MISSING", record, fairnessRef=ref)
+            elif ref is not None and fairness[ref]["instancePath"] != record["instancePath"]:
+                finding("FAIRNESS_INSTANCE_MISMATCH", record, fairnessRef=ref)
             grant, accept = _specified(record, "grantEvent"), _specified(record, "acceptEvent")
             if grant is not None and grant == accept:
                 finding("GRANT_ACCEPT_CONFLATED", record, event=grant)
@@ -2777,6 +2779,8 @@ def check_ras_records(records, snapshot_id, profile_id, anchor_ids=None):
                 add("RAS-REF", r, "targetRef not found among current-snapshot records")
             elif target["kind"] != "Protection":
                 add("RAS-REF-KIND", r, "targetRef is not a Protection")
+            elif target["instancePath"] != r["instancePath"]:
+                add("RAS-INSTANCE-MISMATCH", r, "targetRef belongs to another instance")
             elif max(r["bitPositions"]) >= target["dataBits"] + target["checkBits"]:
                 add("RAS-BIT-RANGE", r, "bitPositions outside dataBits+checkBits")
         elif r["kind"] == "ErrorClass":

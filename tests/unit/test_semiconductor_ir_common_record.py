@@ -5,7 +5,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
-from semiconductor_ir import IRStore, IRError, validate_record
+from semiconductor_ir import IRStore, IRError, validate_record, validate_records
 
 
 def record():
@@ -16,6 +16,14 @@ def record():
 
 
 class CommonRecordTest(unittest.TestCase):
+    def test_invalid_shapes_do_not_enter_reference_lookup(self):
+        bad = record()
+        bad['diagnosticRefs'] = [['not-an-id']]
+        bad_layer = record()
+        bad_layer['layer'] = []
+        problems = validate_records([bad, bad_layer, None, record()], {})
+        self.assertTrue(any(rule == 'IR-FORM' for rule, _ in problems))
+
     def test_invalid_common_fields_rejected_by_store_and_schema(self):
         for field, value in (('id', 'bad id'), ('snapshotId', 'bad snapshot'),
                              ('diagnosticRefs', None), ('diagnosticRefs', ['bad id']),

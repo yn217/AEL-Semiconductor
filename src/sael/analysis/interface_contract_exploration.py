@@ -74,7 +74,7 @@ def explore(channels, profile, registrations=None, obligations=None,
 
     A category's kind clauses apply to its bare base candidate only; other variants take
     clauses keyed by variant name, and otherwise stay unknown.
-    pair_clauses: {"A+B": {pairOrder: {kind: {value,sourceAnchors}}}} with A before B in channel order.
+    pair_clauses: {"A+B": {pairOrder: {kind: {value,sourceAnchors}}}} with A and B in ID order.
 
     registrations: {candidateId: combinationId} (docs 33-35 registration).
     obligations: set of known 09 obligation ids; obligation_map: {candidateId: [ids]}.
@@ -114,7 +114,14 @@ def explore(channels, profile, registrations=None, obligations=None,
                 items.append(_item(candidate, cid, category, variant, missing, clauses, profile,
                                    snapshot, registrations, not_applicable, obligation_map, known))
     pair_clauses = pair_clauses or {}
-    for first, second in itertools.combinations(cids, 2):
+    pairs = list(itertools.combinations(sorted(cids), 2))
+    pair_ids = {first + "+" + second for first, second in pairs}
+    if not isinstance(pair_clauses, dict) or set(pair_clauses) - pair_ids:
+        raise ValueError("Pair clauses must use known channels in ID order")
+    for clauses in pair_clauses.values():
+        if not isinstance(clauses, dict) or set(clauses) - set(PAIR_ORDERS):
+            raise ValueError("Unknown pair order in clauses")
+    for first, second in pairs:
         pair = first + "+" + second
         missing = ["ordering"] if first in unordered or second in unordered else []
         for variant in PAIR_ORDERS:

@@ -69,6 +69,15 @@ if __name__ == '__main__':
     unittest.main()
 
 class RuleDslMalformedBindingTest(unittest.TestCase):
+    def test_width_and_offset_budgets(self):
+        p = prog('true', 'true')
+        p['bindings']['rst']['typeRef'] = 'Bits<4097>'
+        self.assertIn('limit', codes(p))
+        p = prog('true', 'true')
+        p['bindings']['rst']['cycleOffset'] = 0.0
+        self.assertIn('unsupported_cycle_offset', codes(p))
+        self.assertIn('limit', codes(prog('9' * 1025 + ' == 0', 'true')))
+
     def test_non_string_alias_is_rejected(self):
         p = prog('true', 'true')
         p['bindings'][7] = p['bindings']['rst']

@@ -45,8 +45,17 @@ export function numericRows(result,radix='signed'){
     rows.push({kind:'timing',id:s.id+'-timing',cells:[s.id+' 時間',latency,handshake,hazards+' / '+ids]})
   }
   for(const o of result.operations||[]){
+    const anchor=o.anchor&&o.anchor.id
+    const source=anchor?(o.anchor.anchorKind==='sv_ast'?'RTL: ':'原文: ')+anchor:'原文: 未判定'
     rows.push({kind:'operation',id:o.id,cells:[o.id,text(o.expression),widths(o.operandWidths)+' → '+(Number.isInteger(o.resultWidth)?o.resultWidth+'bit':'未判定'),
-      '参照モデル: '+text(o.referenceModelRef)+(o.anchor&&o.anchor.id?' / RTL: '+o.anchor.id:' / RTL: 未判定')]})
+      '参照モデル: '+text(o.referenceModelRef)+' / '+source]})
+    if(o.referenceModel||Object.keys(o.intermediateDataTypes||{}).length){
+      const ref=o.referenceModel
+      rows.push({kind:'reference',id:o.id+'-reference',cells:[o.id+' 中間・参照',
+        '中間型 '+dataTypes(o.intermediateDataTypes),
+        '参照モデル版 '+text(ref&&ref.modelVersion),
+        '精度 '+text(ref&&ref.precision)+' / 入力digest '+text(ref&&ref.inputDigest)]})
+    }
     rows.push({kind:'datatype',id:o.id+'-type',cells:[o.id+' 型',dataTypes(o.operandDataTypes),'結果 {'+typeText(o.resultDataType)+'}','']})
     const pending=Array.isArray(o.unresolved)?o.unresolved.join(', ')||'なし':'未判定'
     const rules=(o.rules||[]).map(r=>r.name+': '+text(r.value)).join(' / ')||'未判定'

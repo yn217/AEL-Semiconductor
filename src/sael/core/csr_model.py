@@ -178,6 +178,52 @@ def array_address(base, offset, stride, count, index):
     return dict(status="resolved", address=base + offset + index * stride)
 
 
+def check_register_arrays(base, registers, element_budget=1024):
+    """Expand explicitly declared byte-addressed arrays and check their occupied ranges.
+
+    Unknown geometry and a budget stop remain visible. Call separately for each
+    profile; the caller supplies its resolved base and register geometry.
+    """
+    if not _is_int(element_budget) or element_budget < 1:
+        raise ValueError("element_budget must be a positive integer")
+    if not _is_int(base) or base < 0:
+        return dict(status="unknown", elements=[], findings=[dict(code="BASE_UNKNOWN")], remaining=None)
+    elements, findings, remaining = [], [], 0
+    unknown_aliases = set()
+    for reg in registers:
+        name, offset, width = reg.get("name"), reg.get("offsetBytes"), reg.get("widthBits")
+        count, stride = reg.get("count"), reg.get("strideBytes")
+        if (not isinstance(name, str) or not name or not _is_int(offset) or offset < 0
+                or not _is_int(width) or width < 1 or not _is_int(count) or count < 1
+                or (count > 1 and (not _is_int(stride) or stride < 0))):
+            findings.append(dict(code="ARRAY_GEOMETRY_UNKNOWN", name=name))
+            remaining = None
+            continue
+        take = min(count, element_budget - len(elements))
+        alias = reg.get("aliasRef")
+        if alias is not None and count != 1:
+            findings.append(dict(code="ARRAY_ALIAS_UNRESOLVED", name=name))
+            unknown_aliases.update("%s[%d]" % (name, i) for i in range(take))
+            alias = None
+        for index in range(take):
+            address = array_address(base, offset, stride, count, index)["address"]
+            elements.append(dict(name=name if count == 1 else "%s[%d]" % (name, index),
+                                 offsetBytes=address, widthBits=width, aliasRef=alias))
+        if take < count and remaining is not None:
+            remaining += count - take
+    for finding in check_address_map(elements):
+        if finding["code"] == "OVERLAP" and (finding.get("name") in unknown_aliases or finding.get("other") in unknown_aliases):
+            finding = dict(finding, code="ALIAS_OVERLAP_UNKNOWN")
+        findings.append(finding)
+    if remaining:
+        findings.append(dict(code="ARRAY_BUDGET", remaining=remaining))
+    incomplete = remaining is None or remaining > 0 or any(
+        f["code"] in ("ARRAY_GEOMETRY_UNKNOWN", "ARRAY_ALIAS_UNRESOLVED") for f in findings)
+    invalid = any(f["code"] in ("BAD_RANGE", "OVERLAP", "ALIAS_RANGE_MISMATCH", "ALIAS_TARGET_MISSING") for f in findings)
+    return dict(status="invalid" if invalid else "partial" if incomplete else "resolved",
+                complete=not incomplete, elements=elements, findings=findings, remaining=remaining)
+
+
 UNSTATED_CLEAR_LABELS = ("unknown", "tbd", "undefined")
 
 

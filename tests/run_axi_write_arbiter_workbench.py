@@ -66,6 +66,28 @@ def checkpoint_results(text, artifact_id):
     return results
 
 
+def scenario_results(simulations, artifact_id):
+    """Validate each simulator invocation independently before merging checkpoints."""
+    grouped = {}
+    if not simulations:
+        raise ValueError("No simulations")
+    for command, output in simulations:
+        if sum(line.strip() == "END" for line in output.splitlines()) != 1:
+            raise ValueError("Incomplete or ambiguous scenario trace")
+        for result in checkpoint_results(output, artifact_id):
+            key = result["patternId"], result["checkpointId"]
+            grouped.setdefault(key, []).append((command, result))
+    results = []
+    for key in sorted(grouped):
+        observations = grouped[key]
+        result = dict(observations[0][1])
+        result["status"] = "fail" if any(r["status"] == "fail" for _, r in observations) else "pass"
+        result["reason"] = "; ".join(" ".join(command[1:]) + ": " + r["reason"]
+                                     for command, r in observations)
+        results.append(result)
+    return results
+
+
 def run(project):
     project = Path(project).resolve()
     original = (ROOT / "examples/axi_write_arbiter").resolve()
@@ -141,7 +163,7 @@ def run(project):
             ended = now()
         log = "\n".join(text for _, text in simulations)
         log_id = "ART-LOG-" + token
-        results = checkpoint_results(log, log_id)
+        results = scenario_results(simulations, log_id)
         required = {"VP-AWA-01", "VP-AWA-02", "VP-AWA-04", "VP-AWA-05", "VP-AWA-06", "VP-AWA-07"}
         if {result["patternId"] for result in results} != required:
             raise ValueError("The FX-03/04 scenarios did not exercise every required checkpoint")

@@ -26,6 +26,26 @@ def run(oid, sig, prior=None, contract=BASE):
 
 
 class SignalValidity(unittest.TestCase):
+    def test_read_endpoint_candidate_and_profile(self):
+        from types import SimpleNamespace
+        from sael.server.api_read import View
+        view = View.__new__(View)
+        view.model = SimpleNamespace(profile="p1", anchor_spans={}, diagnostics=[])
+        view.snapshot = "snap"
+        view.key = b"test"
+        view.records = {}
+        view.denied = set()
+        import json
+        payload = dict(width=8, contract=BASE, samples=[
+            {"eventRef": "e", "signals": {"rd_valid": "0", "rd_data": "10100101"}}])
+        query = dict(profile="p1", snapshot="snap", records=json.dumps(payload))
+        status, result = view.get("/api/v1/signal-validity", query)
+        self.assertEqual(status, 200)
+        self.assertEqual(result["data"]["rows"][0]["status"], "not_applicable")
+        self.assertEqual(result["data"]["rows"][0]["observation"], "known")
+        payload["contract"] = dict(BASE, profileId="other")
+        self.assertEqual(view.get("/api/v1/signal-validity", dict(query, records=json.dumps(payload)))[0], 409)
+
     def test_valid_match_and_mismatch(self):
         r = run("value", {"rd_valid": "1", "rd_data": "10100101", "rd_en": "1"})
         self.assertEqual((r["validity"], r["observation"], r["status"]), ("valid", "known", "pass"))

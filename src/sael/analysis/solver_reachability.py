@@ -15,30 +15,39 @@ import solver_target
 from bounded_solver import SolverCache, SOLVER_VERSION, _combinations, _digest, _from_shown, _size, _truth
 from expr_eval import evaluate_condition
 
-KINDS = ('satisfiability', 'overlap', 'gap', 'equivalence', 'inclusion', 'reachability', 'invariant_bounded')
+KINDS = ('satisfiability', 'overlap', 'gap', 'equivalence', 'inclusion', 'expectation_conflict',
+         'reachability', 'invariant_bounded')
 STATUSES = ('sat', 'unsat', 'unknown', 'timeout', 'error', 'canceled', 'unsupported')
 SCOPES = ('condition_only', 'bounded', 'unbounded')
 ASSUMPTION_STATUSES = ('consistent', 'inconsistent', 'unknown')
 REQUIRED = ('id', 'kind', 'snapshotId', 'profileId', 'modelDigest', 'queryExprRef',
             'timeoutMs', 'resourceLimit', 'adapterVersion')
 ASSUMPTION_FIELDS = ('id', 'exprRef', 'origin', 'sourceAnchorRefs', 'reviewState')
-ENGINE_KINDS = ('satisfiability', 'overlap', 'gap', 'equivalence', 'inclusion')
+ENGINE_KINDS = ('satisfiability', 'overlap', 'gap', 'equivalence', 'inclusion', 'expectation_conflict')
 
 
 def validate_task(task):
     """Return a list of problem strings; empty means the task is well formed."""
     if not isinstance(task, dict):
         return ['task must be an object']
-    problems = [f'missing {k}' for k in REQUIRED if task.get(k) in (None, '', [])]
+    problems = [f'missing {k}' for k in REQUIRED if task.get(k) in (None, '', [])
+                and not (k == 'queryExprRef' and task.get('kind') == 'gap' and task.get(k) == [])]
     for key in ('id', 'kind', 'snapshotId', 'profileId', 'modelDigest', 'adapterVersion'):
         if key in task and (not isinstance(task[key], str) or not task[key].strip()):
             problems.append(f'{key} must be a non-empty string')
     refs = task.get('queryExprRef')
     if not ((isinstance(refs, str) and refs.strip()) or
-            (isinstance(refs, list) and refs and all(isinstance(r, str) and r.strip() for r in refs))):
+            (isinstance(refs, list) and (refs or task.get('kind') == 'gap')
+             and all(isinstance(r, str) and r.strip() for r in refs))):
         problems.append('queryExprRef must contain non-empty references')
     if task.get('kind') is not None and task['kind'] not in KINDS:
         problems.append('unknown kind')
+    if task.get('kind') == 'expectation_conflict':
+        expectations = task.get('expectations')
+        count = len(refs) if isinstance(refs, list) else 1
+        if (not isinstance(expectations, list) or len(expectations) != count or count < 2
+                or not all(isinstance(e, dict) for e in expectations)):
+            problems.append('expectation_conflict needs one expectation per condition and at least two conditions')
     if not isinstance(task.get('assumptions'), list):
         problems.append('assumptions must be a list')
     else:
@@ -107,8 +116,11 @@ def normalize_transition_model(model):
     return out, problems
 
 
-def _result(task, status, scope='bounded', assumption_status='unknown', witness=None, diagnostics=None,
+def _result(task, status, scope=None, assumption_status='unknown', witness=None, diagnostics=None,
             started=None, digest=None, version=None):
+    if scope is None:
+        kind = task.get('kind') if isinstance(task, dict) else None
+        scope = 'condition_only' if kind in ENGINE_KINDS else 'bounded'
     if scope not in SCOPES or scope == 'unbounded':
         scope = 'bounded'  # the initial M3 provides no unbounded proof
     task_id = task.get('id') if isinstance(task, dict) else None
@@ -253,6 +265,8 @@ def _run_task(task, exprs, models, cancel=None, cache=None):
             payload = dict(id=task['id'], kind=kind, variables=model['variables'],
                            domain=model.get('domain', []), assumptions=approved,
                            queries=[exprs[r] for r in refs], **limits)
+            if kind == 'expectation_conflict':
+                payload['expectations'] = task['expectations']
             raw = _engine('solve', payload, cancel, cache)
         if raw.get('status') == 'sat':
             checked = validate_witness(payload, dict(raw, kind=kind))
@@ -272,7 +286,8 @@ def _run_task(task, exprs, models, cancel=None, cache=None):
     if raw['status'] == 'sat' and not witness:
         return _result(task, 'error', started=started, digest=digest,
                        diagnostics=diagnostics + [dict(code='WITNESS_MISSING')])
-    return _result(task, raw['status'], raw.get('scope', 'bounded'), raw.get('assumptionStatus', 'unknown'),
+    scope = 'bounded' if kind == 'reachability' else 'condition_only'
+    return _result(task, raw['status'], scope, raw.get('assumptionStatus', 'unknown'),
                    witness, diagnostics + list(raw.get('diagnostics', [])), started, digest,
                    raw.get('solverVersion'))
 
@@ -303,6 +318,10 @@ def witness_table(task, result):
     witness = result.get('witness')
     if result.get('status') != 'sat' or witness is None:
         return None
+    if (isinstance(witness, list) and witness and isinstance(witness[0], dict)
+            and 'variableId' in witness[0] and ('variables' in task or 'states' in task)):
+        from .solver_witness_view import project_witness
+        return project_witness(task, result)['table']
     steps = _steps(witness)
     names = sorted(steps[0]) if steps else []
     return dict(lane=LANE, origin='solver', simulated=False, evidence=False, taskId=result.get('taskId'),

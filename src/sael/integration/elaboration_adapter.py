@@ -84,6 +84,8 @@ def normalize_profile(profile):
     if len(set(ordered)) != len(ordered):
         raise ProfileError("orderedSources has duplicates")
     units = []
+    if not isinstance(profile["compilationUnits"], list):
+        raise ProfileError("compilationUnits must be a list")
     for unit in profile["compilationUnits"]:
         if not (isinstance(unit, dict) and {"id", "sources"} <= set(unit) <= {"id", "sources", "defines", "includeDirs"}):
             raise ProfileError("compilationUnit needs id and sources, and may add defines and includeDirs")
@@ -94,12 +96,20 @@ def normalize_profile(profile):
                           includeDirs=_list(unit, "includeDirs", _path) if "includeDirs" in unit else []))
     if not units:
         raise ProfileError("at least one compilationUnit is required")
+    if len({u["id"] for u in units}) != len(units):
+        raise ProfileError("compilationUnit ids must be unique")
+    if set(ordered) != {s for u in units for s in u["sources"]}:
+        raise ProfileError("compilationUnits must cover all orderedSources")
     env = profile["allowedEnvironment"]
     if not (isinstance(env, list) and all(isinstance(v, str) and re.fullmatch(r"[A-Z_][A-Z0-9_]*", v) for v in env)):
         raise ProfileError("allowedEnvironment must list variable names")
     args = profile.get("args", [])
     if not (isinstance(args, list) and all(isinstance(a, str) and not _SHELL.search(a) for a in args)):
         raise ProfileError("args must be a literal string array without shell expansion")
+    for key in ("toolExecutable", "toolVersion"):
+        if key in profile and profile[key] is not None and not (
+                isinstance(profile[key], str) and profile[key].strip() and not _SHELL.search(profile[key])):
+            raise ProfileError(key + " must be a literal non-empty string")
     tops = _list(profile, "topModules", ident)
     if not tops:
         raise ProfileError("at least one topModule is required")

@@ -1,6 +1,7 @@
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import subprocess
+import json
 import sys
 import unittest
 
@@ -58,6 +59,17 @@ class OnboardingDryRunTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             od.dry_run(self.root / "nope")
         self.assertEqual(od.main([str(self.root / "nope")]), 2)
+
+    def test_duplicate_registration_is_not_selected_by_file_order(self):
+        folder = self.root / '.sael' / 'artifacts'
+        folder.mkdir(parents=True)
+        for name in ('one', 'two'):
+            (folder / (name + '.json')).write_text(json.dumps(dict(path='specs/a.md', contentHash=name)), encoding='utf8')
+        result = od.dry_run(self.root)
+        entry = next(e for e in result['entries'] if e['path'] == 'specs/a.md')
+        self.assertEqual(entry['state'], 'conflicting_registration')
+        self.assertNotIn('plannedSidecar', entry)
+        self.assertTrue(any('Duplicate artifact path' in p for p in result['problems']))
 
 
 if __name__ == "__main__":

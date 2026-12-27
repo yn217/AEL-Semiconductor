@@ -380,6 +380,137 @@ class View:
                 following = cursor(offset + limit)
             data = dict({k: v for k, v in built.items() if k != "pages"}, snapshotId=self.snapshot, profileId=m.profile, contentHash=source.hash,
                         complete=built["complete"] and not unavailable, unavailableArtifacts=unavailable, units=units)
+        elif route == "bit-mapping":
+            from sael.core.bit_mapping import mapping_window
+            raw = p.get("records", "{}")
+            require(len(raw) <= 16000, 400, "Bit mapping input exceeds limit")
+            try:
+                record = json.loads(raw)
+                require(isinstance(record, dict) and isinstance(record.get("segments"), list)
+                        and len(record["segments"]) <= 1000 and isinstance(record.get("widths"), dict),
+                        422, "Invalid bit mapping")
+                data = mapping_window(record["segments"], record["widths"], record["target"],
+                                      record.get("first", 0), record.get("size", 64))
+                data["candidateOnly"] = True
+            except (ValueError, TypeError, KeyError) as exc:
+                raise RequestError(422, "Invalid bit mapping: " + str(exc)) from exc
+        elif route == "backpressure":
+            from sael.core.backpressure import trace_pressure
+            raw = p.get("records", "{}")
+            require(len(raw) <= 16000, 400, "Backpressure input exceeds limit")
+            try:
+                record = json.loads(raw)
+                require(isinstance(record, dict) and isinstance(record.get("edges"), list)
+                        and len(record["edges"]) <= 2000, 422, "Invalid pressure graph")
+                source = record.get("source")
+                domains = record.get("domains")
+                require(isinstance(source, str) and source and isinstance(domains, dict) and domains,
+                        422, "Source and explicit domains are required")
+                data = dict(stalled=trace_pressure(record["edges"], source, True, domains),
+                            clear=trace_pressure(record["edges"], source, False, domains), candidateOnly=True)
+            except (ValueError, TypeError, KeyError) as exc:
+                raise RequestError(422, "Invalid pressure graph: " + str(exc)) from exc
+        elif route == "transaction-lifecycle":
+            from sael.analysis.transaction_lifecycle_view import timeline
+            raw = p.get("records", "[]")
+            require(len(raw) <= 16000, 400, "Lifecycle input exceeds limit")
+            try:
+                events = json.loads(raw)
+                require(isinstance(events, list) and len(events) <= 500, 422, "Expected up to 500 events")
+                data = timeline(events)
+                data["candidateOnly"] = True
+            except (ValueError, TypeError, KeyError) as exc:
+                raise RequestError(422, "Invalid lifecycle input: " + str(exc)) from exc
+        elif route == "resource-ownership":
+            import resource_ownership as ownership
+            raw = p.get("records", "{}")
+            require(len(raw) <= 16000, 400, "Ownership input exceeds limit")
+            try:
+                record = json.loads(raw)
+                require(isinstance(record, dict) and isinstance(record.get("contract"), dict), 422, "Invalid ownership input")
+                contract = record["contract"]
+                require(contract.get("profileId") == m.profile, 409, "Ownership profile conflict")
+                refs = contract.get("sourceAnchorRefs", [])
+                require(isinstance(refs, list) and refs and all(
+                    isinstance(ref, str) and ref not in self.denied and
+                    self.records.get(ref, {}).get("kind") == "Anchor" and ref in m.anchor_spans
+                    for ref in refs), 422, "Registered source anchors are required")
+                for edge in record.get("edges", []):
+                    for operation in edge.get("operations", []):
+                        ref = operation.get("evidenceRef")
+                        if ref and (ref not in self.records or ref in self.denied or
+                                    self.records[ref].get("kind") != "Anchor" or ref not in m.anchor_spans):
+                            raise RequestError(422, "Unresolved ownership evidence anchor")
+                data = ownership.ownership_history(contract, record.get("instance"), record.get("coordinates"),
+                                                   record.get("basis"), record.get("edges"))
+                data["candidateOnly"] = True
+            except (ValueError, TypeError, KeyError) as exc:
+                raise RequestError(422, "Invalid ownership input: " + str(exc)) from exc
+        elif route == "signal-validity":
+            # Read-only candidate evaluation. Source references must be registered anchors.
+            import signal_validity as sv
+            raw = p.get("records", "{}")
+            require(len(raw) <= 16000, 400, "Validity input exceeds limit")
+            try:
+                record = json.loads(raw)
+                require(isinstance(record, dict), 400, "Expected validity input")
+                width = record.get("width")
+                require(type(width) is int and 1 <= width <= 1000000, 422, "Invalid width")
+                contract = sv.parse_contract(record.get("contract"), width)
+                require(contract.profileId == m.profile, 409, "Validity profile conflict")
+                samples = record.get("samples")
+                require(isinstance(samples, list) and len(samples) <= 100, 422, "Invalid samples")
+                lines = []
+                for ref in contract.sourceAnchorRefs:
+                    anchor = self.records.get(ref, {})
+                    span = m.anchor_spans.get(ref)
+                    if anchor.get("kind") != "Anchor" or not span or ref in self.denied:
+                        continue
+                    source = self._source(anchor["artifact"])
+                    first, last = span["startLine"], span["endLine"]
+                    require(last - first < 200, 422, "Validity anchor exceeds line limit")
+                    word = re.compile(r"(?<![A-Za-z0-9_$])" + re.escape(contract.validPredicate["signal"]) + r"(?![A-Za-z0-9_$])")
+                    for n, line in enumerate((line for start in range(first, last + 1, PAGE)
+                                              for line in source.read(start, min(PAGE, last - start + 1))), first):
+                        if word.search(line.split("//", 1)[0]):
+                            lines.append(dict(path=anchor["artifact"], line=n, anchorRef=ref))
+                rows = []
+                require(len(contract.obligations) * len(samples) <= 500, 422, "Too many evaluations")
+                for sample in samples:
+                    require(isinstance(sample, dict) and isinstance(sample.get("eventRef"), str)
+                            and isinstance(sample.get("signals"), dict), 422, "Invalid sample")
+                    for obligation in contract.obligations:
+                        rows.append(dict(sv.evaluate(contract, obligation, sample, self.snapshot),
+                                         validLines=lines))
+                data = dict(rows=rows[:500], truncated=len(rows) > 500, candidateOnly=True)
+            except (sv.ContractError, TypeError, ValueError, KeyError) as exc:
+                raise RequestError(422, "Invalid validity input: " + str(exc)) from exc
+        elif route == "design-decisions":
+            # Explicit candidate input only. This endpoint never writes requirements or grants approval.
+            from sael.core.design_decision import read_records
+            artifact = p.get("artifact")
+            require(not (artifact and "records" in p), 400, "Choose an artifact or inline records")
+            if artifact:
+                source = self._source(artifact)
+                require(source.path.suffix.lower() == ".json" and source.lines <= 2000
+                        and source.path.stat().st_size <= 1024 * 1024, 422, "Expected a bounded JSON artifact")
+                raw = "\n".join(line for first in range(1, source.lines + 1, PAGE)
+                                for line in source.read(first, PAGE))
+            else:
+                raw = p.get("records", "[]")
+                require(len(raw) <= 16000, 400, "Design decision input exceeds limit")
+            try:
+                decisions = json.loads(raw)
+            except ValueError:
+                raise RequestError(400, "Invalid design decision JSON")
+            if artifact and isinstance(decisions, dict):
+                decisions = [decisions]
+            require(isinstance(decisions, list) and len(decisions) <= 100, 400, "Expected up to 100 decisions")
+            data = read_records(decisions,
+                (r for r in self.records.values() if r["kind"] == "Requirement" and r["id"] not in getattr(self, "denied", ())),
+                (r for r in self.records.values() if r["kind"] == "Anchor" and r["id"] in m.anchor_spans
+                 and r["id"] not in getattr(self, "denied", ())))
+            data.update(snapshot=self.snapshot, profile=m.profile, candidateOnly=True, artifactId=artifact)
         elif route == "arbitration-contract":
             # Candidate contract (docs/43 9.4); read-only, judged by the Core.
             import arbitration_contract

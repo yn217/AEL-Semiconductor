@@ -16,6 +16,7 @@ BINARY = {'||': (1, 'or'), '&&': (2, 'and'), '==': (3, 'eq'), '!=': (3, 'ne'),
           '===': (3, 'case_eq'), '!==': (3, 'case_ne'), '<': (4, 'lt'), '<=': (4, 'le'),
           '>': (4, 'gt'), '>=': (4, 'ge'), '+': (5, 'add'), '-': (5, 'sub')}
 MAX_TEXT, MAX_TOKENS, MAX_DEPTH = 4096, 256, 32
+MAX_BITS, MAX_INTEGER_DIGITS = 4096, 1024
 
 
 class Diagnostic(Exception):
@@ -77,6 +78,8 @@ def parse_expression(text):
             else:
                 left = dict(kind='ref', name=raw, startByte=s, endByte=e)
         elif kind == 'num':
+            if len(raw) > MAX_INTEGER_DIGITS:
+                raise Diagnostic('limit', 'Integer literal exceeds digit budget', s, e)
             left = dict(kind='int', value=int(raw), startByte=s, endByte=e)
         else:
             raise Diagnostic('syntax', 'Unexpected %r' % raw, s, e)
@@ -156,9 +159,11 @@ def check_rule(program):
             fail('bad_alias', 'Invalid alias %r' % alias)
         elif not m or not isinstance(b.get('symbolRef'), str) or not b['symbolRef']:
             fail('bad_binding', 'Binding %s needs symbolRef and typeRef Bool|UInt|Bits<n>' % alias)
+        elif m[2] and (len(m[2]) > 4 or int(m[2]) > MAX_BITS):
+            fail('limit', 'Binding %s exceeds the Bits width budget' % alias)
         elif b.get('phase') not in PHASES:
             fail('bad_phase', 'Binding %s phase must be one of %s' % (alias, ', '.join(PHASES)))
-        elif isinstance(b.get('cycleOffset', 0), bool) or b.get('cycleOffset', 0) != 0:
+        elif type(b.get('cycleOffset')) is not int or b['cycleOffset'] != 0:
             fail('unsupported_cycle_offset', 'Binding %s: only cycleOffset 0 is supported' % alias)
         else:
             types[alias] = m[1] if m[1] in ('Bool', 'UInt') else 'Bits<%s,%s>' % (m[2], m[3] or 'unsigned')

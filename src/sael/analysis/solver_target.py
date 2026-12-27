@@ -19,6 +19,13 @@ def _issue(code, status, detail):
 def classify_variable(variable):
     """Return a list of issues for one declared domain; empty means in scope."""
     kind = variable.get('type') if isinstance(variable, dict) else None
+    if isinstance(variable, dict) and kind in ('Bool', 'Int', 'Bits'):
+        if 'reviewState' in variable and variable['reviewState'] != 'approved':
+            return [_issue('UNAPPROVED_VARIABLE', 'unknown', 'variable declaration is not approved')]
+        state = variable.get('state', 'two')
+        if (type(state) not in (str, int) or state not in ('two', '2', 2)
+                or variable.get('fourState', False) is not False):
+            return [_issue('FOUR_STATE', 'unsupported', 'only two-state declarations are supported')]
     if kind == 'Bool':
         return []
     if kind == 'Int':
@@ -27,8 +34,6 @@ def classify_variable(variable):
             return []
         return [_issue('INT_RANGE_UNKNOWN', 'unknown', 'Int needs finite integer min <= max')]
     if kind == 'Bits':
-        if variable.get('state', 'two') not in ('two', '2', 2) or variable.get('fourState', False) is not False:
-            return [_issue('FOUR_STATE', 'unsupported', 'only explicitly two-state bitvectors are supported')]
         if 'signed' in variable and type(variable['signed']) is not bool:
             return [_issue('SIGNEDNESS_UNKNOWN', 'unknown', 'Bits signedness must be boolean')]
         width = variable.get('width')

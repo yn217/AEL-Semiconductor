@@ -396,7 +396,7 @@ def map_ras_candidates(model, registered):
     """
     unknown = sorted(c["id"] for c in registered if c["explorationState"] == "unknown")
     rest = [dict(c, explorationState="out_of_scope") if c["explorationState"] == "not_applicable" else c
-            for c in registered]
+            for c in registered if c["explorationState"] != "unknown"]
     result = map_numeric_candidates(model, rest)
     result["unmapped"] = [cid for cid in result["unmapped"] if cid not in unknown]
     result["unknown"] = unknown

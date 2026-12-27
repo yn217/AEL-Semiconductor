@@ -2,13 +2,13 @@
   "schemaVersion": 1,
   "id": "ART-SVA",
   "title": "verif/axi_write_arbiter_sva.sv",
-  "revision": 1,
+  "revision": 2,
   "lifecycle": "draft",
   "owner": "fixture",
   "kind": "Artifact",
   "artifactKind": "sva",
   "path": "verif/axi_write_arbiter_sva.sv",
-  "contentHash": "c8e6e989e443ab0bb8e4a8fc21ecc5b2160b4e0a69fa130577daf3dcbbbe80ef",
+  "contentHash": "273a2bce4c788f2b01eabfa5a96333f369d3cc5610e76ce074f6c5e83298f2ab",
   "profiles": [
     "default"
   ]

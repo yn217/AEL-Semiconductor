@@ -42,3 +42,9 @@ class ConnectionOwnershipTest(unittest.TestCase):
         overlap = ir.bit_segment('c', 'b', 0, 10**12 - 1, 1)
         self.assertEqual(ir.validate_bit_mapping([seg, overlap])[0]['rule'], 'overlap')
         self.assertEqual(ir.validate_bit_mapping([dict(seg, sourceDeclaredRange=dict(left=3, right=0))])[0]['rule'], 'segment')
+
+    def test_mapping_sweep_handles_unsorted_intervals(self):
+        segments = [ir.bit_segment('a', 'b', 0, i * 2, 2) for i in reversed(range(2000))]
+        self.assertEqual(ir.validate_bit_mapping(segments), [])
+        segments.append(ir.bit_segment('c', 'b', 0, 1999, 2))
+        self.assertEqual(ir.validate_bit_mapping(segments)[-1]['index'], 2000)

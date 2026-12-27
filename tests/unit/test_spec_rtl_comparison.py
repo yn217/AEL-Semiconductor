@@ -30,6 +30,13 @@ class SpecRtlComparisonTest(unittest.TestCase):
         self.assertEqual(compare_acceptance(spec, RTL, {'read_ok': dict(rtl='rd_accept', approved='false')}, W)['status'], 'unknown')
         self.assertEqual(compare_acceptance(spec, RTL, {'read_ok': dict(rtl='bad;name', approved=True)}, W)['status'], 'unknown')
 
+    def test_missing_widths_do_not_produce_a_match(self):
+        self.assertEqual(compare_acceptance(AC, RTL)['status'], 'unknown')
+        partial = dict(W)
+        del partial['empty']
+        self.assertEqual(compare_acceptance(AC, RTL, signal_widths=partial)['status'], 'unknown')
+        self.assertEqual(compare_acceptance(AC, RTL, signal_widths=dict(W, empty=True))['status'], 'unknown')
+
     def test_mutation_pair_and_multiple_drivers(self):
         mutant = RTL.replace('assign rd_accept = rst_n && rd_en && !empty;', 'assign rd_accept = rst_n && rd_en;')
         self.assertNotEqual(mutant, RTL)

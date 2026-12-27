@@ -78,11 +78,12 @@ def _run_check(copy, timeout):
     if not isinstance(data, dict) or proc.returncode not in (0, 1, 2):
         return dict(status="unknown", command=cmd[1:], exitCode=proc.returncode, diagnostics=[],
                     stderr=proc.stderr[-500:])
-    diagnostics = data.get("diagnostics", [])
+    diagnostics = sorted(data.get("diagnostics", []), key=lambda d: json.dumps(d, sort_keys=True, ensure_ascii=True))
     fatal = proc.returncode == 2 or "error" in data
     blocking = [d for d in diagnostics if d.get("blocking") or d.get("severity") == "error"]
     status = "fail" if blocking or fatal or proc.returncode == 1 else "pass"
-    result = dict(status=status, command=cmd[1:], exitCode=proc.returncode, diagnostics=diagnostics,
+    result = dict(status=status, checkerVersion="sael-check-order-v1", command=cmd[1:],
+                  exitCode=proc.returncode, diagnostics=diagnostics,
                   summary=data.get("summary"))
     if "error" in data:
         result["error"] = data["error"]

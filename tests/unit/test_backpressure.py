@@ -22,6 +22,13 @@ class HandshakeTest(unittest.TestCase):
 
 
 class TraceTest(unittest.TestCase):
+    def test_sequential_cycle_is_not_combinational(self):
+        result = trace_pressure([E("a", "b"), E("b", "a", "sequential")], "a", True)
+        self.assertEqual(result["cycles"], [["a", "b"]])
+        self.assertEqual(result["combinationalLoops"], [])
+        result = trace_pressure([E("a", "b"), E("b", "a")], "a", True)
+        self.assertEqual(result["combinationalLoops"], [["a", "b"]])
+
     chain = [E("out_ready", "fifo_full", "capacity"), E("fifo_full", "in_ready"),
              E("in_ready", "up_ready", "sequential")]
 

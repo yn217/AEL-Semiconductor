@@ -93,6 +93,7 @@ def _path(edges, source, target):
     graph, stack, seen = {}, [source], set()
     for a, b in edges:
         graph.setdefault(a, []).append(b)
+    stack = list(graph.get(source, ()))
     while stack:
         node = stack.pop()
         if node == target:
@@ -103,7 +104,7 @@ def _path(edges, source, target):
     return False
 
 
-def evaluate_rule(rule, observations=None, graph=None, environment_ok=True):
+def evaluate_rule(rule, observations=None, graph=None, environment_ok=True, scope_bindings=None):
     """observations: {(domainRef, cycleOffset, phase): bindings}; graph: {complete: bool, edges: [(src, dst)]}."""
     kind = rule.get("kind")
     if kind not in KINDS:
@@ -115,9 +116,23 @@ def evaluate_rule(rule, observations=None, graph=None, environment_ok=True):
         scope = rule.get("scope") or {}
         if not all(isinstance(scope.get(key), str) and scope[key] for key in ("from", "to")):
             return _result(rule, "unknown", "SCOPE_UNKNOWN", "dependency endpoints are required")
+        condition = (rule.get("condition") or "").strip()
+        if condition:
+            if scope_bindings is None:
+                return _result(rule, "unknown", "CONDITION_UNKNOWN", "scope condition bindings are missing")
+            cond = expr_eval.evaluate_condition(condition, scope_bindings)
+            if cond["status"] != "value":
+                return _result(rule, "unknown", "CONDITION_UNKNOWN", str(cond["diagnostics"]))
+            if cond["value"]["value"] is False:
+                return _result(rule, "not_applicable")
         if graph is None:
             return _result(rule, "not_run", "NO_GRAPH", "no dependency graph supplied")
-        if _path(graph.get("edges", []), scope.get("from"), scope.get("to")):
+        edges = graph.get("edges")
+        if not isinstance(edges, (list, tuple)) or any(
+                not isinstance(edge, (list, tuple)) or len(edge) != 2
+                or not all(isinstance(node, str) and node for node in edge) for edge in edges):
+            return _result(rule, "unknown", "GRAPH_INVALID", "dependency edges are invalid")
+        if _path(edges, scope.get("from"), scope.get("to")):
             return _result(rule, "fail", category(rule), "forbidden dependency path exists")
         if graph.get("complete") is True:
             return _result(rule, "pass", scope="complete_graph")

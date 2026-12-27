@@ -57,6 +57,7 @@ export function renderInterruptContract(root, payload, context, onSelect, log = 
       const state = ruleState(rule, item, context)
       const row = el(doc, 'div', {'data-rule': String(rule.rule), 'data-state': state}, `${ruleText(rule, state)} [${evidenceText(rule.sourceAnchorRefs)}]`)
       const b = el(doc, 'button', {type: 'button', 'data-rule': String(rule.rule)}, '根拠')
+      b.disabled = stale || !(rule.sourceAnchorRefs || []).length
       b.onclick = () => select({item: index, id: item.id, rule: rule.rule, anchors: rule.sourceAnchorRefs || [], snapshot: context.snapshot, profile: context.profile})
       row.append(b)
       box.append(row)
@@ -68,6 +69,7 @@ export function renderInterruptContract(root, payload, context, onSelect, log = 
       const anchors = routeAnchors(route)
       const row = el(doc, 'div', {'data-route': String(route.route?.id ?? ''), 'data-state': state}, `${routeText(route)} ${STATE[state]} [${evidenceText(anchors)}]`)
       const b = el(doc, 'button', {type: 'button', 'data-route': String(route.route?.id ?? '')}, '根拠')
+      b.disabled = stale || !anchors.length
       b.onclick = () => select({item: index, id: item.id, route: route.route?.id, anchors, snapshot: context.snapshot, profile: context.profile})
       row.append(b)
       box.append(row)
@@ -91,6 +93,7 @@ export function renderInterruptContract(root, payload, context, onSelect, log = 
           tr.append(el(doc, 'td', {}, String(text)))
         const td = el(doc, 'td')
         const b = el(doc, 'button', {type: 'button', 'data-cycle': String(cycle.cycle)}, '原文')
+        b.disabled = stale || !(cycle.sourceAnchorRefs || []).length
         b.onclick = () => select({item: index, id: item.id, cycle: cycle.cycle, anchors: cycle.sourceAnchorRefs || [], snapshot: context.snapshot, profile: context.profile})
         td.append(b)
         tr.append(td)
@@ -99,8 +102,12 @@ export function renderInterruptContract(root, payload, context, onSelect, log = 
       box.append(table)
     }
     for (const f of item.findings || []) {
-      box.append(el(doc, 'small', {'data-finding': String(f.code), 'data-state': stale ? 'stale' : f.status === 'unknown' ? 'unknown' : 'finding'},
-        `${f.code}${stale ? ' (版違い)' : f.status === 'unknown' ? ' (未判定)' : ''} [${evidenceText(f.sourceAnchorRefs)}]`))
+      const row=el(doc, 'small', {'data-finding': String(f.code), 'data-state': stale ? 'stale' : f.status === 'unknown' ? 'unknown' : 'finding'},
+        `${f.code}${stale ? ' (版違い)' : f.status === 'unknown' ? ' (未判定)' : ''} [${evidenceText(f.sourceAnchorRefs)}]`)
+      const link=el(doc,'button',{type:'button'},'根拠')
+      link.disabled=stale||!(f.sourceAnchorRefs||[]).length
+      link.onclick=()=>select({item:index,id:item.id,finding:f.code,anchors:f.sourceAnchorRefs||[],snapshot:context.snapshot,profile:context.profile})
+      row.append(link);box.append(row)
     }
     root.append(box)
   })

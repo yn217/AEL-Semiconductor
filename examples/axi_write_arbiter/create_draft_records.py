@@ -25,9 +25,11 @@ RTL = {
     5: ["wire b_open =", "if (b_open) s_bvalid[owner] = m_bvalid;", "assign m_bready =", "wire b_hs ="],
     6: ["rr_ptr <= ~owner;"],
     7: ["owner <= 1'b0;", "rr_ptr <= 1'b0;"]}
-SVA = {1: ["a_aw_onehot0:", "a_aw_idle_only:", "a_aw_rr:"], 2: ["a_aw_hold:"],
-       3: ["a_w_onehot0:", "a_w_after_aw:", "a_w_owner_only:"], 4: ["a_w_hold:"],
-       5: ["a_b_owner_only:"], 6: ["a_aw_rr:"], 7: ["a_reset_quiet:"]}
+SVA = {1: ["a_aw_onehot0:", "a_aw_idle_only:", "a_aw_rr:"], 2: ["a_aw_hold:", "a_aw_payload:"],
+       3: ["a_w_onehot0:", "a_w_after_aw:", "a_w_owner_only:", "a_w_payload:",
+           "a_w_owner_exact:", "a_w_after_aw_sent:"], 4: ["a_w_hold:", "a_no_w_after_final:"],
+       5: ["a_b_owner_only:", "a_b_payload:", "a_b_ready_owner:", "a_b_hold:", "a_b_hold_1:",
+           "a_b_owner_exact:", "a_b_after_w:"], 6: ["a_aw_rr:", "a_rr:"], 7: ["a_reset_quiet:"]}
 # Primary requirement and viewpoint of each pattern in the specification table.
 PATTERNS = {1: (1, 'CONC'), 2: (2, 'CONC'), 3: (3, 'CONC'), 4: (3, 'CONC'), 5: (4, 'BND'),
             6: (5, 'BND'), 7: (5, 'FUNC'), 8: (7, 'RST'), 9: (4, 'BND'), 10: (4, 'BND')}
