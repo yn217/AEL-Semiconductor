@@ -1129,7 +1129,7 @@ export function setupDecisionPreview(button,{request,snapshot}){
           status.textContent='フィルタ範囲を集計中… · '+describeEvaluation(matrixRun.snapshot())
         }})
       if(active.signal.aborted||pageController.signal.aborted)return
-      if(!result.stopped)matrixRun.record(runId,result.scanned)
+      if(!result.stopped){matrixRun.record(runId,result.scanned);matrixRun.finish(runId)}
       matrixStopButton.disabled=true
       matrixData=result;renderRows(data,offset)
       matrixPrev.disabled=!matrixHistory.length;matrixNext.disabled=result.complete||result.scanned===result.start
