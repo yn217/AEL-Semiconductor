@@ -36,6 +36,27 @@ class CodeCoverageTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             run("r", [reg("a"), reg("a")])
 
+    def test_undecided_status_stays_unknown_despite_hits(self):
+        for status in ("unknown", "bogus"):
+            imported = run("r", [dict(reg("a", hit=3), status=status)])
+            region = next(iter(imported["regions"].values()))
+            self.assertEqual(region["status"], "unknown")
+            self.assertEqual(summarize(imported["regions"])["line"]["covered"], 0)
+            self.assertEqual(summarize(imported["regions"])["line"]["unknown"], 1)
+
+    def test_measured_without_hitcount_is_unknown_not_error(self):
+        imported = run("r", [dict(reg("a", hit=None), status="measured")])
+        region = next(iter(imported["regions"].values()))
+        self.assertEqual(region["status"], "unknown")
+        self.assertEqual(summarize(imported["regions"])["line"]["unknown"], 1)
+
+    def test_undecided_status_in_merge_stays_unknown(self):
+        a = run("a", [dict(reg("x", hit=3), status="bogus")])
+        b = run("b", [reg("x", hit=0)])
+        merged = merge([a, b], "union")
+        self.assertTrue(merged["merged"])
+        self.assertEqual(merged["regions"][("line", "top", "x")]["status"], "unknown")
+
     def test_unresolved_span_is_unknown_and_kept(self):
         r = run("r", [reg("a", spans=((1, 99),)), reg("b", spans=())])
         for k in r["regions"].values():
@@ -169,6 +190,21 @@ class CodeCoverageTest(unittest.TestCase):
         self.assertFalse(cols["vcs"]["merged"])
         self.assertEqual(cols["vcs"]["summary"], {})
 
+    def test_tool_definition_kept_and_same_definition_merges(self):
+        defs = [dict(metricKind="condition", toolDefinition={"mode": "A"})]
+        a = run("a", [reg("x")], metricDefinitions=defs)
+        self.assertEqual(a["metricDefinitions"], defs)
+        same = run("b", [reg("x", hit=2)], metricDefinitions=[dict(defs[0])])
+        self.assertTrue(merge([a, same], "sum")["merged"])
+
+    def test_different_tool_definition_refused_in_either_order(self):
+        a = run("a", [reg("x")], metricDefinitions=[dict(metricKind="condition", toolDefinition={"mode": "A"})])
+        b = run("b", [reg("x")], metricDefinitions=[dict(metricKind="condition", toolDefinition={"mode": "B"})])
+        for order in ([a, b], [b, a]):
+            m = merge(order, "sum")
+            self.assertFalse(m["merged"])
+            self.assertIn("metricDefinitions differ", m["reasons"])
+
 def sreg(i, kind):
     return dict(id=i, metricKind=kind)
 
@@ -228,6 +264,19 @@ class ShortfallTest(unittest.TestCase):
     def test_identical_duplicate_measurement_not_double_counted(self):
         r = evaluate([sreg("D", "line")], [meas("D", 1), meas("D", 1)])
         self.assertEqual(r["metrics"]["line"]["counts"]["covered"], 1)
+
+    def test_tool_unknown_status_is_not_decided(self):
+        r = evaluate([sreg("U", "line"), sreg("V", "line"), sreg("M", "line")],
+                     [meas("U", 3, "unknown"), meas("V", None, "unknown"), meas("M", None, "measured")])
+        self.assertEqual({d["regionRef"]: d["state"] for d in r["regions"]},
+                         {"U": "unknown", "V": "unknown", "M": "unknown"})
+        self.assertEqual(r["metrics"]["line"]["counts"]["covered"], 0)
+
+    def test_unsupported_tool_attributes_make_region_unknown(self):
+        r = evaluate([dict(sreg("R", "line"), toolAttributes={"x": 1}), sreg("S", "line")],
+                     [meas("R", 2), dict(meas("S", 2), toolAttributes={"y": 1})])
+        self.assertEqual([d["state"] for d in r["regions"]], ["unknown", "unknown"])
+        self.assertEqual(r["metrics"]["line"]["counts"]["covered"], 0)
 
 
 if __name__ == "__main__":

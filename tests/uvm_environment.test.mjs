@@ -5,6 +5,7 @@ class El {
   constructor(tag) { this.tag = tag; this.dataset = {}; this.children = []; this.textContent = ''; this.value = '' }
   append(...c) { this.children.push(...c) }
   replaceChildren() { this.children = [] }
+  setAttribute(name, value) { this[name] = value }
   all(pred, out = []) { for (const c of this.children) { if (pred(c)) out.push(c); c.all(pred, out) } return out }
 }
 const doc = { createElement: t => new El(t) }

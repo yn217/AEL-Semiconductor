@@ -13,12 +13,21 @@ from model_loader import load_code_coverage_candidate
 D = 'sha256:' + 'a' * 64
 
 
+def excl(**over):
+    doc = dict(id='E1', snapshotId='S1', profileId='P1', origin='tool', approval='approved', artifactDigest=D,
+               anchor=dict(artifactRef='rtl/fifo.sv', startLine=10, endLine=10))
+    doc.update(over)
+    return doc
+
+
 def base():
     def region(rid, kind, **extra):
         return dict(id=rid, metricKind=kind, instanceRef='tb.dut', artifactRef='rtl/fifo.sv',
                     sourceSpans=[dict(startLine=10, endLine=12)], toolRegionKey='k-' + rid, **extra)
     return dict(
         version='candidate-0.1',
+        snapshotId='S1',
+        profileId='P1',
         report=dict(runId='run1', toolId='toolA', toolVersion='1.0', compileDigest=D,
                     instrumentationDigest=D, sourceDigest=D,
                     metricDefinitions=[dict(metricKind='line', toolDefinition={}),
@@ -100,6 +109,38 @@ class CodeCoverageModel(unittest.TestCase):
         doc = base()
         doc['regions'][0]['sourceSpans'] = []
         self.assertEqual(self.load(doc)['regions'][0]['sourceSpans'], [])
+
+    def test_document_pins_snapshot_and_profile(self):
+        self.bad(lambda d: d.pop('snapshotId'))
+        self.bad(lambda d: d.pop('profileId'))
+
+    def test_exclusion_loaded_and_referenced(self):
+        doc = base()
+        doc['exclusions'] = [excl()]
+        doc['measurements'][1] = dict(regionRef='B1', status='excluded', exclusionRef='E1')
+        loaded = self.load(doc)
+        self.assertEqual(loaded['exclusions'][0]['approval'], 'approved')
+        self.assertEqual(loaded['exclusions'][0]['anchor'], dict(artifactRef='rtl/fifo.sv', startLine=10, endLine=10))
+
+    def test_exclusion_profile_or_snapshot_differs_from_document(self):
+        self.bad(lambda d: d.update(exclusions=[excl(profileId='P2')]), 'snapshot/profile differs')
+        self.bad(lambda d: d.update(exclusions=[excl(snapshotId='S2')]), 'snapshot/profile differs')
+
+    def test_exclusion_ref_must_exist(self):
+        self.bad(lambda d: d['measurements'].__setitem__(1, dict(regionRef='B1', status='excluded', exclusionRef='nope')),
+                 'not in exclusions')
+
+    def test_ai_candidate_exclusion_stays_pending(self):
+        doc = base()
+        doc['exclusions'] = [excl(origin='ai_candidate', approval='pending')]
+        self.assertEqual(self.load(doc)['exclusions'][0]['origin'], 'ai_candidate')
+        self.bad(lambda d: d.update(exclusions=[excl(origin='ai_candidate', approval='approved')]),
+                 'ai_candidate must stay pending')
+
+    def test_unsupported_tool_attributes_kept_verbatim(self):
+        doc = base()
+        doc['regions'][0]['toolAttributes'] = {'vendorFlag': [1, 'raw']}
+        self.assertEqual(self.load(doc)['regions'][0]['toolAttributes'], {'vendorFlag': [1, 'raw']})
 
 
 if __name__ == '__main__':

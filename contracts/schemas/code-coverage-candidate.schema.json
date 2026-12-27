@@ -3,12 +3,15 @@
   "title": "Code coverage candidate (docs/58 9.1). Not part of record.schema.json.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["version", "report", "regions", "measurements"],
+  "required": ["version", "snapshotId", "profileId", "report", "regions", "measurements"],
   "properties": {
     "version": {"const": "candidate-0.1"},
+    "snapshotId": {"$ref": "#/$defs/id"},
+    "profileId": {"$ref": "#/$defs/id"},
     "report": {"$ref": "#/$defs/CodeCoverageReport"},
     "regions": {"type": "array", "items": {"$ref": "#/$defs/SourceRegion"}},
-    "measurements": {"type": "array", "items": {"$ref": "#/$defs/RegionMeasurement"}}
+    "measurements": {"type": "array", "items": {"$ref": "#/$defs/RegionMeasurement"}},
+    "exclusions": {"type": "array", "items": {"$ref": "#/$defs/Exclusion"}}
   },
   "$defs": {
     "id": {"type": "string", "minLength": 1},
@@ -69,7 +72,8 @@
         "toolRegionKey": {"$ref": "#/$defs/id"},
         "branchOutcome": {"type": "string", "minLength": 1},
         "toggleDirection": {"type": "string", "minLength": 1},
-        "fsmStateOrTransition": {"type": "string", "minLength": 1}
+        "fsmStateOrTransition": {"type": "string", "minLength": 1},
+        "toolAttributes": {"type": "object", "description": "Tool attributes kept verbatim; not interpreted, so the region is unknown."}
       }
     },
     "RegionMeasurement": {
@@ -80,7 +84,31 @@
         "regionRef": {"$ref": "#/$defs/id"},
         "hitCount": {"type": "integer", "minimum": 0},
         "status": {"enum": ["measured", "unmeasured", "excluded", "unknown"]},
-        "exclusionRef": {"$ref": "#/$defs/id"}
+        "exclusionRef": {"$ref": "#/$defs/id"},
+        "toolAttributes": {"type": "object", "description": "Tool attributes kept verbatim; not interpreted, so the region is unknown."}
+      }
+    },
+    "Exclusion": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "snapshotId", "profileId", "origin", "approval", "artifactDigest", "anchor"],
+      "properties": {
+        "id": {"$ref": "#/$defs/id"},
+        "snapshotId": {"$ref": "#/$defs/id"},
+        "profileId": {"$ref": "#/$defs/id"},
+        "origin": {"enum": ["tool", "human", "ai_candidate"]},
+        "approval": {"enum": ["pending", "approved", "rejected"]},
+        "artifactDigest": {"$ref": "#/$defs/digest"},
+        "anchor": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["artifactRef", "startLine", "endLine"],
+          "properties": {
+            "artifactRef": {"$ref": "#/$defs/id"},
+            "startLine": {"type": "integer", "minimum": 1},
+            "endLine": {"type": "integer", "minimum": 1}
+          }
+        }
       }
     }
   }

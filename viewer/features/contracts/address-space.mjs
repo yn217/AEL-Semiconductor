@@ -46,6 +46,8 @@ export function selectRow(row, kind, selection) {
 
 const UNDECIDED = '未判定'
 const shown = (v) => (v === null || v === undefined || v === 'unknown' ? UNDECIDED : String(v))
+const extentText = (r) => (r.status === 'ok' ? `${r.base}..${r.end}` : r.status === 'invalid' ? '範囲不正' : UNDECIDED)
+const evidenceText = (o) => (o.aliasReasons && o.aliasReasons.length ? ` 理由: ${o.aliasReasons.join('; ')}` : '')
 
 export function acceptAddressSpaceResponse(result, snapshot) {
   if (!result || typeof result !== 'object' || !Array.isArray(result.spaces)) return { ok: false, reason: 'invalid' }
@@ -84,7 +86,7 @@ export function renderAddressSpace(doc, host, view, { current, jump = () => {} }
       tr.dataset.row = 'region'
       tr.dataset.id = r.id
       tr.dataset.status = r.status
-      tr.textContent = `区間 ${r.id}: ${r.status === 'ok' ? `${r.base}..${r.end}` : UNDECIDED} ${r.status}${r.reason ? ' ' + r.reason : ''}`
+      tr.textContent = `区間 ${r.id}: ${extentText(r)} ${r.status}${r.reason ? ' ' + r.reason : ''}`
       tr.append(jumpButtons(doc, r, r.sourceAnchorRefs, stale, jump))
       sec.append(tr)
     }
@@ -93,7 +95,7 @@ export function renderAddressSpace(doc, host, view, { current, jump = () => {} }
       tr.dataset.row = 'overlap'
       tr.dataset.regions = o.regions.join(',')
       tr.dataset.winner = o.decodeWinner
-      tr.textContent = `重複 ${o.regions.join('/')}: ${o.kind} 優先=${shown(o.decodeWinner)} alias=${shown(o.aliasVerdict)}`
+      tr.textContent = `重複 ${o.regions.join('/')}: ${o.kind} 範囲 ${o.start}..${o.end} 優先=${shown(o.decodeWinner)} alias=${shown(o.aliasVerdict)}${evidenceText(o)}`
       tr.append(jumpButtons(doc, o.evidence[0] || {}, o.sourceAnchorRefs, stale, jump))
       sec.append(tr)
     }

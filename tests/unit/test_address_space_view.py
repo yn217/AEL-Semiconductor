@@ -75,6 +75,19 @@ class ReadView(unittest.TestCase):
                   access(address="4200", burstKind={"state": "unknown"})])
         self.assertEqual(v["spaces"][0]["accesses"][0]["result"], "unknown")
 
+    def test_not_applicable_is_kept_apart_from_undetermined(self):
+        for state, text in (("unknown", "undetermined"), ("notApplicable", "notApplicable")):
+            v = view([space(["REG-1"]), region("REG-1", "4096", "512", priority=1, permissions={"state": state}),
+                      access(address="4200")])
+            a = v["spaces"][0]["accesses"][0]
+            self.assertEqual(a["result"], "unknown")
+            self.assertIn(text, a["reason"])
+            v = view([space(["REG-1"]), region("REG-1", "4096", "512", priority=1),
+                      access(address="4200", burstKind={"state": state})])
+            a = v["spaces"][0]["accesses"][0]
+            self.assertEqual(a["result"], "unknown")
+            self.assertIn(text, a["reason"])
+
     def test_access_is_unknown_when_space_is_ambiguous(self):
         other = dict(space(["REG-1"]), id="SPACE-B")
         v = view([space(["REG-1"]), other, region("REG-1", "4096", "512", priority=1), access(address="4200")])

@@ -22,7 +22,7 @@ def _space_input(space, records):
             return None
         regions.append(dict(id=region["id"], base=region["base"], size=region["size"],
                             priority=_stated(region["priority"]), aliasRef=region["aliasRef"],
-                            translationRef=region["translationRef"], permissions=_stated(region["permissions"]),
+                            translationRef=region["translationRef"], permissions=region["permissions"],
                             decodeCondition=region["decodeCondition"],
                             anchor=region["sourceAnchorRefs"][0] if region["sourceAnchorRefs"] else None))
     translations = {t["id"]: dict(id=t["id"], kind=t["translationKind"])
@@ -64,7 +64,7 @@ def read_view(snapshot_id, profile_id, records):
             else:
                 result = address_space.check_access(analysis, dict(
                     address=access["address"], lengthBytes=access["lengthBytes"], operation=access["operation"],
-                    burstKind="undetermined" if isinstance(access["burstKind"], dict) else access["burstKind"]))
+                    burstKind=access["burstKind"]["state"] if isinstance(access["burstKind"], dict) else access["burstKind"]))
             checked.append(dict(id=access["id"], result=result["result"], reason=result["reason"],
                                 events=result["events"], regions=result["regions"],
                                 snapshot=snapshot_id, profile=profile_id,
