@@ -390,6 +390,20 @@
   {"old_path": "elaboration_adapter.py", "new_path": "src/sael/integration/elaboration_adapter.py", "old_path_now": "compat-wrapper", "subpackage": "integration"},
   {"old_path": "external_integration.py", "new_path": "src/sael/integration/external_integration.py", "old_path_now": "compat-wrapper", "subpackage": "integration"},
   {"old_path": "evidence.py", "new_path": "src/sael/verification/evidence.py", "old_path_now": "compat-wrapper", "subpackage": "verification"}
+,
+  {"old_path": "golden_dataset.py", "new_path": "src/sael/verification/golden_dataset.py", "old_path_now": "compat-wrapper", "subpackage": "verification"},
+  {"old_path": "golden_fixtures.py", "new_path": "src/sael/verification/golden_fixtures.py", "old_path_now": "compat-wrapper", "subpackage": "verification"},
+  {"old_path": "golden_oracle.py", "new_path": "src/sael/verification/golden_oracle.py", "old_path_now": "compat-wrapper", "subpackage": "verification"},
+  {"old_path": "golden_scale_fixture.py", "new_path": "src/sael/verification/golden_scale_fixture.py", "old_path_now": "compat-wrapper", "subpackage": "verification"},
+  {"old_path": "gap_journal.py", "new_path": "src/sael/combination/gap_journal.py", "old_path_now": "compat-wrapper", "subpackage": "combination"},
+  {"old_path": "diagram_wave_mapping.py", "new_path": "src/sael/combination/diagram_wave_mapping.py", "old_path_now": "compat-wrapper", "subpackage": "combination"},
+  {"old_path": "diagram.py", "new_path": "src/sael/source/diagram.py", "old_path_now": "compat-wrapper", "subpackage": "source"},
+  {"old_path": "browse.py", "new_path": "src/sael/server/browse.py", "old_path_now": "compat-wrapper", "subpackage": "server"},
+  {"old_path": "code_viewer_view.py", "new_path": "src/sael/server/code_viewer_view.py", "old_path_now": "compat-wrapper", "subpackage": "server"},
+  {"old_path": "viewer_paths.py", "new_path": "src/sael/server/viewer_paths.py", "old_path_now": "compat-wrapper", "subpackage": "server"},
+  {"old_path": "static_assets.py", "new_path": "src/sael/server/static_assets.py", "old_path_now": "compat-wrapper", "subpackage": "server"},
+  {"old_path": "wire_cache.py", "new_path": "src/sael/server/wire_cache.py", "old_path_now": "compat-wrapper", "subpackage": "server"},
+  {"old_path": "security_confidentiality.py", "new_path": "src/sael/integration/security_confidentiality.py", "old_path_now": "compat-wrapper", "subpackage": "integration"}
  ],
  "not_moved": "All other root-level modules remain in place and are shipped via py-modules in pyproject.toml. Which subpackage each belongs to is not specified, so no assignment is guessed."
 }

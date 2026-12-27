@@ -1,6 +1,7 @@
 """DIR-03 regression: entry points, legacy import compatibility, import cycles and distribution of src/sael."""
 import ast
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -285,7 +286,8 @@ class PackageLayoutTest(unittest.TestCase):
                       if line.startswith("include ")}
         tracked = set(subprocess.check_output(
             ["git", "ls-files", "viewer", "contracts", "examples"], cwd=ROOT,
-            text=True, encoding="utf8").splitlines())
+            text=True, encoding="utf8",
+            env={k: v for k, v in os.environ.items() if not k.startswith("GIT_CONFIG_")}).splitlines())
         self.assertEqual(registered, tracked)
 
     def test_package_implementations_exist_at_new_paths(self):
