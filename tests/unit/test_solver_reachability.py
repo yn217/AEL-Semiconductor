@@ -322,12 +322,13 @@ class ReachabilityVersionProfileTests(unittest.TestCase):
         self.assertNotEqual(sr.cache_key(keyed_(dict(base, bound=2))), key)
 
     def test_cache_isolated_by_profile_and_rejects_other_solver_version(self):
-        cache, t = sr.ReachabilityCache(), dict(reach_task(), states=TM_SPEC['stateRefs'], target='x == 2')
-        result = run_task(reach_task(), EXPRS, dict(tm=TM_SPEC))
-        self.assertTrue(cache.put(t, result))
-        self.assertIsNone(cache.get(dict(t, profileId='p2')))
-        self.assertIsNone(cache.get(dict(t, snapshotId='s2')))
-        self.assertFalse(cache.put(dict(t, profileId='p3'), dict(result, solverVersion='other')))
+        cache, t = sr.ReachabilityCache(), reach_task()
+        result = run_task(t, EXPRS, dict(tm=TM_SPEC))
+        keys = dict(input_digest=result['inputDigest'], resolved=result['reproduction']['resolved'])
+        self.assertTrue(cache.put(t, result, **keys))
+        self.assertIsNone(cache.get(dict(t, profileId='p2'), **keys))
+        self.assertIsNone(cache.get(dict(t, snapshotId='s2'), **keys))
+        self.assertFalse(cache.put(t, dict(result, solverVersion='other'), **keys))
         self.assertEqual(cache.invalidate(profile_id='p'), 1)
 
     def test_reachability_view_reports_bound_and_never_allows_exclusion(self):
