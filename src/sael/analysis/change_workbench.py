@@ -407,7 +407,8 @@ def action(root, scope, operation, actor, reason, payload):
         body, state = load_plan(db, pid, scope)
         fresh(root, scope, body)
         if operation == "change-summary":
-            return dict(planId=pid, state=state, **summary(db, pid))
+            return dict(planId=pid, state=state, oldSnapshot=body["oldSnapshot"], newSnapshot=body["newSnapshot"],
+                        oldGeneration=body["oldGeneration"], **summary(db, pid))
         if operation == "change-detail":
             sid = payload.get("sourceId")
             row = db.execute("SELECT body FROM changes WHERE plan=? AND id=?", (pid, sid)).fetchone()
@@ -444,11 +445,13 @@ def action(root, scope, operation, actor, reason, payload):
             if operation == "change-requeue" and state != "APPLIED":
                 raise ValueError("approved applied plan required")
             if operation == "change-page":
-                rows = db.execute("SELECT id,body FROM changes WHERE plan=? ORDER BY id LIMIT 50 OFFSET ?", (pid, offset))
-                return dict(items=[dict(id=i, **json.loads(r)) for i, r in rows])
-            rows = db.execute("SELECT id,body,state FROM impacts WHERE plan=? AND state='PENDING' ORDER BY id LIMIT 50 OFFSET ?",
-                              (pid, offset))
-            return dict(planId=pid, items=[dict(id=i, **json.loads(r)) for i, r, _ in rows])
+                rows = db.execute("SELECT id,body FROM changes WHERE plan=? ORDER BY id LIMIT 51 OFFSET ?", (pid, offset)).fetchall()
+                return dict(items=[dict(id=i, **json.loads(r)) for i, r in rows[:50]],
+                            nextOffset=offset+50 if len(rows)>50 else None)
+            rows = db.execute("SELECT id,body,state FROM impacts WHERE plan=? AND state='PENDING' ORDER BY id LIMIT 51 OFFSET ?",
+                              (pid, offset)).fetchall()
+            return dict(planId=pid, items=[dict(id=i, **json.loads(r)) for i, r, _ in rows[:50]],
+                        nextOffset=offset+50 if len(rows)>50 else None)
         if operation in ("change-review-preview", "change-review", "change-apply-preview", "change-apply"):
             p = db.execute("SELECT impactDigest FROM progress WHERE plan=?", (pid,)).fetchone()
             if not p or not p[0]:
@@ -487,8 +490,23 @@ def action(root, scope, operation, actor, reason, payload):
             offset = payload.get("offset", 0)
             if type(offset) is not int or offset < 0:
                 raise ValueError("invalid offset")
-            return dict(items=[dict(id=i, state=s, **json.loads(b)) for i, b, s in db.execute(
-                "SELECT id,body,state FROM impacts WHERE plan=? ORDER BY id LIMIT 50 OFFSET ?", (pid, offset))])
+            classification, impact_state = payload.get("classification"), payload.get("state")
+            if classification not in (None, "DIRECT_CHANGED", "INDIRECT_IMPACT", "POTENTIAL_IMPACT", "UNCHANGED_PROVEN", "UNRESOLVED") or \
+                    impact_state not in (None, "PENDING", "RESOLVED", "SUPERSEDED"):
+                raise ValueError("invalid impact filter")
+            rows = db.execute("""SELECT id,body,state FROM impacts WHERE plan=?
+                AND (? IS NULL OR json_extract(body,'$.classification')=?) AND (? IS NULL OR state=?)
+                ORDER BY id LIMIT 51 OFFSET ?""", (pid, classification, classification, impact_state, impact_state, offset)).fetchall()
+            return dict(items=[dict(id=i, state=s, **json.loads(b)) for i, b, s in rows[:50]],
+                        nextOffset=offset+50 if len(rows)>50 else None)
+        if operation == "change-resolution-page":
+            target, offset = payload.get("targetRef"), payload.get("offset", 0)
+            if not isinstance(target, str) or type(offset) is not int or offset < 0:
+                raise ValueError("invalid resolution page")
+            rows = db.execute("""SELECT id,body,author,reviewer FROM resolutions WHERE plan=?
+                AND json_extract(body,'$.targetRef')=? ORDER BY id LIMIT 51 OFFSET ?""", (pid, target, offset)).fetchall()
+            return dict(items=[dict(id=i, resolution=json.loads(b), author=a, reviewer=r) for i,b,a,r in rows[:50]],
+                        nextOffset=offset+50 if len(rows)>50 else None)
         if operation == "change-resolve":
             if state != "APPLIED":
                 raise ValueError("applied plan required")
@@ -518,7 +536,8 @@ def action(root, scope, operation, actor, reason, payload):
                 decision = payload.get("decision")
                 if not evidence or decision not in ("REANALYZED", "SUPERSEDED", "NO_IMPACT_REVIEWED"):
                     raise ValueError("current evidence and review decision required")
-                resolution = dict(targetRef=target, decision=decision, evidenceRefs=sorted(evidence), reason=reason)
+                resolution = dict(targetRef=target, decision=decision, evidenceRefs=sorted(evidence), reason=reason,
+                                  evidenceDetails=[evidence[k] for k in sorted(evidence)])
                 rid = digest([pid, resolution, actor])
                 token = digest([rid, actor, "PROPOSE"])
                 if operation.endswith("preview"):
@@ -535,6 +554,13 @@ def action(root, scope, operation, actor, reason, payload):
             resolution = json.loads(proposal[0])
             if resolution["targetRef"] != target or digest([pid, resolution, proposal[1]]) != rid:
                 raise ValueError("resolution mismatch")
+            from combination_workbench import bound_evidence
+            details = resolution.get("evidenceDetails")
+            if not details:
+                raise ValueError("resolution evidence must be proposed again")
+            current_evidence = bound_evidence(root, scope, details)
+            if [current_evidence[k] for k in sorted(current_evidence)] != details:
+                raise ValueError("resolution evidence changed")
             token = digest([pid, rid, actor, reason, "REVIEW"])
             if operation.endswith("preview"):
                 return dict(previewDigest=token, resolution=resolution)

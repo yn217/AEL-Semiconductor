@@ -3823,9 +3823,9 @@ class Handler(BaseHTTPRequestHandler):
             with self.open_source(source) as stream:
                 source.check(stream)
             try:
-                pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=3)
+                pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=4)
                 params = dict(pairs)
-                if (len(params) != len(pairs) or set(params) - {"offset", "search", "line"}
+                if (len(params) != len(pairs) or set(params) - {"offset", "search", "line", "anchor"}
                         or not re.fullmatch(r"[0-9]{1,5}", params.get("offset", "0"))
                         or ("line" in params and not re.fullmatch(r"[1-9][0-9]{0,9}", params["line"]))
                         or len(params.get("search", "")) > 256):
@@ -3833,11 +3833,21 @@ class Handler(BaseHTTPRequestHandler):
                 line = int(params["line"]) if "line" in params else None
                 if line is not None and line > source.lines:
                     raise ValueError()
+                anchor = params.get("anchor")
+                if anchor:
+                    if (anchor not in model.resolved or anchor not in model.anchor_spans
+                            or model.records.get(anchor, {}).get("artifact") != sva[2]):
+                        raise ValueError()
+                    if source.stamp[2] > sva_adapter.MAX_BYTES:
+                        line = model.anchor_spans[anchor]["startLine"]
                 request = sva_adapter.ModuleRequest(model, sva[2], line) if line is not None else source
                 entry = sva_adapter.jobs.start(request)
                 if entry["state"] != "ready":
                     return self.send(encode(dict(state=entry["state"], message=entry.get("message"))),
                                      202 if entry["state"] in ("running", "busy") else 200)
+                if anchor:
+                    return self.send(encode(dict(state="ready", stale=sva[2] in model.stale,
+                        **sva_adapter.anchor_evidence(entry["result"], model.anchor_spans[anchor]))))
                 return self.send(encode(dict(state="ready", stale=sva[2] in model.stale,
                     **sva_adapter.page(entry["result"], int(params.get("offset", "0")), params.get("search", "")))))
             except ValueError:
@@ -3853,19 +3863,26 @@ class Handler(BaseHTTPRequestHandler):
             with self.open_source(source) as stream:
                 source.check(stream)
             try:
-                pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=3)
+                pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=4)
                 params = dict(pairs)
-                if (len(params) != len(pairs) or set(params) - {"offset", "kind", "search"}
+                if (len(params) != len(pairs) or set(params) - {"offset", "kind", "search", "anchor"}
                         or not re.fullmatch(r"[0-9]{1,5}", params.get("offset", "0"))):
                     raise ValueError()
                 offset = int(params.get("offset", "0"))
                 kind, search = params.get("kind") or None, params.get("search", "")
                 if kind and kind not in {*uvm_adapter.KINDS.values(), "macro"} or len(search) > 256:
                     raise ValueError()
+                anchor = params.get("anchor")
+                if anchor and (anchor not in model.resolved or anchor not in model.anchor_spans or
+                        model.records.get(anchor, {}).get("artifact") != uvm[2]):
+                    raise ValueError()
                 entry = uvm_adapter.jobs.start(source)
                 if entry["state"] != "ready":
                     return self.send(encode(dict(state=entry["state"], message=entry.get("message"))),
                                      202 if entry["state"] in ("running", "busy") else 200)
+                if anchor:
+                    return self.send(encode(dict(state="ready", stale=uvm[2] in model.stale,
+                        **uvm_adapter.anchor_evidence(entry["result"], model.anchor_spans[anchor]))))
                 return self.send(encode(dict(state="ready", stale=uvm[2] in model.stale,
                     **uvm_adapter.page(entry["result"], offset, kind, search))))
             except ValueError:
@@ -3893,7 +3910,7 @@ class Handler(BaseHTTPRequestHandler):
                                  202 if entry["state"] in ("running", "busy") else 200)
             return self.send(encode(dict(state="ready", stale=uvm_env[2] in model.stale,
                 **uvm_environment_view.read_view(model.snapshot_id, model.profile, uvm_env[2],
-                                                 entry["result"]["items"], params.get("run") or None))))
+                                                 entry["result"]["items"], params.get("run") or None, model=model))))
         code_view = re.fullmatch(r"/api/code-viewer/([a-f0-9]{64})/([A-Z][A-Z0-9_-]*)", request_url.path)
         if code_view:
             import sael.server.code_viewer_view as code_viewer_view

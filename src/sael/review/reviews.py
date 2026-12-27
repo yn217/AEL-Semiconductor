@@ -489,6 +489,8 @@ def write_manual_requirement(model, body):
 
 
 def write(project: Path, model: loader.Model, path: str, body: dict) -> str:
+    if path == "/api/v1/reviews" and isinstance(body, dict) and "reviews" in body:
+        return write_review_group(project, model, body)
     fields = {
         "/api/v1/reviews": {"targetId", "targetDigest", "decision", "reason"},
         "/api/v1/proposals": {"record"},
@@ -518,6 +520,66 @@ def write(project: Path, model: loader.Model, path: str, body: dict) -> str:
     _check_sidecar_write(model, body, record, anchors)
     _publish(model, record, anchors)
     return record["id"]
+
+
+def write_review_group(project, model, body):
+    """Publish individually validated approvals together after explicit member confirmation."""
+    if set(body) - {"expectedSnapshotId", "profileId", "reviews", "confirmedIds", "sampleAudit"} or not {"expectedSnapshotId", "profileId", "reviews", "confirmedIds"} <= set(body):
+        raise ValueError("Invalid review group")
+    if Path(project).resolve() != model.root or body["profileId"] != model.profile or body["expectedSnapshotId"] != model.snapshot_id:
+        raise Conflict("Review group snapshot changed")
+    members = body["reviews"]
+    if not isinstance(members, list) or not 1 <= len(members) <= 100 or model.fatal or any(d["ruleId"] == "ID-001" for d in model.diagnostics):
+        raise ValueError("Invalid review group")
+    ids = [m.get("targetId") for m in members if isinstance(m, dict)]
+    if len(ids) != len(members) or len(set(ids)) != len(ids) or body["confirmedIds"] != ids:
+        raise ValueError("Confirm every distinct target in order")
+    audit = body.get("sampleAudit")
+    if audit is not None:
+        if not isinstance(audit, dict) or set(audit) != {"seed", "size", "population"}:
+            raise ValueError("Invalid sample audit")
+        seed, size, population = audit["seed"], audit["size"], audit["population"]
+        if not isinstance(seed, str) or not 1 <= len(seed) <= 128 or type(size) is not int or not isinstance(population, list) or not 1 <= size <= len(population) <= 100:
+            raise ValueError("Invalid sample parameters")
+        if any(not isinstance(p, dict) or set(p) != {"id", "digest"} or p["digest"] != model.target_digest(p["id"]) for p in population):
+            raise ValueError("Sample population changed")
+        population_ids = [p["id"] for p in population]
+        if len(set(population_ids)) != len(population_ids):
+            raise ValueError("Duplicate sample population")
+        sampled = sorted(population_ids, key=lambda id: (hashlib.sha256((seed + "\n" + id).encode()).hexdigest(), id))[:size]
+        if ids != sampled:
+            raise ValueError("Only sampled targets may be approved")
+    records = []
+    signature = None
+    for m in members:
+        if set(m) != {"targetId", "targetDigest", "decision", "reason"} or m["decision"] != "approved" or not isinstance(m["reason"], str) or not m["reason"].strip():
+            raise ValueError("Invalid group approval")
+        target = model.records.get(m["targetId"], {})
+        current = (target.get("kind"), target.get("relation"), target.get("role"))
+        if signature is None:
+            signature = current
+        elif current != signature:
+            raise ValueError("Group targets must share kind, relation and role")
+        record = _review(model, m)
+        if audit is not None:
+            record.setdefault("extensions", {})["sampleAudit"] = audit
+        _check_sidecar_write(model, dict(body, **m), record, [])
+        records.append(record)
+    sidecar = loader.safe_path(model.root, model.config["roots"]["sidecar"])
+    if not sidecar.is_dir() or sidecar == model.root or model.ignored(sidecar):
+        raise ValueError("Unsafe sidecar")
+    folder = loader.safe_path(sidecar, "reviews")
+    destination = loader.safe_path(folder, "group-" + uuid.uuid4().hex)
+    if model.ignored(folder) or model.ignored(destination):
+        raise ValueError("Ignored review destination")
+    folder.mkdir(exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=sidecar.parent, prefix=".sael-staging-") as tmp:
+        stage = Path(tmp) / "records"
+        stage.mkdir()
+        for record in records:
+            _save(stage / (record["id"] + ".json"), record)
+        stage.rename(destination)
+    return [record["id"] for record in records]
 
 
 def write_proposal_batch(project, model, body):

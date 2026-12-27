@@ -1,6 +1,8 @@
 """FAIL analysis procedure (docs/62 9.2). Pure functions over plain dicts; no execution, no AI.
 Causality is never confirmed here: candidates stay reviewState "candidate" until a human classifies."""
 from collections import deque
+import hashlib
+import json
 
 CLASSES = ("rtl", "verification_env", "spec_ambiguity", "config", "infra", "undetermined")
 UNKNOWN = "unknown"
@@ -215,10 +217,26 @@ REQUIRED_FAILURE = ("runId", "checkpointRef", "expected", "actual")
 
 
 def _failure_row(event):
-    return dict(runId=event["runId"], checkpointRef=event["checkpointRef"], instanceRef=event.get("instanceRef"),
+    return dict(eventId=event.get("id"), runId=event["runId"], checkpointRef=event["checkpointRef"], instanceRef=event.get("instanceRef"),
                 eventTime=event.get("eventTime"), expected=event["expected"], actual=event["actual"],
                 logAnchorRefs=list(event.get("logAnchorRefs", [])), waveRefs=list(event.get("waveRefs", [])),
                 classification=event.get("classification") or "unknown")
+
+
+def failure_clusters(rows):
+    """Group repeated observed signatures within a run as hypotheses, retaining every row."""
+    groups = {}
+    for index, row in enumerate(rows):
+        fields = [row.get(k) for k in ("runId", "checkpointRef", "instanceRef", "expected", "actual", "classification")]
+        # Classification can be unknown while the observed signature is still complete.
+        if any(v is None or v == "" or v == "unknown" for v in fields[:-1]):
+            continue
+        signature = hashlib.sha256(json.dumps(fields, ensure_ascii=False, sort_keys=True,
+                                               separators=(",", ":")).encode("utf-8")).hexdigest()
+        group = groups.setdefault(signature, dict(signature=signature, runId=fields[0], checkpointRef=fields[1],
+                                                  instanceRef=fields[2], indices=[]))
+        group["indices"].append(index)
+    return [g for g in groups.values() if len(g["indices"]) > 1]
 
 
 def candidate_state(candidate):
@@ -274,9 +292,10 @@ def build_view(session, failures, mismatches, candidates, margin=10):
             continue
         state = candidate_state(c)
         cands.append(dict(c, displayState=state, displayLabel="確定(承認済)" if state == "confirmed" else "仮説"))
+    reported_rows = [_failure_row(e) for e in reported]
     return dict(sessionId=session["id"], snapshotId=session["snapshotId"], profileId=session["profileId"],
                 runId=run, firstObservedMismatch=first,
-                reportedFailures=[_failure_row(e) for e in reported], priorRunFailures=history,
+                reportedFailures=reported_rows, failureClusters=failure_clusters(reported_rows), priorRunFailures=history,
                 causalCandidates=cands,
                 waveRanges=[r for r in (wave_range(e, margin) for e in reported) if r],
                 excluded=excluded)

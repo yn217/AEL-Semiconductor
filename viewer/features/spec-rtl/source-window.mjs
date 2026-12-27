@@ -509,6 +509,37 @@ export function sourceWindowFirst(target,lines,page){
   return Math.max(1,Math.min(lines-page+1,Math.floor((target-1)/step)*step-lead))
 }
 
+// Source maps are immutable within the viewer snapshot. Sliding windows
+// overlap heavily, so reuse covered lines and request only the gaps.
+export function sourceMapCoverage(cache,artifact,first,count){
+  const end=first+count, windows=[]
+  for(const [key,lines] of cache){
+    const [owner,a,n]=key.split('/')
+    const start=Number(a), stop=start+Number(n)
+    if(owner===artifact&&start<end&&stop>first&&Number.isSafeInteger(start)&&Number.isSafeInteger(stop))
+      windows.push({start,stop,lines})
+  }
+  windows.sort((a,b)=>a.start-b.start||b.stop-a.stop)
+  const lines=new Set(), missing=[]
+  let cursor=first, i=0
+  while(cursor<end){
+    let best=null
+    while(i<windows.length&&windows[i].start<=cursor){
+      const window=windows[i++]
+      if(window.stop>cursor&&(!best||window.stop>best.stop))best=window
+    }
+    if(!best){
+      const next=Math.min(end,windows[i]?.start??end)
+      missing.push([cursor,next]);cursor=next
+      continue
+    }
+    const stop=Math.min(end,best.stop)
+    for(const line of best.lines)if(line>=cursor&&line<stop)lines.add(line)
+    cursor=stop
+  }
+  return {lines,missing}
+}
+
 // Only small, explicit sets can safely identify a reusable rendered window.
 export function sourceWindowKey(artifact,hash,first,active,formatted,index,search){
   if(index?.packed||search||active.length>16)return null

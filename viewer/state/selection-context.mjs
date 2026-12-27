@@ -3,6 +3,16 @@ export function createSelectionContext(project){
   let base=Object.freeze({...project})
   let primary=null,mode='rtl',revision=0,panes=Object.freeze({}),comparison=null,accessRevoked=false
   const lanes=new Map(), views=new Map(), cache=new Map(), revoked=new Set(), paneGenerations=new Map()
+  let paneViews=Object.freeze({})
+  const paneNames=['spec','rtl','verification']
+  function cleanPaneView(v){
+    if(!v||typeof v!=='object')return null
+    const scroll=x=>Number.isFinite(x)&&x>=0?x:0
+    return Object.freeze({scrollTop:scroll(v.scrollTop),scrollLeft:scroll(v.scrollLeft),
+      pinned:v.pinned===true,follow:v.follow===true,
+      filter:typeof v.filter==='string'?v.filter.slice(0,256):'',
+      focusId:typeof v.focusId==='string'&&/^[A-Za-z][A-Za-z0-9_.:-]{0,159}$/.test(v.focusId)?v.focusId:null})
+  }
   const limit=32, statuses=new Set(['ok','partial','empty','unanalyzed','failed','cancelled','expired'])
   function stop(lane){
     const entry=lanes.get(lane)
@@ -21,16 +31,21 @@ export function createSelectionContext(project){
     cache.delete(key);cache.set(key,value)
     while(cache.size>limit)cache.delete(cache.keys().next().value)
   }
-  function value(){return Object.freeze({...base,primary,mode,revision,panes,comparison})}
+  function value(){return Object.freeze({...base,primary,mode,revision,panes,comparison,paneViews})}
   function identity(){
     return JSON.stringify(['project','profile','revisionId','snapshotId','instance','domain'].map(k=>base[k]??null))
+  }
+  function comparisonEndpoint(endpoint){
+    const fields=['snapshotId','profileId','instanceId','domain']
+    if(!endpoint||fields.some(key=>typeof endpoint[key]!=='string'||!endpoint[key].trim()||endpoint[key].length>256))return null
+    return Object.freeze(Object.fromEntries(fields.map(key=>[key,endpoint[key]])))
   }
   return {
     value,
     // A checkpoint contains positions and identifiers only. Responses and
     // permission-scoped caches are never restored from history.
     checkpoint(){
-      return structuredClone({schema:1,identity:identity(),primary,mode,panes,comparison})
+      return structuredClone({schema:1,identity:identity(),primary,mode,panes,comparison,paneViews})
     },
     restore(saved){
       if(accessRevoked||!saved||saved.schema!==1||saved.identity!==identity())return false
@@ -53,24 +68,24 @@ export function createSelectionContext(project){
       }
       let compare=null
       if(saved.comparison){
-        const endpoint=e=>e&&['snapshotId','profileId','instanceId','domain']
-          .every(k=>typeof e[k]==='string'&&e[k].length>0&&e[k].length<=256)
-        if(!endpoint(saved.comparison.left)||!endpoint(saved.comparison.right))return false
-        compare=structuredClone(saved.comparison)
+        const left=comparisonEndpoint(saved.comparison.left),right=comparisonEndpoint(saved.comparison.right)
+        if(!left||!right)return false
+        compare=Object.freeze({left,right})
       }
-      reset();cache.clear()
+      const restoredViews={}
+      for(const name of paneNames){
+        const v=cleanPaneView(saved.paneViews?.[name])
+        if(v)restoredViews[name]=v
+      }
+      reset();cache.clear();paneViews=Object.freeze(restoredViews)
       primary=saved.primary?Object.freeze({kind:saved.primary.kind,id:saved.primary.id}):null
       mode=saved.mode;panes=Object.freeze(next);comparison=compare;revision++
       return true
     },
     compare(left,right){
-      const endpoint=e=>{
-        const fields=['snapshotId','profileId','instanceId','domain']
-        if(!e||fields.some(k=>typeof e[k]!=='string'||!e[k].trim()))
-          throw Error('Complete comparison endpoint required')
-        return Object.freeze(Object.fromEntries(fields.map(k=>[k,e[k]])))
-      }
-      const next=Object.freeze({left:endpoint(left),right:endpoint(right)})
+      const leftEndpoint=comparisonEndpoint(left),rightEndpoint=comparisonEndpoint(right)
+      if(!leftEndpoint||!rightEndpoint)throw Error('Complete comparison endpoint required')
+      const next=Object.freeze({left:leftEndpoint,right:rightEndpoint})
       if(JSON.stringify(next)!==JSON.stringify(comparison)){comparison=next;revision++;reset();cache.clear()}
       return value()
     },
@@ -83,6 +98,16 @@ export function createSelectionContext(project){
       panes=Object.freeze({})
       revision++;reset()
       return value()
+    },
+    paneView(name,patch){
+      if(!paneNames.includes(name))return value()
+      const view=cleanPaneView({...paneViews[name],...patch})
+      paneViews=Object.freeze({...paneViews,[name]:view})
+      return value()
+    },
+    canReveal(name,explicit=false){
+      const view=paneViews[name]
+      return paneNames.includes(name)&&(explicit||!view||!view.pinned&&view.follow)
     },
     pane(pane,kind,id,anchor=null){
       if(!['spec','rtl','verification'].includes(pane))return value()
@@ -106,7 +131,7 @@ export function createSelectionContext(project){
     },
     context(next){
       // A different backend identity invalidates every outstanding response and cached value.
-      reset();cache.clear();base=Object.freeze({...next});primary=null;panes=Object.freeze({});comparison=null;revision++
+      reset();cache.clear();base=Object.freeze({...next});primary=null;panes=Object.freeze({});paneViews=Object.freeze({});comparison=null;revision++
       return value()
     },
     begin(lane,options={}){
@@ -144,7 +169,7 @@ export function createSelectionContext(project){
       // Revoke both pending requests and previously displayed/cached data.
       if(scope===undefined){
         accessRevoked=true
-        reset();cache.clear();primary=null;panes=Object.freeze({});comparison=null;revision++
+        reset();cache.clear();primary=null;panes=Object.freeze({});paneViews=Object.freeze({});comparison=null;revision++
         return value()
       }
       revoked.add(scope)
@@ -166,7 +191,12 @@ export function createSelectionHistory(context,limit=64){
   const capacity=Math.max(2,Math.min(256,Number.isSafeInteger(limit)?limit:64))
   function visit(){
     const next=context.checkpoint()
-    if(index>=0&&JSON.stringify(entries[index])===JSON.stringify(next))return false
+    // Scroll, focus and pane preferences update the current visit in place.
+    const visitIdentity=({paneViews,...selection})=>JSON.stringify(selection)
+    if(index>=0&&visitIdentity(entries[index])===visitIdentity(next)){
+      entries[index]=next
+      return false
+    }
     entries=entries.slice(0,index+1);entries.push(next)
     if(entries.length>capacity)entries.shift()
     index=entries.length-1;return true

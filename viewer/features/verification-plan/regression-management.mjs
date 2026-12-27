@@ -51,6 +51,26 @@ export function checkpointDetail(attempt){
   }
 }
 
+// Export the selected run's recorded evidence without command arguments or environment.
+// An imported attempt remains an imported record and cannot approve an obligation.
+export function resultHandoff(attempt,{snapshotId,profileId}={}){
+  if(!attempt||!attempt.runId||!attempt.attemptId||!snapshotId||!profileId||
+    attempt.snapshotId!==snapshotId||attempt.profileId!==profileId)
+    return {available:false,reason:'実行 ID または snapshot / profile を確認できません。'}
+  const checkpoints=Array.isArray(attempt.checkpoints)?attempt.checkpoints.map(c=>({
+    id:c.id??null,status:c.status??'unknown',checkerId:c.checkerId??null,
+    coverageId:c.coverageId??null,patternId:c.patternId??null
+  })):null
+  const versions=Object.fromEntries(CONFIG.map(k=>[k,attempt[k]??null]))
+  const missing=CONFIG.filter(k=>versions[k]==null)
+  return {available:true,package:{kind:'VerificationResultHandoff',runId:attempt.runId,
+    attemptId:attempt.attemptId,testRef:attempt.testRef??null,seed:attempt.seed??null,
+    snapshotId,profileId,versions,executionStatus:executionStatus(attempt),
+    derivedVerdict:verdict(attempt),provenance:attempt.provenance??'unknown',
+    checkpoints,logRef:attempt.logRef??null,waveRef:attempt.waveRef??null,
+    missingVersions:missing,approval:'unreviewed'}}
+}
+
 const CONFIG=['rtlHash','specHash','verifHash','snapshotId','compileDigest','runOptionsDigest','toolVersion']
 
 export function compareRuns(latest,baseline){
@@ -141,8 +161,21 @@ export function setupRegressionManagement(button,{snapshot,currentSnapshot=()=>s
               const details=checkpointDetail(a),command=reproCommand(a)
               const panel=node('pre',JSON.stringify({attemptId:a.attemptId,retryOf:a.retryOf??null,
                 checkpoints:details.checkpoints,log:details.log,waveform:details.waveform,command},null,2))
-              $('detail').querySelector('[data-attempt-detail]')?.remove()
+              $('detail').querySelectorAll('[data-attempt-detail]').forEach(el=>el.remove())
               panel.dataset.attemptDetail='';$('detail').append(panel)
+              const transfer=resultHandoff(a,{snapshotId:currentSnapshot(),profileId:snapshot.profileId})
+              const exportButton=node('button','結果画面への引継ぎを出力')
+              exportButton.disabled=!transfer.available
+              if(!transfer.available)exportButton.title=transfer.reason
+              exportButton.dataset.attemptDetail=''
+              exportButton.onclick=()=>{
+                const latest=resultHandoff(a,{snapshotId:currentSnapshot(),profileId:snapshot.profileId})
+                if(!latest.available){$('status').textContent=latest.reason;return}
+                const url=URL.createObjectURL(new Blob([JSON.stringify(latest.package,null,2)],{type:'application/json'}))
+                const link=document.createElement('a');link.href=url;link.download='verification-result-handoff.json';link.click()
+                setTimeout(()=>URL.revokeObjectURL(url),1000)
+              }
+              $('detail').append(exportButton)
             }
             $('detail').append(entry)
           }

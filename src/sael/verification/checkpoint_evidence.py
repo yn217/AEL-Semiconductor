@@ -1,5 +1,7 @@
 """Snapshot-local checkpoint evidence. Results remain separate by run."""
 from collections import defaultdict
+import hashlib
+import json
 
 
 class CheckpointEvidence:
@@ -7,6 +9,7 @@ class CheckpointEvidence:
         self.rows = defaultdict(list)
         self.states = {}
         self.failures = {}
+        self.failure_group_cache = {}
         for run in model.by_kind["EvidenceRun"]:
             if run["profileId"] != model.profile or run.get("lifecycle") == "deprecated":
                 continue
@@ -47,5 +50,30 @@ class CheckpointEvidence:
         if status_filter == "fail":
             items = failures
         state, count = self.states.get((pattern, checkpoint), ("not_run", 0))
-        return dict(state=state, currentCount=count, total=len(items), allCount=total, failureCount=len(failures),
-                    filter=status_filter, start=start, items=items[start:start + size])
+        result = dict(state=state, currentCount=count, total=len(items), allCount=total, failureCount=len(failures),
+                      filter=status_filter, start=start, items=items[start:start + size])
+        if status_filter == "fail":
+            key = pattern, checkpoint
+            if key not in self.failure_group_cache:
+                self.failure_group_cache[key] = self.failure_groups(failures)
+            result["failureGroups"] = self.failure_group_cache[key]
+        return result
+
+    @staticmethod
+    def failure_groups(failures):
+        """Group current recorded reasons with identical inputs, without inferring cause."""
+        groups = {}
+        for index, item in enumerate(failures):
+            manifest = item.get("manifest") or {}
+            if (item.get("freshness") != "current" or item.get("provenance") == "synthetic" or
+                    not item.get("reason") or not manifest.get("inputs") or not manifest.get("tool")):
+                continue
+            signature = json.dumps([item["reason"], manifest.get("inputs"), manifest.get("tool"),
+                                    manifest.get("seed"), item.get("commandCheck")],
+                                   ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+            digest = hashlib.sha256(signature.encode("utf-8")).hexdigest()
+            group = groups.setdefault(digest, dict(signature=digest, reason=item["reason"], indices=[]))
+            group["indices"].append(index)
+        repeated = [dict(signature=g["signature"], reason=g["reason"], count=len(g["indices"]),
+                         indices=g["indices"][:100]) for g in groups.values() if len(g["indices"]) > 1]
+        return dict(items=repeated[:100], total=len(repeated))

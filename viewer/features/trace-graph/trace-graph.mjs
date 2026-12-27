@@ -57,9 +57,21 @@ export function exploreTraceGraph(graph,query){
   const adjacent=new Map()
   const neighbors=k=>{
     if(!adjacent.has(k)){
-      const edges=[...(query.direction==='in'?[]:out.get(k)||[]),
-        ...(query.direction==='out'?[]:incoming.get(k)||[])]
-      edges.sort((a,b)=>byText(String(a.traceId),String(b.traceId)))
+      const outgoing=query.direction==='in'?[]:out.get(k)||[]
+      const entering=query.direction==='out'?[]:incoming.get(k)||[]
+      if(!kinds&&!states&&(!outgoing.length||!entering.length)){
+        adjacent.set(k,outgoing.length?outgoing:entering)
+        return adjacent.get(k)
+      }
+      const edges=[]
+      let outIndex=0,inIndex=0
+      // Both indexes are already ordered by trace ID at construction.
+      while(outIndex<outgoing.length||inIndex<entering.length){
+        if(inIndex===entering.length||(outIndex<outgoing.length&&
+          byText(String(outgoing[outIndex].traceId),String(entering[inIndex].traceId))<=0)){
+          edges.push(outgoing[outIndex++])
+        }else edges.push(entering[inIndex++])
+      }
       adjacent.set(k,edges.filter(e=>(!kinds||kinds.has(e.relation))&&(!states||states.has(e.reviewState))))
     }
     return adjacent.get(k)

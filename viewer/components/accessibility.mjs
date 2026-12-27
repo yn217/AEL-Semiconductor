@@ -122,6 +122,7 @@ export function buildSignalTable(signals, formatValue, limit = 20) {
   const body = document.createElement('tbody')
   for (const signal of signals || []) {
     const events = signal.events || []
+    const eventCount = signal.eventCount ?? events.length
     if (!events.length) {
       const row = body.insertRow()
       row.insertCell().textContent = signal.name
@@ -137,12 +138,12 @@ export function buildSignalTable(signals, formatValue, limit = 20) {
       row.insertCell().textContent = String(tick)
       row.insertCell().textContent = value === null ? 'unknown' : formatValue(value, signal.width)
     }
-    if (events.length > limit) {
+    if (eventCount > limit) {
       const row = body.insertRow()
       row.insertCell().textContent = signal.name
       const cell = row.insertCell()
       cell.colSpan = 3
-      cell.textContent = '他 ' + (events.length - limit) + ' 件は省略（波形の移動操作で確認）'
+      cell.textContent = '他 ' + (eventCount - limit) + ' 件は省略（波形の移動操作で確認）'
     }
   }
   table.append(body)

@@ -1,16 +1,58 @@
+import {matchesJudgmentReceipt} from './judgment-receipt.mjs'
+import {createDraftHistory} from '../gap-review/draft-history.mjs'
+import {pollAnalysis} from '../../components/analysis-poll.mjs'
+import {verificationAspectEvidence} from './verification-aspect-evidence.mjs'
 export function setupVerificationSources(button,{request,snapshot,getSelection=()=>null}){
   const dialog=document.createElement('dialog');dialog.className='decision-preview'
   dialog.setAttribute('aria-label','検証実装の根拠')
   dialog.innerHTML='<header><strong>検証実装の根拠</strong><button data-close>閉じる</button></header>'+
     '<p>登録された関連と原文位置を表示します。関連の存在は意味一致や実行成功を示しません。</p>'+
     '<form><label>検証パタン ID <input data-pattern required maxlength="128" placeholder="VP-FIFO-002-01"></label> <button>表示</button></form>'+
-    '<p data-status role="status"></p><section data-rows></section><section data-review></section>'+
+    '<p data-status role="status"></p><section data-roles></section><section data-rows></section><section data-review></section>'+
     '<nav><button data-prev>前へ</button><button data-next>次へ</button></nav>'
   document.body.append(dialog)
   const $=name=>dialog.querySelector('[data-'+name+']')
   const node=(tag,text)=>{const e=document.createElement(tag);e.textContent=text;return e}
   let controller=null,reviewController=null,offset=0,following=null,pattern=''
-  const drafts=new Map()
+  const drafts=new Map(), histories=new Map()
+  const channel=typeof BroadcastChannel==='function'?new BroadcastChannel('sael-verification-judgments'):null
+  const draftStatus=document.createElement('p')
+  draftStatus.setAttribute('role','status')
+  dialog.querySelector('header').after(draftStatus)
+  function updateDraftStatus(){
+    draftStatus.textContent=drafts.size?'未保存の判断 '+drafts.size+' 件 · この画面のセッション内に保持しています。':''
+  }
+  window.addEventListener('beforeunload',event=>{
+    if(drafts.size){event.preventDefault();event.returnValue=''}
+  })
+  let pageItems=[], split='horizontal'
+  function renderRoles(data){
+    const host=$('roles'), checkpoints=node('select',''), kind=node('select',''), table=node('table','')
+    host.replaceChildren(node('strong','チェックポイント別 role 関連状況'))
+    host.append(node('p','適用種別を選択してください。関連承認は意味一致・実行・PASSを保証しません。'))
+    checkpoints.setAttribute('aria-label','チェックポイント')
+    kind.setAttribute('aria-label','必要 role の種別')
+    for(const id of Object.keys(data.roleSummary||{}))checkpoints.add(new Option(id,id))
+    kind.add(new Option('種別未選択',''))
+    for(const key of Object.keys(data.roleApplicability||{}))kind.add(new Option(key,key))
+    function draw(){
+      table.replaceChildren()
+      const required=data.roleApplicability?.[kind.value]||[]
+      if(!required.length||!checkpoints.value)return
+      const head=table.createTHead().insertRow()
+      for(const label of ['必要 role','承認リンク','候補','失効','未解決','意味・実行']){
+        const th=document.createElement('th');th.textContent=label;head.append(th)
+      }
+      const body=table.createTBody(), values=data.roleSummary[checkpoints.value]||{}
+      for(const role of required){
+        const row=body.insertRow(), counts=values[role]||{}
+        for(const value of [role,counts.approved||0,counts.candidate||0,counts.stale||0,counts.unresolved||0,'未確認'])
+          row.insertCell().textContent=String(value)
+      }
+    }
+    checkpoints.onchange=kind.onchange=draw
+    host.append(checkpoints,kind,table);draw()
+  }
   async function semantic(operation,body,signal){
     const response=await request('/api/v1/verification-semantic-review',{method:'POST',signal,
       headers:{'Content-Type':'application/json','X-SAEL-Session':snapshot.session||'','X-SAEL-Confirm':'yes'},
@@ -29,16 +71,111 @@ export function setupVerificationSources(button,{request,snapshot,getSelection=(
       if(ctx.snapshotId!==snapshot.snapshotId||ctx.profileId!==snapshot.profileId||ctx.traceId!==traceId)
         throw Error('表示対象の版が一致しません。')
       host.replaceChildren(title,status)
+      const index=pageItems.findIndex(item=>item.traceId===traceId)
+      const prior=node('button','前の実装'), followingButton=node('button','次の実装')
+      prior.disabled=index<=0&&offset===0
+      followingButton.disabled=index<0||(index===pageItems.length-1&&following===null)
+      prior.onclick=()=>index>0?review(pageItems[index-1].traceId):load(Math.max(0,offset-50),'last')
+      followingButton.onclick=()=>index<pageItems.length-1?review(pageItems[index+1].traceId):load(following,'first')
+      host.append(prior,followingButton)
       const comparison=node('div',''), plan=node('section',''), source=node('section',''), preview=node('pre','')
-      comparison.style.cssText='display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:1rem'
+      comparison.className='verification-semantic-compare'
+      const layout=node('nav',''), leftRight=node('button','左右分割'), topBottom=node('button','上下分割')
+      function arrange(){
+        comparison.dataset.split=split
+        leftRight.setAttribute('aria-pressed',String(split==='horizontal'))
+        topBottom.setAttribute('aria-pressed',String(split==='vertical'))
+      }
+      leftRight.onclick=()=>{split='horizontal';arrange()}
+      topBottom.onclick=()=>{split='vertical';arrange()}
+      layout.append(leftRight,topBottom);arrange();host.append(layout)
+      plan.setAttribute('aria-label','検証計画');source.setAttribute('aria-label','実装原文')
       preview.style.cssText='white-space:pre-wrap;max-height:260px;overflow:auto'
       plan.append(node('strong',ctx.patternId+' · 検証計画'))
       for(const p of ctx.preconditions)plan.append(node('p',p.id+' · '+p.text))
       for(const s of ctx.stimulus)plan.append(node('p',s.id+' · '+s.event+' · '+s.action))
       source.append(node('strong',ctx.path||ctx.artifactId))
       source.append(node('p',(ctx.relation||'関連不明')+' · '+(ctx.artifactKind||'種別不明')+' · '+ctx.profileId))
-      let serial=0
+      const basis=node('details','')
+      basis.append(node('summary','照合対象の版'),node('p','Snapshot '+ctx.snapshotId),
+        node('p','原文 '+(ctx.sourceHash||'未解決')),node('p','関連 '+ctx.traceDigest))
+      source.append(basis)
+      let serial=0, syntaxSerial=0, selectedAnchor=null
+      const anchorButtons=[], openSource=node('button','選択範囲を原文ビューアーで開く')
+      openSource.disabled=!ctx.anchors.length
+      openSource.onclick=()=>{
+        const anchor=selectedAnchor||ctx.anchors[0]
+        if(!anchor)return
+        dialog.close()
+        window.dispatchEvent(new CustomEvent('sael:source-jump',{detail:{artifact:ctx.artifactId,
+          span:anchor.span,search:true,relatedIds:[ctx.patternId]}}))
+      }
+      const syntax=node('section',''), inspectSyntax=node('button','選択範囲の静的UVM根拠')
+      syntax.setAttribute('aria-label','静的UVM構文')
+      inspectSyntax.disabled=!['uvm','test'].includes(ctx.artifactKind)||!ctx.anchors.length
+      const inspectSva=node('button','選択範囲の静的SVA根拠')
+      inspectSva.disabled=!['sva','checker','coverage'].includes(ctx.artifactKind)||!ctx.anchors.length
+      inspectSyntax.onclick=()=>inspectStatic('uvm')
+      inspectSva.onclick=()=>inspectStatic('sva')
+      async function inspectStatic(kind){
+        const anchor=selectedAnchor||ctx.anchors[0], ticket=++syntaxSerial
+        syntax.replaceChildren(node('p','構文索引を取得中…'))
+        try{
+          const result=await pollAnalysis(async requestSignal=>{
+            const response=await request('/api/v1/'+kind+'/'+ctx.snapshotId+'/'+ctx.artifactId+
+              '?anchor='+encodeURIComponent(anchor.id),{signal:requestSignal})
+            if(!response.ok)throw Error('静的構文を取得できません。')
+            return response.json()
+          },{signal,isCurrent:()=>ticket===syntaxSerial,onWait:(state,attempt)=>{
+            syntax.replaceChildren(node('p',(state==='busy'?'解析待機中':'解析中')+' · 再確認 '+attempt))
+          }})
+          if(!result||signal.aborted||ticket!==syntaxSerial)return
+          if(result.state!=='ready'){
+            syntax.replaceChildren(node('p',result.state==='failed'?'解析失敗: '+(result.message||'不明'):'解析中または待機中です。再取得してください。'))
+            return
+          }
+          if(result.stale)throw Error('原文が失効しています。')
+          syntax.replaceChildren(node('small','構文候補 · 実行時接続・動作・PASS は未確認'+
+            (result.conditional?' · 条件付き構文あり':'')+(result.parseDiagnostics?' · 構文診断あり':'')))
+          const jumpTo=span=>{
+            dialog.close()
+            window.dispatchEvent(new CustomEvent('sael:source-jump',{detail:{artifact:ctx.artifactId,
+              span,search:true,relatedIds:[ctx.patternId]}}))
+          }
+          for(const row of result.items){
+            const item=node('details',''), caption=node('summary',
+              [row.kind,row.role||row.category||'',row.name||'',row.scope||'', 'L'+row.span.startLine].filter(Boolean).join(' · '))
+            const jump=node('button','構文へ移動');jump.onclick=()=>jumpTo(row.span)
+            item.append(caption,jump)
+            if(kind==='sva'){
+              for(const [key,value] of Object.entries(row.components||{})){
+                if(key==='temporal'){
+                  for(const part of value||[]){
+                    const link=node('button',part.kind+' · '+part.text)
+                    link.onclick=()=>jumpTo(part.span);item.append(link)
+                  }
+                }else if(value?.span){
+                  const link=node('button',key+' · '+value.text+(value.truncated?' …':''))
+                  link.onclick=()=>jumpTo(value.span);item.append(link)
+                }else if(typeof value==='string')item.append(node('p',key+' · '+value))
+              }
+              if(row.reference){
+                const ref=row.reference
+                if(ref.span){
+                  const link=node('button','宣言候補 · '+ref.name)
+                  link.onclick=()=>jumpTo(ref.span);item.append(link)
+                }else item.append(node('p','宣言参照未解決 · '+ref.name))
+              }
+            }
+            syntax.append(item)
+          }
+          if(result.truncated)syntax.append(node('p','表示上限に達しました。'))
+          if(!result.total)syntax.append(node('p','この範囲の構文候補はありません。'))
+        }catch(error){if(!signal.aborted&&ticket===syntaxSerial)syntax.replaceChildren(node('p',error.message))}
+      }
       async function excerpt(anchor){
+        selectedAnchor=anchor;syntaxSerial++;syntax.replaceChildren()
+        for(const entry of anchorButtons)entry.button.setAttribute('aria-pressed',String(entry.id===anchor.id))
         const ticket=++serial,s=anchor.span,end=Math.min(s.endLine,s.startLine+7)
         preview.textContent='取得中…'
         try{
@@ -51,9 +188,9 @@ export function setupVerificationSources(button,{request,snapshot,getSelection=(
       }
       for(const a of ctx.anchors){
         const b=node('button',a.id+' · L'+a.span.startLine)
-        b.onclick=()=>excerpt(a);source.append(b)
+        b.disabled=!ctx.sourceHash;b.onclick=()=>excerpt(a);anchorButtons.push({id:a.id,button:b});source.append(b)
       }
-      source.append(preview);comparison.append(plan,source);host.append(comparison)
+      source.append(preview,openSource,inspectSyntax,inspectSva,syntax);comparison.append(plan,source);host.append(comparison)
       if(ctx.anchors.length&&ctx.sourceHash)excerpt(ctx.anchors[0])
       for(const cp of ctx.expected){
         plan.append(node('p',cp.id+' · '+(cp.timing||'観測時点未記録')+' · '+(cp.expected||'期待値未記録')),
@@ -62,47 +199,191 @@ export function setupVerificationSources(button,{request,snapshot,getSelection=(
       }
       if(!ctx.expected.length)plan.append(node('p','対象の期待値は未取得です。'))
       const aspect=node('select','');aspect.setAttribute('aria-label','確認項目')
-      for(const a of ctx.aspects)aspect.add(new Option(a,a))
+      const evidence=node('section',''), previous=node('button','前の確認項目'), next=node('button','次の確認項目')
+      const progress=node('p',''), unresolved=node('button','次の未判断項目')
+      progress.setAttribute('role','status')
+      const pending=a=>data.judgments[a]?.state==='UNKNOWN'||data.judgments[a]?.freshness!=='CURRENT'
+      unresolved.onclick=()=>{
+        const options=ctx.aspects, start=options.indexOf(aspect.value)
+        for(let n=1;n<=options.length;n++){
+          const candidate=options[(start+n)%options.length]
+          if(pending(candidate)){aspect.value=candidate;display();return}
+        }
+      }
+      evidence.setAttribute('aria-label','計画の確認根拠')
+      previous.onclick=()=>{if(aspect.selectedIndex>0){aspect.selectedIndex--;display()}}
+      next.onclick=()=>{if(aspect.selectedIndex<aspect.options.length-1){aspect.selectedIndex++;display()}}
+      const labels={precondition:'前提条件',stimulus:'刺激',ordering:'順序',observation:'観測',
+        sample_phase:'サンプル時点',oracle:'期待値・判定',latency:'許容遅延',reset:'リセット',
+        termination:'終了条件',constraint:'制約',handshake:'ハンドシェイク',transaction_id:'取引ID',
+        comparison_mask:'比較マスク',unknown_values:'X/Z',timeout:'タイムアウト',
+        configuration:'構成',vacuity:'空成功'}
+      for(const a of ctx.aspects)aspect.add(new Option(labels[a]||a,a))
       const state=node('select','');state.setAttribute('aria-label','意味判断')
       for(const s of ['UNKNOWN','MATCH','MISMATCH','PARTIAL'])state.add(new Option(s,s))
       const reason=node('textarea','');reason.setAttribute('aria-label','判断の根拠');reason.placeholder='原文と照合した根拠';reason.maxLength=2000
       const save=node('button','判断を保存'), reload=node('button','保存済み判断を再取得')
+      const recovery=node('section',''), recover=node('button','旧版の下書きを現在版へ移す')
+      let recoveryKey=null
+      recover.onclick=()=>{
+        const old=drafts.get(recoveryKey)
+        if(!old||drafts.has(draftKey()))return
+        state.value=old.state;reason.value=old.reason
+        drafts.delete(recoveryKey);remember();display()
+      }
+      const discard=node('button','この項目の下書きを破棄')
+      let discardArmed=false
+      discard.onclick=()=>{
+        if(!drafts.has(draftKey()))return
+        if(!discardArmed){discardArmed=true;discard.textContent='破棄を確定';return}
+        drafts.delete(draftKey());updateDraftStatus();display()
+      }
       const confirm=node('input','');confirm.type='checkbox'
       const confirmation=node('label','');confirmation.append(confirm,' 対象版と原文を確認した')
+      const undo=node('button','元に戻す'), redo=node('button','やり直す')
+      let history=null
+      let jBase=null
       let judgmentKey=null
       const draftKey=()=>JSON.stringify([ctx.snapshotId,ctx.profileId,ctx.traceId,ctx.traceDigest,aspect.value,data.judgments[aspect.value].version])
-      function remember(){
-        drafts.set(draftKey(),{state:state.value,reason:reason.value})
-        if(drafts.size>128)drafts.delete(drafts.keys().next().value)
-        judgmentKey=null;confirm.checked=false
+      function remember(record=true){
+        if(record)history?.record({state:state.value,reason:reason.value})
+        undo.disabled=!history?.canUndo;redo.disabled=!history?.canRedo
+        drafts.set(draftKey(),{state:state.value,reason:reason.value,base:{state:jBase.state,reason:jBase.reason||''}})
+        judgmentKey=null;confirm.checked=false;discardArmed=false
+        discard.textContent='この項目の下書きを破棄';discard.disabled=false;updateDraftStatus()
       }
       function display(){
-        const j=data.judgments[aspect.value]
-        const draft=drafts.get(draftKey())
-        state.value=draft?.state??j.state;reason.value=draft?.reason??j.reason??'';judgmentKey=null;confirm.checked=false
-        status.textContent='関連レビュー '+ctx.reviewState+' · '+j.freshness+' · version '+j.version
-        save.disabled=!ctx.eligible||ctx.reviewState!=='approved'
+        const j=data.judgments[aspect.value];jBase=j
+        const remaining=ctx.aspects.filter(pending).length
+        progress.textContent='未判断・失効 '+remaining+' / '+ctx.aspects.length+' 項目'
+        unresolved.disabled=remaining===0
+        const facts=verificationAspectEvidence(ctx,aspect.value)
+        evidence.replaceChildren(node('strong','この項目の計画上の根拠'))
+        for(const fact of facts) evidence.append(node('p',fact))
+        if(!facts.length)evidence.append(node('p','専用の計画情報は未記録です。原文と照合して判断してください。'))
+        evidence.append(node('small','関連付け・意味判断・実行結果は個別に確認します。'))
+        previous.disabled=aspect.selectedIndex<=0;next.disabled=aspect.selectedIndex>=aspect.options.length-1
+        discardArmed=false;discard.textContent='この項目の下書きを破棄'
+        discard.disabled=!drafts.has(draftKey())
+        const currentKey=draftKey(), currentParts=JSON.parse(currentKey)
+        recoveryKey=null
+        if(!drafts.has(currentKey)){
+          let latest=-1
+          for(const key of drafts.keys()){
+            const parts=JSON.parse(key)
+            if(parts.length===currentParts.length&&parts.slice(0,-1).every((v,i)=>v===currentParts[i])&&
+                parts.at(-1)<currentParts.at(-1)&&parts.at(-1)>latest){
+              recoveryKey=key;latest=parts.at(-1)
+            }
+          }
+        }
+        recovery.replaceChildren()
+        if(recoveryKey){
+          const old=drafts.get(recoveryKey)
+          recovery.append(node('p','旧判断版 '+JSON.parse(recoveryKey).at(-1)+' の下書き · '+old.state),
+            node('pre',old.reason))
+          const comparison=node('details','')
+          comparison.append(node('summary','基準・下書き・現行の比較'),
+            node('p','基準 '+(old.base?.state||'未記録')+' · '+(old.base?.reason||'')),
+            node('p','下書き '+old.state+' · '+old.reason),
+            node('p','現行 '+j.state+' · '+(j.reason||'')))
+          recovery.append(comparison,recover)
+        }
+        const draft=drafts.get(currentKey)
+        state.value=draft?.state??j.state;reason.value=draft?.reason??'';judgmentKey=null;confirm.checked=false
+        history=histories.get(currentKey)??createDraftHistory({state:state.value,reason:reason.value})
+        histories.set(currentKey,history);undo.disabled=!history.canUndo;redo.disabled=!history.canRedo
+        status.textContent=externallyChanged?'別タブで更新されました。下書きを保持して再取得してください。':'関連レビュー '+ctx.reviewState+' · '+j.freshness+' · version '+j.version
+        save.disabled=externallyChanged||!ctx.eligible||ctx.reviewState!=='approved'
+      }
+      let externallyChanged=false
+      if(channel)channel.onmessage=({data:notice})=>{
+        if(notice?.snapshotId!==ctx.snapshotId||notice?.profileId!==ctx.profileId||notice?.traceId!==traceId)return
+        if(!ctx.aspects.includes(notice.aspect)||notice.version<=data.judgments[notice.aspect].version)return
+        externallyChanged=true
+        status.textContent='別タブで判断が更新されました。下書きを保持して再取得してください。'
+        save.disabled=true
       }
       aspect.onchange=display
-      state.onchange=reason.oninput=remember
+      state.onchange=reason.oninput=()=>remember()
+      function restoreHistory(value){
+        state.value=value.state;reason.value=value.reason;remember(false)
+      }
+      undo.onclick=()=>restoreHistory(history.undo())
+      redo.onclick=()=>restoreHistory(history.redo())
+      let composing=false
+      reason.addEventListener('compositionstart',()=>{composing=true;undo.disabled=redo.disabled=true})
+      reason.addEventListener('compositionend',()=>{composing=false;remember()})
+      reason.oninput=()=>{if(!composing)remember()}
+      state.onchange=()=>remember()
       reload.onclick=()=>review(traceId)
       save.onclick=async()=>{
         if(!reason.value.trim()||!confirm.checked){status.textContent='判断の根拠と対象版の確認が必要です。';return}
         judgmentKey??=crypto.randomUUID()
+        const savedDraftKey=draftKey()
+        const navigation=[prior,followingButton,previous,next,unresolved,undo,redo]
+        const disabledBefore=navigation.map(button=>button.disabled)
+        for(const button of navigation)button.disabled=true
         const payload={snapshotId:ctx.snapshotId,profileId:ctx.profileId,traceId,traceDigest:ctx.traceDigest,
           aspect:aspect.value,state:state.value,reason:reason.value,version:data.judgments[aspect.value].version,key:judgmentKey}
         save.disabled=aspect.disabled=state.disabled=reason.disabled=reload.disabled=true
+        const measuring=document.documentElement.hasAttribute('data-render-metrics')
+        const started=measuring?performance.now():0
+        const timing=(phase,outcome)=>{
+          if(measuring)window.dispatchEvent(new CustomEvent('sael:operation-timing',{
+            detail:{operation:'verification-save',phase,outcome,ms:performance.now()-started}}))
+        }
+        status.textContent='保存を受け付けました。'
+        if(measuring){
+          const feedback=status.textContent
+          requestAnimationFrame(()=>requestAnimationFrame(()=>{
+            if(!signal.aborted&&status.textContent===feedback)timing('feedback','visible')
+          }))
+        }
         try{
           const result=await semantic('write',{judgment:payload},signal)
+          timing('commit','success')
           if(signal.aborted)return
-          drafts.delete(draftKey());data.judgments[payload.aspect]=result;display();status.textContent='保存しました · version '+result.version
-        }catch(error){if(!signal.aborted){status.textContent=error.message+' · 入力は保持しています。';save.disabled=false}}
-        finally{aspect.disabled=state.disabled=reason.disabled=reload.disabled=false}
+          drafts.delete(savedDraftKey);updateDraftStatus();data.judgments[payload.aspect]=result;display();status.textContent='保存しました · version '+result.version;channel?.postMessage({snapshotId:ctx.snapshotId,profileId:ctx.profileId,traceId,aspect:payload.aspect,version:result.version})
+        }catch(error){
+          timing('commit',signal.aborted?'interrupted':'failed')
+          if(!signal.aborted){
+            status.textContent='保存結果を照会中…'
+            try{
+              const receipt=await semantic('read',{snapshotId:ctx.snapshotId,profileId:ctx.profileId,traceId},signal)
+              const judgment=receipt.judgments[payload.aspect]
+              if(signal.aborted)return
+              if(matchesJudgmentReceipt(judgment,payload)){
+                drafts.delete(savedDraftKey);updateDraftStatus()
+                data.judgments[payload.aspect]=judgment;display()
+                status.textContent='保存済みを確認しました · version '+judgment.version
+                channel?.postMessage({snapshotId:ctx.snapshotId,profileId:ctx.profileId,traceId,
+                  aspect:payload.aspect,version:judgment.version})
+              }else{
+                status.textContent='保存を確認できません。下書きを保持しています。'
+                save.disabled=externallyChanged
+              }
+            }catch{
+              if(!signal.aborted){
+                status.textContent='保存結果を照会できません。下書きを保持しています。'
+                save.disabled=externallyChanged
+              }
+            }
+          }
+        }
+        finally{
+          aspect.disabled=state.disabled=reason.disabled=reload.disabled=false
+          navigation.forEach((button,index)=>{button.disabled=disabledBefore[index]})
+          undo.disabled=!history?.canUndo;redo.disabled=!history?.canRedo
+        }
       }
-      host.append(aspect,state,reason,confirmation,save,reload);display()
+      const actions=node('section','');actions.className='verification-semantic-actions'
+      actions.append(state,reason,undo,redo,confirmation,save,reload,discard)
+      host.append(recovery)
+      host.append(progress,aspect,previous,next,unresolved,evidence,actions);display()
     }catch(error){if(!signal.aborted)host.replaceChildren(node('p',error.message))}
   }
-  async function load(start=0){
+  async function load(start=0,openItem=null){
     controller?.abort();reviewController?.abort();$('review').replaceChildren()
     controller=new AbortController();const signal=controller.signal
     $('status').textContent='取得中…';$('rows').replaceChildren()
@@ -115,7 +396,8 @@ export function setupVerificationSources(button,{request,snapshot,getSelection=(
       if(!response.ok)throw Error(result.message||'取得できませんでした。')
       if(signal.aborted)return
       if(result.snapshotId!==snapshot.snapshotId)throw Error('snapshot が変更されました。')
-      const data=result.data;offset=start;following=data.next
+      const data=result.data;offset=start;following=data.next;pageItems=data.items
+      renderRoles(data)
       $('status').textContent=data.total+' 件 · '+data.profileId+' · 構文・関連の確認用'
       const selected=getSelection()
       for(const item of data.items){
@@ -140,6 +422,7 @@ export function setupVerificationSources(button,{request,snapshot,getSelection=(
         $('rows').append(row)
       }
       $('prev').disabled=!offset;$('next').disabled=following===null
+      if(openItem&&pageItems.length)await review(pageItems[openItem==='last'?pageItems.length-1:0].traceId)
     }catch(error){if(!signal.aborted)$('status').textContent=error.message}
   }
   dialog.querySelector('form').onsubmit=e=>{e.preventDefault();pattern=$('pattern').value.trim();load()}

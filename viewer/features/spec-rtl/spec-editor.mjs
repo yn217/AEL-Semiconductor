@@ -331,12 +331,13 @@ export function mountSpecEditor(doc, host, {editor, elements = [], snapshotId, t
       if(id === 'undo') editor.undo()
       else if(id === 'redo') editor.redo()
       else if(id === 'diff'){
-        const op = editor.draft.operations.at(-1)
+        const op = sel ? editor.draft.operations.find(item=>item.targetAnchorRef===sel.sourceMap?.anchorRef) : editor.draft.operations.at(-1)
+        if(!op)throw Error('差分を表示する Draft 編集を選択してください')
         const t = typeof currentDigest === 'string'
           ? threeWay({base: baseText, theirs: currentText, mine: op?.replacement, baseDigest: editor.draft.baseDigest, currentDigest})
           : {conflict: false}
         if(t.conflict){ right = 'merge'; merge = t }
-        else { right = 'diff'; merge = null; diff = diffView({oldText: sel?.text ?? '', candidate: op?.replacement ?? '', impact: impact ?? {}}) }
+        else { right = 'diff'; merge = null; diff = diffView({oldText: sel?.text ?? '', candidate: op.kind==='delete_span'?'':op.replacement??'', impact: impact ?? {}}) }
       }
       else if(id === 'validate') return editor.validate(check ?? (async () => ({ok:false, diagnostics:['check_unavailable']}))).then(draw)
       else if(id==='add'&&typeof sourceText==='string'){

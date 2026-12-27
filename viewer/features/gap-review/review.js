@@ -84,8 +84,17 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
     </div>
     <div id="review-preview"></div>
     <details id="review-history"><summary>レビュー履歴</summary></details>
+    <label>保留理由の入力補助 <select id="review-reason-template"><option value="">選択してください</option><option>原文の根拠が不足しています</option><option>対象の版を確認する必要があります</option><option>検証結果の確認が必要です</option></select></label>
     <label>理由（必須）<textarea id="review-reason" rows="2"></textarea></label>
     <label><input type="checkbox" id="review-confirm"> 対象・版・理由を確認しました。関連の承認と機能検証の合否は別です。</label>
+    <button id="review-group-add" disabled>確認済み対象をグループに追加</button>
+    <section id="review-group" hidden><strong>グループ承認対象</strong><div id="review-group-items"></div>
+      <label>抜取 seed <input id="review-sample-seed" maxlength="128"></label>
+      <label>抜取件数 <input id="review-sample-size" type="number" min="1" max="100" value="1"></label>
+      <button id="review-sample-preview">抜取対象を確認</button><button id="review-sample-clear">全件に戻す</button>
+      <p id="review-sample-status" role="status"></p>
+      <label><input type="checkbox" id="review-group-confirm"> 表示された全対象と理由を確認しました。</label>
+      <button id="review-group-save" disabled>全対象を承認</button></section>
     <div class="review-actions">
       <button id="review-approve">承認する</button><button id="review-reject">却下する</button>
       <button id="review-save" hidden>草案を保存</button>
@@ -130,6 +139,68 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
   window.addEventListener('sael:requirement-change',()=>{if(dialog.open)updateOwner()})
   const target = el('target'), preview = el('preview'), history = el('history')
   const reason = el('reason'), confirm = el('confirm'), status = el('status')
+  const group=new Map(),groupDetails=new Map()
+  let samplePlan=null,sampleVersion=0
+  function clearSample(){samplePlan=null;sampleVersion++;el('sample-status').textContent='';el('group-confirm').checked=false;el('group-save').disabled=true}
+  el('sample-seed').oninput=el('sample-size').oninput=clearSample
+  el('sample-clear').onclick=clearSample
+  el('sample-preview').onclick=async()=>{
+    clearSample();const version=sampleVersion,seed=el('sample-seed').value,size=Number(el('sample-size').value)
+    if(!seed||!Number.isInteger(size)||size<1||size>group.size){el('sample-status').textContent='seed と有効な件数を入力してください。';return}
+    const population=[...group.values()].map(m=>({id:m.targetId,digest:m.targetDigest}))
+    try{
+      const ranked=await Promise.all(population.map(async p=>{
+        const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(seed+'\n'+p.id))
+        return {id:p.id,rank:[...new Uint8Array(bytes)].map(b=>b.toString(16).padStart(2,'0')).join('')}
+      }))
+      if(version!==sampleVersion)return
+      ranked.sort((a,b)=>a.rank<b.rank?-1:a.rank>b.rank?1:a.id<b.id?-1:1)
+      const ids=ranked.slice(0,size).map(p=>p.id)
+      samplePlan={seed,size,population,ids};el('sample-status').textContent='抽出 '+size+'/'+population.length+' · '+ids.join(', ')+'。非抽出は承認しません。'
+    }catch(e){el('sample-status').textContent='抜取計算を利用できません。'}
+  }
+  function renderGroup(){
+    clearSample()
+    const list=el('group-items');list.replaceChildren();el('group').hidden=!group.size
+    for(const [id,m] of group){const detail=groupDetails.get(id)
+      const row=add(list,'p',id+' · '+(detail?.caption||'')+' · '+m.targetDigest+' · '+m.reason+' ')
+      const revisit=add(row,'button','対象を再確認');revisit.onclick=()=>{
+        el('group-confirm').checked=false;el('group-save').disabled=true
+        selectTrace(id,id,detail?.sourceId||null,detail?.kind||'Trace')
+      }
+      const remove=add(row,'button','削除');remove.onclick=()=>{group.delete(id);groupDetails.delete(id);renderGroup()}}
+    el('group-confirm').checked=false;el('group-save').disabled=true
+  }
+  el('group-add').onclick=()=>{
+    if(!pending?.canApprove||!confirm.checked||!reason.value.trim()||writing||frozen||revisionSourceStale||group.size>=100)return
+    const signature=JSON.stringify([pending.kind,pending.relation??null,pending.role??null])
+    if([...groupDetails.values()].some(d=>d.signature!==signature)){
+      status.textContent='グループには同じ種別・関係・役割の対象を追加してください。';return
+    }
+    group.set(pending.id,{targetId:pending.id,targetDigest:pending.targetDigest,decision:'approved',reason:reason.value.trim()})
+    groupDetails.set(pending.id,{signature,kind:pending.kind,sourceId:pending.from?.id,
+      caption:[pending.kind,pending.relation,pending.from?.id,pending.to?.id].filter(Boolean).join(' → ')})
+    renderGroup();confirm.checked=false;update()
+  }
+  el('group-confirm').onchange=()=>{el('group-save').disabled=!el('group-confirm').checked||!group.size||writing||frozen}
+  el('group-save').onclick=async()=>{
+    if(writing||frozen||!group.size||!el('group-confirm').checked)return
+    writing=true;update()
+    try{
+      const reviews=samplePlan?samplePlan.ids.map(id=>group.get(id)):[...group.values()]
+      const res=await fetch('/api/v1/reviews',{method:'POST',headers:{'Content-Type':'application/json','X-SAEL-Session':session,'X-SAEL-Confirm':'yes'},
+        body:JSON.stringify({expectedSnapshotId:snapshotId,profileId,reviews,confirmedIds:reviews.map(r=>r.targetId),
+          ...(samplePlan?{sampleAudit:{seed:samplePlan.seed,size:samplePlan.size,population:samplePlan.population}}:{})})})
+      if(!res.ok)throw Error('グループ承認を保存できません。版を再確認してください。')
+      group.clear();groupDetails.clear();renderGroup();frozen=true;status.textContent='グループ承認を保存しました。最新版を読み込んでください。'
+    }catch(e){status.textContent=e.message;el('group-confirm').checked=false}
+    finally{writing=false;update()}
+  }
+  el('reason-template').onchange = () => {
+    const picker=el('reason-template')
+    if(picker.value&&!reason.value.trim()){reason.value=picker.value;confirm.checked=false;update()}
+    picker.value=''
+  }
   const fields = el('fields'), relation = el('relation'), from = el('from'), to = el('to')
   const anchors = el('anchors'), spans = el('spans')
   let rangeDrafts=[]
@@ -374,6 +445,15 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
     selectionTicket++;selectionController?.abort();readController.abort()
     anchorTicket++;anchorRequest?.abort();clearTimeout(anchorSearchTimer);anchorLoading=false
   })
+  el('global-items').addEventListener('keydown',e=>{
+    if(e.altKey||e.ctrlKey||e.metaKey||e.shiftKey||e.isComposing||e.keyCode===229)return
+    if(!['ArrowDown','ArrowUp','Home','End'].includes(e.key))return
+    const rows=[...el('global-items').querySelectorAll('button[data-trace-id]')]
+    const i=rows.indexOf(document.activeElement)
+    if(i<0)return
+    const next=e.key==='Home'?0:e.key==='End'?rows.length-1:Math.max(0,Math.min(rows.length-1,i+(e.key==='ArrowDown'?1:-1)))
+    e.preventDefault();rows[next].focus()
+  })
   dialog.addEventListener('keydown',e=>{
     if(e.key==='Escape'&&!writing){e.preventDefault();dialog.close()}
   })
@@ -391,6 +471,8 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
       if(keep)button.setAttribute('aria-disabled','true')
     }
     const ready = !writing && !frozen && !revisionSourceStale && pending && reason.value.trim() && confirm.checked
+    el('group-add').disabled=!ready||!pending?.canApprove||!!proposal()||group.size>=100
+    el('group-save').disabled=writing||frozen||!group.size||!el('group-confirm').checked
     disable(el('approve'),!ready || !pending.canApprove)
     disable(el('reject'),!ready)
     disable(el('save'),!ready||!!queue.length)

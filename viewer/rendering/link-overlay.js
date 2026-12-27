@@ -308,7 +308,7 @@ export function setupLinkOverlay(){
     button.title='要求と検証パタンの登録参照 · '+reference.id+' · '+reference.state+
       (overflowed?' · 一部省略。関連箇所一覧を確認してください。':'')
     for(let i=0;i<dots.length;i++){
-      const point=[...sources,target][i],dot=dots[i]
+      const point=i<sources.length?sources[i]:i===sources.length?target:null,dot=dots[i]
       if(!point){dot.style.display='none';continue}
       dot.setAttribute('cx',point.x);dot.setAttribute('cy',point.y);dot.style.display=''
     }
@@ -344,15 +344,18 @@ export function setupLinkOverlay(){
       const span=anchor.snapshot.span
       // Several anchors can address the same source range. Geometry depends
       // on the range, not the anchor ID, and is reusable within this frame.
-      const key=JSON.stringify([pane.id,anchor.artifact,span.startLine,span.startColumn,
-        span.endLine,span.endColumn,direction])
-      if(measured.has(key))return measured.get(key)
+      let paneMeasurements=measured.get(pane)
+      if(!paneMeasurements){paneMeasurements=new Map();measured.set(pane,paneMeasurements)}
+      let ranges=paneMeasurements.get(anchor.artifact)
+      if(!ranges){ranges=new Map();paneMeasurements.set(anchor.artifact,ranges)}
+      const key=[span.startLine,span.startColumn,span.endLine,span.endColumn,direction].join('/')
+      if(ranges.has(key))return ranges.get(key)
       let result=null
       for(const row of visibleSpanElements(sourceRows(pane,anchor.artifact),span,bounds,measure)){
         result=sourceRangePoint(row,span,bounds,direction,measureText)
         if(result)break
       }
-      measured.set(key,result);return result
+      ranges.set(key,result);return result
     }
     function visible(pane,anchor,bounds){
       const direction=pane===left?(stacked||side?'right':'left'):(stacked||!side?'right':'left')

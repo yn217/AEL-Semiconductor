@@ -24,7 +24,7 @@ import {fieldPage,tracesForField,itemPosition,checkpointEntries,observedSummarie
 import {anchorsAt,anchorsPageAt,anchorsInSelection,selectionAnchorPage,buildSpanIndexes,buildHighlightIndex,visibleHighlights,columnHighlights,hasAnchorAt,highlightLinesInWindow,createArtifactGroups,nextHighlightColumn,paintAnchorsInWindow} from '../rendering/span-index.js'
 import {createDeferredTopology} from '../features/spec-rtl/deferred-topology.mjs'
 import {setupHierarchy,ancestors} from '../components/hierarchy.js'
-import {markdownLine,markdownFenceRows,markdownTableRows,diagramReference,projectReference,createMarkdownRenderCache} from '../rendering/markdown-line.js'
+import {markdownLine,markdownFenceRows,markdownTableRows,diagramReference,projectReference,createMarkdownRenderCache,markdownRenderKey} from '../rendering/markdown-line.js'
 import {mathExpressions,extractMathBlock,openMathPreview} from '../rendering/math-preview.mjs'
 import {setupDiagramPreviews} from '../features/spec-rtl/diagram-preview.mjs'
 import {createLazySourceSearch} from '../components/lazy-source-search.mjs'
@@ -34,7 +34,7 @@ import {rtlAvailability} from '../features/spec-rtl/link-availability.mjs'
 import {setupTraceDock} from '../features/trace-graph/trace-dock.mjs'
 import {setupReverseTarget,setupForwardTarget} from '../features/trace-graph/reverse-target.mjs'
 import {RecordStore} from '../state/record-store.mjs'
-import {firstRowAfter,reusableWindowRow,mappedFocusIndex,mappedRows,mappedRowIndex,invalidateMappedRows,syncMappedTabStop,sourcePageForViewport,sourceWindowStep,sourceWindowFirst,sourceWindowKey,createSourceRowLoader,createSourcePageCache,createPrefetchSlots,createPaneCenterQueue,createSelectionLookup,sourceColumnLength,sourceColumns,focusHorizontalDelta,linkedColumnPage,spanTouchesLine,latestSourceScroll} from '../features/spec-rtl/source-window.mjs'
+import {firstRowAfter,reusableWindowRow,mappedFocusIndex,mappedRows,mappedRowIndex,invalidateMappedRows,syncMappedTabStop,sourcePageForViewport,sourceWindowStep,sourceWindowFirst,sourceWindowKey,sourceMapCoverage,createSourceRowLoader,createSourcePageCache,createPrefetchSlots,createPaneCenterQueue,createSelectionLookup,sourceColumnLength,sourceColumns,focusHorizontalDelta,linkedColumnPage,spanTouchesLine,latestSourceScroll} from '../features/spec-rtl/source-window.mjs'
 import {unpackDisplaySpans,readDisplaySpans,createDisplaySpanCache,createDisplayWindowCache,displayWindowKey} from '../rendering/span-wire.mjs'
 import {setupArtifactTabs} from '../components/artifact-tabs.js'
 import {syncMarkdownCellTabStops} from '../components/markdown-cell-navigation.mjs'
@@ -802,6 +802,7 @@ if(files.some(f=>['rtl','uvm','test','sva'].includes(f.artifactKind))){
   bindLazyButton(failureButton,async()=>{
     const {setupFailureAnalysis}=await import('../features/contracts/failure-analysis.mjs')
     setupFailureAnalysis(failureButton,{request:fetch,snapshot,profileId:snapshot.profileId,waveFiles:files,
+      openSource:(artifact,span)=>window.dispatchEvent(new CustomEvent('sael:source-jump',{detail:{artifact,span,search:true}})),
       openWave:async id=>{
         const viewer=await ensureWaveform()
         if(!viewer?.openFile(id))throw Error('登録されたVCDを開けません。')
@@ -2035,6 +2036,16 @@ function storeScroll(){
   if(pos<0)return
   const view=visits[pos]
   view.scroll=panes.map(id=>[$(id).scrollLeft,$(id).scrollTop])
+  const focused=document.activeElement
+  view.paneFocus=null
+  for(const id of panes)selectionContext.paneView(id,{scrollLeft:$(id).scrollLeft,scrollTop:$(id).scrollTop})
+  for(const id of panes){
+    if(focused?.id&&$(id).contains(focused)){
+      view.paneFocus={pane:id,id:focused.id}
+      selectionContext.paneView(id,{focusId:focused.id})
+      break
+    }
+  }
   view.sourcePositions=Object.create(null)
   for(const id of panes){
     const source=mounted.get(id),pane=$(id)
@@ -2066,7 +2077,7 @@ function recordView(jump){
         priorCompare,priorRightKind,priorThreeLeft,assertions,rightKind,selectedPattern,selectedCheckpoint,leftPattern,leftRtlFollow,
         leftRtlAnchor:leftRtlPreviewOwner?null:leftRtlAnchor,leftRtlPreviewOwner,matrixGap,jump,
         tabId:artifactTabs.current?.id||null,specTabId:specTabs.current?.id||null,maxPane,
-        selectionCheckpoint:selectionContext.checkpoint(),...(layoutOnly?{scroll:prev.scroll,sourcePositions:prev.sourcePositions}:{})}
+        selectionCheckpoint:selectionContext.checkpoint(),...(layoutOnly?{scroll:prev.scroll,sourcePositions:prev.sourcePositions,paneFocus:prev.paneFocus}:{})}
       if(layoutOnly)visits[pos]=visit
       else visits.splice(++pos,Infinity,visit)
       if(visits.length>128){visits.shift();pos--}
@@ -2262,6 +2273,13 @@ function cycle(){
   pendingJump=null
   const started=renderMetrics?performance.now():0
   render(jump)
+  if(renderMetrics){
+    const epoch=metricSelectionEpoch, id=current?.id
+    requestAnimationFrame(()=>requestAnimationFrame(()=>{
+      if(renderMetrics&&epoch===metricSelectionEpoch&&id===current?.id)
+        window.dispatchEvent(new CustomEvent('sael:selection-painted',{detail:{id,epoch}}))
+    }))
+  }
   if(renderMetrics)window.dispatchEvent(new CustomEvent('sael:render-phase',{
     detail:{phase:'render',ms:performance.now()-started}}))
 }
@@ -2287,7 +2305,7 @@ function choose(r,keepIntent=null){
   matrixGap=null
   current=r
   publishSelectionContext(selectionContext.select(r.kind,r.id))
-  if(renderMetrics)window.dispatchEvent(new CustomEvent('sael:selection-start',{detail:{id:r.id}}))
+  if(renderMetrics)window.dispatchEvent(new CustomEvent('sael:selection-start',{detail:{id:r.id,epoch:++metricSelectionEpoch}}))
   window.dispatchEvent(new CustomEvent('sael:requirement-change'))
   for(const [id,request] of requests)if(id!=='rtl'||!pinned)request.abort()
   // Start the resolved specification read while the relationship window is
@@ -2427,7 +2445,7 @@ bindLazyButton(sourceMapButton,async()=>{
 },error=>{$('notice').textContent=error.message})
 bindLazyButton(dashboardButton,async()=>{
   const {setupCoverageDashboard}=await import('../services/coverage-dashboard.mjs')
-  setupCoverageDashboard(dashboardButton,{request:fetch,snapshot,openRequirement:async id=>{
+  setupCoverageDashboard(dashboardButton,{request:fetch,snapshot,openPattern:(id,requirementId)=>openCatalogItem(id,{requirementId}),openRequirement:async id=>{
     try{
       await openCatalogItem(id)
     }catch(error){$('notice').textContent=error.message}
@@ -2663,7 +2681,7 @@ const pages=createSourcePageCache({maxPages:64,maxBytes:8*1024*1024}), requests=
 // WeakMap keeps old graph revisions collectible when their cache entries age out.
 const rangeRenderCache=new WeakMap()
 const rangeArtifactGroups=createArtifactGroups()
-let renderMetrics=false
+let renderMetrics=false, metricSelectionEpoch=0
 async function enableRenderMetrics(initialStartup){
   const {setupRenderMetrics}=await import('../rendering/render-metrics.mjs')
   if(renderMetrics)return
@@ -2975,13 +2993,22 @@ async function loadSource(id,art,active,requested,preserveScroll=false,windowMov
     if(keep)return prior.mappedLines
     const key=art+'/'+first+'/'+expectedRows
     if(sourceMaps.has(key))return sourceMaps.get(key)
-    const query=new URLSearchParams({artifact:art,first:String(first),last:String(first+expectedRows-1)})
     let lines
     if(pendingSourceMaps.has(key)){
       try{lines=await waitForShared(pendingSourceMaps.get(key),controller.signal)}
       catch(error){if(controller.signal.aborted)throw error}
     }
-    if(!lines)lines=new Set(await json(browse+'source-map?'+query))
+    if(!lines){
+      const coverage=sourceMapCoverage(sourceMaps,art,first,expectedRows)
+      // Avoid many requests for a fragmented cache.
+      const gaps=coverage.missing.length>3?[[first,first+expectedRows]]:coverage.missing
+      lines=gaps.length===1&&gaps[0][0]===first&&gaps[0][1]===first+expectedRows?new Set():coverage.lines
+      const pages=await Promise.all(gaps.map(([lo,hi])=>{
+        const params=new URLSearchParams({artifact:art,first:String(lo),last:String(hi-1)})
+        return json(browse+'source-map?'+params)
+      }))
+      for(const page of pages)for(const line of page)lines.add(line)
+    }
     if(controller.signal.aborted)return null
     return remember(sourceMaps,key,lines,128)
   }
@@ -3519,7 +3546,8 @@ function source(art,active,rows,first,selectedIndex,mappedLines=null,truncated=n
       const length=columns?.length??sourceColumnLength(text)
       const intervals=matched.map(s=>[s.startLine===n?s.startColumn-1:0,s.endLine===n?s.endColumn-1:length])
       const inFence=!!fenced?.has(n), inTable=!!tables?.has(n), commentEnd=fenced?.comments?.get(n)??null
-      const cacheKey=!matched.length?JSON.stringify([art,n,inFence,inTable,commentEnd,text]):null
+      const cacheKey=!matched.length?markdownRenderKey(snapshot.snapshotId,art,db.get(art)?.path||'',
+        text,inFence,inTable,commentEnd):null
       let rendered=cacheKey?markdownRenderCache.get(cacheKey):null
       if(!rendered){
         rendered=markdownLine(text,intervals,inFence,
@@ -4520,6 +4548,11 @@ bindLazyButton(aiDockToggle,ensureAiDock,error=>{
 })
 const aiDock={update(id){aiDockOwner=id;aiDockView?.update(id)}}
 function render(jump){
+  // Automatic reveal respects the pane's current follow and pin controls.
+  // An explicit source jump remains available even when automatic follow is off.
+  selectionContext.paneView('spec',{follow:true,pinned:false})
+  selectionContext.paneView('rtl',{follow,pinned:!!pinned})
+  selectionContext.paneView('verification',{follow,pinned:false})
   $('spec-anchor-status').hidden=true
   if(selectedSpecFile?.owner!==current?.id)selectedSpecFile=null
   if(jump?.artifact&&db.get(jump.artifact)?.artifactKind==='spec')
@@ -4815,7 +4848,7 @@ function render(jump){
     explicitTarget.anyProposed
   showCandidateBadge(explicitCandidate?explicitRTL.anchor:previewMode.candidateShown?autoAnchor:null)
   const autoKey=autoAnchor?code.id+'|'+autoAnchor.id:null
-  const autoLine=autoKey&&autoKey!==lastAutoRTL?line(autoAnchor):undefined
+  const autoLine=selectionContext.canReveal('rtl')&&autoKey&&autoKey!==lastAutoRTL?line(autoAnchor):undefined
   lastAutoRTL=autoKey
   const codeFile=comparisonSourceFile({jump:jumpRTL?jump.artifact:null,explicit:explicitRTL?.anchor,
     anchor:autoAnchor,follow,mounted:mounted.get('rtl')?.art,fallback:follow?null:defaultFile('rtl')})
@@ -5020,6 +5053,10 @@ function render(jump){
     if(view.current===current)view.scroll?.forEach(([x,y],i)=>{
       if(!view.sourcePositions?.[panes[i]])$(panes[i]).scrollTo(x,y)
     })
+    if(view.current===current&&view.paneFocus){
+      const pane=$(view.paneFocus.pane), target=$(view.paneFocus.id)
+      if(pane&&target&&pane.contains(target))target.focus({preventScroll:true})
+    }
     restoring=false
   }
   preserveRightScroll=false
@@ -5585,6 +5622,8 @@ window.addEventListener('sael:source-jump',async event=>{
   if(!artifact||artifact.kind!=='Artifact'||!detail.span)return
   const span=detail.span
   if(!validSourceJumpSpan(span,artifact.lines))return
+  const targetPane=artifact.artifactKind==='spec'?'spec':artifact.artifactKind==='rtl'?'rtl':'verification'
+  if(!selectionContext.canReveal(targetPane,true))return
   // An explicit source jump supersedes any pending requirement navigation,
   // even when its own requirement is already cached.
   cancelNavigation()
