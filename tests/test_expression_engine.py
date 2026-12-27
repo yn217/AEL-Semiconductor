@@ -285,10 +285,21 @@ class EngineTests(unittest.TestCase):
         self.assertFalse(val(apply('is_known', bits('01x1')))['value'])
         self.assertTrue(val(apply('is_known', I(3)))['value'])
         self.assertEqual(apply('is_known', None)['status'], 'unknown')
-        self.assertEqual(prev([I(1), None], 0)['value'], I(1))
-        self.assertEqual(prev([I(1), None], 1)['status'], 'unknown')
-        self.assertEqual(prev([I(1)], 5)['status'], 'unknown')
-        self.assertEqual(prev([I(1)], -1)['status'], 'error')
+        clk = dict(I(1), domain='clk')
+        self.assertEqual(prev([clk, None], 0, 'clk')['value'], clk)
+        self.assertEqual(prev([clk, None], 1, 'clk')['status'], 'unknown')
+        self.assertEqual(prev([clk], 5, 'clk')['status'], 'unknown')
+        self.assertEqual(prev([clk], -1, 'clk')['status'], 'error')
+        self.assertEqual(prev([clk], 0, 'other')['code'], 'DOMAIN_MISMATCH')
+        self.assertEqual(prev([clk], 0, None)['code'], 'DOMAIN_MISSING')
+        self.assertEqual(prev([clk], 0, '')['code'], 'DOMAIN_MISSING')
+
+    def test_min_max_require_the_same_clock_domain(self):
+        a, b = dict(I(1), domain='a'), dict(I(2), domain='b')
+        self.assertEqual(apply('min', a, b)['code'], 'DOMAIN_MISMATCH')
+        self.assertEqual(apply('max', a, I(2))['code'], 'DOMAIN_MISMATCH')
+        r = val(apply('min', a, dict(I(2), domain='a')))
+        self.assertEqual((r['value'], r['domain']), (1, 'a'))
 
     def test_enum(self):
         a = dict(type='Enum', enum='State', value='IDLE')
@@ -326,6 +337,34 @@ class ConditionIntegrationTests(unittest.TestCase):
         self.assertFalse(evaluate_condition('a !== b', x)['value']['value'])
         self.assertEqual(evaluate_condition('a === c', x)['status'], 'unknown')
         self.assertEqual(evaluate_condition('a === 1', x)['status'], 'error')
+
+    def test_uint_bindings_in_conditions(self):
+        x = {'a': U(5), 'b': U(3), 'one': U(1), 'two': U(2)}
+        self.assertTrue(evaluate_condition('a - b == two', x)['value']['value'])
+        self.assertTrue(evaluate_condition('a / b == one', x)['value']['value'])
+        self.assertTrue(evaluate_condition('a % b == two', x)['value']['value'])
+        self.assertTrue(evaluate_condition('b < a', x)['value']['value'])
+        self.assertEqual(evaluate_condition('b - a', x)['diagnostics'][-1]['code'], 'UINT_NEGATIVE')
+        self.assertEqual(evaluate_condition('a / (a - a)', x)['diagnostics'][-1]['code'], 'DIV_ZERO')
+        self.assertEqual(evaluate_condition('a + 1', x)['diagnostics'][-1]['code'], 'TYPE_MISMATCH')
+
+    def test_enum_bindings_in_conditions(self):
+        idle = dict(type='Enum', enum='State', value='IDLE')
+        x = {'a': idle, 'b': dict(idle), 'c': dict(idle, value='RUN'), 'd': dict(idle, enum='Other')}
+        self.assertTrue(evaluate_condition('a == b', x)['value']['value'])
+        self.assertFalse(evaluate_condition('a == c', x)['value']['value'])
+        self.assertEqual(evaluate_condition('a == d', x)['diagnostics'][-1]['code'], 'ENUM_MISMATCH')
+        self.assertEqual(evaluate_condition('a < b', x)['diagnostics'][-1]['code'], 'NOT_ORDERED')
+
+    def test_quantity_bindings_in_conditions(self):
+        x = {'a': Q(1, 'kHz'), 'b': Q(2000, 'Hz'), 'c': Q(1, 'Hz'), 'd': Q(1, 's')}
+        self.assertTrue(evaluate_condition('a < b', x)['value']['value'])
+        self.assertTrue(evaluate_condition('a == b', x)['value']['value'] is False)
+        self.assertEqual(evaluate_condition('c < d', x)['diagnostics'][-1]['code'], 'UNIT_MISMATCH')
+
+    def test_malformed_uint_and_enum_bindings_are_rejected(self):
+        self.assertEqual(evaluate_condition('a == 1', {'a': dict(type='UInt', value=-1)})['status'], 'error')
+        self.assertEqual(evaluate_condition('a == a', {'a': dict(type='Enum', enum='', value='X')})['status'], 'error')
 
 
 class StagedPipelineTests(unittest.TestCase):

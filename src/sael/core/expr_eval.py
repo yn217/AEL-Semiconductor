@@ -8,6 +8,7 @@ Nothing is inferred from RTL, and M2 predicate text is never executed.
 import hashlib
 import json
 import re
+from fractions import Fraction
 
 from spec_expression import parse_condition
 
@@ -64,6 +65,7 @@ def _literal(text):
 
 
 _COMPARISONS = ('eq', 'ne', 'lt', 'le', 'gt', 'ge')
+_COMPARE_SYMBOL = {'eq': '==', 'ne': '!=', 'lt': '<', 'le': '<=', 'gt': '>', 'ge': '>='}
 
 
 def _valid_binding(value):
@@ -72,6 +74,13 @@ def _valid_binding(value):
         return type(value.get('value')) is bool
     if kind == 'Int':
         return type(value.get('value')) is int
+    if kind == 'UInt':
+        return type(value.get('value')) is int and value['value'] >= 0
+    if kind == 'Enum':
+        return all(isinstance(value.get(key), str) and value[key] for key in ('enum', 'value'))
+    if kind == 'Quantity':
+        return (type(value.get('value')) in (int, Fraction) and isinstance(value.get('unit'), str)
+                and bool(value['unit']))
     return (type(value.get('width')) is int and type(value.get('signed')) is bool
             and isinstance(value.get('bits'), str) and len(value['bits']) == value['width'] > 0
             and not set(value['bits']) - set('01xz'))
@@ -80,7 +89,7 @@ def _valid_binding(value):
 def check_binding(name, value):
     if not isinstance(value, dict):
         raise _Stop('error', 'BAD_BINDING', f'binding {name} is not a typed value')
-    if value.get('type') not in ('Bool', 'Int', 'Bits'):
+    if value.get('type') not in ('Bool', 'Int', 'UInt', 'Bits', 'Enum', 'Quantity'):
         raise _Stop('error', 'BAD_BINDING', f"binding {name} has no supported type")
     if not _valid_binding(value):
         raise _Stop('error', 'BAD_BINDING', f"binding {name} is not a valid {value['type']} value")
@@ -90,13 +99,6 @@ def check_binding(name, value):
 
 def _known(value):
     return value['type'] != 'Bits' or not set(value['bits']) & set('xz')
-
-
-def _number(value):
-    if value['type'] in ('Int', 'UInt'):
-        return value['value']
-    number = int(value['bits'], 2)
-    return number - (1 << value['width']) if value['signed'] and value['bits'][0] == '1' else number
 
 
 def _comparable(a, b):
@@ -205,13 +207,11 @@ def evaluate(tree, bindings=None, cancelled=None):
         if not (_known(left) and _known(right)):
             diagnostics.append(dict(code='FOUR_STATE', operator=kind))
             return None
-        if left['type'] == 'Bool':
-            if kind not in ('eq', 'ne'):
-                raise _Stop('error', 'NOT_ORDERED', 'Bool values have no order')
-            a, b = left['value'], right['value']
-        else:
-            a, b = _number(left), _number(right)
-        return _bool({'eq': a == b, 'ne': a != b, 'lt': a < b, 'le': a <= b, 'gt': a > b, 'ge': a >= b}[kind])
+        import expression_engine
+        result = expression_engine.apply(_COMPARE_SYMBOL[kind], left, right)
+        if result['status'] != 'value':
+            raise _Stop(result['status'], result['code'], result['message'])
+        return result['value']
 
     try:
         value = node(tree, 0)

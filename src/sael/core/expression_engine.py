@@ -100,6 +100,8 @@ _COMPARE = ('eq', 'ne', 'lt', 'le', 'gt', 'ge', 'case_eq', 'case_ne')
 def _type_of(value):
     if value['type'] == 'Bits':
         return ('Bits', value['width'], value['signed'])
+    if value['type'] == 'Enum':
+        return ('Enum', value['enum'])
     return (value['type'],)
 
 
@@ -169,10 +171,12 @@ def _static_type(item, bindings, scope):
         elif left is not None and right is not None:
             if left[0] != right[0]:
                 raise _Stop('error', 'TYPE_MISMATCH', f'cannot compare {left[0]} with {right[0]}')
+            if left[0] == 'Enum' and left != right:
+                raise _Stop('error', 'ENUM_MISMATCH', 'Enum comparison needs the same Enum type')
             if left != right:
                 raise _Stop('error', 'WIDTH_MISMATCH', 'Bits operands need the same width and signedness')
-            if left[0] == 'Bool' and kind not in ('eq', 'ne', 'case_eq', 'case_ne'):
-                raise _Stop('error', 'NOT_ORDERED', 'Bool values have no order')
+            if left[0] in ('Bool', 'Enum') and kind not in ('eq', 'ne', 'case_eq', 'case_ne'):
+                raise _Stop('error', 'NOT_ORDERED', f'{left[0]} values have no order')
         return ('Bool',)
     if kind == 'neg':
         operand = _static_type(item['operand'], bindings, scope)
@@ -318,6 +322,8 @@ def _same_int(op, a, b):
         raise _err('TYPE_MISMATCH', f'{op} needs Int/UInt operands')
     if a['type'] != b['type']:
         raise _err('TYPE_MISMATCH', f'{op} needs the same type, got {a["type"]} and {b["type"]}')
+    if a.get('domain') != b.get('domain'):
+        raise _err('DOMAIN_MISMATCH', f'{op} needs the same clock domain')
 
 
 def _bits(v, op):
@@ -418,7 +424,10 @@ def _call(name, args):
             _same_int(name, known[0], a)
         if len(known) != len(args):
             return None
-        return dict(type=known[0]['type'], value=(min if name == 'min' else max)(a['value'] for a in known))
+        result = dict(type=known[0]['type'], value=(min if name == 'min' else max)(a['value'] for a in known))
+        if 'domain' in known[0]:
+            result['domain'] = known[0]['domain']
+        return result
     if name in ('ceil_div', 'wrap_inc'):
         if len(args) != 2:
             raise _err('ARITY', f'{name} takes 2 arguments')
@@ -539,10 +548,19 @@ def apply(op, *args):
     return dict(status='value', value=value)
 
 
-def prev(samples, offset):
-    """prev: the explicitly selected past sample, or unknown when it was not captured."""
+def prev(samples, offset, domain):
+    """prev: the explicitly selected past sample of an explicit clock domain, or unknown when not captured."""
     if type(offset) is not int or offset < 0:
         return dict(status='error', code='DOMAIN', message='prev needs a non-negative sample offset')
+    if not isinstance(domain, str) or not domain:
+        return dict(status='error', code='DOMAIN_MISSING', message='prev needs an explicit clock domain')
     if offset >= len(samples) or samples[offset] is None:
         return dict(status='unknown', code='MISSING_SAMPLE', message='past sample is not available')
-    return dict(status='value', value=samples[offset])
+    sample = samples[offset]
+    try:
+        _check_value(sample)
+    except _Stop as stop:
+        return dict(status=stop.status, code=stop.code, message=stop.message)
+    if sample.get('domain') != domain:
+        return dict(status='error', code='DOMAIN_MISMATCH', message='past sample is in another clock domain')
+    return dict(status='value', value=sample)
