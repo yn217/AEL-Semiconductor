@@ -1,6 +1,7 @@
 """Record the AI quality run manifest (REM-045, docs/88 7.3). Writes tests/contracts/ai-run-manifest.json."""
 import hashlib
 import json
+import subprocess
 import sys
 from pathlib import Path
 
@@ -12,12 +13,17 @@ REPRO = 'python tools/record_ai_run_manifest.py'
 OUT = ROOT / 'tests' / 'contracts' / 'ai-run-manifest.json'
 
 
+def head_commit():
+    out = subprocess.run(['git', 'rev-parse', 'HEAD'], cwd=str(ROOT), capture_output=True, text=True, check=True)
+    return out.stdout.strip()
+
+
 def main():
     cases = []
     digest = hashlib.sha256(json.dumps(cases, sort_keys=True).encode('utf-8')).hexdigest()
     run = dict(
         id='REM-045-scorer-no-gold-run',
-        targetVersion='base 881ae53 + #89 working tree',
+        targetVersion='commit ' + head_commit(),
         inputDigest=digest,
         modelVersion='none: deterministic scorer, no AI model invoked',
         promptVersion='none: no prompt used',

@@ -229,7 +229,7 @@ def _checkpoint_conflict(source, survivor, key):
     return not left or not right or any(not any(checkpoint_matches(x, y) == 'match' for y in right) for x in left)
 
 
-def build_merge_proposal(proposal_id, remove_ids, survivor_ids, patterns, scope_digest, refutations=None):
+def build_merge_proposal(proposal_id, remove_ids, survivor_ids, patterns, scope_digest, refutations=None, review_refs=()):
     """MergeProposal candidate. approvable only when no removed target lacks a valid survivor cover
     and no involved obligation has a refutation witness."""
     by_id = {p["id"]: p for p in patterns}
@@ -280,7 +280,7 @@ def build_merge_proposal(proposal_id, remove_ids, survivor_ids, patterns, scope_
     return dict(id=proposal_id, status="ok", sourcePatternRefs=sorted(remove_ids),
                 survivorRefs=sorted(survivor_ids), scopeDigest=scope_digest,
                 obligationMappings=mappings, sourceMappings=source_mappings, unmatchedTargets=unmatched, refutedTargets=refuted,
-                aliases=aliases, inputDigests=input_digests,
+                aliases=aliases, inputDigests=input_digests, reviewRefs=sorted(review_refs),
                 estimatedCostBefore=None if len(units) > 1 else cost(involved),
                 estimatedCostAfter=None if len(units) > 1 else cost(survivor_ids),
                 costUnit=units.pop() if len(units) == 1 else None, diagnostics=diagnostics,

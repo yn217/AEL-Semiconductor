@@ -18,7 +18,9 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 import model_loader
 import serve
-from provider_test_policy import work_policy
+import security_confidentiality
+from provider_test_policy import send_policy, work_policy
+from providers import ResponsesAdapter
 from task_router import ProviderSpec
 
 REMOTE = ProviderSpec("REMOTE-MODEL", "Remote", frozenset({"propose_rtl_links", "extract_requirement", "propose_pattern", "propose_checkpoint_links", "review_conflict"}), 2 * 1024 * 1024, frozenset({"internal"}), is_local=False)
@@ -359,7 +361,8 @@ class ExternalSend(unittest.TestCase):
             _, body = self.post("/api/v1/tasks/rtl/plan", snapshotId=self.model.snapshot_id, artifactId="ART-RTL",
                                 requirementIds=["REQ-FIFO-003-A"], externalAllowed=True)
             self.assertEqual((body["data"]["status"], body["data"]["assignments"]), ("needs_input", []))
-            self.serve_with(external_send_enabled=True, ai_work_policy=work_policy())      # task key off
+            self.serve_with(external_send_enabled=True, ai_work_policy=work_policy(),
+                            send_policy=send_policy("CFG-REMOTE", ("ART-RTL",)))            # task key off
             _, body = self.post("/api/v1/tasks/rtl/plan", snapshotId=self.model.snapshot_id, artifactId="ART-RTL",
                                 requirementIds=["REQ-FIFO-003-A"])
             self.assertEqual((body["data"]["status"], body["data"]["assignments"]), ("needs_input", []))
@@ -423,6 +426,33 @@ class ExternalSend(unittest.TestCase):
         self.assertEqual(status, 202, body)
         self.wait_idle()
         self.assertGreaterEqual(self.spy.calls, 1)
+
+
+class SendPolicyWiring(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.base = model_loader.load(ROOT / "examples" / "sync_fifo")
+
+    def task_adapter(self, send_policy_value):
+        adapter = ResponsesAdapter("REMOTE-MODEL", "Remote", "https://api.openai.com/v1", "SAEL_TEST_UNSET_KEY")
+        server = SimpleNamespace(project=ROOT / "examples" / "sync_fifo", profile=None, server_port=8765,
+                                 task_providers=(REMOTE,), task_adapters={"REMOTE-MODEL": adapter},
+                                 ai_work_policy=None, external_send_enabled=True, send_policy=send_policy_value)
+        state = serve.State(server)
+        snapshot_id = state.publish(self.base).snapshot_id
+        return state._snapshot_task_adapter("REMOTE-MODEL", snapshot_id)._adapter
+
+    def test_configured_send_policy_is_enforced_before_send_for_allowed_artifact(self):
+        adapter = self.task_adapter(send_policy("REMOTE-MODEL", ("ART-RTL",)))
+        self.assertTrue(adapter.enforce_send_policy)
+        self.assertEqual(adapter._guard_send({"ART-RTL"}, "body", {}), {})
+
+    def test_missing_send_policy_denies_every_remote_send(self):
+        adapter = self.task_adapter(None)
+        self.assertTrue(adapter.enforce_send_policy)
+        with self.assertRaises(security_confidentiality.SendDenied) as ctx:
+            adapter._guard_send({"ART-RTL"}, "body", {})
+        self.assertIn("no-policy", ctx.exception.reasons)
 
 
 if __name__ == "__main__":
