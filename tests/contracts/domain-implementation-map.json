@@ -14,27 +14,27 @@
     {
      "id": "CSR-D01",
      "assertion": "W1C×HW set優先未定義",
-     "basis": "docs/37-register-map-workbench.md 8章 受入ケース CSR-D01(tests/contracts/hardware-domain-detail-part*.json)"
+     "basis": "docs/37-register-map-workbench.md 8.5 受入ケース CSR-D01(tests/contracts/hardware-domain-detail-part*.json)"
     },
     {
      "id": "CSR-D02",
      "assertion": "仮set優先 old=1,clear=1,set=1→1",
-     "basis": "docs/37-register-map-workbench.md 8章 受入ケース CSR-D02(tests/contracts/hardware-domain-detail-part*.json)"
+     "basis": "docs/37-register-map-workbench.md 8.5 受入ケース CSR-D02(tests/contracts/hardware-domain-detail-part*.json)"
     },
     {
      "id": "CSR-D03",
      "assertion": "byte enable対象外writeは保持",
-     "basis": "docs/37-register-map-workbench.md 8章 受入ケース CSR-D03(tests/contracts/hardware-domain-detail-part*.json)"
+     "basis": "docs/37-register-map-workbench.md 8.5 受入ケース CSR-D03(tests/contracts/hardware-domain-detail-part*.json)"
     },
     {
      "id": "CSR-D04",
      "assertion": "reset不明と0を区別",
-     "basis": "docs/37-register-map-workbench.md 8章 受入ケース CSR-D04(tests/contracts/hardware-domain-detail-part*.json)"
+     "basis": "docs/37-register-map-workbench.md 8.5 受入ケース CSR-D04(tests/contracts/hardware-domain-detail-part*.json)"
     },
     {
      "id": "CSR-D05",
      "assertion": "明示aliasと偶発重複を区別",
-     "basis": "docs/37-register-map-workbench.md 8章 受入ケース CSR-D05(tests/contracts/hardware-domain-detail-part*.json)"
+     "basis": "docs/37-register-map-workbench.md 8.5 受入ケース CSR-D05(tests/contracts/hardware-domain-detail-part*.json)"
     }
    ],
    "fixture": {
@@ -49,7 +49,7 @@
     "ADDR",
     "CRD"
    ],
-   "stage": "後続拡張案(M2以降の候補)。依存順 1/18",
+   "stage": "後続拡張案(M2以降の候補)。依存順 6/18",
    "requirements": "REM-039 (#83)",
    "modules": [
     "csr_model.py",
@@ -73,27 +73,27 @@
     "headAtRun": "HEAD",
     "results": [
      {
-      "command": "PYTHONPATH=. python tests/test_csr_model.py",
+      "command": "PYTHONPATH=. python tests/unit/test_csr_model.py",
       "exit": 0,
       "summary": "OK"
      },
      {
-      "command": "PYTHONPATH=. python tests/test_register_map.py",
+      "command": "PYTHONPATH=. python tests/unit/test_register_map.py",
       "exit": 0,
       "summary": "OK"
      },
      {
-      "command": "PYTHONPATH=. python tests/test_register_map_model.py",
+      "command": "PYTHONPATH=. python tests/unit/test_register_map_model.py",
       "exit": 0,
       "summary": "OK"
      },
      {
-      "command": "PYTHONPATH=. python tests/test_register_map_view.py",
+      "command": "PYTHONPATH=. python tests/unit/test_register_map_view.py",
       "exit": 0,
       "summary": "OK"
      },
      {
-      "command": "PYTHONPATH=. python tests/test_register_map_exploration.py",
+      "command": "PYTHONPATH=. python tests/unit/test_register_map_exploration.py",
       "exit": 0,
       "summary": "OK"
      }
@@ -113,27 +113,27 @@
     {
      "id": "NUM-D01",
      "assertion": "INT8 -128同士4積の和65536",
-     "basis": "docs/38-datapath-numeric-contract.md 8章 受入ケース NUM-D01(tests/contracts/hardware-domain-detail-part*.json)"
+     "basis": "docs/38-datapath-numeric-contract.md 8.5 受入ケース NUM-D01(tests/contracts/hardware-domain-detail-part*.json)"
     },
     {
      "id": "NUM-D02",
      "assertion": "nearest-even 3,5,-3,-5→2,2,-2,-2",
-     "basis": "docs/38-datapath-numeric-contract.md 8章 受入ケース NUM-D02(tests/contracts/hardware-domain-detail-part*.json)"
+     "basis": "docs/38-datapath-numeric-contract.md 8.5 受入ケース NUM-D02(tests/contracts/hardware-domain-detail-part*.json)"
     },
     {
      "id": "NUM-D03",
      "assertion": "仮INT8飽和128→127とwrap→-128",
-     "basis": "docs/38-datapath-numeric-contract.md 8章 受入ケース NUM-D03(tests/contracts/hardware-domain-detail-part*.json)"
+     "basis": "docs/38-datapath-numeric-contract.md 8.5 受入ケース NUM-D03(tests/contracts/hardware-domain-detail-part*.json)"
     },
     {
      "id": "NUM-D04",
      "assertion": "stall中tag/data保持",
-     "basis": "docs/38-datapath-numeric-contract.md 8章 受入ケース NUM-D04(tests/contracts/hardware-domain-detail-part*.json)"
+     "basis": "docs/38-datapath-numeric-contract.md 8.5 受入ケース NUM-D04(tests/contracts/hardware-domain-detail-part*.json)"
     },
     {
      "id": "NUM-D05",
      "assertion": "NaN規約未定義をunknown",
-     "basis": "docs/38-datapath-numeric-contract.md 8章 受入ケース NUM-D05(tests/contracts/hardware-domain-detail-part*.json)"
+     "basis": "docs/38-datapath-numeric-contract.md 8.5 受入ケース NUM-D05(tests/contracts/hardware-domain-detail-part*.json)"
     }
    ],
    "fixture": {
@@ -143,7 +143,7 @@
    },
    "judgement": "検出は候補(invalid_input/missing_candidate/conflict_candidate/mismatch_candidate/unknown)。確定は人の判断(docs/hardware-domain-integration-detail 1)。",
    "dependsOn": [],
-   "stage": "後続拡張案(M2以降の候補)。依存順 2/18",
+   "stage": "後続拡張案(M2以降の候補)。依存順 1/18",
    "requirements": "未割当(#39は独立評価可と記載、REM番号未確認)",
    "modules": [
     "datapath_numeric.py",
@@ -165,17 +165,17 @@
     "headAtRun": "HEAD",
     "results": [
      {
-      "command": "PYTHONPATH=. python tests/test_datapath_numeric.py",
+      "command": "PYTHONPATH=. python tests/unit/test_datapath_numeric.py",
       "exit": 0,
       "summary": "OK"
      },
      {
-      "command": "PYTHONPATH=. python tests/test_datapath_numeric_model.py",
+      "command": "PYTHONPATH=. python tests/unit/test_datapath_numeric_model.py",
       "exit": 0,
       "summary": "OK"
      },
      {
-      "command": "PYTHONPATH=. python tests/test_datapath_numeric_exploration.py",
+      "command": "PYTHONPATH=. python tests/unit/test_datapath_numeric_exploration.py",
       "exit": 0,
       "summary": "OK"
      }
@@ -195,27 +195,27 @@
     {
      "id": "IF-D01",
      "assertion": "仮RV規約 valid=1,ready=0は未受理",
-     "basis": "docs/39-interface-contract-workbench.md 8章 受入ケース IF-D01(tests/contracts/hardware-domain-detail-part*.json)"
+     "basis": "docs/39-interface-contract-workbench.md 7.5 受入ケース IF-D01(tests/contracts/hardware-domain-detail-part*.json)"
     },
     {
      "id": "IF-D02",
      "assertion": "stall中payload変化不一致",
-     "basis": "docs/39-interface-contract-workbench.md 8章 受入ケース IF-D02(tests/contracts/hardware-domain-detail-part*.json)"
+     "basis": "docs/39-interface-contract-workbench.md 7.5 受入ケース IF-D02(tests/contracts/hardware-domain-detail-part*.json)"
     },
     {
      "id": "IF-D03",
      "assertion": "32→64変換規約欠落",
-     "basis": "docs/39-interface-contract-workbench.md 8章 受入ケース IF-D03(tests/contracts/hardware-domain-detail-part*.json)"
+     "basis": "docs/39-interface-contract-workbench.md 7.5 受入ケース IF-D03(tests/contracts/hardware-domain-detail-part*.json)"
     },
     {
      "id": "IF-D04",
      "assertion": "同名別instance分離",
-     "basis": "docs/39-interface-contract-workbench.md 8章 受入ケース IF-D04(tests/contracts/hardware-domain-detail-part*.json)"
+     "basis": "docs/39-interface-contract-workbench.md 7.5 受入ケース IF-D04(tests/contracts/hardware-domain-detail-part*.json)"
     },
     {
      "id": "IF-D05",
      "assertion": "domain不明は互換unknown",
-     "basis": "docs/39-interface-contract-workbench.md 8章 受入ケース IF-D05(tests/contracts/hardware-domain-detail-part*.json)"
+     "basis": "docs/39-interface-contract-workbench.md 7.5 受入ケース IF-D05(tests/contracts/hardware-domain-detail-part*.json)"
     }
    ],
    "fixture": {
@@ -248,17 +248,17 @@
     "headAtRun": "HEAD",
     "results": [
      {
-      "command": "PYTHONPATH=. python tests/test_interface_contract.py",
+      "command": "PYTHONPATH=. python tests/unit/test_interface_contract.py",
       "exit": 0,
       "summary": "OK"
      },
      {
-      "command": "PYTHONPATH=. python tests/test_interface_contract_model.py",
+      "command": "PYTHONPATH=. python tests/unit/test_interface_contract_model.py",
       "exit": 0,
       "summary": "OK"
      },
      {
-      "command": "PYTHONPATH=. python tests/test_interface_contract_exploration.py",
+      "command": "PYTHONPATH=. python tests/unit/test_interface_contract_exploration.py",
       "exit": 0,
       "summary": "OK"
      }
@@ -278,27 +278,27 @@
     {
      "id": "CRD-D01",
      "assertion": "同周波数asyncを保持",
-     "basis": "docs/40-clock-reset-domain-workbench.md 8章 受入ケース CRD-D01(tests/contracts/hardware-domain-detail-part*.json)"
+     "basis": "docs/40-clock-reset-domain-workbench.md 8.5 受入ケース CRD-D01(tests/contracts/hardware-domain-detail-part*.json)"
     },
     {
      "id": "CRD-D02",
      "assertion": "2/3段差の診断",
-     "basis": "docs/40-clock-reset-domain-workbench.md 8章 受入ケース CRD-D02(tests/contracts/hardware-domain-detail-part*.json)"
+     "basis": "docs/40-clock-reset-domain-workbench.md 8.5 受入ケース CRD-D02(tests/contracts/hardware-domain-detail-part*.json)"
     },
     {
      "id": "CRD-D03",
      "assertion": "pulse幅未記述で保証unknown",
-     "basis": "docs/40-clock-reset-domain-workbench.md 8章 受入ケース CRD-D03(tests/contracts/hardware-domain-detail-part*.json)"
+     "basis": "docs/40-clock-reset-domain-workbench.md 8.5 受入ケース CRD-D03(tests/contracts/hardware-domain-detail-part*.json)"
     },
     {
      "id": "CRD-D04",
      "assertion": "B停止中同期解除完了を推測しない",
-     "basis": "docs/40-clock-reset-domain-workbench.md 8章 受入ケース CRD-D04(tests/contracts/hardware-domain-detail-part*.json)"
+     "basis": "docs/40-clock-reset-domain-workbench.md 8.5 受入ケース CRD-D04(tests/contracts/hardware-domain-detail-part*.json)"
     },
     {
      "id": "CRD-D05",
      "assertion": "waiver期限・mode・版不一致",
-     "basis": "docs/40-clock-reset-domain-workbench.md 8章 受入ケース CRD-D05(tests/contracts/hardware-domain-detail-part*.json)"
+     "basis": "docs/40-clock-reset-domain-workbench.md 8.5 受入ケース CRD-D05(tests/contracts/hardware-domain-detail-part*.json)"
     }
    ],
    "fixture": {
@@ -313,7 +313,7 @@
     "IF",
     "ADDR"
    ],
-   "stage": "後続拡張案(M2以降の候補)。依存順 4/18",
+   "stage": "後続拡張案(M2以降の候補)。依存順 5/18",
    "requirements": "REM-040 (#84)",
    "modules": [
     "clock_reset_domain.py",
@@ -338,27 +338,27 @@
     "headAtRun": "HEAD",
     "results": [
      {
-      "command": "PYTHONPATH=. python tests/test_clock_reset_domain.py",
+      "command": "PYTHONPATH=. python tests/unit/test_clock_reset_domain.py",
       "exit": 0,
       "summary": "OK"
      },
      {
-      "command": "PYTHONPATH=. python tests/test_clock_reset_domain_model.py",
+      "command": "PYTHONPATH=. python tests/unit/test_clock_reset_domain_model.py",
       "exit": 0,
       "summary": "OK"
      },
      {
-      "command": "PYTHONPATH=. python tests/test_clock_reset_domain_matrix.py",
+      "command": "PYTHONPATH=. python tests/unit/test_clock_reset_domain_matrix.py",
       "exit": 0,
       "summary": "OK"
      },
      {
-      "command": "PYTHONPATH=. python tests/test_clock_reset_domain_exploration.py",
+      "command": "PYTHONPATH=. python tests/unit/test_clock_reset_domain_exploration.py",
       "exit": 0,
       "summary": "OK"
      },
      {
-      "command": "PYTHONPATH=. python tests/test_domain_model.py",
+      "command": "PYTHONPATH=. python tests/unit/test_domain_model.py",
       "exit": 0,
       "summary": "OK"
      }
@@ -378,27 +378,27 @@
     {
      "id": "FSM-D01",
      "assertion": "IDLE start×reset優先不足",
-     "basis": "docs/41-fsm-contract.md 8章 受入ケース FSM-D01(tests/contracts/hardware-domain-detail-part*.json)"
+     "basis": "docs/41-fsm-contract.md 9.5 受入ケース FSM-D01(tests/contracts/hardware-domain-detail-part*.json)"
     },
     {
      "id": "FSM-D02",
      "assertion": "保持未定義候補",
-     "basis": "docs/41-fsm-contract.md 8章 受入ケース FSM-D02(tests/contracts/hardware-domain-detail-part*.json)"
+     "basis": "docs/41-fsm-contract.md 9.5 受入ケース FSM-D02(tests/contracts/hardware-domain-detail-part*.json)"
     },
     {
      "id": "FSM-D03",
      "assertion": "重複符号拒否",
-     "basis": "docs/41-fsm-contract.md 8章 受入ケース FSM-D03(tests/contracts/hardware-domain-detail-part*.json)"
+     "basis": "docs/41-fsm-contract.md 9.5 受入ケース FSM-D03(tests/contracts/hardware-domain-detail-part*.json)"
     },
     {
      "id": "FSM-D04",
      "assertion": "到達不能と未判定を分離",
-     "basis": "docs/41-fsm-contract.md 8章 受入ケース FSM-D04(tests/contracts/hardware-domain-detail-part*.json)"
+     "basis": "docs/41-fsm-contract.md 9.5 受入ケース FSM-D04(tests/contracts/hardware-domain-detail-part*.json)"
     },
     {
      "id": "FSM-D05",
      "assertion": "自己遷移の副作用保持",
-     "basis": "docs/41-fsm-contract.md 8章 受入ケース FSM-D05(tests/contracts/hardware-domain-detail-part*.json)"
+     "basis": "docs/41-fsm-contract.md 9.5 受入ケース FSM-D05(tests/contracts/hardware-domain-detail-part*.json)"
     }
    ],
    "fixture": {
@@ -410,7 +410,7 @@
    "dependsOn": [
     "CRD"
    ],
-   "stage": "後続拡張案(M2以降の候補)。依存順 5/18",
+   "stage": "後続拡張案(M2以降の候補)。依存順 7/18",
    "requirements": "REM-039 (#83)",
    "modules": [
     "fsm_contract.py",
@@ -434,22 +434,22 @@
     "headAtRun": "HEAD",
     "results": [
      {
-      "command": "PYTHONPATH=. python tests/test_fsm_contract.py",
+      "command": "PYTHONPATH=. python tests/unit/test_fsm_contract.py",
       "exit": 0,
       "summary": "OK"
      },
      {
-      "command": "PYTHONPATH=. python tests/test_fsm_contract_exploration.py",
+      "command": "PYTHONPATH=. python tests/unit/test_fsm_contract_exploration.py",
       "exit": 0,
       "summary": "OK"
      },
      {
-      "command": "PYTHONPATH=. python tests/test_fsm_editor_model.py",
+      "command": "PYTHONPATH=. python tests/unit/test_fsm_editor_model.py",
       "exit": 0,
       "summary": "OK"
      },
      {
-      "command": "PYTHONPATH=. python tests/test_fsm_memory_obligations.py",
+      "command": "PYTHONPATH=. python tests/unit/test_fsm_memory_obligations.py",
       "exit": 0,
       "summary": "OK"
      }
@@ -469,27 +469,27 @@
     {
      "id": "MEM-D01",
      "assertion": "仮old-data old=0x12,new=0x34→read=0x12",
-     "basis": "docs/42-memory-contract.md 8章 受入ケース MEM-D01(tests/contracts/hardware-domain-detail-part*.json)"
+     "basis": "docs/42-memory-contract.md 9.5 受入ケース MEM-D01(tests/contracts/hardware-domain-detail-part*.json)"
     },
     {
      "id": "MEM-D02",
      "assertion": "仮new-data→read=0x34",
-     "basis": "docs/42-memory-contract.md 8章 受入ケース MEM-D02(tests/contracts/hardware-domain-detail-part*.json)"
+     "basis": "docs/42-memory-contract.md 9.5 受入ケース MEM-D02(tests/contracts/hardware-domain-detail-part*.json)"
     },
     {
      "id": "MEM-D03",
      "assertion": "no-changeは前回出力保持",
-     "basis": "docs/42-memory-contract.md 8章 受入ケース MEM-D03(tests/contracts/hardware-domain-detail-part*.json)"
+     "basis": "docs/42-memory-contract.md 9.5 受入ケース MEM-D03(tests/contracts/hardware-domain-detail-part*.json)"
     },
     {
      "id": "MEM-D04",
      "assertion": "重複write優先不足",
-     "basis": "docs/42-memory-contract.md 8章 受入ケース MEM-D04(tests/contracts/hardware-domain-detail-part*.json)"
+     "basis": "docs/42-memory-contract.md 9.5 受入ケース MEM-D04(tests/contracts/hardware-domain-detail-part*.json)"
     },
     {
      "id": "MEM-D05",
      "assertion": "異domain衝突時点未定義",
-     "basis": "docs/42-memory-contract.md 8章 受入ケース MEM-D05(tests/contracts/hardware-domain-detail-part*.json)"
+     "basis": "docs/42-memory-contract.md 9.5 受入ケース MEM-D05(tests/contracts/hardware-domain-detail-part*.json)"
     }
    ],
    "fixture": {
@@ -503,7 +503,7 @@
    "dependsOn": [
     "CRD"
    ],
-   "stage": "後続拡張案(M2以降の候補)。依存順 6/18",
+   "stage": "後続拡張案(M2以降の候補)。依存順 8/18",
    "requirements": "REM-039 (#83)",
    "modules": [
     "memory_contract.py",
@@ -525,17 +525,17 @@
     "headAtRun": "HEAD",
     "results": [
      {
-      "command": "PYTHONPATH=. python tests/test_memory_contract.py",
+      "command": "PYTHONPATH=. python tests/unit/test_memory_contract.py",
       "exit": 0,
       "summary": "OK"
      },
      {
-      "command": "PYTHONPATH=. python tests/test_memory_contract_model.py",
+      "command": "PYTHONPATH=. python tests/unit/test_memory_contract_model.py",
       "exit": 0,
       "summary": "OK"
      },
      {
-      "command": "PYTHONPATH=. python tests/test_memory_contract_exploration.py",
+      "command": "PYTHONPATH=. python tests/unit/test_memory_contract_exploration.py",
       "exit": 0,
       "summary": "OK"
      }
@@ -555,27 +555,27 @@
     {
      "id": "ARB-D01",
      "assertion": "3要求同時の選択根拠",
-     "basis": "docs/43-arbitration-contract.md 8章 受入ケース ARB-D01(tests/contracts/hardware-domain-detail-part*.json)"
+     "basis": "docs/43-arbitration-contract.md 9.5 受入ケース ARB-D01(tests/contracts/hardware-domain-detail-part*.json)"
     },
     {
      "id": "ARB-D02",
      "assertion": "仮受理時更新でstall中pointer保持",
-     "basis": "docs/43-arbitration-contract.md 8章 受入ケース ARB-D02(tests/contracts/hardware-domain-detail-part*.json)"
+     "basis": "docs/43-arbitration-contract.md 9.5 受入ケース ARB-D02(tests/contracts/hardware-domain-detail-part*.json)"
     },
     {
      "id": "ARB-D03",
      "assertion": "仮stall中owner保持",
-     "basis": "docs/43-arbitration-contract.md 8章 受入ケース ARB-D03(tests/contracts/hardware-domain-detail-part*.json)"
+     "basis": "docs/43-arbitration-contract.md 9.5 受入ケース ARB-D03(tests/contracts/hardware-domain-detail-part*.json)"
     },
     {
      "id": "ARB-D04",
      "assertion": "lock解放境界",
-     "basis": "docs/43-arbitration-contract.md 8章 受入ケース ARB-D04(tests/contracts/hardware-domain-detail-part*.json)"
+     "basis": "docs/43-arbitration-contract.md 9.5 受入ケース ARB-D04(tests/contracts/hardware-domain-detail-part*.json)"
     },
     {
      "id": "ARB-D05",
      "assertion": "公平性仮定不足",
-     "basis": "docs/43-arbitration-contract.md 8章 受入ケース ARB-D05(tests/contracts/hardware-domain-detail-part*.json)"
+     "basis": "docs/43-arbitration-contract.md 9.5 受入ケース ARB-D05(tests/contracts/hardware-domain-detail-part*.json)"
     }
    ],
    "fixture": {
@@ -589,7 +589,7 @@
    "dependsOn": [
     "CRD"
    ],
-   "stage": "後続拡張案(M2以降の候補)。依存順 7/18",
+   "stage": "後続拡張案(M2以降の候補)。依存順 9/18",
    "requirements": "未割当(REM番号未確認)",
    "modules": [
     "arbitration_contract.py",
@@ -610,17 +610,17 @@
     "headAtRun": "HEAD",
     "results": [
      {
-      "command": "PYTHONPATH=. python tests/test_arbitration_contract.py",
+      "command": "PYTHONPATH=. python tests/unit/test_arbitration_contract.py",
       "exit": 0,
       "summary": "OK"
      },
      {
-      "command": "PYTHONPATH=. python tests/test_arbitration_contract_model.py",
+      "command": "PYTHONPATH=. python tests/unit/test_arbitration_contract_model.py",
       "exit": 0,
       "summary": "OK"
      },
      {
-      "command": "PYTHONPATH=. python tests/test_arbitration_contract_exploration.py",
+      "command": "PYTHONPATH=. python tests/unit/test_arbitration_contract_exploration.py",
       "exit": 0,
       "summary": "OK"
      }
@@ -640,27 +640,27 @@
     {
      "id": "CFG-D01",
      "assertion": "仮DEPTH=1 pointer幅1",
-     "basis": "docs/44-configuration-contract.md 8章 受入ケース CFG-D01(tests/contracts/hardware-domain-detail-part*.json)"
+     "basis": "docs/44-configuration-contract.md 9.5 受入ケース CFG-D01(tests/contracts/hardware-domain-detail-part*.json)"
     },
     {
      "id": "CFG-D02",
      "assertion": "DEPTH=3 pointer幅2",
-     "basis": "docs/44-configuration-contract.md 8章 受入ケース CFG-D02(tests/contracts/hardware-domain-detail-part*.json)"
+     "basis": "docs/44-configuration-contract.md 9.5 受入ケース CFG-D02(tests/contracts/hardware-domain-detail-part*.json)"
     },
     {
      "id": "CFG-D03",
      "assertion": "仮合法域>=1で0非法",
-     "basis": "docs/44-configuration-contract.md 8章 受入ケース CFG-D03(tests/contracts/hardware-domain-detail-part*.json)"
+     "basis": "docs/44-configuration-contract.md 9.5 受入ケース CFG-D03(tests/contracts/hardware-domain-detail-part*.json)"
     },
     {
      "id": "CFG-D04",
      "assertion": "合法未検証profileは未実施",
-     "basis": "docs/44-configuration-contract.md 8章 受入ケース CFG-D04(tests/contracts/hardware-domain-detail-part*.json)"
+     "basis": "docs/44-configuration-contract.md 9.5 受入ケース CFG-D04(tests/contracts/hardware-domain-detail-part*.json)"
     },
     {
      "id": "CFG-D05",
      "assertion": "依存式循環診断",
-     "basis": "docs/44-configuration-contract.md 8章 受入ケース CFG-D05(tests/contracts/hardware-domain-detail-part*.json)"
+     "basis": "docs/44-configuration-contract.md 9.5 受入ケース CFG-D05(tests/contracts/hardware-domain-detail-part*.json)"
     }
    ],
    "fixture": {
@@ -670,7 +670,7 @@
    },
    "judgement": "検出は候補(invalid_input/missing_candidate/conflict_candidate/mismatch_candidate/unknown)。確定は人の判断(docs/hardware-domain-integration-detail 1)。",
    "dependsOn": [],
-   "stage": "後続拡張案(M2以降の候補)。依存順 8/18",
+   "stage": "後続拡張案(M2以降の候補)。依存順 2/18",
    "requirements": "REM-040 (#84)",
    "modules": [
     "configuration_contract.py",
@@ -691,17 +691,17 @@
     "headAtRun": "HEAD",
     "results": [
      {
-      "command": "PYTHONPATH=. python tests/test_configuration_contract.py",
+      "command": "PYTHONPATH=. python tests/unit/test_configuration_contract.py",
       "exit": 0,
       "summary": "OK"
      },
      {
-      "command": "PYTHONPATH=. python tests/test_configuration_contract_model.py",
+      "command": "PYTHONPATH=. python tests/unit/test_configuration_contract_model.py",
       "exit": 0,
       "summary": "OK"
      },
      {
-      "command": "PYTHONPATH=. python tests/test_configuration_contract_exploration.py",
+      "command": "PYTHONPATH=. python tests/unit/test_configuration_contract_exploration.py",
       "exit": 0,
       "summary": "OK"
      }
@@ -721,27 +721,27 @@
     {
      "id": "IRQ-D01",
      "assertion": "仮通知のみmask中 pending=1,IRQ=0",
-     "basis": "docs/45-interrupt-contract.md 8章 受入ケース IRQ-D01(tests/contracts/hardware-domain-detail-part*.json)"
+     "basis": "docs/45-interrupt-contract.md 9.5 受入ケース IRQ-D01(tests/contracts/hardware-domain-detail-part*.json)"
     },
     {
      "id": "IRQ-D02",
      "assertion": "unmask後pendingならIRQ=1",
-     "basis": "docs/45-interrupt-contract.md 8章 受入ケース IRQ-D02(tests/contracts/hardware-domain-detail-part*.json)"
+     "basis": "docs/45-interrupt-contract.md 9.5 受入ケース IRQ-D02(tests/contracts/hardware-domain-detail-part*.json)"
     },
     {
      "id": "IRQ-D03",
      "assertion": "clear×set優先不足",
-     "basis": "docs/45-interrupt-contract.md 8章 受入ケース IRQ-D03(tests/contracts/hardware-domain-detail-part*.json)"
+     "basis": "docs/45-interrupt-contract.md 9.5 受入ケース IRQ-D03(tests/contracts/hardware-domain-detail-part*.json)"
     },
     {
      "id": "IRQ-D04",
      "assertion": "level再通知未定義",
-     "basis": "docs/45-interrupt-contract.md 8章 受入ケース IRQ-D04(tests/contracts/hardware-domain-detail-part*.json)"
+     "basis": "docs/45-interrupt-contract.md 9.5 受入ケース IRQ-D04(tests/contracts/hardware-domain-detail-part*.json)"
     },
     {
      "id": "IRQ-D05",
      "assertion": "他source pending保持",
-     "basis": "docs/45-interrupt-contract.md 8章 受入ケース IRQ-D05(tests/contracts/hardware-domain-detail-part*.json)"
+     "basis": "docs/45-interrupt-contract.md 9.5 受入ケース IRQ-D05(tests/contracts/hardware-domain-detail-part*.json)"
     }
    ],
    "fixture": {
@@ -756,7 +756,7 @@
     "MEM",
     "ARB"
    ],
-   "stage": "後続拡張案(M2以降の候補)。依存順 9/18",
+   "stage": "後続拡張案(M2以降の候補)。依存順 10/18",
    "requirements": "REM-039 (#83)",
    "modules": [
     "interrupt_contract.py",
@@ -778,17 +778,17 @@
     "headAtRun": "HEAD",
     "results": [
      {
-      "command": "PYTHONPATH=. python tests/test_interrupt_contract.py",
+      "command": "PYTHONPATH=. python tests/unit/test_interrupt_contract.py",
       "exit": 0,
       "summary": "OK"
      },
      {
-      "command": "PYTHONPATH=. python tests/test_interrupt_contract_model.py",
+      "command": "PYTHONPATH=. python tests/unit/test_interrupt_contract_model.py",
       "exit": 0,
       "summary": "OK"
      },
      {
-      "command": "PYTHONPATH=. python tests/test_interrupt_contract_exploration.py",
+      "command": "PYTHONPATH=. python tests/unit/test_interrupt_contract_exploration.py",
       "exit": 0,
       "summary": "OK"
      }
@@ -808,27 +808,27 @@
     {
      "id": "RAS-D01",
      "assertion": "仮SECDED 1bit訂正",
-     "basis": "docs/46-ras-contract.md 8章 受入ケース RAS-D01(tests/contracts/hardware-domain-detail-part*.json)"
+     "basis": "docs/46-ras-contract.md 9.5 受入ケース RAS-D01(tests/contracts/hardware-domain-detail-part*.json)"
     },
     {
      "id": "RAS-D02",
      "assertion": "仮SECDED 2bit検出",
-     "basis": "docs/46-ras-contract.md 8章 受入ケース RAS-D02(tests/contracts/hardware-domain-detail-part*.json)"
+     "basis": "docs/46-ras-contract.md 9.5 受入ケース RAS-D02(tests/contracts/hardware-domain-detail-part*.json)"
     },
     {
      "id": "RAS-D03",
      "assertion": "3bit以上保証外",
-     "basis": "docs/46-ras-contract.md 8章 受入ケース RAS-D03(tests/contracts/hardware-domain-detail-part*.json)"
+     "basis": "docs/46-ras-contract.md 9.5 受入ケース RAS-D03(tests/contracts/hardware-domain-detail-part*.json)"
     },
     {
      "id": "RAS-D04",
      "assertion": "scrub×write優先未定義",
-     "basis": "docs/46-ras-contract.md 8章 受入ケース RAS-D04(tests/contracts/hardware-domain-detail-part*.json)"
+     "basis": "docs/46-ras-contract.md 9.5 受入ケース RAS-D04(tests/contracts/hardware-domain-detail-part*.json)"
     },
     {
      "id": "RAS-D05",
      "assertion": "注入点/観測点の不一致",
-     "basis": "docs/46-ras-contract.md 8章 受入ケース RAS-D05(tests/contracts/hardware-domain-detail-part*.json)"
+     "basis": "docs/46-ras-contract.md 9.5 受入ケース RAS-D05(tests/contracts/hardware-domain-detail-part*.json)"
     }
    ],
    "fixture": {
@@ -843,7 +843,7 @@
     "MEM",
     "ARB"
    ],
-   "stage": "後続拡張案(M2以降の候補)。依存順 10/18",
+   "stage": "後続拡張案(M2以降の候補)。依存順 11/18",
    "requirements": "未割当(REM番号未確認)",
    "modules": [
     "ras_contract.py",
@@ -864,17 +864,17 @@
     "headAtRun": "HEAD",
     "results": [
      {
-      "command": "PYTHONPATH=. python tests/test_ras_contract.py",
+      "command": "PYTHONPATH=. python tests/unit/test_ras_contract.py",
       "exit": 0,
       "summary": "OK"
      },
      {
-      "command": "PYTHONPATH=. python tests/test_ras_contract_model.py",
+      "command": "PYTHONPATH=. python tests/unit/test_ras_contract_model.py",
       "exit": 0,
       "summary": "OK"
      },
      {
-      "command": "PYTHONPATH=. python tests/test_ras_contract_exploration.py",
+      "command": "PYTHONPATH=. python tests/unit/test_ras_contract_exploration.py",
       "exit": 0,
       "summary": "OK"
      }
@@ -894,27 +894,27 @@
     {
      "id": "PWR-D01",
      "assertion": "遮断前isolation根拠不足",
-     "basis": "docs/47-power-contract.md 8章 受入ケース PWR-D01(tests/contracts/hardware-domain-detail-part*.json)"
+     "basis": "docs/47-power-contract.md 9.5 受入ケース PWR-D01(tests/contracts/hardware-domain-detail-part*.json)"
     },
     {
      "id": "PWR-D02",
      "assertion": "仮restore前受付禁止の違反",
-     "basis": "docs/47-power-contract.md 8章 受入ケース PWR-D02(tests/contracts/hardware-domain-detail-part*.json)"
+     "basis": "docs/47-power-contract.md 9.5 受入ケース PWR-D02(tests/contracts/hardware-domain-detail-part*.json)"
     },
     {
      "id": "PWR-D03",
      "assertion": "retained/non-retained分離",
-     "basis": "docs/47-power-contract.md 8章 受入ケース PWR-D03(tests/contracts/hardware-domain-detail-part*.json)"
+     "basis": "docs/47-power-contract.md 9.5 受入ケース PWR-D03(tests/contracts/hardware-domain-detail-part*.json)"
     },
     {
      "id": "PWR-D04",
      "assertion": "in-flight処理TBD",
-     "basis": "docs/47-power-contract.md 8章 受入ケース PWR-D04(tests/contracts/hardware-domain-detail-part*.json)"
+     "basis": "docs/47-power-contract.md 9.5 受入ケース PWR-D04(tests/contracts/hardware-domain-detail-part*.json)"
     },
     {
      "id": "PWR-D05",
      "assertion": "旧UPF証跡stale",
-     "basis": "docs/47-power-contract.md 8章 受入ケース PWR-D05(tests/contracts/hardware-domain-detail-part*.json)"
+     "basis": "docs/47-power-contract.md 9.5 受入ケース PWR-D05(tests/contracts/hardware-domain-detail-part*.json)"
     }
    ],
    "fixture": {
@@ -929,7 +929,7 @@
     "MEM",
     "ARB"
    ],
-   "stage": "後続拡張案(M2以降の候補)。依存順 11/18",
+   "stage": "後続拡張案(M2以降の候補)。依存順 12/18",
    "requirements": "未割当(REM番号未確認)",
    "modules": [
     "power_contract.py",
@@ -949,12 +949,12 @@
     "headAtRun": "HEAD",
     "results": [
      {
-      "command": "PYTHONPATH=. python tests/test_power_contract_model.py",
+      "command": "PYTHONPATH=. python tests/unit/test_power_contract_model.py",
       "exit": 0,
       "summary": "OK"
      },
      {
-      "command": "PYTHONPATH=. python tests/test_power_contract_exploration.py",
+      "command": "PYTHONPATH=. python tests/unit/test_power_contract_exploration.py",
       "exit": 0,
       "summary": "OK"
      }
@@ -974,27 +974,27 @@
     {
      "id": "PERF-D01",
      "assertion": "256bit×1GHz×1=32GB/s理論",
-     "basis": "docs/48-performance-contract.md 8章 受入ケース PERF-D01(tests/contracts/hardware-domain-detail-part*.json)"
+     "basis": "docs/48-performance-contract.md 9.5 受入ケース PERF-D01(tests/contracts/hardware-domain-detail-part*.json)"
     },
     {
      "id": "PERF-D02",
      "assertion": "仮50%受理で16GB/s",
-     "basis": "docs/48-performance-contract.md 8章 受入ケース PERF-D02(tests/contracts/hardware-domain-detail-part*.json)"
+     "basis": "docs/48-performance-contract.md 9.5 受入ケース PERF-D02(tests/contracts/hardware-domain-detail-part*.json)"
     },
     {
      "id": "PERF-D03",
      "assertion": "最大要求を平均で代替しない",
-     "basis": "docs/48-performance-contract.md 8章 受入ケース PERF-D03(tests/contracts/hardware-domain-detail-part*.json)"
+     "basis": "docs/48-performance-contract.md 9.5 受入ケース PERF-D03(tests/contracts/hardware-domain-detail-part*.json)"
     },
     {
      "id": "PERF-D04",
      "assertion": "測定窓不明はunknown",
-     "basis": "docs/48-performance-contract.md 8章 受入ケース PERF-D04(tests/contracts/hardware-domain-detail-part*.json)"
+     "basis": "docs/48-performance-contract.md 9.5 受入ケース PERF-D04(tests/contracts/hardware-domain-detail-part*.json)"
     },
     {
      "id": "PERF-D05",
      "assertion": "異domain cycle直接加算拒否",
-     "basis": "docs/48-performance-contract.md 8章 受入ケース PERF-D05(tests/contracts/hardware-domain-detail-part*.json)"
+     "basis": "docs/48-performance-contract.md 9.5 受入ケース PERF-D05(tests/contracts/hardware-domain-detail-part*.json)"
     }
    ],
    "fixture": {
@@ -1007,7 +1007,7 @@
     "COH",
     "D2D"
    ],
-   "stage": "後続拡張案(M2以降の候補)。依存順 12/18",
+   "stage": "後続拡張案(M2以降の候補)。依存順 17/18",
    "requirements": "未割当(REM番号未確認)",
    "modules": [
     "performance_contract.py",
@@ -1031,22 +1031,22 @@
     "headAtRun": "HEAD",
     "results": [
      {
-      "command": "PYTHONPATH=. python tests/test_performance_contract_model.py",
+      "command": "PYTHONPATH=. python tests/unit/test_performance_contract_model.py",
       "exit": 0,
       "summary": "OK"
      },
      {
-      "command": "PYTHONPATH=. python tests/test_performance_contract_exploration.py",
+      "command": "PYTHONPATH=. python tests/unit/test_performance_contract_exploration.py",
       "exit": 0,
       "summary": "OK"
      },
      {
-      "command": "PYTHONPATH=. python tests/test_performance_contract_view.py",
+      "command": "PYTHONPATH=. python tests/unit/test_performance_contract_view.py",
       "exit": 0,
       "summary": "OK"
      },
      {
-      "command": "PYTHONPATH=. python tests/test_performance_summary.py",
+      "command": "PYTHONPATH=. python tests/unit/test_performance_summary.py",
       "exit": 0,
       "summary": "OK"
      }
@@ -1066,27 +1066,27 @@
     {
      "id": "DFT-D01",
      "assertion": "未割当memory検出",
-     "basis": "docs/49-dft-contract.md 8章 受入ケース DFT-D01(tests/contracts/hardware-domain-detail-part*.json)"
+     "basis": "docs/49-dft-contract.md 9.5 受入ケース DFT-D01(tests/contracts/hardware-domain-detail-part*.json)"
     },
     {
      "id": "DFT-D02",
      "assertion": "test解除後初期化未定義",
-     "basis": "docs/49-dft-contract.md 8章 受入ケース DFT-D02(tests/contracts/hardware-domain-detail-part*.json)"
+     "basis": "docs/49-dft-contract.md 9.5 受入ケース DFT-D02(tests/contracts/hardware-domain-detail-part*.json)"
     },
     {
      "id": "DFT-D03",
      "assertion": "shift/capture区別",
-     "basis": "docs/49-dft-contract.md 8章 受入ケース DFT-D03(tests/contracts/hardware-domain-detail-part*.json)"
+     "basis": "docs/49-dft-contract.md 9.5 受入ケース DFT-D03(tests/contracts/hardware-domain-detail-part*.json)"
     },
     {
      "id": "DFT-D04",
      "assertion": "FAIL/未実行区別",
-     "basis": "docs/49-dft-contract.md 8章 受入ケース DFT-D04(tests/contracts/hardware-domain-detail-part*.json)"
+     "basis": "docs/49-dft-contract.md 9.5 受入ケース DFT-D04(tests/contracts/hardware-domain-detail-part*.json)"
     },
     {
      "id": "DFT-D05",
      "assertion": "旧ATPG構成不一致",
-     "basis": "docs/49-dft-contract.md 8章 受入ケース DFT-D05(tests/contracts/hardware-domain-detail-part*.json)"
+     "basis": "docs/49-dft-contract.md 9.5 受入ケース DFT-D05(tests/contracts/hardware-domain-detail-part*.json)"
     }
    ],
    "fixture": {
@@ -1121,12 +1121,12 @@
     "headAtRun": "HEAD",
     "results": [
      {
-      "command": "PYTHONPATH=. python tests/test_dft_contract.py",
+      "command": "PYTHONPATH=. python tests/unit/test_dft_contract.py",
       "exit": 0,
       "summary": "OK"
      },
      {
-      "command": "PYTHONPATH=. python tests/test_dft_contract_exploration.py",
+      "command": "PYTHONPATH=. python tests/unit/test_dft_contract_exploration.py",
       "exit": 0,
       "summary": "OK"
      }
@@ -1146,27 +1146,27 @@
     {
      "id": "ADDR-D01",
      "assertion": "[0x1000,0x1100)と[0x1100,0x1200)非重複",
-     "basis": "docs/50-address-space-contract.md 8章 受入ケース ADDR-D01(tests/contracts/hardware-domain-detail-part*.json)"
+     "basis": "docs/50-address-space-contract.md 9.5 受入ケース ADDR-D01(tests/contracts/hardware-domain-detail-part*.json)"
     },
     {
      "id": "ADDR-D02",
      "assertion": "[0x1000,0x1100)と[0x1080,0x1180)重複",
-     "basis": "docs/50-address-space-contract.md 8章 受入ケース ADDR-D02(tests/contracts/hardware-domain-detail-part*.json)"
+     "basis": "docs/50-address-space-contract.md 9.5 受入ケース ADDR-D02(tests/contracts/hardware-domain-detail-part*.json)"
     },
     {
      "id": "ADDR-D03",
      "assertion": "0x10ffの2byteアクセス跨ぎ",
-     "basis": "docs/50-address-space-contract.md 8章 受入ケース ADDR-D03(tests/contracts/hardware-domain-detail-part*.json)"
+     "basis": "docs/50-address-space-contract.md 9.5 受入ケース ADDR-D03(tests/contracts/hardware-domain-detail-part*.json)"
     },
     {
      "id": "ADDR-D04",
      "assertion": "明示alias別分類",
-     "basis": "docs/50-address-space-contract.md 8章 受入ケース ADDR-D04(tests/contracts/hardware-domain-detail-part*.json)"
+     "basis": "docs/50-address-space-contract.md 9.5 受入ケース ADDR-D04(tests/contracts/hardware-domain-detail-part*.json)"
     },
     {
      "id": "ADDR-D05",
      "assertion": "アドレス上限overflow",
-     "basis": "docs/50-address-space-contract.md 8章 受入ケース ADDR-D05(tests/contracts/hardware-domain-detail-part*.json)"
+     "basis": "docs/50-address-space-contract.md 9.5 受入ケース ADDR-D05(tests/contracts/hardware-domain-detail-part*.json)"
     }
    ],
    "fixture": {
@@ -1179,7 +1179,7 @@
     "CFG",
     "IF"
    ],
-   "stage": "後続拡張案(M2以降の候補)。依存順 14/18",
+   "stage": "後続拡張案(M2以降の候補)。依存順 4/18",
    "requirements": "未割当(REM番号未確認)",
    "modules": [
     "address_space.py",
@@ -1199,12 +1199,12 @@
     "headAtRun": "HEAD",
     "results": [
      {
-      "command": "PYTHONPATH=. python tests/test_address_space.py",
+      "command": "PYTHONPATH=. python tests/unit/test_address_space.py",
       "exit": 0,
       "summary": "OK"
      },
      {
-      "command": "PYTHONPATH=. python tests/test_address_space_exploration.py",
+      "command": "PYTHONPATH=. python tests/unit/test_address_space_exploration.py",
       "exit": 0,
       "summary": "OK"
      }
@@ -1224,27 +1224,27 @@
     {
      "id": "ORD-D01",
      "assertion": "仮同ID順序保証で逆順違反",
-     "basis": "docs/51-transaction-ordering-contract.md 8章 受入ケース ORD-D01(tests/contracts/hardware-domain-detail-part*.json)"
+     "basis": "docs/51-transaction-ordering-contract.md 9.5 受入ケース ORD-D01(tests/contracts/hardware-domain-detail-part*.json)"
     },
     {
      "id": "ORD-D02",
      "assertion": "仮異ID順序自由で逆順合法",
-     "basis": "docs/51-transaction-ordering-contract.md 8章 受入ケース ORD-D02(tests/contracts/hardware-domain-detail-part*.json)"
+     "basis": "docs/51-transaction-ordering-contract.md 9.5 受入ケース ORD-D02(tests/contracts/hardware-domain-detail-part*.json)"
     },
     {
      "id": "ORD-D03",
      "assertion": "重複応答検出",
-     "basis": "docs/51-transaction-ordering-contract.md 8章 受入ケース ORD-D03(tests/contracts/hardware-domain-detail-part*.json)"
+     "basis": "docs/51-transaction-ordering-contract.md 9.5 受入ケース ORD-D03(tests/contracts/hardware-domain-detail-part*.json)"
     },
     {
      "id": "ORD-D04",
      "assertion": "reset flush後の旧応答規約確認",
-     "basis": "docs/51-transaction-ordering-contract.md 8章 受入ケース ORD-D04(tests/contracts/hardware-domain-detail-part*.json)"
+     "basis": "docs/51-transaction-ordering-contract.md 9.5 受入ケース ORD-D04(tests/contracts/hardware-domain-detail-part*.json)"
     },
     {
      "id": "ORD-D05",
      "assertion": "完了境界outstanding更新",
-     "basis": "docs/51-transaction-ordering-contract.md 8章 受入ケース ORD-D05(tests/contracts/hardware-domain-detail-part*.json)"
+     "basis": "docs/51-transaction-ordering-contract.md 9.5 受入ケース ORD-D05(tests/contracts/hardware-domain-detail-part*.json)"
     }
    ],
    "fixture": {
@@ -1259,7 +1259,7 @@
     "PWR",
     "DFT"
    ],
-   "stage": "後続拡張案(M2以降の候補)。依存順 15/18",
+   "stage": "後続拡張案(M2以降の候補)。依存順 14/18",
    "requirements": "未割当(REM番号未確認)",
    "modules": [
     "transaction_ordering.py"
@@ -1278,12 +1278,12 @@
     "headAtRun": "HEAD",
     "results": [
      {
-      "command": "PYTHONPATH=. python tests/test_transaction_ordering.py",
+      "command": "PYTHONPATH=. python tests/unit/test_transaction_ordering.py",
       "exit": 0,
       "summary": "OK"
      },
      {
-      "command": "PYTHONPATH=. python tests/test_transaction_timeline_model.py",
+      "command": "PYTHONPATH=. python tests/unit/test_transaction_timeline_model.py",
       "exit": 0,
       "summary": "OK"
      }
@@ -1303,27 +1303,27 @@
     {
      "id": "COH-D01",
      "assertion": "仮単一write権限invariantの二重owner違反",
-     "basis": "docs/52-coherency-contract.md 8章 受入ケース COH-D01(tests/contracts/hardware-domain-detail-part*.json)"
+     "basis": "docs/52-coherency-contract.md 9.5 受入ケース COH-D01(tests/contracts/hardware-domain-detail-part*.json)"
     },
     {
      "id": "COH-D02",
      "assertion": "eviction×snoop未定義",
-     "basis": "docs/52-coherency-contract.md 8章 受入ケース COH-D02(tests/contracts/hardware-domain-detail-part*.json)"
+     "basis": "docs/52-coherency-contract.md 9.5 受入ケース COH-D02(tests/contracts/hardware-domain-detail-part*.json)"
     },
     {
      "id": "COH-D03",
      "assertion": "dirty data source未確認",
-     "basis": "docs/52-coherency-contract.md 8章 受入ケース COH-D03(tests/contracts/hardware-domain-detail-part*.json)"
+     "basis": "docs/52-coherency-contract.md 9.5 受入ケース COH-D03(tests/contracts/hardware-domain-detail-part*.json)"
     },
     {
      "id": "COH-D04",
      "assertion": "barrier観測規約不足",
-     "basis": "docs/52-coherency-contract.md 8章 受入ケース COH-D04(tests/contracts/hardware-domain-detail-part*.json)"
+     "basis": "docs/52-coherency-contract.md 9.5 受入ケース COH-D04(tests/contracts/hardware-domain-detail-part*.json)"
     },
     {
      "id": "COH-D05",
      "assertion": "別lineを同line競合にしない",
-     "basis": "docs/52-coherency-contract.md 8章 受入ケース COH-D05(tests/contracts/hardware-domain-detail-part*.json)"
+     "basis": "docs/52-coherency-contract.md 9.5 受入ケース COH-D05(tests/contracts/hardware-domain-detail-part*.json)"
     }
    ],
    "fixture": {
@@ -1337,7 +1337,7 @@
    "dependsOn": [
     "ORD"
    ],
-   "stage": "後続拡張案(M2以降の候補)。依存順 16/18",
+   "stage": "後続拡張案(M2以降の候補)。依存順 15/18",
    "requirements": "未割当(REM番号未確認)",
    "modules": [
     "coherency_contract.py",
@@ -1359,17 +1359,17 @@
     "headAtRun": "HEAD",
     "results": [
      {
-      "command": "PYTHONPATH=. python tests/test_coherency_contract.py",
+      "command": "PYTHONPATH=. python tests/unit/test_coherency_contract.py",
       "exit": 0,
       "summary": "OK"
      },
      {
-      "command": "PYTHONPATH=. python tests/test_coherency_contract_exploration.py",
+      "command": "PYTHONPATH=. python tests/unit/test_coherency_contract_exploration.py",
       "exit": 0,
       "summary": "OK"
      },
      {
-      "command": "PYTHONPATH=. python tests/test_coherency_contract_view.py",
+      "command": "PYTHONPATH=. python tests/unit/test_coherency_contract_view.py",
       "exit": 0,
       "summary": "OK"
      }
@@ -1389,27 +1389,27 @@
     {
      "id": "D2D-D01",
      "assertion": "training中受付規則不足",
-     "basis": "docs/53-chiplet-contract.md 8章 受入ケース D2D-D01(tests/contracts/hardware-domain-detail-part*.json)"
+     "basis": "docs/53-chiplet-contract.md 9.5 受入ケース D2D-D01(tests/contracts/hardware-domain-detail-part*.json)"
     },
     {
      "id": "D2D-D02",
      "assertion": "片側reset in-flight未定義",
-     "basis": "docs/53-chiplet-contract.md 8章 受入ケース D2D-D02(tests/contracts/hardware-domain-detail-part*.json)"
+     "basis": "docs/53-chiplet-contract.md 9.5 受入ケース D2D-D02(tests/contracts/hardware-domain-detail-part*.json)"
     },
     {
      "id": "D2D-D03",
      "assertion": "lane劣化mapping不一致",
-     "basis": "docs/53-chiplet-contract.md 8章 受入ケース D2D-D03(tests/contracts/hardware-domain-detail-part*.json)"
+     "basis": "docs/53-chiplet-contract.md 9.5 受入ケース D2D-D03(tests/contracts/hardware-domain-detail-part*.json)"
     },
     {
      "id": "D2D-D04",
      "assertion": "credit単位差",
-     "basis": "docs/53-chiplet-contract.md 8章 受入ケース D2D-D04(tests/contracts/hardware-domain-detail-part*.json)"
+     "basis": "docs/53-chiplet-contract.md 9.5 受入ケース D2D-D04(tests/contracts/hardware-domain-detail-part*.json)"
     },
     {
      "id": "D2D-D05",
      "assertion": "再training後受付条件未確認",
-     "basis": "docs/53-chiplet-contract.md 8章 受入ケース D2D-D05(tests/contracts/hardware-domain-detail-part*.json)"
+     "basis": "docs/53-chiplet-contract.md 9.5 受入ケース D2D-D05(tests/contracts/hardware-domain-detail-part*.json)"
     }
    ],
    "fixture": {
@@ -1421,7 +1421,7 @@
    "dependsOn": [
     "ORD"
    ],
-   "stage": "後続拡張案(M2以降の候補)。依存順 17/18",
+   "stage": "後続拡張案(M2以降の候補)。依存順 16/18",
    "requirements": "未割当(REM番号未確認)",
    "modules": [
     "chiplet_contract.py",
@@ -1441,12 +1441,12 @@
     "headAtRun": "HEAD",
     "results": [
      {
-      "command": "PYTHONPATH=. python tests/test_chiplet_contract.py",
+      "command": "PYTHONPATH=. python tests/unit/test_chiplet_contract.py",
       "exit": 0,
       "summary": "OK"
      },
      {
-      "command": "PYTHONPATH=. python tests/test_chiplet_contract_exploration.py",
+      "command": "PYTHONPATH=. python tests/unit/test_chiplet_contract_exploration.py",
       "exit": 0,
       "summary": "OK"
      }
@@ -1466,27 +1466,27 @@
     {
      "id": "SOC-D01",
      "assertion": "IP単体合法でも接続幅不一致",
-     "basis": "docs/54-soc-consistency-contract.md 8章 受入ケース SOC-D01(tests/contracts/hardware-domain-detail-part*.json)"
+     "basis": "docs/54-soc-consistency-contract.md 9.5 受入ケース SOC-D01(tests/contracts/hardware-domain-detail-part*.json)"
     },
     {
      "id": "SOC-D02",
      "assertion": "address重複",
-     "basis": "docs/54-soc-consistency-contract.md 8章 受入ケース SOC-D02(tests/contracts/hardware-domain-detail-part*.json)"
+     "basis": "docs/54-soc-consistency-contract.md 9.5 受入ケース SOC-D02(tests/contracts/hardware-domain-detail-part*.json)"
     },
     {
      "id": "SOC-D03",
      "assertion": "reset順序矛盾",
-     "basis": "docs/54-soc-consistency-contract.md 8章 受入ケース SOC-D03(tests/contracts/hardware-domain-detail-part*.json)"
+     "basis": "docs/54-soc-consistency-contract.md 9.5 受入ケース SOC-D03(tests/contracts/hardware-domain-detail-part*.json)"
     },
     {
      "id": "SOC-D04",
      "assertion": "未取得IPでpartial",
-     "basis": "docs/54-soc-consistency-contract.md 8章 受入ケース SOC-D04(tests/contracts/hardware-domain-detail-part*.json)"
+     "basis": "docs/54-soc-consistency-contract.md 9.5 受入ケース SOC-D04(tests/contracts/hardware-domain-detail-part*.json)"
     },
     {
      "id": "SOC-D05",
      "assertion": "IP改版で依存証跡stale",
-     "basis": "docs/54-soc-consistency-contract.md 8章 受入ケース SOC-D05(tests/contracts/hardware-domain-detail-part*.json)"
+     "basis": "docs/54-soc-consistency-contract.md 9.5 受入ケース SOC-D05(tests/contracts/hardware-domain-detail-part*.json)"
     }
    ],
    "fixture": {
@@ -1518,12 +1518,12 @@
     "headAtRun": "HEAD",
     "results": [
      {
-      "command": "PYTHONPATH=. python tests/test_soc_consistency.py",
+      "command": "PYTHONPATH=. python tests/unit/test_soc_consistency.py",
       "exit": 0,
       "summary": "OK"
      },
      {
-      "command": "PYTHONPATH=. python tests/test_soc_consistency_exploration.py",
+      "command": "PYTHONPATH=. python tests/unit/test_soc_consistency_exploration.py",
       "exit": 0,
       "summary": "OK"
      }
