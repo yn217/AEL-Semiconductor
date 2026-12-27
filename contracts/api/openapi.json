@@ -1910,8 +1910,47 @@
               "content": {
                 "application/json": {
                   "schema": {
-                    "type": "object",
-                    "additionalProperties": true
+                    "oneOf": [
+                      {
+                        "type": "object",
+                        "required": ["snapshotId", "profileId", "kinds", "total", "queueId", "summary", "filters", "items", "next"],
+                        "properties": {
+                          "snapshotId": {"type": "string"},
+                          "profileId": {"type": "string"},
+                          "kinds": {"type": "array", "items": {"type": "string"}},
+                          "total": {"type": "integer", "minimum": 0},
+                          "queueId": {"type": "string"},
+                          "summary": {"type": "object"},
+                          "filters": {"type": "object"},
+                          "items": {"type": "array", "items": {"type": "object"}},
+                          "next": {"type": ["integer", "null"]}
+                        }
+                      },
+                      {
+                        "type": "object",
+                        "required": ["items", "next"],
+                        "properties": {
+                          "items": {"type": "array", "items": {"type": "object"}},
+                          "next": {"type": ["integer", "null"]}
+                        }
+                      },
+                      {
+                        "type": "object",
+                        "required": ["id", "version", "state", "reason", "approvedScope", "approvedDigest", "reviewer", "action", "recordedAt", "previousVersion"],
+                        "properties": {
+                          "id": {"type": "string"},
+                          "version": {"type": "integer", "minimum": 0},
+                          "state": {"type": "string"},
+                          "reason": {"type": "string"},
+                          "approvedScope": {"type": ["array", "null"], "items": {"type": "string"}},
+                          "approvedDigest": {"type": ["string", "null"]},
+                          "reviewer": {"type": "string"},
+                          "action": {"type": "string"},
+                          "recordedAt": {"type": "string"},
+                          "previousVersion": {"type": "integer", "minimum": 0}
+                        }
+                      }
+                    ]
                   }
                 }
               }
@@ -28327,19 +28366,54 @@
             }
           },
           "400": {
-            "description": "Invalid parameter"
+            "description": "Invalid parameter",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "403": {
-            "description": "Source access denied"
+            "description": "Source access denied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "404": {
-            "description": "Artifact unavailable"
+            "description": "Artifact unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "409": {
-            "description": "Snapshot/profile conflict"
+            "description": "Snapshot/profile conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "422": {
-            "description": "Invalid or oversized model"
+            "description": "Invalid or oversized model",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -28508,19 +28582,54 @@
             }
           },
           "400": {
-            "description": "Invalid parameter"
+            "description": "Invalid parameter",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "403": {
-            "description": "Source access denied"
+            "description": "Source access denied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "404": {
-            "description": "Artifact unavailable"
+            "description": "Artifact unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "409": {
-            "description": "Snapshot/profile conflict"
+            "description": "Snapshot/profile conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "422": {
-            "description": "Invalid or oversized model"
+            "description": "Invalid or oversized model",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
