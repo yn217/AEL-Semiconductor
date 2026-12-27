@@ -11,6 +11,7 @@ from tempfile import TemporaryDirectory
 from threading import Thread
 from types import SimpleNamespace
 from unittest.mock import patch
+from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -143,6 +144,27 @@ class ElaborationImpactHttp(unittest.TestCase):
         impact = self.elaborate(second_id)['impact']
         self.assertEqual(impact['scope'], 'none')
         self.assertEqual(impact['changedFiles'], [])
+
+    def test_sync_elaboration_refuses_result_of_another_profile(self):
+        import elaboration
+        self.elaborate(self.state.versions[0].snapshot_id)
+        rtl = self.project / 'rtl' / 'sync_fifo.sv'
+        rtl.write_text(rtl.read_text(encoding='utf-8') + '\n// second revision\n', encoding='utf-8')
+        self.state.publish(model_loader.load(self.project))
+        second = self.state.versions[0]
+        real_run = elaboration.run
+
+        def other_profile(model, **kwargs):
+            result = real_run(model, **kwargs)
+            result['configParts'] = dict(result['configParts'], defines={'X': '1'})
+            return result
+
+        request = Request(self.base + '/api/elaboration/' + second.snapshot_id, headers={'X-SAEL-Session': self.state.token})
+        with patch('elaboration.run', side_effect=other_profile):
+            with self.assertRaises(HTTPError) as refused:
+                urlopen(request, timeout=60)
+        self.assertEqual(refused.exception.code, 409)
+        self.assertIsNone(getattr(second, 'elaboration_result', None))
 
 
 if __name__ == '__main__':

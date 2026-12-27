@@ -4158,6 +4158,11 @@ class Handler(BaseHTTPRequestHandler):
                         result = elaboration.run(model)
                         older = versions[versions.index(model) + 1:]
                         previous = next((m.elaboration_result for m in older if getattr(m, "elaboration_result", None) is not None), None)
+                        if previous is not None:
+                            try:
+                                elaboration.require_same_record(previous, result)
+                            except ValueError:
+                                return self.error(409, "Stored elaboration uses another profile")
                         outcome = elaborated_design.publish(previous, result)[1]
                         model.elaboration_publication = outcome
                         if not outcome["published"]:
