@@ -2427,7 +2427,7 @@ bindLazyButton(sourceMapButton,async()=>{
 },error=>{$('notice').textContent=error.message})
 bindLazyButton(dashboardButton,async()=>{
   const {setupCoverageDashboard}=await import('../services/coverage-dashboard.mjs')
-  setupCoverageDashboard(dashboardButton,{request:fetch,snapshot,openRequirement:async id=>{
+  setupCoverageDashboard(dashboardButton,{request:fetch,snapshot,openPattern:(id,requirementId)=>openCatalogItem(id,{requirementId}),openRequirement:async id=>{
     try{
       await openCatalogItem(id)
     }catch(error){$('notice').textContent=error.message}
