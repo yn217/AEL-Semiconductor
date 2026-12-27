@@ -11,7 +11,7 @@ SVA(`verif/noc_credit_sva.sv`)は成果物 ART-SVA-NOC として登録し、REQ-
 
 | 項目 | 内容 |
 |---|---|
-| 版 | 作業ツリーのコミット履歴で示す。Oracle は `C = 4`, `VCS = 2` の固定値 |
+| 版 | 基準 `d6c93334`(作業開始時の HEAD)。この記録のコミットより前の内容が対象。Oracle は `C = 4`, `VCS = 2` の固定値。環境: Windows 10 Home 10.0.19045, Python 3.10.9, Verilator なし |
 | SVA | `verif/noc_credit_sva.sv`。パラメータ `C`(既定4)。入力: RTLのポート、`dut.credit` `dut.owner_valid` `dut.owner_src`。出力: アサーション成否 |
 | Oracle | `oracles/noc_credit_oracle.py`。入力: トレース1行ごとの pre-edge ポート値。出力: `errors`(oracle違反)、`env_violations`(環境違反)、`accepted`。RTLは読まない |
 | トレース | `tests/noc_credit_trace_tb.sv`。期待値を持たず、`TR` 行を出力する。`+define+NOC_SVA` で SVA も同時に組み込む |
