@@ -131,6 +131,15 @@ class PatternProcessRecovery(unittest.TestCase):
                 self.assertTrue(set(finished_ids).isdisjoint(resumed_ids))
                 self.assertEqual(len(resumed_ids), len(set(resumed_ids)))
                 self.assertEqual(len(resumed_ids), done["totalUnits"] - partial["completedUnits"])
+                result = request(restarted, f"/api/v1/tasks/patterns/jobs/{job_id}?snapshot={restarted['snapshot']}")
+                self.assertEqual(result["data"]["duplicateCandidateCount"], 0)
+                proposals = result["data"]["proposals"]
+                candidate_ids = [item["id"] for item in proposals]
+                obligation_refs = [ref for item in proposals for check in item["expected"]
+                                   for ref in check["obligationRefs"]]
+                self.assertEqual(len(candidate_ids), len(set(candidate_ids)))
+                self.assertEqual(len(obligation_refs), len(set(obligation_refs)))
+                self.assertEqual(len(proposals), min(100, done["totalUnits"]))
             finally:
                 stop()
 
