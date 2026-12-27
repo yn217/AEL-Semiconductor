@@ -247,7 +247,8 @@ class DistributionTest(unittest.TestCase):
             entry = z.read([n for n in names if n.endswith("entry_points.txt")][0]).decode()
         for needed in ("sael/__init__.py", "sael/cli/main.py", "sael/server/app.py", "sael/integration/mcp.py",
                        "model_loader.py", "viewer/app/index.html", "contracts/schemas/project.schema.json",
-                       "examples/sync_fifo/sael.project.yaml"):
+                       "examples/sync_fifo/sael.project.yaml", "viewer/features/trace-graph/reverse-target.mjs",
+                       "viewer/features/gap-review/trace-candidate-diff.mjs", "viewer/rendering/local-trace-directions.mjs"):
             self.assertIn(needed, names)
         for sub in ("cli", "server", "core", "project", "source", "parsers", "traceability", "analysis",
                     "combination", "verification", "review", "ai", "integration", "storage"):
