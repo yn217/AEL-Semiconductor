@@ -124,7 +124,7 @@ export function rowHasGap(row){
 }
 export function formatDecisionCsvCell(value){
   let text=String(value??'')
-  if(/^[=+\-@\t\r]/.test(text))text="'"+text
+  if(/^[\t\r\n]/.test(text)||/^[\s\u0000-\u001f]*[=+\-@]/.test(text))text="'"+text
   if(/[",\r\n]/.test(text))return '"'+text.replace(/"/g,'""')+'"'
   return text
 }
@@ -935,7 +935,7 @@ export function setupDecisionPreview(button,{request,snapshot}){
       if(!response.ok)throw Error('候補を取得できません。表示版を確認してください。')
       const data=await response.json()
       if(active.signal.aborted)return
-      if(data.snapshotId!==snapshot.snapshotId||digest&&digest!==data.previewDigest||
+      if(evidenceJumpBlock(data,snapshot)||digest&&digest!==data.previewDigest||
         reviewDigest&&reviewDigest!==data.reviewDigest)
         throw Error('候補の版が変わりました。閉じて開き直してください。')
       digest=data.previewDigest
