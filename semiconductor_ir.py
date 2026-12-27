@@ -271,6 +271,7 @@ def _connection_errors(node, err):
         err("bitMapping", "must be a list of segments")
     else:
         keys = set(SEGMENT_KEYS)
+        target_bits = set()
         for i, seg in enumerate(node["bitMapping"]):
             p = "bitMapping[%d]" % i
             if not isinstance(seg, dict) or not keys <= set(seg) <= keys | set(DECLARED_RANGE_KEYS):
@@ -299,6 +300,13 @@ def _connection_errors(node, err):
                     err(p + ".length", "exceeds the source width %d" % widths[0])
                 if seg["targetLsbOffset"] + seg["length"] > widths[1]:
                     err(p + ".length", "exceeds the target width %d" % widths[1])
+            if _is_id(seg["targetEndpointId"]) and _is_int(seg["targetLsbOffset"]) and seg["targetLsbOffset"] >= 0 \
+                    and _is_int(seg["length"]) and seg["length"] >= 1:
+                span = {(seg["targetEndpointId"], bit)
+                        for bit in range(seg["targetLsbOffset"], seg["targetLsbOffset"] + seg["length"])}
+                if span & target_bits:
+                    err(p, "target bits are already mapped by an earlier segment")
+                target_bits |= span
     _span_errors(node["sourceSpans"], err, "sourceSpans")
 
 
@@ -1088,7 +1096,8 @@ def select_dependency(width, index):
 
 
 def connect(source_endpoint, target_endpoint, source_width, target_width, conversion=None,
-            snapshot_id=None, profile_id=None, source_spans=(), reason=None, diagnostic_refs=()):
+            snapshot_id=None, profile_id=None, source_spans=(), reason=None, diagnostic_refs=(),
+            source_range=None, target_range=None):
     """Connection node plus, when widths change, a separate conversion node.
 
     Differing known widths need an explicit conversion kind (none is guessed); unknown widths need a diagnostic
@@ -1110,7 +1119,8 @@ def connect(source_endpoint, target_endpoint, source_width, target_width, conver
         raise IRError("conversion", "cast bit correspondence is not specified: a diagnostic reference is required")
     mapping = []
     if known and kind != "cast":
-        mapping = [bit_segment(source_endpoint, target_endpoint, 0, 0, min(source_width, target_width))]
+        mapping = [bit_segment(source_endpoint, target_endpoint, 0, 0, min(source_width, target_width),
+                               source_range=source_range, target_range=target_range)]
     quality = "complete" if known and kind != "cast" else "unresolved"
     digest = sha256(json.dumps([source_endpoint, target_endpoint, kind, source_width, target_width,
                                 snapshot_id, profile_id], sort_keys=True).encode()).hexdigest()
@@ -1349,6 +1359,10 @@ def _check_selection(sel):
             return ["dynamic selection needs certainty conservative/unknown"]
         if ("low" in sel) != ("high" in sel) or any(k in sel and not _isint(sel[k]) for k in ("low", "high")):
             return ["dynamic candidate range needs integer low and high"]
+        if sel["certainty"] == "conservative" and "low" not in sel:
+            return ["conservative dynamic selection needs a candidate range"]
+        if "low" in sel and (sel["low"] < 0 or sel["low"] > sel["high"]):
+            return ["dynamic candidate range is negative or inverted"]
     return []
 
 

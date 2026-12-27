@@ -569,6 +569,39 @@ class ConnectionTest(unittest.TestCase):
         with self.assertRaises(ir.IRError):
             ir.dynamic_select("x", 0, 15, width=8)
 
+    def test_connect_keeps_declared_range_and_round_trips_to_index(self):
+        rng = ir.declared_range(0, 7)
+        out = ir.connect("a", "b", 8, 8, snapshot_id="S1", profile_id="P1", reason="t",
+                         source_range=rng, target_range=ir.declared_range(7, 0))
+        seg = out["connection"]["bitMapping"][0]
+        self.assertEqual((seg["sourceDeclaredRange"], seg["targetDeclaredRange"]),
+                         ({"left": 0, "right": 7}, {"left": 7, "right": 0}))
+        self.assertEqual(ir.validate_node(out["connection"]), [])
+        self.assertEqual((ir.lsb_offset(0, 7, 0), ir.declared_index(0, 7, 7)), (7, 0))
+
+    def test_declared_range_narrower_than_segment_is_rejected(self):
+        with self.assertRaises(ir.IRError):
+            ir.connect("a", "b", 8, 8, snapshot_id="S1", profile_id="P1", reason="t",
+                       source_range=ir.declared_range(0, 3))
+
+    def test_overlapping_target_bits_are_rejected_on_validation_and_format(self):
+        conn = ir.connect("a", "b", 8, 8, snapshot_id="S1", profile_id="P1", reason="t")["connection"]
+        conn["bitMapping"] = [ir.bit_segment("a", "b", 0, 0, 4), ir.bit_segment("a", "b", 4, 2, 4)]
+        self.assertTrue(any("already mapped" in msg for _, msg in ir.validate_node(conn)))
+        self.assertTrue(ir.check_format(conn, "S1", "P1"))
+        conn["bitMapping"] = [ir.bit_segment("a", "b", 0, 0, 4), ir.bit_segment("a", "b", 4, 4, 4)]
+        self.assertEqual(ir.validate_node(conn), [])
+
+    def test_conservative_dynamic_endpoint_needs_candidate_range(self):
+        def endpoint(selection):
+            return base("E1", "Endpoint", instanceRef="I1", portOrSignalRef="P1", selection=selection)
+        self.assertTrue(ir.check_format(endpoint({"kind": "dynamic", "certainty": "conservative"}), S, P))
+        self.assertTrue(ir.check_format(endpoint({"kind": "dynamic", "certainty": "conservative",
+                                                  "low": 5, "high": 2}), S, P))
+        self.assertEqual(ir.check_format(endpoint({"kind": "dynamic", "certainty": "conservative",
+                                                   "low": 0, "high": 7}), S, P), [])
+        self.assertEqual(ir.check_format(endpoint({"kind": "dynamic", "certainty": "unknown"}), S, P), [])
+
     def test_connection_differs_by_snapshot_and_profile(self):
         a = ir.connect("a", "b", 8, 8, snapshot_id="S1", profile_id="P1", reason="t")["connection"]
         b = ir.connect("a", "b", 8, 8, snapshot_id="S1", profile_id="P2", reason="t")["connection"]
