@@ -63,12 +63,19 @@ def _validate_fsm(fsm):
         _need(width is None or type(code) is not int or code < 2 ** width, 'State encoding does not fit stateWidth: ' + state['id'])
         _need(code not in codes, 'Duplicate state encoding %r: %s and %s' % (code, codes.get(code), state['id']))
         codes[code] = state['id']
-    initial = fsm.get('initialState')
+    initial = _initial(fsm)
     _need(initial is None or initial in [s['id'] for s in fsm.get('states', [])], 'initialState is not a known state')
 
 
+def _initial(fsm):
+    reset = fsm.get('resetRule')
+    stated = {v for v in (fsm.get('initialState'), reset.get('initial') if isinstance(reset, dict) else None) if v is not None}
+    _need(len(stated) <= 1, 'initialState and resetRule.initial name different states')
+    return stated.pop() if stated else None
+
+
 def _reachability(fsm, states, events, by_pair, hold, unlisted, anchors):
-    initial = fsm.get('initialState')
+    initial = _initial(fsm)
     if initial is None:
         return [_item(UNKNOWN, 'fsm_reachability_unknown', dict(state=s), 'no initial state is stated, reachability is not judged', anchors)
                 for s in states]
@@ -103,25 +110,6 @@ def _bind(items, snapshot_id, profile_id):
 def fsm_obligations(fsm, snapshot_id=None, profile_id=None):
     """Snapshot/profile come from the arguments or the input; when absent they stay None (unbound, never guessed)."""
     return _bind(_fsm_obligations(fsm), snapshot_id or fsm.get('snapshotId'), profile_id or fsm.get('profileId'))
-
-
-def _unreachable(fsm, states):
-    reset = fsm.get('resetRule')
-    initial = reset.get('initial') if isinstance(reset, dict) else None
-    moves = fsm.get('transitions', [])
-    if initial in states:
-        seen, todo = {initial}, [initial]
-        while todo:
-            cur = todo.pop()
-            for m in moves:
-                if m['from'] == cur and m['to'] not in seen:
-                    seen.add(m['to'])
-                    todo.append(m['to'])
-        return [(s, 'no listed transition path from the initial state') for s in states if s not in seen]
-    # Initial state not stated: only a state with no incoming transition at all is reported, and the detail says why it is weak.
-    entered = {m['to'] for m in moves}
-    return [(s, 'no incoming transition; initial state is not stated so this may be the initial state')
-            for s in states if s not in entered]
 
 
 def _fsm_obligations(fsm):
@@ -195,8 +183,6 @@ def _fsm_obligations(fsm):
                                  'both events can occur together and the result is not fixed by a sourced priority'
                                  + ('' if left and right else ' (one event has no listed transition in this state)'),
                                  _anchors(rule and rule.get('anchors'), *(m.get('sourceAnchors') for m in left + right))))
-    for state, why in _unreachable(fsm, states):
-        out.append(_item(OBLIGATION, 'fsm_unreachable', dict(state=state), why, None, None))
     return sorted(out, key=lambda r: (r['group'], r['kind'], json.dumps(r['scope'], sort_keys=True)))
 
 

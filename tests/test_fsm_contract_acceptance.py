@@ -7,8 +7,9 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from fsm_contract import analysis_status
+from fsm_contract import analysis_status, check_encoding, check_guards, check_illegal_encodings
 from fsm_memory_obligations import fsm_obligations
+import fsm_view_model as fv
 
 FSM = dict(
     states=[dict(id='IDLE', encoding='00'), dict(id='RUN', encoding='01')], events=['start', 'stop', 'reset'],
@@ -64,13 +65,19 @@ class FsmD03(unittest.TestCase):
 
 
 class FsmD04(unittest.TestCase):
-    def test_unreachable_state_is_separate_from_undetermined(self):
+    def test_unreachable_is_a_finding_only_when_initial_and_rest_of_spec_are_stated(self):
         fsm = deepcopy(FSM)
         fsm['states'].append(dict(id='DEAD', encoding='10'))
-        self.assertIn('fsm_unreachable', {r['kind'] for r in fsm_obligations(fsm)})
-        self.assertNotIn('fsm_unreachable', {r['kind'] for r in fsm_obligations(FSM)})
-        dead = [r for r in of(fsm_obligations(fsm), 'fsm_unreachable')]
-        self.assertEqual([(r['scope']['state'], r['group']) for r in dead], [('DEAD', 'obligation')])
+        unjudged = fsm_obligations(fsm)
+        self.assertEqual(of(unjudged, 'fsm_unreachable_state'), [])
+        self.assertEqual(sorted(r['scope']['state'] for r in of(unjudged, 'fsm_reachability_unknown')), ['DEAD', 'IDLE', 'RUN'])
+        self.assertEqual({r['group'] for r in of(unjudged, 'fsm_reachability_unknown')}, {'unknown'})
+        open_spec = fsm_obligations(dict(fsm, initialState='IDLE'))
+        self.assertEqual(of(open_spec, 'fsm_unreachable_state'), [])
+        self.assertEqual([r['scope']['state'] for r in of(open_spec, 'fsm_reachability_unknown')], ['DEAD'])
+        closed = fsm_obligations(dict(fsm, initialState='IDLE', unlistedPolicy='forbidden', policyAnchors=['A-POL']))
+        self.assertEqual([(r['scope']['state'], r['group']) for r in of(closed, 'fsm_unreachable_state')], [('DEAD', 'diagnostic')])
+        self.assertEqual(of(closed, 'fsm_reachability_unknown'), [])
 
 
 class FsmD05(unittest.TestCase):
@@ -98,7 +105,7 @@ class Acceptance(unittest.TestCase):
         self.assertIn(('RUN', 'stop'), [(g['scope']['state'], g['scope']['event']) for g in of(gaps, 'fsm_undefined')])
         self.assertTrue(all(g['detail'] for g in gaps if g['group'] == 'gap'))
         run_stop = [g for g in of(gaps, 'fsm_undefined') if g['scope'] == dict(state='RUN', event='stop')][0]
-        self.assertIn('neither a transition nor a hold/forbidden rule', run_stop['detail'])
+        self.assertEqual((run_stop['group'], run_stop['sourceAnchorRefs']), ('gap', []))
 
     def test_at02_clean_side_has_no_gap(self):
         good = with_priority(dict(FSM, holdPolicy='implicit_hold', policyAnchors=['A-POL']))
@@ -125,10 +132,37 @@ class Acceptance(unittest.TestCase):
         self.assertIn(('IDLE', 'stop'), undefined)
         self.assertEqual(sorted(illegal), sorted(undefined))
         self.assertEqual(of(forbidden, 'fsm_undefined'), [])
-        unreachable = of(forbidden, 'fsm_unreachable')
+        unreachable = of(forbidden, 'fsm_unreachable_state')
         self.assertEqual([r['scope']['state'] for r in unreachable], ['DEAD'])
-        self.assertEqual(unreachable[0]['group'], 'obligation')
+        self.assertEqual(unreachable[0]['group'], 'diagnostic')
         self.assertTrue(all(r['group'] == 'gap' for r in of(fsm_obligations(fsm), 'fsm_undefined')))
+
+    def test_at01_guard_space_bound_is_inclusive_at_4096(self):
+        def guard_codes(n):
+            return [(d['code'], d['scope'].get('count')) for d in check_guards(
+                dict(states=[dict(id='IDLE')], transitions=[], signals={'a': list(range(n))}))]
+        self.assertEqual(guard_codes(4096), [('guard_hole', 4096)])
+        self.assertEqual(guard_codes(4097), [('guard_domain_too_large', None)])
+
+    def test_at01_encoding_width_bound_is_inclusive(self):
+        self.assertEqual(check_encoding(dict(stateWidth=3, states=[dict(id='IDLE', encoding=7)])), [])
+        self.assertEqual([d['code'] for d in check_encoding(dict(stateWidth=3, states=[dict(id='IDLE', encoding=8)]))],
+                         ['encoding_out_of_width'])
+
+    def test_at01_state_width_limit_4096_is_decided_and_4097_is_unknown(self):
+        states = [dict(id='IDLE', encoding=0), dict(id='RUN', encoding=1)]
+        self.assertEqual([d['code'] for d in check_illegal_encodings(dict(stateWidth=4096, states=states))],
+                         ['illegal_recovery_undefined'])
+        self.assertEqual([d['code'] for d in check_illegal_encodings(dict(stateWidth=4097, states=states))],
+                         ['illegal_unknown'])
+
+    def test_at05_product_read_view_excludes_evidence_of_another_version(self):
+        items = fsm_obligations(FSM, 'S1', 'P1')
+        self.assertEqual(fv.read_view('S1', 'P1', items)['excluded'], 0)
+        for snapshot, profile in (('S2', 'P1'), ('S1', 'P2')):
+            view = fv.read_view(snapshot, profile, items)
+            self.assertEqual((view['excluded'], view['status']), (len(items), 'unknown'))
+            self.assertTrue(all(analysis_status(r, snapshot, profile) == 'stale' for r in items))
 
     def test_at04_gui_has_fsm_navigation(self):
         hits = [p for p in ROOT.rglob('*') if p.suffix in ('.js', '.mjs', '.html') and 'node_modules' not in p.parts
