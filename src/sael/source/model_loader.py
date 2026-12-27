@@ -2117,7 +2117,11 @@ class Model:
                         for item in value:
                             yield from nested_anchors(item)
                 deps.extend(nested_anchors(obj))
-                if obj["kind"] == "OperationDefinition":
+                if obj["kind"] == "DecisionTable":
+                    deps.append(obj["componentRef"])
+                    deps.extend(item["observable"]["componentRef"] for group in ("axes", "outputs")
+                                for item in obj[group])
+                elif obj["kind"] == "OperationDefinition":
                     deps.extend(obj["resourceRefs"])
                     deps.extend(p["domainRef"] for p in obj["phases"])
                 elif obj["kind"] == "InteractionCase":
@@ -2437,7 +2441,12 @@ class Model:
         rid = r["id"]
         if r["profileId"] not in self.profiles:
             self.report("REF-001", rid, "Unknown profile: " + r["profileId"])
-        self.ref(rid, r["componentRef"], "Component")
+        component_refs = [r["componentRef"]] + [item["observable"]["componentRef"]
+                                              for group in ("axes", "outputs") for item in r[group]]
+        for component_id in dict.fromkeys(component_refs):
+            component = self.ref(rid, component_id, "Component")
+            if component and (component.get("lifecycle") == "deprecated" or r["profileId"] not in profiles(component)):
+                self.report("REF-001", rid, "Component unavailable for table profile: " + component_id)
         anchors = list(r["sourceAnchorRefs"])
         anchors += [a for c in r["domainConstraints"] for a in c["sourceAnchorRefs"]]
         for group in ("axes", "outputs"):

@@ -50,7 +50,7 @@ def anchors_of(table):
 
 
 def stub_for(table):
-    records = [dict(id=table["componentRef"], kind="Component")]
+    records = [dict(id=table["componentRef"], kind="Component", lifecycle="draft", profiles=["default"])]
     records += [dict(id=a, kind="Anchor") for a in anchors_of(table)]
     return Stub(records)
 
@@ -111,6 +111,24 @@ class DecisionTableSchemaTest(unittest.TestCase):
         stub = stub_for(table)
         stub.check(table)
         self.assertEqual(stub.diagnostics, [])
+
+    def test_component_profile_and_observable_component_are_checked(self):
+        table = valid_table()
+        stub = stub_for(table)
+        stub.records[table["componentRef"]]["profiles"] = ["other"]
+        table["outputs"][0]["observable"]["componentRef"] = "COMP-OTHER"
+        stub.records["COMP-OTHER"] = dict(id="COMP-OTHER", kind="Component", lifecycle="deprecated", profiles=["default"])
+        stub.check(table)
+        self.assertEqual(sum(rule == "REF-001" for rule, _ in stub.diagnostics), 2)
+
+    def test_component_changes_are_in_review_dependency_closure(self):
+        table = valid_table()
+        table["outputs"][0]["observable"]["componentRef"] = "COMP-OTHER"
+        stub = stub_for(table)
+        stub.records[table["id"]] = table
+        deps = model_loader.Model.review_dependencies(stub, table["id"])
+        self.assertIn(table["componentRef"], deps)
+        self.assertIn("COMP-OTHER", deps)
 
     def test_loader_reports_dangling_and_inconsistent_references(self):
         table = valid_table()
