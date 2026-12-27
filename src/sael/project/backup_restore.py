@@ -334,22 +334,33 @@ def verify_backup(path):
     if manifest.get("formatVersion") != FORMAT:
         raise BackupRejected("unsupported_format")
     scopes = {}
+    paths = set()
     for f in manifest["files"]:
         rel = f["relativePath"]
-        if Path(rel).name != rel or rel in ("", ".", ".."):
+        if Path(rel).name != rel or "\\" in rel or rel in ("", ".", ".."):
             raise BackupRejected("path_escape")
+        if rel.casefold() in paths:
+            raise BackupRejected("duplicate_file")
+        paths.add(rel.casefold())
         p = path / rel
-        if not p.is_file():
+        if p.is_symlink() or not p.is_file():
             raise BackupRejected(f"missing_file:{rel}")
         if p.stat().st_size != f["byteLength"] or _sha(p) != f["sha256"]:
             raise BackupRejected(f"hash_mismatch:{rel}")
         if f["kind"] in DDL:
+            if f["kind"] in scopes or rel != f"{f['kind']}.db":
+                raise BackupRejected("duplicate_or_invalid_role")
             scopes[f["kind"]] = _inspect(f["kind"], p)
     for role in DDL:
         if REQUIRED[role] and role not in scopes:
             raise BackupRejected(f"missing_file:{role}.db")
     if _check_set(scopes) != manifest["projectIds"]:
         raise BackupRejected("scope_mismatch")
+    if sorted({s for _, snapshots in scopes.values() for s in snapshots}) != manifest.get("snapshotRefs"):
+        raise BackupRejected("snapshot_scope_mismatch")
+    digest = hashlib.sha256(json.dumps(sorted(f["sha256"] for f in manifest["files"])).encode()).hexdigest()
+    if digest != manifest.get("scopeDigest"):
+        raise BackupRejected("scope_digest_mismatch")
     return manifest
 
 
