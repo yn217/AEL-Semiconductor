@@ -118,7 +118,7 @@
    "legacy_path": "schemas/code-coverage-candidate.schema.json",
    "area": "schemas",
    "status": "candidate",
-   "sha256": "8e0d365db31066a05e75cca1cdc0a757f997837c87e057fb25aef0bd0a87e5cf"
+   "sha256": "951405e2931b7d59f594dd3ff47300bb921b9b8121e4145910f30685860cabe1"
   },
   {
    "path": "contracts/schemas/coherency-contract-candidate.schema.json",
@@ -448,7 +448,7 @@
    "legacy_path": "schemas/verification-pattern-detail-candidate.schema.json",
    "area": "schemas",
    "status": "candidate",
-   "sha256": "2b3b95eea9b81558f85c03c14b7f81e08720e2f295b0e8da210e7c54fda5422e"
+   "sha256": "704320ac96d880e6d188eaa62ed5c9a2b1982b9a531a4296fcbb2089b7e8d0f1"
   },
   {
    "path": "contracts/schemas/verification-signoff-candidate.schema.json",

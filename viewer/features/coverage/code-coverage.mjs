@@ -15,9 +15,15 @@ export function jumpTarget(region,lineCounts){
   return {artifactRef:spans[0].artifactRef,line:spans[0].startLine}
 }
 
-function regionState(m,located){
+const hasToolAttributes=o=>!!o?.toolAttributes&&Object.keys(o.toolAttributes).length>0
+
+function regionState(r,m,located,exclusions){
+  if(hasToolAttributes(r)||hasToolAttributes(m))return 'unknown'
   if(!m||m.status==='unmeasured')return 'unmeasured'
-  if(m.exclusionRef)return 'excluded'
+  if(m.exclusionRef){
+    const ex=exclusions.get(m.exclusionRef)
+    return ex?.approval==='approved'&&!(m.hitCount>0)?'excluded':'unknown'
+  }
   if(m.status!=='measured'||!Number.isSafeInteger(m.hitCount)||m.hitCount<0||!located)return 'unknown'
   return m.hitCount>0?'hit':'hit0'
 }
@@ -43,6 +49,7 @@ export const GUTTER_MARK={hit:'✓ hit',miss:'✗ hit 0',unmeasured:'– 未計�
 export function buildCoverageView(report,{snapshot,profile,lineCounts={}}={}){
   const rejected=[], regions=new Map(), seen=new Set(), measures=new Map()
   const context=report?.snapshot===snapshot&&report?.profile===profile
+  const exclusions=new Map(context?(report.exclusions||[]).map(e=>[e.id,e]):[])
   if(!context)rejected.push({reason:'snapshot-or-profile-mismatch',snapshot:report?.snapshot,profile:report?.profile})
   for(const m of context?report.measurements||[]:[]){
     const key=report.runId+'\0'+m.regionRef
@@ -61,7 +68,7 @@ export function buildCoverageView(report,{snapshot,profile,lineCounts={}}={}){
   }
   for(const r of regions.values()){
     const target=jumpTarget(r,lineCounts), m=measures.get(r.id)
-    const state=regionState(m,!!target)
+    const state=regionState(r,m,!!target,exclusions)
     const inst=typeof r.instanceRef==='string'&&r.instanceRef?r.instanceRef:null
     const parts=inst?inst.split('.'):['(instance unknown)']
     for(let i=1;i<=parts.length;i++)cellOf(parts.slice(0,i).join('.'),r.metricKind)[state]++

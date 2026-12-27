@@ -6,6 +6,7 @@ const report={runId:'r1',snapshot:'S',profile:'P',regions:[
   R('l1','line',1),R('l2','line',2),R('b1','branch',3,{branchOutcome:'true'}),R('b2','branch',3,{branchOutcome:'false'}),
   R('t1','toggle',4,{toggleDirection:'0->1'}),R('f1','fsm',5,{fsmStateOrTransition:'IDLE->RUN'}),
   R('bad','line',99),R('x1','statement',6)],
+ exclusions:[{id:'EX-1',approval:'approved'}],
  measurements:[{regionRef:'l1',status:'measured',hitCount:3},{regionRef:'l2',status:'measured',hitCount:0},
   {regionRef:'b1',status:'measured',hitCount:1},{regionRef:'b2',status:'measured',hitCount:0},
   {regionRef:'t1',status:'excluded',exclusionRef:'EX-1'},{regionRef:'f1',status:'unmeasured'},
@@ -33,4 +34,12 @@ assert.equal(validSpan({artifactRef:'a',startLine:3,endLine:2},{a:5}),false)
 assert.equal(validSpan({artifactRef:'a',startLine:1,endLine:1},{}),false)
 assert.equal(jumpTarget({sourceSpans:[]},{}),null)
 assert.deepEqual(jumpTarget(report.regions[0],ctx.lineCounts),{artifactRef:'rtl/f.sv',line:1})
+for(const exclusions of [[],[{id:'EX-1',approval:'pending'}],[{id:'EX-1',approval:'rejected'}]]){
+  const x=buildCoverageView({...report,exclusions},ctx).items.find(i=>i.id==='t1')
+  assert.equal(x.state,'unknown')
+}
+assert.equal(v.items.find(i=>i.id==='t1').state,'excluded')
+const tool=buildCoverageView({...report,measurements:report.measurements.map(m=>m.regionRef==='l2'?{...m,toolAttributes:{vendorFlag:1}}:m)},ctx)
+assert.equal(tool.items.find(i=>i.id==='l2').state,'unknown')
+assert.equal(tool.rows.find(r=>r.path==='top.u').cells.line.unknown,2)
 console.log('code coverage gui ok')

@@ -2,11 +2,26 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "VerificationPattern detail extension candidate (docs/56 9.1, not canonical)",
   "type": "object",
+  "$defs": {
+    "provenance": {
+      "type": "object",
+      "properties": {
+        "instanceRef": {"type": "string", "minLength": 1},
+        "artifactDigest": {"type": "string", "minLength": 1},
+        "sourceRef": {"type": "string", "minLength": 1},
+        "approvalState": {"type": "string", "minLength": 1},
+        "sourceAnchorRefs": {"type": "array", "items": {"type": "string"}}
+      }
+    }
+  },
   "properties": {
     "patternRef": {"type": "string", "minLength": 1},
+    "snapshotId": {"type": "string", "minLength": 1},
+    "profileId": {"type": "string", "minLength": 1},
     "stepSchedules": {
       "type": "array",
       "items": {
+        "allOf": [{"$ref": "#/$defs/provenance"}],
         "type": "object",
         "required": ["stepRef", "domainRef", "eventRef", "offset", "repeat", "dependsOn"],
         "properties": {
@@ -16,13 +31,15 @@
           "offset": {"type": ["integer", "string"]},
           "repeat": {"type": ["integer", "string"]},
           "dependsOn": {"type": "array", "items": {"type": "string"}},
-          "parallelGroup": {"type": "string"}
+          "parallelGroup": {"type": "string"},
+          "endCondition": {"type": "string", "minLength": 1}
         }
       }
     },
     "observationBindings": {
       "type": "array",
       "items": {
+        "allOf": [{"$ref": "#/$defs/provenance"}],
         "type": "object",
         "required": ["patternRef", "checkpointRef", "signalRefs", "phase", "checkerAnchorRefs",
                      "expectedOrigin", "sourceAnchorRefs"],
