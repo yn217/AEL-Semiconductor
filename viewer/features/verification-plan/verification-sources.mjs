@@ -118,9 +118,9 @@ export function setupVerificationSources(button,{request,snapshot,getSelection=(
         const anchor=selectedAnchor||ctx.anchors[0], ticket=++syntaxSerial
         syntax.replaceChildren(node('p','構文索引を取得中…'))
         try{
-          const result=await pollAnalysis(async()=>{
+          const result=await pollAnalysis(async requestSignal=>{
             const response=await request('/api/v1/'+kind+'/'+ctx.snapshotId+'/'+ctx.artifactId+
-              '?anchor='+encodeURIComponent(anchor.id),{signal})
+              '?anchor='+encodeURIComponent(anchor.id),{signal:requestSignal})
             if(!response.ok)throw Error('静的構文を取得できません。')
             return response.json()
           },{signal,isCurrent:()=>ticket===syntaxSerial,onWait:(state,attempt)=>{
