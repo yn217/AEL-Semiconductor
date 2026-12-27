@@ -70,6 +70,41 @@ def is_current(evidence, profile, snapshot):
     return evidence.get("profile") == profile and evidence.get("snapshot") == snapshot
 
 
+_DECIMAL = re.compile(r"(0|-?[1-9][0-9]*)\Z")
+
+
+def _candidate(spec):
+    """Map docs/44 9.1 candidate fields to the rule shape; (None, reason) when they cannot be decided."""
+    out = dict(spec)
+    domain = spec.get("legalDomain")
+    if domain is not None:
+        kind = domain.get("type") if isinstance(domain, dict) else None
+        if kind == "integerRange" and spec.get("type") in ("UInt", "Int"):
+            for key in ("minimum", "maximum"):
+                bound = domain.get(key)
+                if bound is None:
+                    continue
+                if not isinstance(bound, str) or not _DECIMAL.match(bound):
+                    return None, "legal domain bound is not a decimal integer"
+                out[key] = int(bound)
+        elif kind == "enum" and spec.get("type") == "Enum" and isinstance(domain.get("values"), list):
+            values = domain["values"]
+            if not all(isinstance(v, dict) and v.get("type") == "string" and isinstance(v.get("value"), str)
+                       for v in values):
+                return None, "legal domain enum values are not strings"
+            out["values"] = [v["value"] for v in values]
+        else:
+            return None, "legal domain is unknown or does not match the type"
+    if "defaultValue" in spec:
+        default = spec["defaultValue"]
+        if not isinstance(default, dict) or default.get("type") == "unknown" or "value" not in default:
+            return None, "default value is unknown"
+        out["default"] = default["value"]
+    if spec.get("derivedExprRef") is not None and "derivedExpr" not in spec:
+        return None, "derived expression reference is not resolved"
+    return out, None
+
+
 def resolve(parameters, overrides=None, constraints=(), profile=None, snapshot=None):
     """Resolve values with provenance (default/profile_override/derived). Missing evidence stays unknown.
 
@@ -89,6 +124,10 @@ def resolve(parameters, overrides=None, constraints=(), profile=None, snapshot=N
         spec = parameters[name]
         if spec.get("type") not in _TYPES or (spec.get("type") == "Enum" and not isinstance(spec.get("values"), list)):
             out[name] = _entry(UNKNOWN, reason="type or legal domain is missing or not supported")
+            continue
+        spec, reason = _candidate(spec)
+        if spec is None:
+            out[name] = _entry(UNKNOWN, reason=reason)
             continue
         if name in unresolved:
             out[name] = _entry(UNKNOWN, reason="unresolved dependency: " + ", ".join(unresolved[name]))

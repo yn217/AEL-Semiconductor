@@ -98,6 +98,27 @@ class ConfigurationContractTests(unittest.TestCase):
         self.assertEqual(r["parameters"]["P"]["legalStatus"], "unknown")
         self.assertNotIn("value", r["parameters"]["P"])
 
+    def test_candidate_legal_domain_is_checked(self):
+        # docs/44 9.1 candidate fields: legalDomain bounds and defaultValue
+        candidate = {"type": "UInt", "typeRef": "T", "legalDomain": {"type": "integerRange", "minimum": "1", "maximum": "16"},
+                     "defaultValue": {"type": "integer", "value": "8"}}
+        r = cc.resolve({"N": candidate})
+        self.assertEqual((r["status"], r["parameters"]["N"]["value"]), ("legal", 8))
+        r = cc.resolve({"N": dict(candidate, defaultValue={"type": "integer", "value": "0"})})
+        self.assertEqual(r["parameters"]["N"]["legalStatus"], "illegal")
+        self.assertEqual(cc.resolve({"N": candidate}, {"N": 17})["parameters"]["N"]["legalStatus"], "illegal")
+
+    def test_uninterpretable_candidate_fields_are_unknown(self):
+        base = {"type": "UInt", "default": 1}
+        for extra in ({"legalDomain": {"type": "unknown"}},
+                      {"legalDomain": {"type": "integerRange", "minimum": "x", "maximum": None}},
+                      {"legalDomain": {"type": "enum", "values": [{"type": "string", "value": "a"}]}},
+                      {"defaultValue": {"type": "unknown"}},
+                      {"derivedExprRef": "EXPR-1"}):
+            r = cc.resolve({"N": dict(base, **extra)})
+            self.assertEqual(r["parameters"]["N"]["legalStatus"], "unknown", extra)
+            self.assertEqual(r["status"], "unknown", extra)
+
     def test_override_of_derived_parameter_is_unknown(self):
         r = cc.resolve(PARAMS, {"DEPTH": 4})
         self.assertEqual(r["parameters"]["PTR_W"]["source"], "derived")
