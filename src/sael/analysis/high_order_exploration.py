@@ -154,21 +154,39 @@ def classify_time(domains, approved_schedule=False):
     return dict(status="unknown", relations=[], reason="cross_domain_time_model_undefined")
 
 
+def _limit(value):
+    if value is not None and (type(value) is not int or value < 0):
+        raise ValueError("Limit must be a non-negative integer or None")
+    return value
+
+
 def build_record(snapshot_id, operations, kind, k, max_arity, resources=None, domains=("clk",),
-                 approved_schedule=False):
+                 approved_schedule=False, max_edges=None, max_in_flight=None):
     ops = sorted(operations)
     if len(set(ops)) != len(ops):
         raise ValueError("Operations must be distinct")
     total = skeleton_count(kind, len(ops), k, max_arity)
+    max_edges, max_in_flight = _limit(max_edges), _limit(max_in_flight)
     inputs = dict(snapshotId=snapshot_id, operations=ops, kind=kind, arity=k, maxArity=max_arity,
                   resources=resources, domains=list(domains), approvedSchedule=approved_schedule)
+    if max_edges is not None:
+        inputs["maxEdges"] = max_edges
+    if max_in_flight is not None:
+        inputs["maxInFlight"] = max_in_flight
     time = classify_time(list(domains), approved_schedule)
     resource_total = resource_assignments(resources)["total"] if resources else None
+    out_of_scope = [dict(kind=kind, arity=max_arity + 1, count=None, reason="arity_above_maxArity")]
+    if max_edges is not None:
+        out_of_scope.append(dict(kind="edges_above_maxEdges", bound=max_edges, count=None,
+                                 reason="edges_above_maxEdges"))
+    if max_in_flight is not None:
+        out_of_scope.append(dict(kind="in_flight_above_maxInFlight", bound=max_in_flight, count=None,
+                                 reason="in_flight_above_maxInFlight"))
     return dict(
         engineVersion=ENGINE_VERSION, stage="M3", separateFromM2=True, inputDigest=digest(inputs), inputs=inputs,
         skeletonTotal=str(total), transactionIdentities=str(transaction_identity_count(k)),
         resourceAssignments=None if resource_total is None else str(resource_total), time=time,
-        outOfScope=[dict(kind=kind, arity=max_arity + 1, count=None, reason="arity_above_maxArity")],
+        outOfScope=out_of_scope,
         unsupported=["solver_pruning", "partial_order_and_overlap_families", "semantic_equivalence_of_skeletons",
                      "rtl_evaluation", "independent_acceptance"],
         evidenceClass=EVIDENCE_CLASS,

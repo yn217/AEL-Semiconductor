@@ -82,4 +82,16 @@ const flush=()=>new Promise(resolve=>setImmediate(resolve))
   queue.enqueue(1);await flush()
   assert.deepEqual(errors,['network']);assert.deepEqual(boundaries,[])
 }
+{
+  let key='A',reject
+  const errors=[]
+  const queue=createRelatedStepQueue({
+    context:()=>key,
+    move:async()=>new Promise((_,fail)=>{reject=fail}),
+    error:error=>errors.push(error.message)
+  })
+  queue.enqueue(1)
+  key='B';reject(Error('network'));await flush()
+  assert.deepEqual(errors,[])
+}
 console.log('Related step queue: PASS')
