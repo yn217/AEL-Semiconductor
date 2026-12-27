@@ -34,7 +34,7 @@ def walk(root):
         dirs[:] = kept
         for n in sorted(names):
             p = base / n
-            yield p.relative_to(root).as_posix(), p, "denied" if p.is_symlink() else "ok"
+            yield p.relative_to(root).as_posix(), p, "denied" if p.is_symlink() or not p.is_file() else "ok"
 
 
 def snapshot(root):
@@ -44,9 +44,13 @@ def snapshot(root):
 def registered(root):
     paths, problems = {}, []
     folder = root / ".sael" / "artifacts"
+    if (root / ".sael").is_symlink() or folder.is_symlink():
+        return paths, ["Linked sidecar directory denied"]
     if folder.is_dir():
         for f in sorted(folder.glob("*.json")):
             try:
+                if f.is_symlink() or not f.is_file():
+                    raise ValueError("not a regular sidecar")
                 if f.stat().st_size > SIDECAR_LIMIT:
                     raise ValueError("too large")
                 obj = json.loads(f.read_text(encoding="utf8"))
@@ -61,13 +65,13 @@ def dry_run(root):
     if not root.is_dir():
         raise ValueError("Expected a project directory")
     before = snapshot(root)
-    sidecars_before = snapshot(root / ".sael") if (root / ".sael").is_dir() else {}
+    sidecars_before = snapshot(root / ".sael") if (root / ".sael").is_dir() and not (root / ".sael").is_symlink() else {}
     regs, problems = registered(root)
     entries, planned = [], []
     for rel, path, st in walk(root):
         kind = KINDS.get(path.suffix.lower())
         if st == "denied":
-            entries.append(dict(path=rel, disposition="denied", reason="symlink"))
+            entries.append(dict(path=rel, disposition="denied", reason="link or non-regular file"))
         elif kind is None:
             entries.append(dict(path=rel, disposition="unsupported", reason="format not supported"))
         elif rel in regs:
@@ -80,7 +84,7 @@ def dry_run(root):
                                 plannedSidecar=sidecar))
             planned.append(sidecar)
     after = snapshot(root)
-    sidecars_after = snapshot(root / ".sael") if (root / ".sael").is_dir() else {}
+    sidecars_after = snapshot(root / ".sael") if (root / ".sael").is_dir() and not (root / ".sael").is_symlink() else {}
     return dict(root=str(root), dryRun=True, entries=entries, plannedSidecars=planned, problems=problems,
                 sourceHashesUnchanged=before == after and sidecars_before == sidecars_after,
                 filesHashed=len(before), reviewState="candidate", verification="not_run",
