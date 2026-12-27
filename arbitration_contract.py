@@ -9,6 +9,7 @@ import re
 
 RR_UPDATE = ("present", "accept", "complete")
 OWNER_GONE = ("release", "hold")
+RR_CONVENTIONS = ("inclusive-wrap", "exclusive-wrap")
 
 
 def _tri(value, name):
@@ -41,17 +42,21 @@ def grant_status(presented, accepted):
     return "unknown"
 
 
-def rr_select(eligibles, pointer):
-    """Round robin: scan starts AT `pointer` (inclusive), wraps modulo n. Returns dict(status, winner, order).
-    An unknown entry met before the first True makes the winner unknown; unknown after it cannot change it."""
+def rr_select(eligibles, pointer, convention=None):
+    """Round robin. 'inclusive-wrap' scans from `pointer`, 'exclusive-wrap' from `pointer`+1, both modulo n.
+    An undeclared convention or pointer yields unknown. An unknown entry met before the first True makes the
+    winner unknown; unknown after it cannot change it. Returns dict(status, winner, order)."""
     n = len(eligibles)
     if n == 0:
         raise ValueError("no requesters")
     if pointer is not None and (type(pointer) is not int or not 0 <= pointer < n):
         raise ValueError("pointer must be an int in range or None")
-    if pointer is None:
-        return dict(status="unknown", winner=None, order=None, reason="pointer unknown")
-    order = [(pointer + i) % n for i in range(n)]
+    if convention is not None and convention not in RR_CONVENTIONS:
+        raise ValueError("convention must be one of %s or None" % (RR_CONVENTIONS,))
+    if pointer is None or convention is None:
+        return dict(status="unknown", winner=None, order=None, reason="pointer or scan start convention unknown")
+    start = pointer if convention == "inclusive-wrap" else pointer + 1
+    order = [(start + i) % n for i in range(n)]
     for index in order:
         value = _tri(eligibles[index], "eligible")
         if value is True:
@@ -61,9 +66,9 @@ def rr_select(eligibles, pointer):
     return dict(status="none", winner=None, order=order)
 
 
-def pointer_next(update_event, winner, n, pointer, present=None, accept=None, complete=None):
-    """Pointer after the cycle; next = winner+1 mod n, applied only at the declared event.
-    Returns dict(status, pointer): 'updated', 'held', or 'unknown' (policy or event state unknown)."""
+def pointer_next(update_event, winner, n, pointer, present=None, accept=None, complete=None, wrap_declared=False):
+    """Pointer after the cycle; next = winner+1, applied only at the declared event. Wrap to 0 after the last
+    requester needs wrap_declared=True, otherwise unknown. Returns dict(status, pointer)."""
     if update_event not in RR_UPDATE:
         return dict(status="unknown", pointer=None, reason="update event unspecified")
     event = _tri(dict(present=present, accept=accept, complete=complete)[update_event], update_event)
@@ -73,6 +78,8 @@ def pointer_next(update_event, winner, n, pointer, present=None, accept=None, co
         return dict(status="held", pointer=pointer)
     if type(winner) is not int or not 0 <= winner < n:
         raise ValueError("winner out of range")
+    if winner + 1 == n and not wrap_declared:
+        return dict(status="unknown", pointer=None, reason="wrap-around after last requester unspecified")
     return dict(status="updated", pointer=(winner + 1) % n)
 
 
@@ -283,6 +290,7 @@ def build_contract(spec_text, snapshot, profile):
         "pointerUpdate": None if fair is None else {
             "event": "transaction-complete" if "transaction完了時" in fair else UNKNOWN,
             "formula": "pointerPost = owner + 1" if "完了ownerの次" in fair else UNKNOWN,
+            "wrap": UNKNOWN,
             "anchor": "REQ-AWA-006"},
         "pointerReset": 0 if reset and "pointer=0" in reset else UNKNOWN,
         "fairness": fairness, "unknowns": unknowns,
@@ -321,7 +329,9 @@ def _pointer_after_complete(contract, owner, n):
     rule = contract["pointerUpdate"]
     if rule is None or UNKNOWN in (rule["event"], rule["formula"]) or not n:
         return UNKNOWN
-    return (owner + 1) % n
+    if owner + 1 >= n:
+        return UNKNOWN
+    return owner + 1
 
 
 def timeline(contract, events, snapshot=None, profile=None):

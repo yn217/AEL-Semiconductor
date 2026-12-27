@@ -21,17 +21,24 @@ class Arbitration(unittest.TestCase):
             arb.eligible(1, True)
 
     def test_d01_three_simultaneous_requests_follow_pointer_with_wrap(self):
-        self.assertEqual(arb.rr_select([True] * 3, 0)["winner"], 0)
-        self.assertEqual(arb.rr_select([True] * 3, 2)["winner"], 2)
-        result = arb.rr_select([True, False, False], 1)
+        inc = "inclusive-wrap"
+        self.assertEqual(arb.rr_select([True] * 3, 0, inc)["winner"], 0)
+        self.assertEqual(arb.rr_select([True] * 3, 2, inc)["winner"], 2)
+        result = arb.rr_select([True, False, False], 1, inc)
         self.assertEqual((result["winner"], result["order"]), (0, [1, 2, 0]))
-        self.assertEqual(arb.rr_select([False] * 3, 1)["status"], "none")
+        self.assertEqual(arb.rr_select([False] * 3, 1, inc)["status"], "none")
+
+    def test_rr_exclusive_start_is_pointer_plus_one(self):
+        result = arb.rr_select([True] * 3, 0, "exclusive-wrap")
+        self.assertEqual((result["winner"], result["order"]), (1, [1, 2, 0]))
 
     def test_rr_unknown_and_invalid(self):
-        self.assertEqual(arb.rr_select([True, True], None)["status"], "unknown")
-        self.assertEqual(arb.rr_select([None, True], 0)["status"], "unknown")
-        self.assertEqual(arb.rr_select([None, True], 1)["winner"], 1)
-        for args in (([], 0), ([True], 1), ([True], -1), ([True], "0")):
+        inc = "inclusive-wrap"
+        self.assertEqual(arb.rr_select([True, True], None, inc)["status"], "unknown")
+        self.assertEqual(arb.rr_select([True, True], 0)["status"], "unknown")
+        self.assertEqual(arb.rr_select([None, True], 0, inc)["status"], "unknown")
+        self.assertEqual(arb.rr_select([None, True], 1, inc)["winner"], 1)
+        for args in (([], 0), ([True], 1), ([True], -1), ([True], "0"), ([True], 0, "fixed")):
             with self.assertRaises(ValueError):
                 arb.rr_select(*args)
 
@@ -47,7 +54,8 @@ class Arbitration(unittest.TestCase):
         self.assertEqual(arb.pointer_next("accept", present=True, accept=False, **kw), dict(status="held", pointer=1))
         self.assertEqual(arb.pointer_next("accept", present=True, accept=True, **kw), dict(status="updated", pointer=2))
         self.assertEqual(arb.pointer_next("present", present=True, **kw)["pointer"], 2)
-        self.assertEqual(arb.pointer_next("accept", winner=2, n=3, pointer=2, accept=True)["pointer"], 0)
+        self.assertEqual(arb.pointer_next("accept", winner=2, n=3, pointer=2, accept=True)["status"], "unknown")
+        self.assertEqual(arb.pointer_next("accept", winner=2, n=3, pointer=2, accept=True, wrap_declared=True)["pointer"], 0)
         self.assertEqual(arb.pointer_next(None, accept=True, **kw)["status"], "unknown")
         self.assertEqual(arb.pointer_next("accept", **kw)["status"], "unknown")
         with self.assertRaises(ValueError):
@@ -154,7 +162,7 @@ class ArbitrationContractTest(unittest.TestCase):
               {"cycle": 3, "kind": "complete", "requester": 1},
               {"cycle": 4, "kind": "reset"}]
         t = ac.timeline(self.c, ev)
-        self.assertEqual(t["events"][2]["pointerPost"], 0)  # (1+1) mod 2
+        self.assertEqual(t["events"][2]["pointerPost"], ac.UNKNOWN)  # wrap after last requester is unstated
         self.assertEqual(t["events"][3]["pointerPost"], 0)
 
     def test_stale_on_snapshot_or_profile_change(self):

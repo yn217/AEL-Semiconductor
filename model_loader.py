@@ -833,6 +833,8 @@ def check_arbitration_contract(records, *, snapshot_id, profile, anchor_ids=None
         for name, field in record.items():
             if isinstance(field, dict) and field.get("state") in ("unknown", "unjudged", "notApplicable"):
                 unresolved.append(dict(id=record["id"], field=name, state=field["state"]))
+        if kind == "Fairness" and not record["assumptions"]:
+            unresolved.append(dict(id=record["id"], field="assumptions", state="unjudged"))
         if kind == "Arbiter":
             ref = _specified(record, "fairnessRef")
             if ref is not None and ref not in fairness:

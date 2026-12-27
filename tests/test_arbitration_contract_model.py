@@ -151,6 +151,29 @@ class ArbitrationContract(unittest.TestCase):
             with self.assertRaises(ValueError):
                 model_loader.load_arbitration_contract(obj, snapshot_id="S", profile="default")
 
+    def test_common_provenance_fields_are_optional_and_validated(self):
+        records = fixture()
+        records[0]["origin"] = {"adapter": "spec-md", "version": "1", "inputDigest": "a" * 64}
+        records[0]["quality"] = "partial"
+        records[0]["layer"] = "specIntent"
+        records[0]["diagnosticRefs"] = ["DIAG-001"]
+        self.assertEqual(check(records)["findings"], [])
+        records[1]["origin"] = {"adapter": "spec-md", "version": "1", "inputDigest": "ABC"}
+        records[2]["quality"] = "good"
+        self.assertEqual(codes(check(records)), ["SCHEMA", "SCHEMA", "FAIRNESS_REF_MISSING"])
+        records = fixture()
+        records[0]["layer"] = "guess"
+        records[0]["diagnosticRefs"] = ["diag-1"]
+        self.assertEqual(codes(check(records)), ["SCHEMA", "REQUESTER_UNKNOWN"])
+
+    def test_fairness_without_assumptions_is_reported_unjudged(self):
+        records = fixture()
+        records[1]["assumptions"] = []
+        result = check(records)
+        self.assertEqual(result["findings"], [])
+        self.assertIn(("FAIR-AWA-001", "assumptions", "unjudged"),
+                      {(u["id"], u["field"], u["state"]) for u in result["unresolved"]})
+
     def test_anchor_and_instance_are_unjudged_when_no_reference_data_is_given(self):
         pairs = {(u["id"], u["field"], u["state"]) for u in check(fixture())["unresolved"]}
         self.assertIn(("ARB-AWA-AW", "anchorRef", "unjudged"), pairs)
