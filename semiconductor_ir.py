@@ -96,6 +96,10 @@ def _is_int(value):
     return type(value) is int
 
 
+def _one_of(value, allowed):
+    return isinstance(value, str) and value in allowed
+
+
 def _nonempty(value):
     return isinstance(value, str) and value.strip() != ""
 
@@ -1181,6 +1185,10 @@ KINDS = {
     # the spec table names this field "kind", which collides with the node kind
     "Dependency": ("fromRef", "toRef", "dependencyKind", "certainty", "guardRefs"),
 }
+EXTRA_NODE_FIELDS = {"observation", "sourceSpans", "width", "widthReason", "refKind", "fields", "unit", "domain",
+                     "unsupportedReason", "definitionRef", "unresolvedReason", "dependencyKind", "guardRefs"}
+NODE_FIELDS = {k: set(COMMON) | set(KINDS[k]) | set(SPECS[k][0]) | set(OPTIONAL.get(k, ())) | EXTRA_NODE_FIELDS
+               for k in KINDS}
 QUALITY_RANK = {"complete": 0, "partial": 1, "unsupported": 2, "unresolved": 3}
 DIRECTIONS = {"input", "output", "inout", "ref"}
 STORAGE = {"net", "variable", "parameter"}
@@ -1252,11 +1260,14 @@ def check_format(node, snapshot_id, profile_id):
     errors, kind = [], node.get("kind")
     if not isinstance(node.get("id"), str) or not node.get("id"):
         errors.append("id must be a non-empty string")
-    if kind not in KINDS:
-        return errors + ["unknown kind: %s" % (kind,)]
-    if node.get("layer") not in LAYERS:
+    if not _one_of(kind, KINDS):
+        return errors + ["unknown kind: %r" % (kind,)]
+    unknown = sorted(set(node) - NODE_FIELDS[kind])
+    if unknown:
+        errors.append("unknown fields: " + ", ".join(unknown))
+    if not _one_of(node.get("layer"), LAYERS):
         errors.append("layer must be one of intent/syntax/elaborated/evidence")
-    if node.get("quality") not in QUALITY_RANK:
+    if not _one_of(node.get("quality"), QUALITY_RANK):
         errors.append("quality must be complete/partial/unsupported/unresolved")
     if node.get("layer") != "intent":
         if node.get("snapshotId") != snapshot_id:
@@ -1306,14 +1317,14 @@ def check_format(node, snapshot_id, profile_id):
         if not isinstance(node["parameterBindings"], dict):
             errors.append("parameterBindings must be an object")
     elif kind == "Port":
-        if node["direction"] not in DIRECTIONS | {"unsupported"}:
+        if not _one_of(node["direction"], DIRECTIONS | {"unsupported"}):
             errors.append("invalid port direction")
         elif node["direction"] == "unsupported" and node["quality"] == "complete":
             errors.append("unsupported direction must not be complete")
         elif (node["direction"] == "unsupported") != ("unsupportedReason" in node) \
                 or ("unsupportedReason" in node and not _nonempty(node["unsupportedReason"])):
             errors.append("unsupportedReason is required exactly when direction is unsupported")
-    elif kind == "Signal" and node["storageKind"] not in STORAGE:
+    elif kind == "Signal" and not _one_of(node["storageKind"], STORAGE):
         errors.append("storageKind must be net/variable/parameter")
     elif kind == "Type":
         errors += _check_type(node)
@@ -1344,7 +1355,7 @@ def check_format(node, snapshot_id, profile_id):
         if not isinstance(keys, list) or not keys or not all(_nonempty(k) for k in keys):
             errors.append("identityKeys must be a non-empty list of non-empty strings")
     elif kind == "Dependency":
-        if node["dependencyKind"] not in DEP_KINDS:
+        if not _one_of(node["dependencyKind"], DEP_KINDS):
             errors.append("invalid dependencyKind")
         if node["certainty"] not in ENUMS["certainty"]:
             errors.append("certainty must be one of %s" % ", ".join(ENUMS["certainty"]))
@@ -1358,7 +1369,7 @@ def _check_type(node):
 
 
 def _check_selection(sel):
-    if not isinstance(sel, dict) or sel.get("kind") not in SELECTIONS:
+    if not isinstance(sel, dict) or not _one_of(sel.get("kind"), SELECTIONS):
         return ["selection.kind must be whole/packed_slice/unpacked_index/dynamic"]
     kind = sel["kind"]
     if kind == "packed_slice" and not (_isint(sel.get("left")) and _isint(sel.get("right"))):
@@ -1366,7 +1377,7 @@ def _check_selection(sel):
     if kind == "unpacked_index" and not _isint(sel.get("index")):
         return ["unpacked_index needs integer index"]
     if kind == "dynamic":
-        if sel.get("certainty") not in CERTAINTY:
+        if not _one_of(sel.get("certainty"), CERTAINTY):
             return ["dynamic selection needs certainty conservative/unknown"]
         if ("low" in sel) != ("high" in sel) or any(k in sel and not _isint(sel[k]) for k in ("low", "high")):
             return ["dynamic candidate range needs integer low and high"]
@@ -1431,6 +1442,21 @@ def check_node(node, nodes, artifacts):
     if kind == "Type" and node["widthState"] == "unsupported":
         out.append(Diag("IR-TYPE-WIDTH", "unsupported type: " + str(node.get("widthReason")), nid, "warning",
                         "unsupported"))
+    if kind == "Type" and node["typeKind"] == "Record":
+        for field in node["fields"]:
+            target = nodes.get(field["typeRef"])
+            if target is None:
+                out.append(Diag("IR-REF", "record field %s refers to a missing or quarantined type: %s"
+                                % (field["name"], field["typeRef"]), nid, quality="unresolved"))
+            elif target["kind"] != "Type":
+                out.append(Diag("IR-REF-KIND", "record field %s refers to a %s, expected Type"
+                                % (field["name"], target["kind"]), nid, quality="unresolved"))
+    if kind == "DesignUnit":
+        for ref in node["parameterRefs"]:
+            target = nodes.get(ref)
+            if target is not None and not (target["kind"] == "Signal" and target["storageKind"] == "parameter"):
+                out.append(Diag("IR-PARAM", "parameterRefs entry is not a parameter signal: " + ref, nid,
+                                quality="unresolved"))
     if kind == "Endpoint":
         out += _check_endpoint(node, nodes)
     if kind == "Connection":
@@ -1458,6 +1484,10 @@ def _check_connection_widths(node, nodes):
     out, nid, conv = [], node["id"], node["conversion"]
     for side, refs, declared in (("source", node["sourceEndpoints"], conv["sourceWidth"]),
                                  ("target", node["targetEndpoints"], conv["targetWidth"])):
+        undecided = [ref for ref in refs if _endpoint_width(nodes, ref) is None]
+        if declared is None or undecided:
+            out.append(Diag("IR-CONN-WIDTH-UNKNOWN", "%s width is not decided (declared %s, undecided endpoints %s)"
+                            % (side, declared, undecided or "none"), nid, "warning", "partial"))
         for ref in refs:
             width = _endpoint_width(nodes, ref)
             if width is not None and declared is not None and int(declared) != width:
@@ -1492,6 +1522,9 @@ def _check_instance(node, nodes):
         if name not in declared:
             out.append(Diag("IR-PARAM", "parameter binding is not declared by the definition: " + name, nid,
                             quality="unresolved"))
+        elif node["parameterBindings"][name] is None:
+            out.append(Diag("IR-PARAM-UNRESOLVED", "parameter value is not resolved: " + name, nid,
+                            quality="unresolved"))
     return out
 
 
@@ -1505,6 +1538,14 @@ def _check_endpoint(node, nodes):
     inst = node["instanceRef"]
     if inst is not None and inst in nodes and nodes[inst]["kind"] != "Instance":
         out.append(Diag("IR-ENDPOINT", "instanceRef does not refer to an Instance", nid, quality="unresolved"))
+    if inst is not None and inst in nodes and nodes[inst]["kind"] == "Instance":
+        definition = nodes[inst].get("definitionRef")
+        if definition is None:
+            out.append(Diag("IR-ENDPOINT-UNDECIDED", "instance definition is unresolved; port ownership is not checked",
+                            nid, "warning", "partial"))
+        elif target["ownerRef"] != definition:
+            out.append(Diag("IR-ENDPOINT", "%s belongs to %s, not to the instance definition %s"
+                            % (node["portOrSignalRef"], target["ownerRef"], definition), nid, quality="unresolved"))
     if sel["kind"] == "whole":
         return out
     t = nodes.get(target["typeRef"])
@@ -1536,10 +1577,14 @@ def _check_endpoint(node, nodes):
 
 
 def _spans_of(node):
-    spans = node["origin"].get("sourceSpans")
-    if spans is None and node["kind"] == "Connection":
-        spans = node.get("sourceSpans")
-    return spans or []
+    spans = list(node["origin"].get("sourceSpans") or [])
+    if node["kind"] == "Connection":
+        spans += node.get("sourceSpans") or []
+    return spans
+
+
+def _is_generated(node):
+    return _nonempty(node["origin"].get("generatedReason"))
 
 
 def _check_spans(node, artifacts):
@@ -1547,7 +1592,7 @@ def _check_spans(node, artifacts):
         return []
     nid, spans = node["id"], _spans_of(node)
     if not spans:
-        if node["origin"].get("generated") and node["origin"].get("generatedReason"):
+        if _is_generated(node):
             return []
         return [Diag("IR-SPAN", "no source span and not marked generated", nid, "warning", "partial")]
     if not isinstance(spans, list):
@@ -1592,7 +1637,19 @@ def build_dependencies(nodes):
         n = nodes[nid]
         if n["kind"] == "Dependency":
             if n["fromRef"] in nodes and n["toRef"] in nodes:
-                edges.add((n["fromRef"], n["toRef"], n["dependencyKind"], n["certainty"], nid))
+                edges.add((_endpoint_key(nodes, n["fromRef"])[0], _endpoint_key(nodes, n["toRef"])[0],
+                           n["dependencyKind"], n["certainty"], nid))
+        elif n["kind"] == "Process":
+            for a in n["assignmentRefs"]:
+                if a not in nodes or nodes[a]["kind"] != "Assignment":
+                    continue
+                tk, tc = _endpoint_key(nodes, nodes[a]["targetRef"])
+                for e in n["eventRefs"]:
+                    if e in nodes and nodes[e]["kind"] in READ_KINDS:
+                        ek, ec = _endpoint_key(nodes, e)
+                        edges.add((ek, tk, "control", _merge_certainty(ec, tc), nid))
+                    else:
+                        opaque.add(a)
         elif n["kind"] == "Connection":
             for s in n["sourceEndpoints"]:
                 for t in n["targetEndpoints"]:
@@ -1615,16 +1672,38 @@ def build_dependencies(nodes):
     return sorted(edges, key=lambda e: tuple(str(x) for x in e)), sorted(opaque)
 
 
+def _write_refs(node):
+    kind = node.get("kind")
+    if kind == "Assignment":
+        return [node.get("targetRef")]
+    if kind == "Connection":
+        return list(node.get("targetEndpoints") or [])
+    if kind == "Dependency":
+        return [node.get("toRef")]
+    return []
+
+
+def _downstream(edges, keys):
+    scope = set(keys)
+    for key in keys:
+        scope |= set(reachable({"dependencies": edges}, key))
+    return scope
+
+
+def _valid_scope(nodes, nid, edges):
+    """Referrers of the node, plus the signals it writes and their downstream."""
+    keys = {_endpoint_key(nodes, r)[0] for r in _write_refs(nodes[nid])
+            if isinstance(r, str) and r in nodes and nodes[r]["kind"] in READ_KINDS}
+    return sorted(set(_reverse_closure(nodes, {nid})) | _downstream(edges, keys))
+
+
 def _quarantine_scope(entry, nid, valid, edges):
     """Affected scope of an isolated node: itself, the signals it names and their downstream."""
     seeds = {nid}
     if isinstance(entry, dict):
         seeds |= {r for _, r in _refs(entry) if isinstance(r, str) and r in valid}
     keys = {_endpoint_key(valid, s)[0] for s in seeds if s in valid and valid[s]["kind"] in READ_KINDS}
-    scope = set(_reverse_closure(valid, seeds)) | keys
-    for key in keys:
-        scope |= set(reachable({"dependencies": edges}, key))
-    return sorted(scope)
+    return sorted(set(_reverse_closure(valid, seeds)) | _downstream(edges, keys))
 
 
 def find_sccs(edges):
@@ -1793,7 +1872,7 @@ def _analyse(raw, snapshot_id, profile_id, artifacts, cache=None, dirty=None):
         if nid in opaque:
             quality = _worst(quality, "partial")
             out.append({"id": "IR-DEP-OPAQUE:%s:0" % nid, "code": "IR-DEP-OPAQUE", "severity": "warning",
-                        "nodeId": nid, "message": "read set of exprRef or guardRefs is not determinable; left unknown"})
+                        "nodeId": nid, "message": "read set of exprRef, guardRefs or eventRefs is not determinable; left unknown"})
         nodes_out[nid] = dict(valid[nid], quality=quality)
     for scc in sccs:
         out.append({"id": "IR-DEP-CYCLE:%s:0" % scc[0], "code": "IR-DEP-CYCLE", "severity": "info",
@@ -1819,7 +1898,7 @@ def _analyse(raw, snapshot_id, profile_id, artifacts, cache=None, dirty=None):
         if "affectedScope" not in d:
             nid = d["nodeId"]
             if nid in valid:
-                d["affectedScope"] = scope_cache.setdefault(nid, sorted(_reverse_closure(valid, {nid})))
+                d["affectedScope"] = scope_cache.setdefault(nid, _valid_scope(valid, nid, edges))
             else:
                 d["affectedScope"] = scope_cache.setdefault(
                     nid, _quarantine_scope(quarantined_entries.get(nid), nid, valid, edges))
@@ -1833,7 +1912,7 @@ def _analyse(raw, snapshot_id, profile_id, artifacts, cache=None, dirty=None):
             "quarantined": {k: list(v) for k, v in sorted(quarantined.items())},
             "diagnostics": out, "dependencies": [list(e) for e in edges], "dependencyCycles": sccs,
             "generatedNodes": sorted(n for n, v in nodes_out.items()
-                                     if v["origin"].get("generated") and not _spans_of(v)),
+                                     if _is_generated(v) and not _spans_of(v)),
             "indexes": build_indexes(nodes_out, edges)}
     return body, {"format": format_new, "checks": diags}
 

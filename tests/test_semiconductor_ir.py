@@ -840,5 +840,164 @@ class PipelineRobustnessTest(unittest.TestCase):
         self.assertTrue(scope and "A" in scope[0])
 
 
+def conn_w(nid, src, dst, source_width, target_width, spans=None):
+    node = conn(nid, src, dst)
+    node["conversion"] = {"kind": "none", "sourceWidth": source_width, "targetWidth": target_width}
+    if spans is not None:
+        node["sourceSpans"] = spans
+    return node
+
+
+def elab_base():
+    return [unit("U", ports=["P", "Q"], params=["K"]), vtype("T", 7, 0), port("P", "U", "T"), port("Q", "U", "T")]
+
+
+class ContractGapTest(unittest.TestCase):
+    def test_list_valued_kind_quality_and_id_are_quarantined_not_raised(self):
+        s = build([dict(unit("U"), kind=[]), dict(unit("V"), quality=[]), dict(unit("W"), id=["x"])])
+        self.assertEqual(set(s["quarantined"]), {"U", "V", "None"})
+        self.assertEqual(s["quality"], "partial")
+
+    def test_unknown_field_is_quarantined(self):
+        s = build([dict(unit("U"), extra="x")])
+        self.assertIn("U", s["quarantined"])
+        self.assertIn("unknown fields: extra", s["quarantined"]["U"][0])
+
+    def test_record_field_with_missing_type_is_unresolved(self):
+        rec = base("R", "Type", typeKind="Record", widthState="unknown", width=None, widthReason="record",
+                   signedness="unknown", logicStates="unknown", dimensions={"packed": [], "unpacked": []},
+                   unit=None, domain=None, fields=[{"name": "f", "typeRef": "NOPE", "required": True}])
+        s = build(elab_base() + [rec])
+        self.assertEqual(s["nodes"]["R"]["quality"], "unresolved")
+        self.assertIn("IR-REF", codes(s, "R"))
+
+    def test_record_field_referring_to_non_type_is_unresolved(self):
+        rec = base("R", "Type", typeKind="Record", widthState="unknown", width=None, widthReason="record",
+                   signedness="unknown", logicStates="unknown", dimensions={"packed": [], "unpacked": []},
+                   unit=None, domain=None, fields=[{"name": "f", "typeRef": "U", "required": True}])
+        s = build(elab_base() + [rec])
+        self.assertEqual(s["nodes"]["R"]["quality"], "unresolved")
+        self.assertIn("IR-REF-KIND", codes(s, "R"))
+
+    def test_record_field_with_valid_type_is_complete(self):
+        rec = base("R", "Type", typeKind="Record", widthState="unknown", width=None, widthReason="record",
+                   signedness="unknown", logicStates="unknown", dimensions={"packed": [], "unpacked": []},
+                   unit=None, domain=None, fields=[{"name": "f", "typeRef": "T", "required": True}])
+        s = build(elab_base() + [rec])
+        self.assertEqual(s["nodes"]["R"]["quality"], "complete")
+
+    def test_parameter_ref_must_be_a_parameter_signal(self):
+        net = base("K", "Signal", ownerRef="U", name="K", typeRef="T", storageKind="net")
+        s = build(elab_base() + [net])
+        self.assertEqual(s["nodes"]["U"]["quality"], "unresolved")
+        self.assertIn("IR-PARAM", codes(s, "U"))
+
+    def test_parameter_bound_to_unresolved_value_is_reported(self):
+        par = base("K", "Signal", ownerRef="U", name="K", typeRef="T", storageKind="parameter")
+        inst_bad = inst("I", parameterBindings={"K": None})
+        s = build(elab_base() + [par, inst_bad])
+        self.assertEqual(s["nodes"]["I"]["quality"], "unresolved")
+        self.assertIn("IR-PARAM-UNRESOLVED", codes(s, "I"))
+
+    def test_parameter_with_resolved_value_stays_complete(self):
+        par = base("K", "Signal", ownerRef="U", name="K", typeRef="T", storageKind="parameter")
+        s = build(elab_base() + [par, inst("I", parameterBindings={"K": "8"})])
+        self.assertEqual(s["nodes"]["I"]["quality"], "complete")
+
+    def test_endpoint_port_of_another_unit_is_unresolved(self):
+        other = unit("V", ports=["X"])
+        nodes = elab_base() + [other, port("X", "V", "T"), inst("I", definition="U"),
+                               endpoint("E", "X", instance="I")]
+        s = build(nodes)
+        self.assertEqual(s["nodes"]["E"]["quality"], "unresolved")
+        self.assertIn("IR-ENDPOINT", codes(s, "E"))
+
+    def test_endpoint_port_of_the_instance_definition_is_complete(self):
+        nodes = elab_base() + [inst("I", definition="U"), endpoint("E", "P", instance="I")]
+        self.assertEqual(build(nodes)["nodes"]["E"]["quality"], "complete")
+
+    def test_endpoint_of_unresolved_instance_definition_is_undecided(self):
+        nodes = elab_base() + [inst("I", definition=None, unresolvedReason="no module"),
+                               endpoint("E", "P", instance="I")]
+        s = build(nodes)
+        self.assertEqual(s["nodes"]["E"]["quality"], "partial")
+        self.assertIn("IR-ENDPOINT-UNDECIDED", codes(s, "E"))
+
+    def test_connection_with_unknown_width_is_partial(self):
+        nodes = elab_base() + [conn_w("C", ["E1"], ["E2"], None, None)]
+        nodes += [endpoint("E1", "P"), endpoint("E2", "Q")]
+        s = build(nodes)
+        self.assertEqual(s["nodes"]["C"]["quality"], "partial")
+        self.assertIn("IR-CONN-WIDTH-UNKNOWN", codes(s, "C"))
+
+    def test_connection_with_decided_widths_is_complete(self):
+        nodes = elab_base() + [conn_w("C", ["E1"], ["E2"], "8", "8")]
+        nodes += [endpoint("E1", "P"), endpoint("E2", "Q")]
+        s = build(nodes)
+        self.assertEqual(s["nodes"]["C"]["quality"], "complete")
+
+    def test_connection_span_is_checked_against_artifacts(self):
+        bad = conn_w("C", ["E1"], ["E2"], "8", "8", spans=[{"artifactId": "missing.sv", "start": 0, "end": 4}])
+        nodes = elab_base() + [bad, endpoint("E1", "P"), endpoint("E2", "Q")]
+        s = build(nodes)
+        self.assertEqual(s["nodes"]["C"]["quality"], "partial")
+        self.assertIn("IR-SPAN", codes(s, "C"))
+
+    def test_generated_reason_alone_marks_node_as_generated(self):
+        node = base("G", "Signal", ownerRef="U", name="g", typeRef="T", storageKind="net")
+        node["origin"] = {"adapter": "t", "version": "1", "inputDigest": "a" * 64, "sourceSpans": [],
+                          "generatedReason": "bus split"}
+        s = build(elab_base() + [node])
+        self.assertEqual(s["nodes"]["G"]["quality"], "complete")
+        self.assertIn("G", s["generatedNodes"])
+
+    def test_clocked_process_adds_control_edge_from_event(self):
+        ff = base("PR", "Process", ownerRef="U", processKind="ff", eventRefs=["P"], assignmentRefs=["A"])
+        s = build(elab_base() + [ff, assign("A", "Q", "P")])
+        self.assertIn(("P", "Q", "control", None, "PR"), [tuple(e) for e in s["dependencies"]])
+
+    def test_unresolved_event_makes_the_assignment_partial(self):
+        ff = base("PR", "Process", ownerRef="U", processKind="ff", eventRefs=["NOPE"], assignmentRefs=["A"])
+        s = build(elab_base() + [ff, assign("A", "Q", "P")])
+        self.assertEqual(s["nodes"]["A"]["quality"], "partial")
+        self.assertIn("IR-DEP-OPAQUE", codes(s, "A"))
+
+    def test_dependency_endpoints_are_normalized_to_signal_keys(self):
+        dep = base("D1", "Dependency", fromRef="E1", toRef="E2", dependencyKind="data", certainty="definite",
+                   guardRefs=[])
+        nodes = elab_base() + [endpoint("E1", "P"), endpoint("E2", "Q"), dep]
+        s = build(nodes)
+        self.assertIn(("P", "Q", "data", "definite", "D1"), [tuple(e) for e in s["dependencies"]])
+        self.assertEqual(tuple(s["indexes"]["signalToDrivers"]["Q"]), ("D1",))
+
+    def test_quarantined_assignment_scope_includes_target_and_downstream(self):
+        bad = assign("A", "Q", "P")
+        bad["updatePhase"] = "zzz"
+        downstream = assign("D", "P", "Q")
+        s = build(elab_base() + [bad, downstream])
+        self.assertIn("A", s["quarantined"])
+        scope = next(d["affectedScope"] for d in s["diagnostics"] if d["nodeId"] == "A")
+        self.assertIn("Q", scope)
+        self.assertIn("P", scope)
+
+    def test_partial_assignment_scope_includes_its_target(self):
+        ff = base("PR", "Process", ownerRef="U", processKind="ff", eventRefs=["NOPE"], assignmentRefs=["A"])
+        nxt = assign("D", "P", "Q")
+        s = build(elab_base() + [ff, assign("A", "Q", "P"), nxt])
+        scope = next(d["affectedScope"] for d in s["diagnostics"] if d["nodeId"] == "A")
+        self.assertIn("Q", scope)
+        self.assertIn("P", scope)
+
+    def test_input_digest_must_match_the_artifact_version(self):
+        artifacts = {"a.sv": {"length": 1000, "digest": "c" * 64}}
+        stale = unit("U")
+        stale["origin"]["inputDigest"] = "b" * 64
+        self.assertEqual(ir.build_snapshot([stale], S, P, artifacts)["nodes"]["U"]["quality"], "partial")
+        current = unit("U")
+        current["origin"]["inputDigest"] = "c" * 64
+        s = ir.build_snapshot([current], S, P, artifacts)
+        self.assertEqual(s["nodes"]["U"]["quality"], "complete")
+
+
 if __name__ == "__main__":
     unittest.main()
