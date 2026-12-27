@@ -47,6 +47,20 @@ class ReviewExportTest(unittest.TestCase):
         for u in data["unresolved"]:
             self.assertIn(u["id"], c + j)
 
+    def test_reconcile_rejects_changed_requirement_revision(self):
+        import csv
+        import io
+        model = self.model
+        data = review_export.pack(model, ["REQ-FIFO-003-A"])
+        j = review_export.render(data, "json")
+        rows = list(csv.reader(io.StringIO(review_export.render(data, "csv"))))
+        header = rows[0]
+        row = next(r for r in rows[1:] if r[header.index("recordType")] == "requirement")
+        row[header.index("revision")] = "stale"
+        out = io.StringIO(newline="")
+        csv.writer(out).writerows(rows)
+        self.assertIn("revision", review_export.reconcile(j, out.getvalue())["differences"])
+
     def test_reconcile_detects_dropped_row(self):
         data = review_export.pack(self.model, ["REQ-FIFO-003-A"])
         j, c = review_export.render(data, "json"), review_export.render(data, "csv")
