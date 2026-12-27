@@ -10,6 +10,6 @@ const relations=[{leftLabel:'a',rightLabel:'alias',kind:'same'},
 assert.deepEqual(compareOccurrencePair(a,b,steps,relations),{timing:'before',transaction:'distinct',resource:'distinct'})
 assert.deepEqual(compareOccurrencePair(b,a,steps,relations),{timing:'after',transaction:'distinct',resource:'distinct'})
 assert.deepEqual(compareOccurrencePair(a,{...b,stepRef:'S2',transactionLabel:'T1',resourceLabel:'alias'},steps,relations),
-  {timing:'unknown',transaction:'same',resource:'same'})
+  {timing:'cross_domain_unexpanded',transaction:'same',resource:'same'})
 assert.equal(compareOccurrencePair(a,{...b,resourceLabel:undefined},steps,relations).resource,'unbound')
 assert.equal(compareOccurrencePair(a,a,steps,relations),null)

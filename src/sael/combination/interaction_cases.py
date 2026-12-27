@@ -142,13 +142,15 @@ def validate_interaction(case, operations):
     return {"status": "structurally_valid", "behaviorVerified": False}
 
 
-def classify_interaction_pairs(case, operations):
+def classify_interaction_pairs(case, operations, *, start=0, size=100):
     """Classify occurrence pairs by time domain and resource relation, separately.
 
     Pairs in different domains are never ordered or merged by edge number; they
     stay unexpanded until an approved shared clock schedule exists. Resource
     relations come only from explicit declarations (unknown otherwise).
     """
+    if type(start) is not int or start < 0 or type(size) is not int or not 1 <= size <= 100:
+        raise ValueError('Invalid interaction pair page')
     validate_interaction(case, operations)
     steps = {step["id"]: step for step in case["steps"]}
     occurrences = sorted(case["occurrences"], key=lambda o: o["id"])
@@ -164,8 +166,17 @@ def classify_interaction_pairs(case, operations):
     distinct = {frozenset((root(r["leftLabel"]), root(r["rightLabel"])))
                 for r in case["resourceRelations"] if r["kind"] == "distinct"}
     pairs = []
+    total = len(occurrences) * (len(occurrences) - 1) // 2
+    if start > total:
+        raise ValueError('Interaction pair start exceeds total')
+    # Skip complete triangular rows without constructing the preceding pairs.
+    offset = start
     for i, a in enumerate(occurrences):
-        for b in occurrences[i + 1:]:
+        width = len(occurrences) - i - 1
+        if offset >= width:
+            offset -= width
+            continue
+        for b in occurrences[i + 1 + offset:i + 1 + offset + size - len(pairs)]:
             left, right = steps[a['stepRef']], steps[b['stepRef']]
             same_domain = left['domainRef'] == right['domainRef']
             edge_relation = ('unknown' if not same_domain else 'same_edge' if left['edge'] == right['edge']
@@ -176,7 +187,11 @@ def classify_interaction_pairs(case, operations):
             pairs.append(dict(occurrences=[a["id"], b["id"]],
                               timing="same_domain" if same_domain else "cross_domain_unexpanded",
                               edgeRelation=edge_relation, transaction=transaction, resource=resource))
+        offset = 0
+        if len(pairs) == size:
+            break
     return dict(pairs=pairs,
+                totalPairs=total, next=start + len(pairs) if start + len(pairs) < total else None,
                 expansion="three_or_more_unexpanded" if len(occurrences) > 2 else "pair",
                 behaviorVerified=False)
 

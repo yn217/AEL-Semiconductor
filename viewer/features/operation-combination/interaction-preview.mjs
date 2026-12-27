@@ -1239,13 +1239,15 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
         const steps=new Map(c.steps.map(step=>[step.id,step]))
         const occurrences=new Map(c.occurrences.map(o=>[o.id,o]))
         const labels={same_edge:'同一edge',before:'Aが先',after:'Bが先',same:'同一',distinct:'別',
-          unknown:'不明',unbound:'未指定'}
+          cross_domain_unexpanded:'別domain・時刻未展開',unknown:'不明',unbound:'未指定'}
         function update(){
           const pair=compareOccurrencePair(occurrences.get(left.value),occurrences.get(right.value),steps,c.resourceRelations)
           result.textContent=pair?'時刻 '+labels[pair.timing]+' · transaction '+labels[pair.transaction]+
             ' · 資源 '+labels[pair.resource]:'異なる動作を選択してください。'
         }
-        left.onchange=right.onchange=update;update();panel.append(heading,left,right,result);out.append(panel)
+        left.onchange=right.onchange=update;update();panel.append(heading,left,right,result)
+        if(c.occurrences.length>2)panel.append(node('p','3動作以上の組合せは未展開です。選択した2動作を比較します。'))
+        out.append(panel)
       }
       const table=node('table',''), header=node('tr',''),phaseRow=node('tr','')
       table.className='timing-grid'
@@ -1537,7 +1539,7 @@ function timingFocus(root,items,position,selected){
 export function compareOccurrencePair(a,b,steps,relations){
   if(!a||!b||a.id===b.id)return null
   const sa=steps.get(a.stepRef),sb=steps.get(b.stepRef)
-  const timing=!sa||!sb||sa.domainRef!==sb.domainRef?'unknown':
+  const timing=!sa||!sb?'unknown':sa.domainRef!==sb.domainRef?'cross_domain_unexpanded':
     sa.edge===sb.edge?'same_edge':sa.edge<sb.edge?'before':'after'
   const ta=a.transactionLabel??a.transactionRef,tb=b.transactionLabel??b.transactionRef
   const transaction=ta==null||tb==null?'unknown':ta===tb?'same':'distinct'

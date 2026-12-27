@@ -39,6 +39,20 @@ def build_case(domains, labels, relations):
 
 
 class FiniteOracleTest(unittest.TestCase):
+    def test_pair_pages_match_independent_combinations_and_leave_higher_order_unexpanded(self):
+        case = build_case(('WCLK', 'RCLK') * 10, ('a', 'b') * 10, [('a', 'b', 'distinct')])
+        expected = list(combinations(sorted(o['id'] for o in case['occurrences']), 2))
+        found, cursor = [], 0
+        while cursor is not None:
+            page = classify_interaction_pairs(case, OPS, start=cursor, size=13)
+            self.assertEqual(page['totalPairs'], len(expected))
+            self.assertEqual(page['expansion'], 'three_or_more_unexpanded')
+            found.extend(tuple(row['occurrences']) for row in page['pairs'])
+            cursor = page['next']
+        self.assertEqual(found, expected)
+        with self.assertRaises(ValueError):
+            classify_interaction_pairs(case, OPS, start=len(expected) + 1)
+
     def test_edges_transactions_and_resources_are_independent(self):
         case = build_case(('WCLK', 'WCLK'), ('a', 'b'), [('a', 'b', 'distinct')])
         a, b = case['occurrences']
