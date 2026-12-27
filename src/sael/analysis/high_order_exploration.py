@@ -40,6 +40,10 @@ def skeleton_count(kind, n, k, max_arity):
 
 
 def skeleton_at(kind, operations, k, ordinal, max_arity):
+    # Catalog order is stable by ID, independent of the caller's input order.
+    operations = sorted(operations)
+    if len(set(operations)) != len(operations):
+        raise ValueError("Operations must be distinct")
     n = len(operations)
     if type(ordinal) is not int or not 0 <= ordinal < skeleton_count(kind, n, k, max_arity):
         raise ValueError("Ordinal out of range")
@@ -117,6 +121,26 @@ def resource_assignments(axes):
         sizes.append(len(values))
     return dict(names=names, total=product_count(sizes),
                 at=lambda i: dict(zip(names, (axes[n][j] for n, j in zip(names, mixed_radix(i, sizes))))))
+
+
+def resource_case_at(axes, ordinal):
+    """Expand registered resource IDs and derive their pairwise identity relations.
+
+    Each axis names an occurrence and its values are IDs in the same resource
+    namespace. Labels for occurrences themselves carry no identity information.
+    """
+    if not isinstance(axes, dict) or any(not isinstance(n, str) or not n for n in axes):
+        raise ValueError("Invalid resource occurrence IDs")
+    if any(not isinstance(values, list) or any(type(v) not in (str, int) or v == "" for v in values)
+           for values in axes.values()):
+        raise ValueError("Resource IDs must be non-empty strings or integers")
+    space = resource_assignments(axes)
+    assignment = space["at"](ordinal)
+    names = space["names"]
+    relations = [dict(left=left, right=right,
+                      kind="same" if assignment[left] == assignment[right] else "distinct")
+                 for i, left in enumerate(names) for right in names[i + 1:]]
+    return dict(assignment=assignment, relations=relations, evaluated=False)
 
 
 def classify_time(domains, approved_schedule=False):
