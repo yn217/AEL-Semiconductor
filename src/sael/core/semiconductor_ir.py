@@ -1960,20 +1960,21 @@ def build_indexes(nodes, edges):
            "artifactToNodes": {}, "spanToNodes": {}}
 
     def add(name, key, value):
-        bucket = idx[name].setdefault(key, [])
-        if value not in bucket:
-            bucket.append(value)
+        idx[name].setdefault(key, set()).add(value)
     instances = {i: n for i, n in nodes.items() if n["kind"] == "Instance"}
+    instances_by_owner = {}
+    for inst, node in instances.items():
+        for owner in {inst, node.get("definitionRef")} - {None}:
+            instances_by_owner.setdefault(owner, []).append(inst)
     for nid in sorted(nodes):
         n = nodes[nid]
         if n["kind"] == "Instance":
-            idx["instanceToPorts"].setdefault(nid, [])
+            idx["instanceToPorts"].setdefault(nid, set())
             if n.get("definitionRef") in nodes:
                 add("definitionToInstances", n["definitionRef"], nid)
         elif n["kind"] == "Port":
-            for inst, node in instances.items():
-                if n["ownerRef"] in (inst, node.get("definitionRef")):
-                    add("instanceToPorts", inst, nid)
+            for inst in instances_by_owner.get(n["ownerRef"], ()):
+                add("instanceToPorts", inst, nid)
         for s in _spans_of(n):
             if isinstance(s, dict) and "artifactId" in s:
                 add("artifactToNodes", s["artifactId"], nid)
