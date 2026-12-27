@@ -63,7 +63,7 @@ def evaluate_spec_expression(text, bindings=None, language=GRAMMAR):
     if language != GRAMMAR:
         return dict(status='unsupported', diagnostics=[dict(
             code='LANGUAGE_VERSION', message=f'language {language!r} is not {GRAMMAR}')])
-    tree = parse_condition(text)
+    tree = _parse(text)
     if tree.get('budget'):
         return dict(status='limit', diagnostics=[dict(
             code='AST_LIMIT', message='expression exceeds the parser budget', budget=tree['budget'])])
@@ -74,10 +74,7 @@ def evaluate_spec_expression(text, bindings=None, language=GRAMMAR):
     if tree['kind'] == 'unknown' and any(op in text for op in _ARITHMETIC):
         return dict(status='unsupported', diagnostics=[dict(
             code='BITS_ARITHMETIC', message='arithmetic needs explicit cast/width contracts; unsupported')])
-    failure = _typecheck(tree, bindings, None)
-    if failure:
-        return dict(status=failure['status'], diagnostics=failure['diagnostics'])
-    result = expr_eval.evaluate(tree, bindings)
+    result = analyze(tree, bindings)
     if result['status'] == 'unknown' and any(item['kind'] in expr_eval._ARITHMETIC for item, _ in _walk(tree)):
         # untyped operands cannot be told apart from Bits, whose arithmetic is unsupported
         return dict(status='unsupported', diagnostics=[dict(
@@ -161,7 +158,11 @@ def _static_type(item, bindings, scope):
         return ('Bool',)
     if kind in _COMPARE:
         left, right = (_static_type(item[side], bindings, scope) for side in ('left', 'right'))
-        if left is not None and right is not None:
+        if left is not None and right is not None and 'Numeric' in (left[0], right[0]):
+            for side_type in (left, right):
+                if side_type[0] not in ('Int', 'UInt', 'Numeric'):
+                    raise _Stop('error', 'TYPE_MISMATCH', f'cannot compare {left[0]} with {right[0]}')
+        elif left is not None and right is not None:
             if left[0] != right[0]:
                 raise _Stop('error', 'TYPE_MISMATCH', f'cannot compare {left[0]} with {right[0]}')
             if left != right:
@@ -173,9 +174,9 @@ def _static_type(item, bindings, scope):
         operand = _static_type(item['operand'], bindings, scope)
         if operand is not None and operand[0] == 'Bits':
             raise _Stop('unsupported', 'BITS_ARITHMETIC', 'arithmetic on Bits is unsupported')
-        if operand is not None and operand[0] != 'Int':
+        if operand is not None and operand[0] not in ('Int', 'Numeric'):
             raise _Stop('error', 'TYPE_MISMATCH', f'unary - needs Int, got {operand[0]}')
-        return operand
+        return operand if operand is not None else ('Numeric',)
     if kind == 'call':
         if item['name'] not in _FUNCTIONS:
             raise _Stop('unsupported', 'FUNCTION_NOT_ALLOWED', f"function {item['name']!r} is not in the allow-list")
@@ -193,11 +194,12 @@ def _numeric_type(name, types):
     for t in known:
         if t[0] == 'Bits':
             raise _Stop('unsupported', 'BITS_ARITHMETIC', f'{name} on Bits is unsupported until width/sign/overflow are specified')
-        if t[0] not in ('Int', 'UInt'):
+        if t[0] not in ('Int', 'UInt', 'Numeric'):
             raise _Stop('error', 'TYPE_MISMATCH', f'{name} needs Int/UInt operands, got {t[0]}')
-    if len(set(known)) > 1:
+    concrete = {t for t in known if t[0] != 'Numeric'}
+    if len(concrete) > 1:
         raise _Stop('error', 'TYPE_MISMATCH', f'{name} needs the same type on both sides')
-    return known[0] if known else None
+    return concrete.pop() if concrete else ('Numeric',)
 
 
 _ARITY = {'is_known': 1, 'clog2': 1, 'ceil_div': 2, 'wrap_inc': 2}
@@ -231,13 +233,17 @@ def _typecheck(tree, bindings, scope):
     return None
 
 
+def _parse(text):
+    # a node needs at most 2 tokens (group), so more tokens than 2*MAX_NODES means more than MAX_NODES nodes
+    return parse_condition(text, max_chars=None, max_tokens=2 * MAX_NODES, max_depth=MAX_DEPTH, arithmetic=True)
+
+
 def analyze(source, bindings=None, scope=None, cancelled=None):
     """source: condition text or an AST from spec_expression. scope: optional {name: type tuple or None}
     of declared symbols; without it any name resolves as an observable that may be unobserved."""
     bindings = bindings or {}
     if isinstance(source, str):
-        # a node needs at most 2 tokens (group), so more tokens than 2*MAX_NODES means more than MAX_NODES nodes
-        tree = parse_condition(source, max_chars=None, max_tokens=2 * MAX_NODES, max_depth=MAX_DEPTH, arithmetic=True)
+        tree = _parse(source)
         if tree.get('budget'):
             return _fail('limit', 'AST_LIMIT', 'expression exceeds the depth or node limit', 'parse')
     else:

@@ -37,10 +37,10 @@ class ExpressionEngineScopeTests(unittest.TestCase):
             self.assertEqual((result['status'], result['stage'], codes(result)), ('error', 'parse', ['INVALID_AST']))
 
     def test_parser_budget_precedes_extension_detection(self):
-        result = engine.evaluate_spec_expression('a + ' * 2000 + 'a[0]')
+        result = engine.evaluate_spec_expression('!' * 200 + 'a')
         self.assertEqual((result['status'], codes(result)), ('limit', ['AST_LIMIT']))
-        self.assertEqual(result['diagnostics'][0]['budget'], 'chars')
-
+        self.assertEqual(result['diagnostics'][0]['budget'], 'depth')
+        self.assertEqual(engine.evaluate_spec_expression('a[0]')['diagnostics'][0]['code'], 'LATER_EXTENSION')
     def test_profile_declares_scope_and_no_sv_compatibility(self):
         p = engine.profile()
         self.assertEqual(p['grammar'], 'sael-expr-v1')
@@ -367,7 +367,7 @@ class StagedPipelineTests(unittest.TestCase):
         for result in (analyze(text), evaluate_condition(text)):
             self.assertEqual((result['status'], codes(result)), ('limit', ['INT_LITERAL_TOO_LARGE']))
         self.assertEqual((engine.evaluate_spec_expression(text)['status'], codes(engine.evaluate_spec_expression(text))),
-                         ('limit', ['AST_LIMIT']))
+                         ('limit', ['INT_LITERAL_TOO_LARGE']))
 
     def test_huge_decimal_literal_in_sized_literal_is_a_limit_diagnostic(self):
         result = evaluate_condition("8'd" + '9' * 5000 + ' == 1')
@@ -381,6 +381,27 @@ class StagedPipelineTests(unittest.TestCase):
             self.assertEqual((result['status'], codes(result)), ('limit', ['WIDTH_LIMIT']))
         self.assertEqual(evaluate_condition('a == b', dict(a=narrow, b=narrow))['status'], 'value')
 
+
+class NumericOperandsBeforeEvaluationTests(unittest.TestCase):
+    def test_unbound_numeric_in_bool_context_is_type_error_on_both_paths(self):
+        for text in ('(a + b) && (1 == 2)', '(a + b) || (1 == 1)', '-a && (1 == 2)',
+                     'min(a, b) && (1 == 2)', '!(a + b)'):
+            result = analyze(parse_condition(text))
+            self.assertEqual((result['status'], result['stage'], codes(result)), ('error', 'typecheck', ['NOT_BOOL']), text)
+            public = engine.evaluate_spec_expression(text)
+            self.assertEqual((public['status'], codes(public)), ('error', ['NOT_BOOL']), text)
+
+    def test_numeric_compared_with_bool_is_type_mismatch(self):
+        result = analyze(parse_condition('(a + b) == (1 == 2)'))
+        self.assertEqual((result['status'], codes(result)), ('error', ['TYPE_MISMATCH']))
+
+    def test_unbound_numeric_compare_stays_undecided(self):
+        result = analyze(parse_condition('(a + b) == 3'))
+        self.assertEqual(result['status'], 'unknown')
+
+    def test_public_path_reports_dependencies_after_typecheck(self):
+        result = engine.evaluate_spec_expression('a == 1 && b', dict(a=I(1), b=B(True)))
+        self.assertEqual((result['status'], result['stage'], result['dependencies']), ('value', 'evaluate', ['a', 'b']))
 
 if __name__ == '__main__':
     unittest.main()
