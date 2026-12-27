@@ -117,6 +117,21 @@
   {"old_path": "semantic_trace_bundles.py", "new_path": "src/sael/traceability/semantic_trace_bundles.py", "old_path_now": "compat-wrapper", "subpackage": "traceability"},
   {"old_path": "semantic_trace_metrics.py", "new_path": "src/sael/traceability/semantic_trace_metrics.py", "old_path_now": "compat-wrapper", "subpackage": "traceability"},
   {"old_path": "semantic_trace_pipeline.py", "new_path": "src/sael/traceability/semantic_trace_pipeline.py", "old_path_now": "compat-wrapper", "subpackage": "traceability"}
+,
+  {"old_path": "gap_drafts.py", "new_path": "src/sael/analysis/gap_drafts.py", "old_path_now": "compat-wrapper", "subpackage": "analysis"},
+  {"old_path": "gap_questions.py", "new_path": "src/sael/analysis/gap_questions.py", "old_path_now": "compat-wrapper", "subpackage": "analysis"},
+  {"old_path": "gap_refutation.py", "new_path": "src/sael/analysis/gap_refutation.py", "old_path_now": "compat-wrapper", "subpackage": "analysis"},
+  {"old_path": "gap_review.py", "new_path": "src/sael/analysis/gap_review.py", "old_path_now": "compat-wrapper", "subpackage": "analysis"},
+  {"old_path": "gap_workbench.py", "new_path": "src/sael/analysis/gap_workbench.py", "old_path_now": "compat-wrapper", "subpackage": "analysis"},
+  {"old_path": "finding_ledger.py", "new_path": "src/sael/analysis/finding_ledger.py", "old_path_now": "compat-wrapper", "subpackage": "analysis"},
+  {"old_path": "implicit_gap.py", "new_path": "src/sael/analysis/implicit_gap.py", "old_path_now": "compat-wrapper", "subpackage": "analysis"},
+  {"old_path": "compare_workbench.py", "new_path": "src/sael/analysis/compare_workbench.py", "old_path_now": "compat-wrapper", "subpackage": "analysis"},
+  {"old_path": "negative_decision.py", "new_path": "src/sael/analysis/negative_decision.py", "old_path_now": "compat-wrapper", "subpackage": "analysis"},
+  {"old_path": "negative_workbench.py", "new_path": "src/sael/analysis/negative_workbench.py", "old_path_now": "compat-wrapper", "subpackage": "analysis"},
+  {"old_path": "gap_approval.py", "new_path": "src/sael/review/gap_approval.py", "old_path_now": "compat-wrapper", "subpackage": "review"},
+  {"old_path": "extraction_review.py", "new_path": "src/sael/review/extraction_review.py", "old_path_now": "compat-wrapper", "subpackage": "review"},
+  {"old_path": "review_workbench.py", "new_path": "src/sael/review/review_workbench.py", "old_path_now": "compat-wrapper", "subpackage": "review"},
+  {"old_path": "requirement_origin.py", "new_path": "src/sael/traceability/requirement_origin.py", "old_path_now": "compat-wrapper", "subpackage": "traceability"}
  ],
  "not_moved": "All other root-level modules remain in place and are shipped via py-modules in pyproject.toml. Which subpackage each belongs to is not specified, so no assignment is guessed."
 }
