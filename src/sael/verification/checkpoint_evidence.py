@@ -11,7 +11,8 @@ class CheckpointEvidence:
             if run["profileId"] != model.profile or run.get("lifecycle") == "deprecated":
                 continue
             state = getattr(model, "runs", {}).get(run["id"], "blocked")
-            manifest = {key: run.get(key) for key in ("profileId", "seed", "startedAt", "endedAt", "inputs", "commandArtifactId")}
+            manifest = {key: run.get(key) for key in ("runId", "profileId", "seed", "startedAt", "endedAt", "inputs",
+                                                       "tool", "provenance", "artifacts", "commandArtifactId")}
             for result in run["results"]:
                 key = result["patternId"], result["checkpointId"]
                 command = getattr(model, "command_checks", {}).get(run["id"], "unverified")

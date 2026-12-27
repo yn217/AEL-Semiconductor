@@ -3871,10 +3871,11 @@ async function loadCompareEvidence(container,pattern,checkpoint,start=0,dedicate
         const details=document.createElement('details'), summary=document.createElement('summary')
         summary.textContent='実行条件・入力版';details.append(summary)
         const manifest=item.manifest, fields=document.createElement('dl')
-        for(const [name,value] of Object.entries({Profile:manifest.profileId,Seed:manifest.seed,
-          '開始':manifest.startedAt,'終了':manifest.endedAt,...manifest.inputs})){
+        for(const [name,value] of Object.entries({Run:manifest.runId,Profile:manifest.profileId,Seed:manifest.seed,
+          'ツール':manifest.tool,'出所':manifest.provenance,'原本成果物':manifest.artifacts,
+          'コマンド原本':manifest.commandArtifactId,'開始':manifest.startedAt,'終了':manifest.endedAt,...manifest.inputs})){
           const term=document.createElement('dt'), definition=document.createElement('dd')
-          term.textContent=name;definition.textContent=value??'未記録';definition.style.overflowWrap='anywhere'
+          term.textContent=name;definition.textContent=value==null?'未記録':typeof value==='object'?JSON.stringify(value):String(value);definition.style.overflowWrap='anywhere'
           fields.append(term,definition)
         }
         details.append(fields);row.append(details)

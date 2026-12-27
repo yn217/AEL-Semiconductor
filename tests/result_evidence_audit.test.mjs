@@ -14,12 +14,15 @@ test('synthetic and stale PASS are never current evidence', () => {
 
 test('compare all recorded inputs and retain missing values as unknown', () => {
   const rows = compareEvidenceRuns(
-    {manifest:{seed:0, inputs:{rtlDigest:'old', custom:'a'}}},
-    {manifest:{seed:0, inputs:{rtlDigest:'new', extra:'b'}}})
+    {manifest:{seed:0, tool:{name:'sim',version:'1'}, provenance:'imported', inputs:{rtlDigest:'old', custom:'a'}}},
+    {manifest:{seed:0, tool:{name:'sim',version:'2'}, provenance:'synthetic', inputs:{rtlDigest:'new', extra:'b'}}})
   const state = key => rows.find(row => row.key === key).state
   assert.equal(state('seed'), 'same')
   assert.equal(state('inputs.rtlDigest'), 'changed')
   assert.equal(state('inputs.custom'), 'unknown')
   assert.equal(state('inputs.extra'), 'unknown')
+  assert.equal(state('tool.name'), 'same')
+  assert.equal(state('tool.version'), 'changed')
+  assert.equal(state('provenance'), 'changed')
   assert.equal(displayEvidenceValue(0), '0')
 })
