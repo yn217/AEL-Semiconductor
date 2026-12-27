@@ -3820,10 +3820,27 @@ def prepare_change_scope(project, base_commit, target_paths, *, evidence_paths=(
     return change_scope.build_manifest(base_commit, targets, required_evidence=evidence, non_targets=non_targets)
 
 
+def prepare_bound_change_scope(project, descriptor, target_paths, *, evidence_paths=(), non_targets=()):
+    """Prepare an explicitly scoped session without collecting additional files."""
+    from sael.analysis.change_session import prepare_session
+    return prepare_session(project, descriptor, target_paths, evidence_paths, non_targets)
+
+
 def check_generated_edit(project, changes, *, allowed_paths, base_tree_digest, timeout=120,
-                         scope_manifest=None, current_base=None):
+                         scope_manifest=None, current_base=None, current_context=None, trusted_handoff=None):
     """Check a draft against caller-owned scope. Never apply or approve it."""
     import ai_change_gate
+    if trusted_handoff is not None:
+        from sael.core.candidate_check_handoff import check_handoff
+        return check_handoff(project, dict(changes=changes), trusted_handoff,
+                             current_base=current_base, timeout=timeout)
+    if isinstance(scope_manifest, dict) and scope_manifest.get("schema") == "change-session/1":
+        from sael.analysis.change_session import verify_session
+        check = verify_session(scope_manifest, project, current_context)
+        if check["status"] != "verified":
+            return dict(status=check["status"], scopeCheck=check, eligible=False, sourceModified=False)
+        current_base = current_context["baseCommit"]
+        scope_manifest = scope_manifest["manifest"]
     if scope_manifest is not None:
         import change_scope
         check = change_scope.verify_inputs(scope_manifest, project, current_base)
