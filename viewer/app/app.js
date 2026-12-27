@@ -652,11 +652,7 @@ bindLazyButton(rasContractButton,async()=>{
     window.dispatchEvent(new CustomEvent('sael:anchor-jump',{detail:{id}}))})
 },error=>{$('notice').textContent=error.message})
 window.addEventListener('sael:anchor-jump',event=>{
-  const id=event.detail.id
-  const anchor=byKind('Anchor').find(a=>a.id===id&&a.valid)
-  if(!anchor){$('notice').textContent='根拠anchorを解決できません: '+id;return}
-  window.dispatchEvent(new CustomEvent('sael:source-jump',{
-    detail:{artifact:anchor.artifact,span:anchor.snapshot.span,search:true,relatedIds:[id]}}))
+  openAnalysisAnchor(event.detail.id)
 })
 window.addEventListener('sael:fsm-select',async event=>{
   const {anchors=[],targetKind}=event.detail||{}
@@ -677,12 +673,7 @@ addressSpaceButton.textContent='アドレス空間'
 diagnosticsButton.before(addressSpaceButton)
 bindLazyButton(addressSpaceButton,async()=>{
   const {setupAddressSpace}=await import('../features/contracts/address-space.mjs')
-  setupAddressSpace(addressSpaceButton,{request:fetch,snapshot,jump:(anchorId)=>{
-    const anchor=byKind('Anchor').find(a=>a.id===anchorId&&a.valid)
-    if(!anchor){$('notice').textContent='根拠anchorを解決できません: '+anchorId;return}
-    window.dispatchEvent(new CustomEvent('sael:source-jump',{
-      detail:{artifact:anchor.artifact,span:anchor.snapshot.span,search:true,relatedIds:[anchorId]}}))
-  }})
+  setupAddressSpace(addressSpaceButton,{request:fetch,snapshot,jump:openAnalysisAnchor})
 },error=>{$('notice').textContent=error.message})
 const clockResetButton=document.createElement('button')
 async function openAnalysisAnchor(ref){
@@ -735,6 +726,13 @@ bindLazyButton(coherencyButton,async()=>{
     window.dispatchEvent(new CustomEvent('sael:source-jump',{
       detail:{artifact:anchor.artifact,span:anchor.snapshot.span,search:true,relatedIds:[anchorId]}}))
   }})
+},error=>{$('notice').textContent=error.message})
+const orderingButton=document.createElement('button')
+orderingButton.textContent='Transaction Ordering'
+diagnosticsButton.before(orderingButton)
+bindLazyButton(orderingButton,async()=>{
+  const {setupTransactionOrdering}=await import('../features/contracts/transaction-ordering-workbench.mjs')
+  setupTransactionOrdering(orderingButton,{request:fetch,snapshot,onAnchor:openAnalysisAnchor})
 },error=>{$('notice').textContent=error.message})
 const timelineButton=document.createElement('button')
 timelineButton.textContent='Transactionタイムライン'

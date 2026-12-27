@@ -99,10 +99,7 @@ class At(unittest.TestCase):
         without_anchor = dict(base, memories=[dict(id='m0')])
         self.assertNotIn('anchorRef', d.build_view(without_anchor, None, 'P1', 'S1')['memories']['rows'][0])
 
-    # Not implemented: docs/49 defines RTL extraction and verification plan as separate records, but does not name
-    # the RTL/pattern anchor fields, so the view cannot expose a jump target for them without a spec decision.
-    @unittest.expectedFailure
-    def test_at04_rtl_pattern_navigation_not_implemented(self):
+    def test_at04_explicit_rtl_pattern_navigation_targets(self):
         contract = dict(profile='P1', snapshot='S1', modes=[], chains=[], memories=[dict(id='m0', anchorRef='SPEC#m0')],
                         memoryTests=[dict(id='MB1', memoryRef='m0', algorithmRef='march', startEvent='s', doneEvent='d',
                                           resultRule='r', rtlAnchorRef='RTL#mb1', patternAnchorRef='PAT#mb1')])

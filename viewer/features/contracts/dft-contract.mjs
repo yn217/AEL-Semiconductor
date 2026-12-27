@@ -1,7 +1,16 @@
 import {jumpToAnchor} from '../../components/hierarchy.js'
 // Renders Core results (dft_contract.py build_view) as table models. No judgement here: unknown stays unknown.
 const cell=v=>v===undefined||v===null||v===''||(typeof v==='object'&&!Array.isArray(v))?'unknown':Array.isArray(v)?v.join(', '):String(v)
-const table=(columns,rows)=>({columns,rows:rows.map(r=>({id:r.id,anchorRef:r.anchorRef,span:r.span,cells:columns.map(c=>cell(r[c]))}))})
+const table=(columns,rows)=>({columns,rows:rows.map(r=>({id:r.id,anchorRef:r.anchorRef,span:r.span,
+  reportAnchorRef:typeof r.reportAnchorRef==='string'&&r.reportAnchorRef?r.reportAnchorRef:null,
+  rtlAnchorRefs:Array.isArray(r.rtlAnchorRefs)?r.rtlAnchorRefs:[],
+  patternAnchorRefs:Array.isArray(r.patternAnchorRefs)?r.patternAnchorRefs:[],
+  cells:columns.map(c=>cell(r[c]))}))})
+export function dftScopeState(view,context){
+  const valid=v=>typeof v==='string'&&v.trim().length>0
+  if(![view?.snapshot,view?.profile,context?.snapshot,context?.profile].every(valid))return 'unknown'
+  return view.snapshot===context.snapshot&&view.profile===context.profile?'current':'stale'
+}
 export function dftTables(view){
   if(!view||!view.modes)throw new Error('dft view required')
   return {
@@ -15,7 +24,12 @@ export function dftTables(view){
 }
 export function selectDftRow(tables,section,id){
   const row=tables[section]?.rows.find(r=>r.id===id)
-  return row?{id:row.id,anchorRef:row.anchorRef??null,span:row.span??null}:null
+  if(!row)return null
+  const selection={id:row.id,anchorRef:row.anchorRef??null,span:row.span??null}
+  if(row.reportAnchorRef)selection.reportAnchorRef=row.reportAnchorRef
+  if(row.rtlAnchorRefs.length)selection.rtlAnchorRefs=row.rtlAnchorRefs
+  if(row.patternAnchorRefs.length)selection.patternAnchorRefs=row.patternAnchorRefs
+  return selection
 }
 export function findingTarget(finding,tables){
   const key=finding.id??finding.testRef??finding.memoryRef
@@ -41,11 +55,13 @@ export function renderDftContract(host,payload,context,onSelect){
   if(!payload||!payload.modes){
     const none=document.createElement('p');none.dataset.status='missing';none.textContent=UNJUDGED;host.append(none);return
   }
-  const stale=payload.snapshot!==context.snapshot||payload.profile!==context.profile
-  host.dataset.state=stale?'stale':'current'
+  const state=dftScopeState(payload,context)
+  const stale=state==='stale'
+  host.dataset.state=state
   const head=document.createElement('p')
   head.dataset.role='status'
-  head.textContent=stale?'版またはprofileが現在と異なります（古い結果）':`${payload.snapshot} / ${payload.profile}`
+  head.textContent=stale?'版またはprofileが現在と異なります（古い結果）':
+    state==='unknown'?UNJUDGED:`${payload.snapshot} / ${payload.profile}`
   host.append(head)
   const tables=dftTables(payload)
   const choose=(section,id)=>{
@@ -55,7 +71,9 @@ export function renderDftContract(host,payload,context,onSelect){
     tr.setAttribute('aria-selected','true')
     tr.scrollIntoView?.({block:'nearest'})
     host.dataset.selected=id
-    onSelect?.(section,selectDftRow(tables,section,id))
+    const selection=selectDftRow(tables,section,id)
+    // The common source viewer is pinned to the current snapshot.
+    onSelect?.(section,state==='current'?selection:{id,anchorRef:null,span:null})
   }
   for(const [section,title] of SECTIONS){
     const t=tables[section]
@@ -68,7 +86,7 @@ export function renderDftContract(host,payload,context,onSelect){
       const tr=body.insertRow();tr.dataset.id=row.id??''
       tr.onclick=()=>choose(section,row.id)
       t.columns.forEach((c,i)=>{
-        const td=tr.insertCell();const text=row.cells[i]
+        const td=tr.insertCell();const text=state==='unknown'?'unknown':row.cells[i]
         td.dataset.field=c;td.dataset.state=cellState(text,stale)
         td.textContent=text==='unknown'?UNJUDGED:text
       })
@@ -102,23 +120,55 @@ export function setupDftContract(button,{request,snapshot}){
     '<label>contract JSON <textarea data-contract rows="6" cols="60"></textarea></label> '+
     '<label>report JSON <textarea data-report rows="4" cols="60"></textarea></label> '+
     '<button data-load>表示</button><p role="status" data-status></p><div data-host></div>'+
-    '<button data-open-source disabled>選択行の原文を開く</button>'
+    '<button data-open-source disabled>選択行の原文を開く</button> '+
+    '<button data-open-report disabled>外部報告の原文を開く</button> '+
+    '<select data-rtl-anchor aria-label="RTL原文"></select><button data-open-rtl disabled>RTLを開く</button> '+
+    '<select data-pattern-anchor aria-label="検証パタン原文"></select><button data-open-pattern disabled>検証パタンを開く</button>'
   document.body.append(dialog)
   const $=s=>dialog.querySelector(s)
+  const returnButton=document.createElement('button')
+  returnButton.type='button'
+  returnButton.textContent='DFT選択に戻る'
+  returnButton.hidden=true
+  button.after(returnButton)
+  let selection=null,returnSelection=null
+  const setAnchors=(type,refs=[])=>{
+    const list=$('[data-'+type+'-anchor]')
+    list.replaceChildren()
+    for(const ref of refs){
+      const option=document.createElement('option')
+      option.value=ref;option.textContent=ref;list.append(option)
+    }
+    $('[data-open-'+type+']').disabled=!refs.length
+  }
   $('[data-contract]').value=JSON.stringify({profile:snapshot.profileId,snapshot:snapshot.snapshotId,modes:[],chains:[],memories:[],memoryTests:[]})
   const setSelection=sel=>{
     dialog.dataset.selection=sel?sel.id:''
     dialog.dataset.selectionAnchor=sel?.anchorRef??''
+    dialog.dataset.reportAnchor=sel?.reportAnchorRef??''
     $('[data-open-source]').disabled=!sel?.anchorRef
+    $('[data-open-report]').disabled=!sel?.reportAnchorRef
+    setAnchors('rtl',sel?.rtlAnchorRefs)
+    setAnchors('pattern',sel?.patternAnchorRefs)
   }
-  $('[data-open-source]').onclick=()=>{
-    const anchor=dialog.dataset.selectionAnchor
+  const openAnchor=anchor=>{
     if(!anchor)return
+    returnSelection=selection
+    returnButton.hidden=!returnSelection
     dialog.close()
     jumpToAnchor(anchor)
   }
+  $('[data-open-source]').onclick=()=>{
+    openAnchor(dialog.dataset.selectionAnchor)
+  }
+  $('[data-open-report]').onclick=()=>{
+    openAnchor(dialog.dataset.reportAnchor)
+  }
+  for(const type of ['rtl','pattern']){
+    $('[data-open-'+type+']').onclick=()=>openAnchor($('[data-'+type+'-anchor]').value)
+  }
   let active=null
-  async function load(){
+  async function load(restore=null){
     active?.abort()
     const controller=new AbortController();active=controller
     const query=new URLSearchParams({profile:snapshot.profileId,snapshot:snapshot.snapshotId,contract:$('[data-contract]').value})
@@ -131,8 +181,14 @@ export function setupDftContract(button,{request,snapshot}){
       if(controller.signal.aborted)return
       $('[data-status]').textContent=''
       setSelection(null)
-      renderDftContract($('[data-host]'),result.data,{snapshot:snapshot.snapshotId,profile:snapshot.profileId},
-        (section,sel)=>setSelection(sel))
+      const host=$('[data-host]')
+      renderDftContract(host,result.data,{snapshot:snapshot.snapshotId,profile:snapshot.profileId},
+        (section,sel)=>{selection={section,id:sel.id};setSelection(sel)})
+      if(restore){
+        const table=host.querySelector('table[data-role="'+restore.section+'"]')
+        const row=[...(table?.querySelectorAll('tr')||[])].find(r=>r.dataset.id===restore.id)
+        row?.click()
+      }
     }catch(error){
       if(!controller.signal.aborted){$('[data-status]').textContent=error.message;$('[data-host]').replaceChildren()}
     }
@@ -141,4 +197,5 @@ export function setupDftContract(button,{request,snapshot}){
   $('[data-close]').onclick=()=>dialog.close()
   dialog.onclose=()=>{active?.abort();active=null}
   button.onclick=()=>{dialog.showModal();load()}
+  returnButton.onclick=()=>{dialog.showModal();load(returnSelection)}
 }
