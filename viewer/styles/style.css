@@ -787,3 +787,12 @@ dialog[aria-label="RTL 設計単位"] [data-units] button{text-align:left;overfl
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{scroll-behavior:auto!important;animation-duration:0.01ms!important;transition-duration:0.01ms!important}
 }
+
+.verification-semantic-compare{display:grid;gap:12px;min-height:240px}
+.verification-semantic-compare[data-split=horizontal]{grid-template-columns:repeat(2,minmax(0,1fr))}
+.verification-semantic-compare[data-split=vertical]{grid-template-columns:minmax(0,1fr)}
+.verification-semantic-compare>section{min-width:0;max-height:42vh;overflow:auto;border:1px solid var(--line);padding:10px}
+.verification-semantic-compare[data-split=vertical]>section{max-height:25vh}
+.verification-semantic-actions{position:sticky;bottom:0;background:var(--panel);border-top:1px solid var(--line);padding:8px;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.verification-semantic-actions textarea{min-height:42px;flex:1 1 200px}
+@media(max-width:700px){.verification-semantic-compare[data-split=horizontal]{grid-template-columns:minmax(0,1fr)}}

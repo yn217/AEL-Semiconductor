@@ -12,7 +12,7 @@ export function setupVerificationSources(button,{request,snapshot,getSelection=(
   const node=(tag,text)=>{const e=document.createElement(tag);e.textContent=text;return e}
   let controller=null,reviewController=null,offset=0,following=null,pattern=''
   const drafts=new Map()
-  let pageItems=[]
+  let pageItems=[], split='horizontal'
   async function semantic(operation,body,signal){
     const response=await request('/api/v1/verification-semantic-review',{method:'POST',signal,
       headers:{'Content-Type':'application/json','X-SAEL-Session':snapshot.session||'','X-SAEL-Confirm':'yes'},
@@ -39,7 +39,17 @@ export function setupVerificationSources(button,{request,snapshot,getSelection=(
       followingButton.onclick=()=>index<pageItems.length-1?review(pageItems[index+1].traceId):load(following,'first')
       host.append(prior,followingButton)
       const comparison=node('div',''), plan=node('section',''), source=node('section',''), preview=node('pre','')
-      comparison.style.cssText='display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:1rem'
+      comparison.className='verification-semantic-compare'
+      const layout=node('nav',''), leftRight=node('button','左右分割'), topBottom=node('button','上下分割')
+      function arrange(){
+        comparison.dataset.split=split
+        leftRight.setAttribute('aria-pressed',String(split==='horizontal'))
+        topBottom.setAttribute('aria-pressed',String(split==='vertical'))
+      }
+      leftRight.onclick=()=>{split='horizontal';arrange()}
+      topBottom.onclick=()=>{split='vertical';arrange()}
+      layout.append(leftRight,topBottom);arrange();host.append(layout)
+      plan.setAttribute('aria-label','検証計画');source.setAttribute('aria-label','実装原文')
       preview.style.cssText='white-space:pre-wrap;max-height:260px;overflow:auto'
       plan.append(node('strong',ctx.patternId+' · 検証計画'))
       for(const p of ctx.preconditions)plan.append(node('p',p.id+' · '+p.text))
@@ -196,7 +206,9 @@ export function setupVerificationSources(button,{request,snapshot,getSelection=(
         }catch(error){if(!signal.aborted){status.textContent=error.message+' · 入力は保持しています。';save.disabled=false}}
         finally{aspect.disabled=state.disabled=reason.disabled=reload.disabled=false}
       }
-      host.append(progress,aspect,previous,next,unresolved,evidence,state,reason,confirmation,save,reload);display()
+      const actions=node('section','');actions.className='verification-semantic-actions'
+      actions.append(state,reason,confirmation,save,reload)
+      host.append(progress,aspect,previous,next,unresolved,evidence,actions);display()
     }catch(error){if(!signal.aborted)host.replaceChildren(node('p',error.message))}
   }
   async function load(start=0,openItem=null){
