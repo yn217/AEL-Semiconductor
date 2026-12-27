@@ -123,6 +123,21 @@ class DecisionTableTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             preview.page(0, 20, {"axis-00": "missing"})
 
+    def test_ext148_cursor_after_empty_scan_above_js_integer_limit(self):
+        table = dict(id="DT-CURSOR", profileId="default", rules=[], outputs=[dict(id="out")],
+                     axes=[dict(id=f"axis-{i:02}", partitions=[dict(id="0"), dict(id="1")])
+                           for i in range(60)])
+        preview = DecisionTablePreview(table)
+        start = 2 ** 59 + 1
+        page = preview.page(start, 2, search="not-present")
+        self.assertEqual(page["rows"], [])
+        self.assertEqual(page["start"], str(start))
+        self.assertEqual(page["next"], str(start + 1000))
+        resumed = preview.page(int(page["next"]), 2)
+        self.assertEqual(resumed["start"], str(start + 1000))
+        self.assertEqual(resumed["next"], str(start + 1002))
+        self.assertFalse(resumed["constraintsEvaluated"])
+
     def test_excessive_ordinal_space_rejected(self):
         table = dict(id="DT-LARGE", profileId="default", rules=[], outputs=[dict(id="out")],
                      axes=[dict(id=f"axis-{i}", partitions=[dict(id="0"), dict(id="1")])
