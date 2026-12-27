@@ -649,7 +649,7 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
       if(data.downstream){
         const section=node('section','')
         section.append(node('h3','RTL・検証の対応状況'))
-        const states={no_link:'未関連付け',candidate_only:'候補のみ',approved:'承認リンクあり'}
+        const states={partial:'\u4e00\u90e8\u627f\u8a8d',no_link:'未関連付け',candidate_only:'候補のみ',approved:'承認リンクあり'}
         for(const [key,label] of [['rtl','RTL'],['verification','検証']]){
           const standing=data.downstream[key]
           section.append(node('strong',label+' · '+(states[standing.status]||standing.status)))
@@ -992,7 +992,7 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
           recheckList.append(entry)
         }
       }
-      const linkStates={no_link:'未関連付け',candidate_only:'候補のみ',approved:'承認リンクあり'}
+      const linkStates={partial:'\u4e00\u90e8\u627f\u8a8d',no_link:'未関連付け',candidate_only:'候補のみ',approved:'承認リンクあり'}
       const impactButton=action('影響範囲を表示',async()=>{
         const d=selectedDraft()
         if(!d||impactButton.disabled)return
