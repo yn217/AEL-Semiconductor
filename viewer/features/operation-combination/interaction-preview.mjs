@@ -344,7 +344,7 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
     }catch(error){if(ticket===reportTicket)reportArea.textContent=error.message}
     finally{if(ticket===reportTicket)reportFile.value=''}
   }
-  let controller=null, gapController=null, row=0, col=0, kind='same_edge', digest=null, gapsOnly=false, selectedPair=null, gapPos={group:null,start:0,id:null,resume:false,view:null}
+  let controller=null, gapController=null, row=0, col=0, kind='same_edge', digest=null, gapsOnly=false, selectedPair=null, gapPos={group:null,start:0,id:null,resume:false,view:null,code:'',q:''}
   let returnToGap=null, restoreExcerpts=new Set()
   let draftRevision=null, exportController=null
   const editor=document.createElement('dialog')
@@ -644,7 +644,8 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
     gapController?.abort();gapController=new AbortController()
     const signal=gapController.signal, box=el('gaplist')
     try{
-      const query=new URLSearchParams({snapshot:snapshot.snapshotId,start:String(start),size:'20',...(group?{group}:{})})
+      const query=new URLSearchParams({snapshot:snapshot.snapshotId,start:String(start),size:'20',...(group?{group}:{}),
+        ...(gapPos.code?{code:gapPos.code}:{}),...(gapPos.q?{q:gapPos.q}:{})})
       const res=await request('/api/v1/gaps?'+query,{signal,headers:{'X-SAEL-Session':snapshot.session||''}})
       if(!res.ok)throw Error('仕様不足の候補を取得できません。')
       const data=await res.json()
@@ -652,6 +653,25 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
       if(data.snapshotId!==snapshot.snapshotId)throw Error('候補の版が変わりました。閉じて開き直してください。')
       box.replaceChildren(node('p','確認済み '+data.confirmed+' · 解決済み '+data.resolved+
         ' · リスク受容 '+(data.acceptedRisk||0)+'。検証結果は別に管理します。'))
+      const filter=document.createElement('form')
+      filter.setAttribute('aria-label','候補の絞り込み')
+      const codeField=document.createElement('input')
+      codeField.name='code';codeField.maxLength=40;codeField.pattern='[a-z_]{0,40}';codeField.value=gapPos.code
+      codeField.setAttribute('aria-label','診断種別')
+      const qField=document.createElement('input')
+      qField.name='q';qField.maxLength=100;qField.value=gapPos.q;qField.setAttribute('aria-label','検索')
+      const apply=document.createElement('button')
+      apply.type='submit';apply.textContent='絞り込む'
+      filter.append(codeField,qField,apply)
+      filter.addEventListener('submit',event=>{
+        event.preventDefault()
+        if(!codeField.checkValidity())return
+        gapPos.code=codeField.value.trim();gapPos.q=qField.value.trim()
+        gapPos.id=null;gapPos.view=null;restoreExcerpts.clear()
+        controller?.abort();el('detail').replaceChildren()
+        gapList(gapPos.group,0)
+      })
+      box.append(filter)
       const bar=node('div','')
       for(const key of Object.keys(groupLabels)){
         const b=action(groupLabels[key]+' '+(data.counts[key]||0),()=>{
@@ -1567,7 +1587,7 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
       gapPos.resume=false;dialog.showModal()
       matrix().then(()=>gapList(gapPos.group,gapPos.start,gapPos.id));return
     }
-    gapPos.group=null;gapPos.start=0;gapPos.id=null;gapPos.view=null;restoreExcerpts.clear()
+    gapPos.group=null;gapPos.start=0;gapPos.id=null;gapPos.view=null;gapPos.code='';gapPos.q='';restoreExcerpts.clear()
     if(takeCombinationResume(button)){dialog.showModal();matrix();gapList(null);return}
     row=col=0;kind='same_edge';digest=null;selectedPair=null;draftRevision=null
     el('draft-view').checked=false;el('gaplist').hidden=false;dialog.showModal();matrix();gapList(null)

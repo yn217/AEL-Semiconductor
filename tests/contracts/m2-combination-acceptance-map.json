@@ -302,11 +302,11 @@
       "target": "DEV-020",
       "scope": "full",
       "verification": "not_run",
-      "targetCommit": "c1dd32c3",
+      "targetCommit": "97fdb0fe",
       "environment": "Windows 10 Home 10.0.19045 / Git Bash / Python 3.10.9 / 実ブラウザなし",
       "reproduction": "Gap一覧の画面操作（ブラウザ）は未実施",
       "executionResult": "未実行",
-      "unmetReason": "Gap一覧の検索・担当・状態フィルタ、件数区分の表示が未実装。ブラウザ確認未実施"
+      "unmetReason": "競合規則の優先順位根拠を選んで記録する操作が未実装（仕様の記録形式の判断待ち）。担当・状態フィルタと候補・未判定の件数表示が未実装。ブラウザ確認未実施"
     },
     {
       "id": "GREV-AT-02",
@@ -315,11 +315,11 @@
       "target": "DEV-020",
       "scope": "full",
       "verification": "not_run",
-      "targetCommit": "c1dd32c3",
+      "targetCommit": "97fdb0fe",
       "environment": "Windows 10 Home 10.0.19045 / Git Bash / Python 3.10.9 / 実ブラウザなし",
       "reproduction": "Gap一覧の画面操作（ブラウザ）は未実施",
       "executionResult": "未実行",
-      "unmetReason": "Gap一覧のフィルタ・件数区分が未実装。ブラウザ確認未実施"
+      "unmetReason": "優先順位の根拠を選んで記録する操作が未実装（仕様の記録形式の判断待ち）。ブラウザ確認未実施"
     },
     {
       "id": "GREV-AT-03",
@@ -380,11 +380,11 @@
       "target": "DEV-020",
       "scope": "full",
       "verification": "not_run",
-      "targetCommit": "c1dd32c3",
+      "targetCommit": "97fdb0fe",
       "environment": "Windows 10 Home 10.0.19045 / Git Bash / Python 3.10.9 / 実ブラウザなし",
       "reproduction": "Gap一覧の画面操作（ブラウザ）は未実施",
       "executionResult": "未実行",
-      "unmetReason": "Gap一覧の件数区分と原文への戻りが未実装。ブラウザ確認未実施"
+      "unmetReason": "Gap一覧の検索・診断種別の入力欄は追加済みだが、絞り込み結果のブラウザ確認は未実施。担当・状態フィルタと候補・未判定の件数表示が未実装"
     }
   ]
 }
