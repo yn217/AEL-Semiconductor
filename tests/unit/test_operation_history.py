@@ -19,6 +19,15 @@ def event(seq, prev, **extra):
 
 
 class OperationHistoryTest(unittest.TestCase):
+    def test_invalid_stream_and_nonfinite_payload_do_not_break_chain_check(self):
+        invalid = oh.normalize(dict(eventId="bad", streamId=[], sequence=1, eventHash="x"))
+        nonfinite = oh.normalize(dict(eventId="nan", streamId="s", sequence=1,
+                                          eventHash="x", value=float("nan")))
+        result = oh.verify_chain([invalid, nonfinite])
+        self.assertFalse(result["ok"])
+        self.assertEqual([p["code"] for p in result["problems"]],
+                         ["invalid_stream_or_sequence", "digest_mismatch"])
+
     def test_imported_identity_claim_cannot_authenticate_actor(self):
         view = oh.normalize(event(1, None, identityAssurance='authenticated'))
         self.assertEqual(view['actor']['assurance'], 'authenticated')

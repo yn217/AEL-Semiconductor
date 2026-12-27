@@ -121,13 +121,20 @@ def verify_chain(events):
         if view['legacy'] and raw.get('eventHash') is None:
             continue
         stream, seq = view['streamId'], view['sequence']
+        if not isinstance(stream, str) or not stream.strip() or type(seq) is not int or seq < 0:
+            problems.append({'eventId': view['eventId'], 'code': 'invalid_stream_or_sequence'})
+            continue
         prev = last.get(stream)
         if prev is not None:
             if seq is None or seq != prev[0] + 1:
                 problems.append({'eventId': view['eventId'], 'code': 'sequence_gap'})
             if raw.get('previousHash') != prev[1]:
                 problems.append({'eventId': view['eventId'], 'code': 'previous_hash_mismatch'})
-        if raw.get('eventHash') != canonical_digest(raw):
+        try:
+            digest = canonical_digest(raw)
+        except (ValueError, TypeError):
+            digest = None
+        if digest is None or raw.get('eventHash') != digest:
             problems.append({'eventId': view['eventId'], 'code': 'digest_mismatch'})
         last[stream] = (seq if seq is not None else -1, raw.get('eventHash'))
     return {'ok': not problems, 'problems': problems,
