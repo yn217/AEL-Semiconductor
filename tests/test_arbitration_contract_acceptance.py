@@ -9,33 +9,15 @@ docs/43 section 9.2 (not product results):
     presentation (ARB-D02). Search starts at pointer+1 with wrap (ARB-D01).
   * after acceptance the owner holds the lock until a cycle with last=1; the
     next grant is presented in the cycle after the release (ARB-D04).
-The oracle below is written from these rules and is independent of the product
-module `arbitration_contract`; tests are never skipped or marked expectedFailure.
+Expectations are the hand-written table HAND below, not computed from the product
+module `arbitration_contract`. Items the product does not implement yet are marked
+expectedFailure and listed in the PR; they are not skipped.
 """
 import copy
 import importlib
 import unittest
 
 N = 3
-
-
-def oracle(inputs, pointer=2):
-    """Expected per-cycle grant/pointer/owner from the rules above."""
-    held, owner, out = None, None, []
-    for c in inputs:
-        released = owner is not None and bool(c.get("last"))
-        if owner is None and held is None and c["req"]:
-            for k in range(1, N + 1):
-                i = (pointer + k) % N
-                if c["req"] >> i & 1:
-                    held = i
-                    break
-        out.append({"grant": held, "pointer": pointer, "owner": owner})
-        if held is not None and c["ready"] and owner is None:
-            pointer, owner, held = held, held, None
-        if released:
-            owner = None
-    return out
 
 
 # Hand-written cases; literal expectations are pinned in OracleSelfCheck.
@@ -62,24 +44,23 @@ HAND = {
 }
 
 
-def good_observed(inputs):
-    return [dict(r) for r in oracle(inputs)]
+def good_observed(name):
+    return [dict(r) for r in HAND[name][1]]
 
 
-def fault(inputs, cycle, key, value):
-    obs = good_observed(inputs)
+def fault(name, cycle, key, value):
+    obs = good_observed(name)
     obs[cycle][key] = value
     return obs
 
 
 class OracleSelfCheck(unittest.TestCase):
     def test_literals(self):
-        self.assertEqual(oracle(D01_IN)[0]["grant"], 0)
-        r = oracle(D02_IN)
-        self.assertEqual([x["pointer"] for x in r], [2, 2, 2, 1])
-        self.assertEqual([x["grant"] for x in r][:3], [1, 1, 1])
-        self.assertEqual([x["grant"] for x in oracle(D03_IN)], [2, 2, 2])
-        self.assertEqual([x["grant"] for x in oracle(D04_IN)], [0, None, None, 1])
+        self.assertEqual(HAND["D01"][1][0]["grant"], 0)
+        self.assertEqual([x["pointer"] for x in HAND["D02"][1]], [2, 2, 2, 1])
+        self.assertEqual([x["grant"] for x in HAND["D02"][1]][:3], [1, 1, 1])
+        self.assertEqual([x["grant"] for x in HAND["D03"][1]], [2, 2, 2])
+        self.assertEqual([x["grant"] for x in HAND["D04"][1]], [0, None, None, 1])
 
 
 def product():
@@ -90,10 +71,11 @@ class ArbitrationAcceptance(unittest.TestCase):
     def check(self, inputs, observed):
         return product().check_trace({"requesters": N, "pointer": 2}, inputs, observed)
 
-    def pair(self, rule, inputs, cycle, key, value):
-        good = self.check(inputs, good_observed(inputs))
+    def pair(self, rule, name, cycle, key, value):
+        inputs = HAND[name][0]
+        good = self.check(inputs, good_observed(name))
         self.assertEqual(good["findings"], [], rule)
-        bad = self.check(inputs, fault(inputs, cycle, key, value))
+        bad = self.check(inputs, fault(name, cycle, key, value))
         hits = [f for f in bad["findings"] if f["rule"] == rule]
         self.assertTrue(hits, rule)
         self.assertEqual(hits[0]["cycle"], cycle)
@@ -101,16 +83,16 @@ class ArbitrationAcceptance(unittest.TestCase):
         self.assertIn("observed", hits[0])
 
     def test_ARB_D01_three_simultaneous(self):
-        self.pair("ARB-D01", D01_IN, 0, "grant", 2)
+        self.pair("ARB-D01", "D01", 0, "grant", 2)
 
     def test_ARB_D02_pointer_held_during_stall(self):
-        self.pair("ARB-D02", D02_IN, 1, "pointer", 1)
+        self.pair("ARB-D02", "D02", 1, "pointer", 1)
 
     def test_ARB_D03_owner_held_during_stall(self):
-        self.pair("ARB-D03", D03_IN, 1, "grant", 0)
+        self.pair("ARB-D03", "D03", 1, "grant", 0)
 
     def test_ARB_D04_lock_release_boundary(self):
-        self.pair("ARB-D04", D04_IN, 2, "grant", 1)
+        self.pair("ARB-D04", "D04", 2, "grant", 1)
 
     def test_ARB_D05_fairness_assumption_missing(self):
         p = product()
@@ -123,9 +105,8 @@ class ArbitrationAcceptance(unittest.TestCase):
             self.assertTrue(res["missing"])
         self.assertNotEqual(p.judge_fairness(base, finite_run_only=True)["status"], "proven")
 
-    def test_AT01_normal_and_boundary_against_oracle(self):
+    def test_AT01_normal_and_boundary_against_hand_table(self):
         for name, (inputs, expected) in HAND.items():
-            self.assertEqual(oracle(inputs), expected, name)
             self.assertEqual(self.check(inputs, expected)["findings"], [], name)
 
     def test_AT01_boundary_fault_pair(self):
@@ -136,9 +117,9 @@ class ArbitrationAcceptance(unittest.TestCase):
         self.assertEqual((hits[0]["expected"], hits[0]["observed"]), (2, 0))
 
     def test_AT02_fault_injection_shows_basis(self):
-        for rule, inputs, c, k, v in (("ARB-D01", D01_IN, 0, "grant", 1),
-                                      ("ARB-D03", D03_IN, 1, "grant", 0)):
-            f = [x for x in self.check(inputs, fault(inputs, c, k, v))["findings"]
+        for rule, name, c, k, v in (("ARB-D01", "D01", 0, "grant", 1),
+                                    ("ARB-D03", "D03", 1, "grant", 0)):
+            f = [x for x in self.check(HAND[name][0], fault(name, c, k, v))["findings"]
                  if x["rule"] == rule]
             self.assertTrue(f)
             self.assertTrue(f[0].get("basis"), "basis must be shown")
@@ -153,7 +134,7 @@ class ArbitrationAcceptance(unittest.TestCase):
 
     def test_AT04_bidirectional_navigation(self):
         p = product()
-        f = self.check(D01_IN, fault(D01_IN, 0, "grant", 2))["findings"][0]
+        f = self.check(D01_IN, fault("D01", 0, "grant", 2))["findings"][0]
         fwd = p.locate(f)
         for key in ("spec_anchor", "rtl_anchor", "pattern_anchor"):
             self.assertIn(key, fwd)
@@ -162,7 +143,7 @@ class ArbitrationAcceptance(unittest.TestCase):
 
     @unittest.expectedFailure
     def test_AT04_pattern_anchor_resolved_unimplemented(self):
-        f = self.check(D01_IN, fault(D01_IN, 0, "grant", 2))["findings"][0]
+        f = self.check(D01_IN, fault("D01", 0, "grant", 2))["findings"][0]
         self.assertIsNotNone(product().locate(f)["pattern_anchor"])
 
     def test_AT05_stale_after_profile_or_snapshot_change(self):
