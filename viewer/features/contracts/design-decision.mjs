@@ -62,12 +62,12 @@ export function renderDecisionRecords(doc, result, openAnchor = null) {
 
 export function setupDesignDecisions(button, { request, snapshot, jump, files = [] }) {
   const dialog = document.createElement('dialog');
-  dialog.className = 'decision-preview';
+  dialog.className = 'decision-preview design-decision-preview';
   dialog.setAttribute('aria-label', '設計判断');
   dialog.innerHTML = '<header><strong>設計判断</strong><button data-close>閉じる</button></header>' +
     '<p>候補JSONの選択案、代替案、理由、原文参照を表示します。承認状態は未評価です。</p>' +
     '<label>登録済みJSON <select data-artifact><option value="">直接入力</option></select></label>' +
-    '<label>DesignDecision 配列 <textarea data-records rows="8" cols="65">[]</textarea></label>' +
+    '<details data-input><summary>DesignDecision JSON を直接入力</summary><label>候補配列 <textarea data-records rows="6" cols="65">[]</textarea></label></details>' +
     '<button data-load>表示</button><p data-status role="status"></p><div data-host></div>';
   document.body.append(dialog);
   const $ = s => dialog.querySelector(s);
@@ -92,6 +92,7 @@ export function setupDesignDecisions(button, { request, snapshot, jump, files = 
       if (result.snapshotId !== snapshot.snapshotId || result.profileId !== snapshot.profileId) throw Error('版が変更されました');
       $('[data-status]').textContent = '';
       $('[data-host]').replaceChildren(renderDecisionRecords(document, result.data, jump));
+      if ($('[data-records]').value.trim() !== '[]') $('[data-input]').open = false;
     } catch (error) {
       if (!controller.signal.aborted) { $('[data-status]').textContent = error.message; $('[data-host]').replaceChildren(); }
     }

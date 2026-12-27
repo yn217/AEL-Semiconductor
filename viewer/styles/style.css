@@ -801,6 +801,17 @@ dialog[aria-label="RTL 設計単位"] [data-units] button{text-align:left;overfl
 .decision-preview{box-sizing:border-box;overflow:auto;overflow-wrap:anywhere}
 .decision-preview :is(table,pre){max-width:100%}
 .decision-preview pre{overflow:auto}
+
+.design-decision-preview{width:min(760px,94vw);padding:20px;box-shadow:0 16px 60px #0005}
+.design-decision-preview header{padding-bottom:12px;border-bottom:1px solid var(--line)}
+.design-decision-preview [data-input]{margin:12px 0;padding:8px;border:1px solid var(--line);border-radius:5px}
+.design-decision-preview [data-input] summary{cursor:pointer}
+.design-decision-preview textarea{display:block;box-sizing:border-box;width:100%;margin-top:8px;padding:8px;resize:vertical;
+  color:var(--text);background:var(--bar);border:1px solid var(--line);font-family:monospace}
+.design-decision-preview [data-host]{display:grid;gap:10px;margin-top:12px}
+.design-decision-preview article{padding:14px;border:1px solid var(--line);border-radius:6px;background:var(--bar)}
+.design-decision-preview article p{margin:6px 0;overflow-wrap:anywhere}
+.design-decision-preview article[data-version="superseded"]{opacity:.75}
 @media (forced-colors:active){
   :focus-visible{outline:2px solid Highlight}
   [aria-selected=true],[aria-pressed=true]{outline:1px solid Highlight;outline-offset:-1px}
