@@ -82,6 +82,13 @@ class L2MshrFaultTargetTest(unittest.TestCase):
 
 @unittest.skipUnless(shutil.which("verilator"), "Verilator is required for the RTL run")
 class L2MshrSmokeTest(unittest.TestCase):
+    def test_pre_edge_free_allocation_boundaries(self):
+        with tempfile.TemporaryDirectory() as workdir:
+            code, output = run_smoke(workdir, tb=ROOT / "tests/l2_mshr_free_alloc_tb.sv",
+                                     top="l2_mshr_free_alloc_tb")
+        self.assertEqual(code, 0, output)
+        self.assertIn("PASS pre-edge free allocation boundaries", output)
+
     def test_duplicate_refill_preserves_response(self):
         with tempfile.TemporaryDirectory() as workdir:
             code, output = run_smoke(workdir, tb=ROOT / "tests/l2_mshr_duplicate_refill_tb.sv",
