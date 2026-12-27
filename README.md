@@ -224,6 +224,7 @@
 | `tests/reference/`, `tests/contract/candidates/` | 参照オラクルと候補シナリオ試験 |
 | `management/` | 要求・実装・検証の進捗台帳(生成物) |
 | `inventory/` | 移設台帳と旧新パス記録。手順は [移行ガイド](inventory/MIGRATION-GUIDE.md) |
+| `specifications/` | [機能別仕様索引](specifications/INDEX.md)。旧 `docs/` パスは互換用に維持 |
 
 全体回帰: `python tools/regression_suite.py --report regression.json`。CIは `.github/workflows/regression.yml`(ubuntu/windows)。前提が無い工程は `not-run` と理由を記録し、合格とは扱わない。
 

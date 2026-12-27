@@ -3,7 +3,7 @@
 Usage:
   python tools/dir08_path_map.py check            # every ledger entry resolves to an existing file
   python tools/dir08_path_map.py show OLD_PATH    # print the current path
-Move sources: inventory/dir03-package-moves.json, inventory/dir06-test-moves.json,
+Move sources: inventory/dir02-spec-moves.json, inventory/dir03-package-moves.json, inventory/dir06-test-moves.json,
 viewer_paths.MOVED (DIR-04), contracts/LEDGER.json (DIR-05).
 """
 import json
@@ -23,6 +23,8 @@ def _load(rel):
 def move_map():
     """Return {old_path: (new_path, source)} for every recorded move."""
     moves = {}
+    for e in _load("inventory/dir02-spec-moves.json")["entries"]:
+        moves[e["old_path"]] = (e["new_path"], "DIR-02")
     for m in _load("inventory/dir03-package-moves.json")["moves"]:
         moves[m["old_path"]] = (m["new_path"], "DIR-03")
     from viewer_paths import MOVED
@@ -52,7 +54,7 @@ def check(ledger_rel="inventory/dir-migration-ledger.json"):
         if not os.path.isfile(os.path.join(ROOT, now)):
             errors.append("missing: %s (expected at %s)" % (old, now))
         elif old in moves and old != now and os.path.isfile(os.path.join(ROOT, old)):
-            if moves[old][1] != "DIR-03":
+            if moves[old][1] not in {"DIR-02", "DIR-03"}:
                 errors.append("old path still present after move: " + old)
     return errors
 
@@ -69,7 +71,7 @@ def drift(ledger_rel="inventory/dir-migration-ledger.json", tracked=None):
     expected = {old: moves.get(old, (old, None))[0] for old in baseline}
     missing = sorted(old for old, new in expected.items() if new not in tracked)
     destinations = set(expected.values())
-    wrappers = {old for old, (_, phase) in moves.items() if phase == "DIR-03"}
+    wrappers = {old for old, (_, phase) in moves.items() if phase in {"DIR-02", "DIR-03"}}
     added = sorted(tracked - destinations - wrappers)
     return {"baselineCount": len(baseline), "trackedCount": len(tracked),
             "missing": missing, "addedSinceBaseline": added}

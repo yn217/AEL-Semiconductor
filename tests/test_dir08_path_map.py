@@ -21,7 +21,8 @@ class PathMapTest(unittest.TestCase):
         self.assertEqual(m["sael.py"][0], "src/sael/cli/main.py")
         self.assertEqual(m["tests/async_fifo_oracle.py"][0], "tests/reference/async_fifo_oracle.py")
         sources = {v[1] for v in m.values()}
-        self.assertEqual(sources, {"DIR-03", "DIR-04", "DIR-05", "DIR-06"})
+        self.assertEqual(sources, {"DIR-02", "DIR-03", "DIR-04", "DIR-05", "DIR-06"})
+        self.assertEqual(m["docs/01-product-requirements.md"][0], "specifications/product/01-product-requirements.md")
 
     def test_unmoved_path_is_identity(self):
         self.assertEqual(pm.current_path("README.md"), "README.md")
