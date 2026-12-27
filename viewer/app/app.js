@@ -31,6 +31,7 @@ import {rightSearchPane} from '../features/spec-rtl/source-search-target.mjs'
 import {createArtifactCatalog} from '../services/artifact-catalog.mjs'
 import {rtlAvailability} from '../features/spec-rtl/link-availability.mjs'
 import {setupTraceDock} from '../features/trace-graph/trace-dock.mjs'
+import {setupReverseTarget} from '../features/trace-graph/reverse-target.mjs'
 import {RecordStore} from '../state/record-store.mjs'
 import {firstRowAfter,reusableWindowRow,mappedFocusIndex,mappedRows,mappedRowIndex,invalidateMappedRows,syncMappedTabStop,sourcePageForViewport,sourceWindowStep,sourceWindowFirst,sourceWindowKey,createSourceRowLoader,createSourcePageCache,createPrefetchSlots,createPaneCenterQueue,createSelectionLookup,sourceColumnLength,sourceColumns,focusHorizontalDelta,linkedColumnPage,spanTouchesLine,latestSourceScroll} from '../features/spec-rtl/source-window.mjs'
 import {unpackDisplaySpans,readDisplaySpans,createDisplaySpanCache,createDisplayWindowCache,displayWindowKey} from '../rendering/span-wire.mjs'
@@ -871,6 +872,15 @@ function requestVerificationRanges(id,kind='assertions'){
   }).finally(()=>{if(verificationRequest?.controller===controller)verificationRequest=null})
 }
 const browse='/api/browse/'+snapshot.snapshotId+'/'
+const reverseTargetButton=document.createElement('button')
+reverseTargetButton.textContent='成果物逆引き'
+$('navigator-toggle').after(reverseTargetButton)
+setupReverseTarget({button:reverseTargetButton,currentTarget:()=>mounted.get('rtl')?.art||mounted.get('spec')?.art,
+  request:async(target,start,signal)=>{
+    const response=await fetch(browse+'reverse-target/'+encodeURIComponent(target)+'?start='+start+'&size=20',{signal})
+    if(!response.ok)throw Error('関連要求を取得できません。IDと対象版を確認してください。')
+    return response.json()
+  },openRequirement:id=>openCatalogItem(id)})
 const traceDock=setupTraceDock({
   loadSources:async(id,start,signal)=>{
     const response=await fetch(browse+'trace-dock-sources/'+id+'?'+new URLSearchParams({start:String(start)}),{signal})

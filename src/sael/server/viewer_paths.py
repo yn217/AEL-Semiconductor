@@ -187,6 +187,7 @@ MOVED = {
     "topology.js": "features/spec-rtl/topology.js",
     "trace-dock.mjs": "features/trace-graph/trace-dock.mjs",
     "trace-edges.mjs": "rendering/trace-edges.mjs",
+    "reverse-target.mjs": "features/trace-graph/reverse-target.mjs",
     "trace-graph.mjs": "features/trace-graph/trace-graph.mjs",
     "transaction-ordering.mjs": "features/waveform/transaction-ordering.mjs",
     "transaction-timeline.mjs": "features/waveform/transaction-timeline.mjs",

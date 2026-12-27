@@ -4480,14 +4480,14 @@ class Handler(BaseHTTPRequestHandler):
                 return self.error(404, "Unknown requirement")
             except ValueError:
                 return self.error(400, "Invalid impact overview")
-        route = re.fullmatch(r"/api/browse/([a-f0-9]{64})/(window|impact|trace-dock|trace-dock-sources|impact-reasons|impact-ranges|source-ranges|source-files|source-locations|impact-step|verification|verification-ranges|verification-step|impact-anchor|source-map|anchor-page|anchor-catalog|selection-page|reverse-selection|anchor|relocate-anchor|relocate-anchors|anchor-traces|review-traces|reverse|reverse-batch|matrix|pattern|pattern-page|pattern-catalog|pattern-field|pattern-owners|trace|trace-preview|verified-traces|question-targets)(?:/([A-Z][A-Z0-9_-]*))?", request_url.path)
+        route = re.fullmatch(r"/api/browse/([a-f0-9]{64})/(window|impact|trace-dock|trace-dock-sources|impact-reasons|impact-ranges|source-ranges|source-files|source-locations|impact-step|verification|verification-ranges|verification-step|impact-anchor|source-map|anchor-page|anchor-catalog|selection-page|reverse-selection|anchor|relocate-anchor|relocate-anchors|anchor-traces|review-traces|reverse|reverse-target|reverse-batch|matrix|pattern|pattern-page|pattern-catalog|pattern-field|pattern-owners|trace|trace-preview|verified-traces|question-targets)(?:/([A-Z][A-Z0-9_-]*))?", request_url.path)
         if route:
             revision, action, key = route.groups()
             model = next((m for m in versions if m.snapshot_id == revision), None)
-            if not model or (not model.browse and action not in {"trace-dock", "trace-dock-sources", "source-files", "source-locations", "question-targets", "relocate-anchor", "relocate-anchors", "anchor-catalog", "pattern-catalog", "pattern-field"}):
+            if not model or (not model.browse and action not in {"trace-dock", "trace-dock-sources", "source-files", "source-locations", "question-targets", "relocate-anchor", "relocate-anchors", "anchor-catalog", "pattern-catalog", "pattern-field", "reverse-target"}):
                 return self.error(409,"Reload the snapshot")
             index = (model.browse or model.trace_dock_index) if action == "anchor-catalog" else (
-                model.trace_dock_index if action in {"trace-dock", "trace-dock-sources", "source-files", "source-locations", "question-targets", "pattern-catalog", "pattern-field"} else model.browse)
+                model.trace_dock_index if action in {"trace-dock", "trace-dock-sources", "source-files", "source-locations", "question-targets", "pattern-catalog", "pattern-field", "reverse-target"} else model.browse)
             def relocation_baseline(artifact, anchor, current):
                 digest = anchor["snapshot"]["contentHash"]
                 baseline = self.state.source_for(artifact, digest) or self.state.archive.get_normalized(artifact, digest)
@@ -4982,6 +4982,21 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(encode(review_wire_records(model, [index.patterns[key]])[0]))
             if action == "reverse" and key:
                 return self.send(encode(index.reverse(key)))
+            if action == "reverse-target" and key:
+                pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=2)
+                params = dict(pairs)
+                values = [params.get("start", "0"), params.get("size", "20")]
+                if (len(params) != len(pairs) or set(params) - {"start", "size"} or
+                        any(not value.isdecimal() or len(value) > 10 for value in values)):
+                    return self.error(400, "Invalid reverse target page")
+                from sael.traceability.artifact_reverse import reverse_target_page
+                try:
+                    page = reverse_target_page(index, key, *map(int, values))
+                except KeyError:
+                    return self.error(404, "Unknown reverse target")
+                except ValueError:
+                    return self.error(400, "Invalid reverse target page")
+                return self.send(encode(page))
             if action == "review-traces" and key is None:
                 try:
                     pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=5)
