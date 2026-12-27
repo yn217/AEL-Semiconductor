@@ -104,6 +104,7 @@ class AdapterTests(unittest.TestCase):
             self.assertEqual(r["quality"], "L1")
             self.assertEqual(r["unsupported"], ["L2", "L3"])
             self.assertEqual(r["toolVersion"], "1.0")
+            self.assertEqual(r["profileId"], "P1")
 
     def test_overclaimed_quality_is_downgraded_to_unknown(self):
         ad = ea.Adapter("pyslang", "1.0", runner=lambda *a: dict(quality="L3"))
@@ -208,6 +209,15 @@ class PyslangRunnerTests(unittest.TestCase):
         units = [dict(id="U1", sources=["a.sv", "b.sv"], defines=[["X", "1"]])]
         result = self.adapter.parse(self.profile(compilationUnits=units), SNAP)
         self.assertEqual(result["quality"], "unknown")
+
+    def test_partial_success_names_only_the_clean_units(self):
+        units = [dict(id="U1", sources=["a.sv"]), dict(id="U2", sources=["b.sv"])]
+        snap = dict(SNAP, **{"b.sv": b"module b( ;; endmodule extra garbage ("})
+        result = self.adapter.parse(self.profile(compilationUnits=units), snap)
+        self.assertEqual(result["quality"], "unknown")
+        self.assertEqual(result["coveredFiles"], ["a.sv"])
+        self.assertEqual(result["coveredScopes"], ["U1"])
+        self.assertTrue(any(d.get("unit") == "U2" for d in result["diagnostics"]))
 
 
 class CandidateLoaderTests(unittest.TestCase):
