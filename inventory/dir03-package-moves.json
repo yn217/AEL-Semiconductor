@@ -232,6 +232,20 @@
   {"old_path": "operation_flow.py", "new_path": "src/sael/analysis/operation_flow.py", "old_path_now": "compat-wrapper", "subpackage": "analysis"},
   {"old_path": "operation_history.py", "new_path": "src/sael/analysis/operation_history.py", "old_path_now": "compat-wrapper", "subpackage": "analysis"},
   {"old_path": "counterexample_minimization.py", "new_path": "src/sael/analysis/counterexample_minimization.py", "old_path_now": "compat-wrapper", "subpackage": "analysis"}
+,
+  {"old_path": "exploration_plan.py", "new_path": "src/sael/analysis/exploration_plan.py", "old_path_now": "compat-wrapper", "subpackage": "analysis"},
+  {"old_path": "exploration_pruning.py", "new_path": "src/sael/analysis/exploration_pruning.py", "old_path_now": "compat-wrapper", "subpackage": "analysis"},
+  {"old_path": "exploration_status.py", "new_path": "src/sael/analysis/exploration_status.py", "old_path_now": "compat-wrapper", "subpackage": "analysis"},
+  {"old_path": "solver_reachability.py", "new_path": "src/sael/analysis/solver_reachability.py", "old_path_now": "compat-wrapper", "subpackage": "analysis"},
+  {"old_path": "solver_target.py", "new_path": "src/sael/analysis/solver_target.py", "old_path_now": "compat-wrapper", "subpackage": "analysis"},
+  {"old_path": "interface_contract_exploration.py", "new_path": "src/sael/analysis/interface_contract_exploration.py", "old_path_now": "compat-wrapper", "subpackage": "analysis"},
+  {"old_path": "fsm_contract_exploration.py", "new_path": "src/sael/analysis/fsm_contract_exploration.py", "old_path_now": "compat-wrapper", "subpackage": "analysis"},
+  {"old_path": "soc_exploration.py", "new_path": "src/sael/analysis/soc_exploration.py", "old_path_now": "compat-wrapper", "subpackage": "analysis"},
+  {"old_path": "power_exploration.py", "new_path": "src/sael/analysis/power_exploration.py", "old_path_now": "compat-wrapper", "subpackage": "analysis"},
+  {"old_path": "power_order.py", "new_path": "src/sael/analysis/power_order.py", "old_path_now": "compat-wrapper", "subpackage": "analysis"},
+  {"old_path": "power_view.py", "new_path": "src/sael/analysis/power_view.py", "old_path_now": "compat-wrapper", "subpackage": "analysis"},
+  {"old_path": "memory_model.py", "new_path": "src/sael/analysis/memory_model.py", "old_path_now": "compat-wrapper", "subpackage": "analysis"},
+  {"old_path": "fsm_view_model.py", "new_path": "src/sael/analysis/fsm_view_model.py", "old_path_now": "compat-wrapper", "subpackage": "analysis"}
  ],
  "not_moved": "All other root-level modules remain in place and are shipped via py-modules in pyproject.toml. Which subpackage each belongs to is not specified, so no assignment is guessed."
 }
