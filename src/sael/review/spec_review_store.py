@@ -11,6 +11,7 @@ _base_cache_lock = Lock()
 
 from sael.review import spec_review_decision as decisions
 from sael.source.model_loader import profiles
+from sael.source.source_completeness import anchor_basis
 from sael.integration.security_confidentiality import check_relative_path
 
 
@@ -203,7 +204,7 @@ def write(model, payload, actor):
             or not payload["reason"].strip()):
         raise ValueError("Correction requires current version and reason")
     ob = obligation(model, payload["targetId"], payload["kind"])
-    if payload["action"] == "approve" and not any(a in model.anchor_spans for a in ob["expectedBasis"]):
+    if payload["action"] == "approve" and not anchor_basis(model, ob["expectedBasis"])["approvable"]:
         raise ValueError("Resolved source basis required")
     fingerprint = decisions.digest([payload, actor])
     with closing(database(model)) as db:

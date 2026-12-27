@@ -27,7 +27,15 @@ def parameter_diagnostics(bindings):
 
 
 def _rows(result):
-    return {r["path"]: r for r in result.get("items", [])}
+    rows, ambiguous = {}, set()
+    for row in result.get("items", []):
+        path = row["path"]
+        if path in rows or path in ambiguous:
+            rows.pop(path, None)
+            ambiguous.add(path)
+        else:
+            rows[path] = row
+    return rows, ambiguous
 
 
 def diff_profiles(left, right):
@@ -36,8 +44,11 @@ def diff_profiles(left, right):
     changes, unresolved = [], []
     ls, rs = left["result"], right["result"]
     complete = ls.get("status") in _TRUSTED and rs.get("status") in _TRUSTED
-    lrows, rrows = _rows(ls), _rows(rs)
-    for path in sorted(set(lrows) | set(rrows)):
+    (lrows, lamb), (rrows, ramb) = _rows(ls), _rows(rs)
+    ambiguous = lamb | ramb
+    for path in sorted(ambiguous):
+        unresolved.append(dict(path=path, reason="duplicate instance path; alignment is unknown"))
+    for path in sorted((set(lrows) | set(rrows)) - ambiguous):
         a, b = lrows.get(path), rrows.get(path)
         if a and b:
             if a["module"] != b["module"]:

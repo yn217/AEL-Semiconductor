@@ -108,3 +108,10 @@ class Ext128Tests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+class BoundAttributionTest(unittest.TestCase):
+    def test_whitespace_is_not_a_source_anchor(self):
+        result = run('full', 0, boundSourceAnchorRefs=[' ', ''])
+        self.assertEqual(result['boundAttribution'], 'unattributed')
+        self.assertEqual(result['boundSourceAnchorRefs'], [])
+        self.assertFalse(result['exclusionAllowed'])

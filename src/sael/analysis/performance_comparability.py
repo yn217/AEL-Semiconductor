@@ -44,9 +44,14 @@ def compare(a, b, bases=None):
         return {"status": "unjudged", "reasons": unjudged, "ratio": None}
     ma, mb = a["metric"], b["metric"]
     for side, rec in (("a", a), ("b", b)):
-        v = rec["measurement"]["value"]
-        if v["state"] != "known":
-            unjudged.append("%s value %s" % (side, v["state"]))
+        v = (rec.get("measurement") or {}).get("value") or {}
+        if not isinstance(v, dict) or v.get("state") != "known":
+            unjudged.append("%s value not known" % side)
+        else:
+            try:
+                Fraction(v["value"])
+            except (KeyError, TypeError, ValueError, ZeroDivisionError, OverflowError):
+                unjudged.append("%s value invalid" % side)
     if ma["metricKind"] != mb["metricKind"]:
         reasons.append("metricKind differs: %s vs %s" % (ma["metricKind"], mb["metricKind"]))
 

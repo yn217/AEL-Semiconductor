@@ -6,6 +6,7 @@ import sys
 from tempfile import TemporaryDirectory
 import unittest
 from contextlib import closing
+from copy import deepcopy
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
@@ -220,3 +221,35 @@ class CombinationSkeletonTests(unittest.TestCase):
             done = inspect_run(model, entries, "ordered_pair", ops, conn, "S")["progress"]["completion"]
             self.assertEqual((done["state"], done["evaluationComplete"], done["reviewComplete"]),
                              ("evaluated", True, False))
+            self.assertEqual((done["cursor"], done["total"], done["evaluated"]), ("4", 4, 4))
+
+    def test_scope_with_unselected_and_not_enumerated_is_kept_across_exhaustion_and_inspect(self):
+        model, entries, _, _ = fixture()
+        model.config = {"projectId": "P"}
+        ops = ["OP-RD", "OP-WR"]
+        expected = explore(model, entries, "ordered_pair", ops)
+        with closing(queue.open_queue(":memory:")) as conn:
+            first = register_page(model, entries, "ordered_pair", ops, conn, "R", 2)
+            self.assertEqual(first["scope"]["unselectedOperations"], expected["unselectedOperations"])
+            self.assertEqual(first["scope"]["notEnumerated"], expected["scope"]["notEnumerated"])
+            register_page(model, entries, "ordered_pair", ops, conn, "R", 2)
+            exhausted = register_page(model, entries, "ordered_pair", ops, conn, "R", 2)
+            self.assertIsNone(exhausted["page"])
+            self.assertEqual(exhausted["scope"], first["scope"])
+            view = inspect_run(model, entries, "ordered_pair", ops, conn, "R", "3", 1)
+            self.assertEqual(view["scope"]["notEnumerated"], expected["scope"]["notEnumerated"])
+            self.assertEqual(view["scope"]["unselectedOperations"], expected["unselectedOperations"])
+
+    def test_catalog_change_stales_registered_targets_and_refuses_the_page(self):
+        model, entries, _, _ = fixture()
+        model.config = {"projectId": "P"}
+        ops = ["OP-RD", "OP-WR"]
+        changed = deepcopy(entries)
+        changed[-1]["valueType"]["maximum"] = "9"
+        with closing(queue.open_queue(":memory:")) as conn:
+            register_page(model, entries, "ordered_pair", ops, conn, "R", 2)
+            with self.assertRaises(queue.QueueError):
+                register_page(model, changed, "ordered_pair", ops, conn, "R", 2)
+            state = queue.progress(conn, "R")
+            self.assertEqual((state["items"], state["enumerated"]), ({"stale": 2}, "2"))
+            self.assertEqual(conn.execute("SELECT state FROM exploration_run WHERE run_id='R'").fetchone()[0], "stale")

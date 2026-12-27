@@ -169,20 +169,21 @@ def compare_releases(old, new):
         report["reasons"].append("same releaseId with different content (immutable release violated)")
         return report
 
-    missing = [a for a in AXES if a not in old or a not in new]
+    missing = [axis for axis in AXES
+               if old.get(axis) is None or new.get(axis) is None]
     report["missingAxes"] = missing
-    ports = _diff(_by_name(old.get("ports"), "port"), _by_name(new.get("ports"), "port"), _PORT_FIELDS)
-    params = _diff(_by_name(old.get("parameters"), "parameter"),
-                   _by_name(new.get("parameters"), "parameter"), ("default", "type"))
-    domains = _diff(_by_name(old.get("domains"), "domain"),
-                    _by_name(new.get("domains"), "domain"), ("kind", "clock", "reset"))
-    report["axes"] = {"ports": ports, "parameters": params, "domains": domains}
-
-    if "ports" in missing:
-        ports = []
-    if "domains" in missing:
-        domains = []
-    report["axes"] = {"ports": ports, "parameters": params, "domains": domains}
+    fields = {"ports": _PORT_FIELDS, "parameters": ("default", "type"),
+              "domains": ("kind", "clock", "reset")}
+    axes = {}
+    for axis in AXES:
+        if axis in missing:
+            axes[axis] = []
+            continue
+        if not isinstance(old[axis], list) or not isinstance(new[axis], list):
+            raise ValueError(f"{axis} must be a list")
+        axes[axis] = _diff(_by_name(old[axis], axis), _by_name(new[axis], axis), fields[axis])
+    ports, params, domains = (axes[axis] for axis in AXES)
+    report["axes"] = axes
     breaking = any(_breaking(d) for d in ports) or any(d["change"] != "added" for d in domains)
     param_changes = [d for d in params if d["change"] != "added"]
     if breaking:

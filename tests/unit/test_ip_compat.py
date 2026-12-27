@@ -169,3 +169,14 @@ class IpCompatRealProjectTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+class MissingAxisTest(unittest.TestCase):
+    def test_missing_parameters_are_not_reported_as_removed(self):
+        new = variant()
+        del new["parameters"]
+        r = compare_releases(A, new)
+        self.assertEqual(r["status"], "unknown")
+        self.assertEqual(r["axes"]["parameters"], [])
+        self.assertIn("parameters", r["missingAxes"])
+        new["parameters"] = None
+        self.assertEqual(compare_releases(A, new)["status"], "unknown")

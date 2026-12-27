@@ -589,7 +589,7 @@ def run_reachability(task, exprs, models, cancel=None):
     if any(not a['used'] for a in assumptions):
         limitations.append('unapproved assumptions were not applied')
     refs = task.get('boundSourceAnchorRefs')
-    bound_refs = [r for r in refs if isinstance(r, str) and r] if isinstance(refs, list) else []
+    bound_refs = [r for r in refs if isinstance(r, str) and r.strip()] if isinstance(refs, list) else []
     if not bound_refs:
         limitations.append('bound has no source anchor; its basis in the source text is unattributed')
     return dict(taskRef=raw['taskId'], status=status, assumptionStatus=raw['assumptionStatus'],
