@@ -659,6 +659,13 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
           if(standing.targetCount>(standing.targets||[]).length)
             section.append(node('small','先頭50範囲を表示しています。'))
         }
+        for(const [id,work] of Object.entries(data.downstream.obligationWork||{})){
+          section.append(node('p',id+' · '+work.requirementId+' · RTL: '+(states[work.rtl]||work.rtl)
+            +' · 検証: '+(states[work.verification]||work.verification)
+            +' · パタン: '+(work.patternIds.join(', ')||'未登録')))
+        }
+        if(data.downstream.obligationWorkCount>Object.keys(data.downstream.obligationWork||{}).length)
+          section.append(node('small','先頭50義務を表示しています。'))
         section.append(node('p','仕様の診断解消と RTL・検証の対応は独立しています。実行結果は未評価です。'))
         panel.append(section)
       }
@@ -1008,6 +1015,11 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
               impactPanel.append(node('p',item.requirementId+' · 仕様候補レビュー · RTL: '+action(item.rtl)+
                 ' · 検証: '+action(item.verification)+' · 義務: '+(item.obligations.join(', ')||'未登録')+
                 ' · パタン: '+(item.patterns.join(', ')||'未登録')+' · 実行未評価'))
+              for(const [id,state] of Object.entries(item.obligationWork||{})){
+                impactPanel.append(node('p',id+' · RTL: '+(linkStates[state.rtl]||state.rtl)
+                  +' · 検証: '+(linkStates[state.verification]||state.verification)
+                  +' · パタン: '+(state.patternIds.join(', ')||'未登録')))
+              }
             }
           }
         }catch(error){if(!signal.aborted)status.textContent=error.message}

@@ -136,6 +136,8 @@ def export_review(model, case_id, expectation_id, draft_id, revision, *, impact_
         impact[name] = dict(status=links['status'], targets=links['targets'], targetCount=links['targetCount'],
                             byRequirement={rid: by_requirement[rid] for rid in standing['requirements'][:50]},
                             unapprovedRequirementCount=sum(1 for state in by_requirement.values() if state != 'approved'))
+    from sael.analysis.gap_impact import obligation_work
+    obligation_states = obligation_work(model, standing)
     # A draft does not change the specification or discharge any downstream work.
     # Keep existing approved links visible as evidence to recheck, not as proof
     # that the proposed replacement has been implemented or verified.
@@ -150,6 +152,13 @@ def export_review(model, case_id, expectation_id, draft_id, revision, *, impact_
     for key in standing['patterns']:
         for rid in selected.intersection(records.get(key, {}).get('requirements') or ()):
             patterns.setdefault(rid, []).append(key)
+    for state in obligation_states.values():
+        rid = state['requirementId']
+        if rid in selected:
+            patterns.setdefault(rid, []).extend(state['patternIds'])
+    all_patterns = sorted(set(standing['patterns']) | {
+        pid for state in obligation_states.values() for pid in state['patternIds']})
+    impact['patterns'] = dict(ids=all_patterns[:50], total=len(all_patterns))
     for rid in standing['requirements'][:50]:
         rtl = standing['rtl']['byRequirement'][rid]
         verification = standing['verification']['byRequirement'][rid]
@@ -157,8 +166,10 @@ def export_review(model, case_id, expectation_id, draft_id, revision, *, impact_
             specification='draft_review_required',
             rtl='review_existing_link' if rtl == 'approved' else 'resolve_link',
             verification='review_existing_link' if verification == 'approved' else 'resolve_link',
-            obligations=obligations.get(rid, [])[:50], patterns=patterns.get(rid, [])[:50],
-            execution='not_assessed'))
+            obligations=obligations.get(rid, [])[:50], patterns=sorted(set(patterns.get(rid, [])))[:50],
+            obligationWork={oid: obligation_states[oid] for oid in obligations.get(rid, [])[:50]
+                            if oid in obligation_states},
+            obligationCount=len(obligations.get(rid, [])), execution='not_assessed'))
     impact['remainingWork'] = dict(total=len(standing['requirements']), items=remaining,
                                    truncated=len(standing['requirements']) > len(remaining), status='candidate')
     return dict(format='sael-gap-review-v1', status='draft', diffScope='anchor-snippet',

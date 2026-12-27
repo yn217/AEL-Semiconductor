@@ -266,7 +266,10 @@ def downstream(model, gap, index=None):
                     approvedLinks=sorted(approved), candidateLinks=sorted(set(live) - set(approved)),
                     rejectedLinks=sorted(set(links) - set(live)), byRequirement=by_requirement,
                     targets=targets, targetCount=target_count)
+    from sael.analysis.gap_impact import obligation_work
+    work = obligation_work(model, dict(obligations=obligations))
     return dict(requirements=requirements, obligations=obligations, patterns=patterns,
+                obligationWork=dict(list(work.items())[:50]), obligationWorkCount=len(work),
                 rtl=standing('implemented_by', owned), verification=standing('verified_by', owned | set(patterns)),
                 executed='not_assessed',
                 note='A resolved or risk-accepted gap does not mean RTL changed, verification exists, or anything passed.')
