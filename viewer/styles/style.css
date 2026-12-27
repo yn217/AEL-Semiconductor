@@ -6,6 +6,9 @@
 #ai-review-dock header{padding:4px;flex-wrap:wrap;gap:5px}
 #ai-review-dock input[type=range]{writing-mode:horizontal-tb;width:120px;height:auto;appearance:auto;cursor:pointer}
 #ai-review-dock .ai-dock-content{padding:4px;overflow-wrap:anywhere}
+#ai-review-dock .ai-dock-splitter{height:6px;margin:0 -12px;background:var(--line);cursor:row-resize;touch-action:none}
+#ai-review-dock[data-placement=right] .ai-dock-splitter{cursor:col-resize}
+#ai-review-dock .ai-dock-splitter:focus-visible{outline:2px solid var(--focus,#2b6cb0);outline-offset:-2px}
 #ai-review-dock article{border:1px solid var(--line);border-radius:5px;padding:6px;margin:6px 0}
 #ai-review-dock blockquote{margin:4px 0;padding-left:8px;border-left:2px solid var(--b);white-space:pre-wrap}
 #context-inspector{flex:0 0 280px;min-width:0;overflow:auto;background:var(--panel);border-left:1px solid var(--line);padding:8px 12px}
