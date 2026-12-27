@@ -7,7 +7,7 @@ import unittest
 from importlib.util import find_spec
 from pathlib import Path
 
-from jsonschema import Draft202012Validator, FormatChecker
+from jsonschema import Draft202012Validator, FormatChecker, ValidationError
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
@@ -64,6 +64,30 @@ class ReadTest(unittest.TestCase):
         self.get("matrix", limit="1", cursor=cursor, status=400)
         self.get("matrix", limit="501", status=400)
         self.get("matrix", state="proposed")
+
+    def test_list_pages_concatenate_to_one_stable_listing(self):
+        full = self.get("patterns", limit="500")["data"]
+        self.assertTrue(full)
+        paged, cursor = [], None
+        for _ in range(len(full)):
+            page = self.get("patterns", limit="1", **({"cursor": cursor} if cursor else {}))
+            paged.extend(page["data"])
+            cursor = page["nextCursor"]
+            if cursor is None:
+                break
+        self.assertEqual(paged, full)
+        self.assertIsNone(cursor)
+
+    def test_entity_records_match_record_schema(self):
+        schema = json.loads((ROOT / "contracts/schemas/record.schema.json").read_text("utf8"))
+        validator = Draft202012Validator(schema, format_checker=FormatChecker())
+        for rid in ("REQ-FIFO-003-A", "VP-FIFO-003-01"):
+            with self.subTest(rid):
+                validator.validate(self.get("entities/" + rid)["data"])
+        record = dict(self.get("entities/REQ-FIFO-003-A")["data"])
+        del record["id"]
+        with self.assertRaises(ValidationError):
+            validator.validate(record)
 
     def test_reverse(self):
         point = dict(artifact="ART-RTL", line="26", column="3")
