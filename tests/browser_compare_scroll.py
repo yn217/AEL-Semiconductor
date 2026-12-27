@@ -42,7 +42,7 @@ def check(url, channel):
               function tick(){
                 const top=document.querySelector('#spec').scrollTop;
                 frames=top===last?frames+1:0;last=top;
-                if(frames>=5)resolve();else requestAnimationFrame(tick);
+                if(frames>=30)resolve();else requestAnimationFrame(tick);
               } requestAnimationFrame(tick);
             })""")
             pane = page.locator('#spec')

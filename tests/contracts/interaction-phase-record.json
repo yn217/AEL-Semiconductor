@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "scope": "registered pre/sample/post table cells; nothing executed",
-  "previewDigest": "1e2bb835bc5236ba8d5408807f52f451fc4ef806724e365d60cb32d0eed54ce7",
+  "previewDigest": "f9f5c4da8595a4685593d5221ee69c7655916fea8aad9b9734b6e37ad71ee85e",
   "rtlExecution": "not_run",
   "browserExecution": "not_run",
   "cases": [
@@ -51,6 +51,17 @@
           "sourceAnchorRefs": [
             "ANC-SPEC-007"
           ]
+        },
+        {
+          "expectationId": "E4",
+          "stepRef": "S0",
+          "edge": 0,
+          "phase": "post",
+          "observable": "write pointer",
+          "value": "保持",
+          "sourceAnchorRefs": [
+            "ANC-SPEC-003-B"
+          ]
         }
       ]
     },
@@ -69,6 +80,28 @@
           ]
         },
         {
+          "expectationId": "E5",
+          "stepRef": "S0",
+          "edge": 0,
+          "phase": "sample",
+          "observable": "wr_accept",
+          "value": "0",
+          "sourceAnchorRefs": [
+            "ANC-SPEC-003-A"
+          ]
+        },
+        {
+          "expectationId": "E6",
+          "stepRef": "S0",
+          "edge": 0,
+          "phase": "sample",
+          "observable": "rd_accept",
+          "value": "1",
+          "sourceAnchorRefs": [
+            "ANC-SPEC-007"
+          ]
+        },
+        {
           "expectationId": "E0",
           "stepRef": "S0",
           "edge": 0,
@@ -77,6 +110,17 @@
           "value": "7",
           "sourceAnchorRefs": [
             "ANC-SPEC-007"
+          ]
+        },
+        {
+          "expectationId": "E7",
+          "stepRef": "S0",
+          "edge": 0,
+          "phase": "post",
+          "observable": "rd_valid",
+          "value": "1",
+          "sourceAnchorRefs": [
+            "ANC-SPEC-008"
           ]
         },
         {
@@ -102,6 +146,17 @@
           ]
         },
         {
+          "expectationId": "E8",
+          "stepRef": "S1",
+          "edge": 1,
+          "phase": "sample",
+          "observable": "rd_accept",
+          "value": "0",
+          "sourceAnchorRefs": [
+            "ANC-SPEC-007"
+          ]
+        },
+        {
           "expectationId": "E2",
           "stepRef": "S1",
           "edge": 1,
@@ -110,6 +165,17 @@
           "value": "8",
           "sourceAnchorRefs": [
             "ANC-SPEC-007"
+          ]
+        },
+        {
+          "expectationId": "E9",
+          "stepRef": "S1",
+          "edge": 1,
+          "phase": "post",
+          "observable": "rd_valid",
+          "value": "0",
+          "sourceAnchorRefs": [
+            "ANC-SPEC-008"
           ]
         }
       ]

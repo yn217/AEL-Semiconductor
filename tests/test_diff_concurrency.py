@@ -5,7 +5,6 @@ import threading
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from types import SimpleNamespace
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -71,28 +70,36 @@ class DiffConcurrencyTest(unittest.TestCase):
             self.assertFalse(first.path.exists())
 
     def test_unrelated_alignment_does_not_wait_and_same_key_is_shared(self):
+        class FixtureSource:
+            def __init__(self, path, hash):
+                self.path, self.hash = path, hash
+                path.write_text('fixture\n', encoding='utf8')
+            def check(self, stream):
+                pass
         entered, release = threading.Event(), threading.Event()
         calls = []
         def compute(project, before, after):
-            calls.append(before.path)
-            if before.path == 'slow-fixture':
+            calls.append(before.path.name)
+            if before.path.name == 'slow-fixture':
                 entered.set()
                 if not release.wait(5):
                     raise RuntimeError('test timeout')
-            return ([before.path], 1)
-        slow = SimpleNamespace(path='slow-fixture', hash='before')
-        fast = SimpleNamespace(path='fast-fixture', hash='before')
-        after = SimpleNamespace(hash='concurrency-fixture')
-        with patch.object(source_diff, '_compute_alignment', side_effect=compute), ThreadPoolExecutor(3) as pool:
-            first = pool.submit(source_diff.alignment, '.', slow, after)
-            self.assertTrue(entered.wait(5))
-            second = pool.submit(source_diff.alignment, '.', slow, after)
-            try:
-                self.assertEqual(pool.submit(source_diff.alignment, '.', fast, after).result(2)[0], ['fast-fixture'])
-            finally:
-                release.set()
-            self.assertEqual(first.result(5), second.result(5))
-            self.assertEqual(calls.count('slow-fixture'), 1)
+            return ([before.path.name], 1)
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            slow = FixtureSource(root / 'slow-fixture', 'before')
+            fast = FixtureSource(root / 'fast-fixture', 'before')
+            after = FixtureSource(root / 'after-fixture', 'concurrency-fixture')
+            with patch.object(source_diff, '_compute_alignment', side_effect=compute), ThreadPoolExecutor(3) as pool:
+                first = pool.submit(source_diff.alignment, '.', slow, after)
+                self.assertTrue(entered.wait(5))
+                second = pool.submit(source_diff.alignment, '.', slow, after)
+                try:
+                    self.assertEqual(pool.submit(source_diff.alignment, '.', fast, after).result(2)[0], ['fast-fixture'])
+                finally:
+                    release.set()
+                self.assertEqual(first.result(5), second.result(5))
+                self.assertEqual(calls.count('slow-fixture'), 1)
 
 
 if __name__ == '__main__':

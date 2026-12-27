@@ -132,6 +132,37 @@ class InteractionPreviewTest(unittest.TestCase):
         self.assertEqual(pair['total'], 4)
         self.assertEqual(pair['next'], 1)
 
+    def test_unregistered_interval_kinds_have_no_pairs_in_the_fixture(self):
+        for kind in ('during', 'overlap', 'interrupted_by'):
+            with self.subTest(kind=kind):
+                page = interaction_page(self.model, matrix=(0, 0, kind), size=12)
+                self.assertEqual(page['cells'], [])
+                self.assertNotIn(kind, page['relationKinds'])
+                listing = interaction_page(self.model, pair=(kind, 'READ', 'WRITE'))
+                self.assertEqual((listing['total'], listing['cases']), (0, []))
+
+    def test_registered_interval_relation_appears_in_matrix_and_listing(self):
+        data = json.loads((self.model.root / 'analysis/interaction-preview.json').read_text(encoding='utf8'))
+        case = next(c for c in data['cases'] if c['id'] == 'OPC-FIFO-02')
+        case['steps'] += [dict(id='S2', edge=2, domainRef='CLK', stimuli={}),
+                          dict(id='S3', edge=3, domainRef='CLK', stimuli={})]
+        case['occurrences'] += [
+            dict(id='RE', operationId='READ', phaseId='request', stepRef='S2'),
+            dict(id='WE', operationId='WRITE', phaseId='request', stepRef='S3')]
+        case['relations'] = [dict(kind='during', domainRef='CLK', **{'from': 'R', 'to': 'W'},
+                                  fromEnd='RE', toEnd='WE')]
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / 'analysis').mkdir()
+            (root / 'analysis/interaction-preview.json').write_text(json.dumps(data), encoding='utf8')
+            model = SimpleNamespace(root=root, profile='default', snapshot_id='S', records={})
+            page = interaction_page(model, matrix=(0, 0, 'during'), size=12)
+            self.assertIn('during', page['relationKinds'])
+            self.assertEqual(page['cells'], [dict(left='READ', right='WRITE', count=1, diagonal=False, directed=True)])
+            listing = interaction_page(model, pair=('during', 'READ', 'WRITE'))
+            self.assertEqual([c['id'] for c in listing['cases']], [case['id']])
+            self.assertEqual(interaction_page(model, matrix=(0, 0, 'overlap'), size=12)['cells'], [])
+
     def test_timeline_windows_keep_observation_phase_and_provenance(self):
         first = interaction_page(self.model, case_id='OPC-FIFO-02', size=1)
         self.assertEqual(first['nextStep'], 1)
@@ -280,12 +311,13 @@ class InteractionPreviewTest(unittest.TestCase):
         self.assertTrue(all(r['reviewState'] == 'candidate' and r['disposition'] == 'open' and r['generated']
                             for r in records))
         self.assertEqual({r['group'] for r in only_conflict}, {'conflict'})
-        self.assertEqual({r['kind'] for r in records if r['group'] == 'basis_unconfirmed'}, {None})
+        self.assertEqual({r['kind'] for r in records if r['group'] == 'basis_unconfirmed'}, {'evidence_unconfirmed'})
         self.assertEqual([r['kind'] for r in only_conflict], ['conflicting_rules'])
-        # gapClass uses the same three names as decision_table.gap_kind.
+        # Without a confirmed search scope, a missing expectation is never spec_missing.
         self.assertEqual({r['group']: r['gapClass'] for r in records},
-                         {'conflict': 'conflict', 'undefined': 'spec_missing',
+                         {'conflict': 'conflict', 'undefined': 'evidence_unconfirmed',
                           'basis_unconfirmed': 'evidence_unconfirmed'})
+        self.assertNotIn('spec_missing', {r['gapClass'] for r in records})
         # Both sides of a conflict are returned verbatim and no priority is invented.
         pair = only_conflict[0]
         self.assertEqual(sorted(e['id'] for e in pair['expectations']), sorted(pair['expectationRefs']))
@@ -306,6 +338,7 @@ class InteractionPreviewTest(unittest.TestCase):
         self.assertEqual(got[('sample', 'wr_accept')], '0')
         self.assertEqual(got[('sample', 'rd_accept')], '1')
         self.assertEqual(got[('post', 'occupancy')], str(depth - 1))
+        self.assertEqual(got[('post', 'write pointer')], '保持')
         self.assertEqual(len(same['steps']), 1)  # simultaneous: one edge, both requests
         self.assertEqual({o['stepRef'] for o in same['occurrences']}, {'S0'})
         ordered = interaction_page(self.model, case_id='OPC-FIFO-02')['case']
@@ -331,6 +364,40 @@ class InteractionPreviewTest(unittest.TestCase):
             self.model, pair=('same_edge', 'READ', 'WRITE'), size=100)['cases']})
         self.assertNotIn('OPC-FIFO-01', {c['id'] for c in before['cases']})
         self.assertTrue(counts[('READ', 'WRITE')])
+
+    def test_ordered_case_matches_the_docs34_timing_table(self):
+        """docs/34 section 6 OPC-FIFO-02 timing table, checked against the fixture and a mutated copy."""
+        table = {
+            'S0': dict(stimuli={'wr_en': '1', 'rd_en': '1'},
+                       values={('pre', 'occupancy'): '8', ('sample', 'wr_accept'): '0', ('sample', 'rd_accept'): '1',
+                               ('post', 'occupancy'): '7', ('post', 'rd_valid'): '1'}),
+            'S1': dict(stimuli={'wr_en': '1', 'rd_en': '0'},
+                       values={('pre', 'occupancy'): '7', ('sample', 'wr_accept'): '1', ('sample', 'rd_accept'): '0',
+                               ('post', 'occupancy'): '8', ('post', 'rd_valid'): '0'}),
+        }
+
+        def mismatches(case):
+            steps = {s['id']: s for s in case['steps']}
+            got = {}
+            for e in case['expectations']:
+                got.setdefault(e['stepRef'], {})[(e['phase'], e['observable'])] = e['value']
+            found = []
+            for step_id, spec in table.items():
+                for name, value in spec['stimuli'].items():
+                    if steps[step_id]['stimuli'].get(name) != value:
+                        found.append((step_id, name))
+                for key, value in spec['values'].items():
+                    if got.get(step_id, {}).get(key) != value:
+                        found.append((step_id, key))
+            return found
+
+        data = json.loads((self.model.root / 'analysis/interaction-preview.json').read_text(encoding='utf8'))
+        case = next(c for c in data['cases'] if c['id'] == 'OPC-FIFO-02')
+        self.assertEqual(mismatches(case), [])
+        broken = json.loads(json.dumps(case))
+        next(e for e in broken['expectations'] if e['id'] == 'E5')['value'] = '1'
+        broken['steps'][0]['stimuli']['wr_en'] = '0'
+        self.assertEqual(mismatches(broken), [('S0', 'wr_en'), ('S0', ('sample', 'wr_accept'))])
 
     def test_same_operation_in_different_transactions_keeps_distinct_and_directional_pairs(self):
         """OPC-AT-05 / OPC-D02: WRITE x WRITE is not collapsed, and before keeps its direction."""

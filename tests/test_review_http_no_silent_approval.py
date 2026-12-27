@@ -17,6 +17,7 @@ from urllib.request import Request, urlopen
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+import ai_policy_gate
 import model_loader
 import reviews
 import serve
@@ -29,10 +30,18 @@ def tree(root):
     return {p.relative_to(root).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(root.rglob("*.json"))}
 
 
+def ready_policy():
+    policy = {"policyId": "POL-LOCAL-FIXTURE", "forbidden": {}, "obligations": [], "requiredObligationIds": [],
+              "noRequiredChecks": True, "approved": True, "approvedBy": "fixture-reviewer"}
+    policy["policyDigest"] = ai_policy_gate.policy_digest(policy)
+    return policy
+
+
 class CheckpointProvider:
     provider_id = "MODEL-B"
     model_id = "Local-Checkpoint-Fixture"
     is_local = True
+    ai_policy = ready_policy()
 
     def generate(self, task, assignment):
         ref, payload = assignment.contexts[0]

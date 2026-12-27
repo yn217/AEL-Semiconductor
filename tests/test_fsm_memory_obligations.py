@@ -119,7 +119,8 @@ class FsmBindingAndReachTests(unittest.TestCase):
         f['states'].append(dict(id='LOOP'))
         f['transitions'].append(dict(id='TX', event=f['events'][0], to='LOOP', **{'from': 'LOOP'}))
         f['resetRule'] = dict(initial=f['states'][0]['id'])
-        self.assertEqual([r['scope']['state'] for r in fsm_obligations(f) if r['kind'] == 'fsm_unreachable'], ['LOOP'])
+        f['holdPolicy'] = 'implicit_hold'
+        self.assertEqual([r['scope']['state'] for r in fsm_obligations(f) if r['kind'] == 'fsm_unreachable_state'], ['LOOP'])
 
 
 class MemoryTests(unittest.TestCase):

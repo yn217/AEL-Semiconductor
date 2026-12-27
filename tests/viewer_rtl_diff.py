@@ -36,6 +36,7 @@ def main():
             try:
                 page = browser.new_page()
                 page.goto(f"http://127.0.0.1:{server.server_port}/")
+                page.locator("details:has(#diff-open) > summary").click()
                 page.locator("#diff-open").click()
                 dialog = page.locator("#source-diff-dialog")
                 dialog.locator("[data-file]").select_option("ART-RTL")

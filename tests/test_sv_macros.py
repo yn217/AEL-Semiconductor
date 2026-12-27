@@ -1,13 +1,19 @@
 from pathlib import Path
+import json
 import sys
 import tempfile
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from jsonschema import Draft202012Validator
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
 import source_index
 import sv_macros
+
+API = json.loads((ROOT / 'contracts' / 'api' / 'openapi.json').read_text(encoding='utf8'))
 
 
 class MacroNavigationTest(unittest.TestCase):
@@ -30,6 +36,7 @@ class MacroNavigationTest(unittest.TestCase):
             self.assertTrue(found)
             self.assertEqual(result['artifactId'], 'ART-0')
             self.assertEqual(result['span'], dict(startLine=1, startColumn=9, endLine=1, endColumn=14))
+            self.assertNotEqual(result['span'], result['expansionSpan'])
             self.assertEqual(result['expansionSpan'], dict(startLine=4, startColumn=5, endLine=4, endColumn=11))
             for line, col in ((1, 5), (2, 14), (3, 5)):
                 self.assertIsNone(sv_macros.definition(model, 'ART-1', line, col)[1])
@@ -106,6 +113,20 @@ class MacroNavigationTest(unittest.TestCase):
             (Path(folder) / '0.sv').write_text('`define W 16\n', encoding='utf8')
             with self.assertRaises(source_index.Changed):
                 sv_macros.definition(model, 'ART-1', 1, 2)
+
+    def test_responses_match_openapi_definition_schema(self):
+        schema = API['paths']['/api/v1/sv-definition']['get']['responses']['200']['content']['application/json']['schema']
+        validator = Draft202012Validator(dict(schema, components=API['components']))
+        with tempfile.TemporaryDirectory() as folder:
+            unresolved = self.model(Path(folder), ['`define W 1\n`define W 2\n`W\n'])
+            _, result = sv_macros.definition(unresolved, 'ART-0', 3, 2)
+            self.assertEqual(result['kind'], 'macro-unresolved')
+            self.assertTrue(validator.is_valid(result), list(validator.iter_errors(result)))
+            candidate = self.model(Path(folder), ['`define W 8\n', '`W\n'])
+            _, result = sv_macros.definition(candidate, 'ART-1', 1, 2)
+            self.assertEqual(result['kind'], 'macro-source-candidate')
+            self.assertTrue(validator.is_valid(result), list(validator.iter_errors(result)))
+            self.assertFalse(validator.is_valid(dict(result, expansionSpan=None)))
 
     def test_many_calls_use_bounded_position_index(self):
         with tempfile.TemporaryDirectory() as folder:

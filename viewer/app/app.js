@@ -5095,9 +5095,11 @@ async function requestDefinition(view,line,column){
     if(controller.signal.aborted||mounted.get('rtl')!==view)return true
     if(!result){$('notice').textContent='一意に解決できる定義がありません。';return true}
     if(result.kind==='macro-unresolved'){$('notice').textContent=result.name+' · マクロ定義を解決できません（'+result.reason+'）。展開元のみ特定';return true}
-    const label=result.kind==='macro-expanded-source'?result.name+' · 展開元'+
+    const sites=result.expansionSpan?' · 定義 L'+result.span.startLine+':'+result.span.startColumn+
+      ' / 呼出 L'+result.expansionSpan.startLine+':'+result.expansionSpan.startColumn:''
+    const label=(result.kind==='macro-expanded-source'?result.name+' · 展開元'+
       (result.origins?.length>1?'（先頭 / '+result.origins.length+'範囲）':''):
-      result.kind==='macro-source-candidate'?result.name+' · マクロ定義候補（展開未評価）':result.name+' の定義'
+      result.kind==='macro-source-candidate'?result.name+' · マクロ定義候補（展開未評価）':result.name+' の定義')+sites
     if(result.artifactId&&result.artifactId!==view.art){
       artifactTabs.openFile(result.artifactId,result.span.startLine,result.span)
       if(narrowViewport.matches&&$('workspace').dataset.mobileSplit!=='true')setMobilePane('right')

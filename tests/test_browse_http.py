@@ -23,6 +23,7 @@ sys.path.insert(0, str(ROOT))
 import model_loader
 import serve
 from project_write_lock import publication_lock
+from provider_test_policy import work_policy
 import task_router
 from task_router import ProviderSpec
 
@@ -88,7 +89,8 @@ class BrowseHTTPTest(unittest.TestCase):
 
         adapter = FakeAdapter(base)
         server = SimpleNamespace(project=ROOT / "examples/sync_fifo", profile=None, server_port=8765,
-                                 task_providers=(local_provider,), task_adapters={"LOCAL-MODEL": adapter})
+                                 task_providers=(local_provider,), task_adapters={"LOCAL-MODEL": adapter},
+                                 ai_work_policy=work_policy())
         cls.state = serve.State(server)
         cls.model = cls.state.publish(base)
         cls.revision = cls.model.snapshot_id
@@ -187,7 +189,9 @@ class BrowseHTTPTest(unittest.TestCase):
         self.assertEqual({l['reviewState'] for l in links}, {'proposed'})
         self.assertIn('rtl', {l['artifactKind'] for l in links})
         self.assertEqual({r: g['total'] for r, g in data['relatedLinks'].items()},
-                         {'ANC-SPEC-003-A': 1, 'ANC-SPEC-007': 2})
+                         {'ANC-SPEC-003-A': 28, 'ANC-SPEC-003-B': 29, 'ANC-SPEC-007': 27})
+        self.assertEqual({r: len(g['items']) for r, g in data['relatedLinks'].items()},
+                         {r: g['total'] for r, g in data['relatedLinks'].items()})
 
     def test_interaction_preview_gaps_flag_http(self):
         def fetch(query):

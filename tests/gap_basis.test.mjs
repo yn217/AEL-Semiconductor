@@ -18,6 +18,21 @@ test('unfetched specification is listed separately from fetched specification',(
   assert.ok(lines.includes('仕様根拠があるため承認できます。'))
 })
 
+test('gap without anchors never claims a specification basis',()=>{
+  const lines=basisLines({...empty,approvable:true,reason:null,provenance:'none'})
+  assert.ok(lines.includes('根拠由来: 根拠アンカーなし'))
+  assert.ok(lines.includes('仕様根拠がないため承認できません。'))
+  assert.ok(!lines.includes('仕様根拠があるため承認できます。'))
+})
+
+test('approvable flag alone never shows a specification basis',()=>{
+  const lines=basisLines({...empty,approvable:true,reason:null,provenance:'none'})
+  assert.ok(!lines.includes('仕様根拠があるため承認できます。'))
+  assert.ok(lines.includes('仕様根拠がないため承認できません。'))
+  const rtl=basisLines({...empty,approvable:true,reason:null,provenance:'implementation',implementationEvidence:['R']})
+  assert.ok(!rtl.includes('仕様根拠があるため承認できます。'))
+})
+
 test('missing basis renders nothing',()=>{
   assert.deepEqual(basisLines(undefined),[])
 })

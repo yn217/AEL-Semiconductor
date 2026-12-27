@@ -74,6 +74,7 @@ def main():
             page.locator('#jump option[value="REQ-FIFO-003-A"]').wait_for(state='attached')
             page.locator('#jump').select_option('REQ-FIFO-003-A')
             page.locator('#right-kind').select_option('pattern')
+            page.locator('#verification .pattern-index button[data-id="VP-FIFO-003-03"]').click()
             card = page.locator('#verification .pattern-card[data-id="VP-FIFO-003-03"]')
             card.wait_for(timeout=30000)
             assert card.locator('[data-checkpoint]').count() == 20
