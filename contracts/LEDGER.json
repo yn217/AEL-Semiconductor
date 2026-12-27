@@ -118,7 +118,7 @@
    "legacy_path": "schemas/code-coverage-candidate.schema.json",
    "area": "schemas",
    "status": "candidate",
-   "sha256": "8e0d365db31066a05e75cca1cdc0a757f997837c87e057fb25aef0bd0a87e5cf"
+   "sha256": "951405e2931b7d59f594dd3ff47300bb921b9b8121e4145910f30685860cabe1"
   },
   {
    "path": "contracts/schemas/coherency-contract-candidate.schema.json",

@@ -201,8 +201,10 @@ def _classify(measurements, exclusions):
         if hits:
             return "unknown", "excluded region has hits"
         return "excluded", "approved exclusion"
-    if status == "unmeasured" or hits is None:
+    if status == "unmeasured":
         return "unmeasured", "not measured"
+    if status != "measured":
+        return "unknown", f"status {status!r} is not decided"
     if not isinstance(hits, int) or isinstance(hits, bool) or hits < 0:
         return "unknown", "invalid hitCount"
     return ("covered", "") if hits > 0 else ("hit0", "measured zero")
@@ -220,7 +222,11 @@ def evaluate(regions, measurements=(), exclusions=()):
             continue
         seen.add(r["id"])
         kind = r.get("metricKind")
-        state, reason = _classify(by_region.get(r["id"], []), excl)
+        measured = by_region.get(r["id"], [])
+        if r.get("toolAttributes") or any(m.get("toolAttributes") for m in measured):
+            state, reason = "unknown", "unsupported tool attributes kept verbatim"
+        else:
+            state, reason = _classify(measured, excl)
         if kind not in metrics:
             unsupported.append(r["id"])
             state, reason = "unknown", f"unsupported metricKind {kind!r}"

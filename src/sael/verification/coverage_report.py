@@ -532,6 +532,15 @@ def check_code_coverage(doc):
                 errors.append('region %s has inverted source span' % rid)
     if sorted(report['regionRefs']) != sorted(regions):
         errors.append('regionRefs do not match regions')
+    exclusions = {}
+    for ex in doc.get('exclusions', []):
+        if ex['id'] in exclusions:
+            errors.append('duplicate exclusion id ' + ex['id'])
+        exclusions[ex['id']] = ex
+        if (ex['snapshotId'], ex['profileId']) != (doc['snapshotId'], doc['profileId']):
+            errors.append('exclusion %s snapshot/profile differs from the document' % ex['id'])
+        if ex['origin'] == 'ai_candidate' and ex['approval'] != 'pending':
+            errors.append('exclusion %s: ai_candidate must stay pending' % ex['id'])
     seen = set()
     for m in doc['measurements']:
         ref = m['regionRef']
@@ -545,6 +554,8 @@ def check_code_coverage(doc):
             errors.append('measurement %s: hitCount is required exactly when status is measured' % ref)
         if (status == 'excluded') != ('exclusionRef' in m):
             errors.append('measurement %s: exclusionRef is required exactly when status is excluded' % ref)
+        if 'exclusionRef' in m and m['exclusionRef'] not in exclusions:
+            errors.append('measurement %s: exclusionRef %s is not in exclusions' % (ref, m['exclusionRef']))
     return errors
 
 
