@@ -12,6 +12,8 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 ORACLE = ROOT / 'tests/contracts/fifo-decision-oracle.json'
 RTL = ROOT / 'examples/sync_fifo/rtl/sync_fifo.sv'
+UI_TABLE = ROOT / 'examples/sync_fifo/analysis/decision-table-preview.json'
+SPEC = ROOT / 'examples/sync_fifo/specs/fifo.md'
 
 # Each edit is applied to a fresh temporary copy. The expected failure must
 # come from a behavioral check, never a failed build or a simulator crash.
@@ -93,6 +95,33 @@ def score_decisions(observed):
     return board.results, board.finish(0, terminated=True)
 
 
+def decision_basis():
+    """Pin the independent specification, UI input, oracle and DUT separately."""
+    return {p.relative_to(ROOT).as_posix(): sha256(p.read_bytes()).hexdigest()
+            for p in (SPEC, UI_TABLE, ORACLE, RTL)}
+
+
+def decision_observations(rows, output):
+    """Keep measured fields separate from the fixed specification expectations."""
+    by_id = {row['id']: row for row in rows}
+    measured = {}
+    for line in output.splitlines():
+        if not line.startswith('ROW_OBS '):
+            continue
+        parts = line.split()
+        if len(parts) != 10 or parts[1] not in by_id or parts[1] in measured:
+            raise ValueError('Invalid or duplicate RTL observation: ' + line)
+        values = list(map(int, parts[2:]))
+        inputs = dict(zip(('rst_n', 'pre_occupancy', 'wr_en', 'rd_en'), values[:4]))
+        observed = dict(zip(('wr_accept', 'rd_accept', 'post_occupancy', 'post_rd_valid'), values[4:]))
+        row = by_id[parts[1]]
+        if inputs != row['input']:
+            raise ValueError('RTL row input differs: ' + parts[1])
+        measured[parts[1]] = dict(id=parts[1], input=inputs, expected=row['expected'], observed=observed,
+                                  requirementRefs=row.get('requirementRefs', []))
+    return [measured[row['id']] for row in rows if row['id'] in measured]
+
+
 def input_digests(sva=False):
     """Bind a run to the runner, oracle, RTL and both scoreboard inputs."""
     paths = [Path(__file__).resolve(), ORACLE, RTL, ROOT / 'tests/rtl/fifo_decision.cpp',
@@ -172,6 +201,7 @@ def missing_tools(verilator, make):
 def run(verilator, make, make_args=(), sva=False, mutations=False, mutation_ids=None, sva_control=False):
     sva = sva or sva_control
     inputs = input_digests(sva)
+    basis = decision_basis()
     raw = RTL.read_text(encoding='utf8')
     if sva and (mutations or mutation_ids):
         raise ValueError('Run behavioral mutations without --sva to identify the failing checker')
@@ -180,6 +210,7 @@ def run(verilator, make, make_args=(), sva=False, mutations=False, mutation_ids=
     cases = [('baseline', raw, None)] if sva else mutation_cases(raw, all_mutations=mutations, selected=mutation_ids)
     rows = json.loads(ORACLE.read_text(encoding='utf8'))['rows']
     results = []
+    decision_rows = []
     with tempfile.TemporaryDirectory(prefix='sael-fifo-decisions-') as tmp:
         base = Path(tmp)
         (base / 'fifo_decision_rows.h').write_text(header(rows), encoding='utf8')
@@ -221,7 +252,10 @@ def run(verilator, make, make_args=(), sva=False, mutations=False, mutation_ids=
             if sva_control:
                 passed = proc.returncode != 0 and 'Assertion failed' in output and 'a_full_reject' in output
             elif mode == 'baseline':
+                decision_rows = decision_observations(rows, output)
                 passed = (proc.returncode == 0 and output.count('ROW_PASS ') == len(rows)
+                          and len(decision_rows) == len(rows)
+                          and all(r['observed'] == r['expected'] for r in decision_rows)
                           and 'CP_PASS VP-FIFO-001-01 CP-01' in output and output.count('CASE_PASS ') == 12)
             else:
                 passed = proc.returncode == 1 and any(
@@ -232,9 +266,10 @@ def run(verilator, make, make_args=(), sva=False, mutations=False, mutation_ids=
                                 observations=[line for line in output.splitlines()
                                               if line.startswith(('ROW_PASS ', 'CP_PASS ', 'CASE_PASS ', 'FAIL ', '%Error'))
                                               or 'Assertion failed' in line]))
-    if inputs != input_digests(sva):
+    if inputs != input_digests(sva) or basis != decision_basis():
         raise ValueError('FIFO inputs changed during execution; discard this run')
-    return dict(tool=version, svaEnabled=sva, svaControl=sva_control, inputSha256=inputs, makeArgs=list(make_args),
+    return dict(tool=version, svaEnabled=sva, svaControl=sva_control, inputSha256=inputs,
+                decisionBasis=basis, decisionRows=decision_rows, makeArgs=list(make_args),
                 oracleSha256=sha256(ORACLE.read_bytes()).hexdigest(),
                 rtlSha256=sha256(RTL.read_bytes()).hexdigest(),
                 oracleLfSha256=lf_sha256(ORACLE.read_bytes()), rtlLfSha256=lf_sha256(RTL.read_bytes()),
