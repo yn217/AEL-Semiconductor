@@ -1,4 +1,5 @@
 import {renderReviewHistory} from './spec-review-history.mjs'
+import {createReviewDraftHistory} from './review-draft-history.mjs'
 
 export function setupSpecReview(button, {request, snapshot, getRequirement}) {
   const dialog = document.createElement('dialog')
@@ -25,6 +26,8 @@ export function setupSpecReview(button, {request, snapshot, getRequirement}) {
         <option value="request_evidence">根拠追加要求</option>
       </select></label>
       <label>理由 <textarea data-reason maxlength="2000"></textarea></label>
+      <div><button type="button" data-undo disabled>Draft を元に戻す</button>
+      <button type="button" data-redo disabled>Draft をやり直す</button></div>
       <label><input type="checkbox" data-confirm> 対象版・原文・判断範囲を確認</label>
       <button data-save disabled>判断を記録</button>
       <button type="button" data-save-next disabled>記録して次へ</button>
@@ -33,14 +36,14 @@ export function setupSpecReview(button, {request, snapshot, getRequirement}) {
   const el = name => dialog.querySelector('[data-' + name + ']')
   let offset = 0, next = null, selected = null, page = null, generation = 0, previewGeneration = 0, busy = false
   let savedItem = null, queueId = null
-  const drafts = new Map()
+  const drafts = new Map(), history = createReviewDraftHistory()
   let correctionOf = null
   let accessLost = false
   function revokeAccess() {
     if (accessLost) return
     accessLost = true
     generation++; previewGeneration++
-    drafts.clear()
+    drafts.clear(); history.clear()
     selected = page = next = null
     dialog.close()
     dialog.replaceChildren()
@@ -64,6 +67,9 @@ export function setupSpecReview(button, {request, snapshot, getRequirement}) {
     el('save').disabled = busy || !selected || !el('confirm').checked ||
       ((correctionOf !== null || el('action').value !== 'approve') && !el('reason').value.trim()) ||
       (el('action').value === 'approve' && !selected.anchors.length)
+    const availability = history.available(selected?.obligation.id)
+    el('undo').disabled = busy || !availability.undo
+    el('redo').disabled = busy || !availability.redo
     const index = page?.items.findIndex(item => item.obligation.id === selected?.obligation.id) ?? -1
     el('save-next').disabled = el('save').disabled || index < 0 ||
       (index === page.items.length - 1 && next === null)
@@ -130,13 +136,16 @@ export function setupSpecReview(button, {request, snapshot, getRequirement}) {
       el('confirm').checked = false
       el('reason').placeholder = 'v' + current.version + ' の訂正理由'
       el('reason').focus()
+      recordDraft()
       update()
     }})
     if (item.anchors[0]?.hash) excerpt(item.anchors[0])
     else preview.textContent = '原文位置は未解決です。'
     const draft = drafts.get(ob.id)
+    correctionOf = draft?.correctionOf ?? null
     el('action').value = draft?.action || 'hold'
     el('reason').value = draft?.reason ?? ob.reason ?? ''
+    history.seed(ob.id, {action:el('action').value, reason:el('reason').value, correctionOf})
     el('confirm').checked = false
     update()
   }
@@ -192,12 +201,42 @@ export function setupSpecReview(button, {request, snapshot, getRequirement}) {
     choose(savedItem)
     el('status').textContent = '記録した対象を表示しています。現在のフィルター外です。'
   }
-  el('form').oninput = () => {
+  function recordDraft() {
     if (!selected) return
-    drafts.set(selected.obligation.id, {action:el('action').value, reason:el('reason').value, key:crypto.randomUUID()})
+    const value = {action:el('action').value, reason:el('reason').value, correctionOf}
+    history.push(selected.obligation.id, value)
+    drafts.set(selected.obligation.id, {...value, key:crypto.randomUUID()})
     el('confirm').checked = false
     update()
   }
+  function moveDraft(direction) {
+    if (!selected || busy) return
+    const value = history.move(selected.obligation.id, direction)
+    if (!value) return
+    correctionOf = value.correctionOf
+    el('action').value = value.action
+    el('reason').value = value.reason
+    el('reason').placeholder = correctionOf === null ? '' : 'v' + correctionOf + ' の訂正理由'
+    drafts.set(selected.obligation.id, {...value, key:crypto.randomUUID()})
+    el('confirm').checked = false
+    update()
+  }
+  let composing = false
+  el('form').addEventListener('compositionstart', () => { composing = true })
+  el('form').addEventListener('compositionend', () => { composing = false; recordDraft() })
+  el('form').oninput = event => {
+    if (!composing && !event.isComposing && [el('action'), el('reason')].includes(event.target)) recordDraft()
+  }
+  el('undo').onclick = () => moveDraft('undo')
+  el('redo').onclick = () => moveDraft('redo')
+  el('form').addEventListener('keydown', event => {
+    if (composing || event.isComposing || !(event.ctrlKey || event.metaKey) || event.altKey) return
+    const key = event.key.toLowerCase()
+    const direction = key === 'z' ? (event.shiftKey ? 'redo' : 'undo') : key === 'y' ? 'redo' : null
+    if (!direction || !history.available(selected?.obligation.id)[direction]) return
+    event.preventDefault()
+    moveDraft(direction)
+  })
   el('confirm').onchange = update
   el('save-next').onclick = () => saveDecision(true)
   el('form').onsubmit = event => {
@@ -217,7 +256,7 @@ export function setupSpecReview(button, {request, snapshot, getRequirement}) {
         action, reason:el('reason').value, ...(correctionOf !== null ? {correctionOf} : {}),
         approvedScope:action === 'approve' ? [ob.reviewKind] : null,
         key:draft.key, confirmed:true}})
-      drafts.delete(ob.id)
+      drafts.delete(ob.id); history.remove(ob.id)
       const recordedIndex = page?.items.findIndex(entry => entry.obligation.id === ob.id) ?? -1
       if (recordedIndex >= 0) page.items[recordedIndex] = {...page.items[recordedIndex], obligation:recorded}
       if (advance) {
