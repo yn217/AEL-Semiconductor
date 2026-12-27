@@ -17,41 +17,43 @@ export function linkTargets(crossing) {
 
 // Cycles of different domains are never merged into one position.
 export function sameCycleScope(a, b) {
-  return !!(a?.clock && b?.clock && a.clock === b.clock);
+  return !!(a?.domain && b?.domain && a.domain === b.domain && a?.clock && b?.clock && a.clock === b.clock);
 }
 
 const UNDECIDED = '未判定';
 const shown = (v) => (v === null || v === undefined || v === 'unknown' ? UNDECIDED : String(v));
 const LINK_LABEL = { circuit: '同期回路', declaration: '宣言元', source: '原文', evidence: '証跡' };
 
-export function acceptClockResetResponse(result, snapshot) {
+export function acceptClockResetResponse(result, snapshot, profile) {
   if (!result || typeof result !== 'object' || !Array.isArray(result.cells) || !Array.isArray(result.crossings)) return { ok: false, reason: 'invalid' };
   if (result.snapshotId !== snapshot) return { ok: false, reason: 'snapshot-mismatch' };
+  if (profile && result.profileId !== profile) return { ok: false, reason: 'profile-mismatch' };
   return { ok: true };
 }
 
-function linkButtons(doc, crossing, jump) {
+function linkButtons(doc, crossing, jump, stale) {
   const wrap = doc.createElement('span');
   for (const { kind, ref } of linkTargets(crossing)) {
     const b = doc.createElement('button');
     b.dataset.link = kind;
     b.dataset.ref = ref || '';
     b.textContent = ref ? `${LINK_LABEL[kind]}: ${ref}` : `${LINK_LABEL[kind]}: 未リンク`;
-    b.disabled = !ref;
-    b.onclick = () => { if (ref) jump(kind, ref, crossing.id); };
+    b.disabled = !ref || stale;
+    b.onclick = () => { if (ref && !stale) jump(kind, ref, crossing.id); };
     wrap.append(b);
   }
   return wrap;
 }
 
 // Each crossing shows its source and destination cycle separately; no shared cycle axis is offered.
-function crossingRow(doc, crossing, jump) {
+function crossingRow(doc, crossing, jump, stale) {
   const tr = doc.createElement('div');
   tr.dataset.row = 'crossing';
   tr.dataset.id = crossing.id;
-  tr.dataset.sharedCycle = String(sameCycleScope({ clock: crossing.sourceClock }, { clock: crossing.destClock }));
+  tr.dataset.sharedCycle = String(sameCycleScope({ clock: crossing.sourceClock, domain: crossing.sourceDomain },
+    { clock: crossing.destClock, domain: crossing.destDomain }));
   tr.textContent = `crossing ${crossing.id}: 送信cycle(${shown(crossing.sourceClock)}) / 受信cycle(${shown(crossing.destClock)}) 種別=${shown(crossing.transferKind)} 同期=${shown(crossing.syncMethod)} stages=${shown(crossing.stages)} 関係=${shown(crossing.relation)}`;
-  tr.append(linkButtons(doc, crossing, jump));
+  tr.append(linkButtons(doc, crossing, jump, stale));
   return tr;
 }
 
@@ -77,7 +79,8 @@ export function renderClockResetDomain(doc, host, view, { current, select = () =
       host.dataset.selected = row.key;
       detail.dataset.cell = row.key;
       detail.replaceChildren();
-      for (const c of crossingsOfCell(view, row.key)) detail.append(crossingRow(doc, c, jump));
+      if (stale) return;
+      for (const c of crossingsOfCell(view, row.key)) detail.append(crossingRow(doc, c, jump, stale));
       select(row.key);
     };
     cell.append(open);
@@ -89,7 +92,7 @@ export function renderClockResetDomain(doc, host, view, { current, select = () =
   if (un.length) {
     const box = doc.createElement('section');
     box.dataset.unassigned = 'true';
-    for (const c of un) box.append(crossingRow(doc, c, jump));
+    for (const c of un) box.append(crossingRow(doc, c, jump, stale));
     host.append(box);
   }
   for (const f of (view && view.findings) || []) {
@@ -122,7 +125,7 @@ export function setupClockResetDomain(button, { request, snapshot, currentSnapsh
       if (!response.ok) throw new Error(response.status === 409 ? 'スナップショットを再読込してください' : '取得できません');
       const data = await response.json();
       if (controller.signal.aborted || asked !== currentSnapshot()) return;
-      if (!acceptClockResetResponse(data, asked).ok) throw new Error('版が一致しない応答を破棄しました');
+      if (!acceptClockResetResponse(data, asked, snapshot.profileId).ok) throw new Error('版が一致しない応答を破棄しました');
       dialog.dataset.crdVersion = data.snapshotId;
       dialog.dataset.crdStale = 'false';
       status.textContent = data.status === 'ok' ? '取得済み (profile ' + data.profileId + ')' : '未判定: ' + (data.reason || '');
