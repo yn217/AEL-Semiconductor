@@ -91,8 +91,22 @@ export function createScrollAnchorResolver({yieldControl=yieldToEventLoop,onRead
 }
 
 export function setupAnchorScrollSync(button,panes){
-  let pair=null,enabled=false,frame=0,driver=null
+  let pair=null,enabled=false,frame=0,driver=null,waiting=null
   const expected=new Map()
+  function stopWaiting(){
+    waiting?.disconnect()
+    waiting=null
+  }
+  function schedule(from){
+    driver=from
+    if(!frame)frame=requestAnimationFrame(()=>align(driver))
+  }
+  function waitForRows(){
+    if(waiting||typeof MutationObserver==='undefined')return
+    waiting=new MutationObserver(()=>{if(enabled&&pair)schedule(driver??0)})
+    for(const pane of panes)waiting.observe(pane,{childList:true,subtree:true,
+      attributes:true,attributeFilter:['data-source-line','data-source-artifact','class']})
+  }
   function row(pane,anchor){
     if(!anchor?.valid)return null
     const line=anchor.snapshot?.span?.startLine
@@ -112,8 +126,10 @@ export function setupAnchorScrollSync(button,panes){
     if(!source||!target){
       button.textContent='アンカー同期スクロール · 待機'
       button.title='両方のアンカー行が読み込まれると同期します'
+      waitForRows()
       return
     }
+    stopWaiting()
     button.textContent='アンカー同期スクロール'
     button.title='選択アンカーを基準に両ペインを同期します'
     const ar=a.getBoundingClientRect(),br=b.getBoundingClientRect()
@@ -133,8 +149,7 @@ export function setupAnchorScrollSync(button,panes){
       if(Math.abs(pane.scrollTop-wanted)<1)return
     }
     if(!enabled||!pair)return
-    driver=index
-    if(!frame)frame=requestAnimationFrame(()=>align(driver))
+    schedule(index)
   }
   panes.forEach((pane,index)=>pane.addEventListener('scroll',()=>scroll(index),{passive:true}))
   function update(){
@@ -147,7 +162,8 @@ export function setupAnchorScrollSync(button,panes){
     if(!pair)return
     enabled=!enabled
     update()
-    if(enabled)align(0)
+    if(enabled){driver=0;align(0)}
+    else{stopWaiting();expected.clear()}
   }
   update()
   return {
@@ -155,8 +171,10 @@ export function setupAnchorScrollSync(button,panes){
       const next=left?.valid&&right?.valid?[left,right]:null
       if(pair?.[0]===next?.[0]&&pair?.[1]===next?.[1])return
       pair=next
-      if(!pair){enabled=false;expected.clear()}
+      stopWaiting();expected.clear()
+      if(!pair)enabled=false
       update()
+      if(enabled&&pair){driver=0;schedule(0)}
     }
   }
 }
