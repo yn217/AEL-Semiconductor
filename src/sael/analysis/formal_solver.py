@@ -181,7 +181,13 @@ def _solve(request):
         s.add(c.boolean(request["initial"], frames[0]))
         # Check each prefix separately so a dead end cannot hide a shorter witness.
         started = time.monotonic()
+        deadline = started + request.get('timeoutMs', 1000) / 1000
         for i in range(bound+1):
+            remaining_ms = int((deadline - time.monotonic()) * 1000)
+            if remaining_ms <= 0:
+                return dict(result='TIMEOUT', reason='bounded query deadline', exploredThrough=i-1,
+                            inputDigest=digest(request))
+            s.set(timeout=remaining_ms)
             s.push()
             s.add(c.boolean(request["bad"], frames[i]))
             r = s.check()

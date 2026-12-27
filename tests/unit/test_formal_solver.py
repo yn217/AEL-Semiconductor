@@ -1,4 +1,7 @@
 import unittest
+from types import SimpleNamespace
+from unittest.mock import patch
+from sael.analysis import formal_solver
 
 from formal_solver import solve
 from formal_obligations import op, query, replay, replay_trace
@@ -18,6 +21,16 @@ def lit(t, v):
 
 
 class FormalSolverTests(unittest.TestCase):
+    def test_bounded_search_uses_one_deadline_for_all_prefixes(self):
+        request = dict(kind='bmc', types={'x': U8}, state=['x'], bound=3, timeoutMs=10,
+                       initial=op('eq', var('x'), lit(U8, 0)),
+                       transition=op('eq', var('next.x'), op('add', var('x'), lit(U8, 1))),
+                       bad=op('eq', var('x'), lit(U8, 3)))
+        ticks = iter((0.0, 0.001, 0.011))
+        with patch.object(formal_solver, 'time', SimpleNamespace(monotonic=lambda: next(ticks))):
+            result = formal_solver._solve(request)
+        self.assertEqual((result['result'], result['exploredThrough']), ('TIMEOUT', 0))
+
     def test_wrap_signed_and_replay(self):
         types = dict(x=U8, y=S8)
         q = op("and", op("eq", var("x"), lit(U8, 255)),
