@@ -473,6 +473,26 @@ def retry(conn, run_id, target_key, now):
         raise
 
 
+def approve(conn, run_id, target_key, now):
+    """Human approval: a proposed or needs_review item becomes reviewed. Nothing else changes."""
+    _utc(now, 'now')
+    conn.execute('BEGIN IMMEDIATE')
+    try:
+        run = conn.execute('SELECT state FROM exploration_run WHERE run_id=?', (run_id,)).fetchone()
+        row = conn.execute('SELECT status FROM exploration_item WHERE run_id=? AND target_key=?', (run_id, target_key)).fetchone()
+        if run is None or row is None:
+            raise QueueError('Unknown run or target')
+        if run['state'] in ('stale', 'canceled') or row['status'] not in ('proposed', 'needs_review'):
+            raise QueueError('Only a proposed or needs_review item of a live run can be approved')
+        conn.execute("UPDATE exploration_item SET status='reviewed', revision=revision+1 WHERE run_id=? AND target_key=?",
+                     (run_id, target_key))
+        conn.execute('UPDATE exploration_run SET run_revision=run_revision+1, updated_at=? WHERE run_id=?', (now, run_id))
+        conn.execute('COMMIT')
+    except BaseException:
+        conn.execute('ROLLBACK')
+        raise
+
+
 def progress(conn, run_id):
     run = conn.execute('SELECT total, next_ordinal, exhausted FROM exploration_run WHERE run_id=?', (run_id,)).fetchone()
     if run is None:
