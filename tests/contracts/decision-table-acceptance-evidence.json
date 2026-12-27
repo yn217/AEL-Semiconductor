@@ -33,7 +33,7 @@
         }
       ],
       "notRun": [
-        "対象外(applicability excluded)の UI 表示: 決定表プレビューは行の applicability を常に unknown で返すため、画面上の対象外は再現できない",
+        "対象外(applicability excluded)の UI 表示: 公式 FIFO 表は applicability を常に unknown で返すため対象外行は出ない。承認済み対象外の表示は viewer/features/decision-table/decision-preview.mjs で描画できるが、リポジトリにそれを実ブラウザで確認する試験はない（一時スクリプトによる確認は正式記録ではない）",
         "ライト/ダークのスクリーンショット、目視確認: 未取得",
         "独立人手レビュー(REM-021): 未実施"
       ]
@@ -74,6 +74,14 @@
           "result": "Ran 18 tests OK（941e09a1 で再実行。test_each_output_keeps_its_own_basis_and_expectation_kind を含む）"
         },
         {
+          "command": "python -m unittest discover -s tests/unit -p test_decision_table.py",
+          "result": "Ran 20 tests OK（897cba50 の上の作業ツリー。verificationState の試験2件を追加）"
+        },
+        {
+          "command": "node tests/decision_preview.mjs",
+          "result": "Decision preview: PASS（897cba50 の上の作業ツリー）"
+        },
+        {
           "command": "python tests/browser_decision_oracle_ui.py (175d091 時点の記録)",
           "result": "PASS（175d091 時点）: 同一行の 9 出力を表示。承認前は全出力が 根拠未確認。出力ごとに承認すると 記述あり / 仕様欠落 / 根拠未確認 が同一行に並ぶことを確認。941e09a1 では未再実行"
         }
@@ -81,7 +89,7 @@
       "notRun": [
         "実ブラウザの目視・スクリーンショット: 未取得（この環境では実行不能）",
         "独立人手レビュー: 未実施",
-        "未実装: obligationRefs・traceRefs・evidenceRefs は常に空（src/sael/combination/decision_table.py の _row と各行生成）。「検証状態」が検証義務の割当・実行証跡・レビュー承認のどれを指すか仕様（docs/33-decision-table-workbench.md:52）で未確定のため、実装せず未達。解釈確定後に出力ごとの状態を保持・表示する",
+        "部分実装: 出力ごとの検証状態（verificationState: unassigned / unlinked / not_run / evidence_recorded）を decision_table.py の _row で付与し、詳細パネルに表示する。ただし参照元となる出力別の obligationRefs・traceRefs・evidenceRefs は表の規則に無いため、現状は全セル unassigned。鮮度（旧版）と計画・実行の集計は docs/33 10.2 の既存規約が未確認のため未実装",
         "仕様判断が必要: 承認前の未定義(undefined)出力は、設計どおり 根拠未確認 と表示される。仕様欠落として先に見せるかは仕様判断"
       ]
     },
@@ -100,7 +108,7 @@
         }
       ],
       "notRun": [
-        "対象外(applicability excluded)の UI 表示: 未再現(DT-AT-01 と同じ理由)",
+        "対象外(applicability excluded)の UI 表示: リポジトリに実ブラウザ試験がない（DT-AT-01 と同じ。表示描画は decision-preview.mjs にある）",
         "実ブラウザの目視・スクリーンショット: 未取得",
         "独立人手レビュー: 未実施"
       ]

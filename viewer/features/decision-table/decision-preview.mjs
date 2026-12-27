@@ -3,6 +3,7 @@ import {setupCombinationNavigation,takeCombinationResume} from '../../state/comb
 
 const stateLabels={defined:'記述あり',undefined:'未定義',unknown:'未判定',conflict:'競合',needs_review:'要レビュー'}
 const gapLabels={spec_missing:'仕様欠落',evidence_unconfirmed:'根拠未確認',conflict:'競合'}
+const verificationLabels={unassigned:'検証未割当',unlinked:'未リンク',not_run:'未実施',evidence_recorded:'実行証跡あり'}
 export function gapLabel(cell){
   if(cell.specificationState==='unknown'&&Array.isArray(cell.matchedRuleIds)&&!cell.matchedRuleIds.length)
     return '規則なし・欠落候補'
@@ -715,6 +716,11 @@ export function setupDecisionPreview(button,{request,snapshot}){
     const title=document.createElement('strong')
     title.textContent=cell.outputId+' · '+(stateLabels[cell.specificationState]||cell.specificationState)+(gapLabel(cell)?' · '+gapLabel(cell):'')
     detail.append(title)
+    if(cell.verificationState){
+      const verification=document.createElement('p')
+      verification.textContent='検証: '+(verificationLabels[cell.verificationState]||cell.verificationState)
+      detail.append(verification)
+    }
     if(cell.specificationState==='unknown'&&cell.matchedRuleIds?.length===0){
       const note=document.createElement('p')
       note.textContent='この出力に一致する規則はありません。仕様欠落の確定には原文確認が必要です。'
