@@ -11,6 +11,8 @@ body:has(> #review-dialog[open])>footer{order:2}
 #review-global-list{padding:8px;background:var(--bg)}
 #review-global-items{display:grid;gap:4px;max-height:150px;overflow:auto}
 #review-global-items button{text-align:left;white-space:normal;overflow-wrap:anywhere}
+#review-global-items button[aria-current="true"]{border-color:var(--a);font-weight:700}
+#review-global-items button[aria-current="true"]::before{content:'確認中 · '}
 #review-dialog::backdrop{background:#020913aa}
 #review-dialog :is(select,input,textarea){appearance:auto;writing-mode:horizontal-tb;margin:3px;max-width:100%;height:auto;width:auto;cursor:auto;background:var(--bar);color:inherit;border:1px solid var(--line);padding:6px;border-radius:4px}
 #review-dialog textarea,#review-dialog #review-target{display:block;width:98%;margin:8px 0}

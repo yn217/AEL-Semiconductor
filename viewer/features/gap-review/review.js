@@ -215,6 +215,12 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
   }
   const queue = []
   const held = new Map()
+  function syncQueueSelection(){
+    for(const button of el('global-items').querySelectorAll('[data-trace-id]')){
+      if(button.dataset.traceId===target.value&&!proposalMode)button.setAttribute('aria-current','true')
+      else button.removeAttribute('aria-current')
+    }
+  }
   let globalTicket=0, globalTimer, globalOffset=0
   let selectionTicket=0, selectionController=null
   const selectTrace=async(id,label,sourceId=null)=>{
@@ -278,6 +284,7 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
         cursor=button.nextElementSibling
       }
       for(const button of old.values())button.remove()
+      syncQueueSelection()
       if(focused&&focused!==list&&!list.contains(focused))list.focus({preventScroll:true})
       else if(focused&&document.activeElement!==focused)focused.focus({preventScroll:true})
       list.scrollTop=scroll
@@ -785,6 +792,7 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
   }
 
   async function inspect() {
+    syncQueueSelection()
     reset()
     const ticket = generation
     try {
