@@ -1391,7 +1391,7 @@ function implementation(r){
         group.anyApproved||=t.reviewState==='approved'
         group.anyProposed||=t.reviewState==='proposed'
         group.anyStale||=t.reviewState==='stale'
-        group.anyActive||=t.reviewState!=='stale'
+        group.anyActive||=t.reviewState==='approved'||t.reviewState==='proposed'
         group.anyDirect||=owner===r.id
         group.anyIndirect||=owner!==r.id
         const entry={ref,t,node}
@@ -1456,18 +1456,20 @@ function linkBar(r,result=implementation(r),offset=0){
   const {targets,direct,indirect,active}=result
   const total=result.targetCount??targets.length
   const count=indirect?'<small>直接 '+direct+' · 子要求経由 '+indirect+' · '+(result.activeCount??active.length)+' 範囲</small>':''
-  const items=(result.remoteId?targets:targets.slice(offset,offset+100)).map(({anchor:a,refs,count,allApproved,anyApproved,anyProposed,anyDirect,anyIndirect,anyActive,anyStale},index)=>{
+  const items=(result.remoteId?targets:targets.slice(offset,offset+100)).map(({anchor:a,refs,count,anyApproved,anyProposed,anyDirect,anyIndirect,anyActive,anyStale},index)=>{
     const ordinal=offset+index+1
     const position=ordinal+'/'+total
     const roles=[...new Set(refs.map(({ref})=>ref.role||'役割未登録'))]
     const detail=refs.slice(0,20).map(({ref,t,node})=>t.id+' / '+short(node)+' · '+(ref.role||'役割未登録')+' · '+t.reviewState).join(' | ')+
       (count>20?' | 他 '+(count-20)+' 件':'')
-    if(!a?.valid)return '<small>'+position+' · '+esc(detail)+' 未解決</small>'
+    const states=[[anyApproved,'承認済み'],[anyProposed,'候補'],[anyStale,'失効・要レビュー']]
+      .filter(([present])=>present).map(([,name])=>name).join(' / ')||'状態未登録'
+    if(!a?.valid)return '<small>'+position+' · '+states+' · 欠損・範囲未解決 · '+esc(detail)+'</small>'+
+      (a?.id?'<button class="link-reason" data-link-reasons="'+(index+(result.remoteId?0:offset))+'">根拠</button>':'')
     const file=db.get(a.artifact)
     const direct=anyDirect??refs.some(x=>x.node.id===r.id)
-    const state=anyActive===false?'失効':anyApproved&&anyProposed?'承認済・候補':allApproved?'承認済':anyApproved?'承認済・要確認':'候補'
     const origin=direct&&(anyIndirect??refs.some(x=>x.node.id!==r.id))?'直接・子要求経由':direct?'直接':'子要求経由'
-    const label=position+' · '+state+(anyStale&&anyActive?' · 失効を含む':'')+' · '+origin+
+    const label=position+' · '+states+' · '+origin+
       ' · '+(file?.path||a.artifact)+' L'+line(a)+' · '+roles.slice(0,4).join(' / ')+
       (roles.length>4?' 他'+(roles.length-4)+'役割':'')+' · rev '+(file?.revision??'未記録')
     const context='profile '+snapshot.profileId+' · snapshot '+snapshot.snapshotId+' · '+detail
@@ -1479,7 +1481,7 @@ function linkBar(r,result=implementation(r),offset=0){
   const page=total>100?'<div class="link-pages"><button data-link-page="-1" '+(offset===0?'disabled':'')+'>前へ</button><small>'+
     (offset+1)+'–'+Math.min(offset+100,total)+' / '+total+'</small><button data-link-page="1" '+
     (offset+100>=total?'disabled':'')+'>次へ</button></div>':''
-  return count+(items||'直接リンクなし')+page
+  return count+(items||'関連付け未登録')+page
 }
 function interfaceBar(result){
   if(!result.components.length)return ''
