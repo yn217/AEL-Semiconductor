@@ -1,0 +1,62 @@
+"""Focused tests for the reviewed memory comparison input adapter."""
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+
+from sael.source.memory_comparison_cases import case_digest, load_reviewed_memory_cases
+from sael.core.memory_contract import comparison_payload
+
+
+def case():
+    return dict(id="CASE-1", memory=dict(depth=8, width=8, sourceAnchors=["ANC-1"],
+                ports=[dict(id="R", kind="r", domainRef="CLK")]), pre={"3": 42},
+                accesses=[dict(port="R", op="read", address=3)],
+                observations=dict(rtl=dict(snapshot="S1", profile="P1", reads={"R": 42}, post={})))
+
+
+class MemoryComparisonCasesTest(unittest.TestCase):
+    def setUp(self):
+        self.temp = TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+        self.value = case()
+        self.file = self.root / "cases.json"
+        self.file.write_text(json.dumps(dict(snapshot="S1", profile="P1", cases=[self.value])), encoding="utf-8")
+        self.reviews = {"CASE-1": dict(decision="approved", snapshot="S1", profile="P1", digest=case_digest(self.value))}
+
+    def load(self, **kw):
+        args = dict(snapshot="S1", profile="P1", reviews=self.reviews, anchor_ids={"ANC-1"})
+        args.update(kw)
+        return load_reviewed_memory_cases(self.root, "cases.json", **args)
+
+    def test_reviewed_case_feeds_existing_core(self):
+        loaded = self.load()[0]
+        self.assertEqual(loaded["pre"], {3: 42})
+        p = comparison_payload(loaded["memory"], loaded["pre"], loaded["accesses"],
+                               loaded["observations"], "S1", loaded["profile"])
+        self.assertEqual(p["reads"][0]["value"], 42)
+        self.assertEqual(p["rows"][0]["status"], "match")
+
+    def test_stale_unreviewed_and_unresolved_inputs_are_rejected(self):
+        for kw in (dict(snapshot="S2"), dict(profile="P2"), dict(reviews={}), dict(anchor_ids=set())):
+            with self.subTest(kw=kw), self.assertRaises(ValueError):
+                self.load(**kw)
+        self.value["pre"]["3"] = 43
+        self.file.write_text(json.dumps(dict(snapshot="S1", profile="P1", cases=[self.value])), encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "stale memory case review"):
+            self.load()
+
+    def test_noncanonical_addresses_and_escape_are_rejected(self):
+        self.value["pre"] = {"03": 42}
+        self.reviews["CASE-1"]["digest"] = case_digest(self.value)
+        self.file.write_text(json.dumps(dict(snapshot="S1", profile="P1", cases=[self.value])), encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "Address keys"):
+            self.load()
+        with self.assertRaises(ValueError):
+            load_reviewed_memory_cases(self.root, "../cases.json", snapshot="S1", profile="P1",
+                                       reviews=self.reviews, anchor_ids={"ANC-1"})
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -28,6 +28,9 @@ class GenerationError(Exception):
     pass
 
 
+ATTEMPT_FIELDS = ('modelVersion', 'promptVersion', 'inputDigest', 'outputRef', 'diagnostics')
+
+
 def target_key(obligationId, profileId, viewpointVersion, caseId=None, expectationId=None):
     for name, v in (('obligationId', obligationId), ('profileId', profileId), ('viewpointVersion', viewpointVersion)):
         if not isinstance(v, str) or not v:
@@ -133,16 +136,21 @@ class GenerationRun:
         t['history'].append(reason)
         t['state'] = 'queued' if t['attempts'] < self.max_attempts else terminal_state
 
-    def submit(self, snapshot, responses):
-        """responses: targetKey -> list of candidates | {'refused': reason} | {'error': reason}."""
+    def submit(self, snapshot, responses, provenance=None):
+        """responses: targetKey -> list of candidates | {'refused': reason} | {'error': reason}.
+        provenance: targetKey -> {modelVersion, promptVersion, inputDigest, outputRef, diagnostics}; missing fields stay None."""
         if snapshot != self.snapshot:
             raise GenerationError('stale snapshot response rejected')
         for key in responses:
             if key not in self.targets or self.targets[key]['state'] != 'in_flight':
                 raise GenerationError('response for a target that is not in flight: ' + key)
+        provenance = provenance or {}
         for key, t in self.targets.items():
             if t['state'] != 'in_flight':
                 continue
+            record = {f: None for f in ATTEMPT_FIELDS}
+            record.update({f: v for f, v in provenance.get(key, {}).items() if f in ATTEMPT_FIELDS})
+            t.setdefault('attemptRecords', []).append(dict(record, attempt=t['attempts']))
             if key not in responses:
                 self._retry(key, 'missing from model response', 'needs_input')
                 continue

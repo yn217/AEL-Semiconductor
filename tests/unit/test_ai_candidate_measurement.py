@@ -210,6 +210,40 @@ class MeasureCandidatesCliTest(unittest.TestCase):
                               capture_output=True, text=True, cwd=str(ROOT), encoding='utf-8')
         self.assertNotEqual(proc.returncode, 0)
 
+    def test_goldset_form_is_scored_and_disagreements_are_recorded(self):
+        flat = load('gold.json')
+        first = flat['cases'][0]['id']
+        goldset = dict(kind='GoldSet', id='GS1', version='v1', snapshotId='s', profileId='p',
+                       reviewerRefs=['rev-a', 'rev-b'], digest='sha256:' + '0' * 64, split='evaluation',
+                       cases=[dict(id=c['id'], targetKey='t-' + c['id'], authorRef='author', sourceRefs=['src'],
+                                   label='defined', normalControl=bool(c.get('control')),
+                                   requiredAnchors=[dict(anchorRef=k, role='r', expectation='e')
+                                                    for k in c.get('required', [])],
+                                   alternatives=[], forbiddenCandidates=c.get('forbidden', []),
+                                   faultInjection=None,
+                                   disagreements=[dict(reviewerRef='rev-b', note='n')] if c['id'] == first else [])
+                              for c in flat['cases']])
+        proc, rep, _ = self.run_cli(goldset, load('candidates_normal.json'))
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(rep['evidenceClass'], 'goldset:evaluation')
+        self.assertEqual(rep['summary']['misses'], 0)
+        self.assertEqual(rep['disagreements'], dict(total=1, byCase={c['id']: int(c['id'] == first) for c in flat['cases']},
+                                                    casesWithDisagreement=[first], reviewers=['rev-b']))
+        self.assertEqual(len(rep['goldDigest']), 64)
+
+    def test_goldset_alternatives_are_rejected_not_silently_scored(self):
+        flat = load('gold.json')
+        goldset = dict(kind='GoldSet', version='v1', split='evaluation',
+                       cases=[dict(id=flat['cases'][0]['id'], alternatives=[['A', 'B']], requiredAnchors=[],
+                                   forbiddenCandidates=[], normalControl=False, disagreements=[])])
+        with self.assertRaisesRegex(ValueError, 'alternatives are not supported'):
+            m.load_gold(goldset)
+
+    def test_legacy_gold_reports_disagreements_as_not_recorded(self):
+        proc, rep, _ = self.run_cli(load('gold.json'), load('candidates_normal.json'))
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(rep['disagreements'], 'not_recorded')
+
 
 if __name__ == '__main__':
     unittest.main()

@@ -142,6 +142,24 @@ class Gen(unittest.TestCase):
         r.next_batch()
         self.assertIn('"snapshot": "S1"', r.to_json())
 
+    def test_attempt_provenance_is_recorded_and_survives_resume(self):
+        r, ks = run(1)
+        r.next_batch()
+        prov = {ks[0]: dict(modelVersion='m-1', promptVersion='p-1', inputDigest='d' * 64, outputRef='out/1')}
+        r.submit('S1', {ks[0]: [cand(ks[0])]}, provenance=prov)
+        restored = GenerationRun.from_json(r.to_json(), keys=[])
+        rec = restored.targets[ks[0]]['attemptRecords']
+        self.assertEqual(rec, [dict(modelVersion='m-1', promptVersion='p-1', inputDigest='d' * 64,
+                                    outputRef='out/1', diagnostics=None, attempt=1)])
+
+    def test_attempt_without_provenance_records_nulls_not_omitted(self):
+        r, ks = run(1)
+        r.next_batch()
+        r.submit('S1', {ks[0]: {'refused': 'policy'}})
+        rec = r.targets[ks[0]]['attemptRecords'][0]
+        self.assertEqual({f: rec[f] for f in ('modelVersion', 'promptVersion', 'inputDigest', 'outputRef')},
+                         dict(modelVersion=None, promptVersion=None, inputDigest=None, outputRef=None))
+
     def test_stop_at_50_then_resume_keeps_70_AI_81_01_02(self):
         import os, tempfile
         r, ks = run(120)

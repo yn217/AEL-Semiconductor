@@ -237,6 +237,11 @@ def describe(model, trace, *, include_digest=True):
     return result
 
 
+def affected_links_for_spec_change(model, spec_id):
+    return [dict(describe(model, trace), traceId=trace["id"])
+            for trace in model.by_kind.get("Trace", []) if trace["from"]["id"] == spec_id]
+
+
 def _reproposal_origin(model, body, previous):
     origin = body.get("reproposalOf")
     if origin is None:

@@ -1,0 +1,37 @@
+{
+  "relations": [
+    {"case": "declared_async", "relation": "async", "expected": "async"},
+    {"case": "frequency_only", "relation": null, "expected": "unknown"}
+  ],
+  "stages": [
+    {"case": "matching", "spec": 3, "rtl": 3, "expected": "match", "codes": []},
+    {"case": "mismatch", "spec": 3, "rtl": 2, "expected": "mismatch", "codes": ["stages_mismatch"]}
+  ],
+  "coherence": [
+    {"case": "gray_structure", "input": {"width": 8, "transferKind": "gray", "structure": ["gray_encoder"]}, "expected": "coherent"},
+    {"case": "independent_bits", "input": {"width": 8, "transferKind": "multibit"}, "expected": "independent_bits"}
+  ],
+  "pulse": [
+    {"case": "width_stated", "input": {"transferKind": "pulse", "pulseMinWidth": 2}, "expected": "spec_defined"},
+    {"case": "width_missing", "input": {"transferKind": "pulse"}, "expected": "unknown"}
+  ],
+  "reset": [
+    {"case": "both_released", "edges": {"A": 3, "B": 2}, "expected": "complete", "targets": {"A": "complete", "B": "complete"}},
+    {"case": "b_stopped", "edges": {"A": 3, "B": 0}, "expected": "pending", "targets": {"A": "complete", "B": "pending"}},
+    {"case": "b_unobserved", "edges": {"A": 3}, "expected": "unknown", "targets": {"A": "complete", "B": "unknown"}}
+  ],
+  "reconvergence": [
+    {"case": "separate", "sinks": ["x", "y"], "expected": "none_in_given_structure"},
+    {"case": "shared", "sinks": ["x", "x"], "expected": "detected"}
+  ],
+  "evidence": [
+    {"case": "matching", "snapshot": "S1", "mode": "func", "profile": "p1", "expected": "usable", "codes": []},
+    {"case": "wrong_version_mode", "snapshot": "S0", "mode": "test", "profile": "p1", "expected": "rejected", "codes": ["snapshot_mismatch", "mode_mismatch"]}
+  ],
+  "waivers": [
+    {"case": "current", "now": "2026-12-22T00:00:00Z", "profile": "func", "digest": "v1", "expected": "valid", "reasons": []},
+    {"case": "expired", "now": "2026-12-23T00:00:00Z", "profile": "func", "digest": "v1", "expected": "expired", "reasons": ["expired"]},
+    {"case": "wrong_mode", "now": "2026-12-22T00:00:00Z", "profile": "test", "digest": "v1", "expected": "invalid", "reasons": ["profile_mismatch"]},
+    {"case": "wrong_version", "now": "2026-12-22T00:00:00Z", "profile": "func", "digest": "v2", "expected": "invalid", "reasons": ["semantic_digest_changed"]}
+  ]
+}

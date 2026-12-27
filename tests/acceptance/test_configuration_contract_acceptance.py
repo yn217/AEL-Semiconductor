@@ -1,8 +1,7 @@
 """#339: docs/44 acceptance (44-AT-01..05, CFG-D01..D05) on isolated in-memory fixtures.
 
 Expected values come from the docs/44 text through the small reference rules in this file, not from
-configuration_contract's output. Only the unimplemented AT-04 browser navigation is marked expectedFailure, and it is
-listed in the PR; nothing is skipped.
+configuration_contract's output. AT-04 checks explicit anchor resolution in the viewer.
 Passing here is not acceptance: independent review is still required (docs/11 section 5, docs/35).
 """
 import json
@@ -221,10 +220,11 @@ class At04GuiNavigation(unittest.TestCase):
         self.assertIsNone(re.fullmatch(pattern, "/api/configuration-findings/../../etc"))
         self.assertIsNotNone(re.fullmatch(pattern, "/api/configuration-findings/" + "a" * 64))
 
-    @unittest.expectedFailure
     def test_view_navigates_to_source_and_rtl_both_ways(self):
-        view = (ROOT / "viewer/features/contracts/configuration-contract.mjs").read_text(encoding="utf-8")
-        self.assertIn("/api/document-location/", view)
+        import subprocess
+        result = subprocess.run(["node", str(ROOT / "tests/configuration_navigation_339.test.mjs")],
+                                cwd=ROOT, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
 
 class At05Staleness(unittest.TestCase):

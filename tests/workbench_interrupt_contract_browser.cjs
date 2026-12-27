@@ -36,6 +36,11 @@ async function run(){
       mk('ok',{status:'available',items:[item]})
       mk('none',{status:'unknown',items:[],reason:'no reviewed interrupt contract data'})
       mk('old',{status:'available',items:[stale]})
+      const button=document.createElement('button');button.id='interrupt-probe';document.body.append(button)
+      m.setupInterruptContract(button,{snapshot:{snapshotId:'S1',profileId:'P1'},
+        request:async()=>({ok:true,json:async()=>({snapshotId:'S1',data:{status:'available',profile:'P1',
+          items:[{...item,trace:[{cycle:1,rawEvent:1,observed:{mask:0,ack:0,pending:1,irq:1},expected:{},comparison:{}}]}]}})}),
+        onAnchor:id=>{window.__anchor=id}})
     },{item,stale})
     const rule=n=>page.locator(`#ok div[data-rule="${n}"]`)
     assert.equal(await rule('maskStage').getAttribute('data-state'),'defined')
@@ -54,6 +59,12 @@ async function run(){
     await rule('maskStage').locator('button').click()
     const sel=await page.evaluate(()=>window.__sel)
     assert.deepEqual(sel.map(s=>[s.id,s.rule,s.anchors.join(),s.snapshot,s.profile]),[['INT-1','maskStage','A1','S1','P1']])
+    await page.locator('#interrupt-probe').click()
+    const dialog=page.getByRole('dialog',{name:'割込み契約'})
+    await dialog.getByLabel('割込みイベント波形').waitFor()
+    await dialog.locator('[data-rule="maskStage"] button').click()
+    await dialog.getByRole('button',{name:'原文 A1'}).click()
+    assert.equal(await page.evaluate(()=>window.__anchor),'A1')
     console.log('interrupt contract browser ok')
   }finally{
     if(browser)await browser.close()
