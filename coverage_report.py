@@ -375,8 +375,8 @@ def map_csr_candidates(model, registered):
 
 
 def map_performance_candidates(model, registered):
-    """Map registered performance candidates to 09 obligations by explicit ref; not_applicable listed apart as outOfScope."""
-    return map_configuration_candidates(model, registered)
+    """Map registered performance candidates to 09 obligations by explicit ref; unknown listed apart, not_applicable as outOfScope."""
+    return map_ras_candidates(model, registered)
 
 
 def map_clock_reset_candidates(model, registered):

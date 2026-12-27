@@ -58,6 +58,17 @@ class PerformanceExplorationTest(unittest.TestCase):
         es = [dict(axis=a, status="not_applicable", reason="r", anchorRef="A-1") for a in AXES]
         self.assertTrue(summary(explore(es, OBS))["complete"])
 
+    def test_duplicate_case_ref_across_axes_is_rejected(self):
+        with self.assertRaises(ValueError):
+            explore([dict(axis="burst", status="registered", caseRef="C1"),
+                     dict(axis="stall", status="registered", caseRef="C1")], OBS, {"C1"})
+
+    def test_unconfirmed_case_registration_keeps_summary_incomplete(self):
+        es = [dict(axis=AXES[0], status="registered", caseRef="C0")]
+        es += [dict(axis=a, status="not_applicable", reason="r", anchorRef="A-1") for a in AXES[1:]]
+        self.assertFalse(summary(explore(es, OBS))["complete"])
+        self.assertTrue(summary(explore(es, OBS, {"C0"}))["complete"])
+
     def test_unknown_axis_is_reported_and_keeps_summary_incomplete(self):
         es = [dict(axis=a, status="not_applicable", reason="r", anchorRef="A-1") for a in AXES[1:]]
         es.append(dict(axis=AXES[0], status="unknown", reason="rtl range not found"))
@@ -123,6 +134,22 @@ class PerformanceRegistryIntegrationTest(unittest.TestCase):
         self.assertIn("PERF-load_zero", res["unmapped"])
         self.assertEqual(res["outOfScope"], ["PERF-warmup"])
         self.assertEqual(res["obligationsWithoutCandidate"], ["OB2"])
+
+    def test_unknown_axis_is_listed_apart_and_anchor_is_kept(self):
+        from interaction_cases import register_performance_candidates, mark_performance_stale
+        from coverage_report import map_performance_candidates
+        entries = [dict(axis="burst", status="unknown", reason="rtl range not found"),
+                   dict(axis="warmup", status="not_applicable", reason="no cache", anchorRef="A-1")]
+        r = explore_contract(entries, set(), None, "p", "v1")
+        reg = register_performance_candidates(r, "p", "v1")
+        by = {c["id"]: c for c in reg["registered"]}
+        self.assertEqual(by["PERF-warmup"]["anchorRef"], "A-1")
+        res = map_performance_candidates(self._model(), reg["registered"])
+        self.assertEqual(res["unknown"], ["PERF-burst"])
+        self.assertNotIn("PERF-burst", res["unmapped"])
+        stale = mark_performance_stale(reg["registered"], "v2")
+        self.assertTrue(all(c["stale"] for c in stale))
+        self.assertFalse(any(c["stale"] for c in mark_performance_stale(reg["registered"], "v1")))
 
     def test_obligation_of_other_profile_is_dangling(self):
         from interaction_cases import register_performance_candidates

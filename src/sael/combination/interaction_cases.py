@@ -471,9 +471,14 @@ def register_performance_candidates(result, profile_id, spec_version=None):
         registered.append(dict(
             id=a["caseRef"] if is_reg else f"PERF-{a['axis']}", source="performance_contract", kind=a["axis"],
             profileId=profile_id, specVersion=result.get("specVersion"), reviewState="candidate",
-            explorationState=a["status"], reason=a.get("reason"),
+            explorationState=a["status"], reason=a.get("reason"), anchorRef=a.get("anchorRef"),
             obligationRefs=list(a.get("obligationRefs", []))))
     return dict(registered=sorted(registered, key=lambda r: r["id"]), rejected=[], behaviorVerified=False)
+
+
+def mark_performance_stale(registered, spec_version):
+    """Flag performance candidates registered under another spec version as stale; they are kept, not deleted."""
+    return [dict(c, stale=c["specVersion"] != spec_version) for c in registered]
 
 
 def register_chiplet_candidates(report, profile_id, snapshot_id=None):

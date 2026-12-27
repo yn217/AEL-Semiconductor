@@ -34,6 +34,9 @@ def explore(entries, known_obligations, registered_cases=None):
         if e.get("status") not in STATUSES:
             raise ValueError("Unsupported status")
         by_axis[axis] = e
+    case_refs = [e["caseRef"] for e in by_axis.values() if e["status"] == "registered"]
+    if len(set(case_refs)) != len(case_refs):
+        raise ValueError("Duplicate case reference across axes")
     result = []
     for axis in AXES:
         e = by_axis.get(axis)
@@ -85,7 +88,9 @@ def summary(axes):
     counts = {}
     for a in axes:
         counts[a["status"]] = counts.get(a["status"], 0) + 1
-    return dict(counts=counts, complete=all(a["status"] in ("registered", "not_applicable") for a in axes))
+    complete = all(a["status"] == "not_applicable"
+                   or (a["status"] == "registered" and a["caseRegistration"] == "registered") for a in axes)
+    return dict(counts=counts, complete=complete)
 
 
 def explore_pairs(axes, profile_id, spec_version, cursor=None, size=10):
