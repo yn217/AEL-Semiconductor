@@ -110,8 +110,9 @@ class ContractTests(unittest.TestCase):
         self.assertFalse(b['independentlyChecked'])
 
     def test_reachability_witness_has_time(self):
-        tm = dict(states={'x': dict(type='Int', min=0, max=3)}, initial=['x == 0'], domainRef='clk_main',
-                  transition=['(x == 0 && next_x == 1) || (x == 1 && next_x == 2) || (x == 2 && next_x == 3)'])
+        tm = dict(states={'x': dict(type='Int', min=0, max=3)}, inputs={}, initial=['x == 0'], domainRef='clk_main',
+                  transition=['(x == 0 && next_x == 1) || (x == 1 && next_x == 2) || (x == 2 && next_x == 3)'],
+                  assumptionRefs=[], sourceLayer='spec')
         t = task('reachability', ('tgt',), transitionModelRef='tm', bound=3)
         r = run_task(t, EXPRS, dict(m=MODEL, tm=tm))
         self.assertEqual(r['status'], 'sat')
@@ -249,9 +250,24 @@ class TransitionModelTests(unittest.TestCase):
         self.assertEqual([w['time'] for w in r['witness']], [0, 1, 2])
 
     def test_engine_names_still_work(self):
-        tm = dict(states=TM_SPEC['stateRefs'], initial=['x == 0'], domainRef='clk_main',
-                  transition=TM_SPEC['transitionPredicate'])
+        tm = dict(states=TM_SPEC['stateRefs'], inputs={}, initial=['x == 0'], domainRef='clk_main',
+                  transition=TM_SPEC['transitionPredicate'], assumptionRefs=['A1'], sourceLayer='spec')
         self.assertEqual(run_task(reach_task(), EXPRS, dict(tm=tm))['status'], 'sat')
+
+    def test_missing_contract_field_is_unknown_not_decided(self):
+        for field in ('inputRefs', 'assumptionRefs', 'sourceLayer'):
+            tm = {k: v for k, v in TM_SPEC.items() if k != field}
+            r = run_task(reach_task(), EXPRS, dict(tm=tm))
+            self.assertEqual((r['status'], r['witness']), ('unknown', None), field)
+            self.assertIn(dict(code='MODEL_FIELD_MISSING', field=field.replace('inputRefs', 'inputs')),
+                          r['diagnostics'])
+
+    def test_missing_domain_ref_in_cancellable_run_is_unknown(self):
+        model, _ = sr.normalize_transition_model({k: v for k, v in TM_SPEC.items() if k != 'domainRef'})
+        payload = dict(model, id='T', bound=3, target='x == 2')
+        r = sr.run_cancellable('reach', payload)
+        self.assertEqual((r['status'], r['witness']), ('unknown', None))
+        self.assertIn('DOMAIN_UNDEFINED', [d['code'] for d in r['diagnostics']])
 
     def test_malformed_fields_and_double_naming_are_errors(self):
         for bad in (dict(TM_SPEC, stateRefs=['x']), dict(TM_SPEC, initialPredicate='x == 0'),
@@ -437,7 +453,7 @@ class InputDigestAndCancelTests(unittest.TestCase):
 
 class ReachabilityAssumptionAndWitnessTests(unittest.TestCase):
     INPUT_MODEL = dict(states={'x': dict(type='Int', min=0, max=1)}, inputs={'i': dict(type='Int', min=0, max=1)},
-                       initial=['x == 0'], domainRef='clk_main',
+                       initial=['x == 0'], domainRef='clk_main', assumptionRefs=[], sourceLayer='spec',
                        transition=['(i == 0 && next_x == 0) || (i == 1 && next_x == 1)'])
 
     def test_reachability_assumption_status_is_consistent_or_inconsistent(self):
@@ -607,6 +623,23 @@ class AssumptionRefAndStaleTests(unittest.TestCase):
             self.assertEqual(record['result'], older)
             self.assertEqual(mark_stale_runs(folder, SOLVER_VERSION), 0)
         self.assertEqual(mark_stale_runs('never-created-folder', SOLVER_VERSION), 0)
+
+    def test_snapshot_or_profile_change_marks_saved_run_stale(self):
+        import tempfile
+        from bounded_solver import load_run, mark_stale_runs, save_run
+        current = run_task(reach_task(), EXPRS, dict(tm=TM_SPEC))
+        with tempfile.TemporaryDirectory() as folder:
+            path = save_run(folder, current)
+            self.assertEqual(mark_stale_runs(folder, SOLVER_VERSION, snapshot_id='s'), 0)
+            self.assertEqual(mark_stale_runs(folder, SOLVER_VERSION, profile_id='p'), 0)
+            self.assertEqual(mark_stale_runs(folder, SOLVER_VERSION, snapshot_id='s2'), 1)
+            record = load_run(path)
+            self.assertEqual((record['stale'], record['staleReason']), (True, 'SNAPSHOT_CHANGED'))
+            self.assertEqual(record['result'], current)
+        with tempfile.TemporaryDirectory() as folder:
+            path = save_run(folder, current)
+            self.assertEqual(mark_stale_runs(folder, SOLVER_VERSION, profile_id='p2'), 1)
+            self.assertEqual(load_run(path)['staleReason'], 'PROFILE_CHANGED')
 
     def test_run_task_record_is_not_replayed_by_bounded_solver(self):
         import tempfile

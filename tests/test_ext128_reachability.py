@@ -21,7 +21,7 @@ def fifo_model():
         clauses.append(f'!(n == {n}) || ' + ' || '.join(cases))  # one clause per pre-state
     return dict(states={'n': dict(type='Int', min=0, max=DEPTH + 1)},
                 inputs={k: dict(type='Bool') for k in ('rst_n', 'wr_en', 'rd_en')},
-                initial=['n == 0'], transition=clauses)
+                initial=['n == 0'], transition=clauses, domainRef='clk_main', sourceLayer='spec', assumptionRefs=[])
 
 
 EXPRS = {'full': f'n == {DEPTH}', 'over': f'n == {DEPTH + 1}'}

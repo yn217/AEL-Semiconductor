@@ -398,17 +398,27 @@ def _write_record(target, record):
     scratch.replace(target)  # no half-written record is ever visible
 
 
-def mark_stale_runs(directory, solver_version):
-    """Flag saved runs made by another solver version as stale. Their result and history are kept unchanged."""
+def mark_stale_runs(directory, solver_version, snapshot_id=None, profile_id=None):
+    """Flag saved runs made by another solver version, or for another snapshot/profile, as stale.
+    Their result and history are kept unchanged. A snapshot/profile is compared only when the run recorded one."""
     folder = Path(directory)
     if not folder.is_dir():
         return 0
     marked = 0
     for path in sorted(folder.glob('run-*.json')):
         record = load_run(path)
-        if record.get('stale') or record['result'].get('solverVersion') == solver_version:
+        result = record['result']
+        if record.get('stale'):
             continue
-        record.update(stale=True, staleReason='SOLVER_VERSION_CHANGED', currentSolverVersion=solver_version)
+        if result.get('solverVersion') != solver_version:
+            reason = 'SOLVER_VERSION_CHANGED'
+        elif snapshot_id is not None and result.get('snapshotId') not in (None, snapshot_id):
+            reason = 'SNAPSHOT_CHANGED'
+        elif profile_id is not None and result.get('profileId') not in (None, profile_id):
+            reason = 'PROFILE_CHANGED'
+        else:
+            continue
+        record.update(stale=True, staleReason=reason, currentSolverVersion=solver_version)
         _write_record(path, record)
         marked += 1
     return marked

@@ -113,7 +113,10 @@ def _result(task, status, scope='bounded', assumption_status='unknown', witness=
     task_id = task.get('id') if isinstance(task, dict) else None
     elapsed = int((time.monotonic() - started) * 1000) if started else 0
     return dict(taskId=task_id, kind=task.get('kind') if isinstance(task, dict) else None,
-                bound=task.get('bound') if isinstance(task, dict) else None, status=status, scope=scope, assumptionStatus=assumption_status,
+                bound=task.get('bound') if isinstance(task, dict) else None,
+                snapshotId=task.get('snapshotId') if isinstance(task, dict) else None,
+                profileId=task.get('profileId') if isinstance(task, dict) else None,
+                status=status, scope=scope, assumptionStatus=assumption_status,
                 witness=witness, proofArtifactRef=None, diagnostics=diagnostics or [], elapsedMs=elapsed,
                 inputDigest=digest or '', solverVersion=version or bounded_solver.SOLVER_VERSION,
                 independentlyChecked=False,  # solver report only: no proof artifact was checked
@@ -152,6 +155,9 @@ def _model_gaps(task, model):
         declared = {**(model.get('states') or {}), **(model.get('inputs') or {})}
         if 'domainRef' not in model:
             gaps.append(dict(code='DOMAIN_UNDEFINED'))
+        # initial/transition are reported by the engine as their own undefined codes, so they are not repeated here
+        gaps += [dict(code='MODEL_FIELD_MISSING', field=k) for k in ('inputs', 'assumptionRefs', 'sourceLayer')
+                 if k not in model]
     else:
         if 'domain' not in model:
             gaps.append(dict(code='LEGAL_DOMAIN_UNDEFINED'))
@@ -455,6 +461,12 @@ def run_cancellable(kind, payload, cancel=None, hard_timeout_s=30.0, cache=None)
     """Run in a separate process; cancel() -> True (or the hard timeout) terminates it and stores a partial record."""
     if kind not in ('solve', 'reach'):
         raise ValueError('kind must be solve or reach')
+    if kind == 'reach':
+        gaps = _model_gaps(dict(payload, kind='reachability'), payload)
+        if gaps:
+            return dict(taskId=payload.get('id'), kind='reachability', status='unknown', scope='bounded',
+                        solverVersion=SOLVER_VERSION, inputDigest=_digest(payload), witness=None,
+                        assumptionStatus='unknown', diagnostics=gaps)
     context = multiprocessing.get_context('spawn')
     queue = context.Queue()
     proc = context.Process(target=_worker, args=(kind, payload, queue), daemon=True)
