@@ -218,6 +218,11 @@ class Semantics(unittest.TestCase):
         self.assertEqual(rows[1]["missing"], [dict(kind="source", ref="S9")])
         self.assertFalse(rows[1]["csrDeclared"])
 
+    def test_route_without_declared_csr_is_unknown(self):
+        dest = dict(id="D1", anchorRef="ANC-D1")
+        rows = im.route_view([SRC], [dict(id="R4", sourceRef="S1", destinationRef="D1")], [], [dest])
+        self.assertEqual((rows[0]["status"], rows[0]["missing"], rows[0]["csrDeclared"]), ("unknown", [], False))
+
     def test_route_view_state_marker_reference_is_unknown(self):
         dest = dict(id="D1", anchorRef="ANC-D1")
         rows = im.route_view([SRC], [dict(id="R3", sourceRef="S1", destinationRef=U)], [], [dest])

@@ -189,7 +189,7 @@ def route_view(sources, routes, csr_fields=(), destinations=()):
             source=_anchor_label(source) if source else None,
             csr=_anchor_label(csr) if csr else None,
             destination=_anchor_label(dest) if dest else None,
-            status="unknown" if missing else "resolved",
+            status="unknown" if missing or csr_ref is None else "resolved",
             missing=missing,
             csrDeclared=csr_ref is not None,
         ))

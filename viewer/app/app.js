@@ -550,7 +550,7 @@ columnDialog.querySelector('[data-next]').onclick=()=>{if(columnNext)showColumns
 setupHierarchy($('topology'),snapshot.snapshotId,snapshot.session,(artifact,line)=>{
   rightKind='rtl';follow=false;assertions=false
   render();load('rtl',artifact,[],line)
-})
+},snapshot.profileId)
 const files=records.filter(r=>r.kind==='Artifact')
 const diagnosticsButton=document.createElement('button')
 diagnosticsButton.textContent='索引・契約診断'
@@ -5595,7 +5595,7 @@ async function openCatalogItem(id,impact=null){
         setupHierarchy(panel,snapshot.snapshotId,snapshot.session,(artifact,line)=>{
           dialog.close();rightKind='rtl';follow=false;assertions=false
           render();load('rtl',artifact,[],line)
-        })
+        },snapshot.profileId)
         dialog.onclose=()=>dialog.remove()
         dialog.showModal();launch.click();return
       }

@@ -84,7 +84,7 @@ export function impactNote(impact){
     text:'変更されたファイル '+files+' 件から、影響を受けうるインスタンスは '+total+' 件です。パッケージやマクロなど他の定義が依存するファイルは追跡していないため、これより多い可能性があります。'+cut}
 }
 
-export function setupHierarchy(panel,snapshotId,session,openSource){
+export function setupHierarchy(panel,snapshotId,session,openSource,profileId=null){
   function element(tag,text){const node=document.createElement(tag);if(text)node.textContent=text;return node}
   const headers={'X-SAEL-Session':session||''}
   function selectable(expression){
@@ -312,7 +312,7 @@ export function setupHierarchy(panel,snapshotId,session,openSource){
             if(!response.ok)throw Error('割込み契約を取得できません。')
             const body=await response.json()
             const {renderInterruptContract}=await import('/interrupt-contract.mjs')
-            renderInterruptContract(result,body.data,{snapshot:body.snapshotId,profile:body.data.profile??null},selection=>{result.dataset.selected=JSON.stringify(selection);jumpToAnchor(selection.anchors[0])})
+            renderInterruptContract(result,body.data,{snapshot:body.snapshotId,profile:profileId},selection=>{result.dataset.selected=JSON.stringify(selection);jumpToAnchor(selection.anchors[0])})
           }catch(error){result.textContent=error.message}
         }
         container.append(button,result)

@@ -159,6 +159,12 @@ class At05StaleEvidence(unittest.TestCase):
                     polarity="active_high", domainRef={"state": "unknown"}, pendingRule="set_on_event",
                     maskStage="after_pending", clearRule="w1c", priorityRef={"state": "unknown"}, routeRefs=[])
 
+    def test_viewer_passes_current_profile_not_the_response_profile(self):
+        text = (ROOT / "viewer" / "components" / "hierarchy.js").read_text(encoding="utf-8")
+        line = next(l for l in text.splitlines() if "renderInterruptContract(result" in l)
+        self.assertIn("profile:profileId", line)
+        self.assertNotIn("body.data.profile", line)
+
     def test_current_snapshot_and_profile_pass(self):
         self.assertEqual(im.check_set([self.record("S1", "P1")], snapshot_id="S1", profile_id="P1", anchor_ids={"A"}), [])
 
