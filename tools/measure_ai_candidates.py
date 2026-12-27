@@ -57,6 +57,12 @@ def merge(gold, candidates, source_text, source_digest):
     return cases
 
 
+def _gold_needles(gold):
+    ids = [c['id'] for c in gold['cases']]
+    keys = [k for c in gold['cases'] for k in c.get('required', []) + c.get('forbidden', [])]
+    return dict(goldIds=sorted(set(ids + keys)), goldDigest=_digest(gold))
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument('--gold', required=True, type=Path)
@@ -64,6 +70,7 @@ def main(argv=None):
     ap.add_argument('--source', required=True, type=Path)
     ap.add_argument('--out', required=True, type=Path)
     ap.add_argument('--manifest', type=Path)
+    ap.add_argument('--input-pack', type=Path, help='model input {units:[{unitId,text}]} checked for gold leakage')
     args = ap.parse_args(argv)
     gold = json.loads(args.gold.read_text(encoding='utf-8'))
     candidates = json.loads(args.candidates.read_text(encoding='utf-8'))
@@ -73,6 +80,12 @@ def main(argv=None):
     evidence = gold.get('evidenceClass', 'unspecified')
     if q.is_synthetic(evidence):
         measured['verdict'] = 'NOT_RUN'
+    leak = 'not_checked'
+    if args.input_pack:
+        pack = json.loads(args.input_pack.read_text(encoding='utf-8'))
+        leak = q.gold_leaks(pack, _gold_needles(gold))
+        if leak['leaked']:
+            measured['verdict'] = 'FAIL'
     repro = REPRO % (args.gold, args.candidates, args.source, args.out)
     report = dict(
         goldVersion=gold.get('goldVersion'),
@@ -80,11 +93,15 @@ def main(argv=None):
         goldDigest=_digest(gold),
         candidatesDigest=_digest(candidates),
         sourceDigest=source_digest,
+        inputLeak=leak,
         reproCommand=repro,
         **measured,
     )
     args.out.write_text(json.dumps(report, ensure_ascii=False, indent=2, sort_keys=True) + '\n', encoding='utf-8')
     print(report['verdict'], 'wrote', args.out)
+    if isinstance(leak, dict) and leak['leaked']:
+        print('gold leaked into model input:', leak['hits'], file=sys.stderr)
+        return 3
     if args.manifest:
         run = dict(candidates.get('run') or {}, inputDigest=source_digest, goldDigest=report['goldDigest'],
                    evidenceClass=evidence, reproCommand=repro, metrics=measured)

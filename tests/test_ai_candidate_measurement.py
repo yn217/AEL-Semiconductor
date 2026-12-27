@@ -32,7 +32,7 @@ def bind(cands, source_raw):
 
 
 class MeasureCandidatesCliTest(unittest.TestCase):
-    def run_cli(self, gold, cands, source_raw=FIXTURE_SOURCE, manifest=False):
+    def run_cli(self, gold, cands, source_raw=FIXTURE_SOURCE, manifest=False, input_pack=None):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         g, c, s = Path(tmp.name, 'gold.json'), Path(tmp.name, 'cands.json'), Path(tmp.name, 'source.txt')
@@ -43,6 +43,10 @@ class MeasureCandidatesCliTest(unittest.TestCase):
         args = [sys.executable, str(TOOL), '--gold', str(g), '--candidates', str(c), '--source', str(s), '--out', str(o)]
         if manifest:
             args += ['--manifest', str(mf)]
+        if input_pack is not None:
+            p = Path(tmp.name, 'input.json')
+            p.write_text(json.dumps(input_pack), encoding='utf-8')
+            args += ['--input-pack', str(p)]
         proc = subprocess.run(args, capture_output=True, text=True, cwd=str(ROOT), encoding='utf-8')
         report = json.loads(o.read_text(encoding='utf-8')) if o.exists() else None
         saved = json.loads(mf.read_text(encoding='utf-8')) if mf.exists() else None
@@ -160,6 +164,41 @@ class MeasureCandidatesCliTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 2)
         self.assertIn('manifest not written', proc.stderr)
         self.assertIsNone(saved)
+
+    def test_input_pack_without_gold_is_checked_and_not_leaked(self):
+        pack = {'units': [{'unitId': 'U1', 'text': 'spec text without answers'}]}
+        proc, rep, _ = self.run_cli(load('gold.json'), load('candidates_normal.json'), input_pack=pack)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertFalse(rep['inputLeak']['leaked'])
+        self.assertEqual(rep['verdict'], 'NOT_RUN')
+
+    def test_gold_key_in_model_input_is_leak_and_fails_without_manifest(self):
+        gold = load('gold.json')
+        gold['evidenceClass'] = 'independent_gold'
+        pack = {'units': [{'unitId': 'U1', 'text': 'contains R2 directly'}]}
+        proc, rep, saved = self.run_cli(gold, load('candidates_normal.json'), manifest=True, input_pack=pack)
+        self.assertEqual(proc.returncode, 3)
+        self.assertTrue(rep['inputLeak']['leaked'])
+        self.assertEqual(rep['inputLeak']['hits'], [{'unitId': 'U1', 'needle': 'R2'}])
+        self.assertEqual(rep['verdict'], 'FAIL')
+        self.assertIsNone(saved)
+
+    def test_gold_digest_in_model_input_is_leak(self):
+        gold = load('gold.json')
+        gold['evidenceClass'] = 'independent_gold'
+        digest = m._digest(gold)
+        pack = {'units': [{'unitId': 'U9', 'text': f'copied {digest}'}]}
+        proc, rep, _ = self.run_cli(gold, load('candidates_normal.json'), input_pack=pack)
+        self.assertEqual(proc.returncode, 3)
+        self.assertTrue(rep['inputLeak']['leaked'])
+
+    def test_no_input_pack_records_not_checked_instead_of_pass(self):
+        gold = load('gold.json')
+        gold['evidenceClass'] = 'independent_gold'
+        proc, rep, _ = self.run_cli(gold, load('candidates_normal.json'))
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(rep['inputLeak'], 'not_checked')
+        self.assertEqual(rep['verdict'], 'PASS')
 
     def test_missing_gold_file_exits_nonzero(self):
         tmp = tempfile.TemporaryDirectory()
