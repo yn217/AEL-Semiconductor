@@ -160,13 +160,12 @@ def admit(ledger, candidate):
     return candidate
 
 
-def run_fixture_and_record(manifest, trusted_root, capability, target, params=None, entity_index=None, ledger=None):
-    """Run one isolated-host request (plugin_host; trusted fixture root only) and validate the response.
-    Returns a run record: fixture, target version, command, host status and candidate or rejection.
+def run_fixture_and_record(manifest, trusted_root, capability, target, params=None, *, entity_index, ledger):
+    """Run one isolated-host request (plugin_host; trusted fixture root only) and validate the response
+    against the target snapshot index. Without an index nothing runs.
     ledger: idempotency keys of admitted candidates; a repeated submission is rejected.
     Never approves, and never writes links, EvidenceRun or canonical data."""
     import plugin_host
-    host = plugin_host.run_plugin(manifest, trusted_root, capability, params)
     entry = manifest.get("entry") if isinstance(manifest, dict) else None
     config = dict(params or {})
     input_digest = "sha256-" + hashlib.sha256(
@@ -178,22 +177,29 @@ def run_fixture_and_record(manifest, trusted_root, capability, target, params=No
            "target": dict(target),
            "command": {"runner": "plugin_host.run_plugin", "method": capability, "interpreter": "python -I <fixture entry>"},
            "tool": dict(HOST_TOOL), "inputDigest": input_digest, "config": config,
-           "hostStatus": host["status"],
-           "executionState": "Completed" if host["status"] == "ok" else "TimedOut" if host["status"] == "timeout" else "Failed",
-           "evidenceRef": None, "referenceCheck": "performed" if entity_index is not None else "not_performed",
+           "hostStatus": "not_run", "executionState": "Failed",
+           "evidenceRef": None, "referenceCheck": "not_performed",
            "candidate": None, "rejection": None,
            "scope": "isolated trusted fixture only; no production or external plugin was run"}
+    if entity_index is None:
+        rec["outcome"] = "rejected"
+        rec["rejection"] = {"code": "REFERENCE_INDEX_MISSING", "pointer": "",
+                            "detail": "target snapshot index is required"}
+        return rec
+    host = plugin_host.run_plugin(manifest, trusted_root, capability, params)
+    rec["hostStatus"] = host["status"]
+    rec["executionState"] = "Completed" if host["status"] == "ok" else "TimedOut" if host["status"] == "timeout" else "Failed"
     if host["status"] != "ok":
         rec["outcome"] = "host_" + host["status"]
         rec["rejection"] = {"code": "HOST_" + host["status"].upper(), "pointer": "", "detail": host["detail"]}
         return rec
     rec["evidenceRef"] = {"rawDigest": "sha256-" + hashlib.sha256(host["raw"]).hexdigest()}
+    rec["referenceCheck"] = "performed"
     registration = {"pluginId": manifest["id"], "version": manifest["version"],
                     "capabilities": manifest["capabilities"]}
     try:
         candidate = validate(host["raw"], registration, target, capability, entity_index)
-        if ledger is not None:
-            admit(ledger, candidate)
+        admit(ledger, candidate)
         rec["candidate"] = candidate
         rec["outcome"] = "candidate"
     except Rejected as e:

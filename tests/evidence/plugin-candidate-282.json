@@ -102,6 +102,11 @@
     }
   ],
   "duplicateSubmission": "DUPLICATE_SUBMISSION",
+  "missingIndexRun": {
+    "code": "REFERENCE_INDEX_MISSING",
+    "hostStatus": "not_run",
+    "executionState": "Failed"
+  },
   "results": {
     "ok": "candidate",
     "rejected": 7,

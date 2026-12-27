@@ -16,10 +16,12 @@ ENTRY = FIX / "fake_candidate_plugin.py"
 CAP = "fake.analyze"
 M = h.fixture_manifest(ENTRY, (CAP,))
 TARGET = {"snapshotId": "SNAPSHOT-FIXTURE-1"}
+INDEX = {"rtl": {"SIG-1"}}
 
 
 def go(mode="ok", manifest=M, target=TARGET, root=FIX):
-    return pc.run_fixture_and_record(manifest, root, CAP, target, {"mode": mode})
+    return pc.run_fixture_and_record(manifest, root, CAP, target, {"mode": mode},
+                                     entity_index=INDEX, ledger=set())
 
 
 class T(unittest.TestCase):
@@ -59,7 +61,7 @@ class T(unittest.TestCase):
         self.assertEqual(r["outcome"], "host_rejected")
         r = go(manifest=dict(M, entry="../plugin_host.py"))
         self.assertEqual(r["outcome"], "host_rejected")
-        r = pc.run_fixture_and_record(M, FIX, "undeclared.cap", TARGET)
+        r = pc.run_fixture_and_record(M, FIX, "undeclared.cap", TARGET, entity_index=INDEX, ledger=set())
         self.assertEqual(r["outcome"], "host_rejected")
         self.assertIsNone(r["candidate"])
 
@@ -83,12 +85,21 @@ class T(unittest.TestCase):
         self.assertIsNone(r["candidate"])
 
     def test_reference_checked_against_snapshot_index(self):
-        index = {"rtl": {"SIG-1"}}
-        r = pc.run_fixture_and_record(M, FIX, CAP, TARGET, {"mode": "ok"}, index)
+        r = pc.run_fixture_and_record(M, FIX, CAP, TARGET, {"mode": "ok"}, entity_index=INDEX, ledger=set())
         self.assertEqual((r["outcome"], r["referenceCheck"]), ("candidate", "performed"))
-        r = pc.run_fixture_and_record(M, FIX, CAP, TARGET, {"mode": "missing_reference"}, index)
+        r = pc.run_fixture_and_record(M, FIX, CAP, TARGET, {"mode": "missing_reference"},
+                                      entity_index=INDEX, ledger=set())
         self.assertEqual((r["outcome"], r["rejection"]["code"]), ("rejected", "UNKNOWN_REFERENCE"))
-        self.assertEqual(go("missing_reference")["referenceCheck"], "not_performed")
+        self.assertEqual(go("missing_reference")["rejection"]["code"], "UNKNOWN_REFERENCE")
+
+    def test_missing_snapshot_index_runs_nothing(self):
+        with mock.patch.object(h, "run_plugin") as run:
+            r = pc.run_fixture_and_record(M, FIX, CAP, TARGET, {"mode": "ok"}, entity_index=None, ledger=set())
+        run.assert_not_called()
+        self.assertEqual((r["outcome"], r["rejection"]["code"]), ("rejected", "REFERENCE_INDEX_MISSING"))
+        self.assertEqual((r["hostStatus"], r["executionState"], r["referenceCheck"]),
+                         ("not_run", "Failed", "not_performed"))
+        self.assertIsNone(r["candidate"])
 
     def test_run_record_has_host_fields(self):
         r = go()
@@ -109,15 +120,17 @@ class T(unittest.TestCase):
         rec = json.loads((ROOT / "tests/evidence/plugin-candidate-282.json").read_text(encoding="utf-8"))
         self.assertEqual(rec["fixture"]["sha256"], hashlib.sha256(ENTRY.read_bytes()).hexdigest())
         self.assertEqual(rec["outcome"], "PASS")
-        index = {"rtl": {"SIG-1"}}
         for run in rec["runs"]:
-            r = pc.run_fixture_and_record(M, FIX, CAP, TARGET, {"mode": run["mode"]}, index)
+            r = pc.run_fixture_and_record(M, FIX, CAP, TARGET, {"mode": run["mode"]},
+                                          entity_index=INDEX, ledger=set())
             got = {"outcome": r["outcome"], "hostStatus": r["hostStatus"], "executionState": r["executionState"],
                    "referenceCheck": r["referenceCheck"], "inputDigest": r["inputDigest"],
                    "code": r["rejection"]["code"] if r["rejection"] else None,
                    "rawDigest": r["candidate"]["rawDigest"] if r["candidate"] else None}
             self.assertEqual(got, {k: v for k, v in run.items() if k != "mode"}, run["mode"])
         self.assertEqual(rec["duplicateSubmission"], "DUPLICATE_SUBMISSION")
+        r = pc.run_fixture_and_record(M, FIX, CAP, TARGET, {"mode": "ok"}, entity_index=None, ledger=set())
+        self.assertEqual(r["rejection"]["code"], rec["missingIndexRun"]["code"])
 
     def test_same_host_submission_repeated_is_rejected(self):
         ledger = set()
@@ -128,12 +141,19 @@ class T(unittest.TestCase):
 
     def test_repeated_host_submission_rejected_by_receiving_path(self):
         ledger = set()
-        first = pc.run_fixture_and_record(M, FIX, CAP, TARGET, {"mode": "ok"}, ledger=ledger)
-        second = pc.run_fixture_and_record(M, FIX, CAP, TARGET, {"mode": "ok"}, ledger=ledger)
+        first = pc.run_fixture_and_record(M, FIX, CAP, TARGET, {"mode": "ok"}, entity_index=INDEX, ledger=ledger)
+        second = pc.run_fixture_and_record(M, FIX, CAP, TARGET, {"mode": "ok"}, entity_index=INDEX, ledger=ledger)
         self.assertEqual(first["outcome"], "candidate")
         self.assertEqual((second["outcome"], second["rejection"]["code"]), ("rejected", "DUPLICATE_SUBMISSION"))
         self.assertIsNone(second["candidate"])
         self.assertEqual(len(ledger), 1)
+
+    def test_rejected_host_responses_leave_ledger_unchanged(self):
+        ledger = set()
+        for mode in ("wrong_version", "missing_reference", "lone_surrogate", "direct_write"):
+            r = pc.run_fixture_and_record(M, FIX, CAP, TARGET, {"mode": mode}, entity_index=INDEX, ledger=ledger)
+            self.assertEqual(r["outcome"], "rejected", mode)
+        self.assertEqual(ledger, set())
 
     def test_host_response_with_overflowing_number_rejected(self):
         raw = ('{"pluginId":"ael.fixture.fake","pluginVersion":"1.0.0","snapshotId":"SNAPSHOT-FIXTURE-1",'
@@ -141,7 +161,7 @@ class T(unittest.TestCase):
                '"message":"m","references":[],"evidence":{"stages":1e999}}]}')
         stub = {"status": "ok", "result": None, "raw": raw.encode("utf-8"), "detail": "", "exitCode": 0, "stderr": ""}
         with mock.patch.object(h, "run_plugin", return_value=stub):
-            r = pc.run_fixture_and_record(M, FIX, CAP, TARGET, {"mode": "ok"})
+            r = pc.run_fixture_and_record(M, FIX, CAP, TARGET, {"mode": "ok"}, entity_index=INDEX, ledger=set())
         self.assertEqual((r["outcome"], r["rejection"]["code"]), ("rejected", "INVALID_JSON"))
         self.assertIsNone(r["candidate"])
 
@@ -149,7 +169,7 @@ class T(unittest.TestCase):
         raw = '{"x":' + "[" * 200000 + "]" * 200000 + "}"
         stub = {"status": "ok", "result": None, "raw": raw.encode("utf-8"), "detail": "", "exitCode": 0, "stderr": ""}
         with mock.patch.object(h, "run_plugin", return_value=stub):
-            r = pc.run_fixture_and_record(M, FIX, CAP, TARGET, {"mode": "ok"})
+            r = pc.run_fixture_and_record(M, FIX, CAP, TARGET, {"mode": "ok"}, entity_index=INDEX, ledger=set())
         self.assertEqual((r["outcome"], r["rejection"]["code"]), ("rejected", "INVALID_JSON"))
 
 
