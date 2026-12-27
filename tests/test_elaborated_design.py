@@ -1006,8 +1006,20 @@ class ConnectionIRTests(unittest.TestCase):
         self.assertEqual(text[raw["d"]["actualSpan"]["start"]:raw["d"]["actualSpan"]["end"]], "a")
         self.assertEqual((rows["d"]["certainty"], rows["d"]["bitMapping"][0]["length"]), ("exact", 8))
         self.assertEqual(rows["q"]["direction"], "output")
-        self.assertEqual(rows["w"]["conversion"][-1]["kind"], "unknown")
+        self.assertEqual((rows["w"]["conversion"], rows["w"]["certainty"]), ([], "exact"))
         self.assertEqual(out["connectionIR"][ids["top"]], [])
+
+    def test_real_frontend_part_select_uses_declared_range_of_parent_signal(self):
+        text = ("module leaf(input [3:0] d); endmodule\n"
+                "module top; wire [7:0] b; wire [0:7] c; leaf u(.d(b[5:2])); leaf v(.d(c[0:3])); endmodule\n")
+        out = ed.from_result(compile_text(text), top="top")
+        ids = {i["displayPath"]: i["instanceId"] for i in out["instances"]}
+        descending = out["connectionIR"][ids["top.u"]][0]
+        ascending = out["connectionIR"][ids["top.v"]][0]
+        self.assertEqual((descending["certainty"], descending["bitMapping"][0]["sourceLsbOffset"],
+                          descending["bitMapping"][0]["sourceDeclaredRange"]), ("exact", 2, {"left": 5, "right": 2}))
+        self.assertEqual((ascending["certainty"], ascending["bitMapping"][0]["sourceLsbOffset"],
+                          ascending["bitMapping"][0]["sourceDeclaredRange"]), ("exact", 4, {"left": 0, "right": 3}))
 
     def test_connection_ir_is_keyed_by_instance_id_not_display_path(self):
         out = ed.from_result(compile_text("module leaf(input a); endmodule\n"
@@ -1119,6 +1131,70 @@ class ProcessExtractionTests(unittest.TestCase):
         self.assertEqual((r["ordering"], r["timing"]), ("unspecified", "not_modeled"))
         self.assertEqual(r["multipleDrivers"], ["q"])
         self.assertIn("d", r["loads"])
+
+
+class UnknownReadTests(unittest.TestCase):
+    def test_complete_reads_are_reported_complete(self):
+        r = classify_driver_load(ed.extract_processes("module t(input a, output w); assign w = a; endmodule\n"))
+        self.assertEqual((r["loads"], r["loadsComplete"], r["unknownLoadProcesses"]), ({"a": ["p0"]}, True, []))
+
+    def test_function_and_operator_reads_are_unknown_not_dropped(self):
+        src = ("module t(input a, input b, input i, input s, output reg q, output w, output reg r);\n"
+               "function automatic logic f(input logic x); return x; endfunction\n"
+               "assign w = a & b;\n"
+               "always_comb case (s) 1'b1: r = i; default: r = 1'b0; endcase\n"
+               "always_comb q = f(b);\n"
+               "endmodule\n")
+        records = ed.extract_processes(src)
+        r = classify_driver_load(records)
+        self.assertFalse(r["loadsComplete"])
+        self.assertEqual(sorted(r["unknownLoadProcesses"]), sorted(rec["id"] for rec in records))
+        self.assertNotIn("s", r["loads"])
+        self.assertNotIn("a", r["loads"])
+        self.assertNotIn("b", r["loads"])
+
+    def test_dynamic_index_keeps_base_signal_as_unknown_load(self):
+        r = classify_driver_load(ed.extract_processes(
+            "module t(input [3:0] b, input [1:0] i, output reg q);\nalways_comb q = b[i];\nendmodule\n"))
+        self.assertEqual(r["loads"]["b"], ["p0"])
+        self.assertEqual(r["unknownLoadProcesses"], ["p0"])
+
+    def test_missing_rhs_is_not_complete(self):
+        r = classify_driver_load([dict(id="p0", kind="continuous", lhs=dict(text="w", span=dict(start=0, end=1)))])
+        self.assertEqual((r["loadsComplete"], r["unknownLoadProcesses"]), (False, ["p0"]))
+
+
+class ProductionProcessTests(unittest.TestCase):
+    TEXT = ("module leaf(input clk, input a, output reg y);\n"
+            "always @(posedge clk) y <= a;\nendmodule\n"
+            "module top(input clk, input a, output w);\n"
+            "leaf u(.clk(clk), .a(a), .y(w));\nassign w = a;\nendmodule\n")
+
+    def setUp(self):
+        self.result = compile_text(self.TEXT)
+        self.out = ed.from_result(self.result, top="top")
+        self.ids = {i["displayPath"]: i["instanceId"] for i in self.out["instances"]}
+
+    def test_child_instance_keeps_its_own_processes_with_spans(self):
+        self.assertEqual(self.result["status"], "elaborated", self.result.get("diagnostics"))
+        child = self.out["processes"][self.ids["top.u"]]
+        self.assertEqual([p["statementKind"] for p in child], ["nonblocking_assign"])
+        lhs = child[0]["spans"]["lhs"]
+        self.assertEqual((lhs["text"], self.TEXT[lhs["start"]:lhs["end"]], lhs["line"]), ("y", "y", 2))
+        self.assertIn("artifactId", lhs)
+        self.assertEqual(self.out["dependencies"][self.ids["top.u"]]["loads"], {"a": [child[0]["id"]]})
+
+    def test_parent_instance_gets_only_its_own_continuous_assign(self):
+        parent = self.out["processes"][self.ids["top"]]
+        self.assertEqual([p["statementKind"] for p in parent], ["continuous_assign"])
+        self.assertEqual(self.out["dependencies"][self.ids["top"]]["loadsComplete"], True)
+
+    def test_blocking_and_nonblocking_drivers_are_distinguished(self):
+        result = compile_text("module top(input clk, input a); logic r;\n"
+                              "always @(posedge clk) r <= a;\nalways @(posedge clk) r = ~a;\nendmodule\n")
+        self.assertEqual(result["status"], "elaborated", result.get("diagnostics"))
+        driver = {d["signal"]: d for d in result["drivers"]}["top.r"]
+        self.assertEqual((driver["kind"], driver["assignments"]), ("procedural", ["blocking", "nonblocking"]))
 
 
 class AliasTests(unittest.TestCase):

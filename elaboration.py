@@ -244,6 +244,7 @@ def _compile_profile(data, root_dir=None, file_ids=None):
                 definitionRef=("%s#%s" % (artifact, definition.name)) if artifact else None,
                 parameterBindings=_parameter_bindings(slang, symbol, depth, data["parameters"], manager,
                                                       file_ids, root_dir),
+                processes=_processes(slang, symbol, manager, file_ids, root_dir),
                 active=True))
             _collect_drivers(slang, symbol.body, path, drivers, manager)
             pending.extend(reversed(descendants(symbol.body, depth + 1, path, own)))
@@ -359,6 +360,17 @@ def _parameter_bindings(slang, symbol, depth, profile_parameters, manager, file_
     return rows
 
 
+def _processes(slang, symbol, manager, file_ids, root_dir):
+    """Assignment records of one instance's own body; child instances have their own rows."""
+    import elaborated_design
+
+    def locate(position):
+        filename = str(manager.getFileName(position))
+        return dict(artifactId=(file_ids or {}).get(_key(filename), filename if not root_dir else None),
+                    line=manager.getLineNumber(position))
+    return elaborated_design.process_records(slang, [symbol.body], manager.getSourceText, locate)
+
+
 def _width(node):
     try:
         if node.type.isUnpackedArray:
@@ -402,6 +414,23 @@ def _connection_styles(syntax):
     return ordered, named, wildcard
 
 
+def _named_signals(slang, expr):
+    """Width and declared packed range of each named signal an actual expression reads."""
+    found = {}
+
+    def visitor(node):
+        if isinstance(node, slang.ast.NamedValueExpression):
+            symbol = node.symbol
+            entry = dict(width=_width(symbol))
+            declared = getattr(symbol, "declaredType", None)
+            typ = getattr(declared, "type", None)
+            if typ is not None and typ.hasFixedRange:
+                entry.update(left=typ.fixedRange.left, right=typ.fixedRange.right)
+            found[symbol.name] = entry
+    expr.visit(visitor)
+    return found
+
+
 def _connections(slang, instance):
     """Per-port connection rows; widths and conversion come from the frontend's typed expressions."""
     try:
@@ -442,6 +471,7 @@ def _connections(slang, instance):
                            actualSpan=dict(start=rng.start.offset, end=rng.end.offset))
             except Exception:
                 pass
+            row["signals"] = _named_signals(slang, actual)
             a, f = row["actualWidth"], row["formalWidth"]
             if a is None or f is None or "InOut" in direction:
                 row["conversion"] = "none" if a == f and a is not None else "unknown"
@@ -481,23 +511,31 @@ def _collect_drivers(slang, scope, path, drivers, manager):
         if kind is None:
             continue
         line = manager.getLineNumber(child.location)
-        targets = set()
+        targets = {}
         for node in assigns:
             try:
                 ref = node.left.getSymbolReference()
             except Exception:
                 ref = None
             if ref is not None:
-                targets.add(ref.hierarchicalPath)
+                targets.setdefault(ref.hierarchicalPath, set()).add(_assignment_kind(node, kind))
         for target in sorted(targets):
             drivers.setdefault(target, []).append(
-                dict(id=(kind, line, manager.getColumnNumber(child.location)), kind=kind, line=line))
+                dict(id=(kind, line, manager.getColumnNumber(child.location)), kind=kind, line=line,
+                     assignments=sorted(targets[target])))
+
+
+def _assignment_kind(node, kind):
+    if kind == "continuous":
+        return "continuous"
+    return "nonblocking" if node.isNonBlocking else "blocking"
 
 
 def _driver_summary(found):
     kinds = sorted({d["kind"] for d in found})
     return dict(kind=kinds[0] if len(kinds) == 1 else "mixed", count=len({d["id"] for d in found}),
-                lines=sorted(d["line"] for d in found), structural=True, overlap="unknown")
+                lines=sorted(d["line"] for d in found), structural=True, overlap="unknown",
+                assignments=sorted({a for d in found for a in d["assignments"]}))
 
 
 def require_same_profile(*profiles):
