@@ -19,6 +19,7 @@ ROOT = Path(__file__).resolve().parents[2]
 RTL = ROOT / "examples/async_fifo/rtl/async_fifo.sv"
 TB = ROOT / "examples/async_fifo/verif/async_fifo_smoke_tb.sv"
 SVA = ROOT / "examples/async_fifo/verif/async_fifo_sva.sv"
+RESET_CDC_SVA = ROOT / "tests/fixtures/async_fifo_reset_cdc_sva.sv"
 
 # (destination clock, destination reset, source Gray pointer, stage 1, stage 2, flag)
 CROSSINGS = (("wclk", "w_ready", "rgray", "wq1_rgray", "wq2_rgray", "full"),
@@ -108,7 +109,7 @@ def run_smoke(rtl_text, workdir, *, with_sva=False):
     """Build and run the smoke bench against rtl_text; return (exit code, output)."""
     rtl = Path(workdir) / "async_fifo.sv"
     rtl.write_text(rtl_text, encoding="utf8")
-    options = ["--assert", str(SVA)] if with_sva else []
+    options = ["--assert", str(SVA), str(RESET_CDC_SVA)] if with_sva else []
     build = subprocess.run(
         ["verilator", "--binary", "--timing", "--top-module", "async_fifo_smoke_tb",
          "--Mdir", str(Path(workdir) / "obj_dir"), "-o", "sim", str(rtl), str(TB), *options],

@@ -2,7 +2,8 @@
 
 REM-036。仕様の受理と共有 pre-queue を基準に FW/FR、同時 edge、reset、full/empty を照合する。
 固定 gold は実装者による仕様由来の候補で、独立した人手査読は未実施。
-SVA は両方向の第1同期段と reset 中の受付抑止を追加した。
+追加の固定 bind SVA は `tests/fixtures/async_fifo_reset_cdc_sva.sv` に置き、
+両方向の第1同期段と reset 中の受付抑止を検査する。
 RTL 原文は変更していない。
 
 ```powershell
