@@ -19,9 +19,17 @@ def check_capability(manifest, selection_kind):
     return "resolved" if selection_kind in (manifest.get("selectionKinds") or []) else "unsupported"
 
 
+def artifact_version_matches(artifact_ref, profile_id, digest):
+    """Require both pieces of artifact identity before resolving a selection."""
+    return (isinstance(artifact_ref, dict) and isinstance(profile_id, str) and bool(profile_id)
+            and isinstance(digest, str) and bool(digest)
+            and artifact_ref.get("profileId") == profile_id
+            and artifact_ref.get("revisionDigest") == digest)
+
+
 def resolve_ids(artifact_ref, snapshot_id, profile_id, digest, id_map, external_id):
     """Steps 2-3. Pinned artifact must match the current profile and digest; id_map maps external ID -> local IDs."""
-    if artifact_ref.get("revisionDigest") != digest or artifact_ref.get("profileId") != profile_id:
+    if not artifact_version_matches(artifact_ref, profile_id, digest):
         return {"state": "stale", "candidates": []}
     cands = list((id_map or {}).get(external_id, []))
     if not cands:
