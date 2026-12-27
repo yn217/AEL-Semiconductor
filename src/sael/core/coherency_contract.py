@@ -85,7 +85,9 @@ def check_invariants(model, line_states):
         lines.setdefault(ls.get("lineRef"), []).append(ls)
     mixed = _mixed(model, line_states)
     for inv in model.get("invariants", []):
-        if inv.get("adopted") is not True:
+        if not _known(model.get("protocolRef")):
+            results.append(_one(inv, UNKNOWN, reason="protocol not declared"))
+        elif inv.get("adopted") is not True:
             results.append(_one(inv, UNKNOWN, reason="not adopted"))
         elif inv.get("kind") not in INVARIANT_KINDS:
             results.append(_one(inv, UNKNOWN, reason="unsupported kind"))

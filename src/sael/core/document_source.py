@@ -105,20 +105,31 @@ def document_units(stream, fmt):
         if b"<!DOCTYPE" in xml.upper() or b"<!ENTITY" in xml.upper():
             raise ValueError("XML declarations with entities are forbidden")
         root = ET.fromstring(xml)
+        def visible_text(element):
+            for node in element:
+                if node.tag == W + "moveFrom":
+                    continue
+                if node.tag == W + "t":
+                    yield node.text or ""
+                elif node.tag == W + "tab":
+                    yield "\t"
+                elif node.tag in (W + "br", W + "cr"):
+                    yield "\n"
+                else:
+                    yield from visible_text(node)
         def paragraphs():
             for paragraph in root.iter(W + "p"):
-                parts = []
-                for node in paragraph.iter():
-                    if node.tag == W + "t":
-                        parts.append(node.text or "")
-                    elif node.tag == W + "tab":
-                        parts.append("\t")
-                    elif node.tag in (W + "br", W + "cr"):
-                        parts.append("\n")
-                yield "".join(parts)
+                yield "".join(visible_text(paragraph))
         yield from paragraphs()
     else:
         raise ValueError("Expected PDF or DOCX")
+
+
+def pdf_page_has_text(data, unit):
+    import io
+    from pypdf import PdfReader
+    text = PdfReader(io.BytesIO(data)).pages[unit - 1].extract_text() or ""
+    return bool(text.strip())
 
 
 def extract(path):
