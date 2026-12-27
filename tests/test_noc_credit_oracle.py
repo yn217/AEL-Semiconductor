@@ -33,6 +33,20 @@ def push(i, vc, typ, data):
 
 
 class OracleTest(unittest.TestCase):
+    def test_orphan_body_and_tail_are_environment_violations_until_reset(self):
+        for typ in (orc.BODY, orc.TAIL):
+            with self.subTest(typ=typ):
+                o = orc.Oracle()
+                o.step(rec(**push(1, 1, typ, 7)))
+                self.assertEqual(o.packet_env_violations, [(1, 3, typ)])
+                o.step(rec(out_valid=1, out_ready=1, out_vc=1, out_type=typ, out_data=7))
+                self.assertEqual(o.errors, [])
+                o.step(rec(rst_n=0))
+                o.step(rec(**push(0, 0, orc.SINGLE, 8)))
+                o.step(rec(out_valid=1, out_ready=1, out_vc=0, out_type=orc.SINGLE, out_data=8))
+                self.assertEqual(o.errors, [])
+                self.assertEqual(o.accepted, 1)
+
     def test_conforming_traces_pass(self):
         total = 0
         for seed in SEEDS:
