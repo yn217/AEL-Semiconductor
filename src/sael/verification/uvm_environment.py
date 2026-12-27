@@ -447,6 +447,8 @@ def _unknown(reason):
 def build_checkpoints(items, profile=None, run=None, snapshot=None):
     """Individual checkpoints: driver handshake, monitor sample time, scoreboard compare/expected."""
     roles = _class_role(items)
+    spans = {".".join(filter(None, (r.get("scope", ""), r["name"]))): r.get("span")
+             for r in items if r["kind"] == "class"}
     facts, diags = _run_facts(run, profile, snapshot)
     out = []
     for qn, role in sorted(roles.items()):
@@ -462,10 +464,16 @@ def build_checkpoints(items, profile=None, run=None, snapshot=None):
                             observed=seen or None,
                             reason=None if seen else "static calls do not prove an actual handshake; no run evidence"))
         elif role == "uvm_monitor":
-            samples = [s for s in (facts or {}).get("samples", []) if s.get("monitor") == qn and s.get("sampleEvent")]
-            out.append(dict(checkpoint="monitor_sample", component=qn,
-                            sampleTime=samples[0]["sampleEvent"] if samples else None,
-                            **(dict(status="observed") if samples else _unknown("sample time not in source or run"))))
+            times = sorted({s["sampleEvent"] for s in (facts or {}).get("samples", [])
+                            if s.get("monitor") == qn and s.get("sampleEvent")})
+            if len(times) == 1:
+                out.append(dict(checkpoint="monitor_sample", component=qn, sampleTime=times[0], status="observed"))
+            elif times:
+                out.append(dict(checkpoint="monitor_sample", component=qn, sampleTime=None, candidates=times,
+                                **_unknown("conflicting sample times in run evidence")))
+            else:
+                out.append(dict(checkpoint="monitor_sample", component=qn, sampleTime=None,
+                                **_unknown("sample time not in source or run")))
         elif role == "uvm_scoreboard":
             funcs = [r for r in items if r["kind"] in ("task", "function") and _owner(r["scope"], roles)[0] == qn
                      or r["kind"] in ("task", "function") and r.get("scope") == qn]
@@ -481,6 +489,8 @@ def build_checkpoints(items, profile=None, run=None, snapshot=None):
                                     candidates=sorted(set(cands)),
                                     reason="name-based candidate only; not confirmed" if cands
                                     else "no spec/run basis for the function"))
+    for c in out:
+        c["source"] = spans.get(c["component"])
     return dict(checkpoints=out, diagnostics=diags)
 
 

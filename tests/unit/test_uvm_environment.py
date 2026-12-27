@@ -179,6 +179,15 @@ class UvmRoleTraceTests(unittest.TestCase):
         self.assertEqual(cps["monitor_sample"]["status"], "unknown")
         self.assertIsNone(cps["monitor_sample"]["sampleTime"])
 
+    def test_conflicting_sample_times_are_unknown_and_checkpoint_keeps_source(self):
+        run = dict(RUN, samples=[dict(monitor="p.mon", sampleEvent="posedge clk"),
+                                 dict(monitor="p.mon", sampleEvent="negedge clk")])
+        cp = next(c for c in env.build_checkpoints(ITEMS, "A", run)["checkpoints"] if c["checkpoint"] == "monitor_sample")
+        self.assertEqual((cp["status"], cp["sampleTime"]), ("unknown", None))
+        self.assertEqual(cp["candidates"], ["negedge clk", "posedge clk"])
+        ok = next(c for c in env.build_checkpoints(ITEMS, "A", RUN)["checkpoints"] if c["checkpoint"] == "monitor_sample")
+        self.assertEqual(ok["source"], S(4))
+
     def test_same_role_components_are_linked_per_component(self):
         items = ITEMS + [dict(kind="class", name="drv2", scope="p", role="uvm_driver", span=S(20))]
         cps = env.build_checkpoints(items, "A", RUN)["checkpoints"]
