@@ -5692,6 +5692,10 @@ window.addEventListener('sael:source-jump',async event=>{
   if(kind==='sva'||kind==='checker'||kind==='coverage'){rightKind='sva';assertions=true;preserveRightScroll=false}
   else if(kind==='test'||kind==='uvm'){rightKind='test';assertions=false;preserveRTLScroll=false}
   else if(kind==='rtl'){rightKind='rtl';preserveRTLScroll=false}
+  else if(kind==='log'&&/\.(log|txt|json|jsonl|csv|out)$/i.test(artifact.path)){
+    artifactTabs.openFile(artifact.id,span.startLine,span)
+    return
+  }
   const jump={id:'JUMP-'+artifact.id,artifact:artifact.id,kind:'Anchor',valid:true,snapshot:{span}}
   render(jump)
 })

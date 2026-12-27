@@ -1223,6 +1223,13 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
             panel.append(action(link.requirementId+' · '+link.artifactKind+' · '+link.reviewState+via,
               ()=>jump(link.artifact,link.span,[link.requirementId])))
           }
+          for(const evidence of data.relatedEvidence?.[ref]||[]){
+            const label='関連要求の証跡 · '+evidence.runId+' · '+evidence.patternId+' / '+evidence.checkpointId+
+              ' · '+evidence.freshness+' · '+evidence.status
+            if(evidence.jump)panel.append(action(label+' · 証跡へ',
+              ()=>jump(evidence.jump.artifact,evidence.jump.span,[evidence.requirementId])))
+            else panel.append(node('p',label+' · 移動先なし'))
+          }
         }
       }
       const findings=interactionFindingView(data.diagnostics,[...c.expectations,...(data.diagnosticObservations||[])],inspect)

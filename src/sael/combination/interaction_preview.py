@@ -8,7 +8,7 @@ from model_loader import safe_path
 from preview_file import read_preview
 from interaction_cases import (validate_interaction, interaction_diagnostics, sequence_diagnostics,
                                occurrence_labels, resource_pair_state)
-from combination_preview import related_links
+from combination_preview import related_links, related_execution_evidence
 from gap_review import GapConflict, candidate_id
 
 _gap_cache_lock = Lock()
@@ -390,6 +390,7 @@ def interaction_page(model, *, start=0, size=50, case_id=None, matrix=None, pair
         if record and record['kind'] == 'Anchor' and key in model.resolved and key in model.anchor_spans:
             anchors[key] = dict(artifact=record['artifact'], span=model.anchor_spans[key])
     return dict(common, case=visible, anchors=anchors, relatedLinks=related_links(model, anchors),
+                relatedEvidence=related_execution_evidence(model, anchors),
                 diagnosticObservations=related_observations,
                 diagnostics=interaction_diagnostics(observations, anchors) + continuity,
                 totalSteps=len(steps), nextStep=start+size if start+size < len(steps) else None,
