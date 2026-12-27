@@ -484,6 +484,13 @@
   {"old_path": "soc_fixture_inventory.py", "new_path": "src/sael/project/soc_fixture_inventory.py", "old_path_now": "compat-wrapper", "subpackage": "project"},
   {"old_path": "plugin_host.py", "new_path": "src/sael/integration/plugin_host.py", "old_path_now": "compat-wrapper", "subpackage": "integration"},
   {"old_path": "verify_workbench_evidence.py", "new_path": "src/sael/verification/verify_workbench_evidence.py", "old_path_now": "compat-wrapper", "subpackage": "verification"}
+,
+  {"old_path": "ai_change_gate.py", "new_path": "src/sael/core/ai_change_gate.py", "old_path_now": "compat-wrapper", "subpackage": "core"},
+  {"old_path": "gui_obligation_ledger.py", "new_path": "src/sael/core/gui_obligation_ledger.py", "old_path_now": "compat-wrapper", "subpackage": "core"},
+  {"old_path": "release_bundle.py", "new_path": "src/sael/core/release_bundle.py", "old_path_now": "compat-wrapper", "subpackage": "core"},
+  {"old_path": "rtl_intent_extraction.py", "new_path": "src/sael/analysis/rtl_intent_extraction.py", "old_path_now": "compat-wrapper", "subpackage": "analysis"},
+  {"old_path": "ip_oracle_runner.py", "new_path": "src/sael/verification/ip_oracle_runner.py", "old_path_now": "compat-wrapper", "subpackage": "verification"},
+  {"old_path": "soc_evaluation_fixture.py", "new_path": "src/sael/verification/soc_evaluation_fixture.py", "old_path_now": "compat-wrapper", "subpackage": "verification"}
  ],
  "not_moved": "All other root-level modules remain in place and are shipped via py-modules in pyproject.toml. Which subpackage each belongs to is not specified, so no assignment is guessed."
 }
