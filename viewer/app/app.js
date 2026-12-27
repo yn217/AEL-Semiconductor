@@ -3218,7 +3218,7 @@ async function loadSource(id,art,active,requested,preserveScroll=false,windowMov
   else pane.innerHTML=controls+source(art,active,rows,first,selectedIndex,mappedLines,truncated,fenced,file.artifactKind,codeTokens,tables,primary)
   invalidateMappedRows(pane)
   syncMappedTabStop(pane)
-  syncMarkdownCellTabStops(pane)
+  if(file.artifactKind==='spec'&&formattedMarkdown)syncMarkdownCellTabStops(pane)
   if(renderMetrics){
     window.dispatchEvent(new CustomEvent('sael:render-phase',{detail:{phase:id+'-prepare',ms:domStarted-started}}))
     window.dispatchEvent(new CustomEvent('sael:render-phase',{detail:{phase:id+'-dom',ms:performance.now()-domStarted}}))
