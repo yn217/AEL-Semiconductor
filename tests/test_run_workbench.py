@@ -13,7 +13,7 @@ class RunWorkbenchTest(unittest.TestCase):
         task = dict(taskId='T', status='PLANNED', inputDigest='input', primary=[entry],
                     supplementary=[], dependencies=[], passId='primary')
         shard = dict(plan=dict(planId='plan', scopeDigest='scope', projectId='project', snapshotId='snap',
-                               profileId='profile', tasks=[task]), occurrenceRefs={'A': dict(digest='a')})
+                               profileId='profile', tasks=[task], passes=[dict(passId='primary')]), occurrenceRefs={'A': dict(digest='a')})
         def manifest(root, shard, task, attempt):
             return dict(contractVersion='candidate-1', taskId='T', attemptId=attempt, scopeDigest='scope',
                 inputDigest='input', passId='primary', requireScopeEvidence=True,

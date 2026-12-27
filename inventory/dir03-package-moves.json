@@ -356,6 +356,22 @@
   {"old_path": "variant_diff.py", "new_path": "src/sael/analysis/variant_diff.py", "old_path_now": "compat-wrapper", "subpackage": "analysis"},
   {"old_path": "timing_binding.py", "new_path": "src/sael/analysis/timing_binding.py", "old_path_now": "compat-wrapper", "subpackage": "analysis"},
   {"old_path": "stimulus_conformance.py", "new_path": "src/sael/analysis/stimulus_conformance.py", "old_path_now": "compat-wrapper", "subpackage": "analysis"}
+,
+  {"old_path": "design_system.py", "new_path": "src/sael/core/design_system.py", "old_path_now": "compat-wrapper", "subpackage": "core"},
+  {"old_path": "fsm_contract.py", "new_path": "src/sael/core/fsm_contract.py", "old_path_now": "compat-wrapper", "subpackage": "core"},
+  {"old_path": "interface_contract.py", "new_path": "src/sael/core/interface_contract.py", "old_path_now": "compat-wrapper", "subpackage": "core"},
+  {"old_path": "plan_assessments.py", "new_path": "src/sael/core/plan_assessments.py", "old_path_now": "compat-wrapper", "subpackage": "core"},
+  {"old_path": "product_integration.py", "new_path": "src/sael/core/product_integration.py", "old_path_now": "compat-wrapper", "subpackage": "core"},
+  {"old_path": "product_release_workflow.py", "new_path": "src/sael/core/product_release_workflow.py", "old_path_now": "compat-wrapper", "subpackage": "core"},
+  {"old_path": "resolver.py", "new_path": "src/sael/core/resolver.py", "old_path_now": "compat-wrapper", "subpackage": "core"},
+  {"old_path": "rule_dsl.py", "new_path": "src/sael/core/rule_dsl.py", "old_path_now": "compat-wrapper", "subpackage": "core"},
+  {"old_path": "rule_program.py", "new_path": "src/sael/core/rule_program.py", "old_path_now": "compat-wrapper", "subpackage": "core"},
+  {"old_path": "template_ip_catalog.py", "new_path": "src/sael/core/template_ip_catalog.py", "old_path_now": "compat-wrapper", "subpackage": "core"},
+  {"old_path": "review_export.py", "new_path": "src/sael/review/review_export.py", "old_path_now": "compat-wrapper", "subpackage": "review"},
+  {"old_path": "reviews.py", "new_path": "src/sael/review/reviews.py", "old_path_now": "compat-wrapper", "subpackage": "review"},
+  {"old_path": "residual_transaction.py", "new_path": "src/sael/review/residual_transaction.py", "old_path_now": "compat-wrapper", "subpackage": "review"},
+  {"old_path": "run_ledger.py", "new_path": "src/sael/verification/run_ledger.py", "old_path_now": "compat-wrapper", "subpackage": "verification"},
+  {"old_path": "run_workbench.py", "new_path": "src/sael/verification/run_workbench.py", "old_path_now": "compat-wrapper", "subpackage": "verification"}
  ],
  "not_moved": "All other root-level modules remain in place and are shipped via py-modules in pyproject.toml. Which subpackage each belongs to is not specified, so no assignment is guessed."
 }
