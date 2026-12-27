@@ -23,6 +23,26 @@ def file_hash(path, cancel_event=None):
     return h.hexdigest()
 
 
+def registered_original(model, artifact_id):
+    """Read the registered original only when its bytes match the pinned version."""
+    from model_loader import safe_path
+    from source_index import Changed
+    record = model.records.get(artifact_id, {})
+    provenance = record.get("documentSource")
+    if not provenance or artifact_id in model.stale:
+        raise Changed("Document source is stale or unavailable")
+    path = safe_path(model.root, provenance["path"])
+    roots = [safe_path(model.root, root) for root in model.config["roots"]["specs"]]
+    if (not any(path.is_relative_to(root) for root in roots) or model.ignored(path)
+            or provenance["format"] not in ("pdf", "docx") or path.suffix.lower() != "." + provenance["format"]):
+        raise ValueError("Invalid document source")
+    with path.open("rb") as stream:
+        data = stream.read(MAX_DOCUMENT + 1)
+    if len(data) > MAX_DOCUMENT or hashlib.sha256(data).hexdigest() != provenance["hash"]:
+        raise Changed("Document source version changed")
+    return data, provenance["format"]
+
+
 def verified_hashes(paths, cancel_event=None, *, with_stamps=False):
     """Hash each distinct provenance file once with bounded concurrent I/O."""
     from concurrent.futures import ThreadPoolExecutor, wait, FIRST_COMPLETED

@@ -3245,7 +3245,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send(encode(dict(code=f"HTTP_{status}",message=message,diagnosticId=secrets.token_hex(8),
                               retryable=status == 409,details={})),status)
 
-    def send(self, data, status=200, mime="application/json", asset=None, compressed_data=None, server_timing=None):
+    def send(self, data, status=200, mime="application/json", asset=None, compressed_data=None, server_timing=None,
+             attachment=None):
         accepts_gzip = False
         for part in self.headers.get("Accept-Encoding", "").split(","):
             fields = part.strip().split(";")
@@ -3266,7 +3267,10 @@ class Handler(BaseHTTPRequestHandler):
             data = (compressed_data if compressed_data is not None else
                     asset.compressed if asset and asset.compressed else gzip.compress(data, compresslevel=1, mtime=0))
         self.send_response(status)
-        self.send_header("Content-Type", mime + "; charset=utf-8")
+        self.send_header("Content-Type", mime if mime in ("application/pdf", "application/octet-stream")
+                         else mime + "; charset=utf-8")
+        if attachment:
+            self.send_header("Content-Disposition", 'attachment; filename="' + attachment + '"')
         if server_timing:
             self.send_header("Server-Timing", server_timing)
         self.send_header("Cache-Control", "no-cache" if asset else "no-store")
@@ -4372,6 +4376,19 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(encode(configuration_contract.profile_report(
                 model.profile, model.by_kind["Parameter"], model.by_kind["VariantConstraint"],
                 model.by_kind["ConfigurationProfile"])))
+        original = re.fullmatch(r"/api/document-original/([a-f0-9]{64})/([A-Z][A-Z0-9_-]*)", request_url.path)
+        if original:
+            from sael.core.document_source import registered_original
+            model = next((m for m in versions if m.snapshot_id == original[1]), None)
+            if model is None:
+                return self.error(409, "Reload the snapshot")
+            if request_url.query:
+                return self.error(400, "Unexpected query")
+            if not model.records.get(original[2], {}).get("documentSource"):
+                return self.error(404, "Document not found")
+            data, fmt = registered_original(model, original[2])
+            return self.send(data, mime="application/pdf" if fmt == "pdf" else "application/octet-stream",
+                             attachment="document.docx" if fmt == "docx" else None)
         document = re.fullmatch(r"/api/document-location/([a-f0-9]{64})/([A-Z][A-Z0-9_-]*)", request_url.path)
         if document:
             from bisect import bisect_right

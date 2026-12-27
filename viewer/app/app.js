@@ -2967,7 +2967,7 @@ async function loadSource(id,art,active,requested,preserveScroll=false,windowMov
     linkedColumnPanels.get(id).hidden=true
   }
   if(name&&file.documentSource){
-    const key=art+':'+target
+    const key=snapshot.snapshotId+':'+art+':'+target
     name.dataset.documentLocation=key
     fetch('/api/document-location/'+snapshot.snapshotId+'/'+art+'?line='+target)
       .then(r=>r.ok?r.json():null).then(data=>{
@@ -2976,6 +2976,14 @@ async function loadSource(id,art,active,requested,preserveScroll=false,windowMov
         const label=unit?(data.format==='pdf'?' p.':' 段落 ')+unit:''
         name.textContent=file.path+' · '+data.path+label+' · 版 '+data.documentHash.slice(0,12)+
           (data.format==='pdf'?' · OCR未確認（未実施）':'')+(data.stale?' · 要更新':'')
+        if(!data.stale){
+          const original=document.createElement('a')
+          original.href='/api/document-original/'+snapshot.snapshotId+'/'+art+
+            (data.format==='pdf'&&unit?'#page='+unit:'')
+          original.textContent=data.format==='pdf'?' · 原PDFを開く':' · 原DOCXを取得'
+          original.target='_blank';original.rel='noopener'
+          name.append(original)
+        }
         name.title=name.textContent
       }).catch(()=>{})
   }else if(name)delete name.dataset.documentLocation
