@@ -328,8 +328,14 @@ export function mountSpecEditor(doc, host, {editor, elements = [], snapshotId, t
     lastError = null
     try {
       const sel = currentElements().find(e => lastSelection && String(e.id) === lastSelection.id)
-      if(id === 'undo') editor.undo()
-      else if(id === 'redo') editor.redo()
+      if(id === 'undo' || id === 'redo'){
+        if(id==='undo')editor.undo()
+        else editor.redo()
+        diff=null;merge=null;right='diff'
+        const remaining=editor.draft.operations
+        const selected=sel?remaining.find(op=>op.targetAnchorRef===sel.sourceMap?.anchorRef):remaining.at(-1)
+        if(selected){action('diff');return}
+      }
       else if(id === 'diff'){
         const op = sel ? editor.draft.operations.find(item=>item.targetAnchorRef===sel.sourceMap?.anchorRef) : editor.draft.operations.at(-1)
         if(!op)throw Error('差分を表示する Draft 編集を選択してください')
