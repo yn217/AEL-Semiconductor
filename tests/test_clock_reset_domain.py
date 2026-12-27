@@ -233,9 +233,13 @@ class EvidenceReconcileTests(unittest.TestCase):
     CR = [{"id": "c1", "snapshot": "s1", "mode": "m1", "profile": "p1"}]
 
     def test_missing_snapshot_or_mode_is_unknown_not_usable(self):
-        r = crd.reconcile_evidence(self.CR, [{"tool": "cdc", "crossingId": "c1", "mode": "m1"}])[0]
+        r = crd.reconcile_evidence(self.CR, [{"tool": "cdc", "crossingId": "c1", "mode": "m1", "profile": "p1"}])[0]
         self.assertEqual(r["status"], "unknown")
         self.assertEqual(codes(r), ["snapshot_unknown"])
+
+    def test_missing_profile_is_unknown_when_crossing_has_one(self):
+        r = crd.reconcile_evidence(self.CR, [{"crossingId": "c1", "snapshot": "s1", "mode": "m1"}])[0]
+        self.assertEqual((r["status"], codes(r)), ("unknown", ["profile_unknown"]))
 
     def test_profile_mismatch_rejected(self):
         ev = {"tool": "cdc", "crossingId": "c1", "snapshot": "s1", "mode": "m1", "profile": "p2"}
@@ -249,7 +253,7 @@ class EvidenceReconcileTests(unittest.TestCase):
         self.assertEqual(crd.reconcile_evidence(self.CR, [ev])[0]["safety"], "not_proven")
 
     def test_unsupported_category_rejected(self):
-        ev = {"tool": "x", "category": "lint", "crossingId": "c1", "snapshot": "s1", "mode": "m1"}
+        ev = {"tool": "x", "category": "lint", "crossingId": "c1", "snapshot": "s1", "mode": "m1", "profile": "p1"}
         self.assertEqual(codes(crd.reconcile_evidence(self.CR, [ev])[0]), ["category_unsupported"])
 
     def test_reconciliation_with_real_sta_cdc_text_parser(self):
