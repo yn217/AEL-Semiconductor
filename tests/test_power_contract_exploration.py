@@ -19,6 +19,9 @@ def contract():
                                       write=["wr"], accept=["acc"]))])
 
 
+OBLIGATIONS = [dict(id="OB-1", kind="VerificationObligation", profileId="P1", lifecycle="active")]
+
+
 def by_cat(result):
     out = {}
     for c in result["candidates"]:
@@ -135,6 +138,74 @@ class PowerExplorationTest(unittest.TestCase):
         self.assertIn(("unknown", ["undefined:kind"]), [(x["status"], x.get("missing")) for x in cats["state"]])
 
 
+class UnresolvedAndAxesTest(unittest.TestCase):
+    def test_transition_with_unknown_target_kind_is_unknown_not_dropped(self):
+        c = contract()
+        c["states"][1]["kind"] = {"status": "unknown"}
+        cats = by_cat(register(c))
+        self.assertEqual([(x["status"], x["missing"]) for x in cats["request_x_power_down"]],
+                         [("unknown", ["unresolved:power_down_transition:T1"])])
+
+    def test_transition_missing_endpoint_is_unknown(self):
+        c = contract()
+        del c["transitions"][0]["to"]
+        cats = by_cat(register(c))
+        self.assertEqual([(x["status"], x["missing"]) for x in cats["state"] if x["id"].endswith(":T1")],
+                         [("unknown", ["undefined:to"])])
+        self.assertEqual(cats["request_x_power_down"][0]["status"], "unknown")
+
+    def test_isolation_empty_outputs_needs_anchored_exclusion(self):
+        c = contract()
+        c["isolations"][0]["outputRefs"] = []
+        iso = by_cat(register(c))["isolation_x_boundary_output"][0]
+        self.assertEqual((iso["status"], iso["missing"]), ("unknown", ["empty:outputRefs"]))
+        c["exclusions"] = [dict(domainId="PD1", category="isolation_x_boundary_output", reason="no output",
+                                anchorRefs=["A1"])]
+        self.assertEqual(by_cat(register(c))["isolation_x_boundary_output"][0]["status"], "not_applicable")
+
+    def test_isolation_undefined_outputs_not_hidden_by_exclusion(self):
+        c = contract()
+        del c["isolations"][0]["outputRefs"]
+        c["exclusions"] = [dict(domainId="PD1", category="isolation_x_boundary_output", reason="x",
+                                anchorRefs=["A1"])]
+        self.assertEqual(by_cat(register(c))["isolation_x_boundary_output"][0]["status"], "unknown")
+
+    def test_exclusion_for_other_snapshot_or_profile_is_not_applied(self):
+        for version in ({"snapshot": "S0"}, {"profile": "P0"}):
+            c = contract()
+            c["domains"][0]["operations"]["write"] = []
+            c["exclusions"] = [dict(domainId="PD1", category="save_x_write", reason="old", anchorRefs=["A1"],
+                                    **version)]
+            self.assertEqual(by_cat(register(c))["save_x_write"][0]["status"], "unknown")
+
+    def test_retention_fact_unknown_event_is_undefined(self):
+        c = contract()
+        c["retentions"][0]["restoreEvent"] = {"status": "unknown"}
+        restore = by_cat(register(c))["restore_x_accept"]
+        self.assertEqual([(x["status"], x["missing"]) for x in restore if x["refs"] == ["R1"]],
+                         [("unknown", ["undefined:restoreEvent"])])
+
+    def test_malformed_reference_types_rejected(self):
+        for mutate in (lambda c: c["domains"][0].update(stateRefs="ON"),
+                       lambda c: c["domains"][0]["operations"].update(write="wr"),
+                       lambda c: c["isolations"][0].update(outputRefs=[1])):
+            c = contract()
+            mutate(c)
+            with self.assertRaises(ValueError):
+                enumerate_candidates(c)
+
+    def test_axes_are_judged_separately(self):
+        c = contract()
+        c["domains"][0]["operations"]["write"] = []
+        c["exclusions"] = [dict(domainId="PD1", category="save_x_write", reason="no write", anchorRefs=["A1"])]
+        cats = by_cat(register(c))
+        self.assertEqual(cats["save_x_write"][0]["axes"], dict(applicability="not_applicable", reachability="unknown",
+                                                               expectation="unknown", obligation="unmapped",
+                                                               execution="none"))
+        self.assertEqual(cats["wake_x_reset"][0]["axes"]["applicability"], "applicable")
+        self.assertEqual(cats["wake_x_reset"][0]["axes"]["reachability"], "unknown")
+
+
 class RegistrationTest(unittest.TestCase):
     def test_registers_unexplored_and_stale_and_maps_obligations(self):
         from decision_table import power_candidate_rows
@@ -150,7 +221,7 @@ class RegistrationTest(unittest.TestCase):
         self.assertEqual(set(regs), {i for i, s in statuses.items() if s in ("unexplored", "stale")})
         self.assertEqual(len({r["id"] for r in rows}), len(rows))
         self.assertTrue(all(r["verified"] is False and r["specificationState"] == "unknown" for r in rows))
-        result = map_power_candidates_to_obligations(regs, {wake: ["OB-1"]}, {"OB-1"})
+        result = map_power_candidates_to_obligations(regs, {wake: ["OB-1"]}, OBLIGATIONS, "P1")
         states = {r["candidateId"]: r["obligationState"] for r in result["rows"]}
         self.assertEqual(states[wake], "mapped")
         self.assertEqual(sum(1 for s in states.values() if s == "unmapped"), len(regs) - 1)
@@ -175,9 +246,30 @@ class RegistrationTest(unittest.TestCase):
         cands = register(contract())["candidates"]
         _, regs = power_candidate_rows("T1", "P1", cands)
         cid = next(iter(regs))
-        self.assertEqual(map_power_candidates_to_obligations(regs, {cid: ["OB-1"]}, set())["counts"]["mapped"], 0)
+        self.assertEqual(map_power_candidates_to_obligations(regs, {cid: ["OB-1"]}, [], "P1")["counts"]["mapped"], 0)
         with self.assertRaises(ValueError):
-            map_power_candidates_to_obligations(regs, {"PWRX:none": ["OB-1"]}, {"OB-1"})
+            map_power_candidates_to_obligations(regs, {"PWRX:none": ["OB-1"]}, OBLIGATIONS, "P1")
+
+    def test_obligation_mapping_rejects_other_profile_deprecated_and_wrong_kind(self):
+        from decision_table import power_candidate_rows
+        from coverage_report import map_power_candidates_to_obligations
+        cands = register(contract())["candidates"]
+        _, regs = power_candidate_rows("T1", "P1", cands)
+        cid = next(iter(regs))
+        for bad in (dict(OBLIGATIONS[0], profileId="P0"), dict(OBLIGATIONS[0], lifecycle="deprecated"),
+                    dict(OBLIGATIONS[0], kind="Requirement")):
+            result = map_power_candidates_to_obligations(regs, {cid: ["OB-1"]}, [bad], "P1")
+            self.assertEqual(result["counts"]["mapped"], 0)
+
+    def test_power_interaction_registration_covers_x_categories_only(self):
+        from interaction_cases import power_interaction_candidates
+        cands = register(contract())["candidates"]
+        rows, regs = power_interaction_candidates("T1", "P1", dict(candidates=cands))
+        categories = {r["selections"]["powerCategory"] for r in rows}
+        self.assertEqual(categories, {"request_x_power_down", "wake_x_reset", "save_x_write",
+                                      "restore_x_accept", "isolation_x_boundary_output"})
+        self.assertTrue(all(r["timing"] == "unknown" and r["behaviorVerified"] is False for r in rows))
+        self.assertEqual(len(rows), len(regs))
 
 
 if __name__ == "__main__":

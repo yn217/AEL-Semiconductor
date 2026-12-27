@@ -24,6 +24,9 @@ def _exclusions(contract):
             raise ValueError("Exclusion requires a reason and source anchors")
         if item["category"] not in CATEGORIES:
             raise ValueError("Unknown exclusion category")
+        if item.get("snapshot", contract["snapshot"]) != contract["snapshot"] or \
+                item.get("profile", contract["profile"]) != contract["profile"]:
+            continue
         result[(item["domainId"], item["category"])] = item
     return result
 
@@ -33,6 +36,22 @@ def _known(value):
     if isinstance(value, dict) and value.get("status") == "unknown":
         return None
     return value
+
+
+def _text_list(value, label):
+    value = _known(value)
+    if value is not None and not (isinstance(value, list) and all(isinstance(v, str) for v in value)):
+        raise ValueError(f"Invalid {label}")
+
+
+def _check_domain(domain):
+    for field in ("stateRefs", "transitionRefs", "retentionRefs", "isolationRefs"):
+        _text_list(domain.get(field), field)
+    ops = domain.get("operations", {})
+    if not isinstance(ops, dict):
+        raise ValueError("Invalid operations")
+    for name, value in ops.items():
+        _text_list(value, f"operation {name}")
 
 
 def _operand(domain, name):
@@ -80,11 +99,16 @@ def enumerate_candidates(contract):
         if kind is not None and kind not in STATE_KINDS:
             raise ValueError("Unknown power state kind")
     for tr in transitions.values():
-        if tr["from"] not in states or tr["to"] not in states:
-            raise ValueError("Transition references an unknown state")
+        for end in ("from", "to"):
+            ref = _known(tr.get(end))
+            if ref is not None and (not isinstance(ref, str) or ref not in states):
+                raise ValueError("Transition references an unknown state")
+    for iso in isolations.values():
+        _text_list(iso.get("outputRefs"), "outputRefs")
     out = []
     for did, domain in sorted(domains.items()):
-        state_refs = domain.get("stateRefs")
+        _check_domain(domain)
+        state_refs = _known(domain.get("stateRefs"))
         if not state_refs:
             out.append(_no_refs(did, "state", state_refs, "stateRefs", exclusions))
         for ref in state_refs or []:
@@ -95,19 +119,35 @@ def enumerate_candidates(contract):
                 out.append(_candidate(did, "state", ref, [ref], "unknown", missing=["undefined:kind"]))
             else:
                 out.append(_candidate(did, "state", ref, [ref], "unexplored", kind=kind))
-        down = []
-        for tid in domain.get("transitionRefs", []):
+        down, unresolved = [], []
+        for tid in domain.get("transitionRefs") or []:
             if tid not in transitions:
                 raise ValueError("Domain references an unknown transition")
+            tr = transitions[tid]
+            source, target = _known(tr.get("from")), _known(tr.get("to"))
+            if source is None or target is None:
+                out.append(_candidate(did, "state", tid, [tid], "unknown", kind="transition",
+                                      missing=[f"undefined:{'from' if source is None else 'to'}"]))
+                unresolved.append(tid)
+                continue
             out.append(_candidate(did, "state", tid, [tid], "unexplored", kind="transition"))
-            if states[transitions[tid]["to"]].get("kind") in ("off", "retention"):
+            target_kind = _known(states[target].get("kind"))
+            if target_kind is None:
+                unresolved.append(tid)
+            elif target_kind in ("off", "retention"):
                 down.append(tid)
-        out += _pairs(did, "request_x_power_down", _operand(domain, "requests"),
-                      (down, None) if down else (None, "undefined:power_down_transition"), exclusions)
+        if unresolved:
+            down_operand = (None, "unresolved:power_down_transition:" + ",".join(unresolved))
+        elif down:
+            down_operand = (down, None)
+        else:
+            down_operand = (None, "undefined:power_down_transition")
+        out += _pairs(did, "request_x_power_down", _operand(domain, "requests"), down_operand, exclusions)
         out += _pairs(did, "wake_x_reset", _operand(domain, "wake"), _operand(domain, "reset"), exclusions)
-        if any(r not in retentions for r in domain.get("retentionRefs", [])):
+        retention_refs = domain.get("retentionRefs") or []
+        if any(r not in retentions for r in retention_refs):
             raise ValueError("Domain references an unknown retention")
-        owned = [retentions[r] for r in domain.get("retentionRefs", [])]
+        owned = [retentions[r] for r in retention_refs]
         for category, event, operand in (("save_x_write", "saveEvent", "write"),
                                          ("restore_x_accept", "restoreEvent", "accept")):
             right = _operand(domain, operand)
@@ -123,22 +163,34 @@ def enumerate_candidates(contract):
                 for cand in _pairs(did, category, ([value], None), right, exclusions):
                     out.append(dict(cand, id=cand["id"].replace(f":{category}:", f":{category}:{r['id']}:", 1),
                                     refs=[r["id"]] + cand["refs"]))
-        isolation_refs = domain.get("isolationRefs")
+        isolation_refs = _known(domain.get("isolationRefs"))
         if not isolation_refs:
             out.append(_no_refs(did, "isolation_x_boundary_output", isolation_refs, "isolationRefs", exclusions))
         for iid in isolation_refs or []:
             if iid not in isolations:
                 raise ValueError("Domain references an unknown isolation")
-            outputs = isolations[iid].get("outputRefs")
+            outputs = _known(isolations[iid].get("outputRefs"))
+            category = "isolation_x_boundary_output"
             if outputs:
-                out += [_candidate(did, "isolation_x_boundary_output", f"{iid}|{o}", [iid, o], "unexplored")
-                        for o in outputs]
+                out += [_candidate(did, category, f"{iid}|{o}", [iid, o], "unexplored") for o in outputs]
+            elif outputs == [] and (did, category) in exclusions:
+                exc = exclusions[(did, category)]
+                out.append(_candidate(did, category, iid, [iid], "not_applicable",
+                                      reason=exc["reason"], anchorRefs=exc["anchorRefs"]))
             else:
-                out.append(_candidate(did, "isolation_x_boundary_output", iid, [iid], "unknown",
-                                      missing=["undefined:outputRefs"]))
+                out.append(_candidate(did, category, iid, [iid], "unknown",
+                                      missing=["undefined:outputRefs" if outputs is None else "empty:outputRefs"]))
         if len(out) > MAX_CANDIDATES:
             raise ValueError("Candidate limit exceeded; narrow the exploration scope")
     return out
+
+
+def _axes(cand):
+    """Judge each axis separately; reachability and expectation have no source in this module, so they stay unknown."""
+    status = cand["status"]
+    applicability = {"not_applicable": "not_applicable", "unknown": "unknown"}.get(status, "applicable")
+    return dict(applicability=applicability, reachability="unknown", expectation="unknown",
+                obligation="mapped" if cand["obligationRefs"] else "unmapped", execution="none")
 
 
 def register(contract, obligation_ids=(), links=None):
@@ -161,6 +213,7 @@ def register(contract, obligation_ids=(), links=None):
             cand["unmappedObligation"] = True
     counts = {}
     for cand in candidates.values():
+        cand["axes"] = _axes(cand)
         counts[cand["status"]] = counts.get(cand["status"], 0) + 1
     return dict(snapshot=contract["snapshot"], profile=contract["profile"],
                 candidates=sorted(candidates.values(), key=lambda c: c["id"]), counts=counts,

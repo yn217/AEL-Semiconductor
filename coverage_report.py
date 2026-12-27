@@ -243,11 +243,13 @@ def map_interrupt_candidates_to_obligations(registrations, mapping, known_obliga
     return map_split_to_obligations(rows, {registrations[c]: ids for c, ids in mapping.items()}, known_obligation_ids)
 
 
-def map_power_candidates_to_obligations(registrations, mapping, known_obligation_ids):
-    """Map registered power candidates to 09 obligations; same contract as the interrupt mapping.
+def map_power_candidates_to_obligations(registrations, mapping, obligations, profile_id):
+    """Map registered power candidates to real 09 obligations of this profile.
 
-    docs/09 states no power obligation kind, so candidates absent from mapping stay unmapped."""
-    return map_interrupt_candidates_to_obligations(registrations, mapping, known_obligation_ids)
+    mapping is reviewer-supplied {candidate id: [obligation ids]}; other-profile, deprecated or unknown
+    obligation IDs leave the candidate unmapped. docs/09 states no power obligation kind."""
+    return map_interrupt_candidates_to_obligations(
+        registrations, mapping, known_obligation_ids(obligations, profile_id))
 
 
 def map_ordering_candidates_to_obligations(registrations, mapping, known_obligation_ids):
