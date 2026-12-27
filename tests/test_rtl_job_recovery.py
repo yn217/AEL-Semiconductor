@@ -102,7 +102,8 @@ class RtlJobRecovery(unittest.TestCase):
     def test_same_version_resume_after_midrun_stop_runs_only_the_remainder(self):
         with TemporaryDirectory() as tmp:
             crashed, first_calls = crash_during_run(Path(tmp), True)
-            self.assertEqual(first_calls, list(range(COUNT)))
+            # Assignments of one batch run on several threads, so only the set is fixed, not the order.
+            self.assertEqual(sorted(first_calls), list(range(COUNT)))
             state = self.resume(crashed)
             self.assertEqual(state.task_job("JOB-REC", "snap")["state"], "canceled")
             calls = self.run_resume(state)
