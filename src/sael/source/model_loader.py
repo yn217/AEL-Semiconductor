@@ -2779,6 +2779,8 @@ def check_ras_records(records, snapshot_id, profile_id, anchor_ids=None):
                 add("RAS-REF", r, "targetRef not found among current-snapshot records")
             elif target["kind"] != "Protection":
                 add("RAS-REF-KIND", r, "targetRef is not a Protection")
+            elif target["instancePath"] != r["instancePath"]:
+                add("RAS-INSTANCE-MISMATCH", r, "targetRef belongs to another instance")
             elif max(r["bitPositions"]) >= target["dataBits"] + target["checkBits"]:
                 add("RAS-BIT-RANGE", r, "bitPositions outside dataBits+checkBits")
         elif r["kind"] == "ErrorClass":
