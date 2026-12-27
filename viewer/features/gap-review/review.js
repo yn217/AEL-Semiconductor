@@ -135,16 +135,23 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
   window.addEventListener('sael:requirement-change',()=>{if(dialog.open)updateOwner()})
   const target = el('target'), preview = el('preview'), history = el('history')
   const reason = el('reason'), confirm = el('confirm'), status = el('status')
-  const group=new Map()
+  const group=new Map(),groupDetails=new Map()
   function renderGroup(){
     const list=el('group-items');list.replaceChildren();el('group').hidden=!group.size
-    for(const [id,m] of group){const row=add(list,'p',id+' · '+m.targetDigest+' · '+m.reason+' ')
-      const remove=add(row,'button','削除');remove.onclick=()=>{group.delete(id);renderGroup()}}
+    for(const [id,m] of group){const detail=groupDetails.get(id)
+      const row=add(list,'p',id+' · '+(detail?.caption||'')+' · '+m.targetDigest+' · '+m.reason+' ')
+      const revisit=add(row,'button','対象を再確認');revisit.onclick=()=>{
+        el('group-confirm').checked=false;el('group-save').disabled=true
+        selectTrace(id,id,detail?.sourceId||null,detail?.kind||'Trace')
+      }
+      const remove=add(row,'button','削除');remove.onclick=()=>{group.delete(id);groupDetails.delete(id);renderGroup()}}
     el('group-confirm').checked=false;el('group-save').disabled=true
   }
   el('group-add').onclick=()=>{
     if(!pending?.canApprove||!confirm.checked||!reason.value.trim()||writing||frozen||revisionSourceStale||group.size>=100)return
     group.set(pending.id,{targetId:pending.id,targetDigest:pending.targetDigest,decision:'approved',reason:reason.value.trim()})
+    groupDetails.set(pending.id,{kind:pending.kind,sourceId:pending.from?.id,
+      caption:[pending.kind,pending.relation,pending.from?.id,pending.to?.id].filter(Boolean).join(' → ')})
     renderGroup();confirm.checked=false;update()
   }
   el('group-confirm').onchange=()=>{el('group-save').disabled=!el('group-confirm').checked||!group.size||writing||frozen}
@@ -156,7 +163,7 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
       const res=await fetch('/api/v1/reviews',{method:'POST',headers:{'Content-Type':'application/json','X-SAEL-Session':session,'X-SAEL-Confirm':'yes'},
         body:JSON.stringify({expectedSnapshotId:snapshotId,profileId,reviews,confirmedIds:reviews.map(r=>r.targetId)})})
       if(!res.ok)throw Error('グループ承認を保存できません。版を再確認してください。')
-      group.clear();renderGroup();frozen=true;status.textContent='グループ承認を保存しました。最新版を読み込んでください。'
+      group.clear();groupDetails.clear();renderGroup();frozen=true;status.textContent='グループ承認を保存しました。最新版を読み込んでください。'
     }catch(e){status.textContent=e.message;el('group-confirm').checked=false}
     finally{writing=false;update()}
   }
