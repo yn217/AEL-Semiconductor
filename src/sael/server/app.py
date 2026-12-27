@@ -3853,19 +3853,26 @@ class Handler(BaseHTTPRequestHandler):
             with self.open_source(source) as stream:
                 source.check(stream)
             try:
-                pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=3)
+                pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=4)
                 params = dict(pairs)
-                if (len(params) != len(pairs) or set(params) - {"offset", "kind", "search"}
+                if (len(params) != len(pairs) or set(params) - {"offset", "kind", "search", "anchor"}
                         or not re.fullmatch(r"[0-9]{1,5}", params.get("offset", "0"))):
                     raise ValueError()
                 offset = int(params.get("offset", "0"))
                 kind, search = params.get("kind") or None, params.get("search", "")
                 if kind and kind not in {*uvm_adapter.KINDS.values(), "macro"} or len(search) > 256:
                     raise ValueError()
+                anchor = params.get("anchor")
+                if anchor and (anchor not in model.resolved or anchor not in model.anchor_spans or
+                        model.records.get(anchor, {}).get("artifact") != uvm[2]):
+                    raise ValueError()
                 entry = uvm_adapter.jobs.start(source)
                 if entry["state"] != "ready":
                     return self.send(encode(dict(state=entry["state"], message=entry.get("message"))),
                                      202 if entry["state"] in ("running", "busy") else 200)
+                if anchor:
+                    return self.send(encode(dict(state="ready", stale=uvm[2] in model.stale,
+                        **uvm_adapter.anchor_evidence(entry["result"], model.anchor_spans[anchor]))))
                 return self.send(encode(dict(state="ready", stale=uvm[2] in model.stale,
                     **uvm_adapter.page(entry["result"], offset, kind, search))))
             except ValueError:

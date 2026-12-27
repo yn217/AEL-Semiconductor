@@ -194,6 +194,29 @@ def inspect(source):
                 level="syntax_only", macrosExpanded=False)
 
 
+def anchor_evidence(result, anchor_span, limit=40):
+    """Select syntax intersecting a registered anchor; enclosing classes supply static context."""
+    def point(span, end=False):
+        prefix = "end" if end else "start"
+        return span[prefix + "Line"], span[prefix + "Column"]
+    start, end = point(anchor_span), point(anchor_span, True)
+    if end <= start:
+        raise ValueError("Invalid anchor span")
+    rows, total = [], 0
+    for row in result["items"]:
+        a, b = point(row["span"]), point(row["span"], True)
+        intersects = a < end and start < b
+        enclosing_class = row["kind"] == "class" and a <= start and end <= b
+        if not intersects and not enclosing_class:
+            continue
+        total += 1
+        if len(rows) < max(1, min(100, limit)):
+            rows.append(row)
+    return dict(items=rows, total=total, truncated=total > len(rows),
+                level="syntax_only", conditional=result["conditional"],
+                parseDiagnostics=result["parseDiagnostics"], macrosExpanded=False)
+
+
 def page(result, offset=0, kind=None, search=""):
     if (not 0 <= offset <= MAX_NODES or len(search) > 256
             or kind and kind not in {*KINDS.values(), "macro"}):

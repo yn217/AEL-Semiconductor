@@ -46,8 +46,41 @@ export function setupVerificationSources(button,{request,snapshot,getSelection=(
       for(const s of ctx.stimulus)plan.append(node('p',s.id+' · '+s.event+' · '+s.action))
       source.append(node('strong',ctx.path||ctx.artifactId))
       source.append(node('p',(ctx.relation||'関連不明')+' · '+(ctx.artifactKind||'種別不明')+' · '+ctx.profileId))
-      let serial=0
+      let serial=0, selectedAnchor=null
+      const syntax=node('section',''), inspectSyntax=node('button','選択範囲の静的UVM根拠')
+      syntax.setAttribute('aria-label','静的UVM構文')
+      inspectSyntax.disabled=!['uvm','test'].includes(ctx.artifactKind)||!ctx.anchors.length
+      inspectSyntax.onclick=async()=>{
+        const anchor=selectedAnchor||ctx.anchors[0], ticket=++serial
+        syntax.replaceChildren(node('p','構文索引を取得中…'))
+        try{
+          const response=await request('/api/v1/uvm/'+ctx.snapshotId+'/'+ctx.artifactId+
+            '?anchor='+encodeURIComponent(anchor.id),{signal})
+          const result=await response.json()
+          if(signal.aborted||ticket!==serial)return
+          if(!response.ok)throw Error('静的構文を取得できません。')
+          if(result.state!=='ready'){
+            syntax.replaceChildren(node('p',result.state==='failed'?'解析失敗: '+(result.message||'不明'):'解析中または待機中です。再取得してください。'))
+            return
+          }
+          if(result.stale)throw Error('原文が失効しています。')
+          syntax.replaceChildren(node('small','構文候補 · 実行時接続・動作・PASS は未確認'+
+            (result.conditional?' · 条件付き構文あり':'')+(result.parseDiagnostics?' · 構文診断あり':'')))
+          for(const row of result.items){
+            const jump=node('button',[row.kind,row.role||row.category||'',row.name||'',row.scope||'', 'L'+row.span.startLine].filter(Boolean).join(' · '))
+            jump.onclick=()=>{
+              dialog.close()
+              window.dispatchEvent(new CustomEvent('sael:source-jump',{detail:{artifact:ctx.artifactId,
+                span:row.span,search:true,relatedIds:[ctx.patternId]}}))
+            }
+            syntax.append(jump)
+          }
+          if(result.truncated)syntax.append(node('p','表示上限に達しました。'))
+          if(!result.total)syntax.append(node('p','この範囲の構文候補はありません。'))
+        }catch(error){if(!signal.aborted&&ticket===serial)syntax.replaceChildren(node('p',error.message))}
+      }
       async function excerpt(anchor){
+        selectedAnchor=anchor;syntax.replaceChildren()
         const ticket=++serial,s=anchor.span,end=Math.min(s.endLine,s.startLine+7)
         preview.textContent='取得中…'
         try{
@@ -62,7 +95,7 @@ export function setupVerificationSources(button,{request,snapshot,getSelection=(
         const b=node('button',a.id+' · L'+a.span.startLine)
         b.onclick=()=>excerpt(a);source.append(b)
       }
-      source.append(preview);comparison.append(plan,source);host.append(comparison)
+      source.append(preview,inspectSyntax,syntax);comparison.append(plan,source);host.append(comparison)
       if(ctx.anchors.length&&ctx.sourceHash)excerpt(ctx.anchors[0])
       for(const cp of ctx.expected){
         plan.append(node('p',cp.id+' · '+(cp.timing||'観測時点未記録')+' · '+(cp.expected||'期待値未記録')),
