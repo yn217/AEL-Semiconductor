@@ -98,16 +98,25 @@ def evaluate(events, signal, tick, *, mode, covered_ranges, region=None):
 
 def correspond(tick, unit_a, unit_b, *, causal_links=()):
     """異domainは絶対時刻の厳密一致か因果リンクでのみ対応づける。"""
-    matches = [link for link in causal_links if link.get("from") == tick and link.get("evidence") and "to" in link]
-    if len({link["to"] for link in matches}) > 1:
+    links = [link for link in causal_links if link.get("from") == tick]
+    if any(not _valid_link(link) for link in links):
+        return unknown("invalid-causal-link")
+    if len({link["to"] for link in links}) > 1:
         return unknown("conflicting-causal-links")
-    if matches:
-        link = matches[0]
+    absolute = convert_tick(tick, unit_a, unit_b)
+    if links:
+        link = links[0]
+        if absolute is not None and absolute != link["to"]:
+            return unknown("conflicting-correspondence")
         return {"status": "known", "tick": link["to"], "basis": "causal-link", "evidence": link["evidence"]}
-    t = convert_tick(tick, unit_a, unit_b)
-    if t is None:
+    if absolute is None:
         return unknown("not-aligned-to-target-tick")
-    return {"status": "known", "tick": t, "basis": "absolute-time"}
+    return {"status": "known", "tick": absolute, "basis": "absolute-time"}
+
+
+def _valid_link(link):
+    to, evidence = link.get("to"), link.get("evidence")
+    return type(to) is int and to >= 0 and isinstance(evidence, str) and bool(evidence)
 
 
 EDGES = ("rise", "fall")
@@ -145,7 +154,8 @@ def evaluate_at_edge(events, clock_artifact, data_artifact, signal, edge_tick, *
     """clock edge に対する data の sample/post。run/digestが異なる証跡は混用せず unknown。
     edge_tick に clock の edge(rise/fall) が実在しなければ unknown。"""
     if clock_artifact["runId"] != data_artifact["runId"] or \
-            clock_artifact["sourceDigest"] != data_artifact["sourceDigest"]:
+            clock_artifact["sourceDigest"] != data_artifact["sourceDigest"] or \
+            any(clock_artifact.get(k) != data_artifact.get(k) for k in ("profile", "snapshot")):
         return unknown("artifact-mismatch", signalId=signal)
     checked = verify_clock_edge(events, clock_signal, edge_tick, edge,
                                 covered_ranges if clock_ranges is None else clock_ranges)

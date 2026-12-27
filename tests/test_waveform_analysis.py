@@ -222,6 +222,24 @@ class Correspond(unittest.TestCase):
         r = wa.correspond(1, "1ps", "1ns", causal_links=[{"from": 1, "to": 7}])
         self.assertEqual(r["status"], "unknown")
 
+    def test_conflicting_causal_links_unknown_in_any_order(self):
+        a = {"from": 1, "to": 7, "evidence": "x"}
+        b = {"from": 1, "to": 9, "evidence": "y"}
+        for links in ([a, b], [b, a]):
+            self.assertEqual(wa.correspond(1, "1ps", "1ns", causal_links=links)["reason"], "conflicting-causal-links")
+
+    def test_invalid_causal_link_is_unknown(self):
+        for bad in ({"from": 1, "to": -1, "evidence": "x"}, {"from": 1, "to": True, "evidence": "x"},
+                    {"from": 1, "to": "7", "evidence": "x"}, {"from": 1, "to": 7, "evidence": ""}):
+            with self.subTest(bad=bad):
+                self.assertEqual(wa.correspond(1, "1ps", "1ns", causal_links=[bad])["reason"], "invalid-causal-link")
+
+    def test_causal_link_conflicting_with_absolute_time_is_unknown(self):
+        r = wa.correspond(1, "1ns", "1ps", causal_links=[{"from": 1, "to": 7, "evidence": "x"}])
+        self.assertEqual(r["reason"], "conflicting-correspondence")
+        r = wa.correspond(1, "1ns", "1ps", causal_links=[{"from": 1, "to": 1000, "evidence": "x"}])
+        self.assertEqual((r["tick"], r["basis"]), (1000, "causal-link"))
+
     def test_invalid_inputs(self):
         for bad in ("0ns", "ns", "1 km"):
             with self.assertRaises(ValueError):
@@ -242,6 +260,13 @@ class Edge(unittest.TestCase):
         for key, val in (("sourceDigest", "other"), ("runId", "r2")):
             b = {**self.A, key: val}
             self.assertEqual(self.edge(1, b=b)["reason"], "artifact-mismatch")
+
+    def test_profile_or_snapshot_mismatch_unknown(self):
+        a = {**self.A, "profile": "p1", "snapshot": "s1"}
+        for key, val in (("profile", "p2"), ("snapshot", "s2")):
+            b = {**a, key: val}
+            self.assertEqual(self.edge(40, a=a, b=b)["reason"], "artifact-mismatch")
+        self.assertEqual(self.edge(40, a=a, b=dict(a))["status"], "known")
 
     def test_cross_unit_edge(self):
         a = {**self.A, "tickUnit": "1ns"}
