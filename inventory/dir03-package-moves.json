@@ -272,6 +272,21 @@
   {"old_path": "checkpoint_evidence.py", "new_path": "src/sael/verification/checkpoint_evidence.py", "old_path_now": "compat-wrapper", "subpackage": "verification"},
   {"old_path": "registered_coverage.py", "new_path": "src/sael/verification/registered_coverage.py", "old_path_now": "compat-wrapper", "subpackage": "verification"},
   {"old_path": "plan_coverage.py", "new_path": "src/sael/verification/plan_coverage.py", "old_path_now": "compat-wrapper", "subpackage": "verification"}
+,
+  {"old_path": "artifact_refresh.py", "new_path": "src/sael/source/artifact_refresh.py", "old_path_now": "compat-wrapper", "subpackage": "source"},
+  {"old_path": "preview_file.py", "new_path": "src/sael/source/preview_file.py", "old_path_now": "compat-wrapper", "subpackage": "source"},
+  {"old_path": "source_identity.py", "new_path": "src/sael/source/source_identity.py", "old_path_now": "compat-wrapper", "subpackage": "source"},
+  {"old_path": "source_map_projection.py", "new_path": "src/sael/source/source_map_projection.py", "old_path_now": "compat-wrapper", "subpackage": "source"},
+  {"old_path": "readonly_scope_cache.py", "new_path": "src/sael/source/readonly_scope_cache.py", "old_path_now": "compat-wrapper", "subpackage": "source"},
+  {"old_path": "domain_model.py", "new_path": "src/sael/core/domain_model.py", "old_path_now": "compat-wrapper", "subpackage": "core"},
+  {"old_path": "bit_mapping.py", "new_path": "src/sael/core/bit_mapping.py", "old_path_now": "compat-wrapper", "subpackage": "core"},
+  {"old_path": "backpressure.py", "new_path": "src/sael/core/backpressure.py", "old_path_now": "compat-wrapper", "subpackage": "core"},
+  {"old_path": "resource_ownership.py", "new_path": "src/sael/core/resource_ownership.py", "old_path_now": "compat-wrapper", "subpackage": "core"},
+  {"old_path": "reference_scoreboard.py", "new_path": "src/sael/verification/reference_scoreboard.py", "old_path_now": "compat-wrapper", "subpackage": "verification"},
+  {"old_path": "reference_workbench.py", "new_path": "src/sael/verification/reference_workbench.py", "old_path_now": "compat-wrapper", "subpackage": "verification"},
+  {"old_path": "evidence_adapters.py", "new_path": "src/sael/verification/evidence_adapters.py", "old_path_now": "compat-wrapper", "subpackage": "verification"},
+  {"old_path": "evidence_workbench.py", "new_path": "src/sael/verification/evidence_workbench.py", "old_path_now": "compat-wrapper", "subpackage": "verification"},
+  {"old_path": "evidence_audit_record.py", "new_path": "src/sael/verification/evidence_audit_record.py", "old_path_now": "compat-wrapper", "subpackage": "verification"}
  ],
  "not_moved": "All other root-level modules remain in place and are shipped via py-modules in pyproject.toml. Which subpackage each belongs to is not specified, so no assignment is guessed."
 }
