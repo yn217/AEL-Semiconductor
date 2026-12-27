@@ -113,6 +113,32 @@ class PatternToUvmTests(unittest.TestCase):
         r = uvm.convert(PATTERN, B)
         self.assertIn(dict(preconditionRef="PRE-01", field="text", text="満杯、reset解除"), r["unconvertedSyntax"])
 
+    def test_rejected_checkpoint_keeps_stimulus_observation_and_precondition_ids(self):
+        cp = next(c for c in PATTERN["expected"] if c["id"] == "CP-05")
+        r = uvm.convert(PATTERN, dict(B, checkpoints={"CP-05": {}}))
+        rej = r["unsupported"][0]
+        self.assertEqual((rej["checkpointRef"], rej["stimulusRef"], rej["observationRefs"], rej["preconditionRefs"]),
+                         ("CP-05", cp["stimulusRef"], cp["observables"], ["PRE-01"]))
+
+    def test_rejected_checkpoint_lists_expected_and_observables_as_unconverted(self):
+        cp = next(c for c in PATTERN["expected"] if c["id"] == "CP-05")
+        r = uvm.convert(PATTERN, dict(B, checkpoints={"CP-05": {}}))
+        self.assertIn(dict(checkpointRef="CP-05", field="expected", text=cp["expected"]), r["unconvertedSyntax"])
+        for o in cp["observables"]:
+            self.assertIn(dict(checkpointRef="CP-05", field="observables", text=o), r["unconvertedSyntax"])
+        self.assertIn("CP-05", r["unmappedCheckpointRefs"])
+
+    def test_unbound_checkpoint_keeps_ids_and_lists_expected(self):
+        r = uvm.convert(PATTERN, dict(B, checkpoints={}))
+        ni = next(x for x in r["needsInput"] if x["checkpointRef"] == "CP-01")
+        self.assertEqual((ni["stimulusRef"], ni["preconditionRefs"]), ("ST-01", ["PRE-01"]))
+        self.assertIn(dict(checkpointRef="CP-01", field="expected", text="write不受理"), r["unconvertedSyntax"])
+
+    def test_converted_monitor_lists_unused_timing(self):
+        cp = next(c for c in PATTERN["expected"] if c["id"] == "CP-01")
+        r = uvm.convert(PATTERN, B)
+        self.assertIn(dict(checkpointRef="CP-01", field="timing", text=cp["timing"]), r["unconvertedSyntax"])
+
     def test_never_approved_or_executed(self):
         for b in (B, {}):
             r = uvm.convert(PATTERN, b)

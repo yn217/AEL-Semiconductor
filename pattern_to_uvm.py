@@ -33,7 +33,7 @@ def convert(pattern, bindings):
     checkpoints:{cpId:{preconditionRefs?, sourceAnchorRefs?}}}. Returns a GenerationResult-like dict."""
     bindings = bindings or {}
     artifacts, unsupported, needs_input, unconverted, seen = [], [], [], [], set()
-    pre_ids = {p.get("id") for p in pattern.get("preconditions", [])}
+    pre_ids = [p.get("id") for p in pattern.get("preconditions", [])]
     stimuli = pattern.get("stimulus", [])
     stim_ids = {s.get("id") for s in stimuli}
     item_type, vif_type = bindings.get("itemType"), bindings.get("vifType")
@@ -99,10 +99,10 @@ def convert(pattern, bindings):
         obs = list(cp.get("observables", []))
 
         def reject(bucket, reason):
-            bucket.append(dict(checkpointRef=cid, reason=reason))
+            bucket.append(dict(checkpointRef=cid, stimulusRef=cp.get("stimulusRef"), observationRefs=obs,
+                               preconditionRefs=pre_ids, checkpointPreconditionRefs=pre, reason=reason))
         if cid not in cp_bind:
             reject(needs_input, "no binding supplied; natural-language expectation is not converted")
-            unconverted.append(dict(checkpointRef=cid, text=cp.get("expected")))
             continue
         if POST_MARK in str(cp.get("timing", "")):
             reject(unsupported, "post/next-sample observation needs an approved observation adapter")
@@ -127,16 +127,21 @@ def convert(pattern, bindings):
         mon = _name("mon_", cid)
         text = (f"class {mon} extends uvm_monitor;\n  virtual {vif_type} vif;\n  task run_phase(uvm_phase phase);\n"
                 f"    // sample at each applicable edge; check is not implemented here\n{sample}  endtask\nendclass")
-        if add(mon, "monitor_adapter", text, "draft", checkpointRef=cid, stimulusRef=cp["stimulusRef"],
-               checkpointPreconditionRefs=pre, observationRefs=obs,
-               obligationRefs=list(cp.get("obligationRefs", [])), sourceAnchorRefs=anchors):
-            unconverted.append(dict(checkpointRef=cid, field="expected", text=cp.get("expected")))
-        else:
+        if not add(mon, "monitor_adapter", text, "draft", checkpointRef=cid, stimulusRef=cp["stimulusRef"],
+                   checkpointPreconditionRefs=pre, observationRefs=obs,
+                   obligationRefs=list(cp.get("obligationRefs", [])), sourceAnchorRefs=anchors):
             reject(unsupported, "generated identifier invalid or colliding")
 
+    drafted = {a["sourceMap"]["checkpointRef"] for a in artifacts if a["role"] == "monitor_adapter"}
+    for cp in pattern.get("expected", []):
+        cid = cp.get("id")
+        unconverted.append(dict(checkpointRef=cid, field="expected", text=cp.get("expected")))
+        if cid in drafted:
+            unconverted.append(dict(checkpointRef=cid, field="timing", text=cp.get("timing")))
+        else:
+            unconverted += [dict(checkpointRef=cid, field="observables", text=o) for o in cp.get("observables", [])]
     unconverted += precondition_text_entries(pattern)
-    partial_cps = {u.get("checkpointRef") for u in unconverted}
-    mapped = {a["sourceMap"].get("checkpointRef") for a in artifacts} - partial_cps
+    mapped = drafted - {u["checkpointRef"] for u in unconverted if u.get("field") in ("expected", "observables")}
     unmapped = [c.get("id") for c in pattern.get("expected", []) if c.get("id") not in mapped]
     drafts = [a for a in artifacts if a["status"] == "draft"]
     if not drafts:
