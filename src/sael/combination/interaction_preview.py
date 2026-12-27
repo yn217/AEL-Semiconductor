@@ -7,11 +7,23 @@ from hashlib import sha256
 from model_loader import safe_path
 from preview_file import read_preview
 from interaction_cases import (validate_interaction, interaction_diagnostics, sequence_diagnostics,
-                               occurrence_labels, resource_pair_state)
+                               occurrence_labels, resource_pair_state, transaction_label, opc_diagnostics,
+                               OPC_NOT_DERIVED)
 from combination_preview import related_links, related_patterns, related_execution_evidence
 from gap_review import GapConflict, candidate_id
 
 _gap_cache_lock = Lock()
+SYMMETRIC_KINDS = ('same_edge', 'transaction_resource')
+
+
+def _transaction_conflict(left, right):
+    """Known different transactions, or a shared resource unless both are the same known transaction."""
+    lt, rt = transaction_label(left), transaction_label(right)
+    if lt is not None and lt == rt:
+        return False
+    if lt is not None and rt is not None:
+        return True
+    return bool(set(occurrence_labels(left)) & set(occurrence_labels(right)))
 
 
 def _gap_index(model, cases, pairs, digest):
@@ -85,7 +97,8 @@ class InteractionIndexes(dict):
     def __init__(self, cases, operations, pairs):
         super().__init__((key, _case_index(case)) for key, case in cases.items())
         self.operations = sorted(operations)
-        self.relation_kinds = sorted({key[0] for key in pairs})
+        # transaction_resource is not in the API relation contract until it is reviewed.
+        self.relation_kinds = sorted({key[0] for key in pairs} - {'transaction_resource'})
         self.case_ids = tuple(sorted(cases))
         def operation_count(case):
             # Multiple phases of one operation/transaction are one action.
@@ -126,10 +139,14 @@ def _compile(raw):
                 raise ValueError('Invalid source references')
         occurrences = {o['id']: o for o in case['occurrences']}
         for relation in case['relations']:
-            left, right = (occurrences[relation[k]]['operationId'] for k in ('from', 'to'))
+            left_occ, right_occ = (occurrences[relation[k]] for k in ('from', 'to'))
+            left, right = left_occ['operationId'], right_occ['operationId']
             if relation['kind'] == 'same_edge':
                 left, right = sorted((left, right))
             pairs[(relation['kind'], left, right)].add(case['id'])
+            if _transaction_conflict(left_occ, right_occ):
+                first, second = sorted((left_occ['operationId'], right_occ['operationId']))
+                pairs[('transaction_resource', first, second)].add(case['id'])
         cases[case['id']] = case
     indexes = InteractionIndexes(cases, data['operations'], pairs)
     return data, cases, {key: tuple(sorted(ids)) for key, ids in pairs.items()}, indexes
@@ -158,24 +175,28 @@ def relation_pairs(case, kind=None, left=None, right=None):
         def endpoint(occurrence):
             labels = occurrence_labels(occurrence)
             return dict(operationId=occurrence['operationId'],
-                        transactionRef=occurrence.get('transactionLabel', occurrence.get('transactionRef')),
+                        transactionRef=transaction_label(occurrence),
                         resourceLabel=labels[0] if len(labels) == 1 else None)
         left_occ, right_occ = (occurrences[relation[k]] for k in ('from', 'to'))
-        ends = [endpoint(left_occ), endpoint(right_occ)]
-        if relation['kind'] == 'same_edge':
-            ends.sort(key=lambda e: (e['operationId'], e['transactionRef'] or ''))
-        if kind and (relation['kind'], ends[0]['operationId'], ends[1]['operationId']) != (kind, left, right):
-            continue
-        label = lambda e: e['operationId'] + ('[' + e['transactionRef'] + ']' if e['transactionRef'] else '')
-        pair_id = f"{relation['kind']}:{label(ends[0])}>{label(ends[1])}"
         resource = resource_pair_state(occurrence_labels(left_occ), occurrence_labels(right_occ), root, distinct)
         if resource == 'unbound':
             resource = None
-        else:
-            pair_id += '@' + resource
-        if pair_id not in seen:
-            seen.add(pair_id)
-            result.append(dict(id=pair_id, kind=relation['kind'], left=ends[0], right=ends[1], resource=resource))
+        kinds = [relation['kind']]
+        if _transaction_conflict(left_occ, right_occ):
+            kinds.append('transaction_resource')
+        for current in kinds:
+            ends = [endpoint(left_occ), endpoint(right_occ)]
+            if current in SYMMETRIC_KINDS:
+                ends.sort(key=lambda e: (e['operationId'], e['transactionRef'] or ''))
+            if kind and (current, ends[0]['operationId'], ends[1]['operationId']) != (kind, left, right):
+                continue
+            label = lambda e: e['operationId'] + ('[' + e['transactionRef'] + ']' if e['transactionRef'] else '')
+            pair_id = f"{current}:{label(ends[0])}>{label(ends[1])}"
+            if resource is not None:
+                pair_id += '@' + resource
+            if pair_id not in seen:
+                seen.add(pair_id)
+                result.append(dict(id=pair_id, kind=current, left=ends[0], right=ends[1], resource=resource))
     return sorted(result, key=lambda p: p['id'])
 
 
@@ -276,6 +297,45 @@ def gap_candidates(model, group=None, *, case_id=None):
     return records
 
 
+def _case_opc(model, cases, operations, digest, case_id):
+    """OPC review candidates per case, cached per snapshot so timeline windows never rescan the case."""
+    key = (model.snapshot_id, model.profile, digest, case_id)
+    cache = getattr(model, '_interaction_opc_cache', None)
+    if cache is None:
+        cache = model._interaction_opc_cache = {}
+    if key not in cache:
+        case = cases[case_id]
+        findings = opc_diagnostics(case, operations)
+        anchored = [e['id'] for e in case['expectations'] if e['sourceAnchorRefs']]
+        if anchored and case_status(model, case)['plan']['state'] != 'planned':
+            findings.append(dict(code='OPC-09', caseId=case_id, reviewState='candidate', occurrenceIds=[],
+                                 phaseIds=[], stepRef=None, expectationIds=anchored))
+        cache[key] = findings
+    return list(cache[key])
+
+
+def _case_assessments(model, cases, gaps):
+    """Memoised per-case axes for matrix cells. Each axis is counted on its own, never summed."""
+    memo = {}
+
+    def assess(key):
+        if key not in memo:
+            groups = {GAP_GROUPS[code] for code in gaps[key]}
+            memo[key] = dict(undefined='undefined' in groups, basisUnconfirmed='basis_unconfirmed' in groups,
+                             conflict='conflict' in groups,
+                             unassigned=case_status(model, cases[key])['plan']['state'] != 'planned')
+        return memo[key]
+    return assess
+
+
+def _cell_breakdown(assess, keys):
+    counts = dict(undefined=0, basisUnconfirmed=0, conflict=0, unassigned=0)
+    for key in keys:
+        for axis, flagged in assess(key).items():
+            counts[axis] += flagged
+    return counts
+
+
 def interaction_page(model, *, start=0, size=50, case_id=None, matrix=None, pair=None, multi_ops=None, gaps_only=False,
                      draft_revision=None, execution=None):
     execution_states = ('all', 'not_run', 'stale', 'fail', 'pass', 'partial', 'inconclusive')
@@ -336,23 +396,24 @@ def interaction_page(model, *, start=0, size=50, case_id=None, matrix=None, pair
             raise ValueError('Invalid matrix window')
         operations = indexes.operations
         rows, columns = operations[row:row+size], operations[col:col+size]
-        gap_pairs = _gap_index(model, cases, pairs, preview_digest)[2] if gaps_only else None
-        filtered_pairs = gap_pairs if gap_pairs is not None else pairs
+        gap_index = _gap_index(model, cases, pairs, preview_digest)
+        filtered_pairs = gap_index[2] if gaps_only else pairs
+        assess = _case_assessments(model, cases, gap_index[0])
         cells = []
         for left in rows:
             for right in columns:
-                a, b = (right, left) if kind == 'same_edge' and right < left else (left, right)
-                count = len(select(filtered_pairs.get((kind, a, b), ())))
-                if count:
-                    cells.append(dict(left=left, right=right, count=count, diagonal=left == right,
-                                      directed=kind != 'same_edge'))
+                a, b = (right, left) if kind in SYMMETRIC_KINDS and right < left else (left, right)
+                keys = select(filtered_pairs.get((kind, a, b), ()))
+                if keys:
+                    cells.append(dict(left=left, right=right, count=len(keys), breakdown=_cell_breakdown(assess, keys),
+                                      diagonal=left == right, directed=kind not in SYMMETRIC_KINDS))
         return dict(common, rows=rows, columns=columns, cells=cells, total=len(operations),
                     relationKinds=indexes.relation_kinds)
     if pair is not None:
         kind, left, right = pair
         if left not in data['operations'] or right not in data['operations']:
             raise KeyError('Unknown operation')
-        if kind == 'same_edge' and right < left:
+        if kind in SYMMETRIC_KINDS and right < left:
             left, right = right, left
         ids = pairs.get((kind, left, right), ())
         gaps = None
@@ -412,6 +473,8 @@ def interaction_page(model, *, start=0, size=50, case_id=None, matrix=None, pair
                 relatedPatterns=related_patterns(model, anchors),
                 relatedEvidence=related_execution_evidence(model, anchors),
                 diagnosticObservations=related_observations,
+                opcDiagnostics=_case_opc(model, cases, data['operations'], preview_digest, case_id),
+                opcNotDerived=list(OPC_NOT_DERIVED),
                 diagnostics=interaction_diagnostics(observations, anchors) + continuity,
                 totalSteps=len(steps), nextStep=start+size if start+size < len(steps) else None,
                 behaviorVerified=False)

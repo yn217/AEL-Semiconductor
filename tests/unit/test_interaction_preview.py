@@ -44,10 +44,11 @@ class InteractionPreviewTest(unittest.TestCase):
     def test_matrix_and_gap_pages_reuse_snapshot_indexes(self):
         import interaction_preview as preview
         preview.load_interaction(self.model, indexed=True)
-        with patch.object(preview, 'sorted', side_effect=AssertionError('unexpected sort'), create=True):
+        with patch.object(preview.InteractionIndexes, '__init__', side_effect=AssertionError('index rebuilt')):
             first = interaction_page(self.model, matrix=(0, 0, 'same_edge'), size=2)
             second = interaction_page(self.model, matrix=(2, 0, 'same_edge'), size=2)
             self.assertEqual(first['relationKinds'], second['relationKinds'])
+        self.model.snapshot_id = 'gap-index'
         with patch.object(preview, 'case_gaps', wraps=preview.case_gaps) as gaps:
             first = interaction_page(self.model, gaps_only=True, size=1)
             count = gaps.call_count
@@ -181,7 +182,9 @@ class InteractionPreviewTest(unittest.TestCase):
             model = SimpleNamespace(root=root, profile='default', snapshot_id='S', records={})
             page = interaction_page(model, matrix=(0, 0, 'during'), size=12)
             self.assertIn('during', page['relationKinds'])
-            self.assertEqual(page['cells'], [dict(left='READ', right='WRITE', count=1, diagonal=False, directed=True)])
+            self.assertEqual(page['cells'], [dict(left='READ', right='WRITE', count=1, diagonal=False, directed=True,
+                                                  breakdown=dict(undefined=0, basisUnconfirmed=1, conflict=0,
+                                                                 unassigned=1))])
             listing = interaction_page(model, pair=('during', 'READ', 'WRITE'))
             self.assertEqual([c['id'] for c in listing['cases']], [case['id']])
             self.assertEqual(interaction_page(model, matrix=(0, 0, 'overlap'), size=12)['cells'], [])
@@ -458,7 +461,8 @@ class InteractionPreviewTest(unittest.TestCase):
         self.assertEqual(ids(same['OPC-AXX-03']), ids(same['OPC-AXX-04']))
         self.assertEqual(ids(same['OPC-AXX-03']), ['same_edge:WRITE[T1]>WRITE[T2]'])
         self.assertEqual(len({p['id'] for pairs in before.values() for p in pairs}), 3)
-        self.assertEqual(cell, [dict(left='WRITE', right='WRITE', count=3, diagonal=True, directed=True)])  # the operation matrix keeps its meaning
+        self.assertEqual(cell, [dict(left='WRITE', right='WRITE', count=3, diagonal=True, directed=True,
+                                     breakdown=dict(undefined=3, basisUnconfirmed=0, conflict=0, unassigned=3))])  # the operation matrix keeps its meaning
         for bad in ('', '  ', 5, 'x' * 129, 'T1]>WRITE[T2', 'a:b', 'a b'):
             base['cases'] = [case('OPC-AXX-09', 'before', bad, 'T2')]
             with TemporaryDirectory() as folder:
@@ -646,6 +650,150 @@ class InteractionPreviewTest(unittest.TestCase):
                 self.assertTrue(c['gaps'])
             with self.assertRaises(ValueError):
                 interaction_page(model, execution='failed')
+
+    def _model_for(self, data, folder):
+        (Path(folder) / 'analysis').mkdir()
+        (Path(folder) / 'analysis/interaction-preview.json').write_text(json.dumps(data), encoding='utf8')
+        return SimpleNamespace(root=Path(folder).resolve(), profile='default', snapshot_id='S', records={})
+
+    def _fixture(self):
+        return json.loads((ROOT / 'examples/sync_fifo/analysis/interaction-preview.json').read_text(encoding='utf8'))
+
+    def test_transaction_resource_relation_needs_different_transactions_or_a_shared_resource(self):
+        base = self._fixture()
+
+        def case(case_id, first, second, resource=None):
+            occ = [dict(id=i, operationId='WRITE', phaseId='request', stepRef='S0', transactionRef=t,
+                        **({'resourceLabel': resource} if resource else {}))
+                   for i, t in (('A', first), ('B', second))]
+            return dict(id=case_id, title=case_id, initial='', steps=[dict(id='S0', edge=0, domainRef='CLK')],
+                        expectations=[], occurrences=occ, resourceRelations=[],
+                        resourceBindings=[dict(label=resource)] if resource else [],
+                        relations=[dict(kind='same_edge', domainRef='CLK', **{'from': 'A', 'to': 'B'},
+                                        minOffset=0, maxOffset=0)])
+        base['cases'] = [case('OPC-TR-01', 'T1', 'T2'), case('OPC-TR-02', 'T1', 'T1'),
+                         case('OPC-TR-03', None, None, 'r1'), case('OPC-TR-04', None, None)]
+        with TemporaryDirectory() as folder:
+            model = self._model_for(base, folder)
+            matrix = interaction_page(model, matrix=(0, 0, 'transaction_resource'), size=12)
+            listing = interaction_page(model, pair=('transaction_resource', 'WRITE', 'WRITE'), size=100)
+        self.assertNotIn('transaction_resource', matrix['relationKinds'])
+        self.assertEqual([(c['left'], c['right'], c['count'], c['directed']) for c in matrix['cells']],
+                         [('WRITE', 'WRITE', 2, False)])
+        self.assertEqual({c['id'] for c in listing['cases']}, {'OPC-TR-01', 'OPC-TR-03'})
+        self.assertNotIn('OPC-TR-02', {c['id'] for c in listing['cases']})
+        self.assertNotIn('OPC-TR-04', {c['id'] for c in listing['cases']})
+
+    def test_matrix_cells_split_gap_axes_without_summing_them(self):
+        base = self._fixture()
+        for case in base['cases']:
+            case['expectations'] = []
+        with TemporaryDirectory() as folder:
+            model = self._model_for(base, folder)
+            cells = interaction_page(model, matrix=(0, 0, 'same_edge'), size=12)['cells']
+        self.assertTrue(cells)
+        for cell in cells:
+            self.assertEqual(cell['breakdown']['undefined'], cell['count'])
+            self.assertEqual((cell['breakdown']['basisUnconfirmed'], cell['breakdown']['conflict']), (0, 0))
+            self.assertEqual(cell['breakdown']['unassigned'], cell['count'])
+
+    def _opc(self, case_id, data, folder):
+        model = self._model_for(data, folder)
+        return interaction_page(model, case_id=case_id)
+
+    def _ordered_case(self, data, *, expectations_at_s1=True):
+        case = next(c for c in data['cases'] if c['id'] == 'OPC-FIFO-02')
+        if not expectations_at_s1:
+            case['expectations'] = [e for e in case['expectations'] if e['stepRef'] != 'S1']
+        return case
+
+    def test_opc_interval_findings_depend_on_observation_at_the_second_occurrence(self):
+        for kind, code in (('overlap', 'OPC-03'), ('interrupted_by', 'OPC-07')):
+            for stated in (True, False):
+                with self.subTest(kind=kind, stated=stated):
+                    data = self._fixture()
+                    case = self._ordered_case(data, expectations_at_s1=stated)
+                    case['steps'] += [dict(id='S2', edge=2, domainRef='CLK', stimuli={}),
+                                      dict(id='S3', edge=3, domainRef='CLK', stimuli={})]
+                    case['occurrences'] += [dict(id='RE', operationId='READ', phaseId='request', stepRef='S2'),
+                                            dict(id='WE', operationId='WRITE', phaseId='request', stepRef='S3')]
+                    case['relations'] = [dict(kind=kind, domainRef='CLK', **{'from': 'R', 'to': 'W'},
+                                              fromEnd='RE', toEnd='WE')]
+                    with TemporaryDirectory() as folder:
+                        found = self._opc(case['id'], data, folder)['opcDiagnostics']
+                    codes = [f['code'] for f in found]
+                    self.assertEqual(codes.count(code), 0 if stated else 1)
+                    if not stated:
+                        finding = next(f for f in found if f['code'] == code)
+                        self.assertEqual((finding['caseId'], finding['occurrenceIds'], finding['stepRef']),
+                                         (case['id'], ['R', 'W'], 'S1'))
+                        self.assertEqual(finding['reviewState'], 'candidate')
+
+    def test_opc_same_edge_without_observation_is_a_simultaneity_candidate(self):
+        data = self._fixture()
+        case = next(c for c in data['cases'] if c['id'] == 'OPC-FIFO-01')
+        with TemporaryDirectory() as folder:
+            stated = self._opc(case['id'], data, folder)['opcDiagnostics']
+        case['expectations'] = []
+        with TemporaryDirectory() as folder:
+            silent = self._opc(case['id'], data, folder)['opcDiagnostics']
+        self.assertNotIn('OPC-01', [f['code'] for f in stated])
+        self.assertIn('OPC-01', [f['code'] for f in silent])
+
+    def test_opc_multi_transaction_order_needs_an_observation_and_distinct_transactions(self):
+        for first, second, expected in (('T1', 'T2', 1), ('T1', 'T1', 0)):
+            with self.subTest(first=first, second=second):
+                data = self._fixture()
+                case = self._ordered_case(data, expectations_at_s1=False)
+                occurrences = {o['id']: o for o in case['occurrences']}
+                occurrences['R']['transactionRef'] = first
+                occurrences['W']['transactionRef'] = second
+                with TemporaryDirectory() as folder:
+                    codes = [f['code'] for f in self._opc(case['id'], data, folder)['opcDiagnostics']]
+                self.assertEqual(codes.count('OPC-06'), expected)
+
+    def test_opc_boundary_phase_needs_an_observation_at_its_edge(self):
+        data = self._fixture()
+        for phase in data['operations']['READ']['phases']:
+            phase['kind'] = 'complete'
+        case = self._ordered_case(data)
+        with TemporaryDirectory() as folder:
+            stated = [f for f in self._opc(case['id'], data, folder)['opcDiagnostics'] if f['code'] == 'OPC-04']
+        case['expectations'] = [e for e in case['expectations'] if e['stepRef'] != 'S0']
+        with TemporaryDirectory() as folder:
+            silent = [f for f in self._opc(case['id'], data, folder)['opcDiagnostics'] if f['code'] == 'OPC-04']
+        self.assertEqual(stated, [])
+        self.assertEqual([(f['occurrenceIds'], f['stepRef']) for f in silent], [(['R'], 'S0')])
+
+    def test_opc_resource_condition_is_missing_until_both_occurrences_are_bound(self):
+        data = self._fixture()
+        case = self._ordered_case(data)
+        with TemporaryDirectory() as folder:
+            unbound = [f['code'] for f in self._opc(case['id'], data, folder)['opcDiagnostics']]
+        case['resourceBindings'] = [dict(label='r1'), dict(label='r2')]
+        occurrences = {o['id']: o for o in case['occurrences']}
+        occurrences['R']['resourceLabel'] = 'r1'
+        occurrences['W']['resourceLabel'] = 'r2'
+        case['resourceRelations'] = [dict(kind='distinct', leftLabel='r1', rightLabel='r2')]
+        with TemporaryDirectory() as folder:
+            bound = [f['code'] for f in self._opc(case['id'], data, folder)['opcDiagnostics']]
+        self.assertIn('OPC-05', unbound)
+        self.assertNotIn('OPC-05', bound)
+
+    def test_opc_anchored_but_unplanned_case_is_flagged_and_unanchored_is_not(self):
+        data = self._fixture()
+        case = self._ordered_case(data)
+        with TemporaryDirectory() as folder:
+            page = self._opc(case['id'], data, folder)
+        self.assertEqual(page['opcNotDerived'], ['OPC-02', 'OPC-08', 'OPC-10'])
+        flagged = [f for f in page['opcDiagnostics'] if f['code'] == 'OPC-09']
+        self.assertEqual(len(flagged), 1)
+        self.assertEqual(flagged[0]['expectationIds'], [e['id'] for e in case['expectations'] if e['sourceAnchorRefs']])
+        for e in case['expectations']:
+            e['sourceAnchorRefs'] = []
+        with TemporaryDirectory() as folder:
+            unanchored = self._opc(case['id'], data, folder)['opcDiagnostics']
+        self.assertNotIn('OPC-09', [f['code'] for f in unanchored])
 
 
 if __name__ == '__main__':
