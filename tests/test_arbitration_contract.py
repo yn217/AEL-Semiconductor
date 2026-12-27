@@ -204,6 +204,28 @@ class ArbitrationContractTest(unittest.TestCase):
         self.assertEqual(t["events"][-1]["pointerPost"], ac.UNKNOWN)
         self.assertEqual(t["issues"], [])
 
+    def test_negated_rule_sentences_are_not_asserted(self):
+        spec = ("2 initiator\n### REQ-AWA-001 AW arbitration\nIDLE時のみAW要求を選択しない。\n\n"
+                "### REQ-AWA-006 Fairness\ntransaction完了時にpointerを完了ownerの次へ更新しない。\n")
+        c = ac.build_contract(spec, "s", "p")
+        self.assertEqual(c["eligibility"]["rule"], ac.UNKNOWN)
+        self.assertEqual(c["pointerUpdate"]["event"], ac.UNKNOWN)
+        self.assertEqual(c["pointerUpdate"]["formula"], ac.UNKNOWN)
+
+    def test_rule_phrase_in_other_sentence_does_not_assert_negated_one(self):
+        spec = ("2 initiator\n### REQ-AWA-001 AW arbitration\nIDLE時のみAW要求を選択。受理前はownerを確定しない。\n\n"
+                "### REQ-AWA-006 Fairness\ntransaction完了時に完了ownerの次へ更新する。\n")
+        c = ac.build_contract(spec, "s", "p")
+        self.assertEqual(c["eligibility"]["rule"], ac.IDLE_RULE)
+        self.assertEqual(c["pointerUpdate"]["formula"], "pointerPost = owner + 1")
+
+    def test_empty_requirement_body_gives_empty_text_not_error(self):
+        spec = "2 initiator\n### REQ-AWA-001 AW\n\n### REQ-AWA-006 Fairness\n\n"
+        c = ac.build_contract(spec, "s", "p")
+        self.assertEqual(c["eligibility"]["text"], "")
+        self.assertEqual(c["pointerUpdate"]["text"], "")
+        self.assertEqual(c["pointerUpdate"]["formula"], ac.UNKNOWN)
+
 
 if __name__ == "__main__":
     unittest.main()

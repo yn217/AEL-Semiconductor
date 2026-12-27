@@ -266,6 +266,19 @@ def _req_body(spec, req_id):
     return m.group(1).strip() if m else None
 
 
+_NEGATION = ("ない", "以外", "除く", "未定", "TBD")
+
+
+def _states(body, phrase):
+    """True only when the sentence containing `phrase` states it without negation or exception."""
+    if body is None or phrase not in body:
+        return False
+    for sentence in re.split(r"[。\n]", body):
+        if phrase in sentence:
+            return not any(word in sentence for word in _NEGATION)
+    return False
+
+
 def build_contract(spec_text, snapshot, profile):
     """Core-side contract: requester conditions, pointer update rule and unknowns."""
     arb = _req_body(spec_text, "REQ-AWA-001")
@@ -286,13 +299,14 @@ def build_contract(spec_text, snapshot, profile):
     return {
         "snapshot": snapshot, "profile": profile, "requesters": requesters,
         "eligibility": None if arb is None else {
-            "rule": IDLE_RULE if "IDLE時のみ" in arb else UNKNOWN, "anchor": "REQ-AWA-001", "text": arb.splitlines()[0]},
+            "rule": IDLE_RULE if _states(arb, "IDLE時のみ") else UNKNOWN, "anchor": "REQ-AWA-001",
+            "text": (arb.splitlines() or [""])[0]},
         "pointerUpdate": None if fair is None else {
-            "event": "transaction-complete" if "transaction完了時" in fair else UNKNOWN,
-            "formula": "pointerPost = owner + 1" if "完了ownerの次" in fair else UNKNOWN,
+            "event": "transaction-complete" if _states(fair, "transaction完了時") else UNKNOWN,
+            "formula": "pointerPost = owner + 1" if _states(fair, "完了ownerの次") else UNKNOWN,
             "wrap": UNKNOWN,
             "anchor": "REQ-AWA-006",
-            "text": fair.splitlines()[0]},
+            "text": (fair.splitlines() or [""])[0]},
         "pointerReset": 0 if reset and "pointer=0" in reset else UNKNOWN,
         "fairness": fairness, "unknowns": unknowns,
     }
