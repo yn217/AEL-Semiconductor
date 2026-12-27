@@ -45,7 +45,7 @@ class ReadView(unittest.TestCase):
         self.assertEqual(v["cells"][0]["crossingIds"], ["CI-1"])
         c = v["crossings"][0]
         self.assertEqual(c["relation"], "async")
-        self.assertEqual(c["links"], dict(circuit="top", sdc="SDC-1", source="ANC-1", evidence=None))
+        self.assertEqual(c["links"], dict(circuit="top", declaration="SDC-1", source="ANC-1", evidence=None))
 
     def test_relation_not_stated_is_unknown(self):
         v = view([rec("ClockDomain"), crossing()])
@@ -62,7 +62,7 @@ class ReadView(unittest.TestCase):
     def test_undeclared_links_are_null(self):
         v = view([crossing()])
         links = v["crossings"][0]["links"]
-        self.assertEqual((links["sdc"], links["source"], links["evidence"]), (None, None, None))
+        self.assertEqual((links["declaration"], links["source"], links["evidence"]), (None, None, None))
 
     def test_different_domain_crossing_is_directional(self):
         v = view([crossing(), crossing("CI-2", src="clk_b", dst="clk_a")])
