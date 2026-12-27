@@ -68,12 +68,17 @@ export function setupWaitCycles(button,{request,snapshot,jump}){
       clauses.append(row)
     }
     for(const f of model.analysis.findings){
-      paragraph(findings,f.members.join(' → ')+' · '+f.status+' · '+(f.closed?'構造上の閉路':'解除代替あり')+
+      const closure=f.closed==null?'前提不足で閉包未判定':f.closed?'構造上の閉路':'解除代替候補あり'
+      paragraph(findings,(f.cycleWitness?.nodeRefs||f.members).join(' → ')+' · '+f.status+' · '+closure+
         ' · 根拠 '+f.waitClauseRefs.join(', ')+' · 解除候補 '+f.escapeCandidateClauseRefs.join(', '))
+      for(const edge of f.cycleWitness?.edges||[]){
+        paragraph(findings,edge.waiterRef+' → '+edge.targetRef+' · '+edge.waitClauseRefs.join(', '))
+      }
+      if(f.sourceRefs?.length)paragraph(findings,'原文参照 · '+f.sourceRefs.join(', '))
     }
     for(const gap of model.analysis.premiseGaps)
       paragraph(findings,(gap.clauseRef||'')+' · '+gap.reason)
-    q('[data-limits]').textContent=model.analysis.limitations.join(' / ')
+    q('[data-limits]').textContent='デッドロック成立・不存在は未判定。 '+model.analysis.limitations.join(' / ')
   }
   async function load(){
     controller?.abort();controller=new AbortController()

@@ -10,6 +10,9 @@ alternatives: list of OR choices, each a list of node ids (AND). None/missing = 
 [] = explicitly unreleasable; [[]] = immediately releasable (clause adds no edge).
 """
 
+from collections import deque
+from copy import deepcopy
+
 CONTRACT_VERSION = '0.54'
 NODE_KINDS = ('transaction', 'resource', 'channel', 'environment')
 LIMITATIONS = (
@@ -61,6 +64,31 @@ def _scc(nodes, adjacency):
     return result
 
 
+def _cycle_witness(component, adjacency, clause_by_edge):
+    """Return one actual directed cycle inside an SCC, with edge evidence refs.
+
+    An SCC's sorted members are not necessarily a path. This is a structural
+    witness only and contains no claim about simultaneous enabled guards.
+    """
+    members = set(component)
+    root = component[0]
+    first = next(n for n in adjacency[root] if n in members)
+    parents = {first: None}
+    queue = deque([first])
+    while root not in parents:
+        current = queue.popleft()
+        for child in adjacency.get(current, ()):
+            if child in members and child not in parents:
+                parents[child] = current
+                queue.append(child)
+    tail = [root]
+    while parents[tail[-1]] is not None:
+        tail.append(parents[tail[-1]])
+    path = [root] + list(reversed(tail))
+    return dict(nodeRefs=path, edges=[dict(waiterRef=a, targetRef=b,
+        waitClauseRefs=sorted(set(clause_by_edge[(a, b)]))) for a, b in zip(path, path[1:])])
+
+
 def analyze(model):
     if not isinstance(model, dict):
         raise ValueError('Wait model must be an object')
@@ -76,6 +104,9 @@ def analyze(model):
             raise ValueError('Duplicate wait node ID')
         nodes[node['id']] = node
     premise_gaps, edges, clause_by_edge = [], set(), {}
+    clause_evidence, clause_ids = {}, set()
+    if model.get('premisesComplete') is False:
+        premise_gaps.append(dict(reason='scope_premises_incomplete'))
     if not nodes:
         premise_gaps.append(dict(reason='nodes_not_obtained'))
     clauses = model.get('clauses') or []
@@ -90,6 +121,13 @@ def analyze(model):
                 any(not isinstance(ref, str) for ref in clause['sourceRefs'])):
             raise ValueError('Source references must be strings')
         ref = clause.get('id') or f'clause[{i}]'
+        if ref in clause_ids:
+            raise ValueError('Duplicate wait clause ID')
+        clause_ids.add(ref)
+        # Retain the supplied provenance and OR/AND structure for review, even
+        # when the clause is incomplete. Unknown alternatives stay None.
+        clause_evidence[ref] = dict(id=ref, **{k: deepcopy(clause.get(k)) for k in
+            ('waiterRef', 'alternatives', 'sourceRefs', 'guardRef', 'eventRef', 'certainty')})
         waiter = clause.get('waiterRef')
         if waiter not in nodes:
             premise_gaps.append(dict(clauseRef=ref, reason='waiter_not_declared'))
@@ -139,6 +177,11 @@ def analyze(model):
         candidates.append(dict(
             kind='wait_cycle', status='candidate', members=component, waitClauseRefs=refs,
             escapeCandidateClauseRefs=escapes, closed=None if premise_gaps else not escapes,
+            cycleWitness=_cycle_witness(component, adjacency, clause_by_edge),
+            waitClauses=[deepcopy(clause_evidence[ref]) for ref in sorted(set(refs) | set(escapes))],
+            sourceRefs=sorted({source for ref in set(refs) | set(escapes)
+                               for source in (clause_evidence[ref]['sourceRefs'] or [])}),
+            deadlockStatus='unknown',
             limitations=list(LIMITATIONS)))
     if candidates:
         classification = 'cycle_candidate'
@@ -148,4 +191,7 @@ def analyze(model):
         classification = 'no_cycle_in_model'
     return dict(contractVersion=CONTRACT_VERSION, classification=classification,
                 findings=candidates, premiseGaps=premise_gaps, limitations=list(LIMITATIONS),
+                premisesComplete=not premise_gaps, deadlockStatus='unknown',
+                scopeRef=model.get('scopeRef'), scopeDigest=model.get('scopeDigest'),
+                assumptionRefs=deepcopy(model.get('assumptionRefs') or []),
                 independentlyReviewed=False)
