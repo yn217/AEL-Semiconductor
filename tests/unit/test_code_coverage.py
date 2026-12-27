@@ -15,7 +15,7 @@ def reg(key, kind="line", hit=1, spans=((1, 2),), inst="top"):
 
 def run(rid, regions, **over):
     base = dict(runId=rid, toolId="vcs", toolVersion="1", compileDigest="c", instrumentationDigest="i",
-                sourceDigest="s", regions=regions)
+                sourceDigest="s", regions=regions, metricDefinitions=[dict(metricKind="line", toolDefinition={})])
     base.update(over)
     return import_run(base, LEN)
 
@@ -122,7 +122,8 @@ class CodeCoverageTest(unittest.TestCase):
         self.assertIn("toolVersion differs", check_compatible(a, b))
         self.assertFalse(merge([a, b], "sum")["merged"])
         self.assertFalse(merge([a, b], "sum", dict(toolVersionsCompatible=False))["merged"])
-        self.assertTrue(merge([a, b], "sum", dict(toolVersionsCompatible=True))["merged"])
+        self.assertTrue(merge([a, b], "sum", dict(adapterId="ad", toolVersionsCompatible=True))["merged"])
+        self.assertFalse(merge([a, b], "sum", dict(toolVersionsCompatible=True))["merged"])
         c = run("c", [reg("x")], toolVersion="2", compileDigest="q")
         self.assertFalse(merge([a, c], "sum", dict(toolVersionsCompatible=True))["merged"])
 
@@ -204,6 +205,19 @@ class CodeCoverageTest(unittest.TestCase):
             m = merge(order, "sum")
             self.assertFalse(m["merged"])
             self.assertIn("metricDefinitions differ", m["reasons"])
+
+    def test_missing_definition_refused_not_treated_as_equal(self):
+        defs = [dict(metricKind="condition", toolDefinition={"mode": "A"})]
+        with_defs = run("a", [reg("x")], metricDefinitions=defs)
+        without = run("b", [reg("x", hit=2)], metricDefinitions=None)
+        for order in ([with_defs, without], [without, with_defs]):
+            m = merge(order, "sum")
+            self.assertFalse(m["merged"])
+            self.assertIn("metricDefinitions missing", m["reasons"])
+        both_missing = merge([run("a", [reg("x")], metricDefinitions=None),
+                              run("b", [reg("x", hit=2)], metricDefinitions=None)], "sum")
+        self.assertFalse(both_missing["merged"])
+        self.assertIn("metricDefinitions missing", both_missing["reasons"])
 
 def sreg(i, kind):
     return dict(id=i, metricKind=kind)

@@ -37,9 +37,24 @@ class MutationSelectionTest(unittest.TestCase):
         for _, source, _ in cases[1:]:
             self.assertNotEqual(source, raw)
 
+    def test_comment_shift_is_a_pass_control_with_only_comment_lines_added(self):
+        raw = RTL.read_text(encoding='utf8')
+        (mode, source, expected), = mutation_cases(raw, selected=['MUT-10'])[1:]
+        self.assertEqual((mode, expected), ('MUT-10', None))
+        self.assertEqual(source.count('// MUT-10 comment shift'), 10)
+        self.assertEqual(source.split('\n', 10)[10], raw)
+
+    def test_comment_shift_rejects_a_non_comment_change(self):
+        raw = RTL.read_text(encoding='utf8')
+        (_, source, _), = mutation_cases(raw, selected=['MUT-10'])[1:]
+        changed = source.replace('wr_en && !full', 'wr_en && full', 1)
+        self.assertNotEqual(changed, source)
+        self.assertNotEqual('\n'.join(l for l in changed.split('\n') if not l.startswith('// MUT-10')),
+                            raw)
+
     def test_catalog_and_invalid_selection(self):
         raw = RTL.read_text(encoding='utf8')
-        self.assertEqual(len(mutation_cases(raw, all_mutations=True)), len(MUTATIONS) + 2)
+        self.assertEqual(len(mutation_cases(raw, all_mutations=True)), len(MUTATIONS) + 3)
         with self.assertRaises(ValueError):
             mutation_cases(raw, selected=['UNKNOWN'])
         with self.assertRaises(ValueError):

@@ -66,12 +66,14 @@ def check_compatible(a, b, proof=None):
     """Return a list of reasons the two runs cannot merge; empty means compatible."""
     reasons = [f"{k} differs" for k in HEADER if a[k] != b[k] and k != "toolVersion"]
     if a["toolVersion"] != b["toolVersion"]:
-        if not (proof and proof.get("toolVersionsCompatible")):
+        if not (proof and proof.get("adapterId") and proof.get("toolVersionsCompatible")):
             reasons.append("toolVersion differs")
     for k in ("snapshotId", "profileId"):
         if a.get(k) != b.get(k):
             reasons.append(f"{k} differs")
-    if a.get("metricDefinitions") != b.get("metricDefinitions"):
+    if a.get("metricDefinitions") is None or b.get("metricDefinitions") is None:
+        reasons.append("metricDefinitions missing")
+    elif a["metricDefinitions"] != b["metricDefinitions"]:
         reasons.append("metricDefinitions differ")
     if _universe(a) != _universe(b):
         proven = bool(proof and proof.get("adapterId") and proof.get("compatibleRuns")

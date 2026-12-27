@@ -14,7 +14,7 @@ from unit.test_fifo_mutation_matrix import ANALYSIS
 
 class AnalysisRunnerTest(unittest.TestCase):
     def test_runner_covers_every_analysis_mutation_test_that_exists(self):
-        source = (Path(__file__).resolve().parents[1] / (ANALYSIS_MODULE + '.py')).read_text(encoding='utf8')
+        source = (Path(__file__).resolve().parents[1] / (ANALYSIS_MODULE.replace('.', '/') + '.py')).read_text(encoding='utf8')
         listed = {(mode, name.split('.')[1]) for mode, name in ANALYSIS_TESTS if mode != 'baseline'}
         expected = {(mut, test) for mut, tests in ANALYSIS.items() for test in tests}
         self.assertEqual(listed, expected)
