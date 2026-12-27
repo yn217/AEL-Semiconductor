@@ -6,8 +6,12 @@ export function configurationRows(result){
   if(result.status!=='compared')rows.push({kind:'status',id:'status',cells:['未判定',result.reason||'比較できません']})
   for(const p of result.parameters||[])rows.push({kind:'parameter',id:p.path+'#'+p.name,cells:[p.path+' '+p.name,p.change,String(p.base??'-'),String(p.target??'-')],
     detail:[p.baseOrigin&&'比較元の出所 '+p.baseOrigin,p.targetOrigin&&'対象側の出所 '+p.targetOrigin].filter(Boolean).join(' / ')})
-  for(const w of result.widths||[])rows.push({kind:'width',id:w.path+'.'+w.port,cells:[w.path+'.'+w.port,w.change==='unknown'?'未判定':w.change,String(w.baseWidth??'未判定'),String(w.targetWidth??'未判定')]})
-  for(const k of ['added','removed','unselected'])for(const path of result.instances?.[k]||[])rows.push({kind:'instance',id:path,cells:[path,k,'','']})
+  for(const w of result.widths||[])rows.push({kind:'width',id:w.path+'.'+w.port,cells:[w.path+'.'+w.port,w.change==='unknown'?'未判定':w.change,String(w.baseWidth??'未判定'),String(w.targetWidth??'未判定')],
+    detail:[w.baseType&&'比較元 '+JSON.stringify(w.baseType),w.targetType&&'対象側 '+JSON.stringify(w.targetType)].filter(Boolean).join(' / ')})
+  for(const k of ['added','removed','changed','unselected'])for(const entry of result.instances?.[k]||[]){
+    const path=typeof entry==='string'?entry:entry.path
+    rows.push({kind:'instance',id:path,cells:[path,k,typeof entry==='string'?'':JSON.stringify(entry.base),typeof entry==='string'?'':JSON.stringify(entry.target)]})
+  }
   for(const path of result.unresolvedInstances||[])rows.push({kind:'instance',id:path,cells:[path,'未判定','','']})
   for(const o of result.obligations||[])rows.push({kind:'obligation',id:o.id,cells:[o.id,'',LABEL[o.base]||o.base,LABEL[o.target]||o.target]})
   for(const r of result.requirements||[])rows.push({kind:'requirement',id:r.id,cells:[r.id,r.change,LABEL[r.base]||r.base,LABEL[r.target]||r.target],
@@ -26,6 +30,11 @@ export function findingRows(result){
     const target=f.kind==='parameter'?'パラメータ '+f.name:f.kind==='constraint'?'制約 '+(f.ref||f.index):'プロファイル '+f.name
     return {kind:f.kind,id:f.name||f.ref||String(f.index),anchors:f.anchorRefs||[],cells:[target,FINDING_LABEL[f.legalStatus]||f.legalStatus,[f.reason,f.detail].filter(Boolean).join(' / ')]}
   })
+}
+
+export function configurationAnchorMatches(rows,id){
+  if(typeof id!=='string'||!id)return []
+  return rows.filter(row=>(row.anchors||row.anchorRefs||[]).includes(id)).map(row=>row.id)
 }
 
 export function setupConfigurationContract(button,{request,snapshot}){
@@ -77,6 +86,12 @@ export function setupConfigurationContract(button,{request,snapshot}){
       const response=await request('/api/configuration-diff/'+base+'/'+snapshot.snapshotId,{signal:controller.signal})
       if(!response.ok)throw new Error(response.status===409?'スナップショットを再読込してください':'取得できません')
       const result=await response.json()
+      if(controller.signal.aborted)return
+      if(result.base?.snapshotId!==base||result.target?.snapshotId!==snapshot.snapshotId||
+          result.target?.profileId!==snapshot.profileId){
+        status.textContent='版またはprofileが一致しません。再読込してください。'
+        return
+      }
       status.textContent=result.status==='compared'?(result.partial?'一部のみ比較（未解決あり）':'比較済み'):'未判定: '+(result.reason||'')
       for(const row of configurationRows(result)){
         const tr=document.createElement('tr')
@@ -89,8 +104,10 @@ export function setupConfigurationContract(button,{request,snapshot}){
   }
   window.addEventListener('sael:anchor-jump',event=>{
     if(!dialog.open)return
-    for(const row of $('[data-findings]').children){
-      const selected=(row.anchorRefs||[]).includes(event.detail?.id)
+    const rows=[...$('[data-findings]').children]
+    const matches=new Set(configurationAnchorMatches(rows.map(row=>({id:row.dataset.id,anchorRefs:row.anchorRefs})),event.detail?.id))
+    for(const row of rows){
+      const selected=matches.has(row.dataset.id)
       row.setAttribute('aria-current',String(selected))
       if(selected)row.scrollIntoView({block:'nearest'})
     }
