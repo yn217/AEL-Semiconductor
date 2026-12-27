@@ -1028,8 +1028,10 @@ def validate_records(records, diagnostics):
     """
     problems, seen = [], set()
     for index, record in enumerate(records):
-        problems.extend((rule, "[%d] %s" % (index, message)) for rule, message in validate_record(record))
-        if problems and problems[-1][1].startswith("[%d] record must" % index):
+        local = validate_record(record)
+        problems.extend((rule, "[%d] %s" % (index, message)) for rule, message in local)
+        # Invalid shapes cannot safely participate in identity or reference lookup.
+        if any(rule == "IR-FORM" for rule, _ in local):
             continue
         if not isinstance(record, dict) or not isinstance(record.get("id"), str):
             continue
