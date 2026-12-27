@@ -1,4 +1,5 @@
 import {appendFrameBatches} from '../../services/frame-batch.js'
+import {checkpointState, implementationState} from './matrix-evidence.mjs'
 
 function add(parent, tag, text, cls) {
   const el = document.createElement(tag)
@@ -29,6 +30,9 @@ function rowElement(body, row, compare) {
     ob?.applicability === 'NA' ? '対象外の申請' : '未決'
   add(tr, 'td', applicability)
   add(tr, 'td', count('rtl') || '—')
+  const implementation = add(tr, 'td', implementationState(row.implementation || []))
+  if (row.implementation?.length) implementation.title = row.implementation.map(link =>
+    link.traceId + ' → ' + link.artifactId + ' · ' + link.state).join('\n')
   add(tr, 'td', new Set(cps.map(c => c.pattern.id)).size + ' / ' + cps.length)
   for (const kind of ['sva','uvm','coverage']) add(tr, 'td', count(kind) || '—')
   const measurement=add(tr,'td'), measured=row.measuredCoverage
@@ -44,7 +48,18 @@ function rowElement(body, row, compare) {
     if(measured.count>measured.items.length)add(detail,'div','ほか '+(measured.count-measured.items.length)+' 件')
   }
   add(tr, 'td', (count('diagram') || 0) + (count('timing') || 0) || '—')
-  add(tr, 'td', [...new Set(observations)].join('・') || (ob?.naApproved ? '対象外' : cps.length ? '未実施' : '期待なし'))
+  const execution = add(tr, 'td')
+  if (ob?.naApproved) execution.textContent = '対象外'
+  else if (!row.executionEvidence?.length) execution.textContent = '期待なし'
+  else {
+    const detail = add(execution, 'details')
+    add(detail, 'summary', row.executionEvidence.map(item => item.checkpointId + ' ' + checkpointState(item.runs)).join(' · '))
+    for (const item of row.executionEvidence) {
+      add(detail, 'div', item.patternId + ' / ' + item.checkpointId + ' · ' + checkpointState(item.runs))
+      for (const run of item.runs) add(detail, 'div', run.runId + ' · ' +
+        (run.provenance === 'synthetic' ? 'DEMO' : run.freshness) + ' · ' + run.status.toUpperCase())
+    }
+  }
   const gaps = flagList.filter(flag => flag !== '未実施' && flag !== '対象外・承認済み')
   add(tr, 'td', gaps.join('・') || (ob?.naApproved ? '—' : '承認未確認'), 'mx-gaps')
 }
@@ -215,7 +230,7 @@ function build(dialog, worker, profile, snapshotId, compare, coverageArtifacts) 
   const scroll = add(dialog, 'div', undefined, 'mx-scroll')
   const table = add(scroll, 'table')
   const head = add(add(table, 'thead'), 'tr')
-  for (const name of ['要求 ↗','義務・観点 ▾','適用','RTLリンク','パターン / 期待','SVAリンク','UVMリンク','Coverageリンク','Coverage実測（要求）','図・波形','実行結果','要確認'])
+  for (const name of ['要求 ↗','義務・観点 ▾','適用','RTLリンク','実装関連確認','パターン / 期待','SVAリンク','UVMリンク','Coverageリンク','Coverage実測（要求）','図・波形','実行結果','要確認'])
     add(head, 'th', name)
   const body = add(table, 'tbody')
   let start=0, ticket=0, searchTimer=0, requestStarted=0, requestKind='initial', measure=false
