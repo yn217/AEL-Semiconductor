@@ -236,6 +236,89 @@ class ResetDependencyTest(BindingTest):
         self.assertNotEqual(bad["status"], "ok")
 
 
+class Issue311Test(unittest.TestCase):
+    ev = BindingTest.ev
+
+    def seg(self, **kw):
+        base = dict(sourceEndpointId="p", targetEndpointId="c", sourceLsbOffset=0, targetLsbOffset=0,
+                    length=8, order="forward")
+        base.update(kw)
+        return base
+
+    def test_descending_slice_width(self):
+        c = ep("c", "in", None, slice={"msb": 0, "lsb": 7})
+        self.assertEqual(check(self.ev(c=c), "width")["status"], "ok")
+
+    def test_89_segment_forward_and_reverse(self):
+        self.assertEqual(check(self.ev(b=bind(bitMappings=[self.seg()])), "bitMapping")["status"], "ok")
+        f = check(self.ev(b=bind(bitMappings=[self.seg(order="reverse")])), "bitMapping")
+        self.assertEqual((f["status"], f["orders"]), ("ok", ["reverse"]))
+
+    def test_89_segment_invalid_inputs_are_unknown_findings(self):
+        base = self.seg()
+        without_order = {k: v for k, v in base.items() if k != "order"}
+        cases = [
+            ("mapping_order_unknown", self.seg(order="sideways")),
+            ("mapping_order_unknown", without_order),
+            ("mapping_range_unknown", self.seg(length=0)),
+            ("mapping_range_unknown", self.seg(length="8")),
+            ("mapping_range_unknown", self.seg(sourceLsbOffset=-1)),
+            ("mapping_endpoint_mismatch", self.seg(sourceEndpointId="zz")),
+            ("mapping_range_unknown", "not-a-mapping"),
+        ]
+        for reason, segment in cases:
+            with self.subTest(reason=reason, segment=segment):
+                f = check(self.ev(b=bind(bitMappings=[segment])), "bitMapping")
+                self.assertEqual((f["status"], f["reason"]), ("unknown", reason))
+
+    def test_89_segment_beyond_declared_width_is_mismatch(self):
+        f = check(self.ev(p=ep("p", "out", 4), b=bind(bitMappings=[self.seg(order="reverse")])), "bitMapping")
+        self.assertEqual((f["status"], f["reason"]), ("mismatch", "mapping_out_of_range"))
+
+    def test_inout_on_both_ends_is_unknown(self):
+        f = check(self.ev(p=ep("p", "inout"), c=ep("c", "inout")), "direction")
+        self.assertEqual((f["status"], f["reason"]), ("unknown", "direction_bidirectional_unspecified"))
+
+    def test_adapter_id_list_is_not_a_contract(self):
+        c = ep("c", "in", 16)
+        b = bind(adapterRef="pack", bitMappings=[{"from": [0, 7], "to": [0, 15]}])
+        f = check(self.ev(c=c, b=b, adapters=["pack"]), "width")
+        self.assertEqual((f["status"], f["reason"]), ("unknown", "width_adapter_contract_unavailable"))
+
+    def test_adapter_list_of_contract_records(self):
+        c = ep("c", "in", 16)
+        b = bind(adapterRef="pack", bitMappings=[{"from": [0, 7], "to": [0, 15]}])
+        spec = {"id": "pack", "packing": "lo_first", "byteEnable": "declared", "ordering": "in_order"}
+        self.assertEqual(check(self.ev(c=c, b=b, adapters=[spec]), "width")["status"], "ok")
+        partial = {k: v for k, v in spec.items() if k != "ordering"}
+        f = check(self.ev(c=c, b=b, adapters=[partial]), "width")
+        self.assertEqual((f["status"], f["missing"]), ("mismatch", ["ordering"]))
+
+    def test_contract_scope_must_match_endpoints_and_clauses(self):
+        g, a = clause("guarantee", "p"), clause("assumption", "c")
+        for pair in ([g, dict(a, snapshot="s2")], [dict(g, profile="p2"), a]):
+            with self.subTest(pair=pair):
+                f = check(self.ev(clauses=pair), "contract")
+                self.assertEqual((f["status"], f["reason"]), ("unknown", "clause_scope_differs"))
+        self.assertEqual(check(self.ev(clauses=[g, a]), "contract")["reason"], "pending_counterexample_search_doc91")
+
+    def test_counterexample_search_wired_through_analyze(self):
+        ctx = dict(snapshot="s", profile="p", event="sample", variables={"x": dict(type="Int", min=0, max=7)},
+                   expressions={"g": "x < 3", "a": "x < 5"})
+        common = dict(domain="clk", snapshot="s", profile="p", event="sample", reviewState="approved")
+
+        def run(guarantee_pred, assumption_pred):
+            eps = [ep("p", "out", snapshot="s", profile="p"), ep("c", "in", snapshot="s", profile="p")]
+            clauses = [dict(common, kind="guarantee", endpointRef="p", predicateRef=guarantee_pred),
+                       dict(common, kind="assumption", endpointRef="c", predicateRef=assumption_pred)]
+            model = {"endpoints": eps, "bindings": [bind()], "clauses": clauses, "solverContext": ctx}
+            return analyze(model)["results"][0]
+
+        self.assertEqual(check(run("g", "a"), "contract")["status"], "ok")
+        bad = check(run("a", "g"), "contract")
+        self.assertEqual((bad["status"], bad["checks"][0]["solver"]["witness"]), ("mismatch", {"x": 3}))
+
+
 class LoopTest(unittest.TestCase):
     def test_loop_is_candidate_only(self):
         r = comb_loop_candidates([("a", "b"), ("b", "c"), ("c", "a"), ("c", "d"), ("e", "e")])

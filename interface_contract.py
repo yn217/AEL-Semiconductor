@@ -38,8 +38,8 @@ def _slice_width(endpoint):
         if not isinstance(s, dict):
             return None
         lo, hi = s.get("lsb"), s.get("msb")
-        if type(lo) is int and type(hi) is int and 0 <= lo <= hi:
-            return hi - lo + 1
+        if type(lo) is int and type(hi) is int and lo >= 0 and hi >= 0:
+            return abs(hi - lo) + 1
         return None
     w = endpoint.get("width")
     return w if type(w) is int and w > 0 else None
@@ -65,7 +65,7 @@ def _check_width(b, p, c, adapters):
         return _finding(b, "width", OK, "width_equal", producerWidth=pw, consumerWidth=cw)
     ref = b.get("adapterRef")
     if ref and ref in adapters:
-        spec = adapters[ref] if isinstance(adapters, dict) else None
+        spec = adapters[ref]
         if not isinstance(spec, dict):
             return _finding(b, "width", UNKNOWN, "width_adapter_contract_unavailable",
                             adapterRef=ref, producerWidth=pw, consumerWidth=cw)
@@ -79,6 +79,41 @@ def _check_width(b, p, c, adapters):
     return _finding(b, "width", MISMATCH, reason, producerWidth=pw, consumerWidth=cw)
 
 
+ORDERS = ("forward", "reverse")
+
+
+def _legacy_span(v):
+    if isinstance(v, dict):
+        lo, hi = v.get("lsb"), v.get("msb")
+    elif isinstance(v, (list, tuple)) and len(v) == 2:
+        lo, hi = v
+    else:
+        raise ValueError("mapping_range_unknown")
+    if type(lo) is not int or type(hi) is not int:
+        raise ValueError("mapping_range_unknown")
+    return lo, hi
+
+
+def _segment(m):
+    """One bitMapping segment as (producer span, consumer span, endpoint ids, order).
+
+    Accepts docs/89 §8.4 segments (sourceLsbOffset/targetLsbOffset/length/order) and the
+    legacy from/to and producerSlice/consumerSlice forms. Raises ValueError with a reason code."""
+    if not isinstance(m, dict):
+        raise ValueError("mapping_range_unknown")
+    if "sourceLsbOffset" in m or "targetLsbOffset" in m or "length" in m:
+        if m.get("order") not in ORDERS:
+            raise ValueError("mapping_order_unknown")
+        src, tgt, n = m.get("sourceLsbOffset"), m.get("targetLsbOffset"), m.get("length")
+        if any(type(v) is not int for v in (src, tgt, n)) or min(src, tgt) < 0 or n < 1:
+            raise ValueError("mapping_range_unknown")
+        ids = (m.get("sourceEndpointId"), m.get("targetEndpointId"))
+        return (src, src + n - 1), (tgt, tgt + n - 1), ids, m["order"]
+    src = _legacy_span(m.get("from", m.get("producerSlice")))
+    dst = _legacy_span(m.get("to", m.get("consumerSlice")))
+    return src, dst, (None, None), "forward"
+
+
 def _check_bits(b, p, c):
     mappings = b.get("bitMappings")
     if not mappings:
@@ -86,17 +121,16 @@ def _check_bits(b, p, c):
     pw, cw = _slice_width(p), _slice_width(c)
     if pw is None or cw is None:
         return _finding(b, "bitMapping", UNKNOWN, "width_unknown")
-    try:
-        def span(m, legacy, contract):
-            if contract in m:
-                s = m[contract]
-                return (s['lsb'], s['msb'])
-            return tuple(m[legacy])
-        ranges = [(span(m, 'from', 'producerSlice'), span(m, 'to', 'consumerSlice')) for m in mappings]
-        if any(len(r) != 2 or any(type(v) is not int for v in r) for pair in ranges for r in pair):
-            raise ValueError("invalid range")
-    except (KeyError, TypeError, ValueError):
-        return _finding(b, "bitMapping", UNKNOWN, "mapping_range_unknown")
+    ranges, orders = [], set()
+    for m in mappings:
+        try:
+            src, dst, ids, order = _segment(m)
+        except ValueError as e:
+            return _finding(b, "bitMapping", UNKNOWN, str(e))
+        if ids[0] not in (None, p.get("id")) or ids[1] not in (None, c.get("id")):
+            return _finding(b, "bitMapping", UNKNOWN, "mapping_endpoint_mismatch")
+        ranges.append((src, dst))
+        orders.add(order)
     for (flo, fhi), (tlo, thi) in ranges:
         if fhi < flo or thi < tlo or fhi - flo != thi - tlo:
             return _finding(b, "bitMapping", MISMATCH, "mapping_range_invalid")
@@ -114,7 +148,7 @@ def _check_bits(b, p, c):
         pos = hi + 1
     if pos < cw:
         return _finding(b, "bitMapping", MISMATCH, "consumer_slice_gap", firstGap=pos)
-    return _finding(b, "bitMapping", OK, "bits_fully_mapped")
+    return _finding(b, "bitMapping", OK, "bits_fully_mapped", orders=sorted(orders))
 
 
 def _check_domain(b, p, c):
@@ -190,6 +224,22 @@ def _check_protocol_version(b, p, c):
     return _finding(b, "protocolVersion", OK, "protocol_version_equal")
 
 
+def _scope_of(x):
+    return (x.get("snapshot", x.get("baseSnapshotId")), x.get("profile", x.get("profileId")))
+
+
+def _adapter_map(adapters):
+    if isinstance(adapters, dict):
+        return adapters
+    out = {}
+    for a in adapters or ():
+        if isinstance(a, dict) and a.get("id") is not None:
+            out[a["id"]] = a
+        elif isinstance(a, str):
+            out[a] = None
+    return out
+
+
 def _check_contract(b, p, c, clauses, solver_context=None):
     guarantees = [x for x in clauses if x.get("kind") == "guarantee"
                   and x.get("endpointRef") == p.get("id")]
@@ -199,6 +249,11 @@ def _check_contract(b, p, c, clauses, solver_context=None):
         missing = [n for n, v in (("producerGuarantee", guarantees),
                                   ("consumerAssumption", assumptions)) if not v]
         return _finding(b, "contract", UNKNOWN, "clause_missing", missing=missing)
+    scopes = {_scope_of(x) for x in (p, c, *guarantees, *assumptions)}
+    if any(None in s for s in scopes):
+        return _finding(b, "contract", UNKNOWN, "clause_scope_missing")
+    if len(scopes) > 1:
+        return _finding(b, "contract", UNKNOWN, "clause_scope_differs")
     if solver_context is not None:
         if len(guarantees) != 1 or len(assumptions) != 1:
             return _finding(b, 'contract', UNKNOWN, 'clause_composition_unspecified')
@@ -224,7 +279,7 @@ def evaluate_binding(binding, endpoints, clauses=(), adapters=(), solver_context
                 "findings": [_finding(binding, "endpoint", UNKNOWN, reason, missing=missing)]}
     clauses = [x for x in clauses if x.get("endpointRef") in (p["id"], c["id"])]
     findings = [_check_direction(binding, p, c),
-                _check_width(binding, p, c, adapters if isinstance(adapters, dict) else set(adapters)),
+                _check_width(binding, p, c, _adapter_map(adapters)),
                 _check_bits(binding, p, c),
                 _check_domain(binding, p, c),
                 _check_reset(binding, p, c),
@@ -243,7 +298,7 @@ _WIDTH_CODES = {"width_conversion_contract_missing": "width_adapter_contract_mis
 
 def check_binding(binding, producer, consumer, adapters=None):
     """Width/adapter findings as [{code, ...}]; empty means no finding."""
-    f = _check_width(binding, producer, consumer, adapters if adapters is not None else {})
+    f = _check_width(binding, producer, consumer, _adapter_map(adapters))
     if f["status"] == OK:
         return []
     return [{**f, "code": _WIDTH_CODES.get(f["reason"], f["reason"])}]
