@@ -471,6 +471,31 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
     multiCases(ops)
   }
   const groupLabels={undefined:'未定義',basis_unconfirmed:'根拠未確認',conflict:'競合'}
+  // Read a bounded excerpt only on demand; the full anchor remains navigable.
+  function sourceExcerpt(parent,id,anchor,signal){
+    const file=artifactCatalog.get(anchor.artifact)
+    if(!file?.hash){parent.append(node('span',id+' · 原文の版を取得できません'));return}
+    const details=node('details',''), summary=node('summary',id+' · 原文を表示'), pre=node('pre','')
+    pre.style.cssText='white-space:pre-wrap;max-height:180px;overflow:auto'
+    details.append(summary,pre,action('原文へ移動',()=>jump(anchor.artifact,anchor.span)))
+    let loaded=false, loading=false
+    details.ontoggle=async()=>{
+      if(!details.open||loaded||loading||signal.aborted)return
+      loading=true;pre.textContent='取得中…'
+      try{
+        const span=anchor.span, end=Math.min(span.endLine,span.startLine+7)
+        const path=[file.id,file.hash,span.startLine,span.startColumn,end,end===span.endLine?span.endColumn:1].join('/')
+        const response=await request('/api/range/'+path,{signal})
+        if(!response.ok)throw Error('原文を取得できません。')
+        const data=await response.json()
+        if(signal.aborted)return
+        pre.textContent=data.text+(end<span.endLine?'\n…（続きは原文で確認）':'')
+        loaded=true
+      }catch(error){if(!signal.aborted)pre.textContent=error.message+' 再度開いてください。'}
+      finally{loading=false}
+    }
+    parent.append(details)
+  }
   async function gapEvidence(gap,panel,section){
     const signal=begin()
     try{
@@ -486,16 +511,16 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
         if(!expectation.sourceAnchorRefs.length)row.append(node('span','根拠未確認'))
         for(const ref of expectation.sourceAnchorRefs){
           const anchor=data.anchors[ref]
-          row.append(anchor?action(ref+' · 原文へ',()=>jump(anchor.artifact,anchor.span)):
-            node('span',ref+' · 根拠未解決'))
+          if(anchor)sourceExcerpt(row,ref,anchor,signal)
+          else row.append(node('span',ref+' · 根拠未解決'))
         }
         section.append(row)
       }
       if(!gap.expectations?.length){
         for(const ref of gap.sourceAnchorRefs||[]){
           const anchor=data.anchors[ref]
-          section.append(anchor?action(ref+' · 原文へ',()=>jump(anchor.artifact,anchor.span)):
-            node('span',ref+' · 根拠未解決'))
+          if(anchor)sourceExcerpt(section,ref,anchor,signal)
+        else section.append(node('span',ref+' · 根拠未解決'))
         }
       }
       if(!section.children.length) section.append(node('p','原文の範囲は未確認です。'))
@@ -573,6 +598,7 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
       if(!res.ok)throw Error('レビュー情報を取得できません。')
       const data=await res.json()
       if(signal.aborted)return
+      if(data.snapshotId!==snapshot.snapshotId||data.profileId!==snapshot.profileId)throw Error('根拠の版または profile が異なります。')
       const {gap,state}=data
       const form=node('form',''), reason=document.createElement('textarea'), actor=document.createElement('input')
       const decision=document.createElement('select'), ref=document.createElement('select')
@@ -602,8 +628,8 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
       }
       for(const key of gap.sourceAnchorRefs){
         const anchor=data.anchors[key]
-        panel.append(anchor?action(key+' · 原文へ',()=>jump(anchor.artifact,anchor.span)):
-          node('span',key+' · 根拠未解決'))
+        if(anchor)sourceExcerpt(panel,key,anchor,signal)
+        else panel.append(node('span',key+' · 根拠未解決'))
       }
       if(data.basis){
         const basisSection=node('section','')
