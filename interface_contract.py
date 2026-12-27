@@ -29,11 +29,11 @@ def _slice_width(endpoint):
     sel = endpoint.get("selection")
     if sel is not None and sel not in SELECTIONS:
         return None
-    if sel in ("dynamic", "unpacked_index") and endpoint.get("slice") is None:
-        return None
-    if sel == "packed_slice" and endpoint.get("slice") is None:
-        return None
     s = endpoint.get("slice")
+    if s is None and "low" in endpoint and "high" in endpoint:
+        s = {"lsb": endpoint["low"], "msb": endpoint["high"]}
+    if sel in ("dynamic", "unpacked_index", "packed_slice") and s is None:
+        return None
     if s is not None:
         if not isinstance(s, dict):
             return None
@@ -73,6 +73,13 @@ def _check_width(b, p, c, adapters):
         if missing:
             return _finding(b, "width", MISMATCH, "width_adapter_contract_incomplete",
                             adapterRef=ref, missing=missing, producerWidth=pw, consumerWidth=cw)
+        if not _approved(spec):
+            return _finding(b, "width", UNKNOWN, "width_adapter_unapproved",
+                            adapterRef=ref, producerWidth=pw, consumerWidth=cw)
+        scope = _scope_of(p)
+        if None in scope or _scope_of(spec) != scope:
+            return _finding(b, "width", UNKNOWN, "width_adapter_scope_unconfirmed",
+                            adapterRef=ref, producerWidth=pw, consumerWidth=cw)
         return _finding(b, "width", OK, "width_conversion_contract", adapterRef=ref,
                         producerWidth=pw, consumerWidth=cw)
     reason = "adapter_not_found" if ref else "width_conversion_contract_missing"

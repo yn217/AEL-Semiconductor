@@ -128,7 +128,8 @@ class AdapterAndSelectionTest(unittest.TestCase):
     b = bind(adapterRef="pack", bitMappings=[{"from": [0, 7], "to": [0, 15]}])
 
     def test_adapter_contents_required_when_given_as_dict(self):
-        full = {"pack": {"packing": "lo_first", "byteEnable": "declared", "ordering": "in_order"}}
+        full = {"pack": {"packing": "lo_first", "byteEnable": "declared", "ordering": "in_order",
+                         "lifecycle": "approved", "snapshot": "s1", "profile": "p1"}}
         self.assertEqual(check(self.ev(c=self.wide, b=self.b, adapters=full), "width")["status"], "ok")
         part = {"pack": {"packing": "lo_first"}}
         f = check(self.ev(c=self.wide, b=self.b, adapters=part), "width")
@@ -288,7 +289,8 @@ class Issue311Test(unittest.TestCase):
     def test_adapter_list_of_contract_records(self):
         c = ep("c", "in", 16)
         b = bind(adapterRef="pack", bitMappings=[{"from": [0, 7], "to": [0, 15]}])
-        spec = {"id": "pack", "packing": "lo_first", "byteEnable": "declared", "ordering": "in_order"}
+        spec = {"id": "pack", "packing": "lo_first", "byteEnable": "declared", "ordering": "in_order",
+                "lifecycle": "approved", "snapshot": "s1", "profile": "p1"}
         self.assertEqual(check(self.ev(c=c, b=b, adapters=[spec]), "width")["status"], "ok")
         partial = {k: v for k, v in spec.items() if k != "ordering"}
         f = check(self.ev(c=c, b=b, adapters=[partial]), "width")
@@ -317,6 +319,48 @@ class Issue311Test(unittest.TestCase):
         self.assertEqual(check(run("g", "a"), "contract")["status"], "ok")
         bad = check(run("a", "g"), "contract")
         self.assertEqual((bad["status"], bad["checks"][0]["solver"]["witness"]), ("mismatch", {"x": 3}))
+
+
+class Audit311Test(unittest.TestCase):
+    ev = BindingTest.ev
+
+    def test_89_packed_slice_low_high_gives_width(self):
+        p = ep("p", "out", 8, selection="packed_slice", low=0, high=7)
+        self.assertEqual(check(self.ev(p=p), "width")["status"], "ok")
+
+    def test_descending_slice_gives_width(self):
+        c = ep("c", "in", 32, selection="packed_slice", slice={"msb": 0, "lsb": 7})
+        self.assertEqual(check(self.ev(c=c), "width")["status"], "ok")
+
+    def test_89_reverse_segment_is_reported(self):
+        seg = {"sourceEndpointId": "p", "targetEndpointId": "c", "sourceLsbOffset": 0,
+               "targetLsbOffset": 0, "length": 8, "order": "reverse"}
+        f = check(self.ev(b=bind(bitMappings=[seg])), "bitMapping")
+        self.assertEqual((f["status"], f["orders"]), ("ok", ["reverse"]))
+
+    def test_89_segment_without_order_is_unknown(self):
+        seg = {"sourceLsbOffset": 0, "targetLsbOffset": 0, "length": 8}
+        f = check(self.ev(b=bind(bitMappings=[seg])), "bitMapping")
+        self.assertEqual((f["status"], f["reason"]), ("unknown", "mapping_order_unknown"))
+
+    def test_malformed_mapping_returns_unknown_not_exception(self):
+        bad = ["x", {"from": "bad", "to": [0, 7]},
+               {"sourceLsbOffset": 0, "targetLsbOffset": 0, "length": 0, "order": "forward"}]
+        for m in bad:
+            f = check(self.ev(b=bind(bitMappings=[m])), "bitMapping")
+            self.assertEqual(f["status"], "unknown", m)
+
+    def test_adapter_requires_approval_and_matching_scope(self):
+        c = ep("c", "in", 16)
+        b = bind(adapterRef="pack", bitMappings=[{"from": [0, 7], "to": [0, 15]}])
+        spec = {"packing": "lo_first", "byteEnable": "declared", "ordering": "in_order",
+                "snapshot": "s1", "profile": "p1"}
+        f = check(self.ev(c=c, b=b, adapters={"pack": spec}), "width")
+        self.assertEqual((f["status"], f["reason"]), ("unknown", "width_adapter_unapproved"))
+        f = check(self.ev(c=c, b=b, adapters={"pack": dict(spec, lifecycle="approved", snapshot="s2")}), "width")
+        self.assertEqual((f["status"], f["reason"]), ("unknown", "width_adapter_scope_unconfirmed"))
+        f = check(self.ev(c=c, b=b, adapters={"pack": dict(spec, lifecycle="approved")}), "width")
+        self.assertEqual(f["status"], "ok")
 
 
 class LoopTest(unittest.TestCase):

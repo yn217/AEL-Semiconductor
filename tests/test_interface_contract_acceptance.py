@@ -44,11 +44,12 @@ class InterfaceContractAcceptance(unittest.TestCase):
 
     def test_d03_32_to_64_without_packing_contract_is_reported(self):
         m = ic()
-        src = dict(id='EP-P', instance='u_a', port='out', width=32)
-        dst = dict(id='EP-C', instance='u_b', port='in', width=64)
+        src = dict(id='EP-P', instance='u_a', port='out', width=32, snapshot='s1', profile='p1')
+        dst = dict(id='EP-C', instance='u_b', port='in', width=64, snapshot='s1', profile='p1')
         bare = dict(id='B1', producerRef='EP-P', consumerRef='EP-C', adapterRef=None)
         self.assertEqual(codes(m.check_binding(bare, src, dst)), ['width_adapter_contract_missing'])
-        adapter = dict(id='AD1', packing='lo_first', byteEnable='declared', ordering='in_order', anchorRef='ANC-AD')
+        adapter = dict(id='AD1', packing='lo_first', byteEnable='declared', ordering='in_order', anchorRef='ANC-AD',
+                       lifecycle='approved', snapshot='s1', profile='p1')
         ok = dict(bare, adapterRef='AD1')
         self.assertEqual(m.check_binding(ok, src, dst, adapters={'AD1': adapter}), [])
         self.assertEqual(m.check_binding(bare, src, dict(dst, width=32)), [])
