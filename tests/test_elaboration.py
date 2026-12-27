@@ -102,6 +102,52 @@ class ElaborationTests(unittest.TestCase):
         self.assertEqual(items["top.u8"]["parent"], "top")
         self.assertEqual(items["top.u8"]["line"], items["top.u16"]["line"])  # one shared definition site
 
+    def test_same_module_under_two_profiles_keeps_each_profile_width(self):
+        # AT-029 profile axis: one module definition, two profiles that choose different parameter values.
+        text = ("module leaf #(parameter int WIDTH=8)(input logic [WIDTH-1:0] a, output logic [WIDTH-1:0] y); assign y=a; endmodule\n"
+                "module top #(parameter int W=8)(); leaf #(.WIDTH(W)) u(); endmodule\n")
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "rtl").mkdir()
+            (root / "rtl/v.sv").write_text(text, encoding="utf-8")
+            records = {"ART-V": dict(kind="Artifact", path="rtl/v.sv", profiles=["p8", "p16"])}
+            profiles = {name: dict(orderedSources=["rtl/v.sv"], includeDirs=[], topModules=["top"], defines={},
+                                   parameterOverrides={"W": width})
+                        for name, width in (("p8", "8"), ("p16", "16"))}
+            sources = {"ART-V": open_source(root / "rtl/v.sv")}
+            results = {}
+            for name in profiles:
+                model = SimpleNamespace(root=root, profile=name, records=records, profiles=profiles, sources=sources)
+                results[name] = elaboration.compile_profile(elaboration.payload(model))
+            for name, width in (("p8", 8), ("p16", 16)):
+                result = results[name]
+                self.assertEqual(result["status"], "elaborated", result.get("diagnostics"))
+                items = {row["path"]: row for row in result["items"]}
+                self.assertEqual(items["top.u"]["module"], "leaf")
+                self.assertEqual(items["top.u"]["parameters"], {"WIDTH": str(width)})
+                ports = {p["name"]: p["type"] for p in items["top.u"]["ports"]}
+                self.assertEqual(ports, {"a": f"logic[{width - 1}:0]", "y": f"logic[{width - 1}:0]"})
+
+    def test_profile_without_artifact_membership_does_not_see_the_module(self):
+        # Negative case: a profile that does not list the artifact must not elaborate the module from another profile.
+        text = "module leaf #(parameter int WIDTH=8)(input logic [WIDTH-1:0] a); endmodule\nmodule top(); leaf u(.a('0)); endmodule\n"
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "rtl").mkdir()
+            (root / "rtl/v.sv").write_text(text, encoding="utf-8")
+            (root / "rtl/other.sv").write_text("module top(); endmodule\n", encoding="utf-8")
+            records = {"ART-V": dict(kind="Artifact", path="rtl/v.sv", profiles=["p8"]),
+                       "ART-O": dict(kind="Artifact", path="rtl/other.sv", profiles=["other"])}
+            profiles = {"p8": dict(orderedSources=["rtl/v.sv"], includeDirs=[], topModules=["top"], defines={},
+                                   parameterOverrides={}),
+                        "other": dict(orderedSources=["rtl/other.sv"], includeDirs=[], topModules=["top"],
+                                      defines={}, parameterOverrides={})}
+            sources = {"ART-V": open_source(root / "rtl/v.sv"), "ART-O": open_source(root / "rtl/other.sv")}
+            model = SimpleNamespace(root=root, profile="other", records=records, profiles=profiles, sources=sources)
+            result = elaboration.compile_profile(elaboration.payload(model))
+            self.assertEqual(result["status"], "elaborated", result.get("diagnostics"))
+            self.assertEqual({row["path"] for row in result["items"]}, {"top"})
+
     def test_parameter_variants_keep_instances_apart_and_never_fake_a_width(self):
         # #172 acceptance probes: every way of choosing the width, an unresolved width, and equal widths.
         leaf = "module leaf #(parameter int WIDTH=8)(input logic [WIDTH-1:0] a, output logic [WIDTH-1:0] y); assign y=a; endmodule\n"
