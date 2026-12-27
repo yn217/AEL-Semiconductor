@@ -31,11 +31,20 @@ def _resolve_head(common, git_dir):
         value = _text(base / ref)
         if value and _SHA.fullmatch(value):
             return ref, value
-    packed = _text(common / 'packed-refs', 1 << 20) or ''
-    for line in packed.splitlines():
-        parts = line.split(' ', 1)
-        if len(parts) == 2 and parts[1] == ref and _SHA.fullmatch(parts[0]):
-            return ref, parts[0]
+    # Stream packed refs: large repositories can exceed the old 1 MiB read cap.
+    # Bound individual chunks so malformed lines cannot allocate unbounded memory.
+    try:
+        with open(common / 'packed-refs', encoding='utf8', errors='replace') as stream:
+            continuation = False
+            while chunk := stream.readline(4097):
+                complete = chunk.endswith('\n')
+                if not continuation and (complete or len(chunk) < 4097):
+                    parts = chunk.rstrip('\r\n').split(' ', 1)
+                    if len(parts) == 2 and parts[1] == ref and _SHA.fullmatch(parts[0]):
+                        return ref, parts[0]
+                continuation = not complete
+    except OSError:
+        pass
     return ref, None
 
 

@@ -103,6 +103,15 @@ class WorktreeIdentityTest(unittest.TestCase):
             (main / '.git' / 'HEAD').write_text('ref: refs/../../x\n')
             self.assertIsNone(worktree_identity.identify(main)['headCommit'])
 
+    def test_packed_ref_beyond_one_megabyte(self):
+        with TemporaryDirectory() as t:
+            main = fake_repo(Path(t).resolve())
+            git = main / '.git'
+            (git / 'refs/heads/main').unlink()
+            with (git / 'packed-refs').open('w', encoding='utf8') as stream:
+                stream.write(('# padding\n' * 110000) + SHA + ' refs/heads/main\n')
+            self.assertEqual(worktree_identity.identify(main)['headCommit'], SHA)
+
     def test_cache_dir_isolated_per_worktree(self):
         with TemporaryDirectory() as t:
             base = Path(t).resolve()
