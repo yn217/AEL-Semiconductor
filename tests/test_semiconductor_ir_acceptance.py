@@ -46,6 +46,14 @@ BLACKBOX = TWO_WIDTHS.replace("leaf #(.W(16)) u16(.a(y)); endmodule",
                               "leaf #(.W(16)) u16(.a(y)); missing ub(.a(x)); endmodule")
 
 
+PARTIAL = "module leaf #(parameter W=1)(input [W-1:0] a); endmodule\n" \
+          "module top; wire [15:0] y; leaf #(.W(8)) u8(.a(y[7:0])); leaf #(.W(16)) u16(.a(y)); endmodule\n"
+PARTIAL_BLACKBOX = PARTIAL.replace("u16(.a(y)); endmodule", "u16(.a(y)); missing ub(.a(y[7:0])); endmodule")
+PARTIAL_COLLAPSED = PARTIAL.replace(".W(16)", ".W(8)")
+PARTIAL_SLICE_LOST = PARTIAL.replace("y[7:0]", "y")
+BLACKBOX_RESOLVED = "module missing(input [7:0] a); endmodule\n" + PARTIAL_BLACKBOX
+
+
 def port_width(item):
     msb, lsb = re.search(r"\[(\d+):(\d+)\]", item["ports"][0]["type"]).groups()
     return abs(int(msb) - int(lsb)) + 1
@@ -66,6 +74,29 @@ def sys_89_01_failures(result, blackbox_type):
     if blackbox_type.get("widthState") != "unknown" or blackbox_type.get("width") is not None:
         fails.append("blackbox")
     return fails
+
+
+def distinction_failures(result):
+    fails = []
+    leaves = {r["path"]: r for r in result["items"] if r["module"] == "leaf"}
+    if len(leaves) != 2:
+        fails.append("instance count")
+    widths = {p: port_width(r) for p, r in leaves.items() if r["ports"]}
+    if sorted(widths.values()) != [8, 16]:
+        fails.append("instance widths")
+    u8 = (leaves.get("top.u8", {}).get("connections") or [{}])[0]
+    if u8.get("formKind") != "select" or u8.get("actualWidth") != 8:
+        fails.append("partial slice")
+    return fails
+
+
+def blackbox_failures(result):
+    unresolved = [(u["kind"], u["name"]) for u in result.get("unresolved") or []]
+    if result["status"] != "error" or unresolved != [("module", "missing")]:
+        return ["blackbox"]
+    if any(r["module"] == "missing" for r in result["items"]):
+        return ["blackbox"]
+    return []
 
 
 def snapshot_nodes(width):
@@ -251,6 +282,17 @@ class SemiconductorIrAcceptance(unittest.TestCase):
     def test_SYS_89_01_collapsed_or_zero_width_is_reported(self):
         fails = sys_89_01_failures(elaborate(COLLAPSED), dict(width=0, widthState="known"))
         self.assertEqual(fails, ["instance widths", "partial slice", "blackbox"])
+
+    def test_SYS_89_01_partial_slice_and_widths_pass_on_product_result(self):
+        self.assertEqual(distinction_failures(elaborate(PARTIAL)), [])
+
+    def test_SYS_89_01_unresolved_blackbox_is_reported_on_product_result(self):
+        self.assertEqual(blackbox_failures(elaborate(PARTIAL_BLACKBOX)), [])
+
+    def test_SYS_89_01_lost_width_or_slice_or_blackbox_is_detected(self):
+        self.assertIn("instance widths", distinction_failures(elaborate(PARTIAL_COLLAPSED)))
+        self.assertIn("partial slice", distinction_failures(elaborate(PARTIAL_SLICE_LOST)))
+        self.assertEqual(blackbox_failures(elaborate(BLACKBOX_RESOLVED)), ["blackbox"])
 
     def test_SYS_89_03_cancelled_publication_keeps_canonical(self):
         m = ir()
