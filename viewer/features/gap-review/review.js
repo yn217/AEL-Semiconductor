@@ -141,7 +141,8 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
   const reason = el('reason'), confirm = el('confirm'), status = el('status')
   const group=new Map(),groupDetails=new Map()
   let samplePlan=null,sampleVersion=0
-  function clearSample(){samplePlan=null;sampleVersion++;el('sample-status').textContent='';el('group-confirm').checked=false;el('group-save').disabled=true}
+  function clearSample(){samplePlan=null;sampleVersion++;el('sample-status').textContent='';el('group-confirm').checked=false;el('group-save').disabled=true
+    for(const badge of el('group-items').querySelectorAll('[data-sample-badge]'))badge.textContent=''}
   el('sample-seed').oninput=el('sample-size').oninput=clearSample
   el('sample-clear').onclick=clearSample
   el('sample-preview').onclick=async()=>{
@@ -157,6 +158,8 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
       ranked.sort((a,b)=>a.rank<b.rank?-1:a.rank>b.rank?1:a.id<b.id?-1:1)
       const ids=ranked.slice(0,size).map(p=>p.id)
       samplePlan={seed,size,population,ids};el('sample-status').textContent='抽出 '+size+'/'+population.length+' · '+ids.join(', ')+'。非抽出は承認しません。'
+      for(const badge of el('group-items').querySelectorAll('[data-sample-badge]'))
+        badge.textContent=ids.includes(badge.dataset.sampleBadge)?' [抽出対象] ':' [対象外・承認なし] '
     }catch(e){el('sample-status').textContent='抜取計算を利用できません。'}
   }
   function renderGroup(){
@@ -164,6 +167,7 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
     const list=el('group-items');list.replaceChildren();el('group').hidden=!group.size
     for(const [id,m] of group){const detail=groupDetails.get(id)
       const row=add(list,'p',id+' · '+(detail?.caption||'')+' · '+m.targetDigest+' · '+m.reason+' ')
+      const badge=add(row,'span','');badge.dataset.sampleBadge=id
       const revisit=add(row,'button','対象を再確認');revisit.onclick=()=>{
         el('group-confirm').checked=false;el('group-save').disabled=true
         selectTrace(id,id,detail?.sourceId||null,detail?.kind||'Trace')

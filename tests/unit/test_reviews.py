@@ -97,6 +97,14 @@ class ReviewTests(unittest.TestCase):
         mixed = dict(member, targetId=other['id'], targetDigest='stale')
         with self.assertRaisesRegex(ValueError, 'share kind'):
             self.write(dict(self.request, reviews=[member, mixed], confirmedIds=[member['targetId'], other['id']]))
+        import hashlib
+        other_digest = self.model.target_digest(other['id'])
+        seed = next(str(n) for n in range(1000) if hashlib.sha256((str(n)+'\n'+other['id']).encode()).digest() <
+                    hashlib.sha256((str(n)+'\n'+member['targetId']).encode()).digest())
+        audit = dict(seed=seed, size=1, population=[dict(id=member['targetId'], digest=member['targetDigest']),
+                                                   dict(id=other['id'], digest=other_digest)])
+        with self.assertRaisesRegex(ValueError, 'Only sampled'):
+            self.write(dict(self.request, reviews=[member], confirmedIds=[member['targetId']], sampleAudit=audit))
         group['confirmedIds'] = [member['targetId']]
         group['sampleAudit'] = dict(seed='audit-42', size=1, population=[
             dict(id=member['targetId'], digest=member['targetDigest'])])
