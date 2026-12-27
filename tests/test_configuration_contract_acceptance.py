@@ -1,7 +1,8 @@
 """#339: docs/44 acceptance (44-AT-01..05, CFG-D01..D05) on isolated in-memory fixtures.
 
 Expected values come from the docs/44 text through the small reference rules in this file, not from
-configuration_contract's output. Items not implemented yet are expectedFailure and listed in the PR; nothing is skipped.
+configuration_contract's output. Unimplemented items are marked expectedFailure (AT-04 navigation) and listed in the PR;
+nothing is skipped.
 Passing here is not acceptance: independent review is still required (docs/11 section 5, docs/35).
 """
 import json
@@ -135,6 +136,25 @@ class At02FaultInjection(unittest.TestCase):
         self.assertEqual(model_loader.check_configuration_records([p])[0]["rule"], "unresolved-ref")
         p["dependencyRefs"] = []
         self.assertEqual(model_loader.check_configuration_records([p]), [])
+
+    def test_legal_result_has_no_findings(self):
+        r = cc.resolve(params(), {"DEPTH": 4}, [{"predicateText": "DEPTH <= 16", "reason": "max"}])
+        self.assertEqual(cc.findings(r), [])
+
+    def test_missing_default_and_undecidable_constraint_are_listed_with_reason(self):
+        r = cc.resolve({"N": {"type": "UInt"}}, constraints=[{"predicateText": "N > 1", "reason": "min"}])
+        found = cc.findings(r)
+        self.assertIn(dict(kind="parameter", name="N", legalStatus="unknown", reason="no default and no override"),
+                      found)
+        self.assertEqual([(f["kind"], f["legalStatus"], f["reason"]) for f in found if f["kind"] == "constraint"],
+                         [("constraint", "unknown", "min")])
+
+    def test_illegal_parameter_is_listed_and_its_constraint_stays_undecided(self):
+        r = cc.resolve(params(), {"DEPTH": 0}, [{"predicateText": "DEPTH >= 1", "reason": "min depth"}])
+        found = cc.findings(r)
+        self.assertIn("DEPTH", [f["name"] for f in found if f["kind"] == "parameter" and f["legalStatus"] == "illegal"])
+        self.assertEqual([(f["legalStatus"], f["reason"]) for f in found if f["kind"] == "constraint"],
+                         [("unknown", "min depth")])
 
 
 class At03UnknownVsZeroVsNotApplicable(unittest.TestCase):

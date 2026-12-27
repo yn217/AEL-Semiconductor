@@ -223,6 +223,16 @@ def _constraint(constraint, values, entries):
     return dict(base, legalStatus=LEGAL if value["value"] else ILLEGAL)
 
 
+def findings(resolved):
+    """Every parameter and constraint that is not legal, with its reason; empty only when all are legal."""
+    out = [dict(kind="parameter", name=name, legalStatus=entry["legalStatus"], reason=entry.get("reason"))
+           for name, entry in resolved["parameters"].items() if entry["legalStatus"] != LEGAL]
+    out += [dict(kind="constraint", index=c["index"], legalStatus=c["legalStatus"],
+                 reason=c.get("reason") or c.get("detail"))
+            for c in resolved["constraints"] if c["legalStatus"] != LEGAL]
+    return out
+
+
 def width(expression, resolved):
     """Evaluate a width expression against resolved values; unresolved inputs give unknown, not a number."""
     values = resolved.get("values", {})
