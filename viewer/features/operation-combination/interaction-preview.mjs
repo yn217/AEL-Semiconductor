@@ -53,6 +53,10 @@ export function caseStatusText(status){
   if(!status)return ''
   return ' · 実行: '+(executionLabels[status.execution]||status.execution)
 }
+export function isSelectedRelationPair(pair,left,right,kind){
+  return !!pair&&((pair[0]===left&&pair[1]===right)||
+    (kind==='same_edge'&&pair[0]===right&&pair[1]===left))
+}
 export const relationLabels={same_edge:'同 edge',before:'前後',during:'実行中',overlap:'重複',interrupted_by:'中断'}
 // Every relation kind stays selectable; kinds without registered pairs are labelled as unregistered.
 export function relationOptions(registered){
@@ -408,7 +412,7 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
     try{
       const data=await get({row:String(row),col:String(col),size:String(size),relation:kind},signal)
       el('kind-tabs').replaceChildren(...relationOptions(data.relationKinds).map(({value,label,registered})=>{
-        const tab=action(label,()=>{kind=value;row=col=0;selectedPair=null;matrix()})
+        const tab=action(label,()=>{kind=value;matrix()})
         tab.setAttribute('aria-pressed',String(kind===value));tab.dataset.kind=value
         if(!registered)tab.title='手動登録はありません（0 件）'
         return tab
@@ -430,7 +434,7 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
           td.firstChild.setAttribute('aria-label',(directed?left+' → '+right:left+' / '+right)+(left===right?' · 対角(同一動作の別発生)':'')+' · '+count+' 件')
           if(left===right)td.firstChild.dataset.diagonal='1'
           if(directed)td.firstChild.title=left+' → '+right
-          td.firstChild.setAttribute('aria-pressed',String(selectedPair?.[0]===left&&selectedPair?.[1]===right))
+          td.firstChild.setAttribute('aria-pressed',String(isSelectedRelationPair(selectedPair,left,right,kind)))
           td.firstChild.disabled=!count;tr.append(td)
         }
         table.append(tr)
@@ -442,7 +446,7 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
   async function cases(left,right,start){
     const signal=begin()
     for(const cell of el('matrix').querySelectorAll('button[data-left]'))
-      cell.setAttribute('aria-pressed',String(cell.dataset.left===left&&cell.dataset.right===right))
+      cell.setAttribute('aria-pressed',String(isSelectedRelationPair([left,right],cell.dataset.left,cell.dataset.right,kind)))
     el('cases').replaceChildren();el('timeline').replaceChildren();el('detail').replaceChildren()
     try{
       const data=await get({left,right,relation:kind,start:String(start),size:'20',...(gapsOnly?{gaps:'1'}:{}),...executionQuery()},signal)
