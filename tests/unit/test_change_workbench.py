@@ -38,6 +38,10 @@ class ChangeWorkbenchTests(unittest.TestCase):
                     pass
                 while not call("change-finalize", planId=pid, limit=1)["complete"]:
                     pass
+                summary = call("change-summary", planId=pid)
+                self.assertEqual((summary["oldSnapshot"], summary["newSnapshot"], summary["oldGeneration"]), ("r1", "r2", 1))
+                self.assertIsNone(call("change-page", planId=pid)["nextOffset"])
+                self.assertIsNone(call("change-impact-page", planId=pid)["nextOffset"])
                 rows = call("change-impact-page", planId=pid)["items"]
                 classes = {r["targetRef"]: r["classification"] for r in rows}
                 self.assertEqual(classes, {"a2": "DIRECT_CHANGED", "b2": "POTENTIAL_IMPACT"})

@@ -407,7 +407,8 @@ def action(root, scope, operation, actor, reason, payload):
         body, state = load_plan(db, pid, scope)
         fresh(root, scope, body)
         if operation == "change-summary":
-            return dict(planId=pid, state=state, **summary(db, pid))
+            return dict(planId=pid, state=state, oldSnapshot=body["oldSnapshot"], newSnapshot=body["newSnapshot"],
+                        oldGeneration=body["oldGeneration"], **summary(db, pid))
         if operation == "change-detail":
             sid = payload.get("sourceId")
             row = db.execute("SELECT body FROM changes WHERE plan=? AND id=?", (pid, sid)).fetchone()
@@ -444,8 +445,9 @@ def action(root, scope, operation, actor, reason, payload):
             if operation == "change-requeue" and state != "APPLIED":
                 raise ValueError("approved applied plan required")
             if operation == "change-page":
-                rows = db.execute("SELECT id,body FROM changes WHERE plan=? ORDER BY id LIMIT 50 OFFSET ?", (pid, offset))
-                return dict(items=[dict(id=i, **json.loads(r)) for i, r in rows])
+                rows = db.execute("SELECT id,body FROM changes WHERE plan=? ORDER BY id LIMIT 51 OFFSET ?", (pid, offset)).fetchall()
+                return dict(items=[dict(id=i, **json.loads(r)) for i, r in rows[:50]],
+                            nextOffset=offset+50 if len(rows)>50 else None)
             rows = db.execute("SELECT id,body,state FROM impacts WHERE plan=? AND state='PENDING' ORDER BY id LIMIT 50 OFFSET ?",
                               (pid, offset))
             return dict(planId=pid, items=[dict(id=i, **json.loads(r)) for i, r, _ in rows])
@@ -487,8 +489,9 @@ def action(root, scope, operation, actor, reason, payload):
             offset = payload.get("offset", 0)
             if type(offset) is not int or offset < 0:
                 raise ValueError("invalid offset")
-            return dict(items=[dict(id=i, state=s, **json.loads(b)) for i, b, s in db.execute(
-                "SELECT id,body,state FROM impacts WHERE plan=? ORDER BY id LIMIT 50 OFFSET ?", (pid, offset))])
+            rows = db.execute("SELECT id,body,state FROM impacts WHERE plan=? ORDER BY id LIMIT 51 OFFSET ?", (pid, offset)).fetchall()
+            return dict(items=[dict(id=i, state=s, **json.loads(b)) for i, b, s in rows[:50]],
+                        nextOffset=offset+50 if len(rows)>50 else None)
         if operation == "change-resolve":
             if state != "APPLIED":
                 raise ValueError("applied plan required")
