@@ -170,9 +170,9 @@ def acquire(conn, run_id, token, now, lease_until):
             raise QueueError('Lease token was already used in this run')
         conn.execute("UPDATE exploration_attempt SET ended_at=?, result='expired' WHERE ended_at IS NULL AND run_id=? AND "
                      "(run_id,target_key,lease_token) IN (SELECT run_id,target_key,lease_token FROM exploration_item "
-                     "WHERE run_id=? AND status='running' AND lease_until<?)", (now, run_id, run_id, now))
+                     "WHERE run_id=? AND status='running' AND lease_until<=?)", (now, run_id, run_id, now))
         conn.execute("UPDATE exploration_item SET status='queued', lease_token=NULL, lease_until=NULL "
-                     "WHERE run_id=? AND status='running' AND lease_until<?", (run_id, now))
+                     "WHERE run_id=? AND status='running' AND lease_until<=?", (run_id, now))
         run = conn.execute('SELECT budget, state FROM exploration_run WHERE run_id=?', (run_id,)).fetchone()
         if run is None:
             raise QueueError('Unknown run')
@@ -219,7 +219,7 @@ def commit_item(conn, run_id, target_key, token, status, now, output_json=None):
     try:
         row = conn.execute('SELECT status, lease_token, lease_until FROM exploration_item WHERE run_id=? AND target_key=?',
                            (run_id, target_key)).fetchone()
-        if row is None or row['status'] != 'running' or row['lease_token'] != token or row['lease_until'] < now:
+        if row is None or row['status'] != 'running' or row['lease_token'] != token or row['lease_until'] <= now:
             raise QueueError('Lease is not held')  # lost, replaced or expired: late commits change nothing
         conn.execute('UPDATE exploration_item SET status=?, lease_token=NULL, lease_until=NULL, output_json=?, '
                      'evaluation_status=? WHERE run_id=? AND target_key=?',

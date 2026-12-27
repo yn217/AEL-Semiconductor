@@ -99,6 +99,17 @@ class ExplorationQueueTests(unittest.TestCase):
         attempts = [tuple(r) for r in conn.execute('SELECT attempt_no, lease_token, result FROM exploration_attempt ORDER BY attempt_no')]
         self.assertEqual(attempts, [(1, 'worker-A', 'expired'), (2, 'worker-B', 'proposed')])
 
+    def test_lease_expiration_is_exclusive_at_exact_deadline(self):
+        conn = fresh()
+        self.addCleanup(conn.close)
+        save_page(conn, 'R', '0', page(0, 1), '1', True, T1)
+        acquire(conn, 'R', 'first', T1, T2)
+        with self.assertRaises(QueueError):
+            commit_item(conn, 'R', 'T0', 'first', 'proposed', T2)
+        lease = acquire(conn, 'R', 'second', T2, T3)
+        self.assertEqual((lease['targetKey'], lease['attempt']), ('T0', 2))
+        commit_item(conn, 'R', 'T0', 'second', 'proposed', T2)
+
     def test_decimal_ordinals_are_ordered_numerically_and_final_states_are_not_completion(self):
         conn = fresh()
         save_page(conn, 'R', '0', page(0, 12), '12', True, T1)
@@ -287,7 +298,7 @@ class BudgetTests(unittest.TestCase):
 
     def test_a_started_target_is_chosen_over_a_fresh_one_when_the_budget_is_spent_and_unknown_runs_fail_cleanly(self):
         conn = self.make(1, 3)
-        lease = acquire(conn, 'R', 'a', T1, T2)
+        lease = acquire(conn, 'R', 'a', T1, T3)
         commit_item(conn, 'R', lease['targetKey'], 'a', 'blocked', T2, '{}')
         retry(conn, 'R', 'T0', T3)
         self.assertEqual(acquire(conn, 'R', 'b', T3, '2026-01-01T00:10:00Z')['targetKey'], 'T0')
