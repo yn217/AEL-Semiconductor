@@ -2,6 +2,7 @@ import {createAiDecisionSession,renderAiEvidenceComparison} from './ai-judgment-
 import {aiDockPlacement,aiDockAvailableWidth,clampAiDockSize} from './ai-dock-placement.mjs'
 import {renderJudgmentList} from './ai-judgment-list.mjs'
 import {renderQuestionList} from './ai-question-list.mjs'
+import {createAiReviewSelection} from './ai-review-selection.mjs'
 // Read-only list of AI judgments and their grounds. No input fields, no network
 // access and no approval path; results stay in this page session.
 export function setupAiReviewDock(toggle,workspace,{snapshot,openEvidence}){
@@ -10,6 +11,8 @@ export function setupAiReviewDock(toggle,workspace,{snapshot,openEvidence}){
   toggle.setAttribute('aria-controls',panel.id);toggle.setAttribute('aria-expanded','false')
   const area=workspace.parentElement, results=new Map()
   const decisionSession=createAiDecisionSession()
+  const selection=createAiReviewSelection(snapshot,openEvidence)
+  window.addEventListener('sael:permission-revoked',()=>selection.revoke(),{once:true})
   let questions=[], splitterEl=null
   area.after(panel)
   let requirement=null, pinned=null, follow=true, preferredPlacement='right', placement='bottom', maximized=false, size=240, rightSize=280
@@ -43,6 +46,7 @@ export function setupAiReviewDock(toggle,workspace,{snapshot,openEvidence}){
   }
   function currentKey(){return pinned||key(requirement?.id||'')}
   function render(){
+    selection.select(currentKey())
     if(panel.hidden)return
     const header=node('header',''), title=node('strong','AI判断一覧 · 実行証跡とは別管理')
     const right=button('右',()=>{preferredPlacement='right';maximized=false;save();layout();render()})
@@ -61,9 +65,11 @@ export function setupAiReviewDock(toggle,workspace,{snapshot,openEvidence}){
     header.append(title,right,bottom,maximize,followButton,task,close)
     const content=node('div','');content.className='ai-dock-content'
     const scope=currentKey(), rows=results.get(scope)||[]
+    const revision=selection.revision()
+    const evidence=(finding,result)=>selection.open(revision,finding,result)
     content.append(node('p',follow?'対象 · '+(requirement?.id||'未選択'):'固定対象 · '+scope.split('/').at(-1)))
-    if(rows.length)content.append(renderAiEvidenceComparison(document,rows,{session:decisionSession,onEvidence:openEvidence}))
-    content.append(renderJudgmentList(document,rows,{onEvidence:openEvidence}))
+    if(rows.length)content.append(renderAiEvidenceComparison(document,rows,{session:decisionSession,onEvidence:evidence}))
+    content.append(renderJudgmentList(document,rows,{onEvidence:evidence}))
     content.append(renderQuestionList(document,questions.filter(q=>q.requirementId===scope.split('/').at(-1))))
     const splitter=node('div','');splitter.className='ai-dock-splitter';splitter.tabIndex=0
     splitter.setAttribute('role','separator');splitter.setAttribute('aria-label','AI判断パネルの寸法')
