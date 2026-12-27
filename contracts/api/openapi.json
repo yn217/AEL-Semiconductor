@@ -18269,6 +18269,13 @@
                               },
                               "newCount": {
                                 "type": "integer"
+                              },
+                              "affectedLinks": {
+                                "type": "array",
+                                "description": "Trace links whose from endpoint is this section, with the previous approval and current target state",
+                                "items": {
+                                  "type": "object"
+                                }
                               }
                             }
                           }
