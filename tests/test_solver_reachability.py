@@ -658,5 +658,56 @@ class AssumptionRefAndStaleTests(unittest.TestCase):
         self.assertEqual(cache.history[-1], dict(partial, stale=True, staleReason='INVALIDATED'))
 
 
+class RunTaskTableAndResolvedKeyTests(unittest.TestCase):
+    def test_run_task_solve_witness_becomes_labelled_table_with_provenance(self):
+        t = task()
+        r = run(t)
+        table = sr.witness_table(t, r)
+        self.assertEqual(table['rows'], [dict(time=0, x=3)])
+        self.assertEqual(table['columns'], ['time', 'x'])
+        self.assertEqual((table['lane'], table['origin'], table['evidence'], table['simulated']),
+                         ('solver_witness', 'solver', False, False))
+        self.assertEqual((table['snapshotId'], table['profileId'], table['taskId']), ('s', 'p', 'T1'))
+        self.assertEqual(table['inputDigest'], r['inputDigest'])
+
+    def test_run_task_reach_witness_becomes_one_row_per_time(self):
+        t = reach_task()
+        table = sr.witness_table(t, run_task(t, EXPRS, dict(tm=TM_SPEC)))
+        self.assertEqual([row['time'] for row in table['rows']], [0, 1, 2])
+        self.assertEqual([row['x'] for row in table['rows']], [0, 1, 2])
+
+    def test_run_task_without_witness_has_no_table(self):
+        self.assertIsNone(sr.witness_table(task(), run(task(assumptions=[assume('approved')]))))
+        self.assertIsNone(sr.witness_table(task(), run(task(refs=('q1', 'missing')))))
+
+    def test_resolved_query_content_changes_cache_key_and_misses(self):
+        t = keyed(task('satisfiability', ('q1',)))
+        first = run_task(t, dict(EXPRS, q1='x == 1'), dict(m=MODEL))
+        other = run_task(t, dict(EXPRS, q1='x == 2'), dict(m=MODEL))
+        cache = sr.ReachabilityCache()
+        self.assertTrue(cache.put(t, first, resolved=first['reproduction']['resolved']))
+        self.assertIsNotNone(cache.get(t, resolved=first['reproduction']['resolved']))
+        self.assertIsNone(cache.get(t, resolved=other['reproduction']['resolved']))
+        self.assertNotEqual(sr.cache_key(t, resolved=first['reproduction']['resolved']),
+                            sr.cache_key(t, resolved=other['reproduction']['resolved']))
+
+    def test_resolved_assumption_and_model_content_change_cache_key(self):
+        t = keyed(task('satisfiability', ('q1',)), assumptions=[assume('approved', 'q2')])
+        base = run_task(t, EXPRS, dict(m=MODEL))['reproduction']['resolved']
+        changed_assumption = run_task(t, dict(EXPRS, q2='x < 1'), dict(m=MODEL))['reproduction']['resolved']
+        wider = dict(MODEL, variables={'x': dict(type='Int', min=0, max=9)})
+        changed_model = run_task(t, EXPRS, dict(m=wider))['reproduction']['resolved']
+        key = sr.cache_key(t, resolved=base)
+        self.assertNotEqual(sr.cache_key(t, resolved=changed_assumption), key)
+        self.assertNotEqual(sr.cache_key(t, resolved=changed_model), key)
+
+    def test_resolved_key_still_separates_snapshot_and_profile(self):
+        t = keyed(task('satisfiability', ('q1',)))
+        resolved = run_task(t, EXPRS, dict(m=MODEL))['reproduction']['resolved']
+        key = sr.cache_key(t, resolved=resolved)
+        self.assertNotEqual(sr.cache_key(dict(t, snapshotId='S2'), resolved=resolved), key)
+        self.assertNotEqual(sr.cache_key(dict(t, profileId='P2'), resolved=resolved), key)
+
+
 if __name__ == '__main__':
     unittest.main()

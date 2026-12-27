@@ -271,14 +271,27 @@ def _hash(value):
     return sha256(json.dumps(value, sort_keys=True, separators=(',', ':'), default=str).encode()).hexdigest()
 
 
+def _steps(witness):
+    """Per-time assignments from a raw witness (dict, or list of states) or a run_task witness (variableId/time rows)."""
+    if isinstance(witness, dict):
+        return [witness]
+    if witness and all(isinstance(w, dict) and 'variableId' in w for w in witness):
+        by_time = {}
+        for w in witness:
+            by_time.setdefault(w['time'], {})[w['variableId']] = w['value']
+        return [by_time[t] for t in sorted(by_time)]
+    return list(witness)
+
+
 def witness_table(task, result):
     """Convert a sat witness into a time-series table labelled as solver-derived. None when there is no witness."""
     witness = result.get('witness')
     if result.get('status') != 'sat' or witness is None:
         return None
-    steps = witness if isinstance(witness, list) else [witness]
+    steps = _steps(witness)
     names = sorted(steps[0]) if steps else []
     return dict(lane=LANE, origin='solver', simulated=False, evidence=False, taskId=result.get('taskId'),
+                snapshotId=result.get('snapshotId'), profileId=result.get('profileId'),
                 solverVersion=result.get('solverVersion'), inputDigest=result.get('inputDigest'),
                 scope=result.get('scope'), columns=['time'] + names,
                 rows=[dict(time=i, **{n: step.get(n) for n in names}) for i, step in enumerate(steps)])
@@ -374,19 +387,25 @@ def _check_path(model, path):
     return []
 
 
-def cache_key(task, solver_version=SOLVER_VERSION, input_digest=None):
+def cache_key(task, solver_version=SOLVER_VERSION, input_digest=None, resolved=None):
     """snapshot / profile / model / assumption / query / bound / solver version / whole-input digest.
-    input_digest is the resolved-input digest (inputDigest of run_task); without it, model and query
-    content behind references is not part of the key."""
+    resolved is the reproduction.resolved of a run_task result: SolverTask refs are replaced by their
+    content, so the same ref with different expressions or model never shares a key."""
     snapshot, profile = task.get('snapshotId'), task.get('profileId')
     if not snapshot or not profile:
         raise ValueError('Task needs snapshotId and profileId to be cached')
-    approved = sorted((a.get('id'), a.get('expr')) for a in task.get('assumptions', [])
-                      if a.get('reviewState') == 'approved')
-    model = {k: task.get(k) for k in ('variables', 'domain', 'states', 'inputs', 'initial', 'transition')}
-    query = task.get('queries') if 'queries' in task else task.get('target')
+    if resolved is not None:
+        model = [task.get('modelDigest'), resolved.get('model')]
+        approved = resolved.get('assumptions')
+        query = resolved.get('queries')
+    else:
+        model = task.get('modelDigest') or {k: task.get(k) for k in
+                                            ('variables', 'domain', 'states', 'inputs', 'initial', 'transition')}
+        approved = sorted((a.get('id'), a.get('expr')) for a in task.get('assumptions', [])
+                          if a.get('reviewState') == 'approved')
+        query = task.get('queries') if 'queries' in task else task.get('target')
     whole = _digest(task) if input_digest is None else _hash([_digest(task), input_digest])
-    return (snapshot, profile, task.get('modelDigest') or _hash(model), _hash(approved), _hash(query),
+    return (snapshot, profile, _hash(model), _hash(approved), _hash(query),
             task.get('bound'), solver_version, whole)
 
 
@@ -398,8 +417,8 @@ class ReachabilityCache(SolverCache):
         self.partials = {}
         self.history = []
 
-    def get(self, task, input_digest=None):
-        found = self._items.get(cache_key(task, input_digest=input_digest))
+    def get(self, task, input_digest=None, resolved=None):
+        found = self._items.get(cache_key(task, input_digest=input_digest, resolved=resolved))
         return deepcopy(found) if found is not None else None
 
     def retire_stale(self, solver_version):
@@ -411,12 +430,12 @@ class ReachabilityCache(SolverCache):
                                      currentSolverVersion=solver_version))
         return len(stale)
 
-    def put(self, task, result, input_digest=None):
+    def put(self, task, result, input_digest=None, resolved=None):
         if result['status'] not in ('sat', 'unsat') or result.get('solverVersion') != SOLVER_VERSION:
             return False
         if len(self._items) >= self.max_entries:
             self._items.pop(next(iter(self._items)))
-        self._items[cache_key(task, input_digest=input_digest)] = deepcopy(result)
+        self._items[cache_key(task, input_digest=input_digest, resolved=resolved)] = deepcopy(result)
         return True
 
     def invalidate(self, snapshot_id=None, profile_id=None):
