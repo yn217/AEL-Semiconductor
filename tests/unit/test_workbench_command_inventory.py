@@ -23,10 +23,12 @@ class InventoryAgainstViewer(unittest.TestCase):
                     "text:Code Viewer", "formal-verification-open", "text:検証除外", "text:SoC評価",
                     "text:レジスタマップ", "text:性能契約", "text:Chiplet契約", "failure-analysis-open",
                     "text:Arbitration契約", "text:DFT契約", "text:検証パタン判定", "text:参照モデル独立性",
-                    "data-source-selection-action"):
+                    "data-source-selection-action", "verification-sources-open", "text:検索を開く",
+                    "text:コマンドパレット"):
             self.assertIn(key, by)
             self.assertTrue(by[key]["condition"].strip() and by[key]["destination"].startswith(("menu:", "pane-")))
         self.assertEqual(by["text:DFT契約"]["destination"], "menu:仕様漏れ探索")
+        self.assertEqual(by["text:前件カバレッジ"]["destination"], "header")
         self.assertIn("hidden制御なし", by["data-source-selection-action"]["condition"])
 
     def test_every_row_has_destination_target_condition(self):
@@ -101,6 +103,12 @@ class InventoryDetectsViolations(unittest.TestCase):
         contract["dynamic"] = [d for d in contract["dynamic"] if d["key"] != "text:FSM"]
         self.assertTrue(any("FSM" in e and "runtime-added" in e and "not in inventory" in e
                             for e in errors_for(contract=contract)))
+
+    def test_appended_unlisted_runtime_button_is_reported(self):
+        js = JS + ("\nconst zzExtra=document.createElement('button');zzExtra.textContent='未登録操作'"
+                   ";$('ai-open').append(zzExtra)\n")
+        self.assertTrue(any("未登録操作" in e and "runtime-added" in e and "not in inventory" in e
+                            for e in errors_for(js=js)))
 
     def test_duplicate_runtime_label_is_reported(self):
         contract = copy.deepcopy(CONTRACT)

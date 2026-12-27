@@ -135,3 +135,7 @@ tests/contracts/workbench-command-inventory.json と viewer/app/index.html か�
 | text:成果物逆引き | 成果物逆引き | dynamic | work-commands | group:移動 | 成果物逆引き(現在の版の対象から関連要求を検索) | 常時表示(hidden制御なし)。対象の有無による無効化は部品側(未確認) | runtime |
 | text:要求の関連成果物 | 要求の関連成果物 | dynamic | work-commands | group:移動 | 要求の関連成果物(選択中の要求から成果物を検索) | 常時表示(hidden制御なし)。要求の有無による無効化は部品側(未確認) | runtime |
 | text:プロファイル階層 | プロファイル階層 | dynamic | pane-commands | menu:比較の補助 | プロファイル階層(トップモジュール一覧) | プロファイルにトップモジュールがあるときのみ表示(app.js 579) | runtime |
+| verification-sources-open | 検証実装の根拠 | dynamic | global-menu | menu:検証設計 | 検証実装の根拠(選択中のパタン・チェックポイントの実装根拠) | 常時表示(hidden制御なし)。選択が無い場合の扱いは開いたダイアログ側(未確認) | runtime |
+| text:検索を開く | 検索を開く | dynamic | global-menu | menu:ツール | 全体検索(クイック検索を全範囲で開く) | 常時表示(hidden制御なし) | runtime |
+| text:コマンドパレット | コマンドパレット | dynamic | global-menu | menu:ツール | コマンド検索(クイック検索をコマンドのみで開く) | 常時表示(hidden制御なし) | runtime |
+| text:前件カバレッジ | 前件カバレッジ | dynamic | header | header | SVA前件カバレッジ(前件のサンプリング回数。証明・機能カバレッジ率ではない) | coverage成果物(.json、2000行以下)があるときのみ表示(antecedent-coverage.mjs 20-22) | runtime |

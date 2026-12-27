@@ -16,8 +16,11 @@ SURFACE_BY_ID = {
     "trace-dock": "dock", "connection-warning": "connection-warning",
 }
 SURFACE_BY_CLASS = {"global-commands": "global-menu", "pane-commands": "pane-commands"}
-RUNTIME_INSERT = re.compile(r"\.(?:before|after)\((\w+)\)")
+RUNTIME_INSERT = re.compile(
+    r"(?:\$\('(?:[\w-]+-commands|ai-open|right-kind)'\)|document\.querySelector\('header'\)|\w+Button)"
+    r"\.(?:append|before|after|prepend)\((\w+)\)")
 RUNTIME_BUTTON = re.compile(r"\b(\w+)\s*=\s*document\.createElement\('button'\)")
+FILE_MARK = "\n/*@@file-boundary@@*/\n"
 
 
 class _Parser(HTMLParser):
@@ -99,10 +102,11 @@ def _wiring_needles(key, override):
 
 def runtime_labels(js_text):
     labels = {}
-    buttons = set(RUNTIME_BUTTON.findall(js_text))
-    for var in set(RUNTIME_INSERT.findall(js_text)) & buttons:
-        for label in re.findall(rf"\b{re.escape(var)}\.textContent\s*=\s*'([^']+)'", js_text):
-            labels.setdefault(label, var)
+    for chunk in js_text.split(FILE_MARK):
+        buttons = set(RUNTIME_BUTTON.findall(chunk))
+        for var in sorted(set(RUNTIME_INSERT.findall(chunk)) & buttons):
+            for label in re.findall(rf"\b{re.escape(var)}\.textContent\s*=\s*'([^']+)'", chunk):
+                labels.setdefault(label, var)
     return labels
 
 
@@ -181,8 +185,8 @@ def render_markdown(rows):
 def load():
     html = (ROOT / "viewer/app/index.html").read_text(encoding="utf-8")
     contract = json.loads(CONTRACT_PATH.read_text(encoding="utf-8"))
-    js = "".join(p.read_text(encoding="utf-8") for ext in ("*.js", "*.mjs")
-                 for p in (ROOT / "viewer").rglob(ext))
+    js = FILE_MARK.join(p.read_text(encoding="utf-8") for ext in ("*.js", "*.mjs")
+                        for p in (ROOT / "viewer").rglob(ext))
     return html, contract, js
 
 
