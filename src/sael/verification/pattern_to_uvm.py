@@ -21,7 +21,7 @@ def _assignments(items):
         return None
     out = []
     for a in items:
-        if not isinstance(a, dict) or not _ident(a.get("signal")) or isinstance(a.get("value"), bool) \
+        if not isinstance(a, dict) or not _ident(a.get("signal")) or type(a.get("value")) is not int \
                 or a.get("value") not in (0, 1):
             return None
         out.append((a["signal"], a["value"]))
