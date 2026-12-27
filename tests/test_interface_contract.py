@@ -363,6 +363,49 @@ class Audit311Test(unittest.TestCase):
         self.assertEqual(f["status"], "ok")
 
 
+class EventAndApprovalTest(unittest.TestCase):
+    def setUp(self):
+        self.g = {"predicate": "a", "domain": "clk", "snapshot": "s", "profile": "p", "event": "e1",
+                  "lifecycle": "approved"}
+        self.a = dict(self.g, kind="assumption")
+
+    def test_identical_predicate_requires_same_event(self):
+        from interface_contract import compatibility
+        self.assertEqual(compatibility(self.g, self.a)["verdict"], "compatible")
+        self.assertEqual(compatibility(self.g, dict(self.a, event="e2"))["verdict"], "unknown")
+        self.assertEqual(compatibility(self.g, dict(self.a, event=None))["basis"], "event_unknown_or_differs")
+        self.assertEqual(compatibility(dict(self.g, event=None), dict(self.a, event=None))["verdict"], "unknown")
+
+    def test_solver_path_requires_matching_event_and_approval(self):
+        from interface_contract import compatibility
+        ctx = dict(snapshot="s", profile="p", event="e1", variables={"x": dict(type="Int", min=0, max=7)},
+                   expressions={"a": "x > 9"})
+        g = dict(self.g, predicateRef="a")
+        a = dict(self.a, predicateRef="a")
+        self.assertEqual(compatibility(g, dict(a, event="e2"), ctx)["verdict"], "unknown")
+        self.assertEqual(compatibility(dict(g, lifecycle="draft"), a, ctx)["basis"], "unapproved_clause")
+
+    def test_candidate_clause_without_domain_stays_unknown(self):
+        from interface_contract import compatibility
+        g = dict(self.g, domain=None, predicateRef="a")
+        a = dict(self.a, domain=None, predicateRef="a")
+        ctx = dict(snapshot="s", profile="p", event="e1", variables={"x": dict(type="Int", min=0, max=7)},
+                   expressions={"a": "x > 9"})
+        self.assertEqual(compatibility(g, a, ctx)["basis"], "domain_unknown")
+
+    def test_binding_contract_with_different_events_is_unknown(self):
+        from interface_contract import evaluate_binding
+        p = {"id": "P", "direction": "output", "width": 8, "domainRefs": ["clk"], "resetRefs": ["rst"],
+             "resetActiveLow": False, "snapshot": "s", "profile": "p"}
+        c = dict(p, id="C", direction="input")
+        clauses = [dict(self.g, kind="guarantee", endpointRef="P", event="e1", predicateRef="a"),
+                   dict(self.a, kind="assumption", endpointRef="C", event="e2", predicateRef="a")]
+        res = evaluate_binding({"id": "B", "producerRef": "P", "consumerRef": "C", "bitMappings": [
+            {"from": [7, 0], "to": [7, 0]}]}, [p, c], clauses)
+        contract = next(f for f in res["findings"] if f["check"] == "contract")
+        self.assertEqual(contract["status"], "unknown")
+
+
 class LoopTest(unittest.TestCase):
     def test_loop_is_candidate_only(self):
         r = comb_loop_candidates([("a", "b"), ("b", "c"), ("c", "a"), ("c", "d"), ("e", "e")])

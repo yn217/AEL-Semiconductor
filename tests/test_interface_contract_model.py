@@ -201,7 +201,7 @@ class InterfaceContractModelTest(unittest.TestCase):
         self.assertEqual(status("1.0", "1.0"), "ok")
 
     def test_compatibility_needs_matching_profile_and_snapshot(self):
-        g = dict(predicate="P", domain="CLK", profile="p1", snapshot="s1", lifecycle="approved")
+        g = dict(predicate="P", domain="CLK", profile="p1", snapshot="s1", event="e1", lifecycle="approved")
         self.assertEqual(interface_contract.compatibility(g, dict(g))["verdict"], "compatible")
         for key in ("profile", "snapshot"):
             differs = dict(g, **{key: "other"})
@@ -211,7 +211,7 @@ class InterfaceContractModelTest(unittest.TestCase):
                              "profile_or_snapshot_unknown_or_differs", key)
 
     def test_identical_predicate_requires_approved_clauses(self):
-        g = dict(predicate="P", domain="CLK", profile="p1", snapshot="s1", lifecycle="draft")
+        g = dict(predicate="P", domain="CLK", profile="p1", snapshot="s1", event="e1", lifecycle="draft")
         self.assertEqual(interface_contract.compatibility(g, dict(g)),
                          {"verdict": "unknown", "basis": "unapproved_clause"})
         approved = dict(g, lifecycle="approved")

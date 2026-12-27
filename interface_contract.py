@@ -326,12 +326,13 @@ def compatibility(guarantee, assumption, solver_context=None):
     for key in ("snapshot", "profile"):
         if not guarantee.get(key) or guarantee.get(key) != assumption.get(key):
             return {"verdict": UNKNOWN, "basis": "profile_or_snapshot_unknown_or_differs"}
+    if not guarantee.get("event") or guarantee.get("event") != assumption.get("event"):
+        return {"verdict": UNKNOWN, "basis": "event_unknown_or_differs"}
     if solver_context is not None:
         for key in ('snapshot', 'profile', 'event'):
-            if (not guarantee.get(key) or guarantee.get(key) != assumption.get(key)
-                    or guarantee.get(key) != solver_context.get(key)):
+            if guarantee.get(key) != solver_context.get(key):
                 return {"verdict": UNKNOWN, "basis": "context_mismatch_or_missing"}
-        if guarantee.get('reviewState') != 'approved' or assumption.get('reviewState') != 'approved':
+        if not (_approved(guarantee) and _approved(assumption)):
             return {"verdict": UNKNOWN, "basis": "unapproved_clause"}
         expressions = solver_context.get('expressions', {})
         predicates = [expressions.get(c.get('predicateRef')) for c in (guarantee, assumption)]
