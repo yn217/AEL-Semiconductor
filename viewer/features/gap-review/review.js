@@ -550,6 +550,10 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
       const item = db.get(id)
       add(history, 'p', [states[item.decision], item.reviewer, item.reviewedAt, item.reason,
         item.id, item.targetDigest.slice(0,12)].join(' · '))
+      const audit=item.extensions?.sampleAudit
+      if(audit){const details=add(history,'details','');add(details,'summary','抜取監査の記録')
+        add(details,'p','seed '+audit.seed+' · 抽出 '+audit.size+' / 母集団 '+audit.population.length)
+        for(const p of audit.population)add(details,'p',p.id+' · '+p.digest)}
       id = item.previousReviewId
     }
     title.textContent = 'レビュー履歴　' + seen.size + ' 件'
