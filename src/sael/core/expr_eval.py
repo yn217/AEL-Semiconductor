@@ -249,16 +249,21 @@ def binding_from_text(text):
         raise ValueError(str(exc)) from None
 
 
-def _context_error(context, bindings):
+def _tag_error(context, bindings):
+    expected = {} if context is None else {key: context.get(key) for key in ('snapshotId', 'profileId')}
     for name, value in sorted((bindings or {}).items()):
         if not isinstance(value, dict):
             return dict(status='error', diagnostics=[dict(
                 code='BAD_BINDING', message=f'binding {name} is not a typed value')])
         for key in ('snapshotId', 'profileId'):
-            if key in value and value[key] != context.get(key):
+            if key not in value:
+                continue
+            if key not in expected:
+                expected[key] = value[key]
+            elif value[key] != expected[key]:
                 return dict(status='error', diagnostics=[dict(
                     code='CONTEXT_MISMATCH', message=f'binding {name} has {key} {value[key]!r}, '
-                    f'context has {context.get(key)!r}')])
+                    f'expected {expected[key]!r}')])
     return None
 
 
@@ -269,10 +274,9 @@ def evaluate_condition(text, bindings=None, *, cancelled=None, context=None, sco
         digest = hashlib.sha256(payload.encode('utf-8')).hexdigest()
     except (TypeError, ValueError):
         return dict(status='error', diagnostics=[dict(code='BAD_INPUT', message='input must be JSON serializable')])
-    if context is not None:
-        mismatch = _context_error(context, bindings)
-        if mismatch:
-            return dict(mismatch, inputDigest=digest)
+    mismatch = _tag_error(context, bindings)
+    if mismatch:
+        return dict(mismatch, inputDigest=digest)
     tree = parse_condition(text, max_chars=None, max_tokens=2 * MAX_NODES, max_depth=MAX_DEPTH, arithmetic=True)
     if tree.get('budget'):
         result = dict(status='limit', diagnostics=[dict(

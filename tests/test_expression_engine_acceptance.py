@@ -53,6 +53,12 @@ class ExprD02(unittest.TestCase):
         r = run('-7 % 3')
         self.assertEqual((r['status'], val(r)), ('value', -1))
 
+    def test_bits_division_and_remainder_are_unsupported_not_truncated(self):
+        for text in ("8'h07 / 8'h02", "8'h07 % 8'h02"):
+            r = run(text)
+            self.assertEqual((r['status'], codes(r)[-1]), ('unsupported', 'BITS_ARITHMETIC'), text)
+            self.assertNotIn('value', r, text)
+
     def test_positive_dividend_with_negative_divisor(self):
         self.assertEqual(val(run('7 / -3')), -2)
         self.assertEqual(val(run('7 % -3')), 1)
@@ -271,6 +277,15 @@ class Sys9002(unittest.TestCase):
     def test_product_condition_path_accepts_matching_context(self):
         ctx = dict(snapshotId='s1', profileId='p1')
         r = run('x == y', dict(x=self.tagged('s1', 'p1'), y=self.tagged('s1', 'p1')), context=ctx)
+        self.assertEqual((r['status'], val(r)), ('value', True))
+
+    def test_mixed_snapshot_without_context_rejected(self):
+        for other in (('s2', 'p1'), ('s1', 'p2')):
+            r = run('x == y', dict(x=self.tagged(*other), y=self.tagged('s1', 'p1')))
+            self.assertEqual((r['status'], codes(r)), ('error', ['CONTEXT_MISMATCH']), other)
+
+    def test_same_snapshot_without_context_accepted(self):
+        r = run('x == y', dict(x=self.tagged('s1', 'p1'), y=self.tagged('s1', 'p1')))
         self.assertEqual((r['status'], val(r)), ('value', True))
 
     def test_mixed_snapshot_inside_function_argument_rejected(self):
