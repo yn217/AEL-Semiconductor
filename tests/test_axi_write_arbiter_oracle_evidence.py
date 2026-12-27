@@ -17,6 +17,8 @@ ORACLE_TO_CHECKPOINT = {
     'aw-held-to-target': ('VP-AWA-02', 'CP-01'),
     'w-ready-owner-only': ('VP-AWA-04', 'CP-01'),
     'b-routed-to-owner': ('VP-AWA-07', 'CP-01'),
+    'w-stall-hold': ('VP-AWA-05', 'CP-01'),
+    'b-stall-hold': ('VP-AWA-06', 'CP-01'),
 }
 COMMANDS = [['python', 'verif/axi_write_arbiter_oracle.py']]
 PAYLOAD = dict(id=1, addr=0x1000, len=0)
@@ -30,6 +32,14 @@ def gold_events():
 
 def fault_events():
     return [oracle.edge(s_awvalid=[1, 0], s_awready=[0, 1], s_aw=[PAYLOAD, None])]
+
+
+def wlast_stall_events(drop_valid=False):
+    beat = {'data': 0xB, 'last': 1}
+    stall = oracle.edge(s_wvalid=[1, 0], s_w=[beat, None], m_wvalid=1, m_w=beat)
+    accept = oracle.edge(s_wvalid=[1, 0], s_w=[beat, None], m_wvalid=int(not drop_valid), m_w=beat,
+                         m_wready=1, s_wready=[1, 0])
+    return gold_events() + [stall, accept]
 
 
 def to_results(checks, artifact_id):
@@ -102,6 +112,23 @@ class AxiWriteArbiterOracleEvidence(unittest.TestCase):
         model = self.loader.load(self.root)
         self.assertEqual(model.runs['EV-FAULT'], 'current')
         self.assertEqual(model.execution['REQ-AWA-001'], 'fail')
+
+    def test_wlast_stall_hold_is_recorded_as_pass_for_vp05(self):
+        manifest = self.record_oracle('STALL', wlast_stall_events())
+        result = self.import_manifest(manifest)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        run = json.loads(manifest.read_text('utf8'))
+        vp05 = [r for r in run['results'] if r['patternId'] == 'VP-AWA-05']
+        self.assertEqual([r['status'] for r in vp05], ['pass'])
+        self.assertEqual(self.loader.load(self.root).runs['EV-STALL'], 'current')
+
+    def test_dropped_wlast_valid_during_stall_is_recorded_as_fail_for_vp05(self):
+        manifest = self.record_oracle('STALLFAULT', wlast_stall_events(drop_valid=True))
+        result = self.import_manifest(manifest)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        run = json.loads(manifest.read_text('utf8'))
+        vp05 = [r for r in run['results'] if r['patternId'] == 'VP-AWA-05']
+        self.assertEqual([r['status'] for r in vp05], ['fail'])
 
     def test_tampered_oracle_log_is_rejected_and_not_written(self):
         manifest = self.record_oracle('GOLD', gold_events())

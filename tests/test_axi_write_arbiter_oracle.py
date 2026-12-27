@@ -71,6 +71,8 @@ FAULTS = {
     "B routed to wrong initiator": (mutate(8, s_bvalid=[0, 1]), 8, "b-routed-to-owner"),
     "next AW accepted during B stall": (mutate(8, s_awready=[0, 1]), 8, "next-aw-refused-until-b"),
     "handshake during reset": (mutate(15, m_awvalid=1), 15, "reset-handshakes-held-off"),
+    "WLAST beat dropped during W stall": (mutate(7, m_wvalid=0), 7, "w-stall-hold"),
+    "B response dropped during B stall": (mutate(9, s_bvalid=[0, 0]), 9, "b-stall-hold"),
 }
 
 
@@ -80,7 +82,7 @@ class AxiWriteArbiterOracleTest(unittest.TestCase):
         self.assertEqual([r for r in o.results if r["status"] != "pass"], [])
         self.assertEqual(o.violations, [])
         refs = {x for r in o.results for x in r["requirementRefs"]}
-        self.assertEqual(refs, {f"REQ-AWA-00{i}" for i in (1, 2, 3, 5, 7)})
+        self.assertEqual(refs, {f"REQ-AWA-00{i}" for i in (1, 2, 3, 4, 5, 7)})
 
     def test_each_fault_is_detected_at_its_checkpoint(self):
         for name, (trace, cycle, checkpoint) in FAULTS.items():
