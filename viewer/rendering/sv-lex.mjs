@@ -61,9 +61,32 @@ export function svWindowTokens(rows){
 
 export function svWindowAnalysis(rows,initial={}){
   const state={block:!!initial.block,string:!!initial.string}, states=[], tokens=[]
+  // Generated RTL commonly repeats lines. Cache only within this analysis
+  // and include the incoming lexical state, so comments remain correct.
+  const repeated=new Map()
+  let retainedChars=0
   for(const row of rows){
     states.push({block:state.block,string:state.string})
-    tokens.push(svLineTokens(row,state))
+    const key=Number(state.block)*2+Number(state.string)
+    const variants=repeated.get(row), cached=variants?.get(key)
+    if(cached){
+      tokens.push(cached.tokens)
+      state.block=cached.block;state.string=cached.string
+      continue
+    }
+    const result=svLineTokens(row,state)
+    tokens.push(result)
+    if(row.length<=4096&&result.length<=256){
+      while(!variants&&(repeated.size>=2048||retainedChars+row.length>1048576)){
+        // Bound retained text even when a caller supplies a very large window.
+        const oldest=repeated.keys().next().value
+        if(oldest===undefined)break
+        repeated.delete(oldest);retainedChars-=oldest.length
+      }
+      let entry=variants
+      if(!entry){entry=new Map();repeated.set(row,entry);retainedChars+=row.length}
+      entry.set(key,{tokens:result,block:state.block,string:state.string})
+    }
   }
   return {states,tokens,finalState:{...state}}
 }
@@ -78,8 +101,18 @@ export function packSvAnalysis({states,tokens,finalState}){
   offsets[tokens.length]=count
   const data=new Uint32Array(count*3)
   let at=0
-  for(const row of tokens)for(const token of row){
-    data[at++]=token.start;data[at++]=token.end;data[at++]=tokenKinds.indexOf(token.kind)
+  const encoded=new WeakMap()
+  for(const row of tokens){
+    const prior=encoded.get(row)
+    if(prior!==undefined){
+      const length=row.length*3
+      data.copyWithin(at,prior,prior+length);at+=length
+      continue
+    }
+    encoded.set(row,at)
+    for(const token of row){
+      data[at++]=token.start;data[at++]=token.end;data[at++]=tokenKinds.indexOf(token.kind)
+    }
   }
   return {states,offsets,data,finalState}
 }

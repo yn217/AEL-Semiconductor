@@ -76,29 +76,35 @@ const defaultPool=createSvAnalysisPool(()=>new Worker('/workers/sv-lex-worker.mj
 export function createSvRowCache(prepareBatch,{maxBytes=4*1024*1024,maxTexts=8192,
   yieldControl=yieldToEventLoop}={}){
   const entries=new Map()
-  let bytes=0
+  let bytes=0, newest=null
   const stateKey=s=>Number(!!s?.block)*2+Number(!!s?.string)
+  function touch(text,entry){
+    if(newest===entry)return
+    entries.delete(text);entries.set(text,entry);newest=entry
+  }
   function get(text,key){
     const entry=entries.get(text)
     if(!entry)return null
-    entries.delete(text);entries.set(text,entry)
+    touch(text,entry)
     return entry.variants.get(key)||null
   }
   function remember(text,key,tokens,next){
     if(maxTexts<1||text.length>65536)return {tokens,next}
+    let entry=entries.get(text)
+    const existing=entry?.variants.get(key)
+    // Generated RTL often repeats identical lines within one worker batch.
+    // The same text and incoming state have identical lexical results.
+    if(existing){touch(text,entry);return existing}
     const packed=ArrayBuffer.isView(tokens)
+    const cost=2*text.length+96+(packed?tokens.byteLength:tokens.length*48)
+    if(cost>maxBytes)return {tokens,next}
     // Worker rows can be views into one large shared transfer buffer. Copy
     // retained rows so a single cache entry cannot keep that buffer alive.
     const retained=packed?tokens.slice():tokens.map(t=>({...t}))
-    const cost=2*text.length+96+(packed?retained.byteLength:retained.length*48)
-    if(cost>maxBytes)return {tokens,next}
-    let entry=entries.get(text)
     if(!entry){entry={variants:new Map(),bytes:0};entries.set(text,entry);bytes+=2*text.length+64;entry.bytes+=2*text.length+64}
-    const prior=entry.variants.get(key)
-    if(prior){bytes-=prior.cost;entry.bytes-=prior.cost}
     const value={tokens:retained,next:{block:!!next.block,string:!!next.string},cost}
     entry.variants.set(key,value);entry.bytes+=cost;bytes+=cost
-    entries.delete(text);entries.set(text,entry)
+    touch(text,entry)
     while(entries.size&&(entries.size>maxTexts||bytes>maxBytes)){
       const oldest=entries.keys().next().value
       bytes-=entries.get(oldest).bytes;entries.delete(oldest)
@@ -141,7 +147,7 @@ export function createSvRowCache(prepareBatch,{maxBytes=4*1024*1024,maxTexts=819
     }
     return {states,tokens}
   }
-  return {prepare,clear(){entries.clear();bytes=0},get bytes(){return bytes},get size(){return entries.size}}
+  return {prepare,clear(){entries.clear();bytes=0;newest=null},get bytes(){return bytes},get size(){return entries.size}}
 }
 
 const defaultRows=createSvRowCache((rows,initial,signal)=>defaultPool.prepare(rows,initial,signal))
