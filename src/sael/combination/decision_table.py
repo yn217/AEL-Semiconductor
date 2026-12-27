@@ -217,6 +217,9 @@ def ordering_candidate_rows(table_id, profile_id, snapshot, candidates):
                       "orderingCase": item["case"]}
         row_id = case_id(table_id, profile_id, selections)
         rows.append(dict(id=row_id, selections=selections, candidateId=item["id"],
+                         profileId=item["profileId"], snapshot=item["snapshot"],
+                         instanceScope=item["instanceScope"], sourceAnchors=list(item["sourceAnchors"]),
+                         approvalState=item["approvalState"],
                          specificationState="unknown", gapKind=gap_kind("unknown"),
                          candidateValue=None, verified=False,
                          obligationRefs=[], traceRefs=[], evidenceRefs=[]))

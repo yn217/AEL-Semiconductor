@@ -204,6 +204,44 @@ class RegistrationTest(unittest.TestCase):
         self.assertEqual(len(plan["queue"]), 5)
         self.assertFalse(plan["behaviorVerified"])
 
+    def test_row_keeps_version_scope_anchor_and_approval(self):
+        from decision_table import ordering_candidate_rows
+        decl = {"timeout.response_before_timeout": dict(applicability="applicable", sourceAnchors=A,
+                                                        instanceScope="port0")}
+        rows, _ = ordering_candidate_rows("T1", "P1", "snap1", reg(declarations=decl))
+        row = {r["candidateId"]: r for r in rows}["TC1:timeout.response_before_timeout"]
+        self.assertEqual((row["profileId"], row["snapshot"], row["instanceScope"], row["sourceAnchors"],
+                          row["approvalState"]), ("P1", "snap1", "port0", A, "unapproved"))
+
+    def test_interaction_candidates_for_34_are_unverified_and_unknown_timing(self):
+        from interaction_cases import plan_ordering_candidates
+        plan = plan_ordering_candidates("T1", "TC1", "P1", "snap1", reg())
+        self.assertEqual(len(plan["interactions"]), 17)
+        self.assertTrue(all(i["timing"] == "unknown" and i["resource"] == "unknown" and
+                            i["behaviorVerified"] is False for i in plan["interactions"]))
+        self.assertEqual({i["id"] for i in plan["interactions"]}, {r["id"] for r in plan["rows"]})
+
+    def test_interaction_excludes_not_applicable_on_current_version(self):
+        from interaction_cases import plan_ordering_candidates
+        decl = {NOT_APPLICABLE_CASE: dict(applicability="not_applicable", sourceAnchors=A)}
+        plan = plan_ordering_candidates("T1", "TC1", "P1", "snap1", reg(declarations=decl))
+        self.assertEqual(len(plan["interactions"]), 16)
+
+    def test_loaded_contract_registers_its_own_version(self):
+        from transaction_ordering import register_loaded_contract
+        loaded = {"TC1": dict(kind="TransactionContract", profileId="P1", baseSnapshotId="snap1")}
+        rows = register_loaded_contract(loaded, "TC1")
+        self.assertEqual(len(rows), 17)
+        self.assertTrue(all(r["profileId"] == "P1" and r["snapshot"] == "snap1" for r in rows))
+
+    def test_loaded_contract_rejects_unknown_or_non_contract(self):
+        from transaction_ordering import register_loaded_contract
+        loaded = {"TC1": dict(kind="OrderingRule", profileId="P1", baseSnapshotId="snap1")}
+        with self.assertRaises(ValueError):
+            register_loaded_contract(loaded, "TC1")
+        with self.assertRaises(ValueError):
+            register_loaded_contract(loaded, "TC9")
+
 
 if __name__ == "__main__":
     unittest.main()

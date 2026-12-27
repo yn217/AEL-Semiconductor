@@ -318,6 +318,15 @@ def register_candidates(contract_id, profile_id, snapshot, declarations=None, ex
     return rows
 
 
+def register_loaded_contract(loaded, contract_id, declarations=None, explored=None):
+    """Register candidates for a contract validated by model_loader.load_transaction_ordering()."""
+    contract = loaded.get(contract_id)
+    if contract is None or contract.get("kind") != "TransactionContract":
+        raise ValueError("Unknown transaction contract: " + repr(contract_id))
+    return register_candidates(contract_id, contract["profileId"], contract["baseSnapshotId"],
+                               declarations, explored)
+
+
 def map_obligations(candidates, obligations):
     """Attach obligation ids by explicit `orderingCategories` only; a profile mismatch never maps.
 
