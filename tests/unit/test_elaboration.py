@@ -165,11 +165,10 @@ class ElaborationTests(unittest.TestCase):
         same, items = run("leaf #(8) x(.a(8'd0)); leaf #(8) y(.a(8'd0));\n")
         self.assertEqual(set(items) - {"top"}, {"top.x", "top.y"})            # equal widths are still two instances
         unresolved, items = run("leaf #(.WIDTH(nopkg::W)) u(.a('0));\n")
-        # A pkg::CONST used as a parameter value is a hard error today (the 'unknown class or package' diagnostic is not
-        # in the unresolved-package table, so it is NOT the partial/ELAB-D06 path). Pin that so a change is noticed.
-        self.assertEqual(unresolved["status"], "error")
-        self.assertNotIn("top.u", items, "an unresolved width must not appear as a resolved instance")
-        self.assertTrue(unresolved["diagnostics"])
+        # A pkg::CONST used as a parameter value is an unresolved package (ELAB-D06): partial, the width stays unset.
+        self.assertEqual(unresolved["status"], "partial")
+        self.assertEqual([(u["kind"], u["name"]) for u in unresolved["unresolved"]], [("package", "nopkg")])
+        self.assertEqual(items["top.u"]["parameters"]["WIDTH"], "<unset>", "an unresolved width must not be a fabricated value")
 
     def test_unsupported_or_invalid_source_is_not_reported_as_success(self):
         result = self._elaborate_fixture(relative="rtl/bad.sv", text="module top; width_leaf u(); endmodule\n")
