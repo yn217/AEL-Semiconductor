@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import {wavePixels,createWaveRenderCache} from '../viewer/rendering/wave-pixels.mjs'
+import {signalEvents,signalEventWindow} from '../viewer/features/waveform/waveform-values.mjs'
 
 const events=[['0','0'],['11','1'],['12','0'],['13','x'],['14','0'],['75','1'],['100',null]]
 const pixels=wavePixels(events,0n,100n,10)
@@ -24,4 +25,15 @@ assert.equal(render(signal,0n,100n,20).buckets,bucketsRef)
 assert.equal(render(signal,0n,100n,30).events,eventsRef)
 assert.notEqual(render(signal,0n,100n,30).buckets,bucketsRef)
 assert.notEqual(render(signal,1n,100n,30).events,eventsRef)
+// Dense windows retain only the initial value and pixel summaries.
+const dense=render(signal,0n,100n,10)
+assert.equal(dense.events.length,1)
+assert.deepEqual(dense.buckets,wavePixels(signalEvents(signal,0n,100n),0n,100n,10))
+const sparse=render(signal,0n,100n,200)
+assert.deepEqual(sparse.events,signalEvents(signal,0n,100n))
+assert.equal(sparse.buckets,null)
+const clipped={initial:'x',validBefore:'5',changes:[['2','1'],['5','0'],['6','1']]}
+assert.deepEqual(signalEvents(clipped,1n,9n),[['1','x'],['2','1'],['5',null],['9',null]])
+assert.equal(signalEventWindow(clipped,6n,9n).count,0)
+assert.deepEqual(signalEvents(clipped,6n,9n),[['6',null],['9',null]])
 console.log('Wave pixel aggregation: PASS')

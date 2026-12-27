@@ -43,7 +43,7 @@ export function createWaveCursorReader(){
 
 // Stop drawing at the first omitted event, including when multiple changes
 // share the same tick. The remainder of the window is unknown.
-export function signalEvents(signal,start,end){
+export function signalEventWindow(signal,start,end){
   const cutoff=signal.validBefore==null?null:BigInt(signal.validBefore)
   const changes=signal.changes
   let lo=0,hi=changes.length
@@ -53,14 +53,25 @@ export function signalEvents(signal,start,end){
     if(BigInt(changes[mid][0])<start)lo=mid+1
     else hi=mid
   }
-  const initial=cutoff!==null&&start>=cutoff?null:lo?changes[lo-1][1]:signal.initial
-  const events=[[String(start),initial]]
-  for(let i=lo;i<changes.length;i++){
-    const change=changes[i], tick=BigInt(change[0])
-    if(tick>end||(cutoff!==null&&tick>=cutoff))break
-    events.push(change)
+  const first=lo
+  hi=changes.length
+  while(lo<hi){
+    const mid=Math.floor((lo+hi)/2), tick=BigInt(changes[mid][0])
+    if(tick<=end&&(cutoff===null||tick<cutoff))lo=mid+1
+    else hi=mid
   }
-  if(cutoff!==null&&cutoff>start&&cutoff<=end)events.push([String(cutoff),null])
+  const last=Math.max(first,lo)
+  const initial=cutoff!==null&&start>=cutoff?null:first?changes[first-1][1]:signal.initial
+  const cutoffEvent=cutoff!==null&&cutoff>start&&cutoff<=end
+  return {initial,count:last-first+Number(cutoffEvent),*transitions(){
+    for(let i=first;i<last;i++)yield changes[i]
+    if(cutoffEvent)yield [String(cutoff),null]
+  }}
+}
+
+export function signalEvents(signal,start,end){
+  const window=signalEventWindow(signal,start,end)
+  const events=[[String(start),window.initial],...window.transitions()]
   events.push([String(end),null])
   return events
 }
