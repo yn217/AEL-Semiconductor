@@ -84,6 +84,7 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
     </div>
     <div id="review-preview"></div>
     <details id="review-history"><summary>レビュー履歴</summary></details>
+    <label>保留理由の入力補助 <select id="review-reason-template"><option value="">選択してください</option><option>原文の根拠が不足しています</option><option>対象の版を確認する必要があります</option><option>検証結果の確認が必要です</option></select></label>
     <label>理由（必須）<textarea id="review-reason" rows="2"></textarea></label>
     <label><input type="checkbox" id="review-confirm"> 対象・版・理由を確認しました。関連の承認と機能検証の合否は別です。</label>
     <div class="review-actions">
@@ -130,6 +131,11 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
   window.addEventListener('sael:requirement-change',()=>{if(dialog.open)updateOwner()})
   const target = el('target'), preview = el('preview'), history = el('history')
   const reason = el('reason'), confirm = el('confirm'), status = el('status')
+  el('reason-template').onchange = () => {
+    const picker=el('reason-template')
+    if(picker.value&&!reason.value.trim()){reason.value=picker.value;confirm.checked=false;update()}
+    picker.value=''
+  }
   const fields = el('fields'), relation = el('relation'), from = el('from'), to = el('to')
   const anchors = el('anchors'), spans = el('spans')
   let rangeDrafts=[]
