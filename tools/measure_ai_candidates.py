@@ -18,8 +18,19 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 import ai_quality_regression as q
 import ai_candidate_quality as acq
+from sael.source.model_loader import validate_ai_quality
 
-REPRO = 'python tools/measure_ai_candidates.py --gold %s --candidates %s --source %s --out %s'
+RUN_FIELDS = ('id', 'targetVersion', 'modelVersion', 'promptVersion', 'unsupportedScope', 'artifactKind')
+
+
+def repro_command(args):
+    parts = ['python', 'tools/measure_ai_candidates.py', '--gold', args.gold, '--candidates', args.candidates,
+             '--source', args.source, '--out', args.out]
+    if args.manifest:
+        parts += ['--manifest', args.manifest]
+    if args.input_pack:
+        parts += ['--input-pack', args.input_pack]
+    return ' '.join(str(p) for p in parts)
 
 
 def _digest(obj):
@@ -63,6 +74,7 @@ def load_gold(raw):
         return raw, None
     flat = dict(goldVersion=raw['version'], evidenceClass='goldset:' + raw['split'],
                 cases=q.gold_set_to_measure_cases(raw))
+    validate_ai_quality(raw)
     return flat, q.disagreement_summary(raw)
 
 
@@ -91,21 +103,28 @@ def main(argv=None):
     if q.is_synthetic(evidence):
         measured['verdict'] = 'NOT_RUN'
     leak = 'not_checked'
+    pack_digest = 'not_recorded'
     if args.input_pack:
-        pack = json.loads(args.input_pack.read_text(encoding='utf-8'))
-        leak = q.gold_leaks(pack, _gold_needles(gold, raw_gold))
+        pack_raw = args.input_pack.read_bytes()
+        pack_digest = hashlib.sha256(pack_raw).hexdigest()
+        leak = q.gold_leaks(json.loads(pack_raw.decode('utf-8')), _gold_needles(gold, raw_gold))
         if leak['leaked']:
             measured['verdict'] = 'FAIL'
-    repro = REPRO % (args.gold, args.candidates, args.source, args.out)
+    run_meta = candidates.get('run') or {}
+    run = {k: run_meta.get(k, 'not_recorded') for k in RUN_FIELDS}
+    if 'not_recorded' in run.values():
+        measured['verdict'] = 'NOT_RUN'
     report = dict(
         goldVersion=gold.get('goldVersion'),
         evidenceClass=evidence,
+        run=run,
         goldDigest=_digest(raw_gold),
         disagreements=disagreements or 'not_recorded',
         candidatesDigest=_digest(candidates),
         sourceDigest=source_digest,
+        inputPackDigest=pack_digest,
         inputLeak=leak,
-        reproCommand=repro,
+        reproCommand=repro_command(args),
         **measured,
     )
     args.out.write_text(json.dumps(report, ensure_ascii=False, indent=2, sort_keys=True) + '\n', encoding='utf-8')
@@ -115,7 +134,7 @@ def main(argv=None):
         return 3
     if args.manifest:
         run = dict(candidates.get('run') or {}, inputDigest=source_digest, goldDigest=report['goldDigest'],
-                   evidenceClass=evidence, reproCommand=repro, metrics=measured)
+                   evidenceClass=evidence, reproCommand=report['reproCommand'], metrics=measured)
         try:
             q.save_measurement_manifest(args.manifest, [run])
         except ValueError as e:

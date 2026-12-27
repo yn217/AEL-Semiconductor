@@ -1,4 +1,4 @@
-"""L2 MSHR independent oracle (REM-049): spec-derived model, scenarios MS-01..06, mutants.
+"""L2 MSHR independent oracle (REM-049): spec-derived model, scenarios MS-01..07, mutants.
 
 Part 2 (OPC-AT-03) also runs directed vectors through the behavioural DUT stand-in
 (tests/reference/l2_mshr_dut_model.py) and the checkpoint oracle (tests/reference/l2_mshr_oracle.py) with
@@ -24,13 +24,26 @@ ROOT = Path(__file__).resolve().parents[2]
 N, WAITERS = 4, 2
 FREE, WAIT, RESPOND = "FREE", "WAIT_REFILL", "RESPOND"
 MUTANTS = ("overallocate", "merge_requires_free", "duplicate_line", "lost_merge",
-           "same_edge_reuse", "respond_merge")
+           "same_edge_reuse", "respond_merge", "stall_switch")
 
 
 class Oracle:
     def __init__(self, mutant=None):
         self.mutant = mutant
         self.entries = [dict(state=FREE, line=None, waiters=[], sent=False) for _ in range(N)]
+        self.rr = 0
+        self.cur = None
+
+    def command(self):
+        """Entry offered for a memory command: held while pending, else round-robin after the last accept."""
+        cands = [i for i, e in enumerate(self.entries) if e["state"] == WAIT and not e["sent"]]
+        if not cands:
+            self.cur = None
+        elif self.mutant == "stall_switch":
+            self.cur = cands[0]
+        elif self.cur not in cands:
+            self.cur = min(cands, key=lambda i: (i - self.rr) % N)
+        return self.cur
 
     def find(self, line):
         for i, e in enumerate(self.entries):
@@ -68,6 +81,7 @@ class Oracle:
             e = self.entries[mem_accept]
             assert e["state"] == WAIT and not e["sent"], "one command per allocation"
             e["sent"] = True
+            self.rr = (mem_accept + 1) % N
         if resp_accept is not None:
             e = self.entries[resp_accept]
             assert e["state"] == RESPOND
@@ -145,8 +159,20 @@ def scenario_ms06_pending(o):
     assert d[0] == "stall" and post[0] == (RESPOND, 0x10, [0]), "MS-06 pending"
 
 
+def scenario_ms07(o):
+    o.step(req=(0x10, 0))
+    assert o.command() == 0, "MS-07 round-robin start"
+    o.step(mem_accept=0)
+    o.step(req=(0x11, 1))
+    assert o.command() == 1, "MS-07 round-robin after accept"
+    o.step(refill=0)
+    o.step(resp_accept=0)
+    o.step(req=(0x12, 2))
+    assert o.command() == 1 and o.entries[1]["line"] == 0x11, "MS-07 pending selection held"
+
+
 SCENARIOS = (scenario_ms01, scenario_ms02, scenario_ms03, scenario_ms04, scenario_ms05,
-             scenario_ms06, scenario_ms06_pending)
+             scenario_ms06, scenario_ms06_pending, scenario_ms07)
 
 
 def passes(mutant, scenario):

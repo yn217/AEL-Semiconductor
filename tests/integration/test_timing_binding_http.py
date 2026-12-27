@@ -68,11 +68,16 @@ class TimingBindingHttp(unittest.TestCase):
         self.base = f"http://127.0.0.1:{self.server.server_port}"
         self.binding = dict(
             timingId="T1", sourceRevision="r2", contentHash="c2", waveHash=meta["hash"], runId="RUN-1",
+            profileId="P1", provenance="simulation", timeUnit="1ns",
             clockDomains={"core": dict(period=10, origin=0, timeUnit="1ns"),
                           "slow": dict(period=40, origin=0, timeUnit="1ns")},
-            signals=[dict(signalId="S-DATA", wavePath="top.data", width=4, domainId="core"),
-                     dict(signalId="S-SLOW", wavePath="top.data", width=4, domainId="slow"),
-                     dict(signalId="S-CLK", wavePath="top.clk", width=1, domainId="core")])
+            signals=[dict(signalId="S-DATA", displayName="data", wavePath="top.data", width=4, domainId="core",
+                          valueEncoding="binary"),
+                     dict(signalId="S-SLOW", displayName="slow", wavePath="top.data", width=4, domainId="slow",
+                          valueEncoding="binary"),
+                     dict(signalId="S-CLK", displayName="clk", wavePath="top.clk", width=1, domainId="core",
+                          valueEncoding="binary")],
+            events=[])
         self.request = dict(timingId="T1", revision="r2", contentHash="c2", signalIds=["S-DATA", "S-CLK"],
                             domainId="core", cycleStart=1, cycleEnd=2)
 

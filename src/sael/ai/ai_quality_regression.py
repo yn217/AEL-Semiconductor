@@ -427,7 +427,7 @@ def build_measurement_manifest(runs):
         elif r.get('metrics') is None:
             excluded.append(dict(id=r.get('id'), reason='not_measured'))
         else:
-            missing = [k for k in MANIFEST_FIELDS if not r.get(k)]
+            missing = [k for k in MANIFEST_FIELDS if not r.get(k) or r.get(k) == 'not_recorded']
             if 'artifactKind' not in missing and r['artifactKind'] not in ARTIFACT_KINDS:
                 missing.append('artifactKind')
             if missing:
