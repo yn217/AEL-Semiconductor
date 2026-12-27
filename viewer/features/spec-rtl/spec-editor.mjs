@@ -365,6 +365,7 @@ export function mountSpecEditor(doc, host, {editor, elements = [], snapshotId, t
   }
   draw()
   return {select: (k, s, i) => { const r = select(k, s, i); draw(); return r }, action, redraw: draw,
+    hasPendingEdit:()=>!!editing,
     get error(){ return lastError }, get selection(){ return lastSelection }}
 }
 

@@ -6867,6 +6867,13 @@ window.addEventListener('sael:open-spec-editor',async event=>{
   }
   const finish=()=>{modal.close();modal.remove();specEditorViewer=null}
   const requestClose=()=>{
+    if(specEditorViewer?.hasPendingEdit?.()){
+      choices.hidden=false;choices.replaceChildren()
+      const warning=document.createElement('p');warning.setAttribute('role','alert')
+      warning.textContent='編集中の原文があります。Draft に反映するか、編集を取り消してから閉じてください。'
+      const back=document.createElement('button');back.textContent='編集に戻る';back.onclick=()=>{choices.hidden=true}
+      choices.append(warning,back);return
+    }
     if(!editor.draft.operations.length){finish();return}
     choices.hidden=false;choices.replaceChildren()
     for(const [label,action] of [['このセッションで保持',()=>{
