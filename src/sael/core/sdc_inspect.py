@@ -11,6 +11,7 @@ COMMANDS = frozenset("""create_clock create_generated_clock set_clock_groups set
     set_disable_timing set_max_transition set_max_capacitance set_load set_driving_cell
     set_input_transition set_units set_propagated_clock""".split())
 SELECTOR = re.compile(r"\[(get_(?:ports|pins|cells|clocks|nets))\s+(\{[^{}\[\]$]*\}|[A-Za-z0-9_./*?:-]+)\s*\]")
+CLOCK_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_.\[\]]*")
 MAX_BYTES = 32 * 1024**2
 MAX_COMMANDS = 50000
 MAX_COMMAND = 65536
@@ -121,9 +122,23 @@ def clock_declarations(items, artifact_id):
         elif row["command"] == "set_clock_groups" and re.search(r"(?:^|\s)-asynchronous(?:\s|$)", text):
             groups = []
             for part in re.split(r"(?:^|\s)-group\s+", text)[1:]:
-                part = re.split(r"\s-[a-z]", part)[0]
-                names = [n for m in re.finditer(r"\[get_clocks\s+(\{[^{}]*\}|\S+?)\s*\]", part) for n in m[1].strip("{}").split()]
-                groups.append(names or part.strip().strip("{}").split())
+                part = re.split(r"\s-[a-z]", part)[0].strip()
+                selector = re.fullmatch(r"\[get_clocks\s+(\{[^{}]*\}|[^\s\[\]{}]+)\s*\]", part)
+                value = selector[1] if selector else part
+                if value.startswith("{") and value.endswith("}"):
+                    names = value[1:-1].split()
+                elif not selector and part.startswith("["):
+                    names = []
+                else:
+                    names = [value]
+                if not names or any(not CLOCK_NAME.fullmatch(n) for n in names):
+                    groups = []
+                    break
+                groups.append(names)
+            # Wildcards, other object types and overlapping groups cannot establish
+            # an explicit relation between named clocks without Tcl evaluation.
+            if len(set(n for group in groups for n in group)) != sum(map(len, groups)):
+                continue
             for i, left in enumerate(groups):
                 for right in groups[i + 1:]:
                     for a in left:
@@ -180,12 +195,20 @@ def main():
     parser.add_argument("--profile")
     parser.add_argument("--artifact", required=True)
     parser.add_argument("--offset", type=int, default=0)
+    parser.add_argument("--clock-declarations", action="store_true",
+                        help="Show explicit clock declarations and asynchronous relations")
     args = parser.parse_args()
     model = model_loader.load(args.project, args.profile)
     source = model.sources.get(args.artifact)
     if not source or source.path.suffix.lower() != ".sdc":
         parser.error("Registered SDC artifact required")
-    print(json.dumps(page(inspect(source), args.offset), ensure_ascii=True))
+    items = inspect(source)
+    if args.clock_declarations:
+        clocks, relations = clock_declarations(items, args.artifact)
+        result = dict(clocks=clocks, relations=relations)
+    else:
+        result = page(items, args.offset)
+    print(json.dumps(result, ensure_ascii=True))
 
 
 if __name__ == "__main__":
