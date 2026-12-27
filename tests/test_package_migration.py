@@ -271,6 +271,10 @@ class DistributionTest(unittest.TestCase):
             names = {n.split("/", 1)[1] for n in t.getnames() if "/" in n}
         for needed in ("pyproject.toml", "src/sael/cli/main.py", "src/sael/server/app.py", "model_loader.py"):
             self.assertIn(needed, names)
+            registered = {line.removeprefix("include ") for line in
+                          (ROOT / "MANIFEST.in").read_text(encoding="utf8").splitlines()
+                          if line.startswith("include ")}
+            self.assertFalse(registered - names, "missing sdist resources: " + repr(sorted(registered - names)[:10]))
 
 
 class MoveLedgerTest(unittest.TestCase):
