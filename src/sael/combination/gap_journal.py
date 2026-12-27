@@ -5,6 +5,7 @@ and journal entries are committed in the same SQLite transaction.
 """
 from contextlib import closing
 from dataclasses import asdict
+from datetime import datetime, timezone
 import json
 from pathlib import Path
 import sqlite3
@@ -16,11 +17,19 @@ def _encode(value):
     return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(',', ':'), allow_nan=False)
 
 
+def _view(state):
+    return dict(review=state.review, disposition=state.disposition, head=state.head)
+
+
 def _state(raw):
     data = json.loads(raw)
     for key in ('target_refs', 'inspected_units', 'missing_units', 'history'):
         data[key] = tuple(data[key])
     return GapState(**data)
+
+
+def _has_table(db, name):
+    return db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (name,)).fetchone() is not None
 
 
 class GapJournal:
@@ -43,6 +52,40 @@ class GapJournal:
             gap_id TEXT NOT NULL REFERENCES gap_state(gap_id), revision INTEGER NOT NULL,
             state TEXT NOT NULL, PRIMARY KEY(gap_id, revision))''')
 
+    def _ensure_log(self, db):
+        """Create the append-only log once inside the caller's write transaction."""
+        if _has_table(db, 'gap_log'):
+            return
+        db.execute('''CREATE TABLE gap_log (
+            seq INTEGER PRIMARY KEY AUTOINCREMENT, action_id TEXT NOT NULL, gap_id TEXT NOT NULL,
+            kind TEXT NOT NULL, payload TEXT NOT NULL, applied INTEGER NOT NULL,
+            at TEXT, previous TEXT, after TEXT NOT NULL)''')
+        notes = {}
+        if _has_table(db, 'gap_approval_meta'):
+            notes = {row[0]: row[1:] for row in db.execute(
+                'SELECT action_id,seq,at,previous,after FROM gap_approval_meta')}
+        legacy = []
+        if _has_table(db, 'gap_action'):
+            for action_id, gap_id, payload, applied, result in db.execute(
+                    'SELECT action_id,gap_id,payload,applied,result FROM gap_action ORDER BY rowid'):
+                seq, at, previous, _ = notes.get(action_id, (0, None, None, None))
+                legacy.append((seq, action_id, gap_id, 'action', payload, applied, at, previous,
+                               _encode(_view(_state(result)))))
+        if _has_table(db, 'gap_reassessment'):
+            for action_id, gap_id, payload in db.execute(
+                    'SELECT action_id,gap_id,payload FROM gap_reassessment ORDER BY rowid'):
+                seq, at, previous, after = notes.get(action_id, (0, None, None, None))
+                legacy.append((seq, action_id, gap_id, 'reassess', payload, 1, at, previous, after))
+        legacy.sort(key=lambda row: row[0])
+        db.executemany('INSERT INTO gap_log (action_id,gap_id,kind,payload,applied,at,previous,after) '
+                       'VALUES (?,?,?,?,?,?,?,?)', [row[1:] for row in legacy])
+
+    def _log(self, db, action_id, gap_id, kind, payload, applied, previous, after):
+        at = datetime.now(timezone.utc).isoformat(timespec='seconds')
+        db.execute('INSERT INTO gap_log (action_id,gap_id,kind,payload,applied,at,previous,after) '
+                   'VALUES (?,?,?,?,?,?,?,?)',
+                   (action_id, gap_id, kind, payload, int(applied), at, _encode(previous), _encode(after)))
+
     def _initialize(self, db, state):
         if (state.review, state.disposition, state.head, state.history) != ('candidate', 'open', None, ()):
             raise ValueError('Initial candidate required')
@@ -61,6 +104,7 @@ class GapJournal:
         with closing(self._connect()) as db, db:
             self._ensure_tables(db)
             db.execute('BEGIN IMMEDIATE')
+            self._ensure_log(db)
             return self._initialize(db, state)
 
     def read(self, gap_id):
@@ -112,6 +156,7 @@ class GapJournal:
             raise ValueError('New candidate required')
         with closing(self._connect()) as db, db:
             db.execute('BEGIN IMMEDIATE')
+            self._ensure_log(db)
             if review_event is not None:
                 db.execute('''CREATE TABLE IF NOT EXISTS gap_reassessment (
                     action_id TEXT PRIMARY KEY, gap_id TEXT NOT NULL, payload TEXT NOT NULL)''')
@@ -135,27 +180,39 @@ class GapJournal:
             if review_event is not None:
                 db.execute('INSERT INTO gap_reassessment VALUES (?,?,?)',
                            (review_event['id'], candidate.gap_id, _encode(review_event)))
+                self._log(db, review_event['id'], candidate.gap_id, 'reassess', _encode(review_event), True,
+                          _view(old), _view(candidate))
         return candidate
 
     def history(self, gap_id):
-        """Approval-history entries (GapApprovalEntry) in submission order, pending ones included."""
+        """Approval-history entries (GapApprovalEntry) in submission order, pending and re-evaluations included.
+
+        Rows stored before timestamps were recorded have at and previousState set to None.
+        """
         if not Path(self.path).exists():
             return []
-        with closing(self._connect()) as db:
-            try:
-                rows = db.execute('SELECT payload,applied,result FROM gap_action WHERE gap_id=? ORDER BY rowid',
-                                  (gap_id,)).fetchall()
-            except sqlite3.OperationalError:
-                rows = []
+        with closing(self._connect()) as db, db:
+            db.execute('BEGIN IMMEDIATE')
+            self._ensure_log(db)
+            rows = db.execute('SELECT kind,payload,applied,at,previous,after FROM gap_log '
+                              'WHERE gap_id=? ORDER BY seq', (gap_id,)).fetchall()
         entries = []
-        for payload, applied, result in rows:
-            action, after = json.loads(payload), json.loads(result)
-            entries.append(dict(
-                kind='GapApprovalEntry', actionId=action['id'], gapRef=action['gapRef'],
-                gapRevision=action['gapRevision'], gapDigest=action['gapDigest'], profileId=action['profileId'],
-                previousActionId=action['previousActionId'], action=action['action'],
-                actorId=action.get('actorId'), applied=bool(applied), reviewAfter=after['review'],
-                dispositionAfter=after['disposition'], headAfter=after['head']))
+        for kind, payload, applied, at, previous, after in rows:
+            event, view = json.loads(payload), json.loads(after)
+            if kind == 'reassess':
+                who = dict(actionId=event['id'], gapRef=gap_id, gapRevision=event['expectedRevision'],
+                           gapDigest=event['expectedDigest'], profileId=event['profileId'],
+                           previousActionId=event['previousActionId'], action='reassess',
+                           actorId=event['actorId'], reason=event['reason'])
+            else:
+                who = dict(actionId=event['id'], gapRef=event['gapRef'], gapRevision=event['gapRevision'],
+                           gapDigest=event['gapDigest'], profileId=event['profileId'],
+                           previousActionId=event['previousActionId'], action=event['action'],
+                           actorId=event.get('actorId'), reason=event.get('reason'))
+            entries.append(dict(kind='GapApprovalEntry', **who, at=at,
+                                previousState=json.loads(previous) if previous else None,
+                                nextState=dict(view), applied=bool(applied), reviewAfter=view['review'],
+                                dispositionAfter=view['disposition'], headAfter=view['head']))
         return entries
 
     def read_version(self, gap_id, revision):
@@ -174,6 +231,7 @@ class GapJournal:
             if initial is not None:
                 self._ensure_tables(db)
             db.execute('BEGIN IMMEDIATE')
+            self._ensure_log(db)
             if initial is not None:
                 if initial.gap_id != action['gapRef']:
                     raise GapConflict('Initial gap identity differs')
@@ -205,6 +263,8 @@ class GapJournal:
             else:
                 db.execute('INSERT INTO gap_action VALUES (?,?,?,?,?)',
                            (action['id'], state.gap_id, payload, int(applied), raw))
+            if not prior or (int(applied), raw) != (prior[1], prior[2]):
+                self._log(db, action['id'], state.gap_id, 'action', payload, applied, _view(state), _view(result))
             if applied:
                 db.execute('UPDATE gap_state SET state=? WHERE gap_id=?', (raw, state.gap_id))
         return result, applied

@@ -1910,8 +1910,47 @@
               "content": {
                 "application/json": {
                   "schema": {
-                    "type": "object",
-                    "additionalProperties": true
+                    "oneOf": [
+                      {
+                        "type": "object",
+                        "required": ["snapshotId", "profileId", "kinds", "total", "queueId", "summary", "filters", "items", "next"],
+                        "properties": {
+                          "snapshotId": {"type": "string"},
+                          "profileId": {"type": "string"},
+                          "kinds": {"type": "array", "items": {"type": "string"}},
+                          "total": {"type": "integer", "minimum": 0},
+                          "queueId": {"type": "string"},
+                          "summary": {"type": "object"},
+                          "filters": {"type": "object"},
+                          "items": {"type": "array", "items": {"type": "object"}},
+                          "next": {"type": ["integer", "null"]}
+                        }
+                      },
+                      {
+                        "type": "object",
+                        "required": ["items", "next"],
+                        "properties": {
+                          "items": {"type": "array", "items": {"type": "object"}},
+                          "next": {"type": ["integer", "null"]}
+                        }
+                      },
+                      {
+                        "type": "object",
+                        "required": ["id", "version", "state", "reason", "approvedScope", "approvedDigest", "reviewer", "action", "recordedAt", "previousVersion"],
+                        "properties": {
+                          "id": {"type": "string"},
+                          "version": {"type": "integer", "minimum": 0},
+                          "state": {"type": "string"},
+                          "reason": {"type": "string"},
+                          "approvedScope": {"type": ["array", "null"], "items": {"type": "string"}},
+                          "approvedDigest": {"type": ["string", "null"]},
+                          "reviewer": {"type": "string"},
+                          "action": {"type": "string"},
+                          "recordedAt": {"type": "string"},
+                          "previousVersion": {"type": "integer", "minimum": 0}
+                        }
+                      }
+                    ]
                   }
                 }
               }
@@ -28327,19 +28366,54 @@
             }
           },
           "400": {
-            "description": "Invalid parameter"
+            "description": "Invalid parameter",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "403": {
-            "description": "Source access denied"
+            "description": "Source access denied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "404": {
-            "description": "Artifact unavailable"
+            "description": "Artifact unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "409": {
-            "description": "Snapshot/profile conflict"
+            "description": "Snapshot/profile conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "422": {
-            "description": "Invalid or oversized model"
+            "description": "Invalid or oversized model",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -28508,19 +28582,54 @@
             }
           },
           "400": {
-            "description": "Invalid parameter"
+            "description": "Invalid parameter",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "403": {
-            "description": "Source access denied"
+            "description": "Source access denied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "404": {
-            "description": "Artifact unavailable"
+            "description": "Artifact unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "409": {
-            "description": "Snapshot/profile conflict"
+            "description": "Snapshot/profile conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           },
           "422": {
-            "description": "Invalid or oversized model"
+            "description": "Invalid or oversized model",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -36362,6 +36471,81 @@
             ],
             "description": "null when the stored action predates actor recording."
           },
+          "at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "UTC time the outcome was recorded; null for rows stored before recording."
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "previousState": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "review": {
+                    "enum": [
+                      "candidate",
+                      "confirmed",
+                      "rejected",
+                      "stale"
+                    ]
+                  },
+                  "disposition": {
+                    "enum": [
+                      "open",
+                      "needs_input",
+                      "draft_ready",
+                      "awaiting_change",
+                      "recheck",
+                      "resolved",
+                      "accepted_risk"
+                    ]
+                  },
+                  "head": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/GapId"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "review",
+                  "disposition",
+                  "head"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Review state before this action; null for rows stored before recording."
+          },
+          "nextState": {
+            "$ref": "#/components/schemas/GapApprovalEntry/properties/previousState",
+            "description": "Review state after this action; null for rows stored before recording."
+          },
           "applied": {
             "type": "boolean"
           },
@@ -36405,6 +36589,10 @@
           "previousActionId",
           "action",
           "actorId",
+          "at",
+          "reason",
+          "previousState",
+          "nextState",
           "applied",
           "reviewAfter",
           "dispositionAfter",
