@@ -33,6 +33,9 @@ MUTATIONS = (
 
 DATA_ORDER = ('data-order-mutant', 'rd_data <= mem[rd_ptr];',
               'rd_data <= mem[next_ptr(rd_ptr)];', 'CP-01 data order')
+# Comment-only edit: a fixed-width shift of every anchor. Expected to behave exactly like the baseline.
+COMMENT_SHIFT_LINES = '// MUT-10 comment shift\n' * 10
+CONTROL_MODES = ('baseline', 'MUT-10')
 
 
 def mutation_cases(raw, *, all_mutations=False, selected=None):
@@ -41,13 +44,17 @@ def mutation_cases(raw, *, all_mutations=False, selected=None):
         raise ValueError('Choose all mutations or specific mutations')
     catalog = {name: (name, before, after, expected) for name, before, after, expected in MUTATIONS}
     catalog['DATA-ORDER'] = DATA_ORDER
-    names = (['DATA-ORDER', *(name for name, *_ in MUTATIONS)] if all_mutations else
+    catalog['MUT-10'] = ('MUT-10', None, None, None)
+    names = (['DATA-ORDER', *(name for name, *_ in MUTATIONS), 'MUT-10'] if all_mutations else
              list(dict.fromkeys(selected)) if selected else ['DATA-ORDER'])
     cases = [('baseline', raw, None)]
     for name in names:
         if name not in catalog:
             raise ValueError('Unknown mutation: ' + name)
         mode, before, after, expected = catalog[name]
+        if before is None:
+            cases.append((mode, COMMENT_SHIFT_LINES + raw, None))
+            continue
         if raw.count(before) != 1:
             raise ValueError('Review mutation against current RTL: ' + name)
         cases.append((mode, raw.replace(before, after), expected))
@@ -251,11 +258,13 @@ def run(verilator, make, make_args=(), sva=False, mutations=False, mutation_ids=
             output = proc.stdout + proc.stderr
             if sva_control:
                 passed = proc.returncode != 0 and 'Assertion failed' in output and 'a_full_reject' in output
-            elif mode == 'baseline':
-                decision_rows = decision_observations(rows, output)
+            elif expected is None:
+                observed = decision_observations(rows, output)
+                if mode == 'baseline':
+                    decision_rows = observed
                 passed = (proc.returncode == 0 and output.count('ROW_PASS ') == len(rows)
-                          and len(decision_rows) == len(rows)
-                          and all(r['observed'] == r['expected'] for r in decision_rows)
+                          and len(observed) == len(rows)
+                          and all(r['observed'] == r['expected'] for r in observed)
                           and 'CP_PASS VP-FIFO-001-01 CP-01' in output and output.count('CASE_PASS ') == 12)
             else:
                 passed = proc.returncode == 1 and any(
@@ -314,7 +323,7 @@ def write_split_logs(report, folder):
     folder.mkdir(parents=True, exist_ok=True)
     normal, fault = [], []
     for r in report.get('results', []):
-        (normal if r['mode'] == 'baseline' else fault).append(dict(r, source='verilator'))
+        (normal if r['mode'] in CONTROL_MODES else fault).append(dict(r, source='verilator'))
     for r in report.get('analysis', {}).get('results', []):
         (normal if r['kind'] == 'control' else fault).append(dict(r, source='analysis'))
     for name, rows in (('normal-operation-log.json', normal), ('fault-operation-log.json', fault)):
@@ -331,7 +340,7 @@ def main():
     parser.add_argument('--sva-control', action='store_true', help='Require the full-reject SVA negative control to fail')
     selection = parser.add_mutually_exclusive_group()
     selection.add_argument('--mutations', action='store_true', help='Run all isolated behavioral mutations')
-    selection.add_argument('--mutation', action='append', choices=[m[0] for m in MUTATIONS] + ['DATA-ORDER'],
+    selection.add_argument('--mutation', action='append', choices=[m[0] for m in MUTATIONS] + ['DATA-ORDER', 'MUT-10'],
                            help='Run a specific mutation; repeat to select more')
     parser.add_argument('--analysis', action='store_true',
                         help='Also run MUT-09..12 analysis mutations into the same report')
