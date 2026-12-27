@@ -36,13 +36,19 @@ class RasContract(unittest.TestCase):
         self.assertEqual(ras.evaluate_case(SECDED, inj([1, 1]), expectations=exp, observed=exp)['verdict'], 'unknown')
 
     def test_d01_one_bit_is_corrected_including_check_bit(self):
+        layout = ["data"] * 64 + ["check"] * 8
         for pos, kinds in (([3], ["data"]), ([66], ["check"])):
-            r = ras.evaluate_case(SECDED, inj(pos))
+            r = ras.evaluate_case(SECDED, inj(pos), layout=layout)
             self.assertEqual((r["guarantee"], r["weight"], r["bitKinds"]), ("corrected", 1, kinds))
+        r = ras.evaluate_case(SECDED, inj([66]))
+        self.assertEqual((r["guarantee"], r["weight"], r["bitKinds"]), ("corrected", 1, "unknown"))
 
     def test_d02_two_bits_detected_not_corrected(self):
-        r = ras.evaluate_case(SECDED, inj([3, 66]))
+        layout = ["data"] * 64 + ["check"] * 8
+        r = ras.evaluate_case(SECDED, inj([3, 66]), layout=layout)
         self.assertEqual((r["guarantee"], r["bitKinds"]), ("detected_uncorrectable", ["check", "data"]))
+        r = ras.evaluate_case(SECDED, inj([3, 66]), layout=["data"] * 70)
+        self.assertEqual(r["bitKinds"], "unknown")
 
     def test_d03_three_or_more_not_guaranteed(self):
         r = ras.evaluate_case(SECDED, inj([1, 2, 3]), expectations=dict(correction="none"), observed=dict(correction="none"))

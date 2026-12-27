@@ -79,6 +79,12 @@ class RasContract(unittest.TestCase):
         self.assertEqual(codes([mod(PROT, snapshotId="OLD"), FAULT]), ["RAS-STALE", "RAS-REF"])
         self.assertEqual(codes([PROT], profile="other"), ["RAS-STALE"])
 
+    def test_source_anchor_resolution_when_anchor_set_is_given(self):
+        self.assertEqual([f["code"] for f in ml.check_ras_records([PROT], "SNAP1", "default", anchor_ids={"ANC-RAS-1"})], [])
+        self.assertEqual([f["code"] for f in ml.check_ras_records([PROT], "SNAP1", "default", anchor_ids={"ANC-OTHER"})],
+                         ["RAS-ANCHOR-MISSING"])
+        self.assertEqual(codes([PROT]), [])
+
     def test_id_instance_and_approval(self):
         self.assertEqual(codes([mod(PROT, id="prot-1")]), ["RAS-SCHEMA"])
         self.assertEqual(codes([mod(PROT, instancePath=[])]), ["RAS-SCHEMA"])

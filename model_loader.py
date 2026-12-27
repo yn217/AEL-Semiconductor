@@ -2546,10 +2546,11 @@ def ras_validator():
     return Draft202012Validator(read_object(Path(__file__).resolve().parent / "contracts/schemas/ras-contract-candidate.schema.json"))
 
 
-def check_ras_records(records, snapshot_id, profile_id):
+def check_ras_records(records, snapshot_id, profile_id, anchor_ids=None):
     """docs/46 §9.1 candidate check. Returns findings; never infers missing values.
 
     Records of another snapshot/profile are reported as stale and are not used to resolve refs.
+    sourceAnchorRefs are resolved only when anchor_ids is given.
     """
     findings = []
 
@@ -2573,6 +2574,8 @@ def check_ras_records(records, snapshot_id, profile_id):
     by_id = {r["id"]: r for r in valid}
     syndrome_classes = {}
     for r in valid:
+        if anchor_ids is not None and not set(r["sourceAnchorRefs"]) <= set(anchor_ids):
+            add("RAS-ANCHOR-MISSING", r, "sourceAnchorRefs not found among current-snapshot anchors")
         if r["kind"] == "Protection":
             width = r["dataBits"] + r["checkBits"]
             for field in ("guaranteedDetection", "guaranteedCorrection"):

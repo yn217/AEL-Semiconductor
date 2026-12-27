@@ -2,7 +2,8 @@
 this is a library with no schema/OpenAPI type. Nothing is inferred from codeKind or RTL: a guarantee exists only when the
 Protection record states it, and missing evidence yields "unknown" instead of a verdict.
 
-Codeword layout: positions 0..dataBits-1 are data bits, dataBits..dataBits+checkBits-1 are check bits.
+Codeword layout is not in the spec: bit kinds are reported only when the caller supplies a layout
+(one "data"/"check" entry per codeword bit), otherwise they are "unknown".
 Guarantee fields are the largest error weight guaranteed corrected/detected (int) or None when unspecified.
 
 Comparison side (docs/46 §9.4): judgement lives here, the viewer only renders. A missing expectation or observation is
@@ -48,7 +49,7 @@ def check_protection(protection):
     return findings
 
 
-def check_injection_case(protection, injection):
+def check_injection_case(protection, injection, layout=None):
     """Injection point and bit/weight checks. Returns (findings, weight, bitKinds); weight is the distinct flipped count."""
     findings, label = [], _label(injection)
     if injection.get("targetRef") not in (protection.get("protectedRefs") or []):
@@ -68,7 +69,10 @@ def check_injection_case(protection, injection):
     if bad:
         findings.append(dict(code="BIT_OUT_OF_RANGE", positions=bad, **label))
         return findings, None, None
-    kinds = sorted({"data" if p < data else "check" for p in positions})
+    if layout is None or len(layout) != data + check or any(k not in ("data", "check") for k in layout):
+        kinds = "unknown"
+    else:
+        kinds = sorted({layout[p] for p in positions})
     return findings, len(set(positions)), kinds
 
 
@@ -125,13 +129,13 @@ def scrub_write_priority(priority):
     return dict(status="undefined", winner=None) if priority is None else dict(status="defined", winner=priority)
 
 
-def evaluate_case(protection, injection, error_classes=(), expectations=None, observed=None, observe_point=None):
+def evaluate_case(protection, injection, error_classes=(), expectations=None, observed=None, observe_point=None, layout=None):
     """One fault-injection case. Each aspect (correction, detection, notification, dataReturn, scrubWriteback, retry,
     poison, irq) is judged separately: expected value from `expectations`, compared with `observed` when supplied.
     Absent expectation -> unknown; observation compared only against a stated expectation."""
     expectations, observed = expectations or {}, observed or {}
     findings = check_protection(protection)
-    inj_findings, weight, kinds = check_injection_case(protection, injection)
+    inj_findings, weight, kinds = check_injection_case(protection, injection, layout)
     findings += inj_findings
     if observe_point is not None and injection.get("point") in POINTS and observe_point != injection["point"]:
         findings.append(dict(code="INJECTION_OBSERVATION_MISMATCH", injected=injection["point"], observed=observe_point))
