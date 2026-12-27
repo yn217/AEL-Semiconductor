@@ -427,6 +427,17 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
     }catch(error){if(!controller.signal.aborted&&ticket===seekGeneration)$('cursor').textContent=error.message}
     finally{if(activeSeek===controller)activeSeek=null}
   }
+  const cursorSignalIndexes=new WeakMap()
+  function cursorSignals(){
+    if(activeSignal===null)return wave.signals
+    let index=cursorSignalIndexes.get(wave)
+    if(!index){
+      index=new Map(wave.signals.map(signal=>[signal.id,signal]))
+      cursorSignalIndexes.set(wave,index)
+    }
+    const signal=index.get(activeSignal)
+    return signal?[signal]:[]
+  }
   function setCursor(tick){
     if(!wave||tick<BigInt(wave.start)||tick>BigInt(wave.end))return
     cursor=tick
@@ -436,7 +447,7 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
     const status=$('cursor'), radix=$('radix').value
     let changed=cursorWave!==wave||summarySignal!==activeSignal
     cursorWave=wave;summarySignal=activeSignal
-    const signals=activeSignal===null?wave.signals:wave.signals.filter(s=>s.id===activeSignal)
+    const signals=cursorSignals()
     for(const signal of signals){
       const value=cursorValue(signal,tick)
       let formatted=formattedValues.get(signal)
