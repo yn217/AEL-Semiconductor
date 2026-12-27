@@ -107,6 +107,14 @@ def lock_state(locked, start_seen, end_seen, owner_present, owner_gone_rule):
         raise ValueError("owner_gone_rule must be 'release', 'hold' or None")
     if end_seen is True and start_seen is False:
         return dict(status="inconsistent", reason="lock end without start")
+    if locked is False and start_seen is True:
+        if end_seen is True:
+            return dict(status="unknown", reason="simultaneous lock start and end ordering unspecified")
+        if end_seen is None or owner_present is None:
+            return dict(status="unknown", reason="lock start or owner not established")
+        if owner_present is False:
+            return dict(status="inconsistent", reason="lock start without an owner")
+        return dict(status="locked")
     if locked is True and end_seen is True:
         return dict(status="released")
     if locked is True and owner_present is False:
