@@ -44,8 +44,15 @@ class GateTest(unittest.TestCase):
         reviews = [dict(human, gateId=g) for g in ("G7", "G8")]
         self.assertIn('EXPECTED_SET_PROVISIONAL', gate.evaluate_gui_gates(
             [ob('O1')], manifests, [], specs, baseline, reviews)['gates']['G0']['reasons'])
+        self.assertIn('DENOMINATOR_REVIEW_REQUIRED', gate.evaluate_gui_gates(
+            [ob('O1')], manifests, [], specs, baseline, reviews, provisional=False)['gates']['G0']['reasons'])
+        baseline['denominatorReview'] = dict(human, scopeComplete=True,
+            obligationSetDigest=gate.obligation_set_digest([ob('O1')]))
         self.assertEqual(gate.evaluate_gui_gates([ob("O1")], manifests, [], specs, baseline, reviews,
                                                 provisional=False)["status"], "PASS")
+        self.assertIn('DENOMINATOR_REVIEW_REQUIRED', gate.evaluate_gui_gates(
+            [ob('O1', expected='changed')], manifests, [], specs, baseline, reviews,
+            provisional=False)['gates']['G0']['reasons'])
         reviews[1]["reviewerId"] = "author"
         self.assertEqual(gate.evaluate_gui_gates([ob("O1")], manifests, [], specs, baseline, reviews)["status"], "BLOCKED")
         specs["G0"]["dependsOn"] = ["G8"]

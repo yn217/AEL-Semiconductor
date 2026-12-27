@@ -8,6 +8,8 @@
 
 出力は原文の網羅性、試験実行、承認を証明しない。候補にない規則の棚卸しと独立レビューを完了するまで分母は暫定とする。
 
+GUI Gate の G0 は `provisional: false` に加え、基準版の `denominatorReview` を要求する。人間の承認記録に `scopeComplete: true`、基準の `commitSha`、`specRevision`、`fixtureDigest`、`obligation_set_digest` で計算した `obligationSetDigest` を含める。義務の変更後は再レビューが必要となる。
+
 ## 1920×1080 内蔵ブラウザ画面記録
 
 同期FIFOのDEMO fixtureを内蔵ブラウザで操作し、指定viewportで取得した画面を掲載する。
