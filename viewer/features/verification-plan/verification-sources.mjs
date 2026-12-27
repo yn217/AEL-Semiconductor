@@ -65,7 +65,8 @@ export function setupVerificationSources(button,{request,snapshot,getSelection=(
     }
     return result
   }
-  function revokeReviewAccess(host){
+  function revokeReviewAccess(host,notify=true){
+    if(notify)channel?.postMessage({type:'access-unconfirmed',snapshotId:snapshot.snapshotId,profileId:snapshot.profileId})
     reviewController?.abort()
     drafts.clear()
     histories.clear()
@@ -319,6 +320,7 @@ export function setupVerificationSources(button,{request,snapshot,getSelection=(
       window.addEventListener('offline',connectionChanged,{signal})
       window.addEventListener('online',connectionChanged,{signal})
       if(channel)channel.onmessage=({data:notice})=>{
+        if(notice?.type==='access-unconfirmed'&&notice.snapshotId===ctx.snapshotId&&notice.profileId===ctx.profileId){revokeReviewAccess(host,false);return}
         if(notice?.snapshotId!==ctx.snapshotId||notice?.profileId!==ctx.profileId||notice?.traceId!==traceId)return
         if(!ctx.aspects.includes(notice.aspect)||notice.version<=data.judgments[notice.aspect].version)return
         externallyChanged=true
