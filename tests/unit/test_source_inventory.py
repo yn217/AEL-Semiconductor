@@ -289,6 +289,30 @@ class Disposition(unittest.TestCase):
         self.assertTrue(si.build("A", lines, one + [("Y", span(3, 3, lines=lines))])["complete"])
         self.assertFalse(si.build("A", [], [])["complete"])             # nothing inventoried is never 'complete'
 
+    def test_a_table_cell_names_its_row_and_column_headers(self):
+        lines = ["|信号|意味|", "|---|---|", "|clk|同期|"]
+        cell = self.mark(lines, [])[("table_cell", 3, 1)]
+        self.assertEqual((cell["rowHeader"], cell["columnHeader"]), ("clk", "意味"))
+        self.assertEqual(cell["diagnostics"], [])
+
+    def test_a_row_with_another_cell_count_is_flagged_instead_of_guessed(self):
+        lines = ["|信号|意味|", "|---|---|", "|clk|"]
+        cell = self.mark(lines, [])[("table_cell", 3, 0)]
+        self.assertEqual(cell["diagnostics"], ["table_shape_mismatch"])
+        self.assertEqual(cell["columnHeader"], "信号")
+        self.assertNotIn(("table_cell", 3, 1), self.mark(lines, []))
+
+    def test_each_unit_carries_its_processing_state_and_an_unclassified_disposition(self):
+        lines = ["- a", "  b", "tail"]
+        rows = si.mark(si.units("A", lines), [("ANC", span(1, 2, lines=lines))])
+        states = {r["kind"] + str(r["startLine"]): r["processingState"] for r in rows}
+        self.assertEqual(states, {"list_item1": "candidate_extracted", "paragraph3": "unprocessed"})
+        item = rows[0]
+        self.assertEqual(item["sourceDisposition"], dict(unitId=item["id"], requirementRefs=["ANC"],
+                         classification="unclassified", reason=None, reviewRef=None))
+        partial = si.mark(si.units("A", lines), [("ANC", span(1, 1, lines=lines))])[0]
+        self.assertEqual(partial["processingState"], "needs_review")
+
 
 class IndexedLineWindows(unittest.TestCase):
     def test_inventory_matches_eager_input_across_blocks(self):

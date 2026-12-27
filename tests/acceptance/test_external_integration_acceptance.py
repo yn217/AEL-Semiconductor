@@ -30,7 +30,7 @@ def api():
     return external_integration
 
 
-STATE = dict(snapshotId="snap-1", profileId="default", artifactDigest="new")
+STATE = dict(snapshotId="snap-1", profileId="default", artifactDigest="new", mappingApproved=True)
 MANIFEST = dict(toolId="diagram-harness", toolVersion="1", contractVersion="1",
                 readCapabilities=["read"], writeCapabilities=[], limitations=[],
                 selectionKinds=["instance", "port", "net", "signal_slice", "time_range", "diagram_element"],

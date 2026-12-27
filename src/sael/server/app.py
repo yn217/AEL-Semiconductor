@@ -7013,7 +7013,9 @@ class Handler(BaseHTTPRequestHandler):
                 if (set(body) not in (head | {"request"}, head | {"reverse"})
                         or not isinstance(body["snapshotId"], str) or not isinstance(body["artifactId"], str)
                         or not isinstance(body["binding"], dict)
-                        or not isinstance(body.get("request", body.get("reverse")), dict)):
+                        or not isinstance(body.get("request", body.get("reverse")), dict)
+                        or ("request" in body and (not isinstance(body["request"].get("signalIds", []), list)
+                                                   or not all(isinstance(i, str) for i in body["request"].get("signalIds", []))))):
                     return self.error(400, "Invalid timing binding request")
                 model = self.state.versions[0] if self.state.versions else None
                 if model is None or model.snapshot_id != body['snapshotId']:
@@ -7029,6 +7031,9 @@ class Handler(BaseHTTPRequestHandler):
                 try:
                     meta, wave_signals = timing_binding.load(path)
                     if "request" in body:
+                        ids = body["request"].get("signalIds")
+                        if not isinstance(ids, list) or not all(isinstance(i, str) for i in ids):
+                            return self.error(400, "Invalid timing binding request")
                         result = timing_binding.resolve(body["binding"], body["request"], meta, wave_signals)
                         if result["status"] == "ok":
                             result["start"], result["end"] = str(result["start"]), str(result["end"])

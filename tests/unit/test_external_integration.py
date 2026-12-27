@@ -107,6 +107,19 @@ class T(unittest.TestCase):
         self.assertTrue(st["viewerUsable"])
         self.assertEqual(st["state"], "offline")
 
+    def test_echo_response_follows_same_conditions(self):
+        s = sess()
+        s.request_selection("c1")
+        s.mapping_approved = False
+        r = s.on_message(msg(), {"e1": ["L1"]})
+        self.assertIsNone(s.overlay)
+        self.assertTrue(r["needsUserAction"])
+        s2 = sess()
+        s2.request_selection("c1")
+        s2.follow = False
+        s2.on_message(msg(), {"e1": ["L1"]})
+        self.assertIsNone(s2.overlay)
+
 
 CUR = dict(snapshotId="S1", profileId="P1", artifactDigest="d1")
 
@@ -142,6 +155,14 @@ class SelectionTests(unittest.TestCase):
         self.assertEqual(ov["highlights"], ["u0"])
         self.assertEqual(ov["unsupported"], ["ghost"])
         self.assertEqual(ov["baseDigest"], before)
+
+    def test_reveal_requires_approved_mapping_and_follow(self):
+        m = sel_msg(artifactRef=dict(revisionDigest="d1", profileId="P1"))
+        manifest = dict(selectionKinds=["instance"])
+        mapping = {"u0": "T1"}
+        self.assertTrue(ei.resolve_selection(m, dict(CUR, mappingApproved=True), manifest, mapping, True)["autoReveal"])
+        self.assertFalse(ei.resolve_selection(m, dict(CUR), manifest, mapping, True)["autoReveal"])
+        self.assertFalse(ei.resolve_selection(m, dict(CUR, mappingApproved=True), manifest, mapping, False)["autoReveal"])
 
 
 class TimingTests(unittest.TestCase):

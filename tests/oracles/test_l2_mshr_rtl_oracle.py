@@ -76,7 +76,9 @@ def parse_trace(text):
             continue
         ev = dict(rst_n=1, req_ready=req_ready == "1", refill_violation=refill_violation == "1",
                   req=(int(req_id), int(req_addr, 16)) if req_valid == "1" else None,
-                  mem_hs=None, refill=None, resp_hs=None)
+                  mem_hs=None, refill=None, resp_hs=None,
+                  mem_out=(int(mem_entry), int(mem_line, 16), mem_ready == "1") if mem_valid == "1" else None,
+                  resp_out=(int(resp_id), int(resp_tag, 16), resp_ready == "1") if resp_valid == "1" else None)
         if mem_valid == "1" and mem_ready == "1":
             ev["mem_hs"] = int(mem_line, 16)
             ev["mem_bank"] = int(mem_bank)
@@ -103,6 +105,7 @@ def judge(text):
     failures = oracle.failures()
     env = [r for r in oracle.results if r["environmentViolation"]]
     return dict(edges=len(events), checks=len(oracle.results),
+                holds=sum(r["checkpoint"] in ("mem_hold", "resp_hold", "reset_quiet") for r in oracle.results),
                 requests=sum(1 for ev in events if ev.get("req") and ev["req_ready"]),
                 responses=sum(1 for ev in events if ev.get("resp_hs")), merges=merges,
                 stalls=sum(1 for r in oracle.results if r["checkpoint"] == "req_ready" and not r["expected"]),
@@ -182,14 +185,16 @@ def write_logs(log_dir, normal, faults):
     return log_dir / "normal_control.log", log_dir / "fault_control.log"
 
 
-def tr(rst_n=1, req=None, ready=0, mem=None, refill=None, viol=0, resp=None):
-    """One bench line for the parser tests."""
+def tr(rst_n=1, req=None, ready=0, mem=None, refill=None, viol=0, resp=None, mem_ready=None, resp_ready=None):
+    """One bench line for the parser tests; the output ready defaults to the valid."""
     req_valid, req_id, req_addr = (1, *req) if req else (0, 0, 0)
     mem_v, mem_e, mem_l = (1, *mem) if mem else (0, 0, 0)
     ref_v, ref_e = (1, refill) if refill is not None else (0, 0)
     resp_v, resp_id, resp_tag = (1, *resp) if resp else (0, 0, 0)
-    return (f"TR {rst_n} {req_valid} {ready} {req_id} {req_addr:x} {mem_v} {mem_v} {mem_e} {mem_l:x} "
-            f"{ref_v} 1 {ref_e} 0 {viol} {resp_v} {resp_v} {resp_id} {resp_tag:x} {mem_l % 2}")
+    mem_rdy = mem_v if mem_ready is None else mem_ready
+    resp_rdy = resp_v if resp_ready is None else resp_ready
+    return (f"TR {rst_n} {req_valid} {ready} {req_id} {req_addr:x} {mem_v} {mem_rdy} {mem_e} {mem_l:x} "
+            f"{ref_v} 1 {ref_e} 0 {viol} {resp_v} {resp_rdy} {resp_id} {resp_tag:x} {mem_l % 2}")
 
 
 class TraceParserAndLogTest(unittest.TestCase):
@@ -223,6 +228,27 @@ class TraceParserAndLogTest(unittest.TestCase):
     def test_malformed_line_is_rejected(self):
         with self.assertRaises(ValueError):
             parse_trace("TR 1 0 0\n")
+
+    def test_held_command_and_response_are_kept_until_accepted(self):
+        text = "\n".join([tr(req=(3, 0x100 << 6), ready=1), tr(mem=(2, 0x100), mem_ready=0),
+                          tr(mem=(2, 0x100), mem_ready=1), tr(refill=2), tr(resp=(3, 0x100), resp_ready=0),
+                          tr(resp=(3, 0x100), resp_ready=1), "END"])
+        result = judge(text)
+        self.assertEqual((result["oracle_errors"], result["holds"]), (0, 2), result)
+
+    def test_changed_held_command_and_response_fail(self):
+        command = "\n".join([tr(req=(3, 0x100 << 6), ready=1), tr(mem=(2, 0x100), mem_ready=0),
+                             tr(mem=(5, 0x100), mem_ready=1), "END"])
+        self.assertEqual(judge(command)["failed_checkpoints"], ["mem_hold"])
+        response = "\n".join([tr(req=(3, 0x100 << 6), ready=1), tr(mem=(2, 0x100)), tr(refill=2),
+                              tr(resp=(3, 0x100), resp_ready=0), tr(resp=(4, 0x100), resp_ready=1), "END"])
+        self.assertIn("resp_hold", judge(response)["failed_checkpoints"])
+
+    def test_outputs_after_reset_must_be_quiet(self):
+        quiet = judge("\n".join([tr(rst_n=0), tr(), "END"]))
+        self.assertEqual((quiet["oracle_errors"], quiet["holds"]), (0, 1))
+        valid = judge("\n".join([tr(rst_n=0), tr(mem=(0, 0x100), mem_ready=0), "END"]))
+        self.assertEqual(valid["failed_checkpoints"], ["reset_quiet"])
 
     def test_logs_are_separate(self):
         ok = dict(oracle_errors=0, env_unflagged=0, sva_failures=[], env_violations=2)

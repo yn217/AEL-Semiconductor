@@ -92,6 +92,23 @@ def check_reset_release(reset, clocks, *, destination_clock_running):
     return [dict(code="RELEASE_AFTER_EDGES", edges=reset["syncStages"], **label)]
 
 
+def check_release_order(resets):
+    """CRD-AT-04: resets feeding one destination clock need a declared, distinct release order; otherwise it is unknown."""
+    groups = {}
+    for reset in (resets if isinstance(resets, (list, tuple)) else ()):
+        if isinstance(reset, dict) and _name(reset.get("destClock")):
+            groups.setdefault(reset["destClock"], []).append(reset)
+    findings = []
+    for dest, group in sorted(groups.items()):
+        if len(group) < 2:
+            continue
+        orders = [r.get("releaseOrder") for r in group]
+        if any(type(o) is not int or o < 1 for o in orders) or len(set(orders)) != len(orders):
+            findings.append(dict(code="RELEASE_ORDER_UNKNOWN", destClock=dest,
+                                 ids=sorted(str(r.get("id")) for r in group)))
+    return findings
+
+
 def _date(value):
     """A strict YYYY-MM-DD date, or None."""
     from datetime import date
