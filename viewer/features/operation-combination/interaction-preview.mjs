@@ -112,14 +112,18 @@ export async function streamInteractionExport(fetchPage,write,kind,gapsOnly,sign
 }
 // Each value belongs to a specific edge and phase. Empty cells stay empty.
 export function timelineGrid(interaction){
-  const steps=[...interaction.steps].sort((a,b)=>a.edge-b.edge)
+  // Edge numbers are comparable only inside one clock domain.
+  const domains=[...new Set(interaction.steps.map(s=>s.domainRef||'未指定'))]
+  const domainOrder=new Map(domains.map((domain,i)=>[domain,i]))
+  const domainOf=step=>step.domainRef||'未指定'
+  const steps=[...interaction.steps].sort((a,b)=>domainOrder.get(domainOf(a))-domainOrder.get(domainOf(b))||a.edge-b.edge)
   const columns=['input','pre','sample','post']
   const positions=new Map(steps.map((step,i)=>[step.id,i])),rows=new Map()
   function put(kind,label,step,phase,value){
     const index=positions.get(step),column=columns.indexOf(phase)
     if(index===undefined||column<0)return
-    const key=JSON.stringify([kind,label])
-    if(!rows.has(key))rows.set(key,{kind,label,cells:new Map()})
+    const domain=domainOf(steps[index]), key=JSON.stringify([kind,label,domain])
+    if(!rows.has(key))rows.set(key,{kind,label,domain,cells:new Map()})
     const cells=rows.get(key).cells,position=index*4+column
     if(!cells.has(position))cells.set(position,[])
     cells.get(position).push(value)
@@ -130,13 +134,14 @@ export function timelineGrid(interaction){
     put('operation','動作',occurrence.stepRef,'sample',{value:occurrence.operationId+' · '+occurrence.phaseId+(occurrence.transactionRef?' · '+occurrence.transactionRef:'')})
   for(const expectation of interaction.expectations||[])
     put('expectation',expectation.observable,expectation.stepRef,expectation.phase,{value:expectation.value,expectation})
-  const gaps=new Map()
+  const gaps=new Map(), boundaries=new Map()
   for(let i=1;i<steps.length;i++){
     const previous=steps[i-1],current=steps[i]
+    if(domainOf(previous)!==domainOf(current))boundaries.set(i,{from:domainOf(previous),to:domainOf(current)})
     if(previous.domainRef===current.domainRef&&current.edge>previous.edge+1)
       gaps.set(i,{first:previous.edge+1,last:current.edge-1})
   }
-  return {steps,columns,gaps,rows:[...rows.values()]}
+  return {steps,columns,gaps,boundaries,domains,rows:[...rows.values()]}
 }
 
 // Only literal binary samples become wave lanes. Missing or conflicting
@@ -155,7 +160,7 @@ export function timelineWaves(grid,rows=grid.rows){
     }
     for(const [phase,points] of phases){
       points.sort((a,b)=>a.index-b.index)
-      lanes.push({kind:row.kind,label:row.label,phase,points})
+      lanes.push({kind:row.kind,label:row.label,domain:row.domain,phase,points})
     }
   }
   return lanes
@@ -1133,6 +1138,11 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
       let selectedExpectation=null
       const corner=node('th','信号 / 動作');corner.rowSpan=2;header.append(corner)
       for(const [i,step] of grid.steps.entries()){
+        const boundary=grid.boundaries.get(i)
+        if(boundary){
+          const divider=node('th','別 clock domain · 時刻比較不可')
+          divider.rowSpan=2;divider.className='timing-gap';header.append(divider)
+        }
         const gap=grid.gaps.get(i)
         if(gap){
           const omitted=node('th','E'+gap.first+'–E'+gap.last+' · 記録なし')
@@ -1216,13 +1226,17 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
         const positions=[]
         let xCursor=180
         for(let i=0;i<grid.steps.length;i++){
-          if(grid.gaps.has(i))xCursor+=40
+          if(grid.gaps.has(i)||grid.boundaries.has(i))xCursor+=40
           positions.push(xCursor);xCursor+=timelineZoom
         }
         const width=xCursor,visible=lanes.slice(wavePage*pageSize,(wavePage+1)*pageSize)
         const svg=shape('svg',{width,height:28+visible.length*34,role:'group','aria-label':'二値の候補波形'})
         for(const [i,step] of grid.steps.entries()){
-          const x=positions[i],gap=grid.gaps.get(i)
+          const x=positions[i],gap=grid.gaps.get(i),boundary=grid.boundaries.get(i)
+          if(boundary){
+            const marker=shape('text',{x:x-36,y:17},'∥')
+            marker.append(shape('title',{},boundary.from+' / '+boundary.to+' · 時刻比較不可'));svg.append(marker)
+          }
           if(gap){
             const marker=shape('text',{x:x-36,y:17},'…')
             marker.append(shape('title',{},'E'+gap.first+'–E'+gap.last+' · 記録なし'))
@@ -1233,7 +1247,7 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
         }
         for(const [i,lane] of visible.entries()){
           const top=28+i*34, high=top+6,low=top+25
-          const label=(lane.kind==='input'?'入力':'期待')+' · '+lane.label+' · '+lane.phase
+          const label=(lane.kind==='input'?'入力':'期待')+' · '+lane.label+' · '+lane.phase+(grid.domains.length>1?' · '+lane.domain:'')
           const title=shape('text',{x:4,y:top+17},label.length>22?label.slice(0,21)+'…':label)
           title.append(shape('title',{},label));svg.append(title)
           for(const point of lane.points){
@@ -1263,8 +1277,11 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
       }
       function renderRow(row){
         const tr=node('tr',''),label={input:'入力刺激',operation:'動作',expectation:'仕様上の期待'}[row.kind]
-        tr.append(node('th',label+' · '+row.label))
+        tr.append(node('th',label+' · '+row.label+(grid.domains.length>1?' · '+row.domain:'')))
         for(let column=0;column<grid.steps.length*4;column++){
+          if(column%4===0&&grid.boundaries.has(column/4)){
+            const divider=node('td','∥');divider.className='timing-gap';divider.title='別 clock domain · 時刻比較不可';tr.append(divider)
+          }
           if(column%4===0&&grid.gaps.has(column/4)){
             const gap=node('td','…');gap.className='timing-gap';gap.title='この edge 範囲の記録なし';tr.append(gap)
           }

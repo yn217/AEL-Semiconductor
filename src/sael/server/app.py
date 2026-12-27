@@ -6377,7 +6377,7 @@ class Handler(BaseHTTPRequestHandler):
                     elif body["operation"] in ("preview", "commit"):
                         result = human_review_store.decide(self.state.project, scope, p["metric"], p["target"],
                             p["actor"], p["decision"], p["reason"], p["version"], p["key"],
-                            p.get("previewDigest"), body["operation"] == "commit")
+                            p.get("previewDigest"), body["operation"] == "commit", due=p.get("due"), owner=p.get("owner"))
                     elif body["operation"] in ("bulk-preview", "bulk-commit"):
                         result = human_review_store.bulk_approve(self.state.project, scope, p["metric"], p["members"],
                             p["actor"], p["reason"], p["key"], p.get("previewDigest"),

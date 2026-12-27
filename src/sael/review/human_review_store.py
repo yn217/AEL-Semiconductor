@@ -172,7 +172,7 @@ def read_page(root, scope, sid, offset=0, limit=50):
         db.close()
 
 
-def decide(root, scope, sid, target, actor, decision, reason, version, key, preview=None, commit=False, *, _db=None):
+def decide(root, scope, sid, target, actor, decision, reason, version, key, preview=None, commit=False, *, due=None, owner=None, _db=None):
     if not isinstance(key, str) or not key or not isinstance(reason, str) or not reason.strip():
         raise ValueError("reason and idempotency key required")
     pol, pd = policy(root)
@@ -204,7 +204,18 @@ def decide(root, scope, sid, target, actor, decision, reason, version, key, prev
                 src.close()
             if queue["blocked"]:
                 raise ValueError("review dependencies are not approved")
-        token = digest([base.id, actor, decision, reason, version, key, pd])
+        extra = {}
+        if decision == "DEFER":
+            from datetime import date
+            try:
+                if not isinstance(due, str) or date.fromisoformat(due).isoformat() != due:
+                    raise ValueError()
+            except ValueError:
+                raise ValueError("有効な保留期限が必要です。") from None
+            if not isinstance(owner, str) or not owner.strip():
+                raise ValueError("保留担当が必要です。")
+            extra = dict(due=due, owner=owner.strip())
+        token = digest([base.id, actor, decision, reason, version, key, pd] + ([extra] if extra else []))
         existing = db.execute("SELECT body FROM decisions WHERE key=?", (key,)).fetchone()
         if existing:
             if json.loads(existing[0]).get("preview") != token: raise ValueError("idempotency key reused")
@@ -213,7 +224,7 @@ def decide(root, scope, sid, target, actor, decision, reason, version, key, prev
         if commit and preview != token: raise ValueError("preview changed")
         if decision == "APPROVE" and not base.author:
             raise ValueError("target author must be identified before approval")
-        updated, _ = review.apply_decision(current, dict(decision=decision, actor=actor, reason=reason),
+        updated, _ = review.apply_decision(current, dict(decision=decision, actor=actor, reason=reason, **extra),
             actor_roles=roles, idempotency_key=key, expected_version=version, now=time.time())
         if not commit:
             if _db is None: db.rollback()

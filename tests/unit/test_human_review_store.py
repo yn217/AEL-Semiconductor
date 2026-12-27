@@ -92,6 +92,13 @@ class HumanReviewStoreTest(unittest.TestCase):
                        (binding, "m", "T", 0, 1, 1, 0, 0, 0, 0, '["ref"]', "{}", 0, 0))
             db.close()
             with patch.object(reviews.dashboard, "selected", return_value=(dict(status="PUBLISHED", family="COV-004"), True)):
+                with self.assertRaises(ValueError):
+                    reviews.decide(root, scope, "m", "T", "alice", "DEFER", "waiting", 0, "defer")
+                defer = reviews.decide(root, scope, "m", "T", "alice", "DEFER", "waiting", 0, "defer",
+                                       due="2027-01-01", owner="bob")
+                with self.assertRaises(ValueError):
+                    reviews.decide(root, scope, "m", "T", "alice", "DEFER", "waiting", 0, "defer",
+                                   defer["previewDigest"], True, due="2027-01-02", owner="bob")
                 p = reviews.decide(root, scope, "m", "T", "alice", "APPROVE", "checked", 0, "a")
                 self.assertEqual(p["state"], "DECISION_PROPOSED")
                 self.assertEqual(reviews.read_page(root, scope, "m")["items"][0]["version"], 0)
