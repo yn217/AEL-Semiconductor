@@ -7,7 +7,7 @@ import change_impact
 
 
 def snap(sid, records, profile="P"):
-    return SimpleNamespace(root="R", profile=profile, snapshot_id=sid, records=records,
+    return SimpleNamespace(root="R", project_id="R", profile=profile, snapshot_id=sid, records=records,
                            record_digests={k: repr(sorted(v.items(), key=str)) for k, v in records.items()},
                            sources={}, resolved=set(), runs={})
 
@@ -59,6 +59,32 @@ class SpecDeltaImpact(unittest.TestCase):
         self.assertIn('TR-A', ids(rows))
         self.assertNotIn('TR-B', ids(rows))
         self.assertEqual((old, current), before)
+
+    def test_retargeted_link_reviews_both_endpoints_without_sibling_links(self):
+        import copy
+        old = base()
+        old['REQ-C'] = req('REQ-C', 'c')
+        old['TR-A2'] = trace('TR-A2', 'REQ-A', 'REQ-A')
+        current = copy.deepcopy(old)
+        current['TR-A'] = trace('TR-A', 'REQ-C', 'REQ-C')
+        original = copy.deepcopy((old, current))
+        rows = {r['id']: r for r in change_impact.compare(snap('S1', old), snap('S2', current))}
+        self.assertEqual(set(rows), {'TR-A', 'REQ-A', 'REQ-C'})
+        self.assertEqual(rows['TR-A']['change'], 'record_changed')
+        self.assertEqual(rows['REQ-A']['edgeVersions'], ['before'])
+        self.assertEqual(rows['REQ-C']['edgeVersions'], ['after'])
+        self.assertEqual((old, current), original)
+
+    def test_removed_link_does_not_expand_other_links_of_its_owner(self):
+        old = base()
+        old['TR-A2'] = trace('TR-A2', 'REQ-A', 'REQ-B')
+        current = dict(old)
+        del current['TR-A']
+        rows = change_impact.compare(snap('S1', old), snap('S2', current))
+        self.assertEqual(ids(rows), {'TR-A', 'REQ-A'})
+        report = change_impact.eco_report(snap('S1', old), snap('S2', current))
+        self.assertEqual(report['approval'], 'not_applied')
+        self.assertEqual(report['unaffectedClaim'], 'not_established')
 
     def test_no_change_returns_nothing(self):
         self.assertEqual(change_impact.compare(snap("S1", base()), snap("S2", base())), [])

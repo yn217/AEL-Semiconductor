@@ -189,6 +189,13 @@ def compare(baseline, current):
                 and records.get(records[key].get("artifact"), {}).get("artifactKind") == "spec"):
             continue
         for target, reason in sorted(adjacency.get(key, ())):
+            # A changed link requires reviewing its endpoints. It does not
+            # change the endpoint requirement's own outgoing links. Following
+            # them would report unrelated sibling traces as changed scope.
+            if (records[key].get("kind") == "Requirement" and paths[key][2] in
+                    {"trace_owner", "trace_target"} and
+                    records[paths[key][0]].get("kind") == "Trace" and reason == "outgoing_trace"):
+                continue
             if target not in paths:
                 paths[target] = (paths[key][0], key, reason)
                 queue.append(target)

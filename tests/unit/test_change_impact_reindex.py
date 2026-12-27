@@ -26,8 +26,15 @@ class ChangeImpactReindexTest(unittest.TestCase):
                         path = project / baseline.records[artifact]['path']
                         original = path.read_bytes()
                         try:
-                            path.write_bytes(original + b'\n// change impact probe\n' if artifact != 'ART-SPEC'
-                                             else original + b'\n<!-- change impact probe -->\n')
+                            if artifact == 'ART-SPEC':
+                                # Change the registered requirement span. Appending a
+                                # comment leaves all specification spans unchanged.
+                                old = '受理されたwriteデータは'.encode('utf8')
+                                new = '受理されたwrite入力は'.encode('utf8')
+                                self.assertIn(old, original)
+                                path.write_bytes(original.replace(old, new, 1))
+                            else:
+                                path.write_bytes(original + b'\n// change impact probe\n')
                             current = state.refresh()
                             rows = compare(baseline, current)
                             by_id = {row['id']: row for row in rows}
