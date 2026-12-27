@@ -5,6 +5,7 @@ import unittest
 
 import model_loader
 from combination_record_validation import check_record
+from interaction_cases import classify_interaction_pairs, validate_interaction
 
 ROOT = Path(__file__).resolve().parents[1]
 CASES = json.loads((ROOT / "tests/contracts/combination-schema-cases.json").read_text("utf8"))["cases"]
@@ -55,3 +56,80 @@ class FormalCombinationTest(unittest.TestCase):
         model = Records(ops)
         check_record(model, case)
         self.assertTrue(any("domain" in str(message).lower() for _, message in model.errors))
+
+
+OPS = {
+    "OP-A": {"phases": [{"id": "PH-A", "domainRef": "CLK"}]},
+    "OP-B": {"phases": [{"id": "PH-B", "domainRef": "CLK"}]},
+}
+
+
+def _case(relations, edges=None, o2="S1", e2="S2", e1="S3"):
+    edges = edges or {"S0": 0, "S1": 1, "S2": 2, "S3": 3}
+    steps = [dict(id=s, edge=e, domainRef="CLK") for s, e in edges.items()]
+    occurrences = [
+        dict(id="O1", operationId="OP-A", phaseId="PH-A", stepRef="S0", transactionLabel="T1", resourceLabels=[]),
+        dict(id="O2", operationId="OP-B", phaseId="PH-B", stepRef=o2, transactionLabel="T2", resourceLabels=[]),
+        dict(id="E1", operationId="OP-A", phaseId="PH-A", stepRef=e1, transactionLabel="T1", resourceLabels=[]),
+        dict(id="E2", operationId="OP-B", phaseId="PH-B", stepRef=e2, transactionLabel="T2", resourceLabels=[]),
+    ]
+    return dict(domainRef="CLK", steps=steps, occurrences=occurrences, relations=relations,
+                resourceBindings=[], resourceRelations=[], expectations=[])
+
+
+def _rel(kind, **extra):
+    base = dict(kind=kind, domainRef="CLK", sourceAnchorRefs=[], minOffset=0, maxOffset=0)
+    base.update(extra)
+    return dict(base, **{"from": "O1", "to": "O2"})
+
+
+class InteractionRelationTest(unittest.TestCase):
+    def test_unknown_phase_reference_is_rejected(self):
+        case = _case([_rel("same_edge")], o2="S0")
+        case["occurrences"][1]["phaseId"] = "PH-MISSING"
+        with self.assertRaisesRegex(ValueError, "Unknown occurrence reference"):
+            validate_interaction(case, OPS)
+
+    def test_phase_in_other_domain_is_rejected(self):
+        ops = {"OP-A": OPS["OP-A"], "OP-B": {"phases": [{"id": "PH-B", "domainRef": "OTHER"}]}}
+        with self.assertRaisesRegex(ValueError, "Phase and step domains differ"):
+            validate_interaction(_case([_rel("same_edge")], o2="S0"), ops)
+
+    def test_same_edge_accepts_only_equal_edges(self):
+        self.assertEqual(validate_interaction(_case([_rel("same_edge")], o2="S0"), OPS)["status"],
+                         "structurally_valid")
+        with self.assertRaisesRegex(ValueError, "same-edge"):
+            validate_interaction(_case([_rel("same_edge")]), OPS)
+
+    def test_before_requires_delta_within_offsets(self):
+        self.assertEqual(validate_interaction(_case([_rel("before", minOffset=1, maxOffset=2)]), OPS)["status"],
+                         "structurally_valid")
+        with self.assertRaisesRegex(ValueError, "before offset"):
+            validate_interaction(_case([_rel("before", minOffset=1, maxOffset=1)], o2="S2"), OPS)
+
+    def test_during_and_interrupted_by_require_second_inside_interval(self):
+        for kind in ("during", "interrupted_by"):
+            with self.subTest(kind=kind):
+                rel = _rel(kind, fromEnd="E1", toEnd="E2")
+                self.assertEqual(validate_interaction(_case([rel]), OPS)["status"], "structurally_valid")
+                outside = _case([rel], edges={"S0": 0, "S1": 4, "S2": 5, "S3": 3})
+                with self.assertRaisesRegex(ValueError, "outside the first interval"):
+                    validate_interaction(outside, OPS)
+
+    def test_overlap_requires_intersecting_intervals(self):
+        rel = _rel("overlap", fromEnd="E1", toEnd="E2")
+        self.assertEqual(validate_interaction(_case([rel]), OPS)["status"], "structurally_valid")
+        disjoint = _case([rel], edges={"S0": 0, "S1": 4, "S2": 5, "S3": 3})
+        with self.assertRaisesRegex(ValueError, "do not overlap"):
+            validate_interaction(disjoint, OPS)
+
+    def test_missing_interval_end_is_rejected(self):
+        with self.assertRaisesRegex(ValueError, "Missing interval end"):
+            validate_interaction(_case([_rel("during", fromEnd="E1")]), OPS)
+
+    def test_three_or_more_occurrences_are_expanded_as_unexpanded(self):
+        case = _case([_rel("before", minOffset=1, maxOffset=2)])
+        result = classify_interaction_pairs(case, OPS)
+        self.assertEqual(result["expansion"], "three_or_more_unexpanded")
+        self.assertEqual(len(result["pairs"]), 6)
+        self.assertFalse(result["behaviorVerified"])
