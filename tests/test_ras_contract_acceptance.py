@@ -59,7 +59,7 @@ def oracle(data, positions):
 
 
 def inj(positions, point="after_store"):
-    return dict(id="INJ", targetRef="mem.line", bitPositions=positions, point=point)
+    return dict(id="INJ", targetRef="PRT-A", bitPositions=positions, point=point)
 
 
 def codes(findings):

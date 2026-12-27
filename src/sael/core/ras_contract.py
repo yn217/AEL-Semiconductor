@@ -2,8 +2,8 @@
 this is a library with no schema/OpenAPI type. Nothing is inferred from codeKind or RTL: a guarantee exists only when the
 Protection record states it, and missing evidence yields "unknown" instead of a verdict.
 
-Codeword layout is not in the spec: bit kinds are reported only when the caller supplies a layout
-(one "data"/"check" entry per codeword bit), otherwise they are "unknown".
+Codeword layout is not in the spec: bit kinds are reported only when the Protection names a layoutRef and the caller
+supplies a layout (one "data"/"check" entry per codeword bit), otherwise they are "unknown".
 Guarantee fields are the largest error weight guaranteed corrected/detected (int) or None when unspecified.
 
 Comparison side (docs/46 §9.4): judgement lives here, the viewer only renders. A missing expectation or observation is
@@ -52,7 +52,7 @@ def check_protection(protection):
 def check_injection_case(protection, injection, layout=None):
     """Injection point and bit/weight checks. Returns (findings, weight, bitKinds); weight is the distinct flipped count."""
     findings, label = [], _label(injection)
-    if injection.get("targetRef") not in (protection.get("protectedRefs") or []):
+    if injection.get("targetRef") != protection.get("id"):
         findings.append(dict(code="TARGET_NOT_PROTECTED", targetRef=injection.get("targetRef"), **label))
     if injection.get("point") not in POINTS:
         findings.append(dict(code="INJECTION_POINT_UNKNOWN", point=injection.get("point"), **label))
@@ -69,7 +69,8 @@ def check_injection_case(protection, injection, layout=None):
     if bad:
         findings.append(dict(code="BIT_OUT_OF_RANGE", positions=bad, **label))
         return findings, None, None
-    if layout is None or len(layout) != data + check or any(k not in ("data", "check") for k in layout):
+    if layout is None or protection.get("layoutRef") in (None, "unknown") \
+            or len(layout) != data + check or any(k not in ("data", "check") for k in layout):
         kinds = "unknown"
     else:
         kinds = sorted({layout[p] for p in positions})
@@ -208,8 +209,7 @@ def compare_run(protection, injection, expected, observed, *, snapshot=None, pro
     run = "control" if bits == [] else "injection"
     findings = check_injection(protection, injection)
     bad_bits = any(f["code"] in ("BAD_BITS", "DUPLICATE_BIT", "BIT_OUT_OF_RANGE", "UNKNOWN_WIDTH") for f in findings)
-    if protection.get("protectedRefs") and injection.get("targetRef") not in protection["protectedRefs"] \
-            and injection.get("targetRef") != protection.get("id"):
+    if "id" in protection and injection.get("targetRef") != protection["id"]:
         findings.append(dict(code="TARGET_NOT_PROTECTED", targetRef=injection.get("targetRef")))
         bad_bits = True
     stale = any(
