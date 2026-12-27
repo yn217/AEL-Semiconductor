@@ -1,7 +1,7 @@
 import {request as fetch} from './connection.mjs'
 // The server is bound to the project selected at launch. Expose its context
 // without accepting arbitrary filesystem paths from the browser.
-export function setupProjectSettings(snapshot){
+export function setupProjectSettings(snapshot,migration){
   const dialog=document.createElement('dialog')
   dialog.setAttribute('aria-label','プロジェクトと表示設定')
   dialog.innerHTML=`<header><strong>プロジェクトと表示設定</strong><button data-close>閉じる</button></header>
@@ -10,6 +10,11 @@ export function setupProjectSettings(snapshot){
     <dt>索引状態</dt><dd data-status role="status"></dd></dl>
     <fieldset><legend>表示設定</legend><button data-theme>テーマを切り替える</button>
     <label>仕様ペイン幅 <input data-width type="range" min="0" max="100"></label></fieldset>
+    <fieldset data-migration hidden><legend>作業ナビの表示</legend>
+    <label>表示方式 <select data-migration-mode><option value="standard">標準比較</option>
+    <option value="guided">作業ナビを表示</option></select></label>
+    <p>切替はこのブラウザのプロジェクト・プロファイル別設定です。標準比較でも既存の操作を利用できます。</p>
+    <p data-migration-status role="status"></p></fieldset>
     <button data-import>仕様書を追加</button>
     <fieldset><legend>登録済みプロジェクト</legend>
       <select data-projects aria-label="開くプロジェクト"></select>
@@ -19,6 +24,16 @@ export function setupProjectSettings(snapshot){
     </fieldset><p>追加のプロジェクトは起動時に --project-to-open で登録できます。</p>`
   document.body.append(dialog)
   const find=s=>dialog.querySelector(s)
+  if(migration){
+    find('[data-migration]').hidden=false
+    const mode=find('[data-migration-mode]'), status=find('[data-migration-status]')
+    mode.value=migration.getMode()
+    mode.onchange=()=>{
+      const saved=migration.setMode(mode.value)
+      mode.value=migration.getMode()
+      status.textContent=saved?'表示方式を変更しました。':'設定を保存できませんでした。'
+    }
+  }
   find('[data-project]').textContent=(snapshot.projectTitle||snapshot.projectId)+' · '+snapshot.projectId
   find('[data-profile]').textContent=snapshot.profileId||'default'
   find('[data-tops]').textContent=(snapshot.profile?.topModules||[]).join(', ')||'未指定'

@@ -46,6 +46,7 @@ import {setupAnchorScrollSync,createScrollAnchorResolver} from '../rendering/anc
 import {traceEndpointGroups,candidateRanges,visibleLineWindow,visibleSpanElements,sourceRangePoint,createSourceRowCache,createRowGeometry,createTracePageCache,createTraceSourceIndex} from '../rendering/trace-edges.mjs'
 import {localTraceDirectionStates} from '../rendering/local-trace-directions.mjs'
 import {setupProjectSettings} from '../services/project-settings.js'
+import {readMigrationMode,writeMigrationMode} from '../state/gui-migration-mode.mjs'
 import {setupAntecedentCoverage} from '../features/gap-review/antecedent-coverage.mjs'
 import {createWorkspace,tabKey,resolveLayout} from '../components/multi-pane.mjs'
 import {mountMultiPanePanel} from '../components/multi-pane-panel.mjs'
@@ -412,7 +413,21 @@ contextControl.onchange=()=>{
         ()=>pane.contains(row),sourceContext)
   }
 }
-setupProjectSettings(snapshot)
+// The guided entry point is optional. Both modes use the same comparison and records.
+const migrationStorage={getItem:key=>localStorage.getItem(key),setItem:(key,value)=>localStorage.setItem(key,value)}
+const migrationProject=snapshot.projectId,migrationProfile=snapshot.profileId||'default'
+let migrationMode=readMigrationMode(migrationStorage,migrationProject,migrationProfile)
+function applyMigrationMode(){
+  $('workflow-navigator-open').hidden=migrationMode==='standard'
+}
+applyMigrationMode()
+setupProjectSettings(snapshot,{
+  getMode:()=>migrationMode,
+  setMode:mode=>{
+    if(!writeMigrationMode(migrationStorage,migrationProject,migrationProfile,mode))return false
+    migrationMode=mode;applyMigrationMode();return true
+  }
+})
 const ensureRelationMap=createLazyFeature(async()=>{
   const {setupRelationMap}=await import('../features/spec-rtl/relation-map.js')
   return setupRelationMap()
