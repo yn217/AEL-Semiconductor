@@ -41,6 +41,7 @@ def build(model):
     requirements = sorted((r for r in model.by_kind["Requirement"]
         if r["verificationScope"] == "leaf" and r["lifecycle"] != "deprecated"
         and model.profile in r["applicability"]["profiles"]), key=lambda r: r["id"])
+    requirement_sources = {r["id"]: r.get("sourceAnchorRefs", []) for r in requirements}
     keys = {(req["id"], ac["id"]) for req in requirements for ac in req["acceptance"]}
     counts["not_assessed"] = len(keys) * len(VIEWPOINT_ORDER)
     cells = {}
@@ -57,6 +58,7 @@ def build(model):
                 (state == "NA" and bool(ob.get("reason", "").strip()) and approved_na(model, ob)))
             evidence.append(dict(id=ob["id"], applicability=state, reason=ob.get("reason", ""),
                                  condition=ob.get("condition"), lifecycle=ob.get("lifecycle"),
+                                 requirementSourceAnchors=requirement_sources.get(ob["requirementId"], []),
                                  reviewed=bool(confirmed),
                                  patternLinks=linked.get(ob["id"], dict(count=0, patterns=[]))))
         states = {e["applicability"] for e in evidence if e["applicability"] != "undecided"}
