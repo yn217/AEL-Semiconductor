@@ -406,5 +406,48 @@ class Sys96OracleAndEvidence(unittest.TestCase):
         self.assertEqual(ps.summarize_by_cache_mode(trials, required_count=30)['cold']['verdict'], 'incomplete')
 
 
+def stale_sources(provenance):
+    """Fingerprinted files whose stored sha256 is missing or differs from the file on disk."""
+    import hashlib
+    stored = provenance.get('sourceSha256') or {}
+    return [rel for rel in sorted(set(stored) | set(P0_FINGERPRINTED))
+            if stored.get(rel) != hashlib.sha256((ROOT / rel).read_bytes()).hexdigest()]
+
+
+P0_FINGERPRINTED = ("tools/p0_core_evidence.py", "performance_summary.py", "model_loader.py", "serve.py")
+
+
+class Scale08P0Provenance(unittest.TestCase):
+    """SYS-96-04: the stored P0 Core measurement names its commit and source fingerprints."""
+
+    def test_current_provenance_matches_sources(self):
+        sys.path.insert(0, str(ROOT / 'tools'))
+        import p0_core_evidence as p0
+        info = p0.provenance()
+        self.assertEqual(set(info['sourceSha256']), set(P0_FINGERPRINTED))
+        self.assertEqual(stale_sources(info), [])
+        self.assertTrue(info['commit'] is None or len(info['commit']) == 40)
+        self.assertIn('p0_core_evidence.py', info['reproduce'])
+
+    def test_stored_report_names_commit_and_current_sources(self):
+        data = json.loads((ROOT / 'evidence/core/performance-scale-p0.json').read_text('utf8'))
+        info = data.get('provenance')
+        self.assertIsNotNone(info, 'stored P0 report has no provenance (commit and source fingerprints)')
+        self.assertRegex(info['commit'], r'^[0-9a-f]{40}$')
+        self.assertIsInstance(info['uncommittedSources'], bool)
+        self.assertEqual(stale_sources(info), [])
+
+    def test_report_without_provenance_is_rejected(self):
+        data = json.loads((ROOT / 'evidence/core/performance-scale-p0.json').read_text('utf8'))
+        data.pop('provenance', None)
+        self.assertIsNone(data.get('provenance'))
+        self.assertTrue(stale_sources(data.get('provenance') or {}))
+
+    def test_tampered_source_digest_is_detected(self):
+        data = json.loads((ROOT / 'evidence/core/performance-scale-p0.json').read_text('utf8'))
+        info = dict(data['provenance'], sourceSha256=dict(data['provenance']['sourceSha256'], **{P0_FINGERPRINTED[1]: '0' * 64}))
+        self.assertEqual(stale_sources(info), [P0_FINGERPRINTED[1]])
+
+
 if __name__ == '__main__':
     unittest.main()
