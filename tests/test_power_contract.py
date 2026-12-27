@@ -137,15 +137,23 @@ class PowerContractTests(unittest.TestCase):
         v = pc.build_view(c, S, P)
         self.assertEqual(v["states"][1]["clockPolicy"], pc.NOT_APPLICABLE)
 
-    def test_stated_chain_is_numbered_and_unordered_step_is_unknown(self):
+    def test_full_chain_is_numbered(self):
+        c = contract(steps=[{"id": "A", "domain": "D1", "action": "x"},
+                            {"id": "B", "domain": "D1", "action": "y", "after": ["A"]},
+                            {"id": "C", "domain": "D1", "action": "z", "after": ["B"]}])
+        rows = {r["id"]: r for r in pc.build_view(c, S, P)["sequence"]}
+        self.assertEqual([(rows[i]["orderStatus"], rows[i]["orderNumber"]) for i in "ABC"],
+                         [("ordered", 1), ("ordered", 2), ("ordered", 3)])
+
+    def test_unordered_step_blocks_numbering_of_the_whole_sequence(self):
         c = contract(steps=[{"id": "A", "domain": "D1", "action": "x"},
                             {"id": "B", "domain": "D1", "action": "y", "after": ["A"]},
                             {"id": "C", "domain": "D1", "action": "z"}])
-        rows = {r["id"]: r for r in pc.build_view(c, S, P)["sequence"]}
-        self.assertEqual((rows["A"]["orderStatus"], rows["A"]["orderNumber"]), ("ordered", 1))
-        self.assertEqual((rows["B"]["orderStatus"], rows["B"]["orderNumber"]), ("ordered", 2))
-        self.assertEqual((rows["C"]["orderStatus"], rows["C"]["orderNumber"]), ("unknown", None))
-        self.assertIn("order-unknown", {d["rule"] for d in pc.build_view(c, S, P)["diagnostics"]})
+        view = pc.build_view(c, S, P)
+        rows = {r["id"]: r for r in view["sequence"]}
+        self.assertEqual({rows[i]["orderNumber"] for i in "ABC"}, {None})
+        self.assertEqual({rows[i]["orderStatus"] for i in "ABC"}, {"unknown"})
+        self.assertIn("order-unknown", {d["rule"] for d in view["diagnostics"]})
 
     def test_step_after_unresolved_reference_is_not_numbered(self):
         c = contract(steps=[{"id": "A", "domain": "D1", "action": "x", "after": ["Z"]},
@@ -166,8 +174,8 @@ class PowerContractTests(unittest.TestCase):
                             {"id": "C", "domain": "D1", "action": "z", "after": ["B"]},
                             {"id": "D", "domain": "D1", "action": "w", "after": ["B"]}])
         rows = {r["id"]: r for r in pc.build_view(c, S, P)["sequence"]}
-        self.assertEqual({i: rows[i]["orderNumber"] for i in "AB"}, {"A": 1, "B": 2})
-        self.assertEqual((rows["C"]["orderStatus"], rows["D"]["orderStatus"]), ("unknown", "unknown"))
+        self.assertEqual({rows[i]["orderNumber"] for i in "ABCD"}, {None})
+        self.assertEqual({rows[i]["orderStatus"] for i in "ABCD"}, {"unknown"})
 
     def test_evidence_layer_and_anchor_are_shown_and_unknown_layer_is_not_guessed(self):
         ev = [{"id": "E1", "snapshotId": S, "profileId": P, "kind": "upf", "layer": "spec_intent", "anchorRef": "ANC-1"},

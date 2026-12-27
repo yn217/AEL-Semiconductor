@@ -222,7 +222,7 @@ def _value(record, field):
 
 
 def _order(steps, diagnostics):
-    """Ordered step IDs with a determined position, and cyclic IDs. A step is numbered only when stated edges fix it."""
+    """Ordered step IDs, and cyclic IDs. IDs are ordered only when stated edges fix one total order over all steps."""
     ids = {s["id"] for s in steps}
     if len(ids) != len(steps):
         raise ValueError("Duplicate power step ID")
@@ -240,8 +240,7 @@ def _order(steps, diagnostics):
     if cyclic:
         diagnostics.append({"rule": "order-cycle", "target": ",".join(sorted(cyclic)),
                             "message": "順序が循環しています。確定順序は表示しません。"})
-    connected = {i for i in ids if indegree[i] or after[i]}
-    ready = [i for i in connected - cyclic if indegree[i] == 0]
+    ready = [i for i in ids - cyclic if indegree[i] == 0]
     out = []
     while len(ready) == 1:
         current = ready.pop()
@@ -250,6 +249,8 @@ def _order(steps, diagnostics):
             indegree[nxt] -= 1
             if indegree[nxt] == 0 and nxt not in cyclic:
                 ready.append(nxt)
+    if cyclic or len(out) != len(ids):
+        return [], cyclic
     return out, cyclic
 
 
