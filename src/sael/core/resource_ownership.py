@@ -34,9 +34,14 @@ def classify_pair(a, b):
         missing = [k for k in ("resourceKey", "ownerKey", "time", "evidenceRef") if event.get(k) in (None, "")]
         if missing:
             return dict(status="hold", reason="missing " + ",".join(missing))
+        key = event["resourceKey"]
+        if (not isinstance(key, (list, tuple)) or len(key) != 3
+                or not all(isinstance(part, str) and part for part in key[:2])
+                or not isinstance(key[2], (list, tuple))):
+            return dict(status="hold", reason="invalid resourceKey")
     if a["time"] != b["time"]:
         return dict(status="parallel", reason="different time")
-    if list(a["resourceKey"]) != list(b["resourceKey"]):
+    if (tuple(a["resourceKey"][:2]), tuple(a["resourceKey"][2])) != (tuple(b["resourceKey"][:2]), tuple(b["resourceKey"][2])):
         return dict(status="parallel", reason="different resource")
     if a["ownerKey"] == b["ownerKey"]:
         return dict(status="same_owner", reason="same resource, same owner")
