@@ -6734,6 +6734,8 @@ if(snapshot.session){
       const changed=status.snapshotId!==snapshot.snapshotId
       connectionState(statusMode(snapshot,status))
       indexJobId=status.indexJobId;indexState=status.indexState||'idle'
+      $('index-state').hidden=!status.indexing
+      $('index-state').textContent=status.indexing?'索引更新中 · 表示中は旧snapshotです':''
       $('fresh').hidden=!changed&&!status.problem&&!status.indexing&&indexState!=='canceled'
       $('fresh').textContent=status.indexing?(indexState==='cancelling'?'索引を停止しています…':
         '索引をキャンセル'+(status.indexProgress?' · '+indexProgressText(status.indexProgress):'')):
