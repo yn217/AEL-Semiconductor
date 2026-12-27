@@ -1,6 +1,5 @@
 """Rule-by-rule check of parse_condition against the docs/12 §6 sael-expr-v1 EBNF (issue #272).
 
-Gaps between the EBNF and the parser are pinned as expectedFailure so they stay visible.
 """
 from pathlib import Path
 import sys
@@ -64,22 +63,35 @@ class EbnfRules(unittest.TestCase):
                 a=dict(type='Bool', value=True), b=dict(type='Bool', value=True)))['status'], 'unsupported', text)
 
 
-class EbnfGapsInParser(unittest.TestCase):
-    """EBNF accepts unary minus on any operand; the parser only takes it directly before a decimal literal."""
-
+class EbnfUnaryAndCalls(unittest.TestCase):
     def test_sum_and_product_rules(self):
         self.assertEqual(kind('a + b * c'), 'add')
 
-    @unittest.expectedFailure
-    def test_unary_minus(self):
-        self.assertNotEqual(kind('-a'), 'unknown')
+    def test_unary_minus_applies_to_any_operand(self):
+        self.assertEqual(kind('-a'), 'neg')
+        self.assertEqual(kind('- 7'), 'neg')
+        self.assertEqual(kind('-(1)'), 'neg')
+        tree = parse_condition('-a * b')
+        self.assertEqual((tree['kind'], tree['left']['kind']), ('mul', 'neg'))
+        self.assertEqual(kind('-7'), 'literal')
+        self.assertEqual(kind("-8'hff"), 'neg')
+
+    def test_unary_minus_evaluation(self):
+        def run(text, **bindings):
+            return expression_engine.evaluate_spec_expression(text, bindings)
+        self.assertEqual(run('-a == 1', a=dict(type='Int', value=-1))['value']['value'], True)
+        self.assertEqual(run('- 7 == -7')['value']['value'], True)
+        self.assertEqual(run('-(a) == -1', a=dict(type='Int', value=1))['value']['value'], True)
+
+    def test_unary_minus_type_and_unobserved_errors(self):
+        def run(text, **bindings):
+            return expression_engine.evaluate_spec_expression(text, bindings)
+        self.assertEqual(run('-a', a=dict(type='Bool', value=True))['status'], 'error')
+        self.assertEqual(run('-a', a=dict(type='Bits', width=2, signed=False, bits='01'))['status'], 'unsupported')
+        self.assertEqual(run('-a')['status'], 'unknown')
 
     def test_function_call_primary(self):
         self.assertNotEqual(kind('wrap_inc(wr_ptr, DEPTH)'), 'unknown')
-
-    def test_gaps_are_reported_unsupported_by_the_engine(self):
-        for text in ('-a', '- 7', '-(1)'):
-            self.assertEqual(kind(text), 'unknown', text)
 
 
 if __name__ == '__main__':

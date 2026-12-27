@@ -146,6 +146,15 @@ def evaluate(tree, bindings=None, cancelled=None):
         if kind == 'not':
             truth = _truth(node(item['operand'], depth + 1), '!')
             return None if truth is None else _bool(not truth)
+        if kind == 'neg':
+            operand = node(item['operand'], depth + 1)
+            if operand is None:
+                return None
+            if operand['type'] == 'Bits':
+                raise _Stop('unsupported', 'BITS_ARITHMETIC', 'arithmetic on Bits is unsupported until width/sign/overflow are specified')
+            if operand['type'] != 'Int':
+                raise _Stop('error', 'TYPE_MISMATCH', f"unary - needs Int, got {operand['type']}")
+            return dict(operand, value=-operand['value'])
         if kind in ('and', 'or'):
             left, right = (_truth(node(item[side], depth + 1), kind) for side in ('left', 'right'))
             short = kind == 'or'

@@ -124,7 +124,7 @@ def _node_shape_ok(item):
         return False
     if kind in ('literal', 'ref'):
         return isinstance(item.get('text'), str)
-    if kind in ('group', 'not', 'bit_not'):
+    if kind in ('group', 'not', 'bit_not', 'neg'):
         return isinstance(item.get('operand'), dict)
     if kind == 'call':
         return isinstance(item.get('name'), str) and isinstance(item.get('args'), list)
@@ -168,6 +168,13 @@ def _static_type(item, bindings, scope):
             if left[0] == 'Bool' and kind not in ('eq', 'ne'):
                 raise _Stop('error', 'NOT_ORDERED', 'Bool values have no order')
         return ('Bool',)
+    if kind == 'neg':
+        operand = _static_type(item['operand'], bindings, scope)
+        if operand is not None and operand[0] == 'Bits':
+            raise _Stop('unsupported', 'BITS_ARITHMETIC', 'arithmetic on Bits is unsupported')
+        if operand is not None and operand[0] != 'Int':
+            raise _Stop('error', 'TYPE_MISMATCH', f'unary - needs Int, got {operand[0]}')
+        return None
     if kind == 'call':
         if item['name'] not in _FUNCTIONS:
             raise _Stop('unsupported', 'FUNCTION_NOT_ALLOWED', f"function {item['name']!r} is not in the allow-list")

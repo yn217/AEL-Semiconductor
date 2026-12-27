@@ -38,6 +38,12 @@ class BooleanTraceCheckTest(unittest.TestCase):
         self.assertEqual(check_assignment('1', 'q=1', 'assign q = (~0 == 1);')['status'], 'unknown')
         self.assertEqual(check_four_state('1', 'q=0', 'assign q = a & 1;')['status'], 'unknown')
 
+    def test_bitwise_in_specification_condition_is_not_decided(self):
+        for guard in ('a & b', 'a | b', 'a ^ b', '~a'):
+            self.assertEqual(check_assignment(guard, 'y=1', 'assign y = a | b;')['status'], 'unknown', guard)
+            self.assertEqual(check_four_state(guard, 'y=1', 'assign y = a | b;')['status'], 'unknown', guard)
+        self.assertEqual(check_assignment('a', 'y=1', 'assign y = a & b;')['status'], 'counterexample_two_state')
+
     def test_hypothetical_target_mapping_and_negative_conditions(self):
         good = check_hypothetical_assignment('empty && rd_en', 'rd_accept=0',
                                              'ready = rd_en && !empty', 'continuous_expression', True)
