@@ -38,11 +38,15 @@ def _model(db, scope, model_digest):
         raise ValueError("Formal model digest mismatch")
     approval = db.execute("SELECT reviewer,reason FROM approvals WHERE binding=? AND digest=?",
                           (binding, model_digest)).fetchone()
-    count = db.execute("SELECT COUNT(*) FROM results WHERE binding=? AND model=?",
-                       (binding, model_digest)).fetchone()[0]
+    rows = db.execute("SELECT json_extract(body,'$.result'),COUNT(*) FROM results WHERE binding=? AND model=? "
+                      "GROUP BY json_extract(body,'$.result')", (binding, model_digest)).fetchall()
+    statuses = {status or "UNKNOWN": count for status, count in rows}
+    count = sum(statuses.values())
+    decided = statuses.get("SAT", 0) + statuses.get("UNSAT", 0)
     return spec, dict(modelDigest=model_digest, author=row[1], reason=row[2],
                       approval=dict(reviewer=approval[0], reason=approval[1]) if approval else None,
-                      approximation=spec["approximation"], total=len(spec["obligations"]), completed=count)
+                      approximation=spec["approximation"], total=len(spec["obligations"]), completed=count,
+                      progress=dict(decided=decided, remaining=len(spec["obligations"])-decided, statuses=statuses))
 
 
 def dispatch(root, snapshot, profile, operation, payload=None, actor="", reason=""):

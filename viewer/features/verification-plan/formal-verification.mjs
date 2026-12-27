@@ -140,7 +140,7 @@ export function setupLocalFormal({request,snapshot}){
   dialog.innerHTML='<header><strong>ローカル形式検査 Workbench</strong><button data-close>閉じる</button></header>'+
     '<p>登録原文に固定したモデルを独立承認して検査します。Solver の結果は元 RTL 全体の証明を示しません。</p>'+
     '<label>原文範囲 <select data-scope></select></label> <button data-refresh>モデル更新</button>'+
-    '<p data-version></p><label>担当者（自己申告） <input data-actor maxlength="128"></label> '+
+    '<p data-version></p><p data-progress role="status"></p><label>担当者（自己申告） <input data-actor maxlength="128"></label> '+
     '<label>操作理由 <input data-reason maxlength="2000"></label><p data-status role="status"></p>'+
     '<details><summary>モデルを登録</summary><p>types、evidence、assumptions、obligations、approximation を明示してください。</p>'+
     '<textarea data-spec rows="8" style="width:100%" placeholder="形式モデル JSON"></textarea>'+
@@ -239,6 +239,9 @@ export function setupLocalFormal({request,snapshot}){
     $('assumption-check').disabled=false
     $('version').textContent=model.modelDigest+' · '+model.approximation+' · 実行 '+model.completed+'/'+model.total+
       ' · '+(model.approval?'承認 '+model.approval.reviewer:'未承認')
+    const p=model.progress
+    $('progress').textContent=p?'SAT/UNSAT 判定済み '+p.decided+'/'+model.total+' · 未判定 '+p.remaining+
+      ' · 結果内訳 '+JSON.stringify(p.statuses)+' · 結果承認率は未評価。判定済み件数は証明成功数を示しません。':''
   }
   async function models(start=0){
     if(!$('scope').value)return
@@ -253,7 +256,7 @@ export function setupLocalFormal({request,snapshot}){
   }
   async function resetScope(){
     model=null;invalidate();clearDetail();$('models').replaceChildren();$('obligations').replaceChildren()
-    $('version').textContent='';$('review').disabled=$('run').disabled=$('prev').disabled=$('next').disabled=true
+    $('version').textContent=$('progress').textContent='';$('review').disabled=$('run').disabled=$('prev').disabled=$('next').disabled=true
     $('translation').disabled=true
     $('assumption-check').disabled=true;$('assumption-status').textContent=''
     await models()

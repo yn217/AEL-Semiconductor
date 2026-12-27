@@ -25,7 +25,9 @@ class FormalGatewayTests(unittest.TestCase):
             token = call("formal-preview", **spec)["previewDigest"]
             dg = call("formal-save", spec=spec, previewDigest=token)["modelDigest"]
             self.assertEqual(call("models")["items"][0]["modelDigest"], dg)
-            self.assertEqual(call("obligations", modelDigest=dg)["items"][0]["result"], "NOT_RUN")
+            initial = call("obligations", modelDigest=dg)
+            self.assertEqual(initial["items"][0]["result"], "NOT_RUN")
+            self.assertEqual(initial["model"]["progress"], dict(decided=0, remaining=1, statuses={}))
             detail = call("inspect", modelDigest=dg, index=0)
             self.assertIsNone(detail["result"])
             self.assertEqual(detail["assumptions"][0]["evidenceRefs"], ["e"])
@@ -49,6 +51,8 @@ class FormalGatewayTests(unittest.TestCase):
             result = call("inspect", modelDigest=dg, index=0)["result"]
             self.assertEqual(result["result"], "SAT")
             self.assertIn("smtlib", result)
+            progress = call("obligations", modelDigest=dg)["model"]["progress"]
+            self.assertEqual(progress, dict(decided=1, remaining=0, statuses={"SAT": 1}))
             with patch("readonly_scope_cache.current_scope", return_value=([], dict(scope, snapshotId="s2"))):
                 with self.assertRaises(ValueError):
                     call("inspect", modelDigest=dg, index=0)
