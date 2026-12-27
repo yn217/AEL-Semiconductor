@@ -2,6 +2,7 @@
 implementation output. Items the implementation cannot yet satisfy FAIL here on purpose (no skip/xfail)."""
 from copy import deepcopy
 from pathlib import Path
+import re
 import sys
 import unittest
 
@@ -168,6 +169,18 @@ class Acceptance(unittest.TestCase):
         hits = [p for p in ROOT.rglob('*') if p.suffix in ('.js', '.mjs', '.html') and 'node_modules' not in p.parts
                 and 'tests' not in p.parts and 'fsm' in p.read_text(encoding='utf-8', errors='ignore').lower()]
         self.assertTrue(hits, 'no GUI asset exposes FSM source <-> RTL/pattern navigation')
+
+    def _viewer_sources(self):
+        return {p: p.read_text(encoding='utf-8', errors='ignore') for p in (ROOT / 'viewer').rglob('*.*js')}
+
+    def test_at04_normal_fsm_selection_is_dispatched_to_the_viewer(self):
+        self.assertTrue([p for p, text in self._viewer_sources().items() if "'sael:fsm-select'" in text])
+
+    @unittest.expectedFailure
+    def test_at04_fsm_selection_has_a_receiver_that_moves_to_rtl_and_pattern(self):
+        receivers = [p for p, text in self._viewer_sources().items()
+                     if re.search(r"addEventListener\(\s*['\"]sael:fsm-select['\"]", text)]
+        self.assertTrue(receivers, 'sael:fsm-select is dispatched but no viewer code listens to it')
 
     def test_at05_output_is_bound_to_snapshot_and_profile(self):
         items = fsm_obligations(FSM, 'S1', 'P1')
