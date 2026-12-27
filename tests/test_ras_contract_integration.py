@@ -6,7 +6,7 @@ from types import SimpleNamespace
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import ras_exploration as ras
-from interaction_cases import register_ras_candidates
+from interaction_cases import plan_ras_candidates, register_ras_candidates
 from coverage_report import map_ras_candidates
 from decision_table import DecisionTablePreview, ras_weight_table
 
@@ -31,7 +31,7 @@ class Registration(unittest.TestCase):
         self.assertEqual(len(rec), len(cands))
         self.assertEqual((rec["RAS-weight-1-data-read"]["explorationState"], rec["RAS-weight-1-data-read"]["obligationRefs"]),
                          ("explored", ["OB1", "OB2"]))
-        self.assertEqual(rec["RAS-weight-1-data-write"]["explorationState"], "not_explored")
+        self.assertEqual(rec["RAS-weight-1-data-write"]["explorationState"], "unknown")
         self.assertEqual(rec["RAS-weight-3+-data-read"]["explorationState"], "unknown")
         self.assertEqual(rec["RAS-weight-3+-data-read"]["unknownChannels"], ["expected"])
         na = rec["RAS-weight-3+-check-write"]
@@ -75,6 +75,23 @@ class Registration(unittest.TestCase):
         with self.assertRaises(ValueError):
             register_ras_candidates(cands, mapping + mapping[:1], "p")
 
+    def test_plan_pages_only_unexplored_candidates_and_keeps_cursor(self):
+        cands, mapping = build()
+        expected = {r["id"] for r in register_ras_candidates(cands, mapping, "p", "v1")["registered"]
+                    if r["explorationState"] == "not_explored"}
+        plan = plan_ras_candidates("T", "p", "v1", cands, mapping, page_size=2)
+        seen, cursor = [], plan["cursor"]
+        seen.extend(item["value"]["candidateId"] for item in plan["queue"])
+        while not cursor["exhausted"]:
+            step = plan_ras_candidates("T", "p", "v1", cands, mapping, cursor=cursor, page_size=2)
+            seen.extend(item["value"]["candidateId"] for item in step["queue"])
+            cursor = step["cursor"]
+        self.assertEqual(set(seen), expected)
+        self.assertEqual(len(seen), len(expected))
+        self.assertFalse(plan["behaviorVerified"])
+        with self.assertRaises(ValueError):
+            plan_ras_candidates("T", "p", "v2", cands, mapping, cursor=plan["cursor"])
+
 
 class ObligationMapping(unittest.TestCase):
     def reg(self):
@@ -88,7 +105,8 @@ class ObligationMapping(unittest.TestCase):
         res = map_ras_candidates(self.model([dict(id="OB1", profileId="p"), dict(id="OB2", profileId="p"),
                                              dict(id="OB9", profileId="p")]), self.reg())
         self.assertEqual(res["mapped"]["RAS-weight-1-data-read"], ["OB1", "OB2"])
-        self.assertIn("RAS-weight-1-data-write", res["unmapped"])
+        self.assertIn("RAS-weight-1-data-write", res["unknown"])
+        self.assertNotIn("RAS-weight-1-data-write", res["unmapped"])
         self.assertIn("RAS-weight-3+-check-write", res["outOfScope"])
         self.assertNotIn("RAS-weight-3+-check-write", res["unmapped"])
         self.assertIn("RAS-weight-3+-data-read", res["unknown"])
@@ -115,7 +133,9 @@ class DecisionTable(unittest.TestCase):
         rows = self.preview(SECDED)
         cell = rows[("1", "data", "read")]
         self.assertEqual(cell["expectationCandidates"][0]["value"]["value"], "corrected")
-        self.assertEqual(rows[("2", "check", "write")]["unverifiedRuleIds"], ["RAS-weight-2-check-write"])
+        self.assertEqual(rows[("1", "data", "read")]["unverifiedRuleIds"], ["RAS-weight-1-data-read"])
+        self.assertEqual(rows[("1", "data", "write")]["matchedRuleIds"], [])
+        self.assertEqual(rows[("1", "data", "write")]["specificationState"], "unknown")
         self.assertEqual(rows[("3+", "data", "read")]["matchedRuleIds"], [])
         self.assertEqual(rows[("3+", "data", "read")]["specificationState"], "unknown")
         self.assertEqual(rows[("0", "check", "read")]["specificationState"], "unknown")

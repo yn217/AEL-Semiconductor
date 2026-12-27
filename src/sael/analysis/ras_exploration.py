@@ -81,7 +81,7 @@ def enumerate_candidates(protection, *, scrub_write_priority=None, reset_rule=No
             continue                      # weight 0 injects no bit; the data variant stands for it
         exp = expectation(protection, weight)
         if op == "write" and exp["expected"] not in (None, "no_error"):
-            exp = dict(status=exp["status"], expected=None, reason="write-side expectation not specified")
+            exp = dict(status="unknown", expected=None, reason="write-side expectation not specified")
         add("weight", f"{weight}-{site}-{op}", exp["status"], weight=weight, site=site, op=op, expected=exp["expected"],
             **({"reason": exp["reason"]} if "reason" in exp else {}))
     add("scrub_write", "same-line", "defined" if scrub_write_priority else "unknown",
@@ -125,7 +125,10 @@ def map_to_obligations(candidates, obligations, exclusions=()):
             state, extra = "explored", dict(obligationRefs=covered[ref])
         else:
             state, extra = "not_explored", {}
-        result.append(dict(candidateRef=ref, state=state, **extra))
+        axes = dict(applicability="not_applicable" if ref in excluded else "unknown",
+                    expectation=cand["definition"], obligation="covered" if ref in covered else "uncovered",
+                    reachability="unknown", execution="not_recorded")
+        result.append(dict(candidateRef=ref, state=state, axes=axes, **extra))
     return result
 
 

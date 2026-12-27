@@ -302,6 +302,25 @@ def configuration_candidate_rows(table_id, profile_id, candidates):
     return out, registrations
 
 
+def ras_candidate_rows(table_id, profile_id, registered):
+    """Register docs/46 s9.3 RAS candidates that are not yet explored as unverified rows.
+
+    Explored, unknown and not_applicable candidates are skipped. Returns (rows, registrations) with candidate id -> row id.
+    """
+    out, registrations = [], {}
+    for item in registered:
+        if item["explorationState"] != "not_explored":
+            continue
+        selections = {"rasAxis": item["kind"], "rasCandidate": item["id"]}
+        row_id = case_id(table_id, profile_id, selections)
+        out.append(dict(id=row_id, selections=selections, candidateId=item["id"],
+                        specificationState="unknown", gapKind=gap_kind("unknown"),
+                        candidateValue=None, verified=False,
+                        obligationRefs=[], traceRefs=[], evidenceRefs=[]))
+        registrations[item["id"]] = row_id
+    return out, registrations
+
+
 class DecisionTablePreview:
     """Enumerate a finite table by ordinal without materializing its product."""
     def __init__(self, table, *, verified_rule_ids=()):

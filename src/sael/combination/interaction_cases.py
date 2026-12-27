@@ -346,11 +346,27 @@ def register_ras_candidates(candidates, mapping, profile_id, spec_version=None):
             id=c["id"], source="ras_contract", kind=c["axis"], profileId=profile_id, specVersion=c.get("specVersion"),
             definition=c["definition"], explorationState=m["state"], reason=m.get("reason"),
             anchorRef=m.get("anchorRef"), reviewState="candidate", obligationRefs=list(m.get("obligationRefs", [])),
-            unknownChannels=["expected"] if c["definition"] == "unknown" else []))
+            unknownChannels=["expected"] if c["definition"] == "unknown" else [], axes=dict(m["axes"])))
     if set(states) - seen:
         raise ValueError("Mapping entry without candidate")
     return dict(registered=sorted(registered, key=lambda r: r["id"]), rejected=sorted(rejected, key=lambda r: r["id"]),
                 behaviorVerified=False)
+
+
+def plan_ras_candidates(table_id, profile_id, spec_version, candidates, mapping, cursor=None, page_size=100):
+    """Place docs/46 s9.3 RAS candidates on the 33 table and the 35 exploration queue, one page at a time.
+
+    Pass the returned cursor back to continue; a cursor from another spec version is rejected by exploration_plan.
+    """
+    from exploration_plan import new_cursor, page
+    from decision_table import ras_candidate_rows
+    registration = register_ras_candidates(candidates, mapping, profile_id, spec_version)
+    rows, registrations = ras_candidate_rows(table_id, profile_id, registration["registered"])
+    plan = dict(id="ras-" + table_id, revision=spec_version)
+    queue, next_cursor = page(plan, cursor or new_cursor(plan["id"], plan["revision"]), len(rows),
+                              lambda i: rows[i], size=page_size)
+    return dict(rows=rows, registrations=registrations, rejected=registration["rejected"],
+                queue=queue, cursor=next_cursor, behaviorVerified=False)
 
 
 def register_address_space_candidates(result, obligations, profile_id, spec_version=None):
