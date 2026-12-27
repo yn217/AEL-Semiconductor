@@ -389,7 +389,7 @@ LEGACY_URLS = frozenset({
     "/workspace-layout.mjs",
 })
 
-CANONICAL_URLS = frozenset("/" + path for path in MOVED.values())
+CANONICAL_URLS = frozenset("/" + path for path in MOVED.values()) | {"/state/navigation-intents.mjs"}
 
 def resolve_static(url_path):
     """Return the file path below viewer/ for a served URL, or None."""
