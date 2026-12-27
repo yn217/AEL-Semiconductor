@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "id": "OB-AF-03",
+  "title": "OB-AF-03",
+  "revision": 1,
+  "lifecycle": "draft",
+  "owner": "fixture",
+  "kind": "VerificationObligation",
+  "requirementId": "REQ-AF-002",
+  "acceptanceId": "AC-01",
+  "viewpoint": "CDC",
+  "viewpointVersion": 1,
+  "profileId": "default",
+  "condition": "非整数clock比、位相差、pointer wrap",
+  "applicability": "applicable",
+  "reason": "仕様表に基づくレビュー前の候補。",
+  "reviewId": null
+}

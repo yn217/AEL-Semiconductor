@@ -8,6 +8,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[2]
 PROJECT = ROOT / 'examples/async_fifo'
 FILES = {'ART-RTL': PROJECT / 'rtl/async_fifo.sv', 'ART-SVA': PROJECT / 'verif/async_fifo_sva.sv'}
+GOLD = ROOT / 'tests/fixtures/async_fifo_range_gold.json'
 
 
 def inspect(entity, project=PROJECT):
@@ -33,6 +34,16 @@ def link_texts(entity, relation, project=PROJECT, files=FILES):
         for s in link['spans']:
             lines = files[s['artifactId']].read_text(encoding='utf-8').split('\n')
             out.append(span_text(lines, s['span']))
+    return out
+
+
+def linked_ranges(entity, relation, project=PROJECT):
+    out = set()
+    for link in inspect(entity, project)['links']:
+        if link['relation'] != relation:
+            continue
+        for s in link['spans']:
+            out.add((s['artifactId'], s['span']['startLine'], s['span']['endLine']))
     return out
 
 
@@ -63,6 +74,34 @@ class AsyncFifoWorkbenchTrace(unittest.TestCase):
         self.assertFalse((PROJECT / '.sael/runs').exists())
         self.assertFalse((PROJECT / '.sael/evidence').exists())
         self.assertFalse(inspect('REQ-AF-003')['record']['lifecycle'] == 'approved')
+
+    def test_linked_ranges_match_independent_gold(self):
+        gold = json.loads(GOLD.read_text(encoding='utf-8'))
+        for req, relations in gold['ranges'].items():
+            for relation, artifacts in relations.items():
+                expected = {(art, a, b) for art, pairs in artifacts.items() for a, b in pairs}
+                with self.subTest(req=req, relation=relation):
+                    self.assertEqual(linked_ranges(req, relation), expected)
+
+    def test_distractor_lines_are_not_linked(self):
+        gold = json.loads(GOLD.read_text(encoding='utf-8'))
+        for req, lines in gold['distractors'].items():
+            linked = [span for relation in ('implemented_by', 'verified_by') for span in linked_ranges(req, relation)]
+            for art, line in lines:
+                with self.subTest(req=req, artifact=art, line=line):
+                    self.assertFalse(any(a == art and s <= line <= e for a, s, e in linked))
+
+    def test_vp_af_01_to_08_are_registered_with_requirement(self):
+        expected = {'VP-AF-01': 'REQ-AF-004', 'VP-AF-02': 'REQ-AF-004', 'VP-AF-03': 'REQ-AF-002',
+                    'VP-AF-04': 'REQ-AF-007', 'VP-AF-05': 'REQ-AF-007', 'VP-AF-06': 'REQ-AF-006',
+                    'VP-AF-07': 'REQ-AF-003', 'VP-AF-08': 'REQ-AF-003'}
+        for pattern, req in expected.items():
+            with self.subTest(pattern=pattern):
+                self.assertEqual(inspect(pattern)['record']['requirements'], [req])
+
+    def test_vp_af_08_reports_missing_cdc_evidence_as_unconfirmed(self):
+        record = inspect('VP-AF-08')['record']
+        self.assertIn('未確認', record['expected'][0]['expected'])
 
     def test_modified_rtl_is_not_counted_as_current_trace(self):
         import shutil
