@@ -100,6 +100,25 @@ class DftContractApi(unittest.TestCase):
         report['results'][0]['profile'] = 'other'
         self.assertEqual(self.get(self.contract(), report)[1]['data']['report']['rows'][0]['result'], 'stale')
 
+    def test_applicability_and_execution_are_independent(self):
+        report = dict(results=[dict(testRef='T1', result='outOfScope', **self.q)])
+        status, body = self.get(self.contract(), report)
+        self.assertEqual(status, 200)
+        validator().validate(body)
+        row = body['data']['report']['rows'][0]
+        self.assertEqual((row['result'], row['applicability']), ('unknown', 'unknown'))
+        self.assertIn('REPORT_EXCLUSION_UNSUPPORTED', [f['code'] for f in body['data']['report']['findings']])
+        report['results'][0].update(outOfScopeReason='not a target', sourceAnchorRefs=['ANC-1'])
+        row = self.get(self.contract(), report)[1]['data']['report']['rows'][0]
+        self.assertEqual((row['result'], row['applicability'], row['execution']),
+                         ('outOfScope', 'not_applicable', 'notRecorded'))
+        report['results'][0]['result'] = 'fail'
+        row = self.get(self.contract(), report)[1]['data']['report']['rows'][0]
+        self.assertEqual((row['result'], row['execution']), ('fail', 'recorded'))
+        report['results'][0]['result'] = 'notRun'
+        row = self.get(self.contract(), report)[1]['data']['report']['rows'][0]
+        self.assertEqual((row['result'], row['execution']), ('notRun', 'notRun'))
+
     def test_error_cases(self):
         self.assertEqual(self.get()[0], 400)
         self.assertEqual(self.get('not json')[0], 400)

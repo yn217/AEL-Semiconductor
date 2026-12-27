@@ -226,7 +226,17 @@ def compare_run(protection, injection, expected, observed, *, snapshot=None, pro
         want is not None and injection.get(key) != want
         for key, want in (("snapshot", snapshot), ("profile", profile))
     )
+    injection_stale = stale
     expected, observed = dict(expected or {}), dict(observed or {})
+    has_observation = any(observed.get(aspect) is not None for aspect in COMPARE_ASPECTS)
+    evidence_unpinned = has_observation and any(
+        want is not None and not observed.get(key) for key, want in (("snapshot", snapshot), ("profile", profile)))
+    evidence_stale = has_observation and any(
+        want is not None and observed.get(key) is not None and observed[key] != want
+        for key, want in (("snapshot", snapshot), ("profile", profile)))
+    stale = stale or evidence_stale
+    if evidence_unpinned:
+        findings.append(dict(code="EVIDENCE_SCOPE_UNKNOWN"))
     if not bad_bits:
         expected.setdefault("injectedBits", sorted(bits))
     if observed.get("injectedBits") is not None:
@@ -245,13 +255,15 @@ def compare_run(protection, injection, expected, observed, *, snapshot=None, pro
     klass = classify_weight(protection, weight)
     rows = []
     for aspect in COMPARE_ASPECTS:
-        status = "unknown" if stale or bad_bits else _cell(expected.get(aspect), observed.get(aspect))
+        status = "unknown" if stale or evidence_unpinned or bad_bits else _cell(expected.get(aspect), observed.get(aspect))
         if aspect != "injectedBits" and (klass in ("out_of_guarantee", "unknown") or point_mismatch):
             status = "unknown"
         rows.append(dict(aspect=aspect, expected=expected.get(aspect), observed=observed.get(aspect), status=status))
     out = dict(
         run=run, targetRef=injection.get("targetRef"), weight=weight,
-        expectedClass="unknown" if stale or bad_bits else klass,
+        expectedClass="unknown" if injection_stale or bad_bits else klass,
+        applicability="unknown" if bad_bits or injection_stale or klass in ("out_of_guarantee", "unknown") else "applicable",
+        execution="stale" if stale else "notRecorded" if not has_observation else "unknown" if evidence_unpinned else "recorded",
         stale=stale, rows=rows, findings=findings,
     )
     if point_mismatch:

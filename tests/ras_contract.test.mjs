@@ -41,6 +41,13 @@ assert.equal(tables.filter(t => t.dataset.stale === 'true').length, 1)
 assert.equal(host.all(e => e.tag === 'caption')[0].dataset.findings, 'OUT_OF_GUARANTEE')
 assert.equal(byAspect('notification')[0].dataset.status, 'unknown')
 
+const axesHost = new El('div')
+renderRasComparison(doc, axesHost, {injections: [{run: 'injection', targetRef: 'P1', applicability: 'applicable',
+  execution: 'notRecorded', expectedClass: 'corrected', rows: [], findings: []}]})
+const axesTable = axesHost.all(e => e.tag === 'table')[0]
+assert.equal(axesTable.dataset.applicability, 'applicable')
+assert.equal(axesTable.dataset.execution, 'notRecorded')
+
 // a finding shows its evidence (anchor and span) instead of only the code
 const evidenceHost = new El('div')
 renderRasComparison(doc, evidenceHost, {controls: [], injections: [{run: 'injection', targetRef: 'P1', stale: false, rows: [],

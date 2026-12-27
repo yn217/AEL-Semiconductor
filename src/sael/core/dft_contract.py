@@ -292,13 +292,20 @@ def memory_assignment(memories, tests):
         if assigned:
             status = "assigned"
         elif mem.get("outOfScope") is True:
-            status = "outOfScope"
+            if _exclusion_basis(mem):
+                status = "outOfScope"
+            else:
+                status = "unknown"
+                findings.append(dict(code="MEMORY_EXCLUSION_UNSUPPORTED", **_label(mem)))
         else:
             status = "unassigned"
             findings.append(dict(code="MEMORY_UNASSIGNED", **_label(mem)))
-        rows.append(dict(_label(mem), status=status, testRefs=[t.get("id") for t in assigned],
-                         repairPolicies=[_shown(t.get("repairPolicy")) if _present(t.get("repairPolicy")) else "unknown"
-                                         for t in assigned]))
+        row = dict(_label(mem), status=status, testRefs=[t.get("id") for t in assigned],
+                   repairPolicies=[_shown(t.get("repairPolicy")) if _present(t.get("repairPolicy")) else "unknown"
+                                   for t in assigned])
+        if status == "outOfScope":
+            row.update(exclusionReason=mem["outOfScopeReason"], anchorRef=mem["sourceAnchorRefs"][0])
+        rows.append(row)
     for test in tests:
         if _marker(test.get("memoryRef")):
             findings.append(dict(code="TEST_MEMORY_UNKNOWN", **_label(test)))
@@ -308,6 +315,13 @@ def memory_assignment(memories, tests):
             if not _present(test.get(key)):
                 findings.append(dict(code=key.upper() + "_UNKNOWN", **_label(test)))
     return dict(rows=rows, findings=findings)
+
+
+def _exclusion_basis(record):
+    reason = record.get("outOfScopeReason")
+    refs = record.get("sourceAnchorRefs")
+    return (isinstance(reason, str) and bool(reason.strip()) and isinstance(refs, list)
+            and bool(refs) and all(isinstance(r, str) and r for r in refs))
 
 
 def external_report(tests, report, profile, snapshot):
@@ -328,11 +342,15 @@ def external_report(tests, report, profile, snapshot):
         results[ref] = r
     for test in tests:
         res = results.get(test.get("id"))
-        row = dict(_label(test), memoryRef=test.get("memoryRef"))
+        applicable = "not_applicable" if test.get("outOfScope") is True and _exclusion_basis(test) else "unknown"
+        row = dict(_label(test), memoryRef=test.get("memoryRef"), applicability=applicable, execution="unknown")
+        if applicable == "not_applicable":
+            row.update(exclusionReason=test["outOfScopeReason"], anchorRef=test["sourceAnchorRefs"][0])
         if test.get("id") in duplicate:
             row["result"] = "unknown"
         elif res is None:
             row["result"] = "notRun"
+            row["execution"] = "notRecorded"
         elif res.get("result") not in RESULTS:
             row["result"] = "unknown"
             findings.append(dict(code="REPORT_RESULT_UNKNOWN", **_label(test)))
@@ -341,11 +359,26 @@ def external_report(tests, report, profile, snapshot):
             findings.append(dict(code="REPORT_SCOPE_UNKNOWN", **_label(test)))
         elif res.get("profile") != profile or res.get("snapshot") != snapshot:
             row["result"] = "stale"
+            row["execution"] = "stale"
             row["reportedResult"] = res["result"]
             findings.append(dict(code="REPORT_STALE", **_label(test), profile=res.get("profile"),
                                  snapshot=res.get("snapshot")))
         else:
             row["result"] = res["result"]
+            if res["result"] == "outOfScope":
+                if _exclusion_basis(res):
+                    row["applicability"] = "not_applicable"
+                    row["execution"] = "notRecorded"
+                    row["exclusionReason"] = res["outOfScopeReason"]
+                    row["sourceAnchorRefs"] = res["sourceAnchorRefs"]
+                    row["anchorRef"] = res["sourceAnchorRefs"][0]
+                else:
+                    row["result"] = "unknown"
+                    findings.append(dict(code="REPORT_EXCLUSION_UNSUPPORTED", **_label(test)))
+            else:
+                row["execution"] = "notRun" if res["result"] == "notRun" else "recorded"
+                if row["execution"] == "recorded" and applicable == "not_applicable":
+                    findings.append(dict(code="REPORT_APPLICABILITY_CONFLICT", **_label(test)))
             if "anchorRef" in res:
                 row["reportAnchorRef"] = res["anchorRef"]
         rows.append(row)

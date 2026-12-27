@@ -129,9 +129,12 @@ class DftGui(unittest.TestCase):
         self.assertEqual(row["repairPolicies"], ["unknown"])
 
     def test_out_of_scope_must_be_declared(self):
-        r = dft.memory_assignment([dict(id="X", outOfScope=True)], [])
+        r = dft.memory_assignment([dict(id="X", outOfScope=True, outOfScopeReason="not a target", sourceAnchorRefs=["A"])], [])
         self.assertEqual(r["rows"][0]["status"], "outOfScope")
         self.assertEqual(r["findings"], [])
+        r = dft.memory_assignment([dict(id="X", outOfScope=True)], [])
+        self.assertEqual(r["rows"][0]["status"], "unknown")
+        self.assertEqual(r["findings"][0]["code"], "MEMORY_EXCLUSION_UNSUPPORTED")
 
     def test_d03_shift_capture_must_be_separate(self):
         bad = [dict(CONTRACT["chains"][0], phases=["shift"])]

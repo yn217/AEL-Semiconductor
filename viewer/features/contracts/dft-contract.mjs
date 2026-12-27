@@ -8,8 +8,8 @@ export function dftTables(view){
     profile:view.profile,snapshot:view.snapshot,
     modes:table(['id','kind','entryConditions','exitConditions','clockRefs','resetRules','scanEnableRule'],view.modes.rows),
     chains:table(['id','modeRef','clockDomainRef','elementCount','phases'],view.chains.rows),
-    memories:table(['id','status','testRefs'],view.memories.rows),
-    report:table(['id','memoryRef','result'],view.report.rows),
+    memories:table(['id','status','testRefs','exclusionReason'],view.memories.rows),
+    report:table(['id','memoryRef','result','applicability','execution','exclusionReason'],view.report.rows),
     findings:[...view.modes.findings,...view.chains.findings,...view.memories.findings,...view.report.findings]
   }
 }
