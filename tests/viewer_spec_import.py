@@ -31,6 +31,7 @@ def main():
             try:
                 page = browser.new_page()
                 page.goto(f"http://127.0.0.1:{server.server_port}/")
+                page.locator('details.command-menu:has(#project-open) > summary').click()
                 page.locator("#project-open").click()
                 page.get_by_role("button", name="仕様書を追加").click()
                 dialog = page.get_by_role("dialog", name="仕様書の取り込み")
