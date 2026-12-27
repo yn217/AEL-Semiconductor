@@ -126,6 +126,27 @@ class AiReviewViewHttp(unittest.TestCase):
         self.assertEqual(item['axes']['approval'], 'none')
         self.assertEqual(body['comparison'], dict(available=False, reason='blind lanes are not merged'))
 
+    def test_each_real_input_version_change_marks_only_its_dependency_stale(self):
+        kinds = {'spec': 'ART-SPEC', 'rtl': 'ART-RTL', 'pattern': 'ART-SVA'}
+        old = {kind: self.model.sources[art].hash for kind, art in kinds.items()}
+        for kind, art in kinds.items():
+            path = self.project / self.model.records[art]['path']
+            path.write_text(path.read_text(encoding='utf8') + '\n// audit: version of ' + kind + '\n', encoding='utf8')
+        new_model = self.state.publish(model_loader.load(self.project))
+        current = {kind: new_model.sources[art].hash for kind, art in kinds.items()}
+        for kind in kinds:
+            self.assertNotEqual(current[kind], old[kind])
+            status, body = self.post(dict(snapshotId=new_model.snapshot_id,
+                                          items=[dict(answer=self.answer, dependencies=old)],
+                                          currentDigests=current))
+            self.assertEqual(status, 200, body)
+            self.assertEqual(body['items'][0]['freshness']['changed'], sorted(kinds))
+            status, body = self.post(dict(snapshotId=new_model.snapshot_id,
+                                          items=[dict(answer=self.answer, dependencies={kind: old[kind]})],
+                                          currentDigests=dict(current, **{kind: old[kind]})))
+            self.assertEqual(body['items'][0]['freshness']['state'], 'fresh', kind)
+            self.assertIsNone(body['items'][0]['reask'])
+
     def test_previous_version_with_unchanged_or_unrecorded_dependencies_is_not_stale(self):
         artifact = self.model.records[self.anchor]['artifact']
         rtl = self.project / 'rtl' / 'sync_fifo.sv'
