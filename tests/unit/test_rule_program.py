@@ -30,6 +30,23 @@ def codes(result):
     return [d['code'] for d in result['diagnostics']]
 
 
+class BindingBoundaryTest(unittest.TestCase):
+    def test_invalid_alias_symbol_and_offset(self):
+        p = program()
+        p['bindings'][4] = binding('Bool')
+        p['bindings']['rst']['symbolRef'] = ''
+        self.assertIn('invalid_alias', codes(check_rule_program(p)))
+        self.assertIn('invalid_binding', codes(check_rule_program(p)))
+        p = program()
+        p['bindings']['rst']['cycleOffset'] = 0.0
+        self.assertIn('unsupported_cycle_offset', codes(check_rule_program(p)))
+
+    def test_oversized_bits_are_rejected(self):
+        p = program()
+        p['bindings']['data']['typeRef']['width'] = 4097
+        self.assertIn('invalid_type_ref', codes(check_rule_program(p)))
+
+
 class ParseDiagnosticsTest(unittest.TestCase):
     def test_unknown_token_unsupported_operator_syntax_error_are_distinct(self):
         self.assertEqual(parse_condition('a # b')['code'], 'unknown_token')

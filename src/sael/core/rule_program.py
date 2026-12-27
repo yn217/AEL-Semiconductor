@@ -15,6 +15,7 @@ FIELDS = ('version', 'ruleId', 'profileId', 'componentRef', 'domainRef', 'kind',
           'condition', 'assertion', 'bindings')
 ALIAS = re.compile(r'[A-Za-z_][A-Za-z0-9_]*')
 BOOL = ('Bool',)
+MAX_BITS = 4096
 
 
 def _diag(stage, code, message, **extra):
@@ -28,7 +29,7 @@ def _type_of(type_ref):
     if kind in ('Bool', 'UInt') and 'width' not in type_ref:
         return (kind,)
     width = type_ref.get('width')
-    if kind == 'Bits' and isinstance(width, int) and not isinstance(width, bool) and width > 0:
+    if kind == 'Bits' and type(width) is int and 0 < width <= MAX_BITS:
         return ('Bits', width)
     return None
 
@@ -133,7 +134,7 @@ def check_rule_program(program):
         return done()
     types = {}
     for alias, binding in bindings.items():
-        if not ALIAS.fullmatch(alias) or not alias.isascii():
+        if not isinstance(alias, str) or not ALIAS.fullmatch(alias) or not alias.isascii():
             diags.append(_diag('bind', 'invalid_alias', 'Alias must be an ASCII identifier: %r' % alias))
             continue
         if not isinstance(binding, dict) or not all(k in binding for k in ('symbolRef', 'phase', 'cycleOffset', 'typeRef')):
@@ -142,6 +143,8 @@ def check_rule_program(program):
             continue
         if binding['phase'] not in PHASES:
             diags.append(_diag('bind', 'invalid_phase', 'Unknown phase: %r' % (binding['phase'],), alias=alias))
+        if not isinstance(binding['symbolRef'], str) or not binding['symbolRef']:
+            diags.append(_diag('bind', 'invalid_binding', 'symbolRef must be non-empty text', alias=alias))
         type_ = _type_of(binding['typeRef'])
         if type_ is None:
             diags.append(_diag('bind', 'invalid_type_ref', 'Unrecognized typeRef', alias=alias))
@@ -168,7 +171,7 @@ def check_rule_program(program):
         return done()
 
     for alias, binding in bindings.items():
-        if binding['cycleOffset'] != 0 or isinstance(binding['cycleOffset'], bool):
+        if type(binding['cycleOffset']) is not int or binding['cycleOffset'] != 0:
             diags.append(_diag('capability', 'unsupported_cycle_offset',
                                'Only same-edge cycleOffset=0 is supported', alias=alias))
     return done()
