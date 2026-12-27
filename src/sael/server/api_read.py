@@ -380,6 +380,22 @@ class View:
                 following = cursor(offset + limit)
             data = dict({k: v for k, v in built.items() if k != "pages"}, snapshotId=self.snapshot, profileId=m.profile, contentHash=source.hash,
                         complete=built["complete"] and not unavailable, unavailableArtifacts=unavailable, units=units)
+        elif route == "physical-consistency":
+            from sael.core.physical_consistency import compare_measurement, power_reduction
+            raw = p.get("records", "{}")
+            require(len(raw) <= 16000, 400, "Physical comparison input exceeds limit")
+            try:
+                record = json.loads(raw)
+                require(isinstance(record, dict) and isinstance(record.get("expected"), dict)
+                        and isinstance(record.get("observed"), dict), 422, "Expected physical records")
+                require(all(r.get("profileId") == m.profile and r.get("snapshotId") == self.snapshot
+                            for r in (record["expected"], record["observed"])), 409, "Physical scope conflict")
+                kind = record.get("kind")
+                require(kind in ("measurement", "power_reduction"), 422, "Unknown physical comparison")
+                compare = compare_measurement if kind == "measurement" else power_reduction
+                data = dict(kind=kind, finding=compare(record["expected"], record["observed"]), candidateOnly=True)
+            except (ValueError, TypeError, KeyError) as exc:
+                raise RequestError(422, "Invalid physical records: " + str(exc)) from exc
         elif route == "ip-compatibility":
             from sael.core.ip_compat import compare_releases, compatibility_record
             raw = p.get("records", "{}")

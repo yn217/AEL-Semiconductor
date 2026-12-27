@@ -2594,9 +2594,16 @@ bindLazyButton(ipCompatButton,async()=>{
   const {setupIpCompatibility}=await import('../features/contracts/ip-compatibility.mjs')
   setupIpCompatibility(ipCompatButton,{request:fetch,snapshot})
 })
+const physicalButton=document.createElement('button')
+physicalButton.textContent='物理測定照合'
+ipCompatButton.after(physicalButton)
+bindLazyButton(physicalButton,async()=>{
+  const {setupPhysical}=await import('../features/contracts/physical-consistency.mjs')
+  setupPhysical(physicalButton,{request:fetch,snapshot})
+})
 const dftButton=document.createElement('button')
 dftButton.textContent='DFT契約'
-ipCompatButton.after(dftButton)
+physicalButton.after(dftButton)
 bindLazyButton(dftButton,async()=>{
   const {setupDftContract}=await import('../features/contracts/dft-contract.mjs')
   setupDftContract(dftButton,{request:fetch,snapshot})
