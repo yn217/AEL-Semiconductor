@@ -44,6 +44,40 @@ class Vectors(unittest.TestCase):
 
 
 class Resolve(unittest.TestCase):
+    def test_pinned_inventory_selector_does_not_widen_unknown_scope(self):
+        inv = dict(project='P1', profile='A', snapshot='s1', complete=True, instances=[
+            dict(path='top.f0', moduleRef='fifo', role='rx'), dict(path='top.f1', moduleRef='fifo', role='tx')])
+        ctx = dict(project='P1', profile='A', snapshot='s1')
+        result = prs.resolve_targets(dict(moduleRefs=['fifo'], roles=['rx']), inv, **ctx)
+        self.assertEqual([t['path'] for t in result['targets']], ['top.f0'])
+        self.assertEqual(prs.resolve_targets(dict(profiles=['B'], moduleRefs=['fifo']), inv, **ctx)['status'], 'no_targets')
+        inv['instances'][1].pop('role')
+        self.assertEqual(prs.resolve_targets(dict(roles=['rx']), inv, **ctx)['status'], 'unknown_scope')
+        self.assertEqual(prs.resolve_targets(dict(roles=['rx']), inv, **dict(ctx, snapshot='old'))['targets'], [])
+        self.assertEqual(prs.resolve_targets(dict(profiles=['A']), inv, **ctx)['status'], 'unknown_scope')
+
+    def test_pinned_parent_graph_blocks_cycles_and_diamond_versions(self):
+        def pin(name, rev=1):
+            return dict(packId=name, revision=rev, digest=name + str(rev))
+
+        def node(name, parents=(), rev=1, project='P1'):
+            return dict(pin(name, rev), project=project, profiles=['A'], state='approved', parents=list(parents))
+
+        root = node('root', [pin('left'), pin('right')])
+        packs = [root, node('left', [pin('base')]), node('right', [pin('base')]), node('base')]
+        resolved = prs.resolve_pack_graph(packs, [pin('root')], 'P1', 'A')
+        self.assertEqual(resolved['status'], 'resolved')
+        self.assertEqual([p['packId'] for p in resolved['packs']], ['base', 'left', 'right', 'root'])
+        packs[-1]['parents'] = [pin('root')]
+        self.assertIn('inheritance_cycle:root', prs.resolve_pack_graph(packs, [pin('root')], 'P1', 'A')['errors'])
+        packs[-1]['parents'] = []
+        packs[2]['parents'] = [pin('base', 2)]
+        packs.append(node('base', rev=2))
+        conflict = prs.resolve_pack_graph(packs, [pin('root')], 'P1', 'A')
+        self.assertEqual(conflict['packs'], [])
+        self.assertIn('revision_conflict:base', conflict['errors'])
+        self.assertEqual(prs.resolve_pack_graph(packs, [pin('root')], 'OTHER', 'A')['status'], 'blocked')
+
     def test_exact_revision_and_profile_are_required_for_a_pin(self):
         packs = [dict(pack(1, "same"), profiles=["A"]), dict(pack(2, "same"), profiles=["A"]),
                  dict(pack(3, "other"), profiles=["B"])]
