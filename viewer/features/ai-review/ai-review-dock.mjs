@@ -1,5 +1,5 @@
 import {compareJudgments,conclusionLabel} from './ai-judgment-compare.mjs'
-import {aiDockPlacement,aiDockAvailableWidth} from './ai-dock-placement.mjs'
+import {aiDockPlacement,aiDockAvailableWidth,clampAiDockSize} from './ai-dock-placement.mjs'
 import {renderJudgmentList} from './ai-judgment-list.mjs'
 import {renderQuestionList} from './ai-question-list.mjs'
 // Read-only list of AI judgments and their grounds. No input fields, no network
@@ -9,7 +9,7 @@ export function setupAiReviewDock(toggle,workspace,{snapshot,openEvidence}){
   panel.id='ai-review-dock';panel.hidden=true;panel.setAttribute('aria-label','AI判断一覧')
   toggle.setAttribute('aria-controls',panel.id);toggle.setAttribute('aria-expanded','false')
   const area=workspace.parentElement, results=new Map()
-  let questions=[]
+  let questions=[], splitterEl=null
   area.after(panel)
   let requirement=null, pinned=null, follow=true, preferredPlacement='right', placement='bottom', maximized=false, size=240, rightSize=280
   const node=(tag,text)=>{const el=document.createElement(tag);el.textContent=text;return el}
@@ -79,16 +79,43 @@ export function setupAiReviewDock(toggle,workspace,{snapshot,openEvidence}){
     }
     content.append(renderJudgmentList(document,rows,{onEvidence:openEvidence}))
     content.append(renderQuestionList(document,questions.filter(q=>q.requirementId===scope.split('/').at(-1))))
-    const resize=document.createElement('input');resize.type='range'
-    resize.min=placement==='right'?'240':'120';resize.max=placement==='right'?String(Math.min(320,Math.floor(availableWidth()-minimumWorkspace()))):'480'
-    resize.value=String(placement==='right'?rightSize:size)
-    resize.setAttribute('aria-label','AI判断パネルの寸法')
-    resize.oninput=()=>{
-      if(placement==='right')rightSize=Number(resize.value);else size=Number(resize.value)
-      panel.style.setProperty('--ai-dock-size',resize.value+'px')
+    const splitter=node('div','');splitter.className='ai-dock-splitter';splitter.tabIndex=0
+    splitter.setAttribute('role','separator');splitter.setAttribute('aria-label','AI判断パネルの寸法')
+    splitter.setAttribute('aria-orientation',placement==='right'?'vertical':'horizontal')
+    syncSplitter(splitter)
+    splitter.onpointerdown=event=>{
+      if(event.button!==0)return
+      const vertical=placement==='right', startPointer=vertical?event.clientX:event.clientY
+      const startSize=vertical?rightSize:size
+      splitter.setPointerCapture(event.pointerId)
+      splitter.onpointermove=moveEvent=>setDockSize(startSize+startPointer-(vertical?moveEvent.clientX:moveEvent.clientY),false)
+      const endDrag=()=>{splitter.onpointermove=null;splitter.onpointerup=null;splitter.onpointercancel=null;save()}
+      splitter.onpointerup=endDrag;splitter.onpointercancel=endDrag
     }
-    resize.onchange=save
-    panel.replaceChildren(header,resize,content)
+    splitter.onkeydown=event=>{
+      const current=placement==='right'?rightSize:size, [min,max]=dockBounds()
+      const step={ArrowLeft:8,ArrowUp:8,ArrowRight:-8,ArrowDown:-8}[event.key]
+      if(step){event.preventDefault();setDockSize(current+step,true)}
+      else if(event.key==='Home'){event.preventDefault();setDockSize(min,true)}
+      else if(event.key==='End'){event.preventDefault();setDockSize(max,true)}
+    }
+    splitterEl=splitter
+    panel.replaceChildren(header,splitter,content)
+  }
+  function dockBounds(){
+    return placement==='right'?[240,Math.max(240,Math.min(320,Math.floor(availableWidth()-minimumWorkspace())))]:[120,480]
+  }
+  function syncSplitter(el){
+    const [min,max]=dockBounds()
+    el.setAttribute('aria-valuemin',String(min));el.setAttribute('aria-valuemax',String(max))
+    el.setAttribute('aria-valuenow',String(placement==='right'?rightSize:size))
+  }
+  function setDockSize(next,commit){
+    const [min,max]=dockBounds(), value=clampAiDockSize(next,min,max)
+    if(placement==='right')rightSize=value;else size=value
+    panel.style.setProperty('--ai-dock-size',value+'px')
+    if(splitterEl)syncSplitter(splitterEl)
+    if(commit)save()
   }
   function show(){panel.hidden=false;toggle.setAttribute('aria-expanded','true');layout();render()}
   toggle.onclick=()=>panel.hidden?(show()):(()=>{panel.hidden=true;toggle.setAttribute('aria-expanded','false')})()

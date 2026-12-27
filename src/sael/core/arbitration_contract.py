@@ -9,6 +9,7 @@ import re
 
 RR_UPDATE = ("present", "accept", "complete")
 OWNER_GONE = ("release", "hold")
+RR_CONVENTIONS = ("inclusive-wrap", "exclusive-wrap")
 
 
 def _tri(value, name):
@@ -41,17 +42,21 @@ def grant_status(presented, accepted):
     return "unknown"
 
 
-def rr_select(eligibles, pointer):
-    """Round robin: scan starts AT `pointer` (inclusive), wraps modulo n. Returns dict(status, winner, order).
-    An unknown entry met before the first True makes the winner unknown; unknown after it cannot change it."""
+def rr_select(eligibles, pointer, convention=None):
+    """Round robin. 'inclusive-wrap' scans from `pointer`, 'exclusive-wrap' from `pointer`+1, both modulo n.
+    An undeclared convention or pointer yields unknown. An unknown entry met before the first True makes the
+    winner unknown; unknown after it cannot change it. Returns dict(status, winner, order)."""
     n = len(eligibles)
     if n == 0:
         raise ValueError("no requesters")
     if pointer is not None and (type(pointer) is not int or not 0 <= pointer < n):
         raise ValueError("pointer must be an int in range or None")
-    if pointer is None:
-        return dict(status="unknown", winner=None, order=None, reason="pointer unknown")
-    order = [(pointer + i) % n for i in range(n)]
+    if convention is not None and convention not in RR_CONVENTIONS:
+        raise ValueError("convention must be one of %s or None" % (RR_CONVENTIONS,))
+    if pointer is None or convention is None:
+        return dict(status="unknown", winner=None, order=None, reason="pointer or scan start convention unknown")
+    start = pointer if convention == "inclusive-wrap" else pointer + 1
+    order = [(start + i) % n for i in range(n)]
     for index in order:
         value = _tri(eligibles[index], "eligible")
         if value is True:
@@ -61,9 +66,9 @@ def rr_select(eligibles, pointer):
     return dict(status="none", winner=None, order=order)
 
 
-def pointer_next(update_event, winner, n, pointer, present=None, accept=None, complete=None):
-    """Pointer after the cycle; next = winner+1 mod n, applied only at the declared event.
-    Returns dict(status, pointer): 'updated', 'held', or 'unknown' (policy or event state unknown)."""
+def pointer_next(update_event, winner, n, pointer, present=None, accept=None, complete=None, wrap_declared=False):
+    """Pointer after the cycle; next = winner+1, applied only at the declared event. Wrap to 0 after the last
+    requester needs wrap_declared=True, otherwise unknown. Returns dict(status, pointer)."""
     if update_event not in RR_UPDATE:
         return dict(status="unknown", pointer=None, reason="update event unspecified")
     event = _tri(dict(present=present, accept=accept, complete=complete)[update_event], update_event)
@@ -73,6 +78,8 @@ def pointer_next(update_event, winner, n, pointer, present=None, accept=None, co
         return dict(status="held", pointer=pointer)
     if type(winner) is not int or not 0 <= winner < n:
         raise ValueError("winner out of range")
+    if winner + 1 == n and not wrap_declared:
+        return dict(status="unknown", pointer=None, reason="wrap-around after last requester unspecified")
     return dict(status="updated", pointer=(winner + 1) % n)
 
 
@@ -251,6 +258,7 @@ def locate_from_anchor(anchor):
 # --- Arbitration contract view (docs/43 9.4): requester table, grant/accept timeline, pointer update.
 # Derived from spec text; unstated rules are returned as "unknown".
 UNKNOWN = "unknown"
+IDLE_RULE = "request and state==IDLE"
 
 
 def _req_body(spec, req_id):
@@ -258,30 +266,48 @@ def _req_body(spec, req_id):
     return m.group(1).strip() if m else None
 
 
+_NEGATION = ("ない", "以外", "除く", "未定", "対象外", "TBD")
+
+
+def _states(body, phrase):
+    """True only when the sentence containing `phrase` states it without negation or exception."""
+    if body is None or phrase not in body:
+        return False
+    for sentence in re.split(r"[。\n]", body):
+        if phrase in sentence:
+            return not any(word in sentence for word in _NEGATION)
+    return False
+
+
 def build_contract(spec_text, snapshot, profile):
     """Core-side contract: requester conditions, pointer update rule and unknowns."""
     arb = _req_body(spec_text, "REQ-AWA-001")
     fair = _req_body(spec_text, "REQ-AWA-006")
     reset = _req_body(spec_text, "REQ-AWA-007")
-    n = re.search(r"(\d+)\s*initiator", spec_text)
-    count = int(n.group(1)) if n else None
+    n = re.search(r"(\d+)\s*(?:initiator|requester)", spec_text)
+    count = int(n.group(1)) if n and _states(spec_text, n.group(0)) else None
     requesters = [] if count is None else [{"id": "initiator%d" % i, "index": i} for i in range(count)]
     unknowns = []
     if count is None:
         unknowns.append("requester count")
-    # Lock, owner-gone handling and an explicit RR start point are not stated.
-    unknowns += ["lock rule", "owner vanish handling", "round robin start point on simultaneous request"]
-    fairness = {"bound": UNKNOWN, "unit": UNKNOWN, "scope": "assumption-bound"}
+    # Lock, owner-gone handling, the RR start point and the wrap-around after the last requester are not stated.
+    unknowns += ["lock rule", "owner vanish handling", "round robin start point on simultaneous request",
+                 "pointer wrap-around after last requester"]
+    fairness = {"bound": UNKNOWN, "unit": UNKNOWN, "scope": UNKNOWN}
     if fair and "規定しない" in fair:
         fairness["bound"] = "none-specified"
     return {
         "snapshot": snapshot, "profile": profile, "requesters": requesters,
         "eligibility": None if arb is None else {
-            "rule": "request and state==IDLE", "anchor": "REQ-AWA-001", "text": arb.splitlines()[0]},
+            "rule": IDLE_RULE if _states(arb, "IDLE時のみ") else UNKNOWN, "anchor": "REQ-AWA-001",
+            "text": (arb.splitlines() or [""])[0]},
         "pointerUpdate": None if fair is None else {
-            "event": "transaction-complete", "formula": "pointerPost = (owner + 1) mod N",
-            "anchor": "REQ-AWA-006"},
-        "pointerReset": 0 if reset and "pointer=0" in reset else UNKNOWN,
+            "event": "transaction-complete" if _states(fair, "transaction完了時") else UNKNOWN,
+            "formula": "pointerPost = owner + 1" if _states(fair, "完了ownerの次") else UNKNOWN,
+            "wrap": UNKNOWN,
+            "anchor": "REQ-AWA-006",
+            "text": (fair.splitlines() or [""])[0]},
+        "pointerReset": 0 if _states(reset, "pointer=0") else UNKNOWN,
         "fairness": fairness, "unknowns": unknowns,
     }
 
@@ -291,10 +317,14 @@ def requester_table(contract, requests, state):
     n = len(contract["requesters"])
     if len(requests) != n:
         raise ValueError("request vector length %d != requester count %d" % (len(requests), n))
+    rule = (contract["eligibility"] or {}).get("rule", UNKNOWN)
+
     def elig(q):
         if not q:
             return False
-        return None if state is None else state == "IDLE"
+        if state is None or rule != IDLE_RULE:
+            return None
+        return state == "IDLE"
 
     rows = [{"requester": r["id"], "request": bool(q), "eligible": elig(q)}
             for r, q in zip(contract["requesters"], requests)]
@@ -308,6 +338,15 @@ def requester_table(contract, requests, state):
     else:
         sel = UNKNOWN
     return {"rows": rows, "selected": sel}
+
+
+def _pointer_after_complete(contract, owner, n):
+    rule = contract["pointerUpdate"]
+    if rule is None or UNKNOWN in (rule["event"], rule["formula"]) or not n:
+        return UNKNOWN
+    if owner + 1 >= n:
+        return UNKNOWN
+    return owner + 1
 
 
 def timeline(contract, events, snapshot=None, profile=None):
@@ -336,8 +375,8 @@ def timeline(contract, events, snapshot=None, profile=None):
         elif kind == "complete":
             if owner is None or owner != req:
                 issues.append({"cycle": cyc, "issue": "complete by non-owner"})
-            elif contract["pointerUpdate"] and pointer != UNKNOWN and n:
-                pointer = (owner + 1) % n
+            else:
+                pointer = _pointer_after_complete(contract, owner, n)
                 owner = None
         else:
             issues.append({"cycle": cyc, "issue": "unknown event kind %r" % kind})

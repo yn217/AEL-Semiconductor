@@ -21,17 +21,24 @@ class Arbitration(unittest.TestCase):
             arb.eligible(1, True)
 
     def test_d01_three_simultaneous_requests_follow_pointer_with_wrap(self):
-        self.assertEqual(arb.rr_select([True] * 3, 0)["winner"], 0)
-        self.assertEqual(arb.rr_select([True] * 3, 2)["winner"], 2)
-        result = arb.rr_select([True, False, False], 1)
+        inc = "inclusive-wrap"
+        self.assertEqual(arb.rr_select([True] * 3, 0, inc)["winner"], 0)
+        self.assertEqual(arb.rr_select([True] * 3, 2, inc)["winner"], 2)
+        result = arb.rr_select([True, False, False], 1, inc)
         self.assertEqual((result["winner"], result["order"]), (0, [1, 2, 0]))
-        self.assertEqual(arb.rr_select([False] * 3, 1)["status"], "none")
+        self.assertEqual(arb.rr_select([False] * 3, 1, inc)["status"], "none")
+
+    def test_rr_exclusive_start_is_pointer_plus_one(self):
+        result = arb.rr_select([True] * 3, 0, "exclusive-wrap")
+        self.assertEqual((result["winner"], result["order"]), (1, [1, 2, 0]))
 
     def test_rr_unknown_and_invalid(self):
-        self.assertEqual(arb.rr_select([True, True], None)["status"], "unknown")
-        self.assertEqual(arb.rr_select([None, True], 0)["status"], "unknown")
-        self.assertEqual(arb.rr_select([None, True], 1)["winner"], 1)
-        for args in (([], 0), ([True], 1), ([True], -1), ([True], "0")):
+        inc = "inclusive-wrap"
+        self.assertEqual(arb.rr_select([True, True], None, inc)["status"], "unknown")
+        self.assertEqual(arb.rr_select([True, True], 0)["status"], "unknown")
+        self.assertEqual(arb.rr_select([None, True], 0, inc)["status"], "unknown")
+        self.assertEqual(arb.rr_select([None, True], 1, inc)["winner"], 1)
+        for args in (([], 0), ([True], 1), ([True], -1), ([True], "0"), ([True], 0, "fixed")):
             with self.assertRaises(ValueError):
                 arb.rr_select(*args)
 
@@ -47,7 +54,8 @@ class Arbitration(unittest.TestCase):
         self.assertEqual(arb.pointer_next("accept", present=True, accept=False, **kw), dict(status="held", pointer=1))
         self.assertEqual(arb.pointer_next("accept", present=True, accept=True, **kw), dict(status="updated", pointer=2))
         self.assertEqual(arb.pointer_next("present", present=True, **kw)["pointer"], 2)
-        self.assertEqual(arb.pointer_next("accept", winner=2, n=3, pointer=2, accept=True)["pointer"], 0)
+        self.assertEqual(arb.pointer_next("accept", winner=2, n=3, pointer=2, accept=True)["status"], "unknown")
+        self.assertEqual(arb.pointer_next("accept", winner=2, n=3, pointer=2, accept=True, wrap_declared=True)["pointer"], 0)
         self.assertEqual(arb.pointer_next(None, accept=True, **kw)["status"], "unknown")
         self.assertEqual(arb.pointer_next("accept", **kw)["status"], "unknown")
         with self.assertRaises(ValueError):
@@ -106,11 +114,48 @@ class ArbitrationContractTest(unittest.TestCase):
         self.assertEqual(self.c["fairness"]["bound"], "none-specified")
         self.assertIn("lock rule", self.c["unknowns"])
 
+    def test_rules_not_stated_in_the_spec_body_stay_unknown(self):
+        spec = ("### REQ-AWA-001 AW arbitration\nfixed priority only.\n\n"
+                "### REQ-AWA-006 Fairness\npointer never moves.\n")
+        c = ac.build_contract(spec, "s", "p")
+        self.assertEqual(c["eligibility"]["rule"], ac.UNKNOWN)
+        self.assertEqual(c["pointerUpdate"]["formula"], ac.UNKNOWN)
+        self.assertEqual(c["pointerUpdate"]["event"], ac.UNKNOWN)
+        self.assertEqual(c["fairness"]["scope"], ac.UNKNOWN)
+        self.assertIn("pointer wrap-around after last requester", c["unknowns"])
+
+    def test_rule_sources_are_returned_with_their_spec_text(self):
+        self.assertIn("IDLE時のみ", self.c["eligibility"]["text"])
+        self.assertEqual(self.c["eligibility"]["anchor"], "REQ-AWA-001")
+        self.assertIn("完了", self.c["pointerUpdate"]["text"])
+        self.assertEqual(self.c["pointerUpdate"]["anchor"], "REQ-AWA-006")
+
+    def test_placeholder_spec_body_gives_unknown_rules(self):
+        spec = "2 initiator\n### REQ-AWA-001 AW\nTBD\n\n### REQ-AWA-006 Fairness\nTBD\n"
+        c = ac.build_contract(spec, "s", "p")
+        self.assertEqual(c["eligibility"]["rule"], ac.UNKNOWN)
+        self.assertEqual(c["eligibility"]["text"], "TBD")
+        self.assertEqual(c["pointerUpdate"]["formula"], ac.UNKNOWN)
+        self.assertEqual(c["pointerUpdate"]["event"], ac.UNKNOWN)
+        self.assertEqual(ac.requester_table(c, [1, 0], "IDLE")["rows"][0]["eligible"], None)
+
     def test_missing_sections_are_unknown(self):
         c = ac.build_contract("# empty", "s", "p")
         self.assertIsNone(c["pointerUpdate"])
         self.assertEqual(c["pointerReset"], ac.UNKNOWN)
         self.assertIn("requester count", c["unknowns"])
+
+    def test_requester_count_accepts_requester_wording(self):
+        c = ac.build_contract("3 requester\n### REQ-AWA-001 AW\nIDLE時のみ\n", "s", "p")
+        self.assertEqual([r["id"] for r in c["requesters"]], ["initiator0", "initiator1", "initiator2"])
+
+    def test_negated_requester_count_and_reset_value_stay_unknown(self):
+        spec = ("9 initiator構成は対象外\n### REQ-AWA-001 AW\nIDLE時のみ\n\n"
+                "### REQ-AWA-007 Reset\npointer=0にはしない\n")
+        c = ac.build_contract(spec, "s", "p")
+        self.assertEqual(c["requesters"], [])
+        self.assertIn("requester count", c["unknowns"])
+        self.assertEqual(c["pointerReset"], ac.UNKNOWN)
 
     def test_requester_table(self):
         self.assertEqual(ac.requester_table(self.c, [0, 1], "IDLE")["selected"], "initiator1")
@@ -144,13 +189,54 @@ class ArbitrationContractTest(unittest.TestCase):
               {"cycle": 3, "kind": "complete", "requester": 1},
               {"cycle": 4, "kind": "reset"}]
         t = ac.timeline(self.c, ev)
-        self.assertEqual(t["events"][2]["pointerPost"], 0)  # (1+1) mod 2
+        self.assertEqual(t["events"][2]["pointerPost"], ac.UNKNOWN)  # wrap after last requester is unstated
         self.assertEqual(t["events"][3]["pointerPost"], 0)
 
     def test_stale_on_snapshot_or_profile_change(self):
         self.assertEqual(ac.timeline(self.c, [], snapshot="s2")["status"], "stale")
         self.assertEqual(ac.timeline(self.c, [], profile="p2")["status"], "stale")
         self.assertEqual(ac.timeline(self.c, [], "s1", "p1")["status"], "current")
+
+    def test_unstated_eligibility_rule_gives_unknown_not_idle_selection(self):
+        spec = ("2 initiator\n### REQ-AWA-001 AW arbitration\nfixed priority only.\n\n"
+                "### REQ-AWA-006 Fairness\npointer never moves.\n")
+        c = ac.build_contract(spec, "s", "p")
+        table = ac.requester_table(c, [1, 0], "IDLE")
+        self.assertIsNone(table["rows"][0]["eligible"])
+        self.assertEqual(table["selected"], ac.UNKNOWN)
+
+    def test_unstated_pointer_update_rule_gives_unknown_pointer(self):
+        spec = ("### REQ-AWA-001 AW arbitration\nfixed priority only.\n\n"
+                "### REQ-AWA-006 Fairness\npointer never moves.\n")
+        c = ac.build_contract(spec, "s", "p")
+        ev = [{"cycle": 1, "kind": "grant_present", "requester": 0},
+              {"cycle": 2, "kind": "accept", "requester": 0},
+              {"cycle": 5, "kind": "complete", "requester": 0}]
+        t = ac.timeline(c, ev)
+        self.assertEqual(t["events"][-1]["pointerPost"], ac.UNKNOWN)
+        self.assertEqual(t["issues"], [])
+
+    def test_negated_rule_sentences_are_not_asserted(self):
+        spec = ("2 initiator\n### REQ-AWA-001 AW arbitration\nIDLE時のみAW要求を選択しない。\n\n"
+                "### REQ-AWA-006 Fairness\ntransaction完了時にpointerを完了ownerの次へ更新しない。\n")
+        c = ac.build_contract(spec, "s", "p")
+        self.assertEqual(c["eligibility"]["rule"], ac.UNKNOWN)
+        self.assertEqual(c["pointerUpdate"]["event"], ac.UNKNOWN)
+        self.assertEqual(c["pointerUpdate"]["formula"], ac.UNKNOWN)
+
+    def test_rule_phrase_in_other_sentence_does_not_assert_negated_one(self):
+        spec = ("2 initiator\n### REQ-AWA-001 AW arbitration\nIDLE時のみAW要求を選択。受理前はownerを確定しない。\n\n"
+                "### REQ-AWA-006 Fairness\ntransaction完了時に完了ownerの次へ更新する。\n")
+        c = ac.build_contract(spec, "s", "p")
+        self.assertEqual(c["eligibility"]["rule"], ac.IDLE_RULE)
+        self.assertEqual(c["pointerUpdate"]["formula"], "pointerPost = owner + 1")
+
+    def test_empty_requirement_body_gives_empty_text_not_error(self):
+        spec = "2 initiator\n### REQ-AWA-001 AW\n\n### REQ-AWA-006 Fairness\n\n"
+        c = ac.build_contract(spec, "s", "p")
+        self.assertEqual(c["eligibility"]["text"], "")
+        self.assertEqual(c["pointerUpdate"]["text"], "")
+        self.assertEqual(c["pointerUpdate"]["formula"], ac.UNKNOWN)
 
 
 if __name__ == "__main__":

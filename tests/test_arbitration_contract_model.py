@@ -93,8 +93,15 @@ class ArbitrationContract(unittest.TestCase):
     def test_duplicate_id_and_non_object_input(self):
         records = fixture()
         records.append(copy.deepcopy(records[1]))
-        self.assertEqual(codes(check(records)), ["DUPLICATE_ID"])
+        self.assertEqual(codes(check(records)), ["DUPLICATE_ID", "FAIRNESS_REF_MISSING"])
         self.assertEqual(codes(check(["x"])), ["SCHEMA"])
+
+    def test_duplicate_id_records_are_removed_from_accepted(self):
+        records = fixture()
+        records.append(copy.deepcopy(records[1]))
+        result = check(records)
+        self.assertEqual(result["accepted"], ["ARB-AWA-AW", "GR-AWA-001"])
+        self.assertNotIn("FAIR-AWA-001", {u["id"] for u in result["unresolved"]})
 
     def test_empty_requester_list_is_rejected(self):
         records = fixture()
@@ -125,6 +132,47 @@ class ArbitrationContract(unittest.TestCase):
             records, snapshot_id="SNAP-PROVISIONAL", profile="default", instance_paths={("axi_write_arbiter",)})
         self.assertEqual(codes(result), ["INSTANCE_UNRESOLVED"])
         self.assertEqual(result["accepted"], ["ARB-AWA-AW", "FAIR-AWA-001"])
+
+    def test_file_loader_runs_the_same_check(self):
+        path = ROOT / "examples/axi_write_arbiter/arbitration-contract.fixture.json"
+        result = model_loader.load_arbitration_contract(path, snapshot_id="SNAP-PROVISIONAL", profile="default")
+        self.assertEqual(result["findings"], [])
+        self.assertEqual(result["accepted"], ["ARB-AWA-AW", "FAIR-AWA-001", "GR-AWA-001"])
+
+    def test_file_loader_rejects_duplicate_keys_and_non_array(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            dup = Path(tmp) / "dup.json"
+            dup.write_text('[{"id": "A", "id": "B"}]', encoding="utf-8")
+            with self.assertRaises(ValueError):
+                model_loader.load_arbitration_contract(dup, snapshot_id="S", profile="default")
+            obj = Path(tmp) / "obj.json"
+            obj.write_text('{"id": "A"}', encoding="utf-8")
+            with self.assertRaises(ValueError):
+                model_loader.load_arbitration_contract(obj, snapshot_id="S", profile="default")
+
+    def test_common_provenance_fields_are_optional_and_validated(self):
+        records = fixture()
+        records[0]["origin"] = {"adapter": "spec-md", "version": "1", "inputDigest": "a" * 64}
+        records[0]["quality"] = "partial"
+        records[0]["layer"] = "specIntent"
+        records[0]["diagnosticRefs"] = ["DIAG-001"]
+        self.assertEqual(check(records)["findings"], [])
+        records[1]["origin"] = {"adapter": "spec-md", "version": "1", "inputDigest": "ABC"}
+        records[2]["quality"] = "good"
+        self.assertEqual(codes(check(records)), ["SCHEMA", "SCHEMA", "FAIRNESS_REF_MISSING"])
+        records = fixture()
+        records[0]["layer"] = "guess"
+        records[0]["diagnosticRefs"] = ["diag-1"]
+        self.assertEqual(codes(check(records)), ["SCHEMA", "REQUESTER_UNKNOWN"])
+
+    def test_fairness_without_assumptions_is_reported_unjudged(self):
+        records = fixture()
+        records[1]["assumptions"] = []
+        result = check(records)
+        self.assertEqual(result["findings"], [])
+        self.assertIn(("FAIR-AWA-001", "assumptions", "unjudged"),
+                      {(u["id"], u["field"], u["state"]) for u in result["unresolved"]})
 
     def test_anchor_and_instance_are_unjudged_when_no_reference_data_is_given(self):
         pairs = {(u["id"], u["field"], u["state"]) for u in check(fixture())["unresolved"]}
