@@ -524,7 +524,7 @@ def write(project: Path, model: loader.Model, path: str, body: dict) -> str:
 
 def write_review_group(project, model, body):
     """Publish individually validated approvals together after explicit member confirmation."""
-    if set(body) != {"expectedSnapshotId", "profileId", "reviews", "confirmedIds"}:
+    if set(body) - {"expectedSnapshotId", "profileId", "reviews", "confirmedIds", "sampleAudit"} or not {"expectedSnapshotId", "profileId", "reviews", "confirmedIds"} <= set(body):
         raise ValueError("Invalid review group")
     if Path(project).resolve() != model.root or body["profileId"] != model.profile or body["expectedSnapshotId"] != model.snapshot_id:
         raise Conflict("Review group snapshot changed")
@@ -534,6 +534,21 @@ def write_review_group(project, model, body):
     ids = [m.get("targetId") for m in members if isinstance(m, dict)]
     if len(ids) != len(members) or len(set(ids)) != len(ids) or body["confirmedIds"] != ids:
         raise ValueError("Confirm every distinct target in order")
+    audit = body.get("sampleAudit")
+    if audit is not None:
+        if not isinstance(audit, dict) or set(audit) != {"seed", "size", "population"}:
+            raise ValueError("Invalid sample audit")
+        seed, size, population = audit["seed"], audit["size"], audit["population"]
+        if not isinstance(seed, str) or not 1 <= len(seed) <= 128 or type(size) is not int or not isinstance(population, list) or not 1 <= size <= len(population) <= 100:
+            raise ValueError("Invalid sample parameters")
+        if any(not isinstance(p, dict) or set(p) != {"id", "digest"} or p["digest"] != model.target_digest(p["id"]) for p in population):
+            raise ValueError("Sample population changed")
+        population_ids = [p["id"] for p in population]
+        if len(set(population_ids)) != len(population_ids):
+            raise ValueError("Duplicate sample population")
+        sampled = sorted(population_ids, key=lambda id: (hashlib.sha256((seed + "\n" + id).encode()).hexdigest(), id))[:size]
+        if ids != sampled:
+            raise ValueError("Only sampled targets may be approved")
     records = []
     signature = None
     for m in members:
@@ -546,6 +561,8 @@ def write_review_group(project, model, body):
         elif current != signature:
             raise ValueError("Group targets must share kind, relation and role")
         record = _review(model, m)
+        if audit is not None:
+            record.setdefault("extensions", {})["sampleAudit"] = audit
         _check_sidecar_write(model, dict(body, **m), record, [])
         records.append(record)
     sidecar = loader.safe_path(model.root, model.config["roots"]["sidecar"])

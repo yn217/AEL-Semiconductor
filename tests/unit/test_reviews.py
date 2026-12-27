@@ -98,9 +98,12 @@ class ReviewTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'share kind'):
             self.write(dict(self.request, reviews=[member, mixed], confirmedIds=[member['targetId'], other['id']]))
         group['confirmedIds'] = [member['targetId']]
+        group['sampleAudit'] = dict(seed='audit-42', size=1, population=[
+            dict(id=member['targetId'], digest=member['targetDigest'])])
         ids = self.write(group)
         self.reload()
         self.assertEqual(self.model.records[ids[0]]['decision'], 'approved')
+        self.assertEqual(self.model.records[ids[0]]['extensions']['sampleAudit']['seed'], 'audit-42')
 
     def test_incremental_snapshot_reuses_anchor_spans_with_resolution_state(self):
         warm = model_loader.load(self.project, previous=self.model)
