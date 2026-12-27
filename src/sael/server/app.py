@@ -3940,7 +3940,6 @@ class Handler(BaseHTTPRequestHandler):
         spec_editor = re.fullmatch(r"/api/spec-editor/([a-f0-9]{64})/([A-Z][A-Z0-9_-]*)", request_url.path)
         if spec_editor:
             import spec_editor_payload
-            from source_index import Changed
             model = next((m for m in versions if m.snapshot_id == spec_editor[1]), None)
             if model is None or request_url.query:
                 return self.error(409, "Reload the snapshot")
