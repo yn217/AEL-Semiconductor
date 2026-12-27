@@ -20,7 +20,7 @@ T0, T1, T2, T3 = ('2026-12-22T00:00:00Z', '2026-12-22T00:10:00Z', '2026-12-22T00
 
 
 def unit(uid, status='extracted', **kw):
-    return dict(id=uid, origin='spec', fetched=True, status=status, **kw)
+    return dict(id=uid, origin='spec', fetched=True, status=status, sourceRef=uid+'#source', **kw)
 
 
 def new_run(total='5', run_id='R1', digest='D1'):

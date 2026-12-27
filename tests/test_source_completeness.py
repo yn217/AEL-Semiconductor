@@ -20,7 +20,7 @@ class AnchorlessGapTests(unittest.TestCase):
 
 
 def unit(uid, origin='spec', fetched=True, status='extracted'):
-    return dict(id=uid, origin=origin, fetched=fetched, status=status)
+    return dict(id=uid, origin=origin, fetched=fetched, status=status, sourceRef=uid+'#source' if fetched else None)
 
 
 class StatusTests(unittest.TestCase):
@@ -66,6 +66,13 @@ class StatusTests(unittest.TestCase):
 
 class ApprovalTests(unittest.TestCase):
     UNITS = [unit('S1'), unit('S2', fetched=False, status='unprocessed'), unit('R1', 'rtl')]
+
+    def test_missing_inventory_and_unlinked_spec_never_complete_or_approve(self):
+        status = extraction_status([unit('S1')], expected_spec_ids=['S1', 'S2'])
+        self.assertFalse(status['complete'])
+        self.assertEqual(status['missingInventory'], ['S2'])
+        unlinked = dict(unit('S1'), sourceRef=None)
+        self.assertFalse(approval_basis(dict(evidenceRefs=['S1']), [unlinked])['approvable'])
 
     def test_exp_at_09_rtl_derived_expectations_are_not_a_specification_basis(self):
         rtl = approval_basis(dict(evidenceRefs=['R1']), self.UNITS)

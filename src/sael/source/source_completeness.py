@@ -39,16 +39,21 @@ def _units(units):
     return {u['id']: dict(u, diagnostics=list(u.get('diagnostics', [])), reviewed=u.get('reviewed', False)) for u in units}
 
 
-def extraction_status(units):
+def extraction_status(units, expected_spec_ids=None):
     by_id = _units(units)
     spec = [u for u in by_id.values() if u['origin'] == 'spec']
+    if expected_spec_ids is not None and (not isinstance(expected_spec_ids, (list, tuple, set, frozenset))
+            or not all(isinstance(i, str) and i for i in expected_spec_ids)):
+        raise ValueError('Expected specification inventory IDs')
+    expected = set(expected_spec_ids or ())
+    missing_inventory = sorted(expected - {u['id'] for u in spec})
     unfetched = sorted(u['id'] for u in spec if not u['fetched'])
     open_units = sorted(u['id'] for u in spec if u['fetched'] and not _done(u))
     done = sorted(u['id'] for u in spec if _done(u))
-    complete = bool(spec) and not unfetched and not open_units
+    complete = bool(spec) and not unfetched and not open_units and not missing_inventory
     diagnosed = {u['id']: u['diagnostics'] for u in spec if u['diagnostics']}
     return dict(complete=complete, diagnostics=diagnosed, status='complete' if complete else 'incomplete', unfetched=unfetched,
-                open=open_units, processed=done, specUnits=len(spec),
+                open=open_units, processed=done, specUnits=len(spec), missingInventory=missing_inventory,
                 rtlUnits=sorted(u['id'] for u in by_id.values() if u['origin'] == 'rtl'),
                 reason=None if complete else 'no_specification_units' if not spec else 'unfetched_or_open_units')
 
@@ -92,7 +97,7 @@ def approval_basis(candidate, units):
             rtl.add(ref)
         elif not unit['fetched']:
             unfetched.add(ref)
-        elif unit['status'] in OPEN or unit['diagnostics'] or unit['status'] == 'out_of_scope':
+        elif not unit.get('sourceRef') or unit['status'] in OPEN or unit['diagnostics'] or unit['status'] == 'out_of_scope':
             pending.add(ref)        # fetched but unprocessed / needs confirmation / diagnosed / excluded: not a firm basis
         else:
             spec.add(ref)
