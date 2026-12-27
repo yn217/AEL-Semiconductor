@@ -41,7 +41,8 @@ def page(model, kind, offset=0):
             ob = latest(db, obligation(model, record["id"], kind))
             items.append(dict(obligation=ob, title=record.get("title"), statement=record.get("statement"),
                               anchors=[dict(id=a, span=model.anchor_spans[a],
-                                            artifact=model.records[a].get("artifact"))
+                                            artifact=model.records[a].get("artifact"),
+                                            hash=getattr(model.sources.get(model.records[a].get("artifact")), "hash", None))
                                        for a in ob["expectedBasis"] if a in model.anchor_spans]))
     return dict(snapshotId=model.snapshot_id, profileId=model.profile, kinds=decisions.REVIEW_KINDS,
                 total=len(records), items=items, next=offset+50 if offset+50 < len(records) else None)
