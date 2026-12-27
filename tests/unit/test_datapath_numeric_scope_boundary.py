@@ -7,6 +7,12 @@ import datapath_numeric_model as model
 
 
 class NumericScopeBoundaryTests(unittest.TestCase):
+    def test_admission_rejects_non_records(self):
+        kept, rejected = model.admit([None, "not a record"], "S", "P")
+        self.assertEqual(kept, [])
+        self.assertEqual(len(rejected), 2)
+        self.assertTrue(all(r["errors"] for r in rejected))
+
     def test_malformed_scopes_are_reported_without_hashing_untrusted_values(self):
         for scope in (dict(snapshotId=[], profileId="P"), dict(snapshotId="S", profileId={}),
                       dict(snapshotId=None, profileId="P")):
