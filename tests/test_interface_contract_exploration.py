@@ -3,13 +3,13 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from interface_contract_exploration import explore, summarize, CATEGORIES, EXPECTATIONS
+from interface_contract_exploration import explore, summarize, CATEGORIES, EXPECTATIONS, VARIANTS, PAIR_ORDERS
 
 FULL = ["valid", "ready", "payload", "reset", "id", "response", "ordering"]
 
 
 def channel(**kw):
-    return dict(id="CH0", profile="P", features=FULL, **kw)
+    return dict(dict(id="CH0", profile="P", features=FULL), **kw)
 
 
 class ExplorationTest(unittest.TestCase):
@@ -104,6 +104,98 @@ class IntegrationTest(unittest.TestCase):
     def test_registration_to_nonexistent_combination_rejected(self):
         with self.assertRaises(ValueError):
             explore([channel()], "P", registrations={"CH0:reset": "FAKE"}, known_combinations={"REAL"})
+
+
+def ids(items, category=None):
+    return [i["id"] for i in items if category is None or i["category"] == category]
+
+
+class CombinationExpansionTest(unittest.TestCase):
+    def test_each_category_expands_to_its_variants_with_bare_base_id(self):
+        items = explore([channel()], "P")
+        for category, variants in VARIANTS.items():
+            if category == "multi_channel_order":
+                continue
+            got = ids(items, category)
+            self.assertEqual(len(got), len(variants))
+            self.assertEqual(got[0], "CH0:" + category)
+            self.assertEqual([i["variant"] for i in items if i["category"] == category], list(variants))
+
+    def test_valid_ready_covers_all_four_value_combinations(self):
+        names = {i["variant"]: i for i in explore([channel()], "P") if i["category"] == "valid_ready"}
+        self.assertEqual(set(names), {"valid_and_ready", "valid_only", "ready_only", "neither"})
+
+    def test_payload_change_covers_change_and_stall_accept_idle(self):
+        got = {i["variant"] for i in explore([channel()], "P") if i["category"] == "payload_change"}
+        self.assertEqual(len(got), 6)
+        self.assertIn("stall_changed", got)
+        self.assertIn("idle_changed", got)
+
+    def test_reset_and_id_and_response_variants(self):
+        items = explore([channel()], "P")
+        self.assertIn("CH0:reset:first_cycle_after_release", ids(items))
+        self.assertIn("CH0:id:reused_id", ids(items))
+        self.assertIn("CH0:response_reset:response_after_reset", ids(items))
+
+    def test_request_stall_and_accept_next_request_combinations(self):
+        items = explore([channel()], "P")
+        self.assertIn("CH0:request_stall:no_request_stalled", ids(items))
+        self.assertIn("CH0:accept_next_request", ids(items))
+        self.assertIn("CH0:accept_next_request:no_next_request", ids(items))
+        self.assertEqual(len([i for i in items if i["category"] == "request_stall"]), 4)
+
+    def test_variant_inherits_missing_feature_as_unknown(self):
+        items = explore([dict(id="C", profile="P", features=["valid", "ready"])], "P")
+        reset = [i for i in items if i["category"] == "reset"]
+        self.assertEqual(len(reset), len(VARIANTS["reset"]))
+        self.assertTrue(all(i["status"] == "unknown" and i["missingFeatures"] == ["reset"] for i in reset))
+
+    def test_pair_orders_only_between_channels_with_ordering(self):
+        two = [channel(id="A"), channel(id="B")]
+        pairs = [i for i in explore(two, "P") if "+" in i["channelId"]]
+        self.assertEqual(sorted(i["variant"] for i in pairs), sorted(PAIR_ORDERS))
+        self.assertTrue(all(i["id"] == "A+B:multi_channel_order:" + i["variant"] for i in pairs))
+        self.assertEqual(len([i for i in explore([channel(id=c) for c in "ABC"], "P") if "+" in i["channelId"]]),
+                         3 * len(PAIR_ORDERS))
+        self.assertEqual(len([i for i in explore([channel(id="A"), channel(id="B", features=["valid"])], "P")
+                              if "+" in i["channelId"]]), 0)
+
+    def test_pair_expectations_stay_unknown_without_clause(self):
+        pairs = [i for i in explore([channel(id="A"), channel(id="B")], "P") if "+" in i["channelId"]]
+        self.assertTrue(all(e["status"] == "unknown" for i in pairs for e in i["expectations"].values()))
+
+    def test_variant_not_applicable_and_registration(self):
+        na = {"CH0:reset:valid_during_reset": dict(reason="no valid in reset", sourceAnchors=["A"])}
+        items = explore([channel()], "P", registrations={"CH0:reset": "C1"},
+                        known_combinations={"C1"}, not_applicable=na)
+        by_id = {i["id"]: i for i in items}
+        self.assertEqual(by_id["CH0:reset:valid_during_reset"]["status"], "not_applicable")
+        self.assertEqual(by_id["CH0:reset"]["status"], "registered")
+        with self.assertRaises(ValueError):
+            explore([channel()], "P", registrations={"CH0:reset:bogus": "C1"})
+
+    def test_snapshot_must_match_each_channel(self):
+        items = explore([channel(snapshot="S1")], "P", snapshot="S1")
+        self.assertTrue(all(i["snapshot"] == "S1" for i in items))
+        with self.assertRaises(ValueError):
+            explore([channel(snapshot="S1")], "P", snapshot="S2")
+        with self.assertRaises(ValueError):
+            explore([channel()], "P", snapshot="S1")
+        with self.assertRaises(ValueError):
+            explore([channel(snapshot="S1")], "P")
+        with self.assertRaises(ValueError):
+            explore([channel()], "P", snapshot="bad snap")
+
+    def test_source_anchors_and_review_state_are_carried(self):
+        clauses = {"reset": {"accept": dict(value="x", sourceAnchors=["R1"])}}
+        item = [i for i in explore([channel(clauses=clauses)], "P") if i["id"] == "CH0:reset"][0]
+        self.assertEqual(item["sourceAnchors"], ["R1"])
+        self.assertEqual(item["reviewState"], "unreviewed")
+
+    def test_channel_id_length_boundary(self):
+        self.assertEqual(explore([channel(id="a" * 128)], "P")[0]["id"], "a" * 128 + ":valid_ready")
+        with self.assertRaises(ValueError):
+            explore([channel(id="a" * 129)], "P")
 
 
 if __name__ == "__main__":
