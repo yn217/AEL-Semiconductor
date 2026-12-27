@@ -5,6 +5,7 @@ approve the cases or verify RTL behavior (verificationState stays not_assessed).
 """
 from pathlib import Path
 import json
+import re
 import sys
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
@@ -71,6 +72,28 @@ def cycle_mismatches(data, case_id):
             if steps[step]['stimuli'].get(field) != str(cycle[field]):
                 found.append((cycle['edge'], field))
     return found
+
+
+ARROW_SEQUENCE = re.compile(r'\d+(?:→\d+)+')
+PHASE_ORDER = {'pre': 0, 'sample': 1, 'post': 2}
+
+
+def observed_sequence(data, case_id, observable):
+    """Values of one observable in edge order; consecutive repeats collapse to one state."""
+    case = next(c for c in data['cases'] if c['id'] == case_id)
+    edges = {s['id']: s['edge'] for s in case['steps']}
+    rows = sorted((edges[e['stepRef']], PHASE_ORDER[e['phase']], int(e['value']))
+                  for e in case['expectations'] if e['observable'] == observable and e['value'].isdigit())
+    values = []
+    for _, _, value in rows:
+        if not values or values[-1] != value:
+            values.append(value)
+    return values
+
+
+def contract_sequence(case_id):
+    expected = next(c for c in CONTRACT['cases'] if c['id'] == case_id)['expected']
+    return [int(v) for v in ARROW_SEQUENCE.search(expected).group(0).split('→')]
 
 
 def build_run_record():
@@ -248,6 +271,23 @@ class OperationCombinationContractTest(unittest.TestCase):
         next(e for c in mutated['cases'] if c['id'] == 'OPC-FIFO-02'
              for e in c['expectations'] if e['id'] == 'E0')['value'] = '6'
         self.assertIn((0, 'post_occupancy'), cycle_mismatches(mutated, 'OPC-FIFO-02'))
+
+    def test_contract_arrow_sequences_match_preview_where_pre_state_is_stated(self):
+        for case_id in ('OPC-FIFO-01', 'OPC-FIFO-02'):
+            with self.subTest(case_id):
+                self.assertEqual(observed_sequence(self.data, case_id, 'occupancy'), contract_sequence(case_id))
+
+    @unittest.expectedFailure
+    def test_empty_start_occupancy_sequence_0_to_1_is_stated_in_preview(self):
+        self.assertEqual(observed_sequence(self.data, 'OPC-FIFO-03', 'occupancy'), contract_sequence('OPC-FIFO-03'))
+
+    @unittest.expectedFailure
+    def test_empty_start_occupancy_sequence_0_1_0_is_stated_in_preview(self):
+        self.assertEqual(observed_sequence(self.data, 'OPC-FIFO-04', 'occupancy'), contract_sequence('OPC-FIFO-04'))
+
+    @unittest.expectedFailure
+    def test_write_pointer_sequence_7_0_1_is_stated_in_preview(self):
+        self.assertEqual(observed_sequence(self.data, 'OPC-FIFO-09', 'wr_ptr'), contract_sequence('OPC-FIFO-09'))
 
 
 if __name__ == '__main__':
