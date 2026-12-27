@@ -4,6 +4,7 @@ const res={snapshot:'s1',profile:'p',timeline:{A:[{seq:1,kind:'accept'}]},outsta
   findings:[{kind:'duplicate-response',id:'A'},{kind:'unknown',id:'B'}]}
 assert.equal(orderingView(null).state,'unknown')
 assert.equal(orderingView(res,{snapshot:'s2',profile:'p'}).state,'stale')
+assert.equal(orderingView(res,{snapshot:'s1',profile:'q'}).state,'stale')
 assert.equal(orderingView(res,{snapshot:'s1',profile:'p'}).state,'unknown')
 assert.equal(orderingView({...res,findings:[]}).state,'ok')
 class El{constructor(t){this.tag=t;this.children=[];this.dataset={};this.attrs={};this.textContent=''}

@@ -5948,7 +5948,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self.error(409, "Snapshot changed")
                 cases = getattr(model, "transaction_ordering_cases", None)
                 if not cases:
-                    return self.send(encode(dict(snapshotId=model.snapshot_id, data=dict(
+                    return self.send(encode(dict(snapshotId=model.snapshot_id, profileId=model.profile, data=dict(
                         status="unknown", items=[], total=0, reason="no reviewed transaction ordering data"))))
                 try:
                     items = []
@@ -5961,9 +5961,9 @@ class Handler(BaseHTTPRequestHandler):
                         items.append(dict(id=c["id"], profile=profile, result=result,
                                           comparison=transaction_ordering.compare_reports(result, c.get("report"))))
                 except (ValueError, KeyError, TypeError, AttributeError) as error:
-                    return self.send(encode(dict(snapshotId=model.snapshot_id, data=dict(
+                    return self.send(encode(dict(snapshotId=model.snapshot_id, profileId=model.profile, data=dict(
                         status="unknown", items=[], total=0, reason="transaction ordering data is invalid: %s" % error))))
-                return self.send(encode(dict(snapshotId=model.snapshot_id, data=dict(
+                return self.send(encode(dict(snapshotId=model.snapshot_id, profileId=model.profile, data=dict(
                     status="available", items=items, total=len(items)))))
             if url.path == "/api/v1/rtl-signals":
                 pairs = parse_qsl(url.query, keep_blank_values=True, max_num_fields=6)

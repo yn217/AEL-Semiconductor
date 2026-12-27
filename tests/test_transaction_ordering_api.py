@@ -69,6 +69,10 @@ class ApiTest(unittest.TestCase):
         status, body = self.get(snapshot=self.model.snapshot_id)
         self.assertEqual((status, body['data']['status'], body['data']['items']), (200, 'unknown', []))
 
+    def test_response_carries_current_profile_for_staleness_check(self):
+        _, body = self.get(snapshot=self.model.snapshot_id)
+        self.assertEqual(body['profileId'], self.model.profile)
+
     def test_result_is_built_by_core_and_unstated_rules_stay_unknown(self):
         sid = self.model.snapshot_id
         report = [{'id': 'B', 'kind': 'different-id-order-violation'}]
