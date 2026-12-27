@@ -253,7 +253,7 @@
       "verification": "partial",
       "targetVersion": "0.92",
       "evidence": "tests/unit/test_source_completeness.py",
-      "executionEvidence": "python -m unittest discover -s tests -p test_source_completeness.py: 11 tests OK",
+      "executionEvidence": "python -m unittest discover -s tests -p test_source_completeness.py: 12 tests OK",
       "unmetReason": "fixture covers unfetched units only; no run on a real specification source, no browser run, no independent review"
     },
     {
@@ -278,7 +278,7 @@
       "verification": "partial",
       "targetVersion": "0.92",
       "evidence": "tests/unit/test_source_completeness.py",
-      "executionEvidence": "python -m unittest discover -s tests -p test_source_completeness.py: 11 tests OK",
+      "executionEvidence": "python -m unittest discover -s tests -p test_source_completeness.py: 12 tests OK",
       "unmetReason": "approval basis is checked on fixtures only; RTL-only refusal is not checked in the approval UI, no browser run, no independent review"
     },
     {
