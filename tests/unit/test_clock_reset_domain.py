@@ -55,7 +55,8 @@ class CrossingTests(unittest.TestCase):
     def test_multibit_independent_vs_coherent(self):
         self.assertEqual(crd.check_coherence({"width": 8, "transferKind": "multibit"})["coherence"],
                          "independent_bits")
-        self.assertEqual(crd.check_coherence({"width": 8, "transferKind": "gray"})["coherence"], "coherent")
+        self.assertEqual(crd.check_coherence({"width": 8, "transferKind": "gray", "structure": ["gray_encoder"]})["coherence"],
+                         "coherent")
         self.assertEqual(crd.check_coherence({"width": 1, "transferKind": "level"})["coherence"], "single_bit")
         self.assertEqual(crd.check_coherence({"transferKind": "gray"})["coherence"], "unknown")
         self.assertEqual(crd.check_coherence({"width": 4})["coherence"], "unknown")
@@ -101,7 +102,8 @@ class GatingTests(unittest.TestCase):
             {"id": "x", "kind": "other"}])
         self.assertEqual(res[0]["status"], "unknown")
         self.assertEqual(codes(res[0]), ["testEnableSpec_missing"])
-        self.assertEqual(res[1]["status"], "ok")
+        self.assertEqual(res[1]["status"], "unknown")
+        self.assertEqual(codes(res[1]), ["rtl_not_compared"])
         self.assertEqual(codes(res[2]), ["kind_unknown"])
 
 
@@ -224,6 +226,15 @@ class BoundaryTests(unittest.TestCase):
         r = crd.check_domain_relations(clocks, [{"a": "B", "b": "A", "relation": "sync", "mode": "m"}])[0]
         self.assertEqual(r["relation"], "sync")
 
+    def test_declared_coherent_without_structure_is_unknown(self):
+        r = crd.check_coherence({"width": 8, "transferKind": "gray"})
+        self.assertEqual((r["coherence"], codes(r)), ("unknown", ["coherence_unconfirmed"]))
+
+    def test_clock_mux_with_rtl_confirmed_is_ok(self):
+        g = crd.check_gating([{"id": "m", "kind": "clock_mux", "switchCondition": "sel", "glitchFree": True,
+                               "rtlSelect": "sel", "rtlGlitchFreeStructure": True}])[0]
+        self.assertEqual((g["status"], g["diagnostics"]), ("ok", []))
+
     def test_reset_stage_counts(self):
         self.assertEqual(crd.check_reset_deassert({"syncStages": 3, "targetClockRunning": True})["completion"],
                          "after_3_target_edges")
@@ -273,6 +284,52 @@ class EvidenceReconcileTests(unittest.TestCase):
     def test_empty_report_gives_no_evidence_and_no_safety(self):
         ev, _ = crd.evidence_from_report(b"# tool: cdcx\n# version: 1.0\n", "cdc", {})
         self.assertEqual(ev, [])
+
+
+class SpecRecordInputTests(unittest.TestCase):
+    def test_mode_refs_form_is_read_for_relations(self):
+        clocks = [{"clockRef": x, "modeRefs": ["func"]} for x in ("A", "B")]
+        rel = [{"a": "A", "b": "B", "mode": "func", "relation": "sync"}]
+        self.assertEqual(crd.check_domain_relations(clocks, rel)[0]["relation"], "sync")
+        self.assertEqual(crd.check_domain_relations(clocks, [])[0]["relation"], "unknown")
+
+    def test_spec_stages_read_from_crossing_stages_field(self):
+        self.assertEqual(crd.check_synchronizer({"stages": 3, "rtlStages": 2})["structureMatch"], "mismatch")
+        r = crd.check_synchronizer({"stages": "unknown", "rtlStages": 2})
+        self.assertEqual((r["structureMatch"], codes(r)), ("unknown", ["stages_unknown"]))
+
+    def test_reset_target_clock_must_be_determined(self):
+        base = {"syncStages": 2, "targetClockRunning": True}
+        self.assertEqual(crd.check_reset_deassert(dict(base, targetClockRefs=["clk_a"]))["completion"],
+                         "after_2_target_edges")
+        for targets in ([], "unknown", ["unknown"]):
+            r = crd.check_reset_deassert(dict(base, targetClockRefs=targets))
+            self.assertEqual((r["completion"], codes(r)), ("unknown", ["target_clock_unmapped"]))
+
+    def test_icg_without_rtl_or_with_unknown_value_is_unknown(self):
+        g = crd.check_gating([{"id": "i", "kind": "icg", "enableSpec": "en", "testEnableSpec": "te"}])[0]
+        self.assertEqual(g["status"], "unknown")
+        g = crd.check_gating([{"id": "i", "kind": "icg", "enableSpec": "unknown", "testEnableSpec": "te",
+                               "rtlEnable": "en", "rtlTestEnable": "te"}])[0]
+        self.assertEqual((g["status"], codes(g)), ("unknown", ["enableSpec_missing"]))
+
+    def test_clock_mux_unknown_literals_are_unknown(self):
+        g = crd.check_gating([{"id": "m", "kind": "clock_mux", "switchCondition": "unknown",
+                               "glitchFree": "unknown"}])[0]
+        self.assertEqual(g["status"], "unknown")
+        self.assertEqual(codes(g), ["switch_condition_missing", "glitch_free_unknown"])
+
+    def test_profile_on_evidence_only_is_unknown(self):
+        cr = [{"id": "c1", "snapshot": "s1", "mode": "m1"}]
+        ev = {"tool": "cdc", "crossingId": "c1", "snapshot": "s1", "mode": "m1", "profile": "p2"}
+        r = crd.reconcile_evidence(cr, [ev])[0]
+        self.assertEqual((r["status"], codes(r)), ("unknown", ["profile_unknown"]))
+
+    def test_profile_on_crossing_only_is_unknown(self):
+        cr = [{"id": "c1", "snapshot": "s1", "mode": "m1", "profile": "p1"}]
+        ev = {"tool": "cdc", "crossingId": "c1", "snapshot": "s1", "mode": "m1"}
+        r = crd.reconcile_evidence(cr, [ev])[0]
+        self.assertEqual((r["status"], codes(r)), ("unknown", ["profile_unknown"]))
 
 
 class CliTests(unittest.TestCase):

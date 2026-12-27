@@ -540,6 +540,22 @@ def dft_interaction_candidates(table_id, profile_id, result):
             registrations)
 
 
+POWER_INTERACTION_CATEGORIES = ("request_x_power_down", "wake_x_reset", "save_x_write", "restore_x_accept",
+                                "isolation_x_boundary_output")
+
+
+def power_interaction_candidates(table_id, profile_id, result):
+    """Register the "x" categories of power_exploration.register() (docs/47 9.3) for 34.
+
+    The per-state categories stay in 33 only. Timing and resource relations stay undeclared and
+    behavior is never verified. Returns (candidates, registrations)."""
+    from decision_table import power_candidate_rows
+    selected = [c for c in result["candidates"] if c["category"] in POWER_INTERACTION_CATEGORIES]
+    registered, registrations = power_candidate_rows(table_id, profile_id, selected)
+    return ([dict(r, timing="unknown", resource="unknown", behaviorVerified=False) for r in registered],
+            registrations)
+
+
 def split_ref_pairs(split, ref_domains):
     """Pair the refs of a condition split by clock domain; refs in different (or undeclared)
     domains stay unexpanded and no timing relation is inferred between them."""
