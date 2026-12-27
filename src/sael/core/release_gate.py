@@ -407,20 +407,39 @@ def collect_report(scope, gates, evidence, requirement_gates, blockers):
 def verify_distribution(directory):
     """Cross-check manifest, wheel files and the hash-locked dependency list."""
     import release_bundle
+    from zipfile import BadZipFile
     directory = Path(directory)
     release_bundle.verify(directory)
     locked = {}
+    def normalized(name):
+        return re.sub(r'[-_.]+', '-', name).lower()
     for line in (directory / "requirements.lock").read_text(encoding="utf8").splitlines():
         match = re.fullmatch(r"(\S+)==(\S+) --hash=sha256:([a-f0-9]{64})", line)
         if not match:
             raise ValueError(f"Invalid lock line: {line}")
-        locked[match[3]] = match[1]
-    wheels = {release_bundle.digest(p): p.name for p in (directory / "wheels").glob("*.whl")}
+        if match[3] in locked or normalized(match[1]) in {v[0] for v in locked.values()}:
+            raise ValueError("Duplicate locked dependency")
+        locked[match[3]] = (normalized(match[1]), match[2])
+    wheel_paths = list((directory / "wheels").glob("*.whl"))
+    wheels = {release_bundle.digest(p): p for p in wheel_paths}
+    if len(wheels) != len(wheel_paths):
+        raise ValueError("Duplicate wheel digest")
     if set(locked) != set(wheels):
         raise ValueError("Locked dependencies and wheel files differ")
     sbom = json.loads((directory / "sbom.json").read_text(encoding="utf8"))
-    if {p["sha256"] for p in sbom["packages"]} != set(wheels):
+    packages = {p["sha256"]: p for p in sbom["packages"]}
+    if len(packages) != len(sbom["packages"]) or set(packages) != set(wheels):
         raise ValueError("SBOM and wheel files differ")
+    for sha, path in wheels.items():
+        try:
+            actual = release_bundle.wheel_info(path)
+        except BadZipFile as exc:
+            raise ValueError("Invalid wheel archive") from exc
+        declared = packages[sha]
+        if ((normalized(actual['name']), actual['version']) != locked[sha]
+                or (declared.get('name'), declared.get('version'), declared.get('file'))
+                != (actual['name'], actual['version'], path.name)):
+            raise ValueError("Wheel metadata, lock and SBOM differ")
 
 
 def main():
