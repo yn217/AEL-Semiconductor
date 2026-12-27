@@ -254,7 +254,10 @@ def port_combinations(memory):
         if memory.get('bankCount', 1) == 1:
             relations.append(SAME_BANK)
         elif memory.get('addressMapping'):
-            relations += [SAME_BANK, OTHER_BANK]
+            # A one-row bank cannot contain two distinct addresses.
+            if memory['depth'] // memory['bankCount'] > 1:
+                relations.append(SAME_BANK)
+            relations.append(OTHER_BANK)
         else:
             relations.append(UNKNOWN)
     return [dict(portPair=[a['id'], b['id']], addressRelation=r)
