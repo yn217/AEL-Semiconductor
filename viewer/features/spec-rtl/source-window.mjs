@@ -193,6 +193,33 @@ export function dirtyRowRuns(lines,first,count){
   return runs
 }
 
+// Compare packed paint intervals in place. Expanding every visible interval
+// into an anchor object can dominate a dense line even in a small viewport.
+export function samePackedHighlightLine(before,after,line,columns){
+  if(!before?.packed||!after?.packed)return null
+  const a=before.packed,b=after.packed
+  function seek(p){
+    let lo=0,hi=p.length/4
+    while(lo<hi){
+      const mid=Math.floor((lo+hi)/2),i=mid*4
+      if(p[i+2]<line||(p[i+2]===line&&p[i+3]<=1))lo=mid+1
+      else hi=mid
+    }
+    return lo*4
+  }
+  function present(p,i){
+    return i<p.length&&(p[i]<line||(p[i]===line&&p[i+1]<columns+1))
+  }
+  let i=seek(a),j=seek(b)
+  while(present(a,i)&&present(b,j)){
+    const startA=a[i]===line?a[i+1]:0,startB=b[j]===line?b[j+1]:0
+    const endA=a[i+2]===line?a[i+3]:columns+1,endB=b[j+2]===line?b[j+3]:columns+1
+    if(startA!==startB||endA!==endB)return false
+    i+=4;j+=4
+  }
+  return !present(a,i)&&!present(b,j)
+}
+
 // Compare paint coverage only in the mounted window. Indexes may contain
 // millions of spans, while the window contains only a few hundred rows.
 export function changedHighlightRows(before,after,first,rows,truncated,visibleHighlights,candidateLines=null){
@@ -202,6 +229,8 @@ export function changedHighlightRows(before,after,first,rows,truncated,visibleHi
     if(i<0||i>=rows.length)return
     const line=first+i, columns=truncated?.has(line)?Number.MAX_SAFE_INTEGER:
       Math.min(sourceColumnLength(rows[i]),4096)
+    const same=samePackedHighlightLine(before,after,line,columns)
+    if(same!==null){if(!same)dirty.add(line);return}
     const a=visibleHighlights(before,line,columns), b=visibleHighlights(after,line,columns)
     if(a.length!==b.length){dirty.add(line);return}
     for(let j=0;j<a.length;j++){

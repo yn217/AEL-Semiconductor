@@ -150,6 +150,13 @@ export function setupSourceDiff(snapshot,worker,openImpactCheckpoint=()=>{}){
     node.className='diff-cell '+kind
     const number=document.createElement('span'), content=document.createElement('code')
     number.textContent=line??'';content.textContent=(text??'')+(truncated?' …':'')
+    if(kind==='removed'||kind==='added'){
+      const marker=document.createElement('small')
+      marker.className='diff-change-marker'
+      marker.textContent=kind==='removed'?'−':'+'
+      marker.setAttribute('aria-label',kind==='removed'?'比較元のみ':'比較先のみ')
+      node.append(marker)
+    }
     if(truncated)content.title='長い行の先頭4096バイトを表示しています。'
     if(text?.length>60)content.tabIndex=0
     node.append(number,content)
