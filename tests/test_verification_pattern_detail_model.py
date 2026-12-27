@@ -7,7 +7,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import model_loader
 
 PATTERN = {"id": "VP-1", "kind": "VerificationPattern",
-           "stimulus": [{"id": "S1"}],
+           "stimulus": [{"id": "S1"}, {"id": "A"}, {"id": "B"}, {"id": "C"}],
            "expected": [{"id": "CP1", "expected": "wr_accept=0", "observables": ["wr_accept"]},
                         {"id": "CP2", "expected": "TBD", "observables": ["wr_ptr"]}]}
 
@@ -19,8 +19,8 @@ def step(ref, **kw):
 
 
 def bind(cp="CP1", **kw):
-    d = {"patternRef": "VP-1", "checkpointRef": cp, "signalRefs": [], "phase": "sample",
-         "checkerAnchorRefs": [], "expectedOrigin": "spec", "sourceAnchorRefs": []}
+    d = {"patternRef": "VP-1", "checkpointRef": cp, "signalRefs": ["wr_accept"], "phase": "sample",
+         "checkerAnchorRefs": [], "expectedOrigin": "spec", "sourceAnchorRefs": ["SRC-1"]}
     d.update(kw)
     return d
 
@@ -65,8 +65,55 @@ class PatternDetailTests(unittest.TestCase):
                          "observation-only"} <= c)
 
     def test_stimulus_only(self):
-        _, c = codes({"stepSchedules": [step("A")]}, {"id": "VP-1", "stimulus": [{"id": "S1"}]})
+        r, c = codes({"stepSchedules": [step("A")]}, {"id": "VP-1", "stimulus": [{"id": "S1"}, {"id": "A"}]})
         self.assertIn("stimulus-only", c)
+        self.assertEqual(r["status"], "unknown")
+
+    def test_extension_step_refs_checked_against_stimulus(self):
+        r, c = codes({"stepSchedules": [step("NOPE"), step("NOPE"), step("A")]})
+        self.assertTrue({"unknown-step", "duplicate-step"} <= c)
+        self.assertEqual(r["status"], "invalid")
+
+    def test_top_level_pattern_ref_and_unknown_attribute(self):
+        r, c = codes({"patternRef": "OTHER", "toolOpt": 1, "stepSchedules": [step("A")],
+                      "observationBindings": [bind()]})
+        self.assertIn("pattern-ref-mismatch", c)
+        self.assertEqual(r["unknownAttributes"], [{"ref": "VP-1", "attribute": "toolOpt"}])
+        self.assertEqual(r["status"], "invalid")
+
+    def test_tbd_is_draft_only_and_rejected_when_approved(self):
+        pattern = {"id": "VP-1", "stimulus": [{"id": "S1"}],
+                   "expected": [{"id": "CP1", "expected": "未定", "observables": ["x"]}]}
+        detail = {"observationBindings": [bind()]}
+        r, c = codes(detail, dict(pattern, lifecycle="draft"))
+        self.assertEqual((c, r["status"]), ({"expected-tbd-draft"}, "checked"))
+        r, c = codes(detail, dict(pattern, lifecycle="approved"))
+        self.assertIn("tbd-approved", c)
+        self.assertEqual(r["status"], "invalid")
+
+    def test_unknown_phase_and_unstated_basis_are_unknown(self):
+        for b in (bind(phase="bogus"), bind(sourceAnchorRefs=[]), bind(expectedOrigin="guess")):
+            r, _ = codes({"observationBindings": [b]})
+            self.assertEqual(r["status"], "unknown")
+
+    def test_pattern_version_and_profile_checked_when_given(self):
+        detail = {"snapshotId": "s1", "profileId": "p1", "stepSchedules": [step("A")],
+                  "observationBindings": [bind()]}
+        inspect = model_loader.inspect_pattern_detail
+        self.assertEqual(inspect(PATTERN, detail, snapshot="s1", profile="p1")["status"], "checked")
+        r = inspect(PATTERN, detail, snapshot="s2", profile="p1")
+        self.assertEqual(r["status"], "invalid")
+        self.assertIn("snapshot-mismatch", {d["code"] for d in r["diagnostics"]})
+        r = inspect(PATTERN, {"stepSchedules": [step("A")], "observationBindings": [bind()]}, snapshot="s1")
+        self.assertEqual(r["status"], "unknown")
+
+    def test_validate_rejects_approved_tbd_pattern(self):
+        path = Path(__file__).resolve().parents[1] / "examples/sync_fifo/.sael/patterns/VP-FIFO-003-01.json"
+        record = json.loads(path.read_text(encoding="utf-8"))
+        record["lifecycle"] = "approved"
+        record["expected"][0]["expected"] = "TBD"
+        with self.assertRaisesRegex(ValueError, "TBD"):
+            model_loader.validate(record)
 
     def assert_invalid(self, detail):
         r, _ = codes(detail)
@@ -100,7 +147,7 @@ class PatternDetailTests(unittest.TestCase):
         self.assert_invalid({"stepSchedules": {}})
 
     def test_negative_offset_is_not_invented_as_error(self):
-        r, c = codes({"stepSchedules": [step("A", offset=-3)]})
+        r, c = codes({"stepSchedules": [step("A", offset=-3)], "observationBindings": [bind()]})
         self.assertEqual(r["status"], "checked")
         self.assertNotIn("cross-domain-offset", c)
 

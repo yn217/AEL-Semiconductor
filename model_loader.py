@@ -17,6 +17,7 @@ import interrupt_model
 import power_contract
 import source_index
 from module_index_cache import ModuleIndexCache
+from verification_pattern_detail import PHASES, is_tbd
 
 VIEWPOINTS = frozenset("FUNC BND CONC RES BP SEQ FSM RST ARB ERR CFG CDC RDC CLK PWR PERF END".split())
 SIDECAR_LIMIT = 4 * 1024**2
@@ -324,6 +325,9 @@ def validate(obj, project=False):
     error = next(validator.iter_errors(obj), None)
     if error:
         raise ValueError(f"{error.json_path}: {error.message[:240]}")
+    if not project and kind == "VerificationPattern" and obj.get("lifecycle") in ("reviewed", "approved"):
+        if any(is_tbd(cp.get("expected")) for cp in obj.get("expected", [])):
+            raise ValueError("expected: TBD cannot be reviewed or approved (docs/56 keeps TBD as draft)")
 
 
 @lru_cache(maxsize=1)
@@ -1035,6 +1039,13 @@ def missing_pattern_expectation(record):
 STEP_KEYS = {"stepRef", "domainRef", "eventRef", "offset", "repeat", "dependsOn", "parallelGroup"}
 BINDING_KEYS = {"patternRef", "checkpointRef", "signalRefs", "phase", "checkerAnchorRefs",
                 "expectedOrigin", "sourceAnchorRefs"}
+DETAIL_KEYS = {"patternRef", "snapshotId", "profileId", "stepSchedules", "observationBindings"}
+BASIS_UNSTATED = {"", "guess", "unknown"}
+INVALID_DETAIL_CODES = {"pattern-ref-mismatch", "unknown-checkpoint", "unknown-step", "duplicate-step",
+                        "dependency-cycle", "repeat-not-positive", "tbd-approved",
+                        "snapshot-mismatch", "profile-mismatch"}
+UNKNOWN_DETAIL_CODES = {"stimulus-only", "observation-only", "expected-time-missing", "unknown-phase",
+                        "missing-basis", "cross-domain-offset", "snapshot-missing", "profile-missing"}
 
 
 @lru_cache(maxsize=1)
@@ -1050,7 +1061,7 @@ def check_pattern_detail_schema(detail):
             for e in _pattern_detail_validator().iter_errors(detail)]
 
 
-def inspect_pattern_detail(pattern, detail):
+def inspect_pattern_detail(pattern, detail, *, snapshot=None, profile=None):
     """Check docs/56 9.1/9.2 extension candidates; never executes them (MVP) nor fills TBD."""
     schema_errors = check_pattern_detail_schema(detail)
     if schema_errors:
@@ -1062,16 +1073,34 @@ def inspect_pattern_detail(pattern, detail):
         diags.append({"code": code, "ref": ref})
 
     pid = pattern.get("id")
+    unknown += [{"ref": pid, "attribute": k} for k in detail if k not in DETAIL_KEYS]
+    if "patternRef" in detail and detail["patternRef"] != pid:
+        diag("pattern-ref-mismatch", pid)
+    for key, want, label in (("snapshotId", snapshot, "snapshot"), ("profileId", profile, "profile")):
+        if want is None:
+            continue
+        if key not in detail:
+            diag(f"{label}-missing", pid)
+        elif detail[key] != want:
+            diag(f"{label}-mismatch", pid)
+    approved = pattern.get("lifecycle") in ("reviewed", "approved")
     expected = {e.get("id"): e for e in pattern.get("expected", []) if isinstance(e, dict)}
     for e in expected.values():
-        if e.get("expected") in ("TBD", "tbd"):
-            diag("expected-tbd-draft", e.get("id"))
+        if is_tbd(e.get("expected")):
+            diag("tbd-approved" if approved else "expected-tbd-draft", e.get("id"))
+    known_steps = {s.get("id") for s in pattern.get("stimulus", []) if isinstance(s, dict)}
     steps = detail.get("stepSchedules", [])
     bindings = detail.get("observationBindings", [])
-    by_step = {s.get("stepRef"): s for s in steps}
+    by_step = {}
+    for s in steps:
+        if s.get("stepRef") in by_step:
+            diag("duplicate-step", s.get("stepRef"))
+        by_step[s.get("stepRef")] = s
     for s in steps:
         ref = s.get("stepRef")
         unknown += [{"ref": ref, "attribute": k} for k in s if k not in STEP_KEYS]
+        if ref not in known_steps:
+            diag("unknown-step", ref)
         rep = s.get("repeat")
         if isinstance(rep, str):
             manual.append({"ref": ref, "field": "repeat", "value": rep})
@@ -1107,13 +1136,24 @@ def inspect_pattern_detail(pattern, detail):
             diag("unknown-checkpoint", ref)
         if not b.get("phase"):
             diag("expected-time-missing", ref)
-    if steps and not bindings and not expected:
+        elif b["phase"] not in PHASES:
+            diag("unknown-phase", ref)
+        if (not b.get("signalRefs") or not b.get("sourceAnchorRefs")
+                or str(b.get("expectedOrigin", "")).strip().lower() in BASIS_UNSTATED):
+            diag("missing-basis", ref)
+    if (steps or pattern.get("stimulus")) and not bindings:
         diag("stimulus-only", pid)
     if bindings and not steps and not pattern.get("stimulus"):
         diag("observation-only", pid)
+    codes = {d["code"] for d in diags}
+    if codes & INVALID_DETAIL_CODES:
+        status = "invalid"
+    elif unknown or manual or codes & UNKNOWN_DETAIL_CODES:
+        status = "unknown"
+    else:
+        status = "checked"
     return {"executable": False, "diagnostics": diags, "manualReview": manual,
-            "unknownAttributes": unknown, "schemaErrors": [],
-            "status": "unknown" if unknown or manual else "checked"}
+            "unknownAttributes": unknown, "schemaErrors": [], "status": status}
 
 
 def profiles(record):

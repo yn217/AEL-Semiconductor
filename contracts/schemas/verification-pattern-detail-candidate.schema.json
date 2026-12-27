@@ -4,6 +4,8 @@
   "type": "object",
   "properties": {
     "patternRef": {"type": "string", "minLength": 1},
+    "snapshotId": {"type": "string", "minLength": 1},
+    "profileId": {"type": "string", "minLength": 1},
     "stepSchedules": {
       "type": "array",
       "items": {
