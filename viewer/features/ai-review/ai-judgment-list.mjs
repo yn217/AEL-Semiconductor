@@ -7,6 +7,8 @@ export function judgmentRows(results){
     verdict:VERDICTS[r?.verdict]||'未判定',
     summary:String(r?.summary??''),
     model:'自己申告 '+String(r?.modelId??'不明'),
+    scope: [ ['snapshot',r?.snapshotId],['profile',r?.profileId],['instance',r?.instanceId],
+      ['入力 digest',r?.inputManifestDigest??r?.inputDigest] ].map(([label,value])=>label+' '+String(value??'不明')).join(' · '),
     grounds:(Array.isArray(r?.findings)?r.findings:[]).map(f=>({
       label:[f?.severity,f?.category].filter(Boolean).join(' · '),
       issue:String(f?.issue??''),quote:String(f?.quote??''),
@@ -37,7 +39,7 @@ export function renderJudgmentList(doc,results,{onEvidence}={}){
   if(!rows.length)root.append(make('p','AI判断はありません。'))
   for(const [index,row] of rows.entries()){
     const card=make('article')
-    card.append(make('strong',row.targetId+' · '+row.verdict),make('p',row.summary),make('small',row.model))
+    card.append(make('strong',row.targetId+' · '+row.verdict),make('p',row.summary),make('small',row.model),make('p',row.scope))
     if(row.freshness){
       const note=make('p',row.freshness.text);note.dataset.freshness=row.freshness.state
       card.append(note)
