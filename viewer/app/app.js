@@ -5601,6 +5601,8 @@ window.addEventListener('sael:source-jump',async event=>{
   if(!artifact||artifact.kind!=='Artifact'||!detail.span)return
   const span=detail.span
   if(!validSourceJumpSpan(span,artifact.lines))return
+  const targetPane=artifact.artifactKind==='spec'?'spec':artifact.artifactKind==='rtl'?'rtl':'verification'
+  if(!selectionContext.canReveal(targetPane,true))return
   // An explicit source jump supersedes any pending requirement navigation,
   // even when its own requirement is already cached.
   cancelNavigation()
