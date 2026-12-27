@@ -107,7 +107,7 @@ export function buildPackedHighlight(artifact,coordinates) {
 
 // Packed spans are merged and sorted by position. Seek by the end position
 // as well as the line so a narrow viewport in a dense line stays bounded.
-function packedColumns(index,line,first,last) {
+function packedColumns(index,line,first,last,spansOnly=false) {
   const p=index.packed, count=p.length/4
   let lo=0,hi=count
   while(lo<hi){
@@ -118,10 +118,16 @@ function packedColumns(index,line,first,last) {
   const result=[]
   for(let i=lo*4;i<p.length;i+=4){
     if(p[i]>line||(p[i]===line&&p[i+1]>=last))break
-    result.push({kind:'Anchor',valid:true,artifact:index.artifact,snapshot:{span:{
-      startLine:p[i],startColumn:p[i+1],endLine:p[i+2],endColumn:p[i+3]}}})
+    const span={startLine:p[i],startColumn:p[i+1],endLine:p[i+2],endColumn:p[i+3]}
+    result.push(spansOnly?span:{kind:'Anchor',valid:true,artifact:index.artifact,snapshot:{span}})
   }
   return result
+}
+
+// Paint needs coordinates only. Avoid allocating anchor and snapshot wrappers
+// for every visible range in dense packed indexes.
+export function packedHighlightSpans(index,line,columns){
+  return index?.packed?packedColumns(index,line,0,columns+1,true):null
 }
 
 export function buildSpanIndexes(records){
