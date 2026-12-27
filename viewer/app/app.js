@@ -1997,15 +1997,24 @@ function recordView(jump){
        prev.selectedPattern!==selectedPattern||prev.selectedCheckpoint!==selectedCheckpoint||prev.leftPattern!==leftPattern||
        prev.leftRtlFollow!==leftRtlFollow||prev.leftRtlPreviewOwner!==leftRtlPreviewOwner||prev.matrixGap!==matrixGap||prev.jump!==jump||
        prev.tabId!==(artifactTabs.current?.id||null)||prev.specTabId!==(specTabs.current?.id||null)||prev.maxPane!==maxPane){
+      // Layout changes update the current visit. Target and work changes create a visit.
+      const layoutOnly=!!prev&&prev.current===current&&prev.raw===raw&&prev.follow===follow&&
+        prev.candidatePreview===candidatePreview&&prev.pinned===pinned&&prev.assertions===assertions&&
+        prev.rightKind===rightKind&&prev.selectedPattern===selectedPattern&&prev.selectedCheckpoint===selectedCheckpoint&&
+        prev.leftPattern===leftPattern&&prev.leftRtlFollow===leftRtlFollow&&prev.leftRtlPreviewOwner===leftRtlPreviewOwner&&
+        prev.matrixGap===matrixGap&&prev.jump===jump&&prev.tabId===(artifactTabs.current?.id||null)&&
+        prev.specTabId===(specTabs.current?.id||null)
       storeScroll()
-      const key=historySession+'-'+(++historySerial)
-      visits.splice(++pos,Infinity,{key,current,raw,follow,candidatePreview,pinned,swapped,stackedView,threePane,
+      const key=layoutOnly?prev.key:historySession+'-'+(++historySerial)
+      const visit={key,current,raw,follow,candidatePreview,pinned,swapped,stackedView,threePane,
         priorCompare,priorRightKind,priorThreeLeft,assertions,rightKind,selectedPattern,selectedCheckpoint,leftPattern,leftRtlFollow,
         leftRtlAnchor:leftRtlPreviewOwner?null:leftRtlAnchor,leftRtlPreviewOwner,matrixGap,jump,
         tabId:artifactTabs.current?.id||null,specTabId:specTabs.current?.id||null,maxPane,
-        selectionCheckpoint:selectionContext.checkpoint()})
+        selectionCheckpoint:selectionContext.checkpoint(),...(layoutOnly?{scroll:prev.scroll,sourcePositions:prev.sourcePositions}:{})}
+      if(layoutOnly)visits[pos]=visit
+      else visits.splice(++pos,Infinity,visit)
       if(visits.length>128){visits.shift();pos--}
-      bookmark(pos>0,key)
+      bookmark(!layoutOnly&&pos>0,key)
     }
   }
   $('back').disabled=pos<=0
