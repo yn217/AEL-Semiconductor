@@ -17,3 +17,13 @@ class TestInventoryTest(unittest.TestCase):
             changes = detect_test_relaxation(before, after)
             self.assertTrue(any("skip added" in x for x in changes))
             self.assertTrue(any("assertionDigest changed" in x for x in changes))
+
+    def test_javascript_changes_and_skip_require_review(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "example.test.mjs"
+            path.write_text("test('x', () => assert.equal(x, 3))", encoding="utf-8")
+            before = inventory([path.name], directory)
+            path.write_text("test.skip('x', () => assert.equal(x, 4))", encoding="utf-8")
+            changes = detect_test_relaxation(before, inventory([path.name], directory))
+            self.assertTrue(any("skip added" in x for x in changes))
+            self.assertTrue(any("sourceDigest changed" in x for x in changes))
