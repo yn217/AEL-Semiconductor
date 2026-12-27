@@ -131,7 +131,7 @@ def explore_memory(memory, ledger=None):
     if ecc is True:
         ecc_write = ports_need(bool(writes))
     elif ecc is False:
-        ecc_write = None if memory.get('scrub') else False
+        ecc_write = False if memory.get('scrub') is False else None
     else:
         ecc_write = None
 

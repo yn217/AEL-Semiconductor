@@ -243,7 +243,9 @@ class MemoryExplorationTests(unittest.TestCase):
     def test_scrub_without_ecc_is_unknown(self):
         cells = by(explore_memory(dict(MEM, ecc=False, scrub=True)))
         self.assertEqual(cells['ecc_scrub_write']['status'], 'unknown')
-        self.assertEqual(by(explore_memory(dict(MEM, ecc=False)))['ecc_scrub_write']['status'], 'not_applicable')
+        self.assertEqual(by(explore_memory(dict(MEM, ecc=False, scrub=False)))['ecc_scrub_write']['status'],
+                         'not_applicable')
+        self.assertEqual(by(explore_memory(dict(MEM, ecc=False)))['ecc_scrub_write']['status'], 'unknown')
 
     def test_invalid_bank_count_is_unknown_not_single_bank(self):
         cells = by(explore_memory(dict(MEM, bankCount=0)))
