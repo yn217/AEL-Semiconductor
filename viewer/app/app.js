@@ -1972,6 +1972,7 @@ bindLazyButton(focusButton,async()=>{
   focusButton.onclick=()=>{update();dialog.showModal()}
 },error=>{$('notice').textContent=error.message})
 const workGuide=setupWorkGuide({project:snapshot.projectId,profile:snapshot.profileId,revision:snapshot.snapshotId,instance:snapshot.instanceId},{
+  tabs(){return {left:specTabs.serialize(),right:artifactTabs.serialize()}},
   positions(){
     const result={}
     for(const id of ['spec','rtl','verification']){
@@ -4463,11 +4464,13 @@ const tabOptions={files,snapshot,searchWorker:worker,firstLine:id=>mounted.get(i
 const artifactTabs=setupArtifactTabs({...tabOptions,onChange:tab=>{
   if(tab){rightKind=tab.kind;assertions=tab.kind==='sva'}
   artifactTabs.invalidate()
+  workGuide.capture()
   render()
 }})
 const specTabs=setupArtifactTabs({...tabOptions,side:'left',onChange:tab=>{
   if(tab){raw=true;leftPattern=false;leftRtlFollow=false;leftRtlAnchor=null;leftRtlRanges=[];leftRtlPreviewOwner=null}
   specTabs.invalidate()
+  workGuide.capture()
   render()
 }})
 const specFilesButton=document.createElement('button')
@@ -4488,7 +4491,8 @@ stopLeftRtlPreview.hidden=true
 $('left-label').after(stopLeftRtlPreview)
 stopLeftRtlPreview.onclick=()=>{leftRtlPreviewOwner=null;leftRtlAnchor=null;leftRtlJumpId=null;render()}
 if(['reload','back_forward'].includes(performance.getEntriesByType('navigation')[0]?.type)){
-  const right=artifactTabs.restore(), left=specTabs.restore()
+  const resumed=workGuide.resumeTabs()
+  const right=artifactTabs.restore(resumed?resumed.right??null:undefined), left=specTabs.restore(resumed?resumed.left??null:undefined)
   for(const [id,p] of Object.entries(reloadPositions||{})){
     if(!p.art)continue
     const position={art:p.art,hash:p.hash,line:p.line,scroll:[p.x,p.offset]}

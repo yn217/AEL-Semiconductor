@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { resumePanes, resumeQuery } from '../viewer/components/work-guide.mjs'
+import { createWorkSessionStorage, resumePanes, resumeQuery } from '../viewer/components/work-guide.mjs'
 
 const P = 'FIFO', F = 'profile-a', R = 'abc123'
 const valid = 'project=FIFO&profile=profile-a&rev=abc123&req=REQ-FIFO-001&right=evidence&pattern=VP-FIFO-001-01&checkpoint=CP-02'
@@ -46,4 +46,16 @@ assert.deepEqual(resumePanes(undefined), {})
 assert.deepEqual(resumePanes({ spec: { art: 'REQ-SPEC', hash, line: 1, offset: 1e6, x: 0, y: 0 } }), {},
   'offset beyond the bound is dropped')
 
-console.log('PASS: work guide resume query and pane validation')
+function memoryStorage() {
+  const items = new Map()
+  return { getItem: k => (items.has(k) ? items.get(k) : null), setItem: (k, v) => items.set(k, String(v)) }
+}
+const tabs = { left: { active: 'SPEC', tabs: [{ id: 'SPEC', file: { id: 'SPEC', hash: 'h' } }] }, right: { active: null, tabs: [] } }
+const shared = memoryStorage(), tab = memoryStorage()
+const sessions = createWorkSessionStorage(shared, tab, 'key', { project: P, profile: F, revision: R }, 'session-1')
+assert.equal(sessions.write(valid, {}, tabs), true)
+assert.deepEqual(sessions.latest().tabs, tabs, 'tabs survive the work session round trip')
+assert.equal(sessions.write(valid, {}, 'not-an-object'), true)
+assert.equal(sessions.latest().tabs, null, 'non-object tab state is dropped')
+
+console.log('PASS: work guide resume query, pane validation, and tab round trip')

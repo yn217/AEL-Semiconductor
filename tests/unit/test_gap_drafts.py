@@ -20,6 +20,9 @@ class GapDraftTest(unittest.TestCase):
         self.patch = patch.object(gap_drafts, 'context', return_value=self.ctx)
         self.patch.start()
         self.addCleanup(self.patch.stop)
+        self.operations_patch = patch.object(gap_drafts, 'case_operations', return_value=[])
+        self.operations_patch.start()
+        self.addCleanup(self.operations_patch.stop)
         self.body = dict(expectedSnapshotId='S', profileId='default', previewDigest='D', caseId='C',
                          expectationId='E', anchorId='A', draftId=None, expectedRevision=0,
                          requestId='a'*32, replacement='new text', reason='reason')
@@ -102,6 +105,23 @@ class GapDraftTest(unittest.TestCase):
         self.assertEqual(impact['linkBasis']['obligations'], 'via_requirement')
         self.assertEqual((impact['rtl']['status'], impact['verification']['status']), ('no_link', 'no_link'))
         self.assertEqual(impact['executed'], 'not_assessed')
+
+    @patch.object(gap_drafts, 'gap_candidates', return_value=[dict(id='GAP-1', expectationRefs=['E'], sourceAnchorRefs=['A'])])
+    def test_impact_lists_target_case_operations_as_direct_and_leaves_diagram_timing_open(self, _gaps):
+        first = gap_drafts.save(self.model, self.body)
+        with patch.object(gap_drafts, 'case_operations', return_value=['OP2', 'OP1']):
+            impact = gap_drafts.export_review(self.model, 'C', 'E', first['draftId'], 1)['impact']
+        self.assertEqual(impact['operations'], dict(ids=['OP2', 'OP1'], total=2, basis='direct_case'))
+        self.assertEqual(impact['linkBasis']['operations'], 'direct_case')
+        self.assertEqual(impact['unassessed'], ['diagram', 'timing'])
+
+    def test_case_operations_are_empty_for_unknown_case(self):
+        self.operations_patch.stop()
+        data = dict(profileId='default')
+        cases = {'C': dict(occurrences=[dict(operationId='OP1'), dict(operationId='OP1')])}
+        with patch.object(gap_drafts, 'load_interaction', return_value=(data, cases, {}, 'D')):
+            self.assertEqual(gap_drafts.case_operations(self.model, 'C'), ['OP1'])
+            self.assertEqual(gap_drafts.case_operations(self.model, 'unknown'), [])
 
     @patch.object(gap_drafts, 'gap_candidates', return_value=[dict(id='GAP-1', expectationRefs=['E'], sourceAnchorRefs=['A'])])
     def test_mixed_approved_and_unlinked_requirements_stay_visible_per_requirement(self, _gaps):
