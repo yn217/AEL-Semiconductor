@@ -1,3 +1,4 @@
+import {pollAnalysis} from '../../components/analysis-poll.mjs'
 import {verificationAspectEvidence} from './verification-aspect-evidence.mjs'
 export function setupVerificationSources(button,{request,snapshot,getSelection=()=>null}){
   const dialog=document.createElement('dialog');dialog.className='decision-preview'
@@ -108,11 +109,15 @@ export function setupVerificationSources(button,{request,snapshot,getSelection=(
         const anchor=selectedAnchor||ctx.anchors[0], ticket=++syntaxSerial
         syntax.replaceChildren(node('p','構文索引を取得中…'))
         try{
-          const response=await request('/api/v1/'+kind+'/'+ctx.snapshotId+'/'+ctx.artifactId+
-            '?anchor='+encodeURIComponent(anchor.id),{signal})
-          const result=await response.json()
-          if(signal.aborted||ticket!==syntaxSerial)return
-          if(!response.ok)throw Error('静的構文を取得できません。')
+          const result=await pollAnalysis(async()=>{
+            const response=await request('/api/v1/'+kind+'/'+ctx.snapshotId+'/'+ctx.artifactId+
+              '?anchor='+encodeURIComponent(anchor.id),{signal})
+            if(!response.ok)throw Error('静的構文を取得できません。')
+            return response.json()
+          },{signal,isCurrent:()=>ticket===syntaxSerial,onWait:(state,attempt)=>{
+            syntax.replaceChildren(node('p',(state==='busy'?'解析待機中':'解析中')+' · 再確認 '+attempt))
+          }})
+          if(!result||signal.aborted||ticket!==syntaxSerial)return
           if(result.state!=='ready'){
             syntax.replaceChildren(node('p',result.state==='failed'?'解析失敗: '+(result.message||'不明'):'解析中または待機中です。再取得してください。'))
             return
