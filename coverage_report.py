@@ -375,8 +375,13 @@ def map_csr_candidates(model, registered):
 
 
 def map_performance_candidates(model, registered):
-    """Map registered performance candidates to 09 obligations by explicit ref; unknown listed apart, not_applicable as outOfScope."""
-    return map_ras_candidates(model, registered)
+    """Map registered performance candidates to 09 obligations by explicit ref; unknown listed apart, not_applicable as outOfScope.
+
+    Candidates whose 33-35 case registration is not confirmed are kept in `registrationUnknown` alongside their mapping.
+    """
+    result = map_ras_candidates(model, registered)
+    result["registrationUnknown"] = sorted(c["id"] for c in registered if c.get("caseRegistration") == "unknown")
+    return result
 
 
 def map_clock_reset_candidates(model, registered):

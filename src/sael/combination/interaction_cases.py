@@ -470,15 +470,75 @@ def register_performance_candidates(result, profile_id, spec_version=None):
         is_reg = a["status"] == "registered"
         registered.append(dict(
             id=a["caseRef"] if is_reg else f"PERF-{a['axis']}", source="performance_contract", kind=a["axis"],
-            profileId=profile_id, specVersion=result.get("specVersion"), reviewState="candidate",
+            profileId=profile_id, specVersion=result.get("specVersion"), snapshot=result.get("snapshot"),
+            instanceScope=result.get("instanceScope"), reviewState="candidate",
             explorationState=a["status"], reason=a.get("reason"), anchorRef=a.get("anchorRef"),
+            caseRegistration=a.get("caseRegistration"), evaluation=a["evaluation"],
             obligationRefs=list(a.get("obligationRefs", []))))
     return dict(registered=sorted(registered, key=lambda r: r["id"]), rejected=[], behaviorVerified=False)
 
 
-def mark_performance_stale(registered, spec_version):
-    """Flag performance candidates registered under another spec version as stale; they are kept, not deleted."""
-    return [dict(c, stale=c["specVersion"] != spec_version) for c in registered]
+def register_performance_pairs(result, profile_id, snapshot, spec_version=None):
+    """Register registered or unknown pairs of explore_pairs output as 33-35 candidates; unexplored pairs are not registered.
+
+    A result for another profile/spec version is returned as `rejected`. Registration never marks anything approved
+    or verified.
+    """
+    if result.get("profileId") != profile_id:
+        return dict(registered=[], rejected=[dict(id="*", reason="profile_mismatch")], behaviorVerified=False)
+    if spec_version is not None and result.get("specVersion") != spec_version:
+        return dict(registered=[], rejected=[dict(id="*", reason="version_mismatch")], behaviorVerified=False)
+    registered = []
+    for item in result["items"]:
+        v = item["value"]
+        state = v["combinationState"]
+        if state == "unexplored":
+            continue
+        a, b = v["axes"]
+        registered.append(dict(
+            id=v["caseRef"] if state == "registered" else f"PERF-PAIR-{a}+{b}", source="performance_contract",
+            kind="simultaneous_pair", axes=list(v["axes"]), profileId=profile_id, specVersion=result.get("specVersion"),
+            snapshot=snapshot, reviewState="candidate", explorationState=state, reason=v["reason"],
+            anchorRef=v["anchorRef"], caseRegistration=v["caseRegistration"], evaluation=v["evaluation"],
+            obligationRefs=list(v["obligationRefs"])))
+    return dict(registered=sorted(registered, key=lambda r: r["id"]), rejected=[], behaviorVerified=False)
+
+
+def mark_performance_stale(registered, spec_version, snapshot=None, obligation_ids=None, profile_id=None):
+    """Flag performance candidates whose spec version, snapshot, profile or 09 obligations changed as stale.
+
+    Stale candidates are kept, not deleted. A check is applied only when its comparison value is given.
+    """
+    def is_stale(c):
+        if c["specVersion"] != spec_version:
+            return True
+        if snapshot is not None and c.get("snapshot") != snapshot:
+            return True
+        if profile_id is not None and c.get("profileId") != profile_id:
+            return True
+        return obligation_ids is not None and any(r not in obligation_ids for r in c.get("obligationRefs", []))
+    return [dict(c, stale=is_stale(c)) for c in registered]
+
+
+def plan_performance_candidates(table_id, result, profile_id, spec_version=None, pairs=None, cursor=None, page_size=50):
+    """Register performance axes (and optional pairs) as 33-35 candidates and queue the rows that still need work."""
+    from exploration_plan import new_cursor, page
+    from decision_table import performance_candidate_rows
+    registration = register_performance_candidates(result, profile_id, spec_version)
+    registered, rejected = list(registration["registered"]), list(registration["rejected"])
+    if pairs is not None and not rejected:
+        pair_registration = register_performance_pairs(pairs, profile_id, result["snapshot"], spec_version)
+        registered += pair_registration["registered"]
+        rejected += pair_registration["rejected"]
+    ids = [c["id"] for c in registered]
+    if len(set(ids)) != len(ids):
+        raise ValueError("Duplicate candidate id")
+    rows, registrations = performance_candidate_rows(table_id, profile_id, registered)
+    plan = dict(id="perf-" + table_id, revision=spec_version)
+    queue, next_cursor = page(plan, cursor or new_cursor(plan["id"], plan["revision"]), len(rows),
+                              lambda i: rows[i], size=page_size)
+    return dict(rows=rows, registrations=registrations, rejected=rejected, queue=queue, cursor=next_cursor,
+                behaviorVerified=False)
 
 
 def register_chiplet_candidates(report, profile_id, snapshot_id=None):
