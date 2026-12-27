@@ -1076,7 +1076,9 @@ def offset_to_index(rng, offset):
 def bit_segment(source, target, source_lsb, target_lsb, length, order="forward",
                 source_range=None, target_range=None):
     """One bitMapping segment; keeps the declared-range back-conversion."""
-    if order not in ORDERS:
+    if not all(_is_id(v) for v in (source, target)):
+        raise IRError("endpoint", "source and target endpoint IDs are required")
+    if not isinstance(order, str) or order not in ORDERS:
         raise IRError("order", "order must be forward or reverse")
     seg = {"sourceEndpointId": source, "targetEndpointId": target,
            "sourceLsbOffset": _int(source_lsb, "offset", "sourceLsbOffset"),
@@ -1085,6 +1087,9 @@ def bit_segment(source, target, source_lsb, target_lsb, length, order="forward",
     for side, lsb, rng in (("source", source_lsb, source_range), ("target", target_lsb, target_range)):
         if rng is None:
             continue
+        if not isinstance(rng, dict) or not all(k in rng for k in ("left", "right", "width", "descending")) \
+                or rng != declared_range(rng["left"], rng["right"]):
+            raise IRError("range", f"{side} range must come from declared_range")
         if lsb + length > rng["width"]:
             raise IRError("offset", f"{side} segment exceeds declared width {rng['width']}")
         seg[side + "DeclaredRange"] = {"left": offset_to_index(rng, lsb + length - 1),
@@ -1104,16 +1109,25 @@ def validate_bit_mapping(segments):
             diags.append({"rule": "segment", "index": i, "message": "missing " + ",".join(missing)})
             continue
         if not isinstance(seg["order"], str) or seg["order"] not in ORDERS or type(seg["length"]) is not int \
-                or seg["length"] < 1 or not isinstance(seg["targetEndpointId"], str) \
+                or seg["length"] < 1 or not all(_is_id(seg[k]) for k in ("sourceEndpointId", "targetEndpointId")) \
                 or any(type(seg[f]) is not int or seg[f] < 0 for f in ("sourceLsbOffset", "targetLsbOffset")):
             diags.append({"rule": "segment", "index": i, "message": "invalid endpoint, order, offset or length"})
             continue
-        for bit in range(seg["targetLsbOffset"], seg["targetLsbOffset"] + seg["length"]):
-            key = (seg["targetEndpointId"], bit)
-            if key in used:
-                diags.append({"rule": "overlap", "index": i, "message": f"target bit {bit} already mapped by segment {used[key]}"})
+        errors = []
+        for field in DECLARED_RANGE_KEYS:
+            if field in seg:
+                _declared_range_errors(seg[field], seg["length"], field, lambda path, message: errors.append(message))
+        if errors:
+            diags.append({"rule": "segment", "index": i, "message": "; ".join(errors)})
+            continue
+        lo, hi = seg["targetLsbOffset"], seg["targetLsbOffset"] + seg["length"]
+        ranges = used.setdefault(seg["targetEndpointId"], [])
+        for start, end, previous in ranges:
+            if lo < end and start < hi:
+                diags.append({"rule": "overlap", "index": i,
+                              "message": f"target bit {max(lo, start)} already mapped by segment {previous}"})
                 break
-            used[key] = i
+        ranges.append((lo, hi, i))
     return diags
 
 
@@ -1131,8 +1145,10 @@ def _width(w):
 
 def conversion_node(kind, source_endpoint, target_endpoint, source_width, target_width):
     """Separate conversion node; unknown widths stay "unknown", never 0."""
-    if kind not in CONVERSIONS:
+    if not isinstance(kind, str) or kind not in CONVERSIONS:
         raise IRError("conversion", f"unsupported conversion {kind!r}")
+    if not all(_is_id(v) for v in (source_endpoint, target_endpoint)):
+        raise IRError("endpoint", "source and target endpoint IDs are required")
     sw, tw = _width(source_width), _width(target_width)
     for name, raw, w in (("source", source_width, sw), ("target", target_width, tw)):
         if w is None and raw not in (None, "unknown"):
@@ -1148,9 +1164,11 @@ def conversion_node(kind, source_endpoint, target_endpoint, source_width, target
 
 
 def dynamic_select(endpoint, candidate_lo=None, candidate_hi=None, certainty="conservative", width=None):
-    if certainty not in CERTAINTIES:
+    if not _is_id(endpoint):
+        raise IRError("endpoint", "endpoint ID is required")
+    if not isinstance(certainty, str) or certainty not in CERTAINTIES:
         raise IRError("certainty", "certainty must be conservative or unknown")
-    if certainty == "unknown":
+    if certainty == "unknown" and candidate_lo is None and candidate_hi is None:
         return {"endpointId": endpoint, "candidateRange": None, "certainty": certainty}
     if candidate_lo is None or candidate_hi is None:
         raise IRError("candidate", "conservative select needs a candidate range")
@@ -1240,15 +1258,23 @@ def select_dependency(width, index):
 
 def connect(source_endpoint, target_endpoint, source_width, target_width, conversion=None,
             snapshot_id=None, profile_id=None, source_spans=(), reason=None, diagnostic_refs=(),
-            source_range=None, target_range=None):
+            source_range=None, target_range=None, order="forward"):
     """Connection node plus, when widths change, a separate conversion node.
 
     Differing known widths need an explicit conversion kind (none is guessed); unknown widths need a diagnostic
     reference and get no bitMapping. The bit correspondence of cast is not specified, so cast maps no bits and
     always needs a diagnostic reference.
     """
+    if not all(_is_id(v) for v in (source_endpoint, target_endpoint)):
+        raise IRError("endpoint", "source and target endpoint IDs are required")
+    if not isinstance(order, str) or order not in ORDERS:
+        raise IRError("order", "order must be forward or reverse")
+    for width in (source_width, target_width):
+        if _width(width) is None and width not in (None, "unknown"):
+            raise IRError("width", "width must be a positive integer or unknown")
     known = _width(source_width) is not None and _width(target_width) is not None
     spans = list(source_spans)
+    diagnostic_refs = list(diagnostic_refs)
     if not spans and not reason:
         raise IRError("IR-SPAN", "a connection without a source span needs a generated reason")
     if known and source_width != target_width and conversion in (None, "none"):
@@ -1256,17 +1282,18 @@ def connect(source_endpoint, target_endpoint, source_width, target_width, conver
     if not known and not diagnostic_refs:
         raise IRError("width", "unknown width needs a diagnostic reference")
     kind = conversion or "none"
-    if kind != "none" and kind not in CONVERSIONS:
+    if not isinstance(kind, str) or (kind != "none" and kind not in CONVERSIONS):
         raise IRError("conversion", f"unsupported conversion {kind!r}")
     if kind == "cast" and not diagnostic_refs:
         raise IRError("conversion", "cast bit correspondence is not specified: a diagnostic reference is required")
     mapping = []
     if known and kind != "cast":
-        mapping = [bit_segment(source_endpoint, target_endpoint, 0, 0, min(source_width, target_width),
+        mapping = [bit_segment(source_endpoint, target_endpoint, 0, 0, min(source_width, target_width), order=order,
                                source_range=source_range, target_range=target_range)]
     quality = "complete" if known and kind != "cast" else "unresolved"
     digest = sha256(json.dumps([source_endpoint, target_endpoint, kind, source_width, target_width,
-                                snapshot_id, profile_id], sort_keys=True).encode()).hexdigest()
+                                snapshot_id, profile_id, source_range, target_range, order,
+                                spans, reason, diagnostic_refs], sort_keys=True).encode()).hexdigest()
     origin = {"adapter": "ir", "version": "1", "inputDigest": digest, "sourceSpans": spans}
     if reason:
         origin["reason"] = reason
