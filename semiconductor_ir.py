@@ -64,9 +64,12 @@ SPECS = {
 }
 OPTIONAL = {
     "Instance": ("definitionRef", "unresolvedReason"),
-    "Type": ("width", "widthReason"),
+    "Type": ("width", "widthReason", "refKind", "fields"),
     "Port": ("unsupportedReason",),
 }
+QUANTITY_UNITS = ("bit", "byte", "Hz", "s", "cycle", "W", "J", "mm2")
+PREFIXABLE_UNITS = ("bit", "byte", "Hz", "s", "W", "J")
+UNIT_PREFIXES = ("k", "M", "G", "m", "u", "n", "p")
 # Dependency uses "kind" for the node kind; its dependency kind is carried in "dependencyKind".
 SPECS["Dependency"] = (("fromRef", "toRef", "dependencyKind", "certainty", "guardRefs"), ("fromRef", "toRef"))
 
@@ -95,7 +98,7 @@ def _type_errors(node, err):
     if node["typeKind"] not in TYPE_KINDS:
         err("typeKind", "unknown typeKind %r" % (node["typeKind"],))
     for field in ("unit", "domain"):
-        if node[field] is not None and not _nonempty(node[field]):
+        if node.get(field) is not None and not _nonempty(node[field]):
             err(field, "must be null (unknown) or a non-empty string")
     for field in ("widthState", "signedness", "logicStates"):
         if node[field] not in ENUMS[field]:
@@ -123,6 +126,8 @@ def _type_errors(node, err):
     if state == "known":
         if not isinstance(width, str) or not WIDTH_PATTERN.fullmatch(width):
             err("width", "known width must be a positive decimal string; width 0 is an error")
+        elif isinstance(dims, dict) and dims.get("packed") == []:
+            err("width", "known width needs packed dimensions")
         elif packed_width is not None and int(width) != packed_width:
             err("width", "width %s does not match packed dimensions (%d)" % (width, packed_width))
         if "widthReason" in node:
@@ -134,6 +139,37 @@ def _type_errors(node, err):
             err("width", "must be explicitly null when widthState is %s" % state)
         if not _nonempty(node.get("widthReason")):
             err("widthReason", "a reason is required when width is not known")
+    _type_param_errors(node, err)
+
+
+def _type_param_errors(node, err):
+    kind = node["typeKind"]
+    if kind == "Ref":
+        if not (isinstance(node.get("refKind"), str) and node["refKind"] in SPECS):
+            err("refKind", "Ref needs the ID of a known node kind")
+    elif "refKind" in node:
+        err("refKind", "only allowed for Ref")
+    if kind == "Record":
+        fields = node.get("fields")
+        if not isinstance(fields, list) or not all(_record_field_ok(f) for f in fields):
+            err("fields", "Record needs a list of {name, typeRef, required}")
+        elif len({f["name"] for f in fields}) != len(fields):
+            err("fields", "Record field names must be unique")
+    elif "fields" in node:
+        err("fields", "only allowed for Record")
+    if kind == "Quantity" and node.get("unit") is not None and not _unit_known(node["unit"]):
+        err("unit", "Quantity unit must be a listed unit, optionally with a k/M/G/m/u/n/p prefix")
+
+
+def _record_field_ok(field):
+    return isinstance(field, dict) and set(field) == {"name", "typeRef", "required"} \
+        and _nonempty(field["name"]) and _is_id(field["typeRef"]) and isinstance(field["required"], bool)
+
+
+def _unit_known(unit):
+    if not isinstance(unit, str):
+        return False
+    return unit in QUANTITY_UNITS or (unit[:1] in UNIT_PREFIXES and unit[1:] in PREFIXABLE_UNITS)
 
 
 def _selection_errors(sel, err):
@@ -324,6 +360,8 @@ def validate_node(node):
         if node["processKind"] not in ENUMS["processKind"]:
             err("processKind", "must be one of %s" % ", ".join(ENUMS["processKind"]))
     elif kind == "Assignment":
+        if not _is_id(node["exprRef"]):
+            err("exprRef", "must be an ID")
         if node["updatePhase"] not in ENUMS["updatePhase"]:
             err("updatePhase", "must be one of %s" % ", ".join(ENUMS["updatePhase"]))
     elif kind == "Domain":
@@ -1151,6 +1189,8 @@ def check_format(node, snapshot_id, profile_id):
         errors += _check_type(node)
     elif kind == "Endpoint":
         errors += _check_selection(node["selection"])
+    elif kind == "Assignment" and not _is_id(node["exprRef"]):
+        errors.append("exprRef must be an ID")
     elif kind == "Dependency":
         if node["dependencyKind"] not in DEP_KINDS:
             errors.append("invalid dependencyKind")
@@ -1188,6 +1228,7 @@ def _check_type(node):
             errors.append("unknown/unsupported width must be null (never 0)")
         if not node.get("widthReason"):
             errors.append("unknown/unsupported width needs widthReason")
+    _type_param_errors(node, lambda path, message: errors.append("%s: %s" % (path, message)))
     return errors
 
 
