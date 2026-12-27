@@ -262,9 +262,17 @@ def profile_report(profile_id, parameters, constraints, profiles):
     constrained = [c for c in constraints if c.get("profileId") == profile_id]
     resolved = resolve(specs, overrides, [dict(reason=c["reason"]) for c in constrained], profile=profile_id)
     items = findings(resolved)
+    parameter_anchors = {p["id"]: p.get("sourceAnchorRefs") or [] for p in own}
     for item in items:
         if item["kind"] == "constraint":
             item["ref"] = constrained[item["index"]]["id"]
+            anchors = constrained[item["index"]].get("sourceAnchorRefs") or []
+        elif item["kind"] == "parameter":
+            anchors = parameter_anchors.get(item["name"], [])
+        else:
+            anchors = []
+        if anchors:
+            item["anchorRefs"] = anchors
     return dict(profileId=profile_id, status=resolved["status"], findings=items)
 
 

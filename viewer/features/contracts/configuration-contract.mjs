@@ -20,7 +20,7 @@ export function findingRows(result){
   if(!result.findings.length)return [{kind:'status',id:'none',cells:['指摘なし']}]
   return result.findings.map(f=>{
     const target=f.kind==='parameter'?'パラメータ '+f.name:f.kind==='constraint'?'制約 '+(f.ref||f.index):'プロファイル '+f.name
-    return {kind:f.kind,id:f.name||f.ref||String(f.index),cells:[target,FINDING_LABEL[f.legalStatus]||f.legalStatus,[f.reason,f.detail].filter(Boolean).join(' / ')]}
+    return {kind:f.kind,id:f.name||f.ref||String(f.index),anchors:f.anchorRefs||[],cells:[target,FINDING_LABEL[f.legalStatus]||f.legalStatus,[f.reason,f.detail].filter(Boolean).join(' / ')]}
   })
 }
 
@@ -36,6 +36,12 @@ export function setupConfigurationContract(button,{request,snapshot}){
   const $=s=>dialog.querySelector(s)
   let active=null
   $('[data-close]').onclick=()=>dialog.close()
+  dialog.onclose=()=>{active?.abort();active=null}
+  $('[data-base]').addEventListener('input',()=>{
+    active?.abort();active=null
+    $('tbody').replaceChildren()
+    $('[data-status]').textContent='比較元が変わりました。比較を実行してください。'
+  })
   async function loadFindings(){
     const list=$('[data-findings]')
     list.replaceChildren()
@@ -46,6 +52,12 @@ export function setupConfigurationContract(button,{request,snapshot}){
         const li=document.createElement('li')
         li.dataset.kind=row.kind;li.dataset.id=row.id
         li.textContent=row.cells.join(' / ')
+        li.anchorRefs=row.anchors||[]
+        for(const id of li.anchorRefs){
+          const link=document.createElement('button');link.textContent='原文 '+id
+          link.onclick=()=>window.dispatchEvent(new CustomEvent('sael:anchor-jump',{detail:{id}}))
+          li.append(link)
+        }
         list.append(li)
       }
     }catch(error){list.replaceChildren(Object.assign(document.createElement('li'),{textContent:error.message}))}
@@ -70,5 +82,13 @@ export function setupConfigurationContract(button,{request,snapshot}){
       }
     }catch(error){if(error.name!=='AbortError')status.textContent=error.message}
   }
-  button.onclick=()=>{dialog.showModal();loadFindings()}
+  window.addEventListener('sael:anchor-jump',event=>{
+    if(!dialog.open)return
+    for(const row of $('[data-findings]').children){
+      const selected=(row.anchorRefs||[]).includes(event.detail?.id)
+      row.setAttribute('aria-current',String(selected))
+      if(selected)row.scrollIntoView({block:'nearest'})
+    }
+  })
+  button.onclick=()=>{dialog.show();loadFindings()}
 }
