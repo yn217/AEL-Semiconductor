@@ -16,6 +16,12 @@ def _is_int(v):
     return isinstance(v, int) and not isinstance(v, bool)
 
 
+def _valid_cell(cell):
+    return (isinstance(cell, dict) and
+            all(isinstance(cell.get(k), str) and cell[k] for k in ("domain", "instance", "signal")) and
+            _is_int(cell.get("edge")) and cell["edge"] >= 0 and cell.get("phase") in PHASES)
+
+
 def evaluate(case):
     """Return {status, diagnostics}. Plan kind 'present' (default) compares the sampled value;
     kind 'accept' additionally requires outcome == 'accepted'. Observed outcome 'rejected' is a
@@ -24,8 +30,13 @@ def evaluate(case):
         return {"status": "stale", "diagnostics": []}
     if not case.get("plan"):
         return {"status": "error", "diagnostics": []}
+    if any(not _valid_cell(p) or not _is_int(p.get("value")) for p in case["plan"]):
+        return {"status": "error", "diagnostics": []}
+    observations = case.get("observations", [])
+    if any(not _valid_cell(o) for o in observations):
+        return {"status": "unknown", "diagnostics": []}
     index = {}
-    for o in case.get("observations", []):
+    for o in observations:
         index.setdefault(_key(o), []).append(o)
     closed = bool(case.get("windowClosed"))
     diagnostics = []

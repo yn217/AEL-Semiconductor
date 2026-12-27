@@ -19,6 +19,11 @@ def refute(obligation, checkpoints, *, bound=10000):
     variables = sorted(obligation["variables"])
     if type(bound) is not int or bound < 0:
         raise ValueError("nonnegative integer bound required")
+    refs = obligation.get("sourceRefs")
+    if not isinstance(refs, list) or not refs or any(not isinstance(r, str) or not r for r in refs):
+        return dict(obligationRef=obligation["id"], solverStatus="unknown", verdict="unknown",
+                    witnesses=[], queue=[], limitations=["missing_independent_source"],
+                    scope=dict(bound=bound))
     size = prod(len(obligation["variables"][v]) for v in variables)
     if size > bound:
         return dict(obligationRef=obligation["id"], solverStatus="unknown", verdict="unknown",

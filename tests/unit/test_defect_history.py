@@ -60,3 +60,9 @@ class DefectHistoryTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+class UnknownScopeTest(unittest.TestCase):
+    def test_unknown_origin_and_scope_cannot_verify(self):
+        occurrence = dict(runRef="R", manifestRef="M", snapshotId="S", failureSignatureRef="F")
+        self.assertEqual(dh.register_occurrence("D", occurrence)["reproduction"], "unverified")
+        self.assertEqual(dh.judge_run(PASS, {})["result"], "unjudged")

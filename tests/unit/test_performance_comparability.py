@@ -80,3 +80,13 @@ class ComparabilityTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+class InvalidMeasurementTest(unittest.TestCase):
+    def test_missing_and_invalid_measurement_are_unjudged(self):
+        for value in (None, {"state": "known"}, {"state": "known", "value": "NaN"}):
+            b = side()
+            b["measurement"]["value"] = value
+            self.assertEqual(pcmp.compare(side(), b)["status"], "unjudged")
+        b = side()
+        del b["measurement"]
+        self.assertEqual(pcmp.compare(side(), b)["status"], "unjudged")

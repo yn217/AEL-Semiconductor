@@ -79,3 +79,12 @@ class GapRefutation(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+class MissingIndependentSourceTest(unittest.TestCase):
+    def test_missing_requirement_basis_cannot_produce_refutation(self):
+        ob = obligation()
+        ob["sourceRefs"] = []
+        result = refute(ob, [])
+        self.assertEqual(result["verdict"], "unknown")
+        self.assertEqual(result["witnesses"], [])
+        self.assertIn("missing_independent_source", result["limitations"])

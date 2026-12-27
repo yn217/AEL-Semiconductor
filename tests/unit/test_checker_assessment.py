@@ -159,3 +159,10 @@ class CheckerAssessmentTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+class MissingCycleAssessmentTest(unittest.TestCase):
+    def test_gap_in_trace_is_not_a_checker_verdict(self):
+        from checker_assessment import _complete
+        rows = [dict(cycle=i, rst_n=1, wr_en=0, rd_en=0, wr_accept=0, rd_accept=0, occupancy=0)
+                for i in (0, 2)]
+        self.assertFalse(_complete(rows))

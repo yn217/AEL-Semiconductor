@@ -209,3 +209,10 @@ class RouterIntegrationTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+class MissingPolicyInputsTest(unittest.TestCase):
+    def test_invalid_required_inventory_or_provider_never_dispatches(self):
+        for p, provider in ((policy(requiredObligationIds=4), FakeProvider()),
+                            (policy(), FakeProvider(provider_id=" "))):
+            out, fake = run(p, provider)
+            self.assertEqual((out["status"], fake.calls), ("incomplete", 0))

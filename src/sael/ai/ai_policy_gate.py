@@ -34,6 +34,8 @@ def evaluate_policy(policy, *, provider_id, is_local, sensitivity, external_send
     if policy['policyDigest'] != digest:
         return dict(status=UNAPPROVED, diagnostics=["policy content differs from approved digest"])
 
+    if not isinstance(provider_id, str) or not provider_id.strip() or not isinstance(sensitivity, str) or not sensitivity.strip():
+        return dict(status=INCOMPLETE, diagnostics=["provider identity or sensitivity is unknown"])
     forbidden = policy.get("forbidden") or {}
     if not isinstance(forbidden, dict) or any(
             not isinstance(forbidden.get(k, []), list) for k in ('providers', 'sensitivities')):
@@ -62,8 +64,10 @@ def evaluate_policy(policy, *, provider_id, is_local, sensitivity, external_send
     if len(declared) != len(obligations) or (isinstance(required, list) and
             (any(not isinstance(r, str) for r in required) or len(set(required)) != len(required))):
         return dict(status=INCOMPLETE, diagnostics=['duplicate or invalid obligation identifiers'])
+    if not isinstance(required, list):
+        return dict(status=INCOMPLETE, diagnostics=["required obligation inventory is invalid"])
     problems = []
-    if not isinstance(required, list) or (not required and policy.get("noRequiredChecks") is not True):
+    if not required and policy.get("noRequiredChecks") is not True:
         problems.append("required obligation set is empty without an explicit no_required_checks")
     for rid in required or ():
         item = declared.get(rid)

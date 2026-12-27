@@ -61,3 +61,13 @@ class StimulusConformanceTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+class InvalidCoordinatesTest(unittest.TestCase):
+    def test_missing_coordinates_cannot_match_each_other(self):
+        c = case("accept", "accepted")
+        del c["plan"][0]["domain"]
+        del c["observations"][0]["domain"]
+        self.assertEqual(evaluate(c)["status"], "error")
+        c = case("accept", "accepted")
+        del c["observations"][0]["edge"]
+        self.assertEqual(evaluate(c)["status"], "unknown")
