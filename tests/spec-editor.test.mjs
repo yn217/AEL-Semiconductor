@@ -57,3 +57,20 @@ test('diff view reports unknown impact; digest change => no auto merge',()=>{
   const t=threeWay({base:'a',theirs:'b',mine:'c',baseDigest:'x',currentDigest:'y'})
   assert.equal(t.conflict,true);assert.equal(t.autoMerge,false)
 })
+
+
+// Session retention is isolated by project, profile, snapshot and artifact.
+{
+  const {createSessionSpecDrafts}=await import('../viewer/features/spec-rtl/spec-editor.mjs')
+  const store=createSessionSpecDrafts({maxEntries:1,maxBytes:1024})
+  const scope={projectId:'P',profileId:'F',snapshotId:'S',artifactId:'A'}
+  const draft={artifactId:'A',baseSnapshotId:'S',operations:[{replacement:'text'}]}
+  assert.equal(store.write(scope,draft),true)
+  draft.operations[0].replacement='changed'
+  assert.equal(store.read(scope).operations[0].replacement,'text')
+  assert.equal(store.read({...scope,profileId:'OTHER'}),null)
+  assert.equal(store.write({...scope,artifactId:'B'},{...draft,artifactId:'B'}),false)
+  assert.equal(store.write({...scope,snapshotId:'OTHER'},draft),false)
+  store.remove(scope)
+  assert.equal(store.has(scope),false)
+}

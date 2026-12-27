@@ -2533,11 +2533,13 @@ bindLazyButton(aiGenerationButton,async()=>{
 },error=>{$('notice').textContent=error.message})
 bindLazyButton(specEditorButton,async()=>{
   const {createSpecEditorDetail}=await import('../features/spec-rtl/spec-editor-setup.mjs')
+  const {createSessionSpecDrafts}=await import('../features/spec-rtl/spec-editor.mjs')
+  sessionSpecDrafts??=createSessionSpecDrafts()
   const picker=document.createElement('dialog');picker.className='decision-preview'
   picker.innerHTML='<header><strong>仕様原文を選択</strong><button data-close>閉じる</button></header><select data-file></select><button data-open>編集を開始</button><p role="status"></p>'
   const select=picker.querySelector('select')
   for(const f of files.filter(f=>f.artifactKind==='spec')){
-    const o=document.createElement('option');o.value=f.id;o.textContent=f.path;select.append(o)
+    const o=document.createElement('option');o.value=f.id;o.textContent=f.path+(sessionSpecDrafts.has(specDraftScope(f.id))?' · 保持中の Draft':'');select.append(o)
   }
   document.body.append(picker)
   picker.querySelector('[data-close]').onclick=()=>picker.close()
@@ -6830,8 +6832,12 @@ if(snapshot.session){
 
 workNav=setupWorkNavigator(worker,snapshot.projectId,snapshot.profileId,()=>current,openCatalogItem)
 let specEditorViewer=null
+let sessionSpecDrafts=null
+window.addEventListener('sael:permission-revoked',()=>sessionSpecDrafts?.clear())
+const specDraftScope=artifactId=>({projectId:snapshot.projectId,profileId:snapshot.profileId,snapshotId:snapshot.snapshotId,artifactId})
 window.addEventListener('sael:open-spec-editor',async event=>{
-  const {createSpecEditor,mountSpecEditor}=await import('../features/spec-rtl/spec-editor.mjs')
+  const {createSpecEditor,mountSpecEditor,createSessionSpecDrafts,restoreSpecDraft}=await import('../features/spec-rtl/spec-editor.mjs')
+  sessionSpecDrafts??=createSessionSpecDrafts()
   const detail=event.detail||{}
   document.getElementById('spec-editor-dialog')?.remove()
   const modal=document.createElement('dialog');modal.id='spec-editor-dialog';modal.className='decision-preview'
@@ -6843,11 +6849,35 @@ window.addEventListener('sael:open-spec-editor',async event=>{
   const editor=createSpecEditor({draftId:detail.draftId,artifactId:detail.artifactId,baseSnapshotId:snapshot.snapshotId,baseDigest:detail.baseDigest})
   if(detail.edit)editor.startEdit()
   specEditorViewer=mountSpecEditor(document,host,{editor,elements:detail.elements||[],snapshotId:snapshot.snapshotId,rightKind:detail.rightKind||'rtl',rightText:detail.rightText,impact:detail.impact,currentDigest:detail.currentDigest,baseText:detail.baseText,currentText:detail.currentText,sourceText:detail.sourceText,views:detail.views,check:detail.check,newOp:detail.newOp,onSelect:detail.onSelect})
+  const scope=specDraftScope(detail.artifactId)
+  const retained=sessionSpecDrafts.read(scope)
+  if(retained&&typeof detail.check==='function'){
+    const resume=document.createElement('button');resume.textContent='保持した Draft を再開'
+    const message=document.createElement('p');message.setAttribute('role','status')
+    resume.onclick=async()=>{
+      resume.disabled=true
+      try{
+        if(editor.state==='read_only')editor.startEdit()
+        await restoreSpecDraft(editor,retained,detail.check)
+        sessionSpecDrafts.remove(scope);resume.remove();message.textContent='Draft を再検査して再開しました。'
+        specEditorViewer?.redraw?.()
+      }catch(error){message.textContent=error.message;resume.disabled=false}
+    }
+    choices.before(resume,message)
+  }
   const finish=()=>{modal.close();modal.remove();specEditorViewer=null}
   const requestClose=()=>{
     if(!editor.draft.operations.length){finish();return}
     choices.hidden=false;choices.replaceChildren()
-    for(const [label,action] of [['Draft を保存',()=>{
+    for(const [label,action] of [['このセッションで保持',()=>{
+      if(sessionSpecDrafts.has(scope)&&!confirm('保持中の Draft を現在の編集内容で置き換えますか？'))return
+      if(!sessionSpecDrafts.write(scope,editor.draft)){
+        const error=document.createElement('p');error.setAttribute('role','alert')
+        error.textContent='保持上限に達したか対象が一致しません。Draft をファイルに保存してください。'
+        choices.append(error);return
+      }
+      finish()
+    }],['Draft を保存',()=>{
       const url=URL.createObjectURL(new Blob([JSON.stringify(editor.draft,null,2)],{type:'application/json'}))
       const a=document.createElement('a');a.href=url;a.download=detail.artifactId+'-draft.json';a.click();URL.revokeObjectURL(url);finish()
     }],['破棄',finish],['取消',()=>{choices.hidden=true}]]){

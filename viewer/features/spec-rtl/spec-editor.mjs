@@ -220,6 +220,26 @@ export function renderSpecEditorShell(doc, host, input = {}, handlers = {}){
   return model
 }
 
+// Session-only drafts remain in memory and are scoped to the exact workspace
+// identity. Never evict a user's retained draft silently.
+export function createSessionSpecDrafts({maxEntries=8,maxBytes=2_000_000}={}){
+  const entries=new Map()
+  const key=scope=>JSON.stringify([scope.projectId,scope.profileId,scope.snapshotId,scope.artifactId])
+  return {
+    has(scope){return entries.has(key(scope))},
+    read(scope){const value=entries.get(key(scope));return value?structuredClone(value):null},
+    write(scope,draft){
+      if(!scope.projectId||!scope.profileId||!scope.snapshotId||!scope.artifactId||
+        draft?.artifactId!==scope.artifactId||draft.baseSnapshotId!==scope.snapshotId)return false
+      const id=key(scope),encoded=JSON.stringify(draft)
+      if(new TextEncoder().encode(encoded).length>maxBytes||(!entries.has(id)&&entries.size>=maxEntries))return false
+      entries.set(id,JSON.parse(encoded));return true
+    },
+    remove(scope){entries.delete(key(scope))},
+    clear(){entries.clear()}
+  }
+}
+
 // Restore only into a clean editor after rechecking the current source anchors.
 export async function restoreSpecDraft(editor,saved,check){
   const current=editor.draft
