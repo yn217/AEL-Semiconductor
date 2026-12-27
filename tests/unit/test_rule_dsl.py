@@ -67,3 +67,9 @@ class RuleDslTest(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+class RuleDslMalformedBindingTest(unittest.TestCase):
+    def test_non_string_alias_is_rejected(self):
+        p = prog('true', 'true')
+        p['bindings'][7] = p['bindings']['rst']
+        self.assertIn('bad_alias', codes(p))
