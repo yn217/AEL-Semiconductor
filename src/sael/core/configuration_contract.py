@@ -73,7 +73,7 @@ def is_current(evidence, profile, snapshot):
 _DECIMAL = re.compile(r"(0|-?[1-9][0-9]*)\Z")
 
 
-def _candidate(spec):
+def _candidate(spec, ignore_default=False):
     """Map docs/44 9.1 candidate fields to the rule shape; (None, reason) when they cannot be decided."""
     out = dict(spec)
     domain = spec.get("legalDomain")
@@ -95,7 +95,7 @@ def _candidate(spec):
             out["values"] = [v["value"] for v in values]
         else:
             return None, "legal domain is unknown or does not match the type"
-    if "defaultValue" in spec:
+    if "defaultValue" in spec and not ignore_default:
         default = spec["defaultValue"]
         if not isinstance(default, dict) or default.get("type") == "unknown" or "value" not in default:
             return None, "default value is unknown"
@@ -137,7 +137,8 @@ def resolve(parameters, overrides=None, constraints=(), profile=None, snapshot=N
         if spec.get("type") not in _TYPES:
             out[name] = _entry(UNKNOWN, reason="type is missing or not supported")
             continue
-        spec, reason = _candidate(spec)
+        # An explicit profile override does not depend on the default value.
+        spec, reason = _candidate(spec, ignore_default=name in overrides)
         if spec is None:
             out[name] = _entry(UNKNOWN, reason=reason)
             continue
