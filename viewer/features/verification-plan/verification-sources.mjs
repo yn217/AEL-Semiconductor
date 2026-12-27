@@ -56,7 +56,20 @@ export function setupVerificationSources(button,{request,snapshot,getSelection=(
       for(const s of ctx.stimulus)plan.append(node('p',s.id+' · '+s.event+' · '+s.action))
       source.append(node('strong',ctx.path||ctx.artifactId))
       source.append(node('p',(ctx.relation||'関連不明')+' · '+(ctx.artifactKind||'種別不明')+' · '+ctx.profileId))
+      const basis=node('details','')
+      basis.append(node('summary','照合対象の版'),node('p','Snapshot '+ctx.snapshotId),
+        node('p','原文 '+(ctx.sourceHash||'未解決')),node('p','関連 '+ctx.traceDigest))
+      source.append(basis)
       let serial=0, selectedAnchor=null
+      const anchorButtons=[], openSource=node('button','選択範囲を原文ビューアーで開く')
+      openSource.disabled=!ctx.anchors.length
+      openSource.onclick=()=>{
+        const anchor=selectedAnchor||ctx.anchors[0]
+        if(!anchor)return
+        dialog.close()
+        window.dispatchEvent(new CustomEvent('sael:source-jump',{detail:{artifact:ctx.artifactId,
+          span:anchor.span,search:true,relatedIds:[ctx.patternId]}}))
+      }
       const syntax=node('section',''), inspectSyntax=node('button','選択範囲の静的UVM根拠')
       syntax.setAttribute('aria-label','静的UVM構文')
       inspectSyntax.disabled=!['uvm','test'].includes(ctx.artifactKind)||!ctx.anchors.length
@@ -118,6 +131,7 @@ export function setupVerificationSources(button,{request,snapshot,getSelection=(
       }
       async function excerpt(anchor){
         selectedAnchor=anchor;syntax.replaceChildren()
+        for(const entry of anchorButtons)entry.button.setAttribute('aria-pressed',String(entry.id===anchor.id))
         const ticket=++serial,s=anchor.span,end=Math.min(s.endLine,s.startLine+7)
         preview.textContent='取得中…'
         try{
@@ -130,9 +144,9 @@ export function setupVerificationSources(button,{request,snapshot,getSelection=(
       }
       for(const a of ctx.anchors){
         const b=node('button',a.id+' · L'+a.span.startLine)
-        b.onclick=()=>excerpt(a);source.append(b)
+        b.onclick=()=>excerpt(a);anchorButtons.push({id:a.id,button:b});source.append(b)
       }
-      source.append(preview,inspectSyntax,inspectSva,syntax);comparison.append(plan,source);host.append(comparison)
+      source.append(preview,openSource,inspectSyntax,inspectSva,syntax);comparison.append(plan,source);host.append(comparison)
       if(ctx.anchors.length&&ctx.sourceHash)excerpt(ctx.anchors[0])
       for(const cp of ctx.expected){
         plan.append(node('p',cp.id+' · '+(cp.timing||'観測時点未記録')+' · '+(cp.expected||'期待値未記録')),
