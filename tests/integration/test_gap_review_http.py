@@ -51,6 +51,9 @@ class GapReviewHttp(unittest.TestCase):
         self.project = Path(self.temp.name) / 'sync_fifo'
         shutil.copytree(ROOT / 'examples' / 'sync_fifo', self.project)
         install_gap_policy(self.project)
+        self.start_server()
+
+    def start_server(self):
         self.state = serve.State(SimpleNamespace(project=self.project, profile=None, server_port=8765,
                                                  task_providers=(), task_adapters={}, external_send_enabled=False))
         self.state.publish(model_loader.load(self.project))
@@ -58,14 +61,20 @@ class GapReviewHttp(unittest.TestCase):
         class Handler(serve.Handler):
             def log_message(self, *_args):
                 pass
-        self.server = ThreadingHTTPServer(('127.0.0.1', 0), Handler)
-        self.server.project, self.server.state = self.project, self.state
-        self.thread = Thread(target=self.server.serve_forever, daemon=True)
-        self.thread.start()
-        self.addCleanup(self.thread.join, 2)
-        self.addCleanup(self.server.server_close)
-        self.addCleanup(self.server.shutdown)
-        self.base = f'http://127.0.0.1:{self.server.server_port}'
+        server = ThreadingHTTPServer(('127.0.0.1', 0), Handler)
+        server.project, server.state = self.project, self.state
+        thread = Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        self.addCleanup(thread.join, 2)
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        self.server = server
+        self.base = f'http://127.0.0.1:{server.server_port}'
+
+    def restart_server(self):
+        self.server.shutdown()
+        self.server.server_close()
+        self.start_server()
 
     def call(self, path, body=None):
         headers = {'X-SAEL-Session': self.state.token}
@@ -296,6 +305,22 @@ class GapReviewHttp(unittest.TestCase):
         self.assertEqual(status, 200, retried)
         self.assertEqual(retried['revision'], 1)
         self.assertEqual(self.draft_context()['draftCount'], 1)
+
+    def test_after_a_fault_and_restart_the_draft_and_canonical_files_are_unchanged(self):
+        ctx = self.draft_context()
+        status, saved = self.call('/api/v1/gap-drafts', self.draft_body(ctx))
+        self.assertEqual(status, 200, saved)
+        before, canonical = workspace_dump(self.project), canonical_digest(self.project)
+        update = self.draft_body(ctx, draftId=saved['draftId'], expectedRevision=1, requestId='b' * 32, replacement='second')
+        with self.fail_in_transaction():
+            status, failed = self.call('/api/v1/gap-drafts', update)
+        self.assertEqual(status, 503, failed)
+        self.restart_server()
+        self.assertEqual(workspace_dump(self.project), before)
+        self.assertEqual(canonical_digest(self.project), canonical)
+        self.assertEqual(self.draft_context()['draftCount'], 1)
+        status, retried = self.call('/api/v1/gap-drafts', update)
+        self.assertEqual((status, retried['revision']), (200, 2), retried)
 
 
 if __name__ == '__main__':

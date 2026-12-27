@@ -197,6 +197,47 @@ class DocumentTests(unittest.TestCase):
                     thread.join(timeout=5)
             self.assertEqual(path.read_bytes(), before)
 
+    def test_macro_and_external_link_parts_are_never_read_or_fetched(self):
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'macro.docx'
+            with zipfile.ZipFile(path, 'w') as archive:
+                archive.writestr('word/document.xml',
+                    '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+                    '<w:p><w:r><w:t>Visible requirement</w:t></w:r></w:p></w:document>')
+                archive.writestr('word/vbaProject.bin', b'MACRO_PAYLOAD')
+                archive.writestr('word/_rels/document.xml.rels',
+                    '<Relationships><Relationship Id="r1" TargetMode="External" '
+                    'Target="http://example.invalid/x"/></Relationships>')
+            before = path.read_bytes()
+            text, provenance = docs.extract(path)
+            self.assertIn(b'Visible requirement', text)
+            self.assertNotIn(b'MACRO_PAYLOAD', text)
+            self.assertNotIn(b'example.invalid', text)
+            self.assertEqual(provenance['hash'], docs.file_hash(path))
+            self.assertEqual(path.read_bytes(), before)
+
+    def test_docx_doctype_and_entity_declarations_are_rejected(self):
+        for xml in ('<!DOCTYPE w [<!ENTITY e "boom">]><w:document xmlns:w="http://x"><w:p><w:r><w:t>&e;</w:t></w:r></w:p></w:document>',
+                    '<!doctype w><w:document xmlns:w="http://x"/>'):
+            with TemporaryDirectory() as tmp:
+                path = Path(tmp) / 'entity.docx'
+                with zipfile.ZipFile(path, 'w') as archive:
+                    archive.writestr('word/document.xml', xml)
+                with self.assertRaisesRegex(ValueError, 'entities are forbidden'):
+                    docs.extract(path)
+
+    def test_encrypted_pdf_is_rejected_before_text_extraction(self):
+        from pypdf import PdfWriter
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'secret.pdf'
+            writer = PdfWriter()
+            writer.add_blank_page(width=100, height=100)
+            writer.encrypt('pw')
+            with path.open('wb') as stream:
+                writer.write(stream)
+            with self.assertRaisesRegex(ValueError, 'Encrypted PDF'):
+                docs.extract(path)
+
     def test_document_location_reports_unextracted_page_and_unresolved_line(self):
         import json
         from threading import Thread
@@ -243,7 +284,6 @@ class DocumentTests(unittest.TestCase):
                 finally:
                     server.shutdown()
                     thread.join(timeout=5)
-
 
 if __name__ == "__main__":
     unittest.main()

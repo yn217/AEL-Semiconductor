@@ -185,6 +185,47 @@ class GapWorkbenchTest(unittest.TestCase):
             self.assertEqual(historical['state']['review'], 'stale')
             self.assertEqual(historical['actions'], ['reopen'])
 
+    def test_resolve_from_superseded_snapshot_or_recheck_is_refused(self):
+        self.gap.update(code='missing_value')
+        initial = gap_workbench.view(self.model, self.gap['id'])
+        gap_workbench.submit(self.model, self.body(initial))
+        expectation = dict(id='E', stepRef='S0', phase='sample', observable='q',
+                           value=None, sourceAnchorRefs=['A'])
+        cases = {'C': dict(expectations=[expectation])}
+        patches = [patch.object(gap_workbench, 'gap_candidates', return_value=[]), patch.object(
+            gap_workbench, 'load_interaction', side_effect=lambda _: ({}, cases, {}, 'preview'))]
+        for p in patches:
+            p.start()
+            self.addCleanup(p.stop)
+        archived = gap_workbench.view(self.model, self.gap['id'])
+        gap_workbench.submit(self.model, dict(self.body(archived), id='GA-'+'B'*32, action='recheck',
+                             expectedCurrentDigest=archived['recheck']['digest']))
+        expectation['value'] = '1'
+        cleared = gap_workbench.view(self.model, self.gap['id'])
+        gap_workbench.submit(self.model, dict(self.body(cleared), id='GA-'+'C'*32, action='recheck',
+                             expectedCurrentDigest=cleared['recheck']['digest']))
+        ready = gap_workbench.view(self.model, self.gap['id'])
+        self.assertIn('resolve', ready['actions'])
+        stale_body = dict(self.body(ready), id='GA-'+'F'*32, action='resolve',
+                          expectedCurrentDigest=ready['recheck']['digest'])
+        self.model.snapshot_id = 'S2'
+        journal_path = gap_workbench._journal(self.model.root).path
+        before = journal_path.read_bytes()
+        with self.assertRaises(GapConflict):
+            gap_workbench.submit(self.model, stale_body)
+        with self.assertRaises(GapConflict):
+            gap_workbench.submit(self.model, dict(stale_body, snapshotId='S2'))
+        self.assertEqual(journal_path.read_bytes(), before)
+        self.assertEqual(gap_workbench.view(self.model, self.gap['id'])['actions'], ['recheck'])
+        fresh = gap_workbench.view(self.model, self.gap['id'])
+        gap_workbench.submit(self.model, dict(self.body(fresh), snapshotId='S2', id='GA-'+'D'*32, action='recheck',
+                             expectedCurrentDigest=fresh['recheck']['digest']))
+        renewed = gap_workbench.view(self.model, self.gap['id'])
+        self.assertIn('resolve', renewed['actions'])
+        result = gap_workbench.submit(self.model, dict(self.body(renewed), snapshotId='S2', id='GA-'+'E'*32,
+                                      action='resolve', expectedCurrentDigest=renewed['recheck']['digest']))
+        self.assertTrue(result['applied'])
+
     def test_resolved_archived_gap_keeps_unlinked_rtl_and_verification_unaddressed(self):
         self.gap.update(code='missing_value')
         self.model.records['R'] = dict(kind='Requirement', sourceAnchors=['A'])
