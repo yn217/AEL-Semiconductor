@@ -70,15 +70,20 @@ def _scope(record):
     return (record.get("snapshotId"), record.get("profileId"))
 
 
+def _mixed(model, records):
+    """Records from several snapshot/profile versions, or differing from the model's, cannot be judged together."""
+    scopes = {_scope(r) for r in records}
+    return len(scopes) > 1 or (bool(scopes) and model.get("snapshotId") is not None
+                               and scopes != {_scope(model)})
+
+
 def check_invariants(model, line_states):
     """Check each invariant separately per line. Only adopted invariants are judged; others stay unknown."""
     results = []
     lines = {}
     for ls in line_states:
         lines.setdefault(ls.get("lineRef"), []).append(ls)
-    scopes = {_scope(ls) for ls in line_states}
-    mixed = len(scopes) > 1 or (bool(scopes) and model.get("snapshotId") is not None
-                                and scopes != {_scope(model)})
+    mixed = _mixed(model, line_states)
     for inv in model.get("invariants", []):
         if inv.get("adopted") is not True:
             results.append(_one(inv, UNKNOWN, reason="not adopted"))
@@ -119,7 +124,7 @@ def _check_line(model, inv, line, rows):
     if kind == "single_owner":
         if any("owner" not in r or r["owner"] == "unknown" for r in rows):
             return _one(inv, UNKNOWN, lineRef=line, reason="owner unknown")
-        owners = sorted({r["owner"] for r in rows if r["owner"] is not None})
+        owners = sorted({r["owner"] for r in rows if r["owner"] is not None}, key=str)
         if len(owners) >= 2:
             return _one(inv, VIOLATION, lineRef=line, agents=owners)
         if _missing_agents(model, rows):
@@ -132,6 +137,8 @@ def check_operation(model, op, state_ref=None):
     """Transition / snoop response / data source. Absent transition is undefined, absent source is unknown."""
     findings = []
     label = dict(kind=op.get("kind"), lineRef=op.get("lineRef"), phase=op.get("phase"))
+    if not _known(op.get("lineRef")):
+        findings.append(dict(code="LINE_REF_MISSING", status=UNKNOWN, **label))
     if state_ref is not None:
         match = [t for t in model.get("transitions", [])
                  if t.get("from") == state_ref and t.get("on") == op.get("kind") and t.get("phase") == op.get("phase")]
@@ -245,13 +252,20 @@ def judge_outcome(litmus, outcome):
 def analyze(model, line_states=(), operations=(), litmus=None, outcomes=()):
     """Separate line-coherence and memory-ordering results; neither feeds the other."""
     line_states, operations = list(line_states), list(operations)
+    if _mixed(model, operations):
+        conflicts = dict(conflicts=[], unknownLine=[], unknownRequester=[],
+                         unknownScope=list(range(len(operations))))
+    else:
+        conflicts = dict(same_line_conflicts(operations), unknownScope=[])
     line = dict(model=check_model(model), invariants=check_invariants(model, line_states),
                 operations=[f for op in operations for f in check_operation(model, op, op.get("stateRef"))],
-                conflicts=same_line_conflicts(list(operations)),
+                conflicts=conflicts,
                 declarations=check_line_declarations(model, line_states)
                 + [f for op in operations for f in check_snoop_response(model, op)])
     if litmus is None:
         ordering = dict(status=UNKNOWN, barriers=[], outcomes=[])
+    elif any(litmus.get(k) not in (None, model.get(k)) for k in ("snapshotId", "profileId")):
+        ordering = dict(status=UNKNOWN, barriers=[], outcomes=[], reason="litmus snapshot/profile differs from model")
     else:
         barriers = [f for b in litmus.get("barriers", []) for f in check_barrier(b)]
         judged = [dict(outcome=o, **judge_outcome(litmus, o)) for o in outcomes]
