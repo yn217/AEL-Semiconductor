@@ -44,6 +44,40 @@ class TimingBindingTests(unittest.TestCase):
         self.assertEqual(timing_binding.resolve(self.binding, self.request, self.meta, self.signals)['status'],
                          'invalidRequest')
 
+    def test_reverse_refuses_unit_ambiguous_wave_path_and_out_of_range_tick(self):
+        version = dict(timingId='T1', revision='r2', contentHash='c2')
+        sid = next(sid for sid, name, _ in self.signals if name == 'top.data')
+        self.binding['clockDomains']['core']['timeUnit'] = '1ps'
+        self.assertEqual(timing_binding.reverse(self.binding, self.meta, self.signals, sid, 20, 'core', version)
+                         ['reason'], 'timeUnit')
+        self.binding['clockDomains']['core']['timeUnit'] = '1ns'
+        duplicated = self.signals + [(99, 'top.data', 4)]
+        self.assertEqual(timing_binding.reverse(self.binding, self.meta, duplicated, sid, 20, 'core', version)
+                         ['status'], 'domainOrSignalMismatch')
+        self.assertEqual(timing_binding.reverse(self.binding, self.meta, self.signals, sid, 21, 'core', version)
+                         ['status'], 'outOfRange')
+
+    def test_nonzero_phase_is_refused_as_unsupported(self):
+        version = dict(timingId="T1", revision="r2", contentHash="c2")
+        sid = next(sid for sid, name, _ in self.signals if name == 'top.data')
+        self.binding["clockDomains"]["core"]["phase"] = 0
+        self.assertEqual(self.resolve()["status"], "ok")
+        self.binding["clockDomains"]["core"]["phase"] = 1
+        self.assertEqual(self.resolve(), dict(status="unsupported", reason="phase", domainId="core"))
+        self.assertEqual(timing_binding.reverse(self.binding, self.meta, self.signals, sid, 20, "core", version)
+                         ["reason"], "phase")
+
+    def test_roundtrip_leaves_wave_index_and_chart_unchanged(self):
+        version = dict(timingId="T1", revision="r2", contentHash="c2")
+        sid = next(sid for sid, name, _ in self.signals if name == 'top.data')
+        paths = [self.db.parent / "run.vcd", self.db]
+        before_files, before_binding = [p.read_bytes() for p in paths], repr(self.binding)
+        self.assertEqual(self.resolve()["status"], "ok")
+        self.assertEqual(timing_binding.reverse(self.binding, self.meta, self.signals, sid, 20, "core", version)
+                         ["status"], "ok")
+        self.assertEqual([p.read_bytes() for p in paths], before_files)
+        self.assertEqual(repr(self.binding), before_binding)
+
     def setUp(self):
         self.tmp = TemporaryDirectory()
         root = Path(self.tmp.name)
@@ -158,6 +192,10 @@ class TimingBindingTests(unittest.TestCase):
         late = timing_binding.resolve(binding, dict(self.request, signalIds=ids[:1], cycleStart=0, cycleEnd=500),
                                       meta, wave)
         self.assertEqual(late["status"], "outOfRange")
+
+    def test_chart_period_must_match_binding_period(self):
+        self.assertEqual(self.resolve(period=10)["status"], "ok")
+        self.assertEqual(self.resolve(period=20), dict(status="unsupported", reason="period", domainId="core"))
 
     def test_time_unit_and_range_checks(self):
         self.binding["clockDomains"]["core"]["timeUnit"] = "1ps"

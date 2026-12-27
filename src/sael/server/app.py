@@ -7031,6 +7031,9 @@ class Handler(BaseHTTPRequestHandler):
                 try:
                     meta, wave_signals = timing_binding.load(path)
                     if "request" in body:
+                        ids = body["request"].get("signalIds")
+                        if not isinstance(ids, list) or not all(isinstance(i, str) for i in ids):
+                            return self.error(400, "Invalid timing binding request")
                         result = timing_binding.resolve(body["binding"], body["request"], meta, wave_signals)
                         if result["status"] == "ok":
                             result["start"], result["end"] = str(result["start"]), str(result["end"])

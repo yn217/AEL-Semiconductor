@@ -113,6 +113,17 @@ def _digest(text):
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
+PROCESSING = {"extracted": "candidate_extracted", "partial": "needs_review", "unprocessed": "unprocessed"}
+
+
+def _annotate(unit, refs, disposition):
+    """Attach the processing state and the SourceDisposition ledger row; no unit is classified without evidence."""
+    return dict(unit, anchorRefs=refs, disposition=disposition, processingState=PROCESSING[disposition],
+                classification="unclassified", reason=None,
+                sourceDisposition=dict(unitId=unit.get("id"), requirementRefs=refs, classification="unclassified",
+                                       reason=None, reviewRef=None))
+
+
 def _cells(row):
     """(text, startColumn, endColumn) per cell; columns are 1-based and end-exclusive like anchor spans."""
     cells, text = [], row
@@ -160,7 +171,7 @@ def units(artifact_id, lines, *, emit=None):
     uncertain = False
     index, total, count = 0, len(lines), 0
 
-    def add(kind, first, last, text, start_col=1, end_col=None, **extra):
+    def add(kind, first, last, text, start_col=1, end_col=None, notes=(), **extra):
         nonlocal parent, count, uncertain
         identity = hashlib.sha256((kind + "\0").encode("utf-8"))
         content = hashlib.sha256()
@@ -185,7 +196,7 @@ def units(artifact_id, lines, *, emit=None):
                     empty = False
                 if "![" in chunk:
                     image = True
-        diagnostics = ["image_unanalysed"] if image and kind != "code_block" else []
+        diagnostics = (["image_unanalysed"] if image and kind != "code_block" else []) + list(notes)
         # A line we could not tokenize may change Markdown block structure.
         # Keep subsequent units open for manual review as well.
         uncertain = uncertain or opaque
@@ -250,13 +261,17 @@ def units(artifact_id, lines, *, emit=None):
             index += 1
             continue
         if "|" in line and index + 1 < total and TABLE_RULE.match(lines[index + 1]) and "-" in lines[index + 1]:
-            for column, (text, c0, c1) in enumerate(_cells(line)):
+            header = _cells(line)
+            for column, (text, c0, c1) in enumerate(header):
                 add("table_header", number, number, text, c0, c1, row=0, column=column)
             index += 2
             row = 1
             while index < total and lines[index].strip() and "|" in lines[index] and not FENCE.match(lines[index]):
-                for column, (text, c0, c1) in enumerate(_cells(lines[index])):
-                    add("table_cell", index + 1, index + 1, text, c0, c1, row=row, column=column)
+                cells = _cells(lines[index])
+                notes = () if len(cells) == len(header) else ("table_shape_mismatch",)
+                for column, (text, c0, c1) in enumerate(cells):
+                    add("table_cell", index + 1, index + 1, text, c0, c1, notes=notes, row=row, column=column,
+                        rowHeader=cells[0][0], columnHeader=header[column][0] if column < len(header) else None)
                 index += 1
                 row += 1
             continue
@@ -308,7 +323,7 @@ def marker(anchors):
     index = IntervalIndex(spans)
     def classify(unit):
         if unit.get("opaque"):
-            return dict(unit, anchorRefs=[], disposition="unprocessed")
+            return _annotate(unit, [], "unprocessed")
         first = unit["startLine"], unit["startColumn"]
         stop = unit["endLine"], unit["endColumn"]
         # Empty table cells have a point span. Preserve containment at either
@@ -318,8 +333,7 @@ def marker(anchors):
         touching_spans = list(index.overlap(query_first, query_stop))
         covering = sorted({ref for _, _, ref, span in touching_spans if _covers(span, unit)})
         touching = sorted({ref for _, _, ref, span in touching_spans if _touches(span, unit)})
-        return dict(unit, anchorRefs=covering or touching,
-                    disposition="extracted" if covering else "partial" if touching else "unprocessed")
+        return _annotate(unit, covering or touching, "extracted" if covering else "partial" if touching else "unprocessed")
     return classify
 
 
