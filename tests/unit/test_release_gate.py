@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from release_gate import REQUIRED_GATES, M2_ACCEPTANCE, M2_REQUIREMENTS, M2_DEV_TASKS, evaluate, scope_digest, m2_policy_digest, mapping_digest
 
 
@@ -243,13 +243,13 @@ class ReleaseGateTest(unittest.TestCase):
         self.assertIn("M2_POLICY_MISMATCH", {b["code"] for b in self.run_gate()["blockers"]})
 
     def test_m2_policy_covers_combination_contract(self):
-        path = Path(__file__).resolve().parent / "contracts/m2-combination-acceptance-map.json"
+        path = Path(__file__).resolve().parents[1] / "contracts/m2-combination-acceptance-map.json"
         entries = json.loads(path.read_text(encoding="utf8"))["entries"]
         self.assertTrue({row["id"] for row in entries if row["stage"] == "M2"} <= M2_ACCEPTANCE)
 
     def test_m2_policy_requires_every_browser_acceptance(self):
         import re
-        doc = (Path(__file__).resolve().parents[1] / 'docs/27-browser-workbench-runtime.md').read_text(encoding='utf8')
+        doc = (Path(__file__).resolve().parents[2] / 'docs/27-browser-workbench-runtime.md').read_text(encoding='utf8')
         browser_ids = set(re.findall(r'^\s*(WEB-AT-\d{2}):', doc, re.MULTILINE))
         self.assertEqual(len(browser_ids), 10)
         self.assertTrue(browser_ids <= M2_ACCEPTANCE)

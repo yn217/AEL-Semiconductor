@@ -39702,7 +39702,7 @@
       "category": "unit",
       "status": "existing-test",
       "sha256_before": "433ea680ee290a58bbfbbb3535b0fe48d929c88082d42760ed4da1c157a23396",
-      "sha256_after": "70472f2052a9b05f768af292502ba1b9888b8e900785edca57b3d99e0c5297f9",
+      "sha256_after": "05f97e2e643817447ba0552ebbe3054c4dfa9887e69204deb0700d11643f48dd",
       "content_changed": true,
       "test_ids": 4,
       "skip_markers": 0,
@@ -50206,7 +50206,7 @@
       "category": "integration",
       "status": "existing-test",
       "sha256_before": "b18de2d7d6b3f34c31b260b491aafb884922a78360fb06987c55f0fb29b144a3",
-      "sha256_after": "d82ec9104e9c45eb17a4c24d1560d6f2064cb71751c0e66508735f11fab76af8",
+      "sha256_after": "4c8507a29173cc73afe71a3b3056af21221c72450fe2643c1a4f4660ba6c3e4d",
       "content_changed": true,
       "test_ids": 14,
       "skip_markers": 0,
@@ -51706,7 +51706,7 @@
       "category": "acceptance",
       "status": "existing-test",
       "sha256_before": "e04aac57b3d9d40f1ca2f73855c8421bd48eedb9df38d45e4ef65f708a8d62a6",
-      "sha256_after": "d71f8366d9b8ca0959317dae978c40a73406eda93d74293c5bb33aa628e2b766",
+      "sha256_after": "ec06c1c1133ead1af4536b173b6c48d0ca192e2e5a82bf47f2db0c0daff167f9",
       "content_changed": true,
       "test_ids": 38,
       "skip_markers": 0,
@@ -53060,6 +53060,477 @@
         },
         {
           "id": "test_workflow_transitions.T.test_save_idempotent_and_cas",
+          "skip": false,
+          "reason": ""
+        }
+      ]
+    },
+    {
+      "old_path": "test_cli_solver_task.py",
+      "new_path": "unit/test_cli_solver_task.py",
+      "category": "unit",
+      "status": "existing-test",
+      "sha256_before": "7c6e5eedfdbd8bd0cac522458687696989c689477ec4322f215fadcaaf361e06",
+      "sha256_after": "5f62bdb5f2e73fc0580a3b0294cd0f69b28f77657315eaa88ca46504e26f65fd",
+      "content_changed": true,
+      "test_ids": 7,
+      "skip_markers": 0,
+      "collection": [
+        {
+          "id": "test_cli_solver_task.SolverTaskCli.test_bounded_miss_is_unsat_only_inside_the_bound",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_cli_solver_task.SolverTaskCli.test_bounded_reachability_is_scoped_bounded_and_reaches_within_bound",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_cli_solver_task.SolverTaskCli.test_inconsistent_assumption_is_not_a_success",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_cli_solver_task.SolverTaskCli.test_malformed_json_fails_without_a_traceback",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_cli_solver_task.SolverTaskCli.test_satisfiable_task_returns_confirmed_witness_with_exit_zero",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_cli_solver_task.SolverTaskCli.test_unapproved_assumption_is_unsupported",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_cli_solver_task.SolverTaskCli.test_unsatisfiable_task_is_defined_but_not_a_witness",
+          "skip": false,
+          "reason": ""
+        }
+      ]
+    },
+    {
+      "old_path": "test_coherency_contract_gap378.py",
+      "new_path": "unit/test_coherency_contract_gap378.py",
+      "category": "unit",
+      "status": "existing-test",
+      "sha256_before": "b0118f578c71963055cd2a77d869ae5e9f40120007565a58550e5281a8dcd00c",
+      "sha256_after": "b0118f578c71963055cd2a77d869ae5e9f40120007565a58550e5281a8dcd00c",
+      "content_changed": true,
+      "test_ids": 3,
+      "skip_markers": 0,
+      "collection": [
+        {
+          "id": "test_coherency_contract_gap378.LitmusExpectationTest.test_allowed_outcome_passes_and_forbidden_fails",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_coherency_contract_gap378.LitmusExpectationTest.test_other_snapshot_is_unknown",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_coherency_contract_gap378.LitmusExpectationTest.test_unlisted_outcome_is_unknown",
+          "skip": false,
+          "reason": ""
+        }
+      ]
+    },
+    {
+      "old_path": "test_coherency_contract_gui378.py",
+      "new_path": "unit/test_coherency_contract_gui378.py",
+      "category": "unit",
+      "status": "existing-test",
+      "sha256_before": "c072435b327fc6d6bf34ed3f91acd48e0a2b6a719d0e3bad5acf85c4dda89fa0",
+      "sha256_after": "1fd0448c3166bd393e3f1371cea5acb750d793e0cd9cc872e0c012211fcc31e8",
+      "content_changed": true,
+      "test_ids": 6,
+      "skip_markers": 0,
+      "collection": [
+        {
+          "id": "test_coherency_contract_gui378.Analysis.test_analysis_is_json_serializable",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_coherency_contract_gui378.Analysis.test_missing_model_is_unknown_not_pass",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_coherency_contract_gui378.Analysis.test_single_writer_passes_when_other_agent_only_reads",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_coherency_contract_gui378.Analysis.test_two_writers_on_same_line_is_violation",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_coherency_contract_gui378.ExpectedOutcomes.test_allowed_and_forbidden_outcomes_are_shown",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_coherency_contract_gui378.ExpectedOutcomes.test_unstated_expectations_are_unknown_not_empty",
+          "skip": false,
+          "reason": ""
+        }
+      ]
+    },
+    {
+      "old_path": "test_conflict_review.py",
+      "new_path": "unit/test_conflict_review.py",
+      "category": "unit",
+      "status": "existing-test",
+      "sha256_before": "a9d36b3f79066923653a4149c85296ad4f4cad860a203b9d6395fdc756e18ef3",
+      "sha256_after": "f1aa0e3c3f6c796befca3adda085ea2a078d6f39748a606f9728c4d6d5b4af25",
+      "content_changed": true,
+      "test_ids": 1,
+      "skip_markers": 0,
+      "collection": [
+        {
+          "id": "test_conflict_review.ConflictReviewTests.test_rationale_blind_review_is_source_bound_and_advisory",
+          "skip": false,
+          "reason": ""
+        }
+      ]
+    },
+    {
+      "old_path": "test_elaboration_impact_http.py",
+      "new_path": "integration/test_elaboration_impact_http.py",
+      "category": "integration",
+      "status": "existing-test",
+      "sha256_before": "9f4403865369a694a26ff6de0247cb0b1141c8a45fcdbc915a41ba119254bd36",
+      "sha256_after": "bcc51ddf2a1991dfb2eb157cbefd73ee049e382b263eeae28efe52792a0ed417",
+      "content_changed": true,
+      "test_ids": 6,
+      "skip_markers": 0,
+      "collection": [
+        {
+          "id": "test_elaboration_impact_http.ElaborationImpactHttp.test_background_impact_reuses_worker_input",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_elaboration_impact_http.ElaborationImpactHttp.test_background_job_publishes_result_for_same_snapshot",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_elaboration_impact_http.ElaborationImpactHttp.test_identical_sources_report_scope_none",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_elaboration_impact_http.ElaborationImpactHttp.test_impact_needs_a_previous_elaboration_and_names_what_changed",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_elaboration_impact_http.ElaborationImpactHttp.test_listed_paths_are_capped_but_totals_stay_exact",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_elaboration_impact_http.ElaborationImpactHttp.test_sync_elaboration_refuses_result_of_another_profile",
+          "skip": false,
+          "reason": ""
+        }
+      ]
+    },
+    {
+      "old_path": "test_release_gate.py",
+      "new_path": "unit/test_release_gate.py",
+      "category": "unit",
+      "status": "existing-test",
+      "sha256_before": "1fb8693f5231c904b7ceebc62e87bef7ab9ac26e817145b101686b1f9899bd79",
+      "sha256_after": "8c8ab58310b0a99cf304e34f5f082fc6f60c1ec77e7abba97dd4ff70aed36a77",
+      "content_changed": true,
+      "test_ids": 48,
+      "skip_markers": 0,
+      "collection": [
+        {
+          "id": "test_release_gate.FindingsTest.test_aggregate_pass_cannot_hide_uncovered_or_mismatched_requirements",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_release_gate.FindingsTest.test_anonymous_human_approvals_cannot_authorize_release_or_waiver",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_release_gate.FindingsTest.test_browser_performance_rejects_missing_stale_and_failed_trials",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_release_gate.FindingsTest.test_distribution_check_detects_wheel_and_lock_mismatch",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_release_gate.FindingsTest.test_execution_requires_reproduction_and_oracle_details",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_release_gate.FindingsTest.test_implementation_author_cannot_approve_independent_review",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_release_gate.FindingsTest.test_independent_review_must_resolve_and_bind_to_evidence",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_release_gate.FindingsTest.test_later_stage_cannot_use_m2_policy_as_release_proof",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_release_gate.FindingsTest.test_later_stages_cannot_drop_mvp_obligations",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_release_gate.FindingsTest.test_m2_cannot_omit_mandatory_scope_even_with_approval",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_release_gate.FindingsTest.test_m2_policy_covers_combination_contract",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_release_gate.FindingsTest.test_m2_policy_requires_every_browser_acceptance",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_release_gate.FindingsTest.test_mapping_is_bound_to_scope_approval",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_release_gate.FindingsTest.test_missing_findings_alone_is_unknown_not_a_verdict",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_release_gate.FindingsTest.test_missing_gates_human_review_and_changed_artifact_block",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_release_gate.FindingsTest.test_na_requires_current_human_approval_and_file",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_release_gate.FindingsTest.test_open_findings_block_even_with_risk_approval",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_release_gate.FindingsTest.test_passing_evidence_change_invalidates_human_decision",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_release_gate.FindingsTest.test_ready_requires_all_current_evidence_and_never_approves",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_release_gate.FindingsTest.test_report_lists_unaccepted_items_and_reproduction_records",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_release_gate.FindingsTest.test_resolved_needs_current_passing_execution",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_release_gate.FindingsTest.test_scope_change_invalidates_human_approval",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_release_gate.FindingsTest.test_unimplemented_early_stage_cannot_claim_readiness",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_release_gate.FindingsTest.test_unimplemented_stage_alone_is_unknown",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_release_gate.FindingsTest.test_unknown_does_not_mask_a_definite_failure",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_release_gate.FindingsTest.test_unknown_findings_and_invalid_records_block",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_release_gate.FindingsTest.test_unrun_and_missing_evidence_block",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_release_gate.ReleaseGateTest.test_aggregate_pass_cannot_hide_uncovered_or_mismatched_requirements",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_release_gate.ReleaseGateTest.test_anonymous_human_approvals_cannot_authorize_release_or_waiver",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_release_gate.ReleaseGateTest.test_browser_performance_rejects_missing_stale_and_failed_trials",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_release_gate.ReleaseGateTest.test_distribution_check_detects_wheel_and_lock_mismatch",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_release_gate.ReleaseGateTest.test_execution_requires_reproduction_and_oracle_details",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_release_gate.ReleaseGateTest.test_implementation_author_cannot_approve_independent_review",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_release_gate.ReleaseGateTest.test_independent_review_must_resolve_and_bind_to_evidence",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_release_gate.ReleaseGateTest.test_later_stage_cannot_use_m2_policy_as_release_proof",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_release_gate.ReleaseGateTest.test_later_stages_cannot_drop_mvp_obligations",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_release_gate.ReleaseGateTest.test_m2_cannot_omit_mandatory_scope_even_with_approval",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_release_gate.ReleaseGateTest.test_m2_policy_covers_combination_contract",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_release_gate.ReleaseGateTest.test_m2_policy_requires_every_browser_acceptance",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_release_gate.ReleaseGateTest.test_mapping_is_bound_to_scope_approval",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_release_gate.ReleaseGateTest.test_missing_gates_human_review_and_changed_artifact_block",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_release_gate.ReleaseGateTest.test_na_requires_current_human_approval_and_file",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_release_gate.ReleaseGateTest.test_passing_evidence_change_invalidates_human_decision",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_release_gate.ReleaseGateTest.test_ready_requires_all_current_evidence_and_never_approves",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_release_gate.ReleaseGateTest.test_report_lists_unaccepted_items_and_reproduction_records",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_release_gate.ReleaseGateTest.test_scope_change_invalidates_human_approval",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_release_gate.ReleaseGateTest.test_unimplemented_early_stage_cannot_claim_readiness",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_release_gate.ReleaseGateTest.test_unrun_and_missing_evidence_block",
+          "skip": false,
+          "reason": ""
+        }
+      ]
+    },
+    {
+      "old_path": "test_requirement_task.py",
+      "new_path": "unit/test_requirement_task.py",
+      "category": "unit",
+      "status": "existing-test",
+      "sha256_before": "8d6810e2cc599ec621c7aa0bcfbf3fa25cdfa94608a05a8396c1e04caf55d7a2",
+      "sha256_after": "cfca77c27547e0bb1d486587b5f8c542653413e993f01432e244a7afa91115ab",
+      "content_changed": true,
+      "test_ids": 5,
+      "skip_markers": 0,
+      "collection": [
+        {
+          "id": "test_requirement_task.RequirementTaskTests.test_output_limit_preserves_unprocessed_ranges",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_requirement_task.RequirementTaskTests.test_plan_execute_and_confirmed_draft_save",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_requirement_task.RequirementTaskTests.test_silent_provider_leaves_ranges_unprocessed",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_requirement_task.RequirementTaskTests.test_specification_windows_prefer_paragraph_boundaries",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_requirement_task.RequirementTaskTests.test_specification_windows_preserve_line_boundaries",
           "skip": false,
           "reason": ""
         }

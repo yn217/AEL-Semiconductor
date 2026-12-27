@@ -20,9 +20,15 @@ sys.path.insert(0, str(ROOT / 'tests'))
 import model_loader
 import serve
 from task_router import ProviderSpec
-from test_conflict_review import Reviewer
+import sys as _trace_sys
+from pathlib import Path as _TracePath
+_trace_sys.path.insert(0, str(_TracePath(__file__).resolve().parents[1]))
+from unit.test_conflict_review import Reviewer
 from test_pattern_task import LocalPatternProvider
-from test_requirement_task import LocalRequirementProvider
+import sys as _trace_sys
+from pathlib import Path as _TracePath
+_trace_sys.path.insert(0, str(_TracePath(__file__).resolve().parents[1]))
+from unit.test_requirement_task import LocalRequirementProvider
 
 API = json.loads((ROOT / 'contracts' / 'api' / 'openapi.json').read_text(encoding='utf8'))
 

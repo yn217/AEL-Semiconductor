@@ -2,7 +2,7 @@
 import json,shutil,sys,tempfile,time,unittest
 from pathlib import Path
 from types import SimpleNamespace
-ROOT=Path(__file__).resolve().parents[1];sys.path.insert(0,str(ROOT))
+ROOT=Path(__file__).resolve().parents[2];sys.path.insert(0,str(ROOT))
 import model_loader,serve
 import task_router
 from task_router import ProviderSpec
