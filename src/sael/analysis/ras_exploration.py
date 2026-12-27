@@ -44,6 +44,8 @@ def expectation(protection, weight):
         return dict(status="defined", expected="no_error")
     width = protection["dataBits"] + protection["checkBits"]
     corr, det = protection["guaranteedCorrection"], protection["guaranteedDetection"]
+    if weight == "3+" and width < 3:
+        return dict(status="unknown", expected=None, reason="weight exceeds codeword width")
     if not _is_int(corr) or not _is_int(det):
         return dict(status="unknown", expected=None, reason="guarantee is undefined")
     if weight == "3+":
@@ -69,8 +71,10 @@ def enumerate_candidates(protection, *, scrub_write_priority=None, reset_rule=No
     _check_protection(protection)
     if scrub_write_priority not in PRIORITIES:
         raise ValueError("scrub_write_priority must be scrub, write or None")
-    if not notification_masks or not all(isinstance(m, str) and m for m in notification_masks):
-        raise ValueError("notification_masks must be non-empty strings")
+    if (not isinstance(notification_masks, (list, tuple)) or not notification_masks
+            or not all(isinstance(m, str) and m.strip() for m in notification_masks)
+            or len(set(notification_masks)) != len(notification_masks)):
+        raise ValueError("notification_masks must contain distinct non-empty strings")
     candidates = []
 
     def add(axis, key, definition, **extra):
