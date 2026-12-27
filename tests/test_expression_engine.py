@@ -37,10 +37,10 @@ class ExpressionEngineScopeTests(unittest.TestCase):
             self.assertEqual((result['status'], result['stage'], codes(result)), ('error', 'parse', ['INVALID_AST']))
 
     def test_parser_budget_precedes_extension_detection(self):
-        result = engine.evaluate_spec_expression('a + ' * 2000 + 'a[0]')
+        result = engine.evaluate_spec_expression('!' * 200 + 'a')
         self.assertEqual((result['status'], codes(result)), ('limit', ['AST_LIMIT']))
-        self.assertEqual(result['diagnostics'][0]['budget'], 'chars')
-
+        self.assertEqual(result['diagnostics'][0]['budget'], 'depth')
+        self.assertEqual(engine.evaluate_spec_expression('a[0]')['diagnostics'][0]['code'], 'LATER_EXTENSION')
     def test_profile_declares_scope_and_no_sv_compatibility(self):
         p = engine.profile()
         self.assertEqual(p['grammar'], 'sael-expr-v1')
@@ -285,10 +285,21 @@ class EngineTests(unittest.TestCase):
         self.assertFalse(val(apply('is_known', bits('01x1')))['value'])
         self.assertTrue(val(apply('is_known', I(3)))['value'])
         self.assertEqual(apply('is_known', None)['status'], 'unknown')
-        self.assertEqual(prev([I(1), None], 0)['value'], I(1))
-        self.assertEqual(prev([I(1), None], 1)['status'], 'unknown')
-        self.assertEqual(prev([I(1)], 5)['status'], 'unknown')
-        self.assertEqual(prev([I(1)], -1)['status'], 'error')
+        clk = dict(I(1), domain='clk')
+        self.assertEqual(prev([clk, None], 0, 'clk')['value'], clk)
+        self.assertEqual(prev([clk, None], 1, 'clk')['status'], 'unknown')
+        self.assertEqual(prev([clk], 5, 'clk')['status'], 'unknown')
+        self.assertEqual(prev([clk], -1, 'clk')['status'], 'error')
+        self.assertEqual(prev([clk], 0, 'other')['code'], 'DOMAIN_MISMATCH')
+        self.assertEqual(prev([clk], 0, None)['code'], 'DOMAIN_MISSING')
+        self.assertEqual(prev([clk], 0, '')['code'], 'DOMAIN_MISSING')
+
+    def test_min_max_require_the_same_clock_domain(self):
+        a, b = dict(I(1), domain='a'), dict(I(2), domain='b')
+        self.assertEqual(apply('min', a, b)['code'], 'DOMAIN_MISMATCH')
+        self.assertEqual(apply('max', a, I(2))['code'], 'DOMAIN_MISMATCH')
+        r = val(apply('min', a, dict(I(2), domain='a')))
+        self.assertEqual((r['value'], r['domain']), (1, 'a'))
 
     def test_enum(self):
         a = dict(type='Enum', enum='State', value='IDLE')
@@ -326,6 +337,139 @@ class ConditionIntegrationTests(unittest.TestCase):
         self.assertFalse(evaluate_condition('a !== b', x)['value']['value'])
         self.assertEqual(evaluate_condition('a === c', x)['status'], 'unknown')
         self.assertEqual(evaluate_condition('a === 1', x)['status'], 'error')
+
+    def test_uint_bindings_in_conditions(self):
+        x = {'a': U(5), 'b': U(3), 'one': U(1), 'two': U(2)}
+        self.assertTrue(evaluate_condition('a - b == two', x)['value']['value'])
+        self.assertTrue(evaluate_condition('a / b == one', x)['value']['value'])
+        self.assertTrue(evaluate_condition('a % b == two', x)['value']['value'])
+        self.assertTrue(evaluate_condition('b < a', x)['value']['value'])
+        self.assertEqual(evaluate_condition('b - a', x)['diagnostics'][-1]['code'], 'UINT_NEGATIVE')
+        self.assertEqual(evaluate_condition('a / (a - a)', x)['diagnostics'][-1]['code'], 'DIV_ZERO')
+        self.assertEqual(evaluate_condition('a + 1', x)['diagnostics'][-1]['code'], 'TYPE_MISMATCH')
+
+    def test_enum_bindings_in_conditions(self):
+        idle = dict(type='Enum', enum='State', value='IDLE')
+        x = {'a': idle, 'b': dict(idle), 'c': dict(idle, value='RUN'), 'd': dict(idle, enum='Other')}
+        self.assertTrue(evaluate_condition('a == b', x)['value']['value'])
+        self.assertFalse(evaluate_condition('a == c', x)['value']['value'])
+        self.assertEqual(evaluate_condition('a == d', x)['diagnostics'][-1]['code'], 'ENUM_MISMATCH')
+        self.assertEqual(evaluate_condition('a < b', x)['diagnostics'][-1]['code'], 'NOT_ORDERED')
+
+    def test_quantity_bindings_in_conditions(self):
+        x = {'a': Q(1, 'kHz'), 'b': Q(2000, 'Hz'), 'c': Q(1, 'Hz'), 'd': Q(1, 's')}
+        self.assertTrue(evaluate_condition('a < b', x)['value']['value'])
+        self.assertTrue(evaluate_condition('a == b', x)['value']['value'] is False)
+        self.assertEqual(evaluate_condition('c < d', x)['diagnostics'][-1]['code'], 'UNIT_MISMATCH')
+
+    def test_malformed_uint_and_enum_bindings_are_rejected(self):
+        self.assertEqual(evaluate_condition('a == 1', {'a': dict(type='UInt', value=-1)})['status'], 'error')
+        self.assertEqual(evaluate_condition('a == a', {'a': dict(type='Enum', enum='', value='X')})['status'], 'error')
+
+
+class StagedPipelineTests(unittest.TestCase):
+    def test_condition_path_runs_typecheck_before_evaluation(self):
+        result = evaluate_condition('(a + 1) && x', {'a': I(1)})
+        self.assertEqual((result['status'], result['stage'], codes(result)), ('error', 'typecheck', ['NOT_BOOL']))
+
+    def test_spec_path_typechecks_arithmetic_of_bool_operands(self):
+        for text in ('a + b', 'a - 1 == 0 && a * b'):
+            result = engine.evaluate_spec_expression(text, dict(a=B(True), b=B(True)))
+            self.assertEqual((result['status'], codes(result)), ('error', ['TYPE_MISMATCH']), text)
+
+    def test_arithmetic_type_mismatch_is_found_in_unevaluated_branch(self):
+        result = evaluate_condition('(a == 2) && ((a + b) == 1)', {'a': I(2), 'b': B(True)})
+        self.assertEqual((result['status'], codes(result)), ('error', ['TYPE_MISMATCH']))
+
+    def test_arithmetic_static_type_is_checked_without_bindings(self):
+        result = analyze(parse_condition('(a + b) == 1 && c'), scope=dict(a=('Int',), b=('UInt',), c=('Bool',)))
+        self.assertEqual((result['status'], result['stage'], codes(result)), ('error', 'typecheck', ['TYPE_MISMATCH']))
+
+    def test_function_arguments_and_results_are_typed(self):
+        scope = dict(x=('Bool',), n=('Int',), u=('UInt',))
+        cases = (('is_known(x)', None), ('clog2(x)', 'TYPE_MISMATCH'), ('clog2(n, n)', 'ARITY'),
+                 ('min(n, u)', 'TYPE_MISMATCH'), ('min()', 'ARITY'), ('ceil_div(n, n) == u', None),
+                 ('ceil_div(n, n) && x', 'NOT_BOOL'), ('is_known(n) == x', None))
+        for text, code in cases:
+            result = analyze(parse_condition(text), scope=scope)
+            if code:
+                self.assertEqual((result['stage'], codes(result)), ('typecheck', [code]), text)
+            else:
+                self.assertEqual(result['stage'], 'evaluate', text)
+
+    def test_disallowed_function_is_not_typed_as_unknown(self):
+        result = analyze(parse_condition('foo(n) == 1'), scope=dict(n=('Int',)))
+        self.assertEqual((result['status'], codes(result)), ('unsupported', ['FUNCTION_NOT_ALLOWED']))
+
+    def test_huge_decimal_literal_is_a_limit_diagnostic(self):
+        text = '1' * 5000 + ' == 1'
+        for result in (analyze(text), evaluate_condition(text)):
+            self.assertEqual((result['status'], codes(result)), ('limit', ['INT_LITERAL_TOO_LARGE']))
+        self.assertEqual((engine.evaluate_spec_expression(text)['status'], codes(engine.evaluate_spec_expression(text))),
+                         ('limit', ['INT_LITERAL_TOO_LARGE']))
+
+    def test_huge_decimal_literal_in_sized_literal_is_a_limit_diagnostic(self):
+        result = evaluate_condition("8'd" + '9' * 5000 + ' == 1')
+        self.assertEqual((result['status'], codes(result)), ('limit', ['INT_LITERAL_TOO_LARGE']))
+
+    def test_binding_wider_than_bits_limit_is_limit(self):
+        wide = bits('0' * 5000)
+        narrow = bits('0' * 4096)
+        for result in (analyze('a == b', dict(a=wide, b=wide)), evaluate_condition('a == b', dict(a=wide, b=wide)),
+                       engine.evaluate_spec_expression('a == b', dict(a=wide, b=wide))):
+            self.assertEqual((result['status'], codes(result)), ('limit', ['WIDTH_LIMIT']))
+        self.assertEqual(evaluate_condition('a == b', dict(a=narrow, b=narrow))['status'], 'value')
+
+
+class NumericOperandsBeforeEvaluationTests(unittest.TestCase):
+    def test_unbound_numeric_in_bool_context_is_type_error_on_both_paths(self):
+        for text in ('(a + b) && (1 == 2)', '(a + b) || (1 == 1)', '-a && (1 == 2)',
+                     'min(a, b) && (1 == 2)', '!(a + b)'):
+            result = analyze(parse_condition(text))
+            self.assertEqual((result['status'], result['stage'], codes(result)), ('error', 'typecheck', ['NOT_BOOL']), text)
+            public = engine.evaluate_spec_expression(text)
+            self.assertEqual((public['status'], codes(public)), ('error', ['NOT_BOOL']), text)
+
+    def test_numeric_compared_with_bool_is_type_mismatch(self):
+        result = analyze(parse_condition('(a + b) == (1 == 2)'))
+        self.assertEqual((result['status'], codes(result)), ('error', ['TYPE_MISMATCH']))
+
+    def test_unbound_numeric_compare_stays_undecided(self):
+        result = analyze(parse_condition('(a + b) == 3'))
+        self.assertEqual(result['status'], 'unknown')
+
+    def test_public_path_reports_dependencies_after_typecheck(self):
+        result = engine.evaluate_spec_expression('a == 1 && b', dict(a=I(1), b=B(True)))
+        self.assertEqual((result['status'], result['stage'], result['dependencies']), ('value', 'evaluate', ['a', 'b']))
+
+
+class PublicPathStagingTests(unittest.TestCase):
+    def test_case_equality_on_non_bits_is_typecheck_error_in_unevaluated_branch(self):
+        result = evaluate_condition('x && (1 === 1)', {'x': B(False)})
+        self.assertEqual((result['status'], result['stage']), ('error', 'typecheck'))
+        self.assertEqual(codes(result), ['TYPE_MISMATCH'])
+
+    def test_case_equality_on_bits_still_evaluates(self):
+        result = evaluate_condition('a === b', {'a': bits('10'), 'b': bits('10')})
+        self.assertEqual(result['status'], 'value')
+
+    def test_non_dict_binding_is_a_diagnostic_not_an_exception(self):
+        result = evaluate_condition('a == 1', {'a': 1})
+        self.assertEqual((result['status'], codes(result)), ('error', ['BAD_BINDING']))
+        result = engine.evaluate_spec_expression('a == 1', {'a': 1})
+        self.assertEqual((result['status'], codes(result)), ('error', ['BAD_BINDING']))
+
+    def test_public_path_resolves_names_against_scope(self):
+        result = evaluate_condition('a == 1', {}, scope={'b': ('Int',)})
+        self.assertEqual((result['status'], result['stage']), ('error', 'scope'))
+        self.assertEqual(codes(result), ['UNRESOLVED_SYMBOL'])
+        result = engine.evaluate_spec_expression('a == 1', {'a': I(1)}, scope={'a': ('Int',)})
+        self.assertEqual((result['status'], result['stage']), ('value', 'evaluate'))
+
+    def test_scope_is_part_of_the_input_digest(self):
+        with_scope = evaluate_condition('a == 1', {}, scope={'a': ('Int',)})
+        without_scope = evaluate_condition('a == 1', {})
+        self.assertNotEqual(with_scope['inputDigest'], without_scope['inputDigest'])
 
 
 if __name__ == '__main__':

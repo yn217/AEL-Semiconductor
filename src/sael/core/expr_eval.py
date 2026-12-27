@@ -8,6 +8,7 @@ Nothing is inferred from RTL, and M2 predicate text is never executed.
 import hashlib
 import json
 import re
+from fractions import Fraction
 
 from spec_expression import parse_condition
 
@@ -28,9 +29,16 @@ def _bool(value):
     return dict(type='Bool', value=value)
 
 
+def _to_int(digits, base=10):
+    try:
+        return int(digits, base)
+    except ValueError:
+        raise _Stop('limit', 'INT_LITERAL_TOO_LARGE', 'integer literal exceeds the conversion limit') from None
+
+
 def _literal(text):
     if "'" not in text:
-        return dict(type='Int', value=int(text))
+        return dict(type='Int', value=_to_int(text))
     width_text, rest = text.split("'", 1)
     signed = rest[0] in 'sS'
     rest = rest[1:] if signed else rest
@@ -43,7 +51,7 @@ def _literal(text):
     if base == 'd':
         if any(c in 'xz' for c in digits):
             raise _Stop('unsupported', 'DECIMAL_XZ', 'x/z in a decimal literal is not supported')
-        number = int(digits)
+        number = _to_int(digits)
         if number >= 1 << width:
             raise _Stop('error', 'LITERAL_OVERFLOW', f'{text} does not fit in {width} bits')
         bits = format(number, 'b').zfill(width)
@@ -59,6 +67,7 @@ def _literal(text):
 
 
 _COMPARISONS = ('eq', 'ne', 'lt', 'le', 'gt', 'ge')
+_COMPARE_SYMBOL = {'eq': '==', 'ne': '!=', 'lt': '<', 'le': '<=', 'gt': '>', 'ge': '>='}
 
 
 def _valid_binding(value):
@@ -67,20 +76,31 @@ def _valid_binding(value):
         return type(value.get('value')) is bool
     if kind == 'Int':
         return type(value.get('value')) is int
+    if kind == 'UInt':
+        return type(value.get('value')) is int and value['value'] >= 0
+    if kind == 'Enum':
+        return all(isinstance(value.get(key), str) and value[key] for key in ('enum', 'value'))
+    if kind == 'Quantity':
+        return (type(value.get('value')) in (int, Fraction) and isinstance(value.get('unit'), str)
+                and bool(value['unit']))
     return (type(value.get('width')) is int and type(value.get('signed')) is bool
             and isinstance(value.get('bits'), str) and len(value['bits']) == value['width'] > 0
             and not set(value['bits']) - set('01xz'))
 
 
+def check_binding(name, value):
+    if not isinstance(value, dict):
+        raise _Stop('error', 'BAD_BINDING', f'binding {name} is not a typed value')
+    if type(value.get('width')) is int and value['width'] > MAX_WIDTH:
+        raise _Stop('limit', 'WIDTH_LIMIT', f'binding {name} width {value["width"]} exceeds {MAX_WIDTH}')
+    if value.get('type') not in ('Bool', 'Int', 'UInt', 'Bits', 'Enum', 'Quantity'):
+        raise _Stop('error', 'BAD_BINDING', f"binding {name} has no supported type")
+    if not _valid_binding(value):
+        raise _Stop('error', 'BAD_BINDING', f"binding {name} is not a valid {value['type']} value")
+
+
 def _known(value):
     return value['type'] != 'Bits' or not set(value['bits']) & set('xz')
-
-
-def _number(value):
-    if value['type'] in ('Int', 'UInt'):
-        return value['value']
-    number = int(value['bits'], 2)
-    return number - (1 << value['width']) if value['signed'] and value['bits'][0] == '1' else number
 
 
 def _comparable(a, b):
@@ -140,18 +160,20 @@ def evaluate(tree, bindings=None, cancelled=None):
                 diagnostics.append(dict(code='UNOBSERVED', ref=item['text']))
                 return None
             value = bindings[item['text']]
-            if isinstance(value, dict) and type(value.get('width')) is int and value['width'] > MAX_WIDTH:
-                raise _Stop('limit', 'WIDTH_LIMIT', f'Bits width exceeds {MAX_WIDTH}')
-            if not isinstance(value, dict):
-                raise _Stop('error', 'BAD_BINDING', f"binding {item['text']} has no supported type")
-            if value.get('type') not in ('Bool', 'Int', 'Bits'):
-                raise _Stop('error', 'BAD_BINDING', f"binding {item['text']} has no supported type")
-            if not _valid_binding(value):
-                raise _Stop('error', 'BAD_BINDING', f"binding {item['text']} is not a valid {value['type']} value")
+            check_binding(item['text'], value)
             return value
         if kind == 'not':
             truth = _truth(node(item['operand'], depth + 1), '!')
             return None if truth is None else _bool(not truth)
+        if kind == 'neg':
+            operand = node(item['operand'], depth + 1)
+            if operand is None:
+                return None
+            if operand['type'] == 'Bits':
+                raise _Stop('unsupported', 'BITS_ARITHMETIC', 'arithmetic on Bits is unsupported until width/sign/overflow are specified')
+            if operand['type'] != 'Int':
+                raise _Stop('error', 'TYPE_MISMATCH', f"unary - needs Int, got {operand['type']}")
+            return dict(operand, value=-operand['value'])
         if kind in ('and', 'or'):
             left, right = (_truth(node(item[side], depth + 1), kind) for side in ('left', 'right'))
             short = kind == 'or'
@@ -187,13 +209,11 @@ def evaluate(tree, bindings=None, cancelled=None):
         if not (_known(left) and _known(right)):
             diagnostics.append(dict(code='FOUR_STATE', operator=kind))
             return None
-        if left['type'] == 'Bool':
-            if kind not in ('eq', 'ne'):
-                raise _Stop('error', 'NOT_ORDERED', 'Bool values have no order')
-            a, b = left['value'], right['value']
-        else:
-            a, b = _number(left), _number(right)
-        return _bool({'eq': a == b, 'ne': a != b, 'lt': a < b, 'le': a <= b, 'gt': a > b, 'ge': a >= b}[kind])
+        import expression_engine
+        result = expression_engine.apply(_COMPARE_SYMBOL[kind], left, right)
+        if result['status'] != 'value':
+            raise _Stop(result['status'], result['code'], result['message'])
+        return result['value']
 
     try:
         value = node(tree, 0)
@@ -231,9 +251,9 @@ def binding_from_text(text):
         raise ValueError(str(exc)) from None
 
 
-def evaluate_condition(text, bindings=None, *, cancelled=None, context=None):
+def evaluate_condition(text, bindings=None, *, cancelled=None, context=None, scope=None):
     try:
-        payload = json.dumps(dict(text=text, bindings=bindings or {}, context=context),
+        payload = json.dumps(dict(text=text, bindings=bindings or {}, context=context, scope=scope),
                              sort_keys=True, separators=(',', ':'), ensure_ascii=False, allow_nan=False)
         digest = hashlib.sha256(payload.encode('utf-8')).hexdigest()
     except (TypeError, ValueError):
@@ -243,7 +263,8 @@ def evaluate_condition(text, bindings=None, *, cancelled=None, context=None):
         result = dict(status='limit', diagnostics=[dict(
             code='AST_LIMIT', message='expression exceeds the depth or node limit')])
     else:
-        result = evaluate(tree, bindings, cancelled=cancelled)
+        import expression_engine
+        result = expression_engine.analyze(tree, bindings, scope, cancelled=cancelled)
     return dict(result, inputDigest=digest)
 
 
