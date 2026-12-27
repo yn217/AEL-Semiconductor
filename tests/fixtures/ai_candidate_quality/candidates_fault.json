@@ -1,0 +1,16 @@
+{
+  "run": {"id": "fixture-fault", "targetVersion": "fixture", "modelVersion": "fixture-model",
+          "promptVersion": "fixture-prompt", "unsupportedScope": ["synthetic fixture only"],
+          "artifactKind": "reference_implementation"},
+  "cases": [
+    {"id": "G1", "status": "ok", "candidates": [
+      {"key": "R1", "anchor": "anchor-R1", "sourceDigest": "@SOURCE"},
+      {"key": "X1", "anchor": "anchor-X1", "sourceDigest": "@SOURCE"},
+      {"key": "Z9", "anchor": "not-in-source", "sourceDigest": "@SOURCE"}
+    ]},
+    {"id": "G2", "status": "not_run", "candidates": []},
+    {"id": "CTL1", "status": "ok", "candidates": [
+      {"key": "Z1", "anchor": "anchor-CTL", "sourceDigest": "@SOURCE"}
+    ]}
+  ]
+}

@@ -264,7 +264,7 @@ def measure_candidates(cases):
     Not-run cases make the run unexecuted; generated-candidate count is never an accuracy."""
     import ai_candidate_quality as acq
     s = acq.summarize(cases)
-    run = dict(executed=s['total'] > 0 and s['undetermined'] == 0,
+    run = dict(executed=s['total'] > 0 and s['undetermined'] == 0 and s['unprocessedObligations'] == 0,
                failures=s['misses'] + s['falsePositives'] + s['forbiddenHits'] + s['provenanceFailures'])
     return dict(summary=s, verdict=verdict(run))
 
@@ -389,12 +389,18 @@ MANIFEST_FIELDS = ('id', 'targetVersion', 'inputDigest', 'modelVersion', 'prompt
 ARTIFACT_KINDS = ('design_proposal', 'reference_implementation', 'product', 'independent_acceptance')
 
 
+def is_synthetic(evidence_class):
+    return str(evidence_class or '').startswith('synthetic') or evidence_class == 'demo'
+
+
 def build_measurement_manifest(runs):
-    """Keep measured runs whose provenance is complete. DEMO, unmeasured and incomplete runs are excluded and counted."""
+    """Keep measured runs whose provenance is complete. DEMO, synthetic, unmeasured and incomplete runs are excluded and counted."""
     kept, excluded = [], []
     for r in runs:
         if r.get('demo') or str(r.get('source', '')).upper() == 'DEMO':
             excluded.append(dict(id=r.get('id'), reason='demo'))
+        elif is_synthetic(r.get('evidenceClass')):
+            excluded.append(dict(id=r.get('id'), reason='synthetic'))
         elif r.get('metrics') is None:
             excluded.append(dict(id=r.get('id'), reason='not_measured'))
         else:

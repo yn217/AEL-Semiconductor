@@ -769,7 +769,7 @@ export function setupTaskRunner(snapshot, getCurrent, reviewCandidate){
           proposalRows=(taskKind==='review_conflict'?job.data?.reviews:taskKind==='review_change_impact'?job.data?.reports:job.data?.proposals)||[];proposalOffset=0;candidatesComplete=true
           if(['propose_checkpoint_links','extract_requirement'].includes(taskKind))plan.unresolved=job.data?.unresolved||[]
           candidateSignature=proposalRows.map(item=>taskKind==='extract_requirement'?item.record.id:taskKind==='review_conflict'||taskKind==='review_change_impact'?item.inputDigest:item.id).join('\0')
-          message(`処理完了: 候補 ${resultPage?.total??proposalRows.length} 件 · 状態 ${job.data?.status||'unknown'}`+(taskKind==='propose_pattern'&&job.data?.duplicateCandidateCount>0?` · 重複候補 ${job.data.duplicateCandidateCount} 件は除外`:''))
+          message(`処理完了: 候補 ${resultPage?.total??proposalRows.length} 件 · 状態 ${job.data?.status||'unknown'}`+(taskKind==='propose_pattern'?` · ${patternProgressText(job)}`:''))
           renderCandidates();run.hidden=!(rtlRetryable||patternRetryable);run.textContent=rtlRetryable||patternRetryable?'失敗した割当を再試行':'実行';cancel.hidden=true;el('plan').disabled=false
           return
         }
@@ -817,8 +817,14 @@ export function setupTaskRunner(snapshot, getCurrent, reviewCandidate){
     if(saved&&typeof saved.jobId==='string'&&typeof saved.snapshotId==='string'){
       fetch(`/api/v1/tasks/patterns/jobs/${encodeURIComponent(saved.jobId)}?snapshot=${encodeURIComponent(saved.snapshotId)}`,{
         headers:{'X-SAEL-Session':snapshot.session||''}}).then(async response=>{
-          const result=await response.json();if(!response.ok)throw Error(result.message||'')
-          const job=result.data
+          if(!response.ok){
+            if(!activeJobId&&!plan){
+              localStorage.removeItem(recoveryKeyFor('propose_pattern'))
+              message('前回のパタン生成は復元できません（checkpointが失効しているか破損しています）。最新版で新しいタスクを作成してください。')
+            }
+            return
+          }
+          const job=(await response.json()).data
           if(activeJobId||plan)return                 // another restore finished first, or the user already started work
           if(job.state==='stale'||job.snapshotId!==snapshot.snapshotId){
             message(job.state==='stale'?`前回のパタン生成は失効しています。${job.message}`:'前回のパタン生成は現在のスナップショットと一致しないため失効しています。最新版で新しいタスクを作成してください。')
@@ -834,7 +840,7 @@ export function setupTaskRunner(snapshot, getCurrent, reviewCandidate){
           run.textContent=patternRetryable?'失敗した割当を再試行':'再起動後に残りの割当を再開'
           message(job.state==='canceled'
             ?`前回のcheckpointを復元しました（${patternProgressText(job)}）。残りの割当だけを再開できます。`
-            :job.state==='completed'?'前回のパタン生成結果を復元しました。':`${job.message} · ${patternProgressText(job)}`)
+            :job.state==='completed'?`前回のパタン生成結果を復元しました（${patternProgressText(job)}）。`:`${job.message} · ${patternProgressText(job)}`)
           renderCandidates()
         }).catch(()=>{})
     }
