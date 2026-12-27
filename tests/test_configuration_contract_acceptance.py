@@ -149,8 +149,8 @@ class At03UnknownVsZeroVsNotApplicable(unittest.TestCase):
 
     def test_not_applicable_is_distinct_from_unexplored(self):
         c = candidate(ce.explore([dict(id="X", legalDomain={})]), "min")
-        self.assertEqual((c["explorationStatus"], c["legalStatus"]), ("not_applicable", "unknown"))
-        self.assertTrue(c["notApplicableReason"])
+        self.assertEqual((c["explorationStatus"], c["legalStatus"]), ("undetermined", "unknown"))
+        self.assertTrue(c["undeterminedReason"])
         self.assertEqual(candidate(ce.explore([DEPTH_CAND]), "min")["explorationStatus"], "unexplored")
 
     def test_unknown_space_gives_no_coverage_rate(self):

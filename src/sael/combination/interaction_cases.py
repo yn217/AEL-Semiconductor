@@ -293,8 +293,9 @@ def register_configuration_candidates(candidates, profile_id, snapshot_id=None):
             id=c["id"], source="configuration_contract", kind=c["kind"], profileId=profile_id,
             snapshotId=c.get("snapshotId"), subjectRef=c["subjectRef"], bindings=dict(c["bindings"]),
             legalStatus=c["legalStatus"], explorationState=c["explorationStatus"],
-            reason=c.get("notApplicableReason"), reviewState="candidate",
-            obligationRefs=list(c.get("obligationRefs", []))))
+            reason=c.get("notApplicableReason") or c.get("undeterminedReason"), reviewState="candidate",
+            approvalState=c.get("approvalState"), instanceScope=c.get("instanceScope"),
+            sourceAnchor=c.get("sourceAnchor"), obligationRefs=list(c.get("obligationRefs", []))))
     return dict(registered=sorted(registered, key=lambda r: r["id"]), rejected=sorted(rejected, key=lambda r: r["id"]),
                 behaviorVerified=False)
 
