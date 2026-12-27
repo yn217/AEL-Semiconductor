@@ -106,6 +106,19 @@ class BackupTest(unittest.TestCase):
         self.assertEqual(pb.release_decision({"x": True, "y": False, "z": None})["verdict"], "blocked")
         self.assertEqual(pb.release_decision({"x": True})["verdict"], "ready")
 
+    def test_rollback_rejects_corrupt_set_before_touching_any_database(self):
+        a, c = self.tmp / "a.db", self.tmp / "c.db"
+        mkdb(a); mkdb(c)
+        pb.migrate_databases([a, c], ADD_B, 2)
+        (self.tmp / "c.db.bak").write_bytes(b"corrupt")
+        self.assertEqual(self.code(pb.rollback_databases, [a, c]), "backup_digest_mismatch:c.db")
+        self.assertEqual((ver(a), ver(c)), ((2, ["a", "b"]), (2, ["a", "b"])))
+
+    def test_release_requires_boolean_evidence_and_all_required_checks(self):
+        decision = pb.release_decision({"a": "pass"}, required_checks=("a", "review"))
+        self.assertEqual(decision["verdict"], "not_evaluated")
+        self.assertEqual(decision["notEvaluated"], ["a", "review"])
+
 
 if __name__ == "__main__":
     unittest.main()
