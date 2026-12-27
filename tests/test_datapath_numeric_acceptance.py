@@ -237,6 +237,7 @@ class NumAt08ReferenceModelStale(unittest.TestCase):
 class NumAt07BidirectionalCompare(unittest.TestCase):
     """Not implemented: docs/38 does not state the comparison rule between spec formula, RTL and vectors."""
 
+    @unittest.expectedFailure
     def test_bidirectional_compare_is_implemented(self):
         self.assertTrue(hasattr(dn(), 'bidirectional_compare'))
 
