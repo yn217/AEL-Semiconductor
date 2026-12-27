@@ -2271,6 +2271,10 @@ class BrowseIndex:
         direct = indirect = 0
         follow_anchor = follow_key = preview_anchor = preview_key = None
 
+        def position(anchor):
+            span = anchor["snapshot"]["span"]
+            return span["startLine"], span["startColumn"], anchor["id"]
+
         def allocate(trace, owner, inherited=False):
             component = self.records.get(trace["to"]["id"])
             if not component or component["kind"] != "Component":
@@ -2341,7 +2345,9 @@ class BrowseIndex:
                         group["anyActive"] = True
                         if anchor and anchor["valid"]:
                             active_count += 1
-                            representatives.setdefault(anchor["artifact"], group["anchor"])
+                            prior = representatives.get(anchor["artifact"])
+                            if prior is None or position(anchor) < position(prior):
+                                representatives[anchor["artifact"]] = group["anchor"]
                     group["anyDirect"] |= owner == rid
                     group["anyIndirect"] |= owner != rid
                     if len(group["refs"]) < 20:

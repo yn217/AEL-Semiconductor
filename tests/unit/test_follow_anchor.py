@@ -47,6 +47,30 @@ class FollowAnchorTests(unittest.TestCase):
         for ordered in (rows, list(reversed(rows))):
             self.assertEqual(self.index(ordered).impact_page("REQ-A")["followAnchor"]["id"], "ANC-A")
 
+    def test_multiple_ranges_keep_roles_and_represent_first_source_position(self):
+        multi = trace("TR-M", "REQ-A", "ANC-A")
+        multi["anchors"] = [dict(anchorId="ANC-A", role="state_update", order=0),
+                            dict(anchorId="ANC-B", role="admission", order=1)]
+        other = trace("TR-O", "REQ-A", "ANC-C")
+        other["to"] = {"id": "ART-OTHER"}
+        # Add a second artifact and anchor through the normal index construction.
+        rows = [dict(id="REQ-A", kind="Requirement", sourceAnchors=[]),
+                dict(id="ART-RTL", kind="Artifact", artifactKind="rtl", path="rtl/a.sv"),
+                dict(id="ART-OTHER", kind="Artifact", artifactKind="rtl", path="rtl/b.sv"),
+                anchor("ANC-A", line=20), anchor("ANC-B", line=2),
+                anchor("ANC-C", artifact="ART-OTHER", line=7), multi, other]
+        index = BrowseIndex(rows)
+        page = index.impact_page("REQ-A")
+        self.assertEqual(page["activeCount"], 3)
+        self.assertEqual({a["artifact"]: a["id"] for a in page["active"]},
+                         {"ART-RTL": "ANC-B", "ART-OTHER": "ANC-C"})
+        for aid, role in (("ANC-A", "state_update"), ("ANC-B", "admission")):
+            reason = index.impact_reason_page("REQ-A", aid)["items"][0]
+            self.assertEqual(reason["ref"]["role"], role)
+        spans = index.impact_ranges("REQ-A", "ART-RTL", 1, 30)
+        self.assertEqual([a["id"] for a in spans], ["ANC-B", "ANC-A"])
+        self.assertEqual(index.impact_ranges("REQ-A", "ART-RTL", 5, 10), [])
+
     def test_approved_child_is_available_without_automatic_follow(self):
         page = self.index([trace("TR-A", "REQ-A", "ANC-A", "draft"),
                            trace("TR-B", "REQ-B", "ANC-B")]).impact_page("REQ-A")
