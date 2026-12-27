@@ -76,3 +76,13 @@ class CompareTest(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+class EvidenceComparisonTest(unittest.TestCase):
+    def test_shared_and_distinct_anchors_remain_visible(self):
+        left = rec("L", sourceAnchorRefs=["shared", "left"])
+        right = rec("R", sourceAnchorRefs=["shared", "right"])
+        result = compare_lanes(PLAN, [left], [right])
+        diff = result["diffs"][0]
+        self.assertEqual(diff["evidenceComparison"], dict(common=["shared"], leftOnly=["left"], rightOnly=["right"]))
+        self.assertIn("agreement_is_not_correctness", diff["limitations"])
+        self.assertFalse(result["approved"])
