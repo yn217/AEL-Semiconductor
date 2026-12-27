@@ -36,8 +36,16 @@ def _files(root):
     return out
 
 
+def _file_digest(path):
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
 def tree_digests(root):
-    return {rel: hashlib.sha256(p.read_bytes()).hexdigest() for rel, p in _files(root).items()}
+    return {rel: _file_digest(p) for rel, p in _files(root).items()}
 
 
 def tree_digest(digests):

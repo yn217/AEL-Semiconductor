@@ -84,3 +84,16 @@ class AiChangeGateTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+class StreamingTreeDigestTest(unittest.TestCase):
+    def test_large_candidate_tree_digest_streams_files(self):
+        import hashlib
+        from tempfile import TemporaryDirectory
+        from unittest.mock import patch
+        from sael.core.ai_change_gate import tree_digests
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            data = b"x" * (2 * 1024 * 1024 + 17)
+            (root / "rtl.sv").write_bytes(data)
+            with patch.object(Path, "read_bytes", side_effect=AssertionError("whole-file read")):
+                self.assertEqual(tree_digests(root)["rtl.sv"], hashlib.sha256(data).hexdigest())
