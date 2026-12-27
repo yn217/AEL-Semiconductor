@@ -181,6 +181,21 @@
   {"old_path": "clock_reset_exploration.py", "new_path": "src/sael/analysis/clock_reset_exploration.py", "old_path_now": "compat-wrapper", "subpackage": "analysis"},
   {"old_path": "register_map_exploration.py", "new_path": "src/sael/analysis/register_map_exploration.py", "old_path_now": "compat-wrapper", "subpackage": "analysis"},
   {"old_path": "ras_exploration.py", "new_path": "src/sael/analysis/ras_exploration.py", "old_path_now": "compat-wrapper", "subpackage": "analysis"}
+,
+  {"old_path": "spec_edit_workflow.py", "new_path": "src/sael/source/spec_edit_workflow.py", "old_path_now": "compat-wrapper", "subpackage": "source"},
+  {"old_path": "spec_editor_model.py", "new_path": "src/sael/source/spec_editor_model.py", "old_path_now": "compat-wrapper", "subpackage": "source"},
+  {"old_path": "spec_editor_payload.py", "new_path": "src/sael/source/spec_editor_payload.py", "old_path_now": "compat-wrapper", "subpackage": "source"},
+  {"old_path": "spec_editor_session.py", "new_path": "src/sael/source/spec_editor_session.py", "old_path_now": "compat-wrapper", "subpackage": "source"},
+  {"old_path": "spec_import.py", "new_path": "src/sael/source/spec_import.py", "old_path_now": "compat-wrapper", "subpackage": "source"},
+  {"old_path": "spec_change_plan.py", "new_path": "src/sael/analysis/spec_change_plan.py", "old_path_now": "compat-wrapper", "subpackage": "analysis"},
+  {"old_path": "spec_completeness.py", "new_path": "src/sael/analysis/spec_completeness.py", "old_path_now": "compat-wrapper", "subpackage": "analysis"},
+  {"old_path": "spec_completeness_scope.py", "new_path": "src/sael/analysis/spec_completeness_scope.py", "old_path_now": "compat-wrapper", "subpackage": "analysis"},
+  {"old_path": "spec_coverage_ledger.py", "new_path": "src/sael/analysis/spec_coverage_ledger.py", "old_path_now": "compat-wrapper", "subpackage": "analysis"},
+  {"old_path": "spec_diff.py", "new_path": "src/sael/analysis/spec_diff.py", "old_path_now": "compat-wrapper", "subpackage": "analysis"},
+  {"old_path": "spec_mutation.py", "new_path": "src/sael/analysis/spec_mutation.py", "old_path_now": "compat-wrapper", "subpackage": "analysis"},
+  {"old_path": "spec_rtl_comparison.py", "new_path": "src/sael/analysis/spec_rtl_comparison.py", "old_path_now": "compat-wrapper", "subpackage": "analysis"},
+  {"old_path": "spec_expression.py", "new_path": "src/sael/core/spec_expression.py", "old_path_now": "compat-wrapper", "subpackage": "core"},
+  {"old_path": "spec_review_decision.py", "new_path": "src/sael/review/spec_review_decision.py", "old_path_now": "compat-wrapper", "subpackage": "review"}
  ],
  "not_moved": "All other root-level modules remain in place and are shipped via py-modules in pyproject.toml. Which subpackage each belongs to is not specified, so no assignment is guessed."
 }
