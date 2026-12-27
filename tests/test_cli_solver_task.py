@@ -70,6 +70,26 @@ class SolverTaskCli(unittest.TestCase):
         self.assertEqual(done.returncode, 3, done.stderr)
         self.assertEqual(json.loads(done.stdout)["status"], "unsupported")
 
+    def test_bounded_reachability_is_scoped_bounded_and_reaches_within_bound(self):
+        model = dict(state=["x"], initial=op("eq", var("x"), lit(U8, 0)),
+                     transition=op("and", op("eq", var("x"), lit(U8, 0)), op("eq", var("next.x"), lit(U8, 1))))
+        done = self.run_cli(task(kind="reachability", transitionModel=model, bound=3,
+                                 terms={}, target=op("eq", var("x"), lit(U8, 1))))
+        self.assertEqual(done.returncode, 0, done.stderr)
+        result = json.loads(done.stdout)
+        self.assertEqual((result["status"], result["scope"], result["depth"]), ("sat", "bounded", 1))
+        self.assertEqual(result["witnessReplay"], "CONFIRMED")
+
+    def test_bounded_miss_is_unsat_only_inside_the_bound(self):
+        model = dict(state=["x"], initial=op("eq", var("x"), lit(U8, 0)),
+                     transition=op("and", op("eq", var("x"), lit(U8, 0)), op("eq", var("next.x"), lit(U8, 1))))
+        done = self.run_cli(task(kind="reachability", transitionModel=model, bound=0,
+                                 terms={}, target=op("eq", var("x"), lit(U8, 1))))
+        self.assertEqual(done.returncode, 0, done.stderr)
+        result = json.loads(done.stdout)
+        self.assertEqual((result["status"], result["interpretation"]), ("unsat", "bounded_no_witness"))
+        self.assertNotIn("witness", result)
+
     def test_malformed_json_fails_without_a_traceback(self):
         done = self.run_cli(None, raw="[1, 2]")
         self.assertNotEqual(done.returncode, 0)
