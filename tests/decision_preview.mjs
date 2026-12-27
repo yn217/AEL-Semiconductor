@@ -13,6 +13,13 @@ import {displayCaseId,evidenceJumpBlock,valueLabel} from '../viewer/features/dec
   assert.equal(new Set(shownCells.slice(0,3).map(c=>c.text)).size,3)
   assert.doesNotMatch(shownCells[3].text,/仕様欠落|根拠未確認|競合/)
   assert.equal(gapLabel({}),null)
+  const {rowStateText}=await import('../viewer/features/decision-table/decision-preview.mjs')
+  const plain={applicability:'unknown',reachability:'unknown',stimulusLegality:'unknown',cells:[mk('defined',null)]}
+  assert.equal(rowStateText(plain),'記述あり')
+  assert.equal(rowStateText({...plain,reachability:'unreachable'}),'到達不能 · 記述あり')
+  assert.equal(rowStateText({...plain,stimulusLegality:'forbidden'}),'禁止 · 記述あり')
+  assert.equal(rowStateText({...plain,applicability:'excluded',reachability:'unreachable',stimulusLegality:'forbidden'}),'承認済み対象外 · 到達不能 · 禁止 · 記述あり')
+  assert.equal(rowStateText({...plain,reachability:'reachable',stimulusLegality:'allowed'}),'記述あり')
 }
 const shown={snapshotId:'S1',profileId:'default'}
 assert.equal(evidenceJumpBlock({snapshotId:'S1',profileId:'default'},shown),'')

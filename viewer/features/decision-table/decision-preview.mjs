@@ -4,6 +4,14 @@ import {setupCombinationNavigation,takeCombinationResume} from '../../state/comb
 const stateLabels={defined:'記述あり',undefined:'未定義',unknown:'未判定',conflict:'競合',needs_review:'要レビュー'}
 const gapLabels={spec_missing:'仕様欠落',evidence_unconfirmed:'根拠未確認',conflict:'競合'}
 export function gapLabel(cell){return cell.gapKind?gapLabels[cell.gapKind]||cell.gapKind:null}
+export function rowStateText(row,states=[...new Set(row.cells.map(cell=>cell.specificationState))]){
+  const parts=[]
+  if(row.applicability==='excluded')parts.push('承認済み対象外')
+  if(row.reachability==='unreachable')parts.push('到達不能')
+  if(row.stimulusLegality==='forbidden')parts.push('禁止')
+  parts.push(states.map(s=>stateLabels[s]||s).join(' / '))
+  return parts.join(' · ')
+}
 const CSV_ROW_LIMIT=200n
 import {createEvaluationRun,describeEvaluation} from './decision-coverage.mjs'
 const CSV_PAGE_SIZE=100n
@@ -853,8 +861,7 @@ export function setupDecisionPreview(button,{request,snapshot}){
       id.setAttribute('aria-label',row.id)
       id.className='decision-case-id'
       const states=[...new Set(row.cells.map(cell=>cell.specificationState))]
-      state.textContent=(row.applicability==='excluded'?'承認済み対象外 · ':'')+
-        states.map(s=>stateLabels[s]||s).join(' / ')
+      state.textContent=rowStateText(row,states)
       tr.append(id,state)
       const display=decisionRowDisplay(row,data.axes)
       for(const value of display.axes){

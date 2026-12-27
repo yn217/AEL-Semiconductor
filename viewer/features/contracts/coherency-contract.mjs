@@ -12,13 +12,14 @@ export function acceptCoherencyResponse(result, snapshot) {
 
 function jumps(doc, row, stale, jump) {
   const wrap = doc.createElement('span')
-  for (const [kind, label, anchor] of [['spec', '仕様', row.specAnchor], ['rtl', 'RTL', row.rtlAnchor]]) {
+  const anchors = Array.isArray(row.sourceAnchorRefs) ? row.sourceAnchorRefs : []
+  for (const anchor of anchors.length ? anchors : [null]) {
     const b = doc.createElement('button')
-    b.dataset.jump = kind
+    b.dataset.jump = 'spec'
     b.dataset.anchor = anchor || ''
-    b.textContent = anchor ? label : label + ': 根拠なし'
+    b.textContent = anchor ? '仕様: ' + anchor : '仕様: 根拠なし'
     b.disabled = !anchor || stale
-    b.onclick = () => { if (anchor && !stale) jump(anchor, kind) }
+    b.onclick = () => { if (anchor && !stale) jump(anchor, 'spec') }
     wrap.append(b)
   }
   return wrap
@@ -71,7 +72,7 @@ export function renderCoherency(doc, host, view, { current, jump = () => {} }) {
     sec.append(h)
     for (const r of lit.results) {
       const verdict = r.status === 'pass' ? '許可outcome' : r.status === 'fail' ? '禁止outcome' : UNDECIDED
-      row(doc, sec, 'litmus', { ...r, specAnchor: r.specAnchor ?? lit.specAnchor, rtlAnchor: r.rtlAnchor ?? lit.rtlAnchor },
+      row(doc, sec, 'litmus', { ...r, sourceAnchorRefs: r.sourceAnchorRefs ?? lit.sourceAnchorRefs },
         `${r.observationId ?? ''} ${r.outcome ? JSON.stringify(r.outcome) : ''}: ${verdict}${r.reason ? ' (' + r.reason + ')' : ''}`, stale, jump)
     }
     host.append(sec)

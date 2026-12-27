@@ -129,7 +129,8 @@ class AdapterAndSelectionTest(unittest.TestCase):
 
     def test_adapter_contents_required_when_given_as_dict(self):
         full = {"pack": {"packing": "lo_first", "byteEnable": "declared", "ordering": "in_order",
-                         "lifecycle": "approved", "snapshot": "s1", "profile": "p1"}}
+                         "lifecycle": "approved", "snapshot": "s1", "profile": "p1",
+                         "sourceAnchorRefs": ["adapter.md#L1"]}}
         self.assertEqual(check(self.ev(c=self.wide, b=self.b, adapters=full), "width")["status"], "ok")
         part = {"pack": {"packing": "lo_first"}}
         f = check(self.ev(c=self.wide, b=self.b, adapters=part), "width")
@@ -290,7 +291,8 @@ class Issue311Test(unittest.TestCase):
         c = ep("c", "in", 16)
         b = bind(adapterRef="pack", bitMappings=[{"from": [0, 7], "to": [0, 15]}])
         spec = {"id": "pack", "packing": "lo_first", "byteEnable": "declared", "ordering": "in_order",
-                "lifecycle": "approved", "snapshot": "s1", "profile": "p1"}
+                "lifecycle": "approved", "snapshot": "s1", "profile": "p1",
+                "sourceAnchorRefs": ["adapter.md#L1"]}
         self.assertEqual(check(self.ev(c=c, b=b, adapters=[spec]), "width")["status"], "ok")
         partial = {k: v for k, v in spec.items() if k != "ordering"}
         f = check(self.ev(c=c, b=b, adapters=[partial]), "width")
@@ -354,13 +356,56 @@ class Audit311Test(unittest.TestCase):
         c = ep("c", "in", 16)
         b = bind(adapterRef="pack", bitMappings=[{"from": [0, 7], "to": [0, 15]}])
         spec = {"packing": "lo_first", "byteEnable": "declared", "ordering": "in_order",
-                "snapshot": "s1", "profile": "p1"}
+                "snapshot": "s1", "profile": "p1", "sourceAnchorRefs": ["adapter.md#L1"]}
         f = check(self.ev(c=c, b=b, adapters={"pack": spec}), "width")
         self.assertEqual((f["status"], f["reason"]), ("unknown", "width_adapter_unapproved"))
         f = check(self.ev(c=c, b=b, adapters={"pack": dict(spec, lifecycle="approved", snapshot="s2")}), "width")
         self.assertEqual((f["status"], f["reason"]), ("unknown", "width_adapter_scope_unconfirmed"))
         f = check(self.ev(c=c, b=b, adapters={"pack": dict(spec, lifecycle="approved")}), "width")
         self.assertEqual(f["status"], "ok")
+
+
+class EventAndApprovalTest(unittest.TestCase):
+    def setUp(self):
+        self.g = {"predicate": "a", "domain": "clk", "snapshot": "s", "profile": "p", "event": "e1",
+                  "lifecycle": "approved"}
+        self.a = dict(self.g, kind="assumption")
+
+    def test_identical_predicate_requires_same_event(self):
+        from interface_contract import compatibility
+        self.assertEqual(compatibility(self.g, self.a)["verdict"], "compatible")
+        self.assertEqual(compatibility(self.g, dict(self.a, event="e2"))["verdict"], "unknown")
+        self.assertEqual(compatibility(self.g, dict(self.a, event=None))["basis"], "event_unknown_or_differs")
+        self.assertEqual(compatibility(dict(self.g, event=None), dict(self.a, event=None))["verdict"], "unknown")
+
+    def test_solver_path_requires_matching_event_and_approval(self):
+        from interface_contract import compatibility
+        ctx = dict(snapshot="s", profile="p", event="e1", variables={"x": dict(type="Int", min=0, max=7)},
+                   expressions={"a": "x > 9"})
+        g = dict(self.g, predicateRef="a")
+        a = dict(self.a, predicateRef="a")
+        self.assertEqual(compatibility(g, dict(a, event="e2"), ctx)["verdict"], "unknown")
+        self.assertEqual(compatibility(dict(g, lifecycle="draft"), a, ctx)["basis"], "unapproved_clause")
+
+    def test_candidate_clause_without_domain_stays_unknown(self):
+        from interface_contract import compatibility
+        g = dict(self.g, domain=None, predicateRef="a")
+        a = dict(self.a, domain=None, predicateRef="a")
+        ctx = dict(snapshot="s", profile="p", event="e1", variables={"x": dict(type="Int", min=0, max=7)},
+                   expressions={"a": "x > 9"})
+        self.assertEqual(compatibility(g, a, ctx)["basis"], "domain_unknown")
+
+    def test_binding_contract_with_different_events_is_unknown(self):
+        from interface_contract import evaluate_binding
+        p = {"id": "P", "direction": "output", "width": 8, "domainRefs": ["clk"], "resetRefs": ["rst"],
+             "resetActiveLow": False, "snapshot": "s", "profile": "p"}
+        c = dict(p, id="C", direction="input")
+        clauses = [dict(self.g, kind="guarantee", endpointRef="P", event="e1", predicateRef="a"),
+                   dict(self.a, kind="assumption", endpointRef="C", event="e2", predicateRef="a")]
+        res = evaluate_binding({"id": "B", "producerRef": "P", "consumerRef": "C", "bitMappings": [
+            {"from": [7, 0], "to": [7, 0]}]}, [p, c], clauses)
+        contract = next(f for f in res["findings"] if f["check"] == "contract")
+        self.assertEqual(contract["status"], "unknown")
 
 
 class LoopTest(unittest.TestCase):
@@ -420,6 +465,33 @@ class ConnectionsTest(unittest.TestCase):
     def test_page_not_available_and_partial_page(self):
         self.assertEqual(connections({"status": "ambiguous", "items": []})["items"], [])
         self.assertFalse(connections(page([], total=5))["complete"])
+
+    def test_overlapping_packed_slices_are_not_joined(self):
+        result = connections(page([edge("a", "x", [("p", "d[7:0]")]), edge("b", "y", [("q", "d[7:0]")]),
+                                   edge("c", "x", [("r", "d[3:0]")]), edge("e", "y", [("s", "d[3:0]")])]))
+        self.assertEqual(result["items"], [])
+        self.assertEqual({s["reason"] for s in result["skipped"]}, {"overlapping_slice"})
+        self.assertFalse(result["complete"])
+
+    def test_whole_net_with_slice_is_kept_as_before(self):
+        result = connections(page([edge("a", "x", [("p", "d")]), edge("b", "y", [("q", "d")]),
+                                   edge("c", "x", [("r", "d[3:0]")])]))
+        self.assertEqual([i["id"] for i in result["items"]], ["top:d"])
+        self.assertEqual(result["skipped"], [])
+
+    def test_unparsed_expression_is_incomplete_but_other_nets_kept(self):
+        result = connections(page([edge("a", "x", [("p", "n")]), edge("b", "y", [("q", "n")]),
+                                   edge("c", "z", [("r", "f(m)")])]))
+        self.assertEqual([i["net"] for i in result["items"]], ["n"])
+        self.assertEqual(result["skipped"], [{"instance": "c", "port": "r", "reason": "expression_unparsed"}])
+        self.assertFalse(result["complete"])
+
+    def test_tie_off_and_unconnected_are_listed_not_joined(self):
+        result = connections(page([edge("a", "x", [("p", "1'b0"), ("q", ""), ("r", None)])]))
+        self.assertEqual(result["tieOffs"], [{"instance": "a", "port": "p", "value": "1'b0"}])
+        self.assertEqual([u["port"] for u in result["unconnected"]], ["q", "r"])
+        self.assertEqual(result["items"], [])
+        self.assertTrue(result["complete"])
 
 
 if __name__ == "__main__":

@@ -9,7 +9,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 import coherency_view as cv
 
-S = dict(snapshot="s1", profile="p")
+S = dict(snapshotId="s1", profileId="p")
 
 
 def ls(i, **kw):
@@ -18,7 +18,7 @@ def ls(i, **kw):
 
 class ReadView(unittest.TestCase):
     def test_normal_three_sections(self):
-        recs = [ls("a", stateRef="M", dirty=True, specAnchor="ANC-S"),
+        recs = [ls("a", stateRef="M", dirty=True, sourceAnchorRefs=["ANC-S"]),
                 dict(kind="CoherenceOperation", id="o", operationKind="write", requesterRef="A0", lineRef="L0", time=1, **S),
                 dict(kind="Litmus", id="LT", allowedOutcomes=[dict(r=1)], forbiddenOutcomes=[dict(r=0)], **S),
                 dict(kind="LitmusObservation", id="x1", litmusRef="LT", outcome=dict(r=1), **S),
@@ -27,7 +27,7 @@ class ReadView(unittest.TestCase):
         v = cv.read_view("s1", "p", recs)
         self.assertEqual(v["status"], "ok")
         row = v["lines"][0]["rows"][0]
-        self.assertEqual((row["state"], row["dirty"], row["specAnchor"]), ("M", True, "ANC-S"))
+        self.assertEqual((row["state"], row["dirty"], row["sourceAnchorRefs"]), ("M", True, ["ANC-S"]))
         self.assertEqual([r["status"] for r in v["litmus"][0]["results"]], ["pass", "fail"])
         self.assertEqual(v["timeline"][0]["ordered"][0]["kind"], "write")
 
@@ -38,7 +38,7 @@ class ReadView(unittest.TestCase):
         self.assertEqual(v["litmus"][0]["results"][0]["reason"], "expectation_undefined")
 
     def test_other_snapshot_or_profile_rows_are_unknown(self):
-        v = cv.read_view("s1", "p", [ls("a", snapshot="s0"), ls("b", profile="q")])
+        v = cv.read_view("s1", "p", [ls("a", snapshotId="s0"), ls("b", profileId="q")])
         self.assertEqual([r["reason"] for r in v["lines"][0]["rows"]], ["stale_snapshot_or_profile"] * 2)
         self.assertTrue(all(r["status"] == "unknown" for r in v["lines"][0]["rows"]))
 

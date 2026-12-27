@@ -4,7 +4,7 @@ Only structural RTL facts are reported by connections(); spec/SVA sides, directi
 compatibility stay "unknown" there because no reviewed contract data is supplied."""
 from collections import OrderedDict
 
-from hierarchy import signal_parts
+from hierarchy import _LITERAL, signal_parts
 
 OK, MISMATCH, UNKNOWN = "ok", "mismatch", "unknown"
 
@@ -73,6 +73,9 @@ def _check_width(b, p, c, adapters):
         if missing:
             return _finding(b, "width", MISMATCH, "width_adapter_contract_incomplete",
                             adapterRef=ref, missing=missing, producerWidth=pw, consumerWidth=cw)
+        if not (spec.get("sourceAnchorRefs") or spec.get("anchorRef")):
+            return _finding(b, "width", UNKNOWN, "width_adapter_source_anchor_missing",
+                            adapterRef=ref, producerWidth=pw, consumerWidth=cw)
         if not _approved(spec):
             return _finding(b, "width", UNKNOWN, "width_adapter_unapproved",
                             adapterRef=ref, producerWidth=pw, consumerWidth=cw)
@@ -231,6 +234,20 @@ def _check_protocol_version(b, p, c):
     return _finding(b, "protocolVersion", OK, "protocol_version_equal")
 
 
+def _check_handshake(b, p, c):
+    """producerの完了規則とconsumerの受付規則の照合 (docs/39 §5, IF-AT-04)。"""
+    completion, accept = p.get("completion"), c.get("accept")
+    if completion is None or accept is None:
+        return _finding(b, "handshake", UNKNOWN, "handshake_rule_unknown")
+    if completion == "valid" and accept == "valid&&ready":
+        return _finding(b, "handshake", MISMATCH, "producer_completes_on_valid_consumer_needs_ready",
+                        completion=completion, accept=accept)
+    if completion == accept and completion in ("valid", "valid&&ready"):
+        return _finding(b, "handshake", OK, "handshake_rules_equal", completion=completion, accept=accept)
+    return _finding(b, "handshake", UNKNOWN, "handshake_rule_pair_unspecified",
+                    completion=completion, accept=accept)
+
+
 def _scope_of(x):
     return (x.get("snapshot", x.get("baseSnapshotId")), x.get("profile", x.get("profileId")))
 
@@ -293,6 +310,7 @@ def evaluate_binding(binding, endpoints, clauses=(), adapters=(), solver_context
                 _check_dependency(binding, p, c),
                 _check_profile(binding, p, c, clauses),
                 _check_protocol_version(binding, p, c),
+                _check_handshake(binding, p, c),
                 _check_contract(binding, p, c, clauses, solver_context)]
     states = {f["status"] for f in findings}
     status = MISMATCH if MISMATCH in states else UNKNOWN if UNKNOWN in states else OK
@@ -326,12 +344,13 @@ def compatibility(guarantee, assumption, solver_context=None):
     for key in ("snapshot", "profile"):
         if not guarantee.get(key) or guarantee.get(key) != assumption.get(key):
             return {"verdict": UNKNOWN, "basis": "profile_or_snapshot_unknown_or_differs"}
+    if not guarantee.get("event") or guarantee.get("event") != assumption.get("event"):
+        return {"verdict": UNKNOWN, "basis": "event_unknown_or_differs"}
     if solver_context is not None:
         for key in ('snapshot', 'profile', 'event'):
-            if (not guarantee.get(key) or guarantee.get(key) != assumption.get(key)
-                    or guarantee.get(key) != solver_context.get(key)):
+            if guarantee.get(key) != solver_context.get(key):
                 return {"verdict": UNKNOWN, "basis": "context_mismatch_or_missing"}
-        if guarantee.get('reviewState') != 'approved' or assumption.get('reviewState') != 'approved':
+        if not (_approved(guarantee) and _approved(assumption)):
             return {"verdict": UNKNOWN, "basis": "unapproved_clause"}
         expressions = solver_context.get('expressions', {})
         predicates = [expressions.get(c.get('predicateRef')) for c in (guarantee, assumption)]
@@ -376,6 +395,17 @@ def check_stability(channel, rows):
             out.append({"code": "payload_changed_during_stall", "cycle": i,
                         "anchorRef": channel.get("anchorRef"), "channelRef": channel.get("id")})
     return out
+
+
+def valid_only_completion_candidates(channel, rows):
+    """Cycles where a producer declared to complete on valid alone presents valid without ready (docs/39 §5)."""
+    if channel.get("completion") not in ("valid", "valid&&ready"):
+        raise ValueError("unsupported completion rule: %r" % channel.get("completion"))
+    if channel["completion"] != "valid":
+        return []
+    return [{"code": "valid_only_completion_race", "cycle": i, "kind": "race_candidate",
+             "anchorRef": channel.get("anchorRef"), "channelRef": channel.get("id")}
+            for i, r in enumerate(rows) if r["valid"] and not r["ready"]]
 
 
 def _resolve(model):
@@ -489,7 +519,7 @@ def analyze(model):
 def _endpoint(edge, port):
     return {"instance": edge["instance"], "module": edge["module"], "port": port["name"],
             "expression": port.get("expression"), "artifactId": edge.get("artifactId"),
-            "resolution": edge.get("resolution")}
+            "resolution": edge.get("resolution"), "sourceAnchors": edge.get("sourceAnchors")}
 
 
 def connections(hierarchy_page):
@@ -502,7 +532,7 @@ def connections(hierarchy_page):
     if hierarchy_page.get("status") != "available":
         return {"status": hierarchy_page.get("status", "unknown"), "items": [], "total": 0}
     nets = OrderedDict()
-    skipped = []
+    skipped, unconnected, tie_offs = [], [], []
     for order, edge in enumerate(hierarchy_page["items"]):
         if edge["connectionMode"] != "named":
             skipped.append({"instance": edge["instance"], "reason": "unsupported connection form"})
@@ -510,21 +540,42 @@ def connections(hierarchy_page):
         if edge["connectionCount"] > len(edge["connections"]):
             skipped.append({"instance": edge["instance"], "reason": "connection list truncated"})
         for port in edge["connections"]:
-            parts = signal_parts(port.get("expression"))
+            expression = port.get("expression")
+            parts = signal_parts(expression)
             if not parts:
+                where = {"instance": edge["instance"], "port": port["name"]}
+                if not isinstance(expression, str) or not expression.strip():
+                    unconnected.append({**where, "reason": "no_expression"})
+                elif _LITERAL.fullmatch(expression.strip()):
+                    tie_offs.append({**where, "value": expression.strip()})
+                else:
+                    skipped.append({**where, "reason": "expression_unparsed"})
                 continue
             for (name, low, high), _ in parts:
                 nets.setdefault((name, low, high), []).append(
                     {**_endpoint(edge, port), "order": order})
+    keys = list(nets)
+    flagged = set()
+    for x, a in enumerate(keys):
+        for b in keys[x + 1:]:
+            if _overlaps(a, b):
+                flagged.update((a, b))
+    context = {"snapshot": hierarchy_page.get("snapshot"), "profile": hierarchy_page.get("profile")}
     items = []
-    for (name, low, high), endpoints in nets.items():
-        if len({e["instance"] for e in endpoints}) < 2:
+    for key, endpoints in nets.items():
+        name, low, high = key
+        if key in flagged and len({e["instance"] for e in endpoints}) >= 2:
+            skipped.append({"net": name, "slice": None if low is None else [low, high],
+                            "reason": "overlapping_slice"})
+            continue
+        if len({e["instance"] for e in endpoints}) < 2 or key in flagged:
             continue
         slice_text = name if low is None else f"{name}[{high}:{low}]"
         items.append({
             "id": f"{hierarchy_page['module']}:{slice_text}",
             "net": name, "slice": None if low is None else [low, high],
             "endpoints": endpoints,
+            "context": context,
             "sides": {"rtl": "available", "spec": "unknown", "sva": "unknown"},
             "direction": "unknown", "compatibility": "unknown",
             "reason": "no reviewed producer/consumer contract",
@@ -532,5 +583,14 @@ def connections(hierarchy_page):
     covered = hierarchy_page["total"] <= hierarchy_page.get("start", 0) + len(hierarchy_page["items"])
     return {"status": "available", "module": hierarchy_page["module"],
             "artifactId": hierarchy_page.get("artifactId"),
+            "profile": hierarchy_page.get("profile"),
             "items": items, "total": len(items), "skipped": skipped,
+            "unconnected": unconnected, "tieOffs": tie_offs,
             "complete": covered and not skipped}
+
+
+def _overlaps(a, b):
+    """Two packed slices of the same net that share a bit. Whole-net keys are not compared."""
+    if a[0] != b[0] or a[1] is None or b[1] is None:
+        return False
+    return max(a[1], b[1]) <= min(a[2], b[2])

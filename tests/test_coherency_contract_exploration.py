@@ -137,5 +137,49 @@ class RegistrationTests(unittest.TestCase):
             register_coherency_candidates(r, 'P1')
 
 
+class CandidateAndEvidenceTests(unittest.TestCase):
+    CANDIDATE = dict(profileId='P1', snapshotId='S1', operations=[dict(kind='write'), dict(kind='snoop')])
+
+    def test_candidate_feeds_exploration(self):
+        from coherency_exploration import model_from_candidate
+        result = explore(model_from_candidate(self.CANDIDATE))
+        self.assertEqual(result['summary']['total'], 3 * 2 * len(MODIFIERS))
+        self.assertEqual((result['profile'], result['snapshot']), ('P1', 'S1'))
+
+    def test_unknown_candidate_operation_rejected(self):
+        from coherency_exploration import model_from_candidate
+        bad = dict(self.CANDIDATE, operations=[dict(kind='fence')])
+        with self.assertRaises(ValueError):
+            explore(model_from_candidate(bad))
+
+    def test_applicability_reachability_and_evidence_are_separate(self):
+        excl = dict(match=dict(modifier='agent_reset'), reason='reset is out of scope', anchors=['SPEC-1'])
+        result = explore(dict(BASE, exclusions=[excl]))
+        excluded = find(result, ['read', 'read'], 'same_line', 'agent_reset')
+        open_item = find(result, ['read', 'read'], 'same_line', 'dirty')
+        self.assertEqual((excluded['applicability'], open_item['applicability']), ('not_applicable', 'unknown'))
+        self.assertEqual({i['reachability'] for i in result['items']}, {'unknown'})
+        self.assertEqual(open_item['evidence'], 'none')
+        self.assertEqual(result['summary']['reachabilityUnknown'], result['summary']['total'])
+
+    def test_evidence_current_then_stale_after_snapshot_change(self):
+        cid = find(explore(BASE), ['read', 'read'], 'same_line', 'dirty')['id']
+        ev = [dict(combinationId=cid, profile='P1', snapshot='S1', result='pass')]
+        current = explore(dict(BASE, evidence=ev))
+        self.assertEqual(find(current, ['read', 'read'], 'same_line', 'dirty')['evidence'], 'current')
+        self.assertEqual(find(current, ['read', 'read'], 'same_line', 'dirty')['evidenceResults'], ['pass'])
+        changed = explore(dict(BASE, snapshot='S2', evidence=ev))
+        item = find(changed, ['read', 'read'], 'same_line', 'dirty')
+        self.assertEqual((item['evidence'], item['evidenceResults']), ('stale', []))
+        self.assertEqual(changed['summary']['evidenceStale'], 1)
+
+    def test_malformed_evidence_rejected(self):
+        for entry in (dict(combinationId='COH-X', profile='P1', snapshot='S1'),
+                      dict(combinationId='COH-X', profile='P1', snapshot='S1', result='maybe')):
+            with self.subTest(entry=entry):
+                result = explore(dict(BASE, evidence=[entry]))
+                self.assertEqual([r['kind'] for r in result['rejectedRules']], ['evidence'])
+
+
 if __name__ == '__main__':
     unittest.main()

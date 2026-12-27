@@ -7,7 +7,7 @@
   "baseBytes": 4096,
   "registers": [
     {
-      "id": "R-CTRL", "name": "CTRL", "offsetBytes": 0, "widthBits": 32,
+      "id": "R-CTRL", "name": "CTRL", "offsetBytes": 0, "widthBits": 32, "count": 1,
       "links": {"rtl": ["ART-RTL"], "spec": ["ART-SPEC"]},
       "mirror": {"value": 1},
       "fields": [

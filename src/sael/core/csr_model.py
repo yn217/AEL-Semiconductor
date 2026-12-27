@@ -128,9 +128,9 @@ def sw_write(width, fields, old, data, byte_enable=None):
         elif access in ("RW", "WO"):
             after, status = (before & ~effective) | (data & effective), "updated"
         elif access == "W1C":
-            after, status = before & ~(data & effective), "updated"
+            after, status = (before & ~(data & effective), "updated") if data & effective else (before, "held")
         else:                                                           # W1S
-            after, status = before | (data & effective), "updated"
+            after, status = (before | (data & effective), "updated") if data & effective else (before, "held")
         result.append(dict(_field_label(field), access=access, status=status,
                            old=before >> lsb, next=None if after is None else after >> lsb))
     return result
@@ -178,11 +178,14 @@ def array_address(base, offset, stride, count, index):
     return dict(status="resolved", address=base + offset + index * stride)
 
 
+UNSTATED_CLEAR_LABELS = ("unknown", "tbd", "undefined")
+
+
 def rc_read(old, clear_at):
     """Read-to-clear: the read returns `old`; the clear point must be stated by the caller, else next is unknown."""
     if not _is_int(old) or old < 0:
         raise ValueError("old must be a non-negative integer")
-    if clear_at is None:
+    if clear_at is None or isinstance(clear_at, str) and clear_at.strip().lower() in UNSTATED_CLEAR_LABELS:
         return dict(status="unknown", returned=old, next=None, reason="clear timing not specified")
     if not isinstance(clear_at, str) or not clear_at:
         raise ValueError("clear_at must be a non-empty label or None")

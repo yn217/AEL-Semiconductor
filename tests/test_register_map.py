@@ -22,6 +22,7 @@ class RegisterMapRules(unittest.TestCase):
             self.assertEqual(csr.array_address(0x1000, 0x10, 0x8, 3, i)["address"], 0x1010 + 8 * i)
         self.assertEqual(csr.array_address(0, 4, None, 1, 0)["address"], 4)
         self.assertEqual(csr.array_address(0, 4, None, 2, 1)["status"], "unknown")
+        self.assertEqual(csr.array_address(0x100, 0, None, 3, 2), dict(status="unknown", address=None, reason="stride not specified"))
         for bad in (dict(index=3), dict(index=-1), dict(count=0), dict(stride=-4), dict(base=None)):
             args = dict(base=0, offset=0, stride=4, count=3, index=0)
             args.update(bad)

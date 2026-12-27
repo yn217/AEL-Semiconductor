@@ -125,7 +125,7 @@
    "legacy_path": "schemas/coherency-contract-candidate.schema.json",
    "area": "schemas",
    "status": "candidate",
-   "sha256": "5a56893c7146fe1ba4f4a0b14f449274c9abcb6571d86f8407b6fb654db69c3d",
+   "sha256": "0d80192eb576bff14770a1da00cc58214d549f9f50492c2493283deebfcdb364",
    "move_sha256": "fd9e27f7ac16db0356705bfdd7d3ed503205dde9bcce090ec28b92de763ac099",
    "amendment": "Committed contract revision 64dd8a2c734d23c0ecbd8b57f14f75bc07bd7e30"
   },
@@ -347,7 +347,7 @@
    "legacy_path": "schemas/register-map-candidate.schema.json",
    "area": "schemas",
    "status": "candidate",
-   "sha256": "4b390ab55d14309999bda9ae72817381e251425ed4cc9f08b8081968f06b26e4"
+   "sha256": "8a635c066ffa035dc9614a946703068f8720d436d4f94b1eab896715817bfa73"
   },
   {
    "path": "contracts/schemas/regression-management-candidate.schema.json",

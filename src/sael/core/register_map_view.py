@@ -108,7 +108,7 @@ def build_register_map_view(block, profile=None, radix="hex"):
     regs = [r for r in block.get("registers") or [] if isinstance(r, dict)]
     rows, registers, diagnostics, spans = [], {}, [], []
     for reg in regs:
-        count, stride, off, width = reg.get("count", 1), reg.get("strideBytes"), reg.get("offsetBytes"), reg.get("widthBits")
+        count, stride, off, width = reg.get("count"), reg.get("strideBytes"), reg.get("offsetBytes"), reg.get("widthBits")
         if not (_int(off) and off >= 0 and _int(width) and 1 <= width <= 1024 and _int(count) and count >= 1
                 and isinstance(reg.get("id"), str)):
             diagnostics.append(dict(code="BAD_REGISTER", registerId=reg.get("id")))
