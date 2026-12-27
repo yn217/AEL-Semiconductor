@@ -477,6 +477,9 @@ class ReachabilityAssumptionAndWitnessTests(unittest.TestCase):
         self.assertEqual(sr.validate_witness(m, r)['status'], 'sat')
         for path in ([dict(x=0, i=0), dict(x=1)], [dict(x=0), dict(x=1)]):
             self.assertEqual(sr.validate_witness(m, dict(r, witness=path))['status'], 'error', path)
+        out = sr.validate_witness(m, dict(r, witness=[dict(x=0, i=1), dict(x=1, i=99)]))
+        self.assertEqual(out['status'], 'error')
+        self.assertEqual(out['diagnostics'][-1]['code'], 'WITNESS_MODEL_MISMATCH')
 
     def test_unresolved_transition_model_assumption_ref_is_unknown(self):
         r = run_task(reach_task(), EXPRS, dict(tm=dict(TM_SPEC, assumptionRefs=['NOPE'])))

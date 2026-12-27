@@ -395,6 +395,9 @@ def _check_path(model, path):
             raise ValueError('undeclared ' + ', '.join(map(str, extra)))
     steps = [_bind(states, {n: e[n] for n in states if n in e}) for e in path]
     moves = [_bind(inputs, {n: e[n] for n in inputs if n in e}) for e in path[:-1]]
+    for name, value in ((n, path[-1][n]) for n in inputs if n in path[-1]):
+        if not _in_domain(inputs[name], value):
+            return ['out of domain ' + name]
     if not all(_holds(t, steps[0]) is True for t in model.get('initial', [])):
         return ['initial predicate violated']
     approved = [a['expr'] for a in model.get('assumptions', []) if a.get('reviewState') == 'approved']
