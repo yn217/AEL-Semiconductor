@@ -2380,6 +2380,7 @@ bindLazyButton($('interaction-preview-open'),async()=>{
   setupInteractionPreview($('interaction-preview-open'),{request:fetch,snapshot,artifactCatalog:searchArtifacts})
 },error=>{$('notice').textContent=error.message})
 const inventoryButton=document.createElement('button')
+inventoryButton.id='source-inventory-open'
 const planButton=document.createElement('button')
 planButton.textContent='検証計画'
 $('verification-commands').append(planButton)
@@ -2406,6 +2407,7 @@ bindLazyButton(planButton,async()=>{
 inventoryButton.textContent='原文棚卸し'
 $('decision-preview-open').before(inventoryButton)
 const ingestButton=document.createElement('button')
+ingestButton.id='specification-inventory-open'
 ingestButton.textContent='仕様書取り込み台帳'
 inventoryButton.before(ingestButton)
 const coverageButton=document.createElement('button')
