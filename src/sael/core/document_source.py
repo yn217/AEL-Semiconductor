@@ -121,6 +121,13 @@ def document_units(stream, fmt):
         raise ValueError("Expected PDF or DOCX")
 
 
+def pdf_page_has_text(data, unit):
+    import io
+    from pypdf import PdfReader
+    text = PdfReader(io.BytesIO(data)).pages[unit - 1].extract_text() or ""
+    return bool(text.strip())
+
+
 def extract(path):
     from source_index import Changed, version
     fmt = path.suffix.lower().lstrip(".")

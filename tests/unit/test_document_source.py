@@ -118,6 +118,24 @@ class DocumentTests(unittest.TestCase):
             self.assertEqual(len(source["locations"]), 2)
             self.assertEqual(source["hash"], docs.file_hash(path))
 
+    def test_pdf_page_text_layer_presence(self):
+        from io import BytesIO
+        from pypdf import PdfWriter
+        content = b"BT /F1 12 Tf 10 100 Td (Requirement) Tj ET"
+        text_pdf = (b"%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n"
+                    b"2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n"
+                    b"3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 200]/Resources<</Font<</F1 4 0 R>>>>"
+                    b"/Contents 5 0 R>>endobj\n"
+                    b"4 0 obj<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>endobj\n"
+                    b"5 0 obj<</Length " + str(len(content)).encode() + b">>stream\n" + content +
+                    b"\nendstream endobj\ntrailer<</Root 1 0 R>>\nstartxref\n0\n%%EOF\n")
+        blank = BytesIO()
+        writer = PdfWriter()
+        writer.add_blank_page(width=100, height=100)
+        writer.write(blank)
+        self.assertTrue(docs.pdf_page_has_text(text_pdf, 1))
+        self.assertFalse(docs.pdf_page_has_text(blank.getvalue(), 1))
+
     def test_document_location_api_returns_version_page_and_leaves_original(self):
         import json
         from threading import Thread
@@ -157,6 +175,7 @@ class DocumentTests(unittest.TestCase):
                     self.assertEqual(data["documentHash"], docs.file_hash(path))
                     self.assertEqual(data["format"], "pdf")
                     self.assertTrue(data["stale"])
+                    self.assertIsNone(data["pageTextExtracted"])
                     with self.assertRaises(HTTPError) as error:
                         urlopen(f"{base}?line=abc", timeout=10)
                     self.assertEqual(error.exception.code, 400)
