@@ -114,7 +114,7 @@ class PatternObligationCoverageTest(unittest.TestCase):
         def execute(_model, _task, _plan, assignment, reader, _adapter, **kwargs):
             context = json.loads(reader(assignment.slices[0]))
             ids = [ob["obligationId"] for req in context["requirements"] for ob in req["obligations"]]
-            return {"proposals": [{"expected": [{"obligationRefs": ids}]}],
+            return {"proposals": [{"id": "AI-VP-" + ids[0], "expected": [{"obligationRefs": ids}]}],
                     "unresolved": [], "searchedArtifactIds": ["ART-VERIF-CONTEXT"]}
         with patch.object(serve.task_router, "execute_pattern_assignment", side_effect=execute):
             state._run_pattern_task("JOB", model, task, plan, ranges)
