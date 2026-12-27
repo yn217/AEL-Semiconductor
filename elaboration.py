@@ -324,9 +324,11 @@ def _parameter_bindings(slang, symbol, depth, profile_parameters, manager, file_
         if is_type:
             type_text = str(p.targetType.type)[:256]
             value = type_text
+            adopted = p.declaredType.typeSyntax.sourceRange
         else:
             type_text = str(p.type)[:256]
             value = None if p.value is None else str(p.value)[:256]
+            adopted = init.sourceRange if init is not None else None
         initial = getattr(init, "constant", None) if init is not None else None
         if p.isLocalParam:
             source = "derived"
@@ -339,8 +341,8 @@ def _parameter_bindings(slang, symbol, depth, profile_parameters, manager, file_
         else:
             source = None
         span = None
-        if source in ("default", "instance_override", "derived") and init is not None:
-            rng = init.sourceRange
+        if source in ("default", "instance_override", "derived") and adopted is not None:
+            rng = adopted
             filename = str(manager.getFileName(rng.start))
             span = dict(artifactId=(file_ids or {}).get(_key(filename), filename if not root_dir else None),
                         line=manager.getLineNumber(rng.start), start=rng.start.offset, end=rng.end.offset)
@@ -354,6 +356,8 @@ def _parameter_bindings(slang, symbol, depth, profile_parameters, manager, file_
 
 def _width(node):
     try:
+        if node.type.isUnpackedArray:
+            return None
         return int(node.type.bitWidth)
     except Exception:
         return None

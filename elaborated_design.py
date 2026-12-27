@@ -404,8 +404,11 @@ def from_result(result, top=None):
     out["unselected"] = list((result or {}).get("unselected") or [])
     out["status"] = (result or {}).get("status")
     out["provenance"] = {key: (result or {})[key] for key in PROVENANCE_KEYS if key in (result or {})}
-    out["connectionIR"] = {row["path"]: [connection_ir(c) for c in row.get("connections") or []]
-                           for row in (result or {}).get("items") or [] if isinstance(row.get("path"), str)}
+    out["connectionIR"] = {}
+    for row in (result or {}).get("items") or []:
+        segments = [path_segment(s) for s in row.get("pathSegments") or []]
+        if segments and None not in segments:
+            out["connectionIR"][instance_id(segments, top)] = [connection_ir(c) for c in row.get("connections") or []]
     return out
 
 

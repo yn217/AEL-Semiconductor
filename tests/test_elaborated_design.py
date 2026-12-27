@@ -898,6 +898,25 @@ class ElaborationSourceTests(unittest.TestCase):
         n = self.bindings(result, "top")["N"]
         self.assertEqual((n["source"], n["value"], n["expressionSpan"]), ("profile_override", "3", None))
 
+    def test_type_parameter_span_is_the_adopted_type_expression(self):
+        text = ("module leaf #(parameter type T=logic[7:0]) (); endmodule\n"
+                "module top; leaf u(); leaf #(.T(logic[3:0])) v(); endmodule\n")
+        result = self.elab(text)
+        self.assertEqual(result["status"], "elaborated", result.get("diagnostics"))
+        default = self.bindings(result, "top.u")["T"]
+        override = self.bindings(result, "top.v")["T"]
+        self.assertEqual((default["source"], default["resolution"]), ("default", "resolved"))
+        self.assertEqual(text[default["expressionSpan"]["start"]:default["expressionSpan"]["end"]], "logic[7:0]")
+        self.assertEqual((override["source"], override["value"]), ("instance_override", "logic[3:0]"))
+        self.assertEqual(text[override["expressionSpan"]["start"]:override["expressionSpan"]["end"]], "logic[3:0]")
+
+    def test_unpacked_port_width_is_unknown_and_packed_width_still_resolves(self):
+        out = ed.from_result(self.elab("module leaf #(parameter W=2) (input logic [3:0] p, input logic [3:0] b [W]);"
+                                       " endmodule\nmodule top; leaf u(); endmodule\n"), top="top")
+        u = {i["displayPath"]: i for i in out["instances"]}["top.u"]
+        widths = {p["name"]: p["width"]["resolved"] for p in u["ports"]}
+        self.assertEqual(widths, {"p": 4, "b": None})
+
     def test_port_width_keeps_resolved_value_and_declared_expression(self):
         out = ed.from_result(self.elab("module leaf #(parameter W=4) (input logic [W-1:0] a); endmodule\n"
                                        "module top; leaf u(.a()); endmodule\n"), top="top")
@@ -977,14 +996,22 @@ class ConnectionIRTests(unittest.TestCase):
                 "leaf u(.d(a), .q(o), .w({c, e, a})); endmodule\n")
         result = compile_text(text)
         out = ed.from_result(result, top="top")
-        rows = {c["port"]: c for c in out["connectionIR"]["top.u"]}
+        ids = {i["displayPath"]: i["instanceId"] for i in out["instances"]}
+        rows = {c["port"]: c for c in out["connectionIR"][ids["top.u"]]}
         item = {r["path"]: r for r in result["items"]}["top.u"]
         raw = {c["port"]: c for c in item["connections"]}
         self.assertEqual(text[raw["d"]["actualSpan"]["start"]:raw["d"]["actualSpan"]["end"]], "a")
         self.assertEqual((rows["d"]["certainty"], rows["d"]["bitMapping"][0]["length"]), ("exact", 8))
         self.assertEqual(rows["q"]["direction"], "output")
         self.assertEqual(rows["w"]["conversion"][-1]["kind"], "unknown")
-        self.assertEqual(out["connectionIR"]["top"], [])
+        self.assertEqual(out["connectionIR"][ids["top"]], [])
+
+    def test_connection_ir_is_keyed_by_instance_id_not_display_path(self):
+        out = ed.from_result(compile_text("module leaf(input a); endmodule\n"
+                                          "module top; leaf u[1:0](.a(1'b0)); endmodule\n"), top="top")
+        self.assertEqual(set(out["connectionIR"]), {i["instanceId"] for i in out["instances"]})
+        self.assertEqual(len(out["connectionIR"]), 3)
+        self.assertNotIn("top.u[0]", out["connectionIR"])
 
     def test_profile_changes_the_converted_connection(self):
         text = ("module leaf #(parameter W=4)(input [W-1:0] d); endmodule\n"
@@ -993,7 +1020,9 @@ class ConnectionIRTests(unittest.TestCase):
         def conv(params):
             data = dict(sources=[dict(id="A", path="t.sv", text=text)], includes=[], tops=["top"],
                         defines={}, parameters=params, includeDirs=[], hasIncludes=False)
-            ir = ed.from_result(elaboration.compile_profile(data), top="top")["connectionIR"]["top.u"][0]
+            out = ed.from_result(elaboration.compile_profile(data), top="top")
+            ids = {i["displayPath"]: i["instanceId"] for i in out["instances"]}
+            ir = out["connectionIR"][ids["top.u"]][0]
             return [(c["kind"], c["toWidth"]) for c in ir["conversion"]]
         self.assertEqual(conv({}), [("truncate", 4)])
         self.assertEqual(conv({"N": "8"}), [])
