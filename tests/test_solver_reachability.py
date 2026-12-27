@@ -7,12 +7,12 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'tests'))
-from bounded_solver import solve, reach
+from bounded_solver import solve, reach, SOLVER_VERSION
 import solver_reachability as sr
 from solver_reachability import run_task, validate_task
 from test_bounded_solver import chain, task as bs_task
 
-MODEL = dict(variables={'x': dict(type='Int', min=0, max=7)})
+MODEL = dict(variables={'x': dict(type='Int', min=0, max=7)}, domain=[])
 EXPRS = {'q1': 'x < 3', 'q2': 'x > 3', 'bad': 'x > 9', 'tgt': 'x == 2'}
 
 
@@ -464,6 +464,45 @@ class ReachabilityAssumptionAndWitnessTests(unittest.TestCase):
         r = run_task(reach_task(), EXPRS, dict(tm=dict(TM_SPEC, assumptionRefs=['NOPE'])))
         self.assertEqual(r['status'], 'unknown')
         self.assertIn(dict(code='UNRESOLVED_REF', ref='NOPE'), r['diagnostics'])
+
+
+class ContractGapTests(unittest.TestCase):
+    def test_transition_model_ref_and_bound_types_are_validated(self):
+        for bad in (dict(transitionModelRef=['tm']), dict(transitionModelRef=''), dict(bound='2'), dict(bound=-1)):
+            t = task('gap', **bad)
+            self.assertTrue(validate_task(t), bad)
+            self.assertEqual(run(t)['status'], 'error', bad)
+        self.assertEqual(validate_task(task('gap', transitionModelRef='tm', bound=2)), [])
+
+    def test_undefined_legal_domain_is_unknown_not_decided(self):
+        model = {k: v for k, v in MODEL.items() if k != 'domain'}
+        r = run_task(task(), EXPRS, dict(m=model))
+        self.assertEqual(r['status'], 'unknown')
+        self.assertIn('LEGAL_DOMAIN_UNDEFINED', [d['code'] for d in r['diagnostics']])
+
+    def test_unsupported_variable_type_is_unknown(self):
+        r = run_task(task(), EXPRS, dict(m=dict(variables={'x': dict(type='Logic4')}, domain=[])))
+        self.assertEqual(r['status'], 'unknown')
+        self.assertIn(dict(code='UNSUPPORTED_VARIABLE_TYPE', variable='x'), r['diagnostics'])
+        r = run_task(reach_task(), EXPRS, dict(tm=dict(TM_SPEC, stateRefs={'x': dict(type='Logic4')})))
+        self.assertEqual(r['status'], 'unknown')
+        self.assertIn('UNSUPPORTED_VARIABLE_TYPE', [d['code'] for d in r['diagnostics']])
+
+    def test_model_of_other_profile_or_snapshot_is_unknown_and_matching_one_is_used(self):
+        for extra in (dict(profileId='P2'), dict(snapshotId='S2')):
+            r = run_task(task(), EXPRS, dict(m=dict(MODEL, **extra)))
+            self.assertEqual(r['status'], 'unknown', extra)
+            self.assertIn('MODEL_SCOPE_MISMATCH', [d['code'] for d in r['diagnostics']])
+        self.assertEqual(run_task(task(), EXPRS, dict(m=dict(MODEL, profileId='p', snapshotId='s')))['status'], 'sat')
+
+    def test_results_of_another_solver_version_are_retired_to_history(self):
+        cache, t = sr.ReachabilityCache(), keyed(bs_task('gap', ['x < 3', 'x > 3']))
+        self.assertTrue(cache.put(t, solve(t)))
+        self.assertEqual(cache.retire_stale(SOLVER_VERSION), 0)
+        self.assertEqual(cache.retire_stale('enum-2'), 1)
+        self.assertIsNone(cache.get(t))
+        self.assertEqual((cache.history[0]['stale'], cache.history[0]['status'], cache.history[0]['currentSolverVersion']),
+                         (True, 'sat', 'enum-2'))
 
 
 if __name__ == '__main__':

@@ -61,10 +61,15 @@ def validate_task(task):
     for key in ('timeoutMs', 'resourceLimit'):
         if key in task and (type(task[key]) is not int or task[key] <= 0):
             problems.append(f'{key} must be a positive integer')
+    ref = task.get('transitionModelRef')
+    if ref is not None and not (isinstance(ref, str) and ref.strip()):
+        problems.append('transitionModelRef must be a non-empty string')
+    if 'bound' in task and (type(task['bound']) is not int or task['bound'] < 0):
+        problems.append('bound must be a non-negative integer')
     if task.get('kind') in ('reachability', 'invariant_bounded'):
-        if not task.get('transitionModelRef'):
+        if not ref:
             problems.append('transitionModelRef required')
-        if type(task.get('bound')) is not int or task['bound'] < 0:
+        if 'bound' not in task:
             problems.append('bound required')
     return problems
 
@@ -133,6 +138,24 @@ def _input_digest(task, exprs, models):
                                        assumptions=approved))
 
 
+VARIABLE_TYPES = ('Bool', 'Int', 'Bits')
+
+
+def _model_gaps(task, model):
+    """Reasons the model cannot back a decision; each one makes the result unknown instead of sat/unsat."""
+    gaps = [dict(code='MODEL_SCOPE_MISMATCH', key=k) for k in ('snapshotId', 'profileId')
+            if k in model and model[k] != task[k]]
+    if task['kind'] == 'reachability':
+        declared = {**(model.get('states') or {}), **(model.get('inputs') or {})}
+    else:
+        if 'domain' not in model:
+            gaps.append(dict(code='LEGAL_DOMAIN_UNDEFINED'))
+        declared = model.get('variables') or {}
+    gaps += [dict(code='UNSUPPORTED_VARIABLE_TYPE', variable=n) for n, d in declared.items()
+             if isinstance(d, dict) and d.get('type') not in VARIABLE_TYPES]
+    return gaps
+
+
 def run_task(task, exprs, models, cancel=None):
     """exprs: {exprRef: expression text}; models: {key: dict(variables, domain?)} looked up by modelDigest,
     or a reachability model (states, inputs?, initial, transition) by transitionModelRef.
@@ -175,6 +198,9 @@ def run_task(task, exprs, models, cancel=None):
     if missing:
         return _result(task, 'unknown', started=started, digest=digest,
                        diagnostics=diagnostics + [dict(code='UNRESOLVED_REF', ref=m) for m in missing])
+    gaps = _model_gaps(task, model) if model else []
+    if gaps:
+        return _result(task, 'unknown', started=started, digest=digest, diagnostics=diagnostics + gaps)
     limits = dict(timeoutMs=task['timeoutMs'], maxAssignments=task['resourceLimit'])
     try:
         if kind == 'reachability':
@@ -340,10 +366,20 @@ class ReachabilityCache(SolverCache):
     def __init__(self, max_entries=256):
         super().__init__(max_entries)
         self.partials = {}
+        self.history = []
 
     def get(self, task):
         found = self._items.get(cache_key(task))
         return deepcopy(found) if found is not None else None
+
+    def retire_stale(self, solver_version):
+        """Move results produced by another solver version out of the cache, keeping them in history as stale."""
+        stale = [k for k in self._items if k[6] != solver_version]
+        for key in stale:
+            record = self._items.pop(key)
+            self.history.append(dict(record, stale=True, staleReason='SOLVER_VERSION_CHANGED',
+                                     currentSolverVersion=solver_version))
+        return len(stale)
 
     def put(self, task, result):
         if result['status'] not in ('sat', 'unsat') or result.get('solverVersion') != SOLVER_VERSION:
