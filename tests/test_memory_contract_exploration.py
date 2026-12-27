@@ -182,6 +182,27 @@ class MemoryExplorationTests(unittest.TestCase):
         self.assertTrue(all(r['reason'] == 'profile_mismatch' for r in register_memory_candidates(cells, 'P2')['rejected']))
         self.assertTrue(all(r['reason'] == 'version_mismatch' for r in register_memory_candidates(cells, 'P1', 'S9')['rejected']))
 
+    def test_stated_absence_of_init_and_reset_is_not_applicable(self):
+        mem = dict(MEM, absentFeatures={'initialization': ['A-NOINIT'], 'reset': ['A-NORST']})
+        cells = by(explore_memory(mem))
+        self.assertEqual(cells['init']['status'], 'not_applicable')
+        self.assertEqual(cells['init']['sourceAnchorRefs'], ['A-NOINIT'])
+        self.assertEqual(cells['reset']['status'], 'not_applicable')
+        self.assertEqual(cells['reset']['sourceAnchorRefs'], ['A-NORST'])
+
+    def test_unstated_init_and_reset_remain_unknown(self):
+        mem = {k: v for k, v in MEM.items() if k not in ('initializationPolicy', 'resetPolicy')}
+        cells = by(explore_memory(mem))
+        self.assertEqual(cells['init']['status'], 'unknown')
+        self.assertEqual(cells['reset']['status'], 'unknown')
+
+    def test_ledger_from_another_instance_is_stale_not_explored(self):
+        ledger = [dict(category='write_write', snapshot='S1', profile='P1', instance='U1')]
+        cells = by(explore_memory(dict(MEM, instance='U0'), ledger))
+        self.assertEqual(cells['write_write']['status'], 'stale')
+        same = by(explore_memory(dict(MEM, instance='U1'), ledger))
+        self.assertEqual(same['write_write']['status'], 'explored')
+
 
 if __name__ == '__main__':
     unittest.main()

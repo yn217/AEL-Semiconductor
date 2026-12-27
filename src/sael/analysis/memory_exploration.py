@@ -109,8 +109,9 @@ def explore_memory(memory, ledger=None):
         *[gate(c, None if byte_mask is None else (False if not byte_mask else ports_need(bool(writes))), 'byteMask',
                'byteMask' if byte_mask is None else 'no byte mask or no write port')
           for c in ('mask_all', 'mask_partial', 'mask_none')],
-        gate('init', None if memory.get('initializationPolicy') is None else True, why='initializationPolicy'),
-        gate('reset', None if memory.get('resetPolicy') is None else True, why='resetPolicy'),
+        gate('init', None if memory.get('initializationPolicy') is None else True, 'initialization',
+             'initializationPolicy'),
+        gate('reset', None if memory.get('resetPolicy') is None else True, 'reset', 'resetPolicy'),
         gate('bank_conflict', None if type(bank_count) is not int else bank_count > 1, 'bank',
              'bankCount' if type(bank_count) is not int else 'single bank'),
         gate('address_first', True),
@@ -127,7 +128,8 @@ def explore_memory(memory, ledger=None):
             continue
         if not (snapshot and profile):
             item['reason'] = 'snapshot/profile identity required to match evidence'
-        elif any(e.get('snapshot') == snapshot and e.get('profile') == profile for e in entries):
+        elif any(e.get('snapshot') == snapshot and e.get('profile') == profile and e.get('instance') == instance
+                 for e in entries):
             item['status'] = 'explored'
         elif any(e.get('snapshot') and e.get('profile') for e in entries):
             item['status'] = 'stale'
