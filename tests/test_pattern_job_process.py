@@ -17,7 +17,7 @@ sys.path.insert(0, str(ROOT / "tests"))
 import model_loader
 import serve
 from task_router import ProviderSpec
-from test_pattern_task import LocalPatternProvider
+from test_pattern_task import LocalPatternProvider, approved_offline_policy
 
 
 def child(project, cache, ready, log, mode):
@@ -41,7 +41,8 @@ def child(project, cache, ready, log, mode):
     server.state = serve.State(SimpleNamespace(project=Path(project), profile=None, server_port=server.server_port,
         task_cache=Path(cache), task_providers=(ProviderSpec("MODEL-B", provider.model_id,
         frozenset({"propose_pattern"}), 500_000, frozenset({"internal"}), is_local=True),),
-        task_adapters={"MODEL-B": provider}, external_send_enabled=False))
+        task_adapters={"MODEL-B": provider}, external_send_enabled=False,
+        ai_work_policy=approved_offline_policy()))
     server.project = server.state.project
     model = server.state.publish(model_loader.load(Path(project)))
     ready_path = Path(ready)
