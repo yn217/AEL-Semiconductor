@@ -804,6 +804,8 @@ class IRStore:
     def __init__(self, traces=()):
         self._nodes = {}
         self._mappings = {}
+        self._node_keys_by_id = {}
+        self._mapping_ids_by_node = {}
         self._traces = frozenset(traces)
 
     @staticmethod
@@ -813,7 +815,7 @@ class IRStore:
         return (node["layer"], None, None, node["id"])
 
     def _matches(self, layer, node_id):
-        return [k for k in self._nodes if k[0] == layer and k[3] == node_id]
+        return self._node_keys_by_id.get((layer, node_id), ())
 
     def _single(self, layer, node_id):
         keys = self._matches(layer, node_id)
@@ -827,6 +829,7 @@ class IRStore:
         if key in self._nodes:
             raise IRError(f"同一レイヤ・同一版の同名レコードは上書き不可: {key}")
         self._nodes[key] = copy.deepcopy(node)
+        self._node_keys_by_id.setdefault((node["layer"], node["id"]), []).append(key)
         return key
 
     def _resolve_ref(self, ref):
@@ -895,6 +898,9 @@ class IRStore:
             if node["layer"] in ANALYSIS_LAYERS:
                 stored[field].update(snapshotId=node["snapshotId"], profileId=node["profileId"])
         self._mappings[mid] = stored
+        for field in ("fromRef", "toRef"):
+            key = self._resolve_ref(stored[field])
+            self._mapping_ids_by_node.setdefault(key, []).append(mid)
         return mid
 
     def mappings_for(self, layer, node_id, snapshot_id=None, profile_id=None):
@@ -904,8 +910,7 @@ class IRStore:
         key = self._resolve_ref(ref)
         if key is None:
             return []
-        return [copy.deepcopy(m) for m in self._mappings.values()
-                if any(self._resolve_ref(m[k]) == key for k in ("fromRef", "toRef"))]
+        return [copy.deepcopy(self._mappings[mid]) for mid in self._mapping_ids_by_node.get(key, ())]
 
 
 def id_scope(layer):
