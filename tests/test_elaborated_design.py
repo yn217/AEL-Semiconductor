@@ -584,6 +584,15 @@ class ReresolutionTests(unittest.TestCase):
         self.assertEqual(ed.reresolution_candidates(None, None), [])
         self.assertEqual(ed.reresolution_candidates({'items': ['x', {}]}, [5]), [])
 
+    def test_change_impact_carries_reresolution_when_current_items_given(self):
+        now = [ITEMS[0], dict(path='top.v0', parent='top', module='leaf', artifactId='F2')]
+        r = ed.change_impact(stored(DATA), deepcopy(DATA), current_items=now)
+        self.assertEqual([x['oldPath'] for x in r['reresolution']], ['top.u0', 'top.u1'])
+        self.assertTrue(all(x['autoReplaced'] is False and x['candidates'] == ['top.v0'] for x in r['reresolution']))
+
+    def test_change_impact_without_current_items_has_no_reresolution(self):
+        self.assertEqual(ed.change_impact(stored(DATA), deepcopy(DATA))['reresolution'], [])
+
 
 class StagedImpactTests(unittest.TestCase):
     def stages(self, result):
@@ -1291,6 +1300,12 @@ class StructuredIdentityTests(unittest.TestCase):
         nested = self.row([top, dict(kind='instance', name='a'), dict(kind='instance', name='b')], 'F3')
         rows = ed.reresolution_candidates(dict(items=[escaped, nested]), [nested])
         self.assertEqual([(r['oldArtifactId'], r['status']) for r in rows], [('F2', 'candidates')])
+
+    def test_same_instance_id_with_changed_definition_is_present_not_a_candidate(self):
+        top = dict(kind='instance', name='top')
+        before = self.row([top, dict(kind='instance', name='u0')], 'F2', module='leaf')
+        after = self.row([top, dict(kind='instance', name='u0')], 'F3', module='other')
+        self.assertEqual(ed.reresolution_candidates(dict(items=[before]), [after]), [])
 
     def test_quality_gate_flags_only_repeated_identities(self):
         top = dict(kind='instance', name='top')

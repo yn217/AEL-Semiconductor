@@ -4179,9 +4179,10 @@ class Handler(BaseHTTPRequestHandler):
                         # The background worker already compared the same baseline using its input.
                         impact = dict(result["_impact"])
                     else:
-                        impact = elaboration.impact(previous.elaboration_result, elaboration.payload(model))
+                        impact = elaborated_design.change_impact(previous.elaboration_result, elaboration.payload(model),
+                                                                 current_items=items)
                     impact["baselineSnapshotId"] = previous.snapshot_id
-                    for key in ("affectedPaths", "unaffectedPaths", "connectionPaths"):
+                    for key in ("affectedPaths", "unaffectedPaths", "connectionPaths", "reresolution"):
                         if key not in impact:
                             continue
                         impact[key + "Total"] = len(impact[key])

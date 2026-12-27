@@ -795,7 +795,8 @@ def run(model, cancel_event=None, baseline=None):
         if cancel_event is not None and cancel_event.is_set():
             raise IndexCancelled("Elaboration canceled")
         try:
-            result["_impact"] = impact(baseline, data)
+            import elaborated_design
+            result["_impact"] = elaborated_design.change_impact(baseline, data, current_items=result["items"])
         except (ValueError, KeyError, TypeError, OSError):
             # An unavailable comparison must not discard a successful elaboration.
             pass
