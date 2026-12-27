@@ -4,6 +4,10 @@ import json
 import sqlite3
 import time
 import uuid
+from collections import OrderedDict
+from threading import Lock
+
+_base_cache_lock = Lock()
 
 from sael.review import spec_review_decision as decisions
 from sael.source.model_loader import profiles
@@ -18,6 +22,8 @@ def database(model):
     db.execute("""CREATE INDEX IF NOT EXISTS decisions_target ON decisions (
         json_extract(body,'$.targetId'), json_extract(body,'$.profileId'),
         json_extract(body,'$.reviewKind'), json_extract(body,'$.scope'))""")
+    db.execute("""CREATE INDEX IF NOT EXISTS decisions_queue_scope ON decisions (
+        json_extract(body,'$.profileId'), json_extract(body,'$.reviewKind'), json_extract(body,'$.scope'))""")
     db.execute("CREATE TABLE IF NOT EXISTS review_queues (id TEXT PRIMARY KEY, created REAL, binding TEXT, members TEXT)")
     return db
 
@@ -52,6 +58,36 @@ def latest(db, ob):
     return ob
 
 
+def latest_many(db, obligations):
+    """Resolve a queue with one indexed query for its profile and review kind."""
+    if not obligations:
+        return []
+    first = obligations[0]
+    rows = db.execute("""SELECT d.rowid, d.body FROM decisions d
+        JOIN (SELECT id, MAX(version) AS version FROM decisions
+              WHERE json_extract(body,'$.profileId')=? AND json_extract(body,'$.reviewKind')=?
+                AND json_extract(body,'$.scope')=? GROUP BY id) latest
+          ON d.id=latest.id AND d.version=latest.version ORDER BY d.rowid""",
+        (first["profileId"], first["reviewKind"], first["scope"])).fetchall()
+    by_id, by_target = {}, {}
+    for _, body in rows:
+        decision = json.loads(body)
+        by_id[decision["id"]] = decision
+        by_target[decision["targetId"]] = decision
+    result = []
+    for ob in obligations:
+        current = by_id.get(ob["id"])
+        previous = by_target.get(ob["targetId"])
+        if current:
+            result.append(current)
+        elif previous and previous["state"] == "approved":
+            result.append(dict(ob, state="expired", previousObligationId=previous["id"],
+                               previousSnapshotId=previous["snapshotId"]))
+        else:
+            result.append(ob)
+    return result
+
+
 def source_order(model, record):
     positions = []
     for anchor in record.get("sourceAnchors", ()):
@@ -63,6 +99,27 @@ def source_order(model, record):
     return (not bool(positions), min(positions) if positions else ("", 0, 0), record["id"])
 
 
+def base_queue(model, kind):
+    """Cache immutable snapshot-derived obligations; decisions remain live in SQLite."""
+    key = (model.snapshot_id, model.profile, kind)
+    with _base_cache_lock:
+        cache = getattr(model, "_spec_review_bases", None)
+        if cache is None:
+            cache = model._spec_review_bases = OrderedDict()
+        if key in cache:
+            cache.move_to_end(key)
+            return cache[key]
+    records = sorted((r for r in model.by_kind.get("Requirement", ()) if model.profile in profiles(r)),
+                     key=lambda r: source_order(model, r))
+    obligations = [obligation(model, record["id"], kind) for record in records]
+    with _base_cache_lock:
+        cache[key] = (records, obligations)
+        cache.move_to_end(key)
+        while len(cache) > 2:
+            cache.popitem(last=False)
+        return cache[key]
+
+
 def page(model, kind, offset=0, *, order="source", state="all", priority="all", queue_id=None):
     if kind not in decisions.REVIEW_KINDS or type(offset) is not int or offset < 0:
         raise ValueError("Invalid review page")
@@ -71,10 +128,9 @@ def page(model, kind, offset=0, *, order="source", state="all", priority="all", 
     if queue_id is not None and (not isinstance(queue_id, str) or len(queue_id) != 32):
         raise ValueError("Queue changed or expired")
     binding = json.dumps([model.snapshot_id, model.profile, kind, order, state, priority])
-    records = sorted((r for r in model.by_kind.get("Requirement", ()) if model.profile in profiles(r)),
-                     key=lambda r: source_order(model, r))
+    records, obligations = base_queue(model, kind)
     with closing(database(model)) as db:
-        queue = [(record, latest(db, obligation(model, record["id"], kind))) for record in records]
+        queue = list(zip(records, latest_many(db, obligations)))
         # The registered requirement set does not establish complete source extraction.
         counts = decisions.aggregate((ob["id"] for _, ob in queue), (ob for _, ob in queue),
                                      source_fully_analyzed=False)

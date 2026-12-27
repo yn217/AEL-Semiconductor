@@ -1,4 +1,6 @@
 import {renderReviewHistory} from './spec-review-history.mjs'
+import {createReviewDraftHistory} from './review-draft-history.mjs'
+import {createReviewSessionDrafts, clearReviewSessionDrafts} from './review-session-drafts.mjs'
 
 export function setupSpecReview(button, {request, snapshot, getRequirement}) {
   const dialog = document.createElement('dialog')
@@ -25,6 +27,10 @@ export function setupSpecReview(button, {request, snapshot, getRequirement}) {
         <option value="request_evidence">根拠追加要求</option>
       </select></label>
       <label>理由 <textarea data-reason maxlength="2000"></textarea></label>
+      <div><button type="button" data-keep disabled>このタブのセッションに Draft を保持</button>
+      <button type="button" data-restore hidden>保持した Draft を復元</button></div>
+      <div><button type="button" data-undo disabled>Draft を元に戻す</button>
+      <button type="button" data-redo disabled>Draft をやり直す</button></div>
       <label><input type="checkbox" data-confirm> 対象版・原文・判断範囲を確認</label>
       <button data-save disabled>判断を記録</button>
       <button type="button" data-save-next disabled>記録して次へ</button>
@@ -32,15 +38,17 @@ export function setupSpecReview(button, {request, snapshot, getRequirement}) {
   document.body.append(dialog)
   const el = name => dialog.querySelector('[data-' + name + ']')
   let offset = 0, next = null, selected = null, page = null, generation = 0, previewGeneration = 0, busy = false
-  let savedItem = null, queueId = null
-  const drafts = new Map()
+  let savedItem = null, queueId = null, previewController = null
+  const drafts = new Map(), history = createReviewDraftHistory()
+  const sessionDrafts = createReviewSessionDrafts(sessionStorage, snapshot)
+  window.addEventListener('sael:permission-revoked', () => revokeAccess(), {once:true})
   let correctionOf = null
   let accessLost = false
   function revokeAccess() {
     if (accessLost) return
     accessLost = true
-    generation++; previewGeneration++
-    drafts.clear()
+    generation++; previewGeneration++; previewController?.abort()
+    drafts.clear(); history.clear(); clearReviewSessionDrafts(sessionStorage)
     selected = page = next = null
     dialog.close()
     dialog.replaceChildren()
@@ -64,12 +72,25 @@ export function setupSpecReview(button, {request, snapshot, getRequirement}) {
     el('save').disabled = busy || !selected || !el('confirm').checked ||
       ((correctionOf !== null || el('action').value !== 'approve') && !el('reason').value.trim()) ||
       (el('action').value === 'approve' && !selected.anchors.length)
+    el('keep').disabled = busy || !selected
+    el('restore').hidden = !selected || !sessionDrafts.read(selected.obligation)
+    el('restore').disabled = busy
+    const availability = history.available(selected?.obligation.id)
+    el('undo').disabled = busy || !availability.undo
+    el('redo').disabled = busy || !availability.redo
     const index = page?.items.findIndex(item => item.obligation.id === selected?.obligation.id) ?? -1
     el('save-next').disabled = el('save').disabled || index < 0 ||
       (index === page.items.length - 1 && next === null)
   }
   function choose(item) {
+    previewController?.abort()
     selected = item
+    for (const row of el('queue').querySelectorAll('button[data-obligation]')) {
+      const active = row.dataset.obligation === item.obligation.id
+      row.tabIndex = active ? 0 : -1
+      if (active) row.setAttribute('aria-current', 'true')
+      else row.removeAttribute('aria-current')
+    }
     correctionOf = null
     el('reason').placeholder = ''
     previewGeneration++
@@ -93,7 +114,9 @@ export function setupSpecReview(button, {request, snapshot, getRequirement}) {
         const end = Math.min(span.endLine, span.startLine + 7)
         const path = [anchor.artifact, anchor.hash, span.startLine, span.startColumn,
           end, end === span.endLine ? span.endColumn : 1].join('/')
-        const response = await request('/api/range/' + path)
+        previewController?.abort()
+        const controller = previewController = new AbortController()
+        const response = await request('/api/range/' + path, {signal:controller.signal})
         if (response.status === 401 || response.status === 403) {
           revokeAccess()
           return
@@ -130,13 +153,16 @@ export function setupSpecReview(button, {request, snapshot, getRequirement}) {
       el('confirm').checked = false
       el('reason').placeholder = 'v' + current.version + ' の訂正理由'
       el('reason').focus()
+      recordDraft()
       update()
     }})
     if (item.anchors[0]?.hash) excerpt(item.anchors[0])
     else preview.textContent = '原文位置は未解決です。'
     const draft = drafts.get(ob.id)
+    correctionOf = draft?.correctionOf ?? null
     el('action').value = draft?.action || 'hold'
     el('reason').value = draft?.reason ?? ob.reason ?? ''
+    history.seed(ob.id, {action:el('action').value, reason:el('reason').value, correctionOf})
     el('confirm').checked = false
     update()
   }
@@ -144,6 +170,7 @@ export function setupSpecReview(button, {request, snapshot, getRequirement}) {
     if (accessLost) return
     const ticket = ++generation
     selected = null
+    previewController?.abort(); previewGeneration++
     el('return').hidden = true
     el('detail').replaceChildren()
     el('queue').replaceChildren()
@@ -169,6 +196,8 @@ export function setupSpecReview(button, {request, snapshot, getRequirement}) {
         const row = document.createElement('button')
         row.textContent = item.obligation.priority + (item.prioritySource === 'default' ? '（既定）' : '') + ' · ' +
           item.obligation.targetId + ' · ' + item.title + ' · ' + item.obligation.state
+        row.dataset.obligation = item.obligation.id
+        row.tabIndex = -1
         row.onclick = () => choose(item)
         el('queue').append(row)
       }
@@ -181,10 +210,36 @@ export function setupSpecReview(button, {request, snapshot, getRequirement}) {
       if (ticket === generation) el('status').textContent = error.message
     }
   }
+  el('queue').setAttribute('aria-label', '仕様レビュー対象一覧')
+  el('queue').addEventListener('keydown', async event => {
+    const row = event.target.closest('button[data-obligation]')
+    if (!row || !page || !['ArrowUp','ArrowDown','Home','End','PageUp','PageDown'].includes(event.key)) return
+    event.preventDefault()
+    const index = page.items.findIndex(item => item.obligation.id === row.dataset.obligation)
+    if (index < 0) return
+    let destination = index
+    if (event.key === 'Home') destination = 0
+    if (event.key === 'End') destination = page.items.length - 1
+    if (event.key === 'ArrowUp') destination--
+    if (event.key === 'ArrowDown') destination++
+    const backwards = event.key === 'PageUp' || (event.key === 'ArrowUp' && destination < 0)
+    const forwards = event.key === 'PageDown' || (event.key === 'ArrowDown' && destination >= page.items.length)
+    if (backwards || forwards) {
+      const start = backwards ? Math.max(0, offset - 50) : next
+      if (start === null || start === offset) return
+      await load(start)
+      if (accessLost || offset !== start || !page?.items.length) return
+      destination = backwards ? page.items.length - 1 : 0
+    }
+    if (!page?.items[destination]) return
+    choose(page.items[destination])
+    el('queue').querySelector('[aria-current="true"]')?.focus()
+  })
   el('kind').onchange = () => { queueId = null; load() }
   for (const name of ['state', 'priority', 'order']) el(name).onchange = () => { queueId = null; load() }
   el('prev').onclick = () => load(Math.max(0, offset - 50))
   el('next').onclick = () => { if (next !== null) load(next) }
+  dialog.addEventListener('close', () => { previewController?.abort(); previewGeneration++; generation++ })
   el('close').onclick = () => dialog.close()
   el('restart').onclick = () => { queueId = null; load() }
   el('return').onclick = () => {
@@ -192,12 +247,60 @@ export function setupSpecReview(button, {request, snapshot, getRequirement}) {
     choose(savedItem)
     el('status').textContent = '記録した対象を表示しています。現在のフィルター外です。'
   }
-  el('form').oninput = () => {
+  function recordDraft() {
     if (!selected) return
-    drafts.set(selected.obligation.id, {action:el('action').value, reason:el('reason').value, key:crypto.randomUUID()})
+    const value = {action:el('action').value, reason:el('reason').value, correctionOf}
+    history.push(selected.obligation.id, value)
+    drafts.set(selected.obligation.id, {...value, key:crypto.randomUUID()})
     el('confirm').checked = false
     update()
   }
+  function moveDraft(direction) {
+    if (!selected || busy) return
+    const value = history.move(selected.obligation.id, direction)
+    if (!value) return
+    correctionOf = value.correctionOf
+    el('action').value = value.action
+    el('reason').value = value.reason
+    el('reason').placeholder = correctionOf === null ? '' : 'v' + correctionOf + ' の訂正理由'
+    drafts.set(selected.obligation.id, {...value, key:crypto.randomUUID()})
+    el('confirm').checked = false
+    update()
+  }
+  let composing = false
+  el('form').addEventListener('compositionstart', () => { composing = true })
+  el('form').addEventListener('compositionend', () => { composing = false; recordDraft() })
+  el('form').oninput = event => {
+    if (!composing && !event.isComposing && [el('action'), el('reason')].includes(event.target)) recordDraft()
+  }
+  el('keep').onclick = () => {
+    if (!selected) return
+    const value = {action:el('action').value, reason:el('reason').value, correctionOf}
+    el('status').textContent = sessionDrafts.save(selected.obligation, value)
+      ? 'Draft をこのタブのセッションに保持しました。' : 'Draft を保持できませんでした。'
+    update()
+  }
+  el('restore').onclick = () => {
+    if (!selected) return
+    const value = sessionDrafts.read(selected.obligation)
+    if (!value || !confirm('現在の入力を保持した Draft で置き換えますか？')) return
+    correctionOf = value.correctionOf
+    el('action').value = value.action
+    el('reason').value = value.reason
+    el('reason').placeholder = correctionOf === null ? '' : 'v' + correctionOf + ' の訂正理由'
+    recordDraft()
+    el('status').textContent = '版を確認して Draft を復元しました。'
+  }
+  el('undo').onclick = () => moveDraft('undo')
+  el('redo').onclick = () => moveDraft('redo')
+  el('form').addEventListener('keydown', event => {
+    if (composing || event.isComposing || !(event.ctrlKey || event.metaKey) || event.altKey) return
+    const key = event.key.toLowerCase()
+    const direction = key === 'z' ? (event.shiftKey ? 'redo' : 'undo') : key === 'y' ? 'redo' : null
+    if (!direction || !history.available(selected?.obligation.id)[direction]) return
+    event.preventDefault()
+    moveDraft(direction)
+  })
   el('confirm').onchange = update
   el('save-next').onclick = () => saveDecision(true)
   el('form').onsubmit = event => {
@@ -217,7 +320,8 @@ export function setupSpecReview(button, {request, snapshot, getRequirement}) {
         action, reason:el('reason').value, ...(correctionOf !== null ? {correctionOf} : {}),
         approvedScope:action === 'approve' ? [ob.reviewKind] : null,
         key:draft.key, confirmed:true}})
-      drafts.delete(ob.id)
+      drafts.delete(ob.id); history.remove(ob.id); sessionDrafts.remove(ob)
+      if (!dialog.open) return
       const recordedIndex = page?.items.findIndex(entry => entry.obligation.id === ob.id) ?? -1
       if (recordedIndex >= 0) page.items[recordedIndex] = {...page.items[recordedIndex], obligation:recorded}
       if (advance) {

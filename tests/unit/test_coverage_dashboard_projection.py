@@ -9,6 +9,32 @@ from reference_workbench import scope_binding
 
 
 class DashboardTest(unittest.TestCase):
+    def test_detail_views_keep_original_denominator_and_distinguish_exclusions(self):
+        scope = dict(coverageScopeId="scope", snapshotId="snap", profileId="profile", generation=1,
+                     documents=[dict(sourceId="doc")])
+        binding = scope_binding(scope)
+        with tempfile.TemporaryDirectory() as root:
+            (Path(root) / ".sael" / "coverage").mkdir(parents=True)
+            db = coverage.open_db(root)
+            db.execute("INSERT INTO snapshots VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                       (binding, "metric", "COV-004", "PROCESSED", "{}", "token", "PROVISIONAL",
+                        "PUBLISHED", 4, "4", "[]", "{}", 1))
+            for i, (processed, approved, excluded) in enumerate(
+                    [(1, 1, 0), (1, 0, 0), (0, 0, 1), (0, 0, 0)]):
+                db.execute("INSERT INTO members VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                           (binding, "metric", str(i), i, processed, 0, approved, 0, 0, excluded, "[]", "{}", 0, 0))
+                db.execute("INSERT INTO groups VALUES (?,?,?,?)", (binding, "metric", "doc", str(i)))
+            db.close()
+            with patch.object(dashboard, "describe", return_value=({"token": "token"}, None)):
+                remaining = dashboard.page(root, scope, "metric", "remaining", document="doc")
+                self.assertEqual([r["id"] for r in remaining["items"]], ["1", "3"])
+                self.assertEqual((remaining["denominator"], remaining["remaining"], remaining["filteredCount"]), (4, 2, 2))
+                self.assertEqual([r["id"] for r in dashboard.page(root, scope, "metric", "unmet")["items"]], ["2", "3"])
+                self.assertEqual([r["id"] for r in dashboard.page(root, scope, "metric", "unprocessed")["items"]], ["2", "3"])
+                self.assertEqual(dashboard.page(root, scope, "metric", "denominator")["filteredCount"], 4)
+                with self.assertRaises(ValueError):
+                    dashboard.page(root, scope, "metric", "invalid")
+
     def test_scoped_projection_and_paging(self):
         scope = dict(coverageScopeId="scope", snapshotId="snap", profileId="profile", generation=1,
                      documents=[dict(sourceId="doc")], denominatorState="PROVISIONAL")
