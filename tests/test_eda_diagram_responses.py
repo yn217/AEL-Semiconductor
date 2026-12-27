@@ -26,6 +26,20 @@ def validator(path, status, method='get'):
 
 
 class ArtifactReadResponses(unittest.TestCase):
+    def test_diagram_selection_context_roundtrip(self):
+        import diagram
+        art = 'ART-FIFO-DIAGRAM'
+        target = diagram.target(self.model, art, 'write_gate')
+        request = dict(snapshotId=self.model.snapshot_id, profileId=self.model.profile,
+                       diagramId=art, targets=[target, dict(target, profileId='other')])
+        status, result = self.post('/api/v1/diagram/selection-resolve', request)
+        self.assertEqual(status, 200, result)
+        self.assertEqual(result['resolved'][0]['target'], target)
+        self.assertTrue(result['resolved'][0]['links'][0]['anchors'])
+        self.assertEqual(result['versionMismatch'][0]['profileId'], 'other')
+        status, _ = self.post('/api/v1/diagram/selection-resolve', dict(request, profileId='other'))
+        self.assertEqual(status, 409)
+
     @classmethod
     def setUpClass(cls):
         server = SimpleNamespace(project=ROOT / 'examples/sync_fifo', profile=None, server_port=8765,

@@ -67,6 +67,21 @@ def check_version(binding, request, meta):
     return None
 
 
+def signal_registry(binding):
+    """Reject ambiguous chart IDs rather than silently taking the last entry."""
+    signals = binding.get('signals')
+    if not isinstance(signals, list):
+        return None
+    result = {}
+    for signal in signals:
+        if not isinstance(signal, dict) or not isinstance(signal.get('signalId'), str) or not signal['signalId']:
+            return None
+        if signal['signalId'] in result:
+            return None
+        result[signal['signalId']] = signal
+    return result
+
+
 def resolve(binding, request, meta, wave_signals):
     """Map a chart signal/cycle range to VCD signal ids and an inclusive tick window."""
     bad = check_version(binding, request, meta)
@@ -89,7 +104,9 @@ def resolve(binding, request, meta, wave_signals):
     by_path = {}
     for sid, name, width in wave_signals:
         by_path.setdefault(name, []).append((sid, width))
-    declared = {s.get("signalId"): s for s in binding.get("signals", []) if isinstance(s, dict)}
+    declared = signal_registry(binding)
+    if declared is None:
+        return fail('invalidRequest', reason='signalRegistry')
     mapped, missing, mismatched = [], [], []
     for chart_id in ids:
         entry = declared.get(chart_id)
@@ -119,21 +136,32 @@ def resolve(binding, request, meta, wave_signals):
                 runId=binding.get("runId"), waveHash=meta["hash"])
 
 
-def reverse(binding, meta, wave_signals, wave_signal_id, tick, domain_id):
+def reverse(binding, meta, wave_signals, wave_signal_id, tick, domain_id, chart_version=None):
     """Map a VCD signal and tick back to the chart signal and cycle in an explicit domain."""
+    if chart_version is not None:
+        bad = check_version(binding, chart_version, meta)
+        if bad:
+            return bad
     if not binding.get("waveHash") or binding["waveHash"] != meta.get("hash"):
         return fail("versionMismatch", reason="wave")
+    declared = signal_registry(binding)
+    if declared is None:
+        return fail('invalidRequest', reason='signalRegistry')
     domain = domain_of(binding, domain_id)
     if domain is None:
         return fail("unsupported", reason="clockDomain", domainId=domain_id)
-    names = {sid: name for sid, name, _ in wave_signals}
+    if unit_fs(meta.get('scale', '')) != unit_fs(domain.get('timeUnit', '')) or unit_fs(meta.get('scale', '')) is None:
+        return fail('unsupported', reason='timeUnit')
+    names = {sid: (name, width) for sid, name, width in wave_signals}
     if wave_signal_id not in names:
         return fail("missing", waveSignalId=wave_signal_id)
-    owners = [s for s in binding.get("signals", []) if s.get("wavePath") == names[wave_signal_id]
+    name, width = names[wave_signal_id]
+    owners = [s for s in declared.values() if s.get("wavePath") == name and s.get('width') == width
               and s.get("domainId") == domain_id]
     if len(owners) != 1:
         return fail("domainOrSignalMismatch", waveSignalId=wave_signal_id)
     converted = tick_to_cycle(domain, tick)
     if converted is None:
         return fail("outOfRange", tick=tick)
-    return dict(status="ok", signalId=owners[0]["signalId"], cycle=converted[0], exact=converted[1], domainId=domain_id)
+    return dict(status="ok", signalId=owners[0]["signalId"], cycle=converted[0], exact=converted[1], domainId=domain_id,
+                chartVersionChecked=chart_version is not None)
