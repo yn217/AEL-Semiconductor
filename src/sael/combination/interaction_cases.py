@@ -384,7 +384,7 @@ def register_csr_candidates(result, profile_id, spec_version=None):
             for cid in info["caseIds"]:
                 unknown = sorted(k for k, v in cases[cid]["expectations"].items() if v["value"] == "unknown")
                 registered.append(dict(common, id=cid, explorationState="explored", reason=None,
-                                       unknownChannels=unknown))
+                                       inputs=dict(cases[cid]["inputs"]), unknownChannels=unknown))
         else:
             registered.append(dict(common, id=f"CSR-{axis}", explorationState=info["status"],
                                    reason=info.get("reason"), unknownChannels=[]))

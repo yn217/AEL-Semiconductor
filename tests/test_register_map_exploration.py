@@ -9,6 +9,8 @@ import register_map_exploration as rme
 REG = dict(width=16, fields=[
     dict(name="A", lsb=0, msb=3, access="RW", reset=0),
     dict(name="F", lsb=4, msb=4, access="W1C", reset=0)])
+SUPERSET = dict(old=1, data=2, address=0x3, size=4, access="read", locked=True, shadowPending=True, reset=0,
+                hwSet=0, swClear=0, byteEnable=1)
 
 
 def explored(axis, **case):
@@ -20,9 +22,10 @@ class Exploration(unittest.TestCase):
         reg = dict(width=16, fields=[dict(name="A", lsb=0, msb=3, access="RW"),
                                     dict(name="RO", lsb=4, msb=7, access="RO"),
                                     dict(name="B", lsb=8, msb=11, access="RW")])
-        result = rme.explore(reg, explored("byte_enable", old=0xffff, data=0, byteEnable=1))
-        self.assertEqual(result["cases"][0]["expectations"]["nonTargetBits"]["value"],
-                         dict(mask=0xfff0, value=0xfff0))
+        result = rme.explore(reg, explored("byte_enable", old=0xffff, data=0, byteEnable=1, anchorRefs=["ANC-1"]))
+        case = result["cases"][0]
+        self.assertEqual(case["expectations"]["nonTargetBits"]["value"], dict(mask=0x0ff0, value=0x0ff0))
+        self.assertEqual(case["unownedMask"], 0xf000)
 
     def test_default_is_unexplored_and_not_applicable_needs_reason(self):
         r = rme.explore(REG, {})
@@ -37,39 +40,66 @@ class Exploration(unittest.TestCase):
         r = rme.explore(REG, explored("byte_enable", old=0xFFFF, data=0, byteEnable=1, anchorRefs=["ANC-2"]))
         e = r["cases"][0]["expectations"]
         self.assertEqual(e["fieldUpdate"]["value"], {"A": 0, "F": 1})   # W1C with data 0 keeps the bit
-        self.assertEqual(e["nonTargetBits"]["value"], dict(mask=0xFFE0, value=0xFFE0))
+        self.assertEqual(e["nonTargetBits"]["value"], dict(mask=0, value=0))
+        self.assertEqual(r["cases"][0]["unownedMask"], 0xFFE0)
         self.assertEqual(e["response"]["value"], "unknown")
         self.assertFalse(r["cases"][0]["behaviorVerified"])
 
-    def test_race_without_priority_is_unknown(self):
-        r = rme.explore(REG, explored("sw_clear_hw_set", old=1, swClear=1, hwSet=1))
+    def test_derived_values_without_source_anchor_are_unknown(self):
+        r = rme.explore(REG, explored("byte_enable", old=0xFFFF, data=0, byteEnable=1))
+        e = r["cases"][0]["expectations"]
+        for key in rme.EXPECTATIONS:
+            self.assertEqual(e[key]["value"], "unknown", key)
+
+    def test_race_needs_priority_and_its_own_anchor(self):
+        r = rme.explore(REG, explored("sw_clear_hw_set", old=1, swClear=1, hwSet=1, anchorRefs=["ANC-4"]))
         self.assertEqual(r["cases"][0]["expectations"]["fieldUpdate"]["value"], "unknown")
-        r = rme.explore(REG, explored("sw_clear_hw_set", old=1, swClear=1, hwSet=1, priority="hw_set"))
-        self.assertEqual(r["cases"][0]["expectations"]["fieldUpdate"]["value"], 1)
+        r = rme.explore(REG, explored("sw_clear_hw_set", old=1, swClear=1, hwSet=1, priority="hw_set",
+                                      anchorRefs=["ANC-4"]))
+        self.assertEqual(r["cases"][0]["expectations"]["fieldUpdate"]["value"], "unknown")
+        r = rme.explore(REG, explored("sw_clear_hw_set", old=1, swClear=1, hwSet=1, priority="hw_set",
+                                      anchorRefs=["ANC-4"], priorityAnchorRefs=["ANC-5"]))
+        fu = r["cases"][0]["expectations"]["fieldUpdate"]
+        self.assertEqual((fu["value"], fu["basis"]), (1, ["ANC-4", "ANC-5"]))
 
     def test_no_rule_axis_stays_unknown_and_unanchored_value_is_ignored(self):
-        r = rme.explore(REG, explored("permission", expected=dict(response=dict(value="SLVERR"))))
+        r = rme.explore(REG, explored("permission", address=0, access="read",
+                                      expected=dict(response=dict(value="SLVERR"))))
         self.assertEqual(r["cases"][0]["expectations"]["response"]["value"], "unknown")
         given = dict(response=dict(value="SLVERR", anchorRefs=["ANC-3"]))
-        r = rme.explore(REG, explored("permission", expected=given))
+        r = rme.explore(REG, explored("permission", address=0, access="read", expected=given))
         self.assertEqual(r["cases"][0]["expectations"]["response"]["basis"], ["ANC-3"])
 
     def test_obligation_mapping_and_errors(self):
-        d = explored("lock_write")
+        d = explored("lock_write", locked=True, data=1)
         r = rme.explore(REG, d, {"lock_write": ["OB-1"]})
         self.assertEqual(r["axes"]["lock_write"]["obligationRefs"], ["OB-1"])
         self.assertEqual(rme.explore(REG, d)["unmappedObligations"], ["lock_write"])
-        for bad in (explored("nope"),
+        for bad in (explored("nope", locked=True, data=1),
                     {"lock_write": dict(status="done")},
                     {"lock_write": dict(status="explored", cases=[])},
-                    explored("byte_enable", old=1, data=70000),
-                    explored("permission", expected=dict(bogus={}))):
+                    explored("byte_enable", old=1, data=70000, byteEnable=1),
+                    explored("permission", address=0, access="read", expected=dict(bogus={}))):
             with self.assertRaises(ValueError):
                 rme.explore(REG, bad)
 
+    def test_empty_or_partial_cases_are_rejected(self):
+        partial = (("hit_miss", {}), ("sw_clear_hw_set", dict(old=1, swClear=1)),
+                   ("byte_enable", dict(old=1, data=0)), ("read_hw_update", dict(old=0)))
+        for axis, case in partial:
+            with self.assertRaises(ValueError, msg=axis):
+                rme.explore(REG, explored(axis, **case))
+        with self.assertRaises(ValueError):
+            rme.explore(REG, {"hit_miss": dict(status="explored", cases=[{}])})
+
+    def test_expectation_without_value_is_rejected(self):
+        with self.assertRaises(ValueError):
+            rme.explore(REG, explored("permission", address=0, access="read",
+                                      expected=dict(response=dict(anchorRefs=["ANC-1"]))))
+
     def test_unknown_access_yields_unknown_update(self):
         reg = dict(width=8, fields=[dict(name="X", lsb=0, msb=7, access="??", reset=0)])
-        r = rme.explore(reg, explored("old_value", old=1, data=2))
+        r = rme.explore(reg, explored("old_value", old=1, data=2, anchorRefs=["ANC-1"]))
         self.assertEqual(r["cases"][0]["expectations"]["fieldUpdate"]["value"], "unknown")
 
 
@@ -78,7 +108,7 @@ class NoRuleAxesAndRegistration(unittest.TestCase):
         self.assertEqual(set(rme.NO_RULE_AXES),
                          {"hit_miss", "alignment", "permission", "lock_write", "shadow_commit_reset", "read_hw_update"})
         for axis in rme.NO_RULE_AXES:
-            r = rme.explore(REG, explored(axis, old=1, data=2, address=0x3, locked=True, shadowPending=True))
+            r = rme.explore(REG, explored(axis, expected=dict(), **SUPERSET))
             self.assertEqual(r["axes"][axis]["derivation"], "none")
             for key in rme.EXPECTATIONS:
                 self.assertEqual(r["cases"][0]["expectations"][key]["value"], "unknown", (axis, key))
@@ -88,7 +118,7 @@ class NoRuleAxesAndRegistration(unittest.TestCase):
     def test_boundary_lock_write_and_shadow_commit_reset_use_only_anchored_values(self):
         for axis in ("lock_write", "shadow_commit_reset", "read_hw_update", "alignment", "hit_miss"):
             given = dict(fieldUpdate=dict(value=dict(A=1)), nonTargetBits=dict(value=0, anchorRefs=["ANC-9"]))
-            r = rme.explore(REG, explored(axis, expected=given))
+            r = rme.explore(REG, explored(axis, expected=given, **SUPERSET))
             e = r["cases"][0]["expectations"]
             self.assertEqual(e["fieldUpdate"]["value"], "unknown")
             self.assertEqual(e["nonTargetBits"]["value"], 0)
@@ -99,13 +129,15 @@ class NoRuleAxesAndRegistration(unittest.TestCase):
         from types import SimpleNamespace
         from interaction_cases import register_csr_candidates
         from coverage_report import map_csr_candidates
-        decl = dict(explored("lock_write"), alignment=dict(status="not_applicable", reason="byte bus", anchorRefs=["A"]))
+        decl = dict(explored("lock_write", locked=True, data=1),
+                    alignment=dict(status="not_applicable", reason="byte bus", anchorRefs=["A"]))
         r = rme.explore(REG, decl, {"lock_write": ["OB1", "OB-X"]}, "p", "v1")
         reg = register_csr_candidates(r, "p", "v1")
         self.assertEqual(reg["rejected"], [])
         self.assertEqual(len(reg["registered"]), len(rme.AXES))
         by = {c["id"]: c for c in reg["registered"]}
         self.assertEqual(by["CSR-lock_write-1"]["unknownChannels"], ["fieldUpdate", "nonTargetBits", "response"])
+        self.assertEqual(by["CSR-lock_write-1"]["inputs"], dict(locked=True, data=1))
         self.assertEqual(by["CSR-hit_miss"]["explorationState"], "unexplored")
         self.assertEqual(by["CSR-alignment"]["explorationState"], "not_applicable")
         self.assertTrue(all(c["reviewState"] == "candidate" for c in by.values()))
@@ -121,7 +153,7 @@ class NoRuleAxesAndRegistration(unittest.TestCase):
 
     def test_profile_and_version_differences_are_rejected(self):
         from interaction_cases import register_csr_candidates
-        r = rme.explore(REG, explored("lock_write"), None, "p", "v1")
+        r = rme.explore(REG, explored("lock_write", locked=True, data=1), None, "p", "v1")
         for args, reason in ((("other", "v1"), "profile_mismatch"), (("p", "v2"), "version_mismatch")):
             out = register_csr_candidates(r, *args)
             self.assertEqual(out["registered"], [])

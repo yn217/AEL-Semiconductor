@@ -2,7 +2,8 @@
 
 Each axis yields candidate cases registered as drafts for the 33-35 combination review. A case keeps three separate
 expectations (response, field update, non-target bits). A value is filled only when csr_model can derive it from the
-supplied inputs or when the caller supplies it with a source anchor; otherwise it stays "unknown". Axis status keeps
+supplied inputs AND the case carries a source anchor, or when the caller supplies it with a source anchor; otherwise
+it stays "unknown". Bits owned by no field are reported as unownedMask and never derived. Axis status keeps
 "explored", "not_applicable" (needs a reason) and "unexplored" (default) apart. Nothing is judged PASS here.
 """
 import csr_model
@@ -10,6 +11,17 @@ import csr_model
 AXES = ("hit_miss", "alignment", "permission", "byte_enable", "old_value", "sw_clear_hw_set",
         "lock_write", "shadow_commit_reset", "read_hw_update")
 EXPECTATIONS = ("response", "fieldUpdate", "nonTargetBits")
+REQUIRED_INPUTS = {
+    "hit_miss": ("address",),
+    "alignment": ("address", "size"),
+    "permission": ("address", "access"),
+    "byte_enable": ("old", "data", "byteEnable"),
+    "old_value": ("old", "data"),
+    "sw_clear_hw_set": ("old", "swClear", "hwSet"),
+    "lock_write": ("locked", "data"),
+    "shadow_commit_reset": ("shadowPending", "reset"),
+    "read_hw_update": ("old", "hwSet"),
+}
 UNKNOWN = dict(value="unknown")
 _STATUSES = ("explored", "not_applicable")
 
@@ -20,50 +32,73 @@ def _expectation(value=None, anchors=()):
     return dict(value=value, basis=list(anchors))
 
 
+def _field_bits(field):
+    return ((1 << (field["msb"] - field["lsb"] + 1)) - 1) << field["lsb"]
+
+
+def _unowned_mask(register):
+    owned = 0
+    for f in register["fields"]:
+        owned |= _field_bits(f)
+    return ((1 << register["width"]) - 1) & ~owned
+
+
 def _derived(axis, register, case):
-    """Values csr_model can compute from the inputs. Returns {} when the axis has no implemented rule."""
-    width, fields = register["width"], register["fields"]
+    """Values csr_model computes from the inputs; only returned when the case carries a source anchor."""
     if axis in ("byte_enable", "old_value"):
+        width, fields = register["width"], register["fields"]
         rows = csr_model.sw_write(width, fields, case["old"], case["data"], case.get("byteEnable"))
         update = {r["name"]: r["next"] for r in rows}
-        if any(v is None for v in update.values()):
+        if not case.get("anchorRefs") or any(v is None for v in update.values()):
             return {}
-        covered = 0
         lanes = csr_model._lane_mask(width, case.get("byteEnable"))
+        covered = 0
+        owned = 0
         for f in fields:
+            bits = _field_bits(f)
+            owned |= bits
             if f.get("access") in ("RW", "WO", "W1C", "W1S"):
-                covered |= (((1 << (f["msb"] - f["lsb"] + 1)) - 1) << f["lsb"]) & lanes
-        full = (1 << width) - 1
-        return dict(fieldUpdate=update, nonTargetBits=dict(mask=full & ~covered, value=case["old"] & ~covered & full))
+                covered |= bits & lanes
+        non_target = owned & ~covered
+        return dict(fieldUpdate=update, nonTargetBits=dict(mask=non_target, value=case["old"] & non_target))
     if axis == "sw_clear_hw_set":
         race = csr_model.sw_hw_race(case["old"], case["swClear"], case["hwSet"], case.get("priority"))
-        return dict(fieldUpdate=race["next"]) if race["status"] == "resolved" else {}
+        if not case.get("anchorRefs") or race["status"] != "resolved":
+            return {}
+        if race.get("priority") is not None and not case.get("priorityAnchorRefs"):
+            return {}
+        return dict(fieldUpdate=race["next"])
     return {}
 
 
 def build_case(axis, register, case, index):
     if axis not in AXES:
         raise ValueError("unknown axis")
+    missing = [k for k in REQUIRED_INPUTS[axis] if k not in case]
+    if missing:
+        raise ValueError(f"{axis} case needs inputs: {', '.join(missing)}")
     derived = _derived(axis, register, case)
     given = case.get("expected", {})
     if set(given) - set(EXPECTATIONS):
         raise ValueError("unknown expectation key")
+    anchors = list(case.get("anchorRefs", [])) + list(case.get("priorityAnchorRefs", []))
     expectations = {}
     for key in EXPECTATIONS:
         if key in given:
             item = given[key]
             if not item.get("anchorRefs"):
-                expectations[key] = _expectation()
-                expectations[key]["note"] = "supplied value ignored: no source anchor"
+                expectations[key] = dict(_expectation(), note="supplied value ignored: no source anchor")
                 continue
+            if "value" not in item:
+                raise ValueError(f"{key} needs a value")
             expectations[key] = _expectation(item["value"], item["anchorRefs"])
         elif key in derived:
-            expectations[key] = _expectation(derived[key], case.get("anchorRefs", ()))
+            expectations[key] = _expectation(derived[key], anchors)
         else:
             expectations[key] = _expectation()
     return dict(id=f"CSR-{axis}-{index}", axis=axis, status="draft", behaviorVerified=False,
-                inputs={k: v for k, v in case.items() if k not in ("expected", "anchorRefs")},
-                expectations=expectations)
+                inputs={k: v for k, v in case.items() if k not in ("expected", "anchorRefs", "priorityAnchorRefs")},
+                unownedMask=_unowned_mask(register), expectations=expectations)
 
 
 DERIVED_AXES = ("byte_enable", "old_value", "sw_clear_hw_set")
