@@ -12633,6 +12633,9 @@
                   },
                   "rebase": {
                     "type": "boolean"
+                  },
+                  "proposal": {
+                    "$ref": "#/components/schemas/GapDraftProposal"
                   }
                 }
               }
@@ -12707,7 +12710,9 @@
                   "caseId",
                   "expectationId",
                   "draftId",
-                  "revision",
+                  "expectedRevision",
+                  "expectedSnapshotId",
+                  "profileId",
                   "requestId",
                   "reason"
                 ],
@@ -12725,9 +12730,15 @@
                     "type": "string",
                     "pattern": "^GDR-[A-F0-9]{32}$"
                   },
-                  "revision": {
+                  "expectedRevision": {
                     "type": "integer",
                     "minimum": 1
+                  },
+                  "expectedSnapshotId": {
+                    "type": "string"
+                  },
+                  "profileId": {
+                    "type": "string"
                   },
                   "requestId": {
                     "type": "string",
@@ -12813,6 +12824,13 @@
                         "object",
                         "null"
                       ]
+                    },
+                    "currentImpact": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "description": "Candidate impact of the same anchor evaluated on the current snapshot; null when the anchor is unresolved."
                     }
                   }
                 }
@@ -38322,9 +38340,48 @@
           "reason": {
             "type": "string"
           },
+          "proposal": {
+            "$ref": "#/components/schemas/GapDraftProposal"
+          },
           "createdAt": {
             "type": "string",
             "format": "date-time"
+          }
+        }
+      },
+      "GapDraftProposal": {
+        "type": "object",
+        "description": "Undecided values are stored as the literal TBD. Text fields are at most 2000 bytes. Recorded as draft content only; not a formal Proposal and not applied to canonical files.",
+        "required": [
+          "condition",
+          "expectation",
+          "timing",
+          "exception",
+          "affectedCases"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "condition": {
+            "type": "string"
+          },
+          "expectation": {
+            "type": "string"
+          },
+          "timing": {
+            "type": "string"
+          },
+          "exception": {
+            "type": "string"
+          },
+          "affectedCases": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 20,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "pattern": "^([A-Z][A-Z0-9_-]{0,127}|TBD)$"
+            }
           }
         }
       }
