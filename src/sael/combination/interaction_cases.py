@@ -295,9 +295,23 @@ def register_configuration_candidates(candidates, profile_id, snapshot_id=None):
             legalStatus=c["legalStatus"], explorationState=c["explorationStatus"],
             reason=c.get("notApplicableReason") or c.get("undeterminedReason"), reviewState="candidate",
             approvalState=c.get("approvalState"), instanceScope=c.get("instanceScope"),
-            sourceAnchor=c.get("sourceAnchor"), obligationRefs=list(c.get("obligationRefs", []))))
+            sourceAnchor=c.get("sourceAnchor"), obligationRefs=list(c.get("obligationRefs", [])),
+            applicabilityStatus=c["applicabilityStatus"], reachabilityStatus=c["reachabilityStatus"],
+            expectationStatus=c["expectationStatus"], evidenceStatus=c["evidenceStatus"]))
     return dict(registered=sorted(registered, key=lambda r: r["id"]), rejected=sorted(rejected, key=lambda r: r["id"]),
                 behaviorVerified=False)
+
+
+def plan_configuration_candidates(table_id, profile_id, snapshot_id, explored, page_size=100):
+    """Place explore() candidates on the 33 table and the 35 exploration queue, one page at a time."""
+    from exploration_plan import new_cursor, page
+    from decision_table import configuration_candidate_rows
+    registration = register_configuration_candidates(explored["candidates"], profile_id, snapshot_id)
+    rows, registrations = configuration_candidate_rows(table_id, profile_id, registration["registered"])
+    plan = dict(id="configuration-" + table_id, revision=snapshot_id)
+    queue, cursor = page(plan, new_cursor(plan["id"], plan["revision"]), len(rows), lambda i: rows[i], size=page_size)
+    return dict(rows=rows, registrations=registrations, rejected=registration["rejected"],
+                queue=queue, cursor=cursor, behaviorVerified=False)
 
 
 def register_ras_candidates(candidates, mapping, profile_id, spec_version=None):
