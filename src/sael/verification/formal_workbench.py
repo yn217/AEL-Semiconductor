@@ -261,6 +261,9 @@ def action(root, scope, operation, actor, reason, payload):
             db.execute("BEGIN IMMEDIATE")
             try:
                 done = db.execute("SELECT COUNT(*) FROM results WHERE binding=? AND model=?", (binding, dg)).fetchone()[0]
+                if "previewDigest" in payload and (size != 1 or done >= len(spec["obligations"]) or
+                        payload["previewDigest"] != digest([binding, dg, done, "RUN"])):
+                    raise ValueError("formal run preview changed")
                 pending, keys, fresh, freshkeys = [], [], [], []
                 from importlib.metadata import version, PackageNotFoundError
                 try:

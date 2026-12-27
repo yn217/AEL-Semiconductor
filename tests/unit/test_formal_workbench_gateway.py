@@ -37,7 +37,15 @@ class FormalGatewayTests(unittest.TestCase):
                 call("formal-approve-preview", modelDigest=dg)
             approval = call("formal-approve-preview", "reviewer", modelDigest=dg)["previewDigest"]
             call("formal-approve", "reviewer", modelDigest=dg, previewDigest=approval)
-            call("formal-run", "reviewer", modelDigest=dg)
+            plan = call("run-preview", modelDigest=dg)
+            self.assertEqual(plan["obligation"]["id"], "f")
+            self.assertEqual(plan["index"], 0)
+            with self.assertRaises(ValueError):
+                call("formal-run", "reviewer", modelDigest=dg, previewDigest="stale")
+            self.assertIsNone(call("inspect", modelDigest=dg, index=0)["result"])
+            call("formal-run", "reviewer", modelDigest=dg, previewDigest=plan["previewDigest"])
+            with self.assertRaises(ValueError):
+                call("formal-run", "reviewer", modelDigest=dg, previewDigest=plan["previewDigest"])
             result = call("inspect", modelDigest=dg, index=0)["result"]
             self.assertEqual(result["result"], "SAT")
             self.assertIn("smtlib", result)

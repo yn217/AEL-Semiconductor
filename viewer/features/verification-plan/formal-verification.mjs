@@ -138,15 +138,18 @@ export function setupLocalFormal({request,snapshot}){
     '<h4>Solver 結果・範囲</h4><p data-result-summary role="status"></p><pre data-result style="white-space:pre-wrap;max-height:35vh;overflow:auto"></pre>'+
     '<details><summary>Solver 入力（SMT-LIB）</summary><pre data-smtlib style="white-space:pre-wrap;max-height:25vh;overflow:auto"></pre></details>'+
     '<div data-witness></div><button data-review>独立承認を確認</button> <button data-approve disabled>承認</button> '+
-    '<button data-run disabled>次の義務を実行</button> <button data-diagnose disabled>仮定感度</button> '+
+    '<button data-run disabled>次の義務を実行確認</button> <button data-diagnose disabled>仮定感度</button> '+
+    '<section data-run-confirm hidden><h4>実行範囲の確認</h4><pre data-run-plan style="white-space:pre-wrap;max-height:25vh;overflow:auto"></pre>'+
+    '<button data-run-execute>この義務を実行</button> <button data-run-cancel>取り消し</button></section>'+
     '<button data-retry disabled>未決着を再実行</button></section></div>'
   document.body.append(dialog)
   const $=k=>dialog.querySelector('[data-'+k+']')
   const node=(tag,text)=>{const n=document.createElement(tag);n.textContent=text;return n}
   const pretty=v=>JSON.stringify(v,null,2)
   let generation=0,editVersion=0,controller=null,model=null,offset=0,modelNext=null,selected=null,preview=null,approval=null
-  let busy=false,translationNext=null
-  function invalidate(){editVersion++;preview=approval=null;$('save').disabled=$('approve').disabled=true}
+  let busy=false,translationNext=null,runPreview=null
+  function clearRunPreview(){runPreview=null;$('run-confirm').hidden=true;$('run-plan').textContent=''}
+  function invalidate(){editVersion++;preview=approval=null;clearRunPreview();$('save').disabled=$('approve').disabled=true}
   function identity(){
     const actor=$('actor').value.trim(),reason=$('reason').value.trim()
     if(!actor||!reason)throw Error('担当者と操作理由を入力してください。')
@@ -202,6 +205,7 @@ export function setupLocalFormal({request,snapshot}){
   }
   async function obligations(start=0){
     if(!model)return
+    clearRunPreview()
     const d=await scoped('obligations',{modelDigest:model.modelDigest,offset:start})
     model=d.model;offset=start;clearDetail();const host=$('obligations');host.replaceChildren()
     for(const o of d.items){
@@ -267,7 +271,15 @@ export function setupLocalFormal({request,snapshot}){
   action('approve',async()=>{if(!approval||approval.digest!==model?.modelDigest)throw Error('承認対象を確認してください。')
     await scoped('formal-approve',{modelDigest:model.modelDigest,previewDigest:approval.token},true)
     invalidate();await obligations();await models();$('status').textContent='承認を記録しました。'})
-  action('run',async()=>{if(!model)return;await scoped('formal-run',{modelDigest:model.modelDigest},true)
+  action('run',async()=>{if(!model)return;clearRunPreview();const dg=model.modelDigest,version=editVersion
+    const plan=await scoped('run-preview',{modelDigest:dg})
+    if(dg!==model?.modelDigest||version!==editVersion)return
+    runPreview={digest:dg,token:plan.previewDigest};$('run-plan').textContent=pretty(plan)
+    $('run-confirm').hidden=false;$('run-execute').focus()})
+  action('run-cancel',async()=>{clearRunPreview();$('run').focus()})
+  action('run-execute',async()=>{if(!runPreview||runPreview.digest!==model?.modelDigest)throw Error('実行範囲を再確認してください。')
+    const p=runPreview;clearRunPreview()
+    await scoped('formal-run',{modelDigest:p.digest,previewDigest:p.token},true)
     await obligations(offset);$('status').textContent='次の義務の実行を記録しました。'})
   action('diagnose',async()=>{if(!model||selected===null)return
     await scoped('formal-diagnose',{modelDigest:model.modelDigest,index:selected},true);await inspect(selected)})

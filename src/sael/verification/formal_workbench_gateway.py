@@ -66,7 +66,7 @@ def dispatch(root, snapshot, profile, operation, payload=None, actor="", reason=
     if scope is None or (scope.get("snapshotId"), scope.get("profileId")) != (snapshot, profile):
         raise ValueError("Source scope unavailable")
     args = {k: v for k, v in payload.items() if k != "scopeId"}
-    if operation in ("models", "obligations", "inspect", "translation"):
+    if operation in ("models", "obligations", "inspect", "translation", "run-preview"):
         db = _ledger(root)
         if db is None:
             if operation == "models":
@@ -97,6 +97,17 @@ def dispatch(root, snapshot, profile, operation, payload=None, actor="", reason=
                     raise ValueError("Invalid translation offset")
                 return dict(audit=summary(spec), items=result["items"][offset:offset+50],
                             next=offset+50 if offset+50 < len(result["items"]) else None)
+            if operation == "run-preview":
+                if set(args) != {"modelDigest"}:
+                    raise ValueError("Invalid run preview parameters")
+                dg = args["modelDigest"]
+                spec, info = _model(db, scope, dg)
+                if not info["approval"] or info["completed"] >= info["total"]:
+                    raise ValueError("Approved pending obligation required")
+                index = info["completed"]
+                return dict(index=index, obligation=spec["obligations"][index], assumptions=spec.get("assumptions", []),
+                            approximation=spec["approximation"], timeoutMs=spec.get("timeoutMs", 1000),
+                            previewDigest=digest([scope_binding(scope), dg, index, "RUN"]))
             if operation == "obligations":
                 if set(args) - {"modelDigest", "offset"}:
                     raise ValueError("Invalid obligation page")
