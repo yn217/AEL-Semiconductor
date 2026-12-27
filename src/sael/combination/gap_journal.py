@@ -5,6 +5,7 @@ and journal entries are committed in the same SQLite transaction.
 """
 from contextlib import closing
 from dataclasses import asdict
+from datetime import datetime, timezone
 import json
 from pathlib import Path
 import sqlite3
@@ -14,6 +15,10 @@ from gap_review import GapConflict, GapState, apply_action
 
 def _encode(value):
     return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(',', ':'), allow_nan=False)
+
+
+def _view(state):
+    return dict(review=state.review, disposition=state.disposition, head=state.head)
 
 
 def _state(raw):
@@ -42,6 +47,17 @@ class GapJournal:
         db.execute('''CREATE TABLE IF NOT EXISTS gap_version (
             gap_id TEXT NOT NULL REFERENCES gap_state(gap_id), revision INTEGER NOT NULL,
             state TEXT NOT NULL, PRIMARY KEY(gap_id, revision))''')
+
+    def _note(self, db, action_id, gap_id, previous, after):
+        db.execute('''CREATE TABLE IF NOT EXISTS gap_approval_meta (
+            seq INTEGER PRIMARY KEY AUTOINCREMENT, action_id TEXT NOT NULL UNIQUE, gap_id TEXT NOT NULL,
+            at TEXT NOT NULL, previous TEXT NOT NULL, after TEXT NOT NULL)''')
+        at = datetime.now(timezone.utc).isoformat(timespec='seconds')
+        updated = db.execute('UPDATE gap_approval_meta SET at=?,previous=?,after=? WHERE action_id=?',
+                             (at, _encode(previous), _encode(after), action_id))
+        if updated.rowcount == 0:
+            db.execute('INSERT INTO gap_approval_meta (action_id,gap_id,at,previous,after) VALUES (?,?,?,?,?)',
+                       (action_id, gap_id, at, _encode(previous), _encode(after)))
 
     def _initialize(self, db, state):
         if (state.review, state.disposition, state.head, state.history) != ('candidate', 'open', None, ()):
@@ -135,10 +151,14 @@ class GapJournal:
             if review_event is not None:
                 db.execute('INSERT INTO gap_reassessment VALUES (?,?,?)',
                            (review_event['id'], candidate.gap_id, _encode(review_event)))
+                self._note(db, review_event['id'], candidate.gap_id, _view(old), _view(candidate))
         return candidate
 
     def history(self, gap_id):
-        """Approval-history entries (GapApprovalEntry) in submission order, pending ones included."""
+        """Approval-history entries (GapApprovalEntry) in submission order, pending and re-evaluations included.
+
+        Rows stored before timestamps were recorded have at, reason and states set to None.
+        """
         if not Path(self.path).exists():
             return []
         with closing(self._connect()) as db:
@@ -147,16 +167,41 @@ class GapJournal:
                                   (gap_id,)).fetchall()
             except sqlite3.OperationalError:
                 rows = []
-        entries = []
+            try:
+                reassessed = db.execute('SELECT payload FROM gap_reassessment WHERE gap_id=? ORDER BY rowid',
+                                        (gap_id,)).fetchall()
+            except sqlite3.OperationalError:
+                reassessed = []
+            try:
+                notes = {row[0]: row[1:] for row in db.execute(
+                    'SELECT action_id,seq,at,previous,after FROM gap_approval_meta WHERE gap_id=?', (gap_id,))}
+            except sqlite3.OperationalError:
+                notes = {}
+        timed = []
         for payload, applied, result in rows:
             action, after = json.loads(payload), json.loads(result)
-            entries.append(dict(
+            seq, at, previous, next_state = notes.get(action['id'], (0, None, None, None))
+            timed.append((seq, dict(
                 kind='GapApprovalEntry', actionId=action['id'], gapRef=action['gapRef'],
                 gapRevision=action['gapRevision'], gapDigest=action['gapDigest'], profileId=action['profileId'],
                 previousActionId=action['previousActionId'], action=action['action'],
-                actorId=action.get('actorId'), applied=bool(applied), reviewAfter=after['review'],
-                dispositionAfter=after['disposition'], headAfter=after['head']))
-        return entries
+                actorId=action.get('actorId'), at=at, reason=action.get('reason'),
+                previousState=json.loads(previous) if previous else None,
+                nextState=json.loads(next_state) if next_state else None,
+                applied=bool(applied), reviewAfter=after['review'],
+                dispositionAfter=after['disposition'], headAfter=after['head'])))
+        for (payload,) in reassessed:
+            event = json.loads(payload)
+            seq, at, previous, next_state = notes.get(event['id'], (0, None, None, None))
+            timed.append((seq, dict(
+                kind='GapApprovalEntry', actionId=event['id'], gapRef=gap_id,
+                gapRevision=event['expectedRevision'], gapDigest=event['expectedDigest'],
+                profileId=event['profileId'], previousActionId=event['previousActionId'], action='reassess',
+                actorId=event['actorId'], at=at, reason=event['reason'],
+                previousState=json.loads(previous) if previous else None,
+                nextState=json.loads(next_state) if next_state else None,
+                applied=True, reviewAfter='candidate', dispositionAfter='open', headAfter=None)))
+        return [entry for _, entry in sorted(timed, key=lambda item: item[0])]
 
     def read_version(self, gap_id, revision):
         with closing(self._connect()) as db:
@@ -205,6 +250,7 @@ class GapJournal:
             else:
                 db.execute('INSERT INTO gap_action VALUES (?,?,?,?,?)',
                            (action['id'], state.gap_id, payload, int(applied), raw))
+            self._note(db, action['id'], state.gap_id, _view(state), _view(result))
             if applied:
                 db.execute('UPDATE gap_state SET state=? WHERE gap_id=?', (raw, state.gap_id))
         return result, applied
