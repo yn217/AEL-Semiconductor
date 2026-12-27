@@ -276,7 +276,7 @@ def _connection_errors(node, err):
         err("bitMapping", "must be a list of segments")
     else:
         keys = set(SEGMENT_KEYS)
-        target_bits = set()
+        target_ranges = {}
         for i, seg in enumerate(node["bitMapping"]):
             p = "bitMapping[%d]" % i
             if not isinstance(seg, dict) or not keys <= set(seg) <= keys | set(DECLARED_RANGE_KEYS):
@@ -307,11 +307,11 @@ def _connection_errors(node, err):
                     err(p + ".length", "exceeds the target width %d" % widths[1])
             if _is_id(seg["targetEndpointId"]) and _is_int(seg["targetLsbOffset"]) and seg["targetLsbOffset"] >= 0 \
                     and _is_int(seg["length"]) and seg["length"] >= 1:
-                span = {(seg["targetEndpointId"], bit)
-                        for bit in range(seg["targetLsbOffset"], seg["targetLsbOffset"] + seg["length"])}
-                if span & target_bits:
+                lo, hi = seg["targetLsbOffset"], seg["targetLsbOffset"] + seg["length"]
+                ranges = target_ranges.setdefault(seg["targetEndpointId"], [])
+                if any(lo < end and start < hi for start, end in ranges):
                     err(p, "target bits are already mapped by an earlier segment")
-                target_bits |= span
+                ranges.append((lo, hi))
     _span_errors(node["sourceSpans"], err, "sourceSpans")
 
 
@@ -365,10 +365,12 @@ def validate_node(node):
     if not isinstance(node, dict):
         return [("", "node must be an object")]
     kind = node.get("kind")
-    if kind not in SPECS:
+    if not isinstance(kind, str) or kind not in SPECS:
         return [("kind", "unknown node kind %r" % (kind,))]
     required, _ = SPECS[kind]
     allowed = set(COMMON) | set(required) | set(OPTIONAL.get(kind, ()))
+    if node.get("layer") == "intent":
+        allowed.update(("specVersion", "basis"))
     if node.get("layer") == "evidence":
         allowed.add("observation")
     for field in sorted(set(node) - allowed):
@@ -382,6 +384,10 @@ def validate_node(node):
         return errors
     if not _is_id(node["id"]):
         err("id", "invalid ID")
+    if node.get("layer") == "intent":
+        for field in ("specVersion", "basis"):
+            if field in node and not _nonempty(node[field]):
+                err(field, "must be non-empty")
     if node["layer"] not in LAYERS:
         err("layer", "must be one of %s" % ", ".join(LAYERS))
     if node["quality"] not in QUALITIES:
@@ -400,7 +406,8 @@ def validate_node(node):
     for field in refs:
         if field in node:
             value = node[field]
-            ok = _id_list(value) if isinstance(value, list) else (_is_id(value) or (value is None and field in ("parentRef", "instanceRef")))
+            is_list = field.endswith("Refs") or field in ("sourceEndpoints", "targetEndpoints")
+            ok = _id_list(value) if is_list else (_is_id(value) or (value is None and field == "parentRef"))
             if not ok:
                 err(field, "must be an ID%s" % (" list" if field.endswith("Refs") else ""))
     for field in required:
@@ -579,17 +586,106 @@ def candidate_schema():
                    "processKind": "processKind", "updatePhase": "updatePhase", "domainKind": "domainKind",
                    "edge": "edge", "resourceKind": "resourceKind", "dependencyKind": "dependencyKind",
                    "certainty": "certainty"}
+    def schema_ref(name):
+        return {"$ref": "#/$defs/" + name}
+
+    def object_schema(properties, required=None):
+        return {"type": "object", "properties": properties, "required": list(required or properties),
+                "additionalProperties": False}
+
+    def array_of(items, **constraints):
+        return {"type": "array", "items": items, **constraints}
+
+    text = {"type": "string", "minLength": 1}
+    integer = {"type": "integer"}
+    natural = {"type": "integer", "minimum": 0}
+    positive = {"type": "integer", "minimum": 1}
+    ids = array_of(id_ref, uniqueItems=True)
+    span = props["origin"]["properties"]["sourceSpans"]["items"]
+    declared = object_schema({"left": integer, "right": integer})
+    width_text = {"type": "string", "pattern": "^[1-9][0-9]*$"}
+    nullable_width = {"anyOf": [width_text, {"type": "null"}]}
+    selection = {"oneOf": [object_schema({"kind": {"const": "whole"}}),
+                            object_schema({"kind": {"const": "packed_slice"}, "left": integer, "right": integer}),
+                            object_schema({"kind": {"const": "unpacked_index"}, "index": integer}),
+                            object_schema({"kind": {"const": "dynamic"}, "certainty": {"const": "unknown"}}),
+                            object_schema({"kind": {"const": "dynamic"}, "certainty": {"enum": ["unknown", "conservative"]},
+                                           "low": integer, "high": integer})]}
+    segment_props = {"sourceEndpointId": id_ref, "targetEndpointId": id_ref, "sourceLsbOffset": natural,
+                     "targetLsbOffset": natural, "length": positive, "order": {"enum": list(ENUMS["order"])},
+                     "sourceDeclaredRange": declared, "targetDeclaredRange": declared}
+    segment = object_schema(segment_props, ("sourceEndpointId", "targetEndpointId", "sourceLsbOffset",
+                                           "targetLsbOffset", "length", "order"))
+    connection_conversion = object_schema({"kind": {"enum": list(ENUMS["conversion"])},
+                                          "sourceWidth": nullable_width, "targetWidth": nullable_width})
+    dimension = object_schema({"packed": array_of(declared),
+                               "unpacked": array_of(object_schema({"count": positive,
+                                   "direction": {"enum": list(ENUMS["indexDirection"])}}))})
+    field_schemas = {
+        "name": text, "declarationRefs": ids, "parameterRefs": ids, "portRefs": ids,
+        "definitionRef": id_ref, "unresolvedReason": text, "parentRef": {"anyOf": [id_ref, {"type": "null"}]},
+        "pathSegments": array_of(text, minItems=1), "parameterBindings": {"type": "object"},
+        "ownerRef": id_ref, "typeRef": id_ref, "domainRefs": ids, "unsupportedReason": text,
+        "typeKind": {"enum": list(TYPE_KINDS)}, "width": nullable_width, "widthReason": text,
+        "dimensions": dimension, "unit": {"anyOf": [text, {"type": "null"}]}, "domain": {"anyOf": [text, {"type": "null"}]},
+        "refKind": {"enum": sorted(SPECS)}, "fields": array_of(object_schema({"name": text, "typeRef": id_ref,
+                                                                                "required": {"type": "boolean"}})),
+        "instanceRef": id_ref, "portOrSignalRef": id_ref, "selection": selection,
+        "sourceEndpoints": array_of(id_ref, minItems=1, uniqueItems=True),
+        "targetEndpoints": array_of(id_ref, minItems=1, uniqueItems=True),
+        "bitMapping": array_of(segment), "sourceSpans": array_of(span),
+        "eventRefs": ids, "assignmentRefs": ids, "targetRef": id_ref, "exprRef": id_ref,
+        "guardRefs": ids, "processRef": id_ref, "signalRef": id_ref, "relationRefs": ids,
+        "phaseRefs": ids, "resourceRefs": ids, "effectRefs": ids,
+        "identityKeys": array_of(text, minItems=1), "fromRef": id_ref, "toRef": id_ref,
+        "connectionRef": id_ref, "sourceEndpointId": id_ref, "targetEndpointId": id_ref,
+        "sourceWidth": {"anyOf": [positive, {"const": "unknown"}]},
+        "targetWidth": {"anyOf": [positive, {"const": "unknown"}]},
+    }
     branches = []
     for kind, (required, _) in sorted(SPECS.items()):
         kind_props = {"kind": {"const": kind}}
         for field in required:
             if field in enum_fields:
                 kind_props[field] = {"enum": list(ENUMS[enum_fields[field]])}
+            elif field == "conversion":
+                kind_props[field] = connection_conversion if kind == "Connection" else {"enum": ["sign_extend", "zero_extend", "truncate", "cast"]}
+            else:
+                kind_props[field] = field_schemas[field]
+        for field in OPTIONAL.get(kind, ()):
+            kind_props[field] = field_schemas[field]
+        allowed = set(COMMON) | set(required) | set(OPTIONAL.get(kind, ())) | {"observation", "specVersion", "basis"}
+        constraints = []
+        if kind == "Instance":
+            constraints.append({"oneOf": [{"required": ["definitionRef"], "not": {"required": ["unresolvedReason"]}},
+                                          {"required": ["unresolvedReason"], "not": {"required": ["definitionRef"]}}]})
+        if kind == "Port":
+            constraints.append({"if": {"properties": {"direction": {"const": "unsupported"}}},
+                                "then": {"required": ["unsupportedReason"]},
+                                "else": {"not": {"required": ["unsupportedReason"]}}})
         if kind == "Type":
-            kind_props["typeKind"] = {"enum": list(TYPE_KINDS)}
-            kind_props["width"] = {"type": ["string", "null"], "pattern": "^[1-9][0-9]*$"}
-        branches.append({"if": {"properties": {"kind": {"const": kind}}},
-                         "then": {"required": list(required), "properties": kind_props}})
+            constraints.append({"if": {"properties": {"widthState": {"const": "known"}}},
+                                "then": {"required": ["width"], "properties": {"width": width_text},
+                                         "not": {"required": ["widthReason"]}},
+                                "else": {"required": ["width", "widthReason"], "properties": {"width": {"type": "null"}}}})
+            for type_kind, field in (("Ref", "refKind"), ("Record", "fields")):
+                constraints.append({"if": {"properties": {"typeKind": {"const": type_kind}}},
+                                    "then": {"required": [field]}, "else": {"not": {"required": [field]}}})
+        if kind == "Conversion":
+            kind_props["widthState"] = {"enum": ["known", "unknown"]}
+        if kind == "Operation":
+            kind_props["layer"] = {"const": "intent"}
+        branch = {"required": list(required), "properties": kind_props, "propertyNames": {"enum": sorted(allowed)}}
+        if constraints:
+            branch["allOf"] = constraints
+        branches.append({"if": {"properties": {"kind": {"const": kind}}}, "then": branch})
+    branches.append({"if": {"properties": {"layer": {"const": "evidence"}}},
+                     "then": {"required": ["observation"], "properties": {"observation": object_schema({
+                         "command": text, "input": text, "result": text})}},
+                     "else": {"not": {"required": ["observation"]}}})
+    branches.append({"if": {"properties": {"layer": {"const": "intent"}}},
+                     "then": {"properties": {"specVersion": text, "basis": text}},
+                     "else": {"not": {"anyOf": [{"required": ["specVersion"]}, {"required": ["basis"]}]}}})
     ref = {"type": "object", "required": ["layer", "id"], "additionalProperties": False,
            "dependentRequired": {"snapshotId": ["profileId"], "profileId": ["snapshotId"]},
            "properties": {"layer": {"enum": list(LAYERS)}, "id": id_ref,
