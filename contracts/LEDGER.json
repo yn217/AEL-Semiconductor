@@ -259,7 +259,7 @@
    "legacy_path": "schemas/interrupt-contract-candidate.schema.json",
    "area": "schemas",
    "status": "candidate",
-   "sha256": "2e090b05d610cd8e8c9977c0dd7e9c1df1dae3addf114230cca19b6ff269f316"
+   "sha256": "88cbda7609ff7126245398e55a2d3918156b1995a2678190a3f5f6aa099a4321"
   },
   {
    "path": "contracts/schemas/memory-contract-candidate.schema.json",
