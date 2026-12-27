@@ -907,6 +907,8 @@ def check_arbitration_contract(records, *, snapshot_id, profile, anchor_ids=None
             ref = _specified(record, "fairnessRef")
             if ref is not None and ref not in fairness:
                 finding("FAIRNESS_REF_MISSING", record, fairnessRef=ref)
+            elif ref is not None and fairness[ref]["instancePath"] != record["instancePath"]:
+                finding("FAIRNESS_INSTANCE_MISMATCH", record, fairnessRef=ref)
             grant, accept = _specified(record, "grantEvent"), _specified(record, "acceptEvent")
             if grant is not None and grant == accept:
                 finding("GRANT_ACCEPT_CONFLATED", record, event=grant)
