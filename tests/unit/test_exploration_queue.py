@@ -6,8 +6,8 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from exploration_queue import (QueueError, acquire, add_dependency, commit_item, create_run, finalize, mark_stale, open_queue,
-                               progress, retry, save_page, stale_items, submit_request)
+from exploration_queue import (QueueError, acquire, add_dependency, approve, commit_item, create_run, finalize, mark_stale,
+                               open_queue, progress, retry, save_page, stale_items, submit_request)
 from exploration_status import reevaluation_diff
 
 T0, T1, T2, T3 = ('2026-01-01T00:00:0%dZ' % n for n in range(4))
@@ -405,6 +405,19 @@ class DependencyAndFinalizeTests(unittest.TestCase):
         self.assertEqual(finalize(self.conn, 'R', T3), 'stale')
         with self.assertRaises(QueueError):
             finalize(self.conn, 'NOPE', T3)
+
+    def test_human_approval_makes_a_proposed_item_reviewed_and_refuses_other_states(self):
+        conn = fresh()
+        save_page(conn, 'R', '0', page(0, 2), '2', False, T1)
+        lease = acquire(conn, 'R', 'a', T1, T3)
+        commit_item(conn, 'R', lease['targetKey'], 'a', 'proposed', T1, '{}')
+        approve(conn, 'R', lease['targetKey'], T2)
+        self.assertEqual(rows(conn)[0][2], 'reviewed')
+        with self.assertRaises(QueueError):
+            approve(conn, 'R', lease['targetKey'], T2)
+        with self.assertRaises(QueueError):
+            approve(conn, 'R', 'T1', T2)
+        self.assertEqual(rows(conn)[1][2], 'queued')
 
 
 class ReceiptTests(unittest.TestCase):

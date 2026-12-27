@@ -16,7 +16,16 @@ def _progress(conn, run_id):
     total = None if state["total"] is None else int(state["total"])
     stages = completion(total, int(state["enumerated"]), state["exhausted"], statuses,
                         budget_stopped=state["budgetExhausted"])
-    return dict(state, completion=stages)
+    return dict(state, completion=dict(stages, cursor=state["enumerated"]))
+
+
+def _frozen_scope(entries, kind, first):
+    return dict(kind=kind, operations=first["operations"], unselectedOperations=first["unselectedOperations"],
+                notEnumerated=first["scope"]["notEnumerated"], catalogDigest=digest([entries]))
+
+
+def _stored_scope(conn, run_id):
+    return json.loads(conn.execute("SELECT frozen_input_json FROM exploration_run WHERE run_id=?", (run_id,)).fetchone()[0])
 
 
 def register_page(model, entries, kind, operations, conn, run_id, size=100, *, at_ordinal=None, budget=None):
@@ -42,6 +51,8 @@ def register_page(model, entries, kind, operations, conn, run_id, size=100, *, a
     plan = first["plan"]
     if existing:
         if existing["input_digest"] != plan["id"]:
+            if _stored_scope(conn, run_id)["catalogDigest"] != digest([entries]):
+                queue.mark_stale(conn, run_id, plan["id"], now)
             raise queue.QueueError("Run input changed; use a new run ID")
         if existing["state"] in ("stale", "canceled"):
             raise queue.QueueError("Run is no longer active")
@@ -59,7 +70,7 @@ def register_page(model, entries, kind, operations, conn, run_id, size=100, *, a
                 run_spec["budget"] = budget
             queue.create_run(conn, run_spec, now)
             conn.execute("UPDATE exploration_run SET frozen_input_json=? WHERE run_id=?",
-                         (json.dumps(dict(kind=kind, operations=first["operations"]), sort_keys=True), run_id))
+                         (json.dumps(_frozen_scope(entries, kind, first), sort_keys=True), run_id))
             conn.execute("COMMIT")
         except BaseException:
             conn.execute("ROLLBACK")
@@ -78,16 +89,19 @@ def register_page(model, entries, kind, operations, conn, run_id, size=100, *, a
                                   (run_id, row["ordinal"])).fetchone()
             if not stored or stored["target_key"] != digest([plan["id"], row["ordinal"]]):
                 raise queue.QueueError("Registered page is missing or inconsistent")
-        return dict(runId=run_id, progress=_progress(conn, run_id), page=result, evaluated=False, replayed=True)
+        return dict(runId=run_id, progress=_progress(conn, run_id), page=result, scope=_stored_scope(conn, run_id),
+                    evaluated=False, replayed=True)
     if state["exhausted"]:
-        return dict(runId=run_id, progress=_progress(conn, run_id), page=None, evaluated=False)
+        return dict(runId=run_id, progress=_progress(conn, run_id), page=None, scope=_stored_scope(conn, run_id),
+                    evaluated=False)
     cursor = dict(planId=plan["id"], revision=plan["revision"],
                   nextOrdinal=state["enumerated"], exhausted=False)
     result = explore(model, entries, kind, operations, cursor, size)
     end = result["cursor"]
     items = [(row["ordinal"], digest([plan["id"], row["ordinal"]])) for row in result["rows"]]
     queue.save_page(conn, run_id, state["enumerated"], items, end["nextOrdinal"], end["exhausted"], now)
-    return dict(runId=run_id, progress=_progress(conn, run_id), page=result, evaluated=False)
+    return dict(runId=run_id, progress=_progress(conn, run_id), page=result, scope=_stored_scope(conn, run_id),
+                evaluated=False)
 
 
 def _current_plan_id(model, entries, kind, operations):
@@ -190,7 +204,7 @@ def inspect_run(model, entries, kind, operations, conn, run_id, start="0", size=
             rows.append(dict(item, targetKey=stored["target_key"], state=stored["status"],
                              output=json.loads(stored["output_json"]) if stored["output_json"] else None))
     end = offset + count
-    return dict(runId=run_id, progress=_progress(conn, run_id), rows=rows,
+    return dict(runId=run_id, progress=_progress(conn, run_id), scope=json.loads(run["frozen_input_json"]), rows=rows,
                 next=str(end) if end < registered else None, readOnly=True)
 
 
