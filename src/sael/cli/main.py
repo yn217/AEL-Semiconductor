@@ -18,6 +18,8 @@ def parse(argv):
     parser.add_argument("--format", choices=["text", "json"], default="text")
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("doctor", help="check local Python dependencies without opening a project")
+    csr_irq = commands.add_parser('csr-interrupt-trace', help='inspect a local read-only CSR/interrupt candidate')
+    csr_irq.add_argument('candidate', help='project-relative candidate JSON')
     init = commands.add_parser("init", help="create a starter project or register an existing spec/RTL pair")
     init.add_argument("--root", type=Path)
     init.add_argument("--dry-run", action="store_true")
@@ -361,6 +363,17 @@ def execute(args):
     result = report(m, getattr(args, "rule", None))
     if m.fatal:
         return result, 2
+    if args.command == 'csr-interrupt-trace':
+        import sael.core.csr_interrupt_trace as csr_interrupt_trace
+        path = loader.safe_path(m.root, args.candidate)
+        with path.open('rb') as stream:
+            raw = stream.read(1024 * 1024 + 1)
+        if len(raw) > 1024 * 1024:
+            raise ValueError('CSR candidate exceeds 1 MiB')
+        candidate = json.loads(raw.decode('utf-8-sig'))
+        if not isinstance(candidate, dict) or not isinstance(candidate.get('fields'), list) or not isinstance(candidate.get('steps'), list):
+            raise ValueError('CSR candidate fields and steps are required')
+        return csr_interrupt_trace.report(m, candidate), 0
     if args.command == "release-assess":
         import sael.core.product_release_workflow as product_release_workflow
         assessment = product_release_workflow.assess(m, args.manifest, args.reviews, args.history, args.record)
