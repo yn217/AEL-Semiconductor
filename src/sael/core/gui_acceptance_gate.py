@@ -272,7 +272,7 @@ def detect_test_relaxation(before, after):
         for flag in ("skip", "expectedFailure"):
             if after[t].get(flag) and not before[t].get(flag):
                 issues.append(f"{flag} added to {t}")
-        for field in ("assertionDigest", "expectedDigest", "fixtureDigest", "sourceDigest"):
+        for field in ("assertionDigest", "expectedDigest", "fixtureDigest", "sourceDigest", "helperDigest"):
             if field in before[t] and before[t][field] != after[t].get(field):
                 issues.append(f"{field} changed for {t}")
     return issues

@@ -27,3 +27,12 @@ class TestInventoryTest(unittest.TestCase):
             changes = detect_test_relaxation(before, inventory([path.name], directory))
             self.assertTrue(any("skip added" in x for x in changes))
             self.assertTrue(any("sourceDigest changed" in x for x in changes))
+
+    def test_helper_changes_are_bound_to_tests(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "test_example.py"
+            path.write_text("def expected(): return 3\ndef test_value(): assert x == expected()\n", encoding="utf-8")
+            before = inventory([path.name], directory)
+            path.write_text("def expected(): return 4\ndef test_value(): assert x == expected()\n", encoding="utf-8")
+            changes = detect_test_relaxation(before, inventory([path.name], directory))
+            self.assertTrue(any("helperDigest changed" in x for x in changes))
