@@ -1,0 +1,9 @@
+{
+  "goldVersion": "synthetic-fixture-0.1",
+  "evidenceClass": "synthetic_fixture",
+  "cases": [
+    {"id": "G1", "required": ["R1", "R2"], "forbidden": ["X1"]},
+    {"id": "G2", "required": ["R3"]},
+    {"id": "CTL1", "required": [], "control": true}
+  ]
+}

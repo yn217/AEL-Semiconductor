@@ -17,6 +17,15 @@ import model_loader
 import serve
 import task_router
 from task_router import ProviderSpec
+from ai_policy_gate import policy_digest
+from source_index import Changed
+
+
+def approved_offline_policy():
+    body = dict(approved=True, approvedBy="offline-fixture", policyDigest="sha256:offline-fixture",
+                requiredObligationIds=[], noRequiredChecks=True, obligations=[])
+    body["policyDigest"] = policy_digest(body)
+    return body
 
 
 class LocalPatternProvider:
@@ -80,7 +89,8 @@ class PatternTaskTests(unittest.TestCase):
         self.server = SimpleNamespace(project=self.project, profile=None,
             task_providers=(ProviderSpec("MODEL-B", self.provider.model_id,
                 frozenset({"propose_pattern"}), 500_000, frozenset({"internal"}), is_local=True),),
-            task_adapters={"MODEL-B": self.provider}, external_send_enabled=False)
+            task_adapters={"MODEL-B": self.provider}, external_send_enabled=False,
+            ai_work_policy=approved_offline_policy())
         self.state = serve.State(self.server)
         self.model = model_loader.load(self.project)
         self.state.versions = (self.model,)
@@ -117,6 +127,54 @@ class PatternTaskTests(unittest.TestCase):
         self.assertIn(candidate["id"], {item["id"] for item in window["records"]})
         self.assertFalse(reloaded.by_kind["Review"][-1:] and
                          reloaded.by_kind["Review"][-1]["targetId"] == candidate["id"])
+
+    def wait_for_job(self, job_id, snapshot_id, wanted):
+        for _ in range(1000):
+            job = self.state.task_job(job_id, snapshot_id)
+            if job["state"] in wanted:
+                return job
+            time.sleep(0.01)
+        self.fail(job["state"])
+
+    def test_candidate_cannot_be_approved_twice_after_cancel_and_resume(self):
+        directory = self.project / ".sael/obligations"
+        template = json.loads((directory / "OB-001-01-01.json").read_text(encoding="utf8"))
+        for index in range(120):
+            item = dict(template, id=f"OB-SYN-{index:03}", condition=f"Synthetic recovery case {index}")
+            (directory / (item["id"] + ".json")).write_text(json.dumps(item, ensure_ascii=False), encoding="utf8")
+        self.model = self.state.publish(model_loader.load(self.project))
+        plan = self.state.plan_pattern_task({"snapshotId": self.model.snapshot_id,
+            "requirementIds": ["REQ-FIFO-001"], "externalAllowed": False})
+        self.assertGreater(len(plan["assignments"]), 1)
+        entered, release = Event(), Event()
+        generate = self.provider.generate
+        def held(task, assignment):
+            if not entered.is_set():
+                entered.set()
+                release.wait(5)
+            return generate(task, assignment)
+        self.provider.generate = held
+        self.addCleanup(delattr, self.provider, "generate")
+        accepted = self.state.execute_pattern_task({"taskId": plan["taskId"], "snapshotId": plan["snapshotId"]})
+        job_id = accepted["jobId"]
+        self.assertTrue(entered.wait(5))
+        self.state.cancel_pattern_job(job_id, plan["snapshotId"])
+        release.set()
+        canceled = self.wait_for_job(job_id, plan["snapshotId"], {"canceled", "completed", "failed"})
+        self.assertEqual(canceled["state"], "canceled")
+        self.state.resume_pattern_job(job_id, plan["snapshotId"])
+        job = self.wait_for_job(job_id, plan["snapshotId"], {"completed", "failed"})
+        self.assertEqual(job["state"], "completed", job["diagnostics"])
+        self.assertEqual(job["data"]["remainingAssignmentCount"], 0)
+        candidate = job["data"]["proposals"][0]
+        body = {"taskId": plan["taskId"], "snapshotId": plan["snapshotId"], "patternId": candidate["id"],
+                "reason": "中断と再開を経ても同じ候補を一度だけ承認する"}
+        self.state.save_pattern_candidate(body)
+        approved = model_loader.load(self.project)
+        reviews_before = len(approved.by_kind["Review"])
+        with self.assertRaises(Changed):
+            self.state.save_pattern_candidate(body)
+        self.assertEqual(len(model_loader.load(self.project).by_kind["Review"]), reviews_before)
 
 
 if __name__ == "__main__":

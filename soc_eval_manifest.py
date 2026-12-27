@@ -9,6 +9,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 MANIFEST = ROOT / "examples" / "soc_eval" / "manifest.json"
+SOC_DIR = "examples/soc_eval"
+MANIFEST_REL = f"{SOC_DIR}/manifest.json"
 DONE = {"pass", "passed", "implemented"}
 
 
@@ -29,7 +31,14 @@ def check(manifest, root=ROOT):
             out.append(("artifact.missing", rel))
         elif digest(p) != want:
             out.append(("artifact.digest_mismatch", rel))
+    listed = manifest.get("artifactDigests") or {}
+    for p in sorted((Path(root) / SOC_DIR).rglob("*")):
+        rel = p.relative_to(root).as_posix()
+        if p.is_file() and rel != MANIFEST_REL and rel not in listed:
+            out.append(("artifact.unlisted", rel))
     for o in manifest.get("oracleRefs") or []:
+        if f"{SOC_DIR}/oracles/{o.get('id')}.json" not in listed:
+            out.append(("oracle.unpinned", o.get("id")))
         if o.get("status") in DONE and not o.get("executionRef"):
             out.append(("oracle.unbacked_status", o.get("id")))
         for rel, want in (o.get("specDigests") or {}).items():
@@ -49,6 +58,10 @@ def check(manifest, root=ROOT):
 def main(argv):
     m = json.loads(MANIFEST.read_text(encoding="utf-8"))
     if "--update" in argv:
+        for p in sorted((ROOT / SOC_DIR).rglob("*")):
+            rel = p.relative_to(ROOT).as_posix()
+            if p.is_file() and rel != MANIFEST_REL:
+                m["artifactDigests"].setdefault(rel, "")
         for rel in m["artifactDigests"]:
             m["artifactDigests"][rel] = digest(ROOT / rel)
         for o in m["oracleRefs"]:

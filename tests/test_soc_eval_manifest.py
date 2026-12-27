@@ -34,9 +34,23 @@ class Manifest(unittest.TestCase):
             m["artifactDigests"] = {"a.md": sm.digest(Path(d) / "a.md"), "b.md": "sha256:0"}
             m["oracleRefs"] = [{"id": "o", "status": "not_implemented", "specDigests": {"a.md": "sha256:bad"}}]
             r = {f[0] for f in sm.check(m, d)}
-            self.assertEqual(r, {"artifact.missing", "oracle.spec_digest_mismatch"})
+            self.assertEqual(r, {"artifact.missing", "oracle.spec_digest_mismatch", "oracle.unpinned"})
             (Path(d) / "a.md").write_text("y\n")
             self.assertIn(("artifact.digest_mismatch", "a.md"), sm.check(m, d))
+
+    def test_unlisted_artifact_and_unpinned_oracle(self):
+        with tempfile.TemporaryDirectory() as d:
+            soc = Path(d) / "examples" / "soc_eval"
+            (soc / "oracles").mkdir(parents=True)
+            (soc / "oracles" / "ORC-X.json").write_text("{}\n")
+            m = {"fixtureId": "f", "version": "v", "stage": "s", "profileRefs": [],
+                 "artifactDigests": {}, "mutationRefs": [], "executionStatus": "not_run",
+                 "oracleRefs": [{"id": "ORC-X", "status": "not_implemented"}]}
+            self.assertEqual(set(sm.check(m, d)),
+                             {("artifact.unlisted", "examples/soc_eval/oracles/ORC-X.json"),
+                              ("oracle.unpinned", "ORC-X")})
+            m["artifactDigests"] = {"examples/soc_eval/oracles/ORC-X.json": sm.digest(soc / "oracles" / "ORC-X.json")}
+            self.assertEqual(sm.check(m, d), [])
 
     def test_crlf_insensitive(self):
         with tempfile.TemporaryDirectory() as d:

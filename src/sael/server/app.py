@@ -1362,6 +1362,8 @@ class State:
                 status = "stale"
             job = dict(summary, state=status, data=progress["data"], diagnostics=progress["diagnostics"],
                        _patternPersisted=True)
+            if status == "stale":
+                job["message"] = "snapshotが変わりました。最新版で新しいタスクを作成してください"
             retryable = status == "completed" and bool(failed) and (progress.get("data") or {}).get("status") == "incomplete_search"
             if status == "canceled" or retryable:
                 if status == "canceled":
@@ -2627,6 +2629,7 @@ class State:
                     "profileId": task.profile_id, "status": status,
                     "proposals": candidates[:100], "unresolved": list(unresolved.values())[:500],
                     "obligationCoverage": coverage, "duplicateCandidateCount": state["duplicates"],
+                    "remainingAssignmentCount": len(plan.assignments) - len(state["finished"]),
                     "searchedArtifactIds": sorted(searched),
                     "unprocessedRanges": [{"artifactId": ref.artifact_id, "rangeId": ref.range_id,
                         "startByte": ref.start_byte, "endByte": ref.end_byte, "digest": ref.digest}

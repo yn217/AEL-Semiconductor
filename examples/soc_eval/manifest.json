@@ -17,7 +17,26 @@
     "examples/async_fifo/rtl/async_fifo.sv": "sha256:d53a70e848f2c964d87e10d2cc6da2e8cc766416fb8c787f4a2772b39920daa0",
     "examples/axi_write_arbiter/rtl/axi_write_arbiter.sv": "sha256:4de451bfe2a4553bf1328c1dcaed3933b64b51bd492bff2e21243e4f4ac0af55",
     "examples/l2_mshr/rtl/l2_mshr.sv": "sha256:4f6885419a09e1e7cfc9e5c8b373711cc77e7e43de2be4e6f786764d836ecfb3",
-    "examples/noc_credit/rtl/noc_credit.sv": "sha256:74fbbdd96a9891b5f820a061844d5e9c74929e6361b5b792794cb63a9156e958"
+    "examples/noc_credit/rtl/noc_credit.sv": "sha256:74fbbdd96a9891b5f820a061844d5e9c74929e6361b5b792794cb63a9156e958",
+    "examples/soc_eval/.sael/README.md": "sha256:f6b3c20ec11fea79939ad7a1f26aad5c7bf34e3026dbec4813e52e3aa1da79ae",
+    "examples/soc_eval/diagram/README.md": "sha256:ed3227178f5e90c6982a03ba4afa28bdee5649ba9766d9720764a5c34632167e",
+    "examples/soc_eval/evidence/README.md": "sha256:a9f9d087280f9dda6cddbcb5e7a7adbbe70ec75632ccd1e9749a5cff5f9d7c34",
+    "examples/soc_eval/mutations/baseline/contract.json": "sha256:af6254e734658dc656719fcc81746b6271ca350f9994228f92fb86d43ccd6f0e",
+    "examples/soc_eval/mutations/baseline/credit-events.json": "sha256:9f7225bb6ebcf12e646c1e3e88cbb6fb0ff7cc8236bcf4bdcd1bc505a1c38553",
+    "examples/soc_eval/mutations/baseline/evidence.json": "sha256:182f48c5ffcc6a7ce09ce156381cf8abdf1d69aab318b0cd35ca82273ce891f4",
+    "examples/soc_eval/mutations/baseline/order-events.json": "sha256:94f380af09c39a564f2633719a48d9f12857ec599ed5af02a3c179a3b11c0fa5",
+    "examples/soc_eval/mutations/baseline/required-reset-order.json": "sha256:a9d045a8a51881516e4ee99c32e74f4b1b9ed907b5dae4315f05a8f386399420",
+    "examples/soc_eval/mutations/mutations.json": "sha256:f648d228670dd99dfe6a21aa5619ab55db65900d9249ee19d4baae36a91dadac",
+    "examples/soc_eval/mutations/README.md": "sha256:178f0a14d67f70bd0ba130bedc257f57fbda144df118350480322097d65724d0",
+    "examples/soc_eval/oracles/ORC-AXI-LEDGER.json": "sha256:7de40c068e3731e660f86f8214cd94394bd1bd76677e2131f9f64d58ad1b9316",
+    "examples/soc_eval/oracles/ORC-BRIDGE-ASSUMPTIONS.json": "sha256:8c7f8b5ceb0c2d9e0f3b3e978d86d9133b4f6ccc7c4e0f742b1653fe05d11d96",
+    "examples/soc_eval/oracles/ORC-CDC-QUEUE.json": "sha256:c19e6dd76efaa550070d82cf01b9b6761d710f4432e9c89b7b86f87e105c8cdd",
+    "examples/soc_eval/oracles/ORC-MSHR-TABLE.json": "sha256:0d8f34fcc58a6ac92dbc6a266bb1a8d2e8e1bfef474b5976b4aa8c4b376ba10f",
+    "examples/soc_eval/oracles/ORC-NOC-CREDIT-LEDGER.json": "sha256:537827b0745275c9c7b18d994aefbe8fd3ffbb76a0d7b0f500746233f6ad3cf4",
+    "examples/soc_eval/rtl/README.md": "sha256:23eef9d965c07f2e32944cfc10e5a6770815585612d8e0ae6a651ba1342f6655",
+    "examples/soc_eval/verif/patterns/README.md": "sha256:327aef7f9432048126327d8c1fdacc5e96eccb4cc31d318f1ac0f1e12602d1db",
+    "examples/soc_eval/verif/sva/README.md": "sha256:76861d07faf08f107def9c87a32771a34150947dba014f989b2edfbfa1d897e2",
+    "examples/soc_eval/verif/uvm/README.md": "sha256:e814f64ca62410aaddb42ecee2ec6461b9cf3e05c44e422f861ab09a5bc72adf"
   },
   "oracleRefs": [
     {

@@ -1,12 +1,26 @@
 """REM-045 / docs/88 7.2: score AI candidates against an independent gold set.
 
 Case: id, status ('ok' | 'not_run' | 'failed'), required [key], forbidden [key],
-control (bool), candidates [{key, provenance: {anchorExists, digestMatch}}].
+control (bool), unprocessed [key] (obligations the run stopped before),
+candidates [{key, provenance: {anchorExists, digestMatch}}].
+provenance must be produced by verify_provenance from the source text, never self-reported.
 Candidates failing provenance are tallied separately and never count as hits
-or as false positives. Cases that did not run are undetermined, never PASS.
+or as false positives. Required keys stopped before are unprocessed, not missed.
+Cases that did not run are undetermined, never PASS.
 """
+import hashlib
 
 REQUIRED_PROV = ('anchorExists', 'digestMatch')
+
+
+def verify_provenance(cand, source_text, source_digest):
+    anchor = cand.get('anchor')
+    exists = isinstance(anchor, str) and anchor != '' and anchor in source_text
+    return dict(anchorExists=exists, digestMatch=cand.get('sourceDigest') == source_digest)
+
+
+def source_digest(raw):
+    return hashlib.sha256(raw).hexdigest()
 
 
 def _ratio(n, d):
@@ -20,6 +34,7 @@ def _provenance_ok(cand):
 
 def score_case(case):
     required, forbidden = set(case.get('required', [])), set(case.get('forbidden', []))
+    stopped = set(case.get('unprocessed', []))
     status = case.get('status')
     if status != 'ok':
         return dict(id=case['id'], status='undetermined', reason=status or 'missing_status',
@@ -38,8 +53,10 @@ def score_case(case):
             hits.add(key)
         else:
             false_pos.append(key)
+    missing = required - hits
     return dict(id=case['id'], status='scored', hits=len(hits), required=len(required),
-                missed=len(required - hits), missedKeys=sorted(required - hits),
+                missed=len(missing - stopped), missedKeys=sorted(missing - stopped),
+                unprocessed=len(missing & stopped), unprocessedKeys=sorted(missing & stopped),
                 falsePositives=len(false_pos), falsePositiveKeys=false_pos,
                 forbiddenHits=len(seen & forbidden), duplicates=dupes,
                 provenanceFailures=len(prov_fail), provenanceFailureKeys=prov_fail,
@@ -61,6 +78,7 @@ def summarize(cases):
         recall=_ratio(hits, required),
         recallCountingUndetermined=_ratio(hits, required + sum(r['missed'] for r in undet)),
         misses=sum(r['missed'] for r in scored),
+        unprocessedObligations=sum(r['unprocessed'] for r in scored),
         falsePositives=fp,
         forbiddenHits=sum(r['forbiddenHits'] for r in scored),
         duplicates=sum(r['duplicates'] for r in scored),
