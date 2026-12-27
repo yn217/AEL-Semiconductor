@@ -17,6 +17,9 @@ from interval_index import IntervalIndex
 from source_index import Changed, PAGE
 
 INVENTORY_MAX_LINES = 200_000
+SOURCE_UNIT_FIELDS = frozenset({"id", "artifactRef", "kind", "ordinal", "parentUnitId", "startLine", "endLine",
+                                "startColumn", "endColumn", "contentDigest", "empty", "anchorRefs", "disposition",
+                                "level", "row", "column"})
 
 
 class RequestError(Exception):
@@ -375,7 +378,7 @@ class View:
             unavailable = sorted(rid for rid, r in self.records.items()
                                  if r.get("kind") == "Artifact" and r.get("artifactKind") == "spec" and rid not in m.sources)
             units, total = built["pages"].page(offset, limit, disposition)
-            units = [{k: v for k, v in unit.items() if k != "diagnostics"} for unit in units]
+            units = [{k: v for k, v in unit.items() if k in SOURCE_UNIT_FIELDS} for unit in units]
             if total > offset + limit:
                 following = cursor(offset + limit)
             data = dict({k: v for k, v in built.items() if k != "pages"}, snapshotId=self.snapshot, profileId=m.profile, contentHash=source.hash,
