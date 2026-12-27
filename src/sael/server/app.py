@@ -78,7 +78,9 @@ def source_range_reader(sources, limit=8):
         for stream in opened.values():
             stream.close()
 
-ROOT = Path(__file__).resolve().parents[3]
+_repository_root = Path(__file__).resolve().parents[3]
+ROOT = (_repository_root if (_repository_root / "viewer" / "app" / "index.html").is_file()
+        else Path(__file__).resolve().parents[2])
 from viewer_paths import resolve_static, CANONICAL_URLS, LEGACY_URLS
 PROJECT = ROOT / "examples/sync_fifo"
 STATIC = {"/"} | CANONICAL_URLS | LEGACY_URLS

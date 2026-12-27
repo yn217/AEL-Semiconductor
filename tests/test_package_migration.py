@@ -230,7 +230,8 @@ class DistributionTest(unittest.TestCase):
             names = set(z.namelist())
             entry = z.read([n for n in names if n.endswith("entry_points.txt")][0]).decode()
         for needed in ("sael/__init__.py", "sael/cli/main.py", "sael/server/app.py", "sael/integration/mcp.py",
-                       "model_loader.py"):
+                       "model_loader.py", "viewer/app/index.html", "contracts/schemas/project.schema.json",
+                       "examples/sync_fifo/sael.project.yaml"):
             self.assertIn(needed, names)
         for sub in ("cli", "server", "core", "project", "source", "parsers", "traceability", "analysis",
                     "combination", "verification", "review", "ai", "integration", "storage"):
@@ -242,7 +243,7 @@ class DistributionTest(unittest.TestCase):
             self.assertIn(line, entry)
 
     def test_every_root_module_is_shipped(self):
-        listed = {p.stem for p in ROOT.glob("*.py")} - {"sael", "serve", "sael_mcp"}
+        listed = {p.stem for p in ROOT.glob("*.py")} - {"sael", "serve", "sael_mcp", "setup"}
         with zipfile.ZipFile(self.wheel) as z:
             shipped = {n[:-3] for n in z.namelist() if n.endswith(".py") and "/" not in n}
         self.assertEqual(sorted(listed - shipped), [])
@@ -278,6 +279,15 @@ class MoveLedgerTest(unittest.TestCase):
 
 
 class PackageLayoutTest(unittest.TestCase):
+    def test_runtime_resource_manifest_tracks_repository_assets(self):
+        registered = {line.removeprefix("include ") for line in
+                      (ROOT / "MANIFEST.in").read_text(encoding="utf8").splitlines()
+                      if line.startswith("include ")}
+        tracked = set(subprocess.check_output(
+            ["git", "ls-files", "viewer", "contracts", "examples"], cwd=ROOT,
+            text=True, encoding="utf8").splitlines())
+        self.assertEqual(registered, tracked)
+
     def test_package_implementations_exist_at_new_paths(self):
         for new in ("cli/main.py", "server/app.py", "integration/mcp.py"):
             self.assertTrue((PKG / new).is_file(), new)
