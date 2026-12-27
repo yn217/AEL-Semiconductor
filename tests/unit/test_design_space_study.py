@@ -39,7 +39,8 @@ class DesignSpaceStudyTest(unittest.TestCase):
     def test_constraint_fail_and_missing(self):
         r = evaluate(STUDY, {"bw=32|units=4": rec(2, 11)})
         self.assertEqual(r["paretoFront"], [])
-        self.assertEqual(len(r["unjudged"]), 4)
+        self.assertEqual(len(r["unjudged"]), 3)
+        self.assertEqual(r["infeasible"], ["bw=32|units=4"])
         d = {x["candidateRef"]: x for x in r["results"]}
         self.assertEqual(d["bw=32|units=8"]["status"], "not_run")
         self.assertEqual(d["bw=32|units=4"]["constraintResults"][0]["result"], "fail")
@@ -54,7 +55,46 @@ class DesignSpaceStudyTest(unittest.TestCase):
         measured = dict(COND, pvt="ff", load="idle")
         r = evaluate(study, {"bw=32|units=4": rec(2, 5, measured)})
         self.assertEqual(r["results"][0]["status"], "stale")
+        self.assertEqual(r["results"][0]["measurementCondition"]["pvt"], "ff")
+        self.assertFalse(r["results"][0]["conditionMatch"])
         self.assertEqual(r["paretoFront"], [])
+
+    def test_missing_measurement_and_incompatible_constraint_are_unknown(self):
+        study = dict(STUDY, constraints=[dict(metric="area", operator="<=", limit=10,
+                                               scenarioRef="S2", requiredFidelity="L3")])
+        result = evaluate(study, {"bw=32|units=4": dict(condition=COND),
+                                  "bw=32|units=8": rec(3, 6)})
+        rows = {r["candidateRef"]: r for r in result["results"]}
+        self.assertEqual(rows["bw=32|units=4"]["metrics"], {"area": None, "tops": None})
+        self.assertEqual(rows["bw=32|units=8"]["constraintStatus"], "unknown")
+        self.assertEqual(rows["bw=32|units=8"]["status"], "partial")
+        self.assertEqual(result["paretoFront"], [])
+        self.assertEqual(len(result["unjudged"]), 4)
+
+    def test_matching_constraint_scope_is_evaluated(self):
+        study = dict(STUDY, constraints=[dict(metric="area", operator="<=", limit=10,
+                                               scenarioRef="S1", requiredFidelity="L0")])
+        result = evaluate(study, {"bw=32|units=4": rec(2, 5), "bw=32|units=8": rec(4, 12)})
+        self.assertEqual(result["paretoFront"], ["bw=32|units=4"])
+        self.assertEqual(result["infeasible"], ["bw=32|units=8"])
+        self.assertEqual(result["results"][0]["constraintStatus"], "pass")
+
+    def test_duplicate_objective_is_rejected(self):
+        study = dict(STUDY, objectives=[dict(metric="area", direction="min"), dict(metric="area", direction="max")])
+        with self.assertRaisesRegex(ValueError, "Duplicate objective"):
+            enumerate_candidates(study)
+
+    def test_known_constraint_failure_is_separate_from_missing_measurements(self):
+        result = evaluate(STUDY, {"bw=32|units=4": rec(None, 11)})
+        row = result["results"][0]
+        self.assertEqual((row["status"], row["constraintStatus"], row["pareto"]),
+                         ("partial", "fail", "infeasible"))
+        self.assertNotIn(row["candidateRef"], result["unjudged"])
+
+    def test_invalid_measurement_conditions_are_stale(self):
+        result = evaluate(STUDY, {"bw=32|units=4": rec(2, 5, dict(COND, temperature=float("nan")))})
+        self.assertEqual(result["results"][0]["status"], "stale")
+        self.assertEqual(result["paretoFront"], [])
 
     def test_errors(self):
         for bad in (dict(STUDY, axes=STUDY["axes"][:1]), dict(STUDY, condition={}),
@@ -66,9 +106,6 @@ class DesignSpaceStudyTest(unittest.TestCase):
             evaluate(STUDY, {"nope": rec(1, 1)})
 
 
-if __name__ == "__main__":
-    unittest.main()
-
 class CandidateIdentityTest(unittest.TestCase):
     def test_distinct_typed_values_cannot_overwrite_candidate_ids(self):
         study = dict(axes=[dict(id="depth", unit="entries", values=[1, "1"]),
@@ -77,4 +114,8 @@ class CandidateIdentityTest(unittest.TestCase):
                      objectives=[dict(metric="area", direction="min")])
         with self.assertRaisesRegex(ValueError, "IDs collide"):
             enumerate_candidates(study)
+
+
+if __name__ == "__main__":
+    unittest.main()
 
