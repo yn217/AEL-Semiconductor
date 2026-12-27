@@ -170,16 +170,17 @@ def memory_candidate_rows(table_id, profile_id, cells):
 def interrupt_candidate_rows(table_id, profile_id, plan_rows):
     """Register interrupt exploration candidates (interrupt_exploration.build_plan rows) as unverified rows.
 
-    Only unexplored and stale_evidence candidates are registered; explored, excluded, unknown and
-    not-applicable ones are skipped. Returns (rows, registrations) with candidate id -> row id."""
+    Unexplored, stale_evidence and unknown (undetermined) candidates are registered; explored, excluded
+    and not-applicable ones are skipped. Returns (rows, registrations) with candidate id -> row id."""
     rows, registrations = [], {}
     for item in plan_rows:
-        if item["explorationState"] not in ("unexplored", "stale_evidence"):
+        if item["explorationState"] not in ("unexplored", "stale_evidence", "unknown"):
             continue
         selections = {"interruptFamily": item["family"], "interruptSources": "+".join(item["sourceRefs"])}
         row_id = case_id(table_id, profile_id, selections)
         rows.append(dict(id=row_id, selections=selections, candidateId=item["id"],
                          specificationState="unknown", gapKind=gap_kind("unknown"),
+                         applicability=item["applicability"], reachability=item["reachability"],
                          candidateValue=None, verified=False,
                          obligationRefs=[], traceRefs=[], evidenceRefs=[]))
         registrations[item["id"]] = row_id

@@ -5,6 +5,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 import interrupt_model as im
+import model_loader
 
 U = {"state": "unknown"}
 
@@ -37,7 +38,7 @@ def codes(findings):
 class Types(unittest.TestCase):
     def test_malformed_and_duplicate_records_cannot_resolve_routes(self):
         findings = im.check_set([{'kind': [] , 'id': []}, source(), source(), route()],
-                                snapshot_id='S1', profile_id='P1')
+                                snapshot_id='S1', profile_id='P1', anchor_ids={'ANC-1'})
         self.assertIn('UNKNOWN_KIND', codes(findings))
         self.assertIn('DUPLICATE_ID', codes(findings))
         self.assertIn('SOURCE_REF_UNRESOLVED', codes(findings))
@@ -58,6 +59,8 @@ class Types(unittest.TestCase):
         self.assertEqual(codes(im.check_record(exc(priority=0))), ["BAD_FIELD"])        # 0 is not 'undefined'
         self.assertEqual(codes(im.check_record(route(destinationRef={"state": "none"}))), ["BAD_FIELD"])
         self.assertEqual(codes(im.check_record(source(extra=1))), ["BAD_FIELD"])
+        self.assertEqual(codes(im.check_record(source(routeRefs={"state": "none"}))), ["BAD_FIELD"])
+        self.assertEqual(im.check_record(source(routeRefs={"state": "unknown"})), [])
         self.assertEqual(im.check_record({"kind": "Pending"})[0]["code"], "UNKNOWN_KIND")
         self.assertEqual(im.check_record(None)[0]["code"], "UNKNOWN_KIND")
 
@@ -109,8 +112,8 @@ class CommonFields(unittest.TestCase):
 
 
 class Sets(unittest.TestCase):
-    def check(self, records, snapshot="S1", profile="P1"):
-        return im.check_set(records, snapshot_id=snapshot, profile_id=profile)
+    def check(self, records, snapshot="S1", profile="P1", anchors=frozenset({"ANC-1"})):
+        return im.check_set(records, snapshot_id=snapshot, profile_id=profile, anchor_ids=anchors)
 
     def test_consistent_set(self):
         self.assertEqual(self.check([source(), route(), exc()]), [])
@@ -131,8 +134,30 @@ class Sets(unittest.TestCase):
     def test_duplicate_id(self):
         self.assertIn("DUPLICATE_ID", codes(self.check([exc(), exc()])))
 
+    def test_retired_id_reuse_is_reported(self):
+        found = im.check_set([source(), route()], snapshot_id="S1", profile_id="P1", anchor_ids={"ANC-1"},
+                             retired_ids={"INT-1"})
+        self.assertEqual(codes(found), ["ID_REUSED", "SOURCE_REF_UNRESOLVED"])
+        self.assertEqual(self.check([source(), route()]), [])
 
-SRC = dict(id="S1", triggerKind="edge", maskStage="notify", anchorRef="ANC-S1", span=dict(startLine=3, endLine=4))
+    def test_loader_checks_candidate_records(self):
+        found = model_loader.load_interrupt_candidate([source(), route()], snapshot_id="S1", profile_id="P1",
+                                                      anchor_ids={"ANC-1"})
+        self.assertEqual(found, [])
+        found = model_loader.load_interrupt_candidate([source(), route()], snapshot_id="S2", profile_id="P1",
+                                                      anchor_ids={"ANC-1"})
+        self.assertEqual(codes(found), ["SNAPSHOT_MISMATCH"] * 2)
+
+    def test_unresolved_source_anchor_is_reported(self):
+        self.assertEqual(codes(self.check([dict(source(), sourceAnchorRefs=["ANC-9"]), route()])), ["REF_UNRESOLVED"])
+        self.assertEqual(self.check([source(), route()], anchors=frozenset({"ANC-1"})), [])
+
+    def test_unknown_route_refs_does_not_prove_missing_back_reference(self):
+        self.assertEqual(self.check([source(routeRefs=U), route()]), [])
+        self.assertIn("routeRefs", im.undetermined(source(routeRefs=U))["unknown"])
+
+
+SRC = dict(id="S1", triggerKind="edge", pendingRule="set_on_event", maskStage="notify", clearRule="w1c", anchorRef="ANC-S1", span=dict(startLine=3, endLine=4))
 
 
 class Semantics(unittest.TestCase):
@@ -166,6 +191,22 @@ class Semantics(unittest.TestCase):
         r = im.observe({k: v for k, v in SRC.items() if k != "maskStage"}, False, True, True)
         self.assertEqual((r["status"], r["pending"], r["irq"]), ("unknown", None, None))
 
+    def test_clear_without_stated_clear_rule_is_not_a_verdict(self):
+        for rule in (U, None):
+            r = im.observe(dict(SRC, clearRule=rule), True, False, False, clear=True)
+            self.assertEqual((r["status"], r["reason"], r["pending"]), ("unknown", "clearRule", None), rule)
+        self.assertEqual(im.observe(dict(SRC, clearRule=U), True, False, False)["pending"], True)
+
+    def test_unknown_pending_mask_or_event_is_not_a_verdict(self):
+        for args in ((None, False, False), (True, None, False), (False, True, None)):
+            r = im.observe(SRC, *args)
+            self.assertEqual((r["status"], r["pending"], r["irq"]), ("unknown", None, None), args)
+
+    def test_unknown_or_missing_pending_rule_is_not_a_verdict(self):
+        for source in (dict(SRC, pendingRule=U), {k: v for k, v in SRC.items() if k != "pendingRule"}):
+            r = im.observe(source, True, False, True)
+            self.assertEqual((r["status"], r["reason"], r["pending"], r["irq"]), ("unknown", "pendingRule", None, None))
+
     def test_route_view_resolved_and_dangling(self):
         dest = dict(id="D1", anchorRef="ANC-D1")
         csr = dict(id="C1", anchorRef="ANC-C1")
@@ -176,6 +217,17 @@ class Semantics(unittest.TestCase):
         self.assertEqual(rows[1]["status"], "unknown")
         self.assertEqual(rows[1]["missing"], [dict(kind="source", ref="S9")])
         self.assertFalse(rows[1]["csrDeclared"])
+
+    def test_route_without_declared_csr_is_unknown(self):
+        dest = dict(id="D1", anchorRef="ANC-D1")
+        rows = im.route_view([SRC], [dict(id="R4", sourceRef="S1", destinationRef="D1")], [], [dest])
+        self.assertEqual((rows[0]["status"], rows[0]["missing"], rows[0]["csrDeclared"]), ("unknown", [], False))
+
+    def test_route_view_state_marker_reference_is_unknown(self):
+        dest = dict(id="D1", anchorRef="ANC-D1")
+        rows = im.route_view([SRC], [dict(id="R3", sourceRef="S1", destinationRef=U)], [], [dest])
+        self.assertEqual(rows[0]["status"], "unknown")
+        self.assertEqual(rows[0]["missing"], [dict(kind="destination", ref=U)])
 
 
 if __name__ == "__main__":

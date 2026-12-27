@@ -266,7 +266,7 @@ def _req_body(spec, req_id):
     return m.group(1).strip() if m else None
 
 
-_NEGATION = ("ない", "以外", "除く", "未定", "対象外", "TBD")
+_NEGATION = ("ない", "ません", "しな", "以外", "除く", "未定", "対象外", "TBD")
 
 
 def _states(body, phrase):
@@ -308,6 +308,7 @@ def build_contract(spec_text, snapshot, profile):
             "anchor": "REQ-AWA-006",
             "text": (fair.splitlines() or [""])[0]},
         "pointerReset": 0 if _states(reset, "pointer=0") else UNKNOWN,
+        "states": sorted(set(re.findall(r"(?<![A-Za-z0-9_])[A-Z][A-Z_]*[A-Z](?![A-Za-z0-9_])", spec_text))),
         "fairness": fairness, "unknowns": unknowns,
     }
 
@@ -322,7 +323,7 @@ def requester_table(contract, requests, state):
     def elig(q):
         if not q:
             return False
-        if state is None or rule != IDLE_RULE:
+        if state is None or rule != IDLE_RULE or state not in contract["states"]:
             return None
         return state == "IDLE"
 
@@ -361,7 +362,10 @@ def timeline(contract, events, snapshot=None, profile=None):
     for e in events:
         kind, req, cyc = e["kind"], e.get("requester"), e["cycle"]
         pre = pointer
-        if kind == "reset":
+        if n and kind in ("grant_present", "accept", "complete") and not (type(req) is int and 0 <= req < n):
+            issues.append({"cycle": cyc, "issue": "requester %r outside the requester table" % (req,)})
+            pointer = UNKNOWN
+        elif kind == "reset":
             pointer, owner, presented = contract["pointerReset"], None, None
         elif kind == "grant_present":
             if owner is not None:

@@ -556,7 +556,7 @@ columnDialog.querySelector('[data-next]').onclick=()=>{if(columnNext)showColumns
 setupHierarchy($('topology'),snapshot.snapshotId,snapshot.session,(artifact,line)=>{
   rightKind='rtl';follow=false;assertions=false
   render();load('rtl',artifact,[],line)
-})
+},snapshot.profileId)
 const profileHierarchy=document.createElement('button')
 profileHierarchy.textContent='プロファイル階層'
 profileHierarchy.hidden=!(snapshot.profile?.topModules||[]).length
@@ -569,7 +569,7 @@ profileHierarchy.onclick=()=>{
   panel.append(explorer);dialog.append(close,panel);document.body.append(dialog)
   setupHierarchy(panel,snapshot.snapshotId,snapshot.session,(artifact,line)=>{
     dialog.close();rightKind='rtl';follow=false;assertions=false;render();load('rtl',artifact,[],line)
-  })
+  },snapshot.profileId)
   dialog.onclose=()=>dialog.remove();dialog.showModal()
   // Each configured top is independently selectable even without Component records.
   for(const top of snapshot.profile.topModules){
@@ -5674,7 +5674,7 @@ async function openCatalogItem(id,impact=null){
         setupHierarchy(panel,snapshot.snapshotId,snapshot.session,(artifact,line)=>{
           dialog.close();rightKind='rtl';follow=false;assertions=false
           render();load('rtl',artifact,[],line)
-        })
+        },snapshot.profileId)
         dialog.onclose=()=>dialog.remove()
         dialog.showModal();launch.click();return
       }
