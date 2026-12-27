@@ -87,7 +87,7 @@ export function setupMatrix(worker, choose, profile = 'default', snapshotId, tri
   }
 }
 
-export function coverageLines({counts, rates, gaps}) {
+export function coverageLines({counts, rates, gaps, dimensions}) {
   const lines = [`適用 ${counts.applicable} · 対象外（承認済み） ${counts.na} · 未決 ${counts.undecided}`]
   for (const [key, label] of [
     ['applicability', '適用判断'], ['plan', '計画充足'], ['implementation', '実装リンク充足'],
@@ -95,6 +95,25 @@ export function coverageLines({counts, rates, gaps}) {
   ]) {
     const {numerator, denominator, percent} = rates[key]
     lines.push(`${label} ${numerator}/${denominator} (${percent === null ? '分母なし' : percent + '%'})`)
+  }
+  if (dimensions) {
+    for (const [key, label] of [
+      ['obligations', '義務合格'], ['patterns', 'パターン関連承認'], ['checkers', 'チェッカー観測承認'],
+      ['checkpointEvidence', 'チェックポイント評価'], ['checkpointPass', 'チェックポイント合格'],
+    ]) {
+      const rate = dimensions[key]
+      if (!rate) continue
+      const {numerator, denominator, percent} = rate
+      lines.push(`${label} ${numerator}/${denominator} (${percent === null ? '分母なし' : percent + '%'})`)
+    }
+    const states = dimensions.evidenceStates
+    if (states) lines.push(`評価 FAIL ${states.failed} · 評価競合 ${states.ambiguous} · 証跡不足・未実施 ${states.insufficient_or_unexecuted}`)
+    if (dimensions.scope) {
+      const scope = dimensions.scope === 'Registered patterns for scoped obligations; profile checkers; approved linked applicable checkpoints'
+        ? '対象義務の登録パターン · プロファイルのチェッカー · 適用対象の承認済み関連チェックポイント'
+        : dimensions.scope
+      lines.push('集計範囲 · ' + scope)
+    }
   }
   if (gaps) lines.push(`未リンク ${gaps.unlinked} · 証跡不足 ${gaps.insufficient_evidence} · 未実施 ${gaps.unexecuted} · FAIL ${gaps.failed}`)
   return lines
