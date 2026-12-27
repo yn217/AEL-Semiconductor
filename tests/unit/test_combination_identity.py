@@ -65,3 +65,41 @@ class CombinationIdentityTests(unittest.TestCase):
             with self.subTest(value=repr(value)), self.assertRaises((ValueError, UnicodeError)):
                 canonical(value)
         self.assertIsNone(identity_key(None, interaction=True))
+
+    def _vector_inputs(self):
+        cases = json.loads((ROOT / "tests/contracts/combination-identity-vectors.json").read_text("utf8"))["cases"]
+        return copy.deepcopy(next(c for c in cases if c["id"] == "VEC-IC-01"))
+
+    def test_before_key_depends_on_direction_and_offset(self):
+        vector = self._vector_inputs()
+        def before(first, second, low, high):
+            record = copy.deepcopy(vector["record"])
+            occurrences = {o["id"]: o for o in record["occurrences"]}
+            steps = {s["id"]: s for s in record["steps"]}
+            for index, occurrence_id in enumerate((first, second)):
+                step_id = f"BEFORE-{index}"
+                record["steps"].append(dict(steps[occurrences[occurrence_id]["stepRef"]], id=step_id, edge=100 + index))
+                occurrences[occurrence_id]["stepRef"] = step_id
+            record["relations"] = [dict(kind="before", domainRef=record["domainRef"], minOffset=low, maxOffset=high,
+                                        sourceAnchorRefs=[], **{"from": first, "to": second})]
+            return interaction_canonical(record, vector["operations"], vector["resources"])
+        forward, backward = before("O-W", "O-R", 1, 1), before("O-R", "O-W", 1, 1)
+        self.assertIsNotNone(forward)
+        self.assertIsNotNone(backward)
+        self.assertNotEqual(forward, backward)
+        self.assertIsNone(before("O-W", "O-R", 2, 2))
+
+    def test_phase_is_part_of_key_and_undeclared_phase_is_rejected(self):
+        vector = self._vector_inputs()
+        operations = copy.deepcopy(vector["operations"])
+        operation = next(o for o in operations if o["id"] == "OP-WR")
+        operation["phases"].append(dict(operation["phases"][0], id="PH-ACC"))
+        record = copy.deepcopy(vector["record"])
+        occurrence = next(o for o in record["occurrences"] if o["id"] == "O-W")
+        request = interaction_canonical(record, vector["operations"], vector["resources"])
+        occurrence["phaseId"] = "PH-ACC"
+        accept = interaction_canonical(record, operations, vector["resources"])
+        self.assertIsNotNone(accept)
+        self.assertNotEqual(accept, request)
+        occurrence["phaseId"] = "PH-MISSING"
+        self.assertIsNone(interaction_canonical(record, operations, vector["resources"]))
