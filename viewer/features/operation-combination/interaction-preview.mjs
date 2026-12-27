@@ -68,6 +68,19 @@ export function relationOptions(registered){
     return {value,label:isRegistered?relationLabels[value]:relationLabels[value]+' · 未登録',registered:isRegistered}
   })
 }
+export function matrixCellLabel(count){return count?String(count):'未登録'}
+export function cellBreakdownLabel(b){
+  return '未定義 '+b.undefined+' · 根拠未確認 '+b.basisUnconfirmed+' · 競合 '+b.conflict+' · 未割当 '+b.unassigned
+}
+export const opcLabels={'OPC-01':'同時成立の規約','OPC-03':'実行中の重複','OPC-04':'完了・中断の境界',
+  'OPC-05':'同一/異資源の条件','OPC-06':'複数transactionの順序','OPC-07':'介入時の副作用','OPC-09':'根拠ありだが検証未割当'}
+export function opcDiagnosticLines(findings,notDerived){
+  const lines=findings.map(f=>f.code+' · '+(opcLabels[f.code]||f.code)+' · 段階 '+(f.phaseIds?.join(', ')||'—')+
+    ' · 動作 '+(f.occurrenceIds?.join(', ')||'—')+' · 観測点 '+(f.stepRef??'—')+
+    (f.expectationIds?.length?' · 期待 '+f.expectationIds.join(', '):'')+' · 候補（未承認）')
+  lines.push('未導出: '+notDerived.join(', ')+'（仕様規則が未定義のため候補を作りません）')
+  return lines
+}
 function interactionExportRow(c,includeStatus){
   return {id:c.id,title:c.title,specificationGaps:c.gaps||[],
     ...(includeStatus?{status:c.status??null}:{})}
@@ -438,17 +451,19 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
     try{
       const data=await get({row:String(row),col:String(col),size:String(size),relation:kind,
         ...(gapsOnly?{gaps:'1'}:{}),...executionQuery()},signal)
+      multiMode=false
       el('kind-tabs').replaceChildren(...relationOptions(data.relationKinds).map(({value,label,registered})=>{
         const tab=action(label,()=>{kind=value;matrix()})
         tab.setAttribute('aria-pressed',String(kind===value));tab.dataset.kind=value
         if(!registered)tab.title='手動登録はありません（0 件）'
         return tab
-      }))
+      }),multiKindTab())
       status.textContent=data.title+' · 操作 '+data.total+' 件 · '+(row+1)+'行 / '+(col+1)+'列'+
         (data.relationKinds.includes(kind)?'':' · 「'+relationLabels[kind]+'」の手動登録はありません（0 件）')
       el('up').disabled=row===0;el('left').disabled=col===0
       el('down').disabled=row+size>=data.total;el('right').disabled=col+size>=data.total
       const counts=new Map(data.cells.map(c=>[c.left+'|'+c.right,c.count])), directed=data.cells.some(c=>c.directed)
+      const breakdowns=new Map(data.cells.map(c=>[c.left+'|'+c.right,c.breakdown]))
       const table=node('table',''), head=node('tr','');head.append(node('th','A / B'))
       for(const right of data.columns)head.append(node('th',right))
       table.append(head)
@@ -456,9 +471,12 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
         const tr=node('tr','');tr.append(node('th',left))
         for(const right of data.columns){
           const td=node('td',''), count=counts.get(left+'|'+right)||0
-          td.append(action(count?String(count):'—',()=>{selectedPair=[left,right];cases(left,right,0)}))
+          td.append(action(matrixCellLabel(count),()=>{selectedPair=[left,right];cases(left,right,0)}))
           td.firstChild.dataset.left=left;td.firstChild.dataset.right=right
-          td.firstChild.setAttribute('aria-label',(directed?left+' → '+right:left+' / '+right)+(left===right?' · 対角(同一動作の別発生)':'')+' · '+count+' 件')
+          const breakdown=breakdowns.get(left+'|'+right)
+          td.firstChild.setAttribute('aria-label',(directed?left+' → '+right:left+' / '+right)+(left===right?' · 対角(同一動作の別発生)':'')+' · '+
+            (count?count+' 件 · '+cellBreakdownLabel(breakdown):'未登録'))
+          if(breakdown)td.append(node('small',cellBreakdownLabel(breakdown)))
           if(left===right)td.firstChild.dataset.diagonal='1'
           if(directed)td.firstChild.title=left+' → '+right
           td.firstChild.setAttribute('aria-pressed',String(isSelectedRelationPair(selectedPair,left,right,kind)))
@@ -484,9 +502,10 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
       if(data.next!==null)list.append(action('次の候補',()=>cases(left,right,data.next)))
     }catch(error){fail(error,signal)}
   }
+  let multiMode=false
   async function multiCases(ops,start=0){
     const signal=begin()
-    selectedPair=null
+    selectedPair=null;multiMode=true
     el('cases').replaceChildren();el('timeline').replaceChildren();el('detail').replaceChildren()
     try{
       const data=await get({multi:'1',start:String(start),size:'20',...(ops.length?{ops:ops.join(',')}:{ }),
@@ -500,13 +519,19 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
       if(data.next!==null)list.append(action('次の候補',()=>multiCases(ops,data.next)))
     }catch(error){fail(error,signal)}
   }
-  el('multi-search').onclick=()=>{
+  function multiOperations(){
     const ops=[...new Set(el('multi-ops').value.trim().split(/[\s,]+/).filter(Boolean))]
     if(ops.length>8||ops.some(op=>!/^[A-Z][A-Z0-9_-]{0,127}$/.test(op))){
-      status.textContent='動作 ID を8件以内で指定してください。';return
+      status.textContent='動作 ID を8件以内で指定してください。';return null
     }
-    multiCases(ops)
+    return ops
   }
+  function multiKindTab(){
+    const tab=action('3動作以上',()=>{const ops=multiOperations();if(ops)multiCases(ops)})
+    tab.setAttribute('aria-pressed',String(multiMode));tab.dataset.kind='multi'
+    return tab
+  }
+  el('multi-search').onclick=()=>{const ops=multiOperations();if(ops)multiCases(ops)}
   const groupLabels={undefined:'未定義候補',spec_missing:'仕様欠落の記録',basis_unconfirmed:'根拠未確認',conflict:'競合',other:'その他'}
   // Read a bounded excerpt only on demand; the full anchor remains navigable.
   function sourceExcerpt(parent,id,anchor,signal){
@@ -1352,6 +1377,11 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
       }
       const findings=interactionFindingView(data.diagnostics,[...c.expectations,...(data.diagnosticObservations||[])],inspect)
       if(findings)out.append(findings)
+      if(data.opcNotDerived){
+        const opc=node('details','');opc.append(node('summary','OPC 追加診断（候補・未承認）'))
+        for(const line of opcDiagnosticLines(data.opcDiagnostics||[],data.opcNotDerived))opc.append(node('p',line))
+        out.append(opc)
+      }
       const waveBox=node('details',''),waveControls=node('nav',''),waveScroll=node('div','')
       waveBox.className='timing-waves';waveBox.open=true
       waveScroll.className='timing-wave-scroll'

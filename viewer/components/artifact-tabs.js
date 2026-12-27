@@ -213,18 +213,19 @@ export function setupArtifactTabs({files,snapshot,onChange,firstLine,cancel,sear
       tab.line=position.line;tab.scroll=position.scroll
       delete tab.requestedLine
     },
-    save(){
+    serialize(){
       capture()
-      try{
-        const saved=[...tabs.values()].map(t=>({id:t.id,file:{
-          id:t.file.id,path:t.file.path,hash:t.file.hash,artifactKind:t.file.artifactKind,lines:t.file.lines
-        },line:t.line,scroll:t.scroll,old:t.old,archived:t.archived}))
-        sessionStorage.setItem(storageKey,JSON.stringify({active,tabs:saved,snapshot:snapshot.snapshotId}))
-      }catch{}
+      const saved=[...tabs.values()].map(t=>({id:t.id,file:{
+        id:t.file.id,path:t.file.path,hash:t.file.hash,artifactKind:t.file.artifactKind,lines:t.file.lines
+      },line:t.line,scroll:t.scroll,old:t.old,archived:t.archived}))
+      return {active,tabs:saved,snapshot:snapshot.snapshotId}
     },
-    restore(){
+    save(){
+      try{sessionStorage.setItem(storageKey,JSON.stringify(this.serialize()))}catch{}
+    },
+    restore(source){
       try{
-        const saved=JSON.parse(sessionStorage.getItem(storageKey)||'null')
+        const saved=source===undefined?JSON.parse(sessionStorage.getItem(storageKey)||'null'):source
         if(!saved||!Array.isArray(saved.tabs))return null
         for(const entry of saved.tabs.slice(0,200)){
           if(!entry.file?.id||!entry.id)continue

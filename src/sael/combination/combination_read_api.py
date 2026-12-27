@@ -1,8 +1,7 @@
 """Read-only combination list/detail/aggregate routes (REM-019).
 
-Candidate contract only (api/combination-openapi-candidate.json); these routes are
-deliberately dispatched outside api_read.py until the contract review adopts them into
-api/openapi.json. Data comes from the project-local previews, not the canonical sidecar.
+Routes are listed in contracts/api/openapi.json and dispatched outside api_read.py.
+Canonical M2 records are used when registered; otherwise project-local previews serve as a legacy source.
 """
 import base64
 import hashlib
@@ -165,10 +164,17 @@ def _require_table(view, table_id):
     return table, preview, digest
 
 
+def _contract_cells(page):
+    """Drop cell fields that the adopted OpenAPI cell schema does not declare."""
+    for row in page["rows"]:
+        row["cells"] = [{k: v for k, v in cell.items() if k != "verificationState"} for cell in row["cells"]]
+    return page
+
+
 def _decision_page(view, table, preview, generation, start, size):
     if table["id"] not in _canonical_records(view, "DecisionTable"):
         from combination_preview import decision_page
-        return decision_page(view.model, start, size)
+        return _contract_cells(decision_page(view.model, start, size))
     from combination_preview import related_links
     page = preview.page(start, size)
     from model_loader import digest
@@ -179,18 +185,21 @@ def _decision_page(view, table, preview, generation, start, size):
            for value in cell["expectationCandidates"] for a in value["sourceAnchorRefs"]}
     anchors = {a: dict(artifact=view.model.records[a]["artifact"], span=view.model.anchor_spans[a])
                for a in ids if a in view.model.resolved and a in view.model.anchor_spans}
-    return dict(page, anchors=anchors, relatedLinks=related_links(view.model, anchors), previewDigest=generation)
+    return _contract_cells(dict(page, anchors=anchors, relatedLinks=related_links(view.model, anchors),
+                                previewDigest=generation))
 
 
 def _cases(view, table_id, params):
     table, preview, digest = _require_table(view, table_id)
     sort = params.get("sort", "ordinal")
-    if sort != "ordinal":
-        raise Error(400, "Only sort=ordinal is supported")
+    if sort not in ("ordinal", "id"):
+        raise Error(400, "sort must be ordinal or id")
     state = params.get("state")
     if state not in (None, "defined", "undefined", "unknown", "conflict", "needs_review"):
         raise Error(400, "Invalid state filter")
     query = _Query(view, "cases:" + table_id, dict(state=state, sort=sort), params, digest)
+    if sort == "id":
+        return _cases_by_id(view, table, preview, query, state, digest)
     ordinal = 0
     if query.last is not None:
         ordinal = int(query.last) + 1
@@ -218,6 +227,27 @@ def _cases(view, table_id, params):
         diagnostics.append(dict(ruleId="COMB-SCAN-BUDGET", severity="info", blocking=False,
                                 message="Scan budget reached before the page filled; continue with nextCursor"))
     token = None if exhausted else query.next(str(ordinal - 1))
+    total = str(preview.total) if state is None else None
+    return dict(items=items, total=total, complete=token is None), token, diagnostics
+
+
+def _cases_by_id(view, table, preview, query, state, digest):
+    ordinals = _case_ordinals(view, preview, table, digest)
+    keys = sorted(ordinals)
+    position = 0 if query.last is None else bisect_right(keys, query.last)
+    items, scanned, diagnostics = [], 0, []
+    while position < len(keys) and len(items) < query.limit and scanned < SCAN_BUDGET:
+        case_id = keys[position]
+        row = _decision_page(view, table, preview, digest, ordinals[case_id], 1)["rows"][0]
+        position += 1
+        scanned += 1
+        if state is None or any(cell["specificationState"] == state for cell in row["cells"]):
+            items.append(dict(row, ordinal=str(ordinals[case_id])))
+    exhausted = position >= len(keys)
+    if not exhausted and len(items) < query.limit:
+        diagnostics.append(dict(ruleId="COMB-SCAN-BUDGET", severity="info", blocking=False,
+                                message="Scan budget reached before the page filled; continue with nextCursor"))
+    token = None if exhausted else query.next(keys[position - 1])
     total = str(preview.total) if state is None else None
     return dict(items=items, total=total, complete=token is None), token, diagnostics
 
@@ -325,7 +355,7 @@ def _interaction_case(view, case_id):
 
 
 def _matrix(view, params):
-    from interaction_preview import _gap_index, GAP_GROUPS
+    from interaction_preview import _gap_index, GAP_GROUPS, case_status
     data, cases, pairs, digest, indexes = _interaction(view)
     kind = params.get("relationKind")
     if kind not in RELATIONS:
@@ -347,14 +377,16 @@ def _matrix(view, params):
     for left, right in keys:
         ids = pairs[(kind, left, right)]
         groups = [{GAP_GROUPS.get(code, code) for code in gaps[case]} for case in ids]
+        unplanned = "0" if data.get("canonical") else str(
+            sum(case_status(view.model, cases[case])["plan"]["state"] != "planned" for case in ids))
         page.append(dict(operationA=left, operationB=right, caseCount=str(len(ids)),
                          undefinedCount=str(sum("undefined" in g for g in groups)),
                          conflictCount=str(sum("conflict" in g for g in groups)),
                          unknownCount=str(sum("unknown" in g for g in groups)) if data.get("canonical") else "0",
-                         unplannedCount="0"))
-    diagnostics = [dict(ruleId="COMB-MATRIX-UNDERIVED", severity="info", blocking=False,
-                        message=("Unplanned count is not assessed" if data.get("canonical") else
-                                 "unknownCount and unplannedCount are not derived by the preview and stay 0"))]
+                         unplannedCount=unplanned))
+    note = ("Unplanned count is not assessed for canonical records" if data.get("canonical") else
+            "unknownCount is not derived by the preview and stays 0")
+    diagnostics = [dict(ruleId="COMB-MATRIX-UNDERIVED", severity="info", blocking=False, message=note)]
     return dict(operationIds=indexes.operations, cells=page, uniqueCaseCount=str(len(unique)),
                 totalCells=str(len(cells)), complete=token is None), token, diagnostics
 

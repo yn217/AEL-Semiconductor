@@ -1,14 +1,18 @@
-"""REM-019: combination list/detail/aggregate read routes (candidate contract, not canonical OpenAPI)."""
+"""REM-019: combination list/detail/aggregate read routes."""
+import shutil
 import sys
 import tempfile
 import threading
 import unittest
+from contextlib import contextmanager
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 import combination_read_api as api
+import interaction_preview as ip
 from api_read import View
 from model_loader import load
 
@@ -31,6 +35,18 @@ class CombinationReadApiTest(unittest.TestCase):
         else:
             self.assertEqual(set(body), {"code", "message", "diagnosticId", "retryable", "details"})
         return body
+
+    def test_indexed_empty_list_is_success_not_unavailable(self):
+        empty = ({"operations": {}}, {}, {}, "empty", SimpleNamespace(case_ids=[], operations=[]))
+        with patch.object(api, "_interaction", return_value=empty):
+            body = self.get("operations")
+        self.assertEqual(body["data"], [])
+        self.assertIsNone(body["nextCursor"])
+
+    def test_invalid_preview_content_is_422(self):
+        with patch.object(api, "_operations", side_effect=ValueError("bad")):
+            body = self.get("operations", status=422)
+        self.assertEqual(body["code"], "HTTP_422")
 
     def pages(self, path, items, **params):
         seen, cursor = [], None
@@ -70,6 +86,16 @@ class CombinationReadApiTest(unittest.TestCase):
         for item in filtered["data"]["items"]:
             self.assertIn(state, [c["specificationState"] for c in item["cells"]])
         self.assertIn(first["id"], [x["id"] for x in filtered["data"]["items"]])
+
+    def test_cases_sorted_by_id_pages_match_unpaged(self):
+        path = "decision-tables/DT-FIFO-PREVIEW/cases"
+        whole = self.get(path, sort="id", limit="200")["data"]
+        ids = [x["id"] for x in whole["items"]]
+        self.assertEqual(ids, sorted(ids))
+        if whole["complete"]:
+            self.assertEqual(self.pages(path, lambda d: [x["id"] for x in d["items"]], sort="id"), ids)
+        ordinal_cursor = self.get(path, limit="1")["nextCursor"]
+        self.get(path, 400, sort="id", cursor=ordinal_cursor)
 
     def test_case_detail(self):
         item = self.get("decision-tables/DT-FIFO-PREVIEW/cases", limit="3")["data"]["items"][-1]
@@ -133,7 +159,7 @@ class CombinationReadApiTest(unittest.TestCase):
         self.get("operations", 400, limit="201")
         self.get("operations", 400, limit="0")
         self.get("operations", 400, extra="1")
-        self.get("decision-tables/DT-FIFO-PREVIEW/cases", 400, sort="id")
+        self.get("decision-tables/DT-FIFO-PREVIEW/cases", 400, sort="bogus")
         self.get("decision-tables/DT-FIFO-PREVIEW/cases", 400, state="bogus")
 
     def test_unindexed_is_503_not_empty(self):
@@ -146,6 +172,72 @@ class CombinationReadApiTest(unittest.TestCase):
                     params["relationKind"] = "before"
                 code, body = api.get(view, "/api/v1/" + path, params)
                 self.assertEqual((code, body["code"]), (503, "HTTP_503"), path)
+
+    @contextmanager
+    def fixture_copy(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "sync_fifo"
+            shutil.copytree(ROOT / "examples/sync_fifo", root)
+            model = load(root)
+            model.preview_link_lock = threading.Lock()
+            model.preview_link_index = None
+            yield View(model), root / "analysis/decision-table-preview.json"
+
+    def test_matrix_unplanned_count_matches_case_status(self):
+        _, cases, pairs, _, _ = ip.load_interaction(self.view.model, indexed=True)
+        for kind in api.RELATIONS:
+            for cell in self.get("interaction-matrix", relationKind=kind)["data"]["cells"]:
+                ids = pairs[(kind, cell["operationA"], cell["operationB"])]
+                expected = sum(ip.case_status(self.view.model, cases[c])["plan"]["state"] != "planned" for c in ids)
+                self.assertEqual(cell["unplannedCount"], str(expected))
+
+    def test_indexed_empty_result_is_200_not_503(self):
+        body = self.get("interaction-cases", operationA="READ", operationB="READ", relationKind="before")
+        self.assertEqual((body["data"], body["nextCursor"]), ([], None))
+
+    def test_scan_budget_returns_partial_page_with_resumable_cursor(self):
+        path = "decision-tables/DT-FIFO-PREVIEW/cases"
+        head = self.get(path, limit="2")["data"]["items"]
+        seen = {cell["specificationState"] for row in head for cell in row["cells"]}
+        absent = [s for s in ("defined", "undefined", "unknown", "conflict", "needs_review") if s not in seen]
+        self.assertTrue(absent)
+        with patch.object(api, "SCAN_BUDGET", 2):
+            body = self.get(path, state=absent[0], limit="1")
+            self.assertEqual(body["data"]["items"], [])
+            self.assertIn("COMB-SCAN-BUDGET", [d["ruleId"] for d in body["diagnostics"]])
+            self.assertTrue(body["nextCursor"])
+            resumed = self.get(path, state=absent[0], limit="1", cursor=body["nextCursor"])
+            self.assertEqual(resumed["data"]["items"], [])
+
+    def test_unlisted_case_detail_is_503_when_case_index_exceeds_limit(self):
+        case_id = self.get("decision-tables/DT-FIFO-PREVIEW/cases", limit="1")["data"]["items"][0]["id"]
+        path = f"/api/v1/decision-tables/DT-FIFO-PREVIEW/cases/{case_id}"
+        with self.fixture_copy() as (view, _):
+            params = dict(snapshot=view.snapshot, profile=view.model.profile)
+            with patch.object(api, "CASE_INDEX_MAX", 1):
+                code, body = api.get(view, path, params)
+            self.assertEqual((code, body["code"]), (503, "HTTP_503"))
+            code, _ = api.get(view, path, params)
+            self.assertEqual(code, 200)
+
+    def test_unreadable_preview_is_422(self):
+        with self.fixture_copy() as (view, preview):
+            preview.write_text("{not json", encoding="utf-8")
+            code, body = api.get(view, "/api/v1/decision-tables/DT-FIFO-PREVIEW/cases",
+                                 dict(snapshot=view.snapshot, profile=view.model.profile))
+            self.assertEqual((code, body["code"]), (422, "HTTP_422"))
+
+    def test_replaced_preview_on_same_snapshot_rejects_old_cursor(self):
+        path = "/api/v1/decision-tables/DT-FIFO-PREVIEW/cases"
+        with self.fixture_copy() as (view, preview):
+            params = dict(snapshot=view.snapshot, profile=view.model.profile, limit="1")
+            code, first = api.get(view, path, params)
+            self.assertEqual(code, 200)
+            preview.write_text(preview.read_text(encoding="utf-8") + "\n", encoding="utf-8")
+            code, body = api.get(view, path, dict(params, cursor=first["nextCursor"]))
+            self.assertEqual((code, body["code"]), (409, "HTTP_409"))
+            code, body = api.get(view, path, params)
+            self.assertEqual((code, body["data"]["items"][0]["ordinal"]), (200, "0"))
 
 
 class LegacyCoexistenceTest(unittest.TestCase):

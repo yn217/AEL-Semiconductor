@@ -29,7 +29,8 @@ globalThis.location={hash:'#'+query}
 globalThis.localStorage={getItem:()=>JSON.stringify({query,panes:{rtl:pane}})}
 globalThis.sessionStorage={getItem:k=>k===key+'.resume'?JSON.stringify({query:'#'+query,panes:{rtl:pane}}):null,
   removeItem(){}}
-globalThis.document={getElementById:()=>({querySelector:()=>({})})}
+const element=()=>({hidden:false,textContent:'',setAttribute(){},after(){},querySelector:()=>element()})
+globalThis.document={getElementById:()=>element(),createElement:element}
 const guide=setupWorkGuide({project:'P',profile:'default',revision:'abc'},{})
 check(!guide.take('rtl','OTHER',pane.hash),'different artifact does not consume position')
 check(guide.take('rtl',pane.art,pane.hash)?.line===123,'matching position restored')

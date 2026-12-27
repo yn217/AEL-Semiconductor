@@ -10,7 +10,7 @@ import json
 import re
 import sqlite3
 from model_loader import safe_path
-from interaction_preview import interaction_observation, gap_candidates
+from interaction_preview import interaction_observation, gap_candidates, load_interaction
 
 
 class DraftConflict(ValueError):
@@ -121,6 +121,12 @@ def export_review(model, case_id, expectation_id, draft_id, revision, *, impact_
                 draft=draft, unifiedDiff=diff, impact=impact)
 
 
+def case_operations(model, case_id):
+    _, cases, _, _ = load_interaction(model)
+    case = cases.get(case_id)
+    return sorted({o['operationId'] for o in case['occurrences']}) if case else []
+
+
 def draft_impact(model, case_id, expectation_id, anchor_id, *, impact_index=None, review_cache=None):
     from gap_workbench import downstream
     gap_key = ('gaps', case_id)
@@ -133,8 +139,10 @@ def draft_impact(model, case_id, expectation_id, anchor_id, *, impact_index=None
     gaps = [g['id'] for g in candidates
             if expectation_id in g['expectationRefs'] and anchor_id in g['sourceAnchorRefs']]
     standing = downstream(model, dict(sourceAnchorRefs=[anchor_id]), index=impact_index)
+    operations = case_operations(model, case_id)
     impact = dict(basis='shared-source-anchor', impactType='candidate', gapRefs=sorted(gaps)[:50], gapCount=len(gaps),
-                  executed='not_assessed', unassessed=['operation', 'diagram', 'timing'])
+                  executed='not_assessed', unassessed=['diagram', 'timing'],
+                  operations=dict(ids=operations[:50], total=len(operations), basis='direct_case'))
     for name in ('requirements', 'obligations', 'patterns'):
         impact[name] = dict(ids=standing[name][:50], total=len(standing[name]))
     for name in ('rtl', 'verification'):
@@ -177,8 +185,9 @@ def draft_impact(model, case_id, expectation_id, anchor_id, *, impact_index=None
             obligationWork={oid: obligation_states[oid] for oid in obligations.get(rid, [])[:50]
                             if oid in obligation_states},
             obligationCount=len(obligations.get(rid, [])), execution='not_assessed'))
-    impact['linkBasis'] = dict(gaps='direct_anchor', requirements='direct_anchor', obligations='via_requirement',
-                               patterns='via_requirement', rtl='via_requirement', verification='via_requirement')
+    impact['linkBasis'] = dict(gaps='direct_anchor', requirements='direct_anchor', operations='direct_case',
+                               obligations='via_requirement', patterns='via_requirement', rtl='via_requirement',
+                               verification='via_requirement')
     impact['remainingWork'] = dict(total=len(standing['requirements']), items=remaining,
                                    truncated=len(standing['requirements']) > len(remaining), status='candidate')
     return impact
