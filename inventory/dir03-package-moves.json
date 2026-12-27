@@ -318,6 +318,18 @@
   {"old_path": "evaluation_workbench.py", "new_path": "src/sael/core/evaluation_workbench.py", "old_path_now": "compat-wrapper", "subpackage": "core"},
   {"old_path": "completion_gate.py", "new_path": "src/sael/core/completion_gate.py", "old_path_now": "compat-wrapper", "subpackage": "core"},
   {"old_path": "completion_workbench.py", "new_path": "src/sael/core/completion_workbench.py", "old_path_now": "compat-wrapper", "subpackage": "core"}
+,
+  {"old_path": "semiconductor_ir.py", "new_path": "src/sael/core/semiconductor_ir.py", "old_path_now": "compat-wrapper", "subpackage": "core"},
+  {"old_path": "semiconductor_model.py", "new_path": "src/sael/core/semiconductor_model.py", "old_path_now": "compat-wrapper", "subpackage": "core"},
+  {"old_path": "hwfw_consistency.py", "new_path": "src/sael/core/hwfw_consistency.py", "old_path_now": "compat-wrapper", "subpackage": "core"},
+  {"old_path": "soc_consistency.py", "new_path": "src/sael/core/soc_consistency.py", "old_path_now": "compat-wrapper", "subpackage": "core"},
+  {"old_path": "soc_scope.py", "new_path": "src/sael/core/soc_scope.py", "old_path_now": "compat-wrapper", "subpackage": "core"},
+  {"old_path": "ip_perspective_view.py", "new_path": "src/sael/core/ip_perspective_view.py", "old_path_now": "compat-wrapper", "subpackage": "core"},
+  {"old_path": "semantic_fixture_eval.py", "new_path": "src/sael/analysis/semantic_fixture_eval.py", "old_path_now": "compat-wrapper", "subpackage": "analysis"},
+  {"old_path": "semantic_graph.py", "new_path": "src/sael/analysis/semantic_graph.py", "old_path_now": "compat-wrapper", "subpackage": "analysis"},
+  {"old_path": "semantic_graph_workbench.py", "new_path": "src/sael/analysis/semantic_graph_workbench.py", "old_path_now": "compat-wrapper", "subpackage": "analysis"},
+  {"old_path": "signal_dataflow.py", "new_path": "src/sael/analysis/signal_dataflow.py", "old_path_now": "compat-wrapper", "subpackage": "analysis"},
+  {"old_path": "signal_validity.py", "new_path": "src/sael/analysis/signal_validity.py", "old_path_now": "compat-wrapper", "subpackage": "analysis"}
  ],
  "not_moved": "All other root-level modules remain in place and are shipped via py-modules in pyproject.toml. Which subpackage each belongs to is not specified, so no assignment is guessed."
 }
