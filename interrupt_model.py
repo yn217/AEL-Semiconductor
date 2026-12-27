@@ -200,6 +200,8 @@ def observe(source, pending, mask, event, clear=False):
     """One step for one source. Returns raw/pending/mask/irq as separate observations (docs/45 §9.2)."""
     if source.get("triggerKind") not in TRIGGERS:
         return dict(status="unknown", reason="triggerKind", raw=bool(event), pending=None, mask=mask, irq=None)
+    if not isinstance(source.get("pendingRule"), str):
+        return dict(status="unknown", reason="pendingRule", raw=bool(event), pending=None, mask=mask, irq=None)
     stage = source.get("maskStage")
     if stage not in MASK_STAGES:
         return dict(status="unknown", reason="maskStage", raw=bool(event), pending=None, mask=mask, irq=None)

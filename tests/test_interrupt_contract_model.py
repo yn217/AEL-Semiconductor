@@ -157,7 +157,7 @@ class Sets(unittest.TestCase):
         self.assertIn("routeRefs", im.undetermined(source(routeRefs=U))["unknown"])
 
 
-SRC = dict(id="S1", triggerKind="edge", maskStage="notify", clearRule="w1c", anchorRef="ANC-S1", span=dict(startLine=3, endLine=4))
+SRC = dict(id="S1", triggerKind="edge", pendingRule="set_on_event", maskStage="notify", clearRule="w1c", anchorRef="ANC-S1", span=dict(startLine=3, endLine=4))
 
 
 class Semantics(unittest.TestCase):
@@ -201,6 +201,11 @@ class Semantics(unittest.TestCase):
         for args in ((None, False, False), (True, None, False), (False, True, None)):
             r = im.observe(SRC, *args)
             self.assertEqual((r["status"], r["pending"], r["irq"]), ("unknown", None, None), args)
+
+    def test_unknown_or_missing_pending_rule_is_not_a_verdict(self):
+        for source in (dict(SRC, pendingRule=U), {k: v for k, v in SRC.items() if k != "pendingRule"}):
+            r = im.observe(source, True, False, True)
+            self.assertEqual((r["status"], r["reason"], r["pending"], r["irq"]), ("unknown", "pendingRule", None, None))
 
     def test_route_view_resolved_and_dangling(self):
         dest = dict(id="D1", anchorRef="ANC-D1")
