@@ -278,7 +278,10 @@ export function mountSpecEditor(doc, host, {editor, elements = [], snapshotId, t
     tab, snapshotId, rightKind: right, rightText, elements:currentElements(),
     sourceText:tab==='source'?sourceText:undefined, diff, threeWay: merge, draftState: editor.state,
     selectedId:lastSelection?.id,editing,error:lastError,canEditSource:typeof sourceText==='string'
-  }, {select, action, tab:id=>{tab=id;lastSelection=null;editing=null;draw()},
+  }, {select, action, tab:id=>{
+    if(editing&&id!==tab){lastError='編集中の原文を Draft に反映するか取り消してください。';draw();return}
+    tab=id;lastSelection=null;draw()
+  },
     restoreDraft:typeof check==='function'?async file=>{
       try{
         if(file.size>2_000_000)throw Error('Draft ファイルが大きすぎます')
@@ -315,11 +318,13 @@ export function mountSpecEditor(doc, host, {editor, elements = [], snapshotId, t
       draw()
     }})
   function select(kind, source, id){
+    if(editing){lastError='編集中の原文を Draft に反映するか取り消してください。';return {accepted:false,reason:'pending_edit'}}
     const r = acceptSelection(kind, source, id)
     if(r.accepted){ lastSelection = r.selection; onSelect?.(r.selection) }
     return r
   }
   function action(id){
+    if(editing){lastError='編集中の原文を Draft に反映するか取り消してください。';draw();return}
     lastError = null
     try {
       const sel = currentElements().find(e => lastSelection && String(e.id) === lastSelection.id)
