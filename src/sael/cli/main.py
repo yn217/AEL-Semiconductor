@@ -106,6 +106,14 @@ def parse(argv):
     skeletons.add_argument("--result", choices=["proposed", "needs_review", "blocked", "failed"], help="commit result")
     skeletons.add_argument("--work-output", help="JSON text recorded with the commit")
     skeletons.add_argument("--budget-stopped", action="store_true", help="finalize: the run stopped on its budget")
+    high = commands.add_parser("high-order-plan", help="read-only M3 high-order/resource/domain skeleton plan")
+    high.add_argument("--input", required=True, help="project-relative candidate catalog bundle")
+    high.add_argument("--operation", action="append", required=True, help="catalog operation ID; repeat")
+    high.add_argument("--kind", choices=["simultaneous_k", "ordered_k"], required=True)
+    high.add_argument("--arity", type=int, required=True)
+    high.add_argument("--max-arity", type=int, required=True)
+    high.add_argument("--domain", action="append", required=True, help="clock domain per occurrence")
+    high.add_argument("--resources", help="JSON object mapping occurrence IDs to finite resource values")
     export = commands.add_parser("export-review", help="write a scoped review pack to a new file")
     export.add_argument("--requirement", action="append", required=True)
     export.add_argument("--kind", choices=["json", "csv", "markdown", "html"], required=True)
@@ -113,6 +121,8 @@ def parse(argv):
     export.add_argument("--run")
     evidence = commands.add_parser("evidence").add_subparsers(dest="action", required=True)
     evidence.add_parser("inputs", help="show reproducible model input digests")
+    normalize = evidence.add_parser("normalize", help="preview captured UVM, coverage and formal reports")
+    normalize.add_argument("report", help="project-relative JSON report file")
     manifest = evidence.add_parser("import")
     manifest.add_argument("manifest", type=Path)
     manifest.add_argument("--dry-run", action="store_true")
@@ -324,6 +334,34 @@ def execute(args):
         data = (spec_import.apply(m, args.file, m.snapshot_id, args.apply) if args.apply
                 else spec_import.plan(m, args.file)[0])
         return data, 1 if data["problems"] else 0
+    if args.command == "high-order-plan":
+        from sael.core.combination_catalog import CombinationCatalog
+        from sael.analysis.high_order_exploration import build_record
+        from sael.source.preview_file import read_preview
+        from sael.combination.integer_partitions import digest
+        raw, input_digest = read_preview(loader.safe_path(m.root, args.input))
+        bundle = json.loads(raw)
+        if not isinstance(bundle, dict) or not isinstance(bundle.get('catalog'), list):
+            raise ValueError('Expected a catalog array')
+        catalog = CombinationCatalog(m, bundle['catalog'])
+        if not all(catalog.get(key, 'OperationDefinition') for key in args.operation):
+            raise ValueError('Unknown or invalid operation')
+        if not all(catalog.get(key, 'DomainDefinition') for key in args.domain):
+            raise ValueError('Unknown or invalid clock domain')
+        if not 4 <= args.arity <= args.max_arity <= 256 or len(args.domain) != args.arity:
+            raise ValueError('M3 requires 4 <= arity <= max-arity <= 256 and one domain per occurrence')
+        resources = json.loads(args.resources) if args.resources else None
+        if resources is not None and (not isinstance(resources, dict) or not resources or any(
+                not isinstance(k, str) or not isinstance(v, list) or not all(type(x) in (str, int) for x in v)
+                for k, v in resources.items())):
+            raise ValueError('Invalid resource axes')
+        plan = build_record(m.snapshot_id, args.operation, args.kind, args.arity, args.max_arity,
+                            resources, args.domain, approved_schedule=False)
+        plan['profileId'] = m.profile
+        plan['catalogDigest'] = input_digest
+        plan['planDigest'] = digest([plan['inputDigest'], m.profile, input_digest])
+        plan['entryPoint'] = 'high-order-plan'
+        return plan, 0
     if args.command == "combination-explore":
         from sael.core.combination_catalog import CombinationCatalog
         from sael.combination.combination_skeletons import explore
@@ -463,6 +501,19 @@ def execute(args):
         import sael.verification.evidence as evidence
         if args.action == "inputs":
             return dict(inputs=evidence.input_digests(m), requiredFromRunner=["commandDigest"]), 0
+        if args.action == "normalize":
+            from sael.verification.evidence_adapters import register_reports
+            path = loader.safe_path(m.root, args.report)
+            with path.open("rb") as stream:
+                raw = stream.read(8 * 1024 * 1024 + 1)
+            if len(raw) > 8 * 1024 * 1024:
+                raise ValueError("Report exceeds the 8 MiB preview limit")
+            reports = json.loads(raw.decode("utf-8-sig"))
+            if isinstance(reports, dict):
+                reports = [reports]
+            if not isinstance(reports, list) or len(reports) > 100:
+                raise ValueError("Expected at most 100 report objects")
+            return register_reports(reports, m.snapshot_id, m.profile), 0
         return evidence.import_manifest(m, args.manifest, args.dry_run, command_artifact=args.command_artifact), 0
     return result, 0
 

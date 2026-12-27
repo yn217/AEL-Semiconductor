@@ -1,6 +1,8 @@
 import sys
 import unittest
+import json
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from evidence_adapters import register_reports
@@ -23,6 +25,22 @@ def report(**changes):
 
 
 class UvmReportTest(unittest.TestCase):
+    def test_cli_previews_project_scoped_report_without_writing(self):
+        import sael
+        import model_loader
+        with TemporaryDirectory() as folder:
+            root = Path(folder) / 'project'
+            reply, code = sael.execute(sael.parse(['init', '--root', str(root)]))
+            self.assertEqual(code, 0, reply)
+            model = model_loader.load(root)
+            path = root / 'captured.json'
+            path.write_text(json.dumps(report(snapshotId=model.snapshot_id, profileId=model.profile)), encoding='utf8')
+            before = path.read_bytes()
+            result, code = sael.execute(sael.parse(['--project', str(root), 'evidence', 'normalize', 'captured.json']))
+            self.assertEqual(code, 0, result)
+            self.assertEqual(result['registered']['uvm'][0]['runId'], 'R')
+            self.assertEqual(path.read_bytes(), before)
+
     def test_normalization_keeps_log_counts_separate_from_checker_result(self):
         result = register_reports([report(), report(runId='R2', log=LOG.replace('UVM_ERROR : 0', 'UVM_ERROR : 3'))], 'S', 'P')
         first, second = result['registered']['uvm']
