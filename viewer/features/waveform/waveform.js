@@ -279,7 +279,16 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
       ctx.strokeStyle='#e8b85c';ctx.beginPath();ctx.moveTo(x,20);ctx.lineTo(x,height);ctx.stroke()
       ctx.fillStyle='#e8b85c';ctx.fillText(name,Math.min(x,width-65),26)
     }
+    const displayRadix=$('radix').value
     wave.signals.forEach((signal,i)=>{
+      const labels=new Map()
+      function valueLabel(value){
+        if(labels.has(value))return labels.get(value)
+        const label=formatWaveValue(value,signal.width,displayRadix)
+        // Bound retained labels for wide buses and high-entropy traces.
+        if(labels.size<64&&label.length<=4096)labels.set(value,label)
+        return label
+      }
       const y=26+i*lane
       ctx.fillStyle='#dceaf2';ctx.fillText(signal.name.slice(-24),5,y+20)
       const {events,buckets}=renderSignal(signal,start,end,width-label-12)
@@ -296,7 +305,7 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
             ctx.rect(left,y+7,right-left,21)
             if(right-left>30){
               ctx.fillStyle='#dceaf2'
-              ctx.fillText(formatWaveValue(v,signal.width,$('radix').value),left+3,y+22,Math.max(1,right-left-6))
+              ctx.fillText(valueLabel(v),left+3,y+22,Math.max(1,right-left-6))
             }
           }
           ctx.stroke()
@@ -330,7 +339,7 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
           ctx.moveTo(x,y+5);ctx.lineTo(x,y+29);ctx.moveTo(x,level);ctx.lineTo(right,level)
         }else{
           ctx.rect(x,y+7,right-x,21)
-          if(right-x>30){ctx.fillStyle='#dceaf2';ctx.fillText(formatWaveValue(value,signal.width,$('radix').value),x+3,y+22,Math.max(1,right-x-6))}
+          if(right-x>30){ctx.fillStyle='#dceaf2';ctx.fillText(valueLabel(value),x+3,y+22,Math.max(1,right-x-6))}
         }
         ctx.stroke()
       }
