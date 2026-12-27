@@ -393,7 +393,7 @@ def validate_register_map(records, snapshot_id, profile_id, anchor_ids=None):
                     diag("REGISTER_SHARED", ref, f"register is listed by {owner[ref]} and {rid}")
                 owner.setdefault(ref, rid)
         elif kind == "Register":
-            width, count, stride = rec.get("widthBits"), rec.get("count", 1), rec.get("strideBytes")
+            width, count, stride = rec.get("widthBits"), rec.get("count"), rec.get("strideBytes")
             if not _uint(rec.get("offsetBytes")):
                 diag("BAD_OFFSET", rid, "offsetBytes must be a non-negative integer")
             if not _uint(width, 1):
@@ -460,7 +460,9 @@ def reset_bits(field):
 
 def element_address(block, register, index):
     """base + offset + index*stride in bytes; arbitrary precision. Raises on an index outside count or unknown stride."""
-    count = register.get("count", 1)
+    count = register.get("count")
+    if not _uint(count, 1):
+        raise ValueError("count is unknown")
     if type(index) is not int or not 0 <= index < count:
         raise ValueError("index outside 0..count-1")
     stride = register.get("strideBytes")

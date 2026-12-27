@@ -166,7 +166,8 @@ class CsrModel(unittest.TestCase):
     def test_same_edge_unknown_reset_access_and_bad_input_are_not_guessed(self):
         f = dict(name="F", lsb=0, msb=3, access="RW")
         r = csr.same_edge_update(8, f, 0xF, reset=True)
-        self.assertEqual((r["status"], r["next"], r["reason"]), ("undefined", None, "reset value unknown"))
+        self.assertEqual((r["status"], r["next"]), ("undefined", None))
+        self.assertEqual(r["reason"], "reset value unknown or outside field width")
         self.assertEqual(csr.same_edge_update(8, f, 0xF, reset=False)["next"], 0xF)
         self.assertEqual(csr.same_edge_update(8, dict(f, reset=None), 0xF, reset=True)["status"], "undefined")
         r = csr.same_edge_update(8, dict(f, access="BOGUS"), 0xF, sw=dict(data=0))

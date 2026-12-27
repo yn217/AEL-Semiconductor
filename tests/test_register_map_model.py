@@ -20,7 +20,7 @@ def block(**kw):
 
 def reg(**kw):
     base = dict(id="REG-STATUS", kind="Register", snapshotId=SNAP, profileId=PROF, offsetBytes=0x10, widthBits=32,
-                fieldRefs=["FLD-IRQ"], sourceAnchors=["ANC-1"])
+                count=1, fieldRefs=["FLD-IRQ"], sourceAnchors=["ANC-1"])
     base.update(kw)
     return base
 
@@ -146,6 +146,14 @@ class RegisterMapModel(unittest.TestCase):
         for bad in (-1, 4, True):
             with self.assertRaises(ValueError):
                 sm.element_address(b, r, bad)
+
+    def test_register_without_count_is_diagnosed_and_has_no_address(self):
+        no_count = reg()
+        del no_count["count"]
+        self.assertIn("ATTRIBUTE_MISSING", codes([block(), no_count, fld()], anchor_ids={"ANC-1"}))
+        self.assertIn("BAD_COUNT", codes([block(), no_count, fld()], anchor_ids={"ANC-1"}))
+        with self.assertRaises(ValueError):
+            sm.element_address(block(), no_count, 0)
 
     def test_array_register_without_stride_has_no_address(self):
         b, unknown_stride = block(), reg(count=4)

@@ -34,7 +34,7 @@
     "register": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["id", "kind", "snapshotId", "profileId", "offsetBytes", "widthBits", "fieldRefs"],
+      "required": ["id", "kind", "snapshotId", "profileId", "offsetBytes", "widthBits", "count", "fieldRefs"],
       "properties": {
         "id": {"$ref": "#/$defs/id"},
         "kind": {"const": "Register"},
