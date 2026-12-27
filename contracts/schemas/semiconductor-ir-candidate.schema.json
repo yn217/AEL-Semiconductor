@@ -76,7 +76,9 @@
           "items": {
             "type": "object",
             "required": [
-              "artifactId"
+              "artifactId",
+              "start",
+              "end"
             ],
             "additionalProperties": false,
             "properties": {
@@ -650,7 +652,9 @@
           "widthState",
           "signedness",
           "logicStates",
-          "dimensions"
+          "dimensions",
+          "unit",
+          "domain"
         ],
         "properties": {
           "kind": {
