@@ -48,6 +48,50 @@ class CombinationIndexBuildTest(unittest.TestCase):
                 self.assertGreater(db.execute("SELECT count(*) FROM comb_pair").fetchone()[0], 0)
                 self.assertEqual(db.execute("SELECT review_state FROM comb_gap").fetchone()[0], "candidate")
 
+    def test_rebuild_from_reordered_input_gives_same_combination_tables(self):
+        cases = json.loads((ROOT / "tests/contracts/combination-schema-cases.json").read_text("utf8"))["cases"]
+        records = [c["record"] for c in cases if c["valid"] and c["record"]["kind"] in
+                   ("DecisionTable", "OperationDefinition", "InteractionCase", "GapRecord")]
+        rows = [dict(entity_id=r["id"], kind=r["kind"], title=r["title"], revision=r["revision"],
+                     content_digest=digest(r), source_path="fixture.json", json=json.dumps(r)) for r in records]
+        snap = dict(snapshot_id="S", project_id="P", revision="r", dirty=0, profile_id="default",
+                    profile_digest="d", parser_version="1", schema_version=1, created_at="now")
+        with TemporaryDirectory() as folder:
+            first, second = Path(folder) / "first.db", Path(folder) / "second.db"
+            index.build_index(first, snap, {"record": rows})
+            index.build_index(second, snap, {"record": list(reversed(rows))})
+            dumps = []
+            for path in (first, second):
+                with closing(sqlite3.connect(path)) as db:
+                    names = [r[0] for r in db.execute(
+                        "SELECT name FROM sqlite_master WHERE type='table' AND name LIKE 'comb\\_%' ESCAPE '\\' ORDER BY name")]
+                    dumps.append({n: sorted(map(repr, db.execute(f"SELECT * FROM {n}").fetchall())) for n in names})
+            self.assertIn("comb_pair", dumps[0])
+            self.assertEqual(dumps[0], dumps[1])
+
+    def test_unresolved_operation_reference_is_kept_out_of_index(self):
+        cases = json.loads((ROOT / "tests/contracts/combination-schema-cases.json").read_text("utf8"))["cases"]
+        records = [c["record"] for c in cases if c["valid"] and c["record"]["kind"] in
+                   ("DecisionTable", "OperationDefinition", "InteractionCase", "GapRecord")]
+        case = next(r for r in records if r["kind"] == "InteractionCase")
+        case["occurrences"][0]["operationId"] = "UNRESOLVED-OP"
+        rows = [dict(entity_id=r["id"], kind=r["kind"], title=r["title"], revision=r["revision"],
+                     content_digest=digest(r), source_path="fixture.json", json=json.dumps(r)) for r in records]
+        snap = dict(snapshot_id="S", project_id="P", revision="r", dirty=0, profile_id="default",
+                    profile_digest="d", parser_version="1", schema_version=1, created_at="now")
+        with TemporaryDirectory() as folder:
+            live = Path(folder) / "live.db"
+            index.build_index(live, snap, {"record": rows})
+            with closing(sqlite3.connect(live)) as db:
+                self.assertEqual(db.execute("SELECT count(*) FROM comb_interaction WHERE case_id=?",
+                                            (case["id"],)).fetchone()[0], 1)
+                self.assertEqual(db.execute("SELECT count(*) FROM comb_record WHERE entity_id=?",
+                                            (case["id"],)).fetchone()[0], 1)
+                self.assertEqual(db.execute("SELECT count(*) FROM comb_occurrence WHERE operation_id='UNRESOLVED-OP'")
+                                 .fetchone()[0], 0)
+                self.assertEqual(db.execute("SELECT count(*) FROM comb_pair WHERE operation_a='UNRESOLVED-OP' "
+                                            "OR operation_b='UNRESOLVED-OP'").fetchone()[0], 0)
+
     def test_switch_refuses_changed_source(self):
         with TemporaryDirectory() as folder:
             live, stage = Path(folder) / "live.db", Path(folder) / "stage.db"
