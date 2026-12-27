@@ -1322,7 +1322,8 @@ class State:
         progress = {"data": job.get("data"), "diagnostics": job.get("diagnostics", []),
                     "candidates": state["candidates"], "unresolved": state["unresolved"],
                     "searched": sorted(state["searched"]), "finished": finished.checkpoint(),
-                    "failed": sorted(state["failed"]), "truncated": state["truncated"]}
+                    "failed": sorted(state["failed"]), "truncated": state["truncated"],
+                    "duplicates": state["duplicates"]}
         inputs = None
         if not job.get("_patternPersisted"):
             inputs = {"version": 1, "plan": _serialize_task_plan(state["task"], state["plan"]),
@@ -1368,7 +1369,8 @@ class State:
                 job["_pat"] = dict(self._new_pattern_state(current, task, plan, context),
                     candidates=progress["candidates"], unresolved=progress["unresolved"],
                     searched=set(progress["searched"]), finished=finished,
-                    failed=set(progress["failed"]), truncated=bool(progress["truncated"]))
+                    failed=set(progress["failed"]), truncated=bool(progress["truncated"]),
+                    duplicates=int(progress.get("duplicates", 0)))
             if status != summary["state"]:
                 saved_summary = {key: job[key] for key in summary}
                 self.pattern_checkpoints.save(job_id, saved_summary, progress)
@@ -2511,7 +2513,7 @@ class State:
     def _new_pattern_state(model, task, plan, context_ranges):
         return {"model": model, "task": task, "plan": plan, "context": context_ranges,
                 "candidates": [], "unresolved": {}, "searched": set(), "finished": AssignmentProgress(len(plan.assignments)),
-                "failed": set(), "truncated": False}
+                "failed": set(), "truncated": False, "duplicates": 0}
 
     def _run_pattern_task(self, job_id, model=None, task=None, plan=None, context_ranges=None):
         with self.task_lock:
@@ -2578,6 +2580,7 @@ class State:
                                     known = {item["id"] for item in state["candidates"] if item.get("id") is not None}
                                     fresh = [item for item in result["proposals"]
                                              if item.get("id") is None or item["id"] not in known]
+                                    state["duplicates"] += len(result["proposals"]) - len(fresh)
                                     available = 100 - len(state["candidates"])
                                     state["truncated"] |= len(fresh) > available
                                     state["candidates"].extend(fresh[:available])
@@ -2623,7 +2626,7 @@ class State:
             data = {"taskId": task.task_id, "snapshotId": task.snapshot_id,
                     "profileId": task.profile_id, "status": status,
                     "proposals": candidates[:100], "unresolved": list(unresolved.values())[:500],
-                    "obligationCoverage": coverage,
+                    "obligationCoverage": coverage, "duplicateCandidateCount": state["duplicates"],
                     "searchedArtifactIds": sorted(searched),
                     "unprocessedRanges": [{"artifactId": ref.artifact_id, "rangeId": ref.range_id,
                         "startByte": ref.start_byte, "endByte": ref.end_byte, "digest": ref.digest}
@@ -2671,6 +2674,7 @@ class State:
                 "searchedArtifactIds": sorted(state["searched"]),
                 "finishedAssignmentCount": len(state["finished"]),
                 "remainingAssignmentCount": len(plan.assignments) - len(state["finished"]),
+                "duplicateCandidateCount": state["duplicates"],
                 "diagnostics": list(diagnostics)}
 
     def cancel_pattern_job(self, job_id, snapshot_id):

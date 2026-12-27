@@ -87,6 +87,11 @@ class PatternLinkPath(unittest.TestCase):
         doc = trace("TR-VP-D", "VP-1", "realized_by", "ART-D", anchors=["ANC-D"])
         self.assertEqual(pattern_items(model([REQ_VP, doc])), [])
 
+    def test_approved_artifact_keeps_proposed_pattern_state_distinct(self):
+        items = pattern_items(model([REQ_VP, VP_TEST], reviews={"TR-VP-T": dict(decision="approved")}))
+        self.assertEqual(len(items), 1)
+        self.assertEqual((items[0]["reviewState"], items[0]["patternReviewState"]), ("approved", "proposed"))
+
     def test_pattern_without_requirement_link_reaches_nothing(self):
         self.assertEqual(pattern_items(model([VP_TEST])), [])
 

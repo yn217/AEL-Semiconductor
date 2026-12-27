@@ -64,6 +64,25 @@ class FsmAcceptance(unittest.TestCase):
         reachable['transitions'].append(dict(id='T3', event='stop', to='DONE', actions=[], **{'from': 'IDLE'}))
         self.assertFalse(kinds(fsm_obligations(reachable), 'fsm_unreachable_state'))
 
+    def test_d04_initial_state_has_one_reference_and_one_reachability_path(self):
+        as_reset = deepcopy(FSM)
+        del as_reset['initialState']
+        as_reset['resetRule'] = dict(initial='IDLE')
+        for variant in (FSM, as_reset):
+            items = fsm_obligations(variant)
+            self.assertFalse(kinds(items, 'fsm_unreachable'))
+            self.assertFalse(kinds(items, 'fsm_reachability_unknown'))
+            unreachable = kinds(items, 'fsm_unreachable_state')
+            self.assertEqual([(r['group'], r['scope']['state'], r['scope']['initial']) for r in unreachable],
+                             [('diagnostic', 'DONE', 'IDLE')])
+            self.assertEqual(unreachable[0]['sourceAnchorRefs'], ['A1', 'A2'])
+        self.assertEqual(fsm_obligations(FSM), fsm_obligations(as_reset))
+        conflict = dict(FSM, resetRule=dict(initial='RUN'))
+        with self.assertRaisesRegex(ValueError, 'disagree'):
+            fsm_obligations(conflict)
+        with self.assertRaisesRegex(ValueError, 'not a known state'):
+            fsm_obligations(dict(as_reset, resetRule=dict(initial='NOPE')))
+
     def test_d05_self_loop_keeps_its_side_effects_apart_from_the_state(self):
         loop = deepcopy(FSM)
         loop['transitions'].append(dict(id='T3', event='start', to='RUN', actions=['busy', 'count'], sourceAnchors=['A3'], **{'from': 'RUN'}))

@@ -3,7 +3,20 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from source_completeness import approval_basis, extraction_status
+from source_completeness import anchor_basis, approval_basis, extraction_status
+
+
+class _Model:
+    records = {}
+    resolved = set()
+    profile = None
+
+
+class AnchorlessGapTests(unittest.TestCase):
+    def test_gap_without_anchors_is_never_approvable_against_specification(self):
+        got = anchor_basis(_Model(), [])
+        self.assertEqual((got['approvable'], got['reason'], got['provenance'], got['specEvidence']),
+                         (False, 'no_evidence', 'none', []))
 
 
 def unit(uid, origin='spec', fetched=True, status='extracted'):

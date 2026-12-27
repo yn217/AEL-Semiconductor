@@ -56,6 +56,12 @@ export function setupTaskRunner(snapshot, getCurrent, reviewCandidate){
   let activeJobId=null, activeJobState=null, rtlRetryable=false, patternRetryable=false
   const canRetryRtl=job=>job.state==='completed'&&job.data?.status==='incomplete_search'&&job.completedUnits<job.totalUnits
   const canRetryPattern=canRetryRtl
+  const patternProgressText=job=>{
+    const data=job.data||{},parts=[`${job.completedUnits}/${job.totalUnits} 割当完了`]
+    if(data.remainingAssignmentCount>0)parts.push(`残件 ${data.remainingAssignmentCount} 割当`)
+    if(data.duplicateCandidateCount>0)parts.push(`重複候補 ${data.duplicateCandidateCount} 件は除外`)
+    return parts.join(' · ')
+  }
   let planningJob=null
   // Task kinds whose jobs can be canceled at an assignment boundary and resumed from a checkpoint.
   const resumableKinds=new Set(['propose_rtl_links','propose_pattern'])
@@ -745,7 +751,7 @@ export function setupTaskRunner(snapshot, getCurrent, reviewCandidate){
         patternRetryable=taskKind==='propose_pattern'&&canRetryPattern(job)
         if(['propose_rtl_links','extract_requirement'].includes(taskKind))rtlUnprocessedCount=['completed','canceled','stale'].includes(job.state)?(job.data?.unprocessedRangeCount||0):0
         cancel.hidden=!resumableKinds.has(taskKind)||!['queued','running'].includes(job.state)
-        message(`${job.message} · ${job.completedUnits}/${job.totalUnits} batches`)
+        message(taskKind==='propose_pattern'?`${job.message} · ${patternProgressText(job)}`:`${job.message} · ${job.completedUnits}/${job.totalUnits} batches`)
         if(job.state==='failed')throw Error(job.message)
         const jobResults=taskKind==='review_conflict'?job.data?.reviews:taskKind==='review_change_impact'?job.data?.reports:job.data?.proposals
         if(Array.isArray(jobResults)){
@@ -763,7 +769,7 @@ export function setupTaskRunner(snapshot, getCurrent, reviewCandidate){
           proposalRows=(taskKind==='review_conflict'?job.data?.reviews:taskKind==='review_change_impact'?job.data?.reports:job.data?.proposals)||[];proposalOffset=0;candidatesComplete=true
           if(['propose_checkpoint_links','extract_requirement'].includes(taskKind))plan.unresolved=job.data?.unresolved||[]
           candidateSignature=proposalRows.map(item=>taskKind==='extract_requirement'?item.record.id:taskKind==='review_conflict'||taskKind==='review_change_impact'?item.inputDigest:item.id).join('\0')
-          message(`処理完了: 候補 ${resultPage?.total??proposalRows.length} 件 · 状態 ${job.data?.status||'unknown'}`)
+          message(`処理完了: 候補 ${resultPage?.total??proposalRows.length} 件 · 状態 ${job.data?.status||'unknown'}`+(taskKind==='propose_pattern'&&job.data?.duplicateCandidateCount>0?` · 重複候補 ${job.data.duplicateCandidateCount} 件は除外`:''))
           renderCandidates();run.hidden=!(rtlRetryable||patternRetryable);run.textContent=rtlRetryable||patternRetryable?'失敗した割当を再試行':'実行';cancel.hidden=true;el('plan').disabled=false
           return
         }
@@ -772,7 +778,7 @@ export function setupTaskRunner(snapshot, getCurrent, reviewCandidate){
           if(taskKind==='propose_rtl_links'&&job.data?.resultStoreVersion&&job.state==='canceled')
             await loadResultPage('proposals',0)
           run.textContent=job.state==='canceled'?'残りの割当を再開':'最新版で再計画'
-          message(job.message);break
+          message(taskKind==='propose_pattern'?`${job.message} · ${patternProgressText(job)}`:job.message);break
         }
         await new Promise(resolve=>setTimeout(resolve,600))
       }
@@ -813,10 +819,11 @@ export function setupTaskRunner(snapshot, getCurrent, reviewCandidate){
         headers:{'X-SAEL-Session':snapshot.session||''}}).then(async response=>{
           const result=await response.json();if(!response.ok)throw Error(result.message||'')
           const job=result.data
-          if(job.state==='stale'||job.snapshotId!==snapshot.snapshotId){
-            localStorage.removeItem(recoveryKeyFor('propose_pattern'));return
-          }
           if(activeJobId||plan)return                 // another restore finished first, or the user already started work
+          if(job.state==='stale'||job.snapshotId!==snapshot.snapshotId){
+            message(job.state==='stale'?`前回のパタン生成は失効しています。${job.message}`:'前回のパタン生成は現在のスナップショットと一致しないため失効しています。最新版で新しいタスクを作成してください。')
+            return
+          }
           activeJobId=job.jobId;activeJobState=job.state;taskKind='propose_pattern';el('kind').value='propose_pattern'
           patternRetryable=canRetryPattern(job)
           plan={taskId:job.taskId,snapshotId:job.snapshotId,taskKind}
@@ -826,8 +833,8 @@ export function setupTaskRunner(snapshot, getCurrent, reviewCandidate){
           run.hidden=job.state!=='canceled'&&!patternRetryable
           run.textContent=patternRetryable?'失敗した割当を再試行':'再起動後に残りの割当を再開'
           message(job.state==='canceled'
-            ?`前回のcheckpointを復元しました（${job.completedUnits}/${job.totalUnits} 割当完了）。残りの割当だけを再開できます。`
-            :job.state==='completed'?'前回のパタン生成結果を復元しました。':job.message)
+            ?`前回のcheckpointを復元しました（${patternProgressText(job)}）。残りの割当だけを再開できます。`
+            :job.state==='completed'?'前回のパタン生成結果を復元しました。':`${job.message} · ${patternProgressText(job)}`)
           renderCandidates()
         }).catch(()=>{})
     }

@@ -65,12 +65,12 @@ class FsmD03(unittest.TestCase):
 
 class FsmD04(unittest.TestCase):
     def test_unreachable_state_is_separate_from_undetermined(self):
-        fsm = deepcopy(FSM)
+        fsm = dict(deepcopy(FSM), initialState='IDLE', holdPolicy='implicit_hold')
         fsm['states'].append(dict(id='DEAD', encoding='10'))
-        self.assertIn('fsm_unreachable', {r['kind'] for r in fsm_obligations(fsm)})
-        self.assertNotIn('fsm_unreachable', {r['kind'] for r in fsm_obligations(FSM)})
-        dead = [r for r in of(fsm_obligations(fsm), 'fsm_unreachable')]
-        self.assertEqual([(r['scope']['state'], r['group']) for r in dead], [('DEAD', 'obligation')])
+        self.assertIn('fsm_unreachable_state', {r['kind'] for r in fsm_obligations(fsm)})
+        self.assertNotIn('fsm_unreachable_state', {r['kind'] for r in fsm_obligations(FSM)})
+        dead = [r for r in of(fsm_obligations(fsm), 'fsm_unreachable_state')]
+        self.assertEqual([(r['scope']['state'], r['group']) for r in dead], [('DEAD', 'diagnostic')])
 
 
 class FsmD05(unittest.TestCase):
@@ -125,9 +125,9 @@ class Acceptance(unittest.TestCase):
         self.assertIn(('IDLE', 'stop'), undefined)
         self.assertEqual(sorted(illegal), sorted(undefined))
         self.assertEqual(of(forbidden, 'fsm_undefined'), [])
-        unreachable = of(forbidden, 'fsm_unreachable')
+        unreachable = of(forbidden, 'fsm_unreachable_state')
         self.assertEqual([r['scope']['state'] for r in unreachable], ['DEAD'])
-        self.assertEqual(unreachable[0]['group'], 'obligation')
+        self.assertEqual(unreachable[0]['group'], 'diagnostic')
         self.assertTrue(all(r['group'] == 'gap' for r in of(fsm_obligations(fsm), 'fsm_undefined')))
 
     def test_at04_gui_has_fsm_navigation(self):

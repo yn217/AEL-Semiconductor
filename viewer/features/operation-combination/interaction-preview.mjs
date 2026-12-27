@@ -896,10 +896,13 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
             node('p',r.reason))
           if(r.conflict)entry.append(node('p',r.conflict))
           if(r.impact)entry.append(node('p','要求 '+r.impact.requirements.total+' · 義務 '+r.impact.obligations.total+
-            ' · パターン '+r.impact.patterns.total+' · ギャップ '+r.impact.gapCount))
+            ' · パターン '+r.impact.patterns.total+' · ギャップ '+r.impact.gapCount+
+            ' · RTL未承認の要求 '+(r.impact.rtl.unapprovedRequirementCount??'未記録')+
+            ' · 検証未承認の要求 '+(r.impact.verification.unapprovedRequirementCount??'未記録')))
           recheckList.append(entry)
         }
       }
+      const linkStates={no_link:'未関連付け',candidate_only:'候補のみ',approved:'承認リンクあり'}
       const impactButton=action('影響範囲を表示',async()=>{
         const d=selectedDraft()
         if(!d||impactButton.disabled)return
@@ -912,10 +915,12 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
           const packet=await res.json(), i=packet.impact
           if(signal.aborted||selection.value!==d.draftId)return
           const list=(label,v)=>node('p',label+' ('+v.total+'件): '+(v.ids.join(', ')||'なし'))
+          const standing=(label,s)=>[node('p',label+' · '+(linkStates[s.status]||s.status)+' · 未承認の要求 '+s.unapprovedRequirementCount+'件'),
+            ...Object.entries(s.byRequirement).map(([req,state])=>node('p',req+' · '+label+' · '+(linkStates[state]||state)))]
           impactPanel.replaceChildren(node('p','影響範囲(候補・未評価) · 根拠: 共有する原文アンカー'),
             node('p','ギャップ ('+i.gapCount+'件): '+(i.gapRefs.join(', ')||'なし')),
             list('要求',i.requirements),list('検証義務',i.obligations),list('検証パターン',i.patterns),
-            node('p','RTL: '+i.rtl.status+' · 検証: '+i.verification.status+' · 実行結果: 未評価'))
+            ...standing('RTL',i.rtl),...standing('検証',i.verification),node('p','実行結果: 未評価'))
         }catch(error){if(!signal.aborted)status.textContent=error.message}
         finally{impactButton.disabled=false}
       })
@@ -1080,7 +1085,8 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
           else panel.append(node('p',ref+' · 根拠未解決'))
           if(a&&!el('draft-view').checked)panel.append(action(ref+' · 修正案を編集',()=>editDraft(id,e.id,ref,data.previewDigest)))
           for(const link of data.relatedLinks[ref]?.items||[]){
-            panel.append(action(link.requirementId+' · '+link.artifactKind+' · '+link.reviewState,
+            const via=link.patternId?' · 検証パタン '+link.patternId+' ('+link.patternReviewState+')':''
+            panel.append(action(link.requirementId+' · '+link.artifactKind+' · '+link.reviewState+via,
               ()=>jump(link.artifact,link.span,[link.requirementId])))
           }
         }

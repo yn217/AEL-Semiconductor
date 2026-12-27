@@ -368,10 +368,11 @@ class View:
             unavailable = sorted(rid for rid, r in self.records.items()
                                  if r.get("kind") == "Artifact" and r.get("artifactKind") == "spec" and rid not in m.sources)
             units, total = built["pages"].page(offset, limit, disposition)
+            units = [{k: v for k, v in unit.items() if k != "diagnostics"} for unit in units]
             if total > offset + limit:
                 following = cursor(offset + limit)
             data = dict({k: v for k, v in built.items() if k != "pages"}, snapshotId=self.snapshot, profileId=m.profile, contentHash=source.hash,
-                        unavailableArtifacts=unavailable, units=units)
+                        complete=built["complete"] and not unavailable, unavailableArtifacts=unavailable, units=units)
         elif route == "arbitration-contract":
             # Candidate contract (docs/43 9.4); read-only, judged by the Core.
             import arbitration_contract
