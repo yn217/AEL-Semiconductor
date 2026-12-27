@@ -2,7 +2,7 @@
   "issue": 68,
   "targetVersion": {
     "baseCommit": "175d091",
-    "note": "この記録の試験は 175d091 の上に積んだ作業ツリーで実行した"
+    "note": "DT-AT-02 と DT-AT-06 はそれぞれの targetVersion を記録。DT-AT-01/03/04 は個別の targetVersion（941e09a1）で再実行した"
   },
   "environment": {
     "os": "Windows 10 Home 10.0.19045",
@@ -12,19 +12,24 @@
   "entries": [
     {
       "id": "DT-AT-01",
+      "targetVersion": "941e09a1（作業ツリーはクリーン、git status で確認）",
       "verification": "partial",
       "runs": [
         {
-          "command": "python tests/browser_decision_oracle_ui.py",
-          "result": "PASS: 実ブラウザ(msedge, headless)で FIFO 決定表 24 行を表示し、tests/contracts/fifo-decision-oracle.json と突合。式表示の 4 セルは pre/pre-1/pre+1 を独立に評価して一致。期待値を変えた表では不一致を検出(異常系)。"
-        },
-        {
           "command": "python -m unittest discover -s tests -p test_decision_table.py",
-          "result": "Ran 16 tests OK"
+          "result": "Ran 18 tests OK（941e09a1 で再実行）"
         },
         {
-          "command": "python tests/test_fifo_decision_oracle_independent.py",
-          "result": "PASS: 24 oracle rows match independent derivation from fifo.md"
+          "command": "python -m unittest discover -s tests -p test_fifo_preview_oracle.py",
+          "result": "Ran 8 tests OK（941e09a1 で再実行）"
+        },
+        {
+          "command": "python tests/oracles/test_fifo_decision_oracle_independent.py",
+          "result": "PASS: 24 oracle rows match independent derivation from fifo.md（941e09a1 で再実行。旧記録の tests/test_fifo_decision_oracle_independent.py は存在しないパス）"
+        },
+        {
+          "command": "python tests/browser_decision_oracle_ui.py (175d091 時点の記録)",
+          "result": "PASS: 実ブラウザ(msedge, headless)で FIFO 決定表 24 行を表示し、tests/contracts/fifo-decision-oracle.json と突合。941e09a1 では未再実行（この環境では実ブラウザ試験を実行しない）"
         }
       ],
       "notRun": [
@@ -61,35 +66,37 @@
     },
     {
       "id": "DT-AT-03",
+      "targetVersion": "941e09a1（作業ツリーはクリーン、git status で確認）",
       "verification": "partial",
       "runs": [
         {
-          "command": "python tests/browser_decision_oracle_ui.py",
-          "result": "PASS: 同一行の 9 出力を表示。承認前は全出力が 根拠未確認。出力ごとに承認すると 記述あり / 仕様欠落 / 根拠未確認 が同一行に並ぶことを確認。未定義セルの詳細に 未定義・仕様欠落 を表示。"
+          "command": "python -m unittest discover -s tests -p test_decision_table.py",
+          "result": "Ran 18 tests OK（941e09a1 で再実行。test_each_output_keeps_its_own_basis_and_expectation_kind を含む）"
         },
         {
-          "command": "python -m unittest discover -s tests -p test_decision_table.py",
-          "result": "Ran 16 tests OK (test_each_output_keeps_its_own_basis_and_expectation_kind を含む)"
+          "command": "python tests/browser_decision_oracle_ui.py (175d091 時点の記録)",
+          "result": "PASS（175d091 時点）: 同一行の 9 出力を表示。承認前は全出力が 根拠未確認。出力ごとに承認すると 記述あり / 仕様欠落 / 根拠未確認 が同一行に並ぶことを確認。941e09a1 では未再実行"
         }
       ],
       "notRun": [
-        "実ブラウザの目視・スクリーンショット: 未取得",
+        "実ブラウザの目視・スクリーンショット: 未取得（この環境では実行不能）",
         "独立人手レビュー: 未実施",
-        "未実装: obligationRefs・traceRefs・evidenceRefs は常に空（decision_table.py の _row）。出力ごとの検証義務・実装リンク・実行状態の算出元が仕様に定まっていないため、検証状態の表示は未達",
+        "未実装: obligationRefs・traceRefs・evidenceRefs は常に空（src/sael/combination/decision_table.py の _row と各行生成）。「検証状態」が検証義務の割当・実行証跡・レビュー承認のどれを指すか仕様（docs/33-decision-table-workbench.md:52）で未確定のため、実装せず未達。解釈確定後に出力ごとの状態を保持・表示する",
         "仕様判断が必要: 承認前の未定義(undefined)出力は、設計どおり 根拠未確認 と表示される。仕様欠落として先に見せるかは仕様判断"
       ]
     },
     {
       "id": "DT-AT-04",
+      "targetVersion": "941e09a1（作業ツリーはクリーン、git status で確認）",
       "verification": "partial",
       "runs": [
         {
-          "command": "python tests/browser_decision_oracle_ui.py",
-          "result": "PASS: 整数 0・bool false・text 0・bits x・bits z・hold・dont_care・undefined・unknown を個別の文字列として表示し、互いに混同しないことを確認。"
+          "command": "python -m unittest discover -s tests -p test_decision_table.py",
+          "result": "Ran 18 tests OK（941e09a1 で再実行）"
         },
         {
-          "command": "python -m unittest discover -s tests -p test_decision_table.py",
-          "result": "Ran 16 tests OK"
+          "command": "python tests/browser_decision_oracle_ui.py (175d091 時点の記録)",
+          "result": "PASS（175d091 時点）: 整数 0・bool false・text 0・bits x・bits z・hold・dont_care・undefined・unknown を個別の文字列として表示。941e09a1 では未再実行"
         }
       ],
       "notRun": [
