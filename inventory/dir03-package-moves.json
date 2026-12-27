@@ -209,6 +209,17 @@
   {"old_path": "verification_equivalence.py", "new_path": "src/sael/verification/verification_equivalence.py", "old_path_now": "compat-wrapper", "subpackage": "verification"},
   {"old_path": "verification_pattern_detail.py", "new_path": "src/sael/verification/verification_pattern_detail.py", "old_path_now": "compat-wrapper", "subpackage": "verification"},
   {"old_path": "verification_waiver_view.py", "new_path": "src/sael/verification/verification_waiver_view.py", "old_path_now": "compat-wrapper", "subpackage": "verification"}
+,
+  {"old_path": "functional_coverage.py", "new_path": "src/sael/verification/functional_coverage.py", "old_path_now": "compat-wrapper", "subpackage": "verification"},
+  {"old_path": "functional_coverage_api.py", "new_path": "src/sael/verification/functional_coverage_api.py", "old_path_now": "compat-wrapper", "subpackage": "verification"},
+  {"old_path": "code_coverage.py", "new_path": "src/sael/verification/code_coverage.py", "old_path_now": "compat-wrapper", "subpackage": "verification"},
+  {"old_path": "code_coverage_view.py", "new_path": "src/sael/verification/code_coverage_view.py", "old_path_now": "compat-wrapper", "subpackage": "verification"},
+  {"old_path": "regression_management.py", "new_path": "src/sael/verification/regression_management.py", "old_path_now": "compat-wrapper", "subpackage": "verification"},
+  {"old_path": "regression_model.py", "new_path": "src/sael/verification/regression_model.py", "old_path_now": "compat-wrapper", "subpackage": "verification"},
+  {"old_path": "uvm_environment.py", "new_path": "src/sael/verification/uvm_environment.py", "old_path_now": "compat-wrapper", "subpackage": "verification"},
+  {"old_path": "uvm_environment_view.py", "new_path": "src/sael/verification/uvm_environment_view.py", "old_path_now": "compat-wrapper", "subpackage": "verification"},
+  {"old_path": "waveform.py", "new_path": "src/sael/verification/waveform.py", "old_path_now": "compat-wrapper", "subpackage": "verification"},
+  {"old_path": "waveform_analysis.py", "new_path": "src/sael/verification/waveform_analysis.py", "old_path_now": "compat-wrapper", "subpackage": "verification"}
  ],
  "not_moved": "All other root-level modules remain in place and are shipped via py-modules in pyproject.toml. Which subpackage each belongs to is not specified, so no assignment is guessed."
 }
