@@ -337,8 +337,10 @@ def validate_interface_contract(obj):
         raise ValueError(f"{error.json_path}: {error.message[:240]}")
 
 
-def check_interface_contracts(records):
-    """Candidate-only checks: shape, duplicate ids, one profile/snapshot, dangling refs."""
+def check_interface_contracts(records, instance_ids=None, anchor_ids=None):
+    """Candidate-only checks: shape, duplicate ids, one profile/snapshot, dangling refs.
+
+    instanceRef and source anchors are resolved only when instance_ids / anchor_ids are given."""
     problems, by_id = [], {}
     for index, record in enumerate(records):
         try:
@@ -362,6 +364,13 @@ def check_interface_contracts(records):
             target = by_id.get(ref)
             if target is None or target["kind"] != kind:
                 problems.append((None, f"{rid}.{field}: {ref} is not a {kind} in this bundle"))
+        if anchor_ids is not None:
+            for field in ("sourceAnchorRefs", "sourceAnchors"):
+                for aid in record.get(field) or []:
+                    if aid not in anchor_ids:
+                        problems.append((None, f"{rid}.{field}: {aid} does not resolve"))
+        if instance_ids is not None and record["kind"] == "Endpoint" and record["instanceRef"] not in instance_ids:
+            problems.append((None, f"{rid}.instanceRef: {record['instanceRef']} does not resolve"))
     return problems
 
 

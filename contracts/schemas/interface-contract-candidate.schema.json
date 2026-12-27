@@ -84,9 +84,14 @@
         "direction": {"enum": ["input", "output", "inout"]},
         "typeRef": {"$ref": "#/$defs/nullableId"},
         "domainRefs": {"$ref": "#/$defs/idList"},
-        "role": {"$ref": "#/$defs/nullableText"}
+        "role": {"$ref": "#/$defs/nullableText"},
+        "width": {"anyOf": [{"type": "integer", "minimum": 1, "maximum": 1048576}, {"type": "null"}]},
+        "signedness": {"enum": ["signed", "unsigned", null]},
+        "slice": {"anyOf": [{"$ref": "#/$defs/slice"}, {"type": "null"}]},
+        "protocolVersion": {"$ref": "#/$defs/nullableText"}
       },
-      "required": ["kind", "instanceRef", "portRef", "direction", "typeRef", "domainRefs", "role"],
+      "required": ["kind", "instanceRef", "portRef", "direction", "typeRef", "domainRefs", "role",
+                   "width", "signedness", "slice", "protocolVersion"],
       "unevaluatedProperties": false
     },
     "binding": {

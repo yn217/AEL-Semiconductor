@@ -1,7 +1,12 @@
 import copy
+import sys
 import unittest
+from pathlib import Path
 
-import model_loader
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+import interface_contract  # noqa: E402
+import model_loader  # noqa: E402
 
 HEAD = dict(schemaVersion=1, revision=1, lifecycle="draft", profileId="default",
             baseSnapshotId="SNAP-1")
@@ -16,8 +21,10 @@ def rec(kind, rid, **kw):
 
 
 def endpoint(rid, inst, direction="output", **kw):
-    return rec("Endpoint", rid, instanceRef=inst, portRef="P-DATA", direction=direction,
-               typeRef=None, domainRefs=[], role=None, **kw)
+    fields = dict(instanceRef=inst, portRef="P-DATA", direction=direction, typeRef=None,
+                  domainRefs=[], role=None, width=None, signedness=None, slice=None,
+                  protocolVersion=None)
+    return rec("Endpoint", rid, **{**fields, **kw})
 
 
 def bundle():
@@ -34,6 +41,14 @@ def bundle():
         rec("Clause", "CL-1", clauseKind="guarantee", predicateRef="PRED-1", eventRef=None,
             sourceAnchors=["A-1"]),
     ]
+
+
+def wired_rows(width_b=8, version_a="1.0", version_b="1.0"):
+    rows = bundle()
+    rows[2].update(width=8, domainRefs=["CLK-A"], protocolVersion=version_a)
+    rows[3].update(width=width_b, domainRefs=["CLK-A"], protocolVersion=version_b)
+    rows[4]["bitMappings"] = [dict(producerSlice=dict(msb=7, lsb=0), consumerSlice=dict(msb=7, lsb=0))]
+    return rows
 
 
 class InterfaceContractModelTest(unittest.TestCase):
@@ -140,6 +155,60 @@ class InterfaceContractModelTest(unittest.TestCase):
         row = dict(bundle()[2], instanceRef="")
         with self.assertRaises(ValueError):
             model_loader.validate_interface_contract(row)
+
+    def test_schema_version_and_endpoint_shape_rejected(self):
+        for bad in (dict(schemaVersion=2), dict(width=0), dict(signedness="maybe")):
+            with self.assertRaises(ValueError, msg=str(bad)):
+                model_loader.validate_interface_contract(dict(bundle()[2], **bad))
+
+    def test_instance_and_anchor_refs_resolve_when_known(self):
+        self.assertEqual(model_loader.check_interface_contracts(
+            bundle(), instance_ids={"INST-A", "INST-B"}, anchor_ids={"A-1"}), [])
+        text = " ".join(p[1] for p in model_loader.check_interface_contracts(
+            bundle(), instance_ids={"INST-A"}, anchor_ids={"A-9"}))
+        self.assertIn("EP-B.instanceRef: INST-B does not resolve", text)
+        self.assertIn("EP-A.sourceAnchorRefs: A-1 does not resolve", text)
+        self.assertIn("CL-1.sourceAnchors: A-1 does not resolve", text)
+
+    def test_candidate_records_reach_analysis(self):
+        rows = wired_rows()
+        self.assertEqual(model_loader.check_interface_contracts(rows), [])
+        model = interface_contract.from_candidate_records(rows)
+        self.assertEqual(model["clauses"][0]["kind"], "guarantee")
+        result = interface_contract.analyze(model)["results"][0]
+        findings = {f["check"]: f for f in result["findings"]}
+        self.assertEqual([findings[c]["status"] for c in ("direction", "width", "bitMapping", "domain", "profile",
+                                                           "protocolVersion")],
+                         ["ok", "ok", "ok", "ok", "ok", "ok"])
+        self.assertEqual(findings["contract"]["reason"], "clause_missing")
+        self.assertEqual(result["status"], "unknown")
+
+    def test_width_mismatch_without_adapter_is_mismatch(self):
+        result = interface_contract.analyze(
+            interface_contract.from_candidate_records(wired_rows(width_b=16)))["results"][0]
+        width = next(f for f in result["findings"] if f["check"] == "width")
+        self.assertEqual((width["status"], width["reason"]), ("mismatch", "width_conversion_contract_missing"))
+        self.assertEqual(result["status"], "mismatch")
+
+    def test_protocol_version_difference_is_mismatch_and_absence_is_unknown(self):
+        def status(version_a, version_b):
+            result = interface_contract.analyze(
+                interface_contract.from_candidate_records(wired_rows(version_a=version_a, version_b=version_b)))
+            return next(f for f in result["results"][0]["findings"] if f["check"] == "protocolVersion")["status"]
+
+        self.assertEqual(status("1.0", "2.0"), "mismatch")
+        self.assertEqual(status("1.0", None), "unknown")
+        self.assertEqual(status("1.0", "1.0"), "ok")
+
+    def test_compatibility_needs_matching_profile_and_snapshot(self):
+        g = dict(predicate="P", domain="CLK", profile="p1", snapshot="s1")
+        self.assertEqual(interface_contract.compatibility(g, dict(g))["verdict"], "compatible")
+        for key in ("profile", "snapshot"):
+            differs = dict(g, **{key: "other"})
+            self.assertEqual(interface_contract.compatibility(g, differs)["verdict"], "unknown", key)
+            missing = {k: v for k, v in g.items() if k != key}
+            self.assertEqual(interface_contract.compatibility(g, missing)["basis"],
+                             "profile_or_snapshot_unknown_or_differs", key)
 
 
 if __name__ == "__main__":

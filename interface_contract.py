@@ -171,6 +171,16 @@ def _check_profile(b, p, c, clauses):
     return _finding(b, "profile", OK, "same_profile_and_snapshot")
 
 
+def _check_protocol_version(b, p, c):
+    pv, cv = p.get("protocolVersion"), c.get("protocolVersion")
+    if pv is None or cv is None:
+        return _finding(b, "protocolVersion", UNKNOWN, "protocol_version_unknown")
+    if pv != cv:
+        return _finding(b, "protocolVersion", MISMATCH, "protocol_version_differs",
+                        producerVersion=pv, consumerVersion=cv)
+    return _finding(b, "protocolVersion", OK, "protocol_version_equal")
+
+
 def _check_contract(b, p, c, clauses, solver_context=None):
     guarantees = [x for x in clauses if x.get("kind") == "guarantee"
                   and x.get("endpointRef") == p.get("id")]
@@ -211,6 +221,7 @@ def evaluate_binding(binding, endpoints, clauses=(), adapters=(), solver_context
                 _check_reset(binding, p, c),
                 _check_dependency(binding, p, c),
                 _check_profile(binding, p, c, clauses),
+                _check_protocol_version(binding, p, c),
                 _check_contract(binding, p, c, clauses, solver_context)]
     states = {f["status"] for f in findings}
     status = MISMATCH if MISMATCH in states else UNKNOWN if UNKNOWN in states else OK
@@ -237,6 +248,9 @@ def compatibility(guarantee, assumption, solver_context=None):
         return {"verdict": UNKNOWN, "basis": "domain_unknown"}
     if gd != ad:
         return {"verdict": "incompatible", "basis": "domain_differs", "crossingContractRequired": True}
+    for key in ("snapshot", "profile"):
+        if not guarantee.get(key) or guarantee.get(key) != assumption.get(key):
+            return {"verdict": UNKNOWN, "basis": "profile_or_snapshot_unknown_or_differs"}
     if solver_context is not None:
         for key in ('snapshot', 'profile', 'event'):
             if (not guarantee.get(key) or guarantee.get(key) != assumption.get(key)
@@ -372,8 +386,27 @@ def comb_loop_candidates(edges):
              "evidence": "structural_only"} for c in sorted(out)]
 
 
+def from_candidate_records(records):
+    """Map docs/39 §7.1 candidate records (schema field names) to the analyze() input.
+
+    Clause has no endpoint link in the candidate schema, so no clause is matched to an endpoint.
+    """
+    model = {"endpoints": [], "bindings": [], "clauses": []}
+    for r in records:
+        scope = {"profile": r.get("profileId"), "snapshot": r.get("baseSnapshotId")}
+        if r["kind"] == "Endpoint":
+            model["endpoints"].append({**r, **scope, "port": r["portRef"],
+                                       "sourceAnchors": r["sourceAnchorRefs"]})
+        elif r["kind"] == "Binding":
+            model["bindings"].append({**r, **scope})
+        elif r["kind"] == "Clause":
+            model["clauses"].append({**r, **scope, "kind": r["clauseKind"],
+                                     "predicate": r["predicateRef"], "event": r["eventRef"]})
+    return model
+
+
 def analyze(model):
-    results = [evaluate_binding(b, model.get("endpoints", []), model.get("clauses", []),
+    results =[evaluate_binding(b, model.get("endpoints", []), model.get("clauses", []),
                                 model.get("adapters", []), model.get('solverContext')) for b in model.get("bindings", [])]
     return {"results": results,
             "combLoopCandidates": comb_loop_candidates(model.get("combEdges", []))}
