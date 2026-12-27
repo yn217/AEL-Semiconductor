@@ -49,6 +49,17 @@ def main():
                 before = state(page)
                 assert before["profile"] == server.profile, before
                 assert any("specs/fifo.md" in tab for tab in before["specTab"]), before
+                if not page.locator('#follow').is_visible():
+                    page.locator('#work-overflow summary').click()
+                if page.locator('#follow').get_attribute('aria-pressed') == 'true':
+                    page.locator('#follow').click()
+                page.locator('#rtl').evaluate('(el) => { el.scrollTop = 120 }')
+                position = page.locator('#rtl').evaluate('(el) => [el.scrollTop, el.scrollLeft]')
+                assert position[0] > 0, position
+                page.locator('#follow').click()
+                expect(page.locator('#follow')).to_have_attribute('aria-pressed', 'true')
+                page.evaluate('() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))')
+                assert page.locator('#rtl').evaluate('(el) => [el.scrollTop, el.scrollLeft]') == position
                 page.locator("details").filter(has=page.locator("#evidence-commands")).locator("summary").click()
                 page.locator("#matrix-open").click()
                 matrix = page.locator("#matrix")
@@ -71,6 +82,12 @@ def main():
                 expect(page.locator("#jump")).to_have_value(compared["requirement"])
                 expect(page.locator("#right-kind")).to_have_value(compared["comparison"])
                 expect(page.locator("#verification .pattern-card.active")).to_have_count(1)
+                resumed = state(page)
+                page.reload()
+                expect(page.locator('#jump')).to_have_value(resumed['requirement'])
+                expect(page.locator('#right-kind')).to_have_value(resumed['comparison'])
+                expect(page.locator('#verification .pattern-card.active')).to_have_count(1)
+                assert state(page) == resumed, (state(page), resumed)
                 assert not errors, errors
                 browser.close()
                 print("AT-019: search → matrix → comparison → back → forward")
