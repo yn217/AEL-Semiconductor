@@ -86,7 +86,7 @@ class PartitionRoutes(unittest.TestCase):
     def refused(self, route, body, *codes):
         status, response = self.post(route, body)
         self.assertIn(status, codes or (400, 409, 422), response)
-        self.assertEqual(response['code'], str(status))
+        self.assertEqual(response['code'], f'HTTP_{status}')
 
     def test_01_plan_assessment_draft_then_independent_review(self):
         draft = self.ok('plan-assessment', dict(self.ctx, revision=0, action='draft', decision='applicable',
