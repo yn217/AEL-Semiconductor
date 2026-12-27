@@ -18,6 +18,8 @@ def resolve(message, pinned, artifacts, seen_tokens):
     if not isinstance(message, dict):
         return _result("unsupported", "malformed")
     token = message.get("correlationToken")
+    if not isinstance(token, str) or not token:
+        return _result("unsupported", "correlation-token")
     if token in seen_tokens:
         return _result("rejected", "loop")
     if (message.get("snapshotId"), message.get("profileId")) != (pinned["snapshotId"], pinned["profileId"]):
@@ -26,6 +28,8 @@ def resolve(message, pinned, artifacts, seen_tokens):
     ref = message.get("artifactRef")
     if kind not in KINDS or not isinstance(payload, dict) or not isinstance(ref, dict):
         return _result("unsupported", "kind")
+    if not isinstance(ref.get("artifactId"), str) or not isinstance(ref.get("revisionDigest"), str):
+        return _result("unsupported", "artifact-reference")
     artifact = artifacts.get(ref.get("artifactId"))
     if artifact is None:
         return _result("missing", "artifact")
@@ -33,10 +37,14 @@ def resolve(message, pinned, artifacts, seen_tokens):
         return _result("stale", "revision-digest")
     if kind == "diagram_element":
         eid = payload.get("elementId")
+        if not isinstance(eid, str):
+            return _result("unsupported", "element-id")
         if eid not in artifact.get("elements", ()):
             return _result("missing", "element")
         return _result("resolved", elementId=eid)
     signal = payload.get("signal")
+    if not isinstance(signal, str) or not signal:
+        return _result("unsupported", "signal-name")
     ids = artifact.get("signals", {}).get(signal)
     if not ids:
         return _result("missing", "signal")
