@@ -207,7 +207,7 @@ def resolve_selection(message, current, elements, mapping=None, follow=None):
         return dict(result, status="ambiguous", candidates=candidates)
     echo = (message.get("cause") == "programmatic" or
             message.get("correlationToken") in current.get("seenTokens", []))
-    reveal = bool(follow and current.get("mappingApproved", True) and not echo)
+    reveal = bool(follow and current.get("mappingApproved") is True and not echo)
     return dict(result, status="resolved", candidates=candidates, autoReveal=reveal, emitted=reveal)
 
 

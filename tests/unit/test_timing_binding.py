@@ -1,5 +1,6 @@
 from pathlib import Path
 from tempfile import TemporaryDirectory
+import copy
 import sys
 import unittest
 
@@ -86,11 +87,16 @@ class TimingBindingTests(unittest.TestCase):
         self.meta, self.signals = timing_binding.load(self.db)
         self.binding = dict(
             timingId="T1", sourceRevision="r2", contentHash="c2", waveHash=self.meta["hash"], runId="RUN-1",
+            profileId="P1", provenance="simulation", timeUnit="1ns",
             clockDomains={"core": dict(period=10, origin=0, timeUnit="1ns"),
                           "slow": dict(period=40, origin=0, timeUnit="1ns")},
-            signals=[dict(signalId="S-DATA", wavePath="top.data", width=4, domainId="core"),
-                     dict(signalId="S-SLOW", wavePath="top.data", width=4, domainId="slow"),
-                     dict(signalId="S-CLK", wavePath="top.clk", width=1, domainId="core")])
+            signals=[dict(signalId="S-DATA", displayName="data", wavePath="top.data", width=4, domainId="core",
+                          valueEncoding="binary"),
+                     dict(signalId="S-SLOW", displayName="slow", wavePath="top.data", width=4, domainId="slow",
+                          valueEncoding="binary"),
+                     dict(signalId="S-CLK", displayName="clk", wavePath="top.clk", width=1, domainId="core",
+                          valueEncoding="binary")],
+            events=[])
         self.request = dict(timingId="T1", revision="r2", contentHash="c2", signalIds=["S-DATA", "S-CLK"],
                             domainId="core", cycleStart=1, cycleEnd=2)
 
@@ -135,6 +141,57 @@ class TimingBindingTests(unittest.TestCase):
         self.assertEqual(self.resolve()["status"], "missing")
         self.assertEqual(timing_binding.reverse(self.binding, self.meta, self.signals, 1, 0, "slow", version)["status"],
                          "domainOrSignalMismatch")
+
+    def test_artifact_metadata_contract(self):
+        self.binding["events"] = [dict(eventId="E1", signalIds=["S-DATA"], start=1, end=2, unit="cycle",
+                                       clockDomain="core", phase="rise")]
+        self.assertEqual(self.resolve()["status"], "ok")
+        cases = {
+            "provenance": lambda b: b.update(provenance="guess"),
+            "profileId": lambda b: b.pop("profileId"),
+            "timeUnit": lambda b: b.update(timeUnit="1 parsec"),
+            "events": lambda b: b.pop("events"),
+            "event signal": lambda b: b["events"][0].update(signalIds=["S-NONE"]),
+            "event range": lambda b: b["events"][0].update(start=3),
+            "event domain": lambda b: b["events"][0].update(clockDomain="unknown"),
+            "signal displayName": lambda b: b["signals"][0].pop("displayName"),
+            "signal valueEncoding": lambda b: b["signals"][0].update(valueEncoding=""),
+        }
+        for name, break_binding in cases.items():
+            with self.subTest(name):
+                binding = copy.deepcopy(self.binding)
+                break_binding(binding)
+                result = timing_binding.resolve(binding, self.request, self.meta, self.signals)
+                self.assertEqual((result["status"], result["reason"]), ("invalidRequest", "metadata"))
+
+    def test_hundred_signal_by_five_hundred_cycle_fixture(self):
+        lines = ["$timescale 1 ns $end", "$scope module top $end"]
+        lines += [f"$var wire 1 v{i} s{i} $end" for i in range(100)]
+        lines += ["$upscope $end", "$enddefinitions $end"]
+        for cycle in range(500):
+            lines.append(f"#{cycle * 10}")
+            lines += [f"{(cycle + i) % 2}v{i}" for i in range(100)]
+        root = Path(self.tmp.name)
+        (root / "wide.vcd").write_text("\n".join(lines) + "\n", encoding="ascii")
+        db = root / "wide.sqlite"
+        waveform.build(open_source(root / "wide.vcd"), db)
+        meta, wave = timing_binding.load(db)
+        binding = dict(self.binding, waveHash=meta["hash"], clockDomains={"core": self.binding["clockDomains"]["core"]},
+                       signals=[dict(signalId=f"S-{i:03d}", displayName=f"s{i}", wavePath=f"top.s{i}", width=1,
+                                     domainId="core", valueEncoding="binary") for i in range(100)])
+        ids = [f"S-{i:03d}" for i in range(100)]
+        mapped = 0
+        for start in range(0, 100, 32):
+            request = dict(self.request, signalIds=ids[start:start + 32], cycleStart=0, cycleEnd=499)
+            result = timing_binding.resolve(binding, request, meta, wave)
+            self.assertEqual((result["status"], result["start"], result["end"]), ("ok", 0, 4990))
+            mapped += len(result["signals"])
+            window = waveform.query(db, signals=[s["waveSignalId"] for s in result["signals"]], start=0, end=4990)
+            self.assertEqual(len(window["signals"]), len(result["signals"]))
+        self.assertEqual(mapped, 100)
+        late = timing_binding.resolve(binding, dict(self.request, signalIds=ids[:1], cycleStart=0, cycleEnd=500),
+                                      meta, wave)
+        self.assertEqual(late["status"], "outOfRange")
 
     def test_chart_period_must_match_binding_period(self):
         self.assertEqual(self.resolve(period=10)["status"], "ok")

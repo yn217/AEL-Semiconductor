@@ -2,12 +2,12 @@
 import sys
 from time import monotonic
 from pathlib import Path
-from threading import Thread
 
 from playwright.sync_api import sync_playwright
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import serve
+from browser_keyboard_traversal import project_server
 
 
 def wait_for_requirement(page, requirement_id):
@@ -33,23 +33,8 @@ def tab_to(page, selector, limit=250):
     raise AssertionError(f"Not reachable by Tab: {selector}; focus order: {visited}")
 
 
-class TestHTTPServer(serve.ThreadingHTTPServer):
-    def __exit__(self, *args):
-        self.shutdown()
-        thread = getattr(self, "test_thread", None)
-        if thread:
-            thread.join()
-        return super().__exit__(*args)
-
-
 def main():
-    with sync_playwright() as playwright, TestHTTPServer(("127.0.0.1", 0), serve.Handler) as server:
-        server.project = serve.PROJECT
-        server.state = serve.State(server)
-        server.state.refresh()
-        thread = Thread(target=server.serve_forever, daemon=True)
-        server.test_thread = thread
-        thread.start()
+    with sync_playwright() as playwright, project_server() as server:
         browser = playwright.chromium.launch(channel="msedge", headless=True)
         page = browser.new_page(viewport={"width": 1440, "height": 900})
         page.set_default_timeout(5000)
