@@ -14,6 +14,7 @@ from functools import lru_cache
 from pathlib import Path, PureWindowsPath
 
 import interrupt_model
+import power_contract
 import source_index
 from module_index_cache import ModuleIndexCache
 
@@ -2676,6 +2677,11 @@ def load_chiplet_contract(records, *, snapshot, profile):
                 problems.append({"id": record["id"], "code": "unresolved",
                                  "detail": "%s -> %r is not a %s" % (field, target, kind)})
     return accepted, problems
+
+
+def load_power_contract(records, *, snapshot_id, profile_id, anchor_ids=None, instance_ids=None):
+    """Check candidate docs/47 9.1 power records; returns power_contract findings, nothing is repaired."""
+    return power_contract.check_bundle(records, snapshot_id, profile_id, anchor_ids, instance_ids)
 
 
 def load_interrupt_candidate(records, *, snapshot_id, profile_id, anchor_ids, retired_ids=frozenset()):

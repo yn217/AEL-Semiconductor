@@ -177,6 +177,14 @@ class PowerContract(unittest.TestCase):
         records[3]["to"] = "RET-CTX"
         self.assertEqual(codes(pc.check_bundle(records, "SNAP1", "PROF1", ANCHORS, INSTANCES)), ["KIND_MISMATCH"])
 
+    def test_product_loader_returns_the_same_findings(self):
+        import model_loader
+        self.assertEqual(model_loader.load_power_contract(bundle(), snapshot_id="SNAP1", profile_id="PROF1",
+                                                          anchor_ids=ANCHORS, instance_ids=INSTANCES), [])
+        found = model_loader.load_power_contract(bundle(), snapshot_id="SNAP2", profile_id="PROF1",
+                                                 anchor_ids=ANCHORS, instance_ids=INSTANCES)
+        self.assertEqual(codes(found).count("SNAPSHOT_MISMATCH"), 6)
+
 
 if __name__ == "__main__":
     unittest.main()
