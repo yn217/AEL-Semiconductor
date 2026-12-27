@@ -34,6 +34,18 @@ export function pageWindow(items,offset=0,size=100){
     previous:start?Math.max(0,start-size):null,next:start+size<items.length?start+size:null}
 }
 
+// Missing configuration is never treated as an equal configuration.
+export function compareRunConditions(a,b){
+  return Object.fromEntries(['inputs','tool','seed','profileId'].map(key=>{
+    const x=a?.manifest?.[key],y=b?.manifest?.[key]
+    if(x==null||y==null||x===''||y===''||
+      (key==='inputs'&&((Array.isArray(x)&&!x.length)||(Array.isArray(y)&&!y.length))))return [key,'unknown']
+    const canonical=v=>Array.isArray(v)?v.map(canonical):v&&typeof v==='object'?
+      Object.fromEntries(Object.keys(v).sort().map(k=>[k,canonical(v[k])])):v
+    return [key,JSON.stringify(canonical(x))===JSON.stringify(canonical(y))?'same':'different']
+  }))
+}
+
 export function setupFailureAnalysis(button,{request,snapshot,profileId,waveFiles=[],openWave,openSource}){
   const waveIds=new Set(waveFiles.filter(f=>/\.vcd$/i.test(f.path||'')).map(f=>f.id))
   const dialog=document.createElement('dialog')
@@ -42,7 +54,9 @@ export function setupFailureAnalysis(button,{request,snapshot,profileId,waveFile
     '<label>対象profile <input data-fa-target-profile></label> <label>対象版 <input data-fa-target-snapshot></label> <button data-fa-load>読込</button>'+
     '<details><summary>登録済み実行の FAIL を確認</summary><form data-recorded-form>'+
     '<label>パタン ID <input data-pattern required></label> <label>チェックポイント ID <input data-checkpoint required></label> '+
-    '<button>実行証跡を取得</button></form><p data-recorded-status role="status"></p><div data-recorded-groups></div><div data-recorded-list></div></details>'+
+    '<button>FAIL 証跡を取得</button><button type="button" data-recorded-all>全結果を比較</button></form>'+
+    '<p data-recorded-status role="status"></p><div data-recorded-groups></div><div data-recorded-list></div>'+
+    '<section><h4>旧新 Run の条件比較</h4><button data-compare-clear>選択解除</button><pre data-run-compare></pre></section></details>'+
     '<p role="status" data-fa-status></p>'+
     '<div style="display:flex;gap:1em"><section data-fa-col="first"><h4>最初の観測不一致</h4></section>'+
     '<section data-fa-col="reported"><h4>報告されたFAIL</h4></section>'+
@@ -224,8 +238,17 @@ export function setupFailureAnalysis(button,{request,snapshot,profileId,waveFile
       status.textContent=error.message;record({error:error.message})
     }
   }
-  let recordedRequest=null
-  async function recordedFailures(offset=0,focusIndex=null){
+  let recordedRequest=null,recordedContext=''
+  const compared=new Map()
+  function drawComparison(){
+    const rows=[...compared.values()]
+    q('[data-run-compare]').textContent=JSON.stringify({runs:rows.map(r=>({runId:r.runId,recordId:r.recordId,
+      status:r.status,freshness:r.freshness,provenance:r.provenance,manifest:r.manifest})),
+      conditions:rows.length===2?compareRunConditions(rows[0],rows[1]):'比較対象を2件選択してください'},null,2)
+  }
+  q('[data-compare-clear]').onclick=()=>{compared.clear();drawComparison();
+    for(const box of dialog.querySelectorAll('[data-run-choice]'))box.checked=false}
+  async function recordedFailures(offset=0,focusIndex=null,failOnly=true){
     const pattern=q('[data-pattern]').value.trim(),checkpoint=q('[data-checkpoint]').value.trim()
     const message=q('[data-recorded-status]'),list=q('[data-recorded-list]')
     recordedRequest?.abort()
@@ -234,15 +257,18 @@ export function setupFailureAnalysis(button,{request,snapshot,profileId,waveFile
     if(![pattern,checkpoint].every(id=>/^[A-Z][A-Z0-9_-]{0,159}$/.test(id))){
       message.textContent='有効な ID を入力してください。';return
     }
+    const context=JSON.stringify([pattern,checkpoint])
+    if(context!==recordedContext){recordedContext=context;compared.clear();drawComparison()}
     message.textContent='登録証跡を取得中…'
     try{
-      const params=new URLSearchParams({checkpoint,start:String(offset),size:'20',filter:'fail'})
+      const params=new URLSearchParams({checkpoint,start:String(offset),size:'20'})
+      if(failOnly)params.set('filter','fail')
       const response=await request('/api/browse/'+snapshot.snapshotId+'/checkpoint-evidence/'+pattern+'?'+params,
         {signal:controller.signal})
       if(!response.ok)throw Error('対象または証跡を取得できません。')
       const page=await response.json()
       if(controller.signal.aborted)return
-      message.textContent='FAIL '+page.total+' 件 / 全 '+page.allCount+' 件。原因は未確定です。'
+      message.textContent=(failOnly?'FAIL ':'全結果 ')+page.total+' 件 / 全 '+page.allCount+' 件。原因は未確定です。'
       const groups=q('[data-recorded-groups]')
       if(page.failureGroups?.total){
         const title=document.createElement('h4');title.textContent='同じ記録理由・入力の候補群 · '+page.failureGroups.total+' 群';groups.append(title)
@@ -255,7 +281,7 @@ export function setupFailureAnalysis(button,{request,snapshot,profileId,waveFile
             loaded=true
             for(const index of group.indices){
               const b=document.createElement('button');b.textContent='FAIL #'+(index+1)
-              b.onclick=()=>recordedFailures(Math.floor(index/20)*20,index);detail.append(b)
+              b.onclick=()=>recordedFailures(Math.floor(index/20)*20,index,true);detail.append(b)
             }
             if(group.count>group.indices.length)detail.append(document.createTextNode(' · 先頭100件のみ表示'))
           }
@@ -265,9 +291,17 @@ export function setupFailureAnalysis(button,{request,snapshot,profileId,waveFile
       }
       for(const [local,item] of page.items.entries()){
         const row=document.createElement('article'),title=document.createElement('strong'),detail=document.createElement('p')
-        title.textContent=item.runId+' · '+item.freshness+' · '+item.provenance
+        title.textContent=item.runId+' · '+item.status+' · '+item.freshness+' · '+item.provenance
         detail.textContent=item.reason||'理由未記録'
         row.append(title,detail)
+        const label=document.createElement('label'),box=document.createElement('input')
+        box.type='checkbox';box.dataset.runChoice='';box.checked=compared.has(item.recordId)
+        box.onchange=()=>{
+          if(box.checked&&compared.size>=2){box.checked=false;message.textContent='比較は2件まで選択できます。';return}
+          if(box.checked)compared.set(item.recordId,item);else compared.delete(item.recordId)
+          drawComparison()
+        }
+        label.append(box,document.createTextNode(' 条件比較に選択'));row.append(label)
         if(openSource&&item.artifactId&&item.span){
           const link=document.createElement('button');link.textContent='記録原文を開く'
           link.onclick=()=>{dialog.close();openSource(item.artifactId,item.span)}
@@ -279,12 +313,13 @@ export function setupFailureAnalysis(button,{request,snapshot,profileId,waveFile
       const nav=document.createElement('nav')
       for(const [label,start,disabled] of [['前へ',Math.max(0,offset-20),offset===0],['次へ',offset+20,offset+20>=page.total]]){
         const b=document.createElement('button');b.textContent=label;b.disabled=disabled
-        b.onclick=()=>recordedFailures(start);nav.append(b)
+        b.onclick=()=>recordedFailures(start,null,failOnly);nav.append(b)
       }
       list.append(nav)
     }catch(error){if(!controller.signal.aborted)message.textContent=error.message}
   }
   q('[data-recorded-form]').onsubmit=e=>{e.preventDefault();recordedFailures()}
+  q('[data-recorded-all]').onclick=()=>recordedFailures(0,null,false)
   q('[data-fa-load]').addEventListener('click',load)
   q('[data-close]').addEventListener('click',()=>dialog.close())
   dialog.addEventListener('close',()=>{generation++;activeRequest?.abort();activeRequest=null;recordedRequest?.abort()})
