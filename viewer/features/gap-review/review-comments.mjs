@@ -6,10 +6,11 @@ export const SPEC_FINDING_KINDS=Object.freeze([
   ['ambiguity','曖昧'],['conflict','矛盾'],['undefined','未定義'],['evidence','根拠不足'],
   ['condition','条件'],['exception','例外'],['time','時間・サンプル'],['numeric','数値'],['reference','参照']
 ])
-export function specFindingBody({kind,evidence,reason}){
+export function specFindingBody({kind,evidence,reason,counterEvidence}){
   const label=SPEC_FINDING_KINDS.find(([id])=>id===kind)?.[1]
   if(!label||!evidence?.trim()||!reason?.trim())return null
-  return `仕様レビュー指摘 [${label}]\n根拠: ${evidence.trim()}\n指摘: ${reason.trim()}`
+  return `仕様レビュー指摘 [${label}]\n根拠: ${evidence.trim()}\n指摘: ${reason.trim()}`+
+    (counterEvidence?.trim()?`\n反証・確認事項: ${counterEvidence.trim()}`:'')
 }
 const selectionKey=s=>JSON.stringify([s?.anchorRefs??[],s?.targetRefs??[]])
 const THREAD_KEYS=['id','revision','baseSnapshotId','profileId','targetRefs','anchorRefs','status','comments','historyRefs']
@@ -226,7 +227,10 @@ export function setupReviewComments(button,{request=fetch,snapshot,getSelection,
     evidence.placeholder='原文・参照の根拠';evidence.value=finding.evidence;evidence.oninput=()=>finding.evidence=evidence.value
     const reason=el('textarea');reason.setAttribute('aria-label','指摘理由')
     reason.placeholder='指摘理由';reason.value=finding.reason;reason.oninput=()=>finding.reason=reason.value
-    findingBox.append(legend,kind,evidence,reason,action('指摘を登録',()=>{
+    const counter=el('textarea');counter.setAttribute('aria-label','反証・確認事項')
+    counter.placeholder='反証・確認事項（任意）';counter.value=finding.counterEvidence||''
+    counter.oninput=()=>finding.counterEvidence=counter.value
+    findingBox.append(legend,kind,evidence,reason,counter,action('指摘を登録',()=>{
       const body=specFindingBody(finding)
       if(!body){status.textContent='分類、根拠、指摘理由を入力してください。';return}
       void post('create',{body},true)
