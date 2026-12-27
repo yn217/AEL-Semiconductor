@@ -301,7 +301,6 @@ def execute(args):
         result = expr_eval.evaluate_condition(args.condition, bindings)
         return result, 0 if result["status"] == "value" else 3        # only a defined value is a success
     if args.command == "solver-task":
-        import json
         import sael.analysis.solver_task_adapter as solver_task_adapter
         task = json.loads(args.task.read_text(encoding="utf8"))
         if not isinstance(task, dict):
