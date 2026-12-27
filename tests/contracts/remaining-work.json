@@ -361,7 +361,7 @@
       "area": "解析・複雑IP",
       "task": "CDC/RDC・構成・interface整合性",
       "status": "open",
-      "evidence": "未確認または未実装。完了には実ファイル・試験証跡が必要"
+      "evidence": "対象版: 親コミット 8d301bb4 で記録。入出力: 製品入口 GET /api/clock-reset-domain/{snapshot}（app.py:4332）は clock_reset_view.read_view を呼び、入力は版固定の ClockDomain/ClockRelation/CrossingIntent（ただし model_loader.validate が未知kindとして拒否するため製品経路では実レコードが入らない）、出力は snapshot/profile・cells・crossings・unassigned・findings。Core解析 clock_reset_domain.check_crossing/build_matrix/check_reset_release は製品経路から呼ばれていない。再現（すべて python -m unittest discover -s tests -p <file>）: test_clock_reset_domain_view.py 14件OK、test_clock_reset_domain.py 50件OK、test_clock_reset_domain_acceptance.py 7件OK、test_domain_model_async_fifo.py 7件OK、test_configuration_contract_acceptance.py 37件OK（expected failures=1: 構成画面未実装）、test_interface_contract_acceptance.py 9件OK、test_interface_contract_exploration.py 28件OK。未対応: 実プロジェクトの domain/crossing レコードの読込（record kind の契約追加は契約レビュー待ち）、CRD-AT-04 の複数reset解除順序（docs/40 は解除順序を fixture 規則で固定とし、順序判定の規則が仕様に無い）、relation語彙の統一（clock_reset_view と clock_reset_domain.check_domain_relations は sync/async、clock_reset_domain.RELATIONS と domain_model は synchronous/asynchronous、仕様判断待ち）、証跡リンク（evidence は常に null）、構成・パラメータ画面、clock/reset tree・階層・左右表示・waiver表示、33-35 への登録と09義務対応付け、実ブラウザ・独立レビュー・別OS未実施。独立受入がないため open のまま"
     },
     {
       "id": "REM-041",
