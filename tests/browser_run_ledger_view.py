@@ -64,6 +64,13 @@ def main():
                 expect(host.get_by_text("Task T2", exact=False)).to_be_visible()
                 expect(host.get_by_role("button", name="OTHER")).to_be_visible()
                 expect(host.get_by_role("button", name="K29")).to_have_count(0)
+                # The production planner also imports the component.
+                page.locator("#ai-planner-open").evaluate("(button) => button.click()")
+                planner = page.get_by_role("dialog", name="AIタスク計画")
+                expect(planner).to_be_visible()
+                planner.get_by_text("永続実行台帳・再開").click()
+                expect(planner.locator("[data-run-ledger]")).to_be_attached()
+                planner.get_by_role("button", name="閉じる").click()
                 assert not errors, errors
             finally:
                 browser.close()
