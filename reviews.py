@@ -13,6 +13,7 @@ from pathlib import Path
 
 import model_loader as loader
 import security_confidentiality
+import verification_pattern_detail as vpd
 
 
 class Conflict(ValueError):
@@ -239,6 +240,8 @@ def _review(model, body):
             raise ValueError("Trace is invalid or its anchors are unresolved")
         if item["lifecycle"] == "deprecated" or not model.review_sources_resolved(key) or not _parent_exists(model, item):
             raise ValueError("Inactive or unresolved target")
+        if item["kind"] == "VerificationPattern" and any(vpd.is_tbd(c.get("expected")) for c in item.get("expected", [])):
+            raise ValueError("Pattern has TBD expected values and cannot be approved")
     reviewer = getpass.getuser()
     record = dict(schemaVersion=1, id="REV-" + uuid.uuid4().hex.upper(), title="Review " + key,
                   kind="Review", revision=1, lifecycle="reviewed", owner=reviewer, reviewer=reviewer,
