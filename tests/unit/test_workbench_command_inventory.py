@@ -13,8 +13,6 @@ def errors_for(html=HTML, contract=CONTRACT, js=JS):
 
 
 class InventoryAgainstViewer(unittest.TestCase):
-    # Open: 41 runtime-added buttons (e.g. HW/FW レジスタ照合, 待ち依存・循環, RTL 意味レビュー) are not yet listed.
-    @unittest.expectedFailure
     def test_inventory_matches_viewer(self):
         self.assertEqual(errors_for(), [])
 
@@ -109,6 +107,10 @@ class InventoryDetectsViolations(unittest.TestCase):
         fsm = next(d for d in contract["dynamic"] if d["key"] == "text:FSM")
         contract["dynamic"].append(dict(fsm, key="text:FSM-copy"))
         self.assertTrue(any("duplicate dynamic label FSM" in e for e in errors_for(contract=contract)))
+
+    def test_runtime_button_without_handler_is_reported(self):
+        js = JS.replace("bindLazyButton(planButton,", "bindLazyButton(zzUnbound,")
+        self.assertTrue(any("text:検証計画" in e and "no handler" in e for e in errors_for(js=js)))
 
     def test_dynamic_source_must_exist(self):
         contract = copy.deepcopy(CONTRACT)

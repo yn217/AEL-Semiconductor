@@ -135,9 +135,14 @@ def check_inventory(html, contract, js_text):
         src = ROOT / "viewer" / d.get("source", "")
         if not d.get("source") or not src.is_file() or d.get("needle", "\0") not in src.read_text(encoding="utf-8"):
             errors.append(f"{d['key']}: dynamic source/needle not found in viewer code")
+    for d in dynamic:
+        var = re.match(r"(\w+)\.textContent=", d.get("needle", ""))
+        if d["key"].startswith("text:") and var and not re.search(
+                rf"bindLazyButton\(\s*{var.group(1)}\s*,|\b{var.group(1)}\.onclick|\bbutton:{var.group(1)}\b", js_text):
+            errors.append(f"{d['key']}: runtime button has no handler in viewer scripts (not provided)")
     dlabels = [d["label"] for d in dynamic]
     errors += [f"duplicate dynamic label {k}" for k in sorted({k for k in dlabels if dlabels.count(k) > 1})]
-    listed = set(dlabels) | {r["label"] for r in rows}
+    listed = set(dlabels) | {r["label"] for r in rows} | {e["label"] for e in contract.get("runtimeExcluded", [])}
     for label, var in runtime_labels(js_text).items():
         if label not in listed:
             errors.append(f"{label}: runtime-added button ({var}) not in inventory (unlisted operation)")

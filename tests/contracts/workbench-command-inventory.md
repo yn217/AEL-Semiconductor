@@ -107,3 +107,31 @@ tests/contracts/workbench-command-inventory.json と viewer/app/index.html か�
 | text:DFT契約 | DFT契約 | dynamic | global-menu | menu:仕様漏れ探索 | DFT契約 | 常時表示(hidden制御なし) | runtime |
 | text:検証パタン判定 | 検証パタン判定 | dynamic | global-menu | menu:仕様漏れ探索 | 検証パタン判定 | 常時表示(hidden制御なし) | runtime |
 | text:参照モデル独立性 | 参照モデル独立性 | dynamic | global-menu | menu:仕様漏れ探索 | 参照モデル独立性 | 常時表示(hidden制御なし) | runtime |
+| text:HW/FW レジスタ照合 | HW/FW レジスタ照合 | dynamic | global-menu | menu:ツール | HW/FW レジスタ照合の契約 | 常時表示(hidden制御なし) | runtime |
+| text:待ち依存・循環 | 待ち依存・循環 | dynamic | global-menu | menu:ツール | 待ち依存・循環の契約 | 常時表示(hidden制御なし) | runtime |
+| text:仕様レビュー | 仕様レビュー | dynamic | global-menu | menu:ファイル | 仕様レビュー(選択中の要求) | 常時表示(hidden制御なし) | runtime |
+| text:RTL 意味レビュー | RTL 意味レビュー | dynamic | global-menu | menu:ファイル | RTL意味レビュー(選択中の要求) | 常時表示(hidden制御なし) | runtime |
+| text:形式検証 | 形式検証 | dynamic | global-menu | menu:仕様漏れ探索 | 形式検証 | 常時表示(hidden制御なし) | runtime |
+| text:回帰管理 | 回帰管理 | dynamic | global-menu | menu:仕様漏れ探索 | 回帰管理 | 常時表示(hidden制御なし) | runtime |
+| text:検証 Sign-off | 検証 Sign-off | dynamic | global-menu | menu:仕様漏れ探索 | 検証 Sign-off | 常時表示(hidden制御なし) | runtime |
+| text:検証パタン作成 | 検証パタン作成 | dynamic | global-menu | menu:仕様漏れ探索 | 検証パタン作成(パタン編集) | 常時表示(hidden制御なし) | runtime |
+| text:仕様書作成エディタ | 仕様書作成エディタ | dynamic | global-menu | menu:仕様漏れ探索 | 仕様書作成エディタ | 常時表示(hidden制御なし) | runtime |
+| text:レビューコメント | レビューコメント | dynamic | global-menu | menu:仕様漏れ探索 | レビューコメント(選択中の要求) | 常時表示(hidden制御なし) | runtime |
+| text:AI検証項目 | AI検証項目 | dynamic | global-menu | menu:仕様漏れ探索 | AI検証項目の表示(生成候補。承認ではない) | 常時表示(hidden制御なし) | runtime |
+| text:仕様書取り込み台帳 | 仕様書取り込み台帳 | dynamic | global-menu | menu:仕様漏れ探索 | 仕様書取り込み台帳 | 常時表示(hidden制御なし) | runtime |
+| text:原文カバレッジ | 原文カバレッジ | dynamic | global-menu | menu:仕様漏れ探索 | 原文カバレッジ | 常時表示(hidden制御なし) | runtime |
+| text:原文版間対応 | 原文版間対応 | dynamic | global-menu | menu:変更レビュー | 原文版間対応 | 常時表示(hidden制御なし) | runtime |
+| text:抽出観点 | 抽出観点 | dynamic | global-menu | menu:仕様漏れ探索 | 抽出観点 | 常時表示(hidden制御なし) | runtime |
+| text:IP別観点 | IP別観点 | dynamic | global-menu | menu:仕様漏れ探索 | IP別観点 | 常時表示(hidden制御なし) | runtime |
+| text:原子要求レビュー | 原子要求レビュー | dynamic | global-menu | menu:仕様漏れ探索 | 原子要求レビュー | 常時表示(hidden制御なし) | runtime |
+| text:要求出自 | 要求出自 | dynamic | global-menu | menu:仕様漏れ探索 | 要求出自 | 常時表示(hidden制御なし) | runtime |
+| text:AIタスク計画 | AIタスク計画 | dynamic | global-menu | menu:仕様漏れ探索 | AIタスク計画(候補のみ。承認ではない) | 常時表示(hidden制御なし) | runtime |
+| text:網羅性ダッシュボード | 網羅性ダッシュボード | dynamic | global-menu | menu:仕様漏れ探索 | 網羅性ダッシュボード | 常時表示(hidden制御なし) | runtime |
+| text:原文 Coverage Map | 原文 Coverage Map | dynamic | global-menu | menu:仕様漏れ探索 | 原文 Coverage Map | 常時表示(hidden制御なし) | runtime |
+| text:人間レビュー | 人間レビュー | dynamic | global-menu | menu:仕様漏れ探索 | 人間レビュー | 常時表示(hidden制御なし) | runtime |
+| text:工程別ツール | 工程別ツール | dynamic | work-tabs | work-tabs | 工程別ツール(選択中の要求を文脈として渡す) | 常時表示(hidden制御なし) | runtime |
+| text:作業対象と根拠 | 作業対象と根拠 | dynamic | work-tabs | work-tabs | 作業対象と根拠(選択中の要求の根拠をダイアログで表示) | 常時表示(hidden制御なし)。要求が選択されていない場合は内容が空 | runtime |
+| text:比較根拠 | 比較根拠 | dynamic | work-tabs | work-tabs | 比較根拠(操作内容は本台帳の範囲外で未確認) | 常時表示(hidden制御なし) | runtime |
+| text:成果物逆引き | 成果物逆引き | dynamic | work-commands | group:移動 | 成果物逆引き(現在の版の対象から関連要求を検索) | 常時表示(hidden制御なし)。対象の有無による無効化は部品側(未確認) | runtime |
+| text:要求の関連成果物 | 要求の関連成果物 | dynamic | work-commands | group:移動 | 要求の関連成果物(選択中の要求から成果物を検索) | 常時表示(hidden制御なし)。要求の有無による無効化は部品側(未確認) | runtime |
+| text:プロファイル階層 | プロファイル階層 | dynamic | pane-commands | menu:比較の補助 | プロファイル階層(トップモジュール一覧) | プロファイルにトップモジュールがあるときのみ表示(app.js 579) | runtime |
