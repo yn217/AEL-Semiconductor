@@ -313,7 +313,7 @@ export function setupVerificationSources(button,{request,snapshot,getSelection=(
         if(!reason.value.trim()||!confirm.checked){status.textContent='判断の根拠と対象版の確認が必要です。';return}
         judgmentKey??=crypto.randomUUID()
         const savedDraftKey=draftKey()
-        const navigation=[prior,followingButton,previous,next,unresolved]
+        const navigation=[prior,followingButton,previous,next,unresolved,undo,redo]
         const disabledBefore=navigation.map(button=>button.disabled)
         for(const button of navigation)button.disabled=true
         const payload={snapshotId:ctx.snapshotId,profileId:ctx.profileId,traceId,traceDigest:ctx.traceDigest,
