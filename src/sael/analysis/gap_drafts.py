@@ -115,6 +115,13 @@ def export_review(model, case_id, expectation_id, draft_id, revision, *, impact_
     lines = difflib.unified_diff(anchor['text'].splitlines(keepends=True),
         draft['replacement'].splitlines(keepends=True), fromfile='original anchor', tofile='proposed anchor')
     diff = ''.join(line if line.endswith('\n') else line + '\n\\ No newline at end of anchor\n' for line in lines)
+    impact = draft_impact(model, case_id, expectation_id, draft['anchorId'], impact_index=impact_index,
+                          review_cache=review_cache)
+    return dict(format='sael-gap-review-v1', status='draft', diffScope='anchor-snippet',
+                draft=draft, unifiedDiff=diff, impact=impact)
+
+
+def draft_impact(model, case_id, expectation_id, anchor_id, *, impact_index=None, review_cache=None):
     from gap_workbench import downstream
     gap_key = ('gaps', case_id)
     if review_cache is not None and gap_key in review_cache:
@@ -124,8 +131,8 @@ def export_review(model, case_id, expectation_id, draft_id, revision, *, impact_
         if review_cache is not None:
             review_cache[gap_key] = candidates
     gaps = [g['id'] for g in candidates
-            if expectation_id in g['expectationRefs'] and draft['anchorId'] in g['sourceAnchorRefs']]
-    standing = downstream(model, dict(sourceAnchorRefs=[draft['anchorId']]), index=impact_index)
+            if expectation_id in g['expectationRefs'] and anchor_id in g['sourceAnchorRefs']]
+    standing = downstream(model, dict(sourceAnchorRefs=[anchor_id]), index=impact_index)
     impact = dict(basis='shared-source-anchor', impactType='candidate', gapRefs=sorted(gaps)[:50], gapCount=len(gaps),
                   executed='not_assessed', unassessed=['operation', 'diagram', 'timing'])
     for name in ('requirements', 'obligations', 'patterns'):
@@ -170,10 +177,11 @@ def export_review(model, case_id, expectation_id, draft_id, revision, *, impact_
             obligationWork={oid: obligation_states[oid] for oid in obligations.get(rid, [])[:50]
                             if oid in obligation_states},
             obligationCount=len(obligations.get(rid, [])), execution='not_assessed'))
+    impact['linkBasis'] = dict(gaps='direct_anchor', requirements='direct_anchor', obligations='via_requirement',
+                               patterns='via_requirement', rtl='via_requirement', verification='via_requirement')
     impact['remainingWork'] = dict(total=len(standing['requirements']), items=remaining,
                                    truncated=len(standing['requirements']) > len(remaining), status='candidate')
-    return dict(format='sael-gap-review-v1', status='draft', diffScope='anchor-snippet',
-                draft=draft, unifiedDiff=diff, impact=impact)
+    return impact
 
 
 def export_bundle(model, entries):
@@ -292,12 +300,18 @@ def recheck(model, case_id, expectation_id, draft_id, revision, request_id, reas
     path = _path(model.root)
     try:
         packet = export_review(model, case_id, expectation_id, draft_id, revision)
-        result = dict(outcome='current', conflict=None, impact=packet['impact'])
+        result = dict(outcome='current', conflict=None, impact=packet['impact'], currentImpact=None)
     except DraftConflict as exc:
         history, _ = draft_history(model, case_id, expectation_id, draft_id)
-        if not any(h['revision'] == revision for h in history):
+        draft = next((h for h in history if h['revision'] == revision), None)
+        if draft is None:
             raise ValueError('Draft revision unavailable')
-        result = dict(outcome='stale', conflict=str(exc), impact=None)
+        # The old basis is not current, but the same anchor may still resolve on this snapshot.
+        # Its impact is evaluated fresh and kept apart from the stale record's own impact.
+        ctx = context(model, case_id, expectation_id)
+        current = (draft_impact(model, case_id, expectation_id, draft['anchorId'])
+                   if draft['anchorId'] in ctx['anchors'] else None)
+        result = dict(outcome='stale', conflict=str(exc), impact=None, currentImpact=current)
     record = dict(recheckId='GRC-' + request_id.upper(), draftId=draft_id, revision=revision, caseId=case_id,
                   expectationId=expectation_id, snapshotId=model.snapshot_id, profileId=model.profile,
                   reason=reason.strip(), gapResolved=False, createdAt=datetime.now(timezone.utc).isoformat(), **result)
@@ -339,10 +353,31 @@ def list_rechecks(model, draft_id):
     return [json.loads(r[0]) for r in rows]
 
 
+PROPOSAL_TEXT = ('condition', 'expectation', 'timing', 'exception')
+
+
+def _proposal(value):
+    """Undecided values stay explicit as TBD instead of being inferred from the specification."""
+    if value is None:
+        value = {}
+    if not isinstance(value, dict):
+        raise ValueError('Invalid draft proposal')
+    cases = value.get('affectedCases', [])
+    if (not set(value) <= set(PROPOSAL_TEXT) | {'affectedCases'}
+            or any(not isinstance(value.get(k, ''), str) or len(value.get(k, '').encode()) > 2000
+                   for k in PROPOSAL_TEXT)
+            or not isinstance(cases, list) or len(cases) > 20
+            or any(not isinstance(c, str) or not re.fullmatch(r'[A-Z][A-Z0-9_-]{0,127}', c) for c in cases)):
+        raise ValueError('Invalid draft proposal')
+    result = {k: value.get(k, '').strip() or 'TBD' for k in PROPOSAL_TEXT}
+    result['affectedCases'] = sorted(set(cases)) or ['TBD']
+    return result
+
+
 def save(model, body):
     required ={'expectedSnapshotId', 'profileId', 'previewDigest', 'caseId', 'expectationId',
                 'anchorId', 'draftId', 'expectedRevision', 'requestId', 'replacement', 'reason'}
-    if (set(body) not in (required, required | {'rebase'})
+    if (not required <= set(body) <= required | {'rebase', 'proposal'}
             or 'rebase' in body and type(body['rebase']) is not bool
             or not all(isinstance(body[k], str) for k in required - {'draftId', 'expectedRevision'})):
         raise ValueError('Invalid draft request')
@@ -351,6 +386,7 @@ def save(model, body):
             or len(body['replacement'].encode()) > 16384
             or body['draftId'] is not None and not re.fullmatch(r'GDR-[A-F0-9]{32}', str(body['draftId']))):
         raise ValueError('Invalid draft fields')
+    proposal = _proposal(body.get('proposal'))
     request_digest = sha256(_json(body).encode()).hexdigest()
     path = _path(model.root)
     # A replay must also use the current basis. Returning an old successful
@@ -409,7 +445,7 @@ def save(model, body):
                       caseId=body['caseId'], expectationId=body['expectationId'], anchorId=body['anchorId'],
                       rebasedFromRevision=body['expectedRevision'] if body.get('rebase') else None,
                       anchor=anchor, replacement=body['replacement'], reason=body['reason'].strip(),
-                      createdAt=datetime.now(timezone.utc).isoformat())
+                      proposal=proposal, createdAt=datetime.now(timezone.utc).isoformat())
         db.execute('INSERT INTO draft_revision VALUES (?,?,?,?,?,?,?)', (draft_id, result['revision'],
             body['requestId'], request_digest, body['caseId'], body['expectationId'], _json(result)))
     return result

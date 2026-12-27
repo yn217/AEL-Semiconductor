@@ -1068,6 +1068,8 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
             ' · パターン '+r.impact.patterns.total+' · ギャップ '+r.impact.gapCount+
             ' · RTL未承認の要求 '+(r.impact.rtl.unapprovedRequirementCount??'未記録')+
             ' · 検証未承認の要求 '+(r.impact.verification.unapprovedRequirementCount??'未記録')))
+          if(r.currentImpact)entry.append(node('p','現行版での影響(候補・未評価): 要求 '+r.currentImpact.requirements.total+
+            ' · 義務 '+r.currentImpact.obligations.total+' · ギャップ '+r.currentImpact.gapCount))
           recheckList.append(entry)
         }
       }
@@ -1083,13 +1085,16 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
           if(!res.ok)throw Error('版または原文が変わりました。修正案を開き直してください。')
           const packet=await res.json(), i=packet.impact
           if(signal.aborted||selection.value!==d.draftId)return
-          const list=(label,v)=>node('p',label+' ('+v.total+'件): '+(v.ids.join(', ')||'なし'))
-          const standing=(label,s)=>[node('p',label+' · '+(linkStates[s.status]||s.status)+' · 未承認の要求 '+s.unapprovedRequirementCount+'件'),
+          const basis=i.linkBasis||{}
+          const basisLabel=value=>value==='direct_anchor'?'直接影響':'推定影響(候補)'
+          const list=(label,v,key)=>node('p',label+' ('+v.total+'件): '+(v.ids.join(', ')||'なし')+' · '+basisLabel(basis[key]))
+          const standing=(label,s,key)=>[node('p',label+' · '+(linkStates[s.status]||s.status)+' · 未承認の要求 '+s.unapprovedRequirementCount+'件 · '+basisLabel(basis[key])),
             ...Object.entries(s.byRequirement).map(([req,state])=>node('p',req+' · '+label+' · '+(linkStates[state]||state)))]
           impactPanel.replaceChildren(node('p','影響範囲(候補・未評価) · 根拠: 共有する原文アンカー'),
-            node('p','ギャップ ('+i.gapCount+'件): '+(i.gapRefs.join(', ')||'なし')),
-            list('要求',i.requirements),list('検証義務',i.obligations),list('検証パターン',i.patterns),
-            ...standing('RTL',i.rtl),...standing('検証',i.verification),node('p','実行結果: 未評価'))
+            node('p','ギャップ ('+i.gapCount+'件): '+(i.gapRefs.join(', ')||'なし')+' · '+basisLabel(basis.gaps)),
+            list('要求',i.requirements,'requirements'),list('検証義務',i.obligations,'obligations'),
+            list('検証パターン',i.patterns,'patterns'),
+            ...standing('RTL',i.rtl,'rtl'),...standing('検証',i.verification,'verification'),node('p','実行結果: 未評価'))
           if(i.remainingWork){
             const work=i.remainingWork
             impactPanel.append(node('strong','残作業候補 · '+work.total+' 要求'+(work.truncated?'（先頭50件）':'')))
@@ -1114,7 +1119,8 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
         if(!d||recheckButton.disabled||!recheckReason.value.trim())return
         recheckButton.disabled=true
         try{
-          const fields={caseId,expectationId,draftId:d.draftId,revision:d.revision,reason:recheckReason.value}
+          const fields={caseId,expectationId,draftId:d.draftId,expectedRevision:d.revision,
+            expectedSnapshotId:ctx.snapshotId,profileId:ctx.profileId,reason:recheckReason.value}
           const signature=JSON.stringify(fields)
           if(!recheckPending||recheckPending.signature!==signature)recheckPending={signature,id:crypto.randomUUID().replaceAll('-','')}
           const res=await request('/api/v1/gap-draft-rechecks',{method:'POST',headers:{'Content-Type':'application/json',
@@ -1138,6 +1144,12 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
       }
       replacement.addEventListener('input',updateExport);reason.addEventListener('input',updateExport)
       const label=(text,control)=>{const l=node('label',text);l.append(control);return l}
+      const proposalInputs=Object.fromEntries(['condition','expectation','timing','exception','affectedCases'].map(key=>{
+        const input=document.createElement('input');input.type='text';input.maxLength=2000;return [key,input]}))
+      const proposalPanel=node('fieldset','');proposalPanel.append(node('legend','修正案の項目(空欄はTBD)'),
+        label('追加条件',proposalInputs.condition),label('期待',proposalInputs.expectation),
+        label('時点',proposalInputs.timing),label('例外',proposalInputs.exception),
+        label('影響case(カンマ区切り)',proposalInputs.affectedCases))
       const submit=node('button','修正案を保存');submit.type='submit'
       replacement.value=anchor.text;replacement.maxLength=16384;reason.maxLength=2000;reason.required=true
       selection.onchange=()=>{
@@ -1147,6 +1159,9 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
         const stale=!!d&&(d.snapshotId!==ctx.snapshotId||d.previewDigest!==ctx.previewDigest)
         rebasePanel.hidden=!stale;acknowledge.checked=false;oldText.textContent=stale?d.anchor.text:''
         replacement.value=d?.replacement??anchor.text;reason.value=stale?'':d?.reason??''
+        for(const key of Object.keys(proposalInputs)){
+          const value=stale||!d?.proposal?'':d.proposal[key]
+          proposalInputs[key].value=Array.isArray(value)?value.filter(c=>c!=='TBD').join(', '):value==='TBD'?'':value}
         impactPanel.replaceChildren();recheckList.replaceChildren();recheckPending=null
         if(d)request('/api/v1/gap-drafts?'+new URLSearchParams({snapshot:snapshot.snapshotId,case:caseId,
           expectation:expectationId,draft:d.draftId,rechecks:'1'}),{signal,headers:sessionHeaders})
@@ -1163,7 +1178,10 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
         if(stale&&!acknowledge.checked){status.textContent='旧版と現行原文の確認が必要です。';return}
         const fields={expectedSnapshotId:ctx.snapshotId,profileId:ctx.profileId,previewDigest:ctx.previewDigest,
           caseId,expectationId,anchorId,draftId:d?.draftId||null,expectedRevision:d?.revision||0,
-          replacement:replacement.value,reason:reason.value,...(stale?{rebase:true}:{})}
+          replacement:replacement.value,reason:reason.value,...(stale?{rebase:true}:{}),
+          proposal:{condition:proposalInputs.condition.value.trim(),expectation:proposalInputs.expectation.value.trim(),
+            timing:proposalInputs.timing.value.trim(),exception:proposalInputs.exception.value.trim(),
+            affectedCases:proposalInputs.affectedCases.value.split(',').map(s=>s.trim()).filter(Boolean)}}
         const signature=JSON.stringify(fields)
         if(!pending||pending.signature!==signature)pending={signature,id:crypto.randomUUID().replaceAll('-','')}
         busy=true;submit.disabled=true
@@ -1187,7 +1205,7 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
       }
       updateExport()
       form.append(label('修正案',selection),more,historyButton,historyPanel,node('p','原文 · '+anchorId),original,
-        rebasePanel,label('修正後の原文案',replacement),label('理由',reason),submit,exportButton,bundleButton,
+        rebasePanel,label('修正後の原文案',replacement),label('理由',reason),proposalPanel,submit,exportButton,bundleButton,
         impactButton,impactPanel,label('再確認の理由',recheckReason),recheckButton,recheckList,status)
       panel.replaceChildren(node('strong','仕様修正案の下書き'),form)
     }catch(error){if(!signal.aborted)panel.replaceChildren(node('p',error.message))}
@@ -1298,11 +1316,14 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
           node('p','観測点 '+e.stepRef+' · edge '+(step?.edge??'不明')+' · clock domain '+(step?.domainRef??'不明')))
         for(const finding of expectationFindings(data.diagnostics,e.id))panel.append(node('p',finding))
         if(!e.sourceAnchorRefs.length)panel.append(node('p','仕様根拠は未登録です。期待値を RTL から補完しません。'))
-        for(const ref of e.sourceAnchorRefs){
+        basisLinks(panel,e.sourceAnchorRefs,e.id)
+      }
+      function basisLinks(panel,refs,expectationId){
+        for(const ref of refs){
           const a=data.anchors[ref]
           if(a)sourceExcerpt(panel,ref,a,signal)
           else panel.append(node('p',ref+' · 根拠未解決'))
-          if(a&&!el('draft-view').checked)panel.append(action(ref+' · 修正案を編集',()=>editDraft(id,e.id,ref,data.previewDigest)))
+          if(a&&expectationId&&!el('draft-view').checked)panel.append(action(ref+' · 修正案を編集',()=>editDraft(id,expectationId,ref,data.previewDigest)))
           for(const link of data.relatedPatterns?.[ref]||[]){
             const state=linkReviewLabel(link.reviewState)
             panel.append(action(link.patternId+(link.checkpointId?' / '+link.checkpointId:'')+' · '+state+' · 検証パタンへ',
@@ -1321,6 +1342,13 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
             else panel.append(node('p',label+' · 移動先なし'))
           }
         }
+      }
+      function inspectCell(row,label){
+        const panel=el('detail'),refs=Object.keys(data.anchors||{}).sort()
+        panel.replaceChildren(node('strong',row.label+' · '+label),
+          node('p','入力刺激と動作には仕様根拠が登録されていません。表示中の期待の根拠を開きます。'))
+        if(!refs.length)panel.append(node('p','表示中の期待に仕様根拠がありません。'))
+        basisLinks(panel,refs,null)
       }
       const findings=interactionFindingView(data.diagnostics,[...c.expectations,...(data.diagnosticObservations||[])],inspect)
       if(findings)out.append(findings)
@@ -1431,7 +1459,13 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
               b.setAttribute('aria-pressed',String(selectedExpectation===item.expectation.id))
               b.setAttribute('aria-label',row.label+' = '+item.value+' · '+item.expectation.phase)
               td.append(b)
-            }else td.append(node('div',item.value))
+            }else{
+              const step=grid.steps[Math.floor(column/4)]
+              const b=action(item.value,()=>inspectCell(row,label+' · E'+step.edge+' · '+phaseLabels[grid.columns[column%4]]))
+              b.dataset.cell=row.kind
+              b.setAttribute('aria-label',row.label+' = '+item.value+' · '+label)
+              td.append(b)
+            }
           }
           tr.append(td)
         }
