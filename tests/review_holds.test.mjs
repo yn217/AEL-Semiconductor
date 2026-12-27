@@ -4,7 +4,7 @@ import {createReviewHolds} from '../viewer/features/gap-review/review-holds.mjs'
 const context={projectId:'P',profileId:'F',snapshotId:'S'}
 function storage(){
   const values=new Map()
-  return {getItem:k=>values.get(k),setItem:(k,v)=>values.set(k,v),removeItem:k=>values.delete(k)}
+  return {get length(){return values.size},key:i=>[...values.keys()][i],getItem:k=>values.get(k),setItem:(k,v)=>values.set(k,v),removeItem:k=>values.delete(k)}
 }
 test('holds survive reload only in the same context and can be removed',()=>{
   const store=storage(), first=createReviewHolds(store,context)
@@ -23,4 +23,13 @@ test('invalid drafts and unavailable storage are reported; revocation clears sto
   assert.deepEqual(createReviewHolds(store,context).list(),[])
   const unavailable=createReviewHolds({getItem(){throw Error()},setItem(){throw Error()}},context)
   assert.deepEqual(unavailable.put('TR-A','reason','Trace'),{accepted:true,persisted:false})
+})
+
+test('revocation removes drafts from other snapshots without touching unrelated storage',()=>{
+  const store=storage(), a=createReviewHolds(store,context), b=createReviewHolds(store,{...context,snapshotId:'T'})
+  a.put('TR-A','first','Trace');b.put('TR-B','second','Trace')
+  store.setItem('unrelated','keep')
+  a.revoke()
+  assert.deepEqual(createReviewHolds(store,{...context,snapshotId:'T'}).list(),[])
+  assert.equal(store.getItem('unrelated'),'keep')
 })
