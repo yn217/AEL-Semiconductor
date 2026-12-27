@@ -587,7 +587,6 @@ bindLazyButton(diagnosticsButton,async()=>{
   setupDiagnostics(diagnosticsButton,{request:fetch,snapshot,
     canOpen:id=>['Requirement','VerificationPattern','Artifact'].includes((db.get(id)||known.get(id))?.kind),
     open:async id=>{
-      if(snapshot.windowed&&!db.get(id)&&known.has(id))await fetchWindow(id,new AbortController().signal)
       await openCatalogItem(id)
     }})
 },error=>{$('notice').textContent=error.message})
@@ -2355,13 +2354,10 @@ bindLazyButton(planButton,async()=>{
   const {setupVerificationPlan}=await import('../features/verification-plan/verification-plan.mjs')
   setupVerificationPlan(planButton,{request:fetch,snapshot,openPattern:async(req,id)=>{
     try{
-      if(snapshot.windowed&&!loaded.has(req))await fetchWindow(req,new AbortController().signal)
-      await openCatalogItem(req)
-      await selectCatalogPattern(id,req)
+      if(await openCatalogItem(req))await selectCatalogPattern(id,req)
     }catch(error){$('notice').textContent=error.message}
   },openRequirement:async id=>{
     try{
-      if(snapshot.windowed&&!loaded.has(id))await fetchWindow(id,new AbortController().signal)
       await openCatalogItem(id)
     }catch(error){$('notice').textContent=error.message}
   }})
@@ -2433,7 +2429,6 @@ bindLazyButton(dashboardButton,async()=>{
   const {setupCoverageDashboard}=await import('../services/coverage-dashboard.mjs')
   setupCoverageDashboard(dashboardButton,{request:fetch,snapshot,openRequirement:async id=>{
     try{
-      if(snapshot.windowed&&!loaded.has(id))await fetchWindow(id,new AbortController().signal)
       await openCatalogItem(id)
     }catch(error){$('notice').textContent=error.message}
   }})
@@ -5266,7 +5261,6 @@ document.onclick=async e=>{
     try{
       const {openCheckpointObligations}=await import('../features/verification-plan/checkpoint-obligations.mjs')
       openCheckpointObligations(pattern.expected[position],{request:fetch,snapshot,openRequirement:async id=>{
-        if(snapshot.windowed&&!loaded.has(id))await fetchWindow(id,new AbortController().signal)
         await openCatalogItem(id)
       }})
     }catch(error){$('notice').textContent='検証義務を表示できません。'+error.message}
@@ -5655,10 +5649,18 @@ quickInput.onkeydown=e=>{
 }
 quickOpen.querySelector('[data-close]').onclick=()=>quickOpen.close()
 async function openCatalogItem(id,impact=null){
-      const item=db.get(id)||known.get(id)||(impact?{id,kind:'VerificationPattern'}:null)
-      if(!item)return
-      if(quickOpen.open)quickOpen.close()
       const controller=quickIntents.begin()
+      const item=db.get(id)||known.get(id)||(impact?{id,kind:'VerificationPattern'}:null)
+      if(!item)return false
+      // Hydration belongs to the navigation intent, including opens from other workbenches.
+      try{
+        if(snapshot.windowed&&item.kind==='Requirement'&&!loaded.has(id))await fetchWindow(id,controller.signal)
+      }catch(error){
+        if(!controller.signal.aborted)$('notice').textContent=error.message
+        return false
+      }
+      if(controller.signal.aborted)return false
+      if(quickOpen.open)quickOpen.close()
       if(item.kind==='Artifact'){
         ;(item.artifactKind==='spec'?specTabs:artifactTabs).openFile(id);return
       }
@@ -5712,7 +5714,8 @@ async function openCatalogItem(id,impact=null){
           if(impact&&selectedCheckpoint&&itemPosition(pattern.expected,selectedCheckpoint)<0)selectedCheckpoint=null
           leftPattern=!impact;follow=true;rightKind=impact?'pattern':'sva';assertions=!impact;scheduleRender()
         }
-      }catch(error){if(error.name!=='AbortError')$('notice').textContent=error.message}
+        return !controller.signal.aborted
+      }catch(error){if(error.name!=='AbortError')$('notice').textContent=error.message;return false}
     }
 
 worker.addEventListener('message',({data})=>{
