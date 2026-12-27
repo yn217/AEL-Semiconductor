@@ -73,6 +73,9 @@ def _check_width(b, p, c, adapters):
         if missing:
             return _finding(b, "width", MISMATCH, "width_adapter_contract_incomplete",
                             adapterRef=ref, missing=missing, producerWidth=pw, consumerWidth=cw)
+        if not (spec.get("sourceAnchorRefs") or spec.get("anchorRef")):
+            return _finding(b, "width", UNKNOWN, "width_adapter_source_anchor_missing",
+                            adapterRef=ref, producerWidth=pw, consumerWidth=cw)
         if not _approved(spec):
             return _finding(b, "width", UNKNOWN, "width_adapter_unapproved",
                             adapterRef=ref, producerWidth=pw, consumerWidth=cw)
@@ -231,6 +234,20 @@ def _check_protocol_version(b, p, c):
     return _finding(b, "protocolVersion", OK, "protocol_version_equal")
 
 
+def _check_handshake(b, p, c):
+    """producerの完了規則とconsumerの受付規則の照合 (docs/39 §5, IF-AT-04)。"""
+    completion, accept = p.get("completion"), c.get("accept")
+    if completion is None or accept is None:
+        return _finding(b, "handshake", UNKNOWN, "handshake_rule_unknown")
+    if completion == "valid" and accept == "valid&&ready":
+        return _finding(b, "handshake", MISMATCH, "producer_completes_on_valid_consumer_needs_ready",
+                        completion=completion, accept=accept)
+    if completion == accept and completion in ("valid", "valid&&ready"):
+        return _finding(b, "handshake", OK, "handshake_rules_equal", completion=completion, accept=accept)
+    return _finding(b, "handshake", UNKNOWN, "handshake_rule_pair_unspecified",
+                    completion=completion, accept=accept)
+
+
 def _scope_of(x):
     return (x.get("snapshot", x.get("baseSnapshotId")), x.get("profile", x.get("profileId")))
 
@@ -293,6 +310,7 @@ def evaluate_binding(binding, endpoints, clauses=(), adapters=(), solver_context
                 _check_dependency(binding, p, c),
                 _check_profile(binding, p, c, clauses),
                 _check_protocol_version(binding, p, c),
+                _check_handshake(binding, p, c),
                 _check_contract(binding, p, c, clauses, solver_context)]
     states = {f["status"] for f in findings}
     status = MISMATCH if MISMATCH in states else UNKNOWN if UNKNOWN in states else OK

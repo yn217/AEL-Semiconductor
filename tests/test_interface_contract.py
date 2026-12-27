@@ -129,7 +129,8 @@ class AdapterAndSelectionTest(unittest.TestCase):
 
     def test_adapter_contents_required_when_given_as_dict(self):
         full = {"pack": {"packing": "lo_first", "byteEnable": "declared", "ordering": "in_order",
-                         "lifecycle": "approved", "snapshot": "s1", "profile": "p1"}}
+                         "lifecycle": "approved", "snapshot": "s1", "profile": "p1",
+                         "sourceAnchorRefs": ["adapter.md#L1"]}}
         self.assertEqual(check(self.ev(c=self.wide, b=self.b, adapters=full), "width")["status"], "ok")
         part = {"pack": {"packing": "lo_first"}}
         f = check(self.ev(c=self.wide, b=self.b, adapters=part), "width")
@@ -290,7 +291,8 @@ class Issue311Test(unittest.TestCase):
         c = ep("c", "in", 16)
         b = bind(adapterRef="pack", bitMappings=[{"from": [0, 7], "to": [0, 15]}])
         spec = {"id": "pack", "packing": "lo_first", "byteEnable": "declared", "ordering": "in_order",
-                "lifecycle": "approved", "snapshot": "s1", "profile": "p1"}
+                "lifecycle": "approved", "snapshot": "s1", "profile": "p1",
+                "sourceAnchorRefs": ["adapter.md#L1"]}
         self.assertEqual(check(self.ev(c=c, b=b, adapters=[spec]), "width")["status"], "ok")
         partial = {k: v for k, v in spec.items() if k != "ordering"}
         f = check(self.ev(c=c, b=b, adapters=[partial]), "width")
@@ -354,7 +356,7 @@ class Audit311Test(unittest.TestCase):
         c = ep("c", "in", 16)
         b = bind(adapterRef="pack", bitMappings=[{"from": [0, 7], "to": [0, 15]}])
         spec = {"packing": "lo_first", "byteEnable": "declared", "ordering": "in_order",
-                "snapshot": "s1", "profile": "p1"}
+                "snapshot": "s1", "profile": "p1", "sourceAnchorRefs": ["adapter.md#L1"]}
         f = check(self.ev(c=c, b=b, adapters={"pack": spec}), "width")
         self.assertEqual((f["status"], f["reason"]), ("unknown", "width_adapter_unapproved"))
         f = check(self.ev(c=c, b=b, adapters={"pack": dict(spec, lifecycle="approved", snapshot="s2")}), "width")
