@@ -6,7 +6,7 @@ run, never compiled. The driver is always a non-executable stub (driver protocol
 """
 import re
 
-from pattern_to_sva import POST_MARK, _ident
+from pattern_to_sva import POST_MARK, _ident, precondition_text_entries
 
 MAX_REPEAT = 1024
 
@@ -134,6 +134,7 @@ def convert(pattern, bindings):
         else:
             reject(unsupported, "generated identifier invalid or colliding")
 
+    unconverted += precondition_text_entries(pattern)
     partial_cps = {u.get("checkpointRef") for u in unconverted}
     mapped = {a["sourceMap"].get("checkpointRef") for a in artifacts} - partial_cps
     unmapped = [c.get("id") for c in pattern.get("expected", []) if c.get("id") not in mapped]

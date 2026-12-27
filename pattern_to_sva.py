@@ -35,17 +35,24 @@ def _label(cp_id):
     return name if _ident(name) else None
 
 
+def precondition_text_entries(pattern):
+    return [dict(preconditionRef=p.get("id"), field="text", text=p.get("text")) for p in pattern.get("preconditions", [])]
+
+
 def convert(pattern, bindings):
     """bindings: {checkpointId: {clock, resetSignal?, antecedent:[term], result:[term], offset:0|1,
     inputsStable: true, sourceAnchorRefs?}}. Returns a GenerationResult-like dict."""
     artifacts, unsupported, needs_input, unconverted, seen = [], [], [], [], set()
     stim_ids = {s.get("id") for s in pattern.get("stimulus", [])}
     checkpoints = pattern.get("expected", [])
+    pre_ids = [p.get("id") for p in pattern.get("preconditions", [])]
     for cp in checkpoints:
         cid = cp.get("id")
 
         def reject(bucket, reason):
-            bucket.append(dict(checkpointRef=cid, reason=reason))
+            bucket.append(dict(checkpointRef=cid, stimulusRef=cp.get("stimulusRef"),
+                               observationRefs=list(cp.get("observables", [])), preconditionRefs=pre_ids,
+                               reason=reason))
 
         b = (bindings or {}).get(cid)
         if b is None:
@@ -107,8 +114,21 @@ def convert(pattern, bindings):
                            observationRefs=list(cp.get("observables", [])),
                            obligationRefs=list(cp.get("obligationRefs", [])),
                            sourceAnchorRefs=list(b.get("sourceAnchorRefs", [])))))
-    partial_cps = {u["checkpointRef"] for u in unconverted}
-    mapped = {a["sourceMap"]["checkpointRef"] for a in artifacts} - partial_cps
+    drafted = {a["sourceMap"]["checkpointRef"] for a in artifacts}
+    for cp in checkpoints:
+        if cp.get("id") not in drafted:
+            unconverted.append(dict(checkpointRef=cp.get("id"), field="expected", text=cp.get("expected")))
+            unconverted += [dict(checkpointRef=cp.get("id"), field="observables", text=o)
+                            for o in cp.get("observables", [])]
+    unconverted += precondition_text_entries(pattern)
+    stimuli = pattern.get("stimulus", [])
+    for st in stimuli:
+        unconverted += [dict(stimulusRef=st.get("id"), field=k, text=v) for k, v in st.items() if k != "id"]
+    ledger = [dict(stimulusRef=st.get("id"),
+                   checkpointRefs=[c.get("id") for c in checkpoints if c.get("stimulusRef") == st.get("id")])
+              for st in stimuli]
+    partial_cps = {u["checkpointRef"] for u in unconverted if u.get("field") == "observables"}
+    mapped = drafted - partial_cps
     unmapped = [c.get("id") for c in checkpoints if c.get("id") not in mapped]
     if not artifacts:
         status = "unsupported" if unsupported and not needs_input else "needs_input"
@@ -116,6 +136,7 @@ def convert(pattern, bindings):
         status = "partial" if unmapped else "draft"
     return dict(planRef=pattern.get("id"), status=status, artifacts=artifacts, unmappedCheckpointRefs=unmapped,
                 unsupported=unsupported, needsInput=needs_input, unconvertedSyntax=unconverted,
-                autoApproved=False, autoExecuted=False, compileRefs=[], controlRunRefs=[], reviewRef=None,
+                stimulusLedger=ledger, autoApproved=False, autoExecuted=False, compileRefs=[], controlRunRefs=[],
+                reviewRef=None,
                 limitations=["known-binary scope only", "no compile/simulation performed",
                              "same-template re-extraction is not independent semantic validation"])

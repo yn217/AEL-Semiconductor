@@ -109,6 +109,10 @@ class PatternToUvmTests(unittest.TestCase):
         p["expected"][0]["stimulusRef"] = "ST-99"
         self.assertNotIn("mon_CP_01", roles(uvm.convert(p, B)))
 
+    def test_precondition_text_is_listed_as_unconverted(self):
+        r = uvm.convert(PATTERN, B)
+        self.assertIn(dict(preconditionRef="PRE-01", field="text", text="満杯、reset解除"), r["unconvertedSyntax"])
+
     def test_never_approved_or_executed(self):
         for b in (B, {}):
             r = uvm.convert(PATTERN, b)
