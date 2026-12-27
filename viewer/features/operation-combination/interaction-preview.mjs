@@ -201,16 +201,20 @@ export function lifecycleSection(lifecycle){
   return box
 }
 
+const findingNames={missing_value:'期待値未記載',missing_basis:'仕様根拠未記載',
+  unresolved_basis:'仕様根拠を解決できません',conflicting_literals:'同一時点の整数期待値が競合',
+  discontinuous_literals:'連続edgeのpostと次のpreが不一致です。入力変化や非同期動作を確認してください。'}
+const linkReviewLabel=state=>({approved:'承認済み',proposed:'候補',reviewed:'レビュー済み'}[state]||state||'未確認')
+export function expectationFindings(findings,id){
+  return (findings||[]).filter(f=>f.expectationIds.includes(id)).map(f=>findingNames[f.code]||f.code)
+}
 export function interactionFindingView(findings,expectations,inspect){
   if(!findings?.length)return null
   const box=document.createElement('details'), summary=document.createElement('summary')
   summary.textContent='表示範囲の診断候補 · '+findings.length+' 件';box.append(summary)
-  const names={missing_value:'期待値未記載',missing_basis:'仕様根拠未記載',
-    unresolved_basis:'仕様根拠を解決できません',conflicting_literals:'同一時点の整数期待値が競合',
-    discontinuous_literals:'連続edgeのpostと次のpreが不一致です。入力変化や非同期動作を確認してください。'}
   const byId=new Map(expectations.map(e=>[e.id,e]))
   for(const finding of findings){
-    const row=document.createElement('p');row.textContent=names[finding.code]||finding.code
+    const row=document.createElement('p');row.textContent=findingNames[finding.code]||finding.code
     for(const key of finding.expectationIds){
       const observation=byId.get(key)
       if(!observation)continue
@@ -222,7 +226,7 @@ export function interactionFindingView(findings,expectations,inspect){
   return box
 }
 
-export function setupInteractionPreview(button,{request,snapshot,artifactCatalog}){
+export function setupInteractionPreview(button,{request,snapshot,artifactCatalog,openPattern=()=>false}){
   const dialog=document.createElement('dialog')
   dialog.className='interaction-preview'
   dialog.setAttribute('aria-label','動作組合せ候補')
@@ -1235,15 +1239,21 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
         const step=grid.steps.find(item=>item.id===e.stepRef)
         panel.replaceChildren(node('strong',e.observable+' · '+e.phase+' · '+expectationValueLabel(e.value)),
           node('p','観測点 '+e.stepRef+' · edge '+(step?.edge??'不明')+' · clock domain '+(step?.domainRef??'不明')))
+        for(const finding of expectationFindings(data.diagnostics,e.id))panel.append(node('p',finding))
         if(!e.sourceAnchorRefs.length)panel.append(node('p','仕様根拠は未登録です。期待値を RTL から補完しません。'))
         for(const ref of e.sourceAnchorRefs){
           const a=data.anchors[ref]
           if(a)sourceExcerpt(panel,ref,a,signal)
           else panel.append(node('p',ref+' · 根拠未解決'))
           if(a&&!el('draft-view').checked)panel.append(action(ref+' · 修正案を編集',()=>editDraft(id,e.id,ref,data.previewDigest)))
+          for(const link of data.relatedPatterns?.[ref]||[]){
+            const state=linkReviewLabel(link.reviewState)
+            panel.append(action(link.patternId+(link.checkpointId?' / '+link.checkpointId:'')+' · '+state+' · 検証パタンへ',
+              ()=>{dialog.close();openPattern(link.patternId,link.requirementId)}))
+          }
           for(const link of data.relatedLinks[ref]?.items||[]){
-            const via=link.patternId?' · 検証パタン '+link.patternId+' ('+link.patternReviewState+')':''
-            panel.append(action(link.requirementId+' · '+link.artifactKind+' · '+link.reviewState+via,
+            const via=link.patternId?' · 検証パタン '+link.patternId+' ('+linkReviewLabel(link.patternReviewState)+')':''
+            panel.append(action(link.requirementId+' · '+link.artifactKind+' · '+linkReviewLabel(link.reviewState)+via,
               ()=>jump(link.artifact,link.span,[link.requirementId])))
           }
           for(const evidence of data.relatedEvidence?.[ref]||[]){
@@ -1356,7 +1366,8 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
           if(!values.length){td.textContent='—';td.className='timing-empty';td.title='記録なし'}
           for(const item of values){
             if(item.expectation){
-              const b=action(item.value,()=>{
+              const findings=expectationFindings(data.diagnostics,item.expectation.id)
+              const b=action(item.value+(findings.length?' · '+findings.join(' / '):''),()=>{
                 inspect(item.expectation)
               })
               b.dataset.expectation=item.expectation.id

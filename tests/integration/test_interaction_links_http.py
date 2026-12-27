@@ -36,7 +36,8 @@ def build(directory):
         (sidecar / "traces" / (record["id"] + ".json")).write_text(json.dumps(record), encoding="utf-8")
     base = model_loader.load(project)
     (sidecar / "reviews").mkdir(exist_ok=True)
-    for target, decision in (("TR-RTL-003-A", "approved"), (SVA_TRACE, "approved"), (REJECTED_TRACE, "rejected")):
+    for target, decision in (("TR-RTL-003-A", "approved"), (SVA_TRACE, "approved"),
+                             ("TR-VP-003-01-003-B", "approved"), (REJECTED_TRACE, "rejected")):
         review = dict(schemaVersion=1, kind="Review", id="REV-LNK-" + target, revision=1, title="Test fixture only",
                       reviewer="fixture", owner="fixture", lifecycle="reviewed", targetId=target,
                       targetDigest=base.target_digest(target), profileDigest=model_loader.digest(base.profiles[base.profile]),
@@ -112,6 +113,13 @@ class InteractionLinksHTTP(unittest.TestCase):
                          ("TR-VP-003-01-003-A", "proposed", "REQ-FIFO-003-A"))
         self.assertEqual(hop["reviewState"], "proposed")
         self.assertTrue(hop["span"]["startLine"] > 0)
+
+    def test_cell_can_open_pattern_without_code_trace_and_distinguishes_review(self):
+        patterns = self.fetch(case="OPC-FIFO-01", start=0, size=5)["relatedPatterns"]
+        proposed = next(p for p in patterns["ANC-SPEC-003-A"] if p["patternId"] == "VP-FIFO-003-01")
+        approved = next(p for p in patterns["ANC-SPEC-003-B"] if p["patternId"] == "VP-FIFO-003-01")
+        self.assertEqual((proposed["requirementId"], proposed["reviewState"]), ("REQ-FIFO-003-A", "proposed"))
+        self.assertEqual((approved["requirementId"], approved["reviewState"]), ("REQ-FIFO-003-B", "approved"))
 
     def test_unknown_case_is_rejected(self):
         with self.assertRaises(HTTPError) as error:

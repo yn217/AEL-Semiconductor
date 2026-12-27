@@ -2381,7 +2381,8 @@ const searchArtifacts=createArtifactCatalog(()=>snapshot.records)
 $('interaction-preview-open').hidden=!snapshot.interactionPreview
 bindLazyButton($('interaction-preview-open'),async()=>{
   const {setupInteractionPreview}=await import('../features/operation-combination/interaction-preview.mjs')
-  setupInteractionPreview($('interaction-preview-open'),{request:fetch,snapshot,artifactCatalog:searchArtifacts})
+  setupInteractionPreview($('interaction-preview-open'),{request:fetch,snapshot,artifactCatalog:searchArtifacts,
+    openPattern:(id,requirementId)=>openCatalogItem(id,{requirementId})})
 },error=>{$('notice').textContent=error.message})
 const inventoryButton=document.createElement('button')
 inventoryButton.id='source-inventory-open'

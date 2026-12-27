@@ -112,6 +112,39 @@ def related_links(model, anchor_ids):
     return result
 
 
+def related_patterns(model, anchor_ids):
+    """Return explicit requirement-to-pattern links even without code traces."""
+    anchor_ids = set(anchor_ids)
+    if not anchor_ids:
+        return {}
+    owners = {}
+    for req in getattr(model, 'by_kind', {}).get('Requirement', ()):
+        if model.profile not in profiles(req) or req.get('lifecycle') == 'deprecated':
+            continue
+        for anchor in set(req.get('sourceAnchors', ())) & anchor_ids:
+            owners.setdefault(req['id'], []).append(anchor)
+    result = {}
+    reviewed = {r['targetId'] for r in getattr(model, 'by_kind', {}).get('Review', ())}
+    for trace in getattr(model, 'by_kind', {}).get('Trace', ()):
+        if (trace['relation'] != 'verified_by' or trace.get('lifecycle') == 'deprecated'
+                or trace['id'] not in model.valid_traces or model.profile not in trace['scope']):
+            continue
+        req, target = trace['from']['id'], trace['to']
+        pattern = model.records.get(target['id'], {})
+        if (req not in owners or pattern.get('kind') != 'VerificationPattern'
+                or pattern.get('lifecycle') == 'deprecated' or model.profile not in profiles(pattern)):
+            continue
+        state = _trace_state(model, trace, reviewed)
+        if not state:
+            continue
+        item = dict(requirementId=req, patternId=target['id'], traceId=trace['id'], reviewState=state,
+                    checkpointId=target.get('fieldId'))
+        for anchor in owners[req]:
+            result.setdefault(anchor, []).append(item)
+    return {anchor: sorted(items, key=lambda item: (item['patternId'], item['traceId']))
+            for anchor, items in result.items()}
+
+
 def related_execution_evidence(model, anchor_ids):
     """Project run results through approved requirement-to-pattern links."""
     anchor_ids = set(anchor_ids)
