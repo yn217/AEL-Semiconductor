@@ -4,7 +4,7 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from memory_exploration import CATEGORIES, explore_memory, summarize
-from fsm_memory_obligations import memory_obligations
+from fsm_memory_obligations import memory_obligations, memory_port_combinations
 from decision_table import memory_candidate_rows
 from coverage_report import map_memory_cells_to_obligations
 from interaction_cases import register_memory_candidates
@@ -29,7 +29,8 @@ class MemoryExplorationTests(unittest.TestCase):
     def test_reachability_is_unknown_and_independent_of_expected_definition(self):
         cells = by(explore_memory(MEM))
         self.assertTrue(all(c['reachability'] == 'unknown' for c in cells.values()))
-        self.assertEqual(cells['write_write']['expectedDefinition'], 'defined')
+        self.assertEqual(cells['write_write']['expectedDefinition'], 'unknown')
+        self.assertEqual(cells['address_first']['expectedDefinition'], 'defined')
         self.assertEqual(cells['reset']['expectedDefinition'], 'unknown')
         self.assertEqual(cells['read_write']['status'], 'unexplored')
 
@@ -52,7 +53,7 @@ class MemoryExplorationTests(unittest.TestCase):
         self.assertEqual(single['write_write']['status'], 'not_applicable')
         self.assertEqual(single['read_write']['status'], 'not_applicable')
         self.assertEqual(single['bank_conflict']['status'], 'not_applicable')
-        stated = by(explore_memory(dict(MEM, absentFeatures={'ecc': ['A-NOECC']})))
+        stated = by(explore_memory(dict(MEM, ecc=None, absentFeatures={'ecc': ['A-NOECC']})))
         self.assertEqual(stated['ecc_scrub_write']['status'], 'not_applicable')
         self.assertEqual(stated['ecc_scrub_write']['sourceAnchorRefs'], ['A-NOECC'])
         empty = by(explore_memory(dict(MEM, absentFeatures={'ecc': []})))
@@ -89,7 +90,7 @@ class MemoryExplorationTests(unittest.TestCase):
         for bad in (True, False, 2.0, '2', None):
             cells = by(explore_memory(dict(MEM, bankCount=bad)))
             self.assertEqual(cells['bank_conflict']['status'], 'unknown', repr(bad))
-        self.assertEqual(by(explore_memory(dict(MEM, bankCount=0)))['bank_conflict']['status'], 'not_applicable')
+        self.assertEqual(by(explore_memory(dict(MEM, bankCount=0)))['bank_conflict']['status'], 'unknown')
         self.assertEqual(by(explore_memory(dict(MEM, bankCount=2)))['bank_conflict']['status'], 'unexplored')
 
     def test_unknown_ledger_category_is_rejected(self):
@@ -106,7 +107,9 @@ class MemoryExplorationTests(unittest.TestCase):
         self.assertEqual(cells['init']['obligationRefs'][0][:4], 'OBL-')
         self.assertTrue(cells['bank_conflict']['obligationRefs'][0].startswith('GAP-'))
         no_mask = by(explore_memory(dict(MEM, byteMask=False)))
-        self.assertEqual(no_mask['mask_all']['obligationState'], 'no_obligation_for_this_memory')
+        self.assertEqual(no_mask['mask_all']['obligationState'], 'no_obligation_kind')
+        self.assertEqual(cells['mask_all']['obligationState'], 'no_obligation_kind')
+        self.assertEqual(cells['mask_partial']['obligationState'], 'mapped')
 
     def test_registers_in_decision_table_and_maps_to_09(self):
         ledger = [dict(category='write_write', snapshot='S1', profile='P1'),
@@ -139,7 +142,7 @@ class MemoryExplorationTests(unittest.TestCase):
 
     def test_single_read_write_port_is_not_a_port_pair(self):
         single = by(explore_memory(dict(MEM, ports=[dict(id='p0', kind='rw')])))
-        self.assertEqual(single['read_write']['status'], 'not_applicable')
+        self.assertEqual(single['read_write']['status'], 'unknown')
         self.assertEqual(single['read_read']['status'], 'not_applicable')
         self.assertEqual(single['write_write']['status'], 'not_applicable')
         pair = by(explore_memory(dict(MEM, ports=[dict(id='p0', kind='rw'), dict(id='p1', kind='rw')])))
@@ -183,7 +186,8 @@ class MemoryExplorationTests(unittest.TestCase):
         self.assertTrue(all(r['reason'] == 'version_mismatch' for r in register_memory_candidates(cells, 'P1', 'S9')['rejected']))
 
     def test_stated_absence_of_init_and_reset_is_not_applicable(self):
-        mem = dict(MEM, absentFeatures={'initialization': ['A-NOINIT'], 'reset': ['A-NORST']})
+        mem = dict(MEM, initializationPolicy=None, resetPolicy=None,
+                   absentFeatures={'initialization': ['A-NOINIT'], 'reset': ['A-NORST']})
         cells = by(explore_memory(mem))
         self.assertEqual(cells['init']['status'], 'not_applicable')
         self.assertEqual(cells['init']['sourceAnchorRefs'], ['A-NOINIT'])
@@ -202,6 +206,65 @@ class MemoryExplorationTests(unittest.TestCase):
         self.assertEqual(cells['write_write']['status'], 'stale')
         same = by(explore_memory(dict(MEM, instance='U1'), ledger))
         self.assertEqual(same['write_write']['status'], 'explored')
+
+    def test_empty_ports_are_unknown_not_excluded(self):
+        cells = by(explore_memory(dict(MEM, ports=[])))
+        for c in ('read_read', 'read_write', 'write_write', 'bank_conflict', 'ecc_scrub_write'):
+            self.assertEqual(cells[c]['status'], 'unknown', c)
+
+    def test_two_rw_ports_map_read_read_to_their_pair_obligation(self):
+        mem = dict(MEM, ports=[dict(id='p0', kind='rw'), dict(id='p1', kind='rw')])
+        cells = by(explore_memory(mem))
+        self.assertEqual(cells['read_read']['status'], 'unexplored')
+        self.assertEqual(cells['read_read']['obligationState'], 'mapped')
+        self.assertEqual(cells['read_read']['expectedDefinition'], 'defined')
+        obs = {o['id']: o for o in memory_obligations(mem) + memory_port_combinations(mem)}
+        for ref in cells['read_read']['obligationRefs']:
+            self.assertEqual(obs[ref]['scope']['ports'], ['p0', 'p1'])
+
+    def test_read_only_pair_read_read_is_not_a_rw_pair(self):
+        cells = by(explore_memory(dict(MEM, ports=[dict(id='r0', kind='r'), dict(id='w0', kind='w')])))
+        self.assertEqual(cells['read_read']['status'], 'not_applicable')
+
+    def test_stated_bank_mapping_has_no_09_expectation(self):
+        mem = dict(MEM, addressMapping=[i % 2 for i in range(MEM['depth'])])
+        cells = by(explore_memory(mem))
+        self.assertEqual(cells['bank_conflict']['status'], 'unexplored')
+        self.assertEqual(cells['bank_conflict']['obligationState'], 'no_obligation_for_this_memory')
+        self.assertEqual(cells['bank_conflict']['expectedDefinition'], 'unknown')
+
+    def test_contradicting_absence_is_unknown_not_excluded(self):
+        mem = dict(MEM, absentFeatures={'ecc': ['A-NOECC'], 'initialization': ['A-NOINIT']})
+        cells = by(explore_memory(mem))
+        self.assertEqual(cells['ecc_scrub_write']['status'], 'unknown')
+        self.assertEqual(cells['init']['status'], 'unknown')
+        self.assertEqual(cells['init']['reason'], 'spec both states and denies initialization')
+
+    def test_scrub_without_ecc_is_unknown(self):
+        cells = by(explore_memory(dict(MEM, ecc=False, scrub=True)))
+        self.assertEqual(cells['ecc_scrub_write']['status'], 'unknown')
+        self.assertEqual(by(explore_memory(dict(MEM, ecc=False)))['ecc_scrub_write']['status'], 'not_applicable')
+
+    def test_invalid_bank_count_is_unknown_not_single_bank(self):
+        cells = by(explore_memory(dict(MEM, bankCount=0)))
+        self.assertEqual(cells['bank_conflict']['status'], 'unknown')
+        self.assertIn('bankCount', cells['bank_conflict']['reason'])
+
+    def test_duplicate_port_ids_are_rejected(self):
+        with self.assertRaises(ValueError):
+            explore_memory(dict(MEM, ports=[dict(id='p0', kind='r'), dict(id='p0', kind='w')]))
+
+    def test_mask_all_and_mask_none_have_no_stated_expectation(self):
+        cells = by(explore_memory(MEM))
+        for c in ('mask_all', 'mask_none'):
+            self.assertEqual(cells[c]['expectedDefinition'], 'unknown', c)
+        self.assertEqual(cells['mask_partial']['expectedDefinition'], 'defined')
+
+    def test_registration_rows_differ_by_instance(self):
+        rows_u0, _ = memory_candidate_rows('T1', 'P1', explore_memory(dict(MEM, instance='U0')))
+        rows_u1, _ = memory_candidate_rows('T1', 'P1', explore_memory(dict(MEM, instance='U1')))
+        self.assertTrue(rows_u0)
+        self.assertFalse({r['id'] for r in rows_u0} & {r['id'] for r in rows_u1})
 
 
 if __name__ == '__main__':

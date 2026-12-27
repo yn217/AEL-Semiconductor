@@ -2,11 +2,12 @@
 
 Input is a neutral dict taken from the specification (never RTL). Each output cell is a candidate registered for
 the 33-35 exploration plan (see decision_table.memory_candidate_rows) and mapped to the 09 obligations of
-fsm_memory_obligations. Categories with no obligation kind in 09 (reset, ecc_scrub_write) say so with
-obligationState='no_obligation_kind'; no obligation is invented. Status values: unexplored (applicable, no
-current evidence), explored (a ledger entry for the same snapshot/profile), stale (ledger entry for another
-snapshot/profile), not_applicable (structurally impossible, or the spec states the feature is absent with
-anchors) and unknown (the spec does not say). Nothing is excluded or filled in without a stated basis.
+fsm_memory_obligations. Categories with no obligation kind in 09 say so with obligationState='no_obligation_kind';
+no obligation is invented. expectedDefinition is 'defined' only when a stated obligation (OBL-) is mapped; a gap
+(GAP-) or no mapping leaves it unknown. Status values: unexplored (applicable, no current evidence), explored (a
+ledger entry for the same snapshot/profile/instance), stale (ledger entry for another one), not_applicable
+(structurally impossible, or the spec states the feature is absent with anchors) and unknown (the spec does not
+say, or it both states and denies a feature). Nothing is excluded or filled in without a stated basis.
 """
 from hashlib import sha256
 import json
@@ -15,8 +16,8 @@ from fsm_memory_obligations import memory_obligations, memory_port_combinations
 
 UNKNOWN = 'unknown'
 REACHABILITY_BASIS = 'the memory model has no initial state or transition relation (docs/35 section 6)'
+OPEN_DEFAULT = 'the inputs this cell depends on'
 PORT_KINDS = ('r', 'w', 'rw')
-PORT_BASIS = 'needs a read and a write port on distinct ports (docs/42 section 3 and 9.2 port combinations)'
 
 CATEGORIES = ('read_read', 'read_write', 'write_write', 'mask_all', 'mask_partial', 'mask_none',
               'init', 'reset', 'bank_conflict', 'address_first', 'address_last', 'address_out_of_range',
@@ -24,38 +25,40 @@ CATEGORIES = ('read_read', 'read_write', 'write_write', 'mask_all', 'mask_partia
 OBLIGATION_KINDS = {
     'read_read': ('mem_port_combination',), 'read_write': ('mem_same_address', 'mem_same_address_undefined'),
     'write_write': ('mem_write_collision', 'mem_write_collision_undefined'),
-    'mask_all': ('mem_mask_isolation',), 'mask_partial': ('mem_mask_isolation',), 'mask_none': ('mem_mask_isolation',),
+    'mask_all': (), 'mask_partial': ('mem_mask_isolation',), 'mask_none': (),
     'init': ('mem_initialization',), 'reset': (), 'bank_conflict': ('mem_bank_mapping_undefined',),
     'address_first': ('mem_boundary',), 'address_last': ('mem_boundary',),
     'address_out_of_range': ('mem_boundary', 'mem_out_of_range_undefined'), 'ecc_scrub_write': ()}
 
 
-def _selected(category, obligation, depth):
+def _selected(category, obligation, context):
     kind, scope = obligation['kind'], obligation['scope']
     if category == 'read_read':
-        return kind == 'mem_port_combination' and scope.get('operations') == ['read']
+        return kind == 'mem_port_combination' and set(scope.get('ports', [])) <= context['readIds']
     if category in ('address_first', 'address_last', 'address_out_of_range'):
-        address = {'address_first': 0, 'address_last': depth - 1, 'address_out_of_range': depth}[category]
-        return kind in OBLIGATION_KINDS[category] and scope.get('address') == address
+        address = {'address_first': 0, 'address_last': context['depth'] - 1, 'address_out_of_range': context['depth']}
+        return kind in OBLIGATION_KINDS[category] and scope.get('address') == address[category]
     return kind in OBLIGATION_KINDS[category]
 
 
-def _cell(category, status, reason, anchors, obligations, depth, identity):
+def _cell(category, status, reason, anchors, obligations, context, identity):
     snapshot, profile, instance = identity
     seed = json.dumps([category, snapshot, profile, instance], ensure_ascii=False)
-    refs = sorted(o['id'] for o in obligations if _selected(category, o, depth))
+    refs = sorted(o['id'] for o in obligations if _selected(category, o, context))
     kinds = OBLIGATION_KINDS[category]
     state = 'no_obligation_kind' if not kinds else 'mapped' if refs else 'no_obligation_for_this_memory'
+    defined = any(r.startswith('OBL-') for r in refs)
     return dict(id='MEMX-' + sha256(seed.encode()).hexdigest()[:12].upper(), category=category, status=status,
                 reason=reason, sourceAnchorRefs=sorted(anchors or []), snapshot=snapshot, profile=profile,
                 instanceScope=instance, obligationRefs=refs, obligationState=state,
                 reachability=UNKNOWN, reachabilityReason=REACHABILITY_BASIS,
-                expectedDefinition='defined' if state == 'mapped' else UNKNOWN,
+                expectedDefinition='defined' if defined else UNKNOWN,
+                expectedBasis='stated obligation' if defined else 'no stated expectation for this cell',
                 reviewState='candidate', generated=True)
 
 
 def explore_memory(memory, ledger=None):
-    """ledger: list of {category, snapshot, profile} evidence entries from real runs."""
+    """ledger: list of {category, snapshot, profile, instance?} evidence entries from real runs."""
     if not isinstance(memory, dict):
         raise ValueError('Memory must be an object')
     if ledger is not None and not (isinstance(ledger, list) and all(isinstance(e, dict) for e in ledger)):
@@ -73,24 +76,35 @@ def explore_memory(memory, ledger=None):
     obligations = memory_obligations(base) + memory_port_combinations(base)
     depth = memory['depth']
     anchors = memory.get('sourceAnchors')
-    has_ports = 'ports' in memory
     ports = memory.get('ports', [])
     if any(p['kind'] not in PORT_KINDS for p in ports):
         raise ValueError('Port kind must be r, w or rw')
+    if len({p['id'] for p in ports}) != len(ports):
+        raise ValueError('Port ids must be unique')
+    has_ports = bool(ports)
     reads = [p for p in ports if 'r' in p['kind']]
     writes = [p for p in ports if 'w' in p['kind']]
+    rw_pair = any(r['id'] != w['id'] for r in reads for w in writes)
+    context = dict(depth=depth, readIds=frozenset(p['id'] for p in reads))
     identity = (snapshot, profile, instance)
+    byte_mask = memory.get('byteMask')
+    bank_count = memory.get('bankCount')
+    ecc = memory.get('ecc')
+    init_policy = memory.get('initializationPolicy')
+    reset_policy = memory.get('resetPolicy')
 
     def cell(category, status, reason):
-        return _cell(category, status, reason, anchors, obligations, depth, identity)
+        return _cell(category, status, reason, anchors, obligations, context, identity)
 
-    def gate(category, applicable, feature=None, why=''):
-        """applicable: True / False (structurally impossible) / None (spec silent)."""
+    def gate(category, applicable, feature=None, why='', open_q=OPEN_DEFAULT, present=False):
+        """applicable: True / False (structurally impossible) / None (the spec does not say)."""
         if feature and absent.get(feature):
+            if present:
+                return cell(category, 'unknown', 'spec both states and denies ' + feature)
             return _cell(category, 'not_applicable', 'spec states ' + feature + ' is absent', absent[feature],
-                         obligations, depth, identity)
+                         obligations, context, identity)
         if applicable is None:
-            return cell(category, 'unknown', 'spec does not state ' + why)
+            return cell(category, 'unknown', 'spec does not state ' + open_q)
         if applicable is False:
             return cell(category, 'not_applicable', why)
         return cell(category, 'unexplored', '')
@@ -98,27 +112,47 @@ def explore_memory(memory, ledger=None):
     def ports_need(ok):
         return None if not has_ports else ok
 
-    rw_pair = any(r['id'] != w['id'] for r in reads for w in writes)
-    byte_mask = memory.get('byteMask')
-    bank_count = memory.get('bankCount')
-    ecc = memory.get('ecc')
+    if not has_ports:
+        read_write = None
+    elif not reads or not writes:
+        read_write = False
+    elif rw_pair:
+        read_write = True
+    else:
+        read_write = None
+
+    if type(bank_count) is not int or bank_count < 1:
+        bank = None
+    elif bank_count == 1:
+        bank = False
+    else:
+        bank = ports_need(len(ports) > 1)
+
+    if ecc is True:
+        ecc_write = ports_need(bool(writes))
+    elif ecc is False:
+        ecc_write = None if memory.get('scrub') else False
+    else:
+        ecc_write = None
+
+    mask = None if byte_mask is None else (False if not byte_mask else ports_need(bool(writes)))
     cells = [
         gate('read_read', ports_need(len(reads) > 1), why='fewer than two read ports'),
-        gate('read_write', ports_need(rw_pair), why=PORT_BASIS),
+        gate('read_write', read_write, why='no read port or no write port',
+             open_q='whether one rw port can read and write in the same cycle'),
         gate('write_write', ports_need(len(writes) > 1), why='fewer than two write ports'),
-        *[gate(c, None if byte_mask is None else (False if not byte_mask else ports_need(bool(writes))), 'byteMask',
-               'byteMask' if byte_mask is None else 'no byte mask or no write port')
+        *[gate(c, mask, 'byteMask', 'no byte mask or no write port', 'byteMask', bool(byte_mask))
           for c in ('mask_all', 'mask_partial', 'mask_none')],
-        gate('init', None if memory.get('initializationPolicy') is None else True, 'initialization',
-             'initializationPolicy'),
-        gate('reset', None if memory.get('resetPolicy') is None else True, 'reset', 'resetPolicy'),
-        gate('bank_conflict', None if type(bank_count) is not int else bank_count > 1, 'bank',
-             'bankCount' if type(bank_count) is not int else 'single bank'),
+        gate('init', None if init_policy is None else True, 'initialization', open_q='initializationPolicy',
+             present=init_policy is not None),
+        gate('reset', None if reset_policy is None else True, 'reset', open_q='resetPolicy',
+             present=reset_policy is not None),
+        gate('bank_conflict', bank, 'bank', 'single bank, or fewer than two ports', 'a valid bankCount',
+             type(bank_count) is int and bank_count > 1),
         gate('address_first', True),
         gate('address_last', True),
         gate('address_out_of_range', True),
-        gate('ecc_scrub_write', None if ecc is None else False if not ecc else ports_need(bool(writes)), 'ecc',
-             'ecc' if ecc is None else 'no ECC or no write port'),
+        gate('ecc_scrub_write', ecc_write, 'ecc', 'no ECC or no write port', 'ECC and scrub', ecc is True),
     ]
     for item in cells:
         if item['status'] != 'unexplored':
