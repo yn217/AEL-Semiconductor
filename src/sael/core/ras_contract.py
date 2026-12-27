@@ -141,7 +141,8 @@ def evaluate_case(protection, injection, error_classes=(), expectations=None, ob
     inj_findings, weight, kinds = check_injection_case(protection, injection, layout)
     findings += inj_findings
     if observe_point is not None and injection.get("point") in POINTS and observe_point != injection["point"]:
-        findings.append(dict(code="INJECTION_OBSERVATION_MISMATCH", injected=injection["point"], observed=observe_point))
+        findings.append(dict(code="INJECTION_OBSERVATION_MISMATCH", injected=injection["point"], observed=observe_point,
+                             **_label(injection)))
     findings += check_error_classes(protection, list(error_classes), weight)
     stale = any(want is not None and got != want for got, want in (
         (injection.get("snapshotId"), snapshot), (injection.get("profileId"), profile),

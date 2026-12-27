@@ -107,6 +107,9 @@ class Acceptance(unittest.TestCase):
         r = ras.evaluate_case(PROT, dict(located, id="INJ-7", targetRef="other.mem"))
         self.assertEqual([(f["code"], f["anchorRef"], f["span"]) for f in r["findings"]],
                          [("TARGET_NOT_PROTECTED", "ANC-PAT", {"start": 3, "end": 9})])
+        mismatch = ras.evaluate_case(PROT, located, observe_point="before_store")
+        self.assertEqual([(f["code"], f["anchorRef"], f["span"]) for f in mismatch["findings"]],
+                         [("INJECTION_OBSERVATION_MISMATCH", "ANC-PAT", {"start": 3, "end": 9})])
 
     def test_at03_unknown_undefined_not_applicable_are_distinct(self):
         r = ras.evaluate_case(PROT, inj([1]))
