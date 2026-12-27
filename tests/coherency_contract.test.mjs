@@ -10,13 +10,13 @@ class El {
 const doc = { createElement: t => new El(t) }
 const view = { snapshotId: 's1', profileId: 'p', status: 'ok', reason: null,
   lines: [{ lineRef: 'L0', rows: [
-    { recordId: 'a', agentRef: 'A0', status: 'observed', state: 'M', owner: 'A0', sharers: [], dirty: false, transientRefs: 'unknown', specAnchor: 'ANC-S', rtlAnchor: null },
-    { recordId: 'b', agentRef: 'A1', status: 'observed', state: 'unknown', owner: 'unknown', sharers: 'unknown', dirty: 'unknown', transientRefs: 'unknown', specAnchor: null, rtlAnchor: null },
-    { recordId: 'c', agentRef: 'A2', status: 'unknown', reason: 'stale_snapshot_or_profile', specAnchor: null, rtlAnchor: null }] }],
+    { recordId: 'a', agentRef: 'A0', status: 'observed', state: 'M', owner: 'A0', sharers: [], dirty: false, transientRefs: 'unknown', sourceAnchorRefs: ['ANC-S'] },
+    { recordId: 'b', agentRef: 'A1', status: 'observed', state: 'unknown', owner: 'unknown', sharers: 'unknown', dirty: 'unknown', transientRefs: 'unknown', sourceAnchorRefs: 'unknown' },
+    { recordId: 'c', agentRef: 'A2', status: 'unknown', reason: 'stale_snapshot_or_profile', sourceAnchorRefs: [] }] }],
   timeline: [{ agentRef: 'A0',
-    ordered: [{ recordId: 'o1', status: 'observed', kind: 'write', lineRef: 'L0', time: 1, specAnchor: null, rtlAnchor: 'ANC-R' }],
-    unordered: [{ recordId: 'o2', status: 'unknown', reason: 'time_missing', kind: 'snoop', lineRef: 'L0', specAnchor: null, rtlAnchor: null }] }],
-  litmus: [{ litmusId: 'LT', specAnchor: 'ANC-LS', rtlAnchor: null, results: [
+    ordered: [{ recordId: 'o1', status: 'observed', kind: 'write', lineRef: 'L0', time: 1, sourceAnchorRefs: [] }],
+    unordered: [{ recordId: 'o2', status: 'unknown', reason: 'time_missing', kind: 'snoop', lineRef: 'L0', sourceAnchorRefs: [] }] }],
+  litmus: [{ litmusId: 'LT', sourceAnchorRefs: ['ANC-LS'], results: [
     { litmusId: 'LT', observationId: 'x1', outcome: { r: 1 }, status: 'pass', reason: 'allowed_outcome' },
     { litmusId: 'LT', observationId: 'x2', outcome: { r: 0 }, status: 'fail', reason: 'forbidden_outcome_observed' },
     { litmusId: 'LT', observationId: 'x3', outcome: { r: 2 }, status: 'unknown', reason: 'outcome_not_listed' }] }] }
@@ -47,9 +47,9 @@ assert.match(lit('x3').textContent, /未判定 \(outcome_not_listed\)/)
 assert.doesNotMatch(lit('x3').textContent, /許可|禁止/)
 // jumps: missing anchors disabled; present anchors jump; litmus falls back to the litmus anchor
 const btn = (row, k) => row.all(e => e.tag === 'button' && e.dataset.jump === k)[0]
-assert.equal(btn(rowOf('line-state', 'a'), 'rtl').disabled, true)
-assert.match(btn(rowOf('line-state', 'a'), 'rtl').textContent, /根拠なし/)
-btn(rowOf('line-state', 'a'), 'rtl').onclick()
+assert.equal(btn(rowOf('line-state', 'b'), 'spec').disabled, true)
+assert.match(btn(rowOf('line-state', 'b'), 'spec').textContent, /根拠なし/)
+btn(rowOf('line-state', 'b'), 'spec').onclick()
 assert.deepEqual(jumps, [])
 btn(rowOf('line-state', 'a'), 'spec').onclick()
 btn(lit('x1'), 'spec').onclick()
