@@ -545,18 +545,30 @@ def _driver_summary(found):
                 assignments=sorted({a for d in found for a in d["assignments"]}))
 
 
+PROFILE_PARTS = ("tops", "defines", "parameters", "includeDirs")
+
+
 def require_same_profile(*profiles):
-    """Reject combining results elaborated under different profiles; names the parts that differ."""
-    return require_same_record(*(dict(configDigest=config_digest(p), configParts=config_parts(p)) for p in profiles))
+    """Reject combining results elaborated under different profiles or source text; names the parts that differ."""
+    records = [dict(configDigest=config_digest(p), configParts=config_parts(p)) for p in profiles]
+    require_parts(records, PROFILE_PARTS + ("sources", "includes"))
+    if any(r["configDigest"] != records[0]["configDigest"] for r in records):
+        raise ValueError("Profile mismatch: parser")
+    return True
 
 
 def require_same_record(*records):
-    """Same check as require_same_profile, over stored results that carry configDigest and configParts."""
+    """Refuse stored results of a different profile. A changed source text is a new version, see invalidated_by."""
+    return require_parts(records, PROFILE_PARTS)
+
+
+def require_parts(records, keys):
     first = records[0]
     for other in records[1:]:
-        if first.get("configDigest") != other.get("configDigest"):
-            parts, now = first.get("configParts") or {}, other.get("configParts") or {}
-            raise ValueError("Profile mismatch: " + ",".join(sorted(k for k in now if parts.get(k) != now[k]) or ["parser"]))
+        parts, now = first.get("configParts") or {}, other.get("configParts") or {}
+        changed = [key for key in keys if parts.get(key) != now.get(key)]
+        if changed:
+            raise ValueError("Profile mismatch: " + ",".join(changed))
     return True
 
 

@@ -15,6 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 import elaboration
 import elaboration_jobs
+import elaborated_design
 from source_index import open_source
 import sv_macros
 
@@ -133,6 +134,18 @@ class ElabD(unittest.TestCase):
         scanned = self._macro("module m; wire [`W-1:0] x; endmodule\n")
         self.assertEqual(scanned[0], {})
         self.assertEqual(self._call_offsets(scanned[1]), [16])
+
+    def test_d05_definition_and_call_end_offsets(self):
+        spans = elaborated_design.macro_spans("`define W 8\nmodule m; wire [`W-1:0] x; endmodule\n")
+        self.assertEqual(spans["definitions"], [dict(name="W", line=1, offset=8, end=9)])
+        self.assertEqual([(c["name"], c["line"], c["column"], c["offset"], c["end"], c["definition"])
+                          for c in spans["calls"]], [("W", 2, 17, 28, 30, "defined")])
+
+    def test_d05_fault_call_without_definition_has_unknown_definition(self):
+        spans = elaborated_design.macro_spans("module m; wire [`W-1:0] x; endmodule\n")
+        self.assertEqual(spans["definitions"], [])
+        self.assertEqual([(c["name"], c["line"], c["column"], c["offset"], c["end"], c["definition"])
+                          for c in spans["calls"]], [("W", 1, 17, 16, 18, "unknown")])
 
     @staticmethod
     def _call_offsets(bits):
@@ -315,6 +328,27 @@ class Sys92(unittest.TestCase):
             self.assertEqual(state["state"], "failed")
             self.assertIsNone(model.elaboration_result)
             self.assertIs(baseline.elaboration_result, old)
+
+    def test_d06_job_partial_keeps_stored_result_and_names_unresolved_package(self):
+        old = elaborate("module top; endmodule\n")
+        model = Namespace(snapshot_id="S2", profile="p", elaboration_result=None)
+        baseline = Namespace(snapshot_id="S1", profile="p", elaboration_result=old)
+        state = run_job(model, baseline, elaborate("module top; import pk::*; leaf u(); endmodule\nmodule leaf; endmodule\n"))
+        self.assertEqual((state["state"], state["errorCode"]), ("failed", "not_publishable"))
+        self.assertEqual([(s["kind"], s["name"]) for s in state["failedScopes"]], [("package", "pk")])
+        self.assertIsNone(model.elaboration_result)
+        self.assertIs(baseline.elaboration_result, old)
+
+    def test_d09_job_new_source_version_is_published_and_old_result_is_stale(self):
+        old_profile, new_profile = profile(WIDTH_OK), profile(WIDTH_BAD)
+        old = dict(elaborate(WIDTH_OK), **record(old_profile))
+        new = dict(elaborate(WIDTH_BAD), **record(new_profile))
+        model = Namespace(snapshot_id="S2", profile="p", elaboration_result=None)
+        baseline = Namespace(snapshot_id="S1", profile="p", elaboration_result=old)
+        state = run_job(model, baseline, new)
+        self.assertEqual(state["state"], "completed")
+        self.assertIs(model.elaboration_result, new)
+        self.assertEqual(elaboration.invalidated_by(record(old_profile), new_profile), ["sources"])
 
     def test_sys03_good_run_replaces_stored_result(self):
         old = elaborate("module top; endmodule\n")
