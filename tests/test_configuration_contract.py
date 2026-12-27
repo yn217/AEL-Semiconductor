@@ -256,6 +256,36 @@ class ConfigurationContract(unittest.TestCase):
         self.assertEqual(cc.run_obligation_refs(run, patterns), ["O1"])
         self.assertEqual(cc.run_obligation_refs(dict(run, profileId="b"), patterns), [])
 
+    def test_run_for_one_obligation_leaves_other_obligation_of_same_profile_not_executed(self):
+        a = side("a", 3, [ob("O1", "a"), ob("O2", "a")],
+                 [dict(id="R", profileId="a", freshness="current", obligationRefs=["O1"])])
+        got = {o["id"]: o["base"] for o in cc.diff(a, side("b", 3))["obligations"]}
+        self.assertEqual(got["O1"], "runPresent")
+        self.assertEqual(got["O2"], "notExecuted")
+
+    def test_rtl_change_makes_profile_evidence_stale(self):
+        text = "module leaf #(parameter int W=8)(input logic [W-1:0] a); endmodule\nmodule top; leaf u(.a('0)); endmodule\n"
+
+        def elaborated(source):
+            data = dict(sources=[dict(id="A1", path="rtl/v.sv", text=source)], includes=[], includeDirs=[],
+                        hasIncludes=False, tops=["top"], defines={}, parameters={})
+            result = elaboration.compile_profile(data)
+            result["configDigest"] = elaboration.config_digest(data)
+            return result
+
+        before = dict(id="a", snapshotId="s", elaboration=elaborated(text))
+        after = dict(id="a", snapshotId="s", elaboration=elaborated(text + "// revised\n"))
+        other = dict(id="b", snapshotId="s", elaboration=elaborated(text))
+        self.assertNotEqual(before["elaboration"]["configDigest"], after["elaboration"]["configDigest"])
+        identity = cc.profile_diff({}, before, other)["left"]["identity"]
+        evidence = [dict(id="E1", profileRef="a", snapshotId="s", profileIdentity=identity, result="pass",
+                         requirementRef="R1")]
+        self.assertEqual(len(cc.profile_diff({}, before, other, evidence=evidence)["left"]["evidence"]), 1)
+        stale = cc.profile_diff({}, after, other, evidence=evidence)
+        self.assertEqual(stale["left"]["evidence"], [])
+        self.assertNotEqual(stale["left"]["identity"], identity)
+        self.assertFalse(stale["sameIdentity"])
+
 
 if __name__ == "__main__":
     unittest.main()
