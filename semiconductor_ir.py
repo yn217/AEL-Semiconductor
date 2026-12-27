@@ -44,9 +44,12 @@ ENUMS = {
     "indexDirection": ("ascending", "descending"),
 }
 
-# reference field -> node kinds it may point to (only where docs/89 8.3 names the target)
+# reference field -> node kinds it may point to (only where the docs/89 8.3 field name determines the target)
 TARGET_KINDS = {"typeRef": ("Type",), "definitionRef": ("DesignUnit",), "parentRef": ("Instance",),
-                "instanceRef": ("Instance",), "portOrSignalRef": ("Port", "Signal")}
+                "instanceRef": ("Instance",), "portOrSignalRef": ("Port", "Signal"), "signalRef": ("Port", "Signal"),
+                "processRef": ("Process",), "portRefs": ("Port",), "domainRefs": ("Domain",),
+                "assignmentRefs": ("Assignment",), "parameterRefs": ("Signal",)}
+OWNER_KINDS = {"Port": ("DesignUnit",), "Signal": ("DesignUnit",), "Process": ("DesignUnit",)}
 
 # kind -> (required fields, fields that hold references to other nodes)
 SPECS = {
@@ -203,6 +206,7 @@ def _connection_errors(node, err):
         if not _id_list(node[field]) or not node[field]:
             err(field, "must be a non-empty list of IDs")
     conv = node["conversion"]
+    widths = None
     if not isinstance(conv, dict) or set(conv) != {"kind", "sourceWidth", "targetWidth"} \
             or conv["kind"] not in ENUMS["conversion"]:
         err("conversion", "needs kind, sourceWidth and targetWidth")
@@ -211,6 +215,12 @@ def _connection_errors(node, err):
             v = conv[field]
             if v is not None and not (isinstance(v, str) and WIDTH_PATTERN.fullmatch(v)):
                 err("conversion." + field, "must be a positive decimal string or null (unknown)")
+        if all(isinstance(conv[f], str) and WIDTH_PATTERN.fullmatch(conv[f]) for f in ("sourceWidth", "targetWidth")):
+            widths = (int(conv["sourceWidth"]), int(conv["targetWidth"]))
+            rule = {"none": widths[0] == widths[1], "sign_extend": widths[1] > widths[0],
+                    "zero_extend": widths[1] > widths[0], "truncate": widths[1] < widths[0], "cast": True}
+            if not rule[conv["kind"]]:
+                err("conversion", "%s cannot map width %d to %d" % (conv["kind"], widths[0], widths[1]))
     if not isinstance(node["bitMapping"], list):
         err("bitMapping", "must be a list of segments")
     else:
@@ -234,16 +244,21 @@ def _connection_errors(node, err):
                 err(p + ".length", "must be a positive integer (length 0 is an error)")
             if seg["order"] not in ENUMS["order"]:
                 err(p + ".order", "must be forward or reverse")
-    if not isinstance(node["sourceSpans"], list):
-        err("sourceSpans", "must be a list")
+            if widths is not None and all(_is_int(seg[f]) and seg[f] >= 0 for f in ("sourceLsbOffset", "targetLsbOffset")) \
+                    and _is_int(seg["length"]) and seg["length"] >= 1:
+                if seg["sourceLsbOffset"] + seg["length"] > widths[0]:
+                    err(p + ".length", "exceeds the source width %d" % widths[0])
+                if seg["targetLsbOffset"] + seg["length"] > widths[1]:
+                    err(p + ".length", "exceeds the target width %d" % widths[1])
+    _span_errors(node["sourceSpans"], err, "sourceSpans")
 
 
-def _span_errors(spans, err):
+def _span_errors(spans, err, prefix="origin.sourceSpans"):
     if not isinstance(spans, list):
-        err("origin.sourceSpans", "must be a list")
+        err(prefix, "must be a list")
         return
     for i, span in enumerate(spans):
-        path = "origin.sourceSpans[%d]" % i
+        path = "%s[%d]" % (prefix, i)
         if not isinstance(span, dict) or set(span) != set(SPAN_KEYS):
             err(path, "needs exactly artifactId, start and end")
         elif not _nonempty(span["artifactId"]) or not _is_int(span["start"]) or not _is_int(span["end"]) \
@@ -395,6 +410,13 @@ def validate_node(node):
     return errors
 
 
+def _kind_problem(node, field, target):
+    allowed = OWNER_KINDS.get(node["kind"]) if field == "ownerRef" else TARGET_KINDS.get(field)
+    if allowed is None or target["kind"] in allowed:
+        return None
+    return "%s refers to a %s, expected %s" % (field, target["kind"], "/".join(allowed))
+
+
 def validate_graph(nodes):
     """Check each node, then references, snapshot/profile consistency and instance parent cycles.
 
@@ -437,8 +459,8 @@ def validate_graph(nodes):
             elif node["layer"] in ANALYSIS_LAYERS and \
                     (target["snapshotId"], target["profileId"]) != (node["snapshotId"], node["profileId"]):
                 problems.append((field, "reference %s crosses snapshot/profile" % ref))
-            elif field in TARGET_KINDS and target["kind"] not in TARGET_KINDS[field]:
-                problems.append((field, "%s refers to a %s, expected %s" % (field, target["kind"], "/".join(TARGET_KINDS[field]))))
+            elif _kind_problem(node, field, target):
+                problems.append((field, _kind_problem(node, field, target)))
         if problems:
             isolated.setdefault(key, []).extend(problems)
 
@@ -1182,6 +1204,12 @@ def check_format(node, snapshot_id, profile_id):
     for field in sorted(LIST_REFS & set(KINDS[kind])):
         if not _id_list(node[field]):
             errors.append("%s must be a list of ids" % field)
+    if kind in ("DesignUnit", "Port", "Signal") and not _nonempty(node["name"]):
+        errors.append("name must be non-empty")
+    if kind == "Instance" and node["layer"] == "intent":
+        errors.append("Instance is an elaborated result and cannot be intent")
+    if kind == "Operation" and node["layer"] != "intent":
+        errors.append("Operation derives from specification intent")
     if kind == "Instance":
         if ("definitionRef" in node) == ("unresolvedReason" in node):
             errors.append("Instance needs exactly one of definitionRef or unresolvedReason")
@@ -1294,6 +1322,10 @@ def check_node(node, nodes, artifacts):
         if ref not in nodes:
             out.append(Diag("IR-REF", "%s refers to a missing or quarantined node: %s" % (field, ref),
                             nid, quality="unresolved"))
+            continue
+        problem = _kind_problem(node, field, nodes[ref])
+        if problem:
+            out.append(Diag("IR-REF-KIND", problem, nid, quality="unresolved"))
     if kind == "Instance":
         out += _check_instance(node, nodes)
     if kind in ("Port", "Signal"):

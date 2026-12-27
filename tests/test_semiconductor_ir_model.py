@@ -421,6 +421,7 @@ class EndpointConnectionTest(unittest.TestCase):
     def test_connection_mapping_and_conversion(self):
         c = copy.deepcopy(SAMPLES[6])
         c["bitMapping"][0]["order"] = "reverse"
+        c["bitMapping"][0]["length"] = 4
         c["conversion"] = {"kind": "sign_extend", "sourceWidth": "4", "targetWidth": "8"}
         self.assertEqual(ir.validate_node(c), [])
         c["bitMapping"][0]["length"] = 0
@@ -859,6 +860,77 @@ class PipelineFormatTest(unittest.TestCase):
         self.assertTrue(self.check(pipeline_type(origin={})))
         self.assertTrue(self.check(pipeline_type(origin={"adapter": "a", "version": "", "inputDigest": "b" * 64,
                                                         "sourceSpans": []})))
+
+
+def ir_nodes(**unit_changes):
+    unit = node("DesignUnit", "u1", name="m", unitKind="module", declarationRefs=[], parameterRefs=[], portRefs=["p1"])
+    unit.update(unit_changes)
+    return [bits("t1"), unit,
+            node("Port", "p1", ownerRef="u1", name="a", direction="input", typeRef="t1", domainRefs=[]),
+            node("Signal", "s1x", ownerRef="u1", name="w", typeRef="t1", storageKind="net")]
+
+
+def conn(**changes):
+    seg = {"sourceEndpointId": "e1", "targetEndpointId": "e2", "sourceLsbOffset": 0, "targetLsbOffset": 0,
+           "length": 4, "order": "forward"}
+    n = node("Connection", "c1", sourceEndpoints=["e1"], targetEndpoints=["e2"], bitMapping=[seg],
+             conversion={"kind": "sign_extend", "sourceWidth": "4", "targetWidth": "8"},
+             sourceSpans=[{"artifactId": "A", "start": 0, "end": 4}])
+    n.update(changes)
+    return n
+
+
+class ReferenceKindTest(unittest.TestCase):
+    def test_graph_refs_must_name_the_kind_their_field_requires(self):
+        self.assertEqual(ir.validate_graph(ir_nodes())["isolated"], {})
+        isolated = ir.validate_graph(ir_nodes(portRefs=["s1x"]))["isolated"]
+        self.assertIn("portRefs refers to a Signal", isolated[("elaborated", "u1")][0][1])
+        nodes = ir_nodes()
+        nodes[2]["ownerRef"] = "t1"
+        self.assertIn("ownerRef refers to a Type", str(ir.validate_graph(nodes)["isolated"][("elaborated", "p1")]))
+
+    def test_pipeline_check_node_reports_wrong_kind(self):
+        nodes = {n["id"]: n for n in ir_nodes(portRefs=["s1x"])}
+        self.assertIn("IR-REF-KIND", [d.code for d in ir.check_node(nodes["u1"], nodes, {})])
+        clean = {n["id"]: n for n in ir_nodes()}
+        self.assertNotIn("IR-REF-KIND", [d.code for d in ir.check_node(clean["u1"], clean, {})])
+
+
+class ConnectionConversionTest(unittest.TestCase):
+    def test_well_formed_connection_passes(self):
+        self.assertEqual(ir.validate_node(conn()), [])
+        self.assertEqual(ir.check_format(conn(), "s1", "p1"), [])
+
+    def test_conversion_kind_must_match_the_widths(self):
+        for kind, source, target in (("none", "4", "8"), ("zero_extend", "8", "4"), ("truncate", "4", "8")):
+            changed = conn(conversion={"kind": kind, "sourceWidth": source, "targetWidth": target})
+            self.assertTrue(ir.validate_node(changed), (kind, source, target))
+            self.assertTrue(ir.check_format(changed, "s1", "p1"), (kind, source, target))
+        self.assertEqual(ir.validate_node(conn(conversion={"kind": "cast", "sourceWidth": "8", "targetWidth": "4"})), [])
+
+    def test_segment_must_fit_both_widths(self):
+        seg = {"sourceEndpointId": "e1", "targetEndpointId": "e2", "sourceLsbOffset": 0, "targetLsbOffset": 6,
+               "length": 4, "order": "forward"}
+        self.assertIn("bitMapping[0].length", paths(conn(bitMapping=[seg])))
+        seg["targetLsbOffset"], seg["sourceLsbOffset"] = 0, 2
+        self.assertIn("bitMapping[0].length", paths(conn(bitMapping=[seg])))
+
+    def test_source_spans_are_checked_element_by_element(self):
+        self.assertIn("sourceSpans[0]", paths(conn(sourceSpans=[{"artifactId": "", "start": 0, "end": 4}])))
+        self.assertIn("sourceSpans", paths(conn(sourceSpans="A:0-4")))
+
+
+class FormatRulesTest(unittest.TestCase):
+    def test_unit_and_port_names_must_be_non_empty(self):
+        self.assertEqual(ir.check_format(ir_nodes()[1], "s1", "p1"), [])
+        self.assertIn("name must be non-empty", ir.check_format(ir_nodes(name="")[1], "s1", "p1"))
+
+    def test_operation_must_be_intent_and_instance_must_not_be_intent(self):
+        op = node("Operation", "o1", phaseRefs=[], resourceRefs=[], guardRefs=[], effectRefs=[], layer="syntax")
+        self.assertIn("Operation derives from specification intent", ir.check_format(op, "s1", "p1"))
+        inst = node("Instance", "i1", layer="intent", parentRef=None, pathSegments=["top"],
+                    parameterBindings={}, unresolvedReason="none")
+        self.assertIn("Instance is an elaborated result and cannot be intent", ir.check_format(inst, "s1", "p1"))
 
     def test_quarantined_origin_does_not_reach_snapshot(self):
         snap = ir.build_snapshot([pipeline_type(), pipeline_type(id="t2", origin={})], "S", "P")
