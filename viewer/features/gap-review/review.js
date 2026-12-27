@@ -43,7 +43,7 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
     <div class="review-bar"><select id="review-target" aria-label="対象リンク"></select>
       <button id="review-new">関連付けを提案</button></div>
     <div class="review-bar"><label>候補を絞込 <input id="review-filter" type="search" placeholder="ID・種別・状態"></label>
-      <button id="review-global">全要求の候補</button><button id="review-hold">保留</button><button id="review-held">保留一覧</button></div>
+      <button id="review-global">全要求の候補</button><button id="review-hold" title="理由欄に保留理由を入力してください">理由付きで保留</button><button id="review-held">保留一覧</button></div>
     <section id="review-global-list" hidden>
       <label>要求・ID・担当・理由 <input id="review-global-query" type="search"></label>
       <label>状態 <select id="review-global-state"><option value="proposed">候補</option>
@@ -302,20 +302,25 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
   }
   el('filter').oninput=filterTarget
   el('hold').onclick=()=>{
-    if(!target.value||proposal())return
-    held.set(target.value,target.selectedOptions[0]?.textContent||target.value)
+    if(!target.value||proposal()||!reason.value.trim()||writing||frozen){
+      if(!reason.value.trim())status.textContent='理由欄に保留理由を入力してください。'
+      return
+    }
+    held.set(target.value,{label:target.selectedOptions[0]?.textContent||target.value,
+      reason:reason.value.trim(),snapshotId})
+    confirm.checked=false;update()
     status.textContent='保留しました。この画面を閉じるまで保持します。'
   }
   el('held').onclick=()=>{
     const list=el('held-list')
     list.hidden=!list.hidden
     list.replaceChildren()
-    for(const [id,label] of held){
-      const row=add(list,'p',label+' ')
+    for(const [id,entry] of held){
+      const row=add(list,'p',entry.label+' · '+entry.reason+' · '+entry.snapshotId.slice(0,12)+' ')
       add(row,'button','確認').onclick=()=>{
-        if(!Array.from(target.options).some(option=>option.value===id))target.add(new Option(label,id))
+        if(!Array.from(target.options).some(option=>option.value===id))target.add(new Option(entry.label,id))
         target.value=id
-        reason.value=''
+        reason.value=entry.reason
         proposalMode=false
         revisionSourceStale=false
         fields.hidden=true
@@ -323,6 +328,7 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
         el('approve').hidden=el('reject').hidden=false
         el('save').hidden=el('queue').hidden=true
         inspect()
+        status.textContent='保留理由を復元しました。対象と根拠を再確認してください。'
       }
       add(row,'button','保留解除').onclick=()=>{held.delete(id);list.hidden=true}
     }

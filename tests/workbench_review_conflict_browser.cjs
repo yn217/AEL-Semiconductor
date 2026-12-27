@@ -42,6 +42,13 @@ async function run(){
     await page.locator('#review-target option[value="TR-RTL-003-A"]').waitFor({state:'attached'})
     await page.locator('#review-target').selectOption('TR-RTL-003-A')
     await page.locator('#review-preview').getByText('wr_accept',{exact:false}).first().waitFor()
+    await page.locator('#review-reason').fill('根拠の追加確認が必要')
+    await page.locator('#review-hold').click()
+    await page.locator('#review-held').click()
+    await page.locator('#review-held-list').getByText('根拠の追加確認が必要',{exact:false}).waitFor()
+    await page.locator('#review-held-list').getByRole('button',{name:'確認'}).click()
+    assert.equal(await page.locator('#review-reason').inputValue(),'根拠の追加確認が必要')
+    assert.equal(await page.locator('#review-confirm').isChecked(),false)
     await page.locator('#review-reason').fill('Isolated concurrent review test')
     await page.locator('#review-confirm').check()
     const statuses=[]
