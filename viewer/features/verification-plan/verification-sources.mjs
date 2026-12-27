@@ -1,3 +1,4 @@
+import {verificationAspectEvidence} from './verification-aspect-evidence.mjs'
 export function setupVerificationSources(button,{request,snapshot,getSelection=()=>null}){
   const dialog=document.createElement('dialog');dialog.className='decision-preview'
   dialog.setAttribute('aria-label','検証実装の根拠')
@@ -62,6 +63,10 @@ export function setupVerificationSources(button,{request,snapshot,getSelection=(
       }
       if(!ctx.expected.length)plan.append(node('p','対象の期待値は未取得です。'))
       const aspect=node('select','');aspect.setAttribute('aria-label','確認項目')
+      const evidence=node('section',''), previous=node('button','前の確認項目'), next=node('button','次の確認項目')
+      evidence.setAttribute('aria-label','計画の確認根拠')
+      previous.onclick=()=>{if(aspect.selectedIndex>0){aspect.selectedIndex--;display()}}
+      next.onclick=()=>{if(aspect.selectedIndex<aspect.options.length-1){aspect.selectedIndex++;display()}}
       for(const a of ctx.aspects)aspect.add(new Option(a,a))
       const state=node('select','');state.setAttribute('aria-label','意味判断')
       for(const s of ['UNKNOWN','MATCH','MISMATCH','PARTIAL'])state.add(new Option(s,s))
@@ -78,6 +83,12 @@ export function setupVerificationSources(button,{request,snapshot,getSelection=(
       }
       function display(){
         const j=data.judgments[aspect.value]
+        const facts=verificationAspectEvidence(ctx,aspect.value)
+        evidence.replaceChildren(node('strong','この項目の計画上の根拠'))
+        for(const fact of facts) evidence.append(node('p',fact))
+        if(!facts.length)evidence.append(node('p','専用の計画情報は未記録です。原文と照合して判断してください。'))
+        evidence.append(node('small','関連付け・意味判断・実行結果は個別に確認します。'))
+        previous.disabled=aspect.selectedIndex<=0;next.disabled=aspect.selectedIndex>=aspect.options.length-1
         const draft=drafts.get(draftKey())
         state.value=draft?.state??j.state;reason.value=draft?.reason??j.reason??'';judgmentKey=null;confirm.checked=false
         status.textContent='関連レビュー '+ctx.reviewState+' · '+j.freshness+' · version '+j.version
@@ -99,7 +110,7 @@ export function setupVerificationSources(button,{request,snapshot,getSelection=(
         }catch(error){if(!signal.aborted){status.textContent=error.message+' · 入力は保持しています。';save.disabled=false}}
         finally{aspect.disabled=state.disabled=reason.disabled=reload.disabled=false}
       }
-      host.append(aspect,state,reason,confirmation,save,reload);display()
+      host.append(aspect,previous,next,evidence,state,reason,confirmation,save,reload);display()
     }catch(error){if(!signal.aborted)host.replaceChildren(node('p',error.message))}
   }
   async function load(start=0){
