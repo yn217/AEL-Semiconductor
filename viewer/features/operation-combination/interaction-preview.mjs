@@ -1078,7 +1078,10 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
         for(const control of out.querySelectorAll('[data-expectation]')){
           control.setAttribute('aria-pressed',String(control.dataset.expectation===e.id))
         }
-        const panel=el('detail');panel.replaceChildren(node('strong',e.observable+' · '+e.phase+' · '+e.value))
+        const panel=el('detail')
+        const step=grid.steps.find(item=>item.id===e.stepRef)
+        panel.replaceChildren(node('strong',e.observable+' · '+e.phase+' · '+expectationValueLabel(e.value)),
+          node('p','観測点 '+e.stepRef+' · edge '+(step?.edge??'不明')+' · clock domain '+(step?.domainRef??'不明')))
         for(const ref of e.sourceAnchorRefs){
           const a=data.anchors[ref]
           if(a)panel.append(action(ref+' · 原文へ',()=>jump(a.artifact,a.span)))

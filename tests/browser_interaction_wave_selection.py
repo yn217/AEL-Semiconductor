@@ -45,6 +45,8 @@ def main():
                     cell = dialog.locator('.timing-grid [data-expectation="' + key + '"]')
                     expect(wave).to_have_attribute('aria-pressed', 'true')
                     expect(cell).to_have_attribute('aria-pressed', 'true')
+                    expect(dialog.locator('[data-detail]')).to_contain_text('観測点')
+                    expect(dialog.locator('[data-detail]')).to_contain_text('clock domain')
                     # Select a different expectation if this case has one.
                     for candidate in dialog.locator('.timing-grid [data-expectation]').all():
                         if candidate.get_attribute('data-expectation') != key:
