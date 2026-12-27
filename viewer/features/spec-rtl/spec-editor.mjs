@@ -337,7 +337,14 @@ export function mountSpecEditor(doc, host, {editor, elements = [], snapshotId, t
           ? threeWay({base: baseText, theirs: currentText, mine: op?.replacement, baseDigest: editor.draft.baseDigest, currentDigest})
           : {conflict: false}
         if(t.conflict){ right = 'merge'; merge = t }
-        else { right = 'diff'; merge = null; diff = diffView({oldText: sel?.text ?? '', candidate: op.kind==='delete_span'?'':op.replacement??'', impact: impact ?? {}}) }
+        else {
+          const original=typeof sourceText==='string'&&op.range
+            ? new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(new TextEncoder().encode(sourceText).slice(op.range.start,op.range.end))
+            : sel?.text??''
+          const candidate=op.kind==='delete_span'?'':op.kind==='insert_before'?(op.replacement??'')+original:
+            op.kind==='insert_after'?original+(op.replacement??''):op.replacement??''
+          right='diff'; merge=null; diff=diffView({oldText:original,candidate,impact:impact??{}})
+        }
       }
       else if(id === 'validate') return editor.validate(check ?? (async () => ({ok:false, diagnostics:['check_unavailable']}))).then(draw)
       else if(id==='add'&&typeof sourceText==='string'){
