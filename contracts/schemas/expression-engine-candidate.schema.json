@@ -21,7 +21,21 @@
         "digits": {"type": "string", "pattern": "^[01xz]+$"},
         "enumRef": {"$ref": "#/$defs/text"},
         "unit": {"$ref": "#/$defs/text"}
-      }
+      },
+      "allOf": [
+        {"if": {"properties": {"type": {"const": "Bool"}}, "required": ["type"]},
+         "then": {"required": ["value"], "properties": {"value": {"type": "boolean"}}}},
+        {"if": {"properties": {"type": {"const": "Int"}}, "required": ["type"]},
+         "then": {"required": ["value"], "properties": {"value": {"type": "string", "pattern": "^(0|-?[1-9][0-9]*)$"}}}},
+        {"if": {"properties": {"type": {"const": "UInt"}}, "required": ["type"]},
+         "then": {"required": ["value"], "properties": {"value": {"type": "string", "pattern": "^(0|[1-9][0-9]*)$"}}}},
+        {"if": {"properties": {"type": {"const": "Quantity"}}, "required": ["type"]},
+         "then": {"required": ["value", "unit"], "properties": {"value": {"type": "string", "pattern": "^(0|-?[1-9][0-9]*)$"}}}},
+        {"if": {"properties": {"type": {"const": "Enum"}}, "required": ["type"]},
+         "then": {"required": ["enumRef", "value"], "properties": {"value": {"type": "string", "minLength": 1}}}},
+        {"if": {"properties": {"type": {"const": "Bits"}}, "required": ["type"]},
+         "then": {"required": ["width", "signed", "logicStates", "digits"]}}
+      ]
     },
     "exprNode": {
       "type": "object",
@@ -57,7 +71,19 @@
         "operator": {"enum": ["!", "-", "~", "||", "&&", "==", "!=", "===", "!==", "<", "<=", ">", ">=", "+", "*", "/", "%"]},
         "function": {"enum": ["min", "max", "ceil_div", "clog2", "wrap_inc", "is_known", "prev"]},
         "functionSpecVersion": {"$ref": "#/$defs/text"}
-      }
+      },
+      "allOf": [
+        {"if": {"properties": {"kind": {"const": "literal"}}, "required": ["kind"]},
+         "then": {"required": ["literal"], "not": {"anyOf": [{"required": ["ref"]}, {"required": ["operator"]}, {"required": ["function"]}, {"required": ["functionSpecVersion"]}]}, "properties": {"children": {"maxItems": 0}}}},
+        {"if": {"properties": {"kind": {"const": "ref"}}, "required": ["kind"]},
+         "then": {"required": ["ref"], "not": {"anyOf": [{"required": ["literal"]}, {"required": ["operator"]}, {"required": ["function"]}, {"required": ["functionSpecVersion"]}]}, "properties": {"children": {"maxItems": 0}}}},
+        {"if": {"properties": {"kind": {"const": "unary"}}, "required": ["kind"]},
+         "then": {"required": ["operator"], "not": {"anyOf": [{"required": ["literal"]}, {"required": ["ref"]}, {"required": ["function"]}, {"required": ["functionSpecVersion"]}]}, "properties": {"children": {"minItems": 1, "maxItems": 1}}}},
+        {"if": {"properties": {"kind": {"const": "binary"}}, "required": ["kind"]},
+         "then": {"required": ["operator"], "not": {"anyOf": [{"required": ["literal"]}, {"required": ["ref"]}, {"required": ["function"]}, {"required": ["functionSpecVersion"]}]}, "properties": {"children": {"minItems": 2, "maxItems": 2}}}},
+        {"if": {"properties": {"kind": {"const": "call"}}, "required": ["kind"]},
+         "then": {"required": ["function", "functionSpecVersion"], "not": {"anyOf": [{"required": ["literal"]}, {"required": ["ref"]}, {"required": ["operator"]}]}}}
+      ]
     },
     "evalContext": {
       "type": "object",

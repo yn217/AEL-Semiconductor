@@ -1,6 +1,7 @@
 import copy
 import json
 from pathlib import Path
+import re
 import sys
 import unittest
 
@@ -101,6 +102,33 @@ class AstTests(unittest.TestCase):
         tree['value'] = dict(type='Bool', value=True)
         self.assertTrue(m.node_problems(tree))  # a node carries no evaluated value
 
+    def test_decimal_literals_reject_trailing_newline_and_malformed_text(self):
+        for literal in (dict(type='Int', value='5\n'), dict(type='UInt', value='5\n'),
+                        dict(type='Quantity', value='5\n', unit='ns'), dict(type='Int', value='+5'),
+                        dict(type='UInt', value=''), dict(type='Int', value=' 5')):
+            self.assertTrue(m.node_problems(lit(literal)), literal)
+        self.assertEqual(m.node_problems(lit(dict(type='UInt', value='0'))), [])
+
+    def test_fields_of_another_kind_are_rejected(self):
+        cases = [
+            (lit(dict(type='Bool', value=True)), 'operator', '**'),
+            (lit(dict(type='Bool', value=True)), 'function', 'min'),
+            (ref(), 'literal', dict(type='Bool', value=True)),
+            (node('unary', [ref()], operator='!'), 'functionSpecVersion', '1'),
+            (node('binary', [ref('a'), ref('b')], operator='+'), 'ref',
+             dict(symbolRef='x', domainRef='clk', phase='sampled', cycleOffset=0)),
+            (node('call', [ref()], function='min', functionSpecVersion='1'), 'operator', '+'),
+        ]
+        for base, name, value in cases:
+            broken = copy.deepcopy(base)
+            broken[name] = value
+            self.assertTrue(m.node_problems(broken), (base['kind'], name))
+
+    def test_literal_operator_is_rejected_even_when_allowed_elsewhere(self):
+        broken = lit(dict(type='UInt', value='2'))
+        broken['operator'] = '**'
+        self.assertTrue(any('operator is not valid for literal' in p for p in m.node_problems(broken)))
+
 
 class ContextResultTests(unittest.TestCase):
     def test_valid_context_and_unique_bindings(self):
@@ -123,6 +151,14 @@ class ContextResultTests(unittest.TestCase):
         self.assertTrue(m.context_problems(context(profileId='')))
         self.assertTrue(m.context_problems(context(extra=1)))
         self.assertTrue(m.context_problems(context(bindings=[dict(symbolRef='a')])))
+
+    def test_binding_value_must_be_a_typed_literal(self):
+        self.assertEqual(m.context_problems(context()), [])
+        bad_values = ['garbage', dict(type='Int', value='5\n'), dict(type='Bool', value='true'),
+                      dict(type='Bits', width=2, signed=False, logicStates=False, digits='1x')]
+        for value in bad_values:
+            binding = dict(symbolRef='a', at=dict(phase='sampled', cycleOffset=0), value=value)
+            self.assertTrue(m.context_problems(context(bindings=[binding])), value)
 
     def test_snapshot_or_profile_difference_changes_context_identity(self):
         a, b = context(), context(snapshotId='s2')
@@ -167,6 +203,16 @@ class ContextResultTests(unittest.TestCase):
         tree['ref']['phase'] = 'pre_sample'
         self.assertEqual(m.result_if_evidence_missing(tree, context())['status'], 'unknown')
 
+    def test_ref_from_another_domain_is_not_evidenced_by_a_binding(self):
+        tree = ref('a')
+        tree['ref'].update(symbolRef='a', domainRef='OTHER', phase='sampled', cycleOffset=0)
+        result = m.result_if_evidence_missing(tree, context())
+        self.assertEqual(result['status'], 'unknown')
+        self.assertNotIn('value', result)
+        self.assertTrue(any(d.startswith('DOMAIN_MISMATCH:') for d in result['diagnosticRefs']))
+        tree['ref']['domainRef'] = 'clk'
+        self.assertIsNone(m.result_if_evidence_missing(tree, context()))
+
     def test_invalid_input_is_not_turned_into_unknown(self):
         self.assertIsNone(m.result_if_evidence_missing(node('mux'), context()))
         self.assertIsNone(m.result_if_evidence_missing(ref(), context(phase='x')))
@@ -199,6 +245,22 @@ class SchemaTests(unittest.TestCase):
         self.assertEqual(tuple(defs['evalResult']['properties']['status']['enum']), m.STATUSES)
         self.assertEqual(tuple(defs['exprNode']['required']), m.NODE_FIELDS)
         self.assertEqual(tuple(defs['evalContext']['required']), m.CONTEXT_FIELDS)
+
+    def test_schema_constrains_each_literal_type_and_node_kind(self):
+        schema = json.loads((ROOT / 'contracts' / 'schemas' / 'expression-engine-candidate.schema.json').read_text('utf8'))
+        defs = schema['$defs']
+        literal_rules = {rule['if']['properties']['type']['const']: rule for rule in defs['literal']['allOf']}
+        self.assertEqual(set(literal_rules), set(m.LITERAL_TYPES))
+        node_rules = {rule['if']['properties']['kind']['const'] for rule in defs['exprNode']['allOf']}
+        self.assertEqual(node_rules, set(m.KINDS))
+
+    def test_schema_decimal_pattern_rejects_trailing_newline(self):
+        schema = json.loads((ROOT / 'contracts' / 'schemas' / 'expression-engine-candidate.schema.json').read_text('utf8'))
+        rules = {rule['if']['properties']['type']['const']: rule for rule in schema['$defs']['literal']['allOf']}
+        for kind in ('Int', 'UInt', 'Quantity'):
+            pattern = rules[kind]['then']['properties']['value']['pattern']
+            self.assertIsNotNone(re.fullmatch(pattern, '5'), kind)
+            self.assertIsNone(re.fullmatch(pattern, '5\n'), kind)
 
 
 if __name__ == '__main__':
