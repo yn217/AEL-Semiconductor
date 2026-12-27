@@ -26,7 +26,7 @@ def diagnose(*, check_imports=True):
                 raise ModuleNotFoundError(module)
             state, detail = ("imported" if check_imports else "installed"), None
         except (metadata.PackageNotFoundError, ImportError, OSError, ValueError) as exc:
-            state, detail = "unavailable", str(exc)
+            state, detail = "unavailable", type(exc).__name__
         dependencies.append(dict(distribution=distribution, module=module, version=version,
                                  state=state, detail=detail))
     return dict(python=platform.python_version(), executable=sys.executable,

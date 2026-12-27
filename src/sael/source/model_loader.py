@@ -95,7 +95,7 @@ def unique(pairs):
     obj = {}
     for key, val in pairs:
         if not isinstance(key, str) or key in obj:
-            raise ValueError("non-string or duplicate key: " + str(key))
+            raise ValueError("non-string or duplicate key")
         obj[key] = val
     return obj
 
@@ -322,10 +322,13 @@ def validate(obj, project=False):
         specialized = anchor_locator_validators().get(tag) if isinstance(tag, str) else None
         if specialized is not None and specialized.is_valid(obj):
             return
-    # Preserve the original schema's diagnostics for every rejected record.
+    # jsonschema messages can include the entire rejected input. Do not expose
+    # values or arbitrary mapping keys in CLI diagnostics.
     error = next(validator.iter_errors(obj), None)
     if error:
-        raise ValueError(f"{error.json_path}: {error.message[:240]}")
+        location = "$" + "".join(f"[{part}]" if isinstance(part, int) else ".*"
+                                  for part in error.absolute_path)
+        raise ValueError(f"{location}: schema constraint failed ({error.validator})")
 
 
 @lru_cache(maxsize=1)
