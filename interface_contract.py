@@ -519,7 +519,7 @@ def analyze(model):
 def _endpoint(edge, port):
     return {"instance": edge["instance"], "module": edge["module"], "port": port["name"],
             "expression": port.get("expression"), "artifactId": edge.get("artifactId"),
-            "resolution": edge.get("resolution")}
+            "resolution": edge.get("resolution"), "sourceAnchors": edge.get("sourceAnchors")}
 
 
 def connections(hierarchy_page):
@@ -581,6 +581,7 @@ def connections(hierarchy_page):
     covered = hierarchy_page["total"] <= hierarchy_page.get("start", 0) + len(hierarchy_page["items"])
     return {"status": "available", "module": hierarchy_page["module"],
             "artifactId": hierarchy_page.get("artifactId"),
+            "profile": hierarchy_page.get("profile"),
             "items": items, "total": len(items), "skipped": skipped,
             "unconnected": unconnected, "tieOffs": tie_offs,
             "complete": covered and not skipped}

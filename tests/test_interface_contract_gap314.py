@@ -97,8 +97,7 @@ class IfAt04Handshake(unittest.TestCase):
 
 
 class IfAt07NavigationData(unittest.TestCase):
-    # 未実装: 接続一覧の端点に原文anchorが載らないため、両端から原文へ移動できない。
-    # RTL該当行・SVAへの移動はビューワー側の実ブラウザ試験が必要で、この場では未達。
+    # データ側のみ。RTL該当行・SVAへの移動はビューワー側と実ブラウザ試験が必要で未達。
     def test_each_endpoint_carries_its_source_anchor(self):
         items = [edge("a", "x", [("p", "n")], sourceAnchors=["a.md#L3"]),
                  edge("b", "y", [("q", "n")], sourceAnchors=["b.md#L9"])]
@@ -107,7 +106,7 @@ class IfAt07NavigationData(unittest.TestCase):
 
 
 class IfAt08ProfileReevaluation(unittest.TestCase):
-    # 未実装: 接続一覧の結果がprofileを保持しないため、profile変更によるstale判定ができない。
+    # データ側のみ。viewerのprofile固定(rtl-structure)とstale表示は未達。
     def test_result_records_profile_so_change_is_visible(self):
         items = [edge("a", "x", [("p", "n")]), edge("b", "y", [("q", "n")])]
         r1 = connections(page(items, profile="p1"))
