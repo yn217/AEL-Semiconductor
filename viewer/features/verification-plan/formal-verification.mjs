@@ -1,5 +1,19 @@
 // View model for docs/60 §9.3: formal counterexample, assumptions, property and result side by side.
 // Formal (solver) steps and simulated waveform samples are kept in separate lanes and never merged.
+// Interpret only the solver's recorded interpretation, with its model scope.
+export function formalResultSummary(result,obligation={}){
+  const labels={
+    MODEL_SATISFIABLE:'モデル内で充足可能',MODEL_UNSATISFIABLE:'モデル内で充足不能',
+    OVERLAP_CANDIDATE:'重複候補あり',NO_OVERLAP_IN_MODEL:'モデル内で重複なし',
+    DIFFERENCE_OR_GAP_CANDIDATE:'差分・不足の候補あり',NO_DIFFERENCE_IN_MODEL:'モデル内で差分なし',
+    MODEL_COUNTEREXAMPLE:'モデル反例あり',NO_COUNTEREXAMPLE_WITHIN_BOUND:'指定 bound 内で反例なし',
+    UNDECIDED:'未判定'
+  }
+  const meaning=labels[result?.interpretation]||'意味は未判定です'
+  const scope=obligation.mode==='BMC'?'BMC · bound '+(obligation.bound??'不明'):'静的モデル'
+  return {meaning,scope,status:result?.result||'NOT_RUN'}
+}
+
 export function formalLane(result){
   const cx=result&&result.counterexample
   if(!cx)return {origin:'formal',available:false,steps:[],unknown:['counterexample']}
@@ -121,7 +135,7 @@ export function setupLocalFormal({request,snapshot}){
     '<h4>仮定監査</h4><button data-assumption-check disabled>仮定整合性を検査</button>'+
     '<pre data-assumption-status style="white-space:pre-wrap;max-height:15vh;overflow:auto"></pre>'+
     '<pre data-assumptions style="white-space:pre-wrap;max-height:20vh;overflow:auto"></pre>'+
-    '<h4>Solver 結果・範囲</h4><pre data-result style="white-space:pre-wrap;max-height:35vh;overflow:auto"></pre>'+
+    '<h4>Solver 結果・範囲</h4><p data-result-summary role="status"></p><pre data-result style="white-space:pre-wrap;max-height:35vh;overflow:auto"></pre>'+
     '<div data-witness></div><button data-review>独立承認を確認</button> <button data-approve disabled>承認</button> '+
     '<button data-run disabled>次の義務を実行</button> <button data-diagnose disabled>仮定感度</button> '+
     '<button data-retry disabled>未決着を再実行</button></section></div>'
@@ -160,6 +174,7 @@ export function setupLocalFormal({request,snapshot}){
     selected=null;for(const k of ['source','assumptions','result','witness'])$(k).replaceChildren()
     $('diagnose').disabled=$('retry').disabled=true
     $('assumption-status').textContent=''
+    $('result-summary').textContent=''
     $('mapping').textContent='';$('translation-next').disabled=true;translationNext=null
   }
   async function inspect(index){
@@ -170,6 +185,8 @@ export function setupLocalFormal({request,snapshot}){
     $('assumptions').textContent=pretty(d.assumptions.map(a=>({...a,evidence:(a.evidenceRefs||[]).map(k=>d.evidence[k])})))
     $('assumption-status').textContent=d.assumptionAudit?pretty(d.assumptionAudit):'未検査'
     const r=d.result||{}
+    const summary=formalResultSummary(r,d.obligation)
+    $('result-summary').textContent=summary.status+' · '+summary.meaning+' · '+summary.scope+' · 元 RTL 全体の証明ではありません。'
     $('result').textContent=pretty({result:{...r,smtlib:r.smtlib?'SMT-LIB は証跡として保持':undefined},diagnostics:d.diagnostics,
       scope:d.obligation.mode||'STATIC',bound:d.obligation.bound??null})
     const lane=$('witness');lane.replaceChildren(node('strong','形式反例 / Solver witness'))
