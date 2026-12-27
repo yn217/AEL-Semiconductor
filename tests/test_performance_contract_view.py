@@ -47,6 +47,24 @@ class ViewTests(unittest.TestCase):
                                    [dict(m_lat, latencyBasis="request-accept")], "s1", "p")[0]
         self.assertEqual(ok["status"], "pass")
 
+    def test_uppercase_percentile_and_ps_latency_are_judged_by_declaration(self):
+        p99 = dict(B, aggregation="P99", percentileMethod="linear")
+        self.assertEqual(pv.budget_vs_measured([dict(B, aggregation="P99")], [dict(M, aggregation="P99")], "s1", "p")[0]["reason"],
+                         "percentile-method-required")
+        self.assertEqual(pv.budget_vs_measured([p99], [dict(M, aggregation="P99", percentileMethod="linear")], "s1", "p")[0]["status"],
+                         "pass")
+        ps = dict(B, unit="ps", aggregation="max", limit=100, comparison="<=")
+        self.assertEqual(pv.budget_vs_measured([ps], [dict(M, unit="ps", aggregation="max", value=90)], "s1", "p")[0]["reason"],
+                         "latency-basis-required")
+
+    def test_cycle_budget_needs_matching_clock_domain(self):
+        cyc = dict(B, unit="cycles", aggregation="max", limit=100, comparison="<=", clockDomain="clk_a",
+                   latencyBasis="request-response")
+        m_cyc = dict(M, unit="cycles", aggregation="max", value=90, latencyBasis="request-response")
+        self.assertEqual(pv.budget_vs_measured([cyc], [dict(m_cyc, clockDomain="clk_b")], "s1", "p")[0]["reason"],
+                         "clock-domain-required")
+        self.assertEqual(pv.budget_vs_measured([cyc], [dict(m_cyc, clockDomain="clk_a")], "s1", "p")[0]["status"], "pass")
+
     def test_zero_is_not_missing(self):
         self.assertEqual(self.rows(value=0)[0]["status"], "fail")
 
@@ -62,7 +80,8 @@ class ViewTests(unittest.TestCase):
                          dict(id="c"), dict(id="d", requestNs=7, responseNs=3)])
         self.assertEqual([r["id"] for r in t["items"]], ["a", "b", "d"])
         self.assertEqual([r["status"] for r in t["items"]], ["incomplete", "complete", "incomplete"])
-        self.assertEqual(t["items"][1]["latencyNs"], "4")
+        self.assertEqual((t["items"][1]["latencyNs"], t["items"][1]["latencyBasis"]), ("4", "request-response"))
+        self.assertIsNone(t["items"][0]["latencyBasis"])
         self.assertEqual(t["unknown"], [dict(id="c", reason="request_time_missing")])
 
     def test_stall_causality_needs_evidence(self):
