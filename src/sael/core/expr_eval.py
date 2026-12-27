@@ -36,6 +36,8 @@ def _literal(text):
     rest = rest[1:] if signed else rest
     base, digits = rest[0].lower(), rest[1:].lower().replace('_', '').replace('?', 'z')
     width = int(width_text)
+    if width < 1:
+        raise _Stop('error', 'BAD_WIDTH', 'Bits width must be positive')
     if width > MAX_WIDTH:
         raise _Stop('limit', 'WIDTH_LIMIT', f'Bits width {width} exceeds {MAX_WIDTH}')
     if base == 'd':
@@ -138,6 +140,10 @@ def evaluate(tree, bindings=None, cancelled=None):
                 diagnostics.append(dict(code='UNOBSERVED', ref=item['text']))
                 return None
             value = bindings[item['text']]
+            if isinstance(value, dict) and type(value.get('width')) is int and value['width'] > MAX_WIDTH:
+                raise _Stop('limit', 'WIDTH_LIMIT', f'Bits width exceeds {MAX_WIDTH}')
+            if not isinstance(value, dict):
+                raise _Stop('error', 'BAD_BINDING', f"binding {item['text']} has no supported type")
             if value.get('type') not in ('Bool', 'Int', 'Bits'):
                 raise _Stop('error', 'BAD_BINDING', f"binding {item['text']} has no supported type")
             if not _valid_binding(value):
@@ -195,8 +201,8 @@ def evaluate(tree, bindings=None, cancelled=None):
         return dict(status=stop.status, diagnostics=diagnostics + [dict(code=stop.code, message=stop.message)])
     if value is None:
         return dict(status='unknown', diagnostics=diagnostics)
-    if not _known(value):
-        return dict(status='unknown', diagnostics=diagnostics + [dict(code='FOUR_STATE', operator='result')])
+    # A resolved Bits value may contain x/z. Preserve those digits as a value;
+    # only an operation requiring a known value (e.g. ==) returns unknown.
     return dict(status='value', value=value, diagnostics=diagnostics)
 
 

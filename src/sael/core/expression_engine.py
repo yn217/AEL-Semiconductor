@@ -147,7 +147,9 @@ def _static_type(item, bindings, scope):
     if kind == 'ref':
         if item['text'] in bindings:
             value = bindings[item['text']]
-            if value.get('type') not in ('Bool', 'Int', 'Bits') or not expr_eval._valid_binding(value):
+            if isinstance(value, dict) and type(value.get('width')) is int and value['width'] > MAX_WIDTH:
+                raise _Stop('limit', 'WIDTH_LIMIT', f'Bits width exceeds {MAX_WIDTH}')
+            if not isinstance(value, dict) or value.get('type') not in ('Bool', 'Int', 'Bits') or not expr_eval._valid_binding(value):
                 raise _Stop('error', 'BAD_BINDING', f"binding {item['text']} is not a valid typed value")
             return _type_of(value)
         return scope.get(item['text']) if scope else None
