@@ -15,6 +15,13 @@ def block(**kw):
 
 
 class View(unittest.TestCase):
+    def test_out_of_range_field_never_allocates_a_giant_mask(self):
+        from sael.core.register_map_view import _register
+        result = _register(dict(id="R", widthBits=8, fields=[
+            dict(name="bad", lsb=0, msb=10**9, resetValue=0, resetKnownMask=0)]))
+        self.assertEqual(result["fields"][0]["reset"]["known"], "unknown")
+        self.assertIn("OUT_OF_RANGE", [f["code"] for f in result["findings"]])
+
     def test_oversized_and_overlapping_arrays_are_reported(self):
         b = block()
         b["registers"] = [dict(STATUS, count=rmv.MAX_ADDRESS_ROWS + 1, strideBytes=4)]
