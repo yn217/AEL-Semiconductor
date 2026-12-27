@@ -1,14 +1,15 @@
 """Acceptance tests for docs/89 (IR-D01..D08, SYS-89-01..04).
 
 Expected values are written from docs/89 §8.3-8.6 and tests/contracts/analysis-engine-cases.json,
-not copied from implementation output. No semiconductor_ir module exists yet (#213-#216, #233),
-so tests that need it fail on purpose; they are not skipped or marked expected-failure.
-The API names used below (semiconductor_ir.*) are a proposal and need contract review.
+not copied from implementation output. Each acceptance item has a positive case and a fault case
+that the check must reject. The API names used below (semiconductor_ir.*) are a proposal and need contract review.
 """
 from pathlib import Path
 import importlib
 import json
+import re
 import sys
+import threading
 import unittest
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
@@ -40,6 +41,45 @@ def elaborate(text, top="top"):
 
 TWO_WIDTHS = "module leaf #(parameter W=1)(input [W-1:0] a); endmodule\n" \
              "module top; wire [7:0] x; wire [15:0] y; leaf #(.W(8)) u8(.a(x)); leaf #(.W(16)) u16(.a(y)); endmodule\n"
+COLLAPSED = TWO_WIDTHS.replace(".W(16)", ".W(8)").replace("wire [15:0] y", "wire [7:0] y")
+BLACKBOX = TWO_WIDTHS.replace("leaf #(.W(16)) u16(.a(y)); endmodule",
+                              "leaf #(.W(16)) u16(.a(y)); missing ub(.a(x)); endmodule")
+
+
+def port_width(item):
+    msb, lsb = re.search(r"\[(\d+):(\d+)\]", item["ports"][0]["type"]).groups()
+    return abs(int(msb) - int(lsb)) + 1
+
+
+def leaf_widths(result):
+    return {r["path"]: port_width(r) for r in result["items"] if r["module"] == "leaf"}
+
+
+def sys_89_01_failures(result, blackbox_type):
+    fails, widths = [], leaf_widths(result)
+    if len(widths) != 2:
+        fails.append("instance count")
+    if sorted(widths.values()) != [8, 16]:
+        fails.append("instance widths")
+    if widths.get("top.u16", 0) <= 8:
+        fails.append("partial slice")
+    if blackbox_type.get("widthState") != "unknown" or blackbox_type.get("width") is not None:
+        fails.append("blackbox")
+    return fails
+
+
+def snapshot_nodes(width):
+    origin = dict(adapter="test", version="1", inputDigest="a" * 64, sourceSpans=[], generatedReason="fixture")
+    base = dict(snapshotId="S1", profileId="P1", layer="syntax", quality="complete", origin=origin)
+    msb = width - 1
+    return [
+        dict(base, id="U-leaf", kind="DesignUnit", name="leaf", unitKind="module",
+             declarationRefs=[], parameterRefs=[], portRefs=["P-a"]),
+        dict(base, id="P-a", kind="Port", ownerRef="U-leaf", name="a", direction="input", typeRef="T-a", domainRefs=[]),
+        dict(base, id="T-a", kind="Type", typeKind="Bits", widthState="known", width=str(width),
+             signedness="unsigned", logicStates="2-state", dimensions=dict(packed=[dict(left=msb, right=0)], unpacked=[]),
+             unit=None, domain=None),
+    ]
 
 
 class SemiconductorIrAcceptance(unittest.TestCase):
@@ -173,6 +213,87 @@ class SemiconductorIrAcceptance(unittest.TestCase):
         self.assertEqual(m.record_run("oracle", True, "test", "failed")["verdict"], "fail")
         self.assertEqual(m.record_run("oracle", True, "test", "some output")["verdict"], "incomplete")
         self.assertEqual(m.record_run("oracle", True, "test", dict(status="pass", exitCode=1))["verdict"], "fail")
+
+    def test_IR_D01_each_instance_keeps_its_declared_width(self):
+        self.assertEqual(leaf_widths(elaborate(TWO_WIDTHS)), {"top.u8": 8, "top.u16": 16})
+
+    def test_IR_D01_collapsed_widths_fail_the_declared_check(self):
+        self.assertNotEqual(leaf_widths(elaborate(COLLAPSED)), {"top.u8": 8, "top.u16": 16})
+
+    def test_IR_D04_out_of_range_constant_index_is_rejected(self):
+        with self.assertRaises(ValueError):
+            ir().select_dependency(width=8, index=8)
+
+    def test_IR_D05_acyclic_signals_have_no_scc(self):
+        self.assertEqual(ir().signal_sccs([("x", "y"), ("y", "z")]), [])
+
+    def test_IR_D07_span_backed_node_is_not_marked_generated(self):
+        node = ir().make_node(kind="Assignment", sourceSpans=[dict(artifactId="a", start=0, end=3)])
+        self.assertEqual(len(node["origin"]["sourceSpans"]), 1)
+        self.assertNotIn("generatedReason", node["origin"])
+
+    def test_IR_D08_update_snapshot_equals_full_build(self):
+        m = ir()
+        old = m.build_snapshot(snapshot_nodes(8), "S1", "P1")
+        full = m.build_snapshot(snapshot_nodes(16), "S1", "P1")
+        self.assertEqual(full["quarantined"], {})
+        new = m.update_snapshot(old, upsert=[snapshot_nodes(16)[2]])
+        self.assertEqual(new.digest, full.digest)
+        self.assertNotEqual(old.digest, full.digest)
+
+    def test_SYS_89_01_four_distinctions_on_one_fixture(self):
+        self.assertEqual(sys_89_01_failures(elaborate(TWO_WIDTHS), ir().unresolved_type("missing", "a")), [])
+        blackbox = elaborate(BLACKBOX)
+        self.assertEqual(blackbox["status"], "error")
+        self.assertEqual([(u["kind"], u["name"]) for u in blackbox["unresolved"]], [("module", "missing")])
+        self.assertEqual(ir().slice_bits(width=16, msb=7, lsb=0)["length"], 8)
+
+    def test_SYS_89_01_collapsed_or_zero_width_is_reported(self):
+        fails = sys_89_01_failures(elaborate(COLLAPSED), dict(width=0, widthState="known"))
+        self.assertEqual(fails, ["instance widths", "partial slice", "blackbox"])
+
+    def test_SYS_89_03_cancelled_publication_keeps_canonical(self):
+        m = ir()
+        cancel = threading.Event()
+        cancel.set()
+        with TemporaryDirectory() as tmp:
+            canon = Path(tmp) / "canon.json"
+            canon.write_text('{"v":1}', encoding="utf8")
+            self.assertEqual(m.publish_snapshot(canon, {"v": 2}, cancel_event=cancel)["status"], "cancelled")
+            self.assertEqual(canon.read_text(encoding="utf8"), '{"v":1}')
+            self.assertEqual([p.name for p in Path(tmp).iterdir()], ["canon.json"])
+            self.assertEqual(m.publish_snapshot(canon, {"v": 2}, cancel_event=threading.Event())["status"], "published")
+
+    def test_SYS_89_03_unsupported_data_keeps_canonical(self):
+        m = ir()
+        with TemporaryDirectory() as tmp:
+            canon = Path(tmp) / "canon.json"
+            canon.write_text('{"v":1}', encoding="utf8")
+            self.assertEqual(m.publish_snapshot(canon, {"v": object()})["status"], "unsupported")
+            self.assertEqual(canon.read_text(encoding="utf8"), '{"v":1}')
+            self.assertEqual([p.name for p in Path(tmp).iterdir()], ["canon.json"])
+
+    def test_SYS_89_04_run_record_is_persisted_and_read_back(self):
+        m = ir()
+        rec = m.record_run(oracle="analysis-engine-cases.json", executed=True, command="python -m unittest x", result="ok")
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp) / "run.json"
+            self.assertEqual(m.save_run(rec, path)["status"], "published")
+            back = m.load_run(path)
+        self.assertEqual(back, rec)
+        self.assertEqual(back["verdict"], "pass")
+        self.assertTrue(back["oracle"] and back["command"] and back["result"])
+
+    def test_SYS_89_04_missing_oracle_or_unexecuted_run_is_not_read_back_as_pass(self):
+        m = ir()
+        records = [m.record_run(oracle=None, executed=True, command="c", result="ok"),
+                   m.record_run(oracle="o", executed=False),
+                   m.record_run(oracle="o", executed=True, result="ok")]
+        with TemporaryDirectory() as tmp:
+            for i, rec in enumerate(records):
+                path = Path(tmp) / ("run%d.json" % i)
+                m.save_run(rec, path)
+                self.assertNotEqual(m.load_run(path)["verdict"], "pass")
 
 
 if __name__ == "__main__":

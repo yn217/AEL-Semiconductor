@@ -2009,14 +2009,24 @@ def analyze_incremental(previous, spec, force_wrong=False):
     return {"files": copy.deepcopy(files)}
 
 
-def publish_snapshot(path, data, fail=False):
-    """Write data to path via a temp file and os.replace; on failure the existing file is untouched."""
+def publish_snapshot(path, data, fail=False, cancel_event=None):
+    """Write data to path via a temp file and os.replace.
+
+    Failed, cancelled or unserializable publications report their status and leave the existing file untouched.
+    """
     path = Path(path)
     tmp = path.with_name(path.name + ".tmp")
     try:
-        tmp.write_text(json.dumps(data, sort_keys=True), encoding="utf8")
+        text = json.dumps(data, sort_keys=True)
+    except (TypeError, ValueError) as exc:
+        return {"status": "unsupported", "reason": str(exc)}
+    try:
+        tmp.write_text(text, encoding="utf8")
         if fail:
             raise OSError("publication failed before replace")
+        if cancel_event is not None and cancel_event.is_set():
+            tmp.unlink()
+            return {"status": "cancelled", "reason": "publication cancelled before replace"}
         os.replace(tmp, path)
     except OSError as exc:
         if tmp.exists():
@@ -2041,3 +2051,12 @@ def record_run(oracle, executed, command=None, result=None):
     else:
         verdict = "incomplete"
     return {"verdict": verdict, "oracle": oracle, "command": command, "result": result, "executed": bool(executed)}
+
+
+def save_run(record, path):
+    """Persist a run record (oracle, reproduction command, evidence) with the same atomic publication as snapshots."""
+    return publish_snapshot(path, record)
+
+
+def load_run(path):
+    return json.loads(Path(path).read_text(encoding="utf8"))
