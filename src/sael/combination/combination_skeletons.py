@@ -1,11 +1,22 @@
 """Paged manual operation skeletons from a snapshot-bound candidate catalog."""
 from combination_catalog import CombinationCatalog
 from exploration_plan import KINDS, new_cursor, page, scope_statement, skeleton_at, skeleton_count
+from exploration_status import completion
 from integer_partitions import digest
 import exploration_queue as queue
 from datetime import datetime, timedelta, timezone
 import json
 import re
+
+
+def _progress(conn, run_id):
+    state = queue.progress(conn, run_id)
+    statuses = {row["target_key"]: row["status"] for row in conn.execute(
+        "SELECT target_key, status FROM exploration_item WHERE run_id=?", (run_id,))}
+    total = None if state["total"] is None else int(state["total"])
+    stages = completion(total, int(state["enumerated"]), state["exhausted"], statuses,
+                        budget_stopped=state["budgetExhausted"])
+    return dict(state, completion=stages)
 
 
 def register_page(model, entries, kind, operations, conn, run_id, size=100):
@@ -43,14 +54,14 @@ def register_page(model, entries, kind, operations, conn, run_id, size=100):
             raise
     state = queue.progress(conn, run_id)
     if state["exhausted"]:
-        return dict(runId=run_id, progress=state, page=None, evaluated=False)
+        return dict(runId=run_id, progress=_progress(conn, run_id), page=None, evaluated=False)
     cursor = dict(planId=plan["id"], revision=plan["revision"],
                   nextOrdinal=state["enumerated"], exhausted=False)
     result = explore(model, entries, kind, operations, cursor, size)
     end = result["cursor"]
     items = [(row["ordinal"], digest([plan["id"], row["ordinal"]])) for row in result["rows"]]
     queue.save_page(conn, run_id, state["enumerated"], items, end["nextOrdinal"], end["exhausted"], now)
-    return dict(runId=run_id, progress=queue.progress(conn, run_id), page=result, evaluated=False)
+    return dict(runId=run_id, progress=_progress(conn, run_id), page=result, evaluated=False)
 
 
 def work_run(model, conn, run_id, request_id, action, params, now=None):
@@ -99,7 +110,7 @@ def work_run(model, conn, run_id, request_id, action, params, now=None):
         return dict(action=action, state=queue.finalize(conn, run_id, now, bool(params.get("budgetStopped"))))
 
     response = queue.submit_request(conn, model.config["projectId"], request_id, digest([action, params]), run_id, respond)
-    return dict(runId=run_id, response=response, progress=queue.progress(conn, run_id))
+    return dict(runId=run_id, response=response, progress=_progress(conn, run_id))
 
 
 def inspect_run(model, entries, kind, operations, conn, run_id, start="0", size=100):
@@ -132,7 +143,7 @@ def inspect_run(model, entries, kind, operations, conn, run_id, start="0", size=
             rows.append(dict(item, targetKey=stored["target_key"], state=stored["status"],
                              output=json.loads(stored["output_json"]) if stored["output_json"] else None))
     end = offset + count
-    return dict(runId=run_id, progress=state, rows=rows,
+    return dict(runId=run_id, progress=_progress(conn, run_id), rows=rows,
                 next=str(end) if end < registered else None, readOnly=True)
 
 
