@@ -1,0 +1,184 @@
+{
+  "sourceRevisionAtStart": "660c543a23473117135b2df99e6b83906cc4919f",
+  "trackedChanges": true,
+  "sourceNote": "Concurrent working tree; bundle manifest hashes identify tested contents. Full source-diff.json is included in each generated bundle.",
+  "python": "3.10.9 (tags/v3.10.9:1dd9be6, Dec  6 2022, 20:01:21) [MSC v.1934 64 bit (AMD64)]",
+  "platform": "Windows-10-10.0.19045-SP0",
+  "command": "python -B tests/bundle_install_smoke.py <wheelhouse> <new-output-directory>",
+  "result": "passed",
+  "checks": [
+    "manifest before and after startup",
+    "offline install",
+    "pip check",
+    "Workbench HTTP",
+    "fixture snapshot"
+  ],
+  "untested": [
+    "Linux installation",
+    "independent approval"
+  ],
+  "bundles": [
+    {
+      "bundle": "new",
+      "manifestSha256": "036e68c92a866ab7a0d053c93e7b76f64b671e0f4b582aa047f7d0d3411909b5",
+      "packages": [
+        {
+          "name": "attrs",
+          "version": "26.1.0",
+          "license": "MIT",
+          "file": "attrs-26.1.0-py3-none-any.whl",
+          "sha256": "c647aa4a12dfbad9333ca4e71fe62ddc36f4e63b2d260a37a8b83d2f043ac309"
+        },
+        {
+          "name": "jsonschema",
+          "version": "4.26.0",
+          "license": "MIT",
+          "file": "jsonschema-4.26.0-py3-none-any.whl",
+          "sha256": "d489f15263b8d200f8387e64b4c3a75f06629559fb73deb8fdfb525f2dab50ce"
+        },
+        {
+          "name": "jsonschema-specifications",
+          "version": "2025.9.1",
+          "license": "MIT",
+          "file": "jsonschema_specifications-2025.9.1-py3-none-any.whl",
+          "sha256": "98802fee3a11ee76ecaca44429fda8a41bff98b00a0f2838151b113f210cc6fe"
+        },
+        {
+          "name": "pypdf",
+          "version": "6.9.2",
+          "license": "BSD-3-Clause",
+          "file": "pypdf-6.9.2-py3-none-any.whl",
+          "sha256": "662cf29bcb419a36a1365232449624ab40b7c2d0cfc28e54f42eeecd1fd7e844"
+        },
+        {
+          "name": "pyslang",
+          "version": "11.0.0",
+          "license": "Copyright (c) 2015-2026 Michael Popoloski\n         \n         Permission is hereby granted, free of charge, to any person obtaining a copy\n         of this software and associated documentation files (the \"Software\"), to deal\n         in the Software without restriction, including without limitation the rights\n         to use, copy, modify, merge, publish, distribute, sublicense, and/or sell\n         copies of the Software, and to permit persons to whom the Software is\n         furnished to do so, subject to the following conditions:\n         \n         The above copyright notice and this permission notice shall be included in\n         all copies or substantial portions of the Software.\n         \n         THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\n         IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\n         FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\n         AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER\n         LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,\n         OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN\n         THE SOFTWARE.\n         ",
+          "file": "pyslang-11.0.0-cp310-cp310-win_amd64.whl",
+          "sha256": "e3f27d44b95cc2d501a17f81f51f5c7f844a0cc2e1cf3e7d6b25e56950b35ec1"
+        },
+        {
+          "name": "PyYAML",
+          "version": "6.0.3",
+          "license": "MIT",
+          "file": "pyyaml-6.0.3-cp310-cp310-win_amd64.whl",
+          "sha256": "bdb2c67c6c1390b63c6ff89f210c8fd09d9a1217a465701eac7316313c915e4c"
+        },
+        {
+          "name": "referencing",
+          "version": "0.37.0",
+          "license": "MIT",
+          "file": "referencing-0.37.0-py3-none-any.whl",
+          "sha256": "381329a9f99628c9069361716891d34ad94af76e461dcb0335825aecc7692231"
+        },
+        {
+          "name": "rpds-py",
+          "version": "0.30.0",
+          "license": "MIT",
+          "file": "rpds_py-0.30.0-cp310-cp310-win_amd64.whl",
+          "sha256": "1726859cd0de969f88dc8673bdd954185b9104e05806be64bcd87badbe313169"
+        },
+        {
+          "name": "typing_extensions",
+          "version": "4.16.0",
+          "license": "PSF-2.0",
+          "file": "typing_extensions-4.16.0-py3-none-any.whl",
+          "sha256": "481caa481374e813c1b176ada14e97f1f67a4539ce9cfeb3f350d78d6370c2e8"
+        },
+        {
+          "name": "z3-solver",
+          "version": "4.13.4.0",
+          "license": "MIT License",
+          "file": "z3_solver-4.13.4.0-py3-none-win_amd64.whl",
+          "sha256": "fafb65d7bb04db93e4a46f4357042fd53b420b412db66f0a0053612ed15024ca"
+        }
+      ],
+      "sourceDiffCounts": {
+        "added": 14,
+        "removed": 3329,
+        "modified": 0
+      }
+    },
+    {
+      "bundle": "existing",
+      "manifestSha256": "c684b4f826792d05bacd9900dd458e6614c316225cb337314103be92448cf27f",
+      "packages": [
+        {
+          "name": "attrs",
+          "version": "26.1.0",
+          "license": "MIT",
+          "file": "attrs-26.1.0-py3-none-any.whl",
+          "sha256": "c647aa4a12dfbad9333ca4e71fe62ddc36f4e63b2d260a37a8b83d2f043ac309"
+        },
+        {
+          "name": "jsonschema",
+          "version": "4.26.0",
+          "license": "MIT",
+          "file": "jsonschema-4.26.0-py3-none-any.whl",
+          "sha256": "d489f15263b8d200f8387e64b4c3a75f06629559fb73deb8fdfb525f2dab50ce"
+        },
+        {
+          "name": "jsonschema-specifications",
+          "version": "2025.9.1",
+          "license": "MIT",
+          "file": "jsonschema_specifications-2025.9.1-py3-none-any.whl",
+          "sha256": "98802fee3a11ee76ecaca44429fda8a41bff98b00a0f2838151b113f210cc6fe"
+        },
+        {
+          "name": "pypdf",
+          "version": "6.9.2",
+          "license": "BSD-3-Clause",
+          "file": "pypdf-6.9.2-py3-none-any.whl",
+          "sha256": "662cf29bcb419a36a1365232449624ab40b7c2d0cfc28e54f42eeecd1fd7e844"
+        },
+        {
+          "name": "pyslang",
+          "version": "11.0.0",
+          "license": "Copyright (c) 2015-2026 Michael Popoloski\n         \n         Permission is hereby granted, free of charge, to any person obtaining a copy\n         of this software and associated documentation files (the \"Software\"), to deal\n         in the Software without restriction, including without limitation the rights\n         to use, copy, modify, merge, publish, distribute, sublicense, and/or sell\n         copies of the Software, and to permit persons to whom the Software is\n         furnished to do so, subject to the following conditions:\n         \n         The above copyright notice and this permission notice shall be included in\n         all copies or substantial portions of the Software.\n         \n         THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\n         IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\n         FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\n         AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER\n         LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,\n         OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN\n         THE SOFTWARE.\n         ",
+          "file": "pyslang-11.0.0-cp310-cp310-win_amd64.whl",
+          "sha256": "e3f27d44b95cc2d501a17f81f51f5c7f844a0cc2e1cf3e7d6b25e56950b35ec1"
+        },
+        {
+          "name": "PyYAML",
+          "version": "6.0.3",
+          "license": "MIT",
+          "file": "pyyaml-6.0.3-cp310-cp310-win_amd64.whl",
+          "sha256": "bdb2c67c6c1390b63c6ff89f210c8fd09d9a1217a465701eac7316313c915e4c"
+        },
+        {
+          "name": "referencing",
+          "version": "0.37.0",
+          "license": "MIT",
+          "file": "referencing-0.37.0-py3-none-any.whl",
+          "sha256": "381329a9f99628c9069361716891d34ad94af76e461dcb0335825aecc7692231"
+        },
+        {
+          "name": "rpds-py",
+          "version": "0.30.0",
+          "license": "MIT",
+          "file": "rpds_py-0.30.0-cp310-cp310-win_amd64.whl",
+          "sha256": "1726859cd0de969f88dc8673bdd954185b9104e05806be64bcd87badbe313169"
+        },
+        {
+          "name": "typing_extensions",
+          "version": "4.16.0",
+          "license": "PSF-2.0",
+          "file": "typing_extensions-4.16.0-py3-none-any.whl",
+          "sha256": "481caa481374e813c1b176ada14e97f1f67a4539ce9cfeb3f350d78d6370c2e8"
+        },
+        {
+          "name": "z3-solver",
+          "version": "4.13.4.0",
+          "license": "MIT License",
+          "file": "z3_solver-4.13.4.0-py3-none-win_amd64.whl",
+          "sha256": "fafb65d7bb04db93e4a46f4357042fd53b420b412db66f0a0053612ed15024ca"
+        }
+      ],
+      "sourceDiffCounts": {
+        "added": 0,
+        "removed": 0,
+        "modified": 0
+      }
+    }
+  ]
+}

@@ -36,6 +36,8 @@ Linuxでは同じ手順で配布物を作成し、`sh sael-offline/install.sh` �
 
 Windows 10 / Python 3.10.9 と WSL Ubuntu / Python 3.10.22 で、配布物の作成、依存のオフライン導入、WorkbenchのHTTP応答とsnapshot取得を確認した。導入後の起動確認は `python tests/bundle_smoke.py <配布物> <仮想環境のpython>` を開発リポジトリから実行する。
 
+新規配布物と配布物からの再ビルドをそれぞれ隔離導入する場合は、対象環境用の wheelhouse を用意し、`python tests/bundle_install_smoke.py wheelhouse <新規出力ディレクトリ>` を実行する。両方の manifest、依存関係、既存 fixture の HTTP 起動を検査する。出力先の `evidence.json` に依存のハッシュと元ファイルとの差分を記録する。出力先は既存ディレクトリを指定できない。
+
 アンインストール時は停止後、配布物と対応する仮想環境を削除する。プロジェクトの正本とユーザー索引キャッシュは別管理とする。
 
 ## 2. 起動と停止
