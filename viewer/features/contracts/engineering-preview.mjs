@@ -6,7 +6,9 @@ export function setupEngineeringPreview(button, {request, snapshot}) {
     '<p>固定版の入力を使い、読み取り専用で候補を評価します。</p>' +
     '<label>解析 <select data-kind><option value="gap">検証漏れの反証</option>' +
     '<option value="reachability">到達性と有限閉包</option><option value="two_cycle">2サイクル組合せ</option>' +
-    '<option value="ip_integration">IP統合契約</option><option value="checker">Checker観測</option></select></label>' +
+    '<option value="ip_integration">IP統合契約</option><option value="checker">Checker観測</option>' +
+    '<option value="stimulus">刺激と受付</option><option value="drain">Transaction残留</option>' +
+    '<option value="policy">AIポリシー</option></select></label>' +
     '<label>入力 JSON<textarea data-input rows="12" cols="65"></textarea></label>' +
     '<button data-load>評価</button><p data-status role="status"></p><pre data-result></pre>';
   document.body.append(dialog);
@@ -17,7 +19,10 @@ export function setupEngineeringPreview(button, {request, snapshot}) {
     two_cycle:{scope:{planId:'PLAN',snapshotId:snapshot.snapshotId,profileId:snapshot.profileId,catalogDigest:'DIGEST'},
       events:{},first:'A',second:'B',prefixes:[[]]},
     ip_integration:{binding:{snapshot:snapshot.snapshotId,profile:snapshot.profileId,producerRef:'P',consumerRef:'C'},endpoints:[]},
-    checker:{case:{},checker:{},specification:{snapshotId:snapshot.snapshotId,profileId:snapshot.profileId},binding:{}}
+    checker:{case:{},checker:{},specification:{snapshotId:snapshot.snapshotId,profileId:snapshot.profileId},binding:{}},
+    stimulus:{plan:{},observations:[],manifest:{}},
+    drain:{events:[],contract:{},window:{},testStatus:'not_run'},
+    policy:{policy:{},providerId:'local',isLocal:true,sensitivity:'internal'}
   };
   function reset() {
     $('[data-input]').value = JSON.stringify(templates[$('[data-kind]').value], null, 2);

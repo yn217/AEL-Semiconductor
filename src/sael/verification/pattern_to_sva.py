@@ -8,6 +8,12 @@ import re
 IDENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 RESERVED = {"assert", "assume", "cover", "property", "module", "begin", "end", "disable", "iff", "posedge",
             "negedge", "logic", "wire", "reg", "input", "output", "if", "else", "bind", "restrict"}
+RESERVED.update("""always always_comb always_ff always_latch and assign automatic bit byte case casex casez class
+checker clocking const default endcase endclass endclocking endfunction endgenerate endinterface endmodule
+endpackage endproperty endsequence endtask enum event expect for force foreach forever fork function generate
+genvar import inout int integer interface join localparam logic longint modport package parameter program real
+ref repeat return shortint signed static string struct task time typedef union unsigned virtual void wait while
+with""".split())
 OFFSET_OP = {0: "|->", 1: "|=>"}
 POST_MARK = "post["
 
@@ -19,15 +25,22 @@ def _ident(value):
 def _terms(items, observables=None):
     if not isinstance(items, list) or not items:
         return None, "terms missing"
-    parts = []
+    parts, signals = [], set()
     for t in items:
-        if not isinstance(t, dict) or not _ident(t.get("signal")) or t.get("value") not in (0, 1) \
-                or isinstance(t.get("value"), bool):
+        if not isinstance(t, dict) or not _ident(t.get("signal")) or type(t.get("value")) is not int \
+                or t["value"] not in (0, 1):
             return None, "term must be {signal: identifier, value: 0|1}"
+        if t["signal"] in signals:
+            return None, "duplicate signal term: " + t["signal"]
+        signals.add(t["signal"])
         if observables is not None and t["signal"] not in observables:
             return None, "signal not among checkpoint observables: " + t["signal"]
         parts.append(t["signal"] if t["value"] else "!" + t["signal"])
     return " && ".join(parts), None
+
+
+def reference_list(value):
+    return isinstance(value, list) and all(isinstance(v, str) and v.strip() for v in value) and len(set(value)) == len(value)
 
 
 def _label(cp_id):
@@ -42,6 +55,7 @@ def precondition_text_entries(pattern):
 def convert(pattern, bindings):
     """bindings: {checkpointId: {clock, resetSignal?, antecedent:[term], result:[term], offset:0|1,
     inputsStable: true, sourceAnchorRefs?}}. Returns a GenerationResult-like dict."""
+    bindings = bindings if isinstance(bindings, dict) else {}
     artifacts, unsupported, needs_input, unconverted, seen = [], [], [], [], set()
     stim_ids = {s.get("id") for s in pattern.get("stimulus", [])}
     checkpoints = pattern.get("expected", [])
@@ -54,9 +68,12 @@ def convert(pattern, bindings):
                                observationRefs=list(cp.get("observables", [])), preconditionRefs=pre_ids,
                                reason=reason))
 
-        b = (bindings or {}).get(cid)
+        b = bindings.get(cid)
         if b is None:
             reject(needs_input, "no binding supplied; natural-language expectation is not converted")
+            continue
+        if not isinstance(b, dict):
+            reject(unsupported, "binding must be an object")
             continue
         if POST_MARK in str(cp.get("timing", "")):
             reject(unsupported, "post/next-sample observation needs an approved observation adapter")
@@ -64,7 +81,7 @@ def convert(pattern, bindings):
         if cp.get("stimulusRef") not in stim_ids:
             reject(unsupported, "stimulusRef does not resolve in the pattern")
             continue
-        if not _ident(b.get("clock")) or b.get("offset") not in OFFSET_OP or isinstance(b.get("offset"), bool):
+        if not _ident(b.get("clock")) or type(b.get("offset")) is not int or b["offset"] not in OFFSET_OP:
             reject(needs_input, "clock identifier and offset (0|1) are required")
             continue
         if b.get("inputsStable") is not True:
@@ -91,8 +108,14 @@ def convert(pattern, bindings):
             continue
         pre = b.get("preconditionRefs", [])
         known_pre = {p.get("id") for p in pattern.get("preconditions", [])}
-        if not isinstance(pre, list) or any(p not in known_pre for p in pre):
+        if not reference_list(pre) or any(p not in known_pre for p in pre):
             reject(unsupported, "preconditionRefs do not resolve in the pattern")
+            continue
+        if not reference_list(b.get("sourceAnchorRefs", [])):
+            reject(unsupported, "sourceAnchorRefs must be a list of distinct references")
+            continue
+        if "preconditionRefs" in cp and not reference_list(cp["preconditionRefs"]):
+            reject(unsupported, "checkpoint preconditionRefs must be a list of distinct references")
             continue
         required_pre = set(cp.get('preconditionRefs', known_pre))
         if not required_pre <= set(pre):

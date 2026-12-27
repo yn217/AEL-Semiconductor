@@ -41,6 +41,19 @@ def evaluate_preview(kind, data, snapshot, profile):
         if any(p["specification"].get(k) != v for k, v in (("snapshotId", snapshot), ("profileId", profile))):
             raise ValueError("checker scope differs")
         result = assess_observations(p["case"], p["checker"], p["specification"], p["binding"])
+    elif kind == "stimulus":
+        from sael.analysis.stimulus_event_preview import match_events
+        result = match_events(p["plan"], p["observations"], p["manifest"])
+    elif kind == "drain":
+        from sael.review.transaction_drain_audit import audit_drain
+        result = audit_drain(p["events"], contract=p["contract"], window=p["window"],
+                             test_status=p.get("testStatus"))
+    elif kind == "policy":
+        from sael.ai.ai_policy_gate import evaluate_policy
+        # Preview cannot enable external transmission or invoke a provider.
+        result = evaluate_policy(p.get("policy"), provider_id=p.get("providerId"),
+                                 is_local=p.get("isLocal"), sensitivity=p.get("sensitivity"),
+                                 external_send_enabled=False)
     else:
         raise ValueError("unsupported preview kind")
     return dict(kind=kind, result=result, candidateOnly=True)
