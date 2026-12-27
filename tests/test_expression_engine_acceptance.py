@@ -64,6 +64,16 @@ class ExprD02(unittest.TestCase):
         r = run('-7 % 3')
         self.assertEqual((r['status'], val(r)), ('value', -1))
 
+    def test_positive_dividend_with_negative_divisor(self):
+        self.assertEqual(val(run('7 / -3')), -2)
+        self.assertEqual(val(run('7 % -3')), 1)
+
+    def test_negative_dividend_by_zero_is_error(self):
+        for text in ('-7 / 0', '-7 % 0'):
+            r = run(text)
+            self.assertEqual(r['status'], 'error', text)
+            self.assertNotIn('value', r, text)
+
 
 class ExprD03(unittest.TestCase):
     def test_case_equality_self_compare_is_true(self):
@@ -136,6 +146,24 @@ class ExprD07(unittest.TestCase):
         r = run('a + b', dict(a=self.cyc('clk_a'), b=self.cyc('clk_a')))
         self.assertEqual((r['status'], val(r)), ('value', 2))
 
+    def test_cross_domain_through_min_max_rejected(self):
+        r = run('max(a, a) + max(b, b)', dict(a=self.cyc('clk_a'), b=self.cyc('clk_b')))
+        self.assertEqual((r['status'], codes(r)[-1]), ('error', 'DOMAIN_MISMATCH'))
+
+    def test_cross_domain_inside_min_rejected(self):
+        r = run('min(a, b)', dict(a=self.cyc('clk_a'), b=self.cyc('clk_b')))
+        self.assertEqual((r['status'], codes(r)[-1]), ('error', 'DOMAIN_MISMATCH'))
+
+    def test_cross_domain_through_min_max_comparison_rejected(self):
+        r = run('max(a, a) == max(b, b)', dict(a=self.cyc('clk_a'), b=self.cyc('clk_b')))
+        self.assertEqual((r['status'], codes(r)[-1]), ('error', 'DOMAIN_MISMATCH'))
+
+    def test_same_domain_through_min_max_accepted_and_keeps_domain(self):
+        bindings = dict(a=self.cyc('clk_a'), b=self.cyc('clk_a'))
+        r = run('max(a, a) + max(b, b)', bindings)
+        self.assertEqual((r['status'], val(r)), ('value', 2))
+        self.assertEqual(r['value']['domain'], 'clk_a')
+
 
 class ExprD08(unittest.TestCase):
     def test_disallowed_function_rejected(self):
@@ -179,7 +207,9 @@ class ExprD09(unittest.TestCase):
 class Sys9001(unittest.TestCase):
     def test_8bit_unsigned_255_plus_1_8bit_vs_extended(self):
         self.assertEqual(val(run('255 + 1')), 256)
-        self.assertNotEqual(run("8'hff + 8'h01")['status'], 'value')
+        r = run("8'hff + 8'h01")
+        self.assertEqual((r['status'], codes(r)[-1]), ('unsupported', 'BITS_ARITHMETIC'))
+        self.assertNotIn('value', r)
 
     def test_x_comparison(self):
         self.assertEqual(run("x == 4'h0", dict(x=bits('00x0')))['status'], 'unknown')
@@ -188,6 +218,14 @@ class Sys9001(unittest.TestCase):
     def test_signed_comparison(self):
         self.assertIs(val(run('x < y', dict(x=bits('1111', True), y=bits('0001', True)))), True)
         self.assertIs(val(run('x < y', dict(x=bits('1111'), y=bits('0001')))), False)
+
+    def test_ordered_comparison_with_x_is_unknown(self):
+        r = run('x < y', dict(x=bits('1x'), y=bits('01')))
+        self.assertEqual((r['status'], codes(r)), ('unknown', ['FOUR_STATE']))
+
+    def test_signed_and_unsigned_mixed_comparison_rejected(self):
+        r = run('x < y', dict(x=bits('1111', True), y=bits('0001')))
+        self.assertEqual(r['status'], 'error')
 
     def test_unknown_or_mismatched_width_rejected(self):
         self.assertEqual(run("x == 8'hff", dict(x=bits('1111')))['status'], 'error')
@@ -233,6 +271,17 @@ class Sys9003(unittest.TestCase):
         self.assertEqual((r['status'], codes(r)), ('cancelled', ['CANCELLED']))
         self.assertNotIn('value', r)
 
+    def test_no_cancellation_request_evaluates_normally(self):
+        r = run('1 + 2', cancelled=lambda: False)
+        self.assertEqual((r['status'], val(r)), ('value', 3))
+
+    def test_context_mismatch_leaves_bindings_unchanged(self):
+        b = dict(x=dict(bits('1'), snapshotId='s2', profileId='p1'), y=dict(bits('1'), snapshotId='s1', profileId='p1'))
+        before = json.dumps(b, sort_keys=True)
+        r = expr_eval.evaluate_in_context('x == y', dict(snapshotId='s1', profileId='p1'), b)
+        self.assertEqual(r['status'], 'error')
+        self.assertEqual(json.dumps(b, sort_keys=True), before)
+
     def test_successful_evaluation_has_no_failure_diagnostic(self):
         r = run('x == y', dict(x=bits('1'), y=bits('1')))
         self.assertEqual((r['status'], r['diagnostics']), ('value', []))
@@ -257,6 +306,14 @@ class Sys9004(unittest.TestCase):
         self.assertEqual(len(first), 64)
         self.assertEqual(first, run("x == 4'hf", dict(x=bits('1111')))['inputDigest'])
         self.assertNotEqual(first, run("x == 4'hf", dict(x=bits('0000')))['inputDigest'])
+
+    def test_input_digest_changes_with_expression_text_and_context(self):
+        bindings = dict(x=bits('1111'))
+        base = expr_eval.evaluate_condition("x == 4'hf", bindings, context=dict(snapshotId='s1'))['inputDigest']
+        other_text = expr_eval.evaluate_condition("x != 4'h0", bindings, context=dict(snapshotId='s1'))['inputDigest']
+        other_ctx = expr_eval.evaluate_condition("x == 4'hf", bindings, context=dict(snapshotId='s2'))['inputDigest']
+        self.assertNotEqual(base, other_text)
+        self.assertNotEqual(base, other_ctx)
 
     def test_unexecuted_contract_is_not_a_pass(self):
         self.assertEqual(oracle_verdict(CASES['expression'][0], None), 'not_run')
