@@ -727,6 +727,35 @@ class ReferenceKindTest(unittest.TestCase):
         self.assertIn(("elaborated", "J"), result["isolated"])
 
 
+class NullReferenceTest(unittest.TestCase):
+    def test_null_required_reference_is_quarantined_without_raising(self):
+        cases = (
+            ("A", [unit("U"), port("A", "U", None), vtype("T", 7, 0)]),
+            ("S", [unit("U"), signal("S", "U", None)]),
+            ("E", [unit("U"), inst("I"), port("A", "U", "T"), vtype("T", 7, 0),
+                   dict(endpoint("E", None, instance="I"))]),
+            ("K", [unit("U"), port("A", "U", "T"), vtype("T", 7, 0),
+                   dict(assign("K", None, "A"), layer="elaborated")]),
+        )
+        for node_id, nodes in cases:
+            with self.subTest(node=node_id):
+                snap = build(nodes)
+                self.assertIn(node_id, snap["quarantined"])
+                self.assertNotIn(node_id, snap["nodes"])
+                self.assertNotEqual(snap["quality"], "complete")
+
+    def test_optional_null_reference_is_still_accepted(self):
+        snap = build([unit("U"), inst("I", parent=None), port("A", "U", "T"), vtype("T", 7, 0)])
+        self.assertNotIn("I", snap["quarantined"])
+
+    def test_non_list_source_spans_is_quarantined_without_raising(self):
+        node = port("A", "U", "T")
+        node["origin"]["sourceSpans"] = 5
+        snap = build([unit("U"), node, vtype("T", 7, 0)])
+        self.assertIn("A", snap["quarantined"])
+        self.assertNotIn("A", snap["nodes"])
+
+
 class PipelineRobustnessTest(unittest.TestCase):
     def test_list_or_non_string_ids_are_isolated_without_raising(self):
         snap = build([unit("U"), port("A", "U", ["T"]), vtype("T", 7, 0)])

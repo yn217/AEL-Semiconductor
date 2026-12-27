@@ -1190,6 +1190,7 @@ DEP_KINDS = {"data", "control", "connect", "clock", "reset"}
 CERTAINTY = {"conservative", "unknown"}
 SPAN_LAYERS = {"syntax", "elaborated"}
 READ_KINDS = ("Endpoint", "Port", "Signal")
+NON_NULL_REFS = ("typeRef", "portOrSignalRef", "targetRef")
 SINGLE_REFS = {"parentRef", "definitionRef", "ownerRef", "typeRef", "instanceRef", "portOrSignalRef",
                "targetRef", "exprRef", "processRef", "signalRef", "fromRef", "toRef", "connectionRef"}
 LIST_REFS = {"declarationRefs", "parameterRefs", "portRefs", "domainRefs", "eventRefs", "assignmentRefs",
@@ -1269,6 +1270,8 @@ def check_format(node, snapshot_id, profile_id):
         for f in ("adapter", "version"):
             if not _nonempty(origin.get(f)):
                 errors.append("origin.%s must be a non-empty string" % f)
+        if not isinstance(origin.get("sourceSpans", []), list):
+            errors.append("origin.sourceSpans must be a list")
         if not isinstance(origin.get("inputDigest"), str) or DIGEST_PATTERN.fullmatch(origin["inputDigest"]) is None:
             errors.append("origin.inputDigest must be a sha256 digest")
     errors.extend("parser output never carries approval flags: " + f for f in APPROVAL_FIELDS if f in node)
@@ -1277,6 +1280,9 @@ def check_format(node, snapshot_id, profile_id):
     for field in KINDS[kind]:
         if field not in node:
             errors.append("missing field: " + field)
+    for field in NON_NULL_REFS:
+        if field in node and node[field] is None:
+            errors.append("%s must not be null" % field)
     for field in sorted(SINGLE_REFS):
         if node.get(field) is not None and not _is_id(node[field]):
             errors.append("%s must be an ID or null" % field)
