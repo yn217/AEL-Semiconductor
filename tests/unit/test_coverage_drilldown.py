@@ -8,7 +8,10 @@ from coverage_drilldown import export_csv, metric_members, scope_digest
 import sys as _trace_sys
 from pathlib import Path as _TracePath
 _trace_sys.path.insert(0, str(_TracePath(__file__).resolve().parents[1]))
-from test_coverage_report import fixture as report_fixture
+import sys as _trace_sys
+from pathlib import Path as _TracePath
+_trace_sys.path.insert(0, str(_TracePath(__file__).resolve().parents[1]))
+from unit.test_coverage_report import fixture as report_fixture
 
 
 def fixture():

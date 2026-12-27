@@ -18,7 +18,10 @@ import sys as _trace_sys
 from pathlib import Path as _TracePath
 _trace_sys.path.insert(0, str(_TracePath(__file__).resolve().parents[1]))
 from integration.test_matrix_mixed_states_http import build, PASS_OB, NOTRUN_OB
-from test_offline_diagnostics_matrix import MATRIX_JS
+import sys as _trace_sys
+from pathlib import Path as _TracePath
+_trace_sys.path.insert(0, str(_TracePath(__file__).resolve().parents[1]))
+from unit.test_offline_diagnostics_matrix import MATRIX_JS
 
 MATRIX_MODULE = ROOT / "viewer/features/trace-graph/matrix-data.js"
 

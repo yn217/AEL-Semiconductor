@@ -597,7 +597,7 @@
    ],
    "tests": [
     "tests/unit/test_arbitration_contract.py",
-    "tests/test_arbitration_contract_model.py",
+    "tests/unit/test_arbitration_contract_model.py",
     "tests/unit/test_arbitration_contract_exploration.py"
    ],
    "productImplementation": {
