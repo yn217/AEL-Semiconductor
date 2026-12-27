@@ -7,7 +7,6 @@ outcomes exist only when the model declares them. Missing evidence yields "unkno
 """
 
 PERMISSIONS = ("none", "read", "write")
-BARRIER_KINDS = ("full", "acquire", "release", "store_store", "load_load", "load_store", "store_load")
 INVARIANT_KINDS = ("single_writer", "single_owner", "dirty_requires_owner")
 PASS, VIOLATION, UNKNOWN, UNDEFINED = "pass", "violation", "unknown", "undefined"
 
@@ -26,7 +25,9 @@ def check_model(model):
     if not _present(model.get("protocolRef")):
         findings.append(dict(code="PROTOCOL_UNKNOWN"))
     lb = model.get("lineBytes")
-    if type(lb) is not int or lb <= 0 or lb & (lb - 1):
+    if lb in (None, "unknown"):
+        findings.append(dict(code="LINE_BYTES_UNKNOWN", status=UNKNOWN))
+    elif type(lb) is not int or lb <= 0:
         findings.append(dict(code="BAD_LINE_BYTES", lineBytes=lb))
     if not _present(model.get("orderingModelRef")):
         findings.append(dict(code="ORDERING_MODEL_UNKNOWN"))
@@ -38,7 +39,7 @@ def check_model(model):
         if sid in seen:
             findings.append(dict(code="DUPLICATE_STATE", **_label(state)))
         seen.add(sid)
-        if state.get("permission") is None:
+        if state.get("permission") in (None, "unknown"):
             findings.append(dict(code="PERMISSION_UNKNOWN", **_label(state)))
         elif state["permission"] not in PERMISSIONS:
             findings.append(dict(code="BAD_PERMISSION", **_label(state), permission=state["permission"]))
@@ -97,15 +98,7 @@ def _check_line(model, inv, line, rows):
         if len(owners) >= 2:
             return _one(inv, VIOLATION, lineRef=line, agents=owners)
         return _one(inv, PASS, lineRef=line)
-    if any(type(r.get("dirty")) is not bool for r in rows):
-        return _one(inv, UNKNOWN, lineRef=line, reason="dirty unknown")
-    dirty_rows = [r for r in rows if r["dirty"]]
-    if any(r.get("owner") == "unknown" or "owner" not in r for r in dirty_rows):
-        return _one(inv, UNKNOWN, lineRef=line, reason="owner unknown")
-    not_owner = [r["agentRef"] for r in dirty_rows if r["owner"] != r.get("agentRef")]
-    if not_owner:
-        return _one(inv, VIOLATION, lineRef=line, agents=not_owner)
-    return _one(inv, PASS, lineRef=line)
+    return _one(inv, UNKNOWN, lineRef=line, reason="invariant meaning not specified by docs/52")
 
 
 def check_operation(model, op, state_ref=None):
@@ -190,7 +183,7 @@ def same_line_conflicts(ops):
 def check_barrier(barrier):
     findings = []
     label = _label(barrier)
-    if barrier.get("kind") not in BARRIER_KINDS:
+    if barrier.get("kind") in (None, "unknown"):
         findings.append(dict(code="BARRIER_KIND_UNKNOWN", status=UNKNOWN, **label))
     if barrier.get("targets") in (None, [], "unknown"):
         findings.append(dict(code="BARRIER_TARGET_UNKNOWN", status=UNKNOWN, **label))

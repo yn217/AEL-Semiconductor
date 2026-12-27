@@ -67,9 +67,10 @@ class AT01OracleCompare(unittest.TestCase):
         self.assertNotEqual(coh.check_invariants(model(), rows("W", "R"))[0]["status"], "violation")
 
     def test_line_bytes_boundary(self):
-        for n, ok in ((1, True), (64, True), (128, True), (48, False), (0, False)):
+        for n, ok in ((1, True), (64, True), (48, True), (0, False), (-8, False)):
             bad = "BAD_LINE_BYTES" in {f["code"] for f in coh.check_model(model(lineBytes=n))}
             self.assertEqual(not bad, ok, n)
+        self.assertIn("LINE_BYTES_UNKNOWN", {f["code"] for f in coh.check_model(model(lineBytes="unknown"))})
 
 
 class AT02FaultInjection(unittest.TestCase):

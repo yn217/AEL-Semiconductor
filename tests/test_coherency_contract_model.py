@@ -20,7 +20,9 @@ def base_doc():
     return dict(
         version="0.22-candidate", **IDS,
         models=[dict(id="M1", **IDS, protocolRef="PROTO", lineBytes=64, agentRefs=["A0", "A1"],
-                     stateRefs=["I", "S", "M"], transientStates=[], snoopResponses=[],
+                     stateRefs=[dict(id="I", permission="none"), dict(id="S", permission="read"),
+                                dict(id="M", permission="write")],
+                     transientStates=[], snoopResponses=[],
                      invariants=[dict(id="INV1")], transitions=[dict(id="T1")], orderingModelRef="ORD")],
         lineStates=[dict(id="LS1", **IDS, lineRef="L0", agentRef="A0", stateRef="M", owner="A0",
                          sharers=[], dirty=True, transientRefs=[])],
@@ -189,6 +191,49 @@ class CoherencyContractTest(unittest.TestCase):
         findings = coherency_contract.analyze_candidate(d)["models"][0]["analysis"]["lineCoherence"]["invariants"]
         self.assertEqual(findings, [dict(invariant="O", kind="single_owner", status="violation",
                                          lineRef="L0", agents=["A0", "A1"])])
+
+    def test_state_refs_must_be_objects_with_permission(self):
+        for mutate in (lambda d: d["models"][0].update(stateRefs=["I", "S", "M"]),
+                       lambda d: d["models"][0]["stateRefs"].append(dict(id="X", permission="rw")),
+                       lambda d: d["models"][0]["stateRefs"].append(dict(id="X")),
+                       lambda d: d["models"][0]["stateRefs"].append(dict(id="I", permission="none"))):
+            self.assertFalse(self.check(mutate)["ok"])
+
+    def test_unknown_permission_is_accepted_and_reported_by_analysis(self):
+        d = doc()
+        d["models"][0]["stateRefs"][1]["permission"] = "unknown"
+        d["models"][0]["invariants"] = []
+        r = model_loader.load_coherency_candidate(d)
+        self.assertTrue(r["ok"], r)
+        codes = {f["code"] for f in coherency_contract.check_model(d["models"][0])}
+        self.assertEqual(codes, {"PERMISSION_UNKNOWN"})
+
+    def test_line_state_stateref_resolves_against_state_ids(self):
+        self.assertTrue(self.check(lambda d: d["lineStates"][0].update(stateRef="I"))["ok"])
+        self.assertFalse(self.check(lambda d: d["lineStates"][0].update(stateRef="Q"))["ok"])
+
+    def test_transient_refs_must_be_declared_by_model(self):
+        def declare(d, names):
+            d["models"][0]["transientStates"] = names
+        self.assertTrue(self.check(lambda d: (declare(d, ["IS_D"]),
+                                              d["lineStates"][0].update(transientRefs=["IS_D"])))["ok"])
+        r = self.check(lambda d: (declare(d, ["IS_D"]), d["lineStates"][0].update(transientRefs=["MI_A"])))
+        self.assertFalse(r["ok"])
+        self.assertIn("transientRefs", r["errors"][0])
+        r = self.check(lambda d: (declare(d, "unknown"), d["lineStates"][0].update(transientRefs=["MI_A"])))
+        self.assertTrue(r["ok"], r)
+        self.assertIn("$.lineStates[0].transientRefs", r["unknown"])
+        self.assertIn("$.models[0].transientStates", r["unknown"])
+
+    def test_normal_candidate_runs_through_analysis_without_error(self):
+        d = doc()
+        d["models"][0]["invariants"] = [dict(id="W", kind="single_writer", adopted=True)]
+        d["lineStates"][0].update(stateRef="M", dirty=True)
+        self.assertTrue(model_loader.load_coherency_candidate(d)["ok"])
+        result = coherency_contract.analyze_candidate(d)
+        analysis = result["models"][0]["analysis"]
+        self.assertEqual(coherency_contract.check_model(d["models"][0]), [])
+        self.assertEqual([f["status"] for f in analysis["lineCoherence"]["invariants"]], ["pass"])
 
     def test_input_not_mutated(self):
         d = doc()

@@ -568,7 +568,12 @@ def load_coherency_candidate(obj, *, known_instance_ids=None, known_anchor_ids=N
                               for a in item["sourceAnchorRefs"] if a not in known_anchor_ids)
     models = obj.get("models", [])
     agents = {a for m in models for a in m["agentRefs"]}
-    states = {s for m in models for s in m["stateRefs"]}
+    states = {s["id"] for m in models for s in m["stateRefs"]}
+    for index, m in enumerate(models):
+        ids = [s["id"] for s in m["stateRefs"]]
+        errors.extend(f"$.models[{index}].stateRefs: duplicate state {s!r}" for s in set(ids) if ids.count(s) > 1)
+    declared_transient = [t for m in models for t in (m["transientStates"] if isinstance(m["transientStates"], list) else [])]
+    all_transient_declared = bool(models) and all(isinstance(m["transientStates"], list) for m in models)
     for index, item in enumerate(obj.get("lineStates", [])):
         path = f"$.lineStates[{index}]"
         owner_known = item["owner"] not in (None, "unknown")
@@ -586,6 +591,15 @@ def load_coherency_candidate(obj, *, known_instance_ids=None, known_anchor_ids=N
         if isinstance(item["sharers"], list):
             errors.extend(f"{path}.sharers: {s!r} not in any model agentRefs"
                           for s in item["sharers"] if s not in agents)
+        if isinstance(item["transientRefs"], list):
+            for t in item["transientRefs"]:
+                if t in declared_transient:
+                    continue
+                if all_transient_declared:
+                    errors.append(f"{path}.transientRefs: {t!r} not in any model transientStates")
+                else:
+                    unknown.append(f"{path}.transientRefs")
+                    break
     for index, item in enumerate(obj.get("operations", [])):
         path = f"$.operations[{index}]"
         if not models:

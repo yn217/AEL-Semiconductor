@@ -26,11 +26,11 @@ class Coherency(unittest.TestCase):
                                   dict(id="D", kind="dirty_requires_owner", adopted=True)])
         rows = [dict(lineRef="L", agentRef="a", owner="a", dirty=True),
                 dict(lineRef="L", agentRef="b", owner="a", dirty=False)]
-        self.assertEqual(by_inv(coh.check_invariants(m, rows)), {"O": "pass", "D": "pass"})
+        self.assertEqual(by_inv(coh.check_invariants(m, rows)), {"O": "pass", "D": "unknown"})
         rows[1].update(owner="b", dirty=True)
-        self.assertEqual(by_inv(coh.check_invariants(m, rows)), {"O": "violation", "D": "pass"})
+        self.assertEqual(by_inv(coh.check_invariants(m, rows)), {"O": "violation", "D": "unknown"})
         rows[1].update(owner="a")
-        self.assertEqual(by_inv(coh.check_invariants(m, rows))["D"], "violation")
+        self.assertEqual(by_inv(coh.check_invariants(m, rows))["D"], "unknown")
         rows[1].update(dirty="unknown")
         self.assertEqual(by_inv(coh.check_invariants(m, rows))["D"], "unknown")
         writer = dict(lineRef="L", agentRef="a", stateRef="A")
@@ -46,7 +46,9 @@ class Coherency(unittest.TestCase):
     def test_model_ok_and_unknowns(self):
         self.assertEqual(codes(coh.check_model(MODEL)), ["PERMISSION_UNKNOWN"])
         self.assertIn("PROTOCOL_UNKNOWN", codes(coh.check_model(dict(MODEL, protocolRef=None))))
-        self.assertIn("BAD_LINE_BYTES", codes(coh.check_model(dict(MODEL, lineBytes=48))))
+        self.assertEqual(codes(coh.check_model(dict(MODEL, lineBytes=48))), ["PERMISSION_UNKNOWN"])
+        self.assertIn("BAD_LINE_BYTES", codes(coh.check_model(dict(MODEL, lineBytes=0))))
+        self.assertIn("LINE_BYTES_UNKNOWN", codes(coh.check_model(dict(MODEL, lineBytes="unknown"))))
         self.assertIn("BAD_PERMISSION", codes(coh.check_model(dict(MODEL, stateRefs=[dict(id="A", permission="rw")]))))
 
     def test_d01_double_writer(self):
@@ -67,11 +69,11 @@ class Coherency(unittest.TestCase):
         m = dict(MODEL, invariants=[dict(id="O", kind="single_owner", adopted=True),
                                     dict(id="D", kind="dirty_requires_owner", adopted=True)])
         rows = [dict(lineRef="L", agentRef="a", owner="a", dirty=True), dict(lineRef="L", agentRef="b", owner="b", dirty=False)]
-        self.assertEqual(by_inv(coh.check_invariants(m, rows)), {"O": "violation", "D": "pass"})
+        self.assertEqual(by_inv(coh.check_invariants(m, rows)), {"O": "violation", "D": "unknown"})
         rows = [dict(lineRef="L", agentRef="a", owner=None, dirty=True)]
-        self.assertEqual(by_inv(coh.check_invariants(m, rows)), {"O": "pass", "D": "violation"})
+        self.assertEqual(by_inv(coh.check_invariants(m, rows)), {"O": "pass", "D": "unknown"})
         rows = [dict(lineRef="L", agentRef="a", owner=None, dirty=False)]
-        self.assertEqual(by_inv(coh.check_invariants(m, rows)), {"O": "pass", "D": "pass"})
+        self.assertEqual(by_inv(coh.check_invariants(m, rows)), {"O": "pass", "D": "unknown"})
         rows = [dict(lineRef="L", agentRef="a", owner="unknown", dirty="unknown")]
         self.assertEqual(by_inv(coh.check_invariants(m, rows)), {"O": "unknown", "D": "unknown"})
 

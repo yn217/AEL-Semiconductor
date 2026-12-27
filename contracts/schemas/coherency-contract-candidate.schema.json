@@ -22,6 +22,15 @@
     "opaqueList": {"type": "array", "items": {"type": "object"}},
     "recordClass": {"enum": ["intent", "rtl_extracted", "plan", "evidence"]},
     "approvalState": {"enum": ["candidate", "approved"]},
+    "ModelState": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "permission"],
+      "properties": {
+        "id": {"$ref": "#/$defs/id"},
+        "permission": {"enum": ["none", "read", "write", "unknown"]}
+      }
+    },
     "Barrier": {
       "type": "object",
       "additionalProperties": false,
@@ -50,7 +59,7 @@
         "protocolRef": {"$ref": "#/$defs/id"},
         "lineBytes": {"oneOf": [{"type": "integer", "minimum": 1}, {"$ref": "#/$defs/unknown"}]},
         "agentRefs": {"$ref": "#/$defs/idList"},
-        "stateRefs": {"$ref": "#/$defs/idList"},
+        "stateRefs": {"type": "array", "items": {"$ref": "#/$defs/ModelState"}, "uniqueItems": true},
         "transientStates": {"$ref": "#/$defs/idListOrUnknown"},
         "snoopResponses": {"$ref": "#/$defs/idListOrUnknown"},
         "invariants": {"$ref": "#/$defs/opaqueList"},
