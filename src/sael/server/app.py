@@ -2593,10 +2593,18 @@ class State:
                                 real = remaining[index]
                                 try:
                                     result = future.result()
-                                    known = {item["id"] for item in state["candidates"] if item.get("id") is not None}
-                                    fresh = [item for item in result["proposals"]
-                                             if item.get("id") is None or item["id"] not in known]
-                                    state["duplicates"] += len(result["proposals"]) - len(fresh)
+                                    known = {task_router.pattern_candidate_key(item) for item in state["candidates"]}
+                                    known_ids = {item["id"] for item in state["candidates"] if item.get("id") is not None}
+                                    fresh = []
+                                    for item in result["proposals"]:
+                                        key = task_router.pattern_candidate_key(item)
+                                        if key in known or item.get("id") is not None and item["id"] in known_ids:
+                                            state["duplicates"] += 1
+                                            continue
+                                        known.add(key)
+                                        if item.get("id") is not None:
+                                            known_ids.add(item["id"])
+                                        fresh.append(item)
                                     available = 100 - len(state["candidates"])
                                     state["truncated"] |= len(fresh) > available
                                     state["candidates"].extend(fresh[:available])

@@ -323,6 +323,27 @@ class PatternJobResume(unittest.TestCase):
             state._run_pattern_task("JOB", model, task, plan, ranges)
         self.assertEqual(state.task_jobs["JOB"]["data"]["duplicateCandidateCount"], len(plan.assignments) - 1)
 
+    def test_generated_ids_do_not_hide_duplicate_behavior_or_leak_to_another_job(self):
+        def execute(_m, _t, _p, assignment, reader, _a, **_k):
+            context = json.loads(reader(assignment.slices[0]))
+            obligation = context["requirements"][0]["obligations"][0]["obligationId"]
+            def candidate(suffix):
+                return dict(id="AI-" + obligation + suffix, title="Proposal " + suffix,
+                    requirements=["REQ-ONE"], viewpoints=["FUNCTIONAL"], method="simulation", preconditions=[],
+                    stimulus=[dict(id="ST-" + suffix, event="posedge clk", action="read", repeat=1)],
+                    expected=[dict(id="CP-" + suffix, stimulusRef="ST-" + suffix, timing="next edge",
+                                   expected="response", observables=["data"], obligationRefs=[obligation])])
+            return dict(proposals=[candidate("A"), candidate("B")], unresolved=[], searchedArtifactIds=[])
+
+        for _ in range(2):
+            state, model, task, plan, ranges = make()
+            with patch.object(serve.task_router, "execute_pattern_assignment", side_effect=execute):
+                state._run_pattern_task("JOB", model, task, plan, ranges)
+            data = state.task_jobs["JOB"]["data"]
+            self.assertEqual(len(data["proposals"]), len(plan.assignments))
+            self.assertEqual(data["duplicateCandidateCount"], len(plan.assignments))
+            self.assertEqual(data["remainingAssignmentCount"], 0)
+
     def test_a_cancel_requested_while_queued_is_not_lost_when_the_worker_starts(self):
         state, model, task, plan, ranges = make()
         state.task_jobs["JOB"]["_pat"] = {"model": model, "task": task, "plan": plan, "context": ranges,
@@ -354,6 +375,22 @@ class PatternJobResume(unittest.TestCase):
             state.resume_pattern_job("JOB", "snap")
         with self.assertRaises(Changed):
             state.cancel_pattern_job("JOB", "snap")
+
+    def test_new_pattern_job_does_not_inherit_a_completed_rtl_job(self):
+        state, model, task, plan, ranges = make()
+        state.task_slots.release()
+        state.task_jobs["JOB"].update(state="completed", data={"proposals": [{"id": "RTL-SUCCESS"}]})
+        state.task_plans = {task.task_id: None}
+        with patch.object(state, "_current_task_plan_locked", return_value=(model, task, plan, ranges)), \
+                patch.object(serve.threading.Thread, "start"):
+            accepted = state.execute_pattern_task(dict(taskId=task.task_id, snapshotId="snap"))
+        self.addCleanup(state.task_slots.release)
+        self.assertNotEqual(accepted["jobId"], "JOB")
+        new_job = state.task_jobs[accepted["jobId"]]
+        self.assertIsNone(new_job["data"])
+        self.assertEqual(new_job["completedUnits"], 0)
+        self.assertEqual(new_job["_pat"]["candidates"], [])
+        self.assertEqual(len(new_job["_pat"]["finished"]), 0)
 
     def canceled_with_one_finished(self):
         state, model, task, plan, ranges = make()
