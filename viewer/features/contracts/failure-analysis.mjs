@@ -33,12 +33,15 @@ export function pageWindow(items,offset=0,size=100){
     previous:start?Math.max(0,start-size):null,next:start+size<items.length?start+size:null}
 }
 
-export function setupFailureAnalysis(button,{request,snapshot,profileId,waveFiles=[],openWave}){
+export function setupFailureAnalysis(button,{request,snapshot,profileId,waveFiles=[],openWave,openSource}){
   const waveIds=new Set(waveFiles.filter(f=>/\.vcd$/i.test(f.path||'')).map(f=>f.id))
   const dialog=document.createElement('dialog')
   dialog.id='failure-analysis-view';dialog.className='decision-preview';dialog.setAttribute('aria-label','FAIL原因解析')
   dialog.innerHTML='<header><strong>FAIL原因解析 (手動登録の閲覧)</strong><button data-close>閉じる</button></header>'+
     '<label>対象profile <input data-fa-target-profile></label> <label>対象版 <input data-fa-target-snapshot></label> <button data-fa-load>読込</button>'+
+    '<details><summary>登録済み実行の FAIL を確認</summary><form data-recorded-form>'+
+    '<label>パタン ID <input data-pattern required></label> <label>チェックポイント ID <input data-checkpoint required></label> '+
+    '<button>実行証跡を取得</button></form><p data-recorded-status role="status"></p><div data-recorded-list></div></details>'+
     '<p role="status" data-fa-status></p>'+
     '<div style="display:flex;gap:1em"><section data-fa-col="first"><h4>最初の観測不一致</h4></section>'+
     '<section data-fa-col="reported"><h4>報告されたFAIL</h4></section>'+
@@ -200,9 +203,49 @@ export function setupFailureAnalysis(button,{request,snapshot,profileId,waveFile
       status.textContent=error.message;record({error:error.message})
     }
   }
+  let recordedRequest=null
+  async function recordedFailures(offset=0){
+    const pattern=q('[data-pattern]').value.trim(),checkpoint=q('[data-checkpoint]').value.trim()
+    const message=q('[data-recorded-status]'),list=q('[data-recorded-list]')
+    recordedRequest?.abort()
+    const controller=recordedRequest=new AbortController()
+    list.replaceChildren()
+    if(![pattern,checkpoint].every(id=>/^[A-Z][A-Z0-9_-]{0,159}$/.test(id))){
+      message.textContent='有効な ID を入力してください。';return
+    }
+    message.textContent='登録証跡を取得中…'
+    try{
+      const params=new URLSearchParams({checkpoint,start:String(offset),size:'20',filter:'fail'})
+      const response=await request('/api/browse/'+snapshot.snapshotId+'/checkpoint-evidence/'+pattern+'?'+params,
+        {signal:controller.signal})
+      if(!response.ok)throw Error('対象または証跡を取得できません。')
+      const page=await response.json()
+      if(controller.signal.aborted)return
+      message.textContent='FAIL '+page.total+' 件 / 全 '+page.allCount+' 件。原因は未確定です。'
+      for(const item of page.items){
+        const row=document.createElement('article'),title=document.createElement('strong'),detail=document.createElement('p')
+        title.textContent=item.runId+' · '+item.freshness+' · '+item.provenance
+        detail.textContent=item.reason||'理由未記録'
+        row.append(title,detail)
+        if(openSource&&item.artifactId&&item.span){
+          const link=document.createElement('button');link.textContent='記録原文を開く'
+          link.onclick=()=>{dialog.close();openSource(item.artifactId,item.span)}
+          row.append(link)
+        }
+        list.append(row)
+      }
+      const nav=document.createElement('nav')
+      for(const [label,start,disabled] of [['前へ',Math.max(0,offset-20),offset===0],['次へ',offset+20,offset+20>=page.total]]){
+        const b=document.createElement('button');b.textContent=label;b.disabled=disabled
+        b.onclick=()=>recordedFailures(start);nav.append(b)
+      }
+      list.append(nav)
+    }catch(error){if(!controller.signal.aborted)message.textContent=error.message}
+  }
+  q('[data-recorded-form]').onsubmit=e=>{e.preventDefault();recordedFailures()}
   q('[data-fa-load]').addEventListener('click',load)
   q('[data-close]').addEventListener('click',()=>dialog.close())
-  dialog.addEventListener('close',()=>{generation++;activeRequest?.abort();activeRequest=null})
+  dialog.addEventListener('close',()=>{generation++;activeRequest?.abort();activeRequest=null;recordedRequest?.abort()})
   button.addEventListener('click',()=>dialog.showModal?.())
   return {load}
 }

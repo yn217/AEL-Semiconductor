@@ -802,6 +802,7 @@ if(files.some(f=>['rtl','uvm','test','sva'].includes(f.artifactKind))){
   bindLazyButton(failureButton,async()=>{
     const {setupFailureAnalysis}=await import('../features/contracts/failure-analysis.mjs')
     setupFailureAnalysis(failureButton,{request:fetch,snapshot,profileId:snapshot.profileId,waveFiles:files,
+      openSource:(artifact,span)=>window.dispatchEvent(new CustomEvent('sael:source-jump',{detail:{artifact,span,search:true}})),
       openWave:async id=>{
         const viewer=await ensureWaveform()
         if(!viewer?.openFile(id))throw Error('登録されたVCDを開けません。')
