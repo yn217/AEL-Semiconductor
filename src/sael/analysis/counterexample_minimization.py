@@ -44,6 +44,12 @@ def replay(case, stimulus):
 
 
 def reduce_case(case):
+    if not isinstance(case, dict) or case.get('kind') not in ('table', 'fifo'):
+        raise ValueError('Unsupported replay kind')
+    if not isinstance(case.get('input'), str):
+        raise ValueError('Replay input must be a string')
+    if type(case.get('budget')) is not int or case['budget'] < 0:
+        raise ValueError('Replay budget must be a nonnegative integer')
     baseline = replay(case, case['input'])
     if baseline != 'reproduced':
         return dict(minimum=baseline, best=None, attempts=0)
