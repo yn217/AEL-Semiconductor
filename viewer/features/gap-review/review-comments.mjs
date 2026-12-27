@@ -147,6 +147,7 @@ export function setupReviewComments(button,{request=fetch,snapshot,getSelection,
   const action=(label,fn)=>{const n=el('button',label);n.type='button';n.onclick=fn;return n}
   const headers={'X-SAEL-Session':snapshot.session||''}
   let sequence=0, threads=[], selected=null, selection=null, draft='', actor='', replyTo=null
+  let queueFilter='all'
   let finding={kind:'',evidence:'',reason:''}
   const savedDrafts=new Map()
   const status=el('p');status.setAttribute('role','status')
@@ -180,8 +181,24 @@ export function setupReviewComments(button,{request=fetch,snapshot,getSelection,
   }
   function render(){
     body.replaceChildren();controls.replaceChildren()
+    const filter=el('select');filter.setAttribute('aria-label','レビュー指摘状態')
+    const stateOf=t=>threadView(t,{snapshotId:snapshot.snapshotId,profileId:snapshot.profileId}).status
+    const visible=queueFilter==='all'?threads:threads.filter(t=>stateOf(t)===queueFilter)
+    if(selected&&!visible.some(t=>t.id===selected.id))selected=visible[0]||null
+    for(const key of ['all',...THREAD_STATUSES]){
+      const option=el('option',(key==='all'?'すべて':key)+' · '+(key==='all'?threads.length:threads.filter(t=>stateOf(t)===key).length))
+      option.value=key;filter.append(option)
+    }
+    filter.value=queueFilter
+    filter.onchange=()=>{
+      queueFilter=filter.value
+      const next=queueFilter==='all'?threads:threads.filter(t=>stateOf(t)===queueFilter)
+      selected=next.find(t=>t.id===selected?.id)||next[0]||null
+      render();body.querySelector('select')?.focus()
+    }
+    body.append(filter)
     const queue=el('nav');queue.setAttribute('aria-label','レビュー指摘一覧')
-    for(const [index,t] of threads.entries()){
+    for(const [index,t] of visible.entries()){
       const item=action(t.id+' · '+t.status,()=>{
         selected=t;render();body.querySelectorAll('nav button')[index]?.focus()
       })
@@ -195,6 +212,7 @@ export function setupReviewComments(button,{request=fetch,snapshot,getSelection,
       queue.append(item)
     }
     body.append(queue)
+    if(!visible.length)body.append(el('p','この状態の指摘はありません。'))
     if(selected){
       const view=el('div');view.innerHTML=renderThreadDrawer(selected,{snapshotId:snapshot.snapshotId,profileId:snapshot.profileId})
       body.append(view)
