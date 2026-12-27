@@ -1,7 +1,7 @@
 """#339: docs/44 acceptance (44-AT-01..05, CFG-D01..D05) on isolated in-memory fixtures.
 
 Expected values come from the docs/44 text through the small reference rules in this file, not from
-configuration_contract's output. Items the Core cannot do yet fail on purpose; nothing is skipped or xfailed.
+configuration_contract's output. Items not implemented yet are expectedFailure and listed in the PR; nothing is skipped.
 Passing here is not acceptance: independent review is still required (docs/11 section 5, docs/35).
 """
 import json
@@ -64,9 +64,11 @@ class Cfg01to05(unittest.TestCase):
         self.assertEqual(r["parameters"]["PTR_W"]["value"], ref_ptr_width(3))
         self.assertEqual(ref_ptr_width(3), 2)
 
-    def test_d02_fault_wrong_width_expression_is_distinguishable(self):
+    def test_d02_fault_wrong_width_expression_is_detected_against_reference(self):
         r = cc.resolve(params(expr="clog2(DEPTH) - 1"), {"DEPTH": 3})
-        self.assertNotEqual(r["parameters"]["PTR_W"].get("value"), ref_ptr_width(3))
+        value = r["parameters"]["PTR_W"].get("value")
+        self.assertEqual(value, 1)
+        self.assertNotEqual(value, ref_ptr_width(3))
 
     def test_d03_zero_is_illegal_for_domain_ge_one_and_one_is_legal(self):
         self.assertEqual(status(cc.resolve(params(), {"DEPTH": 0}), "DEPTH"), "illegal")
@@ -169,7 +171,12 @@ class At04GuiNavigation(unittest.TestCase):
 
     def test_serve_exposes_a_configuration_endpoint(self):
         text = (ROOT / "src/sael/server/app.py").read_text(encoding="utf-8")
-        self.assertTrue("configuration" in text.lower(), "NOT IMPLEMENTED: no configuration API in serve.py")
+        self.assertIn(r'/api/configuration-diff/([a-f0-9]{64})/([a-f0-9]{64})', text)
+
+    @unittest.expectedFailure
+    def test_view_navigates_to_source_and_rtl_both_ways(self):
+        view = (ROOT / "viewer/features/contracts/configuration-contract.mjs").read_text(encoding="utf-8")
+        self.assertIn("/api/document-location/", view)
 
 
 class At05Staleness(unittest.TestCase):
