@@ -457,8 +457,10 @@ def validate_register_map(records, snapshot_id, profile_id, anchor_ids=None):
                     diag("RESET_MASK_OUT_OF_RANGE", rid, "resetKnownMask must fit the field width")
                 elif (value is not None and (not _uint(value) or value.bit_length() > width)) or (mask and value is None):
                     diag("RESET_OUT_OF_RANGE", rid, "resetValue must fit the field width")
-            if rid not in owner:
-                diag("FIELD_ORPHAN", rid, "field is not referenced by any Register")
+    # Resolve ownership after visiting every register, regardless of record order.
+    for rid, rec in by_id.items():
+        if rec["kind"] == "Field" and rid not in owner:
+            diag("FIELD_ORPHAN", rid, "field is not referenced by any Register")
     return diags
 
 
