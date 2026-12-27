@@ -63,6 +63,13 @@ class JudgmentTests(unittest.TestCase):
         self.assertFalse(r["claims"][0]["quoteMatches"])
         self.assertEqual(r["claims"][0]["semanticSupport"], "UNREVIEWED")
 
+    def test_unmatched_quote_cannot_be_approved(self):
+        raw = json.loads(answer())
+        raw["claims"][0]["anchors"][0]["quote"] = "not present"
+        result = check(json.dumps(raw))
+        with self.assertRaises(ValueError):
+            aj.review(result, "APPROVED", claim_ids=["c1"])
+
     def test_invalid_schema_and_json(self):
         self.assertEqual(check("{not json")["validationState"], "INVALID")
         d = json.loads(answer())
