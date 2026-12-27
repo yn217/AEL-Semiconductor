@@ -130,6 +130,35 @@ class TimingBindingTests(unittest.TestCase):
                 result = timing_binding.resolve(binding, self.request, self.meta, self.signals)
                 self.assertEqual((result["status"], result["reason"]), ("invalidRequest", "metadata"))
 
+    def test_hundred_signal_by_five_hundred_cycle_fixture(self):
+        lines = ["$timescale 1 ns $end", "$scope module top $end"]
+        lines += [f"$var wire 1 v{i} s{i} $end" for i in range(100)]
+        lines += ["$upscope $end", "$enddefinitions $end"]
+        for cycle in range(500):
+            lines.append(f"#{cycle * 10}")
+            lines += [f"{(cycle + i) % 2}v{i}" for i in range(100)]
+        root = Path(self.tmp.name)
+        (root / "wide.vcd").write_text("\n".join(lines) + "\n", encoding="ascii")
+        db = root / "wide.sqlite"
+        waveform.build(open_source(root / "wide.vcd"), db)
+        meta, wave = timing_binding.load(db)
+        binding = dict(self.binding, waveHash=meta["hash"], clockDomains={"core": self.binding["clockDomains"]["core"]},
+                       signals=[dict(signalId=f"S-{i:03d}", displayName=f"s{i}", wavePath=f"top.s{i}", width=1,
+                                     domainId="core", valueEncoding="binary") for i in range(100)])
+        ids = [f"S-{i:03d}" for i in range(100)]
+        mapped = 0
+        for start in range(0, 100, 32):
+            request = dict(self.request, signalIds=ids[start:start + 32], cycleStart=0, cycleEnd=499)
+            result = timing_binding.resolve(binding, request, meta, wave)
+            self.assertEqual((result["status"], result["start"], result["end"]), ("ok", 0, 4990))
+            mapped += len(result["signals"])
+            window = waveform.query(db, signals=[s["waveSignalId"] for s in result["signals"]], start=0, end=4990)
+            self.assertEqual(len(window["signals"]), len(result["signals"]))
+        self.assertEqual(mapped, 100)
+        late = timing_binding.resolve(binding, dict(self.request, signalIds=ids[:1], cycleStart=0, cycleEnd=500),
+                                      meta, wave)
+        self.assertEqual(late["status"], "outOfRange")
+
     def test_time_unit_and_range_checks(self):
         self.binding["clockDomains"]["core"]["timeUnit"] = "1ps"
         self.assertEqual(self.resolve()["reason"], "timeUnit")
