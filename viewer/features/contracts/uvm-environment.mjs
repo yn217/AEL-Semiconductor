@@ -2,6 +2,40 @@
 const UNDECIDED = '未判定'
 const shown = (v) => (v === null || v === undefined || v === 'unknown' || v === '' ? UNDECIDED : String(v))
 
+// Compare the existing run-manifest shape with static connect candidates.
+// Imported observations remain unverified evidence, even when their paths match.
+export function reconcileImportedConnections(manifest,view,runId){
+  if(!manifest||!runId||manifest.runId!==runId||manifest.snapshotId!==view.snapshotId||
+    manifest.profileId!==view.profileId||manifest.status==='not_run'||manifest.demo===true||
+    !Array.isArray(manifest.connections)||manifest.connections.length>10000)
+    throw Error('実行 ID / snapshot / profile または実行証跡が一致しません。')
+  const candidates=view.static.connections||[], matched=new Set(), rows=[]
+  const hit=(path,expr)=>typeof path==='string'&&typeof expr==='string'&&expr!==''&&
+    (path===expr||path.endsWith('.'+expr))
+  const byFrom=new Map()
+  for(const c of candidates){
+    if(!byFrom.has(c.fromPort))byFrom.set(c.fromPort,[])
+    byFrom.get(c.fromPort).push(c)
+  }
+  const observed=manifest.connectionsObserved===true
+  for(const connection of manifest.connections){
+    if(!connection||typeof connection!=='object')throw Error('接続記録の形式が無効です。')
+    const parts=typeof connection.from==='string'?connection.from.split('.'):[], matches=[]
+    for(let i=0;i<Math.min(parts.length,64);i++){
+      for(const c of byFrom.get(parts.slice(i).join('.'))||[])if(hit(connection.to,c.toPort))matches.push(c)
+    }
+    for(const c of matches)matched.add(c.id)
+    rows.push({from:connection.from??null,to:connection.to??null,
+      state:!observed||!connection.from||!connection.to?'unconfirmed':
+        matches.length?'observed_with_candidates':'observed_only',
+      candidates:matches.map(c=>({id:c.id,owner:c.owner,span:c.span}))})
+  }
+  for(const c of candidates)if(!matched.has(c.id))rows.push({from:c.fromPort,to:c.toPort??null,
+    state:observed&&manifest.connectionsComplete===true?'not_in_complete_import':'static_candidate',
+    candidates:[{id:c.id,owner:c.owner,span:c.span}]})
+  return rows
+}
+
 export function acceptUvmEnvironmentResponse(result, snapshot, source) {
   if (!result || typeof result !== 'object' || result.state !== 'ready' || !result.static || !result.runtime ||
       !Array.isArray(result.static.tree) || !Array.isArray(result.runtime.components)) return { ok: false, reason: 'invalid' }
@@ -108,19 +142,50 @@ export function setupUvmEnvironment(button, { request, snapshot, sourceId, curre
   dialog.className = 'decision-preview'
   dialog.setAttribute('aria-label', 'UVM環境')
   dialog.innerHTML = '<header><strong>UVM環境</strong><button data-ue-reload>再読込</button><button data-close>閉じる</button></header>' +
-    '<p role="status" data-ue-status></p><div data-ue-body></div>'
+    '<p role="status" data-ue-status></p><details><summary>実行接続証跡を比較</summary>'+
+    '<p>実行時タブで run ID を指定してから、同じ版の manifest JSON を選択してください。読み込み結果は未検証です。</p>'+
+    '<input type="file" accept=".json,application/json" data-ue-manifest><div data-ue-comparison></div></details><div data-ue-body></div>'
   document.body.append(dialog)
   const status = dialog.querySelector('[data-ue-status]')
   const body = dialog.querySelector('[data-ue-body]')
   const state = { tab: 'static', selected: null, run: '' }
   let view = null
   let active = null
+  const manifestInput=dialog.querySelector('[data-ue-manifest]'), comparison=dialog.querySelector('[data-ue-comparison]')
+  let imported=null,importTicket=0
+  function showComparison(){
+    comparison.replaceChildren()
+    if(!imported)return
+    try{
+      if(!view||view.snapshotId!==currentSnapshot())throw Error('表示版を再取得してください。')
+      const rows=reconcileImportedConnections(imported,view,state.run)
+      add(document,comparison,'p','読み込み証跡 · '+state.run+' · '+rows.length+' 接続（意味・実行結果は未確認）')
+      const labels={unconfirmed:'実行時未確認',observed_with_candidates:'実行記録あり・静的候補あり',
+        observed_only:'実行記録のみ',not_in_complete_import:'完全と宣言された記録に未掲載',static_candidate:'静的候補'}
+      if(rows.length>500)add(document,comparison,'p','先頭500件を表示しています。')
+      for(const row of rows.slice(0,500)){
+        const line=add(document,comparison,'div',shown(row.from)+' → '+shown(row.to)+' · '+labels[row.state],{connectionState:row.state})
+        for(const c of row.candidates)if(c.span)jumpButton(document,line,{sourceId,startLine:c.span.startLine,
+          ...c.span},false,span=>jump?.(span))
+      }
+    }catch(error){add(document,comparison,'p',error.message)}
+  }
+  manifestInput.onchange=async()=>{
+    const ticket=++importTicket,file=manifestInput.files[0];imported=null;comparison.replaceChildren()
+    if(!file)return
+    try{
+      if(file.size>4*1024*1024)throw Error('manifest が大きすぎます。')
+      const parsed=JSON.parse(await file.text())
+      if(ticket!==importTicket)return
+      imported=parsed;showComparison()
+    }catch(error){if(ticket===importTicket){imported=null;add(document,comparison,'p',error.message)}}
+  }
   const draw = () => renderUvmEnvironment(document, body, view, state, {
     current: currentSnapshot(), source: sourceId,
     jump: (span) => { dialog.dataset.ueJump = `${span.sourceId}:${span.startLine}`; jump?.(span) },
     onSelect: (s) => { state.selected = s; draw() },
     onTab: (t) => { state.tab = t; state.selected = null; draw() },
-    onRun: (r) => { state.run = r.trim(); load() }
+    onRun: (r) => { state.run = r.trim(); showComparison(); load() }
   })
   const load = async () => {
     active?.abort()
@@ -136,6 +201,7 @@ export function setupUvmEnvironment(button, { request, snapshot, sourceId, curre
       if (controller.signal.aborted || asked !== currentSnapshot()) return
       if (!acceptUvmEnvironmentResponse(data, asked, sourceId).ok) throw new Error('版が一致しない応答を破棄しました')
       view = data
+      showComparison()
       dialog.dataset.ueVersion = data.snapshotId
       dialog.dataset.ueStale = 'false'
       status.textContent = data.status === 'ok' ? `取得済み (profile ${data.profileId})` : `${UNDECIDED}: ${data.reason || ''}`
