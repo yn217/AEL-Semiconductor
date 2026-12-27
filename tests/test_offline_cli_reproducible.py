@@ -90,8 +90,11 @@ class OfflineCli(unittest.TestCase):
         self.assertFalse(self.log.exists() and self.log.read_text(encoding="utf-8").strip(),
                          "network access was attempted: " + (self.log.read_text(encoding="utf-8") if self.log.exists() else ""))
         if destination := os.environ.get("SAEL_OFFLINE_REPORT"):
-            report = dict(commit=os.environ.get("GITHUB_SHA"), platform=platform.platform(),
+            commit = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip()
+            report = dict(commit=commit, ciCommit=os.environ.get('GITHUB_SHA'), platform=platform.platform(),
                           python=platform.python_version(), network="blocked by sitecustomize",
+                          reproduction='python -m unittest discover -s tests -p test_offline_cli_reproducible.py -v',
+                          passCondition='identical stdout, stderr and exit codes; no network attempts or source changes; drift differs',
                           result="pass", cases=cases)
             path = Path(destination)
             path.parent.mkdir(parents=True, exist_ok=True)
