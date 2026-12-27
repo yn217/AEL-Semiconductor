@@ -1,3 +1,4 @@
+import {matchesJudgmentReceipt} from './judgment-receipt.mjs'
 import {createDraftHistory} from '../gap-review/draft-history.mjs'
 import {pollAnalysis} from '../../components/analysis-poll.mjs'
 import {verificationAspectEvidence} from './verification-aspect-evidence.mjs'
@@ -352,7 +353,7 @@ export function setupVerificationSources(button,{request,snapshot,getSelection=(
               const receipt=await semantic('read',{snapshotId:ctx.snapshotId,profileId:ctx.profileId,traceId},signal)
               const judgment=receipt.judgments[payload.aspect]
               if(signal.aborted)return
-              if(judgment?.key===payload.key&&judgment.version===payload.version+1){
+              if(matchesJudgmentReceipt(judgment,payload)){
                 drafts.delete(savedDraftKey);updateDraftStatus()
                 data.judgments[payload.aspect]=judgment;display()
                 status.textContent='保存済みを確認しました · version '+judgment.version
