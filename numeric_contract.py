@@ -17,14 +17,24 @@ def check_operand_formats(op, result):
 
 
 def check_stall_hold(trace):
-    """A cycle with valid=1 and ready=0 must be followed by the same tag and data."""
+    """Per stage: a cycle with valid=1 and ready=0 must be followed by the same tag and data.
+
+    Rows carry an optional 'stage'; rows of different stages are never compared with each other.
+    valid retention during a stall is not stated in docs/38, so it is not judged here.
+    """
     violations = []
-    for i in range(1, len(trace)):
-        prev, cur = trace[i - 1], trace[i]
-        if not (prev.get('valid') and not prev.get('ready')):
+    last = {}
+    for i, row in enumerate(trace):
+        stage = row.get('stage')
+        prev = last.get(stage)
+        last[stage] = (i, row)
+        if prev is None:
+            continue
+        pi, prow = prev
+        if not (prow.get('valid') and not prow.get('ready')):
             continue
         for field in ('tag', 'data'):
-            if cur.get(field) != prev.get(field):
-                violations.append({'cycle': i, 'field': field,
-                                   'expected': prev.get(field), 'actual': cur.get(field)})
+            if row.get(field) != prow.get(field):
+                violations.append({'stage': stage, 'cycle': i, 'field': field,
+                                   'expected': prow.get(field), 'actual': row.get(field)})
     return {'ok': not violations, 'violations': violations}

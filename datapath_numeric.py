@@ -157,6 +157,27 @@ def round_shift_nearest_even(value, shift):
     return divide_nearest_even(value, 1 << shift)
 
 
+def check_rounded_results(values, shift, actual):
+    """Compare observed right-shift results with nearest-even rounding of each value."""
+    if (not isinstance(values, (list, tuple)) or not isinstance(actual, (list, tuple))
+            or len(values) != len(actual) or not _is_int(shift) or shift < 1
+            or not all(_is_int(v) for v in list(values) + list(actual))):
+        return {"status": UNKNOWN, "reason": "values and actual results must be integer lists of equal length"}
+    mismatches = [{"index": i, "value": v, "expected": round_shift_nearest_even(v, shift), "actual": a}
+                  for i, (v, a) in enumerate(zip(values, actual)) if round_shift_nearest_even(v, shift) != a]
+    return {"status": "pass" if not mismatches else "fail", "mismatches": mismatches}
+
+
+def reference_model_stale(evidence_digest, current_digest):
+    """Evidence is stale when the reference model digest it was produced with differs from the current one."""
+    if (not isinstance(evidence_digest, str) or not isinstance(current_digest, str)
+            or evidence_digest in ("", UNKNOWN) or current_digest in ("", UNKNOWN)):
+        return {"status": UNKNOWN, "reason": "evidence or current reference model digest not recorded"}
+    if evidence_digest != current_digest:
+        return {"status": "stale", "reason": "reference model digest changed"}
+    return {"status": "current"}
+
+
 
 def check_sum_of_products(operand_width, terms, accumulator_width, values, signed, accumulator_signed):
     """Compare an accumulator width and mathematical sum for a vector.

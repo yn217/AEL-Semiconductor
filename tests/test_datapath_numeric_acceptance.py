@@ -1,9 +1,8 @@
-"""docs/38 acceptance (NUM-AT-01, NUM-D01..D05) against the product module `numeric_contract`.
+"""docs/38 acceptance (NUM-AT-01..08, NUM-D01..D05) against the product modules.
 
 Expected values come from docs/38 s6/s8.5 and hand arithmetic, not from product output.
-NUM-D01/D02/D03/D05 run against datapath_numeric; NUM-AT-01 and NUM-D04 against numeric_contract:
-  check_operand_formats(op, result) -> list of diagnostic codes
-  check_stall_hold(trace) -> {'ok': bool, 'violations': [...]}
+NUM-AT-01 and NUM-AT-05 run against numeric_contract; the rest against datapath_numeric.
+NUM-AT-07 is not implemented: its test is expected to fail and is listed in the PR, not skipped.
 """
 from pathlib import Path
 import json
@@ -17,6 +16,11 @@ sys.path.insert(0, str(ROOT))
 def nc():
     import numeric_contract
     return numeric_contract
+
+
+def dn():
+    import datapath_numeric
+    return datapath_numeric
 
 
 class ContractFixtureTests(unittest.TestCase):
@@ -44,9 +48,34 @@ class NumAt01WidthSignedness(unittest.TestCase):
                          ['signedness_unknown'])
 
 
-def dn():
-    import datapath_numeric
-    return datapath_numeric
+class NumAt02SumBoundary(unittest.TestCase):
+    V = [(-128, -128)] * 4
+
+    def test_18_bit_accumulator_holds_the_boundary_sum(self):
+        r = dn().check_sum_of_products(8, 4, 18, self.V, True, True)
+        self.assertEqual((r['status'], r['mathValue']), ('pass', 65536))
+
+    def test_17_bit_signed_accumulator_overflows_at_the_boundary(self):
+        r = dn().check_sum_of_products(8, 4, 17, self.V, True, True)
+        self.assertEqual((r['status'], r['overflow']), ('fail', True))
+
+
+class NumAt03NearestEvenFault(unittest.TestCase):
+    VALUES = (3, 5, -3, -5)
+
+    def test_nearest_even_results_pass(self):
+        r = dn().check_rounded_results(self.VALUES, 1, [2, 2, -2, -2])
+        self.assertEqual(r['status'], 'pass')
+
+    def test_half_up_results_are_detected(self):
+        half_up = [(v + 1) >> 1 for v in self.VALUES]  # 2,3,-1,-2
+        r = dn().check_rounded_results(self.VALUES, 1, half_up)
+        self.assertEqual(r['status'], 'fail')
+        self.assertEqual([m['index'] for m in r['mismatches']], [1, 2])
+
+    def test_truncation_results_are_detected(self):
+        truncated = [v >> 1 for v in self.VALUES]  # 1,2,-2,-3
+        self.assertEqual(dn().check_rounded_results(self.VALUES, 1, truncated)['status'], 'fail')
 
 
 class NumD01MultiplyAccumulate(unittest.TestCase):
@@ -73,9 +102,12 @@ class NumD02NearestEven(unittest.TestCase):
         got = [dn().shift_right_nearest_even(v, 1) for v in (3, 5, -3, -5)]
         self.assertEqual(got, [2, 2, -2, -2])
 
-    def test_wrong_modes_differ_from_expected(self):
-        got = [(v + 1) >> 1 for v in (3, 5, -3, -5)]  # half-up reference
-        self.assertNotEqual(got, [2, 2, -2, -2])
+    def test_product_judge_rejects_wrong_rounding(self):
+        m = dn()
+        values = (3, 5, -3, -5)
+        self.assertEqual(m.check_rounded_results(values, 1, [2, 2, -2, -2])['status'], 'pass')
+        wrong = [(v + 1) >> 1 for v in values]
+        self.assertEqual(m.check_rounded_results(values, 1, wrong)['status'], 'fail')
 
 
 class NumD03SaturateVsWrap(unittest.TestCase):
@@ -89,6 +121,16 @@ class NumD03SaturateVsWrap(unittest.TestCase):
         r = m.apply_overflow(128, 8, True, 'wrap')
         self.assertEqual(r['value'], -128)
         self.assertNotEqual(r['value'], m.apply_overflow(128, 8, True, 'saturate')['value'])
+
+
+class NumAt04SaturateWrapDistinct(unittest.TestCase):
+    def test_unspecified_overflow_policy_is_unknown(self):
+        r = dn().apply_overflow(128, 8, True, None)
+        self.assertEqual(r['status'], 'unknown')
+
+    def test_in_range_value_is_not_reported_as_overflow(self):
+        r = dn().apply_overflow(127, 8, True, 'saturate')
+        self.assertEqual((r['value'], r['overflowed']), (127, False))
 
 
 class NumD04StallHold(unittest.TestCase):
@@ -105,6 +147,48 @@ class NumD04StallHold(unittest.TestCase):
             self.assertTrue(r['violations'])
 
 
+class NumAt05StageHold(unittest.TestCase):
+    def test_interleaved_stages_are_judged_separately(self):
+        trace = [dict(stage='A', valid=1, ready=0, tag=1, data=10),
+                 dict(stage='B', valid=1, ready=1, tag=2, data=20),
+                 dict(stage='A', valid=1, ready=0, tag=1, data=10),
+                 dict(stage='B', valid=1, ready=0, tag=3, data=30),
+                 dict(stage='A', valid=1, ready=1, tag=1, data=10),
+                 dict(stage='B', valid=1, ready=1, tag=3, data=30)]
+        self.assertTrue(nc().check_stall_hold(trace)['ok'])
+
+    def test_stalled_stage_change_is_reported_with_its_stage(self):
+        trace = [dict(stage='A', valid=1, ready=1, tag=1, data=10),
+                 dict(stage='B', valid=1, ready=0, tag=2, data=20),
+                 dict(stage='A', valid=1, ready=1, tag=9, data=99),
+                 dict(stage='B', valid=1, ready=1, tag=2, data=21)]
+        r = nc().check_stall_hold(trace)
+        self.assertFalse(r['ok'])
+        self.assertEqual({(v['stage'], v['field']) for v in r['violations']}, {('B', 'data')})
+
+    def test_other_stage_stall_does_not_hold_this_stage(self):
+        trace = [dict(stage='A', valid=1, ready=1, tag=1, data=10),
+                 dict(stage='B', valid=1, ready=0, tag=2, data=20),
+                 dict(stage='A', valid=1, ready=1, tag=5, data=50)]
+        self.assertTrue(nc().check_stall_hold(trace)['ok'])
+
+
+class NumAt06FloatUnknown(unittest.TestCase):
+    SCOPE = {'special_values': ('quiet_propagate',), 'ftz': ('off',), 'rounding': ('rne',)}
+
+    def test_out_of_scope_nan_convention_is_unknown(self):
+        r = dn().float_condition(dict(format='fp16', nan='signaling', ftz='off', rounding='rne'), self.SCOPE)
+        self.assertEqual(r['status'], 'unknown')
+        self.assertIn('special_values', r['reason'])
+
+    def test_float_format_without_adopted_scope_is_unknown_in_view(self):
+        v = dn().numeric_view('S1', 'P1', [dict(id='FA', snapshotId='S1', profileId='P1', width=16,
+                                                floatFormat='fp16')],
+                              [dict(id='OP1', snapshotId='S1', profileId='P1', operandRefs=['FA'],
+                                    resultRef='FA', mathDefinition='a+b')], [])
+        self.assertEqual(v['operations'][0]['floatScope']['status'], 'unknown')
+
+
 class NumD05UndefinedNaN(unittest.TestCase):
     SCOPE = {'special_values': ('quiet_propagate',), 'ftz': ('off',), 'rounding': ('rne',)}
 
@@ -116,6 +200,25 @@ class NumD05UndefinedNaN(unittest.TestCase):
     def test_defined_convention_inside_scope_is_ok(self):
         r = dn().float_condition(dict(format='fp16', nan='quiet_propagate', ftz='off', rounding='rne'), self.SCOPE)
         self.assertEqual(r['status'], 'ok')
+
+
+class NumAt08ReferenceModelStale(unittest.TestCase):
+    def test_changed_model_digest_makes_evidence_stale(self):
+        self.assertEqual(dn().reference_model_stale('a' * 64, 'b' * 64)['status'], 'stale')
+
+    def test_matching_model_digest_is_current(self):
+        self.assertEqual(dn().reference_model_stale('a' * 64, 'a' * 64)['status'], 'current')
+
+    def test_missing_digest_is_unknown_not_current(self):
+        self.assertEqual(dn().reference_model_stale(None, 'a' * 64)['status'], 'unknown')
+        self.assertEqual(dn().reference_model_stale('a' * 64, 'unknown')['status'], 'unknown')
+
+
+class NumAt07BidirectionalCompare(unittest.TestCase):
+    """Not implemented: docs/38 does not state the comparison rule between spec formula, RTL and vectors."""
+
+    def test_bidirectional_compare_is_implemented(self):
+        self.assertTrue(hasattr(dn(), 'bidirectional_compare'))
 
 
 if __name__ == '__main__':
