@@ -58,6 +58,8 @@ FAULTS = {
         "grant_valid = rst_n && (state == IDLE || state == RESP) && (s_awvalid != 2'b00);"),
     "target AW valid during reset": ("assign m_awvalid = rst_n && (state == AW_PENDING);",
                                      "assign m_awvalid = (state == AW_PENDING);"),
+    "AW size corrupted": ("assign m_awsize = aw_size;", "assign m_awsize = ~aw_size;"),
+    "W strobes corrupted": ("assign m_wstrb = s_wstrb[owner];", "assign m_wstrb = ~s_wstrb[owner];"),
     "B response corrupted": ("assign s_bresp = m_bresp;", "assign s_bresp = ~m_bresp;"),
     "reset keeps the round robin pointer": ("rr_ptr <= 1'b0;", "rr_ptr <= rr_ptr;"),
     "beat counter counts two per W beat": ("else if (w_hs) beats <= beats + 8'd1;",

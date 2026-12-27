@@ -65,9 +65,16 @@ class AxiWriteArbiterFixtureTest(unittest.TestCase):
         aw_hold = {a['anchorId'] for a in traces['TR-SVA-002']['anchors']}
         w_hold = {a['anchorId'] for a in traces['TR-SVA-004']['anchors']}
         anchors = records('anchors')
-        self.assertTrue(anchors[next(iter(aw_hold))]['locator']['textHash'])
-        self.assertEqual(len(aw_hold), 1)
-        self.assertEqual(len(w_hold), 1)
+        sva = (BASE / 'verif/axi_write_arbiter_sva.sv').read_text('utf8').split('\n')
+        def starts_with_label(ids, label):
+            for aid in ids:
+                span = anchors[aid]['snapshot']['span']
+                if sva[span['startLine'] - 1][span['startColumn'] - 1:].startswith(label + ':'):
+                    return True
+            return False
+        self.assertTrue(starts_with_label(aw_hold, 'a_aw_hold'))
+        self.assertTrue(starts_with_label(w_hold, 'a_w_hold'))
+        self.assertTrue(starts_with_label(aw_hold, 'a_aw_payload'))
         self.assertEqual(records('patterns')['VP-AWA-02']['requirements'], ['REQ-AWA-002'])
         self.assertEqual(records('patterns')['VP-AWA-05']['requirements'], ['REQ-AWA-004'])
 

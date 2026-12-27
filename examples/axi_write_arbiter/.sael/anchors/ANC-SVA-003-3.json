@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "ANC-SVA-003-3",
   "title": "ANC-SVA-003-3",
-  "revision": 1,
+  "revision": 2,
   "lifecycle": "draft",
   "owner": "fixture",
   "kind": "Anchor",
@@ -13,11 +13,11 @@
     "textHash": "37a7d1e577ff3a91d94dc1ad6740200144df6fab37068b535710049067fc59fa"
   },
   "snapshot": {
-    "contentHash": "c8e6e989e443ab0bb8e4a8fc21ecc5b2160b4e0a69fa130577daf3dcbbbe80ef",
+    "contentHash": "273a2bce4c788f2b01eabfa5a96333f369d3cc5610e76ce074f6c5e83298f2ab",
     "span": {
-      "startLine": 62,
+      "startLine": 75,
       "startColumn": 3,
-      "endLine": 62,
+      "endLine": 75,
       "endColumn": 99
     }
   }

@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "TR-SVA-005",
   "title": "TR-SVA-005",
-  "revision": 1,
+  "revision": 2,
   "lifecycle": "draft",
   "owner": "fixture",
   "kind": "Trace",
@@ -18,6 +18,36 @@
       "anchorId": "ANC-SVA-005-1",
       "role": "check",
       "order": 0
+    },
+    {
+      "anchorId": "ANC-SVA-005-2",
+      "role": "check",
+      "order": 1
+    },
+    {
+      "anchorId": "ANC-SVA-005-3",
+      "role": "check",
+      "order": 2
+    },
+    {
+      "anchorId": "ANC-SVA-005-4",
+      "role": "check",
+      "order": 3
+    },
+    {
+      "anchorId": "ANC-SVA-005-5",
+      "role": "check",
+      "order": 4
+    },
+    {
+      "anchorId": "ANC-SVA-005-6",
+      "role": "check",
+      "order": 5
+    },
+    {
+      "anchorId": "ANC-SVA-005-7",
+      "role": "check",
+      "order": 6
     }
   ],
   "role": "check",
