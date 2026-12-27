@@ -132,10 +132,25 @@ export function setupVerificationSources(button,{request,snapshot,getSelection=(
       if(!ctx.expected.length)plan.append(node('p','対象の期待値は未取得です。'))
       const aspect=node('select','');aspect.setAttribute('aria-label','確認項目')
       const evidence=node('section',''), previous=node('button','前の確認項目'), next=node('button','次の確認項目')
+      const progress=node('p',''), unresolved=node('button','次の未判断項目')
+      progress.setAttribute('role','status')
+      const pending=a=>data.judgments[a]?.state==='UNKNOWN'||data.judgments[a]?.freshness!=='CURRENT'
+      unresolved.onclick=()=>{
+        const options=ctx.aspects, start=options.indexOf(aspect.value)
+        for(let n=1;n<=options.length;n++){
+          const candidate=options[(start+n)%options.length]
+          if(pending(candidate)){aspect.value=candidate;display();return}
+        }
+      }
       evidence.setAttribute('aria-label','計画の確認根拠')
       previous.onclick=()=>{if(aspect.selectedIndex>0){aspect.selectedIndex--;display()}}
       next.onclick=()=>{if(aspect.selectedIndex<aspect.options.length-1){aspect.selectedIndex++;display()}}
-      for(const a of ctx.aspects)aspect.add(new Option(a,a))
+      const labels={precondition:'前提条件',stimulus:'刺激',ordering:'順序',observation:'観測',
+        sample_phase:'サンプル時点',oracle:'期待値・判定',latency:'許容遅延',reset:'リセット',
+        termination:'終了条件',constraint:'制約',handshake:'ハンドシェイク',transaction_id:'取引ID',
+        comparison_mask:'比較マスク',unknown_values:'X/Z',timeout:'タイムアウト',
+        configuration:'構成',vacuity:'空成功'}
+      for(const a of ctx.aspects)aspect.add(new Option(labels[a]||a,a))
       const state=node('select','');state.setAttribute('aria-label','意味判断')
       for(const s of ['UNKNOWN','MATCH','MISMATCH','PARTIAL'])state.add(new Option(s,s))
       const reason=node('textarea','');reason.setAttribute('aria-label','判断の根拠');reason.placeholder='原文と照合した根拠';reason.maxLength=2000
@@ -151,6 +166,9 @@ export function setupVerificationSources(button,{request,snapshot,getSelection=(
       }
       function display(){
         const j=data.judgments[aspect.value]
+        const remaining=ctx.aspects.filter(pending).length
+        progress.textContent='未判断・失効 '+remaining+' / '+ctx.aspects.length+' 項目'
+        unresolved.disabled=remaining===0
         const facts=verificationAspectEvidence(ctx,aspect.value)
         evidence.replaceChildren(node('strong','この項目の計画上の根拠'))
         for(const fact of facts) evidence.append(node('p',fact))
@@ -178,7 +196,7 @@ export function setupVerificationSources(button,{request,snapshot,getSelection=(
         }catch(error){if(!signal.aborted){status.textContent=error.message+' · 入力は保持しています。';save.disabled=false}}
         finally{aspect.disabled=state.disabled=reason.disabled=reload.disabled=false}
       }
-      host.append(aspect,previous,next,evidence,state,reason,confirmation,save,reload);display()
+      host.append(progress,aspect,previous,next,unresolved,evidence,state,reason,confirmation,save,reload);display()
     }catch(error){if(!signal.aborted)host.replaceChildren(node('p',error.message))}
   }
   async function load(start=0,openItem=null){
