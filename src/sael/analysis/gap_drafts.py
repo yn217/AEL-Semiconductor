@@ -353,17 +353,10 @@ def save(model, body):
         raise ValueError('Invalid draft fields')
     request_digest = sha256(_json(body).encode()).hexdigest()
     path = _path(model.root)
-    if path.exists():
-        with closing(_connect_read(path)) as db:
-            previous = None
-            if db.execute('PRAGMA user_version').fetchone()[0] != 0:   # 0: a failed first save rolled back to empty
-                previous = db.execute('SELECT request_digest,payload FROM draft_revision WHERE request_id=?',
-                                      (body['requestId'],)).fetchone()
-        if previous:
-            if previous[0] != request_digest:
-                raise DraftConflict('Request ID reused with different content')
-            return json.loads(previous[1])
-    # Validate source before creating any workspace files.
+    # A replay must also use the current basis. Returning an old successful
+    # response here would bypass the snapshot and source checks after a change.
+    if (body['expectedSnapshotId'], body['profileId']) != (model.snapshot_id, model.profile):
+        raise DraftConflict('Snapshot or preview changed')
     ctx = context(model, body['caseId'], body['expectationId'])
     if (body['expectedSnapshotId'], body['profileId'], body['previewDigest']) != (
             ctx['snapshotId'], ctx['profileId'], ctx['previewDigest']):

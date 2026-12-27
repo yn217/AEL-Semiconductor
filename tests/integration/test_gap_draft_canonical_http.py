@@ -106,11 +106,17 @@ class GapDraftCanonical(unittest.TestCase):
     def test_a_changed_snapshot_makes_the_old_draft_need_an_explicit_rebase(self):
         _, ctx = self.context()
         _, saved = self.call('/api/v1/gap-drafts', self.body(ctx))
-        spec = next(p for p in (self.project / 'specs').rglob('*.md'))
-        spec.write_text(spec.read_text(encoding='utf-8') + '\n\n追記: 版変更のための段落。\n', encoding='utf-8')
+        spec = self.project / 'specs' / 'fifo.md'
+        original = spec.read_text(encoding='utf-8')
+        anchor_text = ctx['anchors'][ANCHOR]['text']
+        self.assertEqual(original.count(anchor_text), 1)
+        spec.write_text(original.replace(anchor_text, '変更された仕様本文。', 1), encoding='utf-8')
         edited = canonical_digest(self.project)
         status, _ = self.call('/api/v1/gap-drafts', self.body(ctx, requestId='7' * 32))   # old snapshot id, new project state
         self.assertEqual(status, 409)                                                  # the stale snapshot is refused
+        # A retry of the originally successful request must not look current.
+        status, replay = self.call('/api/v1/gap-drafts', self.body(ctx))
+        self.assertEqual((status, replay['message']), (409, 'Snapshot or preview changed'))
         self.assertEqual(canonical_digest(self.project), edited)
         self.assertEqual(self.context()[0], 200)
         self.assertNotEqual(model_loader.load(self.project).snapshot_id, ctx['snapshotId'])
