@@ -1,0 +1,209 @@
+import json
+from importlib.util import find_spec
+from pathlib import Path
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+import unittest
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT))
+import semantic_trace_pipeline as pipe
+
+FIXTURE = json.loads((ROOT / 'tests/contracts/sync-fifo-semantic-trace-vectors.json').read_text(encoding='utf-8'))
+RTL = 'examples/sync_fifo/rtl/sync_fifo.sv'
+
+
+def q(case, role, symbol, mode='write'):
+    return dict(caseId=case, role=role, symbols=[symbol], mode=mode)
+
+
+IR = [q('F01', 'acceptance', 'wr_accept'),
+      q('F02', 'acceptance', 'rd_accept'),
+      q('F03', 'condition', 'empty'), q('F03', 'acceptance', 'rd_accept'), q('F03', 'state_update', 'rd_ptr'),
+      q('F04', 'acceptance', 'wr_accept'), q('F04', 'storage', 'mem'),
+      q('F05', 'state_update', 'occupancy'),
+      q('F06', 'datapath', 'next_ptr'), q('F06', 'state_update', 'wr_ptr'), q('F06', 'state_update', 'rd_ptr'),
+      q('F07', 'output', 'rd_valid'), q('F07', 'condition', 'rd_accept', 'control')]
+
+
+def pinned_rtl():
+    blob = next(f['blobSha'] for f in FIXTURE['files'] if f['path'] == RTL)
+    return subprocess.check_output(['git', 'cat-file', 'blob', blob], cwd=ROOT)
+
+
+class FakeSearch:
+    def __init__(self, table, truncated=()):
+        self.table, self.truncated = table, set(truncated)
+
+    def __call__(self, symbols, mode):
+        spans = self.table.get((symbols[0], mode), [])
+        return dict(candidates=[dict(byteStart=a, byteEnd=b) for a, b in spans],
+                    truncated=symbols[0] in self.truncated)
+
+
+class PipelineLogicTest(unittest.TestCase):
+    SRC = {'rtl.sv': b'assign a = b && c;\nassign d = e;\n'}
+
+    def traces(self):
+        runs = {'F01': dict(status='resolved', candidates=[dict(role='acceptance', path='rtl.sv', byteStart=0, byteEnd=18)])}
+        return pipe.build_traces(runs, self.SRC)
+
+    def test_candidates_are_pending_and_not_canonical(self):
+        traces = self.traces()
+        self.assertEqual([t['state'] for t in traces.values()], ['pending'])
+        self.assertEqual(pipe.canonical(traces), {})
+
+    def test_ai_and_unknown_actors_cannot_approve(self):
+        traces = self.traces()
+        tid = next(iter(traces))
+        for actor in ('ai', 'system', None, ''):
+            with self.assertRaises(pipe.TraceError) as cm:
+                pipe.approve(traces, tid, actor, self.SRC)
+            self.assertEqual(cm.exception.code, 'APPROVAL_REQUIRES_HUMAN')
+        self.assertEqual(traces[tid]['state'], 'pending')
+        self.assertEqual(pipe.canonical(traces), {})
+        with self.assertRaises(pipe.TraceError):
+            pipe.reject(traces, tid, 'ai')
+
+    def test_human_approval_makes_canonical_once(self):
+        traces = self.traces()
+        tid = next(iter(traces))
+        pipe.approve(traces, tid, 'human', self.SRC)
+        self.assertEqual(list(pipe.canonical(traces)), [tid])
+        with self.assertRaises(pipe.TraceError) as cm:
+            pipe.approve(traces, tid, 'human', self.SRC)
+        self.assertEqual(cm.exception.code, 'NOT_PENDING')
+        with self.assertRaises(pipe.TraceError) as cm:
+            pipe.approve(traces, 'missing', 'human', self.SRC)
+        self.assertEqual(cm.exception.code, 'UNKNOWN_TRACE')
+
+    def test_cannot_approve_changed_fragment(self):
+        traces = self.traces()
+        tid = next(iter(traces))
+        changed = {'rtl.sv': b'assign a = b || c;\nassign d = e;\n'}
+        with self.assertRaises(pipe.TraceError) as cm:
+            pipe.approve(traces, tid, 'human', changed)
+        self.assertEqual(cm.exception.code, 'FRAGMENT_CHANGED')
+        self.assertEqual(traces[tid]['state'], 'pending')
+
+    def test_condition_change_stales_and_drops_approval_without_inheritance(self):
+        traces = self.traces()
+        tid = next(iter(traces))
+        pipe.approve(traces, tid, 'human', self.SRC)
+        self.assertEqual(pipe.apply_change(traces, self.SRC), [])
+        stale = pipe.apply_change(traces, {'rtl.sv': b'assign a = b || c;\nassign d = e;\n'})
+        self.assertEqual(stale, [tid])
+        self.assertEqual(traces[tid]['state'], 'stale')
+        self.assertIsNone(traces[tid]['approval'])
+        self.assertEqual(pipe.canonical(traces), {})
+        # reverting the text does not revive the approval
+        self.assertEqual(pipe.apply_change(traces, self.SRC), [])
+        self.assertEqual(traces[tid]['state'], 'stale')
+        with self.assertRaises(pipe.TraceError):
+            pipe.approve(traces, tid, 'human', self.SRC)
+
+    def test_unrelated_change_and_missing_source(self):
+        traces = self.traces()
+        tid = next(iter(traces))
+        pipe.approve(traces, tid, 'human', self.SRC)
+        self.assertEqual(pipe.apply_change(traces, {'rtl.sv': self.SRC['rtl.sv'][:18] + b'assign d = f;\n'}), [])
+        self.assertEqual(traces[tid]['state'], 'approved')
+        self.assertEqual(pipe.apply_change(traces, {}), [tid])
+        self.assertEqual(traces[tid]['state'], 'stale')
+
+    def test_rejected_trace_stays_rejected(self):
+        traces = self.traces()
+        tid = next(iter(traces))
+        pipe.reject(traces, tid, 'human')
+        self.assertEqual(pipe.apply_change(traces, {}), [])
+        self.assertEqual(traces[tid]['state'], 'rejected')
+        with self.assertRaises(pipe.TraceError):
+            pipe.approve(traces, tid, 'human', self.SRC)
+
+    def test_build_rejects_span_outside_source(self):
+        runs = {'F01': dict(status='resolved', candidates=[dict(role='acceptance', path='rtl.sv', byteStart=0, byteEnd=999)])}
+        with self.assertRaises(pipe.TraceError):
+            pipe.build_traces(runs, self.SRC)
+        with self.assertRaises(pipe.TraceError):
+            pipe.build_traces(runs, {})
+
+    def test_run_status_unknown_truncated_and_invalid_ir(self):
+        search = FakeSearch({('a', 'write'): [(0, 5)]}, truncated={'t'})
+        search.table[('t', 'write')] = [(1, 2)]
+        runs = pipe.run_searches([q('X', 'acceptance', 'a'), q('Y', 'acceptance', 'none'),
+                                  q('Z', 'acceptance', 't')], search, path='p')
+        self.assertEqual([runs[k]['status'] for k in 'XYZ'], ['resolved', 'unknown', 'truncated'])
+        self.assertEqual(runs['Y']['candidates'], [])
+        with self.assertRaises(pipe.TraceError):
+            pipe.run_searches([dict(caseId='X', role='r', symbols=['a'], mode='bogus')], search, path='p')
+        with self.assertRaises(pipe.TraceError):
+            pipe.run_searches([q('X', 'acceptance', 'a')] * 2, search, path='p')
+
+
+@unittest.skipUnless(find_spec('pyslang'), 'Install project requirements')
+class FixedFifoIntegrationTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        import source_index
+        import sv_adapter
+        from rtl_candidate_search import RtlCandidateIndex
+        cls.data = pinned_rtl()
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / 'sync_fifo.sv'
+            path.write_bytes(cls.data)
+            parsed = sv_adapter.parse_module(source_index.open_source(path), 'sync_fifo')
+            index = RtlCandidateIndex(parsed, 'ART', 'S', 'default')
+            cls.runs = pipe.run_searches(
+                IR, lambda symbols, mode: index.search(symbols, mode, snapshot_id='S', profile_id='default',
+                                                      scope='sync_fifo'), path=RTL)
+        cls.sources = {RTL: cls.data}
+
+    def test_measurement_separates_correct_wrong_and_unresolved(self):
+        traces = pipe.build_traces(self.runs, self.sources)
+        r = pipe.measure(FIXTURE, self.runs, traces)
+        cases = r['cases']
+        for cid in ('F01', 'F02'):
+            self.assertTrue(cases[cid]['score']['atK'][5]['complete'], cid)
+            self.assertEqual(cases[cid]['wrongCandidates'], 0)
+        # Block-level gold spans (if/case/function) are not assignment candidates: measured misses.
+        for cid in ('F03', 'F04', 'F05', 'F06', 'F07'):
+            self.assertFalse(cases[cid]['score']['atK'][20]['complete'], cid)
+        self.assertEqual(cases['F08']['status'], 'unknown')
+        self.assertEqual(cases['F09']['status'], 'excluded')
+        counts = r['summary']['statusCounts']
+        self.assertEqual(counts, dict(resolved=7, unknown=1))
+        self.assertEqual(r['reviewState'], 'candidate')
+        self.assertFalse(r['approved'])
+
+    def test_nothing_is_canonical_until_a_human_approves(self):
+        traces = pipe.build_traces(self.runs, self.sources)
+        r = pipe.measure(FIXTURE, self.runs, traces)
+        self.assertEqual(r['canonicalCount'], 0)
+        self.assertEqual(r['traceStates']['pending'], len(traces))
+        tid = 'F01:acceptance:833-876'
+        self.assertIn(tid, traces)
+        with self.assertRaises(pipe.TraceError):
+            pipe.approve(traces, tid, 'ai', self.sources)
+        pipe.approve(traces, tid, 'human', self.sources)
+        r = pipe.measure(FIXTURE, self.runs, traces)
+        self.assertEqual(r['canonicalCount'], 1)
+        self.assertEqual(r['traceStates']['approved'], 1)
+
+    def test_changing_acceptance_condition_stales_only_that_fragment(self):
+        traces = pipe.build_traces(self.runs, self.sources)
+        for tid in ('F01:acceptance:833-876', 'F02:acceptance:879-923'):
+            pipe.approve(traces, tid, 'human', self.sources)
+        old = b'rst_n && wr_en && !full;'
+        self.assertIn(old, self.data)
+        changed = {RTL: self.data.replace(old, b'rst_n && wr_en &&  full;')}
+        self.assertEqual(len(changed[RTL]), len(self.data))
+        stale = pipe.apply_change(traces, changed)
+        self.assertIn('F01:acceptance:833-876', stale)
+        self.assertEqual(traces['F01:acceptance:833-876']['state'], 'stale')
+        self.assertEqual(traces['F02:acceptance:879-923']['state'], 'approved')
+        self.assertEqual(list(pipe.canonical(traces)), ['F02:acceptance:879-923'])
+
+
+if __name__ == '__main__':
+    unittest.main()
