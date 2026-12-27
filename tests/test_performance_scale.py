@@ -113,9 +113,9 @@ class PerformanceScaleLimitTests(unittest.TestCase):
     def test_mixed_snapshot_profile_cache_rejected(self):
         base = dict(snapshotId='s', profileId='p', cacheMode='cold')
         self.assertTrue(ps.check_measurement_set([base, dict(base)])['ok'])
-        for key, code in (('snapshotId', 'snapshot_mismatch'), ('profileId', 'profile_mismatch'),
-                          ('cacheMode', 'cache_mode_mixed')):
-            self.assertEqual(ps.check_measurement_set([base, dict(base, **{key: 'x'})])['diagnostic'], code)
+        for key, value, code in (('snapshotId', 'x', 'snapshot_mismatch'), ('profileId', 'x', 'profile_mismatch'),
+                                 ('cacheMode', 'warm', 'cache_mode_mixed')):
+            self.assertEqual(ps.check_measurement_set([base, dict(base, **{key: value})])['diagnostic'], code)
 
 
 class SaveMeasurementReportTests(unittest.TestCase):

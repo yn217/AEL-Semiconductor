@@ -82,10 +82,12 @@ def applicability(result, target):
         return False, "target window has no measurement window (docs/48 9.1)"
     if not target["fixed"]:
         return False, "target window not fixed: " + ",".join(target["missing"])
+    if result["environment"] == "synthesis" and target["environment"] == "soc":
+        return False, "synthesis result is not valid for a real SoC"
     if result["windowKey"] != target["key"]:
-        if result["environment"] == "synthesis" and target["environment"] == "soc":
-            return False, "synthesis result is not valid for a real SoC"
         return False, "window key mismatch (PVT/clock/profile/load/snapshot differ)"
+    if result["environment"] != target["environment"]:
+        return False, "result environment differs from window"
     return True, "ok"
 
 
