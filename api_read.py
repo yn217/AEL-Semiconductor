@@ -519,9 +519,16 @@ class View:
         elif route == "performance-contract":
             # Candidate contract (docs/48 9.4): Core builds the view, the viewer only draws it.
             import performance_view
+            import evaluation_window
             from pathlib import Path
+            try:
+                spec = json.loads(p["evaluationWindow"]) if p.get("evaluationWindow") else None
+                window = evaluation_window.window_from_spec(spec, p.get("targetSnapshot") or self.snapshot,
+                                                            p.get("targetProfile") or m.profile)
+            except (ValueError, TypeError) as error:
+                require(False, 400, "evaluationWindow is invalid: %s" % error)
             data = performance_view.view_for(Path(__file__).resolve().parent / "examples" / "performance_contract",
-                                             p.get("targetProfile"), p.get("targetSnapshot"))
+                                             p.get("targetProfile"), p.get("targetSnapshot"), window)
             require(data is not None, 404, "Performance contract fixture unavailable")
         elif route == "hwfw-consistency":
             import hwfw_view
