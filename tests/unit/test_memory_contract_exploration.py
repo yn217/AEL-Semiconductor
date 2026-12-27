@@ -299,6 +299,16 @@ class MemoryExplorationTests(unittest.TestCase):
         stated = by(explore_memory(dict(same, writeCollisionPolicy='last')))['write_write']
         self.assertEqual(stated['expectedDefinition'], 'defined')
 
+    def test_cross_domain_pairs_keep_gap_and_stay_unknown_despite_stated_policies(self):
+        mem = dict(MEM, sameAddressPolicy='old', sameAddressWriteResult='written', writeCollisionPolicy='last',
+                   ports=[dict(id='r0', kind='r', domainRef='a'), dict(id='w0', kind='w', domainRef='b'),
+                          dict(id='w1', kind='w', domainRef='c')])
+        cells = by(explore_memory(mem))
+        gaps = {o['id'] for o in memory_obligations(mem) if o['kind'] == 'mem_cross_domain_collision_undefined'}
+        for category in ('read_write', 'write_write'):
+            self.assertEqual(cells[category]['expectedDefinition'], 'unknown', category)
+            self.assertTrue(gaps & set(cells[category]['obligationRefs']), category)
+
     def test_cells_record_condition_action_resource_time_division(self):
         cell = by(explore_memory(MEM))['read_write']
         self.assertEqual(cell['division']['action'], 'read_write')

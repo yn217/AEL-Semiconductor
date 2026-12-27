@@ -51,7 +51,7 @@ def _parameter_value(spec, raw):
     return raw
 
 
-def evaluate_width(expression, parameters):
+def evaluate_expression(expression, parameters):
     if type(expression) is int:
         result = expression
     elif not isinstance(expression, str) or len(expression) > 256:
@@ -117,6 +117,11 @@ def evaluate_width(expression, parameters):
             result = visit(root)
         except RecursionError as error:
             raise ExpressionError("LNG-008", "width expression nesting is too deep") from error
+    return result
+
+
+def evaluate_width(expression, parameters):
+    result = evaluate_expression(expression, parameters)
     if type(result) is not int or result <= 0:
         raise ExpressionError("LNG-002", "evaluated bit width must be a positive integer")
     return result

@@ -325,6 +325,7 @@ def expected_cycle(memory, pre, accesses, previous_output=None, snapshot=None, p
             reads_in.append(a)
     post = {addr: ('value', v) for addr, v in pre.items()}
     reads, notes = {}, []
+    anchors = list(memory.get('sourceAnchors') or [])
     by_addr = {}
     for w in writes:
         by_addr.setdefault(w['address'], []).append(w)
@@ -356,7 +357,7 @@ def expected_cycle(memory, pre, accesses, previous_output=None, snapshot=None, p
                     else ('unknown', 'pre value not given')
             else:
                 post[addr] = ('unknown', 'overlapping writes without a sourced priority')
-                notes.append(dict(kind='write_priority_missing', address=addr, ports=sorted(g['port'] for g in group)))
+                notes.append(dict(kind='write_priority_missing', address=addr, ports=sorted(g['port'] for g in group), anchors=anchors))
         else:
             w = group[0]
             if w['bits'] is None:
@@ -403,7 +404,7 @@ def expected_cycle(memory, pre, accesses, previous_output=None, snapshot=None, p
             continue
         if len(same) > 1:
             reads[key] = ('unknown', 'several writes to the same address: read result not stated')
-            notes.append(dict(kind='read_result_multiple_writers', address=addr, ports=sorted(g['port'] for g in same)))
+            notes.append(dict(kind='read_result_multiple_writers', address=addr, ports=sorted(g['port'] for g in same), anchors=anchors))
             continue
         rule = _rule_for(memory, [r['port'], same[0]['port']], SAME, ['read', 'write'], 'not_applicable', snapshot, profile)
         result = rule.get('readResult') if rule and rule.get('sourceAnchors') else None
@@ -417,7 +418,7 @@ def expected_cycle(memory, pre, accesses, previous_output=None, snapshot=None, p
             reads[key] = ('undefined', 'spec states the result is undefined')
         else:
             reads[key] = ('unknown', 'same-address read result is not stated for this port pair')
-            notes.append(dict(kind='read_result_missing', address=addr, ports=[r['port'], same[0]['port']]))
+            notes.append(dict(kind='read_result_missing', address=addr, ports=[r['port'], same[0]['port']], anchors=anchors))
     return dict(post=post, reads=reads, notes=notes)
 
 
@@ -471,4 +472,4 @@ def comparison_payload(memory, pre, accesses, observations, snapshot, profile, p
         post=[dict(address=a, **_expectation(p)) for a, p in sorted(cycle['post'].items())],
         reads=[dict(port=k, **_expectation(p)) for k, p in sorted(cycle['reads'].items(), key=lambda kv: str(kv[0]))],
         rows=[dict(r, expected=_expectation(r['expected'])) for r in compared['rows']],
-        notes=cycle['notes'])
+        notes=cycle['notes'], anchorRefs=list(memory.get('sourceAnchors') or []))

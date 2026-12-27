@@ -26,7 +26,13 @@ function table(doc, name, head, rows) {
   return t
 }
 
-export function renderMemoryContract(root, payload, context, onSelect, log = []) {
+export function moveTargets(anchorId, anchors, links) {
+  const byId = new Map(anchors.map(a => [a.id, a]))
+  if (!byId.has(anchorId)) return []
+  return links.filter(l => l.from === anchorId && byId.has(l.to)).map(l => byId.get(l.to))
+}
+
+export function renderMemoryContract(root, payload, context, onSelect, log = [], onMove = () => {}) {
   const doc = root.ownerDocument
   root.replaceChildren()
   root.dataset.snapshot = context.snapshot
@@ -58,7 +64,17 @@ export function renderMemoryContract(root, payload, context, onSelect, log = [])
       row.append(b)
       box.append(row)
     }
-    for (const n of item.notes) box.append(el(doc, 'small', {'data-note': n.kind}, `${n.kind}: 仕様に記載なし (未判定)`))
+    for (const ref of item.anchorRefs || []) {
+      for (const target of moveTargets(ref, context.anchors || [], context.links || [])) {
+        const b = el(doc, 'button', {type: 'button', 'data-move': target.kind, 'data-from': ref}, `${ref} → ${target.kind} ${target.file}:${target.line}`)
+        b.onclick = () => onMove(target)
+        box.append(b)
+      }
+    }
+    for (const n of item.notes) {
+      const evidence = n.anchors?.length ? n.anchors.join(', ') : 'なし'
+      box.append(el(doc, 'small', {'data-note': n.kind}, `${n.kind}: 仕様に記載なし (未判定) 根拠: ${evidence}`))
+    }
     root.append(box)
   })
   return log

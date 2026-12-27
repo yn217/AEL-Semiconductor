@@ -166,6 +166,11 @@ class ExpectedTests(unittest.TestCase):
         self.assertEqual(expected_cycle(unsourced, {3: 0x12}, CYCLE)['reads']['R'][0], 'unknown')
         self.assertEqual(self.run_rule('undefined')['reads']['R'][0], 'undefined')
 
+    def test_unstated_read_result_shows_the_spec_anchor_as_evidence(self):
+        out = expected_cycle(mem(sourceAnchors=A), {3: 0x12}, CYCLE)
+        self.assertEqual(out['notes'][0]['anchors'], A)
+        self.assertEqual(expected_cycle(mem(), {3: 0x12}, CYCLE)['notes'][0]['anchors'], [])
+
     def test_mask_is_lanes_of_write_mask_granularity(self):
         lanes = mem(ports=[dict(id='R', kind='r', domainRef='clk'), dict(id='W', kind='w', domainRef='clk', writeMaskGranularity=8)],
                     width=8)

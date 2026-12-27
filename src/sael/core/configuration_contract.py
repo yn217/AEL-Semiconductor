@@ -7,6 +7,7 @@ import expr_eval
 import semiconductor_model as sm
 
 LEGAL, ILLEGAL, UNKNOWN = "legal", "illegal", "unknown"
+_TYPES = ("UInt", "Int", "Bool", "Enum")
 
 
 def _names(expression):
@@ -69,11 +70,58 @@ def is_current(evidence, profile, snapshot):
     return evidence.get("profile") == profile and evidence.get("snapshot") == snapshot
 
 
-def resolve(parameters, overrides=None, constraints=(), profile=None, snapshot=None):
+_DECIMAL = re.compile(r"(0|-?[1-9][0-9]*)\Z")
+
+
+def _candidate(spec):
+    """Map docs/44 9.1 candidate fields to the rule shape; (None, reason) when they cannot be decided."""
+    out = dict(spec)
+    domain = spec.get("legalDomain")
+    if domain is not None:
+        kind = domain.get("type") if isinstance(domain, dict) else None
+        if kind == "integerRange" and spec.get("type") in ("UInt", "Int"):
+            for key in ("minimum", "maximum"):
+                bound = domain.get(key)
+                if bound is None:
+                    continue
+                if not isinstance(bound, str) or not _DECIMAL.match(bound):
+                    return None, "legal domain bound is not a decimal integer"
+                out[key] = int(bound)
+        elif kind == "enum" and spec.get("type") == "Enum" and isinstance(domain.get("values"), list):
+            values = domain["values"]
+            if not all(isinstance(v, dict) and v.get("type") == "string" and isinstance(v.get("value"), str)
+                       for v in values):
+                return None, "legal domain enum values are not strings"
+            out["values"] = [v["value"] for v in values]
+        else:
+            return None, "legal domain is unknown or does not match the type"
+    if "defaultValue" in spec:
+        default = spec["defaultValue"]
+        if not isinstance(default, dict) or default.get("type") == "unknown" or "value" not in default:
+            return None, "default value is unknown"
+        out["default"] = default["value"]
+    if spec.get("derivedExprRef") is not None and "derivedExpr" not in spec:
+        return None, "derived expression reference is not resolved"
+    return out, None
+
+
+def _bind_expressions(parameters, expressions):
+    out = {}
+    for name, spec in parameters.items():
+        ref = spec.get("derivedExprRef")
+        if ref is not None and "derivedExpr" not in spec and ref in expressions:
+            spec = dict(spec, derivedExpr=expressions[ref])
+        out[name] = spec
+    return out
+
+
+def resolve(parameters, overrides=None, constraints=(), profile=None, snapshot=None, expressions=None):
     """Resolve values with provenance (default/profile_override/derived). Missing evidence stays unknown.
 
-    profile/snapshot are echoed as given; None means not stated (unknown), never a default."""
+    profile/snapshot are echoed as given; None means not stated (unknown), never a default.
+    expressions maps derivedExprRef ids to dependency expression text."""
     overrides = overrides or {}
+    parameters = _bind_expressions(parameters, expressions or {})
     graph = dependency_order(parameters)
     result = {"order": graph, "parameters": {}, "constraints": [], "status": LEGAL,
               "profile": profile, "snapshot": snapshot}
@@ -83,8 +131,25 @@ def resolve(parameters, overrides=None, constraints=(), profile=None, snapshot=N
             result["parameters"][name] = _entry(UNKNOWN, reason="dependency cycle: " + " -> ".join(graph["cycle"]))
         return result
     values, out = {}, result["parameters"]
+    unresolved = graph["unresolvedRefs"]
     for name in graph["order"]:
         spec = parameters[name]
+        if spec.get("type") not in _TYPES:
+            out[name] = _entry(UNKNOWN, reason="type is missing or not supported")
+            continue
+        spec, reason = _candidate(spec)
+        if spec is None:
+            out[name] = _entry(UNKNOWN, reason=reason)
+            continue
+        if spec.get("type") == "Enum" and not isinstance(spec.get("values"), list):
+            out[name] = _entry(UNKNOWN, reason="legal domain is missing for Enum")
+            continue
+        if name in unresolved:
+            out[name] = _entry(UNKNOWN, reason="unresolved dependency: " + ", ".join(unresolved[name]))
+            continue
+        if name in overrides and "derivedExpr" in spec:
+            out[name] = _entry(UNKNOWN, "profile_override", reason="override of a derived parameter has no rule in docs/44 9.2")
+            continue
         if name in overrides:
             source, raw = "profile_override", overrides[name]
         elif "derivedExpr" in spec:
@@ -96,15 +161,18 @@ def resolve(parameters, overrides=None, constraints=(), profile=None, snapshot=N
             continue
         try:
             if source == "derived":
-                missing = [r for r in _names(spec["derivedExpr"]) or [] if r not in values]
-                if _names(spec["derivedExpr"]) is None:
+                names = _names(spec["derivedExpr"])
+                if names is None:
                     raise _Unknown("derived expression is not supported")
+                missing = [r for r in names if r not in values]
                 if missing:
                     raise _Unknown("depends on unresolved parameter: " + ", ".join(missing))
                 try:
-                    raw = sm.evaluate_width(spec["derivedExpr"], values)
+                    raw = sm.evaluate_expression(spec["derivedExpr"], values)
                 except sm.ExpressionError as error:
                     raise _Unknown(error.rule + ": " + str(error)) from None
+                if raw <= 0:
+                    raise _Unknown("derived value is not positive; docs/44 9.2 gives no rule for it")
             values[name] = sm._parameter_value(spec, raw)
             out[name] = _entry(LEGAL, source, values[name])
         except _Unknown as error:
@@ -113,7 +181,8 @@ def resolve(parameters, overrides=None, constraints=(), profile=None, snapshot=N
             out[name] = _entry(ILLEGAL, source, raw, str(error))
     bad_override = [n for n in overrides if n not in parameters]
     for name in bad_override:
-        out[name] = _entry(ILLEGAL, "profile_override", overrides[name], "override of an undeclared parameter")
+        out[name] = _entry(UNKNOWN, "profile_override",
+                           reason="override of an undeclared parameter; docs/44 9.2 gives no rule for it")
     for index, constraint in enumerate(constraints):
         outcome = _constraint(constraint, values, out)
         outcome["index"] = index
@@ -182,8 +251,10 @@ def active_instance_diff(left, right):
     def keyed(instances):
         return {tuple((s["kind"], s["name"], s.get("index")) for s in i["pathSegments"]): i
                 for i in instances if i.get("active") is True}
+    def definition(instance):
+        return instance.get("module"), instance.get("definitionRef")
     a, b = keyed(left), keyed(right)
-    changed = sorted(k for k in a.keys() & b.keys() if a[k].get("definition") != b[k].get("definition")
+    changed = sorted(k for k in a.keys() & b.keys() if definition(a[k]) != definition(b[k])
                      or a[k].get("parameters") != b[k].get("parameters"))
     return {"added": sorted(b.keys() - a.keys()), "removed": sorted(a.keys() - b.keys()), "changed": changed}
 
@@ -283,6 +354,10 @@ def _complete(side):
     return elab.get("status") == "elaborated" and not elab.get("truncated") and not elab.get("unresolved")
 
 
+def _definition(item):
+    return item.get("module"), item.get("definitionRef")
+
+
 def diff(base, target):
     """base/target: dict(snapshotId, profileId, profile, elaboration, obligations, runs)."""
     result = dict(base=dict(snapshotId=base.get("snapshotId"), profileId=base.get("profileId")),
@@ -290,7 +365,7 @@ def diff(base, target):
     missing = [name for name, side in (("base", base), ("target", target)) if not _usable(side)]
     if missing:
         return dict(result, status=UNKNOWN, reason="elaboration unavailable: " + ", ".join(missing),
-                    parameters=[], widths=[], instances=dict(added=[], removed=[], unselected=[]),
+                    parameters=[], widths=[], instances=dict(added=[], removed=[], changed=[], unselected=[]),
                     obligations=[], evidence=[])
     pa, pb = _parameters(base), _parameters(target)
     parameters = []
@@ -323,8 +398,13 @@ def diff(base, target):
     paths_b = {i["path"] for i in target["elaboration"]["items"]}
     added, removed = paths_b - paths_a, paths_a - paths_b
     unresolved = (added if not _complete(base) else set()) | (removed if not _complete(target) else set())
+    items_a = {i["path"]: i for i in base["elaboration"]["items"]}
+    items_b = {i["path"]: i for i in target["elaboration"]["items"]}
+    redefined = [dict(path=p, base=_definition(items_a[p]), target=_definition(items_b[p]))
+                 for p in sorted(paths_a & paths_b) if _definition(items_a[p]) != _definition(items_b[p])]
     instances = dict(added=sorted(added) if _complete(base) else [],
                      removed=sorted(removed) if _complete(target) else [],
+                     changed=redefined,
                      unselected=sorted(u["path"] for u in target["elaboration"].get("unselected", [])
                                        if u["path"] not in paths_b))
     oa, ob, ra, rb = _obligations(base), _obligations(target), _evidence(base), _evidence(target)
