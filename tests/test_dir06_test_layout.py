@@ -28,6 +28,10 @@ def entry(ids, skip=0, h="h"):
 
 
 class LedgerMatchesDisk(unittest.TestCase):
+    def test_followup_batch_preserves_collection(self):
+        from tools.dir06_batch_check import check
+        self.assertEqual(check(), [])
+
     def test_old_gone_new_present(self):
         for e in ENTRIES:
             self.assertFalse((TESTS / e["old_path"]).exists(), e["old_path"])

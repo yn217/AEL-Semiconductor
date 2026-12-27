@@ -1,0 +1,120 @@
+{
+  "schema": "dir06-batch-moves/v1",
+  "note": "Scoped collection comparison. Test bodies unchanged; root path adjusted.",
+  "entries": [
+    {
+      "old_path": "test_dir02_specs.py",
+      "new_path": "unit/test_dir02_specs.py",
+      "category": "unit",
+      "status": "existing-test",
+      "sha256_before": "486f74a0a51ef449260822d786976f7f6c88a22263d70d75e63519c102980f2f",
+      "sha256_after": "b2981d5f7ff34c379bf7441769de922179855e7bafae6995e85a8c2437d9a231",
+      "content_changed": true,
+      "test_ids": 3,
+      "skip_markers": 0,
+      "collection": [
+        {
+          "id": "test_dir02_specs.SpecificationMigrationTest.test_contract_citations_resolve_without_guessing",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_dir02_specs.SpecificationMigrationTest.test_links_rebase_and_round_trip",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_dir02_specs.SpecificationMigrationTest.test_missing_and_duplicate_mappings_are_reported",
+          "skip": false,
+          "reason": ""
+        }
+      ]
+    },
+    {
+      "old_path": "test_dir08_path_map.py",
+      "new_path": "regression/test_dir08_path_map.py",
+      "category": "regression",
+      "status": "existing-test",
+      "sha256_before": "7b67694afbbedbd2528289c98ca304bc6a6af85ff99e09439e89351fa73baa5e",
+      "sha256_after": "139fa2d63501eac6cccda68b4cfb6a14816150f6f83f3bc749811fcef8d5baac",
+      "content_changed": true,
+      "test_ids": 10,
+      "skip_markers": 0,
+      "collection": [
+        {
+          "id": "test_dir08_path_map.PathMapTest.test_detects_missing_file",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_dir08_path_map.PathMapTest.test_every_ledger_file_resolves",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_dir08_path_map.PathMapTest.test_known_moves_per_phase",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_dir08_path_map.PathMapTest.test_unmoved_path_is_identity",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_dir08_path_map.RegressionSuiteTest.test_failing_command_is_fail",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_dir08_path_map.RegressionSuiteTest.test_missing_prerequisite_is_not_run_not_pass",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_dir08_path_map.RegressionSuiteTest.test_passing_command_is_pass",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_dir08_path_map.RegressionSuiteTest.test_stage_set_covers_required_areas",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_dir08_path_map.RegressionSuiteTest.test_timeout_is_fail",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_dir08_path_map.RegressionSuiteTest.test_unknown_stage_rejected_and_strict_flags_not_run",
+          "skip": false,
+          "reason": ""
+        }
+      ]
+    },
+    {
+      "old_path": "test_import_boundary.py",
+      "new_path": "integration/test_import_boundary.py",
+      "category": "integration",
+      "status": "existing-test",
+      "sha256_before": "591d9bd5ada8af250f20411f9e35e5ddfe3641f482aeb06799f357a30c93d75f",
+      "sha256_after": "411eba76229256fb2c73dd442e145fdc4a40e276d295dcda14eb84ef442df1a0",
+      "content_changed": true,
+      "test_ids": 2,
+      "skip_markers": 0,
+      "collection": [
+        {
+          "id": "test_import_boundary.ImportBoundaryTest.test_existing_sources_keep_their_hashes_and_no_network_is_used",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_import_boundary.ImportBoundaryTest.test_names_outside_the_project_are_refused",
+          "skip": false,
+          "reason": ""
+        }
+      ]
+    }
+  ]
+}
