@@ -87,6 +87,7 @@ def payload(model, cancel_event=None):
         (sources if ordered else includes).append(dict(id=aid, path=path, text=text))
     return dict(profileId=model.profile, sources=sources, tops=profile["topModules"], defines=profile["defines"],
                 parameters=profile["parameterOverrides"], includes=includes, includeDirs=include_dirs,
+                languageMode=profile.get("languageMode"), toolMode=profile.get("toolMode"),
                 hasIncludes=has_includes, includeEdges={k: sorted(v) for k, v in sorted(edges.items())})
 
 
@@ -545,7 +546,7 @@ def _driver_summary(found):
                 assignments=sorted({a for d in found for a in d["assignments"]}))
 
 
-PROFILE_PARTS = ("profileId", "tops", "defines", "parameters", "includeDirs")
+PROFILE_PARTS = ("profileId", "tops", "defines", "parameters", "includeDirs", "languageMode", "toolMode")
 
 
 def require_same_profile(*profiles):
@@ -581,7 +582,8 @@ def publish(previous, result):
     return elaborated_design.publish(previous, result)
 
 
-_UNRESOLVED = {"UnknownModule": "module", "UnknownPackage": "package", "UnknownInterface": "interface",
+_UNRESOLVED = {"UnknownModule": "module", "UnknownPackage": "package", "UnknownClassOrPackage": "package",
+               "UnknownInterface": "interface",
                "UnknownClass": "class", "UnknownMember": "member", "UndeclaredIdentifier": "identifier",
                "UnknownSystemName": "system_name"}
 
@@ -619,6 +621,7 @@ def config_digest(data):
     canonical = dict(
         profileId=data.get("profileId"), tops=list(data["tops"]), defines=list(data["defines"].items()),
         parameters=list(data["parameters"].items()), includeDirs=list(data["includeDirs"]),
+        languageMode=data.get("languageMode"), toolMode=data.get("toolMode"),
         sources=[[s["id"], s["path"], hashlib.sha256(s["text"].encode("utf-8")).hexdigest()] for s in data["sources"]],
         includes=[[s["id"], s["path"], hashlib.sha256(s["text"].encode("utf-8")).hexdigest()] for s in data["includes"]],
         parser=parser)
@@ -638,6 +641,7 @@ def config_parts(data):
         return [[s["id"], s["path"], hashlib.sha256(s["text"].encode("utf-8")).hexdigest()] for s in rows]
     return dict(profileId=part(data.get("profileId")), tops=part(list(data["tops"])), defines=part(list(data["defines"].items())),
                 parameters=part(list(data["parameters"].items())), includeDirs=part(list(data["includeDirs"])),
+                languageMode=part(data.get("languageMode")), toolMode=part(data.get("toolMode")),
                 sources=part(files(data["sources"])), includes=part(files(data["includes"])))
 
 
