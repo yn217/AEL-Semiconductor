@@ -41,12 +41,12 @@ def compare(constraint, measurement):
     if missing:
         return dict(status="unknown", reasons=missing)
     mismatch = [key for key in ("metric", *CONTEXT) if constraint[key] != measurement[key]]
-    mismatch += [key for key in OPTIONAL_CONTEXT
+    mismatch += [key for key in (*OPTIONAL_CONTEXT, "clock")
                  if key in constraint and key in measurement and constraint[key] != measurement[key]]
     a, b = UNITS.get(constraint["unit"]), UNITS.get(measurement["unit"])
     if mismatch or not a or not b or a[0] != b[0]:
         return dict(status="incomparable", reasons=mismatch + ([] if a and b and a[0] == b[0] else ["unit"]))
-    absent = [key for key in OPTIONAL_CONTEXT
+    absent = [key for key in (*OPTIONAL_CONTEXT, "clock")
               if (key in constraint) != (key in measurement)
               or (key in constraint and (constraint[key] in (None, "") or measurement[key] in (None, "")))]
     if absent:
