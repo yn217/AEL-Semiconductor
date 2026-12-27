@@ -49,9 +49,10 @@ const shown = (v) => (v === null || v === undefined || v === 'unknown' ? UNDECID
 const extentText = (r) => (r.status === 'ok' ? `${r.base}..${r.end}` : r.status === 'invalid' ? '範囲不正' : UNDECIDED)
 const evidenceText = (o) => (o.aliasReasons && o.aliasReasons.length ? ` 理由: ${o.aliasReasons.join('; ')}` : '')
 
-export function acceptAddressSpaceResponse(result, snapshot) {
+export function acceptAddressSpaceResponse(result, snapshot, profile) {
   if (!result || typeof result !== 'object' || !Array.isArray(result.spaces)) return { ok: false, reason: 'invalid' }
   if (result.snapshotId !== snapshot) return { ok: false, reason: 'snapshot-mismatch' }
+  if (profile != null && result.profileId !== profile) return { ok: false, reason: 'profile-mismatch' }
   return { ok: true }
 }
 
@@ -87,16 +88,25 @@ export function renderAddressSpace(doc, host, view, { current, jump = () => {} }
       tr.dataset.id = r.id
       tr.dataset.status = r.status
       tr.textContent = `区間 ${r.id}: ${extentText(r)} ${r.status}${r.reason ? ' ' + r.reason : ''}`
-      tr.append(jumpButtons(doc, r, r.sourceAnchorRefs, stale, jump))
+      tr.append(jumpButtons(doc, r, r.sourceAnchorRefs, stale,
+        (anchor, kind) => jump(anchor, kind, { space: space.id, kind: 'region', id: r.id })))
       sec.append(tr)
     }
-    for (const o of space.overlaps) {
+    for (const [index, o] of space.overlaps.entries()) {
       const tr = doc.createElement('div')
       tr.dataset.row = 'overlap'
+      tr.dataset.rowIndex = String(index)
+      const open = (anchor, kind) => jump(anchor, kind, { space: space.id, kind: 'overlap', id: String(index) })
       tr.dataset.regions = o.regions.join(',')
       tr.dataset.winner = o.decodeWinner
       tr.textContent = `重複 ${o.regions.join('/')}: ${o.kind} 範囲 ${o.start}..${o.end} 優先=${shown(o.decodeWinner)} alias=${shown(o.aliasVerdict)}${evidenceText(o)}`
-      tr.append(jumpButtons(doc, o.evidence[0] || {}, o.sourceAnchorRefs, stale, jump))
+      for (const [index, evidence] of (o.evidence || []).entries()) {
+        const item = doc.createElement('span')
+        item.dataset.evidenceIndex = String(index)
+        item.append(jumpButtons(doc, evidence, [], stale, open))
+        tr.append(item)
+      }
+      tr.append(jumpButtons(doc, {}, o.sourceAnchorRefs, stale, open))
       sec.append(tr)
     }
     for (const a of space.accesses) {
@@ -106,7 +116,8 @@ export function renderAddressSpace(doc, host, view, { current, jump = () => {} }
       tr.dataset.result = a.result
       const result = a.snapshot !== view.snapshotId ? 'stale' : a.result
       tr.textContent = `アクセス ${a.id}: ${result === 'unknown' ? UNDECIDED : result}${a.reason ? ' ' + a.reason : ''}`
-      tr.append(jumpButtons(doc, {}, a.sourceAnchorRefs, stale, jump))
+      tr.append(jumpButtons(doc, {}, a.sourceAnchorRefs, stale || result === 'stale',
+        (anchor, kind) => jump(anchor, kind, { space: space.id, kind: 'access', id: a.id })))
       sec.append(tr)
     }
     host.append(sec)
@@ -130,6 +141,24 @@ export function setupAddressSpace(button, { request, snapshot, currentSnapshot =
   const status = dialog.querySelector('[data-as-status]')
   const body = dialog.querySelector('[data-as-body]')
   let active = null
+  let returnButton = null
+  const returnToRow = (space, row) => {
+    returnButton?.remove()
+    const back = returnButton = document.createElement('button')
+    back.dataset.addressReturn = ''
+    back.textContent = 'アドレス空間の選択行へ戻る'
+    document.body.append(back)
+    back.onclick = async () => {
+      back.remove()
+      if (currentSnapshot() !== dialog.dataset.asVersion) return
+      dialog.showModal()
+      await load()
+      const section = [...body.querySelectorAll('[data-space]')].find(el => el.dataset.space === space)
+      const match = section && [...section.querySelectorAll('[data-row]')].find(el =>
+        el.dataset.row === row.kind && (row.kind === 'overlap' ? el.dataset.rowIndex === row.id : el.dataset.id === row.id))
+      if (match) { match.setAttribute('aria-current', 'true'); match.scrollIntoView?.({ block: 'nearest' }) }
+    }
+  }
   const load = async () => {
     active?.abort()
     const controller = active = new AbortController()
@@ -141,11 +170,17 @@ export function setupAddressSpace(button, { request, snapshot, currentSnapshot =
       if (!response.ok) throw new Error(response.status === 409 ? 'スナップショットを再読込してください' : '取得できません')
       const data = await response.json()
       if (controller.signal.aborted || asked !== currentSnapshot()) return
-      if (!acceptAddressSpaceResponse(data, asked).ok) throw new Error('版が一致しない応答を破棄しました')
+      if (!acceptAddressSpaceResponse(data, asked, snapshot.profileId).ok) throw new Error('版またはprofileが一致しない応答を破棄しました')
       dialog.dataset.asVersion = data.snapshotId
       dialog.dataset.asStale = 'false'
       status.textContent = data.status === 'ok' ? '取得済み (profile ' + data.profileId + ')' : '未判定: ' + (data.reason || '')
-      renderAddressSpace(document, body, data, { current: asked, jump: (anchor, kind) => { dialog.dataset.asJump = kind + ':' + anchor; jump?.(anchor, kind) } })
+      renderAddressSpace(document, body, data, { current: asked, jump: (anchor, kind, row) => {
+        if (asked !== currentSnapshot()) { status.textContent = '版が変わりました。再読込してください'; return }
+        dialog.dataset.asJump = kind + ':' + anchor
+        if (row) returnToRow(row.space, row)
+        dialog.close()
+        jump?.(anchor, kind)
+      } })
     } catch (error) {
       if (error.name !== 'AbortError') { status.textContent = error.message; body.replaceChildren() }
     }

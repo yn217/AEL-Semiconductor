@@ -303,6 +303,15 @@ def memory_assignment(memories, tests):
         row = dict(_label(mem), status=status, testRefs=[t.get("id") for t in assigned],
                    repairPolicies=[_shown(t.get("repairPolicy")) if _present(t.get("repairPolicy")) else "unknown"
                                    for t in assigned])
+        # Preserve explicitly supplied navigation evidence without choosing one
+        # test over another when a memory has multiple assignments.
+        for key in ("rtlAnchorRef", "patternAnchorRef"):
+            refs = list(dict.fromkeys(t[key] for t in assigned
+                                      if isinstance(t.get(key), str) and t[key].strip()))
+            if refs:
+                row[key + "s"] = refs
+                if len(refs) == 1:
+                    row[key] = refs[0]
         if status == "outOfScope":
             row.update(exclusionReason=mem["outOfScopeReason"], anchorRef=mem["sourceAnchorRefs"][0])
         rows.append(row)
@@ -361,6 +370,8 @@ def external_report(tests, report, profile, snapshot):
             row["result"] = "stale"
             row["execution"] = "stale"
             row["reportedResult"] = res["result"]
+            if isinstance(res.get("anchorRef"), str) and res["anchorRef"].strip():
+                row["reportAnchorRef"] = res["anchorRef"]
             findings.append(dict(code="REPORT_STALE", **_label(test), profile=res.get("profile"),
                                  snapshot=res.get("snapshot")))
         else:
@@ -379,7 +390,7 @@ def external_report(tests, report, profile, snapshot):
                 row["execution"] = "notRun" if res["result"] == "notRun" else "recorded"
                 if row["execution"] == "recorded" and applicable == "not_applicable":
                     findings.append(dict(code="REPORT_APPLICABILITY_CONFLICT", **_label(test)))
-            if "anchorRef" in res:
+            if isinstance(res.get("anchorRef"), str) and res["anchorRef"].strip():
                 row["reportAnchorRef"] = res["anchorRef"]
         rows.append(row)
     planned = {t.get("id") for t in tests}

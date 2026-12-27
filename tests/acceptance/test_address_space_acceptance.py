@@ -2,11 +2,11 @@
 
 Expected values come from a brute-force byte-set oracle written from docs/50 section 9.2 (half-open
 [base, base+size), adjacent = no overlap, overflow vs 2^addressBits), not from address_space itself.
-AT-04 (GUI source/RTL/pattern navigation) is marked expectedFailure until it is implemented: the Region
-schema has no decode/error-spec anchor fields, so the reverse path cannot be built yet. Nothing else is skipped.
+AT-04 exercises the viewer's source navigation and return handlers on an isolated DOM.
 Passing here is not acceptance: independent review is still required (docs/11 section 5, docs/35).
 """
 import json
+import subprocess
 import sys
 import unittest
 from pathlib import Path
@@ -240,10 +240,9 @@ class At03(unittest.TestCase):
 
 
 class At04(unittest.TestCase):
-    @unittest.expectedFailure
     def test_gui_bidirectional_navigation_between_source_and_rtl_pattern(self):
-        self.assertTrue(any(hasattr(A, n) for n in ("navigation_links", "build_links", "source_links")),
-                        "NOT IMPLEMENTED: no address-space source<->RTL/pattern link model or browser view (docs/50 section 5, 9.4)")
+        subprocess.run(["node", str(ROOT / "tests" / "address-space-navigation.test.mjs")],
+                       cwd=ROOT, check=True)
 
 
 class At05(unittest.TestCase):
