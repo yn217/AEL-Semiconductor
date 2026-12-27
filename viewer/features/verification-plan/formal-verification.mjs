@@ -218,7 +218,8 @@ export function setupLocalFormal({request,snapshot}){
     const r=d.result||{}
     $('export').disabled=!d.result
     const summary=formalResultSummary(r,d.obligation)
-    $('result-summary').textContent=summary.status+' · '+summary.meaning+' · '+summary.scope+' · 元 RTL 全体の証明ではありません。'
+    $('result-summary').textContent=summary.status+' · '+summary.meaning+' · '+summary.scope+
+      ' · Solver '+(r.solver||'未取得')+' · 元 RTL 全体の証明ではありません。'
     const {smtlib,...result}=r
     $('smtlib').textContent=smtlib||'Solver 入力は未取得です。'
     $('result').textContent=pretty({result,diagnostics:d.diagnostics,approximation:d.approximation,timeoutMs:d.timeoutMs,
@@ -250,7 +251,8 @@ export function setupLocalFormal({request,snapshot}){
     $('review').disabled=!!model.approval
     $('translation').disabled=false
     $('assumption-check').disabled=false
-    $('version').textContent=model.modelDigest+' · '+model.approximation+' · 実行 '+model.completed+'/'+model.total+
+    $('version').textContent='Snapshot '+snapshot.snapshotId+' · Profile '+snapshot.profileId+' · 原文範囲 '+$('scope').value+
+      ' · Model '+model.modelDigest+' · '+model.approximation+' · 実行 '+model.completed+'/'+model.total+
       ' · '+(model.approval?'承認 '+model.approval.reviewer:'未承認')
     const p=model.progress
     $('progress').textContent=p?'SAT/UNSAT 判定済み '+p.decided+'/'+model.total+' · 未判定 '+p.remaining+
