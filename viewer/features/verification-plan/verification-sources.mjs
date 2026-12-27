@@ -50,11 +50,15 @@ export function setupVerificationSources(button,{request,snapshot,getSelection=(
       const syntax=node('section',''), inspectSyntax=node('button','選択範囲の静的UVM根拠')
       syntax.setAttribute('aria-label','静的UVM構文')
       inspectSyntax.disabled=!['uvm','test'].includes(ctx.artifactKind)||!ctx.anchors.length
-      inspectSyntax.onclick=async()=>{
+      const inspectSva=node('button','選択範囲の静的SVA根拠')
+      inspectSva.disabled=!['sva','checker','coverage'].includes(ctx.artifactKind)||!ctx.anchors.length
+      inspectSyntax.onclick=()=>inspectStatic('uvm')
+      inspectSva.onclick=()=>inspectStatic('sva')
+      async function inspectStatic(kind){
         const anchor=selectedAnchor||ctx.anchors[0], ticket=++serial
         syntax.replaceChildren(node('p','構文索引を取得中…'))
         try{
-          const response=await request('/api/v1/uvm/'+ctx.snapshotId+'/'+ctx.artifactId+
+          const response=await request('/api/v1/'+kind+'/'+ctx.snapshotId+'/'+ctx.artifactId+
             '?anchor='+encodeURIComponent(anchor.id),{signal})
           const result=await response.json()
           if(signal.aborted||ticket!==serial)return
@@ -67,7 +71,9 @@ export function setupVerificationSources(button,{request,snapshot,getSelection=(
           syntax.replaceChildren(node('small','構文候補 · 実行時接続・動作・PASS は未確認'+
             (result.conditional?' · 条件付き構文あり':'')+(result.parseDiagnostics?' · 構文診断あり':'')))
           for(const row of result.items){
-            const jump=node('button',[row.kind,row.role||row.category||'',row.name||'',row.scope||'', 'L'+row.span.startLine].filter(Boolean).join(' · '))
+            const parts=kind==='sva'?Object.entries(row.components||{}).filter(([key])=>key!=='temporal')
+              .map(([key,value])=>key+'='+String(value?.text??value??'未解決')):[row.role||row.category||'']
+            const jump=node('button',[row.kind,...parts,row.name||'',row.scope||'', 'L'+row.span.startLine].filter(Boolean).join(' · '))
             jump.onclick=()=>{
               dialog.close()
               window.dispatchEvent(new CustomEvent('sael:source-jump',{detail:{artifact:ctx.artifactId,
@@ -95,7 +101,7 @@ export function setupVerificationSources(button,{request,snapshot,getSelection=(
         const b=node('button',a.id+' · L'+a.span.startLine)
         b.onclick=()=>excerpt(a);source.append(b)
       }
-      source.append(preview,inspectSyntax,syntax);comparison.append(plan,source);host.append(comparison)
+      source.append(preview,inspectSyntax,inspectSva,syntax);comparison.append(plan,source);host.append(comparison)
       if(ctx.anchors.length&&ctx.sourceHash)excerpt(ctx.anchors[0])
       for(const cp of ctx.expected){
         plan.append(node('p',cp.id+' · '+(cp.timing||'観測時点未記録')+' · '+(cp.expected||'期待値未記録')),

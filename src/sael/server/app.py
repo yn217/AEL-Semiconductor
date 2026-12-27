@@ -3823,9 +3823,9 @@ class Handler(BaseHTTPRequestHandler):
             with self.open_source(source) as stream:
                 source.check(stream)
             try:
-                pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=3)
+                pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=4)
                 params = dict(pairs)
-                if (len(params) != len(pairs) or set(params) - {"offset", "search", "line"}
+                if (len(params) != len(pairs) or set(params) - {"offset", "search", "line", "anchor"}
                         or not re.fullmatch(r"[0-9]{1,5}", params.get("offset", "0"))
                         or ("line" in params and not re.fullmatch(r"[1-9][0-9]{0,9}", params["line"]))
                         or len(params.get("search", "")) > 256):
@@ -3833,11 +3833,21 @@ class Handler(BaseHTTPRequestHandler):
                 line = int(params["line"]) if "line" in params else None
                 if line is not None and line > source.lines:
                     raise ValueError()
+                anchor = params.get("anchor")
+                if anchor:
+                    if (anchor not in model.resolved or anchor not in model.anchor_spans
+                            or model.records.get(anchor, {}).get("artifact") != sva[2]):
+                        raise ValueError()
+                    if source.stamp[2] > sva_adapter.MAX_BYTES:
+                        line = model.anchor_spans[anchor]["startLine"]
                 request = sva_adapter.ModuleRequest(model, sva[2], line) if line is not None else source
                 entry = sva_adapter.jobs.start(request)
                 if entry["state"] != "ready":
                     return self.send(encode(dict(state=entry["state"], message=entry.get("message"))),
                                      202 if entry["state"] in ("running", "busy") else 200)
+                if anchor:
+                    return self.send(encode(dict(state="ready", stale=sva[2] in model.stale,
+                        **sva_adapter.anchor_evidence(entry["result"], model.anchor_spans[anchor]))))
                 return self.send(encode(dict(state="ready", stale=sva[2] in model.stale,
                     **sva_adapter.page(entry["result"], int(params.get("offset", "0")), params.get("search", "")))))
             except ValueError:

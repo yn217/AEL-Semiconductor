@@ -199,6 +199,22 @@ def page(result, offset=0, search=""):
                 total=len(items), nextOffset=offset+50 if offset+50 < len(items) else None)
 
 
+def anchor_evidence(result, span, limit=30):
+    """Return overlapping SVA syntax without asserting semantic or runtime success."""
+    def point(s, end=False):
+        prefix = "end" if end else "start"
+        return s[prefix + "Line"], s[prefix + "Column"]
+    start, end = point(span), point(span, True)
+    if end <= start:
+        raise ValueError("Invalid anchor span")
+    matches = [row for row in result["items"]
+               if point(row["span"]) < end and start < point(row["span"], True)]
+    cap = max(1, min(50, limit))
+    return dict(items=matches[:cap], total=len(matches), truncated=len(matches) > cap,
+                level="syntax_only", conditional=result["conditional"],
+                parseDiagnostics=result["parseDiagnostics"], unexpandedMacros=result["unexpandedMacros"])
+
+
 def evidence_for_span(span, evidences, snapshot_id, profile_id, source_id=None):
     """Reverse lookup: evidence whose sourceSpan overlaps the given source span.
     Other snapshot/profile, DEMO evidence and evidence without a valid span are excluded, never guessed."""
