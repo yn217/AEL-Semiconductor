@@ -18,6 +18,25 @@ def model():
 
 
 class DecisionEnumerationTest(unittest.TestCase):
+    def test_compare_current_keeps_old_results_read_only_and_marks_stale(self):
+        m = model()
+        with closing(queue.open_queue()) as conn:
+            enumeration.register_page(m, conn, 'RUN-1', 'DT-1', 3)
+            same = enumeration.compare_run(m, conn, 'RUN-1', 'DT-1', size=2)
+            self.assertFalse(same['inputsChanged'])
+            self.assertTrue(all(item['sameIdentity'] for item in same['items']))
+            m.snapshot_id = 'S2'
+            changed = enumeration.compare_run(m, conn, 'RUN-1', 'DT-1', size=2)
+            self.assertTrue(changed['inputsChanged'])
+            self.assertTrue(all(item['status'] == 'stale' for item in changed['items']))
+            self.assertEqual(changed['next'], '2')
+            self.assertEqual(conn.execute('SELECT state FROM exploration_run').fetchone()[0], 'running')
+            self.assertEqual(conn.execute('SELECT status FROM exploration_item LIMIT 1').fetchone()[0], 'queued')
+            m.by_kind['DecisionTable'] = []
+            unavailable = enumeration.compare_run(m, conn, 'RUN-1', 'DT-1', size=1)
+            self.assertFalse(unavailable['currentAvailable'])
+            self.assertIsNone(unavailable['items'][0]['sameIdentity'])
+
     def test_reopen_resume_and_read_only_inspection(self):
         m = model()
         with tempfile.TemporaryDirectory() as tmp:

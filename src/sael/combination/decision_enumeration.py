@@ -116,3 +116,42 @@ def inspect_run(model, conn, run_id, table_id, start='0', size=100):
     return dict(runId=run_id, scope=scope, progress=progress,
                 items=[dict(ordinal=r['ordinal'], caseId=r['target_key'], status=r['status']) for r in records],
                 next=str(end) if end < registered else None, evaluated=False, approved=False)
+
+
+def compare_run(model, conn, run_id, table_id, start='0', size=100):
+    """Read a bounded old-run page against the current plan without reusing old decisions."""
+    import re
+    if not isinstance(run_id, str) or not 1 <= len(run_id) <= 128:
+        raise ValueError('Invalid run ID')
+    if not isinstance(start, str) or not re.fullmatch(r'0|[1-9][0-9]{0,127}', start):
+        raise ValueError('Invalid decimal start')
+    if type(size) is not int or not 1 <= size <= 100:
+        raise ValueError('Page size must be 1..100')
+    run = conn.execute('SELECT * FROM exploration_run WHERE run_id=?', (run_id,)).fetchone()
+    if not run or run['project_id'] != model.config['projectId'] or run['plan_id'] != table_id:
+        raise queue.QueueError('Unknown run for this project and table')
+    progress = queue.progress(conn, run_id)
+    first, registered = int(start), int(progress['enumerated'])
+    if first > registered:
+        raise ValueError('Start exceeds registered range')
+    try:
+        preview, scope, fingerprint = _plan(model, table_id)
+    except ValueError:
+        preview, scope, fingerprint = None, None, None
+    changed = fingerprint != run['input_digest'] or (run['snapshot_id'], run['profile_id']) != (model.snapshot_id, model.profile)
+    end = min(first + size, registered)
+    rows = conn.execute('SELECT ordinal,target_key,status FROM exploration_item WHERE run_id=? '
+                        'AND (length(ordinal)>? OR (length(ordinal)=? AND ordinal>=?)) '
+                        'ORDER BY length(ordinal),ordinal LIMIT ?', (run_id, len(start), len(start), start, end-first))
+    items = []
+    for row in rows:
+        ordinal = int(row['ordinal'])
+        current = None
+        if preview is not None and ordinal < preview.total:
+            current = preview.page(ordinal, 1)['rows'][0]['id']
+        items.append(dict(ordinal=row['ordinal'], oldCaseId=row['target_key'], oldStatus=row['status'],
+                          status='stale' if changed or run['state'] == 'stale' else row['status'],
+                          currentAtOrdinal=current, sameIdentity=None if preview is None else current == row['target_key']))
+    return dict(runId=run_id, previousScope=json.loads(run['frozen_input_json']), currentScope=scope,
+                inputsChanged=changed, currentAvailable=preview is not None, progress=progress, items=items,
+                next=str(end) if end < registered else None, evaluated=False, approved=False)

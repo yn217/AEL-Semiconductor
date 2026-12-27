@@ -9,7 +9,7 @@ from contextlib import closing
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from combination_skeletons import explore, inspect_run, register_page, work_run
+from combination_skeletons import compare_run, explore, inspect_run, register_page, work_run
 import exploration_queue as queue
 import sys as _trace_sys
 from pathlib import Path as _TracePath
@@ -21,6 +21,21 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 class CombinationSkeletonTests(unittest.TestCase):
+    def test_compare_current_preserves_frozen_work_and_reports_stale(self):
+        model, entries, _, _ = fixture()
+        model.config = {'projectId': 'P'}
+        with closing(queue.open_queue()) as conn:
+            register_page(model, entries, 'ordered_pair', ['OP-RD', 'OP-WR'], conn, 'R', 2)
+            same = compare_run(model, entries, 'ordered_pair', ['OP-RD', 'OP-WR'], conn, 'R', size=1)
+            self.assertFalse(same['inputsChanged'])
+            model.snapshot_id = 'changed'
+            changed = compare_run(model, entries, 'ordered_pair', ['OP-RD', 'OP-WR'], conn, 'R', size=1)
+            self.assertTrue(changed['inputsChanged'])
+            self.assertEqual(changed['items'][0]['status'], 'stale')
+            self.assertEqual(changed['next'], '1')
+            self.assertEqual(conn.execute('SELECT state FROM exploration_run').fetchone()[0], 'running')
+            self.assertEqual(conn.execute('SELECT status FROM exploration_item LIMIT 1').fetchone()[0], 'queued')
+
     def test_work_rejects_changed_snapshot_and_conflicting_commit_recovery(self):
         model, entries, _, _ = fixture()
         model.config = {"projectId": "P"}

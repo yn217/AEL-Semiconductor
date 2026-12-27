@@ -94,6 +94,7 @@ def parse(argv):
     decision_run.add_argument("--run-id", required=True, help="create or resume this run")
     decision_run.add_argument("--size", type=int, default=100, help="page size, 1–100")
     decision_run.add_argument("--inspect", action="store_true", help="read registered targets without advancing")
+    decision_run.add_argument("--compare-current", action="store_true", help="with --inspect, compare the frozen run with the current plan")
     decision_run.add_argument("--start", default="0", help="decimal ordinal for inspection")
     skeletons = commands.add_parser("combination-explore", help="page manual operation skeletons from a candidate catalog")
     skeletons.add_argument("--input", required=True, help="project-relative JSON catalog bundle")
@@ -106,6 +107,7 @@ def parse(argv):
     continuation.add_argument("--run-id", help="create or resume a local durable enumeration")
     skeletons.add_argument("--inspect", action="store_true", help="read registered targets for --run-id without advancing")
     skeletons.add_argument("--start", help="decimal ordinal for --inspect")
+    skeletons.add_argument("--compare-current", action="store_true", help="with --inspect, compare frozen and current inputs")
     skeletons.add_argument("--size", type=int, default=100)
     skeletons.add_argument("--work", choices=["acquire", "commit", "finalize"], help="work step on --run-id (needs --request-id)")
     skeletons.add_argument("--request-id", help="idempotency ID for --work; resend it after a lost response")
@@ -397,10 +399,12 @@ def execute(args):
         return dict(data=plan, inputDigest=input_digest), 0
     if args.command == "decision-enumerate":
         from contextlib import closing
-        from sael.combination.decision_enumeration import inspect_run, register_page
+        from sael.combination.decision_enumeration import compare_run, inspect_run, register_page
         from sael.core import exploration_queue as queue
         if not args.inspect and args.start != "0":
             raise ValueError("--start requires --inspect")
+        if args.compare_current and not args.inspect:
+            raise ValueError("--compare-current requires --inspect")
         name = ".sael-workbench/decision-enumeration.sqlite"
         for suffix in ("", "-journal", "-wal", "-shm"):
             loader.safe_path(m.root, name + suffix)
@@ -412,7 +416,8 @@ def execute(args):
                 with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)) as conn:
                     conn.row_factory = sqlite3.Row
                     conn.execute("BEGIN")
-                    data = inspect_run(m, conn, args.run_id, args.table, args.start, args.size)
+                    read = compare_run if args.compare_current else inspect_run
+                    data = read(m, conn, args.run_id, args.table, args.start, args.size)
             else:
                 path.parent.mkdir(exist_ok=True)
                 loader.safe_path(m.root, name)
@@ -437,11 +442,13 @@ def execute(args):
             operations = args.operation
         if args.inspect and not args.run_id or args.start is not None and not args.inspect:
             raise ValueError("--inspect requires --run-id; --start requires --inspect")
+        if args.compare_current and not args.inspect:
+            raise ValueError("--compare-current requires --inspect")
         if args.work and (args.run_id is None or args.inspect or not args.request_id):
             raise ValueError("--work requires --run-id and --request-id and not --inspect")
         if args.run_id is not None:
             from contextlib import closing
-            from sael.combination.combination_skeletons import inspect_run, register_page, work_run
+            from sael.combination.combination_skeletons import compare_run, inspect_run, register_page, work_run
             import sael.core.exploration_queue as queue
             suffixes = ("", "-journal", "-wal", "-shm")
             for suffix in suffixes:
@@ -454,8 +461,9 @@ def execute(args):
                     with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)) as conn:
                         conn.row_factory = sqlite3.Row
                         conn.execute("BEGIN")
-                        data = inspect_run(m, entries, args.kind, operations, conn, args.run_id,
-                                           args.start if args.start is not None else "0", args.size)
+                        read = compare_run if args.compare_current else inspect_run
+                        data = read(m, entries, args.kind, operations, conn, args.run_id,
+                                    args.start if args.start is not None else "0", args.size)
                 elif args.work:
                     if not path.is_file():
                         raise ValueError("No local operation queue")

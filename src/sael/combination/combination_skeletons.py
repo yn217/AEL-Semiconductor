@@ -147,6 +147,43 @@ def inspect_run(model, entries, kind, operations, conn, run_id, start="0", size=
                 next=str(end) if end < registered else None, readOnly=True)
 
 
+def compare_run(model, entries, kind, operations, conn, run_id, start='0', size=100):
+    """Compare a frozen operation run to current inputs without advancing or reusing decisions."""
+    if (not isinstance(start, str) or not re.fullmatch(r'0|[1-9][0-9]{0,255}', start)
+            or type(size) is not int or not 1 <= size <= 200):
+        raise ValueError('Invalid comparison page')
+    run = conn.execute('SELECT * FROM exploration_run WHERE run_id=?', (run_id,)).fetchone()
+    if not run or run['project_id'] != model.config['projectId']:
+        raise queue.QueueError('Unknown run for this project')
+    progress = _progress(conn, run_id)
+    offset, registered = int(start), int(progress['enumerated'])
+    if offset > registered:
+        raise ValueError('Page starts beyond registered targets')
+    try:
+        current = explore(model, entries, kind, operations, size=1)
+    except ValueError:
+        current = None
+    changed = (current is None or current['plan']['id'] != run['input_digest'] or
+               (run['snapshot_id'], run['profile_id']) != (model.snapshot_id, model.profile))
+    end = min(registered, offset + size)
+    rows = conn.execute('SELECT ordinal,target_key,status FROM exploration_item WHERE run_id=? '
+                        'AND (length(ordinal)>? OR (length(ordinal)=? AND ordinal>=?)) '
+                        'ORDER BY length(ordinal),ordinal LIMIT ?', (run_id, len(start), len(start), start, end-offset))
+    items = []
+    for row in rows:
+        ordinal = int(row['ordinal'])
+        candidate = None
+        if current is not None and ordinal < int(current['total']):
+            candidate = skeleton_at(kind, current['operations'], ordinal)
+        items.append(dict(ordinal=row['ordinal'], oldTargetKey=row['target_key'], oldStatus=row['status'],
+                          status='stale' if changed or run['state'] == 'stale' else row['status'],
+                          currentAtOrdinal=candidate))
+    return dict(runId=run_id, previousScope=json.loads(run['frozen_input_json']),
+                currentScope=None if current is None else dict(kind=kind, operations=current['operations'], plan=current['plan']),
+                inputsChanged=changed, currentAvailable=current is not None, progress=progress, items=items,
+                next=str(end) if end < registered else None, readOnly=True, evaluated=False, approved=False)
+
+
 def explore(model, entries, kind, operation_ids, cursor=None, size=100):
     if kind not in KINDS:
         raise ValueError("Unknown skeleton kind")

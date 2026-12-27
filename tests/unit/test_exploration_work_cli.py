@@ -70,6 +70,18 @@ class WorkCliTests(unittest.TestCase):
         self.p.assertion = self
         self.p.run(["--size", "4"])                      # register all 4 targets
 
+    def test_compare_current_after_catalog_change_is_read_only(self):
+        before = self.p.run(['--inspect', '--compare-current', '--size', '1'])
+        self.assertFalse(before['inputsChanged'])
+        catalog = self.p.dir / 'analysis/catalog-test.json'
+        data = json.loads(catalog.read_text(encoding='utf8'))
+        data['catalog'][0]['title'] += ' revised'
+        catalog.write_text(json.dumps(data), encoding='utf8')
+        after = self.p.run(['--inspect', '--compare-current', '--size', '1'])
+        self.assertTrue(after['inputsChanged'])
+        self.assertEqual(after['items'][0]['status'], 'stale')
+        self.assertEqual(self.p.rows('SELECT state FROM exploration_run')[0][0], 'running')
+
     def test_each_process_restart_resumes_work_and_the_run_completes_once(self):
         keys = []
         for n in range(4):                               # every call is a new process = a restart
