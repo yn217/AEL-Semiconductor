@@ -27,16 +27,27 @@ export function createWaveCursorReader(){
     }
     const changes=signal.changes
     let lo=0,hi=changes.length
-    while(lo<hi){
-      const mid=Math.floor((lo+hi)/2)
-      if(BigInt(changes[mid][0])<=tick)lo=mid+1
-      else hi=mid
+    // A moving cursor usually crosses just one transition. Check the
+    // neighboring interval first, retaining binary search for jumps and
+    // duplicate timestamps.
+    const next=cached?.next
+    if(next!=null&&next<changes.length&&BigInt(changes[next][0])<=tick&&
+        (next+1===changes.length||BigInt(changes[next+1][0])>tick)){
+      lo=next+1
+    }else{
+      if(next!=null&&cached.from!==null&&tick>=cached.from)lo=next
+      else if(next!=null&&next>0&&tick<BigInt(changes[next-1][0]))hi=next-1
+      while(lo<hi){
+        const mid=Math.floor((lo+hi)/2)
+        if(BigInt(changes[mid][0])<=tick)lo=mid+1
+        else hi=mid
+      }
     }
     const from=lo?BigInt(changes[lo-1][0]):null
     let until=lo<changes.length?BigInt(changes[lo][0]):null
     if(cutoff!==null&&(until===null||cutoff<until))until=cutoff
     const value=lo?changes[lo-1][1]:signal.initial
-    intervals.set(signal,{from,until,value})
+    intervals.set(signal,{from,until,value,next:lo})
     return value
   }
 }
