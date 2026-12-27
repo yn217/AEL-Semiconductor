@@ -45,10 +45,13 @@ def _check_field(name, value, errors):
 
 
 def _check_anchor(anchor, errors):
-    """docs/19 Anchor fields (id, artifact, anchorKind, locator.fingerprint) are checked when present."""
+    """docs/19 Anchor fields: id, artifact, anchorKind and locator.fingerprint are all required."""
     if not (isinstance(anchor, dict) and anchor):
         errors.append('anchor: non-empty object required')
         return
+    for key in ('id', 'artifact', 'anchorKind', 'locator'):
+        if key not in anchor:
+            errors.append(f'anchor.{key}: required')
     for key in ('id', 'artifact'):
         if key in anchor and not (isinstance(anchor[key], str) and ID_RE.match(anchor[key])):
             errors.append(f'anchor.{key}: invalid ID')
@@ -57,8 +60,8 @@ def _check_anchor(anchor, errors):
     locator = anchor.get('locator')
     if 'locator' in anchor and not isinstance(locator, dict):
         errors.append('anchor.locator: object required')
-    elif isinstance(locator, dict) and 'fingerprint' in locator and not (
-            isinstance(locator['fingerprint'], str) and HASH_RE.match(locator['fingerprint'])):
+    elif isinstance(locator, dict) and not (
+            isinstance(locator.get('fingerprint'), str) and HASH_RE.match(locator['fingerprint'])):
         errors.append('anchor.locator.fingerprint: 64 lowercase hex required')
 
 
@@ -88,7 +91,9 @@ def validate_record(record, expected_snapshot=None, expected_profile=None):
         errors.append('profileId: differs from the selected profile')
     if 'instance' in record and not (isinstance(record['instance'], str) and record['instance']):
         errors.append('instance: non-empty string required')
-    if 'anchor' in record:
+    if 'anchor' not in record:
+        errors.append('anchor: required (docs/19 source anchor)')
+    else:
         _check_anchor(record['anchor'], errors)
     for name in FIELDS[kind]:
         if name in record:
@@ -106,13 +111,22 @@ def unresolved_fields(record):
 
 
 def check_references(records):
-    """Report refs to non-existent records inside one snapshot/profile set."""
+    """Report mixed snapshot/profile sets, duplicate IDs and refs to records missing from the set."""
     def key(record):
         values = tuple(record.get(k) for k in ('snapshotId', 'profileId', 'id'))
         return values if all(isinstance(v, str) for v in values) else None
 
-    ids = {key(r) for r in records if isinstance(r, dict) and key(r) is not None}
+    dicts = [r for r in records if isinstance(r, dict)]
     errors = []
+    scopes = {(r.get('snapshotId'), r.get('profileId')) for r in dicts}
+    if len(scopes) > 1:
+        errors.append(f'records mix {len(scopes)} snapshot/profile scopes')
+    counts = {}
+    for r in dicts:
+        if key(r) is not None:
+            counts[key(r)] = counts.get(key(r), 0) + 1
+    errors += [f'{k[2]}: duplicate id in {k[0]}/{k[1]}' for k, n in counts.items() if n > 1]
+    ids = set(counts)
     for r in records:
         if not isinstance(r, dict):
             continue

@@ -180,7 +180,7 @@ def numeric_view(snapshot_id, profile_id, formats, operations, stages):
     Without any record of the selected profile the status is unknown.
     """
     def pick(records):
-        kept = [r for r in records if r.get("snapshotId", snapshot_id) == snapshot_id
+        kept = [r for r in records if r.get("snapshotId") == snapshot_id
                 and r.get("profileId") == profile_id]
         return kept, len(records) - len(kept)
     (fmts, x1), (ops, x2), (stgs, x3) = pick(formats), pick(operations), pick(stages)
@@ -196,7 +196,10 @@ def numeric_view(snapshot_id, profile_id, formats, operations, stages):
                 "expression": o.get("mathDefinition", UNKNOWN),
                 "referenceModelRef": o.get("referenceModelRef", UNKNOWN),
                 "anchor": o.get("anchor"), "instance": o.get("instance"),
-                "unresolved": [k for k in ("mathDefinition", "referenceModelRef") if o.get(k, UNKNOWN) == UNKNOWN]}
+                "rounding": o.get("rounding", UNKNOWN),
+                "overflowPolicy": o.get("overflowPolicy", UNKNOWN),
+                "unresolved": [k for k in ("mathDefinition", "rounding", "overflowPolicy", "referenceModelRef")
+                               if o.get(k, UNKNOWN) == UNKNOWN]}
                for o in ops]
     return dict(base, status="ok", stages=stage_table(stgs, by_id), operations=op_rows)
 

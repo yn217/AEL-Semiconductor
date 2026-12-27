@@ -7,7 +7,9 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 import datapath_numeric_model as m
 
-COMMON = {'snapshotId': 'snap1', 'profileId': 'default'}
+ANCHOR = {'id': 'ANC-1', 'artifact': 'ART-1', 'anchorKind': 'md_block',
+          'locator': {'type': 'md_block', 'fingerprint': 'a' * 64}}
+COMMON = {'snapshotId': 'snap1', 'profileId': 'default', 'anchor': ANCHOR}
 
 
 def fmt(**kw):
@@ -49,7 +51,7 @@ class DatapathNumericTest(unittest.TestCase):
         self.assertTrue(m.validate_record(fmt(scale=float('nan'))))
 
     def test_valid_records_with_optional_instance_anchor(self):
-        for r in (fmt(instance='top.u0', anchor={'file': 'a.md', 'line': 3}), op(), stage(), budget()):
+        for r in (fmt(instance='top.u0'), op(), stage(), budget()):
             self.assertEqual(m.validate_record(r, 'snap1', 'default'), [])
 
     def test_unknown_is_accepted_and_reported_unresolved(self):
@@ -103,6 +105,21 @@ class DatapathNumericTest(unittest.TestCase):
         errs = m.check_references([fmt(), op(resultRef='NOPE')])
         self.assertEqual(len(errs), 1)
         self.assertIn('NOPE', errs[0])
+
+    def test_mixed_snapshot_profile_and_duplicate_ids_are_rejected(self):
+        self.assertTrue(m.check_references([fmt(), op(snapshotId='snap2')]))
+        self.assertTrue(m.check_references([fmt(), op(profileId='other', operandRefs=['FMT-1'])]))
+        self.assertTrue(m.check_references([fmt(), fmt()]))
+        self.assertTrue(m.check_references([fmt(), op(), op(id='OP-1', resultRef='FMT-1')]))
+
+    def test_anchor_required_fields_are_enforced(self):
+        self.assertTrue(m.validate_record(fmt(anchor={'foo': 1})))
+        self.assertTrue(m.validate_record(fmt(anchor={**ANCHOR, 'anchorKind': m.UNKNOWN})))
+        self.assertTrue(m.validate_record(fmt(anchor={k: v for k, v in ANCHOR.items() if k != 'locator'})))
+        self.assertTrue(m.validate_record(fmt(anchor={**ANCHOR, 'locator': {'type': 'md_block'}})))
+        missing = fmt()
+        del missing['anchor']
+        self.assertTrue(m.validate_record(missing))
 
     def test_schema_matches_field_lists(self):
         schema = json.loads((ROOT / 'contracts/schemas/datapath-numeric-candidate.schema.json').read_text(encoding='utf-8'))

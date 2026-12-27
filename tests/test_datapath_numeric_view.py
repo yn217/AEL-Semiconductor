@@ -28,7 +28,8 @@ class NumericViewTests(unittest.TestCase):
         op = v["operations"][0]
         self.assertEqual((op["operandWidths"], op["resultWidth"], op["expression"]), ({"FA": 8}, 18, "sum(a*b)"))
         self.assertEqual(op["referenceModelRef"], "unknown")
-        self.assertEqual(op["unresolved"], ["referenceModelRef"])
+        self.assertEqual(op["unresolved"], ["rounding", "overflowPolicy", "referenceModelRef"])
+        self.assertEqual((op["rounding"], op["overflowPolicy"]), ("unknown", "unknown"))
 
     def test_unresolved_ref_and_unknown_width_stay_unknown(self):
         v = dn.numeric_view(S, P, [dict(id="FA", snapshotId=S, profileId=P, width="unknown")],
@@ -44,6 +45,21 @@ class NumericViewTests(unittest.TestCase):
                                    dict(id="FC", snapshotId="b" * 64, profileId=P, width=2)], [], [])
         self.assertEqual(v["excluded"], 2)
         self.assertEqual(v["status"], "ok")
+
+    def test_record_without_snapshot_is_excluded_not_treated_as_current(self):
+        v = dn.numeric_view(S, P, [dict(id="FA", profileId=P, width=8)],
+                            [dict(id="OP1", profileId=P, operandRefs=["FA"], resultRef="FA")], [])
+        self.assertEqual(v["excluded"], 2)
+        self.assertEqual(v["status"], "unknown")
+
+    def test_specified_rounding_and_overflow_are_shown(self):
+        v = dn.numeric_view(S, P, [fmt("FA", 8)],
+                            [dict(id="OP1", snapshotId=S, profileId=P, operandRefs=["FA"], resultRef="FA",
+                                  mathDefinition="a", rounding="nearest-even", overflowPolicy="saturate",
+                                  referenceModelRef="RM1")], [])
+        op = v["operations"][0]
+        self.assertEqual((op["rounding"], op["overflowPolicy"]), ("nearest-even", "saturate"))
+        self.assertEqual(op["unresolved"], [])
 
     def test_only_other_profile_is_unknown(self):
         v = dn.numeric_view(S, P, [fmt("FA", 8, profile="gate")], [], [])
