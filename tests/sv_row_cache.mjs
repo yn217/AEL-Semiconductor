@@ -34,6 +34,19 @@ await assert.rejects(cache.prepare(['module m;'],{},aborted.signal),{name:'Abort
 cache.clear()
 assert.equal(cache.size,0)
 assert.equal(cache.bytes,0)
+// A changed incoming comment state must not create one worker job per row
+// merely because the same text was previously cached in normal state.
+let commentBatches=0
+const commentCache=createSvRowCache(async(rows,state)=>{
+  commentBatches++
+  return unpackSvAnalysis(packSvAnalysis(svWindowAnalysis(rows,state)))
+})
+const repeated=Array.from({length:120},(_,i)=>'logic signal_'+i+';')
+await commentCache.prepare(repeated)
+const beforeComment=commentBatches
+const comment=await commentCache.prepare(repeated,{block:true})
+assert.equal(commentBatches-beforeComment,1)
+assert.deepEqual(comment.states,svWindowAnalysis(repeated,{block:true}).states)
 let starts=0, finish, sharedSignal
 const shared=createSharedSvAnalysis((_rows,_initial,signal)=>{
   starts++;sharedSignal=signal

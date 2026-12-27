@@ -115,10 +115,16 @@ export function createSvRowCache(prepareBatch,{maxBytes=4*1024*1024,maxTexts=819
       if(hit){
         states.push({...state});tokens.push(hit.tokens);state=hit.next;i++
       }else{
-        // Stop the batch at the next potentially reusable line. Its actual
-        // incoming state is checked after the preceding batch completes.
-        let end=i+1
-        while(end<rows.length&&!entries.has(rows[end]))end++
+        // A text hit alone is insufficient when the incoming lexer state
+        // differs. Batch such misses together instead of starting a worker
+        // for each line in a changed multiline comment or string.
+        let end=i+1, batchChars=rows[i].length
+        while(end<rows.length&&end-i<256&&batchChars<262144){
+          const hit=entries.get(rows[end])?.variants.get(key)
+          if(hit)break
+          batchChars+=rows[end].length
+          end++
+        }
         const analysis=await prepareBatch(rows.slice(i,end),state,signal)
         signal?.throwIfAborted()
         for(let j=0;j<end-i;j++){
