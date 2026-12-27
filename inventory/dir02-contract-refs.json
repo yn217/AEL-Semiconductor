@@ -1,0 +1,717 @@
+{
+  "schema": "dir02-contract-refs/v1",
+  "note": "Textual citations only; ambiguous references require review.",
+  "entries": [
+    {
+      "contract": "contracts/api/openapi.json",
+      "references": [
+        {
+          "citation": "docs/37",
+          "candidates": [
+            "specifications/hardware/37-register-map-workbench.md"
+          ],
+          "state": "reviewed",
+          "evidence": "getRegisterMapView"
+        },
+        {
+          "citation": "docs/40",
+          "candidates": [
+            "specifications/hardware/40-clock-reset-domain-workbench.md"
+          ],
+          "state": "resolved"
+        },
+        {
+          "citation": "docs/42",
+          "candidates": [
+            "specifications/hardware/42-memory-contract.md"
+          ],
+          "state": "resolved"
+        },
+        {
+          "citation": "docs/43",
+          "candidates": [
+            "specifications/hardware/43-arbitration-contract.md"
+          ],
+          "state": "resolved"
+        },
+        {
+          "citation": "docs/45",
+          "candidates": [
+            "specifications/hardware/45-interrupt-contract.md"
+          ],
+          "state": "resolved"
+        },
+        {
+          "citation": "docs/46",
+          "candidates": [
+            "specifications/hardware/46-ras-contract.md"
+          ],
+          "state": "resolved"
+        },
+        {
+          "citation": "docs/47",
+          "candidates": [
+            "specifications/hardware/47-power-contract.md"
+          ],
+          "state": "resolved"
+        },
+        {
+          "citation": "docs/48",
+          "candidates": [
+            "specifications/hardware/48-performance-contract.md"
+          ],
+          "state": "resolved"
+        },
+        {
+          "citation": "docs/49",
+          "candidates": [
+            "specifications/hardware/49-dft-contract.md"
+          ],
+          "state": "resolved"
+        },
+        {
+          "citation": "docs/50",
+          "candidates": [
+            "specifications/hardware/50-address-space-contract.md"
+          ],
+          "state": "resolved"
+        },
+        {
+          "citation": "docs/51",
+          "candidates": [
+            "specifications/hardware/51-transaction-ordering-contract.md"
+          ],
+          "state": "resolved"
+        },
+        {
+          "citation": "docs/52",
+          "candidates": [
+            "specifications/hardware/52-coherency-contract.md"
+          ],
+          "state": "resolved"
+        },
+        {
+          "citation": "docs/53",
+          "candidates": [
+            "specifications/hardware/53-chiplet-contract.md"
+          ],
+          "state": "resolved"
+        },
+        {
+          "citation": "docs/54",
+          "candidates": [
+            "specifications/hardware/54-soc-consistency-contract.md"
+          ],
+          "state": "resolved"
+        },
+        {
+          "citation": "docs/55",
+          "candidates": [
+            "specifications/verification/55-uvm-environment.md"
+          ],
+          "state": "resolved"
+        },
+        {
+          "citation": "docs/56",
+          "candidates": [
+            "specifications/verification/56-verification-pattern-detail.md"
+          ],
+          "state": "resolved"
+        },
+        {
+          "citation": "docs/57",
+          "candidates": [
+            "specifications/verification/57-functional-coverage.md"
+          ],
+          "state": "resolved"
+        },
+        {
+          "citation": "docs/58",
+          "candidates": [
+            "specifications/verification/58-code-coverage.md"
+          ],
+          "state": "resolved"
+        },
+        {
+          "citation": "docs/60",
+          "candidates": [
+            "specifications/verification/60-formal-verification.md"
+          ],
+          "state": "resolved"
+        },
+        {
+          "citation": "docs/62",
+          "candidates": [
+            "specifications/verification/62-failure-analysis.md"
+          ],
+          "state": "resolved"
+        },
+        {
+          "citation": "docs/64",
+          "candidates": [
+            "specifications/verification/64-reference-model-scoreboard.md"
+          ],
+          "state": "resolved"
+        },
+        {
+          "citation": "docs/65",
+          "candidates": [
+            "specifications/verification/65-verification-waiver.md"
+          ],
+          "state": "resolved"
+        },
+        {
+          "citation": "docs/69",
+          "candidates": [
+            "specifications/workbench/69-rtl-viewer.md"
+          ],
+          "state": "resolved"
+        },
+        {
+          "citation": "docs/74",
+          "candidates": [
+            "specifications/workbench/74-transaction-timeline.md"
+          ],
+          "state": "resolved"
+        },
+        {
+          "citation": "docs/99",
+          "candidates": [
+            "specifications/acceptance/99-soc-evaluation-fixture.md"
+          ],
+          "state": "resolved"
+        }
+      ]
+    },
+    {
+      "contract": "contracts/schemas/address-space-candidate.schema.json",
+      "references": [
+        {
+          "citation": "docs/50",
+          "candidates": [
+            "specifications/hardware/50-address-space-contract.md"
+          ],
+          "state": "resolved"
+        }
+      ]
+    },
+    {
+      "contract": "contracts/schemas/agent-orchestration-candidate.schema.json",
+      "references": [
+        {
+          "citation": "docs/85",
+          "candidates": [
+            "specifications/ai-harness/85-agent-orchestration.md"
+          ],
+          "state": "resolved"
+        }
+      ]
+    },
+    {
+      "contract": "contracts/schemas/ai-provider-adapter-candidate.schema.json",
+      "references": [
+        {
+          "citation": "docs/87",
+          "candidates": [
+            "specifications/ai-harness/87-ai-provider-adapter.md"
+          ],
+          "state": "resolved"
+        }
+      ]
+    },
+    {
+      "contract": "contracts/schemas/ai-quality-regression-candidate.schema.json",
+      "references": [
+        {
+          "citation": "docs/88",
+          "candidates": [
+            "specifications/ai-harness/88-ai-quality-regression.md"
+          ],
+          "state": "resolved"
+        }
+      ]
+    },
+    {
+      "contract": "contracts/schemas/ai-spec-review-candidate.schema.json",
+      "references": [
+        {
+          "citation": "docs/80",
+          "candidates": [
+            "specifications/ai-harness/80-ai-spec-review.md"
+          ],
+          "state": "resolved"
+        }
+      ]
+    },
+    {
+      "contract": "contracts/schemas/ai-verification-generation-candidate.schema.json",
+      "references": [
+        {
+          "citation": "docs/81",
+          "candidates": [
+            "specifications/ai-harness/81-ai-verification-generation.md"
+          ],
+          "state": "resolved"
+        }
+      ]
+    },
+    {
+      "contract": "contracts/schemas/arbitration-contract-candidate.schema.json",
+      "references": [
+        {
+          "citation": "docs/43",
+          "candidates": [
+            "specifications/hardware/43-arbitration-contract.md"
+          ],
+          "state": "resolved"
+        }
+      ]
+    },
+    {
+      "contract": "contracts/schemas/backup-recovery-candidate.schema.json",
+      "references": [
+        {
+          "citation": "docs/98",
+          "candidates": [
+            "specifications/security/98-backup-recovery.md"
+          ],
+          "state": "resolved"
+        }
+      ]
+    },
+    {
+      "contract": "contracts/schemas/chiplet-contract-candidate.schema.json",
+      "references": [
+        {
+          "citation": "docs/53",
+          "candidates": [
+            "specifications/hardware/53-chiplet-contract.md"
+          ],
+          "state": "resolved"
+        }
+      ]
+    },
+    {
+      "contract": "contracts/schemas/clock-reset-domain-candidate.schema.json",
+      "references": [
+        {
+          "citation": "docs/40",
+          "candidates": [
+            "specifications/hardware/40-clock-reset-domain-workbench.md"
+          ],
+          "state": "resolved"
+        }
+      ]
+    },
+    {
+      "contract": "contracts/schemas/code-coverage-candidate.schema.json",
+      "references": [
+        {
+          "citation": "docs/58",
+          "candidates": [
+            "specifications/verification/58-code-coverage.md"
+          ],
+          "state": "resolved"
+        }
+      ]
+    },
+    {
+      "contract": "contracts/schemas/coherency-contract-candidate.schema.json",
+      "references": [
+        {
+          "citation": "docs/52",
+          "candidates": [
+            "specifications/hardware/52-coherency-contract.md"
+          ],
+          "state": "resolved"
+        }
+      ]
+    },
+    {
+      "contract": "contracts/schemas/configuration-contract-candidate.schema.json",
+      "references": [
+        {
+          "citation": "docs/44",
+          "candidates": [
+            "specifications/hardware/44-configuration-contract.md"
+          ],
+          "state": "resolved"
+        }
+      ]
+    },
+    {
+      "contract": "contracts/schemas/datapath-numeric-candidate.schema.json",
+      "references": [
+        {
+          "citation": "docs/38",
+          "candidates": [
+            "specifications/hardware/38-datapath-numeric-contract.md"
+          ],
+          "state": "reviewed",
+          "evidence": "datapath numeric"
+        }
+      ]
+    },
+    {
+      "contract": "contracts/schemas/dft-contract-candidate.schema.json",
+      "references": [
+        {
+          "citation": "docs/49",
+          "candidates": [
+            "specifications/hardware/49-dft-contract.md"
+          ],
+          "state": "resolved"
+        }
+      ]
+    },
+    {
+      "contract": "contracts/schemas/elaborated-design-candidate.schema.json",
+      "references": [
+        {
+          "citation": "docs/92",
+          "candidates": [
+            "specifications/architecture/92-elaborated-design.md"
+          ],
+          "state": "resolved"
+        }
+      ]
+    },
+    {
+      "contract": "contracts/schemas/expression-engine-candidate.schema.json",
+      "references": [
+        {
+          "citation": "docs/90",
+          "candidates": [
+            "specifications/architecture/90-expression-engine.md"
+          ],
+          "state": "resolved"
+        }
+      ]
+    },
+    {
+      "contract": "contracts/schemas/external-integration-candidate.schema.json",
+      "references": [
+        {
+          "citation": "docs/95",
+          "candidates": [
+            "specifications/integration/95-external-integration.md"
+          ],
+          "state": "resolved"
+        }
+      ]
+    },
+    {
+      "contract": "contracts/schemas/formal-verification-candidate.schema.json",
+      "references": [
+        {
+          "citation": "docs/60",
+          "candidates": [
+            "specifications/verification/60-formal-verification.md"
+          ],
+          "state": "resolved"
+        }
+      ]
+    },
+    {
+      "contract": "contracts/schemas/functional-coverage-candidate.schema.json",
+      "references": [
+        {
+          "citation": "docs/57",
+          "candidates": [
+            "specifications/verification/57-functional-coverage.md"
+          ],
+          "state": "resolved"
+        }
+      ]
+    },
+    {
+      "contract": "contracts/schemas/interface-contract-candidate.schema.json",
+      "references": [
+        {
+          "citation": "docs/39",
+          "candidates": [
+            "specifications/hardware/39-interface-contract-workbench.md"
+          ],
+          "state": "resolved"
+        }
+      ]
+    },
+    {
+      "contract": "contracts/schemas/interrupt-contract-candidate.schema.json",
+      "references": [
+        {
+          "citation": "docs/45",
+          "candidates": [
+            "specifications/hardware/45-interrupt-contract.md"
+          ],
+          "state": "resolved"
+        }
+      ]
+    },
+    {
+      "contract": "contracts/schemas/memory-contract-candidate.schema.json",
+      "references": [
+        {
+          "citation": "docs/42",
+          "candidates": [
+            "specifications/hardware/42-memory-contract.md"
+          ],
+          "state": "resolved"
+        }
+      ]
+    },
+    {
+      "contract": "contracts/schemas/performance-contract-candidate.schema.json",
+      "references": [
+        {
+          "citation": "docs/48",
+          "candidates": [
+            "specifications/hardware/48-performance-contract.md"
+          ],
+          "state": "resolved"
+        }
+      ]
+    },
+    {
+      "contract": "contracts/schemas/performance-scale-candidate.schema.json",
+      "references": [
+        {
+          "citation": "docs/96",
+          "candidates": [
+            "specifications/performance/96-performance-scale.md"
+          ],
+          "state": "resolved"
+        }
+      ]
+    },
+    {
+      "contract": "contracts/schemas/power-contract-candidate.schema.json",
+      "references": [
+        {
+          "citation": "docs/47",
+          "candidates": [
+            "specifications/hardware/47-power-contract.md"
+          ],
+          "state": "resolved"
+        }
+      ]
+    },
+    {
+      "contract": "contracts/schemas/product-integration-candidate.schema.json",
+      "references": [
+        {
+          "citation": "docs/100",
+          "candidates": [
+            "specifications/acceptance/100-product-integration-acceptance.md"
+          ],
+          "state": "resolved"
+        }
+      ]
+    },
+    {
+      "contract": "contracts/schemas/ras-contract-candidate.schema.json",
+      "references": [
+        {
+          "citation": "docs/46",
+          "candidates": [
+            "specifications/hardware/46-ras-contract.md"
+          ],
+          "state": "resolved"
+        }
+      ]
+    },
+    {
+      "contract": "contracts/schemas/reference-scoreboard-candidate.schema.json",
+      "references": [
+        {
+          "citation": "docs/64",
+          "candidates": [
+            "specifications/verification/64-reference-model-scoreboard.md"
+          ],
+          "state": "resolved"
+        }
+      ]
+    },
+    {
+      "contract": "contracts/schemas/register-map-candidate.schema.json",
+      "references": [
+        {
+          "citation": "docs/37",
+          "candidates": [
+            "specifications/hardware/37-register-map-workbench.md"
+          ],
+          "state": "reviewed",
+          "evidence": "register map"
+        }
+      ]
+    },
+    {
+      "contract": "contracts/schemas/regression-management-candidate.schema.json",
+      "references": [
+        {
+          "citation": "docs/63",
+          "candidates": [
+            "specifications/verification/63-regression-management.md"
+          ],
+          "state": "resolved"
+        }
+      ]
+    },
+    {
+      "contract": "contracts/schemas/rtl-intent-extraction-candidate.schema.json",
+      "references": [
+        {
+          "citation": "docs/84",
+          "candidates": [
+            "specifications/traceability/84-rtl-intent-extraction.md"
+          ],
+          "state": "resolved"
+        }
+      ]
+    },
+    {
+      "contract": "contracts/schemas/schema-migration-candidate.schema.json",
+      "references": [
+        {
+          "citation": "docs/94",
+          "candidates": [
+            "specifications/data-model/94-schema-migration.md"
+          ],
+          "state": "resolved"
+        }
+      ]
+    },
+    {
+      "contract": "contracts/schemas/semiconductor-ir-candidate.schema.json",
+      "references": [
+        {
+          "citation": "docs/89",
+          "candidates": [
+            "specifications/data-model/89-semiconductor-ir.md"
+          ],
+          "state": "resolved"
+        }
+      ]
+    },
+    {
+      "contract": "contracts/schemas/soc-consistency-candidate.schema.json",
+      "references": [
+        {
+          "citation": "docs/54",
+          "candidates": [
+            "specifications/hardware/54-soc-consistency-contract.md"
+          ],
+          "state": "resolved"
+        }
+      ]
+    },
+    {
+      "contract": "contracts/schemas/soc-evaluation-fixture-candidate.schema.json",
+      "references": [
+        {
+          "citation": "docs/99",
+          "candidates": [
+            "specifications/acceptance/99-soc-evaluation-fixture.md"
+          ],
+          "state": "resolved"
+        }
+      ]
+    },
+    {
+      "contract": "contracts/schemas/solver-reachability-candidate.schema.json",
+      "references": [
+        {
+          "citation": "docs/91",
+          "candidates": [
+            "specifications/architecture/91-solver-reachability.md"
+          ],
+          "state": "resolved"
+        }
+      ]
+    },
+    {
+      "contract": "contracts/schemas/sva-assertion-candidate.schema.json",
+      "references": [
+        {
+          "citation": "docs/59",
+          "candidates": [
+            "specifications/verification/59-sva-assertion.md"
+          ],
+          "state": "resolved"
+        }
+      ]
+    },
+    {
+      "contract": "contracts/schemas/transaction-ordering-candidate.schema.json",
+      "references": [
+        {
+          "citation": "docs/51",
+          "candidates": [
+            "specifications/hardware/51-transaction-ordering-contract.md"
+          ],
+          "state": "resolved"
+        }
+      ]
+    },
+    {
+      "contract": "contracts/schemas/uvm-environment-candidate.schema.json",
+      "references": [
+        {
+          "citation": "docs/55",
+          "candidates": [
+            "specifications/verification/55-uvm-environment.md"
+          ],
+          "state": "resolved"
+        }
+      ]
+    },
+    {
+      "contract": "contracts/schemas/verification-pattern-detail-candidate.schema.json",
+      "references": [
+        {
+          "citation": "docs/56",
+          "candidates": [
+            "specifications/verification/56-verification-pattern-detail.md"
+          ],
+          "state": "resolved"
+        }
+      ]
+    },
+    {
+      "contract": "contracts/schemas/verification-signoff-candidate.schema.json",
+      "references": [
+        {
+          "citation": "docs/66",
+          "candidates": [
+            "specifications/verification/66-verification-signoff.md"
+          ],
+          "state": "resolved"
+        }
+      ]
+    },
+    {
+      "contract": "contracts/schemas/verification-waiver-candidate.schema.json",
+      "references": [
+        {
+          "citation": "docs/65",
+          "candidates": [
+            "specifications/verification/65-verification-waiver.md"
+          ],
+          "state": "resolved"
+        }
+      ]
+    },
+    {
+      "contract": "contracts/schemas/waveform-analysis-candidate.schema.json",
+      "references": [
+        {
+          "citation": "docs/61",
+          "candidates": [
+            "specifications/verification/61-waveform-analysis.md"
+          ],
+          "state": "resolved"
+        }
+      ]
+    }
+  ]
+}

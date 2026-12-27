@@ -1,4 +1,5 @@
 import {appendFrameBatches} from '../../services/frame-batch.js'
+import {checkpointState, implementationState} from './matrix-evidence.mjs'
 
 function add(parent, tag, text, cls) {
   const el = document.createElement(tag)
@@ -29,10 +30,39 @@ function rowElement(body, row, compare) {
     ob?.applicability === 'NA' ? '対象外の申請' : '未決'
   add(tr, 'td', applicability)
   add(tr, 'td', count('rtl') || '—')
+  const implementation = add(tr, 'td', implementationState(row.implementation || []))
+  if (row.implementation?.length) implementation.title = row.implementation.map(link =>
+    link.traceId + ' → ' + link.artifactId + ' · ' + link.state).join('\n')
   add(tr, 'td', new Set(cps.map(c => c.pattern.id)).size + ' / ' + cps.length)
   for (const kind of ['sva','uvm','coverage']) add(tr, 'td', count(kind) || '—')
+  const measurement=add(tr,'td'), measured=row.measuredCoverage
+  if(!measured?.count)measurement.textContent='現行実測なし'
+  else{
+    const detail=add(measurement,'details')
+    add(detail,'summary',measured.count+' 件（要求単位）')
+    for(const m of measured.items){
+      const percent=m.total?Math.round(10000*m.covered/m.total)/100:null
+      add(detail,'div',m.runId+' · '+m.artifactId+' · '+m.metric+' '+m.covered+'/'+m.total+
+        (percent===null?' (N/A)':' ('+percent+'%)'))
+    }
+    if(measured.count>measured.items.length)add(detail,'div','ほか '+(measured.count-measured.items.length)+' 件')
+  }
   add(tr, 'td', (count('diagram') || 0) + (count('timing') || 0) || '—')
-  add(tr, 'td', [...new Set(observations)].join('・') || (ob?.naApproved ? '対象外' : cps.length ? '未実施' : '期待なし'))
+  const execution = add(tr, 'td')
+  if (ob?.naApproved) execution.textContent = '対象外'
+  else if (!row.executionEvidence?.length) execution.textContent = '期待なし'
+  else {
+    const detail = add(execution, 'details')
+    add(detail, 'summary', row.executionEvidence.map(item => item.checkpointId + ' ' + checkpointState(item.runs)).join(' · '))
+    const freshness = {current:'現行', stale:'旧版', demo:'DEMO', blocked:'無効', other_profile:'別Profile'}
+    for (const item of row.executionEvidence) {
+      add(detail, 'div', item.patternId + ' / ' + item.checkpointId + ' · ' + checkpointState(item.runs))
+      for (const run of item.runs) add(detail, 'div', run.runId + ' · ' +
+        (freshness[run.freshness] || run.freshness) +
+        (run.provenance === 'synthetic' ? ' · DEMO' : '') +
+        ' · ' + (run.profileId || 'Profile未記録') + ' · ' + run.status.toUpperCase())
+    }
+  }
   const gaps = flagList.filter(flag => flag !== '未実施' && flag !== '対象外・承認済み')
   add(tr, 'td', gaps.join('・') || (ob?.naApproved ? '—' : '承認未確認'), 'mx-gaps')
 }
@@ -60,7 +90,7 @@ export function setupMatrix(worker, choose, profile = 'default', snapshotId, tri
   }
 }
 
-export function coverageLines({counts, rates, gaps}) {
+export function coverageLines({counts, rates, gaps, dimensions}) {
   const lines = [`適用 ${counts.applicable} · 対象外（承認済み） ${counts.na} · 未決 ${counts.undecided}`]
   for (const [key, label] of [
     ['applicability', '適用判断'], ['plan', '計画充足'], ['implementation', '実装リンク充足'],
@@ -68,6 +98,25 @@ export function coverageLines({counts, rates, gaps}) {
   ]) {
     const {numerator, denominator, percent} = rates[key]
     lines.push(`${label} ${numerator}/${denominator} (${percent === null ? '分母なし' : percent + '%'})`)
+  }
+  if (dimensions) {
+    for (const [key, label] of [
+      ['obligations', '義務合格'], ['patterns', 'パターン関連承認'], ['checkers', 'チェッカー観測承認'],
+      ['checkpointEvidence', 'チェックポイント評価'], ['checkpointPass', 'チェックポイント合格'],
+    ]) {
+      const rate = dimensions[key]
+      if (!rate) continue
+      const {numerator, denominator, percent} = rate
+      lines.push(`${label} ${numerator}/${denominator} (${percent === null ? '分母なし' : percent + '%'})`)
+    }
+    const states = dimensions.evidenceStates
+    if (states) lines.push(`評価 FAIL ${states.failed} · 評価競合 ${states.ambiguous} · 証跡不足・未実施 ${states.insufficient_or_unexecuted}`)
+    if (dimensions.scope) {
+      const scope = dimensions.scope === 'Registered patterns for scoped obligations; profile checkers; approved linked applicable checkpoints'
+        ? '対象義務の登録パターン · プロファイルのチェッカー · 適用対象の承認済み関連チェックポイント'
+        : dimensions.scope
+      lines.push('集計範囲 · ' + scope)
+    }
   }
   if (gaps) lines.push(`未リンク ${gaps.unlinked} · 証跡不足 ${gaps.insufficient_evidence} · 未実施 ${gaps.unexecuted} · FAIL ${gaps.failed}`)
   return lines
@@ -179,10 +228,22 @@ function build(dialog, worker, profile, snapshotId, compare, coverageArtifacts) 
   add(tools, 'small', '検索・絞り込みは表の行にのみ適用します。')
   const filter = add(tools, 'select')
   filter.setAttribute('aria-label', '状態で絞り込み')
-  for (const label of ['すべて','適用未決','対象外の申請','対象外・承認済み','義務未登録','RTL 不足','RTL 候補のみ','パターン未リンク','パターン候補のみ',
-    '期待未登録','観測未リンク','範囲未解決','未実施','証跡不足','FAIL 記録','DEMO']) {
+  const flagLabels=['適用未決','対象外の申請','対象外・承認済み','義務未登録','RTL 不足','RTL 候補のみ','パターン未リンク','パターン候補のみ',
+    '期待未登録','観測未リンク','範囲未解決','未実施','証跡不足','FAIL 記録','DEMO']
+  for (const label of ['すべて',...flagLabels]) {
     add(filter, 'option', label)
   }
+  const multi=add(tools,'details'), multiTitle=add(multi,'summary','複数状態で絞る')
+  const match=add(multi,'select');match.setAttribute('aria-label','状態の一致条件')
+  for(const [value,label] of [['all','すべて一致'],['any','いずれか一致']]){
+    const option=add(match,'option',label);option.value=value
+  }
+  const checks=flagLabels.map(label=>{
+    const wrap=add(multi,'label'), input=add(wrap,'input');input.type='checkbox';input.value=label
+    wrap.append(document.createTextNode(label));return input
+  })
+  const clearFlags=add(multi,'button','複数条件を解除')
+  const selectedFlags=()=>checks.filter(input=>input.checked).map(input=>input.value).join('|')
   const count = add(tools, 'small')
   count.setAttribute('aria-live', 'polite')
   const retry=add(tools,'button','再試行')
@@ -191,7 +252,7 @@ function build(dialog, worker, profile, snapshotId, compare, coverageArtifacts) 
   const scroll = add(dialog, 'div', undefined, 'mx-scroll')
   const table = add(scroll, 'table')
   const head = add(add(table, 'thead'), 'tr')
-  for (const name of ['要求 ↗','義務・観点 ▾','適用','RTL','パターン / 期待','SVA','UVM','Coverage','図・波形','証跡','要確認'])
+  for (const name of ['要求 ↗','義務・観点 ▾','適用','RTLリンク','実装関連確認','パターン / 期待','SVAリンク','UVMリンク','Coverageリンク','Coverage実測（要求）','図・波形','実行結果','要確認'])
     add(head, 'th', name)
   const body = add(table, 'tbody')
   let start=0, ticket=0, searchTimer=0, requestStarted=0, requestKind='initial', measure=false
@@ -204,7 +265,7 @@ function build(dialog, worker, profile, snapshotId, compare, coverageArtifacts) 
     retry.hidden=true
     prev.disabled=next.disabled=true
     worker.postMessage({ticket:++ticket,start:offset,size,
-      term:input.value.trim().toLowerCase(),flag:filter.selectedIndex?filter.value:''})
+      term:input.value.trim().toLowerCase(),flag:filter.selectedIndex?filter.value:'',flags:selectedFlags(),match:match.value})
   }
   worker.addEventListener('message',async ({data})=>{
     if(data?.type==='search')return
@@ -248,6 +309,9 @@ function build(dialog, worker, profile, snapshotId, compare, coverageArtifacts) 
     searchTimer=setTimeout(()=>render(0,'filter',inputStarted),150)
   }
   filter.onchange=()=>render(0,'filter')
+  match.onchange=()=>render(0,'filter')
+  for(const check of checks)check.onchange=()=>render(0,'filter')
+  clearFlags.onclick=()=>{for(const check of checks)check.checked=false;filter.selectedIndex=0;render(0,'filter')}
   retry.onclick=()=>render(0)
   prev.onclick=()=>render(start-size)
   next.onclick=()=>render(start+size)

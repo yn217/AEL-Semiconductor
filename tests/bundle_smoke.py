@@ -18,12 +18,20 @@ def main():
     parser.add_argument("--timeout", type=int, default=60)
     args = parser.parse_args()
     bundle = args.bundle.resolve()
+    python = str(args.python.absolute())  # Keep the virtual environment's interpreter path.
+    verify = [python, "-E", "-s", "-B", str(bundle / "release_bundle.py"), "verify", str(bundle)]
+    subprocess.run(verify, check=True, cwd=bundle)
+    probe = subprocess.run([python, "-E", "-s", "-B", "-c",
+        "import sys; print(int(sys.prefix != sys.base_prefix))"],
+        check=True, capture_output=True, text=True, cwd=bundle)
+    if probe.stdout.strip() != "1":
+        raise RuntimeError("An isolated virtual environment is required")
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
     # Resolving a venv's python symlink selects the base interpreter on Linux.
-    command = [str(args.python.absolute()), "-B", str(bundle / "sael.py"), "--project",
-               str(bundle / "examples/sync_fifo"), "serve", "--port", str(port)]
+    command = [python, "-E", "-s", "-B", str(bundle / "sael.py"), "--project",
+               str(bundle / "examples/sync_fifo"), "serve", "--no-open", "--port", str(port)]
     flags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
     log = TemporaryFile()
     process = subprocess.Popen(command, stdout=log, stderr=log,
@@ -61,6 +69,7 @@ def main():
             process.kill()
             process.wait()
         log.close()
+    subprocess.run(verify, check=True, cwd=bundle)
 
 
 if __name__ == "__main__":

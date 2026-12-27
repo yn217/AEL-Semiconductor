@@ -1,6 +1,6 @@
 // Shared read-only code viewer UI for RTL/UVM/SVA (docs/69 6.1). Renders the pure models of rtl-viewer.mjs.
 // Unknown values (scope, level, anchors, definitions) are shown as 未判定, never as confirmed values.
-import {codeToolbarModel,sourceLocationBarModel,stepAnchor,traceGutterModel,symbolPopupModel,focusRange,lineSegments,decorateLines,utf16Index} from './rtl-viewer.mjs'
+import {codeToolbarModel,sourceLocationBarModel,stepAnchor,traceGutterModel,symbolPopupModel,focusRange,lineSegments,decorateLines,utf16Index,indexDecorations} from './rtl-viewer.mjs'
 const UNKNOWN='未判定'
 const PAGE=192
 const add=(doc,parent,tag,text,data={})=>{
@@ -198,7 +198,7 @@ export function setupCodeViewer(button,{request,snapshot,files,currentSnapshot=(
   const paint=()=>{
     const data=st.data
     body.replaceChildren()
-    const suppliedDecorations=currentDecorations(data)
+    const suppliedByLine=indexDecorations(currentDecorations(data),data.window.first,data.window.last)
     const byLine=new Map()
     for(const a of anchors())for(let n=Math.max(a.startLine,data.window.first);n<=Math.min(a.endLine,data.window.last);n++){
       if(!byLine.has(n))byLine.set(n,[])
@@ -213,7 +213,7 @@ export function setupCodeViewer(button,{request,snapshot,files,currentSnapshot=(
       gutter.onclick=()=>showCandidates(line)
       add(document,row,'span',String(line),{lineNo:''})
       const code=add(document,row,'span',text,{code:''})
-      const decorations=[...suppliedDecorations,...(byLine.get(line)||[]).map(a=>({id:a.id,span:a.span,
+      const decorations=[...(suppliedByLine.get(line)||[]),...(byLine.get(line)||[]).map(a=>({id:a.id,span:a.span,
         layer:a.id===st.selectedAnchor?'primary':'secondary'}))]
       if(decorations.length)renderDecoratedLine(document,row,code,text,line,decorations,gutter)
       const columnOf=event=>{

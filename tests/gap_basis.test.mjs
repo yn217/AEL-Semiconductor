@@ -36,3 +36,13 @@ test('approvable flag alone never shows a specification basis',()=>{
 test('missing basis renders nothing',()=>{
   assert.deepEqual(basisLines(undefined),[])
 })
+
+test('unresolved RTL and non-specification sources retain their status and references',()=>{
+  const lines=basisLines({...empty,approvable:false,reason:'implementation_unit_not_fetched',provenance:'implementation',
+    unfetchedImplementationEvidence:['R'],unknownEvidence:['T'],sourceRefs:{R:'ART-RTL',T:'ART-TEST'}})
+  assert.ok(lines.includes('未取得のRTL由来(推定): R'))
+  assert.ok(lines.includes('不明な根拠: T'))
+  assert.ok(lines.includes('原資料 R → ART-RTL'))
+  assert.ok(lines.includes('RTL 原文またはアンカーが未取得です。'))
+  assert.ok(!lines.includes('RTL由来(推定): R'))
+})

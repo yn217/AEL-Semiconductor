@@ -1,14 +1,14 @@
 """Command-line access to the same local SAEL model as the Workbench."""
 import argparse
 from collections import deque
+import errno
 import json
 import re
 import sqlite3
 import sys
 from pathlib import Path
 
-import model_loader as loader
-from source_index import Changed
+from sael.source.source_index import Changed
 
 
 def parse(argv):
@@ -17,6 +17,9 @@ def parse(argv):
     parser.add_argument("--profile")
     parser.add_argument("--format", choices=["text", "json"], default="text")
     commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("doctor", help="check local Python dependencies without opening a project")
+    csr_irq = commands.add_parser('csr-interrupt-trace', help='inspect a local read-only CSR/interrupt candidate')
+    csr_irq.add_argument('candidate', help='project-relative candidate JSON')
     init = commands.add_parser("init", help="create a starter project or register an existing spec/RTL pair")
     init.add_argument("--root", type=Path)
     init.add_argument("--dry-run", action="store_true")
@@ -45,6 +48,8 @@ def parse(argv):
     evaluate.add_argument("condition")
     evaluate.add_argument("--bind", action="append", default=[], metavar="NAME=LITERAL",
                           help="true/false, an integer or a sized literal like 8'b01xx0011 (x/z are four-state)")
+    solver_task = commands.add_parser("solver-task", help="run one resolved, approved solver task JSON (candidate adapter; reads no project: --project and --profile are ignored)")
+    solver_task.add_argument("task", type=Path, help="JSON task file with explicit identity, domain and approved assumptions")
     check = commands.add_parser("check")
     check.add_argument("--strict", action="store_true")
     check.add_argument("--rule", action="append")
@@ -86,6 +91,13 @@ def parse(argv):
     combinations.add_argument("--table-page", metavar="TABLE_ID", help="include an unapproved decision-table page")
     combinations.add_argument("--start", help="decimal ordinal for --table-page")
     combinations.add_argument("--size", type=int, help="rows for --table-page (1–100)")
+    decision_run = commands.add_parser("decision-enumerate", help="register or inspect a finite canonical table in an opt-in local queue")
+    decision_run.add_argument("--table", required=True, help="canonical DecisionTable ID")
+    decision_run.add_argument("--run-id", required=True, help="create or resume this run")
+    decision_run.add_argument("--size", type=int, default=100, help="page size, 1–100")
+    decision_run.add_argument("--inspect", action="store_true", help="read registered targets without advancing")
+    decision_run.add_argument("--compare-current", action="store_true", help="with --inspect, compare the frozen run with the current plan")
+    decision_run.add_argument("--start", default="0", help="decimal ordinal for inspection")
     skeletons = commands.add_parser("combination-explore", help="page manual operation skeletons from a candidate catalog")
     skeletons.add_argument("--input", required=True, help="project-relative JSON catalog bundle")
     skeletons.add_argument("--kind", required=True, choices=["simultaneous_pair", "ordered_pair", "simultaneous_triple"])
@@ -97,15 +109,27 @@ def parse(argv):
     continuation.add_argument("--run-id", help="create or resume a local durable enumeration")
     skeletons.add_argument("--inspect", action="store_true", help="read registered targets for --run-id without advancing")
     skeletons.add_argument("--start", help="decimal ordinal for --inspect")
+    skeletons.add_argument("--compare-current", action="store_true", help="with --inspect, compare frozen and current inputs")
     skeletons.add_argument("--size", type=int, default=100)
     skeletons.add_argument("--work", choices=["acquire", "commit", "finalize"], help="work step on --run-id (needs --request-id)")
     skeletons.add_argument("--request-id", help="idempotency ID for --work; resend it after a lost response")
+    skeletons.add_argument("--at-ordinal", help="expected enumeration cursor; retry the same ordinal and size after a lost response")
     skeletons.add_argument("--token", help="lease token for acquire/commit (unique per attempt)")
     skeletons.add_argument("--lease-seconds", type=int, default=300)
     skeletons.add_argument("--target-key", help="target for commit")
     skeletons.add_argument("--result", choices=["proposed", "needs_review", "blocked", "failed"], help="commit result")
     skeletons.add_argument("--work-output", help="JSON text recorded with the commit")
     skeletons.add_argument("--budget-stopped", action="store_true", help="finalize: the run stopped on its budget")
+    high = commands.add_parser("high-order-plan", help="read-only M3 high-order/resource/domain skeleton plan")
+    high.add_argument("--input", required=True, help="project-relative candidate catalog bundle")
+    high.add_argument("--operation", action="append", required=True, help="catalog operation ID; repeat")
+    high.add_argument("--kind", choices=["simultaneous_k", "ordered_k"], required=True)
+    high.add_argument("--arity", type=int, required=True)
+    high.add_argument("--max-arity", type=int, required=True)
+    high.add_argument("--domain", action="append", required=True, help="clock domain per occurrence")
+    high.add_argument("--resources", help="JSON object mapping occurrence IDs to finite resource values")
+    history = commands.add_parser("operation-history", help="read-only display of an operation history JSON Lines file")
+    history.add_argument("--input", required=True, help="project-relative JSON Lines history file")
     export = commands.add_parser("export-review", help="write a scoped review pack to a new file")
     export.add_argument("--requirement", action="append", required=True)
     export.add_argument("--kind", choices=["json", "csv", "markdown", "html"], required=True)
@@ -113,6 +137,8 @@ def parse(argv):
     export.add_argument("--run")
     evidence = commands.add_parser("evidence").add_subparsers(dest="action", required=True)
     evidence.add_parser("inputs", help="show reproducible model input digests")
+    normalize = evidence.add_parser("normalize", help="preview captured UVM, coverage and formal reports")
+    normalize.add_argument("report", help="project-relative JSON report file")
     manifest = evidence.add_parser("import")
     manifest.add_argument("manifest", type=Path)
     manifest.add_argument("--dry-run", action="store_true")
@@ -153,6 +179,7 @@ CHECK_ENGINE = dict(id="sael-check", version="1", determinismClass="pure_determi
 
 
 def report(m, rules=None):
+    import sael.source.model_loader as loader
     ds = sorted(m.diagnostics, key=loader.diagnostic_sort_key)
     if rules:
         allowed = {"SCH-001", "ID-001", "REF-001", "TRC-001", "TRC-002", "ANC-001", "ANC-002", "ANC-003",
@@ -227,7 +254,8 @@ def contract(m, selection):
 
 
 def inspect(m, entity, field, depth, limit):
-    from api_read import View
+    import sael.source.model_loader as loader
+    from sael.server.api_read import View
     if not (0 <= depth <= 32 and 1 <= limit <= 500):
         raise ValueError("expected depth 0..32, limit 1..500")
     view = View(m)
@@ -271,13 +299,17 @@ def inspect(m, entity, field, depth, limit):
 
 
 def execute(args):
+    if args.command == "doctor":
+        from sael.cli.runtime_diagnostics import diagnose
+        result = diagnose()
+        return result, 0 if result["available"] else 1
     if args.command == "index" and args.dry_run and (args.combination_db or args.snapshot_db):
         raise ValueError("--dry-run cannot write an index")
     if args.command == "init":
-        from project_init import initialize
+        from sael.project.project_init import initialize
         return initialize(args), 0
     if args.command == "eval-condition":
-        import expr_eval
+        import sael.core.expr_eval as expr_eval
         bindings = {}
         for item in args.bind:
             name, separator, literal = item.partition("=")
@@ -288,22 +320,40 @@ def execute(args):
             bindings[name.strip()] = expr_eval.binding_from_text(literal.strip())
         result = expr_eval.evaluate_condition(args.condition, bindings)
         return result, 0 if result["status"] == "value" else 3        # only a defined value is a success
+    if args.command == "solver-task":
+        import sael.analysis.solver_task_adapter as solver_task_adapter
+        task = json.loads(args.task.read_text(encoding="utf8"))
+        if not isinstance(task, dict):
+            raise ValueError("solver task must be a JSON object")
+        result = solver_task_adapter.execute(task)
+        return result, 0 if result["status"] in ("sat", "unsat") else 3
     project = project_dir(args.project)
     if args.command == "gate-check":
-        import ai_change_gate
+        import sael.core.ai_change_gate as ai_change_gate
         result = ai_change_gate.gate_candidate(project, json.loads(args.manifest.read_text(encoding="utf8")))
         return result, 0 if result["status"] == "needs_review" else 1
     if args.command == "cache-recover":
-        from source_index import recover_offset_index
+        from sael.source.source_index import recover_offset_index
         return recover_offset_index(project, args.apply), 0
     if args.command == "serve":
-        from sael.server import app as serve
-        if not 1 <= args.port <= 65535:
+        if not 0 <= args.port <= 65535:
             raise ValueError("invalid port")
-        serve.run(project, args.port, args.profile, provider_config=args.provider_config,
-                  external_send_enabled=args.allow_external_send, open_browser=not args.no_open,
-                  project_roots=args.project_to_open)
+        from sael.cli.runtime_diagnostics import diagnose
+        runtime = diagnose(check_imports=False)
+        missing = [d["distribution"] for d in runtime["dependencies"] if d["state"] == "unavailable"]
+        if missing:
+            print("Unavailable dependencies: " + ", ".join(missing) + ". Run sael doctor for details.", file=sys.stderr)
+        from sael.server import app as serve
+        try:
+            serve.run(project, args.port, args.profile, provider_config=args.provider_config,
+                      external_send_enabled=args.allow_external_send, open_browser=not args.no_open,
+                      project_roots=args.project_to_open)
+        except OSError as exc:
+            if exc.errno == errno.EADDRINUSE or getattr(exc, "winerror", None) == 10048:
+                raise ValueError(f"Port {args.port} is already in use. Choose another --port or --port 0.") from exc
+            raise
         return {}, 0
+    import sael.source.model_loader as loader
     dry = args.command == "index" and args.dry_run
     m = loader.load(project, args.profile, getattr(args, "strict", False), dry_run=dry,
                     full=getattr(args, "full", False) or
@@ -315,19 +365,94 @@ def execute(args):
     result = report(m, getattr(args, "rule", None))
     if m.fatal:
         return result, 2
+    if args.command == 'csr-interrupt-trace':
+        import sael.core.csr_interrupt_trace as csr_interrupt_trace
+        path = loader.safe_path(m.root, args.candidate)
+        with path.open('rb') as stream:
+            raw = stream.read(1024 * 1024 + 1)
+        if len(raw) > 1024 * 1024:
+            raise ValueError('CSR candidate exceeds 1 MiB')
+        candidate = json.loads(raw.decode('utf-8-sig'))
+        if not isinstance(candidate, dict) or not isinstance(candidate.get('fields'), list) or not isinstance(candidate.get('steps'), list):
+            raise ValueError('CSR candidate fields and steps are required')
+        return csr_interrupt_trace.report(m, candidate), 0
     if args.command == "release-assess":
-        import product_release_workflow
+        import sael.core.product_release_workflow as product_release_workflow
         assessment = product_release_workflow.assess(m, args.manifest, args.reviews, args.history, args.record)
         return assessment, 0 if assessment["decision"]["decision"] == "ready_for_review" else 1
     if args.command == "import-spec":
-        import spec_import
+        import sael.source.spec_import as spec_import
         data = (spec_import.apply(m, args.file, m.snapshot_id, args.apply) if args.apply
                 else spec_import.plan(m, args.file)[0])
         return data, 1 if data["problems"] else 0
+    if args.command == "high-order-plan":
+        from sael.core.combination_catalog import CombinationCatalog
+        from sael.analysis.high_order_exploration import build_record
+        from sael.source.preview_file import read_preview
+        from sael.combination.integer_partitions import digest
+        raw, input_digest = read_preview(loader.safe_path(m.root, args.input))
+        bundle = json.loads(raw)
+        if not isinstance(bundle, dict) or not isinstance(bundle.get('catalog'), list):
+            raise ValueError('Expected a catalog array')
+        catalog = CombinationCatalog(m, bundle['catalog'])
+        if not all(catalog.get(key, 'OperationDefinition') for key in args.operation):
+            raise ValueError('Unknown or invalid operation')
+        if not all(catalog.get(key, 'DomainDefinition') for key in args.domain):
+            raise ValueError('Unknown or invalid clock domain')
+        if not 4 <= args.arity <= args.max_arity <= 256 or len(args.domain) != args.arity:
+            raise ValueError('M3 requires 4 <= arity <= max-arity <= 256 and one domain per occurrence')
+        resources = json.loads(args.resources) if args.resources else None
+        if resources is not None and (not isinstance(resources, dict) or not resources or any(
+                not isinstance(k, str) or not isinstance(v, list) or not all(type(x) in (str, int) for x in v)
+                for k, v in resources.items())):
+            raise ValueError('Invalid resource axes')
+        plan = build_record(m.snapshot_id, args.operation, args.kind, args.arity, args.max_arity,
+                            resources, args.domain, approved_schedule=False)
+        plan['profileId'] = m.profile
+        plan['catalogDigest'] = input_digest
+        plan['planDigest'] = digest([plan['inputDigest'], m.profile, input_digest])
+        plan['entryPoint'] = 'high-order-plan'
+        return dict(data=plan, inputDigest=input_digest), 0
+    if args.command == "decision-enumerate":
+        from contextlib import closing
+        from sael.combination.decision_enumeration import compare_run, inspect_run, register_page
+        from sael.core import exploration_queue as queue
+        if not args.inspect and args.start != "0":
+            raise ValueError("--start requires --inspect")
+        if args.compare_current and not args.inspect:
+            raise ValueError("--compare-current requires --inspect")
+        name = ".sael-workbench/decision-enumeration.sqlite"
+        for suffix in ("", "-journal", "-wal", "-shm"):
+            loader.safe_path(m.root, name + suffix)
+        path = loader.safe_path(m.root, name)
+        try:
+            if args.inspect:
+                if not path.is_file():
+                    raise ValueError("No local decision enumeration queue")
+                with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)) as conn:
+                    conn.row_factory = sqlite3.Row
+                    conn.execute("BEGIN")
+                    read = compare_run if args.compare_current else inspect_run
+                    data = read(m, conn, args.run_id, args.table, args.start, args.size)
+            else:
+                path.parent.mkdir(exist_ok=True)
+                loader.safe_path(m.root, name)
+                with closing(queue.open_queue(path)) as conn:
+                    data = register_page(m, conn, args.run_id, args.table, args.size)
+        except queue.QueueError as exc:
+            raise ValueError(str(exc)) from exc
+        return dict(data=data), 0
+    if args.command == "operation-history":
+        from sael.analysis import operation_history
+        history = operation_history.load(loader.safe_path(m.root, args.input))
+        chain = operation_history.verify_chain(history['events'])
+        data = {'rows': operation_history.render(history['events']).splitlines(),
+                'diagnostics': history['diagnostics'], 'chain': chain}
+        return data, 0 if chain['ok'] and not history['diagnostics'] else 1
     if args.command == "combination-explore":
-        from combination_catalog import CombinationCatalog
-        from combination_skeletons import explore
-        from preview_file import read_preview
+        from sael.core.combination_catalog import CombinationCatalog
+        from sael.combination.combination_skeletons import explore
+        from sael.source.preview_file import read_preview
         raw, input_digest = read_preview(loader.safe_path(m.root, args.input))
         bundle = json.loads(raw)
         if not isinstance(bundle, dict) or not isinstance(bundle.get("catalog"), list):
@@ -340,12 +465,16 @@ def execute(args):
             operations = args.operation
         if args.inspect and not args.run_id or args.start is not None and not args.inspect:
             raise ValueError("--inspect requires --run-id; --start requires --inspect")
+        if args.compare_current and not args.inspect:
+            raise ValueError("--compare-current requires --inspect")
         if args.work and (args.run_id is None or args.inspect or not args.request_id):
             raise ValueError("--work requires --run-id and --request-id and not --inspect")
+        if args.at_ordinal is not None and (not args.run_id or args.inspect or args.work):
+            raise ValueError("--at-ordinal requires --run-id and cannot be used with --inspect or --work")
         if args.run_id is not None:
             from contextlib import closing
-            from combination_skeletons import inspect_run, register_page, work_run
-            import exploration_queue as queue
+            from sael.combination.combination_skeletons import compare_run, inspect_run, register_page, work_run
+            import sael.core.exploration_queue as queue
             suffixes = ("", "-journal", "-wal", "-shm")
             for suffix in suffixes:
                 loader.safe_path(m.root, ".sael-workbench/operation-exploration.sqlite" + suffix)
@@ -357,8 +486,9 @@ def execute(args):
                     with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)) as conn:
                         conn.row_factory = sqlite3.Row
                         conn.execute("BEGIN")
-                        data = inspect_run(m, entries, args.kind, operations, conn, args.run_id,
-                                           args.start if args.start is not None else "0", args.size)
+                        read = compare_run if args.compare_current else inspect_run
+                        data = read(m, entries, args.kind, operations, conn, args.run_id,
+                                    args.start if args.start is not None else "0", args.size)
                 elif args.work:
                     if not path.is_file():
                         raise ValueError("No local operation queue")
@@ -371,7 +501,8 @@ def execute(args):
                     path.parent.mkdir(exist_ok=True)
                     loader.safe_path(m.root, ".sael-workbench/operation-exploration.sqlite")
                     with closing(queue.open_queue(path)) as conn:
-                        data = register_page(m, entries, args.kind, operations, conn, args.run_id, args.size)
+                        data = register_page(m, entries, args.kind, operations, conn, args.run_id, args.size,
+                                             at_ordinal=args.at_ordinal)
             except queue.QueueError as exc:
                 raise ValueError(str(exc)) from exc
         else:
@@ -380,9 +511,9 @@ def execute(args):
         result["data"] = dict(data, inputDigest=input_digest)
         return result, 0
     if args.command == "combination-check":
-        from combination_catalog import check_bundle
-        from preview_file import read_preview
-        from decision_catalog import candidate_page
+        from sael.core.combination_catalog import check_bundle
+        from sael.source.preview_file import read_preview
+        from sael.core.decision_catalog import candidate_page
         import re
         raw, digest = read_preview(loader.safe_path(m.root, args.input))
         bundle = json.loads(raw)
@@ -408,10 +539,10 @@ def execute(args):
         result.update(records=len(m.records), files=len(m.sources), anchors=len(m.resolved),
                       links=len(m.valid_traces))
         if args.snapshot_db:
-            from snapshot_projection import build
+            from sael.source.snapshot_projection import build
             result["snapshotIndex"] = build(m, args.snapshot_db)
         if args.combination_db:
-            from combination_index_cli import build
+            from sael.combination.combination_index_cli import build
             result["derivedIndex"] = build(m, args.combination_db)
     elif args.command == "check":
         return result, int(result["summary"]["blocking"] > 0 or (args.strict and not m.complete))
@@ -420,8 +551,8 @@ def execute(args):
     elif args.command == "trace":
         result["data"] = at_source(m, *location(args.location))
     elif args.command == "relocate-anchor":
-        from resolver import relocate_from_baseline
-        from source_index import open_source
+        from sael.core.resolver import relocate_from_baseline
+        from sael.source.source_index import open_source
         anchor = m.records.get(args.anchor)
         if not anchor or anchor["kind"] != "Anchor" or anchor["artifact"] not in m.sources:
             raise ValueError("Unknown anchor or source")
@@ -429,8 +560,8 @@ def execute(args):
         result["data"] = dict(anchorId=args.anchor, artifactId=anchor["artifact"], **data)
         return result, 0 if data["status"] == "candidate" else 1
     elif args.command == "relocate-anchors":
-        from resolver import relocate_batch_from_baseline
-        from source_index import open_source
+        from sael.core.resolver import relocate_batch_from_baseline
+        from sael.source.source_index import open_source
         if args.artifact not in m.sources:
             raise ValueError("Unknown artifact source")
         anchors = []
@@ -443,16 +574,16 @@ def execute(args):
         result["data"] = dict(artifactId=args.artifact, anchors=data)
         return result, 0 if all(item["status"] == "candidate" for item in data.values()) else 1
     elif args.command == "refresh-artifact":
-        import artifact_refresh
+        import sael.source.artifact_refresh as artifact_refresh
         result["data"] = (artifact_refresh.apply(m, args.artifact, args.reason, args.apply)
                           if args.apply else artifact_refresh.plan(m, args.artifact, args.reason)[0])
     elif args.command == "contract":
         result["data"] = contract(m, at_source(m, args.path, args.line))
     elif args.command == "coverage":
-        from coverage_report import report as coverage_report
+        from sael.verification.coverage_report import report as coverage_report
         result["data"] = coverage_report(m, args.by, args.run)
     elif args.command == "export-review":
-        import review_export
+        import sael.review.review_export as review_export
         sidecar = loader.safe_path(m.root, m.config["roots"]["sidecar"])
         if args.output.resolve().is_relative_to(sidecar):
             raise ValueError("Review exports must be outside the sidecar")
@@ -460,9 +591,22 @@ def execute(args):
         review_export.write(args.output, data, args.kind)
         return dict(output=str(args.output), snapshotId=m.snapshot_id, requirements=len(data["requirements"])), 0
     elif args.command == "evidence":
-        import evidence
+        import sael.verification.evidence as evidence
         if args.action == "inputs":
             return dict(inputs=evidence.input_digests(m), requiredFromRunner=["commandDigest"]), 0
+        if args.action == "normalize":
+            from sael.verification.evidence_adapters import register_reports
+            path = loader.safe_path(m.root, args.report)
+            with path.open("rb") as stream:
+                raw = stream.read(8 * 1024 * 1024 + 1)
+            if len(raw) > 8 * 1024 * 1024:
+                raise ValueError("Report exceeds the 8 MiB preview limit")
+            reports = json.loads(raw.decode("utf-8-sig"))
+            if isinstance(reports, dict):
+                reports = [reports]
+            if not isinstance(reports, list) or len(reports) > 100:
+                raise ValueError("Expected at most 100 report objects")
+            return register_reports(reports, m.snapshot_id, m.profile), 0
         return evidence.import_manifest(m, args.manifest, args.dry_run, command_artifact=args.command_artifact), 0
     return result, 0
 

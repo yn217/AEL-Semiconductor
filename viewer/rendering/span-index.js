@@ -107,7 +107,7 @@ export function buildPackedHighlight(artifact,coordinates) {
 
 // Packed spans are merged and sorted by position. Seek by the end position
 // as well as the line so a narrow viewport in a dense line stays bounded.
-function packedColumns(index,line,first,last) {
+function packedColumns(index,line,first,last,spansOnly=false) {
   const p=index.packed, count=p.length/4
   let lo=0,hi=count
   while(lo<hi){
@@ -118,10 +118,16 @@ function packedColumns(index,line,first,last) {
   const result=[]
   for(let i=lo*4;i<p.length;i+=4){
     if(p[i]>line||(p[i]===line&&p[i+1]>=last))break
-    result.push({kind:'Anchor',valid:true,artifact:index.artifact,snapshot:{span:{
-      startLine:p[i],startColumn:p[i+1],endLine:p[i+2],endColumn:p[i+3]}}})
+    const span={startLine:p[i],startColumn:p[i+1],endLine:p[i+2],endColumn:p[i+3]}
+    result.push(spansOnly?span:{kind:'Anchor',valid:true,artifact:index.artifact,snapshot:{span}})
   }
   return result
+}
+
+// Paint needs coordinates only. Avoid allocating anchor and snapshot wrappers
+// for every visible range in dense packed indexes.
+export function packedHighlightSpans(index,line,columns){
+  return index?.packed?packedColumns(index,line,0,columns+1,true):null
 }
 
 export function buildSpanIndexes(records){
@@ -186,6 +192,30 @@ export function* anchorsInSelection(index,first,column,last,endColumn){
 
 // Count fully covered subtrees without visiting each anchor. Only boundary
 // nodes need exact column checks; deep pages can skip whole matching subtrees.
+const selectionColumns=new WeakMap()
+function columnBounds(index){
+  let bounds=selectionColumns.get(index)
+  if(bounds)return bounds
+  const n=index.base*2, minStart=new Float64Array(n), maxStart=new Float64Array(n),
+    minEnd=new Float64Array(n), maxEnd=new Float64Array(n), actualEndLine=new Float64Array(n)
+  minStart.fill(Infinity);minEnd.fill(Infinity)
+  for(let i=0;i<index.items.length;i++){
+    const s=index.items[i].snapshot.span, node=index.base+i
+    minStart[node]=maxStart[node]=s.startColumn
+    minEnd[node]=maxEnd[node]=s.endColumn
+    actualEndLine[node]=s.endLine
+  }
+  for(let node=index.base-1;node;node--){
+    minStart[node]=Math.min(minStart[node*2],minStart[node*2+1])
+    maxStart[node]=Math.max(maxStart[node*2],maxStart[node*2+1])
+    minEnd[node]=Math.min(minEnd[node*2],minEnd[node*2+1])
+    maxEnd[node]=Math.max(maxEnd[node*2],maxEnd[node*2+1])
+    actualEndLine[node]=Math.max(actualEndLine[node*2],actualEndLine[node*2+1])
+  }
+  bounds={minStart,maxStart,minEnd,maxEnd,actualEndLine}
+  selectionColumns.set(index,bounds)
+  return bounds
+}
 export function selectionAnchorPage(index,first,column,last,endColumn,start=0,size=20){
   const items=[]
   if(!index||!Number.isInteger(start)||start<0||!Number.isInteger(size)||size<0||
@@ -201,10 +231,21 @@ export function selectionAnchorPage(index,first,column,last,endColumn,start=0,si
     return lo
   }
   const fullStart=lowerLine(last), afterLast=lowerLine(last+1)
+  // Dense single-line selections otherwise visit every anchor, even for a
+  // deep page. Build column bounds only for large single-line queries.
+  const columns=first===last&&afterLast-fullStart>128?columnBounds(index):null
   let total=0
   function visit(node,left,right){
     if(left>=afterLast||index.maxEnd[node]<first)return
-    if(right<=fullStart&&index.minEnd[node]>first){
+    if(columns){
+      const startLine=index.items[left].snapshot.span.startLine
+      if(startLine===first&&columns.minStart[node]>=endColumn)return
+      if(columns.actualEndLine[node]===first&&columns.maxEnd[node]<=column)return
+    }
+    const coveredColumns=columns&&right<=afterLast&&left>=fullStart&&
+      columns.maxStart[node]<endColumn&&
+      (index.minEnd[node]>first||index.minEnd[node]===first&&columns.minEnd[node]>column)
+    if((right<=fullStart&&index.minEnd[node]>first)||coveredColumns){
       const count=right-left, offset=Math.max(0,start-total)
       const take=Math.min(count-offset,size-items.length)
       if(take>0)for(let i=left+offset;i<left+offset+take;i++)items.push(index.items[i])

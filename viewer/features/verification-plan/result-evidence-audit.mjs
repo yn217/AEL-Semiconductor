@@ -14,8 +14,9 @@ export function auditEvidence(run = {}) {
 
 function flatten(manifest) {
   const result = new Map()
-  for (const key of ['profileId','seed','startedAt','endedAt','commandArtifactId'])
+  for (const key of ['runId','profileId','seed','startedAt','endedAt','provenance','commandArtifactId'])
     result.set(key, manifest?.[key])
+  for (const key of ['name','version']) result.set('tool.' + key, manifest?.tool?.[key])
   for (const key of Object.keys(manifest?.inputs || {}).sort())
     result.set('inputs.' + key, manifest.inputs[key])
   return result

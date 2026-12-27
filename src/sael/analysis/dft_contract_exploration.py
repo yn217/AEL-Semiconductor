@@ -83,6 +83,17 @@ def _candidates(spec):
     return out
 
 
+def _axes(status, disposition, mapped):
+    """Independent axes (docs/49 §4). Each is taken from the current disposition or stays unknown; none is inferred."""
+    expectation = disposition.get('expectation')
+    return dict(
+        applicability={EXPLORED: 'applicable', NOT_APPLICABLE: 'not_applicable'}.get(status, UNKNOWN),
+        reachability=disposition.get('reachability') or UNKNOWN,
+        expectation='defined' if isinstance(expectation, str) and expectation.strip() else UNKNOWN,
+        obligation='mapped' if mapped else 'unmapped',
+        evidence='recorded' if status == EXPLORED else UNKNOWN)
+
+
 def explore(spec, obligations=None):
     """Return candidates with status, 09 obligation links and counts. `obligations` is the set of known obligation ids."""
     _need(isinstance(spec, dict), 'Spec must be an object')
@@ -102,6 +113,11 @@ def explore(spec, obligations=None):
         else:
             _strings(d.get('evidenceRefs'), 'evidenceRefs')
             _need(d.get('evidenceRefs'), 'explored needs evidence refs')
+        if d.get('reachability') is not None:
+            _need(d['reachability'] in ('reachable', 'unreachable'), 'reachability must be reachable or unreachable')
+            if d['reachability'] == 'unreachable':
+                _strings(d.get('sourceAnchorRefs'), 'sourceAnchorRefs')
+                _need(d.get('sourceAnchorRefs'), 'unreachable needs source anchors (no unsourced exclusion)')
         disp[d['candidateId']] = d
     links = {}
     for link in spec.get('obligationLinks', []):
@@ -116,11 +132,15 @@ def explore(spec, obligations=None):
             status = UNKNOWN
         elif d is None:
             status = UNEXPLORED
-        elif d.get('profile', profile) != profile or d.get('snapshot', snapshot) != snapshot:
+        elif d.get('profile') is None or d.get('snapshot') is None:
+            status = UNKNOWN
+        elif d['profile'] != profile or d['snapshot'] != snapshot:
             status = STALE
         else:
             status = d['status']
-        result.append(dict(cand, status=status, obligationRefs=sorted(set(links.get(key, []))),
+        current = d if status in (EXPLORED, NOT_APPLICABLE) else {}
+        result.append(dict(cand, status=status, axes=_axes(status, current, bool(links.get(key))),
+                           obligationRefs=sorted(set(links.get(key, []))),
                            obligationMapped=bool(links.get(key)),
                            reason=d.get('reason') if status == NOT_APPLICABLE else None))
     counts = {s: sum(r['status'] == s for r in result) for s in (UNKNOWN, UNEXPLORED, EXPLORED, NOT_APPLICABLE, STALE)}

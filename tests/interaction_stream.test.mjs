@@ -1,6 +1,22 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {streamInteractionExport} from '../viewer/features/operation-combination/interaction-preview.mjs'
+import {interactionExport,streamInteractionExport} from '../viewer/features/operation-combination/interaction-preview.mjs'
+
+test('export keeps specification, plan and execution states separate',async()=>{
+  const rows=['not_run','stale','fail'].map((execution,i)=>({id:'C'+i,title:'case',gaps:['spec_missing'],
+    status:{specification:'undefined',plan:'unplanned',execution}}))
+  const expected=JSON.parse(interactionExport(rows,'json',true,false,true))
+  assert.deepEqual(expected.cases.map(c=>c.status.execution),['not_run','stale','fail'])
+  const chunks=[]
+  await streamInteractionExport(async()=>({total:3,next:null,cases:rows}),chunk=>chunks.push(chunk),
+    'json',true,new AbortController().signal,()=>{},true)
+  assert.deepEqual(JSON.parse(chunks.join('')).cases,expected.cases)
+  const csv=interactionExport(rows,'csv',true,false,true)
+  assert.match(csv,/specification_state,plan_state,execution_state/)
+  assert.match(csv,/undefined,unplanned,stale/)
+  assert.equal(interactionExport(rows,'csv',true,true,true).trim().split('\r\n').at(-1).split(',').length,6)
+  assert.equal(JSON.parse(interactionExport(rows,'json',true)).cases[0].status,undefined)
+})
 
 test('stream all filtered pages with bounded writes',async()=>{
   const total=2505,chunks=[],starts=[]

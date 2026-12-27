@@ -17,8 +17,10 @@
 
 | コマンド | 結果 |
 |---|---|
-| `python tests/test_dft_contract_acceptance.py` | 10 tests OK (expected failures=1: 49-AT-04) |
-| `python -m unittest discover -s tests -p test_ras_contract_acceptance.py` | 16 tests OK (expected failures=1: 46-AT-04) |
+| `python -m unittest discover -s tests -p test_dft_contract_acceptance.py` | 12 tests OK (expected failures=1: 49-AT-04 RTL/パタン移動) |
+| `python tests/test_ras_contract_acceptance.py` | 11 tests OK (expected failures=1: 46-AT-04) |
+| `python tests/test_dft_contract_acceptance.py`（gap2/c 側の記録） | 10 tests OK (expected failures=1: 49-AT-04) |
+| `python -m unittest discover -s tests -p test_ras_contract_acceptance.py`（gap2/c 側の記録） | 16 tests OK (expected failures=1: 46-AT-04) |
 | `python tests/test_dft_contract.py` | 18 tests OK |
 | `python tests/test_ras_contract.py` | 21 tests OK |
 | `python tests/test_dft_contract_exploration.py` | 7 tests OK |
@@ -26,6 +28,8 @@
 
 ## 未達・制限
 
-- 46-AT-04 / 49-AT-04（GUI でのソース↔RTL/パタン双方向遷移）は未実装。DFT/RAS の API ルート・ビューが無い。
+- 上の表はマージ前の各ブランチでの記録で、マージ後には再実行していない。受入試験は現在 `tests/acceptance/` にあり、定義数は DFT 13件、RAS 16件（ソース上の数）。
+- 49-AT-04 のうちRTL/検証パタンへの移動は未実装（候補契約にRTL/パタンanchorの項目が無い。docs/49 は抽出・計画を別記録と定めるが項目名は未定）。原文への移動は既存の選択行ボタンで可能。expectedFailure で残す。
+- 46-AT-04（GUI でのソース↔RTL/パタン双方向遷移）は未実装。RAS の API ルート・ビューが無い。
 - 実SoC・実EDA(ATPG/MBIST)出力での照合、独立レビュー、別OS実行は未実施。REM-052 は open のまま。
 - docs/ は変更していない。矛盾は検出していない。

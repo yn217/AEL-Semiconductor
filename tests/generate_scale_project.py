@@ -17,7 +17,8 @@ def digest(text):
 
 
 def generate(output, requirements=10_000, rtl_lines=1_000_000, short_lines=10_000, seed=42, bundle_size=0,
-             benchmark_reviews=False, benchmark_review_count=32, realistic=False, spec_lines_count=None):
+             benchmark_reviews=False, benchmark_review_count=32, realistic=False, spec_lines_count=None,
+             benchmark_all_links=False):
     if requirements < 1 or rtl_lines < requirements * 5 + 2 or short_lines < 2 or not 0 <= bundle_size <= 10000:
         raise ValueError("RTL needs five lines per requirement plus module boundaries")
     if type(benchmark_review_count) is not int or benchmark_review_count < 1:
@@ -163,7 +164,7 @@ def generate(output, requirements=10_000, rtl_lines=1_000_000, short_lines=10_00
                  to={"id": "ART-SCALE-RTL"}, anchors=[{"anchorId": aid, "role": "implementation", "order": 0}]))
     for folder in list(buffers):
         flush(folder)
-    if benchmark_reviews:
+    if benchmark_reviews or benchmark_all_links:
         # Seed synthetic review decisions for the selection benchmark only.
         # Use the loader's actual dependency digests, as production reviews do.
         sys.path.insert(0, str(ROOT))
@@ -173,16 +174,17 @@ def generate(output, requirements=10_000, rtl_lines=1_000_000, short_lines=10_00
             raise ValueError(f"Cannot prepare benchmark reviews: {model.diagnostics}")
         (output / ".sael/reviews").mkdir(exist_ok=True)
         profile_hash = model_loader.digest(model.profiles[model.profile])
-        for i in range(min(requirements, benchmark_review_count)):
-            target = f"TR-SCALE-{i:06d}-0"
-            if target not in model.valid_traces:
-                raise ValueError(f"Invalid benchmark trace: {target}")
-            rid = f"REV-SCALE-{i:06d}"
-            save("reviews", dict(schemaVersion=1, id=rid, title="Synthetic benchmark review",
-                kind="Review", revision=1, lifecycle="reviewed", owner="benchmark-fixture",
-                reviewer="benchmark-fixture", reviewedAt="2026-01-01T00:00:00+00:00",
-                targetId=target, decision="approved", reason="Synthetic benchmark fixture",
-                previousReviewId=None, targetDigest=model.target_digest(target), profileDigest=profile_hash))
+        for i in range(requirements if benchmark_all_links else min(requirements, benchmark_review_count)):
+            for j in range(5 if benchmark_all_links else 1):
+                target = f"TR-SCALE-{i:06d}-{j}"
+                if target not in model.valid_traces:
+                    raise ValueError(f"Invalid benchmark trace: {target}")
+                rid = f"REV-SCALE-{i:06d}-{j}" if benchmark_all_links else f"REV-SCALE-{i:06d}"
+                save("reviews", dict(schemaVersion=1, id=rid, title="Synthetic benchmark review",
+                    kind="Review", revision=1, lifecycle="reviewed", owner="benchmark-fixture",
+                    reviewer="benchmark-fixture", reviewedAt="2026-01-01T00:00:00+00:00",
+                    targetId=target, decision="approved", reason="Synthetic benchmark fixture",
+                    previousReviewId=None, targetDigest=model.target_digest(target), profileDigest=profile_hash))
         flush("reviews")
     return output
 
@@ -198,6 +200,9 @@ if __name__ == "__main__":
     parser.add_argument("--benchmark-reviews", action="store_true", help="Seed synthetic reviews for browser selection benchmarks")
     parser.add_argument("--benchmark-review-count", type=int, default=32,
                         help="Number of approved scale requirements, including warmup selections")
+    parser.add_argument("--benchmark-all-links", action="store_true",
+                        help="Seed synthetic approvals for all five links per requirement")
     args = parser.parse_args()
     print(generate(args.output, args.requirements, args.rtl_lines, args.short_lines, args.seed,
-                   args.bundle_size, args.benchmark_reviews, args.benchmark_review_count))
+                   args.bundle_size, args.benchmark_reviews, args.benchmark_review_count,
+                   benchmark_all_links=args.benchmark_all_links))

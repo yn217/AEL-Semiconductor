@@ -61,6 +61,23 @@ def main():
             link = page.locator('#links button[data-id^="ANC-"]').first
             assert "rev 1" in link.inner_text()
             assert "profile default" in (link.get_attribute("title") or "")
+            for anchor, expression in (("ANC-RTL-WR-GUARD", "end else if (wr_accept) begin"),
+                                       ("ANC-RTL-WR-PTR", "wr_ptr <= next_ptr(wr_ptr);")):
+                tab_to(page, '#spec article[data-id="REQ-FIFO-002"]')
+                page.keyboard.press("Enter")
+                tab_to(page, '#spec article[data-id="REQ-FIFO-003-B"]')
+                page.keyboard.press("Enter")
+                selector = f'#links button[data-id="{anchor}"]'
+                page.locator(selector).wait_for(state="attached")
+                tab_to(page, selector)
+                visible_focus(page)
+                page.keyboard.press("Enter")
+                assert expression in page.locator("#rtl mark").all_text_contents()
+                requirement(page, "REQ-FIFO-003-B")
+            tab_to(page, '#spec article[data-id="REQ-FIFO-002"]')
+            page.keyboard.press("Enter")
+            tab_to(page, '#spec article[data-id="REQ-FIFO-003-A"]')
+            page.keyboard.press("Enter")
             tab_to(page, "#rtl")
             tab_to(page, '#rtl [data-hit][tabindex="0"]')
             assert page.evaluate("document.activeElement.matches('#rtl [data-hit]')"), "RTL mapped row not reachable"
@@ -85,7 +102,11 @@ def main():
             assert page.evaluate(scroll) == before, "Closing the dock must not move panes"
             tab_to(page, "#right-kind")
             visible_focus(page)
-            page.select_option("#right-kind", "pattern")
+            pattern_index = page.locator('#right-kind option[value="pattern"]').evaluate("e => e.index")
+            page.keyboard.press("Home")
+            for _ in range(pattern_index):
+                page.keyboard.press("ArrowDown")
+            page.keyboard.press("Enter")
             assert page.locator("#right-kind").input_value() == "pattern"
             assert not errors, errors
             print("AT-023: keyboard-only Spec → RTL → related requirement → back → dock close → pattern pane")

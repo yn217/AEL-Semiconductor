@@ -1,0 +1,51 @@
+{
+  "runId": null,
+  "entries": [
+    {
+      "mode": "baseline",
+      "compiledRtlSha256": "859d1519a15fb0bc6484c89218ed52308771289b85a078ff02a464bb8e7b55be",
+      "passed": true,
+      "exitCode": 0,
+      "observations": [
+        "ROW_PASS FIFO-DT-0-empty-0-0",
+        "ROW_PASS FIFO-DT-0-empty-0-1",
+        "ROW_PASS FIFO-DT-0-empty-1-0",
+        "ROW_PASS FIFO-DT-0-empty-1-1",
+        "ROW_PASS FIFO-DT-0-middle-0-0",
+        "ROW_PASS FIFO-DT-0-middle-0-1",
+        "ROW_PASS FIFO-DT-0-middle-1-0",
+        "ROW_PASS FIFO-DT-0-middle-1-1",
+        "ROW_PASS FIFO-DT-0-full-0-0",
+        "ROW_PASS FIFO-DT-0-full-0-1",
+        "ROW_PASS FIFO-DT-0-full-1-0",
+        "ROW_PASS FIFO-DT-0-full-1-1",
+        "ROW_PASS FIFO-DT-1-empty-0-0",
+        "ROW_PASS FIFO-DT-1-empty-0-1",
+        "ROW_PASS FIFO-DT-1-empty-1-0",
+        "ROW_PASS FIFO-DT-1-empty-1-1",
+        "ROW_PASS FIFO-DT-1-middle-0-0",
+        "ROW_PASS FIFO-DT-1-middle-0-1",
+        "ROW_PASS FIFO-DT-1-middle-1-0",
+        "ROW_PASS FIFO-DT-1-middle-1-1",
+        "ROW_PASS FIFO-DT-1-full-0-0",
+        "ROW_PASS FIFO-DT-1-full-0-1",
+        "ROW_PASS FIFO-DT-1-full-1-0",
+        "ROW_PASS FIFO-DT-1-full-1-1",
+        "CP_PASS VP-FIFO-001-01 CP-01",
+        "CASE_PASS VP-FIFO-001-01",
+        "CASE_PASS VP-FIFO-002-01",
+        "CASE_PASS VP-FIFO-003-01",
+        "CASE_PASS VP-FIFO-003-02",
+        "CASE_PASS VP-FIFO-003-03",
+        "CASE_PASS VP-FIFO-004-01",
+        "CASE_PASS VP-FIFO-005-01",
+        "CASE_PASS VP-FIFO-005-02",
+        "CASE_PASS VP-FIFO-006-01",
+        "CASE_PASS VP-FIFO-007-01",
+        "CASE_PASS VP-FIFO-007-02",
+        "CASE_PASS VP-FIFO-008-01"
+      ],
+      "source": "verilator"
+    }
+  ]
+}

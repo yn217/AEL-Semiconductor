@@ -59,6 +59,16 @@ export function comparisonShortcut(event){
   return event.key==='ArrowDown'?1:event.key==='ArrowUp'?-1:0
 }
 
+// Keep the highest-priority finding visible on every page of a dense review.
+export function warningPageModel(warnings,page=0){
+  const important=warnings.filter(w=>w.rank<=1)
+  const pinned=important[0]||null
+  const rest=pinned?warnings.filter(w=>w!==pinned):warnings
+  const pages=Math.max(1,Math.ceil(rest.length/30))
+  const index=Math.max(0,Math.min(page,pages-1))
+  return {pinned,importantCount:important.length,pages,index,items:rest.slice(index*30,(index+1)*30)}
+}
+
 export function mountComparisonFocus(host,{request,jumpPair=()=>{},jumpEvidence=()=>{}}){
   const doc=host.ownerDocument,css=doc.createElement('link')
   css.rel='stylesheet';css.href=new URL('./comparison-focus.css',import.meta.url).href;doc.head.append(css)
@@ -83,21 +93,23 @@ export function mountComparisonFocus(host,{request,jumpPair=()=>{},jumpEvidence=
   function drawWarnings(){
     const area=$('warnings');area.replaceChildren()
     if(!model.warnings.length){area.append(make('p','警告情報は未登録です。'));return}
-    const count=make('p','優先確認事項 '+model.warnings.length+' 件')
+    const page=warningPageModel(model.warnings,warningPage)
+    warningPage=page.index
+    const count=make('p','優先確認事項 '+model.warnings.length+' 件 · 重大・エラー '+page.importantCount+' 件')
     area.append(count)
-    for(const w of model.warnings.slice(warningPage*30,(warningPage+1)*30)){
+    for(const w of [page.pinned,...page.items].filter(Boolean)){
       const row=make('p',(w.severity||'unknown')+' · '+w.message)
       row.dataset.severity=w.severity||'unknown'
       if(w.anchor){const b=make('button','根拠へ');b.type='button';b.onclick=()=>jumpEvidence(w.anchor,context);row.append(b)}
       area.append(row)
     }
-    if(model.warnings.length>30){
+    if(page.pages>1){
       const prev=make('button','前の警告'),next=make('button','次の警告')
       prev.type=next.type='button';prev.disabled=warningPage===0
-      next.disabled=(warningPage+1)*30>=model.warnings.length
+      next.disabled=warningPage+1>=page.pages
       prev.onclick=()=>{warningPage--;drawWarnings()}
       next.onclick=()=>{warningPage++;drawWarnings()}
-      area.append(prev,make('span',(warningPage+1)+' / '+Math.ceil(model.warnings.length/30)),next)
+      area.append(prev,make('span',(warningPage+1)+' / '+page.pages),next)
     }
   }
   function drawAxes(){

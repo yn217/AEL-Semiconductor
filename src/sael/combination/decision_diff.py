@@ -61,3 +61,38 @@ def compare(before, after):
     return dict(titleChange=None if before['title'] == after['title'] else
                 dict(before=before['title'], after=after['title']),
                 newCoordinates=difference(new, old), removedCoordinates=difference(old, new), changes=changes)
+
+
+def overlapping_approval_impact(before, after, approved, max_checks=100000):
+    """Find unchanged approved rules that overlap a changed rule on an output.
+
+    Compare selector intersections symbolically. If the work budget is reached,
+    remaining approvals are conservatively marked for review, never certified safe.
+    """
+    old = {r['id']: r for r in before['rules']}
+    new = {r['id']: r for r in after['rules']}
+    changed = {key for key in old.keys() | new.keys() if old.get(key) != new.get(key)}
+    domains_by_version = [domains(before), domains(after)]
+    affected, checks = set(), 0
+    for version, rules in enumerate((old, new)):
+        domain = {axis: set(values) for axis, values in domains_by_version[version].items()}
+        by_output = {}
+        for key in changed:
+            if key in rules:
+                for output in rules[key]['expectations']:
+                    by_output.setdefault(output, set()).add(key)
+        for key in approved:
+            if key in affected or key not in rules or key in changed:
+                continue
+            rule = rules[key]
+            competitors = set().union(*(by_output.get(o, set()) for o in rule['expectations']))
+            for other_id in sorted(competitors):
+                if checks >= max_checks:
+                    return dict(ruleIds=sorted(set(approved) - changed), complete=False)
+                checks += 1
+                other = rules[other_id]
+                if all(domain[axis] & set(rule['selector'].get(axis, domain[axis])) &
+                       set(other['selector'].get(axis, domain[axis])) for axis in domain):
+                    affected.add(key)
+                    break
+    return dict(ruleIds=sorted(affected), complete=True)

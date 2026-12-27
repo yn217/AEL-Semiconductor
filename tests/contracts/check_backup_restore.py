@@ -1,4 +1,5 @@
 import sqlite3
+import json
 import sys
 import tempfile
 import unittest
@@ -56,6 +57,19 @@ class BackupRestore(unittest.TestCase):
 
     def snapshot_files(self):
         return {p.name: p.read_bytes() for p in self.src.glob("*.db")}
+
+    def test_manifest_scope_and_duplicate_files_are_verified_before_activation(self):
+        br.create_backup(self.paths, self.bak)
+        manifest_path = self.bak / "manifest.json"
+        original = json.loads(manifest_path.read_text(encoding="utf-8"))
+        for changes, code in ((dict(snapshotRefs=["other"]), "snapshot_scope_mismatch"),
+                              (dict(scopeDigest="0" * 64), "scope_digest_mismatch"),
+                              (dict(files=original["files"] + original["files"][:1]), "duplicate_file")):
+            manifest_path.write_text(json.dumps(dict(original, **changes)), encoding="utf-8")
+            target = self.root / "target"
+            with self.assertRaisesRegex(br.BackupRejected, code):
+                br.restore(self.bak, target)
+            self.assertFalse(target.exists())
 
     def test_backup_manifest_and_restore_roundtrip(self):
         before = self.snapshot_files()

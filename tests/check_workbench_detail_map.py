@@ -3,6 +3,10 @@ import pathlib
 import sys
 
 root = pathlib.Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(root))
+from tools.dir08_path_map import current_path, move_map
+
+moves = move_map()
 m = json.loads((root / "tests/contracts/workbench-detail-implementation-map.json").read_text(encoding="utf8"))
 errs = []
 if len(m["screens"]) != 12:
@@ -18,7 +22,7 @@ for s in m["screens"]:
             errs.append("%s: id %s not in doc" % (s["doc"], i))
     paths = s["python"] + s["viewer"] + [t["path"] for t in s["tests"]]
     for p in paths:
-        if not (root / p).exists():
+        if not (root / current_path(p, moves)).exists():
             errs.append("missing file " + p)
 print("\n".join(errs) or "workbench detail map ok")
 sys.exit(1 if errs else 0)

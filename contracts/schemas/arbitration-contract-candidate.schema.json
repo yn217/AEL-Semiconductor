@@ -44,6 +44,20 @@
         "instancePath": {"type": "array", "items": {"type": "string", "minLength": 1}, "minItems": 1},
         "anchorRef": {"$ref": "#/$defs/id"},
         "approval": {"enum": ["draft", "approved", "rejected"]},
+        "layer": {"enum": ["specIntent", "rtlExtraction", "verificationPlan", "executionEvidence"]},
+        "origin": {
+          "type": "object",
+          "properties": {
+            "adapter": {"$ref": "#/$defs/text"},
+            "version": {"$ref": "#/$defs/text"},
+            "inputDigest": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+            "reason": {"$ref": "#/$defs/text"}
+          },
+          "required": ["adapter", "version", "inputDigest"],
+          "additionalProperties": false
+        },
+        "quality": {"enum": ["complete", "partial", "unsupported", "unresolved"]},
+        "diagnosticRefs": {"type": "array", "items": {"$ref": "#/$defs/id"}, "uniqueItems": true},
         "requesterRefs": {"type": "array", "items": {"$ref": "#/$defs/id"}, "minItems": 1, "uniqueItems": true},
         "eligibilityRule": {"$ref": "#/$defs/knownText"},
         "policy": {"$ref": "#/$defs/knownText"},
@@ -67,6 +81,20 @@
         "instancePath": {"type": "array", "items": {"type": "string", "minLength": 1}, "minItems": 1},
         "anchorRef": {"$ref": "#/$defs/id"},
         "approval": {"enum": ["draft", "approved", "rejected"]},
+        "layer": {"enum": ["specIntent", "rtlExtraction", "verificationPlan", "executionEvidence"]},
+        "origin": {
+          "type": "object",
+          "properties": {
+            "adapter": {"$ref": "#/$defs/text"},
+            "version": {"$ref": "#/$defs/text"},
+            "inputDigest": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+            "reason": {"$ref": "#/$defs/text"}
+          },
+          "required": ["adapter", "version", "inputDigest"],
+          "additionalProperties": false
+        },
+        "quality": {"enum": ["complete", "partial", "unsupported", "unresolved"]},
+        "diagnosticRefs": {"type": "array", "items": {"$ref": "#/$defs/id"}, "uniqueItems": true},
         "bound": {
           "oneOf": [
             {"type": "object", "properties": {"state": {"const": "specified"}, "value": {"type": "string", "pattern": "^[1-9][0-9]*$"}}, "required": ["state", "value"], "additionalProperties": false},
@@ -95,6 +123,20 @@
         "instancePath": {"type": "array", "items": {"type": "string", "minLength": 1}, "minItems": 1},
         "anchorRef": {"$ref": "#/$defs/id"},
         "approval": {"enum": ["draft", "approved", "rejected"]},
+        "layer": {"enum": ["specIntent", "rtlExtraction", "verificationPlan", "executionEvidence"]},
+        "origin": {
+          "type": "object",
+          "properties": {
+            "adapter": {"$ref": "#/$defs/text"},
+            "version": {"$ref": "#/$defs/text"},
+            "inputDigest": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+            "reason": {"$ref": "#/$defs/text"}
+          },
+          "required": ["adapter", "version", "inputDigest"],
+          "additionalProperties": false
+        },
+        "quality": {"enum": ["complete", "partial", "unsupported", "unresolved"]},
+        "diagnosticRefs": {"type": "array", "items": {"$ref": "#/$defs/id"}, "uniqueItems": true},
         "requesterRef": {"$ref": "#/$defs/id"},
         "presentEvent": {"$ref": "#/$defs/knownText"},
         "acceptEvent": {"$ref": "#/$defs/knownText"},

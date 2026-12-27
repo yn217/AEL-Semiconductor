@@ -72,8 +72,11 @@ def budget_vs_measured(budgets, measurements, snapshot, profile, window=None):
         for m in matches:
             row = dict(base, measurementId=m.get("id"), aggregation=m.get("aggregation"))
             value = _num(m.get("value"))
+            kind = m.get("kind")
             ok, why = (True, "") if window is None else evaluation_window.judge(m, window)
-            if not ok:
+            if kind == "model" or (window is not None and kind != "measured"):
+                rows.append(dict(row, **_unknown("not_measured_value")))
+            elif not ok:
                 rows.append(dict(row, **_unknown("evaluation_window_not_applicable", detail=why)))
             elif m.get("snapshot") != snapshot or m.get("profile") != profile:
                 rows.append(dict(row, **_unknown("stale_snapshot_or_profile")))
@@ -87,7 +90,8 @@ def budget_vs_measured(budgets, measurements, snapshot, profile, window=None):
                 rows.append(dict(row, **_unknown("measurement_undefined")))
             else:
                 rows.append(dict(row, status="pass" if OPS[op](value, limit) else "fail",
-                                 value=str(value), limit=str(limit), margin=str(limit - value)))
+                                 value=str(value), limit=str(limit), margin=str(limit - value),
+                                 source=m.get("source"), environment=m.get("environment")))
     return rows
 
 
@@ -143,9 +147,10 @@ def stall_candidates(stalls):
     return sorted(out, key=lambda g: (-g["stallCount"], g["resource"]))
 
 
-def view_for(root, target_profile=None, target_snapshot=None):
+def view_for(root, target_profile=None, target_snapshot=None, window=None):
     """Recorded candidate fixture under root/fixture.json -> view; None when unreadable.
-    A different target profile gives profile_mismatch with no rows; a different snapshot makes recorded measurements stale."""
+    A different target profile gives profile_mismatch with no rows; a different snapshot makes recorded measurements stale.
+    `window` (evaluation_window.window_from_spec) is the evaluation window every measurement must be bound to."""
     import json
     from pathlib import Path
     try:
@@ -158,7 +163,7 @@ def view_for(root, target_profile=None, target_snapshot=None):
     if target_profile is not None and target_profile != data["profile"]:
         return dict(meta, status="profile_mismatch", reason="fixture profile %r != requested %r" % (data["profile"], target_profile),
                     budgets=[], distribution=_unknown("profile_mismatch"), timeline=dict(items=[], unknown=[]), stallCandidates=[])
-    view = build_view(data, target_snapshot or data["snapshot"], data["profile"])
+    view = build_view(dict(data, evaluationWindow=window), target_snapshot or data["snapshot"], data["profile"])
     return dict(meta, status="ok", **view)
 
 

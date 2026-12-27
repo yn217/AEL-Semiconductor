@@ -85,7 +85,7 @@ def payload(model, cancel_event=None):
                 scheduled.add(found)
                 pending.append((found, False))
         (sources if ordered else includes).append(dict(id=aid, path=path, text=text))
-    return dict(sources=sources, tops=profile["topModules"], defines=profile["defines"],
+    return dict(profileId=model.profile, sources=sources, tops=profile["topModules"], defines=profile["defines"],
                 parameters=profile["parameterOverrides"], includes=includes, includeDirs=include_dirs,
                 hasIncludes=has_includes, includeEdges={k: sorted(v) for k, v in sorted(edges.items())})
 
@@ -545,7 +545,7 @@ def _driver_summary(found):
                 assignments=sorted({a for d in found for a in d["assignments"]}))
 
 
-PROFILE_PARTS = ("tops", "defines", "parameters", "includeDirs")
+PROFILE_PARTS = ("profileId", "tops", "defines", "parameters", "includeDirs")
 
 
 def require_same_profile(*profiles):
@@ -566,6 +566,9 @@ def require_parts(records, keys):
     first = records[0]
     for other in records[1:]:
         parts, now = first.get("configParts") or {}, other.get("configParts") or {}
+        if not isinstance(parts, dict) or not isinstance(now, dict) or any(
+                not isinstance(parts.get(key), str) or not isinstance(now.get(key), str) for key in keys):
+            raise ValueError("Profile mismatch: unknown")
         changed = [key for key in keys if parts.get(key) != now.get(key)]
         if changed:
             raise ValueError("Profile mismatch: " + ",".join(changed))
@@ -614,7 +617,7 @@ def config_digest(data):
     except Exception:
         parser = None
     canonical = dict(
-        tops=list(data["tops"]), defines=list(data["defines"].items()),
+        profileId=data.get("profileId"), tops=list(data["tops"]), defines=list(data["defines"].items()),
         parameters=list(data["parameters"].items()), includeDirs=list(data["includeDirs"]),
         sources=[[s["id"], s["path"], hashlib.sha256(s["text"].encode("utf-8")).hexdigest()] for s in data["sources"]],
         includes=[[s["id"], s["path"], hashlib.sha256(s["text"].encode("utf-8")).hexdigest()] for s in data["includes"]],
@@ -633,7 +636,7 @@ def config_parts(data):
 
     def files(rows):
         return [[s["id"], s["path"], hashlib.sha256(s["text"].encode("utf-8")).hexdigest()] for s in rows]
-    return dict(tops=part(list(data["tops"])), defines=part(list(data["defines"].items())),
+    return dict(profileId=part(data.get("profileId")), tops=part(list(data["tops"])), defines=part(list(data["defines"].items())),
                 parameters=part(list(data["parameters"].items())), includeDirs=part(list(data["includeDirs"])),
                 sources=part(files(data["sources"])), includes=part(files(data["includes"])))
 
@@ -643,11 +646,11 @@ def invalidated_by(stored, data):
     A stored result without a digest (or without parts) can never be shown as current."""
     if not isinstance(stored, dict) or not isinstance(stored.get("configDigest"), str):
         return ["unknown"]
-    if stored["configDigest"] == config_digest(data):
-        return []
     parts, now = stored.get("configParts"), config_parts(data)
-    if not isinstance(parts, dict):
+    if not isinstance(parts, dict) or any(not isinstance(parts.get(key), str) for key in now):
         return ["unknown"]
+    if stored["configDigest"] == config_digest(data):
+        return [] if all(parts[key] == now[key] for key in now) else ["unknown"]
     changed = sorted(key for key in now if parts.get(key) != now[key])
     return changed or ["parser"]      # digest differs but no listed part does: the parser version changed
 

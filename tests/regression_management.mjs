@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {buildBatchView,compareRuns,preferredBaseline,reproCommand,verdict,checkpointDetail,targetKey} from '../viewer/features/verification-plan/regression-management.mjs'
+import {buildBatchView,compareRuns,preferredBaseline,reproCommand,verdict,checkpointDetail,targetKey,resultHandoff} from '../viewer/features/verification-plan/regression-management.mjs'
 const A=(o)=>({testRef:'t1',profileId:'p',seed:1,executionStatus:'completed',checkpoints:[{id:'c',status:'pass'}],rtlHash:'r1',specHash:'s1',verifHash:'v1',snapshotId:'n',compileDigest:'c1',runOptionsDigest:'o1',toolVersion:'t1',...o})
 const v=buildBatchView({id:'B',attempts:[
  A({attemptId:'a1',runId:'R1',start:'1',checkpoints:[{id:'c',status:'fail'}]}),
@@ -31,4 +31,13 @@ assert.equal(reproCommand({command:{argv:['x']}}).version,'unknown')
 assert.equal(checkpointDetail({}).checkpoints,'unavailable')
 assert.equal(checkpointDetail({checkpoints:[]}).checkpoints.length,0)
 assert.equal(targetKey({testRef:'t'}),'t|unknown|unknown')
+const transfer=resultHandoff(A({attemptId:'a',runId:'r',command:{argv:['sim','--token','secret']},
+  checkpoints:[{id:'c',status:'fail',checkerId:'chk',coverageId:'cov'}]}),{snapshotId:'n',profileId:'p'})
+assert.equal(transfer.available,true)
+assert.equal(transfer.package.derivedVerdict,'fail')
+assert.equal(transfer.package.checkpoints[0].checkerId,'chk')
+assert.equal(transfer.package.approval,'unreviewed')
+assert.ok(!JSON.stringify(transfer.package).includes('secret'))
+assert.equal(resultHandoff(A({attemptId:'a',runId:'r'}),{snapshotId:'other',profileId:'p'}).available,false)
+assert.equal(resultHandoff(A({attemptId:'a'}),{snapshotId:'n',profileId:'p'}).available,false)
 console.log('Regression management: PASS')

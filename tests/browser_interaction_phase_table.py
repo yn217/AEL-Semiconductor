@@ -1,83 +1,131 @@
-"""Check pre/sample/post table cells against the API expectations and their source jumps."""
+"""Exercise FIFO phase cells and source, RTL and evidence jumps in an isolated copy."""
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from threading import Thread
+import hashlib
+import json
+import shutil
 import sys
 
 from playwright.sync_api import expect, sync_playwright
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
 import serve
+import evidence
+import model_loader
+import reviews
 
 PHASES = ['input', 'pre', 'sample', 'post']
 
 
+def fixture(folder):
+    project = Path(folder) / 'fifo'
+    shutil.copytree(ROOT / 'examples/sync_fifo', project,
+                    ignore=shutil.ignore_patterns('.sael-cache', '.sael-workbench'))
+    log = b'FIFO synthetic checkpoint fixture\n'
+    (project / 'verif/phase-fixture.log').write_bytes(log)
+    artifact = dict(schemaVersion=1, kind='Artifact', id='ART-PHASE-LOG', title='Phase fixture',
+                    revision=1, lifecycle='draft', owner='fixture', artifactKind='log',
+                    path='verif/phase-fixture.log', contentHash=hashlib.sha256(log).hexdigest(),
+                    profiles=['default'])
+    (project / '.sael/artifacts/ART-PHASE-LOG.json').write_text(json.dumps(artifact), encoding='utf8')
+    for target in ('TR-RTL-007', 'TR-VP-007-01-007'):
+        model = model_loader.load(project)
+        reviews.write(project, model, '/api/v1/reviews', dict(
+            expectedSnapshotId=model.snapshot_id, profileId=model.profile, targetId=target,
+            targetDigest=model.target_digest(target), decision='approved', reason='Isolated browser fixture'))
+    model = model_loader.load(project)
+    run = dict(schemaVersion=1, kind='EvidenceRun', id='EV-PHASE', title='Synthetic phase fixture',
+               revision=1, lifecycle='draft', owner='fixture', runId='phase-fixture', profileId=model.profile,
+               tool=dict(name='fixture', version='1'), seed=1, startedAt='2026-01-01T00:00:00Z',
+               endedAt='2026-01-01T00:01:00Z', provenance='synthetic', artifacts=['ART-PHASE-LOG'],
+               inputs=dict(evidence.input_digests(model), commandDigest='0' * 64),
+               results=[dict(patternId='VP-FIFO-007-01', checkpointId='CP-01', status='pass',
+                             artifactId='ART-PHASE-LOG', reason='Synthetic fixture only',
+                             span=dict(startLine=1, startColumn=1, endLine=1, endColumn=5))])
+    manifest = Path(folder) / 'manifest.json'
+    manifest.write_text(json.dumps(run), encoding='utf8')
+    evidence.import_manifest(model, manifest, False)
+    return project
+
+
 def main():
-    with serve.ThreadingHTTPServer(("127.0.0.1", 0), serve.Handler) as server:
-        server.project = serve.PROJECT
-        server.state = serve.State(server)
-        server.state.refresh()
-        thread = Thread(target=server.serve_forever, daemon=True)
-        thread.start()
-        try:
-            with sync_playwright() as pw:
-                browser = pw.chromium.launch(channel="msedge", headless=True)
-                try:
-                    page = browser.new_page(viewport={"width": 1920, "height": 1080})
-                    page.add_init_script("""window.jumps=[];
-                      window.addEventListener('sael:source-jump',e=>window.jumps.push(e.detail))""")
-                    page.goto(f"http://127.0.0.1:{server.server_port}/")
-                    page.locator('details:has(#interaction-preview-open) > summary').click()
-                    page.locator('#interaction-preview-open').click()
-                    dialog = page.get_by_role('dialog', name='動作組合せ候補')
-                    dialog.locator('[data-left=READ][data-right=WRITE]').click(timeout=20000)
-                    with page.expect_response(lambda r: 'interaction-preview' in r.url and 'case=' in r.url) as info:
-                        dialog.locator('[data-cases] button').first.click()
-                    data = info.value.json()
-                    case = data['case']
-                    expectations = [e for e in case['expectations'] if e['phase'] in PHASES]
-                    assert expectations, 'case has no phase expectations'
-                    phase_row = dialog.locator('.timing-grid thead tr').nth(1).locator('th')
-                    expect(phase_row.first).to_be_attached()
-                    headers = phase_row.all_inner_texts()
-                    assert {'pre', 'sample', 'post'} <= set(headers), headers
-                    step_ids = [s['id'] for s in sorted(case['steps'], key=lambda s: s['edge'])]
-                    checked = 0
-                    for e in expectations:
-                        cell = dialog.locator('.timing-grid [data-expectation="' + e['id'] + '"]')
-                        if cell.count() == 0:
-                            continue
-                        expect(cell.first).to_have_text(str(e['value']))
-                        # Header phase for the cell's column must equal the recorded phase.
-                        position = cell.first.evaluate("""el => {
-                          const td=el.closest('td'), tr=td.parentElement;
-                          const gaps=[...tr.children].slice(1,[...tr.children].indexOf(td))
-                            .filter(c=>c.classList.contains('timing-gap')).length;
-                          return [...tr.children].indexOf(td)-1-gaps}""")
-                        assert position == step_ids.index(e['stepRef']) * 4 + PHASES.index(e['phase']), (e, position)
-                        cell.first.click()
-                        panel = dialog.locator('[data-detail]')
-                        expect(panel).to_contain_text(e['observable'] + ' · ' + e['phase'] + ' · ' + str(e['value']))
-                        for ref in e['sourceAnchorRefs']:
-                            anchor = data['anchors'].get(ref)
-                            if not anchor:
-                                continue
-                            page.evaluate("window.jumps.length=0")
-                            panel.get_by_role('button', name=ref + ' · 原文へ').click()
-                            jumps = page.evaluate("window.jumps")
+    with TemporaryDirectory() as folder:
+        project = fixture(folder)
+        with serve.ThreadingHTTPServer(('127.0.0.1', 0), serve.Handler) as server:
+            server.project = project
+            server.state = serve.State(server)
+            server.state.refresh()
+            thread = Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            try:
+                with sync_playwright() as pw:
+                    browser = pw.chromium.launch(channel='msedge', headless=True)
+                    try:
+                        page = browser.new_page(viewport={'width': 1920, 'height': 1080})
+                        page.add_init_script("""window.jumps=[];
+                          window.addEventListener('sael:source-jump',e=>window.jumps.push(e.detail))""")
+                        page.goto(f'http://127.0.0.1:{server.server_port}/')
+
+                        def open_case():
+                            page.locator('details:has(#interaction-preview-open) > summary').click()
+                            page.locator('#interaction-preview-open').click()
+                            dialog = page.get_by_role('dialog', name='動作組合せ候補')
+                            dialog.locator('[data-left=READ][data-right=WRITE]').click(timeout=30000)
+                            with page.expect_response(lambda r: 'interaction-preview' in r.url and 'case=' in r.url) as info:
+                                dialog.locator('[data-cases] button').first.click()
+                            return dialog, info.value.json()
+
+                        dialog, data = open_case()
+                        case = data['case']
+                        expectations = [e for e in case['expectations'] if e['id'] in ('E3', 'E1', 'E2')]
+                        assert {e['phase'] for e in expectations} == {'pre', 'sample', 'post'}
+                        for e in expectations:
+                            cell = dialog.locator(f'.timing-grid [data-expectation="{e["id"]}"]').first
+                            expect(cell).to_have_text(str(e['value']))
+                            cell.click()
+                            expect(dialog.locator('[data-detail]')).to_contain_text(
+                                e['observable'] + ' · ' + e['phase'] + ' · ' + str(e['value']))
+                        for target in ('spec', 'rtl', 'evidence'):
+                            if target != 'spec':
+                                dialog, data = open_case()
+                            e = next(e for e in data['case']['expectations'] if e['id'] == 'E1')
+                            dialog.locator('.timing-grid [data-expectation="E1"]').first.click()
+                            panel = dialog.locator('[data-detail]')
+                            ref = e['sourceAnchorRefs'][0]
+                            if target == 'spec':
+                                details = panel.locator('details').filter(has_text=ref)
+                                details.locator('summary').click()
+                                button = details.get_by_role('button', name='原文へ移動')
+                                expected = data['anchors'][ref]
+                            elif target == 'rtl':
+                                link = next(l for l in data['relatedLinks'][ref]['items'] if l['artifactKind'] == 'rtl')
+                                button = panel.get_by_role('button', name=link['requirementId'] + ' · rtl', exact=False).first
+                                expected = link
+                            else:
+                                item = next(i for i in data['relatedEvidence'][ref] if i['runId'] == 'phase-fixture')
+                                button = panel.get_by_role('button', name='関連要求の証跡 · phase-fixture', exact=False)
+                                expected = item['jump']
+                            page.evaluate('window.jumps.length=0')
+                            button.click()
+                            jumps = page.evaluate('window.jumps')
                             assert len(jumps) == 1, jumps
-                            assert jumps[0]['artifact'] == anchor['artifact'], (jumps, anchor)
-                            assert jumps[0]['span'] == anchor['span'], (jumps, anchor)
-                            checked += 1
-                            break
-                        if checked:
-                            break
-                    assert checked == 1, 'no expectation with resolvable source anchor'
-                finally:
-                    browser.close()
-        finally:
-            server.shutdown()
-            thread.join()
-    print('Interaction phase table: PASS')
+                            assert (jumps[0]['artifact'], jumps[0]['span']) == (expected['artifact'], expected['span'])
+                            if target == 'spec':
+                                expect(page.locator('#spec')).to_contain_text('full', timeout=15000)
+                            elif target == 'rtl':
+                                expect(page.locator('#right-kind')).to_have_value('rtl')
+                                expect(page.locator('#rtl')).to_be_visible()
+                            else:
+                                expect(page.locator('#right-kind')).to_have_value('log')
+                                expect(page.locator('#verification')).to_contain_text('FIFO synthetic', timeout=15000)
+                        print('FIFO phase cells and spec/RTL/evidence jumps: PASS')
+                    finally:
+                        browser.close()
+            finally:
+                server.shutdown()
+                thread.join()
 
 
 if __name__ == '__main__':

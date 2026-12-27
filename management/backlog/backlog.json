@@ -157,12 +157,12 @@
   {
     "id": "REM-032",
     "stage": "M3",
-    "state": "未着手"
+    "state": "部分"
   },
   {
     "id": "REM-033",
     "stage": "M3",
-    "state": "未着手"
+    "state": "部分"
   },
   {
     "id": "REM-034",
@@ -172,7 +172,7 @@
   {
     "id": "REM-035",
     "stage": "M3",
-    "state": "未着手"
+    "state": "部分"
   },
   {
     "id": "REM-036",
@@ -187,22 +187,22 @@
   {
     "id": "REM-038",
     "stage": "M3",
-    "state": "未着手"
+    "state": "部分"
   },
   {
     "id": "REM-039",
     "stage": "M3",
-    "state": "未着手"
+    "state": "部分"
   },
   {
     "id": "REM-040",
     "stage": "M3",
-    "state": "未着手"
+    "state": "部分"
   },
   {
     "id": "REM-041",
     "stage": "M4",
-    "state": "未着手"
+    "state": "部分"
   },
   {
     "id": "REM-042",
@@ -212,12 +212,12 @@
   {
     "id": "REM-043",
     "stage": "M4",
-    "state": "未着手"
+    "state": "部分"
   },
   {
     "id": "REM-044",
     "stage": "M4",
-    "state": "未着手"
+    "state": "部分"
   },
   {
     "id": "REM-045",
@@ -227,17 +227,17 @@
   {
     "id": "REM-046",
     "stage": "M4",
-    "state": "未着手"
+    "state": "部分"
   },
   {
     "id": "REM-047",
     "stage": "M4",
-    "state": "未着手"
+    "state": "部分"
   },
   {
     "id": "REM-048",
     "stage": "M4",
-    "state": "未着手"
+    "state": "部分"
   },
   {
     "id": "REM-049",
@@ -247,7 +247,7 @@
   {
     "id": "REM-050",
     "stage": "M5",
-    "state": "未着手"
+    "state": "部分"
   },
   {
     "id": "REM-051",
@@ -262,7 +262,7 @@
   {
     "id": "REM-053",
     "stage": "M5",
-    "state": "未着手"
+    "state": "部分"
   },
   {
     "id": "REM-054",
@@ -272,6 +272,6 @@
   {
     "id": "REM-055",
     "stage": "M5",
-    "state": "未着手"
+    "state": "部分"
   }
 ]

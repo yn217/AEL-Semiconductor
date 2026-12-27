@@ -4,6 +4,10 @@ import {buildDecisionCsv,buildTwoAxisMatrix,formatDecisionCsvCell,rowHasGap,coll
 assert.match(interruptionMessage(9007199254740993n,9007199254740993n,2n),/未評価: 0 行/)
 assert.throws(()=>interruptionMessage(9007199254740994n,9007199254740993n,2n),RangeError)
 import {displayCaseId,evidenceJumpBlock,valueLabel} from '../viewer/features/decision-table/decision-preview.mjs'
+import {rulePriorityLabel} from '../viewer/features/decision-table/decision-preview.mjs'
+assert.equal(rulePriorityLabel({priority:null}),'優先順位なし')
+assert.equal(rulePriorityLabel({priority:0,priorityAnchorRefs:[]}),'優先順位 0 · 根拠未確認')
+assert.equal(rulePriorityLabel({priority:2,priorityAnchorRefs:['ANC-1']}),'優先順位 2')
 {
   const {decisionRowDisplay,gapLabel}=await import('../viewer/features/decision-table/decision-preview.mjs')
   const mk=(state,gapKind)=>({outputId:'o',specificationState:state,gapKind,expectationCandidates:[]})
@@ -13,6 +17,13 @@ import {displayCaseId,evidenceJumpBlock,valueLabel} from '../viewer/features/dec
   assert.equal(new Set(shownCells.slice(0,3).map(c=>c.text)).size,3)
   assert.doesNotMatch(shownCells[3].text,/仕様欠落|根拠未確認|競合/)
   assert.equal(gapLabel({}),null)
+  const {rowStateText}=await import('../viewer/features/decision-table/decision-preview.mjs')
+  const plain={applicability:'unknown',reachability:'unknown',stimulusLegality:'unknown',cells:[mk('defined',null)]}
+  assert.equal(rowStateText(plain),'記述あり')
+  assert.equal(rowStateText({...plain,reachability:'unreachable'}),'到達不能 · 記述あり')
+  assert.equal(rowStateText({...plain,stimulusLegality:'forbidden'}),'禁止 · 記述あり')
+  assert.equal(rowStateText({...plain,applicability:'excluded',reachability:'unreachable',stimulusLegality:'forbidden'}),'承認済み対象外 · 到達不能 · 禁止 · 記述あり')
+  assert.equal(rowStateText({...plain,reachability:'reachable',stimulusLegality:'allowed'}),'記述あり')
 }
 const shown={snapshotId:'S1',profileId:'default'}
 assert.equal(evidenceJumpBlock({snapshotId:'S1',profileId:'default'},shown),'')
@@ -49,6 +60,8 @@ assert.equal(formatDecisionCsvCell('plain'),'plain')
 assert.equal(formatDecisionCsvCell(null),'')
 assert.equal(formatDecisionCsvCell('=1+1'),"'=1+1")
 assert.equal(formatDecisionCsvCell('+cmd'),"'+cmd")
+assert.equal(formatDecisionCsvCell('  =1+1'),"'  =1+1")
+assert.equal(formatDecisionCsvCell('\uFEFF@cmd'),"'\uFEFF@cmd")
 assert.equal(formatDecisionCsvCell('-1'),"'-1")
 assert.equal(formatDecisionCsvCell('@SUM(A1)'),"'@SUM(A1)")
 assert.equal(formatDecisionCsvCell('\tfoo'),"'\tfoo")
@@ -188,6 +201,13 @@ await assert.rejects(()=>collectDecisionMatrix(async()=>({total:'2',rows:[],next
   assert.equal(run.record(id2,300n),true)
   assert.equal(run.snapshot().status,'complete')
   assert.equal(run.record(id2,200n),false)
+  const range=run.begin(5000n,2000n)
+  assert.equal(describeEvaluation(run.snapshot()),'対象 5000 件 · 評価済み なし · 未評価 1–2000、2001–5000 · 評価中')
+  assert.equal(run.record(range,3000n),true)
+  assert.equal(describeEvaluation(run.snapshot()),'対象 5000 件 · 評価済み 2001–3000 · 未評価 1–2000、3001–5000 · 評価中')
+  assert.equal(run.record(range,5000n),true)
+  assert.match(describeEvaluation(run.snapshot()),/未評価 1–2000 · 範囲の評価完了/)
+  assert.throws(()=>run.begin(10n,11n),RangeError)
 
   const stop=new AbortController(),abort=new AbortController()
   const seen=[]
@@ -228,9 +248,12 @@ await assert.rejects(()=>collectDecisionMatrix(async()=>({total:'2',rows:[],next
   // A rejected late page after the stop is swallowed.
   const stop2=new AbortController()
   const late=collectDecisionMatrix(()=>new Promise((_,reject)=>setTimeout(()=>reject(Error('late')),20)),
-    {rowAxis:'rst',colAxis:'wr',outputId:'o',signal:abort.signal,stopSignal:stop2.signal})
+    {rowAxis:'rst',colAxis:'wr',outputId:'o',signal:abort.signal,stopSignal:stop2.signal,total:5000n})
   stop2.abort()
-  assert.equal((await late).stopped,true)
+  const stoppedBeforeFirst=await late
+  assert.equal(stoppedBeforeFirst.stopped,true)
+  assert.equal(stoppedBeforeFirst.total,5000n)
+  assert.equal(stoppedBeforeFirst.scanned,0n)
   await new Promise(r=>setTimeout(r,40))
 }
 {

@@ -1,0 +1,8 @@
+.trace-direction-controls{position:relative;flex:none}
+.trace-direction-controls[hidden],.trace-direction-row[hidden]{display:none}
+.trace-direction-controls>summary{cursor:pointer;white-space:nowrap;padding:5px 7px;border:1px solid var(--line);border-radius:5px;background:var(--panel);font-size:12px}
+.trace-direction-controls>summary:focus-visible,.trace-direction-panel button:focus-visible{outline:2px solid var(--a);outline-offset:2px}
+.trace-direction-panel{position:absolute;inset-inline-end:0;top:calc(100% + 4px);z-index:12;display:grid;gap:6px;min-width:max-content;padding:8px;border:1px solid var(--line);border-radius:5px;background:var(--panel);box-shadow:0 6px 14px #0003}
+.trace-direction-row{display:flex;align-items:center;gap:4px}
+.trace-direction-row strong{min-width:4em;font-size:12px}
+.trace-direction-panel button{white-space:nowrap}

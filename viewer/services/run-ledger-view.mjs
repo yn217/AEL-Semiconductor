@@ -23,18 +23,43 @@ export function ledgerDetail(item) {
 }
 
 // Read-only view. Staged output and finished attempts never count as committed results.
-export function renderRunLedger(host,data,task) {
+export function queueActions(data={}) {
+  if(!data.initialized)return []
+  const actions=[]
+  if(['READY','LEASED','RUNNING','PARTIAL'].includes(data.state))actions.push('pause')
+  if(['PAUSED','PARTIAL','RETRY_WAIT','FAILED'].includes(data.state))actions.push('resume')
+  return actions
+}
+
+export function queueSummary(data={}) {
+  const committed=data.committed?.length??0, remaining=data.remaining?.length??0
+  const attempts=Array.isArray(data.attempts)?data.attempts:[]
+  return {committed,remaining,expected:committed+remaining,attempts:attempts.length,
+    active:attempts.filter(a=>['CREATED','RUNNING','RESULT_STAGED'].includes(a.state)).length}
+}
+
+export function renderRunLedger(host,data,task,{onSelectAction}={}) {
   host.replaceChildren()
   const make=(tag,text)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;return n}
   if(!data?.initialized){host.append(make('p','実行台帳は未作成です。'));return}
   const groups=ledgerGroups(data)
   const title=make('p','Task '+task+' · '+(data.state||'不明')+' · generation '+(data.generation??'不明'))
+  const counts=queueSummary(data)
+  const summary=make('p','期待 '+counts.expected+' · 確定 '+counts.committed+' · 残存 '+counts.remaining+
+    ' · Attempt '+counts.attempts+'（実行中 '+counts.active+'）')
+  const actions=make('div')
+  if(onSelectAction)for(const op of queueActions(data)){
+    const button=make('button',op==='pause'?'停止要求を準備':'再開を準備')
+    button.onclick=()=>onSelectAction(op)
+    actions.append(button)
+  }
+  if(data.state==='PAUSE_REQUESTED')actions.append(make('p','停止要求済みです。実行中の処理が安全な区切りに達するまで再開できません。'))
   const select=make('select');select.setAttribute('aria-label','台帳の表示対象')
   for(const group of groups){const option=make('option',group.label+' ('+group.items.length+')')
     option.value=group.key;select.append(option)}
   const list=make('div'), nav=make('nav'), detail=make('pre')
   detail.style.whiteSpace='pre-wrap'
-  host.append(title,select,list,nav,detail)
+  host.append(title,summary,actions,select,list,nav,detail)
   function show(offset=0) {
     const group=groups.find(g=>g.key===select.value)||groups[0]
     const page=ledgerPage(group.items,offset)

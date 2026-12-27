@@ -41,12 +41,14 @@ def read_view(snapshot_id, profile_id, records):
         where = _where(fault)
         if fault.get("targetRef") in ambiguous:
             injections.append(dict(where, run="injection", targetRef=fault.get("targetRef"), weight=None,
+                                   applicability="unknown", execution="notRecorded",
                                    expectedClass="unknown", stale=False, rows=[],
                                    findings=[dict(code="TARGET_PROTECTION_AMBIGUOUS", **where)]))
             continue
         protection = protections.get(fault.get("targetRef"))
         if protection is None:
             injections.append(dict(where, run="injection", targetRef=fault.get("targetRef"), weight=None,
+                                   applicability="unknown", execution="notRecorded",
                                    expectedClass="unknown", stale=False, rows=[],
                                    findings=[dict(code="TARGET_PROTECTION_MISSING", **where)]))
             continue
@@ -58,6 +60,7 @@ def read_view(snapshot_id, profile_id, records):
         if protection.get("snapshotId") != snapshot_id or protection.get("profileId") != profile_id:
             item["stale"] = True
             item["expectedClass"] = "unknown"
+            item["applicability"] = "unknown"
             for row in item["rows"]:
                 row["status"] = "unknown"
         (controls if item["run"] == "control" else injections).append(item)

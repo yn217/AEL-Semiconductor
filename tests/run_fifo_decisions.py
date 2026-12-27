@@ -12,6 +12,8 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 ORACLE = ROOT / 'tests/contracts/fifo-decision-oracle.json'
 RTL = ROOT / 'examples/sync_fifo/rtl/sync_fifo.sv'
+UI_TABLE = ROOT / 'examples/sync_fifo/analysis/decision-table-preview.json'
+SPEC = ROOT / 'examples/sync_fifo/specs/fifo.md'
 
 # Each edit is applied to a fresh temporary copy. The expected failure must
 # come from a behavioral check, never a failed build or a simulator crash.
@@ -93,6 +95,33 @@ def score_decisions(observed):
     return board.results, board.finish(0, terminated=True)
 
 
+def decision_basis():
+    """Pin the independent specification, UI input, oracle and DUT separately."""
+    return {p.relative_to(ROOT).as_posix(): sha256(p.read_bytes()).hexdigest()
+            for p in (SPEC, UI_TABLE, ORACLE, RTL)}
+
+
+def decision_observations(rows, output):
+    """Keep measured fields separate from the fixed specification expectations."""
+    by_id = {row['id']: row for row in rows}
+    measured = {}
+    for line in output.splitlines():
+        if not line.startswith('ROW_OBS '):
+            continue
+        parts = line.split()
+        if len(parts) != 10 or parts[1] not in by_id or parts[1] in measured:
+            raise ValueError('Invalid or duplicate RTL observation: ' + line)
+        values = list(map(int, parts[2:]))
+        inputs = dict(zip(('rst_n', 'pre_occupancy', 'wr_en', 'rd_en'), values[:4]))
+        observed = dict(zip(('wr_accept', 'rd_accept', 'post_occupancy', 'post_rd_valid'), values[4:]))
+        row = by_id[parts[1]]
+        if inputs != row['input']:
+            raise ValueError('RTL row input differs: ' + parts[1])
+        measured[parts[1]] = dict(id=parts[1], input=inputs, expected=row['expected'], observed=observed,
+                                  requirementRefs=row.get('requirementRefs', []))
+    return [measured[row['id']] for row in rows if row['id'] in measured]
+
+
 def input_digests(sva=False):
     """Bind a run to the runner, oracle, RTL and both scoreboard inputs."""
     paths = [Path(__file__).resolve(), ORACLE, RTL, ROOT / 'tests/rtl/fifo_decision.cpp',
@@ -102,9 +131,77 @@ def input_digests(sva=False):
     return {path.relative_to(ROOT).as_posix(): sha256(path.read_bytes()).hexdigest() for path in paths}
 
 
+def lf_sha256(data):
+    """Digest of the content with CRLF line ends folded to LF."""
+    return sha256(data.replace(b'\r\n', b'\n')).hexdigest()
+
+
+def digest_match(recorded, path):
+    """Compare a recorded file digest with the current file, allowing a CRLF checkout."""
+    data = path.read_bytes()
+    if recorded == sha256(data).hexdigest():
+        return 'raw'
+    lf = data.replace(b'\r\n', b'\n')
+    if recorded in (sha256(lf).hexdigest(), sha256(lf.replace(b'\n', b'\r\n')).hexdigest()):
+        return 'line_endings_only'
+    return 'mismatch'
+
+
+def first_failure(result):
+    return next((line for line in result['observations'] if line.startswith('FAIL ')), None)
+
+
+def compare(report, recorded):
+    """List the ways a fresh run differs from a recorded one. Empty means reproduced."""
+    differences = []
+    for key, path in (('oracleSha256', ORACLE), ('rtlSha256', RTL)):
+        if digest_match(recorded.get(key, ''), path) == 'mismatch':
+            differences.append(key + ' does not match the current file')
+    if bool(recorded.get('svaEnabled')) != bool(report['svaEnabled']):
+        differences.append('svaEnabled differs')
+    old = {r['mode']: r for r in recorded.get('results', [])}
+    new = {r['mode']: r for r in report['results']}
+    for mode in sorted(old.keys() - new.keys()):
+        differences.append('missing mode: ' + mode)
+    for mode in sorted(new.keys() - old.keys()):
+        differences.append('extra mode: ' + mode)
+    for mode in sorted(old.keys() & new.keys()):
+        before, after = old[mode], new[mode]
+        if not (before['passed'] and after['passed']):
+            differences.append(mode + ': not passed in both runs')
+        if before['exitCode'] != after['exitCode']:
+            differences.append(mode + ': exit code differs')
+        if first_failure(before) != first_failure(after):
+            differences.append(mode + ': first failure differs')
+        # Rows and checkpoints are compared line by line, not only counted.
+        elif before['observations'] != after['observations']:
+            differences.append(mode + ': observations differ')
+    return differences
+
+
+def review_packet(report):
+    """Hand the fixed expectations to a person. Nothing here approves them."""
+    oracle = json.loads(ORACLE.read_text(encoding='utf8'))
+    return dict(kind='fifo-decision-oracle-review-request', state='awaiting_independent_review',
+                reviewer=None, decision=None, oracle=ORACLE.relative_to(ROOT).as_posix(),
+                oracleSha256=report['oracleSha256'], oracleLfSha256=report['oracleLfSha256'],
+                oracleStatus=oracle['status'], oracleNote=oracle['note'],
+                rtlLfSha256=report['rtlLfSha256'], tool=report['tool'],
+                dutResultsAreNotReview=True,
+                rows=[dict(id=row['id'], input=row['input'], expected=row['expected'],
+                           requirementRefs=row.get('requirementRefs', []), reviewState='unreviewed')
+                      for row in oracle['rows']])
+
+
+def missing_tools(verilator, make):
+    """Check executables before creating a simulation workspace."""
+    return [name for name in (verilator, make) if not shutil.which(name)]
+
+
 def run(verilator, make, make_args=(), sva=False, mutations=False, mutation_ids=None, sva_control=False):
     sva = sva or sva_control
     inputs = input_digests(sva)
+    basis = decision_basis()
     raw = RTL.read_text(encoding='utf8')
     if sva and (mutations or mutation_ids):
         raise ValueError('Run behavioral mutations without --sva to identify the failing checker')
@@ -113,6 +210,7 @@ def run(verilator, make, make_args=(), sva=False, mutations=False, mutation_ids=
     cases = [('baseline', raw, None)] if sva else mutation_cases(raw, all_mutations=mutations, selected=mutation_ids)
     rows = json.loads(ORACLE.read_text(encoding='utf8'))['rows']
     results = []
+    decision_rows = []
     with tempfile.TemporaryDirectory(prefix='sael-fifo-decisions-') as tmp:
         base = Path(tmp)
         (base / 'fifo_decision_rows.h').write_text(header(rows), encoding='utf8')
@@ -154,7 +252,10 @@ def run(verilator, make, make_args=(), sva=False, mutations=False, mutation_ids=
             if sva_control:
                 passed = proc.returncode != 0 and 'Assertion failed' in output and 'a_full_reject' in output
             elif mode == 'baseline':
+                decision_rows = decision_observations(rows, output)
                 passed = (proc.returncode == 0 and output.count('ROW_PASS ') == len(rows)
+                          and len(decision_rows) == len(rows)
+                          and all(r['observed'] == r['expected'] for r in decision_rows)
                           and 'CP_PASS VP-FIFO-001-01 CP-01' in output and output.count('CASE_PASS ') == 12)
             else:
                 passed = proc.returncode == 1 and any(
@@ -165,15 +266,18 @@ def run(verilator, make, make_args=(), sva=False, mutations=False, mutation_ids=
                                 observations=[line for line in output.splitlines()
                                               if line.startswith(('ROW_PASS ', 'CP_PASS ', 'CASE_PASS ', 'FAIL ', '%Error'))
                                               or 'Assertion failed' in line]))
-    if inputs != input_digests(sva):
+    if inputs != input_digests(sva) or basis != decision_basis():
         raise ValueError('FIFO inputs changed during execution; discard this run')
-    return dict(tool=version, svaEnabled=sva, svaControl=sva_control, inputSha256=inputs, makeArgs=list(make_args),
+    return dict(tool=version, svaEnabled=sva, svaControl=sva_control, inputSha256=inputs,
+                decisionBasis=basis, decisionRows=decision_rows, makeArgs=list(make_args),
                 oracleSha256=sha256(ORACLE.read_bytes()).hexdigest(),
-                rtlSha256=sha256(RTL.read_bytes()).hexdigest(), results=results,
+                rtlSha256=sha256(RTL.read_bytes()).hexdigest(),
+                oracleLfSha256=lf_sha256(ORACLE.read_bytes()), rtlLfSha256=lf_sha256(RTL.read_bytes()),
+                results=results,
                 passed=all(r['passed'] for r in results))
 
 
-ANALYSIS_MODULE = 'test_fifo_analysis_mutations'
+ANALYSIS_MODULE = 'unit.test_fifo_analysis_mutations'
 ANALYSIS_TESTS = (
     ('baseline', 'AnalysisMutationTest.test_unmodified_fixture_control_is_not_stale_and_anchors_resolve'),
     ('MUT-09', 'AnalysisMutationTest.test_mut09_sva_antecedent_change_is_stale_not_functional_fail'),
@@ -199,7 +303,7 @@ def run_analysis():
                             failures=[text for _, text in outcome.failures + outcome.errors][-3:]))
     return dict(platform=platform.platform(), python=platform.python_version(),
                 inputSha256={p.relative_to(ROOT).as_posix(): sha256(p.read_bytes()).hexdigest()
-                             for p in (Path(__file__).resolve(), ROOT / 'tests' / (ANALYSIS_MODULE + '.py'))},
+                             for p in (Path(__file__).resolve(), ROOT / 'tests/unit/test_fifo_analysis_mutations.py')},
                 results=results, passed=all(r['passed'] for r in results))
 
 
@@ -232,7 +336,24 @@ def main():
     parser.add_argument('--analysis-only', action='store_true', help='Run only MUT-09..12 (no Verilator)')
     parser.add_argument('--log-dir', type=Path, help='Write normal and fault operation logs separately')
     parser.add_argument('--report', type=Path)
+    parser.add_argument('--compare', type=Path,
+                        help='Recorded report to reproduce: modes, row results and first failures must match')
+    parser.add_argument('--review-packet', type=Path,
+                        help='Write the fixed expectations for independent human review (not an approval)')
     args = parser.parse_args()
+    if args.analysis_only and (args.compare or args.review_packet):
+        parser.error('--compare and --review-packet need a simulator run')
+    if not args.analysis_only:
+        missing = missing_tools(args.verilator, args.make)
+        if missing:
+            report = dict(status="BLOCKED", passed=False, missingTools=missing, results=[],
+                          message="Install the required simulator/build tools or provide their executable paths.")
+            payload = json.dumps(report, ensure_ascii=False, indent=2) + "\n"
+            if args.report:
+                args.report.parent.mkdir(parents=True, exist_ok=True)
+                args.report.write_text(payload, encoding="utf8")
+            print(payload, end="")
+            return 2
     if args.analysis_only:
         report = dict(tool=None, results=[], passed=True)
     else:
@@ -241,14 +362,25 @@ def main():
         report['analysis'] = run_analysis()
         report['platform'] = report['analysis']['platform']
         report['passed'] = report['passed'] and report['analysis']['passed']
+    ok = report['passed']
+    if args.compare:
+        recorded = json.loads(args.compare.read_text(encoding='utf8'))
+        differences = compare(report, recorded)
+        report['reproduction'] = dict(recordedTool=recorded.get('tool'), reproduced=not differences,
+            oracleDigestMatch=digest_match(recorded.get('oracleSha256', ''), ORACLE),
+            rtlDigestMatch=digest_match(recorded.get('rtlSha256', ''), RTL), differences=differences)
+        ok = ok and not differences
     if args.log_dir:
         write_split_logs(report, args.log_dir)
     payload = json.dumps(report, ensure_ascii=False, indent=2)
-    if args.report:
-        args.report.parent.mkdir(parents=True, exist_ok=True)
-        args.report.write_text(payload + '\n', encoding='utf8')
+    for path, text in ((args.report, payload + '\n'),
+                       (args.review_packet, json.dumps(review_packet(report), ensure_ascii=False, indent=2) + '\n'
+                        if args.review_packet else None)):
+        if path:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text, encoding='utf8')
     print(payload)
-    return 0 if report['passed'] else 1
+    return 0 if ok else 1
 
 
 if __name__ == '__main__':

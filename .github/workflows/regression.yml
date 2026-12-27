@@ -26,6 +26,9 @@ jobs:
       PYTHONDONTWRITEBYTECODE: '1'
     steps:
       - uses: actions/checkout@v4
+        with:
+          # test_dir_inventory and test_contract_runner_plan read pinned base commits with git ls-tree
+          fetch-depth: 0
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'

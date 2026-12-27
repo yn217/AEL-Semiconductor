@@ -1,0 +1,170 @@
+from pathlib import Path
+import shutil
+import sys
+from tempfile import TemporaryDirectory
+import unittest
+import zipfile
+from threading import Event
+from unittest.mock import patch
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT))
+import document_source as docs
+import model_loader
+import source_index
+
+
+class DocumentTests(unittest.TestCase):
+    def test_pdf_page_without_text_is_marked_without_claiming_ocr(self):
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'scan.pdf'
+            path.write_bytes(b'fixture')
+            with patch.object(docs, 'document_units', return_value=iter(['text', '  '])):
+                text, provenance = docs.extract(path)
+            self.assertIn(b'<!-- PDF page 2 -->', text)
+            self.assertIn(b'OCR was not performed', text)
+            self.assertEqual([loc['unit'] for loc in provenance['locations']], [1, 2])
+
+    def test_extract_streams_original_and_rejects_changes(self):
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'source.docx'
+            with zipfile.ZipFile(path, 'w') as archive:
+                archive.writestr('word/document.xml',
+                    '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+                    '<w:p><w:r><w:t>Requirement</w:t></w:r></w:p></w:document>')
+            expected = docs.file_hash(path)
+            with patch.object(Path, 'read_bytes', side_effect=AssertionError('whole file read')):
+                text, provenance = docs.extract(path)
+            self.assertIn(b'Requirement', text)
+            self.assertEqual(provenance['hash'], expected)
+
+            def changed(stream, fmt):
+                yield 'Requirement'
+                path.write_bytes(b'changed')
+            with patch.object(docs, 'document_units', side_effect=changed):
+                with self.assertRaises(source_index.Changed):
+                    docs.extract(path)
+
+    def test_verified_hashes_deduplicate_and_handle_missing(self):
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp) / "source.pdf"
+            path.write_bytes(b"source document")
+            missing = Path(tmp) / "missing.pdf"
+            expected = docs.file_hash(path)
+            with patch.object(docs, "file_hash", wraps=docs.file_hash) as hash_file:
+                result = docs.verified_hashes([path, path, missing])
+            self.assertEqual(result, {path: expected, missing: None})
+            self.assertEqual(hash_file.call_count, 1)
+
+    def test_verified_hashes_cancel_and_reject_changed_files(self):
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp) / "source.pdf"
+            path.write_bytes(b"original")
+            cancel = Event()
+            cancel.set()
+            with self.assertRaises(source_index.IndexCancelled):
+                docs.verified_hashes([path], cancel)
+            def changed(file, event):
+                file.write_bytes(b"changed document")
+                return "old digest"
+            with patch.object(docs, "file_hash", side_effect=changed):
+                self.assertIsNone(docs.verified_hashes([path])[path])
+
+    def test_docx_provenance_and_staleness(self):
+        with TemporaryDirectory() as tmp:
+            project = Path(tmp) / "project"
+            shutil.copytree(ROOT / "examples/sync_fifo", project)
+            source = project / "specs" / "external.docx"
+            xml = ('<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+                   '<w:body><w:p><w:r><w:t>REQ-EXT-001</w:t></w:r></w:p>'
+                   '<w:p><w:r><w:t>Keep data.</w:t></w:r></w:p></w:body></w:document>')
+            with zipfile.ZipFile(source, "w") as archive:
+                archive.writestr("word/document.xml", xml)
+            model = model_loader.load(project)
+            report, text = docs.plan(model, "specs/external.docx", "specs/external.md")
+            self.assertIn(b"Keep data.", text)
+            self.assertEqual(report["artifact"]["documentSource"]["locations"][1]["unit"], 2)
+            from project_write_lock import publication_lock, WriteBusy
+            with publication_lock(project):
+                with self.assertRaises(WriteBusy):
+                    docs.publish(model, "specs/external.docx", "specs/external.md", report["planDigest"])
+            self.assertFalse((project / "specs" / "external.md").exists())
+            docs.publish(model, "specs/external.docx", "specs/external.md", report["planDigest"])
+            current = model_loader.load(project)
+            aid = report["artifact"]["id"]
+            self.assertNotIn(aid, current.stale)
+            with patch.object(docs, "file_hash", wraps=docs.file_hash) as hash_file:
+                reused = model_loader.load(project, previous=current)
+                hash_file.assert_not_called()
+                verified = model_loader.load(project, previous=reused, verify=True)
+                hash_file.assert_called_once()
+            self.assertEqual(current.snapshot_id, verified.snapshot_id)
+            source.write_bytes(b"changed")
+            changed = model_loader.load(project, previous=verified)
+            self.assertIn(aid, changed.stale)
+            self.assertNotEqual(current.snapshot_id, changed.snapshot_id)
+
+    def test_pdf_page_locations(self):
+        from pypdf import PdfWriter
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp) / "source.pdf"
+            writer = PdfWriter()
+            writer.add_blank_page(width=100, height=100)
+            writer.add_blank_page(width=100, height=100)
+            with path.open("wb") as stream:
+                writer.write(stream)
+            text, source = docs.extract(path)
+            self.assertIn(b"PDF page 2", text)
+            self.assertEqual(len(source["locations"]), 2)
+            self.assertEqual(source["hash"], docs.file_hash(path))
+
+    def test_document_location_api_returns_version_page_and_leaves_original(self):
+        import json
+        from threading import Thread
+        from types import SimpleNamespace
+        from urllib.error import HTTPError
+        from urllib.request import urlopen
+        import serve
+        from pypdf import PdfWriter
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path = root / "source.pdf"
+            writer = PdfWriter()
+            writer.add_blank_page(width=100, height=100)
+            writer.add_blank_page(width=100, height=100)
+            with path.open("wb") as stream:
+                writer.write(stream)
+            before = path.read_bytes()
+            _, provenance = docs.extract(path)
+            provenance["path"] = "source.pdf"
+            snapshot = "a" * 64
+            model = SimpleNamespace(snapshot_id=snapshot, sources={"ART-DOC-1": object()},
+                                    records={"ART-DOC-1": {"documentSource": provenance}},
+                                    stale={"ART-DOC-1"})
+            with serve.ThreadingHTTPServer(("127.0.0.1", 0), serve.Handler) as server:
+                server.project = root
+                server.task_cache = root / "jobs.db"
+                server.state = serve.State(server)
+                server.state.versions = (model,)
+                thread = Thread(target=server.serve_forever, daemon=True)
+                thread.start()
+                try:
+                    base = f"http://127.0.0.1:{server.server_port}/api/document-location/{snapshot}/ART-DOC-1"
+                    second = provenance["locations"][1]["firstLine"]
+                    with urlopen(f"{base}?line={second}", timeout=10) as response:
+                        data = json.load(response)
+                    self.assertEqual(data["location"]["unit"], 2)
+                    self.assertEqual(data["documentHash"], docs.file_hash(path))
+                    self.assertEqual(data["format"], "pdf")
+                    self.assertTrue(data["stale"])
+                    with self.assertRaises(HTTPError) as error:
+                        urlopen(f"{base}?line=abc", timeout=10)
+                    self.assertEqual(error.exception.code, 400)
+                finally:
+                    server.shutdown()
+                    thread.join(timeout=5)
+            self.assertEqual(path.read_bytes(), before)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -20,8 +20,8 @@ CONTEXT_FIELDS = ('snapshotId', 'profileId', 'scopeRef', 'event', 'domainRef', '
                   'cycleOffset', 'bindings', 'inputDigest', 'limits')
 RESULT_FIELDS = ('status', 'value', 'typeRef', 'diagnosticRefs', 'dependencyRefs', 'inputDigest')
 _ARITY = {'literal': 0, 'ref': 0, 'unary': 1, 'binary': 2}
-_INT = re.compile(r'^(0|-?[1-9][0-9]*)$')
-_UINT = re.compile(r'^(0|[1-9][0-9]*)$')
+_INT = re.compile(r'0|-?[1-9][0-9]*')
+_UINT = re.compile(r'0|[1-9][0-9]*')
 
 
 def _nonneg(value):
@@ -42,13 +42,13 @@ def literal_problems(literal):
     if kind == 'Bool':
         return [] if isinstance(value, bool) else ['Bool value must be true/false']
     if kind == 'Int':
-        return [] if isinstance(value, str) and _INT.match(value) else ['Int value must be a decimal string']
+        return [] if isinstance(value, str) and _INT.fullmatch(value) else ['Int value must be a decimal string']
     if kind == 'UInt':
-        return [] if isinstance(value, str) and _UINT.match(value) else ['UInt value must be a non-negative decimal string']
+        return [] if isinstance(value, str) and _UINT.fullmatch(value) else ['UInt value must be a non-negative decimal string']
     if kind == 'Enum':
         return [] if _text(literal.get('enumRef')) and _text(value) else ['Enum needs enumRef and value']
     if kind == 'Quantity':
-        problems = [] if isinstance(value, str) and _INT.match(value) else ['Quantity value must be a decimal string']
+        problems = [] if isinstance(value, str) and _INT.fullmatch(value) else ['Quantity value must be a decimal string']
         return problems + ([] if _text(literal.get('unit')) else ['Quantity needs a unit'])
     width, digits = literal.get('width'), literal.get('digits')
     problems = []
@@ -173,6 +173,7 @@ def context_problems(context):
         if at.get('phase') not in PHASES or not _nonneg(at.get('cycleOffset')):
             problems.append(f'bindings[{index}].at needs phase and non-negative cycleOffset')
             continue
+        problems += [f'bindings[{index}].value: {p}' for p in literal_problems(binding['value'])]
         key = (binding['symbolRef'], at['phase'], at['cycleOffset'])
         if key in keys:
             problems.append(f'bindings[{index}] duplicates {key}')
@@ -216,7 +217,8 @@ def function_version_problems(root, supported):
 
 
 def unbound_refs(root, context):
-    """symbolRef/time pairs of ref nodes that have no binding in the context."""
+    """(symbolRef, phase, cycleOffset, code) of ref nodes lacking evidence in the context.
+    Bindings carry no domain, so a ref whose domainRef differs from the context's is not evidenced."""
     bound = {(b['symbolRef'], b['at']['phase'], b['at']['cycleOffset']) for b in context.get('bindings', [])}
     missing = []
 
@@ -226,8 +228,14 @@ def unbound_refs(root, context):
         ref = node.get('ref')
         if node.get('kind') == 'ref' and isinstance(ref, dict):
             key = (ref.get('symbolRef'), ref.get('phase'), ref.get('cycleOffset'))
-            if key not in bound and key not in missing:
-                missing.append(key)
+            if ref.get('domainRef') != context.get('domainRef'):
+                entry = key + ('DOMAIN_MISMATCH',)
+            elif key not in bound:
+                entry = key + ('UNBOUND',)
+            else:
+                entry = None
+            if entry is not None and entry not in missing:
+                missing.append(entry)
         for child in node.get('children') or []:
             walk(child)
     walk(root)
@@ -247,7 +255,7 @@ def result_if_evidence_missing(root, context):
     missing = unbound_refs(root, context)
     if not missing:
         return None
-    return unknown_result(context, [f'UNBOUND:{s}@{p}+{c}' for s, p, c in missing], [s for s, _, _ in missing])
+    return unknown_result(context, [f'{code}:{s}@{p}+{c}' for s, p, c, code in missing], [s for s, _, _, _ in missing])
 
 
 def result_problems(result):
@@ -269,3 +277,33 @@ def result_problems(result):
     if not _text(result.get('inputDigest')):
         problems.append('inputDigest is required')
     return problems
+
+
+def _contract_literal(value):
+    kind = value['type']
+    if kind == 'Bool':
+        return dict(type='Bool', value=value['value'])
+    if kind in ('Int', 'UInt'):
+        return dict(type=kind, value=str(value['value']))
+    return dict(type='Bits', width=value['width'], signed=value['signed'], digits=value['bits'],
+                logicStates=any(c in 'xz' for c in value['bits']))
+
+
+def eval_result(raw):
+    """Map an evaluator outcome (docs/90 §2 EvalResult). 'cancelled' has no EvalResult status and is refused."""
+    status = raw['status']
+    if status == 'cancelled':
+        raise ValueError('cancelled is not an EvalResult status')
+    diagnostics = raw.get('diagnostics', [])
+    # The evaluator keeps x/z Bits as a value; an EvalResult reports them as not determined.
+    if status == 'value' and raw['value']['type'] == 'Bits' and set(raw['value']['bits']) & set('xz'):
+        status = 'unknown'
+        diagnostics = diagnostics + [dict(code='FOUR_STATE')]
+    result = dict(status=status,
+                  diagnosticRefs=[d['code'] + (f":{d['ref']}" if 'ref' in d else '') for d in diagnostics],
+                  dependencyRefs=[d['ref'] for d in diagnostics if d['code'] == 'UNOBSERVED'],
+                  inputDigest=raw['inputDigest'])
+    if status == 'value':
+        result['value'] = _contract_literal(raw['value'])
+        result['typeRef'] = raw['value']['type']
+    return result

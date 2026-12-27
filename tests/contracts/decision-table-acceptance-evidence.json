@@ -4,6 +4,11 @@
     "baseCommit": "175d091",
     "note": "この記録の試験は 175d091 の上に積んだ作業ツリーで実行した"
   },
+  "environment": {
+    "os": "Windows 10 Home 10.0.19045",
+    "browser": "msedge (Playwright channel=msedge, headless)",
+    "auditSession": "issue 27 監査照合 (2026-12-27), 基準 HEAD ca4dd3c5"
+  },
   "entries": [
     {
       "id": "DT-AT-01",
@@ -29,6 +34,32 @@
       ]
     },
     {
+      "id": "DT-AT-02",
+      "issue": 69,
+      "targetVersion": "dee95fd の上に積んだ作業ツリー（試験追加のみ）",
+      "verification": "partial",
+      "runs": [
+        {
+          "command": "python -m unittest discover -s tests -p test_decision_table.py",
+          "result": "Ran 16 tests OK（test_missing_rule_and_contradicting_rule_are_separate_controls を含む。規則の除去は unknown、矛盾規則の追加は conflict として別々に確認）"
+        },
+        {
+          "command": "python -m unittest discover -s tests -p test_decision_table.py (issue 27 監査時)",
+          "result": "Ran 18 tests OK"
+        },
+        {
+          "command": "python tests/browser_decision_rule_review.py (issue 27 監査時)",
+          "result": "実行は例外なく完了（トレースバックなし）。省略ID入力ではなく data-case-id の完全IDで検索し、1 行一致を確認。監査指摘の失敗は現行コードでは再現せず。終了コードは未取得"
+        }
+      ],
+      "notRun": [
+        "実ブラウザでの隔離 fixture 表示と欠落・競合の目視確認: 未実施",
+        "ライト/ダークのスクリーンショット: 未取得",
+        "独立人手レビュー: 未実施",
+        "仕様判断: 規則の欠落は現仕様どおり unknown（根拠未確認）として表示する。仕様欠落（undefined）として先に見せるかは未決定"
+      ]
+    },
+    {
       "id": "DT-AT-03",
       "verification": "partial",
       "runs": [
@@ -44,6 +75,7 @@
       "notRun": [
         "実ブラウザの目視・スクリーンショット: 未取得",
         "独立人手レビュー: 未実施",
+        "未実装: obligationRefs・traceRefs・evidenceRefs は常に空（decision_table.py の _row）。出力ごとの検証義務・実装リンク・実行状態の算出元が仕様に定まっていないため、検証状態の表示は未達",
         "仕様判断が必要: 承認前の未定義(undefined)出力は、設計どおり 根拠未確認 と表示される。仕様欠落として先に見せるかは仕様判断"
       ]
     },
@@ -67,21 +99,12 @@
       ]
     },
     {
-      "id": "DT-AT-02",
-      "issue": 69,
-      "targetVersion": "dee95fd の上に積んだ作業ツリー（試験追加のみ）",
-      "verification": "partial",
-      "runs": [
-        {
-          "command": "python -m unittest discover -s tests -p test_decision_table.py",
-          "result": "Ran 16 tests OK（test_missing_rule_and_contradicting_rule_are_separate_controls を含む。規則の除去は unknown、矛盾規則の追加は conflict として別々に確認）"
-        }
-      ],
+      "id": "DT-AT-05",
+      "verification": "not-run",
+      "runs": [],
       "notRun": [
-        "実ブラウザでの隔離 fixture 表示と欠落・競合の目視確認: 未実施",
-        "ライト/ダークのスクリーンショット: 未取得",
-        "独立人手レビュー: 未実施",
-        "仕様判断: 規則の欠落は現仕様どおり unknown（根拠未確認）として表示する。仕様欠落（undefined）として先に見せるかは未決定"
+        "行/セルから仕様・RTL・パタンへの逆引きと版・profile の維持を、この監査では実ブラウザで確認していない",
+        "decision_table.py の検証側参照は空のため、パタンへの逆引きは未実装（DT-AT-03 と同じ理由）"
       ]
     },
     {
@@ -108,6 +131,35 @@
         "ライト/ダークのスクリーンショット: 未取得",
         "独立人手レビュー: 未実施",
         "仕様判断: 承認済み規則は自動継承されず、変更された規則は再レビュー対象として表示する。失効（無効化）の扱いは未決定"
+      ]
+    },
+    {
+      "id": "DT-AT-07",
+      "verification": "not-run",
+      "runs": [],
+      "notRun": [
+        "大規模展開の中断・部分評価の表示: この監査では実ブラウザで確認していない。status は preview・constraintsEvaluated=false を返すが、中断表示の試験は未実行",
+        "架空の PASS を出さないことの確認: 未実施"
+      ]
+    },
+    {
+      "id": "DT-AT-08",
+      "verification": "partial",
+      "runs": [
+        {
+          "command": "python tests/browser_decision_matrix_keyboard.py",
+          "result": "例外なく完了（トレースバックなし）。2軸マトリクスのキーボード選択を実ブラウザで確認。終了コードは未取得"
+        },
+        {
+          "command": "python tests/browser_decision_csv.py",
+          "result": "Ran 5 tests OK（CSV 出力を実ブラウザで確認）"
+        }
+      ],
+      "notRun": [
+        "不足のみ表示の実ブラウザ確認: この監査では個別に実行していない",
+        "ライト/ダークのスクリーンショット: 未取得",
+        "独立人手レビュー: 未実施",
+        "未実装（M2 範囲の決定待ち）: 仮想スクロール、FSM 遷移表、前後サイクル条件表、選択行からの仕様追加提案・検証義務・パタン draft 作成は決定表画面に無い。仕様の対象範囲を決めるまで実装しない"
       ]
     }
   ]

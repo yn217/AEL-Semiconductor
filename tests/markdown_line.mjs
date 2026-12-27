@@ -1,4 +1,33 @@
-import {markdownLine,markdownFenceRows,markdownTableRows,diagramReference,projectReference,createMarkdownRenderCache,tableCells} from '../viewer/rendering/markdown-line.js'
+import assert from 'node:assert/strict'
+import {markdownLine,markdownFenceRows,markdownTableRows,diagramReference,projectReference,createMarkdownRenderCache,markdownRenderKey,tableCells} from '../viewer/rendering/markdown-line.js'
+
+for(const text of ['| a | b |',' a | b ','| 日本語 | 値 |',' | | ','a|b|c','|']){
+  const chars=Array.from(text), pipes=[]
+  for(let i=0;i<chars.length;i++)if(chars[i]==='|')pipes.push(i)
+  const start=chars.slice(0,pipes[0]).every(c=>/\s/.test(c))?pipes[0]:-1
+  const end=chars.slice(pipes.at(-1)+1).every(c=>/\s/.test(c))?pipes.at(-1):chars.length
+  const bounds=[start,...pipes.filter(p=>p>start&&p<end),end]
+  assert.deepEqual(tableCells(text),bounds.slice(0,-1).map((a,i)=>[a+1,bounds[i+1]]))
+}
+assert.deepEqual(tableCells('|'.repeat(10000)),[])
+assert.deepEqual(tableCells('`x`'+'|'.repeat(10000)),[])
+assert.ok(markdownLine('*'+'a'.repeat(4096)).html.includes('*'+'a'.repeat(4096)))
+
+// Repeated generated rows share the rendered HTML only in the same context.
+{
+  const cache=createMarkdownRenderCache(), text='| **signal** | value |'
+  let renders=0
+  function render(snapshot,path,table){
+    const key=markdownRenderKey(snapshot,'SPEC',path,text,false,table,null)
+    let result=cache.get(key)
+    if(!result){renders++;result=markdownLine(text,[],false,null,table);cache.set(key,result)}
+    return result
+  }
+  for(let i=0;i<1000;i++)render('v1','spec/a.md',true)
+  assert.equal(renders,1)
+  render('v2','spec/a.md',true);render('v1','spec/b.md',true);render('v1','spec/a.md',false)
+  assert.equal(renders,4)
+}
 {
   const row='| 😀 ``a`|b`` | `unclosed | 最後 |', chars=Array.from(row)
   const cells=tableCells(row).map(([a,b])=>chars.slice(a,b).join('').trim())

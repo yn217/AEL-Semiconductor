@@ -30,6 +30,7 @@ module noc_credit_trace_tb;
   bit gen_enable = 1;
   bit bad_return;
   int bad_returns = 0;
+  int packet_negative = 0;
   int plan_len [2][2], plan_idx [2][2];
   bit pend_valid [2];
   logic pend_vc [2];
@@ -46,10 +47,24 @@ module noc_credit_trace_tb;
     end
   endfunction
 
-  initial clear_env();
+  initial begin
+    clear_env();
+    void'($value$plusargs("PACKET_NEGATIVE=%d", packet_negative));
+  end
 
   always @(negedge clk) begin
     cyc++;
+    if (packet_negative != 0) begin
+      rst_n = !(cyc < 3 || cyc == 7 || cyc == 12);
+      in_valid = '0; credit_return = '0; out_ready = 1;
+      // Each malformed packet is isolated by a coordinated reset. No
+      // recovery behavior is assumed for the malformed packet itself.
+      if (cyc == 4 || cyc == 9 || cyc == 15) begin
+        in_valid[0] = 1; in_vc[0] = 0;
+        in_type[0] = cyc == 4 ? 2'd1 : cyc == 9 ? 2'd2 : 2'd3;
+        in_data[0] = 64'(cyc);
+      end
+    end else begin
     rst_n = !(cyc < 3 || cyc == RESET_AT);
     if (cyc == CYCLES_DRAIN) gen_enable = 0;
     if (!rst_n) begin
@@ -58,10 +73,16 @@ module noc_credit_trace_tb;
     end else begin
       for (int i = 0; i < 2; i++) begin
         if (!pend_valid[i] && $urandom_range(0, 9) < 7) begin
-          int v, n;
+          int v, n, choice;
           v = $urandom_range(0, 1);
+          // REQ-NOC-007 assumes the owner's flits arrive in finite time. An input that switched
+          // to its other VC in the middle of a packet could stall behind a full FIFO of that VC
+          // and never present the owner's next flit, so finish the started packet first.
+          for (int w = 0; w < 2; w++)
+            if (plan_idx[i][w] > 0 && plan_idx[i][w] < plan_len[i][w]) v = w;
           if (plan_idx[i][v] == plan_len[i][v] && gen_enable) begin
-            case ($urandom_range(0, 4))
+            choice = $urandom_range(0, 4);
+            case (choice)
               0, 1: n = 1;
               2: n = 2;
               3: n = 3;
@@ -95,16 +116,29 @@ module noc_credit_trace_tb;
         bad_returns++;
       end
     end
+    end
   end
 
   always @(negedge clk) begin
-    if (cyc == END_AT) begin
+    if (cyc == (packet_negative != 0 ? 25 : END_AT)) begin
       $display("DONE cycles=%0d bad_returns=%0d", cyc, bad_returns);
       $finish;
     end
   end
 
-  always @(posedge clk) begin
+  // Sample 1 ns before every rising edge (edges at 5, 15, 25 ns), when the negedge stimulus and
+  // the combinational outputs have settled. Reading the ports inside an @(posedge clk) block
+  // races with the DUT's flip-flops on the same edge, and a post-edge out_valid miscounted the
+  // outstanding credits, so the environment returned credits it did not owe.
+  initial begin
+    #4;
+    forever begin
+      sample_edge();
+      #10;
+    end
+  end
+
+  task automatic sample_edge();
     $display("TR %0d %0d %0d %0d %0d %0d %0d %0d %0d %h %h %0d %0d %0d %0d %h %0d %0d %0d %0d",
              rst_n, in_valid[0], in_valid[1], in_ready[0], in_ready[1], in_vc[0], in_vc[1],
              in_type[0], in_type[1], in_data[0], in_data[1], out_valid, out_ready, out_vc,
@@ -115,5 +149,5 @@ module noc_credit_trace_tb;
       for (int v = 0; v < 2; v++) if (credit_return[v] && outstanding[v] > 0) outstanding[v]--;
       if (out_valid && out_ready) outstanding[out_vc]++;
     end
-  end
+  endtask
 endmodule

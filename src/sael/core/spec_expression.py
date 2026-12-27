@@ -31,6 +31,7 @@ class _Unsupported(Exception):
 
 
 ARITHMETIC = ('+', '-', '*', '/', '%')
+_UNARY = {'!': 'not', '~': 'bit_not', '-': 'neg'}
 
 
 def parse_condition(text, max_chars=4096, max_tokens=256, max_depth=32, arithmetic=True):
@@ -82,14 +83,14 @@ def parse_condition(text, max_chars=4096, max_tokens=256, max_depth=32, arithmet
             raise ValueError
         raw, start, end = tokens[cursor]
         cursor += 1
-        if raw in ('!', '~'):
-            child = expression(11, depth+1)
-            left = dict(kind='not' if raw == '!' else 'bit_not', operand=child,
-                        startByte=start, endByte=child['endByte'])
-        elif raw == '-' and cursor < len(tokens) and tokens[cursor][0].isdigit() and tokens[cursor][1] == end:
+        if raw == '-' and cursor < len(tokens) and tokens[cursor][0].isdigit() and "'" not in tokens[cursor][0] \
+                and tokens[cursor][1] == end:
             left = dict(kind='literal', text='-' + tokens[cursor][0], startByte=start,
                         endByte=tokens[cursor][2], type='unknown')
             cursor += 1
+        elif raw in ('!', '~', '-'):
+            child = expression(11, depth+1)
+            left = dict(kind=_UNARY[raw], operand=child, startByte=start, endByte=child['endByte'])
         elif raw == '(':
             child = expression(1, depth+1)
             if cursor >= len(tokens) or tokens[cursor][0] != ')':

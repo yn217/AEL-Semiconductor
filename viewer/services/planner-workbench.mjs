@@ -1,4 +1,5 @@
 import {renderRunLedger} from './run-ledger-view.mjs'
+import {mountChangeImpactPanel} from './change-impact-panel.mjs'
 
 export function setupPlannerWorkbench(button,{request,snapshot}){
   const dialog=document.createElement('dialog')
@@ -304,6 +305,7 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
     const body=await res.json();if(!res.ok)throw Error(body.message||'グラフ処理に失敗しました')
     return body.data
   }
+  mountChangeImpactPanel(dialog.querySelector('[data-ch-op]').closest('details'),graphRequest)
   const cgVal=k=>$('[data-cg-'+k+']').value.trim()
   const cgShow=r=>{
     if(r.policyId)$('[data-cg-pid]').value=r.policyId
@@ -1276,7 +1278,11 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
       runView=d
       runDigest=d.shardDigest
       const summary=$('[data-run-summary]');summary.replaceChildren()
-      renderRunLedger($('[data-run-ledger]'),d,selected)
+      renderRunLedger($('[data-run-ledger]'),d,selected,{onSelectAction:op=>{
+        $('[data-run-op]').value=op
+        runImpact()
+        $('[data-run-actor]').focus()
+      }})
       for(const value of [d.initialized?'状態 '+d.state:'台帳未作成',
         '確定 '+(d.committed?.length??0)+' · 残存 '+(d.remaining?.length??'—'),
         'checkpoint '+(d.checkpoints?.length??0),

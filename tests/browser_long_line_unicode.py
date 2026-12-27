@@ -29,6 +29,13 @@ def main():
         record = json.loads(artifact.read_text(encoding="utf8"))
         record["contentHash"] = digest
         artifact.write_text(json.dumps(record, ensure_ascii=False, indent=2), encoding="utf8")
+        # Other anchors in the same trace still point to unchanged lines in the
+        # new fixture revision. Keep their source identity consistent as well.
+        for anchor_file in (project / ".sael/anchors").glob("*.json"):
+            other = json.loads(anchor_file.read_text(encoding="utf8"))
+            if other.get("artifact") == "ART-RTL":
+                other["snapshot"]["contentHash"] = digest
+                anchor_file.write_text(json.dumps(other, ensure_ascii=False, indent=2), encoding="utf8")
         anchor = project / ".sael/anchors/ANC-RTL-RD-DATA.json"
         record = json.loads(anchor.read_text(encoding="utf8"))
         record["snapshot"]["contentHash"] = digest
@@ -43,6 +50,8 @@ def main():
             server.project = project
             server.state = serve.State(server)
             server.state.refresh()
+            model = server.state.versions[0]
+            assert "ANC-RTL-RD-DATA" in model.resolved
             thread = Thread(target=server.serve_forever, daemon=True)
             thread.start()
             try:
@@ -53,10 +62,35 @@ def main():
                     page.locator("#spec .raw").first.wait_for()
                     page.locator("#rtl .row").first.wait_for()
                     page.locator("#jump").select_option("REQ-FIFO-001")
-                    page.locator('#links [data-id="ANC-RTL-RD-DATA"]').click()
+                    # The RD-DATA range is the second range in this fixture trace.
+                    target = page.locator('#links button').filter(has_text="2/4")
+                    expect(target).to_be_enabled()
+                    target.click()
                     panel = page.locator("#rtl").locator("..").locator(".linked-column-panel")
                     expect(panel).to_be_visible(timeout=15000)
                     expect(panel.locator("mark")).to_have_text(statement)
+                    # A real rendered UTF-16 selection must map to the same
+                    # code-point columns as the reindexed CRLF source.
+                    row = page.locator('#rtl [data-source-line="50"]')
+                    expect(row).to_be_attached()
+                    selected = row.evaluate("""async row => {
+                      const {sourceSelectionPoint}=await import('/features/spec-rtl/pointer-source-range.mjs')
+                      const walker=document.createTreeWalker(row,NodeFilter.SHOW_TEXT)
+                      let node
+                      while((node=walker.nextNode()) && !node.data.includes('信号🙂')) {}
+                      if(!node)throw Error('Unicode source node missing')
+                      const start=node.data.indexOf('🙂'), range=document.createRange()
+                      range.setStart(node,start);range.setEnd(node,start+2)
+                      const left=sourceSelectionPoint(range.startContainer,range.startOffset)
+                      const right=sourceSelectionPoint(range.endContainer,range.endOffset,'end')
+                      const split=sourceSelectionPoint(node,start+1)
+                      return {text:range.toString(),start:left?.column,end:right?.column,split}
+                    }""")
+                    first = len("        /*信号") + 1
+                    assert selected == dict(text="🙂", start=first, end=first + 1, split=None), selected
+                    assert source.range_text(50, first, 50, first + 1) == "🙂"
+                    offset = source.byte_offset(50, first)
+                    assert content[offset:offset + 4] == "🙂".encode("utf8")
                     page.locator("#swap").click()
                     page.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
                     expect(panel.locator("mark")).to_have_text(statement)

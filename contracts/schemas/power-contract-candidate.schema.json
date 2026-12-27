@@ -10,7 +10,13 @@
   ],
   "$defs": {
     "id": {"type": "string", "pattern": "^[A-Z][A-Z0-9_-]*$"},
-    "refs": {"type": "array", "items": {"$ref": "#/$defs/id"}, "uniqueItems": true, "maxItems": 4096},
+    "refs": {
+      "oneOf": [
+        {"type": "array", "items": {"$ref": "#/$defs/id"}, "uniqueItems": true, "maxItems": 4096},
+        {"type": "object", "properties": {"status": {"enum": ["unknown", "not_applicable"]}},
+         "required": ["status"], "additionalProperties": false}
+      ]
+    },
     "fact": {
       "type": "object",
       "properties": {
@@ -30,11 +36,12 @@
         "id": {"$ref": "#/$defs/id"},
         "snapshotId": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"},
         "profileId": {"type": "string", "pattern": "^[A-Za-z0-9_.-]+$"},
-        "instanceScope": {"type": "array", "items": {"type": "string", "minLength": 1}, "minItems": 1},
-        "anchorRefs": {"type": "array", "items": {"$ref": "#/$defs/id"}, "minItems": 1, "uniqueItems": true},
-        "lifecycle": {"enum": ["draft", "reviewed", "approved", "deprecated"]}
+        "instancePath": {"type": "array", "items": {"type": "string", "minLength": 1}, "minItems": 1},
+        "sourceAnchorRefs": {"type": "array", "items": {"$ref": "#/$defs/id"}, "minItems": 1, "uniqueItems": true},
+        "lifecycle": {"enum": ["draft", "reviewed", "approved", "deprecated"]},
+        "layer": {"enum": ["spec_intent", "rtl_extraction", "verification_plan", "execution_evidence"]}
       },
-      "required": ["schemaVersion", "id", "snapshotId", "profileId", "instanceScope", "anchorRefs", "lifecycle"]
+      "required": ["schemaVersion", "id", "snapshotId", "profileId", "instancePath", "sourceAnchorRefs", "lifecycle", "layer"]
     },
     "PowerDomain": {
       "allOf": [{"$ref": "#/$defs/common"}],

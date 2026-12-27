@@ -1,0 +1,21 @@
+{
+  "oracleId": "ORC-BRIDGE-BOUNDARY-1",
+  "source": "examples/soc_eval/specs/bridge-contract.md",
+  "sourceDigest": "sha256:b0e4f3dc439815b381f63f542c2993162d02a42bce6428a60b5ed531cd18be0f",
+  "expected": {
+    "BR-AXI-NOC": ["u_arb", "u_noc", "ASSUME", 32, 64, "OPEN", "one_outstanding", "coordinated", "pre_credit_positive"],
+    "BR-CDC-REQ": ["u_noc", "u_cdc_req", "ASSUME", 64, 64, "assumed_fifo_width_64", "fifo", "ready_before_aw", "flit_C4_per_vc"],
+    "BR-CDC-RESP": ["u_l2", "u_cdc_resp", "ASSUME", null, null, "OPEN", "no_loss_or_duplication", "ready_before_aw", "return_max_one_per_clock_per_vc"],
+    "BR-NOC-L2": ["u_noc", "u_l2", "OPEN", 64, null, "OPEN", "unique_inflight_id_assumed", "coordinated", "OPEN"],
+    "BR-L2-WRITE": ["u_arb", "u_l2", "CONFLICT", 32, null, "OPEN", "unsupported_write", "coordinated", "OPEN"]
+  },
+  "resetPredecessors": {"r_arb": ["r_noc", "r_l2", "r_cdc_req", "r_cdc_resp"]},
+  "creditTotals": {"0": 4, "1": 4},
+  "ipDefinitions": {"u_arb": "axi_write_arbiter", "u_noc": "noc_credit", "u_l2": "l2_mshr", "u_cdc_req": "async_fifo", "u_cdc_resp": "async_fifo"},
+  "ipDigests": {
+    "axi_write_arbiter": ["sha256:953f9183a5788cce9964bc9b08646c2f40231e5be147a7f8654c48c343c74f6d", "sha256:4de451bfe2a4553bf1328c1dcaed3933b64b51bd492bff2e21243e4f4ac0af55"],
+    "noc_credit": ["sha256:c5c50a092b397b804d8b1ab8a8b5df4bf9679441526222a37a2354d1cc3d6d84", "sha256:74fbbdd96a9891b5f820a061844d5e9c74929e6361b5b792794cb63a9156e958"],
+    "l2_mshr": ["sha256:870df470102066adaa9ed138f712170ce1c9ee28e86fcd0751c76e387cf66e26", "sha256:4f6885419a09e1e7cfc9e5c8b373711cc77e7e43de2be4e6f786764d836ecfb3"],
+    "async_fifo": ["sha256:494b4b3709b5d398368dee7be308feb7a4395b73271b4be5e1dd932e689c2b41", "sha256:d53a70e848f2c964d87e10d2cc6da2e8cc766416fb8c787f4a2772b39920daa0"]
+  }
+}

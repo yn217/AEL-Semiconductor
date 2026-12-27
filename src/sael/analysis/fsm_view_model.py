@@ -80,8 +80,11 @@ def diagnostics(model):
         for ids in seen.values():
             if len(ids) > 1:
                 out.append(dict(kind='guard-duplicate', refs=sorted(ids)))
-        if len(group) > 1 and any(t['priority'] is None for t in group):
-            out.append(dict(kind='priority-missing', refs=sorted(t['id'] for t in group if t['priority'] is None)))
+        if len(group) > 1:
+            unordered = [t['id'] for t in group
+                         if t['priority'] is None or sum(u['priority'] == t['priority'] for u in group) > 1]
+            if unordered:
+                out.append(dict(kind='priority-missing', refs=sorted(unordered)))
     if model['states']:
         out.append(dict(kind='reachability-undetermined', refs=[]))
     return out
@@ -142,15 +145,23 @@ def _fsm_entry(fsm, by_id):
             guard = t.get('guardRef')
             actions = t.get('actions')
             timing = _defined(t.get('timing'), 'kind')
+            priority_anchors = t.get('priorityAnchors')
+            priority = _defined(t.get('priority'), 'value') if isinstance(priority_anchors, list) and priority_anchors else None
             moves.append({'id': tid, 'from': t.get('fromRef'), 'to': t.get('toRef'),
                           'guard': guard if isinstance(guard, str) else None,
                           'action': ', '.join(actions) if isinstance(actions, list) and actions else None,
                           'timing': timing,
-                          'priority': _defined(t.get('priority'), 'value'), 'evidenceRefs': t.get('sourceAnchors')})
+                          'priority': priority, 'evidenceRefs': t.get('sourceAnchors')})
     model = normalize_fsm(dict(id=fsm['id'], states=states, transitions=moves))
     diags = diagnostics(model)
     missing = next((d for d in diags if d['kind'] == 'priority-missing'), None)
-    core = {'priority-missing': dict(state='issue', refs=missing['refs'])} if missing else {'priority-missing': dict(state='ok', refs=[])}
+    branching = any(sum(t['from'] == s['id'] for t in model['transitions']) > 1 for s in model['states'])
+    if missing:
+        core = {'priority-missing': dict(state='issue', refs=missing['refs'])}
+    elif branching:
+        core = {'priority-missing': dict(state='unknown', refs=[])}
+    else:
+        core = {'priority-missing': dict(state='ok', refs=[])}
     for d in diags:
         if d['kind'] == 'initial-undefined':
             core['initial-undefined'] = dict(state='issue', refs=[])

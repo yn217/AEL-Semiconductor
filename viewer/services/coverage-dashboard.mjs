@@ -1,4 +1,21 @@
-export function setupCoverageDashboard(button,{request,snapshot,openRequirement=()=>{}}){
+// Navigate only populated cells. Missing denominator cells stay unselectable.
+export function coverageCellDestination(cells,row,col,key,{control=false}={}){
+  if(!cells.size)return null
+  const positions=[...cells.keys()].map(k=>k.split(',').map(Number)).sort((a,b)=>a[0]-b[0]||a[1]-b[1])
+  if(key==='Home'||key==='End'){
+    const same=control?positions:positions.filter(([r])=>r===row)
+    const p=key==='Home'?same[0]:same.at(-1)
+    return p?cells.get(p.join(',')):null
+  }
+  if(control)return null
+  const delta={ArrowUp:[-1,0],ArrowDown:[1,0],ArrowLeft:[0,-1],ArrowRight:[0,1]}[key]
+  if(!delta)return null
+  const candidates=positions.filter(([r,c])=>delta[0]?c===col&&(r-row)*delta[0]>0:r===row&&(c-col)*delta[1]>0)
+  candidates.sort((a,b)=>Math.abs(a[0]-row)+Math.abs(a[1]-col)-Math.abs(b[0]-row)-Math.abs(b[1]-col))
+  return candidates.length?cells.get(candidates[0].join(',')):null
+}
+
+export function setupCoverageDashboard(button,{request,snapshot,openRequirement=()=>{},openPattern=()=>{}}){
   const dialog=document.createElement('dialog')
   dialog.className='decision-preview'
   dialog.style.cssText='width:min(1200px,94vw);max-width:94vw;max-height:90vh;overflow:auto'
@@ -69,17 +86,18 @@ export function setupCoverageDashboard(button,{request,snapshot,openRequirement=
             b.title='承認 '+r.approved+' · 承認対象外 '+r.excluded
             b.setAttribute('aria-label',r.document+' '+r.group+' '+b.textContent+' '+b.title)
             buttons.set(i+','+j,b)
+            b.tabIndex=buttons.size===1?0:-1
+            b.onfocus=()=>{
+              for(const control of buttons.values())control.tabIndex=control===b?0:-1
+            }
             b.onkeydown=e=>{
-              const delta={ArrowUp:[-1,0],ArrowDown:[1,0],ArrowLeft:[0,-1],ArrowRight:[0,1]}[e.key]
-              if(!delta||e.altKey||e.ctrlKey||e.metaKey)return
-              let y=i+delta[0],x=j+delta[1],next
-              while(y>=0&&y<rows.length&&x>=0&&x<cols.length){
-                next=buttons.get(y+','+x);if(next)break
-                y+=delta[0];x+=delta[1]
-              }
+              if(e.altKey||e.metaKey||e.shiftKey)return
+              const next=coverageCellDestination(buttons,i,j,e.key,{control:e.ctrlKey})
               if(next){e.preventDefault();next.focus()}
             }
             td.append(b)
+            td.append(action('残件',()=>navigate({mode:'detail',sid:state.sid,
+              view:'remaining',group:r.group,document:r.document,offset:0})))
           }else td.textContent='—'
           tr.append(td)
         })
@@ -109,7 +127,19 @@ export function setupCoverageDashboard(button,{request,snapshot,openRequirement=
         for(const [key,label] of Object.entries(labels))content.append(el('p',label+' '+data.counts[key]+'/'+data.applicable))
         content.append(el('p','PASS 記録ありは義務の承認や全実行の成功を示しません。'))
         content.append(action(state.gaps?'全義務を表示':'残件のみ',()=>{state.gaps=!state.gaps;state.offset=0;load()}))
-        const links=(r,k)=>r[k].join(', ')+(r.linkCounts[k]>r[k].length?' … ('+r.linkCounts[k]+' 件)':'')||'—'
+        const links=(r,k)=>{
+          const box=el('div')
+          for(const id of r[k]){
+            if(k==='patterns'&&r.requirementId)box.append(action(id,()=>{dialog.close();openPattern(id,r.requirementId)}))
+            else if(k==='sourceLinks')box.append(action(id,()=>{
+              dialog.close();document.dispatchEvent(new CustomEvent('sael:review-trace',{detail:id}))
+            }))
+            else box.append(el('span',id+' '))
+          }
+          if(r.linkCounts[k]>r[k].length)box.append(el('small',' … '+r.linkCounts[k]+' 件'))
+          if(!r[k].length)box.append(el('span','未登録'))
+          return box
+        }
         content.append(table(['義務','要求','適用','計画','実装関連','現行実行','PASS 記録'],data.items.map(r=>[
           r.id,r.requirementId?action(r.requirementId,()=>{dialog.close();openRequirement(r.requirementId)}):'—',r.applicability,
           links(r,'patterns'),links(r,'sourceLinks'),links(r,'currentRuns'),links(r,'recordedPass')])))
@@ -174,6 +204,8 @@ export function setupCoverageDashboard(button,{request,snapshot,openRequirement=
               line.append(action(st?(st.display||'N/A')+' ('+(st.numerator??'？')+'/'+(st.denominator??'？')+')':'詳細',
                 ()=>navigate({mode:'detail',sid:s.snapshotId,view:'remaining',offset:0})))
               line.append(action('行列',()=>navigate({mode:'matrix',sid:s.snapshotId,offset:0})))
+              line.append(action('元の分母',()=>navigate({mode:'detail',sid:s.snapshotId,view:'denominator',offset:0})))
+              line.append(action('完了残件',()=>navigate({mode:'detail',sid:s.snapshotId,view:'remaining',offset:0})))
               box.append(line)
             }
             grid.append(box)
@@ -194,9 +226,16 @@ export function setupCoverageDashboard(button,{request,snapshot,openRequirement=
         content.append(el('p','原文ハッシュ一致・DEV/TUNE のみ · '+data.freshness+(data.truncated?' · 最新50件まで':'')))
       }else if(state.mode==='detail'){
         content.append(el('h3','期待集合の詳細 · '+data.axis),el('p',data.fresh?'取得時点で一致':'上流データ変更の可能性があります'))
+        content.append(el('p','分母状態 '+data.state+' · 元の分母 '+(data.denominator??'不明')+
+          ' · 完了残件 '+(data.remaining??'不明')+' · 表示対象 '+(data.filteredCount??'—')+
+          (state.document?' · 文書 '+state.document:'')+(state.group?' · グループ '+state.group:'')))
         content.append(action('残件解消・版比較',()=>navigate({mode:'resolution',sid:state.sid})))
         const select=el('select')
-        for(const v of ['remaining','denominator','numerator','excluded','unapproved']){const o=el('option',v);o.value=v;select.append(o)}
+        select.setAttribute('aria-label','義務の表示条件')
+        for(const [v,label] of Object.entries({remaining:'完了残件',denominator:'元の分母全体',
+          numerator:'指標達成',unmet:'指標未達',unprocessed:'未処理',excluded:'承認済み除外',unapproved:'未承認'})){
+          const o=el('option',label);o.value=v;select.append(o)
+        }
         select.value=state.view||'remaining';select.onchange=()=>{state.view=select.value;state.offset=0;load()}
         content.append(select)
         content.append(table(['義務 ID','状態','原文・証跡参照'],data.items.map(r=>{

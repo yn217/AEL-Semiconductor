@@ -2,7 +2,7 @@
 
 Run only when intentionally regenerating the fixture. Existing named records
 are overwritten. This script never edits RTL or specification sources.
-No SVA exists for this fixture, so no verified_by trace points at SVA.
+SVA and directed-test links remain draft until independent review.
 """
 from hashlib import sha256
 import json
@@ -17,7 +17,9 @@ FILES = {'ART-SPEC': ('spec', 'specs/l2_mshr.md'),
          'ART-RTL-TBL': ('rtl', 'rtl/l2_mshr_table.sv'),
          'ART-RTL-REFILL': ('rtl', 'rtl/l2_mshr_refill_ctrl.sv'),
          'ART-RTL-RESP': ('rtl', 'rtl/l2_mshr_resp_ctrl.sv'),
-         'ART-TEST': ('test', 'verif/l2_mshr_smoke_tb.sv')}
+         'ART-TEST': ('test', 'verif/l2_mshr_smoke_tb.sv'),
+         'ART-SVA': ('sva', 'verif/l2_mshr_sva.sv'),
+         'ART-DIRECTED': ('test', 'verif/l2_mshr_merge_boundaries_tb.sv')}
 
 # requirement -> [(artifact, line-start fragment)]; ends at the line end.
 RTL = {
@@ -117,6 +119,29 @@ def main():
                 anchors=[dict(anchorId=a, role='implementation', order=i) for i, a in enumerate(ids)],
                 role='implementation', rationale='原文の対応範囲の候補。要求全体の充足は未承認。',
                 scope=['default'], origin='manual'))
+
+    for number, label in {4: 'a_mem_hold:', 5: 'a_resp_hold:', 7: 'a_reset_quiet:'}.items():
+        text = texts['ART-SVA']
+        start = text.index(label)
+        end = text.index(';', start) + 1
+        aid = anchor(f'ANC-SVA-{number:03d}', 'ART-SVA', text[start:end])
+        write('traces', dict(base(f'TR-SVA-{number:03d}', 'Trace'),
+            **{'from': dict(id=f'REQ-MSHR-{number:03d}')}, relation='verified_by',
+            to=dict(id='ART-SVA'), anchors=[dict(anchorId=aid, role='check', order=0)],
+            role='check', rationale='対応する assertion の候補。独立レビュー前。',
+            scope=['default'], origin='manual'))
+
+    for number, fragment in {
+        2: 'request_line(0, 4, 1);  // full table, waiter slot available',
+        3: 'request_line(0, 2, 0);  // waiter full, other entries free',
+        9: 'request_line(0, 2, 0);  // responding line cannot merge',
+    }.items():
+        aid = anchor(f'ANC-DIRECTED-{number:02d}', 'ART-DIRECTED', fragment)
+        write('traces', dict(base(f'TR-DIRECTED-{number:02d}', 'Trace'),
+            **{'from': dict(id=f'VP-MSHR-{number:02d}', fieldId='ST-01')}, relation='realized_by',
+            to=dict(id='ART-DIRECTED'), anchors=[dict(anchorId=aid, role='stimulus', order=0)],
+            role='stimulus', rationale='指向試験の刺激候補。独立レビュー前。',
+            scope=['default'], origin='manual'))
 
     for number, reqs in PATTERNS.items():
         row = re.search(rf'^\|VP-MSHR-{number:02d}\|([^|]+)\|([^|]+)\|', spec, re.M)

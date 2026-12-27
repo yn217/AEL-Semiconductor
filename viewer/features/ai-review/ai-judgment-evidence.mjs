@@ -1,0 +1,178 @@
+import {compareJudgments,conclusionLabel,judgmentScopeKey} from './ai-judgment-compare.mjs'
+import {restoreDecisionFocus} from '../../components/accessibility.mjs'
+
+const list=value=>Array.isArray(value)?value:[]
+const text=value=>typeof value==='string'?value:''
+const spanFields=['startLine','startColumn','endLine','endColumn']
+const located=f=>!!f?.artifactId&&spanFields.every(k=>Number.isSafeInteger(f.span?.[k])&&f.span[k]>0)
+const locationKey=f=>located(f)?JSON.stringify([f.artifactId,...spanFields.map(k=>f.span[k])]):null
+const verdictLabel={supported:'現入力で支持',contradicted:'反証候補',insufficient:'判断材料不足'}
+
+// The conflict-review adapter returns findings rather than claims. Keep their
+// source locations and the answer summary distinct when presenting them.
+export function evidenceClaims(result){
+  if(list(result?.claims).length)return result.claims.filter(c=>c&&text(c.stableId)).map(c=>({
+    id:c.stableId, alignment:'claim:'+c.stableId, statement:text(c.statement),
+    conditions:list(c.conditions), evidence:list(c.anchors), counterevidence:list(c.counterevidence)
+  }))
+  const claims=[{id:'summary',alignment:'summary',statement:text(result?.summary),conditions:[],
+    evidence:[],counterevidence:[],unconfirmed:[]}]
+  for(const [index,f] of list(result?.findings).entries()){
+    if(!f||typeof f!=='object')continue
+    const location=locationKey(f)
+    claims.push({id:'finding:'+index,alignment:location?'source:'+location:'unlocated:'+index,
+      statement:[text(f.category),text(f.issue),text(f.impact)].filter(Boolean).join(' · '),conditions:[],
+      evidence:result.verdict==='supported'?[f]:[],
+      counterevidence:result.verdict==='contradicted'?[f]:[],
+      unconfirmed:result.verdict==='insufficient'?[f]:[]})
+  }
+  return claims
+}
+
+export function evidenceGroups(results){
+  const groups=new Map()
+  for(const [index,result] of results.entries()){
+    const key=judgmentScopeKey(result,index)
+    if(!groups.has(key))groups.set(key,{key,results:[],alignments:new Map()})
+    const group=groups.get(key), answerIndex=group.results.length
+    group.results.push(result)
+    for(const claim of evidenceClaims(result)){
+      if(!group.alignments.has(claim.alignment))group.alignments.set(claim.alignment,[])
+      group.alignments.get(claim.alignment).push({answerIndex,claim})
+    }
+  }
+  return [...groups.values()].map(g=>({...g,alignments:[...g.alignments.entries()]}))
+}
+
+export function decisionKey(result,claim){
+  return JSON.stringify([result.snapshotId,result.profileId,result.instanceId??null,result.requirementId,result.targetId,result.inputDigest,
+    result.taskId??null,result.modelId??null,claim.id])
+}
+
+// Session-only decisions never invoke providers, alter source, or approve a trace.
+export function createAiDecisionSession(){
+  const drafts=new Map(), records=new Map()
+  let selected=null
+  return {
+    select(key){selected=key},
+    selected(){return selected},
+    draft(key){return drafts.get(key)||{decision:'',reason:''}},
+    edit(key,value){drafts.set(key,{decision:value.decision,reason:value.reason})},
+    record(key,result,claim){
+      const draft=drafts.get(key)
+      if(!draft||!['accept','reject','hold'].includes(draft.decision)||!text(draft.reason).trim())
+        throw Error('判断と理由を入力してください。')
+      if(key!==decisionKey(result,claim)||judgmentScopeKey(result,0).startsWith('invalid:')||result.freshness?.state==='stale'||
+        result.status==='rejected'||result.state==='rejected'||!evidenceClaims(result).some(c=>c.id===claim.id))
+        throw Error('この回答は判断を記録できません。')
+      const record={key,decision:draft.decision,reason:draft.reason.trim(),claimId:claim.id,
+        inputDigest:result.inputDigest,snapshotId:result.snapshotId,recordedAt:new Date().toISOString()}
+      records.set(key,record);drafts.delete(key)
+      return record
+    },
+    recorded(key){return records.get(key)}
+  }
+}
+
+export function renderAiEvidenceComparison(doc,results,{session,onEvidence}={}){
+  const make=(tag,value)=>{const el=doc.createElement(tag);if(value!==undefined)el.textContent=value;return el}
+  const root=make('section');root.setAttribute('aria-label','主張の根拠と反証の比較')
+  root.append(make('strong','主張の根拠・反証比較'))
+  root.append(make('p','引用の一致は意味的支持や承認を保証しません。回答の一致から独立性や正しさは確定しません。'))
+  if(!results.length){root.append(make('p','比較する回答はありません。'));return root}
+  let selection=null
+  const body=make('div'), band=make('section')
+  band.className='ai-decision-band'
+  band.style.cssText='position:sticky;bottom:0;background:var(--panel);border-top:1px solid var(--line);padding:8px;z-index:1'
+  band.setAttribute('aria-label','人間の判断')
+  root.append(body,band)
+  const groups=evidenceGroups(results)
+  for(const group of groups)for(const entries of group.alignments.map(([,entries])=>entries)){
+    for(const {answerIndex,claim} of entries){
+      const result=group.results[answerIndex], key=decisionKey(result,claim)
+      if(key===session.selected())selection={key,result,claim}
+    }
+  }
+  function sourceList(card,label,items,result){
+    card.append(make('strong',label))
+    if(!items.length){card.append(make('p',label==='反証'?'反証の提示なし・探索済みかは未確認':'根拠の提示なし'));return}
+    for(const item of items){
+      const position=located(item)?item.artifactId+' L'+item.span.startLine+'–'+item.span.endLine:''
+      const value=typeof item==='string'?item:[item?.anchorId,position,item?.severity,item?.quote,item?.issue].filter(Boolean).join(' · ')
+      card.append(make('p',value||'参照内容不明'))
+      if(onEvidence&&located(item)&&result.freshness?.state!=='stale'){
+        const jump=make('button','原文へ');jump.type='button'
+        jump.onclick=()=>onEvidence({artifactId:item.artifactId,span:item.span},result)
+        card.append(jump)
+      }
+    }
+  }
+  function renderBand(){
+    band.replaceChildren(make('strong','人間の判断 · 外部送信なし'))
+    if(!selection){band.append(make('p','主張を選択して判断と理由を記録します。このページのセッション内に保持します。'));return}
+    const {key,result,claim}=selection, draft=session.draft(key)
+    band.append(make('p',(result.modelId||'モデル不明')+' · '+claim.id))
+    const select=make('select');select.setAttribute('aria-label','判断')
+    for(const [value,label] of [['','選択してください'],['accept','採用候補'],['reject','却下'],['hold','保留']]){
+      const option=make('option',label);option.value=value;select.append(option)
+    }
+    select.value=draft.decision
+    const reason=make('textarea');reason.setAttribute('aria-label','判断理由');reason.value=draft.reason
+    const save=make('button','セッションに記録');save.type='button'
+    const status=make('p');status.setAttribute('role','status')
+    const change=()=>{session.edit(key,{decision:select.value,reason:reason.value})
+      save.disabled=!select.value||!reason.value.trim()}
+    select.onchange=change;reason.oninput=change
+    save.disabled=!draft.decision||!draft.reason.trim()
+    save.onclick=()=>{
+      const origin=doc.activeElement===save?save:null
+      try{session.record(key,result,claim);status.textContent='判断をセッションに記録しました。外部送信や原本変更はありません。'
+        save.disabled=true;renderBody(false)
+        restoreDecisionFocus(origin,status,doc)
+      }catch(error){status.textContent=error.message}
+    }
+    band.append(select,reason,save,status)
+  }
+  function renderBody(refreshBand=true){
+    body.replaceChildren()
+    for(const group of groups){
+      const comparison=compareJudgments(group.results).groups[0]
+      body.append(make('p','入力 '+String(group.results[0]?.inputDigest||'不明')+' · '+conclusionLabel[comparison.conclusion]))
+      if(groups.length>1)body.append(make('p','入力版ごとに分離しています。'))
+      for(const [alignment,entries] of group.alignments){
+        const section=make('section')
+        section.append(make('strong',alignment==='summary'?'回答の結論':alignment.startsWith('source:')?'同一参照位置の主張':'主張'))
+        const grid=make('div');grid.className='ai-evidence-grid'
+        grid.style.cssText='display:grid;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));gap:8px'
+        for(const {answerIndex,claim} of entries){
+          const result=group.results[answerIndex], card=make('article')
+          card.append(make('strong',result.modelId||'モデル不明'),
+            make('p',(verdictLabel[result.verdict]||'未判定')+' · '+(result.status||'回答状態不明')),
+            make('small',[result.generatedAt,result.templateVersion].filter(Boolean).join(' · ')),
+            make('p',claim.statement||'主張なし'))
+          if(claim.conditions.length)card.append(make('p','適用条件 · '+claim.conditions.map(String).join(' / ')))
+          sourceList(card,'根拠',claim.evidence,result)
+          sourceList(card,'反証',claim.counterevidence,result)
+          if(claim.unconfirmed?.length)sourceList(card,'未確認参照',claim.unconfirmed,result)
+          const key=decisionKey(result,claim), recorded=session.recorded(key)
+          if(recorded)card.append(make('p','記録済み · '+recorded.decision+' · '+recorded.reason))
+          const choose=make('button','この主張を判断');choose.type='button'
+          choose.disabled=judgmentScopeKey(result,0).startsWith('invalid:')||result.freshness?.state==='stale'||
+            result.status==='rejected'||result.state==='rejected'
+          choose.onclick=()=>{selection={key,result,claim};session.select(key);renderBand();band.scrollIntoView?.({block:'nearest'})}
+          card.append(choose);grid.append(card)
+        }
+        const present=new Set(entries.map(e=>e.answerIndex))
+        for(const [index,result] of group.results.entries())if(!present.has(index)){
+          const missing=make('article')
+          missing.append(make('strong',result.modelId||'モデル不明'),make('p','対応する主張の提示なし'))
+          grid.append(missing)
+        }
+        section.append(grid);body.append(section)
+      }
+    }
+    if(refreshBand)renderBand()
+  }
+  renderBody()
+  return root
+}

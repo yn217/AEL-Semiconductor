@@ -1,0 +1,39 @@
+name: NoC credit RTL oracle
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'examples/noc_credit/**'
+      - 'tests/*noc_credit*'
+      - '.github/workflows/noc-credit-oracle.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  credit-oracle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install simulator
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y verilator g++ make
+          verilator --version
+      - name: Run focused oracle and RTL controls
+        env:
+          NOC_CREDIT_LOG_DIR: ${{ github.workspace }}/noc-credit-logs
+          PYTHONDONTWRITEBYTECODE: '1'
+        run: |
+          python3 -m unittest discover -s tests/oracles -p test_noc_credit_oracle.py -v
+          python3 -m unittest discover -s tests/oracles -p test_noc_credit_rtl_oracle.py -v
+      - name: Upload separate normal and fault evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: noc-credit-oracle-controls
+          path: noc-credit-logs/
+          if-no-files-found: error
+          retention-days: 14

@@ -1,0 +1,78 @@
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+import sys
+from tempfile import TemporaryDirectory
+import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from gap_journal import GapJournal
+from gap_review import GapConflict, GapState
+
+
+class GapJournalTest(unittest.TestCase):
+    def setUp(self):
+        self.temp = TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.path = Path(self.temp.name) / 'journal.sqlite'
+        self.journal = GapJournal(self.path)
+        self.initial = GapState('G', 1, 'digest', 'profile', ('output',), ('unit',), ('missing',))
+        self.journal.initialize(self.initial)
+
+    def action(self, identity):
+        return dict(id=identity, gapRef='G', gapRevision=1, gapDigest='digest',
+                    profileId='profile', previousActionId=None, action='confirm',
+                    reason='Inspected limited scope', relatedRefs=[],
+                    recheckSnapshotId=None, evaluationDigest=None)
+
+    def submit(self, action, approved):
+        def verify(record, *, limited_scope_required):
+            self.assertEqual(limited_scope_required, record['action'] == 'confirm')
+            return approved
+        return GapJournal(self.path).submit(action, verify_review=verify,
+            references={}, snapshot_id='S', rechecks={}, basis=dict(approvable=True))
+
+    def test_pending_restart_and_idempotent_approval(self):
+        action = self.action('A')
+        self.assertFalse(self.submit(action, False)[1])
+        self.assertEqual(GapJournal(self.path).read('G'), self.initial)
+        state, applied = self.submit(action, True)
+        self.assertTrue(applied)
+        self.assertEqual(state.head, 'A')
+        self.assertEqual(self.submit(action, False), (state, True))
+        with self.assertRaises(GapConflict):
+            self.submit(dict(action, reason='Changed'), True)
+        self.assertEqual(GapJournal(self.path).read('G'), state)
+
+    def test_concurrent_heads_do_not_branch(self):
+        def attempt(identity):
+            try:
+                return self.submit(self.action(identity), True)[1]
+            except GapConflict:
+                return False
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            results = list(pool.map(attempt, ('A', 'B')))
+        self.assertEqual(sorted(results), [False, True])
+        self.assertEqual(len(self.journal.read('G').history), 1)
+
+    def test_invalid_action_rolls_back_and_registration_cannot_overwrite(self):
+        with self.assertRaises(ValueError):
+            self.submit(dict(self.action('A'), action='resolve'), True)
+        self.assertEqual(self.journal.read('G'), self.initial)
+        self.assertTrue(self.submit(self.action('A'), True)[1])
+        from dataclasses import replace
+        with self.assertRaises(GapConflict):
+            self.journal.initialize(replace(self.initial, revision=2))
+
+    def test_new_semantic_version_preserves_old_chain_and_rejects_stale_actions(self):
+        from dataclasses import replace
+        old, _ = self.submit(self.action('A'), True)
+        candidate = replace(self.initial, revision=2, digest='new-digest')
+        self.journal.advance_version(candidate, expected_revision=1, expected_digest='digest', expected_head='A')
+        self.assertEqual(GapJournal(self.path).read_version('G', 1), old)
+        self.assertEqual(self.journal.read('G'), candidate)
+        with self.assertRaises(GapConflict):
+            self.submit(self.action('B'), True)
+        with self.assertRaises(GapConflict):
+            self.submit(self.action('A'), True)
+        with self.assertRaises(GapConflict):
+            self.journal.advance_version(candidate, expected_revision=1, expected_digest='digest', expected_head='A')

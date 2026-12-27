@@ -70,3 +70,38 @@ def trace(width, fields, enable, pending, steps, priority=None):
         rows.append(dict(label=step.get("label"), enable=next_en, pending=next_pe, irq=irq, reasons=reasons,
                          enableRef=csr._field_label(en_f), pendingRef=csr._field_label(pe_f)))
     return rows
+
+
+def report(model, candidate):
+    """Resolve a read-only candidate's field anchors against the current project snapshot."""
+    if not isinstance(candidate, dict) or (candidate.get('snapshotId'), candidate.get('profileId')) != (
+            model.snapshot_id, model.profile):
+        raise ValueError('Candidate snapshot or profile changed')
+    if (not isinstance(candidate.get('fields'), list) or not all(isinstance(f, dict) for f in candidate['fields'])
+            or not isinstance(candidate.get('steps'), list) or not all(isinstance(s, dict) for s in candidate['steps'])
+            or not all(isinstance(candidate.get(k), dict) and isinstance(candidate[k].get('field'), str)
+                       and isinstance(candidate[k].get('expectedAccess'), str) for k in ('enable', 'pending'))
+            or type(candidate.get('width')) is not int):
+        raise ValueError('Invalid CSR candidate structure')
+    for step in candidate['steps']:
+        write = step.get('write')
+        if write is not None and (not isinstance(write, dict) or type(write.get('data')) is not int
+                or write['data'] < 0 or ('byteEnable' in write and
+                    (type(write['byteEnable']) is not int or write['byteEnable'] < 0))):
+            raise ValueError('Invalid CSR write')
+    fields = []
+    sources = {}
+    for field in candidate['fields']:
+        ref = field.get('anchorRef')
+        anchor = model.records.get(ref, {})
+        artifact = model.records.get(anchor.get('artifact'), {})
+        if (anchor.get('kind') != 'Anchor' or ref not in model.resolved
+                or artifact.get('artifactKind') != 'spec' or ref not in model.anchor_spans):
+            raise ValueError('Resolved specification anchor required: ' + str(ref))
+        span = model.anchor_spans[ref]
+        fields.append(dict(field, span=span))
+        sources[ref] = dict(artifact=artifact['id'], path=artifact['path'], span=span)
+    args = candidate['width'], fields, candidate['enable'], candidate['pending']
+    return dict(snapshotId=model.snapshot_id, profileId=model.profile, provenance='candidate',
+                findings=check_setup(*args), rows=trace(*args, candidate['steps'], candidate.get('priority')),
+                sources=sources, verified=False)

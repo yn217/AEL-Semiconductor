@@ -9,7 +9,18 @@ module never reports 'explored'. Candidates carry the 33-35 combination operands
 from hashlib import sha256
 import json
 
+from sael.core.datapath_numeric import ERROR_METRICS, shift_right_nearest_even
+
 CHANNELS = ('value', 'valid', 'tag', 'hold', 'exception')
+FLOAT_SPECIAL_VALUES = ('nan', 'inf', 'subnormal', 'signed_zero')
+PIPELINE_RULES = (('accept_stall', 'stallRule', ('accept', 'stall'), 'stall'),
+                  ('valid_flush', 'flushRule', ('valid', 'flush'), 'flush'),
+                  ('reset_output', 'resetRule', ('reset', 'output_present'), 'reset'))
+UNSTATED_DIMENSIONS = (('operand', 'boundary_value'), ('result', 'overflow'), ('accumulateLengths', 'accumulate_length'),
+                       ('rounding', 'rounding_tie'), ('lanes', 'mask_lane'), ('float', 'float_special'),
+                       ('errorBudget', 'error_metric'))
+GENERATED_KINDS = ({kind for _, kind in UNSTATED_DIMENSIONS} | {'carry', 'sign_combination', 'continuous_input',
+                    'lane_order', 'zero_reference', 'unstated_dimension'} | {r[0] for r in PIPELINE_RULES})
 
 
 def _need(condition, message):
@@ -22,15 +33,8 @@ def _is_int(v):
 
 
 def round_shift_nearest_even(value, shift):
-    """Right shift with nearest-even: |q| and remainder r, tie when 2r == divisor, bump if q odd, restore sign."""
     _need(_is_int(value) and _is_int(shift) and shift >= 0, 'value and shift must be integers, shift >= 0')
-    if shift == 0:
-        return value
-    divisor = 1 << shift
-    q, r = divmod(abs(value), divisor)
-    if 2 * r > divisor or (2 * r == divisor and q % 2 == 1):
-        q += 1
-    return -q if value < 0 else q
+    return shift_right_nearest_even(value, shift)
 
 
 def _range(fmt):
@@ -95,6 +99,7 @@ def _numeric_candidates(spec):
     for item in spec.get('outOfScope', []):
         _need(isinstance(item, dict) and isinstance(item.get('kind'), str) and item.get('reason'),
               'Each outOfScope entry needs kind and a non-empty reason')
+        _need(item['kind'] in GENERATED_KINDS, 'outOfScope kind is not a known candidate kind: ' + item['kind'])
         excluded[item['kind']] = item['reason']
 
     def add(kind, scope, operands, expect):
@@ -103,36 +108,56 @@ def _numeric_candidates(spec):
         else:
             out.append(_cand(kind, scope, operands, expect, obligations, anchors))
 
-    operand = spec.get('operand')
+    operand, result, policy = spec.get('operand'), spec.get('result'), spec.get('overflowPolicy')
     if operand is not None:
         _validate_format(operand, 'operand')
-        lo, hi = _range(operand)
-        for name, v in (('min', lo), ('max', hi), ('zero', 0), ('plus_one', 1), ('minus_one', -1)):
+    if result is not None:
+        _validate_format(result, 'result')
+    stated_sum = spec.get('operation') == 'sum_of_products'
+    lo, hi = _range(operand) if operand is not None else (None, None)
+    if operand is not None:
+        for name, v in (('min', lo), ('min_plus_one', lo + 1), ('max_minus_one', hi - 1), ('max', hi), ('zero', 0),
+                        ('plus_one', 1), ('minus_one', -1)):
             if not lo <= v <= hi:
                 out.append(_cand('boundary_value', dict(name=name, value=v), ['operand'], {}, obligations, anchors,
                                  'out_of_scope', 'value is not representable in the operand format'))
             else:
                 add('boundary_value', dict(name=name, value=v), ['operand'], {})
-        result = spec.get('result')
-        if result is not None:
-            _validate_format(result, 'result')
-        policy = spec.get('overflowPolicy')
         for name, v in (('above_max', hi + 1), ('below_min', lo - 1)):
             expect = {}
             if result is not None and policy in ('saturate', 'wrap'):
-                # The overflow target is the stated result format; a mismatch with a wider one is judged by the caller.
                 expect['value'] = _apply_overflow(v, result, policy)
             add('overflow', dict(name=name, mathematicalValue=v, policy=policy), ['operand', 'result'], expect)
-        for n in spec.get('accumulateLengths', []):
-            _need(_is_int(n) and n >= 1, 'accumulateLengths must be positive integers')
+        for a, b in ((x, y) for x in (lo, hi) for y in (lo, hi)):
+            add('sign_combination', dict(a=a, b=b), ['operand'], {'value': a * b} if stated_sum else {})
+        result_range = _range(result) if result is not None else None
+        for a, b in ((hi, 1), (hi, hi), (lo, -1), (lo, lo)):
+            if not lo <= b <= hi:
+                out.append(_cand('carry', dict(a=a, b=b), ['operand'], {}, obligations, anchors, 'out_of_scope',
+                                 'addend is not representable in the operand format'))
+                continue
             expect = {}
-            if result is not None:
-                products = (lo * lo, lo * hi, hi * hi)
-                low, high = n * min(products), n * max(products)
-                result_low, result_high = _range(result)
-                expect['value'] = dict(worstCaseMagnitude=max(abs(low), abs(high)),
-                                       fitsResult=result_low <= low and high <= result_high)
-            add('accumulate_length', dict(length=n), ['operand', 'result'], expect)
+            if result_range is not None and stated_sum:
+                expect['value'] = dict(sum=a + b, fitsResult=result_range[0] <= a + b <= result_range[1])
+            add('carry', dict(a=a, b=b), ['operand'], expect)
+    if result is not None:
+        rlo, rhi = _range(result)
+        for name, v in (('result_above_max', rhi + 1), ('result_below_min', rlo - 1)):
+            expect = {'value': _apply_overflow(v, result, policy)} if policy in ('saturate', 'wrap') else {}
+            add('overflow', dict(name=name, mathematicalValue=v, policy=policy), ['result'], expect)
+    for n in spec.get('accumulateLengths', []):
+        _need(_is_int(n) and n >= 1, 'accumulateLengths must be positive integers')
+        expect = {}
+        if operand is not None and result is not None and stated_sum:
+            products = (lo * lo, lo * hi, hi * hi)
+            low, high = n * min(products), n * max(products)
+            result_low, result_high = _range(result)
+            expect['value'] = dict(worstCaseMagnitude=max(abs(low), abs(high)),
+                                   fitsResult=result_low <= low and high <= result_high)
+        add('accumulate_length', dict(length=n), ['operand', 'result'], expect)
+        for pattern, v in (('all_max', hi), ('all_min', lo)):
+            expect = {'value': n * v * v} if operand is not None and stated_sum else {}
+            add('continuous_input', dict(length=n, pattern=pattern), ['operand'], expect)
 
     rounding = spec.get('rounding')
     if rounding is not None:
@@ -140,12 +165,12 @@ def _numeric_candidates(spec):
               'rounding needs integer shift >= 1')
         s = rounding['shift']
         half = 1 << (s - 1)
-        signed = operand['signed'] if operand else True
+        signs = (1, -1) if operand and operand['signed'] else (1,)
         seen = set()
         for q in (0, 1, 2):
             tie = q * (1 << s) + half
             for delta in (-1, 0, 1):
-                for sign in ((1, -1) if signed else (1,)):
+                for sign in signs:
                     v = sign * (tie + delta)
                     if v in seen:
                         continue
@@ -161,17 +186,46 @@ def _numeric_candidates(spec):
         _need(_is_int(lanes) and lanes >= 1, 'lanes must be a positive integer')
         for m in sorted({0, (1 << lanes) - 1} | {1 << i for i in range(lanes)}):
             add('mask_lane', dict(mask=m, lanes=lanes), ['mask', 'lane'], {})
+        for i in range(lanes):
+            add('lane_order', dict(lane=i, lanes=lanes), ['lane'], {})
 
+    flt = spec.get('float')
+    if flt is not None:
+        _need(isinstance(flt, dict) and isinstance(flt.get('specialValues'), list)
+              and all(v in FLOAT_SPECIAL_VALUES for v in flt['specialValues']),
+              'float needs specialValues from ' + ', '.join(FLOAT_SPECIAL_VALUES))
+        for sv in flt['specialValues']:
+            add('float_special', dict(value=sv), ['result'], {})
+
+    budget = spec.get('errorBudget')
+    if budget is not None:
+        _need(isinstance(budget, dict) and budget.get('metric') in ERROR_METRICS,
+              'errorBudget needs metric abs, rel, ulp or bit_exact')
+        add('error_metric', dict(metric=budget['metric']), ['result'], {})
+        if budget['metric'] == 'rel':
+            add('zero_reference', dict(reference=0, policy=budget.get('zeroReferencePolicy')), ['result'], {})
     pipe = spec.get('pipeline')
-    if pipe is not None:
-        _need(isinstance(pipe, dict), 'pipeline must be an object')
-        for kind, rule_key, ops in (('accept_stall', 'stallRule', ['accept', 'stall']),
-                                    ('valid_flush', 'flushRule', ['valid', 'flush']),
-                                    ('reset_output', 'resetRule', ['reset', 'output_present'])):
+    _need(pipe is None or isinstance(pipe, dict), 'pipeline must be an object')
+    if pipe is not None or out:
+        pipe = pipe or {}
+        for kind, rule_key, ops, trigger in PIPELINE_RULES:
             rule = pipe.get(rule_key)
             _need(rule is None or isinstance(rule, dict), rule_key + ' must be an object')
             expect = {k: rule[k] for k in CHANNELS if k in rule} if rule else {}
-            add(kind, dict(rule=rule_key, stated=bool(expect)), ops, expect)
+            for first in (0, 1):
+                for second in (0, 1):
+                    scope = dict(rule=rule_key, stated=bool(expect), **{ops[0]: first, ops[1]: second})
+                    applies = scope[trigger] == 1
+                    add(kind, scope, list(ops), expect if applies else {})
+    if not out:
+        out.append(_cand('unclassified', dict(reason='spec states no numeric section'), [], {}, obligations, anchors))
+    else:
+        missing = sorted(set(excluded) - {c['kind'] for c in out})
+        _need(not missing, 'outOfScope kind is not generated for this spec: ' + ', '.join(missing))
+        for dimension, kind in UNSTATED_DIMENSIONS:
+            if spec.get(dimension) is None:
+                out.append(_cand('unstated_dimension', dict(dimension=dimension, expectedKind=kind), [], {},
+                                 obligations, anchors, 'unexplored', 'spec does not state ' + dimension))
     return sorted(out, key=lambda r: (r['kind'], json.dumps(r['scope'], sort_keys=True)))
 
 

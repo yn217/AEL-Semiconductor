@@ -12,7 +12,7 @@ from security_confidentiality import check_relative_path
 
 OPERATIONS = {"formal-evidence-preview", "formal-preview", "formal-save", "formal-approve-preview",
               "formal-approve", "formal-run", "formal-page", "formal-detail", "formal-retry", "formal-diagnose",
-              "formal-assumption-audit"}
+              "formal-assumption-audit", "formal-sensitivity"}
 
 
 def _ledger(root):
@@ -38,11 +38,15 @@ def _model(db, scope, model_digest):
         raise ValueError("Formal model digest mismatch")
     approval = db.execute("SELECT reviewer,reason FROM approvals WHERE binding=? AND digest=?",
                           (binding, model_digest)).fetchone()
-    count = db.execute("SELECT COUNT(*) FROM results WHERE binding=? AND model=?",
-                       (binding, model_digest)).fetchone()[0]
+    rows = db.execute("SELECT json_extract(body,'$.result'),COUNT(*) FROM results WHERE binding=? AND model=? "
+                      "GROUP BY json_extract(body,'$.result')", (binding, model_digest)).fetchall()
+    statuses = {status or "UNKNOWN": count for status, count in rows}
+    count = sum(statuses.values())
+    decided = statuses.get("SAT", 0) + statuses.get("UNSAT", 0)
     return spec, dict(modelDigest=model_digest, author=row[1], reason=row[2],
                       approval=dict(reviewer=approval[0], reason=approval[1]) if approval else None,
-                      approximation=spec["approximation"], total=len(spec["obligations"]), completed=count)
+                      approximation=spec["approximation"], total=len(spec["obligations"]), completed=count,
+                      progress=dict(decided=decided, remaining=len(spec["obligations"])-decided, statuses=statuses))
 
 
 def dispatch(root, snapshot, profile, operation, payload=None, actor="", reason=""):
@@ -66,7 +70,8 @@ def dispatch(root, snapshot, profile, operation, payload=None, actor="", reason=
     if scope is None or (scope.get("snapshotId"), scope.get("profileId")) != (snapshot, profile):
         raise ValueError("Source scope unavailable")
     args = {k: v for k, v in payload.items() if k != "scopeId"}
-    if operation in ("models", "obligations", "inspect", "translation"):
+    if operation in ("models", "obligations", "inspect", "translation", "run-preview", "sensitivity-preview", "evidence-bundle",
+                     "assumption-audit-preview", "retry-preview", "attempts"):
         db = _ledger(root)
         if db is None:
             if operation == "models":
@@ -97,6 +102,61 @@ def dispatch(root, snapshot, profile, operation, payload=None, actor="", reason=
                     raise ValueError("Invalid translation offset")
                 return dict(audit=summary(spec), items=result["items"][offset:offset+50],
                             next=offset+50 if offset+50 < len(result["items"]) else None)
+            if operation == "run-preview":
+                if set(args) != {"modelDigest"}:
+                    raise ValueError("Invalid run preview parameters")
+                dg = args["modelDigest"]
+                spec, info = _model(db, scope, dg)
+                if not info["approval"] or info["completed"] >= info["total"]:
+                    raise ValueError("Approved pending obligation required")
+                index = info["completed"]
+                return dict(index=index, obligation=spec["obligations"][index], assumptions=spec.get("assumptions", []),
+                            approximation=spec["approximation"], timeoutMs=spec.get("timeoutMs", 1000),
+                            previewDigest=digest([scope_binding(scope), dg, index, "RUN"]))
+            if operation == "assumption-audit-preview":
+                if set(args) != {"modelDigest"}:
+                    raise ValueError("Invalid assumption audit preview parameters")
+                dg = args["modelDigest"]
+                spec, _ = _model(db, scope, dg)
+                return workbench.audit_plan(spec, scope_binding(scope), dg)
+            if operation in ("retry-preview", "attempts"):
+                allowed = {"modelDigest", "index"} | ({"offset"} if operation == "attempts" else set())
+                if set(args) - allowed or not {"modelDigest", "index"} <= set(args):
+                    raise ValueError("Invalid attempt parameters")
+                dg, index = args["modelDigest"], args["index"]
+                spec, info = _model(db, scope, dg)
+                if type(index) is not int or not 0 <= index < info["total"]:
+                    raise ValueError("Invalid obligation index")
+                if operation == "retry-preview":
+                    if not info["approval"]:
+                        raise ValueError("Approved model required")
+                    row = db.execute("SELECT body FROM results WHERE binding=? AND model=? AND ordinal=?",
+                                     (scope_binding(scope), dg, index)).fetchone()
+                    attempt = db.execute("SELECT COUNT(*) FROM attempts WHERE binding=? AND model=? AND ordinal=?",
+                                         (scope_binding(scope), dg, index)).fetchone()[0]
+                    return workbench.retry_plan(spec, scope_binding(scope), dg, index, json.loads(row[0]) if row else None, attempt)
+                offset = args.get("offset", 0)
+                if type(offset) is not int or not 0 <= offset <= 10**9:
+                    raise ValueError("Invalid attempt offset")
+                rows = db.execute("SELECT attempt,body FROM attempts WHERE binding=? AND model=? AND ordinal=? "
+                                  "AND attempt>=? ORDER BY attempt LIMIT 21",
+                                  (scope_binding(scope), dg, index, offset)).fetchall()
+                return dict(items=[dict(attempt=n, result=json.loads(body)) for n, body in rows[:20]],
+                            next=rows[20][0] if len(rows)>20 else None)
+            if operation == "sensitivity-preview":
+                if set(args) != {"modelDigest", "index", "assumptionId"}:
+                    raise ValueError("Invalid sensitivity preview parameters")
+                dg = args["modelDigest"]
+                spec, info = _model(db, scope, dg)
+                if not info["approval"]:
+                    raise ValueError("Approved model required")
+                plan = workbench.sensitivity_plan(spec, scope_binding(scope), dg, args["index"], args["assumptionId"])
+                row = db.execute("SELECT body FROM results WHERE binding=? AND model=? AND ordinal=?",
+                                 (scope_binding(scope), dg, args["index"])).fetchone()
+                if not row:
+                    raise ValueError("Original result required")
+                return dict(plan, original=json.loads(row[0]), approximation=spec["approximation"],
+                            timeoutMs=spec.get("timeoutMs", 1000))
             if operation == "obligations":
                 if set(args) - {"modelDigest", "offset"}:
                     raise ValueError("Invalid obligation page")
@@ -121,6 +181,19 @@ def dispatch(root, snapshot, profile, operation, payload=None, actor="", reason=
             obligation = spec["obligations"][index]
             result = db.execute("SELECT body FROM results WHERE binding=? AND model=? AND ordinal=?",
                                 (scope_binding(scope), args["modelDigest"], index)).fetchone()
+            if operation == "evidence-bundle":
+                if result is None:
+                    raise ValueError("Recorded formal result required")
+                refs = set(obligation["evidenceRefs"])
+                for assumption in spec.get("assumptions", []):
+                    refs.update(assumption["evidenceRefs"])
+                bundle = dict(schema="sael.formal-evidence.v1", snapshotId=snapshot, profileId=profile,
+                              scopeId=scope_id, modelDigest=args["modelDigest"], modelApproval=info["approval"],
+                              approximation=spec["approximation"], timeoutMs=spec.get("timeoutMs", 1000),
+                              obligation=obligation, assumptions=spec.get("assumptions", []), types=spec["types"],
+                              evidence={k: spec["evidence"][k] for k in sorted(refs)}, result=json.loads(result[0]),
+                              resultApproval="NOT_REVIEWED", rtlProof="NOT_ESTABLISHED")
+                return dict(bundle=bundle, bundleDigest=digest(bundle))
             diagnostic = db.execute("SELECT body FROM diagnostics WHERE binding=? AND model=? AND ordinal=?",
                                     (scope_binding(scope), args["modelDigest"], index)).fetchone()
             audit = None
@@ -129,6 +202,7 @@ def dispatch(root, snapshot, profile, operation, payload=None, actor="", reason=
                                  (scope_binding(scope), args["modelDigest"])).fetchone()
                 audit = json.loads(row[0]) if row else None
             return dict(model=info, index=index, obligation=obligation, types=spec["types"],
+                        approximation=spec["approximation"], timeoutMs=spec.get("timeoutMs", 1000),
                         assumptions=spec.get("assumptions", []), evidence=spec["evidence"],
                         result=json.loads(result[0]) if result else None,
                         diagnostics=json.loads(diagnostic[0]) if diagnostic else None, assumptionAudit=audit)
@@ -136,6 +210,8 @@ def dispatch(root, snapshot, profile, operation, payload=None, actor="", reason=
         raise ValueError("Unknown formal operation")
     if not isinstance(actor, str) or not actor.strip() or len(actor) > 128 or not isinstance(reason, str) or not reason.strip() or len(reason) > 2000:
         raise ValueError("Actor and reason required")
+    if operation in ("formal-assumption-audit", "formal-retry") and not isinstance(args.get("previewDigest"), str):
+        raise ValueError("Formal operation preview required")
     # Running a single obligation keeps interactive requests bounded. The ledger resumes by ordinal.
     if operation == "formal-run":
         args = dict(args, size=1)

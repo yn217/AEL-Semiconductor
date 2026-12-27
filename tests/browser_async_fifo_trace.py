@@ -1,0 +1,31 @@
+"""FX-01/02: real Workbench navigation for the two clock domains (Edge headless)."""
+from pathlib import Path
+from playwright.sync_api import expect, sync_playwright
+from browser_compare_scroll import local_server
+from viewer_helpers import enable_follow, show_candidate
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def main():
+    with local_server(ROOT / 'examples/async_fifo') as url, sync_playwright() as pw:
+        browser = pw.chromium.launch(channel='msedge', headless=True)
+        try:
+            page = browser.new_page(viewport=dict(width=1600, height=900))
+            page.goto(url)
+            expect(page.locator('#spec .raw').first).to_be_attached(timeout=30000)
+            enable_follow(page)
+            for req, terms in (('REQ-AF-003', ('gray',)), ('REQ-AF-004', ('full', 'empty'))):
+                page.locator('#jump').select_option(req)
+                show_candidate(page)
+                expect(page.locator('#rtl mark').first).to_be_attached(timeout=15000)
+                expect(page.locator('#spec mark').filter(has_text=req)).to_have_count(1)
+                text = page.locator('#rtl mark').all_text_contents()
+                assert all(any(term in t.lower() for t in text) for term in terms), (req, text)
+        finally:
+            browser.close()
+    print('FX-01/02 async FIFO Workbench source navigation: PASS')
+
+
+if __name__ == '__main__':
+    main()

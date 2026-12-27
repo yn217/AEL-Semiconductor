@@ -27,23 +27,34 @@ export function createWaveCursorReader(){
     }
     const changes=signal.changes
     let lo=0,hi=changes.length
-    while(lo<hi){
-      const mid=Math.floor((lo+hi)/2)
-      if(BigInt(changes[mid][0])<=tick)lo=mid+1
-      else hi=mid
+    // A moving cursor usually crosses just one transition. Check the
+    // neighboring interval first, retaining binary search for jumps and
+    // duplicate timestamps.
+    const next=cached?.next
+    if(next!=null&&next<changes.length&&BigInt(changes[next][0])<=tick&&
+        (next+1===changes.length||BigInt(changes[next+1][0])>tick)){
+      lo=next+1
+    }else{
+      if(next!=null&&cached.from!==null&&tick>=cached.from)lo=next
+      else if(next!=null&&next>0&&tick<BigInt(changes[next-1][0]))hi=next-1
+      while(lo<hi){
+        const mid=Math.floor((lo+hi)/2)
+        if(BigInt(changes[mid][0])<=tick)lo=mid+1
+        else hi=mid
+      }
     }
     const from=lo?BigInt(changes[lo-1][0]):null
     let until=lo<changes.length?BigInt(changes[lo][0]):null
     if(cutoff!==null&&(until===null||cutoff<until))until=cutoff
     const value=lo?changes[lo-1][1]:signal.initial
-    intervals.set(signal,{from,until,value})
+    intervals.set(signal,{from,until,value,next:lo})
     return value
   }
 }
 
 // Stop drawing at the first omitted event, including when multiple changes
 // share the same tick. The remainder of the window is unknown.
-export function signalEvents(signal,start,end){
+export function signalEventWindow(signal,start,end){
   const cutoff=signal.validBefore==null?null:BigInt(signal.validBefore)
   const changes=signal.changes
   let lo=0,hi=changes.length
@@ -53,16 +64,44 @@ export function signalEvents(signal,start,end){
     if(BigInt(changes[mid][0])<start)lo=mid+1
     else hi=mid
   }
-  const initial=cutoff!==null&&start>=cutoff?null:lo?changes[lo-1][1]:signal.initial
-  const events=[[String(start),initial]]
-  for(let i=lo;i<changes.length;i++){
-    const change=changes[i], tick=BigInt(change[0])
-    if(tick>end||(cutoff!==null&&tick>=cutoff))break
-    events.push(change)
+  const first=lo
+  hi=changes.length
+  while(lo<hi){
+    const mid=Math.floor((lo+hi)/2), tick=BigInt(changes[mid][0])
+    if(tick<=end&&(cutoff===null||tick<cutoff))lo=mid+1
+    else hi=mid
   }
-  if(cutoff!==null&&cutoff>start&&cutoff<=end)events.push([String(cutoff),null])
+  const last=Math.max(first,lo)
+  const initial=cutoff!==null&&start>=cutoff?null:first?changes[first-1][1]:signal.initial
+  const cutoffEvent=cutoff!==null&&cutoff>start&&cutoff<=end
+  return {initial,count:last-first+Number(cutoffEvent),*transitions(){
+    for(let i=first;i<last;i++)yield changes[i]
+    if(cutoffEvent)yield [String(cutoff),null]
+  }}
+}
+
+export function signalEvents(signal,start,end){
+  const window=signalEventWindow(signal,start,end)
+  const events=[[String(start),window.initial],...window.transitions()]
   events.push([String(end),null])
   return events
+}
+
+// The accessible table displays a bounded prefix. Count the rest using the
+// window's binary-search bounds without copying every transition.
+export function signalEventPreview(signal,start,end,limit=20){
+  if(!Number.isSafeInteger(limit)||limit<0)throw RangeError('Invalid preview limit')
+  const window=signalEventWindow(signal,start,end), eventCount=window.count+2
+  const events=[]
+  if(limit>0)events.push([String(start),window.initial])
+  if(events.length<limit){
+    for(const change of window.transitions()){
+      events.push(change)
+      if(events.length>=limit)break
+    }
+  }
+  if(events.length<limit)events.push([String(end),null])
+  return {events,eventCount}
 }
 
 // Find an observed change strictly before or after the cursor.

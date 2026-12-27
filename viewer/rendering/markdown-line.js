@@ -2,8 +2,13 @@
 // Coordinates are Unicode code points, as in the anchor contract.
 const escape=text=>String(text).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 
-// Cache only unselected rendered lines. Keys must include source revision,
-// line, and Markdown context. Bound both entries and retained HTML size.
+// Unselected rendered lines depend on the source revision and Markdown
+// context, but not their line number. Reuse identical generated lines.
+export function markdownRenderKey(snapshot,artifact,path,text,fenced,table,commentEnd){
+  return JSON.stringify([snapshot,artifact,path,fenced,table,commentEnd,text])
+}
+
+// Bound both entries and retained HTML size.
 export function createMarkdownRenderCache({maxEntries=4096,maxChars=2*1024*1024}={}){
   const entries=new Map()
   let chars=0
@@ -38,6 +43,14 @@ export function markdownFenceRows(rows,first,initial=null,truncated=null){
   fenced.mathStarts=new Set()
   for(let i=0;i<rows.length;i++){
     const text=rows[i], n=first+i
+    if(!state&&!comment&&!math){
+      // Ordinary source rows cannot start a fence, comment or math block.
+      // Avoid running three regular expressions on each line of a large spec.
+      let pos=0
+      while(pos<3&&text.charCodeAt(pos)===32)pos++
+      const c=text.charCodeAt(pos)
+      if(c!==36&&c!==60&&c!==96&&c!==126)continue
+    }
     const mathMarker=!truncated?.has(n)&&/^ {0,3}\$\$[ \t]*$/.test(text)
     if(!state&&!comment&&(math||mathMarker)){
       fenced.add(n)
@@ -85,6 +98,20 @@ export function diagramReference(specPath,target,files){
 
 export function tableCells(text){
   if(!text?.includes('|'))return []
+  // Most generated tables contain plain BMP text. Their UTF-16 offsets
+  // already equal source columns, so no character or delimiter arrays are
+  // needed to recognize code spans and escapes.
+  if(!text.includes(String.fromCharCode(96))&&!text.includes('\\')&&!/[\uD800-\uDBFF]/.test(text)){
+    const pipes=[]
+    for(let at=text.indexOf('|');at>=0;at=text.indexOf('|',at+1)){
+      pipes.push(at)
+      if(pipes.length>129)return []
+    }
+    const start=!text.slice(0,pipes[0]).trim()?pipes[0]:-1
+    const end=!text.slice(pipes.at(-1)+1).trim()?pipes.at(-1):text.length
+    const bounds=[start,...pipes.filter(p=>p>start&&p<end),end]
+    return bounds.length>129?[]:bounds.slice(0,-1).map((a,i)=>[a+1,bounds[i+1]])
+  }
   const chars=Array.from(text), pipes=[]
   const following=codeRunEnds(chars)
   for(let i=0;i<chars.length;){
@@ -93,7 +120,10 @@ export function tableCells(text){
       let end=i+1;while(chars[end]==='`')end++
       i=following.get(i)??end;continue
     }
-    if(chars[i]==='|')pipes.push(i)
+    if(chars[i]==='|'){
+      pipes.push(i)
+      if(pipes.length>129)return []
+    }
     i++
   }
   if(!pipes.length)return []
@@ -121,17 +151,33 @@ function codeRunEnds(chars){
 // Identify tables from their delimiter row, including GFM tables without outer pipes.
 export function markdownTableRows(rows,first,fenced=new Set(),previous=new Set(),nextRow='',context=null){
   const result=new Set()
-  const firstCells=tableCells(rows[0]), firstChars=Array.from(rows[0]||'')
+  // Adjacent rows serve as both the current row and the look-ahead. Parse
+  // each once, and allocate code-point arrays only for actual table rows.
+  const parsed=new Map(), delimiters=new Map()
+  const textAt=i=>i<rows.length?rows[i]:nextRow
+  function cellsAt(i){
+    if(!parsed.has(i))parsed.set(i,tableCells(textAt(i)))
+    return parsed.get(i)
+  }
+  function isDelimiter(i){
+    if(!delimiters.has(i)){
+      const text=textAt(i)||''
+      // Data rows cannot be delimiter rows. The allowed characters are all
+      // BMP, so source columns are also UTF-16 offsets for the remaining rows.
+      const cells=/^[\s|:-]+$/.test(text)?cellsAt(i):[]
+      delimiters.set(i,!!cells.length&&cells.every(([a,b])=>/^\s*:?-{3,}:?\s*$/.test(text.slice(a,b))))
+    }
+    return delimiters.get(i)
+  }
+  const firstCells=cellsAt(0)
   const startsDelimiter=context?.previousCells===firstCells.length&&firstCells.length>0&&
-    firstCells.every(([a,b])=>/^\s*:?-{3,}:?\s*$/.test(firstChars.slice(a,b).join('')))
+    isDelimiter(0)
   let active=context?!!context.table||startsDelimiter:previous.has(first-1)||previous.has(first)
   for(let i=0;i<rows.length;i++){
-    const n=first+i, cells=tableCells(rows[i])
+    const n=first+i, cells=cellsAt(i)
     if(fenced.has(n)||!cells.length){active=false;continue}
-    const following=i+1<rows.length?rows[i+1]:nextRow
-    const next=!fenced.has(n+1)?tableCells(following):[]
-    const chars=Array.from(following||'')
-    if(next.length===cells.length&&next.every(([a,b])=>/^\s*:?-{3,}:?\s*$/.test(chars.slice(a,b).join(''))))active=true
+    const next=!fenced.has(n+1)?cellsAt(i+1):[]
+    if(next.length===cells.length&&isDelimiter(i+1))active=true
     if(active)result.add(n)
   }
   return result
@@ -144,7 +190,10 @@ export function markdownLine(text,intervals=[],fenced=false,resolveDiagram=null,
     !/^\s*(?:[#>+\-]|\d{1,9}[.)])/.test(text)){
     return {className:'',html:text?'<span data-source-start="0">'+escape(text)+'</span>':''}
   }
-  const chars=Array.from(text), length=chars.length
+  // BMP source already has one UTF-16 unit per source column. Keep the
+  // string directly; allocate code points only for supplementary text.
+  const chars=/[\uD800-\uDBFF]/.test(text)?Array.from(text):text, length=chars.length
+  const sliceChars=(a,b)=>typeof chars==='string'?chars.slice(a,b):chars.slice(a,b).join('')
   // Many trace anchors can overlap the same line. Paint their union once.
   const sorted=intervals.map(([a,b])=>[Math.max(0,a),Math.min(length,b)])
     .filter(([a,b])=>a<b).sort((a,b)=>a[0]-b[0]||a[1]-b[1])
@@ -183,7 +232,7 @@ export function markdownLine(text,intervals=[],fenced=false,resolveDiagram=null,
     if(close<=i+1||delimiters.openings[i+1]<close||close-i-1>256||close+1>=end||chars[close+1]!=='(')return null
     const finish=delimiters.parentheses[close+2]
     if(finish>=end||finish<=close+2||finish-close-2>1024)return null
-    const target=chars.slice(close+2,finish).join('')
+    const target=sliceChars(close+2,finish)
     if(/[()\s]/u.test(target))return null
     return {labelEnd:close,linkEnd:finish+1,target}
   }
@@ -191,7 +240,7 @@ export function markdownLine(text,intervals=[],fenced=false,resolveDiagram=null,
     let result='',pos=start
     function segment(a,b,paint){
       if(a>=b)return
-      const content=escape(chars.slice(a,b).join(''))
+      const content=escape(sliceChars(a,b))
       const painted=paint?'<mark>'+content+'</mark>':content
       result+='<span data-source-start="'+a+'">'+painted+'</span>'
     }
@@ -240,7 +289,9 @@ export function markdownLine(text,intervals=[],fenced=false,resolveDiagram=null,
       let close=i+token.length
       while(close+token.length<=end){
         if(chars[close]==='\\'&&token!=='`'){close+=2;continue}
-        const matches=chars.slice(close,close+token.length).join('')===token
+        // Delimiters are one or two ASCII characters. Avoid allocating a
+        // sliced array for every character of a long unmatched span.
+        const matches=chars[close]===token[0]&&(token.length===1||chars[close+1]===token[1])
         const single=token==='*'||token==='_'
         if(matches&&(!single||(close>i+1&&!/\s/.test(chars[close-1])&&
           chars[close-1]!==token&&chars[close+1]!==token&&(token!=='_'||!word(chars[close+1])))))break
@@ -281,14 +332,14 @@ export function markdownLine(text,intervals=[],fenced=false,resolveDiagram=null,
     if(table){
       const cells=tableCells(text)
       if(cells.length){
-        const separator=cells.every(([a,b])=>/^\s*:?-{3,}:?\s*$/.test(chars.slice(a,b).join('')))
+        const separator=cells.every(([a,b])=>/^\s*:?-{3,}:?\s*$/.test(sliceChars(a,b)))
         return {className:'md-table'+(separator?' md-divider':''),columns:cells.length,
           html:'<span class="md-grid">'+cells.map(([a,b])=>cell(a,b,!separator)).join('')+'</span>'}
       }
     }
     const cells=tableCells(text)
     if(cells.length){
-      const separator=cells.every(([a,b])=>/^\s*:?-{3,}:?\s*$/.test(chars.slice(a,b).join('')))
+      const separator=cells.every(([a,b])=>/^\s*:?-{3,}:?\s*$/.test(sliceChars(a,b)))
       return {className:'md-table'+(separator?' md-divider':''),columns:cells.length,
         html:'<span class="md-grid">'+cells.map(([a,b])=>cell(a,b,!separator)).join('')+'</span>'}
     }

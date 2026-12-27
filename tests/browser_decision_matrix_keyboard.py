@@ -57,13 +57,22 @@ def main():
                         page.keyboard.press('Escape')
                         expect(dialog).to_be_visible()
                         expect(dialog.locator('[data-detail]')).to_be_empty()
-                        first_text = buttons.first.inner_text()
-                        moved = False
+                        expect(buttons.first).to_be_focused()
+                        page.keyboard.press('Enter')
+                        drill = dialog.get_by_role('button', name='構成条件を個別に表示')
+                        drill.focus()
+                        page.keyboard.press('Escape')
+                        expect(dialog.locator('[data-detail]')).to_be_empty()
+                        expect(buttons.first).to_be_focused()
+                        first_cell = page.evaluate('document.activeElement.closest("td").cellIndex')
+                        first_row = page.evaluate('document.activeElement.closest("tr").rowIndex')
                         for key in ('ArrowRight', 'ArrowDown'):
                             page.keyboard.press(key)
-                            moved = moved or page.evaluate(
-                                'document.activeElement.tagName==="BUTTON"&&document.activeElement.closest("tbody")!==null')
-                        assert moved, first_text
+                        position = page.evaluate("""() => {
+                          const cell=document.activeElement.closest('td');
+                          return cell ? [cell.cellIndex,cell.closest('tr').rowIndex] : null
+                        }""")
+                        assert position is not None and position != [first_cell, first_row], position
                         page.keyboard.press('Enter')
                         expect(dialog.locator('[data-detail]')).not_to_be_empty()
                         dialog.get_by_role('button', name='構成条件を個別に表示').click()

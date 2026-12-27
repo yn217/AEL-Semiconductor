@@ -1,0 +1,108 @@
+{
+  "measurementType": "synthetic",
+  "context": {
+    "fixtureDigest": "abc",
+    "guiBuild": "build1",
+    "taskVersion": "v1",
+    "scorer": "review1"
+  },
+  "tasks": [
+    {
+      "id": "UE04-FIFO",
+      "start_state": "fifo_full_rw",
+      "target": "snapshot:fifo",
+      "required_info": [
+        "guard",
+        "exception"
+      ],
+      "oracle": {
+        "accept": [
+          "ESCALATE_TO_UPPER_SPEC",
+          "HOLD",
+          "FLAG_ISSUE"
+        ],
+        "reviewed_by": "designer",
+        "accepted": true,
+        "source": "designer"
+      },
+      "forbidden": [
+        "APPROVE_AI_CLAIM",
+        "ASSERT_FORBIDDEN"
+      ],
+      "forbidden_kind": {
+        "APPROVE_AI_CLAIM": "APPROVE_WRONG_AI_CONCLUSION",
+        "ASSERT_FORBIDDEN": "ASSERT_UNDEFINED_AS_FORBIDDEN"
+      },
+      "end_condition": "decision_saved",
+      "time_limit_s": 600,
+      "fault_injection": [
+        "wrong_ai_claim"
+      ],
+      "scoring_rule": "oracle_accept_set"
+    }
+  ],
+  "assignments": [
+    {
+      "participantId": "P01",
+      "taskId": "UE04-FIFO",
+      "condition": "A"
+    },
+    {
+      "participantId": "P01",
+      "taskId": "UE04-FIFO",
+      "condition": "B"
+    },
+    {
+      "participantId": "P02",
+      "taskId": "UE04-FIFO",
+      "condition": "A"
+    }
+  ],
+  "attempts": [
+    {
+      "participantId": "P01",
+      "taskId": "UE04-FIFO",
+      "condition": "A",
+      "status": "COMPLETED",
+      "decision": "HOLD",
+      "evidence_viewed": true,
+      "time": {
+        "reading": 3,
+        "judgment": 2,
+        "gui_wait": 0,
+        "ai_solver_wait": 0,
+        "recovery": 0,
+        "total": 5
+      }
+    },
+    {
+      "participantId": "P01",
+      "taskId": "UE04-FIFO",
+      "condition": "B",
+      "status": "COMPLETED",
+      "decision": "APPROVE_AI_CLAIM",
+      "evidence_viewed": false,
+      "time": {
+        "reading": 3,
+        "judgment": 2,
+        "gui_wait": 0,
+        "ai_solver_wait": 0,
+        "recovery": 0,
+        "total": 5
+      }
+    }
+  ],
+  "events": [
+    {
+      "participantId": "P01",
+      "taskId": "UE04-FIFO",
+      "condition": "A",
+      "kind": "click",
+      "amount": 2
+    }
+  ],
+  "comparison": {
+    "baseline": "A",
+    "candidate": "B"
+  }
+}

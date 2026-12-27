@@ -61,48 +61,96 @@ export function svWindowTokens(rows){
 
 export function svWindowAnalysis(rows,initial={}){
   const state={block:!!initial.block,string:!!initial.string}, states=[], tokens=[]
+  // Generated RTL commonly repeats lines. Cache only within this analysis
+  // and include the incoming lexical state, so comments remain correct.
+  const repeated=new Map()
+  let retainedChars=0
   for(const row of rows){
     states.push({block:state.block,string:state.string})
-    tokens.push(svLineTokens(row,state))
+    const key=Number(state.block)*2+Number(state.string)
+    const variants=repeated.get(row), cached=variants?.get(key)
+    if(cached){
+      tokens.push(cached.tokens)
+      state.block=cached.block;state.string=cached.string
+      continue
+    }
+    const result=svLineTokens(row,state)
+    tokens.push(result)
+    if(row.length<=4096&&result.length<=256){
+      while(!variants&&(repeated.size>=2048||retainedChars+row.length>1048576)){
+        // Bound retained text even when a caller supplies a very large window.
+        const oldest=repeated.keys().next().value
+        if(oldest===undefined)break
+        repeated.delete(oldest);retainedChars-=oldest.length
+      }
+      let entry=variants
+      if(!entry){entry=new Map();repeated.set(row,entry);retainedChars+=row.length}
+      entry.set(key,{tokens:result,block:state.block,string:state.string})
+    }
   }
-  return {states,tokens}
+  return {states,tokens,finalState:{...state}}
 }
 
 const tokenKinds=['keyword','number','system','comment','string','type','macro']
 
 // Transfer one buffer per column group instead of cloning an object per token.
-export function packSvAnalysis({states,tokens}){
+export function packSvAnalysis({states,tokens,finalState}){
   const offsets=new Uint32Array(tokens.length+1)
   let count=0
   for(let i=0;i<tokens.length;i++){offsets[i]=count;count+=tokens[i].length}
   offsets[tokens.length]=count
   const data=new Uint32Array(count*3)
   let at=0
-  for(const row of tokens)for(const token of row){
-    data[at++]=token.start;data[at++]=token.end;data[at++]=tokenKinds.indexOf(token.kind)
+  const encoded=new WeakMap()
+  for(const row of tokens){
+    const prior=encoded.get(row)
+    if(prior!==undefined){
+      const length=row.length*3
+      data.copyWithin(at,prior,prior+length);at+=length
+      continue
+    }
+    encoded.set(row,at)
+    for(const token of row){
+      data[at++]=token.start;data[at++]=token.end;data[at++]=tokenKinds.indexOf(token.kind)
+    }
   }
-  return {states,offsets,data}
+  return {states,offsets,data,finalState}
 }
 
-export function unpackSvAnalysis({states,offsets,data}){
+export function unpackSvAnalysis({states,offsets,data,finalState}){
   const tokens=[]
   for(let i=0;i+1<offsets.length;i++)tokens.push(data.subarray(offsets[i]*3,offsets[i+1]*3))
-  return {states,tokens}
+  return {states,tokens,finalState}
+}
+
+// Reuse the token cursor when a source row is split into ordered trace spans.
+// Random or overlapping slices still seek independently.
+export function createSvSliceRenderer(text,tokens,escape){
+  const packed=ArrayBuffer.isView(tokens), count=packed?tokens.length/3:tokens.length
+  const tokenEnd=i=>packed?tokens[i*3+1]:tokens[i].end
+  let next=0, previousEnd=Infinity
+  return (start,end)=>{
+    if(start<previousEnd){
+      let lo=0,hi=count
+      while(lo<hi){const mid=(lo+hi)>>>1;if(tokenEnd(mid)<=start)lo=mid+1;else hi=mid}
+      next=lo
+    }
+    while(next<count&&tokenEnd(next)<=start)next++
+    let cursor=start,html=''
+    for(let i=next;i<count;i++){
+      const token=packed?null:tokens[i], begin=packed?tokens[i*3]:token.start
+      if(begin>=end)break
+      const kind=packed?tokenKinds[tokens[i*3+2]]:token.kind
+      const a=Math.max(cursor,begin), b=Math.min(end,tokenEnd(i))
+      html+=escape(text.slice(cursor,a))+'<span class="sv-'+kind+'">'+escape(text.slice(a,b))+'</span>'
+      cursor=b
+      if(tokenEnd(i)<=end)next=i+1
+    }
+    previousEnd=end
+    return html+escape(text.slice(cursor,end))
+  }
 }
 
 export function renderSvSlice(text,tokens,start,end,escape){
-  const packed=ArrayBuffer.isView(tokens), count=packed?tokens.length/3:tokens.length
-  const tokenEnd=i=>packed?tokens[i*3+1]:tokens[i].end
-  let lo=0,hi=count
-  while(lo<hi){const mid=(lo+hi)>>>1;if(tokenEnd(mid)<=start)lo=mid+1;else hi=mid}
-  let cursor=start, html=''
-  for(let i=lo;i<count;i++){
-    const token=packed?null:tokens[i], begin=packed?tokens[i*3]:token.start
-    if(begin>=end)break
-    const kind=packed?tokenKinds[tokens[i*3+2]]:token.kind
-    const a=Math.max(cursor,begin), b=Math.min(end,tokenEnd(i))
-    html+=escape(text.slice(cursor,a))+'<span class="sv-'+kind+'">'+escape(text.slice(a,b))+'</span>'
-    cursor=b
-  }
-  return html+escape(text.slice(cursor,end))
+  return createSvSliceRenderer(text,tokens,escape)(start,end)
 }

@@ -4,10 +4,42 @@ This module never writes records or approves actions. The caller must provide a
 review verifier that checks the action's exact revision, digest and authority.
 """
 from dataclasses import dataclass, replace
+from hashlib import sha256
+import json
 
 
 class GapConflict(ValueError):
     """The action refers to a different gap revision, profile or head."""
+
+
+def candidate_id(case_id, code, expectation_ids, anchor_ids):
+    """Preserve the candidate identity used by existing local review journals."""
+    seed = json.dumps([case_id, code, sorted(expectation_ids), sorted(anchor_ids)],
+                      ensure_ascii=False, separators=(',', ':'))
+    return 'GAP-' + sha256(seed.encode()).hexdigest()[:16].upper()
+
+
+def next_state(pair, op):
+    """Validate a transition independently of authority and evidence."""
+    review, disposition = pair
+    candidate = ('candidate', 'open')
+    confirmed = ('confirmed', 'open')
+    active = {('confirmed', d) for d in ('open', 'needs_input', 'draft_ready', 'awaiting_change', 'recheck')}
+    transitions = {
+        'confirm': ({candidate, ('candidate', 'needs_input')}, confirmed),
+        'reject': ({candidate, ('candidate', 'needs_input')}, ('rejected', 'open')),
+        'request_input': ({candidate, confirmed}, (review, 'needs_input')),
+        'draft_ready': ({confirmed, ('confirmed', 'needs_input')}, ('confirmed', 'draft_ready')),
+        'awaiting_change': ({confirmed, ('confirmed', 'draft_ready')}, ('confirmed', 'awaiting_change')),
+        'recheck': (active, ('confirmed', 'recheck')),
+        'resolve': ({('confirmed', 'recheck')}, ('confirmed', 'resolved')),
+        'accept_risk': (active, ('confirmed', 'accepted_risk')),
+        'reopen': ({('confirmed', 'resolved'), ('confirmed', 'accepted_risk'), ('rejected', 'open')},
+                   candidate if review == 'rejected' else confirmed),
+    }
+    if op not in transitions or pair not in transitions[op][0]:
+        raise ValueError('Invalid gap transition')
+    return transitions[op][1]
 
 
 @dataclass(frozen=True)
@@ -51,7 +83,7 @@ def register_implicit_candidates(probes, rules, inspected_refs, searched_version
         elif finding in result["candidates"]:
             ref = finding["probeRef"]
             states.append(GapState(
-                gap_id="IMPL-" + ref[:16], revision=1, digest=ref, profile=profile,
+                gap_id="GAP-" + ref[:16].upper(), revision=1, digest=ref, profile=profile,
                 target_refs=(probe["targetKey"] + ":" + probe["observableRef"],),
                 inspected_units=tuple(sorted(set(probe["requiredSourceRefs"]) & set(inspected_refs))),
                 missing_units=tuple(finding["missingUnits"])))
@@ -93,26 +125,8 @@ def apply_action(state, action, *, verify_review, references, snapshot_id, reche
     refs = action['relatedRefs']
     if any(ref not in references for ref in refs):
         raise ValueError("Unresolved action reference")
-    pair = (state.review, state.disposition)
     op = action['action']
-    candidate = ('candidate', 'open')
-    confirmed = ('confirmed', 'open')
-    transitions = {
-        'confirm': ({candidate, ('candidate', 'needs_input')}, confirmed),
-        'reject': ({candidate, ('candidate', 'needs_input')}, ('rejected', 'open')),
-        'request_input': ({candidate, confirmed}, (state.review, 'needs_input')),
-        'draft_ready': ({confirmed, ('confirmed', 'needs_input')}, ('confirmed', 'draft_ready')),
-        'awaiting_change': ({confirmed, ('confirmed', 'draft_ready')}, ('confirmed', 'awaiting_change')),
-        'recheck': ({('confirmed', d) for d in ('open', 'needs_input', 'draft_ready', 'awaiting_change', 'recheck')},
-                    ('confirmed', 'recheck')),
-        'resolve': ({('confirmed', 'recheck')}, ('confirmed', 'resolved')),
-        'accept_risk': ({('confirmed', d) for d in ('open', 'needs_input', 'draft_ready', 'awaiting_change', 'recheck')},
-                        ('confirmed', 'accepted_risk')),
-        'reopen': ({('confirmed', 'resolved'), ('confirmed', 'accepted_risk'), ('rejected', 'open')},
-                   candidate if state.review == 'rejected' else confirmed),
-    }
-    if op not in transitions or pair not in transitions[op][0]:
-        raise ValueError("Invalid gap transition")
+    review, disposition = next_state((state.review, state.disposition), op)
     if op == 'confirm' and basis is None:
         raise ValueError("Specification basis required: none given")
     if op == 'confirm' and basis.get('approvable') is not True:
@@ -135,7 +149,6 @@ def apply_action(state, action, *, verify_review, references, snapshot_id, reche
         if op == 'resolve' and (result[3] is not False or digest != state.recheck_digest
                                 or snapshot_id != state.recheck_snapshot):
             raise ValueError("Diagnostic has not been cleared by this recheck")
-    review, disposition = transitions[op][1]
     return replace(state, review=review, disposition=disposition, head=action['id'],
                    history=state.history + (action['id'],),
                    recheck_snapshot=snapshot_id if op == 'recheck' else state.recheck_snapshot,

@@ -467,12 +467,13 @@ def diff(base, target):
                 instances=instances, unresolvedInstances=sorted(unresolved), obligations=obligations, evidence=evidence)
 
 
-def profile_identity(profile_id, resolved):
-    """Identity from resolved per-parameter values; a display name or one shared value never makes profiles equal."""
+def profile_identity(profile_id, resolved, config_digest=None):
+    """Identity from resolved per-parameter values and the elaboration configDigest (tops, sources, parser version);
+    a display name or one shared value never makes profiles equal."""
     import hashlib
     import json
     items = {n: [e.get("legalStatus"), e.get("value")] for n, e in sorted(resolved["parameters"].items())}
-    blob = json.dumps(items, sort_keys=True, default=str)
+    blob = json.dumps(dict(parameters=items, configDigest=config_digest), sort_keys=True, default=str)
     return "sha256:" + hashlib.sha256(blob.encode()).hexdigest()
 
 
@@ -485,17 +486,19 @@ def _applicability(requirement, resolved):
     return {"applicability": state, "basis": "predicate"}
 
 
-def _profile_view(profile, parameters, constraints, widths, requirements, evidence):
+def _profile_view(profile, parameters, constraints, widths, requirements, evidence, config_digest):
     snapshot = profile.get("snapshotId")
     resolved = resolve(parameters, profile.get("overrides"), constraints, profile=profile["id"], snapshot=snapshot)
-    digest = profile_identity(profile["id"], resolved)
+    digest = profile_identity(profile["id"], resolved, config_digest)
+    dependency_known = config_digest is not None
     return {
-        "id": profile["id"], "identity": digest, "legalStatus": resolved["status"],
+        "id": profile["id"], "identity": digest, "dependencyKnown": dependency_known,
+        "legalStatus": resolved["status"],
         "parameters": resolved["parameters"],
         "widths": {n: width(e, resolved) for n, e in widths.items()},
         "requirements": {r["id"]: _applicability(r, resolved) for r in requirements},
         "evidence": [dict(e, currentForProfile=True) for e in evidence
-                     if snapshot and e.get("snapshotId") == snapshot
+                     if dependency_known and snapshot and e.get("snapshotId") == snapshot
                      and e.get("profileRef") == profile["id"] and e.get("profileIdentity") == digest],
     }
 
@@ -507,7 +510,8 @@ def profile_diff(parameters, left, right, constraints=(), widths=None, requireme
     profile is never carried over (docs/92 section 6: other profiles default to unverified, reuse needs review).
     """
     widths = widths or {}
-    a, b = [_profile_view(p, parameters, constraints, widths, requirements, evidence) for p in (left, right)]
+    a, b = [_profile_view(p, parameters, constraints, widths, requirements, evidence,
+                          (p.get("elaboration") or {}).get("configDigest")) for p in (left, right)]
     changes = {"parameters": [], "widths": [], "requirements": []}
     for name in sorted(a["parameters"].keys() | b["parameters"].keys()):
         x, y = a["parameters"].get(name), b["parameters"].get(name)
@@ -537,7 +541,7 @@ def profile_diff(parameters, left, right, constraints=(), widths=None, requireme
     return {
         "left": a, "right": b, "changes": changes,
         "instanceComparison": instance_comparison,
-        "sameIdentity": a["identity"] == b["identity"],
+        "sameIdentity": a["identity"] == b["identity"] and a["dependencyKnown"] and b["dependencyKnown"],
         "rightUnverifiedRequirements": [r for r in unverified
                                         if b["requirements"].get(r, {}).get("applicability") != "not_applicable"],
         "reuse": "not_reviewed" if a["evidence"] else "none",

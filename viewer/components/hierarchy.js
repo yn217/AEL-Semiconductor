@@ -109,7 +109,7 @@ export function impactNote(impact){
     text:'変更されたファイル '+files+' 件から、影響を受けうるインスタンスは '+total+' 件です。パッケージやマクロなど他の定義が依存するファイルは追跡していないため、これより多い可能性があります。'+cut}
 }
 
-export function setupHierarchy(panel,snapshotId,session,openSource){
+export function setupHierarchy(panel,snapshotId,session,openSource,profileId=null){
   function element(tag,text){const node=document.createElement(tag);if(text)node.textContent=text;return node}
   const headers={'X-SAEL-Session':session||''}
   function selectable(expression){
@@ -273,6 +273,11 @@ export function setupHierarchy(panel,snapshotId,session,openSource){
       }
       for(const item of data.items){
         const row=element('details'), title=element('summary',item.path+' · '+item.module)
+        const parameters=Object.entries(item.parameters||{})
+        if(parameters.length){
+          const values=parameters.slice(0,8).map(([key,value])=>key+' = '+String(value).slice(0,80)).join(' · ')
+          title.append(element('small',' · '+values+(parameters.length>8?' · …':'')))
+        }
         row.append(title)
         let shown=false
         row.ontoggle=()=>{
@@ -355,7 +360,7 @@ export function setupHierarchy(panel,snapshotId,session,openSource){
             if(!response.ok)throw Error('割込み契約を取得できません。')
             const body=await response.json()
             const {renderInterruptContract}=await import('/interrupt-contract.mjs')
-            renderInterruptContract(result,body.data,{snapshot:body.snapshotId,profile:null},selection=>{result.dataset.selected=JSON.stringify(selection);jumpToAnchor(selection.anchors[0])})
+            renderInterruptContract(result,body.data,{snapshot:body.snapshotId,profile:profileId},selection=>{result.dataset.selected=JSON.stringify(selection);jumpToAnchor(selection.anchors[0])})
           }catch(error){result.textContent=error.message}
         }
         container.append(button,result)
@@ -372,7 +377,7 @@ export function setupHierarchy(panel,snapshotId,session,openSource){
             if(body.data.status!=='available'){result.textContent='未判定: '+(body.data.reason||'電源契約なし');return}
             for(const item of body.data.items){
               const host=element('div');host.dataset.powerItem=item.id;result.append(host)
-              renderPowerContract(host,item.view,{onSelect:row=>{result.dataset.selected=JSON.stringify({id:row.id,anchor:row.anchor??null,snapshot:body.snapshotId,profile:item.view.profileId})}})
+              renderPowerContract(host,item.view,{onSelect:row=>{result.dataset.selected=JSON.stringify({id:row.id,anchor:row.anchor??null,snapshot:body.snapshotId,profile:item.view.profileId});jumpToAnchor(row.anchor)}})
             }
           }catch(error){result.textContent=error.message}
         }

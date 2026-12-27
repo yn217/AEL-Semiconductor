@@ -32,6 +32,16 @@ assert.equal(outcome(['candidate']).outcomes.R,'candidate-only');assert.equal(ou
 assert.equal(outcome(['direct','direct']).outcomes.R,'ambiguous');assert.equal(outcome([]).outcomes.R,'missing')
 assert.equal(outcome(['weird']).outcomes.R,'unknown')
 assert.equal(outcome(['direct'],{R:{tabKey:TK,follow:false}}).outcomes.R,'follow-off')
+assert.equal(outcome(['direct'],{R:{tabKey:TK,pinned:true}}).outcomes.R,'reveal')
+{
+  const k=fresh(), response=resp(k,['direct'])
+  response.links[0].tabKey=['other','source','s1','p1']
+  const result=k.resolve(response,{R:{tabKey:TK,pinned:true}})
+  assert.equal(result.outcomes.R,'pinned');assert.equal(result.reveals.length,0)
+  assert.equal(result.related.length,1)
+  response.links[0].tabKey=['other','source','s0','p1']
+  assert.equal(k.resolve(response,{R:{tabKey:TK,pinned:true}}).outcomes.R,'tab-mismatch')
+}
 for(const k of [['candidate'],['indirect'],['direct','direct'],[],['weird']])assert.equal(outcome(k).reveals.length,0)
 assert.equal(outcome(['direct']).reveals.length,1)
 

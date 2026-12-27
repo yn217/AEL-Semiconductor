@@ -27,4 +27,21 @@ export function setupSourceDensity(host,{project,profile}){
   apply(initial)
   select.onchange=()=>{apply(select.value);try{localStorage.setItem(key,select.value)}catch{}}
   label.append(select);host.append(label)
+  // Workbench density is independent of source text size.
+  const densityLabel=document.createElement('label');densityLabel.textContent='操作密度 '
+  const density=document.createElement('select');density.setAttribute('aria-label','操作密度')
+  const densities=['compact','normal','comfortable']
+  for(const [value,text] of [['compact','高密度'],['normal','標準'],['comfortable','ゆったり']])
+    density.add(new Option(text,value))
+  const densityKey='sael:ui-density:'+project+':'+profile
+  function applyDensity(value){
+    document.body.dataset.density=value
+    density.value=value
+  }
+  let initialDensity='normal'
+  try{const saved=localStorage.getItem(densityKey);if(densities.includes(saved))initialDensity=saved}catch{}
+  applyDensity(initialDensity)
+  density.onchange=()=>{if(!densities.includes(density.value))return
+    applyDensity(density.value);try{localStorage.setItem(densityKey,density.value)}catch{}}
+  densityLabel.append(density);host.append(densityLabel)
 }

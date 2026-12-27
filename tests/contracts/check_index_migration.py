@@ -79,6 +79,30 @@ class IndexMigration(unittest.TestCase):
             im.migrate_index(self.src, self.stage)
         self.assertEqual(self.stage.read_bytes(), b"keep")
 
+    def test_stage_namespace_is_never_cleaned_if_already_present(self):
+        build(self.src, False)
+        for suffix in ("-journal", "-wal", "-shm", ".migration.json"):
+            existing = Path(str(self.stage) + suffix)
+            existing.write_bytes(b"keep")
+            with self.assertRaisesRegex(im.MigrationRejected, "destination_exists"):
+                im.migrate_index(self.src, self.stage, cancel=lambda: True)
+            self.assertEqual(existing.read_bytes(), b"keep")
+            self.assertFalse(self.stage.exists())
+            existing.unlink()
+
+    def test_offline_migration_rejects_even_empty_sqlite_sidecars(self):
+        build(self.src, False)
+        before = self.src.read_bytes()
+        for suffix in ("-journal", "-wal", "-shm"):
+            sidecar = Path(str(self.src) + suffix)
+            sidecar.touch()
+            with self.assertRaisesRegex(im.MigrationRejected, "database_not_offline"):
+                im.migrate_index(self.src, self.stage)
+            self.assertEqual(self.src.read_bytes(), before)
+            self.assertTrue(sidecar.exists())
+            self.assertFalse(self.stage.exists())
+            sidecar.unlink()
+
     def test_cancel_and_interrupt_remove_stage(self):
         build(self.src, False)
         before = self.src.read_bytes()
@@ -100,6 +124,27 @@ class IndexMigration(unittest.TestCase):
 
 
 class IndexSwitchRollback(IndexMigration):
+    def test_switch_and_rollback_preserve_reserved_namespace(self):
+        build(self.src, False)
+        original = self.src.read_bytes()
+        im.migrate_index(self.src, self.stage)
+        reserved = Path(str(im._prev(self.src)) + "-journal")
+        reserved.write_bytes(b"keep")
+        with self.assertRaisesRegex(im.MigrationRejected, "prev_namespace_exists"):
+            im.activate(self.src, self.stage)
+        self.assertEqual(self.src.read_bytes(), original)
+        self.assertEqual(reserved.read_bytes(), b"keep")
+        reserved.unlink()
+        im.activate(self.src, self.stage)
+        typed = self.src.read_bytes()
+        reserved = Path(str(im._rolled_back(self.src)) + "-shm")
+        reserved.write_bytes(b"keep")
+        with self.assertRaisesRegex(im.MigrationRejected, "rolledback_namespace_exists"):
+            im.rollback(self.src)
+        self.assertEqual(self.src.read_bytes(), typed)
+        self.assertEqual(im._prev(self.src).read_bytes(), original)
+        self.assertEqual(reserved.read_bytes(), b"keep")
+
     def test_failed_switch_keeps_live_and_receipts(self):
         import os
         build(self.src, False)

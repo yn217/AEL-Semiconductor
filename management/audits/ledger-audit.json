@@ -7,5 +7,69 @@
     }
   ],
   "evidenceProblems": [],
+  "unmatchedDesignRefs": [
+    {
+      "id": "42-AT-04",
+      "scenarios": [
+        "E2E-MEM-01",
+        "E2E-MEM-02"
+      ]
+    },
+    {
+      "id": "UIA-01",
+      "scenarios": [
+        "E2E-CMP-01"
+      ]
+    },
+    {
+      "id": "UIA-03",
+      "scenarios": [
+        "E2E-CMP-06"
+      ]
+    },
+    {
+      "id": "UIA-04",
+      "scenarios": [
+        "E2E-CMP-02",
+        "E2E-CMP-03"
+      ]
+    },
+    {
+      "id": "UIA-05",
+      "scenarios": [
+        "E2E-CMP-04"
+      ]
+    },
+    {
+      "id": "UIA-07",
+      "scenarios": [
+        "E2E-CMP-05"
+      ]
+    },
+    {
+      "id": "UIA-09",
+      "scenarios": [
+        "E2E-CMP-07"
+      ]
+    },
+    {
+      "id": "WEB-AT-03",
+      "scenarios": [
+        "E2E-CMP-09"
+      ]
+    },
+    {
+      "id": "WEB-AT-04",
+      "scenarios": [
+        "E2E-CMP-08"
+      ]
+    },
+    {
+      "id": "WEB-AT-06",
+      "scenarios": [
+        "E2E-CMP-10"
+      ]
+    }
+  ],
   "note": "証跡の無い項目は未着手。試験合格は成功した実行コマンド付き試験記録、受入完了は実装者と別のレビュー承認が必要。"
 }

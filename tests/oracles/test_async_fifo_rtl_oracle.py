@@ -1,0 +1,132 @@
+"""Apply the independent async FIFO oracle to traces of the real RTL (REM-036).
+
+async_fifo_trace_tb.sv prints edge-sampled EV lines from examples/async_fifo/rtl.
+The normal run and each RTL fault run are judged by tests/reference/async_fifo_oracle.py
+and written to separate logs. The RTL runs need Verilator; the trace parser is
+also tested without it.
+"""
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "reference"))
+import async_fifo_oracle as oracle  # noqa: E402
+
+ROOT = Path(__file__).resolve().parents[2]
+RTL = ROOT / "examples/async_fifo/rtl/async_fifo.sv"
+TB = Path(__file__).resolve().parents[1] / "async_fifo_trace_tb.sv"
+
+SCENARIOS = {
+    "VP-AF-01 write fast, read slow": ["+WP=5", "+RP=13"],
+    "VP-AF-02 read fast, write slow": ["+WP=13", "+RP=5"],
+    "VP-AF-03 non-integer ratio, wrap": ["+WP=7", "+RP=11", "+WMODE=1", "+RMODE=1"],
+    "VP-AF-04 read stop, full, resume": ["+WP=5", "+RP=9", "+RMODE=2"],
+    "VP-AF-05 write stop, empty, resume": ["+WP=9", "+RP=5", "+WMODE=2"],
+    "VP-AF-06 reset mid-fill": ["+WP=6", "+RP=17", "+RMODE=3", "+RST2=1"],
+}
+
+# name -> (old text, new text); each old text must occur exactly once in the RTL.
+FAULTS = {
+    "no_full": ("assign full = (wgray == {~wq2_rgray[PTR_W-1:PTR_W-2], wq2_rgray[PTR_W-3:0]});",
+                "assign full = 1'b0;"),
+    "no_empty": ("assign empty = (rgray == rq2_wgray);", "assign empty = 1'b0;"),
+    "binary_gray": ("return b ^ (b >> 1);", "return b;"),
+    "corrupt_data": ("rd_data <= mem[rbin[ADDR_W-1:0]];", "rd_data <= mem[rbin[ADDR_W-1:0]] ^ 1;"),
+    "valid_stuck": ("rd_valid <= rd_accept;", "if (rd_accept) rd_valid <= 1'b1;"),
+    "reset_keeps_pointers": ("wbin <= '0;", "wbin <= wbin;"),
+}
+
+LINE = re.compile(r"^EV (\w) (.*)$")
+
+
+def parse_trace(text):
+    events = []
+    for line in text.splitlines():
+        m = LINE.match(line.strip())
+        if not m:
+            continue
+        fields = {k: int(v) for k, v in (p.split("=") for p in m.group(2).split())}
+        events.append({"d": m.group(1), **fields})
+    return events
+
+
+def run_rtl(rtl_text, plusargs, workdir):
+    work = Path(workdir)
+    rtl = work / "async_fifo.sv"
+    rtl.write_text(rtl_text, encoding="utf8")
+    build = subprocess.run(
+        # The bench's clock offsets and periods are run-time plusargs, all non-zero. Verilator 5.052
+        # warns (ZERODLY) that such a delay is not known at compile time; 5.020 does not.
+        ["verilator", "--binary", "--timing", "-Wno-ZERODLY", "--top-module", "async_fifo_trace_tb",
+         "--Mdir", str(work / "obj_dir"), "-o", "sim", str(rtl), str(TB)],
+        capture_output=True, text=True, cwd=work)
+    if build.returncode:
+        raise AssertionError("Verilator build failed:\n" + build.stdout + build.stderr)
+    traces = {}
+    for name, args in plusargs.items():
+        run = subprocess.run([str(work / "obj_dir/sim"), *args], capture_output=True,
+                             text=True, cwd=work, timeout=120)
+        if run.returncode or "DONE" not in run.stdout:
+            raise AssertionError(f"RTL trace did not complete for {name}:\n{run.stdout}\n{run.stderr}")
+        traces[name] = run.stdout
+    return traces
+
+
+class TraceParserTest(unittest.TestCase):
+    GOOD = ("EV x t=0 level=0\nEV x t=21 level=1\n"
+            "EV w t=22 en=0 data=0 ready=1 full=0 accept=0 gray=0\n"
+            "EV r t=24 en=0 ready=1 empty=1 accept=0 valid=0 rdata=0 gray=0\n"
+            "EV w t=32 en=1 data=5 ready=1 full=0 accept=1 gray=0\n"
+            "EV r t=34 en=1 ready=1 empty=1 accept=0 valid=0 rdata=0 gray=0\n")
+
+    def test_parses_events_and_ignores_other_lines(self):
+        events = parse_trace("DONE\n" + self.GOOD)
+        self.assertEqual([e["d"] for e in events], ["x", "x", "w", "r", "w", "r"])
+        self.assertEqual(events[4]["data"], 5)
+
+    def test_parsed_trace_is_judged_by_oracle(self):
+        self.assertEqual(oracle.evaluate(parse_trace(self.GOOD)).verdict(), "pass")
+
+    def test_accept_while_full_is_failed(self):
+        bad = self.GOOD.replace("full=0 accept=1 gray=0", "full=1 accept=1 gray=0")
+        self.assertEqual(oracle.evaluate(parse_trace(bad)).verdict(), "fail")
+
+    def test_empty_trace_is_not_a_pass_for_fw_fr(self):
+        o = oracle.evaluate(parse_trace(""))
+        self.assertEqual((o.checked["FW"], o.checked["FR"]), (0, 0))
+
+
+@unittest.skipUnless(shutil.which("verilator"), "Verilator is required for the RTL run")
+class RtlOracleTest(unittest.TestCase):
+    def test_normal_and_fault_logs_are_separate(self):
+        text = RTL.read_text(encoding="utf8")
+        normal_log, fault_log = [], []
+        with tempfile.TemporaryDirectory() as workdir:
+            traces = run_rtl(text, SCENARIOS, workdir)
+        for name, trace in traces.items():
+            o = oracle.evaluate(parse_trace(trace))
+            normal_log.append(f"{name}: verdict={o.verdict()} FW={o.checked['FW']} "
+                              f"FR={o.checked['FR']} findings={o.findings[:2]}")
+            with self.subTest(name):
+                self.assertEqual(o.verdict(), "pass", o.findings[:3])
+                self.assertGreater(o.checked["FW"], 0)
+                self.assertGreater(o.checked["FR"], 0)
+        for fault, (old, new) in FAULTS.items():
+            self.assertEqual(text.count(old), 1, f"fixture changed; review {fault}")
+            with tempfile.TemporaryDirectory() as workdir:
+                faulty = run_rtl(text.replace(old, new), SCENARIOS, workdir)
+            killed = [n for n, t in faulty.items()
+                      if oracle.evaluate(parse_trace(t)).verdict() == "fail"]
+            fault_log.append(f"{fault}: {'KILLED' if killed else 'SURVIVED'} by {len(killed)}")
+            with self.subTest(fault):
+                self.assertTrue(killed, f"RTL fault {fault} survived the oracle")
+        self.assertFalse(any("KILLED" in line for line in normal_log))
+        self.assertFalse(any("verdict" in line for line in fault_log))
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,80 @@
+"""Snapshot-local checkpoint evidence. Results remain separate by run."""
+from collections import defaultdict
+import hashlib
+import json
+
+
+class CheckpointEvidence:
+    def __init__(self, model):
+        self.rows = defaultdict(list)
+        self.states = {}
+        self.failures = {}
+        self.failure_group_cache = {}
+        for run in model.by_kind["EvidenceRun"]:
+            if run.get("lifecycle") == "deprecated":
+                continue
+            state = ("other_profile" if run["profileId"] != model.profile else
+                     getattr(model, "runs", {}).get(run["id"], "blocked"))
+            manifest = {key: run.get(key) for key in ("runId", "profileId", "seed", "startedAt", "endedAt", "inputs",
+                                                       "tool", "provenance", "artifacts", "commandArtifactId")}
+            for result in run["results"]:
+                key = result["patternId"], result["checkpointId"]
+                command = getattr(model, "command_checks", {}).get(run["id"], "unverified")
+                warnings = []
+                if result["status"] == "pass":
+                    if run["provenance"] == "synthetic" or state == "demo":
+                        warnings.append("synthetic_pass")
+                    elif state != "current":
+                        warnings.append("noncurrent_pass")
+                    if command != "matched":
+                        warnings.append("command_unverified")
+                self.rows[key].append(dict(runId=run["runId"], recordId=run["id"], profileId=run["profileId"],
+                    freshness=state, provenance=run["provenance"], status=result["status"],
+                    commandCheck=command, warnings=warnings, manifest=manifest,
+                    reason=result["reason"], artifactId=result.get("artifactId"), span=result.get("span")))
+        for key, items in self.rows.items():
+            items.sort(key=lambda item: (item["runId"], item["recordId"]))
+            current = [item for item in items if item["freshness"] == "current" and item["provenance"] != "synthetic"]
+            state = ("multiple" if len(current) > 1 else current[0]["status"] if current else
+                     "stale" if any(item["freshness"] == "stale" for item in items) else
+                     "demo" if any(item["freshness"] == "demo" for item in items) else
+                     "blocked" if any(item["freshness"] == "blocked" for item in items) else "not_run")
+            self.states[key] = state, len(current)
+            self.failures[key] = [item for item in items if item["status"] == "fail"]
+
+    def page(self, pattern, checkpoint, start=0, size=20, status_filter=None):
+        if not 0 <= start <= 10**9 or not 1 <= size <= 100 or status_filter not in (None, "fail"):
+            raise ValueError("Invalid evidence page")
+        items = self.rows.get((pattern, checkpoint), ())
+        failures = self.failures.get((pattern, checkpoint), ())
+        total = len(items)
+        if status_filter == "fail":
+            items = failures
+        state, count = self.states.get((pattern, checkpoint), ("not_run", 0))
+        result = dict(state=state, currentCount=count, total=len(items), allCount=total, failureCount=len(failures),
+                      filter=status_filter, start=start, items=items[start:start + size])
+        if status_filter == "fail":
+            key = pattern, checkpoint
+            if key not in self.failure_group_cache:
+                self.failure_group_cache[key] = self.failure_groups(failures)
+            result["failureGroups"] = self.failure_group_cache[key]
+        return result
+
+    @staticmethod
+    def failure_groups(failures):
+        """Group current recorded reasons with identical inputs, without inferring cause."""
+        groups = {}
+        for index, item in enumerate(failures):
+            manifest = item.get("manifest") or {}
+            if (item.get("freshness") != "current" or item.get("provenance") == "synthetic" or
+                    not item.get("reason") or not manifest.get("inputs") or not manifest.get("tool")):
+                continue
+            signature = json.dumps([item["reason"], manifest.get("inputs"), manifest.get("tool"),
+                                    manifest.get("seed"), item.get("commandCheck")],
+                                   ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+            digest = hashlib.sha256(signature.encode("utf-8")).hexdigest()
+            group = groups.setdefault(digest, dict(signature=digest, reason=item["reason"], indices=[]))
+            group["indices"].append(index)
+        repeated = [dict(signature=g["signature"], reason=g["reason"], count=len(g["indices"]),
+                         indices=g["indices"][:100]) for g in groups.values() if len(g["indices"]) > 1]
+        return dict(items=repeated[:100], total=len(repeated))

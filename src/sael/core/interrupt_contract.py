@@ -109,7 +109,7 @@ def _cdc_findings(spec, crossing, destination_domain, clocks, relations):
     return f
 
 
-def source_payload(source_id, spec, snapshot, profile, **cross):
+def source_payload(source_id, spec, snapshot, profile, verification=None, **cross):
     """Core judgement for one source, shipped to the API/UI: each rule is `defined` or `unknown`, plus anchored findings."""
     findings = check_source(spec, **cross)
     anchors = _anchors(spec)
@@ -125,7 +125,9 @@ def source_payload(source_id, spec, snapshot, profile, **cross):
         else:
             ok = value is not None
         rules.append(dict(rule=key, state="defined" if ok else UNKNOWN, value=value if ok else None, sourceAnchorRefs=list(anchors)))
-    return dict(id=source_id, snapshot=snapshot, profile=profile, rules=rules, findings=findings, sourceAnchorRefs=list(anchors))
+    from sael.core.hardware_verification_trace import trace_payload
+    return dict(id=source_id, snapshot=snapshot, profile=profile, rules=rules, findings=findings,
+                verificationTrace=trace_payload(verification, snapshot, profile), sourceAnchorRefs=list(anchors))
 
 
 def _active(spec, event):
@@ -185,6 +187,34 @@ def _irq(spec, pending, mask):
     if spec.get("maskStage") == "notify_gate":
         return 0
     return UNKNOWN          # pending already set while masked: the spec does not say whether IRQ drops
+
+
+def trace_view(spec, trace, anchors=None):
+    """Cycle table of one source: Core's pending/IRQ per cycle next to the expected values, each compared as match/mismatch/unknown."""
+    rows, pending, prev_event = [], spec.get("resetPending"), 0
+    for index, cycle in enumerate(trace):
+        if not isinstance(cycle, dict) or not isinstance(cycle.get("expected", {}), dict):
+            raise ValueError("trace cycle must be an object with object expectations")
+        event, mask, clear = cycle.get("event"), cycle.get("mask"), cycle.get("clear", 0)
+        known = all(type(v) is int and v in (0, 1) for v in (pending, event, prev_event, mask, clear))
+        if known:
+            out = step(spec, pending, event, prev_event, mask, clear)
+            observed = dict(pending=out["pending"], irq=out["irq"])
+        else:
+            observed = dict(pending=UNKNOWN, irq=UNKNOWN)
+        pending, prev_event = observed["pending"], event
+        expected = cycle.get("expected", {})
+        comparison = {}
+        for key in ("pending", "irq"):
+            if key not in expected:
+                comparison[key] = "no_expectation"
+            elif observed[key] == UNKNOWN:
+                comparison[key] = UNKNOWN
+            else:
+                comparison[key] = "match" if observed[key] == expected[key] else "mismatch"
+        rows.append(dict(cycle=index, rawEvent=event, mask=mask, observed=observed, expected=expected,
+                         comparison=comparison, sourceAnchorRefs=list(anchors or [])))
+    return rows
 
 
 def arbitrate(pendings, order=None):

@@ -1,0 +1,186 @@
+from pathlib import Path
+import sys
+import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+import failure_analysis as fa
+
+SESSION = dict(snapshotId="S1", profileId="P", runId="R1")
+RUN = dict(runId="R1", snapshotId="S1", profileId="P", freshness="current", provenance="tool")
+ROW = dict(status="fail", checkpointRef="CP-SB", instanceRef="top.sb", eventTime=100, expected=5, actual=4,
+           logAnchorRefs=["L1"], waveRefs=["W1"])
+EVENTS = [dict(runId="R1", checkpointRef="CP-PTR", instanceRef="top.ptr", eventTime=50),
+          dict(runId="R2", checkpointRef="CP-X", instanceRef="top.ptr", eventTime=10),
+          dict(runId="R1", checkpointRef="CP-LATE", instanceRef="top.late", eventTime=200)]
+GRAPH = {"top.sb": ["top.ptr"], "top.ptr": ["top.sb"]}
+
+
+class FailureAnalysisTest(unittest.TestCase):
+    def test_scoped_evidence_and_foreign_mismatch_are_excluded(self):
+        foreign = dict(runId="R2", snapshotId=SESSION["snapshotId"], profileId=SESSION["profileId"],
+                       values={"W1": {100: 4}})
+        events = [dict(EVENTS[0], profileId="other")]
+        result = fa.analyze(SESSION, RUN, ROW, events, GRAPH, foreign, {"L1": {100: 4}})
+        self.assertEqual(result["mismatches"], [])
+        self.assertIn("wave", result["verification"]["missingEvidence"])
+
+    def test_freshness_blocks(self):
+        for change, reason in ((dict(freshness="stale"), "run_stale"), (dict(snapshotId="S0"), "snapshot_mismatch"),
+                               (dict(profileId="Q"), "profile_mismatch"), (dict(provenance="synthetic"), "synthetic_run"),
+                               (dict(runId="R2"), "run_mismatch")):
+            ok, reasons = fa.check_freshness(SESSION, dict(RUN, **change))
+            self.assertFalse(ok)
+            self.assertIn(reason, reasons)
+        self.assertEqual(fa.analyze(SESSION, None, ROW, EVENTS, GRAPH)["state"], "blocked")
+        self.assertTrue(fa.check_freshness(SESSION, RUN)[0])
+
+    def test_restore_unknown_and_non_fail(self):
+        f = fa.restore_failure(dict(status="fail", checkpointRef="C"), "R1")
+        self.assertEqual((f["expected"], f["actual"], f["eventTime"]), ("unknown", "unknown", None))
+        with self.assertRaises(ValueError):
+            fa.restore_failure(dict(ROW, status="pass"), "R1")
+
+    def test_same_run_only_and_relation(self):
+        m = fa.prior_mismatches(fa.restore_failure(ROW, "R1"), EVENTS)
+        self.assertEqual([(e["checkpointRef"], e["relation"]) for e in m], [("CP-PTR", "before"), ("CP-LATE", "after")])
+        f = fa.restore_failure(dict(ROW, eventTime=None), "R1")
+        self.assertEqual({e["relation"] for e in fa.prior_mismatches(f, EVENTS)}, {"unknown"})
+
+    def test_upstream_cycle_safe(self):
+        self.assertEqual(fa.upstream_paths(GRAPH, "top.sb"), {"top.ptr": ["top.sb", "top.ptr"]})
+        self.assertEqual(fa.upstream_paths({}, "x"), {})
+
+    def test_verify_missing_wave_is_missing_evidence(self):
+        f = fa.restore_failure(ROW, "R1")
+        v = fa.verify_values(f, None, {"L1": {100: 4}})
+        self.assertIn("wave", v["missingEvidence"])
+        v = fa.verify_values(f, {"W1": {100: 3}}, {"L1": {100: 4}})
+        self.assertEqual([c["result"] for c in v["checks"]], ["differs", "match"])
+        v = fa.verify_values(f, {"W1": {}}, {"L1": {100: 4}})
+        self.assertIn("W1", v["missingEvidence"])
+
+    def test_candidates_not_confirmed_and_checker_kept(self):
+        r = fa.analyze(SESSION, RUN, ROW, EVENTS, GRAPH, {"W1": {100: 4}}, {"L1": {100: 4}})
+        self.assertEqual(r["failure"]["checkpointRef"], "CP-SB")
+        self.assertEqual(r["mismatches"][0]["checkpointRef"], "CP-PTR")
+        self.assertTrue(all(c["reviewState"] == "candidate" for c in r["candidates"]))
+        self.assertIn("checker_error", [c["hypothesis"] for c in r["candidates"]])
+        self.assertEqual(r["candidates"][0]["upstreamRefs"], ["top.ptr"])
+        self.assertEqual(r["failure"]["classification"], "unknown")
+        self.assertEqual(r["reproduction"], "requires_explicit_63_operation")
+
+    def test_later_mismatch_has_counter_evidence_and_missing_wave(self):
+        r = fa.analyze(SESSION, RUN, ROW, EVENTS, {"top.sb": ["top.late"]}, None, None)
+        c = r["candidates"][0]
+        self.assertIn("mismatch_not_earlier:after", c["counterEvidenceRefs"])
+        self.assertIn("wave", c["missingEvidenceRefs"])
+
+    def test_human_classification(self):
+        c = fa.classify(dict(hypothesis="h", reviewState="candidate"), "rtl", "yn217")
+        self.assertEqual((c["classification"], c["reviewState"]), ("rtl", "human_classified"))
+        self.assertEqual(fa.classify({}, "undetermined", "a")["reviewState"], "undetermined")
+        with self.assertRaises(ValueError):
+            fa.classify({}, "bogus", "a")
+        with self.assertRaises(ValueError):
+            fa.classify({}, "rtl", "")
+
+
+class ProcedureGapTest(unittest.TestCase):
+    def test_demo_and_incomplete_manifest_blocked(self):
+        for prov in ("demo", "DEMO", "synthetic"):
+            self.assertFalse(fa.check_freshness(SESSION, dict(RUN, provenance=prov))[0])
+        ok, reasons = fa.check_freshness(dict(snapshotId=None, profileId="P", runId="R1"), dict(RUN, snapshotId=None))
+        self.assertFalse(ok)
+        self.assertIn("manifest_missing_snapshotId", reasons)
+        self.assertIn("manifest_missing_runId", fa.check_freshness(SESSION, dict(RUN, runId=""))[1])
+
+    def test_graph_from_path_edges_integration(self):
+        edges = [dict(fromEndpoint="top.ptr", toEndpoint="top.model_loader", kind="data"),
+                 dict(fromEndpoint="top.model_loader", toEndpoint="top.sb", kind="control"),
+                 dict(fromEndpoint="top.sb", toEndpoint="top.ptr", kind="clock")]
+        self.assertEqual(fa.build_dependency_graph(edges)["top.sb"], ["top.model_loader"])
+        self.assertEqual(fa.upstream_paths(edges, "top.sb")["top.ptr"], ["top.sb", "top.model_loader", "top.ptr"])
+        r = fa.analyze(SESSION, RUN, ROW, EVENTS, edges)
+        up = [c for c in r["candidates"] if c["hypothesis"] == "upstream_mismatch"]
+        self.assertEqual(up[0]["dependencyPaths"], ["top.sb -> top.model_loader -> top.ptr"])
+
+    def test_bad_path_edges_rejected(self):
+        for bad in (dict(fromEndpoint="a", toEndpoint="b", kind="dynamic"), dict(fromEndpoint="a", kind="data"),
+                    dict(fromEndpoint="", toEndpoint="b", kind="data"), "x"):
+            with self.assertRaises(ValueError):
+                fa.build_dependency_graph([bad])
+
+    def test_rerun_history_and_request(self):
+        r = fa.analyze(SESSION, RUN, ROW, EVENTS, GRAPH)
+        self.assertEqual(r["reproductionRequest"]["state"], "not_executed")
+        h = fa.record_rerun([r["failure"]], dict(runId="R3", status="pass"))
+        self.assertEqual([x["runId"] for x in h], ["R1", "R3"])
+        self.assertEqual(h[0]["actual"], 4)
+        for bad in (dict(runId="R1", status="pass"), dict(runId="R4"), dict(status="pass")):
+            with self.assertRaises(ValueError):
+                fa.record_rerun(h, bad)
+
+    def test_navigation_links_skip_unknown(self):
+        f = fa.restore_failure(dict(status="fail", checkpointRef="C"), "R1")
+        links = fa.navigation_links(f)
+        self.assertEqual([x["ref"] for x in links["forward"]], ["C"])
+        full = fa.navigation_links(fa.restore_failure(ROW, "R1"))
+        self.assertEqual([x["kind"] for x in full["backward"]], ["checkpoint", "instance", "log", "wave"])
+
+
+from failure_analysis import build_view
+
+S = dict(id="DS-1", snapshotId="SNAP-1", profileId="default", runId="RUN-2")
+
+
+def fail(run="RUN-2", time=100, **kw):
+    return dict(runId=run, checkpointRef="CP-1", expected="1", actual="0", eventTime=time, **kw)
+
+
+class FailureViewTest(unittest.TestCase):
+    def test_repeated_signatures_are_candidates_and_keep_each_failure(self):
+        events = [dict(fail(time=10), id="F1", instanceRef="top.a", classification="RTL"),
+                  dict(fail(time=20), id="F2", instanceRef="top.a", classification="RTL"),
+                  dict(fail(time=30), id="F3", instanceRef="top.b", classification="RTL"),
+                  dict(fail(time=40), id="F4", instanceRef=None, classification="RTL")]
+        view = build_view(S, events, [], [])
+        self.assertEqual([r["eventId"] for r in view["reportedFailures"]], ["F1", "F2", "F3", "F4"])
+        self.assertEqual([g["indices"] for g in view["failureClusters"]], [[0, 1]])
+        self.assertEqual(view["failureClusters"][0]["instanceRef"], "top.a")
+
+    def test_first_mismatch_and_reported_fail_are_separate(self):
+        mm = [dict(id="MM-B", runId="RUN-2", eventTime=50), dict(id="MM-A", runId="RUN-2", eventTime=20)]
+        v = build_view(S, [fail()], mm, [])
+        self.assertEqual(v["firstObservedMismatch"]["mismatchRefs"], ["MM-A"])
+        self.assertEqual(v["reportedFailures"][0]["eventTime"], 100)
+        self.assertEqual(v["waveRanges"], [dict(start=90, end=110, runId="RUN-2")])
+
+    def test_unknown_without_time_or_mismatch(self):
+        self.assertEqual(build_view(S, [fail()], [], [])["firstObservedMismatch"]["state"], "unknown")
+        v = build_view(S, [fail(time=None)], [dict(id="M", runId="RUN-2")], [])
+        self.assertEqual(v["firstObservedMismatch"]["state"], "unknown")
+        self.assertEqual(v["waveRanges"], [])
+
+    def test_insufficient_candidates_not_confirmed(self):
+        base = dict(failureRef="F", reviewState="approved", observedMismatchRefs=["M"])
+        cs = [dict(base, id="1"), dict(base, id="2", missingEvidenceRefs=["log"]),
+              dict(base, id="3", observedMismatchRefs=[]), dict(base, id="4", reviewState="draft")]
+        got = [c["displayState"] for c in build_view(S, [fail()], [], cs)["causalCandidates"]]
+        self.assertEqual(got, ["confirmed", "insufficient_evidence", "insufficient_evidence", "unreviewed"])
+
+    def test_other_run_and_profile_not_mixed_and_history_kept(self):
+        v = build_view(S, [fail("RUN-1"), fail(), fail(profileId="other")],
+                       [dict(id="X", runId="RUN-1", eventTime=1)], [dict(id="C", profileId="other")])
+        self.assertEqual(len(v["priorRunFailures"]), 1)
+        self.assertEqual(len(v["reportedFailures"]), 1)
+        self.assertEqual(v["firstObservedMismatch"]["state"], "unknown")
+        self.assertEqual(len(v["excluded"]), 3)
+        self.assertEqual(v["causalCandidates"], [])
+
+    def test_missing_required_field_rejected(self):
+        with self.assertRaises(ValueError):
+            build_view(S, [dict(runId="RUN-2")], [], [])
+
+
+if __name__ == "__main__":
+    unittest.main()

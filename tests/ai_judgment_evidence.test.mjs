@@ -1,0 +1,49 @@
+import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
+import {evidenceClaims,evidenceGroups,decisionKey,createAiDecisionSession,renderAiEvidenceComparison}
+  from '../viewer/features/ai-review/ai-judgment-evidence.mjs'
+
+const span={startLine:2,startColumn:1,endLine:3,endColumn:1}
+const finding={artifactId:'rtl',span,quote:'assign x = y;',issue:'幅が異なる',category:'width',severity:'high'}
+const base={snapshotId:'s',profileId:'p',requirementId:'R',targetId:'T',inputDigest:'d',summary:'確認候補'}
+const a={...base,taskId:'a',modelId:'A',verdict:'contradicted',findings:[finding]}
+const b={...base,taskId:'b',modelId:'B',verdict:'supported',findings:[]}
+const claim=evidenceClaims(a)[1]
+assert.equal(claim.counterevidence[0],finding)
+assert.deepEqual(claim.evidence,[])
+assert.equal(evidenceGroups([a,b]).length,1)
+assert.equal(evidenceGroups([a,{...b,inputDigest:'other'}]).length,2)
+const structured={...a,claims:[{stableId:'C',statement:'主張',anchors:[{anchorId:'A'}],counterevidence:['反例'],conditions:['reset']}]}
+assert.deepEqual(evidenceClaims(structured)[0].counterevidence,['反例'])
+const session=createAiDecisionSession(), key=decisionKey(a,claim)
+assert.throws(()=>session.record(key,a,claim))
+session.edit(key,{decision:'hold',reason:' 原文を確認する '})
+assert.equal(session.record(key,a,claim).reason,'原文を確認する')
+assert.equal(session.recorded(key).decision,'hold')
+session.edit(key,{decision:'accept',reason:'確認'})
+assert.throws(()=>session.record(key,{...a,freshness:{state:'stale'}},claim))
+assert.throws(()=>session.record('wrong',a,claim))
+
+class Element{
+  constructor(tag){this.tag=tag;this.children=[];this.style={};this.textContent='';this.value=''}
+  append(...children){this.children.push(...children)}
+  replaceChildren(...children){this.children=children}
+  setAttribute(){}
+}
+const doc={createElement:t=>new Element(t)}
+function flatten(e){return [e,...e.children.flatMap(flatten)]}
+let jumped=null
+const view=renderAiEvidenceComparison(doc,[a,b],{session,onEvidence:ref=>jumped=ref})
+const elements=flatten(view)
+assert.ok(elements.some(e=>e.textContent.includes('反証の提示なし')))
+elements.find(e=>e.textContent==='原文へ').onclick()
+assert.equal(jumped.artifactId,'rtl')
+elements.find(e=>e.textContent==='この主張を判断').onclick()
+assert.ok(flatten(view).some(e=>e.textContent.includes('外部送信なし')))
+const controls=flatten(view), select=controls.find(e=>e.tag==='select'), reason=controls.find(e=>e.tag==='textarea')
+select.value='reject';select.onchange();reason.value='根拠不足';reason.oninput()
+controls.find(e=>e.textContent==='セッションに記録').onclick()
+assert.equal(session.recorded(decisionKey(a,evidenceClaims(a)[0])).decision,'reject')
+const src=readFileSync(new URL('../viewer/features/ai-review/ai-judgment-evidence.mjs',import.meta.url),'utf8')
+for(const forbidden of ['fetch(','XMLHttpRequest','WebSocket','sendBeacon','/api/'])assert.ok(!src.includes(forbidden))
+console.log('AI judgment evidence and session decisions: PASS')

@@ -134,6 +134,14 @@
         "id"
       ],
       "additionalProperties": false,
+      "dependentRequired": {
+        "snapshotId": [
+          "profileId"
+        ],
+        "profileId": [
+          "snapshotId"
+        ]
+      },
       "properties": {
         "layer": {
           "enum": [
@@ -145,9 +153,35 @@
         },
         "id": {
           "type": "string",
-          "minLength": 1
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+        },
+        "snapshotId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+        },
+        "profileId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
         }
-      }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "layer": {
+                "const": "intent"
+              }
+            }
+          },
+          "then": {
+            "not": {
+              "required": [
+                "snapshotId"
+              ]
+            }
+          }
+        }
+      ]
     },
     "node": {
       "type": "object",
@@ -312,6 +346,22 @@
           "kind": {
             "const": "Assignment"
           },
+          "targetRef": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+          },
+          "exprRef": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+          },
+          "guardRefs": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+            },
+            "uniqueItems": true
+          },
           "updatePhase": {
             "enum": [
               "blocking",
@@ -319,7 +369,31 @@
               "continuous",
               "unknown"
             ]
+          },
+          "processRef": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
           }
+        },
+        "propertyNames": {
+          "enum": [
+            "basis",
+            "diagnosticRefs",
+            "exprRef",
+            "guardRefs",
+            "id",
+            "kind",
+            "layer",
+            "observation",
+            "origin",
+            "processRef",
+            "profileId",
+            "quality",
+            "snapshotId",
+            "specVersion",
+            "targetRef",
+            "updatePhase"
+          ]
         }
       }
     },
@@ -342,7 +416,188 @@
         "properties": {
           "kind": {
             "const": "Connection"
+          },
+          "sourceEndpoints": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+            },
+            "minItems": 1,
+            "uniqueItems": true
+          },
+          "targetEndpoints": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+            },
+            "minItems": 1,
+            "uniqueItems": true
+          },
+          "bitMapping": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "sourceEndpointId": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+                },
+                "targetEndpointId": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+                },
+                "sourceLsbOffset": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "targetLsbOffset": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "length": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "order": {
+                  "enum": [
+                    "forward",
+                    "reverse"
+                  ]
+                },
+                "sourceDeclaredRange": {
+                  "type": "object",
+                  "properties": {
+                    "left": {
+                      "type": "integer"
+                    },
+                    "right": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "left",
+                    "right"
+                  ],
+                  "additionalProperties": false
+                },
+                "targetDeclaredRange": {
+                  "type": "object",
+                  "properties": {
+                    "left": {
+                      "type": "integer"
+                    },
+                    "right": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "left",
+                    "right"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "sourceEndpointId",
+                "targetEndpointId",
+                "sourceLsbOffset",
+                "targetLsbOffset",
+                "length",
+                "order"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "conversion": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "enum": [
+                  "none",
+                  "sign_extend",
+                  "zero_extend",
+                  "truncate",
+                  "cast"
+                ]
+              },
+              "sourceWidth": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^[1-9][0-9]*$"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "targetWidth": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^[1-9][0-9]*$"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "kind",
+              "sourceWidth",
+              "targetWidth"
+            ],
+            "additionalProperties": false
+          },
+          "sourceSpans": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "artifactId",
+                "start",
+                "end"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "artifactId": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "start": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "end": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
           }
+        },
+        "propertyNames": {
+          "enum": [
+            "basis",
+            "bitMapping",
+            "conversion",
+            "diagnosticRefs",
+            "id",
+            "kind",
+            "layer",
+            "observation",
+            "origin",
+            "profileId",
+            "quality",
+            "snapshotId",
+            "sourceEndpoints",
+            "sourceSpans",
+            "specVersion",
+            "targetEndpoints"
+          ]
         }
       }
     },
@@ -368,13 +623,76 @@
           "kind": {
             "const": "Conversion"
           },
+          "connectionRef": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+          },
+          "conversion": {
+            "enum": [
+              "sign_extend",
+              "zero_extend",
+              "truncate",
+              "cast"
+            ]
+          },
+          "sourceEndpointId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+          },
+          "targetEndpointId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+          },
+          "sourceWidth": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1
+              },
+              {
+                "const": "unknown"
+              }
+            ]
+          },
+          "targetWidth": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1
+              },
+              {
+                "const": "unknown"
+              }
+            ]
+          },
           "widthState": {
             "enum": [
               "known",
-              "unknown",
-              "unsupported"
+              "unknown"
             ]
           }
+        },
+        "propertyNames": {
+          "enum": [
+            "basis",
+            "connectionRef",
+            "conversion",
+            "diagnosticRefs",
+            "id",
+            "kind",
+            "layer",
+            "observation",
+            "origin",
+            "profileId",
+            "quality",
+            "snapshotId",
+            "sourceEndpointId",
+            "sourceWidth",
+            "specVersion",
+            "targetEndpointId",
+            "targetWidth",
+            "widthState"
+          ]
         }
       }
     },
@@ -398,6 +716,14 @@
           "kind": {
             "const": "Dependency"
           },
+          "fromRef": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+          },
+          "toRef": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+          },
           "dependencyKind": {
             "enum": [
               "data",
@@ -413,7 +739,35 @@
               "conservative",
               "unknown"
             ]
+          },
+          "guardRefs": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+            },
+            "uniqueItems": true
           }
+        },
+        "propertyNames": {
+          "enum": [
+            "basis",
+            "certainty",
+            "dependencyKind",
+            "diagnosticRefs",
+            "fromRef",
+            "guardRefs",
+            "id",
+            "kind",
+            "layer",
+            "observation",
+            "origin",
+            "profileId",
+            "quality",
+            "snapshotId",
+            "specVersion",
+            "toRef"
+          ]
         }
       }
     },
@@ -437,6 +791,10 @@
           "kind": {
             "const": "DesignUnit"
           },
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
           "unitKind": {
             "enum": [
               "module",
@@ -444,7 +802,51 @@
               "package",
               "unknown"
             ]
+          },
+          "declarationRefs": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+            },
+            "uniqueItems": true
+          },
+          "parameterRefs": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+            },
+            "uniqueItems": true
+          },
+          "portRefs": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+            },
+            "uniqueItems": true
           }
+        },
+        "propertyNames": {
+          "enum": [
+            "basis",
+            "declarationRefs",
+            "diagnosticRefs",
+            "id",
+            "kind",
+            "layer",
+            "name",
+            "observation",
+            "origin",
+            "parameterRefs",
+            "portRefs",
+            "profileId",
+            "quality",
+            "snapshotId",
+            "specVersion",
+            "unitKind"
+          ]
         }
       }
     },
@@ -474,6 +876,10 @@
               "unknown"
             ]
           },
+          "signalRef": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+          },
           "edge": {
             "enum": [
               "posedge",
@@ -481,7 +887,34 @@
               "none",
               "unknown"
             ]
+          },
+          "relationRefs": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+            },
+            "uniqueItems": true
           }
+        },
+        "propertyNames": {
+          "enum": [
+            "basis",
+            "diagnosticRefs",
+            "domainKind",
+            "edge",
+            "id",
+            "kind",
+            "layer",
+            "observation",
+            "origin",
+            "profileId",
+            "quality",
+            "relationRefs",
+            "signalRef",
+            "snapshotId",
+            "specVersion"
+          ]
         }
       }
     },
@@ -502,7 +935,128 @@
         "properties": {
           "kind": {
             "const": "Endpoint"
+          },
+          "instanceRef": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+          },
+          "portOrSignalRef": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+          },
+          "selection": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "const": "whole"
+                  }
+                },
+                "required": [
+                  "kind"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "const": "packed_slice"
+                  },
+                  "left": {
+                    "type": "integer"
+                  },
+                  "right": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "left",
+                  "right"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "const": "unpacked_index"
+                  },
+                  "index": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "index"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "const": "dynamic"
+                  },
+                  "certainty": {
+                    "const": "unknown"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "certainty"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "const": "dynamic"
+                  },
+                  "certainty": {
+                    "enum": [
+                      "unknown",
+                      "conservative"
+                    ]
+                  },
+                  "low": {
+                    "type": "integer"
+                  },
+                  "high": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "certainty",
+                  "low",
+                  "high"
+                ],
+                "additionalProperties": false
+              }
+            ]
           }
+        },
+        "propertyNames": {
+          "enum": [
+            "basis",
+            "diagnosticRefs",
+            "id",
+            "instanceRef",
+            "kind",
+            "layer",
+            "observation",
+            "origin",
+            "portOrSignalRef",
+            "profileId",
+            "quality",
+            "selection",
+            "snapshotId",
+            "specVersion"
+          ]
         }
       }
     },
@@ -523,8 +1077,84 @@
         "properties": {
           "kind": {
             "const": "Instance"
+          },
+          "pathSegments": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "minItems": 1
+          },
+          "parentRef": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "parameterBindings": {
+            "type": "object"
+          },
+          "definitionRef": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+          },
+          "unresolvedReason": {
+            "type": "string",
+            "minLength": 1
           }
-        }
+        },
+        "propertyNames": {
+          "enum": [
+            "basis",
+            "definitionRef",
+            "diagnosticRefs",
+            "id",
+            "kind",
+            "layer",
+            "observation",
+            "origin",
+            "parameterBindings",
+            "parentRef",
+            "pathSegments",
+            "profileId",
+            "quality",
+            "snapshotId",
+            "specVersion",
+            "unresolvedReason"
+          ]
+        },
+        "allOf": [
+          {
+            "oneOf": [
+              {
+                "required": [
+                  "definitionRef"
+                ],
+                "not": {
+                  "required": [
+                    "unresolvedReason"
+                  ]
+                }
+              },
+              {
+                "required": [
+                  "unresolvedReason"
+                ],
+                "not": {
+                  "required": [
+                    "definitionRef"
+                  ]
+                }
+              }
+            ]
+          }
+        ]
       }
     },
     {
@@ -545,7 +1175,61 @@
         "properties": {
           "kind": {
             "const": "Operation"
+          },
+          "phaseRefs": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+            },
+            "uniqueItems": true
+          },
+          "resourceRefs": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+            },
+            "uniqueItems": true
+          },
+          "guardRefs": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+            },
+            "uniqueItems": true
+          },
+          "effectRefs": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+            },
+            "uniqueItems": true
+          },
+          "layer": {
+            "const": "intent"
           }
+        },
+        "propertyNames": {
+          "enum": [
+            "basis",
+            "diagnosticRefs",
+            "effectRefs",
+            "guardRefs",
+            "id",
+            "kind",
+            "layer",
+            "observation",
+            "origin",
+            "phaseRefs",
+            "profileId",
+            "quality",
+            "resourceRefs",
+            "snapshotId",
+            "specVersion"
+          ]
         }
       }
     },
@@ -569,6 +1253,14 @@
           "kind": {
             "const": "Port"
           },
+          "ownerRef": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
           "direction": {
             "enum": [
               "input",
@@ -577,8 +1269,68 @@
               "ref",
               "unsupported"
             ]
+          },
+          "typeRef": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+          },
+          "domainRefs": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+            },
+            "uniqueItems": true
+          },
+          "unsupportedReason": {
+            "type": "string",
+            "minLength": 1
           }
-        }
+        },
+        "propertyNames": {
+          "enum": [
+            "basis",
+            "diagnosticRefs",
+            "direction",
+            "domainRefs",
+            "id",
+            "kind",
+            "layer",
+            "name",
+            "observation",
+            "origin",
+            "ownerRef",
+            "profileId",
+            "quality",
+            "snapshotId",
+            "specVersion",
+            "typeRef",
+            "unsupportedReason"
+          ]
+        },
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "direction": {
+                  "const": "unsupported"
+                }
+              }
+            },
+            "then": {
+              "required": [
+                "unsupportedReason"
+              ]
+            },
+            "else": {
+              "not": {
+                "required": [
+                  "unsupportedReason"
+                ]
+              }
+            }
+          }
+        ]
       }
     },
     {
@@ -600,6 +1352,10 @@
           "kind": {
             "const": "Process"
           },
+          "ownerRef": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+          },
           "processKind": {
             "enum": [
               "comb",
@@ -608,7 +1364,42 @@
               "continuous",
               "unknown"
             ]
+          },
+          "eventRefs": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+            },
+            "uniqueItems": true
+          },
+          "assignmentRefs": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+            },
+            "uniqueItems": true
           }
+        },
+        "propertyNames": {
+          "enum": [
+            "assignmentRefs",
+            "basis",
+            "diagnosticRefs",
+            "eventRefs",
+            "id",
+            "kind",
+            "layer",
+            "observation",
+            "origin",
+            "ownerRef",
+            "processKind",
+            "profileId",
+            "quality",
+            "snapshotId",
+            "specVersion"
+          ]
         }
       }
     },
@@ -630,6 +1421,10 @@
           "kind": {
             "const": "Resource"
           },
+          "ownerRef": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+          },
           "resourceKind": {
             "enum": [
               "bank",
@@ -638,7 +1433,33 @@
               "queue",
               "other"
             ]
+          },
+          "identityKeys": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "minItems": 1
           }
+        },
+        "propertyNames": {
+          "enum": [
+            "basis",
+            "diagnosticRefs",
+            "id",
+            "identityKeys",
+            "kind",
+            "layer",
+            "observation",
+            "origin",
+            "ownerRef",
+            "profileId",
+            "quality",
+            "resourceKind",
+            "snapshotId",
+            "specVersion"
+          ]
         }
       }
     },
@@ -661,6 +1482,18 @@
           "kind": {
             "const": "Signal"
           },
+          "ownerRef": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "typeRef": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+          },
           "storageKind": {
             "enum": [
               "net",
@@ -668,6 +1501,25 @@
               "parameter"
             ]
           }
+        },
+        "propertyNames": {
+          "enum": [
+            "basis",
+            "diagnosticRefs",
+            "id",
+            "kind",
+            "layer",
+            "name",
+            "observation",
+            "origin",
+            "ownerRef",
+            "profileId",
+            "quality",
+            "snapshotId",
+            "specVersion",
+            "storageKind",
+            "typeRef"
+          ]
         }
       }
     },
@@ -693,6 +1545,21 @@
           "kind": {
             "const": "Type"
           },
+          "typeKind": {
+            "enum": [
+              "Bool",
+              "Int",
+              "UInt",
+              "Bits",
+              "Enum",
+              "Quantity",
+              "Ref",
+              "Array",
+              "Record",
+              "Text",
+              "Unknown"
+            ]
+          },
           "widthState": {
             "enum": [
               "known",
@@ -714,28 +1581,327 @@
               "unknown"
             ]
           },
-          "typeKind": {
-            "enum": [
-              "Bool",
-              "Int",
-              "UInt",
-              "Bits",
-              "Enum",
-              "Quantity",
-              "Ref",
-              "Array",
-              "Record",
-              "Text",
-              "Unknown"
+          "dimensions": {
+            "type": "object",
+            "properties": {
+              "packed": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "left": {
+                      "type": "integer"
+                    },
+                    "right": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "left",
+                    "right"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "unpacked": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "count": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "direction": {
+                      "enum": [
+                        "ascending",
+                        "descending"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "count",
+                    "direction"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "packed",
+              "unpacked"
+            ],
+            "additionalProperties": false
+          },
+          "unit": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "domain": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
             ]
           },
           "width": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "pattern": "^[1-9][0-9]*$"
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[1-9][0-9]*$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "widthReason": {
+            "type": "string",
+            "minLength": 1
+          },
+          "refKind": {
+            "enum": [
+              "Assignment",
+              "Connection",
+              "Conversion",
+              "Dependency",
+              "DesignUnit",
+              "Domain",
+              "Endpoint",
+              "Instance",
+              "Operation",
+              "Port",
+              "Process",
+              "Resource",
+              "Signal",
+              "Type"
+            ]
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "typeRef": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+                },
+                "required": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "name",
+                "typeRef",
+                "required"
+              ],
+              "additionalProperties": false
+            }
           }
+        },
+        "propertyNames": {
+          "enum": [
+            "basis",
+            "diagnosticRefs",
+            "dimensions",
+            "domain",
+            "fields",
+            "id",
+            "kind",
+            "layer",
+            "logicStates",
+            "observation",
+            "origin",
+            "profileId",
+            "quality",
+            "refKind",
+            "signedness",
+            "snapshotId",
+            "specVersion",
+            "typeKind",
+            "unit",
+            "width",
+            "widthReason",
+            "widthState"
+          ]
+        },
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "widthState": {
+                  "const": "known"
+                }
+              }
+            },
+            "then": {
+              "required": [
+                "width"
+              ],
+              "properties": {
+                "width": {
+                  "type": "string",
+                  "pattern": "^[1-9][0-9]*$"
+                }
+              },
+              "not": {
+                "required": [
+                  "widthReason"
+                ]
+              }
+            },
+            "else": {
+              "required": [
+                "width",
+                "widthReason"
+              ],
+              "properties": {
+                "width": {
+                  "type": "null"
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "typeKind": {
+                  "const": "Ref"
+                }
+              }
+            },
+            "then": {
+              "required": [
+                "refKind"
+              ]
+            },
+            "else": {
+              "not": {
+                "required": [
+                  "refKind"
+                ]
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "typeKind": {
+                  "const": "Record"
+                }
+              }
+            },
+            "then": {
+              "required": [
+                "fields"
+              ]
+            },
+            "else": {
+              "not": {
+                "required": [
+                  "fields"
+                ]
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "layer": {
+            "const": "evidence"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "observation"
+        ],
+        "properties": {
+          "observation": {
+            "type": "object",
+            "properties": {
+              "command": {
+                "type": "string",
+                "minLength": 1
+              },
+              "input": {
+                "type": "string",
+                "minLength": 1
+              },
+              "result": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "command",
+              "input",
+              "result"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "else": {
+        "not": {
+          "required": [
+            "observation"
+          ]
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "layer": {
+            "const": "intent"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "specVersion": {
+            "type": "string",
+            "minLength": 1
+          },
+          "basis": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "else": {
+        "not": {
+          "anyOf": [
+            {
+              "required": [
+                "specVersion"
+              ]
+            },
+            {
+              "required": [
+                "basis"
+              ]
+            }
+          ]
         }
       }
     }

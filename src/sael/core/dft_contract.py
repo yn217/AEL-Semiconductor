@@ -15,7 +15,18 @@ def _verdict(findings, unknowns):
     return UNKNOWN if unknowns else OK
 
 
+def _marker(value):
+    """Undetermined marker ({"status": ...}) from the loader: a status, never a value."""
+    return isinstance(value, dict) and "status" in value
+
+
+def _shown(value):
+    return "unknown" if _marker(value) else value
+
+
 def _flag(value, name):
+    if _marker(value):
+        return None
     if value is not None and type(value) is not bool:
         raise ValueError(f"{name} must be True, False or None")
     return value
@@ -71,7 +82,7 @@ def scan_phase(scan_enable, capture_pulse=None):
 def check_scan_phases(phase_expectations):
     """{'shift': expectation|None, 'capture': expectation|None}: both must be defined and distinct."""
     findings, unknowns = [], []
-    shift, capture = phase_expectations.get("shift"), phase_expectations.get("capture")
+    shift, capture = (None if _marker(v) else v for v in (phase_expectations.get("shift"), phase_expectations.get("capture")))
     for name, value in (("shift", shift), ("capture", capture)):
         if value is None:
             unknowns.append(dict(code="PHASE_EXPECTATION_MISSING", phase=name))
@@ -82,31 +93,46 @@ def check_scan_phases(phase_expectations):
 
 def check_memory_assignment(target_memories, assignments):
     """target_memories: [memoryRef]|None. assignments: [{memoryRef, algorithmRef}]|None (MemoryTest records)."""
-    if target_memories is None or assignments is None:
+    if _marker(target_memories) or _marker(assignments) or target_memories is None or assignments is None:
         return dict(status=UNKNOWN, findings=[], unknowns=[dict(code="MEMORY_LIST_UNDEFINED")])
-    findings, assigned = [], {}
+    findings, unknowns, assigned = [], [], {}
     for item in assignments:
         ref = item.get("memoryRef")
+        if _marker(ref):
+            unknowns.append(dict(code="ASSIGNMENT_REF_UNKNOWN"))
+            continue
         if ref in assigned:
             findings.append(dict(code="DUPLICATE_ASSIGNMENT", memoryRef=ref))
         assigned[ref] = item
+    targets = []
     for ref in target_memories:
+        if _marker(ref):
+            unknowns.append(dict(code="TARGET_MEMORY_UNKNOWN"))
+            continue
+        targets.append(ref)
         if ref not in assigned:
-            findings.append(dict(code="UNASSIGNED_MEMORY", memoryRef=ref))
+            if unknowns:
+                unknowns.append(dict(code="UNASSIGNED_UNDETERMINED", memoryRef=ref))
+            else:
+                findings.append(dict(code="UNASSIGNED_MEMORY", memoryRef=ref))
+        elif _marker(assigned[ref].get("algorithmRef")):
+            unknowns.append(dict(code="ALGORITHM_UNKNOWN", memoryRef=ref))
         elif not assigned[ref].get("algorithmRef"):
             findings.append(dict(code="NO_ALGORITHM", memoryRef=ref))
     for ref in assigned:
-        if ref not in target_memories:
+        if ref not in targets:
             findings.append(dict(code="ASSIGNED_NOT_TARGET", memoryRef=ref))
-    return dict(status=_verdict(findings, []), findings=findings, unknowns=[])
+    return dict(status=_verdict(findings, unknowns), findings=findings, unknowns=unknowns)
 
 
 def check_memory_test_expectations(expectations, repair_policy=None):
     """expectations: {event: expectation|None} for start/done/fail/repair/recovery_init; each is its own expectation.
     repair_policy 'none' makes repair not applicable; None leaves its applicability unknown."""
     findings, unknowns, per_event, seen = [], [], {}, {}
+    if _marker(repair_policy):
+        repair_policy = None
     for event in MEMORY_EVENTS:
-        value = expectations.get(event)
+        value = None if _marker(expectations.get(event)) else expectations.get(event)
         if event == "repair" and repair_policy == "none":
             per_event[event] = "not_applicable"
         elif value is None:
@@ -143,8 +169,9 @@ def keep_coverage_separate(records):
     functional coverage, and no combined number is ever produced."""
     groups, unknowns = {"atpg": [], "functional": []}, []
     for record in records:
-        if record.get("kind") in groups:
-            groups[record["kind"]].append(record)
+        kind = record.get("kind")
+        if isinstance(kind, str) and kind in groups:
+            groups[kind].append(record)
         else:
             unknowns.append(dict(code="COVERAGE_KIND_UNKNOWN", record=record))
     return dict(status=UNKNOWN if unknowns else OK, groups=groups, unknowns=unknowns)
@@ -152,7 +179,7 @@ def keep_coverage_separate(records):
 
 def check_atpg_config(evidence_config, current_config):
     """Old ATPG evidence for a different configuration is stale, not a current pass (DFT-D05)."""
-    if evidence_config is None or current_config is None:
+    if _marker(evidence_config) or _marker(current_config) or evidence_config is None or current_config is None:
         return UNKNOWN
     return OK if evidence_config == current_config else "stale"
 
@@ -176,7 +203,7 @@ def _label(rec):
 
 
 def _present(value):
-    return value not in (None, "", [], {})
+    return not _marker(value) and value not in (None, "", [], {})
 
 
 def _ids(records, findings, kind):
@@ -225,7 +252,8 @@ def chain_list(chains, modes):
     owner = {}
     for chain in chains:
         elements = chain.get("orderedElementRefs")
-        row = dict(_label(chain), modeRef=chain.get("modeRef"), clockDomainRef=chain.get("clockDomainRef") or "unknown",
+        row = dict(_label(chain), modeRef=_shown(chain.get("modeRef")),
+                   clockDomainRef=chain["clockDomainRef"] if _present(chain.get("clockDomainRef")) else "unknown",
                    elementCount=len(elements) if isinstance(elements, list) else "unknown")
         if not isinstance(elements, list) or not elements:
             findings.append(dict(code="CHAIN_ELEMENTS_UNKNOWN", **_label(chain)))
@@ -235,10 +263,10 @@ def chain_list(chains, modes):
                     findings.append(dict(code="ELEMENT_IN_MULTIPLE_CHAINS", element=element, id=chain.get("id"),
                                          other=owner[element]))
                 owner.setdefault(element, chain.get("id"))
-        if not chain.get("clockDomainRef"):
+        if not _present(chain.get("clockDomainRef")):
             findings.append(dict(code="CHAIN_CLOCK_UNKNOWN", **_label(chain)))
-        if chain.get("modeRef") not in mode_ids:
-            findings.append(dict(code="CHAIN_MODE_MISSING", **_label(chain), modeRef=chain.get("modeRef")))
+        if _marker(chain.get("modeRef")) or chain.get("modeRef") not in mode_ids:
+            findings.append(dict(code="CHAIN_MODE_MISSING", **_label(chain), modeRef=_shown(chain.get("modeRef"))))
         phases = chain.get("phases")
         if phases is None:
             row["phases"] = "unknown"
@@ -256,25 +284,44 @@ def memory_assignment(memories, tests):
     _ids(memories, findings, "memory")
     by_memory = {}
     for test in tests:
-        by_memory.setdefault(test.get("memoryRef"), []).append(test)
+        if not _marker(test.get("memoryRef")):
+            by_memory.setdefault(test.get("memoryRef"), []).append(test)
     known = {m.get("id") for m in memories}
     for mem in memories:
         assigned = by_memory.get(mem.get("id"), [])
         if assigned:
             status = "assigned"
         elif mem.get("outOfScope") is True:
-            status = "outOfScope"
+            if _exclusion_basis(mem):
+                status = "outOfScope"
+            else:
+                status = "unknown"
+                findings.append(dict(code="MEMORY_EXCLUSION_UNSUPPORTED", **_label(mem)))
         else:
             status = "unassigned"
             findings.append(dict(code="MEMORY_UNASSIGNED", **_label(mem)))
-        rows.append(dict(_label(mem), status=status, testRefs=[t.get("id") for t in assigned]))
+        row = dict(_label(mem), status=status, testRefs=[t.get("id") for t in assigned],
+                   repairPolicies=[_shown(t.get("repairPolicy")) if _present(t.get("repairPolicy")) else "unknown"
+                                   for t in assigned])
+        if status == "outOfScope":
+            row.update(exclusionReason=mem["outOfScopeReason"], anchorRef=mem["sourceAnchorRefs"][0])
+        rows.append(row)
     for test in tests:
-        if test.get("memoryRef") not in known:
+        if _marker(test.get("memoryRef")):
+            findings.append(dict(code="TEST_MEMORY_UNKNOWN", **_label(test)))
+        elif test.get("memoryRef") not in known:
             findings.append(dict(code="TEST_MEMORY_MISSING", **_label(test), memoryRef=test.get("memoryRef")))
         for key in ("algorithmRef", "startEvent", "doneEvent", "resultRule"):
             if not _present(test.get(key)):
                 findings.append(dict(code=key.upper() + "_UNKNOWN", **_label(test)))
     return dict(rows=rows, findings=findings)
+
+
+def _exclusion_basis(record):
+    reason = record.get("outOfScopeReason")
+    refs = record.get("sourceAnchorRefs")
+    return (isinstance(reason, str) and bool(reason.strip()) and isinstance(refs, list)
+            and bool(refs) and all(isinstance(r, str) and r for r in refs))
 
 
 def external_report(tests, report, profile, snapshot):
@@ -295,11 +342,15 @@ def external_report(tests, report, profile, snapshot):
         results[ref] = r
     for test in tests:
         res = results.get(test.get("id"))
-        row = dict(_label(test), memoryRef=test.get("memoryRef"))
+        applicable = "not_applicable" if test.get("outOfScope") is True and _exclusion_basis(test) else "unknown"
+        row = dict(_label(test), memoryRef=test.get("memoryRef"), applicability=applicable, execution="unknown")
+        if applicable == "not_applicable":
+            row.update(exclusionReason=test["outOfScopeReason"], anchorRef=test["sourceAnchorRefs"][0])
         if test.get("id") in duplicate:
             row["result"] = "unknown"
         elif res is None:
             row["result"] = "notRun"
+            row["execution"] = "notRecorded"
         elif res.get("result") not in RESULTS:
             row["result"] = "unknown"
             findings.append(dict(code="REPORT_RESULT_UNKNOWN", **_label(test)))
@@ -308,11 +359,26 @@ def external_report(tests, report, profile, snapshot):
             findings.append(dict(code="REPORT_SCOPE_UNKNOWN", **_label(test)))
         elif res.get("profile") != profile or res.get("snapshot") != snapshot:
             row["result"] = "stale"
+            row["execution"] = "stale"
             row["reportedResult"] = res["result"]
             findings.append(dict(code="REPORT_STALE", **_label(test), profile=res.get("profile"),
                                  snapshot=res.get("snapshot")))
         else:
             row["result"] = res["result"]
+            if res["result"] == "outOfScope":
+                if _exclusion_basis(res):
+                    row["applicability"] = "not_applicable"
+                    row["execution"] = "notRecorded"
+                    row["exclusionReason"] = res["outOfScopeReason"]
+                    row["sourceAnchorRefs"] = res["sourceAnchorRefs"]
+                    row["anchorRef"] = res["sourceAnchorRefs"][0]
+                else:
+                    row["result"] = "unknown"
+                    findings.append(dict(code="REPORT_EXCLUSION_UNSUPPORTED", **_label(test)))
+            else:
+                row["execution"] = "notRun" if res["result"] == "notRun" else "recorded"
+                if row["execution"] == "recorded" and applicable == "not_applicable":
+                    findings.append(dict(code="REPORT_APPLICABILITY_CONFLICT", **_label(test)))
             if "anchorRef" in res:
                 row["reportAnchorRef"] = res["anchorRef"]
         rows.append(row)

@@ -5,7 +5,7 @@ into one response. It never runs a provider, sends data, creates a Review or app
 Nothing is persisted: question/answer history storage waits for the storage boundary (#26).
 """
 import reviews
-from ai_answer_preview import check_citations, preview_answer
+from ai_answer_preview import answer_digest, check_citations, preview_answer
 from ai_answer_review import compare_answers, freshness
 from ai_judgment_freshness import reask_candidate
 from subscription_status import read_status
@@ -28,6 +28,30 @@ def _axes(model, preview):
         traces.append(dict(traceId=ref, reviewState=reviews.describe(model, record)['reviewState']))
     return dict(aiJudgment=dict(verdict=preview['verdict'], status='candidate_review'),
                 traceReview=traces, executionEvidence='none', approval='none')
+
+
+def _previous_version(model, answer):
+    return (isinstance(answer, dict) and isinstance(answer.get('snapshotId'), str)
+            and (answer['snapshotId'] != model.snapshot_id or answer.get('profileId') != model.profile))
+
+
+def _previous_judgment(model, item, entry, current):
+    answer = entry['answer']
+    if (not isinstance(answer.get('modelLabel'), str) or not isinstance(answer.get('summary'), str)
+            or answer.get('verdict') not in ('supported', 'contradicted', 'insufficient')
+            or not isinstance(answer.get('limitations'), list) or not isinstance(answer.get('findings'), list)):
+        item.update(state='rejected', error='Invalid answer content', axes=dict(
+            aiJudgment=dict(verdict=None, status='rejected'), traceReview=[], executionEvidence='none', approval='none'))
+        return item
+    digest = answer_digest(answer)
+    record = dict(id=digest, snapshot=answer['snapshotId'], dependencies=entry.get('dependencies', {}))
+    item.update(state='stale-version', modelId=answer['modelLabel'] + '（自己申告）', verdict=answer['verdict'],
+                summary=answer['summary'], limitations=answer['limitations'], inputDigest=digest,
+                citations=check_citations(model, answer), freshness=freshness(record, current),
+                reask=reask_candidate(record, current), axes=dict(
+                    aiJudgment=dict(verdict=answer['verdict'], status='stale-version'), traceReview=[],
+                    executionEvidence='none', approval='none'))
+    return item
 
 
 def build(model, body, send_enabled=False):
@@ -66,6 +90,9 @@ def build(model, body, send_enabled=False):
             hidden += 1
             continue
         item = dict(index=index, lane=lane)
+        if _previous_version(model, entry['answer']):
+            items.append(_previous_judgment(model, item, entry, current))
+            continue
         try:
             preview = preview_answer(model, entry['answer'])
         except (ValueError, KeyError, TypeError) as exc:

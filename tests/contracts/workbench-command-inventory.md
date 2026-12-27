@@ -4,6 +4,7 @@ tests/contracts/workbench-command-inventory.json と viewer/app/index.html か�
 
 | キー | ラベル | 種別 | 面 | 移設先 | 対象 | 活性条件 | 初期状態 |
 |---|---|---|---|---|---|---|---|
+| workflow-navigator-open | 作業ナビ | static | work-tabs | work-tabs | 現在のプロジェクトの作業ナビ | ワークフローの初期化後に有効(app.js bindLazyButton) | disabled |
 | fresh | 新版を開く | static | header | header | 索引・ビュー全体(新版/再接続/索引停止) | 既定は非表示。新版あり・索引の問題・索引作成中・キャンセル後・接続断のとき表示(app.js 5531/5537, bootstrap.js) | hidden |
 | index-preview-open | 原文を比較 | static | header | header | 索引の原文プレビュー | 常時表示(app.js 322 で hidden=false) | enabled |
 | project-open | プロジェクト | static | global-menu | menu:ファイル | プロジェクト設定全体 | HTML既定で常時有効 | enabled |

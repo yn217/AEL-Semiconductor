@@ -75,6 +75,8 @@ def classify_stimulus(left, right, legal=None):
 
 def scope_mismatch(left_input, right_input):
     """Field names of the comparison scope that differ or are missing."""
+    if not isinstance(left_input, dict) or not isinstance(right_input, dict):
+        return list(SCOPE_FIELDS)
     return [f for f in SCOPE_FIELDS
             if not left_input.get(f) or left_input.get(f) != right_input.get(f)]
 
@@ -103,13 +105,20 @@ def compare_pattern_signatures(left, right, comparison, legal=None):
     if relation["result"] in UNJUDGED_STATUSES or relation["result"] in ("unknown", "empty"):
         return {"classification": "unknown", "reason": "stimulus relation unresolved", "stimulus": relation}
     a, b = left.get("expectedChecks"), right.get("expectedChecks")
-    if not isinstance(a, list) or not isinstance(b, list) or not a or not b:
+    if not isinstance(a, list) or not isinstance(b, list) or not a or not b or not all(isinstance(c, dict) for c in a + b):
         return {"classification": "unknown", "reason": "checkpoints unresolved", "stimulus": relation}
     pairs = [(i, j) for i, x in enumerate(a) for j, y in enumerate(b) if checkpoint_matches(x, y) == "match"]
     unmatched_a = [i for i in range(len(a)) if not any(i == x for x, _ in pairs)]
     unmatched_b = [i for i in range(len(b)) if not any(i == y for _, y in pairs)]
+    checkpoint_review = [dict(left=i, right=j, result=checkpoint_matches(x, y),
+                              differingFields=[k for k in ("observable", "domain", "edge", "phase", "type", "expected",
+                                                           "condition", "obligationId", "quantifier")
+                                               if k in x and k in y and x[k] != y[k]])
+                         for i, x in enumerate(a) for j, y in enumerate(b)]
     stim = relation["result"]
-    if stim == "disjoint":
+    if any(r['result'] == 'unknown' for r in checkpoint_review):
+        cls = 'unknown'
+    elif stim == "disjoint":
         cls = "distinct"
     elif unmatched_a or unmatched_b:
         cls = "partial_overlap"
@@ -121,7 +130,7 @@ def compare_pattern_signatures(left, right, comparison, legal=None):
     else:
         cls = "partial_overlap"
     return {"classification": cls, "stimulus": relation, "matchedCheckpointPairs": pairs,
-            "unmatchedLeft": unmatched_a, "unmatchedRight": unmatched_b}
+            "unmatchedLeft": unmatched_a, "unmatchedRight": unmatched_b, "checkpointReview": checkpoint_review}
 
 
 def _valid_cover(entry):
@@ -186,6 +195,12 @@ def refuted_keys(refutations):
     return {r["obligationRef"] for r in (refutations or []) if r.get("witnesses")}
 
 
+def unresolved_refutation_keys(refutations):
+    return {r['obligationRef'] for r in (refutations or []) if r.get('obligationRef')
+            and (r.get('solverStatus') not in ('sat', 'unsat') or r.get('queue')
+                 or r.get('verdict') == 'scope_empty')}
+
+
 def _cover_refs(pattern, key):
     """sourceRefs/evidenceRefs recorded on the cover entries of `key` (string entries carry none)."""
     refs = []
@@ -196,6 +211,24 @@ def _cover_refs(pattern, key):
     return refs
 
 
+def _declared_targets(pattern):
+    """Keep even stale or unapproved source mappings visible during reduction."""
+    return {e if isinstance(e, str) else e['key'] for e in pattern.get('covers', [])
+            if (isinstance(e, str) and e) or (isinstance(e, dict) and isinstance(e.get('key'), str) and e['key'])}
+
+
+def _checkpoint_conflict(source, survivor, key):
+    """Do not replace a known checkpoint with a contradictory or incomplete one."""
+    if 'expectedChecks' not in source or 'expectedChecks' not in survivor:
+        return False  # legacy exact mappings do not carry a signature
+    if not all(isinstance(p['expectedChecks'], list) and all(isinstance(c, dict) for c in p['expectedChecks'])
+               for p in (source, survivor)):
+        return True
+    left = [c for c in source['expectedChecks'] if c.get('obligationId') == key]
+    right = [c for c in survivor['expectedChecks'] if c.get('obligationId') == key]
+    return not left or not right or any(not any(checkpoint_matches(x, y) == 'match' for y in right) for x in left)
+
+
 def build_merge_proposal(proposal_id, remove_ids, survivor_ids, patterns, scope_digest, refutations=None):
     """MergeProposal candidate. approvable only when no removed target lacks a valid survivor cover
     and no involved obligation has a refutation witness."""
@@ -203,7 +236,7 @@ def build_merge_proposal(proposal_id, remove_ids, survivor_ids, patterns, scope_
     missing = [i for i in list(remove_ids) + list(survivor_ids) if i not in by_id]
     if missing:
         return dict(id=proposal_id, status="unknown", diagnostics=["unresolved pattern: " + i for i in missing])
-    targets = sorted(set().union(*[valid_covers(by_id[i]) for i in remove_ids])) if remove_ids else []
+    targets = sorted(set().union(*[_declared_targets(by_id[i]) for i in remove_ids])) if remove_ids else []
     diagnostics = []
     for f in COMBINE_GUARD_FIELDS:
         if len({repr(by_id[i].get(f)) for i in list(remove_ids) + list(survivor_ids)}) > 1:
@@ -218,10 +251,16 @@ def build_merge_proposal(proposal_id, remove_ids, survivor_ids, patterns, scope_
     refuted = sorted(involved_keys & refuted_keys(refutations))
     if refuted:
         diagnostics.append("refutation witness exists; not merged: " + ", ".join(refuted))
+    unresolved = sorted(involved_keys & unresolved_refutation_keys(refutations))
+    if unresolved:
+        diagnostics.append('refutation unresolved; not merged: ' + ', '.join(unresolved))
     mappings, unmatched = [], []
     for key in targets:
-        found = next((s for s in sorted(survivor_ids) if key in valid_covers(by_id[s])), None)
-        if found and not diagnostics:
+        source_ids = [i for i in remove_ids if key in _declared_targets(by_id[i])]
+        found = next((s for s in sorted(survivor_ids) if key in valid_covers(by_id[s])
+                      and not any(_checkpoint_conflict(by_id[i], by_id[s], key) for i in source_ids)), None)
+        source_valid = all(key in valid_covers(by_id[i]) for i in remove_ids if key in _declared_targets(by_id[i]))
+        if found and source_valid and not diagnostics:
             refs = []
             for i in sorted(remove_ids):
                 refs += [r for r in _cover_refs(by_id[i], key) if r not in refs]
@@ -230,6 +269,9 @@ def build_merge_proposal(proposal_id, remove_ids, survivor_ids, patterns, scope_
         else:
             unmatched.append(key)
     aliases = [dict(oldId=i, replacedBy=sorted(survivor_ids)) for i in sorted(remove_ids)]
+    source_mappings = [dict(sourcePatternRef=i, target=key,
+                            valid=key in valid_covers(by_id[i]), evidenceRefs=_cover_refs(by_id[i], key))
+                       for i in sorted(remove_ids) for key in sorted(_declared_targets(by_id[i]))]
     input_digests = {i: _digest(by_id[i]) for i in sorted(set(remove_ids) | set(survivor_ids))}
 
     def cost(ids):
@@ -237,7 +279,7 @@ def build_merge_proposal(proposal_id, remove_ids, survivor_ids, patterns, scope_
 
     return dict(id=proposal_id, status="ok", sourcePatternRefs=sorted(remove_ids),
                 survivorRefs=sorted(survivor_ids), scopeDigest=scope_digest,
-                obligationMappings=mappings, unmatchedTargets=unmatched, refutedTargets=refuted,
+                obligationMappings=mappings, sourceMappings=source_mappings, unmatchedTargets=unmatched, refutedTargets=refuted,
                 aliases=aliases, inputDigests=input_digests,
                 estimatedCostBefore=None if len(units) > 1 else cost(involved),
                 estimatedCostAfter=None if len(units) > 1 else cost(survivor_ids),
@@ -479,6 +521,8 @@ def _apply_to_store(proposal, store, refutations=None):
         stale = sorted(set(proposal.get("refutedTargets", [])) | (
             {m["target"] for m in proposal.get("obligationMappings", [])} & refuted_keys(refutations)))
         reasons += ["refutation witness exists: " + k for k in stale]
+        targets = {m['target'] for m in proposal.get('obligationMappings', [])}
+        reasons += ['refutation unresolved: ' + k for k in sorted(targets & unresolved_refutation_keys(refutations))]
     if reasons:
         return dict(applied=False, reasons=sorted(set(reasons))), store
     for pid in proposal["sourcePatternRefs"]:
@@ -497,5 +541,6 @@ def reduction_gate(proposal, before, after, refutations=None):
         reasons.append("mutation evidence unresolved")
     hit = {m["target"] for m in proposal.get("obligationMappings", [])} | set(proposal.get("unmatchedTargets", []))
     reasons += ["refutation witness: " + k for k in sorted(hit & refuted_keys(refutations))]
+    reasons += ["refutation unresolved: " + k for k in sorted(hit & unresolved_refutation_keys(refutations))]
     reasons += ["detection regression: " + m for m in detection_regressions(before or {}, after or {})]
     return dict(approvable=not reasons, reasons=sorted(set(reasons)))

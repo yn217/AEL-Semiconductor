@@ -34,7 +34,7 @@ def read_view(snapshot_id, profile_id, records):
     if not accepted:
         return _unknown(snapshot_id, profile_id, "no record accepted for this snapshot/profile", findings)
 
-    cells, relations = {}, {}
+    cells, relations, relation_ids = {}, {}, {}
     for r in accepted:
         if r["kind"] != "ClockRelation":
             continue
@@ -42,12 +42,22 @@ def read_view(snapshot_id, profile_id, records):
         if not a or not b:
             findings.append(dict(code="relation-endpoint-unknown", id=r["id"], detail="a/b clock is not stated"))
             continue
-        relation = _text(r["relation"]) or UNKNOWN
+        relation = _text(r["relation"]) if _text(r["relation"]) in ("sync", "async") else UNKNOWN
         key = tuple(sorted((a, b)))
-        relations.setdefault(key, {}).setdefault(str(r.get("mode", UNKNOWN)), set()).add(relation)
+        mode = str(r.get("mode", UNKNOWN))
+        relations.setdefault(key, {}).setdefault(mode, set()).add(relation)
+        relation_ids.setdefault((key, mode), []).append(r["id"])
         cell = cells.setdefault(f"{a}->{b}", dict(source=a, dest=b, relation=relation, crossingIds=[], findingCodes=[],
                                                   relationAnchors=[]))
         cell["relationAnchors"] = sorted(set(cell["relationAnchors"]) | {x["anchorId"] for x in r["sourceAnchors"]})
+
+    conflicted = set()
+    for key, by_mode in relations.items():
+        for mode, values in by_mode.items():
+            if len(values) > 1:
+                conflicted.add(key)
+                findings.append(dict(code="relation-conflict", id=", ".join(sorted(relation_ids[(key, mode)])),
+                                     detail="conflicting relations declared for %s/%s in mode %s" % (key + (mode,))))
 
     def relation_of(a, b):
         by_mode = relations.get(tuple(sorted((a, b))), {})
@@ -55,9 +65,12 @@ def read_view(snapshot_id, profile_id, records):
         return next(iter(values)) if len(values) == 1 else UNKNOWN
 
     for cell in cells.values():
+        pair = tuple(sorted((cell["source"], cell["dest"])))
         cell["relation"] = relation_of(cell["source"], cell["dest"])
         cell["modeRelations"] = {mode: next(iter(values)) if len(values) == 1 else UNKNOWN
-                                 for mode, values in relations[tuple(sorted((cell["source"], cell["dest"])))].items()}
+                                 for mode, values in relations[pair].items()}
+        if pair in conflicted:
+            cell["findingCodes"].append("relation-conflict")
 
     crossings, unassigned = [], []
     for r in accepted:
@@ -70,7 +83,7 @@ def read_view(snapshot_id, profile_id, records):
                     stages=r["stages"] if isinstance(r["stages"], int) and not isinstance(r["stages"], bool) else UNKNOWN,
                     relation=UNKNOWN, anchors=anchors,
                     links=dict(circuit="/".join(r["instancePath"]),
-                               sdc=_text(domains[src]["sourceRef"]) if src in domains else None,
+                               declaration=_text(domains[src]["sourceRef"]) if src in domains else None,
                                source=anchors[0] if anchors else None, evidence=None))
         if not src or not dst:
             unassigned.append(item)

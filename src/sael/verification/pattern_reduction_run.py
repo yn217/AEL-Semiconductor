@@ -12,13 +12,13 @@ import re
 from itertools import combinations
 
 from gap_refutation import ENGINE_VERSION as REFUTATION_ENGINE_VERSION, refute
-from pattern_reduction import (build_merge_proposal, classify_stimulus, greedy_reduce, reduction_diff,
+from pattern_reduction import (build_merge_proposal, classify_stimulus, compare_pattern_signatures, greedy_reduce, reduction_diff,
                                reduction_gate, valid_covers)
 
 RUN_SCHEMA = "pattern-reduction-run-0.1"
 PATTERN_REDUCTION_VERSION = "pattern-reduction-0.1"
 LIMITATIONS = ["no_external_solver", "no_independent_oracle", "plan_only", "store_not_modified"]
-REPRODUCE = "python -m unittest discover -s tests -p test_pattern_reduction_run.py"
+REPRODUCE = "python -m unittest discover -s tests/unit -p test_pattern_reduction_run.py"
 RUN_ID_PATTERN = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 
 
@@ -28,14 +28,19 @@ def _sha(obj):
 
 def _refutation_summary(refutations):
     return [dict(obligationRef=r["obligationRef"], verdict=r["verdict"], witnessCount=len(r["witnesses"]),
-                 queueCount=len(r["queue"]), limitations=r["limitations"]) for r in refutations]
+                 queueCount=len(r["queue"]), limitations=r["limitations"], solverStatus=r["solverStatus"],
+                 witnesses=r["witnesses"], queue=r["queue"], scope=r.get("scope"),
+                 checkpointReview=r.get("checkpointReview", [])) for r in refutations]
 
 
-def _pairwise_relations(patterns, universe):
+def _pairwise_relations(patterns, universe, comparison_scope=None):
     out = []
     for a, b in combinations(sorted(patterns, key=lambda p: p["id"]), 2):
         rel = classify_stimulus(valid_covers(a), valid_covers(b), legal=set(universe))
-        out.append(dict(left=a["id"], right=b["id"], result=rel["result"]))
+        comparison = dict(comparison_scope or {}, leftRef=a['id'], rightRef=b['id'])
+        signature = compare_pattern_signatures(a, b, comparison)
+        out.append(dict(left=a["id"], right=b["id"], result=rel["result"],
+                        relationBasis="obligation_mapping_only", patternComparison=signature))
     return out
 
 
@@ -55,11 +60,15 @@ def evaluate(job):
 
     if not isinstance(scope, str) or not scope:
         return unknown("scopeDigest unresolved")
+    if job.get('comparisonScope') is not None and not isinstance(job['comparisonScope'], dict):
+        return unknown('comparisonScope unresolved')
     patterns = job.get("patterns") or []
     ids = [p.get("id") for p in patterns]
     if not patterns or None in ids or len(set(ids)) != len(ids):
         return unknown("pattern ids missing or duplicated")
     try:
+        if any(item["obligation"].get("scopeDigest", scope) != scope for item in job.get("refutations", [])):
+            return unknown("refutation scope differs")
         refutations = [refute(item["obligation"], item.get("checkpoints", [])) for item in job.get("refutations", [])]
     except (KeyError, TypeError) as e:
         return unknown("refutation input unresolved: %s" % e)
@@ -85,7 +94,7 @@ def evaluate(job):
         reasons.append("obligations unsatisfied after reduction: " + ", ".join(diff["unsatisfiedAfter"]))
     reasons = sorted(set(reasons))
     return dict(base, status="ok", selected=selected, removedPatterns=removed, mandatory=sorted(mandatory),
-                pairwiseRelations=_pairwise_relations(patterns, universe),
+                pairwiseRelations=_pairwise_relations(patterns, universe, job.get("comparisonScope")),
                 refutations=_refutation_summary(refutations), obligationMappings=proposal["obligationMappings"],
                 proposal=proposal, reductionDiff=diff,
                 gate=dict(approvable=not reasons, reasons=reasons),

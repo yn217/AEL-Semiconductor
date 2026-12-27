@@ -9,7 +9,7 @@ Pure functions; nothing is read from RTL here and no state is changed.
 """
 PROCESSED = ('extracted', 'info_only', 'out_of_scope')          # 候補抽出済 / 情報のみ / 対象外候補
 OPEN = ('unprocessed', 'needs_confirmation')                      # 未処理 / 要確認
-ORIGINS = ('spec', 'rtl')
+ORIGINS = ('spec', 'rtl', 'other')
 
 
 def _done(unit):
@@ -39,35 +39,39 @@ def _units(units):
     return {u['id']: dict(u, diagnostics=list(u.get('diagnostics', [])), reviewed=u.get('reviewed', False)) for u in units}
 
 
-def extraction_status(units):
+def extraction_status(units, expected_spec_ids=None):
     by_id = _units(units)
     spec = [u for u in by_id.values() if u['origin'] == 'spec']
+    if expected_spec_ids is not None and (not isinstance(expected_spec_ids, (list, tuple, set, frozenset))
+            or not all(isinstance(i, str) and i for i in expected_spec_ids)):
+        raise ValueError('Expected specification inventory IDs')
+    expected = set(expected_spec_ids or ())
+    missing_inventory = sorted(expected - {u['id'] for u in spec})
     unfetched = sorted(u['id'] for u in spec if not u['fetched'])
     open_units = sorted(u['id'] for u in spec if u['fetched'] and not _done(u))
     done = sorted(u['id'] for u in spec if _done(u))
-    complete = bool(spec) and not unfetched and not open_units
+    complete = bool(spec) and not unfetched and not open_units and not missing_inventory
     diagnosed = {u['id']: u['diagnostics'] for u in spec if u['diagnostics']}
     return dict(complete=complete, diagnostics=diagnosed, status='complete' if complete else 'incomplete', unfetched=unfetched,
-                open=open_units, processed=done, specUnits=len(spec),
+                open=open_units, processed=done, specUnits=len(spec), missingInventory=missing_inventory,
                 rtlUnits=sorted(u['id'] for u in by_id.values() if u['origin'] == 'rtl'),
                 reason=None if complete else 'no_specification_units' if not spec else 'unfetched_or_open_units')
 
 
 def anchor_units(model, anchor_refs):
-    """SourceUnit-like rows for anchors: spec artifacts are fetched only when the anchor resolves; other artifacts are RTL-side."""
+    """Classify anchors by their actual artifact kind and resolution status."""
     rows = []
     for ref in sorted(set(anchor_refs)):
         record = model.records.get(ref) or {}
         artifact_id = record.get('artifact')
         artifact = model.records.get(artifact_id) or {}
         resolved = ref in model.resolved and record.get('kind') == 'Anchor'
-        if artifact.get('artifactKind') not in (None, 'spec'):
-            rows.append(dict(id=ref, origin='rtl', fetched=resolved, status='extracted', sourceRef=artifact_id))
-            continue
         profiles = artifact.get('profiles')
-        fetched = resolved and artifact.get('artifactKind') == 'spec' and (
+        kind = artifact.get('artifactKind') if artifact.get('kind') == 'Artifact' else None
+        origin = kind if kind in ('spec', 'rtl') else 'other'
+        fetched = resolved and kind is not None and (
             profiles is None or getattr(model, 'profile', None) in profiles)
-        rows.append(dict(id=ref, origin='spec', fetched=fetched, status='extracted' if fetched else 'unprocessed',
+        rows.append(dict(id=ref, origin=origin, fetched=fetched, status='extracted' if fetched else 'unprocessed',
                          sourceRef=artifact_id if isinstance(artifact_id, str) and artifact_id else None))
     return rows
 
@@ -83,25 +87,28 @@ def approval_basis(candidate, units):
     if not isinstance(candidate, dict) or not isinstance(candidate.get('evidenceRefs'), list) \
             or not all(isinstance(r, str) for r in candidate['evidenceRefs']):
         raise ValueError('Candidate needs evidenceRefs')
-    spec, rtl, missing, unfetched, pending = set(), set(), set(), set(), set()
+    spec, rtl, missing, unfetched, pending, unfetched_rtl = (set() for _ in range(6))
     for ref in sorted(set(candidate['evidenceRefs'])):
         unit = by_id.get(ref)
         if unit is None:
             missing.add(ref)
+        elif unit['origin'] == 'other':
+            missing.add(ref)
         elif unit['origin'] == 'rtl':
-            rtl.add(ref)
+            (rtl if unit['fetched'] else unfetched_rtl).add(ref)
         elif not unit['fetched']:
             unfetched.add(ref)
-        elif unit['status'] in OPEN or unit['diagnostics'] or unit['status'] == 'out_of_scope':
+        elif not unit.get('sourceRef') or unit['status'] in OPEN or unit['diagnostics'] or unit['status'] == 'out_of_scope':
             pending.add(ref)        # fetched but unprocessed / needs confirmation / diagnosed / excluded: not a firm basis
         else:
             spec.add(ref)
     approvable = bool(spec)
-    reason = None if approvable else 'rtl_only' if rtl and not (missing or unfetched) else \
+    reason = None if approvable else 'rtl_only' if rtl and not (missing or unfetched or unfetched_rtl) else \
         'specification_unit_not_fetched' if unfetched else 'specification_unit_not_confirmed' if pending else \
-        'unknown_evidence' if missing else 'no_evidence'
+        'implementation_unit_not_fetched' if unfetched_rtl else 'unknown_evidence' if missing else 'no_evidence'
     return dict(approvable=approvable, reason=reason, specEvidence=sorted(spec), implementationEvidence=sorted(rtl),
+                unfetchedImplementationEvidence=sorted(unfetched_rtl),
                 unfetchedEvidence=sorted(unfetched), unconfirmedEvidence=sorted(pending), unknownEvidence=sorted(missing),
-                sourceRefs={r: by_id[r].get('sourceRef') for r in sorted(spec | rtl | unfetched | pending)},
-                provenance='implementation' if rtl and not spec else 'specification' if spec and not rtl else
-                'mixed' if spec and rtl else 'none')
+                sourceRefs={r: by_id[r].get('sourceRef') for r in sorted(spec | rtl | unfetched | pending | unfetched_rtl | (missing & by_id.keys()))},
+                provenance='implementation' if (rtl or unfetched_rtl) and not spec else 'specification' if spec and not (rtl or unfetched_rtl) else
+                'mixed' if spec and (rtl or unfetched_rtl) else 'none')

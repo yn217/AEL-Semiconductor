@@ -2,7 +2,7 @@ export function summarizeSamples(values) {
   if(!values.length)return null
   const sorted=values.slice().sort((a,b)=>a-b)
   const percentile=p=>sorted[Math.ceil(sorted.length*p)-1]
-  return {samples:sorted.length,p50Ms:percentile(.5),p95Ms:percentile(.95),maxMs:sorted.at(-1)}
+  return {samples:sorted.length,p50Ms:percentile(.5),p95Ms:percentile(.95),p99Ms:percentile(.99),p99SampleSufficient:sorted.length>=100,maxMs:sorted.at(-1)}
 }
 
 // A preview alone is insufficient: both panes must have rendered for the
@@ -23,19 +23,19 @@ export function createInitialPaneReadiness(){
 // Opt-in measurements use the same paint notifications as the comparison view.
 export function setupRenderMetrics(snapshot,{initialStartup=true,onStop=()=>{}}={}) {
   const lifetime=new AbortController(), listenerOptions={signal:lifetime.signal}
-  const samples={selectionToSpec:[],selectionToRtl:[],explicitLinkToRtl:[]}
-  const trials=[]
+  const samples={selectionToHighlight:[],selectionToSpec:[],selectionToRtl:[],explicitLinkToRtl:[]}
+  const trials=[], operations={}
   let cacheMode='unknown'
-  const record=(operationId,state,elapsedMs,correct)=>{
+  const record=(operationId,state,elapsedMs,correct,mode=cacheMode)=>{
     trials.push({operationId,state:state==='completed'?'success':state==='timeout'?'timeout':'interrupted',
-      outcome:state,elapsedMs,correct,cacheMode,snapshotId:snapshot.snapshotId,profileId:snapshot.profileId})
+      outcome:state,elapsedMs,correct,cacheMode:mode,snapshotId:snapshot.snapshotId,profileId:snapshot.profileId})
     if(trials.length>limit)trials.shift()
   }
   const first={}, phases={}, limit=1000, initialReady=createInitialPaneReadiness()
   const outcomes={selection:{completed:0,timeout:0,superseded:0,stopped:0},
     link:{completed:0,timeout:0,superseded:0,stopped:0}}
   let interactiveMs=null
-  let selection=null, link=null
+  let selection=null, link=null, highlight=null
   const now=()=>performance.now()
   const append=(key,value)=>{samples[key].push(value);if(samples[key].length>limit)samples[key].shift()}
   function finish(kind,result){
@@ -43,19 +43,37 @@ export function setupRenderMetrics(snapshot,{initialStartup=true,onStop=()=>{}}=
     if(!pending)return
     clearTimeout(pending.timer);outcomes[kind][result]++
     record(kind==='selection'?'select_counterpart':'explicit_link',result,
-      now()-pending.start,result==='completed')
+      now()-pending.start,result==='completed',pending.mode)
     if(kind==='selection')selection=null
     else link=null
   }
   function pending(kind,id){
     finish(kind,'superseded')
-    const item={id,start:now(),timer:setTimeout(()=>finish(kind,'timeout'),15000)}
+    const item={id,mode:cacheMode,start:now(),timer:setTimeout(()=>finish(kind,'timeout'),15000)}
     if(kind==='selection')selection=item
     else link=item
   }
+  function finishHighlight(outcome){
+    if(!highlight)return
+    clearTimeout(highlight.timer)
+    if(outcome==='completed')append('selectionToHighlight',now()-highlight.start)
+    record('selection_highlight',outcome,now()-highlight.start,outcome==='completed',highlight.mode)
+    highlight=null
+  }
   window.addEventListener('sael:selection-start',event=>{
+    finishHighlight('superseded')
+    highlight={...event.detail,start:now(),mode:cacheMode,timer:setTimeout(()=>finishHighlight('timeout'),15000)}
     pending('selection',event.detail.id)
     finish('link','superseded')
+  },listenerOptions)
+  window.addEventListener('sael:selection-painted',event=>{
+    if(highlight&&highlight.id===event.detail.id&&highlight.epoch===event.detail.epoch)finishHighlight('completed')
+  },listenerOptions)
+  window.addEventListener('sael:operation-timing',({detail:{operation,phase,outcome,ms}})=>{
+    if(!Number.isFinite(ms)||ms<0||!['verification-save'].includes(operation))return
+    const key=[operation,phase,outcome].join('/')
+    const values=operations[key]??=[]
+    values.push(ms);if(values.length>limit)values.shift()
   },listenerOptions)
   window.addEventListener('sael:render-phase',({detail:{phase,ms}})=>{
     const values=phases[phase]??=[]
@@ -116,9 +134,13 @@ export function setupRenderMetrics(snapshot,{initialStartup=true,onStop=()=>{}}=
       rawTrials:trials.map(t=>({...t})),
       mode:initialStartup?'navigation':'enabled during session',
       viewport:[innerWidth,innerHeight],devicePixelRatio,
-      firstPaneMs:first,interactiveMs,selectionToSpec:summarizeSamples(samples.selectionToSpec),
+      firstPaneMs:first,interactiveMs,selectionToHighlight:summarizeSamples(samples.selectionToHighlight),selectionToSpec:summarizeSamples(samples.selectionToSpec),
       selectionToRtl:summarizeSamples(samples.selectionToRtl),
       explicitLinkToRtl:summarizeSamples(samples.explicitLinkToRtl),
+      byCacheMode:Object.fromEntries(['unknown','cold','warm'].map(mode=>[mode,
+        Object.fromEntries(['selection_highlight','select_counterpart','explicit_link'].map(operation=>
+          [operation,summarizeSamples(trials.filter(t=>t.cacheMode===mode&&t.operationId===operation&&t.state==='success').map(t=>t.elapsedMs))]))])),
+      operationTimings:Object.fromEntries(Object.entries(operations).map(([key,values])=>[key,summarizeSamples(values)])),
       outcomes,
       phases:Object.fromEntries(Object.entries(phases).map(([key,values])=>[key,summarizeSamples(values)])),
       scope:'Browser navigation start to first pane, and user actions to two animation frames'}
@@ -135,15 +157,15 @@ export function setupRenderMetrics(snapshot,{initialStartup=true,onStop=()=>{}}=
     setTimeout(()=>URL.revokeObjectURL(url),1000)
   }
   dialog.querySelector('[data-reset]').onclick=()=>{
-    finish('selection','superseded');finish('link','superseded')
+    finishHighlight('superseded');finish('selection','superseded');finish('link','superseded')
     for(const counts of Object.values(outcomes))for(const key of Object.keys(counts))counts[key]=0
-    for(const values of [...Object.values(samples),...Object.values(phases)])values.length=0
+    for(const values of [...Object.values(samples),...Object.values(phases),...Object.values(operations)])values.length=0
     trials.length=0
     refresh()
   }
   function stop(){
     if(lifetime.signal.aborted)return
-    finish('selection','stopped');finish('link','stopped')
+    finishHighlight('stopped');finish('selection','stopped');finish('link','stopped')
     lifetime.abort()
     document.documentElement.removeAttribute('data-render-metrics')
     dialog.close()

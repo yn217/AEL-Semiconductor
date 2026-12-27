@@ -1,7 +1,7 @@
 # v0.99i 実行計画・依存閉包検査（候補）
 
 ## 適用範囲
-[現行v0.99f計画](../tests/readiness/contract-runner-plan-v099f.json)の20 runnerを対象とする。[候補Schema](../schemas/contract-runner-plan-candidate.schema.json)は現行形式の読取契約であり、正式実行許可を与えない。[v0.99h](contract-harness-isolated-execution-contract.md)の隔離実行に先立つ。
+[現行v0.99f計画](../tests/readiness/contract-runner-plan-v099f.json)の20 runnerを対象とする。[候補Schema](../contracts/schemas/contract-runner-plan-candidate.schema.json)は現行形式の読取契約であり、正式実行許可を与えない。[v0.99h](contract-harness-isolated-execution-contract.md)の隔離実行に先立つ。
 
 ## 検査順序
 1. UTF-8 JSONを読み、重複キー、不正数値、未知フィールドを拒否。Schema Draft 2020-12で形式検査。
