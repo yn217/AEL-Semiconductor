@@ -334,7 +334,8 @@ export function mountSpecEditor(doc, host, {editor, elements = [], snapshotId, t
         const op = sel ? editor.draft.operations.find(item=>item.targetAnchorRef===sel.sourceMap?.anchorRef) : editor.draft.operations.at(-1)
         if(!op)throw Error('差分を表示する Draft 編集を選択してください')
         const t = typeof currentDigest === 'string'
-          ? threeWay({base: baseText, theirs: currentText, mine: op?.replacement, baseDigest: editor.draft.baseDigest, currentDigest})
+          ? threeWay({base: baseText??sourceText, theirs: currentText, mine: typeof sourceText==='string'
+            ? applyDraftToSource(sourceText,operations) : op.replacement, baseDigest: editor.draft.baseDigest, currentDigest})
           : {conflict: false}
         if(t.conflict){ right = 'merge'; merge = t }
         else {
@@ -514,6 +515,29 @@ export function createNavigator(links=[]){
     back(){if(index<=0)return {ok:false,reason:'no_history'};index--;return {ok:true,...history[index]}},
     forward(){if(index>=history.length-1)return {ok:false,reason:'no_history'};index++;return {ok:true,...history[index]}}
   }
+}
+
+// Draft ranges are UTF-8 byte offsets in the original document.
+export function applyDraftToSource(source, operations){
+  const bytes=new TextEncoder().encode(source)
+  const decoder=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true})
+  const ordered=operations.slice().sort((a,b)=>a.range.start-b.range.start)
+  const parts=[]
+  let offset=0
+  for(const op of ordered){
+    const {start,end}=op.range
+    if(!Number.isSafeInteger(start)||!Number.isSafeInteger(end)||start<offset||end<start||end>bytes.length)
+      throw Error('Draft の原文範囲が不正です')
+    parts.push(decoder.decode(bytes.slice(offset,start)))
+    const original=decoder.decode(bytes.slice(start,end))
+    if(op.kind==='insert_before')parts.push(op.replacement??'',original)
+    else if(op.kind==='insert_after')parts.push(original,op.replacement??'')
+    else if(op.kind==='replace_span')parts.push(op.replacement??'')
+    else if(op.kind!=='delete_span')throw Error('未知の Draft 操作です')
+    offset=end
+  }
+  parts.push(decoder.decode(bytes.slice(offset)))
+  return parts.join('')
 }
 
 export function diffView({oldText,candidate,impact={}}){

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {createSpecEditor,diffView,threeWay} from '../viewer/features/spec-rtl/spec-editor.mjs'
+import {createSpecEditor,diffView,threeWay,applyDraftToSource} from '../viewer/features/spec-rtl/spec-editor.mjs'
 const mk=()=>createSpecEditor({draftId:'d1',artifactId:'a',baseSnapshotId:'s',baseDigest:'x'})
 const op=(id,s,e)=>({id,kind:'replace_span',range:{start:s,end:e},replacement:'z'})
 
@@ -84,3 +84,11 @@ test('diff view reports unknown impact; digest change => no auto merge',()=>{
   gate.setVersion('A')
   assert.equal(gate.accept(current).accepted,true)
 }
+test('draft preview applies UTF-8 byte ranges and preserves insert context',()=>{
+  assert.equal(applyDraftToSource('あBC',[
+    {kind:'insert_before',range:{start:3,end:4},replacement:'X'},
+    {kind:'delete_span',range:{start:4,end:5}}
+  ]),'あXB')
+  assert.throws(()=>applyDraftToSource('あ',[{kind:'delete_span',range:{start:1,end:3}}]))
+})
+
