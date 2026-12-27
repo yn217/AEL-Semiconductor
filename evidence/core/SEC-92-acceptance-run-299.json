@@ -1,0 +1,163 @@
+{
+  "fixture": {
+    "tops": [
+      "top"
+    ],
+    "defines": {},
+    "parameters": {},
+    "includeDirs": [],
+    "includes": [],
+    "sources": [
+      {
+        "id": "A1",
+        "path": "a.sv",
+        "text": "module leaf #(parameter WIDTH=1); endmodule\nmodule top; leaf #(.WIDTH(8)) u8(); leaf #(.WIDTH(16)) u16(); endmodule\n"
+      }
+    ]
+  },
+  "oracle": {
+    "widths": {
+      "top.u8": "8",
+      "top.u16": "16"
+    },
+    "definitionCount": 1
+  },
+  "result": {
+    "status": "elaborated",
+    "diagnostics": "",
+    "items": [
+      {
+        "path": "top",
+        "parent": null,
+        "module": "top",
+        "artifactId": "A1",
+        "line": 2,
+        "parameters": {},
+        "ports": [],
+        "portCount": 0,
+        "connections": [],
+        "connectionsTruncated": false,
+        "pathSegments": [
+          {
+            "kind": "instance",
+            "name": "top"
+          }
+        ],
+        "definitionRef": "A1#top",
+        "parameterBindings": [],
+        "processes": [],
+        "active": true
+      },
+      {
+        "path": "top.u8",
+        "parent": "top",
+        "module": "leaf",
+        "artifactId": "A1",
+        "line": 1,
+        "parameters": {
+          "WIDTH": "8"
+        },
+        "ports": [],
+        "portCount": 0,
+        "connections": [],
+        "connectionsTruncated": false,
+        "pathSegments": [
+          {
+            "kind": "instance",
+            "name": "top"
+          },
+          {
+            "kind": "instance",
+            "name": "u8"
+          }
+        ],
+        "definitionRef": "A1#leaf",
+        "parameterBindings": [
+          {
+            "parameterRef": "WIDTH",
+            "source": "instance_override",
+            "typeRef": "logic signed[31:0]",
+            "expressionSpan": {
+              "artifactId": "A1",
+              "line": 2,
+              "start": 70,
+              "end": 71
+            },
+            "resolution": "resolved",
+            "value": "8",
+            "local": false
+          }
+        ],
+        "processes": [],
+        "active": true
+      },
+      {
+        "path": "top.u16",
+        "parent": "top",
+        "module": "leaf",
+        "artifactId": "A1",
+        "line": 1,
+        "parameters": {
+          "WIDTH": "16"
+        },
+        "ports": [],
+        "portCount": 0,
+        "connections": [],
+        "connectionsTruncated": false,
+        "pathSegments": [
+          {
+            "kind": "instance",
+            "name": "top"
+          },
+          {
+            "kind": "instance",
+            "name": "u16"
+          }
+        ],
+        "definitionRef": "A1#leaf",
+        "parameterBindings": [
+          {
+            "parameterRef": "WIDTH",
+            "source": "instance_override",
+            "typeRef": "logic signed[31:0]",
+            "expressionSpan": {
+              "artifactId": "A1",
+              "line": 2,
+              "start": 94,
+              "end": 96
+            },
+            "resolution": "resolved",
+            "value": "16",
+            "local": false
+          }
+        ],
+        "processes": [],
+        "active": true
+      }
+    ],
+    "truncated": false,
+    "warnings": 0,
+    "unselected": [],
+    "unselectedTruncated": false,
+    "macroProvenance": {
+      "tokens": [],
+      "truncated": false
+    },
+    "drivers": [],
+    "parserVersion": "11.0.0",
+    "platform": "Windows-10-10.0.19045-SP0",
+    "normalizedDigest": "b18b1a003046f6ab7216c1770ca86423222bdff9c617b8c3ddda5fb10bc3567f",
+    "executionEvidence": {
+      "inputDigest": "c9b0845932fa6628ab3352b5c92ba10e0412dcda2741a26a01767214d01cf241",
+      "outputDigest": "b18b1a003046f6ab7216c1770ca86423222bdff9c617b8c3ddda5fb10bc3567f",
+      "parserVersion": "11.0.0",
+      "status": "elaborated"
+    }
+  },
+  "verdict": "pass",
+  "reproduction": "python tools/elab92_acceptance_evidence.py --output <new-file>",
+  "python": "3.10.9",
+  "platform": "Windows-10-10.0.19045-SP0",
+  "baseSha": "8220c182a5bc53474a5fe6f0e891cc295284ae13",
+  "command": "python tools/elab92_acceptance_evidence.py --output evidence\\core\\SEC-92-acceptance-run-299.json"
+}
