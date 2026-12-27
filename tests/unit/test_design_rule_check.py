@@ -93,12 +93,24 @@ class Rules(unittest.TestCase):
         self.assertEqual(env["diagnostics"][0]["code"], "ENVIRONMENT_ASSUMPTION_VIOLATED")
 
     def test_dependency_graph(self):  # INTENT-13,14,15
-        r = rule(kind="forbid_dependency", observation=None, scope={"from": "rd_en", "to": "wr_accept"})
+        r = rule(kind="forbid_dependency", condition="", observation=None, scope={"from": "rd_en", "to": "wr_accept"})
         edges = [("rd_en", "x"), ("x", "wr_accept")]
         self.assertEqual(drc.evaluate_rule(r, graph=dict(complete=False, edges=edges))["status"], "fail")
         self.assertEqual(drc.evaluate_rule(r, graph=dict(complete=False, edges=[]))["status"], "unknown")
         self.assertEqual(drc.evaluate_rule(r, graph=dict(complete=True, edges=[]))["status"], "pass")
         self.assertEqual(drc.evaluate_rule(r)["status"], "not_run")
+
+    def test_dependency_condition_and_invalid_graph(self):
+        r = rule(kind="forbid_dependency", condition="full", observation=None,
+                 scope={"from": "x", "to": "x"})
+        graph = dict(complete=True, edges=[])
+        self.assertEqual(drc.evaluate_rule(r, graph=graph)["status"], "unknown")
+        self.assertEqual(drc.evaluate_rule(r, graph=graph, scope_bindings={"full": B(False)})["status"], "not_applicable")
+        self.assertEqual(drc.evaluate_rule(r, graph=graph, scope_bindings={"full": B(True)})["status"], "pass")
+        graph["edges"] = [("x", "y"), ("y", "x")]
+        self.assertEqual(drc.evaluate_rule(r, graph=graph, scope_bindings={"full": B(True)})["status"], "fail")
+        graph["edges"] = [None]
+        self.assertEqual(drc.evaluate_rule(r, graph=graph, scope_bindings={"full": B(True)})["status"], "unknown")
 
     def test_stale_on_change(self):  # INTENT-6
         r = rule()
