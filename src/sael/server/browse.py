@@ -1782,9 +1782,14 @@ class BrowseIndex:
                 result.sort(key=lambda item: item[:4])
         elif columns is not None:
             multi_count = len(result)
-            for line in range(first, last + 1):
-                begin = bisect_left(index["singleStarts"], (line, 0))
-                stop = bisect_right(index["singleStarts"], (line, columns))
+            # Visit only lines with single-line ranges. Sparse generated RTL
+            # windows otherwise perform several binary searches per empty row.
+            starts = index["singleStarts"]
+            begin = bisect_left(starts, (first, 0))
+            limit = bisect_left(starts, (last + 1, 0), begin)
+            while begin < limit:
+                line = starts[begin][0]
+                stop = bisect_right(starts, (line, columns), begin, limit)
                 result.extend(index["single"][begin:stop])
                 if include_next:
                     # Retain one off-screen start per row for the column jump
@@ -1793,6 +1798,7 @@ class BrowseIndex:
                     if (following < len(index["ranges"]) and index["starts"][following][0] == line
                             and index["ranges"][following][2] == line):
                         result.append(index["ranges"][following])
+                begin = bisect_left(starts, (line + 1, 0), stop, limit)
             if include_next or multi_count and len(result) > multi_count:
                 result.sort(key=lambda item: item[:4])
         return pack_paint_ranges_binary(result) if binary else [self._paint_record(item) for item in result]

@@ -8,6 +8,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from browse import (BrowseIndex, SUBTREE_WINDOW_LIMIT, IMPLEMENTATION_WINDOW_LIMIT,
                     IMPLEMENTATION_REF_WINDOW_LIMIT)
+import browse
 
 
 class CompactImpactTest(unittest.TestCase):
@@ -60,6 +61,10 @@ class CompactImpactTest(unittest.TestCase):
         self.assertEqual([(r["snapshot"]["span"]["startLine"], r["snapshot"]["span"]["startColumn"])
                           for r in result], [(1, 2), (1, 5000), (2, 6000)])
         self.assertEqual(len(index.impact_ranges("REQ", "RTL", 1, 2, columns=4096)), 1)
+        # Empty source rows must not each trigger a range-index search.
+        with patch.object(browse, "bisect_right", wraps=browse.bisect_right) as seek:
+            index.impact_ranges("REQ", "RTL", 1, 192, columns=4096, include_next=True)
+        self.assertLessEqual(seek.call_count, 4)
 
     def test_impact_uses_relation_index_with_large_verification_fanout(self):
         rows = [dict(id="REQ", kind="Requirement", title="Root", sourceAnchors=[]),
