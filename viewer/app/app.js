@@ -2587,9 +2587,16 @@ bindLazyButton(mappingButton,async()=>{
   const {setupMapping}=await import('../features/contracts/bit-mapping.mjs')
   setupMapping(mappingButton,{request:fetch,snapshot})
 })
+const ipCompatButton=document.createElement('button')
+ipCompatButton.textContent='IP互換性'
+mappingButton.after(ipCompatButton)
+bindLazyButton(ipCompatButton,async()=>{
+  const {setupIpCompatibility}=await import('../features/contracts/ip-compatibility.mjs')
+  setupIpCompatibility(ipCompatButton,{request:fetch,snapshot})
+})
 const dftButton=document.createElement('button')
 dftButton.textContent='DFT契約'
-mappingButton.after(dftButton)
+ipCompatButton.after(dftButton)
 bindLazyButton(dftButton,async()=>{
   const {setupDftContract}=await import('../features/contracts/dft-contract.mjs')
   setupDftContract(dftButton,{request:fetch,snapshot})
