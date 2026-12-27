@@ -126,7 +126,7 @@ def gate_blockers(obligations, cov):
 GUI_GATES = tuple("G%d" % n for n in range(9))
 
 
-def evaluate_gui_gates(obligations, runs, approvals, specs, baseline, human_reviews=()):
+def evaluate_gui_gates(obligations, runs, approvals, specs, baseline, human_reviews=(), *, provisional=True):
     """Evaluate an explicit GUI gate policy against current manifests and human evidence.
 
     Gate definitions and their obligation sets must be supplied by the caller.
@@ -157,6 +157,8 @@ def evaluate_gui_gates(obligations, runs, approvals, specs, baseline, human_revi
     for gid in order:
         ids = specs[gid].get("obligationIds")
         reasons = []
+        if gid == 'G0' and provisional:
+            reasons.append('EXPECTED_SET_PROVISIONAL')
         if not isinstance(ids, list) or not ids or len(set(ids)) != len(ids):
             reasons.append("EXPECTED_SET_UNKNOWN")
             ids = []

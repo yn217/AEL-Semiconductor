@@ -67,6 +67,9 @@ def report(data, evidence_root=None):
     if "migration" in data:
         try:
             migration_result = migration.summarize(data["migration"], data.get("legacyUniverse"))
+            if "mappingGroups" in data:
+                migration.validate_mapping_groups(data["migration"], data["mappingGroups"])
+                migration_result["mappingGroupsValidated"] = True
             if not migration_result["complete"]:
                 problems.append("migration: legacy universe or verification incomplete")
         except (ValueError, TypeError, KeyError) as e:
@@ -99,7 +102,8 @@ def report(data, evidence_root=None):
             if baseline.get("commitSha") != data.get("commitSha"):
                 raise ValueError("GUI gate baseline commit mismatch")
             gui_gates = gate.evaluate_gui_gates(obligations, runs, data.get("approvals", []),
-                data["guiGatePolicy"], baseline, data.get("humanGateReviews", []))
+                data["guiGatePolicy"], baseline, data.get("humanGateReviews", []),
+                provisional=data.get("provisional", True))
         except (KeyError, TypeError, ValueError) as exc:
             problems.append("GUI gates: " + str(exc))
     usability_result = None
@@ -108,6 +112,19 @@ def report(data, evidence_root=None):
             usability_result = usability.aggregate(tasks, data.get("attempts", []), data.get("assignedTasks"))
         except (KeyError, TypeError, ValueError) as exc:
             problems.append("Usability assignments: " + str(exc))
+    if "pairedObservations" in data:
+        try:
+            rows = data["pairedObservations"]
+            if not isinstance(rows, list) or not rows or task_errors:
+                raise ValueError("Valid tasks and nonempty observations required")
+            task_ids = {t["id"] for t in tasks}
+            if any(not isinstance(row, dict) or row.get("taskId") not in task_ids for row in rows):
+                raise ValueError("Unknown comparison task")
+            if usability_result is None:
+                raise ValueError("Valid usability tasks required")
+            usability_result["pairedComparison"] = usability.paired_comparison(rows)
+        except (KeyError, TypeError, ValueError) as exc:
+            problems.append("Usability paired observations: " + str(exc))
     return dict(status="BLOCKED" if problems or task_errors or not cov["closable"] or
                 (gui_gates is not None and gui_gates["status"] != "PASS") else "REQUIRES_EVIDENCE_REVIEW",
                 problems=problems, migration=migration_result, behaviorCompatibility=behavior_result, rollback=rollback_result,

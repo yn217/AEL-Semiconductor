@@ -2,6 +2,7 @@
 import statistics
 import math
 import re
+import random
 
 COMPLETED = "COMPLETED"
 CRITICAL_KINDS = {
@@ -130,6 +131,52 @@ def summarize(values, min_n=12):
     return {"n": len(s), "median": statistics.median(s), "q1": q[0], "q3": q[2], "min": s[0],
             "max": s[-1], "mean": statistics.fmean(s), "insufficient_sample": len(s) < min_n,
             "ci95": None}
+
+
+def paired_comparison(records, baseline="A", candidate="B", min_n=12, resamples=2000, seed=0):
+    """Compare equivalent task attempts within participants, clustering by participant.
+
+    Each record supplies participantId, taskId, condition and a numeric value.
+    Missing pairs are reported; insufficient samples do not produce a CI.
+    """
+    if baseline == candidate or min_n < 2 or resamples < 100:
+        raise ValueError("Invalid comparison settings")
+    pairs = {}
+    for row in records:
+        condition = row["condition"]
+        if condition not in (baseline, candidate):
+            raise ValueError("Unknown comparison condition")
+        if not all(isinstance(row.get(key), str) and row[key].strip() for key in ("participantId", "taskId")):
+            raise ValueError("Comparison requires participant and task IDs")
+        value = row["value"]
+        if type(value) not in (int, float) or not math.isfinite(value):
+            raise ValueError("Comparison values must be finite numbers")
+        key = (row["participantId"], row["taskId"])
+        pair = pairs.setdefault(key, {})
+        if condition in pair:
+            raise ValueError("Duplicate participant/task/condition")
+        pair[condition] = value
+    participants, tasks = {}, {}
+    complete = 0
+    for (participant, task), pair in pairs.items():
+        if baseline not in pair or candidate not in pair:
+            continue
+        difference = pair[candidate] - pair[baseline]
+        participants.setdefault(participant, []).append(difference)
+        tasks.setdefault(task, []).append(difference)
+        complete += 1
+    differences = [statistics.fmean(values) for values in participants.values()]
+    def comparison_summary(values):
+        summary = summarize(values, min_n)
+        if len(values) >= min_n:
+            rng = random.Random(seed)
+            means = sorted(statistics.fmean(rng.choices(values, k=len(values))) for _ in range(resamples))
+            summary["ci95"] = [means[int(.025 * (resamples - 1))], means[int(.975 * (resamples - 1))]]
+        return summary
+    return {"paired_tasks": complete, "unpaired_tasks": len(pairs) - complete,
+            "participant_mean_differences": comparison_summary(differences),
+            "task_differences": {task: comparison_summary(values) for task, values in tasks.items()},
+            "direction": candidate + " - " + baseline, "seed": seed, "resamples": resamples}
 
 
 def improvement_accepted(base, new):

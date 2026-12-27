@@ -17,6 +17,17 @@ def rec(i="L1", **kw):
 
 
 class LedgerTest(unittest.TestCase):
+    def test_many_to_many_mapping_groups(self):
+        records = [rec('L1', mappingKind='N:M', targetComponentId='T1'),
+                   rec('L2', mappingKind='N:M', targetComponentIds=['T1', 'T2'])]
+        self.assertTrue(led.validate_mapping_groups(records, [dict(legacyIds=['L1', 'L2'], targetIds=['T1', 'T2'])]))
+        with self.assertRaisesRegex(ValueError, 'inconsistent'):
+            led.validate_mapping_groups(records, [dict(legacyIds=['L1', 'L2'], targetIds=['T1'])])
+        with self.assertRaisesRegex(ValueError, 'missing'):
+            led.validate_mapping_groups(records, [])
+        with self.assertRaisesRegex(ValueError, 'target components'):
+            led.validate_mapping_groups(records, [dict(legacyIds=['L1', 'L2'], targetIds=['T1', 'wrong'])])
+
     def test_compare_inventory_keeps_unapproved_removals_blocked(self):
         before = dict(controls=[dict(legacyId="L1", tag="button", label="old"),
                                 dict(legacyId="L2", tag="button"), dict(legacyId="L3", tag="input")])

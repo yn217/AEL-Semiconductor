@@ -42,7 +42,10 @@ class GateTest(unittest.TestCase):
         human = dict(provenance="human_approval", reviewerType="human", result="approved",
                      reviewerId="reviewer", **{k: baseline[k] for k in ("commitSha", "specRevision", "fixtureDigest")})
         reviews = [dict(human, gateId=g) for g in ("G7", "G8")]
-        self.assertEqual(gate.evaluate_gui_gates([ob("O1")], manifests, [], specs, baseline, reviews)["status"], "PASS")
+        self.assertIn('EXPECTED_SET_PROVISIONAL', gate.evaluate_gui_gates(
+            [ob('O1')], manifests, [], specs, baseline, reviews)['gates']['G0']['reasons'])
+        self.assertEqual(gate.evaluate_gui_gates([ob("O1")], manifests, [], specs, baseline, reviews,
+                                                provisional=False)["status"], "PASS")
         reviews[1]["reviewerId"] = "author"
         self.assertEqual(gate.evaluate_gui_gates([ob("O1")], manifests, [], specs, baseline, reviews)["status"], "BLOCKED")
         specs["G0"]["dependsOn"] = ["G8"]
