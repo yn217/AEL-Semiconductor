@@ -87,7 +87,8 @@ class PreviewPathPages(unittest.TestCase):
             directory.mkdir()
             for name in ('a.md', 'b.md', 'c.md'):
                 (directory / name).touch()
-            model = SimpleNamespace(root=root, config={'roots': {'specs': ['specs']}}, ignored=lambda path: False)
+            model = SimpleNamespace(root=root, profile='default', config={'roots': {'specs': ['specs']}, 'ignore': []},
+                                    ignored=lambda path: False)
             with patch('source_preview._directory_name_limit', 2), patch('source_preview.PreviewProject', return_value=model):
                 first = path_page(root, limit=2)
                 second = path_page(root, limit=2, cursor=first['nextCursor'])
@@ -101,7 +102,8 @@ class PreviewPathPages(unittest.TestCase):
             for i in range(2050):
                 (directory / f'{i:05}.txt').touch()
             (directory / 'zz.md').touch()
-            model = SimpleNamespace(root=root, config={'roots': {'specs': ['specs']}}, ignored=lambda path: False)
+            model = SimpleNamespace(root=root, profile='default', config={'roots': {'specs': ['specs']}, 'ignore': []},
+                                    ignored=lambda path: False)
             with patch('source_preview.PreviewProject', return_value=model):
                 result = path_page(root, query='zz', budget=20000)
                 self.assertEqual(result['items'], ['specs/zz.md'])
@@ -114,7 +116,8 @@ class PreviewPathPages(unittest.TestCase):
                 path = root / 'specs' / name
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_text('text', encoding='utf8')
-            model = SimpleNamespace(root=root, config={'roots': {'specs': ['specs', 'specs/a'], 'rtl': ['specs']}},
+            model = SimpleNamespace(root=root, profile='default',
+                                    config={'roots': {'specs': ['specs', 'specs/a'], 'rtl': ['specs']}, 'ignore': []},
                                     ignored=lambda path: False)
             with patch('source_preview.PreviewProject', return_value=model):
                 cursor, found, pages = None, [], 0

@@ -108,6 +108,7 @@ class PatternObligationCoverageTest(unittest.TestCase):
         state.provider_slots = {}
         state.provider_load_lock, state.provider_load = Lock(), {}
         state.external_send_enabled = False
+        state.task_dispatch_budget = None  # The provider call is replaced below, so nothing is dispatched.
         # Provider calls are only allowed while the planned snapshot is current.
         state.versions = (SimpleNamespace(snapshot_id=model.snapshot_id),)
         def execute(_model, _task, _plan, assignment, reader, _adapter, **kwargs):
