@@ -160,7 +160,8 @@ class GapDraftCanonical(unittest.TestCase):
         self.assertEqual(sorted(row['revision'] for row in history['history']), [1, 2])  # history kept, nothing overwritten
 
     def recheck_body(self, saved, **changes):
-        base = dict(caseId=CASE, expectationId=EXPECTATION, draftId=saved['draftId'], revision=saved['revision'],
+        base = dict(caseId=CASE, expectationId=EXPECTATION, draftId=saved['draftId'], expectedRevision=saved['revision'],
+                    expectedSnapshotId=self.state.versions[0].snapshot_id, profileId=saved['profileId'],
                     requestId='1' * 32, reason='checked impact')
         return dict(base, **changes)
 
@@ -193,12 +194,26 @@ class GapDraftCanonical(unittest.TestCase):
         data['title'] = data['title'] + ' (revised)'
         preview.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding='utf-8')
         edited = canonical_digest(self.project)
-        status, record = self.call('/api/v1/gap-draft-rechecks', self.recheck_body(saved))
+        current = model_loader.load(self.project).snapshot_id
+        status, record = self.call('/api/v1/gap-draft-rechecks', self.recheck_body(saved, expectedSnapshotId=current))
         self.assertEqual(status, 200, record)
         self.assertEqual((record['outcome'], record['impact'], record['gapResolved']), ('stale', None, False))
         self.assertEqual(record['conflict'], 'Draft basis changed')
+        self.assertEqual(record['snapshotId'], current)
+        self.assertIsNotNone(record['currentImpact'])
+        self.assertEqual(record['currentImpact']['impactType'], 'candidate')
         self.assertEqual(canonical_digest(self.project), edited)
         self.assertEqual(self.rechecks(ctx, saved)[1]['rechecks'], [record])
+
+    def test_recheck_with_a_stale_expected_snapshot_or_profile_is_refused_and_records_nothing(self):
+        _, ctx = self.context()
+        _, saved = self.call('/api/v1/gap-drafts', self.body(ctx))
+        for bad in (self.recheck_body(saved, expectedSnapshotId='0' * 64, requestId='7' * 32),
+                    self.recheck_body(saved, profileId='other', requestId='8' * 32)):
+            with self.subTest(bad=sorted(set(bad) - {'caseId'})):
+                status, body = self.call('/api/v1/gap-draft-rechecks', bad)
+                self.assertEqual((status, body['message']), (409, 'Snapshot or profile changed'))
+        self.assertEqual(self.rechecks(ctx, saved)[1]['rechecks'], [])
 
     def test_invalid_recheck_requests_are_refused_and_record_nothing(self):
         _, ctx = self.context()
@@ -207,7 +222,7 @@ class GapDraftCanonical(unittest.TestCase):
         self.assertEqual(ok[0], 200, ok)
         before = canonical_digest(self.project)
         cases = {
-            'unknown revision': (self.recheck_body(saved, revision=9, requestId='2' * 32), 422),
+            'unknown revision': (self.recheck_body(saved, expectedRevision=9, requestId='2' * 32), 422),
             'unknown draft': (self.recheck_body(saved, draftId='GDR-' + 'B' * 32, requestId='3' * 32), 422),
             'blank reason': (self.recheck_body(saved, reason='  ', requestId='4' * 32), 422),
             'bad request id': (self.recheck_body(saved, requestId='nope'), 422),

@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "scope": "registered pre/sample/post table cells; nothing executed",
-  "previewDigest": "f9f5c4da8595a4685593d5221ee69c7655916fea8aad9b9734b6e37ad71ee85e",
+  "previewDigest": "328f26a31ba5d410adf8584a983d922e61492d38ec6e1a53b224ac5a711f8d3e",
   "rtlExecution": "not_run",
   "browserExecution": "not_run",
   "cases": [
@@ -61,6 +61,17 @@
           "value": "保持",
           "sourceAnchorRefs": [
             "ANC-SPEC-003-B"
+          ]
+        },
+        {
+          "expectationId": "E5",
+          "stepRef": "S0",
+          "edge": 0,
+          "phase": "post",
+          "observable": "rd_valid",
+          "value": "1",
+          "sourceAnchorRefs": [
+            "ANC-SPEC-008"
           ]
         }
       ]

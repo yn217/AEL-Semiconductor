@@ -6861,9 +6861,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(redacted_export(result, self.state.token))
             if self.path == "/api/v1/gap-draft-rechecks":
                 import sael.analysis.gap_drafts as gap_drafts
-                fields = {"caseId", "expectationId", "draftId", "revision", "requestId", "reason"}
-                if (set(body) != fields or any(not isinstance(body[k], str) for k in fields - {"revision"})
-                        or type(body["revision"]) is not int or body["revision"] < 1
+                fields = {"caseId", "expectationId", "draftId", "expectedRevision", "expectedSnapshotId", "profileId",
+                          "requestId", "reason"}
+                if (set(body) != fields or any(not isinstance(body[k], str) for k in fields - {"expectedRevision"})
+                        or type(body["expectedRevision"]) is not int or body["expectedRevision"] < 1
                         or any(not re.fullmatch(r"[A-Z][A-Z0-9_-]{0,127}", body[k]) for k in ("caseId", "expectationId"))
                         or not re.fullmatch(r"GDR-[A-F0-9]{32}", body["draftId"])):
                     raise ValueError("Invalid recheck request")
@@ -6874,9 +6875,11 @@ class Handler(BaseHTTPRequestHandler):
                         return self.error(422, "Invalid project")
                     if previous is None or model.snapshot_id != previous.snapshot_id:
                         model = self.state.publish(model)
+                    if (body["expectedSnapshotId"], body["profileId"]) != (model.snapshot_id, model.profile):
+                        return self.error(409, "Snapshot or profile changed")
                     try:
                         result = gap_drafts.recheck(model, body["caseId"], body["expectationId"], body["draftId"],
-                                                    body["revision"], body["requestId"], body["reason"])
+                                                    body["expectedRevision"], body["requestId"], body["reason"])
                     except gap_drafts.DraftConflict as exc:
                         return self.error(409, str(exc))
                     except (KeyError, OSError, sqlite3.Error):

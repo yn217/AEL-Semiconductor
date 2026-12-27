@@ -98,6 +98,8 @@ class GapDraftTest(unittest.TestCase):
         self.assertEqual(impact['requirements'], dict(ids=['R1', 'R2'], total=2))
         self.assertEqual(impact['obligations'], dict(ids=['OB1', 'OB2'], total=2))
         self.assertEqual(impact['patterns'], dict(ids=['VP1', 'VP2'], total=2))
+        self.assertEqual(impact['linkBasis']['requirements'], 'direct_anchor')
+        self.assertEqual(impact['linkBasis']['obligations'], 'via_requirement')
         self.assertEqual((impact['rtl']['status'], impact['verification']['status']), ('no_link', 'no_link'))
         self.assertEqual(impact['executed'], 'not_assessed')
 
@@ -162,6 +164,25 @@ class GapDraftTest(unittest.TestCase):
             gap_drafts.recheck(*args, 'bad', 'x')
         self.assertEqual(source.read_bytes(), before)
         self.assertEqual(gap_drafts.list_rechecks(self.model, 'GDR-' + 'B' * 32), [])
+
+    @patch.object(gap_drafts, 'gap_candidates', return_value=[dict(id='GAP-1', expectationRefs=['E'], sourceAnchorRefs=['A'])])
+    def test_stale_recheck_evaluates_the_same_anchor_on_the_new_snapshot(self, _gaps):
+        first = gap_drafts.save(self.model, self.body)
+        self.ctx.update(snapshotId='S2', previewDigest='D2')
+        self.model.snapshot_id = 'S2'
+        stale = gap_drafts.recheck(self.model, 'C', 'E', first['draftId'], 1, 'e5' * 16, 'after snapshot change')
+        self.assertEqual((stale['outcome'], stale['impact']), ('stale', None))
+        self.assertEqual((stale['currentImpact']['gapRefs'], stale['currentImpact']['impactType']), (['GAP-1'], 'candidate'))
+        self.ctx['anchors'].pop('A')
+        gone = gap_drafts.recheck(self.model, 'C', 'E', first['draftId'], 1, 'e6' * 16, 'anchor removed')
+        self.assertIsNone(gone['currentImpact'])
+
+    def test_proposal_keeps_undecided_values_as_tbd_and_rejects_unknown_fields(self):
+        draft = gap_drafts.save(self.model, dict(self.body, proposal=dict(condition='full で書込可', affectedCases=['C2'])))
+        self.assertEqual(draft['proposal'], dict(condition='full で書込可', expectation='TBD', timing='TBD',
+                                                 exception='TBD', affectedCases=['C2']))
+        with self.assertRaises(ValueError):
+            gap_drafts.save(self.model, dict(self.body, requestId='d' * 32, proposal=dict(timing='t', extra='x')))
 
     def test_concurrent_revision_has_one_winner(self):
         first = gap_drafts.save(self.model, self.body)
