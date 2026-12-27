@@ -252,6 +252,34 @@ class Soc(unittest.TestCase):
         with self.assertRaises(TypeError):
             sc.analyze([], {})
 
+    def test_non_list_segment_rejected(self):
+        c = contract(); c["connectionRefs"] = "c1"
+        with self.assertRaises(TypeError):
+            sc.analyze(c, CTX)
+        c = contract(); c["ipBindings"] = [1]
+        with self.assertRaises(TypeError):
+            sc.analyze(c, CTX)
+
+    def test_binding_without_instance_ref_unknown(self):
+        c = contract(); c["ipBindings"][1].pop("instanceRef")
+        f = rules(sc.analyze(c, CTX))
+        self.assertEqual(f["hier.instance_unknown"]["classification"], "unknown")
+
+    def test_elaboration_endpoint_match_and_mismatch(self):
+        ok = {"connections": {"c1": {"from": {"width": 32, "instanceRef": "u_a", "direction": "out"},
+                                     "to": {"width": 32, "instanceRef": "u_b", "direction": "in"}}}}
+        self.assertEqual(sc.analyze(contract(), dict(CTX, elaboration=ok))["verdict"], "PASS")
+        bad = {"connections": {"c1": {"from": {"width": 32, "instanceRef": "u_a", "direction": "out"},
+                                      "to": {"width": 32, "instanceRef": "u_x", "direction": "in"}}}}
+        r = sc.analyze(contract(), dict(CTX, elaboration=bad))
+        self.assertEqual((r["verdict"], "conn.elab_mismatch" in rules(r)), ("FAIL", True))
+
+    def test_dependency_unknown_evidence_is_stale_on_change(self):
+        ev = dict(CTX["evidence"][0]); ev.pop("dependsOn")
+        r = sc.reevaluate(contract(), dict(CTX, evidence=[ev]), {"u_b"})
+        self.assertIn("evid.stale", rules(r))
+        self.assertNotEqual(r["verdict"], "PASS")
+
     @unittest.expectedFailure
     def test_missing_elaboration_unknown(self):
         self.assertEqual(sc.analyze(contract(), CTX)["verdict"], "UNKNOWN")

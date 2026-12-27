@@ -8,6 +8,8 @@ from collections import Counter, defaultdict, deque
 STAGES = ("ip_version", "hierarchy", "connection", "address",
           "domain", "interrupt", "transaction", "performance", "evidence")
 VERDICTS = ("FAIL", "PARTIAL", "UNKNOWN", "PASS")
+LIST_KEYS = ("ipBindings", "connectionRefs", "addressSpaceRefs", "domainRefs", "interruptRoutes",
+             "performanceBudgets", "transactionRefs", "powerRefs")
 
 
 def _finding(rule, stage, refs, cls, detail, anchors=(), deps=()):
@@ -39,12 +41,14 @@ def _ip_version(c, out, partial):
 
 
 def _hierarchy(c, out):
-    insts = [b.get("instanceRef") for b in c.get("ipBindings") or []]
     if not c.get("topRef"):
         out.append(_finding("hier.top_unknown", "hierarchy", [], "unknown", "topRef missing"))
     seen = set()
-    for i in insts:
-        if i in seen:
+    for b in c.get("ipBindings") or []:
+        i = b.get("instanceRef")
+        if not i:
+            out.append(_finding("hier.instance_unknown", "hierarchy", [], "unknown", "binding has no instanceRef"))
+        elif i in seen:
             out.append(_finding("hier.duplicate_instance", "hierarchy", [i], "fail",
                                 "instanceRef bound more than once"))
         seen.add(i)
@@ -113,12 +117,16 @@ def _connection(c, out, ctx):
                                     "connection absent from elaboration result", anchors))
                 continue
             ew = [_int((ek.get(s) or {}).get("width")) for s in ("from", "to")]
+            end_diff = [f"{s}.{key}" for s, e in zip(("from", "to"), ends) for key in ("instanceRef", "direction")
+                        if (ek.get(s) or {}).get(key) is not None and e.get(key) is not None
+                        and ek[s][key] != e[key]]
             if None in ew or None in w:
                 out.append(_finding("conn.elab_unknown", "connection", refs, "unknown",
                                     "width missing in elaboration or contract", anchors))
-            elif ew != w:
+            elif ew != w or end_diff:
                 out.append(_finding("conn.elab_mismatch", "connection", refs, "fail",
-                                    f"contract widths {w} != elaboration widths {ew}", anchors))
+                                    f"elaboration differs: widths contract {w} vs elaboration {ew}; fields {end_diff}",
+                                    anchors))
 
 
 def _transaction(c, out):
@@ -321,6 +329,10 @@ def analyze(contract, ctx=None):
     ctx = ctx or {}
     if not isinstance(contract, dict) or not isinstance(ctx, dict):
         raise TypeError("contract and ctx must be mappings")
+    for key in LIST_KEYS:
+        v = contract.get(key)
+        if v is not None and not (isinstance(v, list) and all(isinstance(x, dict) for x in v)):
+            raise TypeError(f"{key} must be a list of mappings")
     out, partial = [], set()
     _ip_version(contract, out, partial)
     _hierarchy(contract, out)
@@ -376,7 +388,8 @@ def reevaluate(contract, ctx, changed):
     """Re-run analysis and report which findings/refs fall in the change closure."""
     closure = dependency_closure(contract_dependencies(contract), set(changed))
     ctx = dict(ctx or {})
-    hit = {e.get("ref") for e in ctx.get("evidence") or [] if closure & set(e.get("dependsOn") or ())}
+    hit = {e.get("ref") for e in ctx.get("evidence") or []
+           if closure and (e.get("dependsOn") is None or closure & set(e["dependsOn"]))}
     ctx["evidence"] = [dict(e, snapshotId=None) if e.get("ref") in hit else e
                        for e in ctx.get("evidence") or []]
     result = analyze(contract, ctx)
