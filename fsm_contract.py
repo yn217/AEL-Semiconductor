@@ -116,8 +116,10 @@ def check_guards(fsm):
                             'guards hold together; the spec states no priority direction, so no winner is chosen',
                             [a for m in moves for a in m.get('sourceAnchors') or []]))
         if holes:
-            if hold == 'implicit_hold':
-                diags.append(_d('guard_hole_held_by_rule', 'info', dict(state=state, count=holes), 'uncovered conditions keep the state by stated rule'))
+            hold_anchors = fsm.get('holdPolicyAnchors') or []
+            if hold == 'implicit_hold' and hold_anchors:
+                diags.append(_d('guard_hole_held_by_rule', 'info', dict(state=state, count=holes),
+                                'uncovered conditions keep the state by stated rule', hold_anchors))
             else:
                 diags.append(_d('guard_hole', 'unknown', dict(state=state, count=holes),
                                 'conditions with no guard and no hold rule; hold is not assumed'))

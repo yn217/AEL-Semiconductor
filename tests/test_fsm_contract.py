@@ -58,8 +58,18 @@ class Tests(unittest.TestCase):
         overlap = [d for d in r['guards'] if d['code'] == 'guard_overlap_unresolved']
         self.assertEqual(len(overlap), 1)
         self.assertNotIn('winner', overlap[0]['scope'])
+        self.assertEqual([d['code'] for d in r['guards'] if d['code'].startswith('guard_hole')], ['guard_hole'])
+
+    def test_hold_rule_is_taken_only_with_source_anchor(self):
+        f = deepcopy(FSM)
+        f['holdPolicy'] = 'implicit_hold'
+        held = [d for d in analyze_fsm(f)['guards'] if d['code'] == 'guard_hole']
+        self.assertEqual([d['severity'] for d in held], ['unknown'])
+        f['holdPolicyAnchors'] = ['H1']
+        r = analyze_fsm(f)
+        self.assertEqual(codes(r, 'guards').count('guard_hole_held_by_rule'), 1)
         self.assertNotIn('guard_hole', codes(r, 'guards'))
-        self.assertIn('guard_hole_held_by_rule', codes(r, 'guards'))
+        self.assertEqual([d['sourceAnchorRefs'] for d in r['guards'] if d['code'] == 'guard_hole_held_by_rule'], [['H1']])
 
     def test_duplicate_and_out_of_width_encoding(self):
         f = deepcopy(FSM)

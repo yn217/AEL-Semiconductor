@@ -56,11 +56,11 @@ class ReadViewTests(unittest.TestCase):
         self.assertEqual(entry["coreDiagnostics"]["priority-missing"], dict(state="issue", refs=["T-A", "T-B"]))
         self.assertNotIn("reachability", entry["coreDiagnostics"])
 
-    def test_priorities_defined_resolves_diagnostic_only_from_records(self):
+    def test_anchored_distinct_priorities_are_unknown_without_stated_direction(self):
         records = good()
         records[3], records[4] = move("T-A", "S-IDLE", "S-RUN", 0), move("T-B", "S-IDLE", "S-RUN", 1)
         entry = fv.read_view(S, P, records)["fsms"][0]
-        self.assertEqual(entry["coreDiagnostics"]["priority-missing"]["state"], "ok")
+        self.assertEqual(entry["coreDiagnostics"]["priority-missing"], dict(state="unknown", refs=[]))
 
     def test_priority_without_anchor_is_not_shown_as_ok(self):
         records = good()

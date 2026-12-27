@@ -155,7 +155,13 @@ def _fsm_entry(fsm, by_id):
     model = normalize_fsm(dict(id=fsm['id'], states=states, transitions=moves))
     diags = diagnostics(model)
     missing = next((d for d in diags if d['kind'] == 'priority-missing'), None)
-    core = {'priority-missing': dict(state='issue', refs=missing['refs'])} if missing else {'priority-missing': dict(state='ok', refs=[])}
+    branching = any(sum(t['from'] == s['id'] for t in model['transitions']) > 1 for s in model['states'])
+    if missing:
+        core = {'priority-missing': dict(state='issue', refs=missing['refs'])}
+    elif branching:
+        core = {'priority-missing': dict(state='unknown', refs=[])}
+    else:
+        core = {'priority-missing': dict(state='ok', refs=[])}
     for d in diags:
         if d['kind'] == 'initial-undefined':
             core['initial-undefined'] = dict(state='issue', refs=[])
