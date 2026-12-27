@@ -257,6 +257,21 @@
   {"old_path": "failure_analysis.py", "new_path": "src/sael/analysis/failure_analysis.py", "old_path_now": "compat-wrapper", "subpackage": "analysis"},
   {"old_path": "failure_analysis_model.py", "new_path": "src/sael/analysis/failure_analysis_model.py", "old_path_now": "compat-wrapper", "subpackage": "analysis"},
   {"old_path": "mutation_workbench.py", "new_path": "src/sael/analysis/mutation_workbench.py", "old_path_now": "compat-wrapper", "subpackage": "analysis"}
+,
+  {"old_path": "combination_identity.py", "new_path": "src/sael/traceability/combination_identity.py", "old_path_now": "compat-wrapper", "subpackage": "traceability"},
+  {"old_path": "combination_record_validation.py", "new_path": "src/sael/traceability/combination_record_validation.py", "old_path_now": "compat-wrapper", "subpackage": "traceability"},
+  {"old_path": "link_reconciliation.py", "new_path": "src/sael/traceability/link_reconciliation.py", "old_path_now": "compat-wrapper", "subpackage": "traceability"},
+  {"old_path": "requirement_atoms.py", "new_path": "src/sael/traceability/requirement_atoms.py", "old_path_now": "compat-wrapper", "subpackage": "traceability"},
+  {"old_path": "requirement_source_check.py", "new_path": "src/sael/traceability/requirement_source_check.py", "old_path_now": "compat-wrapper", "subpackage": "traceability"},
+  {"old_path": "requirement_atom_store.py", "new_path": "src/sael/traceability/requirement_atom_store.py", "old_path_now": "compat-wrapper", "subpackage": "traceability"},
+  {"old_path": "reference_resolution.py", "new_path": "src/sael/traceability/reference_resolution.py", "old_path_now": "compat-wrapper", "subpackage": "traceability"},
+  {"old_path": "candidate_conflict.py", "new_path": "src/sael/review/candidate_conflict.py", "old_path_now": "compat-wrapper", "subpackage": "review"},
+  {"old_path": "defect_history.py", "new_path": "src/sael/review/defect_history.py", "old_path_now": "compat-wrapper", "subpackage": "review"},
+  {"old_path": "judgment_axes.py", "new_path": "src/sael/review/judgment_axes.py", "old_path_now": "compat-wrapper", "subpackage": "review"},
+  {"old_path": "human_review_store.py", "new_path": "src/sael/review/human_review_store.py", "old_path_now": "compat-wrapper", "subpackage": "review"},
+  {"old_path": "checkpoint_evidence.py", "new_path": "src/sael/verification/checkpoint_evidence.py", "old_path_now": "compat-wrapper", "subpackage": "verification"},
+  {"old_path": "registered_coverage.py", "new_path": "src/sael/verification/registered_coverage.py", "old_path_now": "compat-wrapper", "subpackage": "verification"},
+  {"old_path": "plan_coverage.py", "new_path": "src/sael/verification/plan_coverage.py", "old_path_now": "compat-wrapper", "subpackage": "verification"}
  ],
  "not_moved": "All other root-level modules remain in place and are shipped via py-modules in pyproject.toml. Which subpackage each belongs to is not specified, so no assignment is guessed."
 }
