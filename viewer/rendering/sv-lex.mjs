@@ -65,13 +65,13 @@ export function svWindowAnalysis(rows,initial={}){
     states.push({block:state.block,string:state.string})
     tokens.push(svLineTokens(row,state))
   }
-  return {states,tokens}
+  return {states,tokens,finalState:{...state}}
 }
 
 const tokenKinds=['keyword','number','system','comment','string','type','macro']
 
 // Transfer one buffer per column group instead of cloning an object per token.
-export function packSvAnalysis({states,tokens}){
+export function packSvAnalysis({states,tokens,finalState}){
   const offsets=new Uint32Array(tokens.length+1)
   let count=0
   for(let i=0;i<tokens.length;i++){offsets[i]=count;count+=tokens[i].length}
@@ -81,13 +81,13 @@ export function packSvAnalysis({states,tokens}){
   for(const row of tokens)for(const token of row){
     data[at++]=token.start;data[at++]=token.end;data[at++]=tokenKinds.indexOf(token.kind)
   }
-  return {states,offsets,data}
+  return {states,offsets,data,finalState}
 }
 
-export function unpackSvAnalysis({states,offsets,data}){
+export function unpackSvAnalysis({states,offsets,data,finalState}){
   const tokens=[]
   for(let i=0;i+1<offsets.length;i++)tokens.push(data.subarray(offsets[i]*3,offsets[i+1]*3))
-  return {states,tokens}
+  return {states,tokens,finalState}
 }
 
 // Reuse the token cursor when a source row is split into ordered trace spans.

@@ -14,7 +14,7 @@ export async function analyzeSvCooperatively(rows,initial,signal,
     if(size>=32768||i%128===127){size=0;await yieldControl()}
   }
   signal?.throwIfAborted()
-  return {states,tokens}
+  return {states,tokens,finalState:{...state}}
 }
 
 // Reuse completed workers across dense windows. An active synchronous lexer
@@ -123,8 +123,9 @@ export function createSvRowCache(prepareBatch,{maxBytes=4*1024*1024,maxTexts=819
         signal?.throwIfAborted()
         for(let j=0;j<end-i;j++){
           const incoming=analysis.states[j]
-          const next=j+1<end-i?analysis.states[j+1]:{...incoming}
-          if(j+1===end-i)svLineTokens(rows[i+j],next)
+          const next=j+1<end-i?analysis.states[j+1]:analysis.finalState||{...incoming}
+          // Older/custom batch implementations may omit the outgoing state.
+          if(j+1===end-i&&!analysis.finalState)svLineTokens(rows[i+j],next)
           const value=remember(rows[i+j],stateKey(incoming),analysis.tokens[j],next)
           states.push({...incoming});tokens.push(value.tokens);state=value.next
         }

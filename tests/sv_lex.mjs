@@ -22,6 +22,8 @@ const tail=svWindowAnalysis(['logic','*/ assign x = 1;'],full.states[1])
 assert.deepEqual(tail.tokens,full.tokens.slice(1))
 assert.equal(full.states[1].block,true)
 const unpacked=unpackSvAnalysis(packSvAnalysis(full))
+assert.deepEqual(unpacked.finalState,full.finalState)
+assert.deepEqual(svWindowAnalysis(['/* open']).finalState,{block:true,string:false})
 assert.deepEqual(unpacked.states,full.states)
 for(let i=0;i<3;i++)for(let start=0;start<20;start++)
   assert.equal(renderSvSlice(['/* open','logic','*/ assign x = 1;'][i],unpacked.tokens[i],start,start+5,escape),
