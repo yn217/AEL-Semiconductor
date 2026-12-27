@@ -39,6 +39,27 @@ def _candidate(model, gap_id):
     return gap, state
 
 
+def review_states(model):
+    journal = _journal(model.root)
+    if not journal.path.exists():
+        return {}
+    with closing(sqlite3.connect(journal.path.as_uri() + '?mode=ro', uri=True)) as db:
+        rows = dict(db.execute('SELECT gap_id,state FROM gap_state'))
+        try:
+            latest = dict(db.execute('SELECT gap_id,payload FROM gap_log '
+                                     'WHERE seq IN (SELECT MAX(seq) FROM gap_log GROUP BY gap_id)'))
+        except sqlite3.OperationalError:
+            latest = {}
+    states = {}
+    for gap_id, raw in rows.items():
+        state = json.loads(raw)
+        if state['profile'] != model.profile:
+            continue
+        actor = json.loads(latest[gap_id]).get('actorId') if gap_id in latest else None
+        states[gap_id] = dict(review=state['review'], assignee=actor)
+    return states
+
+
 def review_counts(model, gaps):
     journal = _journal(model.root)
     counts = dict(confirmed=0, resolved=0, acceptedRisk=0)

@@ -5441,7 +5441,7 @@ class Handler(BaseHTTPRequestHandler):
                 finally:
                     self.state.search_slots.release()
             if url.path == "/api/v1/gaps":
-                allowed = {"snapshot", "start", "size", "group", "code", "q"}
+                allowed = {"snapshot", "start", "size", "group", "code", "q", "state", "assignee"}
                 if (not {"snapshot", "start", "size"} <= set(params) or not set(params) <= allowed
                         or any(not params[k].isascii() or not params[k].isdecimal() or len(params[k]) > 10
                                for k in ("start", "size"))
@@ -5449,6 +5449,8 @@ class Handler(BaseHTTPRequestHandler):
                         or params.get("group", "undefined") not in (
                             "undefined", "basis_unconfirmed", "conflict", "spec_missing", "other")
                         or not re.fullmatch(r"[a-z_]{0,40}", params.get("code", ""))
+                        or params.get("state", "all") not in ("all", "candidate", "confirmed", "rejected", "stale")
+                        or len(params.get("assignee", "")) > 100
                         or len(params.get("q", "")) > 100):
                     return self.error(400, "Invalid gap arguments")
                 model = next((m for m in versions if m.snapshot_id == params["snapshot"]), None)
@@ -5469,13 +5471,22 @@ class Handler(BaseHTTPRequestHandler):
                     import sael.analysis.gap_workbench as gap_workbench
                     all_records += gap_workbench.archived_gaps(model, all_records)
                     needle = params.get("q", "").casefold()
+                    states = gap_workbench.review_states(model)
+                    review_of = {g["id"]: states.get(g["id"], {}).get("review", "candidate") for g in all_records}
                     records = [g for g in all_records
                                if (not params.get("group") or g["group"] == params["group"])
                                and (not params.get("code") or g.get("code") == params["code"])
+                               and (params.get("state", "all") == "all" or review_of[g["id"]] == params["state"])
+                               and (not params.get("assignee")
+                                    or states.get(g["id"], {}).get("assignee") == params["assignee"])
                                and (not needle or needle in " ".join(
                                    [g["id"], g["group"], str(g.get("code", ""))] + g.get("caseRefs", [])
                                    + g.get("expectationRefs", []) + g.get("sourceAnchorRefs", [])).casefold())]
                     review_counts = gap_workbench.review_counts(model, [g for g in all_records if not g.get("formal")])
+                    review_counts["candidate"] = sum(review_of[g["id"]] == "candidate"
+                                                     for g in all_records if not g.get("formal"))
+                    review_counts["undecided"] = sum(review_of[g["id"]] == "stale"
+                                                     for g in all_records if not g.get("formal"))
                 except FileNotFoundError:
                     return self.error(404, "Interaction preview unavailable")
                 start, size = int(params["start"]), int(params["size"])
