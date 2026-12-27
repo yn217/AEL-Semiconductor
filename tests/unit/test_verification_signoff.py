@@ -10,6 +10,9 @@ from verification_signoff import STAGES, baseline_digest, evaluate
 
 BASE = {"snapshotId": "S1", "profileRefs": ["P1"], "requirementDigest": "r", "obligationDigest": "o",
         "policyVersion": "1", "selectedRunRefs": ["run1"], "aggregationPolicyRefs": [], "waiverRefs": []}
+EVIDENCE = {"evidenceId": "e1", "kind": "run", "inputSnapshotId": "S1", "inputDigest": "sha256:0", "tool": "t",
+            "toolVersion": "1", "origin": "real_tool", "applicability": "applicable", "result": "pass",
+            "signoff": "not_requested"}
 
 
 def gate(stage, **kw):
@@ -210,20 +213,31 @@ class GateTableTest(unittest.TestCase):
         e = so.evaluate(TBASE, [g])
         dec = dict(baselineDigest=e["baselineDigest"], gateResultDigest=e["gateResultDigest"],
                    actorRef="u2", decision="approve", reason="ok", at="t")
-        out = so.export(TBASE, [g], [dec])
+        out = so.export(TBASE, [g], [dec], [EVIDENCE])
         self.assertTrue(out["signedOff"])
         for k in ("baselineDigest", "aggregationPolicyRefs", "gates", "unresolved", "approvals", "approvalHistory"):
             self.assertIn(k, out)
         json.dumps(out)
-        out2 = so.export(dict(TBASE, snapshotId="s2"), [g], [dec])
+        out2 = so.export(dict(TBASE, snapshotId="s2"), [g], [dec], [EVIDENCE])
         self.assertFalse(out2["signedOff"])
         self.assertEqual(out2["overall"], "incomplete")
         self.assertEqual(len(out2["approvalHistory"]), 1)
         self.assertFalse(out2["approvalHistory"][0]["current"])
 
     def test_pass_without_human_decision_not_signed_off(self):
-        out = so.export(TBASE, [tgate([member()])], [])
+        out = so.export(TBASE, [tgate([member()])], [], [EVIDENCE])
         self.assertEqual((out["overall"], out["signedOff"]), ("pass", False))
+
+    def test_signoff_requires_audited_evidence(self):
+        g = tgate([member()])
+        dec = dict(baselineDigest=so.evaluate(TBASE, [g])["baselineDigest"],
+                   gateResultDigest=so.evaluate(TBASE, [g])["gateResultDigest"],
+                   actorRef="u2", decision="approve", reason="ok", at="t")
+        self.assertFalse(so.export(TBASE, [g], [dec], [])["signedOff"])
+        demo_approved = dict(EVIDENCE, origin="demo", signoff="approved", signoffRef="s1")
+        out = so.export(TBASE, [g], [dec], [demo_approved])
+        self.assertFalse(out["signedOff"])
+        self.assertEqual([f["code"] for f in out["auditFindings"]], ["DEMO_SIGNOFF"])
 
 
 if __name__ == "__main__":

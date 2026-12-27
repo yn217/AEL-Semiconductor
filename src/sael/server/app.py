@@ -6223,7 +6223,8 @@ class Handler(BaseHTTPRequestHandler):
                     evaluation = signoff.evaluate_gates(baseline, doc["gates"])
                     table = signoff.gate_table(evaluation)
                     details = {g["id"]: signoff.drill_down(g, r) for g, r in zip(doc["gates"], evaluation["gates"])}
-                    report = signoff.export(baseline, doc["gates"], doc.get("decisions") or [])
+                    report = signoff.export(baseline, doc["gates"], doc.get("decisions") or [],
+                                            doc.get("evidenceAudit") or [])
                 except (KeyError, TypeError, ValueError, AttributeError) as exc:
                     return self.error(400, "Invalid signoff document: " + str(exc))
                 return self.send(encode(dict(snapshotId=model.snapshot_id, profileId=model.profile,
