@@ -33,6 +33,18 @@ release()
 await new Promise(resolve=>setTimeout(resolve,0))
 assert.deepEqual(dispatched,[0,1])
 await assert.rejects(mapConcurrent([1],0,async x=>x),RangeError)
+// Repeatedly viewed source ranges stay cached across a full cache turnover.
+const cachedRead=createRangeReader(new AbortController().signal)
+const many=Array.from({length:130},(_,i)=>({startLine:i+1,startColumn:1,endLine:i+1,endColumn:2}))
+const largeFile={...file,lines:200}
+for(const span of many.slice(0,128))await cachedRead(largeFile,span,192)
+await cachedRead(largeFile,many[0],192)
+await cachedRead(largeFile,many[128],192)
+const beforeHot=calls.length
+await cachedRead(largeFile,many[0],192)
+assert.equal(calls.length,beforeHot,'recently viewed range must not be evicted')
+await cachedRead(largeFile,many[1],192)
+assert.equal(calls.length,beforeHot+1,'least recently used range should be evicted')
 controller.abort()
 await assert.rejects(read(file,spans[0],192),error=>error.name==='AbortError')
 await assert.rejects(read(file,{startLine:99,startColumn:1,endLine:99,endColumn:2},192))
