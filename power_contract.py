@@ -265,7 +265,8 @@ def build_view(contract, snapshot_id, profile_id, window=None):
     evidence = []
     for item in contract.get("evidence") or []:
         current = item.get("snapshotId") == snapshot_id and item.get("profileId") == profile_id
-        row = {"id": item["id"], "kind": item.get("kind", UNKNOWN), "status": "current" if current else "stale"}
+        row = {"id": item["id"], "kind": item.get("kind", UNKNOWN), "status": "current" if current else "stale",
+               "source": item.get("source") or UNKNOWN, "environment": item.get("environment") or UNKNOWN}
         if window is not None:
             ok, why = evaluation_window.judge(item, window)
             row["windowStatus"] = "applicable" if ok else "not_applicable"

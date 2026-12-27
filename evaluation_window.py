@@ -7,19 +7,29 @@ Missing inputs stay `unknown`; nothing is defaulted.
 """
 import hashlib
 import json
+import re
+from decimal import Decimal
 
 PVT_FIELDS = ("process", "voltage", "temperature")
 CLOCK_FIELDS = ("clockRef", "frequency")
 KINDS = ("measured", "model")
 ENVIRONMENTS = ("soc", "emulation", "rtlSim", "synthesis")
+TIME_UNITS = dict(ns=Decimal(1), us=Decimal(10) ** 3, ms=Decimal(10) ** 6, s=Decimal(10) ** 9)
+TIME_PATTERN = re.compile(r"^(\d+(?:\.\d+)?)(ns|us|ms|s)$")
 
 
 def _present(v):
     return isinstance(v, str) and v != ""
 
 
-def _scalar(v):
-    return _present(v) or (isinstance(v, (int, float)) and not isinstance(v, bool))
+def _duration(v):
+    """(record, nanoseconds) for '<number><ns|us|ms|s>'; a zero duration needs no unit. Anything else is None."""
+    if v == "0" or (isinstance(v, (int, float)) and not isinstance(v, bool) and v == 0):
+        return dict(value="0", unit=None), Decimal(0)
+    m = TIME_PATTERN.match(v) if isinstance(v, str) else None
+    if m is None:
+        return None
+    return dict(value=m.group(1), unit=m.group(2)), Decimal(m.group(1)) * TIME_UNITS[m.group(2)]
 
 
 def _key(body):
@@ -45,12 +55,15 @@ def make_window(window_id, *, snapshot_id, profile_id, pvt, clock, load, environ
 
 
 def bind_measurement(window, spec):
-    """Attach the docs/48 9.1 measurement window (warmup, start, end, includeIncomplete); absent fields stay unknown."""
+    """Attach the docs/48 9.1 measurement window; each time has its own unit, start must precede end."""
     spec = spec if isinstance(spec, dict) else {}
-    measurement = {f: spec.get(f) if _scalar(spec.get(f)) else "unknown" for f in ("warmup", "start", "end")}
+    durations = {f: _duration(spec.get(f)) for f in ("warmup", "start", "end")}
+    measurement = {f: d[0] if d else "unknown" for f, d in durations.items()}
     include = spec.get("includeIncomplete")
     measurement["includeIncomplete"] = include if isinstance(include, bool) else "unknown"
     missing = list(window["missing"]) + ["measurement." + f for f, v in measurement.items() if v == "unknown"]
+    if durations["start"] and durations["end"] and durations["start"][1] >= durations["end"][1]:
+        missing.append("measurement.range (start must precede end)")
     body = {f: window[f] for f in ("pvt", "clock", "profile", "load", "snapshotId", "environment")}
     body["measurement"] = measurement
     return dict(window, key=_key(body), fixed=not missing, missing=missing, measurement=measurement)

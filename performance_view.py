@@ -65,7 +65,8 @@ def budget_vs_measured(budgets, measurements, snapshot, profile, window=None):
                 rows.append(dict(row, **_unknown("measurement_undefined")))
             else:
                 rows.append(dict(row, status="pass" if OPS[op](value, limit) else "fail",
-                                 value=str(value), limit=str(limit), margin=str(limit - value)))
+                                 value=str(value), limit=str(limit), margin=str(limit - value),
+                                 source=m.get("source"), environment=m.get("environment")))
     return rows
 
 
