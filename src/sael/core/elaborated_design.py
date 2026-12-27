@@ -111,6 +111,8 @@ def attach_macro_spans(result, sources):
 def quality_problems(result):
     """Reference/span checks a snapshot must pass before publication."""
     problems, paths, identities = [], set(), set()
+    if result.get("status") == "elaborated" and not result.get("items"):
+        problems.append(dict(problem="hierarchy_empty"))
     for number, item in enumerate(result.get("items") or []):
         path = item.get("path")
         if not isinstance(path, str) or not path:
@@ -130,6 +132,10 @@ def quality_problems(result):
         parent = item.get("parent")
         if parent is not None and parent not in paths:
             problems.append(dict(path=item.get("path"), parent=parent, problem="parent_unresolved"))
+    parents = {item["path"]: [item["parent"]] for item in result.get("items") or []
+               if isinstance(item.get("path"), str) and isinstance(item.get("parent"), str)}
+    for cycle in include_cycles(parents):
+        problems.append(dict(path=cycle[0], cycle=cycle, problem="parent_cycle"))
     return problems
 
 
@@ -209,7 +215,7 @@ def stage_report(result):
 
 def publishable(result):
     """Only a fully elaborated, untruncated result without include cycles and with sound references/spans may become current."""
-    return (result.get("status") == "elaborated" and not result.get("truncated")
+    return (result.get("status") == "elaborated" and not result.get("truncated") and not result.get("unresolved")
             and not include_cycles(result.get("includeEdges") or {}) and not quality_problems(result))
 
 
@@ -299,14 +305,22 @@ def parameter_binding(raw):
         problems.append("resolution")
     if source is None and resolution == "resolved":
         resolution = "unknown"
+        if "source" not in problems:
+            problems.append("source")
+    type_ref = raw.get("typeRef")
+    if resolution == "resolved" and (not isinstance(type_ref, str) or not type_ref.strip()):
+        resolution = "unknown"
+        problems.append("typeRef")
+    if not isinstance(type_ref, str) or not type_ref.strip():
+        type_ref = None
     binding = {
         "parameterRef": ref,
         "source": source,
-        "typeRef": raw.get("typeRef"),
+        "typeRef": type_ref,
         "expressionSpan": raw.get("expressionSpan"),
         "resolution": resolution,
     }
-    if resolution == "resolved" and "value" in raw:
+    if resolution == "resolved" and raw.get("value") is not None:
         binding["value"] = raw["value"]
     elif resolution == "resolved":
         binding["resolution"] = "unknown"
@@ -376,7 +390,8 @@ def normalize(raw_instances, top=None):
             item["ports"] = raw["ports"]
         if "width" in raw:
             w = raw["width"]
-            if isinstance(w, dict) and "resolved" in w and isinstance(w.get("expression"), str):
+            if (isinstance(w, dict) and type(w.get("resolved")) is int and w["resolved"] > 0
+                    and isinstance(w.get("expression"), str) and w["expression"].strip()):
                 item["width"] = {"resolved": w["resolved"], "expression": w["expression"]}
             else:
                 item["width"] = {"resolved": None, "expression": w.get("expression") if isinstance(w, dict) else None}
@@ -797,6 +812,18 @@ def _direction(row):
     return "unknown"
 
 
+def _piece_count(node):
+    """Count expanded endpoints without materializing replicated expressions."""
+    kind = node["kind"]
+    if kind == "concat":
+        return sum(_piece_count(part) for part in node["parts"])
+    if kind == "replicate":
+        return _piece_count(node["operand"]) * node["count"]
+    if kind == "cast":
+        return _piece_count(node["operand"])
+    return 1
+
+
 def _pieces(node, casts):
     """Source pieces of an expression IR node, most significant first."""
     kind = node["kind"]
@@ -869,6 +896,9 @@ def connection_ir(row, signal_ranges=None, signal_widths=None):
     formal = row.get("formalWidth")
     is_output = direction == "output"
     node = expression_ir(row["actualText"], signal_widths, None if is_output else formal)
+    if _piece_count(node) > MAX_PARTS:
+        out["reason"] = "endpoint_expansion_limit"
+        return out
     if node["kind"] == "signal" and node.get("width") is None and isinstance(row.get("actualWidth"), int):
         node["width"] = row["actualWidth"]
         node = _extend(node, None if is_output else formal)
@@ -1083,11 +1113,18 @@ def reresolution_candidates(stored, current_items):
     old = [r for r in (stored or {}).get("items") or [] if isinstance(r, dict) and isinstance(r.get("path"), str)]
     now = [r for r in current_items or [] if isinstance(r, dict) and isinstance(r.get("path"), str)]
     present = {elaboration.identity(r) for r in now}
+    by_module = {}
+    for row in now:
+        if isinstance(row.get("module"), str):
+            by_module.setdefault(row["module"], []).append(row["path"])
+    for paths in by_module.values():
+        paths.sort()
     rows = []
     for row in old:
         if elaboration.identity(row) in present:
             continue
-        same = sorted(r["path"] for r in now if row.get("module") is not None and r.get("module") == row.get("module"))
+        module = row.get("module")
+        same = list(by_module.get(module, ())) if isinstance(module, str) else []
         rows.append(dict(oldPath=row["path"], oldPathSegments=row.get("pathSegments"), oldArtifactId=row.get("artifactId"),
                          status="candidates" if same else "unresolved", candidates=same, autoReplaced=False))
     return rows
