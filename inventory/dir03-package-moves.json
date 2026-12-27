@@ -161,6 +161,26 @@
   {"old_path": "interaction_record.py", "new_path": "src/sael/combination/interaction_record.py", "old_path_now": "compat-wrapper", "subpackage": "combination"},
   {"old_path": "decision_case_review.py", "new_path": "src/sael/review/decision_case_review.py", "old_path_now": "compat-wrapper", "subpackage": "review"},
   {"old_path": "decision_rule_review.py", "new_path": "src/sael/review/decision_rule_review.py", "old_path_now": "compat-wrapper", "subpackage": "review"}
+,
+  {"old_path": "address_space.py", "new_path": "src/sael/core/address_space.py", "old_path_now": "compat-wrapper", "subpackage": "core"},
+  {"old_path": "address_space_view.py", "new_path": "src/sael/core/address_space_view.py", "old_path_now": "compat-wrapper", "subpackage": "core"},
+  {"old_path": "csr_interrupt_trace.py", "new_path": "src/sael/core/csr_interrupt_trace.py", "old_path_now": "compat-wrapper", "subpackage": "core"},
+  {"old_path": "csr_model.py", "new_path": "src/sael/core/csr_model.py", "old_path_now": "compat-wrapper", "subpackage": "core"},
+  {"old_path": "datapath_numeric.py", "new_path": "src/sael/core/datapath_numeric.py", "old_path_now": "compat-wrapper", "subpackage": "core"},
+  {"old_path": "datapath_numeric_model.py", "new_path": "src/sael/core/datapath_numeric_model.py", "old_path_now": "compat-wrapper", "subpackage": "core"},
+  {"old_path": "dft_contract.py", "new_path": "src/sael/core/dft_contract.py", "old_path_now": "compat-wrapper", "subpackage": "core"},
+  {"old_path": "clock_reset_view.py", "new_path": "src/sael/core/clock_reset_view.py", "old_path_now": "compat-wrapper", "subpackage": "core"},
+  {"old_path": "register_map_view.py", "new_path": "src/sael/core/register_map_view.py", "old_path_now": "compat-wrapper", "subpackage": "core"},
+  {"old_path": "numeric_contract.py", "new_path": "src/sael/core/numeric_contract.py", "old_path_now": "compat-wrapper", "subpackage": "core"},
+  {"old_path": "ras_contract.py", "new_path": "src/sael/core/ras_contract.py", "old_path_now": "compat-wrapper", "subpackage": "core"},
+  {"old_path": "ras_view.py", "new_path": "src/sael/core/ras_view.py", "old_path_now": "compat-wrapper", "subpackage": "core"},
+  {"old_path": "ras_view_model.py", "new_path": "src/sael/core/ras_view_model.py", "old_path_now": "compat-wrapper", "subpackage": "core"},
+  {"old_path": "address_space_exploration.py", "new_path": "src/sael/analysis/address_space_exploration.py", "old_path_now": "compat-wrapper", "subpackage": "analysis"},
+  {"old_path": "datapath_numeric_exploration.py", "new_path": "src/sael/analysis/datapath_numeric_exploration.py", "old_path_now": "compat-wrapper", "subpackage": "analysis"},
+  {"old_path": "dft_contract_exploration.py", "new_path": "src/sael/analysis/dft_contract_exploration.py", "old_path_now": "compat-wrapper", "subpackage": "analysis"},
+  {"old_path": "clock_reset_exploration.py", "new_path": "src/sael/analysis/clock_reset_exploration.py", "old_path_now": "compat-wrapper", "subpackage": "analysis"},
+  {"old_path": "register_map_exploration.py", "new_path": "src/sael/analysis/register_map_exploration.py", "old_path_now": "compat-wrapper", "subpackage": "analysis"},
+  {"old_path": "ras_exploration.py", "new_path": "src/sael/analysis/ras_exploration.py", "old_path_now": "compat-wrapper", "subpackage": "analysis"}
  ],
  "not_moved": "All other root-level modules remain in place and are shipped via py-modules in pyproject.toml. Which subpackage each belongs to is not specified, so no assignment is guessed."
 }
