@@ -322,6 +322,16 @@ export function setupVerificationSources(button,{request,snapshot,getSelection=(
       let composing=false
       reason.addEventListener('compositionstart',()=>{composing=true;undo.disabled=redo.disabled=true})
       reason.addEventListener('compositionend',()=>{composing=false;remember()})
+      reason.addEventListener('keydown',event=>{
+        if(composing||event.isComposing||event.altKey||!(event.ctrlKey||event.metaKey))return
+        const key=event.key.toLowerCase()
+        const isUndo=key==='z'&&!event.shiftKey
+        const isRedo=(key==='z'&&event.shiftKey)||key==='y'
+        if(!isUndo&&!isRedo)return
+        if(isUndo&&!history?.canUndo||isRedo&&!history?.canRedo)return
+        event.preventDefault()
+        restoreHistory(isUndo?history.undo():history.redo())
+      })
       reason.oninput=()=>{if(!composing)remember()}
       state.onchange=()=>remember()
       reload.onclick=()=>review(traceId)
