@@ -110,14 +110,16 @@ def attach_macro_spans(result, sources):
 
 def quality_problems(result):
     """Reference/span checks a snapshot must pass before publication."""
-    problems, paths = [], set()
+    problems, paths, identities = [], set(), set()
     for number, item in enumerate(result.get("items") or []):
         path = item.get("path")
         if not isinstance(path, str) or not path:
             problems.append(dict(item=number, problem="path_missing"))
             continue
-        if path in paths:
+        key = elaboration.identity(item)
+        if key in identities:
             problems.append(dict(item=number, path=path, problem="path_duplicate"))
+        identities.add(key)
         paths.add(path)
         if item.get("artifactId") is None:
             problems.append(dict(item=number, path=path, problem="artifact_unresolved"))
@@ -286,7 +288,7 @@ def parameter_binding(raw):
     source = raw.get("source")
     resolution = raw.get("resolution")
     problems = []
-    if source not in PARAM_SOURCES:
+    if source is not None and source not in PARAM_SOURCES:
         source = None
         problems.append("source")
     if resolution not in RESOLUTIONS:
@@ -993,10 +995,10 @@ def reresolution_candidates(stored, current_items):
     Candidates are current instances of the same module; no ranking or best match is chosen (the spec gives no rule)."""
     old = [r for r in (stored or {}).get("items") or [] if isinstance(r, dict) and isinstance(r.get("path"), str)]
     now = [r for r in current_items or [] if isinstance(r, dict) and isinstance(r.get("path"), str)]
-    present = {r["path"] for r in now}
+    present = {elaboration.identity(r) for r in now}
     rows = []
     for row in old:
-        if row["path"] in present:
+        if elaboration.identity(row) in present:
             continue
         same = sorted(r["path"] for r in now if row.get("module") is not None and r.get("module") == row.get("module"))
         rows.append(dict(oldPath=row["path"], oldArtifactId=row.get("artifactId"), status="candidates" if same else "unresolved",

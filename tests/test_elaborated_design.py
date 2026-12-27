@@ -801,7 +801,8 @@ class FrontendResultTests(unittest.TestCase):
         self.assertEqual(self.params("top.u1[0]")["W"]["source"], "default")
         self.assertEqual(self.params("top.g[1].v")["W"]["value"], "2")
         self.assertEqual(self.params("top.g[1].v")["W"]["source"], "instance_override")
-        self.assertEqual(self.params("top.u0")["L"]["value"], "16")
+        self.assertEqual(self.params("top.u0")["L"]["resolution"], "unknown")
+        self.assertNotIn("value", self.params("top.u0")["L"])
         w = self.params("top.u0")["W"]
         self.assertEqual(w["expressionSpan"]["line"], 3)
         self.assertIn("logic", w["typeRef"])
@@ -870,12 +871,13 @@ class ElaborationSourceTests(unittest.TestCase):
         self.assertEqual(len({i["instanceId"] for i in out["instances"]}), 5)
         self.assertEqual(out["diagnostics"], [])
 
-    def test_localparam_is_derived_and_type_parameter_is_bound(self):
+    def test_localparam_is_unknown_and_type_parameter_is_bound(self):
         result = self.elab("module leaf #(parameter W=1, parameter type T=logic, localparam L=W*2); endmodule\n"
                            "module top; leaf u(); endmodule\n")
         self.assertEqual(result["status"], "elaborated", result.get("diagnostics"))
         b = self.bindings(result, "top.u")
-        self.assertEqual((b["L"]["source"], b["L"]["value"], b["L"]["resolution"]), ("derived", "2", "resolved"))
+        self.assertEqual((b["L"]["source"], b["L"]["resolution"]), (None, "unknown"))
+        self.assertNotIn("value", b["L"])
         self.assertEqual((b["W"]["source"], b["W"]["value"]), ("default", "1"))
         self.assertEqual((b["T"]["source"], b["T"]["resolution"]), ("default", "resolved"))
         self.assertIn("logic", b["T"]["typeRef"])
@@ -887,7 +889,8 @@ class ElaborationSourceTests(unittest.TestCase):
         b = self.bindings(result, "top.u")
         self.assertEqual((b["W"]["source"], b["W"]["resolution"], b["W"]["expressionSpan"]), (None, "unknown", None))
         self.assertNotIn("value", b["W"])
-        self.assertEqual((b["L"]["source"], b["L"]["value"]), ("derived", "10"))
+        self.assertEqual((b["L"]["source"], b["L"]["resolution"]), (None, "unknown"))
+        self.assertNotIn("value", b["L"])
         out = ed.from_result(result, top="top")
         w = {p["parameterRef"]: p for i in out["instances"] if i["displayPath"] == "top.u" for p in i["parameters"]}["W"]
         self.assertEqual((w["source"], w["resolution"]), (None, "unknown"))
@@ -1139,6 +1142,37 @@ class AliasTests(unittest.TestCase):
         for rec in records:
             if rec["kind"] == "alias":
                 self.assertEqual(classify_process(rec)["certainty"], "unknown")
+
+
+class StructuredIdentityTests(unittest.TestCase):
+    def row(self, segments, artifact, module='leaf'):
+        return dict(path='top.a.b', module=module, artifactId=artifact, line=1, pathSegments=segments)
+
+    def test_vanished_instance_is_not_hidden_by_a_different_instance_with_the_same_path(self):
+        top = dict(kind='instance', name='top')
+        escaped = self.row([top, dict(kind='instance', name='a.b')], 'F2')
+        nested = self.row([top, dict(kind='instance', name='a'), dict(kind='instance', name='b')], 'F3')
+        rows = ed.reresolution_candidates(dict(items=[escaped, nested]), [nested])
+        self.assertEqual([(r['oldArtifactId'], r['status']) for r in rows], [('F2', 'candidates')])
+
+    def test_quality_gate_flags_only_repeated_identities(self):
+        top = dict(kind='instance', name='top')
+        escaped = self.row([top, dict(kind='instance', name='a.b')], 'F2')
+        nested = self.row([top, dict(kind='instance', name='a'), dict(kind='instance', name='b')], 'F3')
+        self.assertNotIn('path_duplicate', [p['problem'] for p in ed.quality_problems(dict(items=[escaped, nested]))])
+        repeated = self.row([top, dict(kind='instance', name='a.b')], 'F2')
+        self.assertIn('path_duplicate', [p['problem'] for p in ed.quality_problems(dict(items=[escaped, repeated]))])
+
+    def test_legacy_rows_without_segments_keep_path_identity(self):
+        legacy = [dict(path='top.a.b', module='leaf', artifactId='F2', line=1),
+                  dict(path='top.a.b', module='leaf', artifactId='F3', line=1)]
+        self.assertIn('path_duplicate', [p['problem'] for p in ed.quality_problems(dict(items=legacy))])
+
+
+class ParameterValueLimitTests(unittest.TestCase):
+    def test_value_limit_keeps_exactly_256_and_refuses_longer_text(self):
+        self.assertEqual(elaboration._bounded('x' * 256), 'x' * 256)
+        self.assertIsNone(elaboration._bounded('x' * 257))
 
 
 if __name__ == '__main__':
