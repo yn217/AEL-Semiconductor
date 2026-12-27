@@ -25,8 +25,10 @@ CATEGORIES = ('read_read', 'read_write', 'write_write', 'mask_all', 'mask_partia
 OBLIGATION_KINDS = {
     'read_read': ('mem_port_combination',),
     'read_write': ('mem_same_address', 'mem_same_address_undefined', 'mem_same_address_update',
-                   'mem_same_address_update_unknown', 'mem_read_output_hold'),
-    'write_write': ('mem_write_collision', 'mem_write_collision_undefined', 'mem_cross_domain_collision_undefined'),
+                   'mem_same_address_update_unknown', 'mem_read_output_hold', 'mem_cross_domain_collision_undefined',
+                   'mem_domain_unknown'),
+    'write_write': ('mem_write_collision', 'mem_write_collision_undefined', 'mem_cross_domain_collision_undefined',
+                    'mem_domain_unknown'),
     'mask_all': (), 'mask_partial': ('mem_mask_isolation', 'mem_retention'), 'mask_none': (),
     'init': ('mem_initialization',), 'reset': (), 'bank_conflict': ('mem_bank_mapping_undefined',),
     'address_first': ('mem_boundary',), 'address_last': ('mem_boundary',),
@@ -40,8 +42,20 @@ CONDITION_PORTS = {
     'mask_all': 'writes', 'mask_none': 'writes', 'bank_conflict': 'all', 'ecc_scrub_write': 'writes'}
 
 
+def _pair_applies(category, ports, context):
+    first, second = ports
+    if category == 'write_write':
+        return first in context['writeIds'] and second in context['writeIds']
+    if category == 'read_write':
+        return ((first in context['readIds'] and second in context['writeIds'])
+                or (second in context['readIds'] and first in context['writeIds']))
+    return False
+
+
 def _selected(category, obligation, context):
     kind, scope = obligation['kind'], obligation['scope']
+    if kind in ('mem_cross_domain_collision_undefined', 'mem_domain_unknown'):
+        return _pair_applies(category, scope['ports'], context)
     if category == 'read_read':
         return kind == 'mem_port_combination' and set(scope.get('ports', [])) <= context['readIds']
     if category in ('address_first', 'address_last', 'address_out_of_range'):
@@ -59,7 +73,8 @@ def _cell(category, status, reason, anchors, obligations, context, identity):
     state = 'no_obligation_kind' if not kinds else 'mapped' if refs else 'no_obligation_for_this_memory'
     stated = {o['kind'] for o in selected if o['id'].startswith('OBL-')}
     expected = EXPECTATION_KINDS.get(category, ())
-    defined = bool(anchors) and bool(expected) and set(expected) <= stated
+    undecided = [o for o in selected if not o['id'].startswith('OBL-')]
+    defined = bool(anchors) and bool(expected) and set(expected) <= stated and not undecided
     return dict(id='MEMX-' + sha256(seed.encode()).hexdigest()[:12].upper(), category=category, status=status,
                 reason=reason, sourceAnchorRefs=sorted(anchors or []), snapshot=snapshot, profile=profile,
                 instanceScope=instance, obligationRefs=refs, obligationState=state,
@@ -119,7 +134,8 @@ def explore_memory(memory, ledger=None):
     reads = [p for p in ports if 'r' in p['kind']]
     writes = [p for p in ports if 'w' in p['kind']]
     rw_pair = any(r['id'] != w['id'] for r in reads for w in writes)
-    context = dict(depth=depth, readIds=frozenset(p['id'] for p in reads))
+    context = dict(depth=depth, readIds=frozenset(p['id'] for p in reads),
+                   writeIds=frozenset(p['id'] for p in writes))
     identity = (snapshot, profile, instance)
     byte_mask = memory.get('byteMask')
     bank_count = memory.get('bankCount')

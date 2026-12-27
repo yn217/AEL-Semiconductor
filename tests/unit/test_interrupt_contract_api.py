@@ -100,7 +100,7 @@ class Anchors(unittest.TestCase):
 
 
 class VersionAndProfile(unittest.TestCase):
-    SOURCES = [dict(id='A', triggerKind='edge')]
+    SOURCES = [dict(id='A', triggerKind='edge', maskStage='notify_gate', clearRule='declared', profileId='P1', snapshotId='S1')]
 
     def state(self, explored, **kw):
         return {r['id']: r['explorationState'] for r in ie.build_plan(self.SOURCES, explored=explored, **kw)}['event_mask:A']
@@ -122,7 +122,7 @@ class VersionAndProfile(unittest.TestCase):
                    instancePath=['top'], sourceAnchorRefs=['A'], lifecycle='draft', triggerKind='edge',
                    polarity='active_high', domainRef={'state': 'unknown'}, pendingRule='set_on_event',
                    maskStage='after_pending', clearRule='w1c', priorityRef={'state': 'unknown'}, routeRefs=[])
-        self.assertEqual({f['code'] for f in im.check_set([rec], snapshot_id='S1', profile_id='P1')},
+        self.assertEqual({f['code'] for f in im.check_set([rec], snapshot_id='S1', profile_id='P1', anchor_ids={'A'})},
                          {'SNAPSHOT_MISMATCH', 'PROFILE_MISMATCH'})
 
 
@@ -208,6 +208,27 @@ class ApiTest(unittest.TestCase):
         self.assertEqual(self.get(snapshot='0' * 64)[0], 409)
         self.assertEqual(self.get()[0], 400)
         self.assertEqual(self.get(snapshot=self.model.snapshot_id, profile='x')[0], 400)
+
+    def test_routes_and_trace_are_judged_by_core(self):
+        self.model.interrupt_contract_cases = [dict(
+            id='INT-1', spec=SPEC, profile='P1', csr_register=REGISTER,
+            csr_fields=[dict(id='C1', anchorRef='A-C1')], destinations=[dict(id='D1', anchorRef='A-D1')],
+            routes=[dict(id='R1', sourceRef='INT-1', destinationRef='D1', csrRef='C1'),
+                    dict(id='R2', sourceRef='INT-1', destinationRef='D9')],
+            trace=[dict(event=1, mask=0, clear=0, expected=dict(pending=0)), dict(event=1, mask=None, expected=dict(pending=1))])]
+        status, body = self.get(snapshot=self.model.snapshot_id)
+        data = body['data']
+        item = data['items'][0]
+        self.assertEqual((status, data['status'], data['profile']), (200, 'available', 'P1'))
+        r1, r2 = item['routes']
+        self.assertEqual((r1['status'], r1['destination']['anchorRef'], r1['csr']['anchorRef']), ('resolved', 'A-D1', 'A-C1'))
+        self.assertEqual((r2['status'], r2['missing']), ('unknown', [dict(kind='destination', ref='D9')]))
+        self.assertEqual([c['comparison']['pending'] for c in item['trace']], ['mismatch', 'unknown'])
+
+    def test_mixed_profiles_across_reviewed_cases_are_unknown(self):
+        self.model.interrupt_contract_cases = [dict(id='A', spec=SPEC, profile='P1'), dict(id='B', spec=dict(SPEC), profile='P2')]
+        status, body = self.get(snapshot=self.model.snapshot_id)
+        self.assertEqual((status, body['data']['status'], body['data']['items']), (200, 'unknown', []))
 
     def test_openapi_defines_the_path(self):
         schema = API['paths'][PATH]['get']['responses']['200']['content']['application/json']['schema']

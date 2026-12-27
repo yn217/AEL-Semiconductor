@@ -40,7 +40,12 @@
         "maskStage": {"$ref": "#/$defs/text"},
         "clearRule": {"$ref": "#/$defs/text"},
         "priorityRef": {"$ref": "#/$defs/ref"},
-        "routeRefs": {"type": "array", "items": {"$ref": "#/$defs/id"}, "uniqueItems": true}
+        "routeRefs": {
+          "oneOf": [
+            {"type": "array", "items": {"$ref": "#/$defs/id"}, "uniqueItems": true},
+            {"$ref": "#/$defs/state"}
+          ]
+        }
       },
       "required": ["schemaVersion", "id", "snapshotId", "profileId", "instancePath", "sourceAnchorRefs", "lifecycle", "kind",
         "triggerKind", "polarity", "domainRef", "pendingRule", "maskStage", "clearRule", "priorityRef", "routeRefs"],

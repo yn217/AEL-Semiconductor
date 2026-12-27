@@ -16,6 +16,7 @@ from functools import lru_cache
 from pathlib import Path, PureWindowsPath
 
 import source_index
+from sael.core import interrupt_model
 from module_index_cache import ModuleIndexCache
 
 VIEWPOINTS = frozenset("FUNC BND CONC RES BP SEQ FSM RST ARB ERR CFG CDC RDC CLK PWR PERF END".split())
@@ -2707,6 +2708,12 @@ def load_chiplet_contract(records, *, snapshot, profile):
                 problems.append({"id": record["id"], "code": "unresolved",
                                  "detail": "%s -> %r is not a %s" % (field, target, kind)})
     return accepted, problems
+
+
+def load_interrupt_candidate(records, *, snapshot_id, profile_id, anchor_ids, retired_ids=frozenset()):
+    """Check candidate InterruptSource/Route/ExceptionRule records (docs/45 9.1); returns interrupt_model findings."""
+    return interrupt_model.check_set(records, snapshot_id=snapshot_id, profile_id=profile_id,
+                                     anchor_ids=anchor_ids, retired_ids=retired_ids)
 
 
 ELABORATED_SCHEMA = RESOURCE_ROOT / "contracts/schemas/elaborated-design-candidate.schema.json"

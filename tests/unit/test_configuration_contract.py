@@ -68,13 +68,84 @@ class ConfigurationContractTests(unittest.TestCase):
         # CFG-D03
         self.assertEqual(cc.resolve(PARAMS, {"DEPTH": 0})["parameters"]["DEPTH"]["legalStatus"], "illegal")
         self.assertEqual(cc.resolve(PARAMS, {"DEPTH": 0})["status"], "illegal")
-        self.assertEqual(cc.resolve(PARAMS, {"NOPE": 1})["status"], "illegal")
+        self.assertEqual(cc.resolve(PARAMS, {"NOPE": 1})["status"], "unknown")
+        self.assertNotIn("value", cc.resolve(PARAMS, {"NOPE": 1})["parameters"]["NOPE"])
         nodefault = {"N": {"type": "UInt"}}
         r = cc.resolve(nodefault)
         self.assertEqual(r["parameters"]["N"]["legalStatus"], "unknown")
         self.assertNotIn("value", r["parameters"]["N"])
         self.assertEqual(r["status"], "unknown")
         self.assertEqual(cc.width("N", r)["status"], "unknown")
+
+    def test_missing_or_unsupported_type_is_unknown(self):
+        self.assertEqual(cc.resolve({"N": {"type": "UInt", "default": 1}})["status"], "legal")
+        for spec in ({"default": 1}, {"type": "Real", "default": 1}, {"type": "Enum", "default": "a"}):
+            r = cc.resolve({"N": spec})
+            self.assertEqual(r["parameters"]["N"]["legalStatus"], "unknown")
+            self.assertEqual(r["status"], "unknown")
+
+    def test_unresolved_dependency_ref_is_unknown(self):
+        self.assertEqual(cc.resolve({"N": {"type": "UInt", "default": 1, "dependencyRefs": []}})["status"], "legal")
+        r = cc.resolve({"N": {"type": "UInt", "default": 1, "dependencyRefs": ["MISSING"]}})
+        self.assertEqual(r["parameters"]["N"]["legalStatus"], "unknown")
+        self.assertEqual(r["status"], "unknown")
+
+    def test_derived_value_is_evaluated_apart_from_width_rule(self):
+        params = {"D": {"type": "UInt", "default": 4}, "P": {"type": "UInt", "derivedExpr": "D*2"}}
+        r = cc.resolve(params)
+        self.assertEqual((r["parameters"]["P"]["legalStatus"], r["parameters"]["P"]["value"]), ("legal", 8))
+        self.assertEqual(cc.width("P", r)["value"], 8)
+        r = cc.resolve(dict(params, P={"type": "UInt", "derivedExpr": "D-4"}))
+        self.assertEqual(r["parameters"]["P"]["legalStatus"], "unknown")
+        self.assertNotIn("value", r["parameters"]["P"])
+
+    def test_candidate_legal_domain_is_checked(self):
+        # docs/44 9.1 candidate fields: legalDomain bounds and defaultValue
+        candidate = {"type": "UInt", "typeRef": "T", "legalDomain": {"type": "integerRange", "minimum": "1", "maximum": "16"},
+                     "defaultValue": {"type": "integer", "value": "8"}}
+        r = cc.resolve({"N": candidate})
+        self.assertEqual((r["status"], r["parameters"]["N"]["value"]), ("legal", 8))
+        r = cc.resolve({"N": dict(candidate, defaultValue={"type": "integer", "value": "0"})})
+        self.assertEqual(r["parameters"]["N"]["legalStatus"], "illegal")
+        self.assertEqual(cc.resolve({"N": candidate}, {"N": 17})["parameters"]["N"]["legalStatus"], "illegal")
+
+    def test_candidate_enum_domain_is_checked(self):
+        values = {"type": "enum", "values": [{"type": "string", "value": "a"}, {"type": "string", "value": "b"}]}
+        candidate = {"type": "Enum", "typeRef": "T", "legalDomain": values, "defaultValue": {"type": "string", "value": "a"}}
+        r = cc.resolve({"M": candidate})
+        self.assertEqual((r["status"], r["parameters"]["M"]["value"]), ("legal", "a"))
+        self.assertEqual(cc.resolve({"M": candidate}, {"M": "b"})["parameters"]["M"]["value"], "b")
+        self.assertEqual(cc.resolve({"M": candidate}, {"M": "c"})["parameters"]["M"]["legalStatus"], "illegal")
+        bad_default = dict(candidate, defaultValue={"type": "string", "value": "z"})
+        self.assertEqual(cc.resolve({"M": bad_default})["parameters"]["M"]["legalStatus"], "illegal")
+
+    def test_derived_expr_ref_is_bound_from_expressions(self):
+        params = {"D": {"type": "UInt", "default": 4},
+                  "P": {"type": "UInt", "derivedExprRef": "EXPR-1"}}
+        r = cc.resolve(params, expressions={"EXPR-1": "D*2"})
+        self.assertEqual((r["status"], r["parameters"]["P"]["value"]), ("legal", 8))
+        r = cc.resolve(params, expressions={"OTHER": "D*2"})
+        self.assertEqual((r["parameters"]["P"]["legalStatus"], r["status"]), ("unknown", "unknown"))
+
+    def test_uninterpretable_candidate_fields_are_unknown(self):
+        base = {"type": "UInt", "default": 1}
+        for extra in ({"legalDomain": {"type": "unknown"}},
+                      {"legalDomain": {"type": "integerRange", "minimum": "x", "maximum": None}},
+                      {"legalDomain": {"type": "enum", "values": [{"type": "string", "value": "a"}]}},
+                      {"defaultValue": {"type": "unknown"}},
+                      {"derivedExprRef": "EXPR-1"}):
+            r = cc.resolve({"N": dict(base, **extra)})
+            self.assertEqual(r["parameters"]["N"]["legalStatus"], "unknown", extra)
+            self.assertEqual(r["status"], "unknown", extra)
+
+    def test_override_of_derived_parameter_is_unknown(self):
+        r = cc.resolve(PARAMS, {"DEPTH": 4})
+        self.assertEqual(r["parameters"]["PTR_W"]["source"], "derived")
+        self.assertEqual(r["parameters"]["PTR_W"]["legalStatus"], "legal")
+        r = cc.resolve(PARAMS, {"DEPTH": 4, "PTR_W": 3})
+        self.assertEqual(r["parameters"]["PTR_W"]["legalStatus"], "unknown")
+        self.assertNotIn("value", r["parameters"]["PTR_W"])
+        self.assertEqual(r["status"], "unknown")
 
     def test_constraints(self):
         c = [{"predicateText": "DEPTH <= 16", "reason": "max"}]
@@ -94,7 +165,7 @@ class ConfigurationContractTests(unittest.TestCase):
         def inst(i, active, w=8):
             return {"pathSegments": [{"kind": "instance", "name": "top"},
                                      {"kind": "array_index", "name": "g", "index": i}],
-                    "active": active, "definition": "m", "parameters": {"W": w}}
+                    "active": active, "module": "m", "definitionRef": "rtl.sv#m", "parameters": {"W": w}}
         left = [inst(0, True), inst(1, True), inst(2, False)]
         right = [inst(0, True, 16), inst(2, True), inst(3, False)]
         d = cc.active_instance_diff(left, right)
@@ -158,6 +229,24 @@ endmodule
 def elaborate(depth):
     data = dict(sources=[dict(id="A", path="rtl/top.sv", text=SOURCE)], includes=[], tops=["top"], defines={},
                 parameters={"DEPTH": depth}, includeDirs=[])
+    return elaboration.compile_profile(data)
+
+
+GENERATE_SOURCE = """module a(input logic clk); endmodule
+module b(input logic clk); endmodule
+module top #(parameter int SEL = 0) (input logic clk);
+  if (SEL == 0) begin : g
+    a u (.clk(clk));
+  end else begin : g
+    b u (.clk(clk));
+  end
+endmodule
+"""
+
+
+def elaborate_source(text, sel):
+    data = dict(sources=[dict(id="A", path="rtl/top.sv", text=text)], includes=[], tops=["top"], defines={},
+                parameters={"SEL": sel}, includeDirs=[])
     return elaboration.compile_profile(data)
 
 
@@ -233,6 +322,17 @@ class ConfigurationContract(unittest.TestCase):
         c = side("c", 1)
         self.assertEqual([u["path"] for u in c["elaboration"]["unselected"]], ["top.big"])
         self.assertEqual(cc.diff(b, c)["instances"]["unselected"], ["top.big"])
+
+    def test_generate_branch_module_change_is_detected_from_elaboration(self):
+        base = dict(snapshotId="s", profileId="a", profile={}, elaboration=elaborate_source(GENERATE_SOURCE, 0),
+                    obligations=[], runs=[])
+        same = dict(base, profileId="b", elaboration=elaborate_source(GENERATE_SOURCE, 0))
+        other = dict(base, profileId="c", elaboration=elaborate_source(GENERATE_SOURCE, 1))
+        self.assertEqual(cc.diff(base, same)["instances"]["changed"], [])
+        changed = cc.diff(base, other)["instances"]["changed"]
+        self.assertEqual([c["path"] for c in changed], ["top.g.u"])
+        self.assertEqual((changed[0]["base"][0], changed[0]["target"][0]), ("a", "b"))
+        self.assertEqual(cc.diff(base, other)["instances"]["added"], [])
 
     def test_partial_when_unresolved(self):
         a, b = side("a", 3), side("b", 3)

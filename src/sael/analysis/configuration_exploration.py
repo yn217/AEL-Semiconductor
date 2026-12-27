@@ -2,12 +2,40 @@
 
 Candidates are derived only from declared legal domains, defaults, explicit
 forbidden bindings and instance bindings. Predicates that cannot be evaluated
-here yield legalStatus "unknown". Nothing is approved or verified here.
+here, derived values and partial bindings yield legalStatus "unknown". Nothing
+is approved or verified here.
 """
+import hashlib
+import json
+
+UNDETERMINED = {"unbounded_domain", "default_undefined", "dependent_value_not_evaluated"}
 
 
 def _int(value):
     return type(value) is int
+
+
+def _derived(spec):
+    return "derivedExpr" in spec or spec.get("derivedExprRef") is not None
+
+
+def _view(spec):
+    """Bounds and default of a parameter; undecidable values are None."""
+    from configuration_contract import _candidate
+    domain = spec.get("legalDomain") or {}
+    if isinstance(domain, dict) and "type" in domain:
+        normal, _ = _candidate(spec)
+        if normal is None:
+            return dict(low=None, high=None, default=None)
+        return dict(low=normal.get("minimum"), high=normal.get("maximum"), default=normal.get("default"))
+    return dict(low=domain.get("min"), high=domain.get("max"), default=spec.get("defaultValue"))
+
+
+def candidate_digest(item):
+    keys = ("id", "kind", "subjectRef", "bindings", "legalStatus", "profileId", "snapshotId",
+            "instanceScope", "sourceAnchor")
+    payload = json.dumps({k: item.get(k) for k in keys}, sort_keys=True, default=str)
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
 def dependency_order(parameters):
@@ -38,11 +66,13 @@ def explore(parameters, constraints=(), instances=(), obligations=(), evaluated=
 
     profile/snapshot are copied onto each candidate as given; None stays None (unknown).
 
-    explorationStatus: "unexplored" (no evidence supplied), "explored"
-    (candidate id in `evaluated`) or "not_applicable" (with notApplicableReason).
+    explorationStatus: "unexplored", "explored", "stale" (evaluated with a different candidate digest,
+    only when `evaluated` maps id to digest), "undetermined" (undeterminedReason: the evidence is missing)
+    or "not_applicable" (notApplicableReason: the domain shows it cannot apply).
     """
     diagnostics, candidates = [], []
     params = {p["id"]: p for p in parameters}
+    views = {p["id"]: _view(p) for p in parameters}
     try:
         dependency_order(parameters)
         cyclic = False
@@ -51,19 +81,21 @@ def explore(parameters, constraints=(), instances=(), obligations=(), evaluated=
         cyclic = True
     constraint_unknown = any(not isinstance(c.get("forbidden"), list) for c in constraints)
 
+    def derived(key):
+        return key in params and _derived(params[key])
+
     def legal(bindings):
         unknown = False
         for key, value in bindings.items():
-            if key not in params:
+            if key not in params or derived(key):
                 unknown = True
                 continue
             spec = params[key]
-            domain = spec.get("legalDomain") or {}
-            low, high = domain.get("min"), domain.get("max")
             if spec.get("typeRef") == "enable":
                 if value not in (0, 1):
                     return "illegal"
                 continue
+            low, high = views[key]["low"], views[key]["high"]
             if not _int(value) or (low is not None and not _int(low)) or (high is not None and not _int(high)):
                 unknown = True
                 continue
@@ -76,71 +108,89 @@ def explore(parameters, constraints=(), instances=(), obligations=(), evaluated=
                 if not isinstance(item, dict):
                     unknown = True
                     continue
-                if item and all(k in bindings and bindings[k] == v for k, v in item.items()):
+                if not item or any(k in bindings and bindings[k] != v for k, v in item.items()):
+                    continue
+                if all(k in bindings for k in item):
                     return "illegal"
+                unknown = True
         return "unknown" if constraint_unknown or cyclic or unknown else "legal"
 
-    def add(kind, subject, bindings, status=None, reason=None, **extra):
+    def add(kind, subject, bindings, status=None, reason=None, scope=None, **extra):
         cid = "cfg:%s:%s" % (subject, kind)
+        scope = scope or {}
+        if status == "illegal" and any(derived(k) for k in bindings):
+            status = "unknown"
         item = dict(id=cid, kind=kind, subjectRef=subject, bindings=bindings,
-                    profileId=profile, snapshotId=snapshot, legalStatus=status or legal(bindings), **extra)
-        if reason:
+                    profileId=profile, snapshotId=snapshot, approvalState="unapproved",
+                    instanceScope=scope.get("instanceScope"), sourceAnchor=scope.get("sourceAnchor"),
+                    legalStatus=status or legal(bindings), **extra)
+        if reason in UNDETERMINED:
+            item.update(explorationStatus="undetermined", undeterminedReason=reason)
+        elif reason:
             item.update(explorationStatus="not_applicable", notApplicableReason=reason)
+        elif cid not in evaluated:
+            item["explorationStatus"] = "unexplored"
+        elif isinstance(evaluated, dict) and evaluated[cid] != candidate_digest(item):
+            item["explorationStatus"] = "stale"
         else:
-            item["explorationStatus"] = "explored" if cid in evaluated else "unexplored"
+            item["explorationStatus"] = "explored"
         candidates.append(item)
 
     for p in parameters:
-        key, domain = p["id"], p.get("legalDomain") or {}
-        low, high, default = domain.get("min"), domain.get("max"), p.get("defaultValue")
+        key = p["id"]
+        view = views[key]
+        low, high, default = view["low"], view["high"], view["default"]
         if p.get("typeRef") == "enable":
-            add("enable", key, {key: 1})
-            add("disable", key, {key: 0})
+            add("enable", key, {key: 1}, scope=p)
+            add("disable", key, {key: 0}, scope=p)
             continue
         for kind, bound in (("min", low), ("max", high)):
             if _int(bound):
-                add(kind, key, {key: bound})
+                add(kind, key, {key: bound}, scope=p)
             else:
-                add(kind, key, {}, "unknown", "unbounded_domain")
+                add(kind, key, {}, "unknown", "unbounded_domain", scope=p)
         if _int(default):
-            add("default", key, {key: default})
+            add("default", key, {key: default}, scope=p)
         else:
-            add("default", key, {}, "unknown", "default_undefined")
+            add("default", key, {}, "unknown", "default_undefined", scope=p)
         if _int(low) and _int(high):
             value = _non_pow2(low, high)
             if value is None:
-                add("non_power_of_two", key, {}, "unknown", "no_non_power_of_two_in_domain")
+                add("non_power_of_two", key, {}, "unknown", "no_non_power_of_two_in_domain", scope=p)
             else:
-                add("non_power_of_two", key, {key: value})
-            add("below_min", key, {key: low - 1}, "illegal")
-            add("above_max", key, {key: high + 1}, "illegal")
+                add("non_power_of_two", key, {key: value}, scope=p)
+            add("below_min", key, {key: low - 1}, "illegal", scope=p)
+            add("above_max", key, {key: high + 1}, "illegal", scope=p)
         else:
-            add("non_power_of_two", key, {}, "unknown", "unbounded_domain")
+            add("non_power_of_two", key, {}, "unknown", "unbounded_domain", scope=p)
         if p.get("dependencyRefs") and not cyclic:
             for ref in p["dependencyRefs"]:
-                dom = params[ref].get("legalDomain") or {}
-                for kind, bound in (("dependency_min", dom.get("min")), ("dependency_max", dom.get("max"))):
+                for kind, bound in (("dependency_min", views[ref]["low"]), ("dependency_max", views[ref]["high"])):
                     if _int(bound):
                         # The dependent value is derived and is not computed here.
-                        add(kind, key + "." + ref, {ref: bound}, derivedParameterRefs=[key])
+                        add(kind, key + "." + ref, {ref: bound}, "unknown", "dependent_value_not_evaluated",
+                            scope=p, derivedParameterRefs=[key])
                     else:
-                        add(kind, key + "." + ref, {}, "unknown", "unbounded_domain")
+                        add(kind, key + "." + ref, {}, "unknown", "unbounded_domain", scope=p,
+                            derivedParameterRefs=[key])
     for c in constraints:
         for index, item in enumerate(c.get("forbidden") or []):
-            add("forbidden_combination", "%s.%d" % (c["id"], index), dict(item), "illegal")
+            add("forbidden_combination", "%s.%d" % (c["id"], index), dict(item), "illegal", scope=c)
     by_definition = {}
     for inst in instances:
         by_definition.setdefault(inst["definitionRef"], []).append(inst)
     for definition, group in by_definition.items():
         distinct = {tuple(sorted(i.get("bindings", {}).items())) for i in group}
         refs = dict(instanceRefs=[i["id"] for i in group])
+        scope = dict(instanceScope=[i.get("instanceScope") for i in group],
+                     sourceAnchor=[i.get("sourceAnchor") for i in group])
         if len(group) < 2:
-            add("same_definition_instances", definition, {}, "unknown", "single_instance", **refs)
+            add("same_definition_instances", definition, {}, "unknown", "single_instance", scope=scope, **refs)
         elif len(distinct) < 2:
             add("same_definition_instances", definition, dict(group[0].get("bindings", {})),
-                "unknown", "identical_bindings", **refs)
+                "unknown", "identical_bindings", scope=scope, **refs)
         else:
-            add("same_definition_instances", definition, {}, "unknown", **refs,
+            add("same_definition_instances", definition, {}, "unknown", scope=scope, **refs,
                 instanceBindings={i["id"]: dict(i.get("bindings", {})) for i in group})
     for item in candidates:
         refs = sorted(o["id"] for o in obligations
@@ -151,4 +201,5 @@ def explore(parameters, constraints=(), instances=(), obligations=(), evaluated=
     count = lambda s: sum(c["explorationStatus"] == s for c in candidates)
     return dict(candidates=candidates, diagnostics=diagnostics,
                 summary=dict(total=len(candidates), unexplored=count("unexplored"),
-                             explored=count("explored"), notApplicable=count("not_applicable")))
+                             explored=count("explored"), stale=count("stale"),
+                             undetermined=count("undetermined"), notApplicable=count("not_applicable")))
