@@ -200,6 +200,16 @@ def solve(task, cancel=None):
     return finish('unknown' if undecided else 'unsat', 'consistent', scanned=scanned)
 
 
+def _path_witness(names, in_names, states_path, inputs_path):
+    steps = []
+    for t, state in enumerate(states_path):
+        step = dict(zip(names, state))
+        if t < len(inputs_path):
+            step.update(zip(in_names, inputs_path[t]))
+        steps.append(step)
+    return steps
+
+
 def reach(model, cancel=None):
     """Bounded reachability by layers (docs/91 §8.4): each length j in 0..k is examined, so a path
     that reaches the target earlier than k is found. unsat means no state satisfying the target is
@@ -238,9 +248,12 @@ def reach(model, cancel=None):
         if key in model:
             base[key] = model[key]
 
+    assumption_status = 'unknown'
+
     def finish(status, **extra):
-        return dict(base, status=status, diagnostics=diagnostics, reproduction=_reproduction('reach', model, digest),
-                    **extra)
+        verdict = 'consistent' if status == 'sat' else assumption_status
+        return dict(base, status=status, assumptionStatus=verdict, diagnostics=diagnostics,
+                    reproduction=_reproduction('reach', model, digest), **extra)
 
     # Undefined parts are never completed (no "all states initial", no self-loop): the search does not start.
     initial = model.get('initial')
@@ -269,6 +282,28 @@ def reach(model, cancel=None):
     def bind(values, extra=None):
         return dict(zip(names, values), **(extra or {}))
 
+    def consistent_assumptions():
+        if not approved:
+            return 'consistent'
+        if state_count * state_count * input_count > limit:
+            diagnostics.append(dict(code='ASSUMPTION_SEARCH_LIMIT', limit=limit))
+            return 'unknown'
+        pending = False
+        for s in _combinations(state_domains):
+            for i in _combinations(input_domains):
+                for n in _combinations(state_domains):
+                    if (cancel is not None and cancel()) or time.monotonic() > deadline:
+                        return 'unknown'
+                    env = {**dict(zip(names, s)), **dict(zip(in_names, i)),
+                           **{'next_' + m: v for m, v in zip(names, n)}}
+                    decisions = [_truth(a['expr'], env, diagnostics) for a in approved]
+                    if all(d is True for d in decisions):
+                        return 'consistent'
+                    pending = pending or any(d is None for d in decisions)
+        return 'unknown' if pending else 'inconsistent'
+
+    assumption_status = consistent_assumptions()
+
     layer = {}
     for combo in _combinations(state_domains):
         if cancel is not None and cancel():
@@ -281,13 +316,14 @@ def reach(model, cancel=None):
         if any(d is None for d in decisions):
             undecided = True
         elif all(decisions):
-            layer[tuple(_show(v) for v in combo)] = [tuple(_show(v) for v in combo)]
+            key = tuple(_show(v) for v in combo)
+            layer[key] = ((key,), ())
     def state_values(key):
         return tuple(_from_shown(states[name], value) for name, value in zip(names, key))
 
     seen = set(layer)
     for step in range(bound + 1):
-        for key, path in layer.items():
+        for key, (states_path, inputs_path) in layer.items():
             if cancel is not None and cancel():
                 diagnostics.append(dict(code='CANCELED', step=step))
                 return finish('canceled', witness=None, exploredThrough=step - 1)
@@ -298,11 +334,11 @@ def reach(model, cancel=None):
             if hit is None:
                 undecided = True
             elif hit:
-                return finish('sat', witness=[dict(zip(names, s)) for s in path], length=step)
+                return finish('sat', witness=_path_witness(names, in_names, states_path, inputs_path), length=step)
         if step == bound:
             break
         following = {}
-        for key, path in layer.items():
+        for key, (states_path, inputs_path) in layer.items():
             for in_combo in _combinations(input_domains):
                 for next_combo in _combinations(state_domains):
                     if cancel is not None and cancel():
@@ -321,7 +357,8 @@ def reach(model, cancel=None):
                     if any(d is None for d in decisions):
                         undecided = True
                     elif all(decisions):
-                        following.setdefault(nxt, path + [nxt])
+                        move = tuple(_show(v) for v in in_combo)
+                        following.setdefault(nxt, (states_path + (nxt,), inputs_path + (move,)))
         seen |= set(following)
         layer = following
         if not layer:

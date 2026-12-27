@@ -120,6 +120,19 @@ def _witness(raw, variables):
             for n, v in sorted(raw.items())]
 
 
+def _input_digest(task, exprs, models):
+    """Digest of the task plus what its references resolve to; unresolved parts are digested as None."""
+    refs = task['queryExprRef'] if isinstance(task['queryExprRef'], list) else [task['queryExprRef']]
+    model_key = task['transitionModelRef'] if task['kind'] == 'reachability' else task['modelDigest']
+    model = models.get(model_key)
+    if task['kind'] == 'reachability' and isinstance(model, dict):
+        model = normalize_transition_model(model)[0]
+    approved = [dict(id=a['id'], expr=exprs.get(a['exprRef']), reviewState=a['reviewState'])
+                for a in task['assumptions'] if a['reviewState'] == 'approved']
+    return bounded_solver._digest(dict(task=task, model=model, queries=[exprs.get(r) for r in refs],
+                                       assumptions=approved))
+
+
 def run_task(task, exprs, models, cancel=None):
     """exprs: {exprRef: expression text}; models: {key: dict(variables, domain?)} looked up by modelDigest,
     or a reachability model (states, inputs?, initial, transition) by transitionModelRef.
@@ -128,7 +141,7 @@ def run_task(task, exprs, models, cancel=None):
     problems = validate_task(task)
     if problems:
         return _result(task, 'error', started=started, diagnostics=[dict(code='INVALID_TASK', detail=problems)])
-    digest = bounded_solver._digest(task)
+    digest = _input_digest(task, exprs, models)
     if cancel is not None and cancel():
         return _result(task, 'canceled', started=started, digest=digest)
     kind = task['kind']
@@ -152,34 +165,34 @@ def run_task(task, exprs, models, cancel=None):
         if model_problems:
             return _result(task, 'error', started=started, digest=digest,
                            diagnostics=diagnostics + [dict(code='INVALID_TRANSITION_MODEL', detail=model_problems)])
+    task_ids = {a['id'] for a in task['assumptions']}
     missing = [r for r in refs if r not in exprs] + ([] if model else [model_key])
+    if kind == 'reachability' and model:
+        missing += [r for r in model.get('assumptionRefs') or [] if r not in task_ids]
     if missing:
         return _result(task, 'unknown', started=started, digest=digest,
                        diagnostics=diagnostics + [dict(code='UNRESOLVED_REF', ref=m) for m in missing])
-    # References can resolve to different content in separate local inventories.
-    # Bind the result to the actual resolved inputs as well as the task identity.
-    digest = bounded_solver._digest(dict(task=task, model=model,
-                                         queries=[exprs[r] for r in refs], assumptions=approved))
     limits = dict(timeoutMs=task['timeoutMs'], maxAssignments=task['resourceLimit'])
     try:
         if kind == 'reachability':
             payload = dict(model, id=task['id'], bound=task['bound'], target=exprs[refs[0]],
                            assumptions=approved, **limits)
-            raw = bounded_solver.reach(payload)
+            raw = bounded_solver.reach(payload, cancel=cancel)
         else:
             payload = dict(id=task['id'], kind=kind, variables=model['variables'],
                            domain=model.get('domain', []), assumptions=approved,
                            queries=[exprs[r] for r in refs], **limits)
-            raw = bounded_solver.solve(payload)
+            raw = bounded_solver.solve(payload, cancel=cancel)
         if raw.get('status') == 'sat':
             checked = validate_witness(payload, dict(raw, kind=kind))
             if checked['status'] != 'sat':
                 return _result(task, 'error', started=started, digest=digest,
                                diagnostics=diagnostics + checked['diagnostics'])
         if kind == 'reachability':
+            declared = {**(model.get('inputs') or {}), **model['states']}
             path = raw.get('witness')
-            witness = [dict(variableId=n, type=(model['states'].get(n) or {}).get('type'), value=v, time=t)
-                       for t, state in enumerate(path or []) for n, v in sorted(state.items())] or None
+            witness = [dict(variableId=n, type=(declared.get(n) or {}).get('type'), value=v, time=t)
+                       for t, step in enumerate(path or []) for n, v in sorted(step.items())] or None
         else:
             witness = _witness(raw['witness'], model['variables']) if raw.get('witness') else None
     except (ValueError, KeyError) as error:
@@ -284,18 +297,21 @@ def _check_path(model, path):
     states, inputs = model.get('states') or {}, model.get('inputs') or {}
     if not path or len(path) > model['bound'] + 1:
         return ['path length outside bound']
-    steps = [_bind(states, s) for s in path]
+    for entry in path:
+        if not isinstance(entry, dict):
+            raise ValueError('step must be an object')
+        extra = sorted(set(entry) - set(states) - set(inputs))
+        if extra:
+            raise ValueError('undeclared ' + ', '.join(map(str, extra)))
+    steps = [_bind(states, {n: e[n] for n in states if n in e}) for e in path]
+    moves = [_bind(inputs, {n: e[n] for n in inputs if n in e}) for e in path[:-1]]
     if not all(_holds(t, steps[0]) is True for t in model.get('initial', [])):
         return ['initial predicate violated']
     approved = [a['expr'] for a in model.get('assumptions', []) if a.get('reviewState') == 'approved']
     rules = list(model.get('transition', [])) + approved
-    names = sorted(inputs)
     for i in range(len(steps) - 1):
-        for combo in _combinations([inputs[n] for n in names]):
-            env = dict(steps[i], **dict(zip(names, combo)), **{'next_' + n: v for n, v in steps[i + 1].items()})
-            if all(_holds(t, env) is True for t in rules):
-                break
-        else:
+        env = {**steps[i], **moves[i], **{'next_' + n: v for n, v in steps[i + 1].items()}}
+        if not all(_holds(t, env) is True for t in rules):
             return ['transition %d not allowed' % i]
     if _holds(model['target'], steps[-1]) is not True:
         return ['target not met']

@@ -224,7 +224,8 @@ TM_SPEC = dict(stateRefs={'x': dict(type='Int', min=0, max=3)}, inputRefs={}, in
 
 
 def reach_task(**extra):
-    return task('reachability', ('tgt',), transitionModelRef='tm', bound=3, **extra)
+    base = task('reachability', ('tgt',), transitionModelRef='tm', bound=3, assumptions=[assume('approved', 'q1')])
+    return dict(base, **extra)
 
 
 class TransitionModelTests(unittest.TestCase):
@@ -315,7 +316,7 @@ class RunTaskIntegrationTests(unittest.TestCase):
     def _patched(self, name, witness):
         import bounded_solver
         original = getattr(bounded_solver, name)
-        setattr(bounded_solver, name, lambda p: dict(original(p), witness=witness))
+        setattr(bounded_solver, name, lambda p, cancel=None: dict(original(p), witness=witness))
         self.addCleanup(setattr, bounded_solver, name, original)
 
     def test_valid_results_pass_validation_for_every_engine_kind(self):
@@ -377,6 +378,83 @@ class WorkerTests(unittest.TestCase):
     def test_hard_timeout_is_not_unsat(self):
         got = sr.run_cancellable('solve', SLOW, hard_timeout_s=1.0)
         self.assertEqual((got['status'], got['workerStopped']), ('timeout', True))
+
+
+class InputDigestAndCancelTests(unittest.TestCase):
+    def test_input_digest_follows_resolved_query_text(self):
+        a = run_task(task('satisfiability', ('q1',)), dict(EXPRS, q1='x == 1'), dict(m=MODEL))
+        b = run_task(task('satisfiability', ('q1',)), dict(EXPRS, q1='x > 9'), dict(m=MODEL))
+        self.assertEqual((a['status'], b['status']), ('sat', 'unsat'))
+        self.assertNotEqual(a['inputDigest'], b['inputDigest'])
+
+    def test_input_digest_covers_unresolved_results_too(self):
+        a = run_task(task(refs=('q1', 'missing')), dict(EXPRS, q1='x == 1'), dict(m=MODEL))
+        b = run_task(task(refs=('q1', 'missing')), dict(EXPRS, q1='x > 9'), dict(m=MODEL))
+        self.assertEqual((a['status'], b['status']), ('unknown', 'unknown'))
+        self.assertNotEqual(a['inputDigest'], b['inputDigest'])
+
+    def test_reachability_digest_follows_initial_transition_and_inputs(self):
+        tm = dict(TM_SPEC)
+        base = run_task(reach_task(), EXPRS, dict(tm=tm))['inputDigest']
+        changed = [dict(tm, initialPredicate=['x == 1']),
+                   dict(tm, transitionPredicate=['x == 0 && next_x == 2']),
+                   dict(tm, inputRefs={'i': dict(type='Bool')})]
+        for variant in changed:
+            self.assertNotEqual(run_task(reach_task(), EXPRS, dict(tm=variant))['inputDigest'], base)
+
+    def test_cancel_during_enumeration_yields_canceled(self):
+        calls = {'n': 0}
+
+        def cancel():
+            calls['n'] += 1
+            return calls['n'] > 1
+
+        r = run_task(task('satisfiability', ('bad',)), EXPRS, dict(m=MODEL), cancel=cancel)
+        self.assertEqual((r['status'], r['witness']), ('canceled', None))
+        self.assertGreater(calls['n'], 1)
+
+    def test_cancel_during_reachability_yields_canceled(self):
+        calls = {'n': 0}
+
+        def cancel():
+            calls['n'] += 1
+            return calls['n'] > 1
+
+        r = run_task(reach_task(), EXPRS, dict(tm=TM_SPEC), cancel=cancel)
+        self.assertEqual(r['status'], 'canceled')
+        self.assertFalse(sr.ReachabilityCache().put(dict(reach_task(), snapshotId='s', profileId='p'), r))
+
+
+class ReachabilityAssumptionAndWitnessTests(unittest.TestCase):
+    INPUT_MODEL = dict(states={'x': dict(type='Int', min=0, max=1)}, inputs={'i': dict(type='Int', min=0, max=1)},
+                       initial=['x == 0'], transition=['(i == 0 && next_x == 0) || (i == 1 && next_x == 1)'])
+
+    def test_reachability_assumption_status_is_consistent_or_inconsistent(self):
+        r = run_task(reach_task(assumptions=[assume('approved', 'bad')]), EXPRS, dict(tm=TM_SPEC))
+        self.assertEqual((r['status'], r['assumptionStatus']), ('unsat', 'inconsistent'))
+        r = run_task(reach_task(), EXPRS, dict(tm=TM_SPEC))
+        self.assertEqual((r['status'], r['assumptionStatus']), ('sat', 'consistent'))
+
+    def test_reachability_witness_carries_input_values_per_step(self):
+        t = task('reachability', ('one',), transitionModelRef='tm', bound=2, assumptions=[])
+        r = run_task(t, dict(EXPRS, one='x == 1'), dict(m=MODEL, tm=self.INPUT_MODEL))
+        self.assertEqual(r['status'], 'sat')
+        self.assertEqual([w for w in r['witness'] if w['variableId'] == 'i'],
+                         [dict(variableId='i', type='Int', value=1, time=0)])
+        self.assertEqual([(w['variableId'], w['time']) for w in r['witness'] if w['variableId'] == 'x'], [('x', 0), ('x', 1)])
+
+    def test_tampered_input_in_reach_witness_is_error(self):
+        m = dict(self.INPUT_MODEL, id='R', bound=2, target='x == 1')
+        r = reach(m)
+        self.assertEqual((r['status'], r['witness']), ('sat', [dict(x=0, i=1), dict(x=1)]))
+        self.assertEqual(sr.validate_witness(m, r)['status'], 'sat')
+        for path in ([dict(x=0, i=0), dict(x=1)], [dict(x=0), dict(x=1)]):
+            self.assertEqual(sr.validate_witness(m, dict(r, witness=path))['status'], 'error', path)
+
+    def test_unresolved_transition_model_assumption_ref_is_unknown(self):
+        r = run_task(reach_task(), EXPRS, dict(tm=dict(TM_SPEC, assumptionRefs=['NOPE'])))
+        self.assertEqual(r['status'], 'unknown')
+        self.assertIn(dict(code='UNRESOLVED_REF', ref='NOPE'), r['diagnostics'])
 
 
 if __name__ == '__main__':
