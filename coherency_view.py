@@ -105,9 +105,11 @@ def litmus_results(litmus, observed, snapshot, profile):
 KINDS = ("LineState", "CoherenceOperation", "Litmus", "LitmusObservation")
 
 
-def _analysis(model, line_states, operations):
+def _analysis(model, line_states, operations, snapshot, profile):
     if model is None:
         return dict(status="unknown", reason="model not stated")
+    if any(_stale(r, snapshot, profile) for r in line_states + operations):
+        return dict(status="unknown", reason="stale_snapshot_or_profile")
     return coherency_contract.analyze(model, line_states, operations)
 
 
@@ -130,4 +132,4 @@ def read_view(snapshot_id, profile_id, records, model=None):
     return dict(snapshotId=snapshot_id, profileId=profile_id, status="ok", reason=None,
                 lines=line_state_table(of("LineState"), snapshot_id, profile_id),
                 timeline=agent_timeline(operations, snapshot_id, profile_id), litmus=litmus,
-                analysis=_analysis(model, of("LineState"), operations))
+                analysis=_analysis(model, of("LineState"), operations, snapshot_id, profile_id))

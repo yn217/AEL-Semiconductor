@@ -72,6 +72,33 @@ class AT01OracleCompare(unittest.TestCase):
             self.assertEqual(not bad, ok, n)
         self.assertIn("LINE_BYTES_UNKNOWN", {f["code"] for f in coh.check_model(model(lineBytes="unknown"))})
 
+    def test_eviction_and_snoop_normal_and_boundary_match_oracle(self):
+        evict_defined = model(transitions=[{"from": "W", "on": "snoop", "phase": "req", "to": "R"},
+                                           {"from": "W", "on": "evict", "phase": "req", "to": "U"}])
+        cases = [
+            (evict_defined, "evict", "owner", []),
+            (evict_defined, "snoop", "owner", []),
+            (evict_defined, "evict", None, ["unknown"]),
+            (model(), "evict", "owner", ["undefined"]),
+            (model(), "snoop", "owner", []),
+            (model(), "snoop", None, ["unknown"]),
+        ]
+        for m, kind, rule, expected in cases:
+            op = dict(kind=kind, lineRef="L0", phase="req", permissionEffects=[], dataSourceRule=rule)
+            self.assertEqual([f["status"] for f in coh.check_operation(m, op, "W")], expected, (kind, rule))
+
+
+    def test_barrier_normal_and_boundary_match_oracle(self):
+        def ref_complete(b):
+            """docs/52 7: a barrier is observable only when kind, non-empty targets and observation order are all stated."""
+            return b.get("kind") not in (None, "unknown") and b.get("targets") not in (None, [], "unknown") \
+                and b.get("observationOrder") not in (None, "unknown")
+
+        base = dict(id="B", kind="full", targets=["L0"], observationOrder="global")
+        for b in (base, dict(base, kind=None), dict(base, targets=[]), dict(base, targets="unknown"),
+                  dict(base, observationOrder="unknown"), {k: v for k, v in base.items() if k != "observationOrder"}):
+            self.assertEqual(coh.check_barrier(b) == [], ref_complete(b), b)
+
 
 class AT02FaultInjection(unittest.TestCase):
     def test_injected_double_owner_detected_with_evidence(self):
@@ -173,6 +200,37 @@ class AT05Staleness(unittest.TestCase):
             self.assertNotEqual(view.litmus_results(lit, obs, snap, prof)[0]["status"], "pass")
         t = view.line_state_table([dict(id="a", lineRef="L0", agentRef="A", stateRef="W", **S)], "s2", "p1")
         self.assertEqual(t[0]["rows"][0]["reason"], "stale_snapshot_or_profile")
+
+
+class AT05AnalysisStaleness(unittest.TestCase):
+    def test_stale_line_states_never_judged_pass(self):
+        old = [dict(kind="LineState", id=a, lineRef="L0", agentRef=a, stateRef=s, **S)
+               for a, s in (("a0", "W"), ("a1", "R"))]
+        self.assertEqual(view.read_view("s1", "p1", old, model())["analysis"]["lineCoherence"]["invariants"][0]["status"], "pass")
+        analysis = view.read_view("s2", "p2", old, model())["analysis"]
+        self.assertEqual((analysis["status"], analysis["reason"]), ("unknown", "stale_snapshot_or_profile"))
+        self.assertNotIn("lineCoherence", analysis)
+
+
+class Sec7SameLineAndBarrier(unittest.TestCase):
+    def test_same_line_write_and_eviction_detected_only_for_other_requester(self):
+        w = dict(kind="write", lineRef="L0", requesterRef="a")
+        self.assertEqual(coh.same_line_conflicts([w, dict(kind="evict", lineRef="L0", requesterRef="b")])["conflicts"], [(0, 1)])
+        self.assertEqual(coh.same_line_conflicts([w, dict(kind="evict", lineRef="L0", requesterRef="a")])["conflicts"], [])
+        self.assertEqual(coh.same_line_conflicts([w, dict(kind="evict", lineRef="L1", requesterRef="b")])["conflicts"], [])
+        unknown = coh.same_line_conflicts([w, dict(kind="evict", lineRef="L0", requesterRef=None)])
+        self.assertEqual((unknown["conflicts"], unknown["unknownRequester"]), ([], [(0, 1)]))
+
+    def test_barrier_before_and_after_changes_ordering_but_not_line_conflict(self):
+        ops = [dict(kind="write", lineRef="L0", requesterRef="a"), dict(kind="evict", lineRef="L0", requesterRef="b")]
+        outcomes = [dict(r=1)]
+        before = dict(id="LT", allowedOutcomes=[dict(r=1)], forbiddenOutcomes=[dict(r=0)],
+                      barriers=[dict(id="B", kind="full", targets=["L0"])])
+        after = dict(before, barriers=[dict(id="B", kind="full", targets=["L0"], observationOrder="global")])
+        for lit, status in ((before, "unknown"), (after, "pass")):
+            res = coh.analyze(model(), [], ops, lit, outcomes)
+            self.assertEqual(res["memoryOrdering"]["status"], status)
+            self.assertEqual(res["lineCoherence"]["conflicts"]["conflicts"], [(0, 1)])
 
 
 class COHD01DoubleWriter(unittest.TestCase):
