@@ -36,7 +36,8 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
     <div id="review-resize" role="separator" aria-label="レビュー領域の高さ"
       aria-orientation="horizontal" tabindex="0"></div>
     <div class="review-head"><strong>関連付けのレビュー</strong><small id="review-owner" role="status"></small><small id="review-version"></small>
-      <button id="review-close">閉じる　Esc</button></div>
+      <button id="review-close">閉じる　Esc</button>
+      <div id="review-status" role="status" aria-live="polite"></div></div>
     <p id="review-source-context" hidden></p>
     <button id="review-capture" type="button">現在の原文選択を取得</button>
     <div class="review-bar"><select id="review-target" aria-label="対象リンク"></select>
@@ -91,8 +92,7 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
       <strong>関連付けの保存待ち</strong><div id="review-batch-list"></div>
       <label><input type="checkbox" id="review-batch-confirm"> 保存待ちの全草案を確認しました。</label>
       <button id="review-batch-save">まとめて保存</button>
-    </section>
-    <div id="review-status" role="alert"></div>`
+    </section>`
   document.body.append(dialog)
   const el = key => dialog.querySelector('#review-' + key)
   const handle=el('resize')
@@ -335,14 +335,35 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
   })
   el('reload').onclick = () => location.reload()
 
+  let savingAction=null
   function update() {
+    if(savingAction&&(!(writing||frozen)||document.activeElement!==savingAction)){
+      savingAction.removeAttribute('aria-disabled')
+      savingAction=null
+    }
+    const disable=(button,disabled)=>{
+      const keep=button===savingAction&&(writing||frozen)&&document.activeElement===button
+      button.disabled=keep?false:disabled
+      if(keep)button.setAttribute('aria-disabled','true')
+    }
     const ready = !writing && !frozen && !revisionSourceStale && pending && reason.value.trim() && confirm.checked
-    el('approve').disabled = !ready || !pending.canApprove
-    el('reject').disabled = el('save').disabled = !ready
-    if (queue.length) el('save').disabled = true
+    disable(el('approve'),!ready || !pending.canApprove)
+    disable(el('reject'),!ready)
+    disable(el('save'),!ready||!!queue.length)
     el('queue').disabled = !ready || queue.length >= 100
-    el('batch-save').disabled = writing || frozen || !queue.length || !el('batch-confirm').checked
+    disable(el('batch-save'),writing || frozen || !queue.length || !el('batch-confirm').checked)
     confirm.disabled = !pending || !reason.value.trim() || writing || frozen
+    // Disabling the focused native button drops keyboard focus in browsers.
+    // Keep that action focusable while the write is pending or finalized.
+    if(savingAction){
+      if((writing||frozen)&&document.activeElement===savingAction){
+        savingAction.disabled=false
+        savingAction.setAttribute('aria-disabled','true')
+      }else{
+        savingAction.removeAttribute('aria-disabled')
+        savingAction=null
+      }
+    }
   }
 
   function reset() {
@@ -928,9 +949,16 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
   }
 
   function lock(busy, finished) {
+    if(busy){
+      const focused=document.activeElement
+      if([el('approve'),el('reject'),el('save'),el('batch-save')].includes(focused))savingAction=focused
+    }
     writing = busy
     frozen = finished
-    for (const input of dialog.querySelectorAll('button, input, select, textarea')) input.disabled = busy || finished
+    for (const input of dialog.querySelectorAll('button, input, select, textarea')) {
+      if(input===savingAction&&document.activeElement===input)continue
+      input.disabled = busy || finished
+    }
     el('reload').hidden = !finished
     el('reload').disabled = el('close').disabled = busy
     update()
@@ -989,10 +1017,6 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
     } catch {
       if (!frozen) status.textContent = '保存結果を確認できません。再読み込みして履歴をご確認ください。'
       lock(false, true)
-    } finally {
-      const box=status.getBoundingClientRect(), bounds=dialog.getBoundingClientRect()
-      if(box.top<bounds.top)dialog.scrollTop+=box.top-bounds.top
-      else if(box.bottom>bounds.bottom)dialog.scrollTop+=box.bottom-bounds.bottom
     }
   }
 

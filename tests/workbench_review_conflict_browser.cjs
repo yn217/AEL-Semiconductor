@@ -46,6 +46,8 @@ async function run(){
     await page.locator('#review-status').getByText('409',{exact:false}).waitFor()
     assert.deepEqual(statuses,[200,409])
     assert.equal(await page.locator('#review-approve').isDisabled(),true)
+    assert.equal(await page.locator('#review-approve').evaluate(el=>document.activeElement===el),true)
+    assert.equal(await page.locator('#review-status').evaluate(el=>!!el.closest('.review-head')),true)
     console.log('Concurrent review rejected with 409 and overwrite disabled: PASS')
   }finally{
     if(browser)await browser.close()

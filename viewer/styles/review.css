@@ -17,6 +17,9 @@ body:has(> #review-dialog[open])>footer{order:2}
 #review-dialog textarea{min-height:64px;resize:vertical}
 .review-head,.review-bar,.review-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:10px 0}
 .review-head{justify-content:space-between;font-size:16px}
+#review-status{flex:1 0 100%;font-size:13px;overflow-wrap:anywhere}
+#review-status:empty{display:none}
+#review-dialog [aria-disabled="true"]{opacity:.65;cursor:default}
 #review-preview,#review-history{padding:12px;background:var(--bg);margin:10px 0;overflow-wrap:anywhere}
 #review-preview pre{white-space:pre-wrap;color:var(--a);max-height:150px;overflow:auto}
 #review-approve,#review-save{color:var(--c)}
