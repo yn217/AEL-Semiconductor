@@ -223,6 +223,39 @@ class AcceptanceTests(unittest.TestCase):
         self.assertEqual(get("trace", entity="REQ-NOPE")[0], 404)
         self.assertEqual(get("trace", artifact="ART-RTL", line="26", column="46")[1]["data"]["links"], [])
 
+    def test_at03_evidence_back_to_checkpoint_requirement_and_code(self):
+        model = model_loader.load(ROOT / "examples/sync_fifo")
+        observed = next(r for r in model.records.values()
+                        if r.get("kind") == "Trace" and r.get("relation") == "observed_by"
+                        and r["from"]["id"] == "VP-FIFO-003-01" and r["from"].get("fieldId") == "CP-01")
+        model.records["RUN-FIFO-1"] = dict(id="RUN-FIFO-1", kind="EvidenceRun", title="FIFO run")
+        model.records["TR-EVID-1"] = dict(observed, id="TR-EVID-1", relation="evidenced_by",
+                                          to=dict(id="RUN-FIFO-1"))
+        model.records["RUN-ORPHAN"] = dict(id="RUN-ORPHAN", kind="EvidenceRun", title="orphan run")
+        view = View(model)
+
+        def get(route, **params):
+            params.setdefault("profile", model.profile)
+            params.setdefault("snapshot", view.snapshot)
+            return view.get("/api/v1/" + route, params)
+
+        code, ev_back = get("trace", entity="RUN-FIFO-1", direction="in")
+        self.assertEqual(code, 200)
+        direct = [l for l in ev_back["data"]["links"] if l["direct"]]
+        self.assertEqual([(l["relation"], l["targetId"], l.get("targetFieldId")) for l in direct],
+                         [("evidenced_by", "VP-FIFO-003-01", "CP-01")])
+        code, pat_back = get("trace", entity="VP-FIFO-003-01", direction="in")
+        self.assertEqual(code, 200)
+        self.assertIn(("verified_by", "REQ-FIFO-003-A"),
+                      [(l["relation"], l["targetId"]) for l in pat_back["data"]["links"]])
+        code, req_fwd = get("trace", entity="REQ-FIFO-003-A", direction="out")
+        self.assertEqual(code, 200)
+        self.assertIn(("implemented_by", "ART-RTL"),
+                      [(l["relation"], l["targetId"]) for l in req_fwd["data"]["links"]])
+        code, orphan = get("trace", entity="RUN-ORPHAN", direction="in")
+        self.assertEqual((code, orphan["data"]["links"]), (200, []))
+        self.assertEqual(get("trace", entity="RUN-NOPE", direction="in")[0], 404)
+
     def test_at03_pattern_checkpoint_chain_both_directions_and_broken_link(self):
         model = model_loader.load(ROOT / "examples/sync_fifo")
         obligations = {k: v for k, v in model.records.items() if v.get("kind") == "VerificationObligation"}
