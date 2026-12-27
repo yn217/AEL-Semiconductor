@@ -9,8 +9,8 @@ import register_map_exploration as rme
 REG = dict(width=16, fields=[
     dict(name="A", lsb=0, msb=3, access="RW", reset=0),
     dict(name="F", lsb=4, msb=4, access="W1C", reset=0)])
-SUPERSET = dict(old=1, data=2, address=0x3, size=4, access="read", locked=True, shadowPending=True, reset=0,
-                hwSet=0, swClear=0, byteEnable=1)
+SUPERSET = dict(old=1, data=2, address=0x3, size=4, access="read", locked=True, shadowPending=True, commit=False,
+                reset=False, hwSet=0, swClear=0, byteEnable=1)
 
 
 def explored(axis, **case):
@@ -52,15 +52,15 @@ class Exploration(unittest.TestCase):
             self.assertEqual(e[key]["value"], "unknown", key)
 
     def test_race_needs_priority_and_its_own_anchor(self):
-        r = rme.explore(REG, explored("sw_clear_hw_set", old=1, swClear=1, hwSet=1, anchorRefs=["ANC-4"]))
+        r = rme.explore(REG, explored("sw_clear_hw_set", old=16, swClear=16, hwSet=16, anchorRefs=["ANC-4"]))
         self.assertEqual(r["cases"][0]["expectations"]["fieldUpdate"]["value"], "unknown")
-        r = rme.explore(REG, explored("sw_clear_hw_set", old=1, swClear=1, hwSet=1, priority="hw_set",
+        r = rme.explore(REG, explored("sw_clear_hw_set", old=16, swClear=16, hwSet=16, priority="hw_set",
                                       anchorRefs=["ANC-4"]))
         self.assertEqual(r["cases"][0]["expectations"]["fieldUpdate"]["value"], "unknown")
-        r = rme.explore(REG, explored("sw_clear_hw_set", old=1, swClear=1, hwSet=1, priority="hw_set",
+        r = rme.explore(REG, explored("sw_clear_hw_set", old=16, swClear=16, hwSet=16, priority="hw_set",
                                       anchorRefs=["ANC-4"], priorityAnchorRefs=["ANC-5"]))
         fu = r["cases"][0]["expectations"]["fieldUpdate"]
-        self.assertEqual((fu["value"], fu["basis"]), (1, ["ANC-4", "ANC-5"]))
+        self.assertEqual((fu["value"], fu["basis"]), ({"F": 1}, ["ANC-4", "ANC-5"]))
 
     def test_no_rule_axis_stays_unknown_and_unanchored_value_is_ignored(self):
         r = rme.explore(REG, explored("permission", address=0, access="read",
@@ -186,6 +186,50 @@ class NoRuleAxesAndRegistration(unittest.TestCase):
             self.assertEqual(out["rejected"][0]["reason"], reason)
         self.assertEqual(register_csr_candidates(rme.explore(REG, {}), "p")["rejected"][0]["reason"], "profile_mismatch")
         self.assertEqual(register_csr_candidates(r, "p")["rejected"], [])
+
+
+class GapFixes(unittest.TestCase):
+    def test_race_on_non_w1c_bit_stays_unknown(self):
+        reg = dict(width=8, fields=[dict(name="A", lsb=0, msb=3, access="RW", reset=0),
+                                    dict(name="R", lsb=4, msb=4, access="RO", reset=0)])
+        r = rme.explore(reg, explored("sw_clear_hw_set", old=16, swClear=16, hwSet=0, anchorRefs=["ANC-1"]))
+        self.assertEqual(r["cases"][0]["expectations"]["fieldUpdate"]["value"], "unknown")
+        r = rme.explore(REG, explored("sw_clear_hw_set", old=1, swClear=1, hwSet=0, anchorRefs=["ANC-1"]))
+        self.assertEqual(r["cases"][0]["expectations"]["fieldUpdate"]["value"], "unknown")
+
+    def test_single_w1c_bit_without_conflict_is_derived(self):
+        r = rme.explore(REG, explored("sw_clear_hw_set", old=16, swClear=16, hwSet=0, anchorRefs=["ANC-1"]))
+        fu = r["cases"][0]["expectations"]["fieldUpdate"]
+        self.assertEqual((fu["value"], fu["basis"]), ({"F": 0}, ["ANC-1"]))
+
+    def test_structural_overlap_blocks_derivation(self):
+        reg = dict(width=8, fields=[dict(name="A", lsb=0, msb=3, access="RW", reset=0),
+                                    dict(name="B", lsb=2, msb=5, access="RW", reset=0)])
+        r = rme.explore(reg, explored("byte_enable", old=0, data=0xFF, byteEnable=1, anchorRefs=["ANC-1"]))
+        e = r["cases"][0]["expectations"]
+        self.assertEqual(e["fieldUpdate"]["value"], "unknown")
+        self.assertEqual(e["nonTargetBits"]["value"], "unknown")
+
+    def test_shadow_commit_and_reset_must_be_stated_booleans(self):
+        for case in (dict(shadowPending=True, reset=False), dict(shadowPending=True, commit=True, reset=0),
+                     dict(shadowPending=True, commit=1, reset=False)):
+            with self.assertRaises(ValueError):
+                rme.explore(REG, explored("shadow_commit_reset", **case))
+        r = rme.explore(REG, explored("shadow_commit_reset", shadowPending=True, commit=True, reset=False))
+        self.assertEqual(r["cases"][0]["expectations"]["response"]["value"], "unknown")
+
+    def test_hit_miss_sides_come_from_offset_and_width(self):
+        reg = dict(REG, offsetBytes=0x10)
+        both = rme.explore(reg, {"hit_miss": dict(status="explored", cases=[dict(address=0x10), dict(address=0x20)])})
+        self.assertEqual([c["inputs"]["hit"] for c in both["cases"]], [True, False])
+        self.assertEqual(both["axes"]["hit_miss"]["missingSides"], [])
+        hit_only = rme.explore(reg, {"hit_miss": dict(status="explored", cases=[dict(address=0x11)])})
+        self.assertEqual(hit_only["axes"]["hit_miss"]["missingSides"], ["miss"])
+        no_offset = rme.explore(REG, {"hit_miss": dict(status="explored", cases=[dict(address=0x10)])})
+        self.assertNotIn("hit", no_offset["cases"][0]["inputs"])
+        self.assertEqual(no_offset["axes"]["hit_miss"]["missingSides"], ["hit", "miss"])
+        with self.assertRaises(ValueError):
+            rme.explore(dict(REG, offsetBytes=-1), {"hit_miss": dict(status="explored", cases=[dict(address=0)])})
 
 
 if __name__ == "__main__":

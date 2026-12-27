@@ -3,8 +3,9 @@
 Each axis yields candidate cases registered as drafts for the 33-35 combination review. A case keeps three separate
 expectations (response, field update, non-target bits). A value is filled only when csr_model can derive it from the
 supplied inputs AND the case carries a source anchor, or when the caller supplies it with a source anchor; otherwise
-it stays "unknown". Bits owned by no field are reported as unownedMask and never derived. Axis status keeps
-"explored", "not_applicable" (needs a reason) and "unexplored" (default) apart. Nothing is judged PASS here.
+it stays "unknown". A structurally broken register (overlap, range, name, alias) derives nothing. Bits owned by no
+field are reported as unownedMask and never derived. Axis status keeps "explored", "not_applicable" (needs a reason)
+and "unexplored" (default) apart. Nothing is judged PASS here.
 """
 import csr_model
 
@@ -19,11 +20,13 @@ REQUIRED_INPUTS = {
     "old_value": ("old", "data"),
     "sw_clear_hw_set": ("old", "swClear", "hwSet"),
     "lock_write": ("locked", "data"),
-    "shadow_commit_reset": ("shadowPending", "reset"),
+    "shadow_commit_reset": ("shadowPending", "commit", "reset"),
     "read_hw_update": ("old", "hwSet"),
 }
 UNKNOWN = dict(value="unknown")
 _STATUSES = ("explored", "not_applicable")
+STRUCTURAL_CODES = frozenset(("BAD_WIDTH", "MISSING_NAME", "BAD_RANGE", "OUT_OF_RANGE", "OVERLAP", "DUPLICATE_NAME",
+                              "ALIAS_RANGE_MISMATCH", "ALIAS_TARGET_MISSING", "UNKNOWN_ACCESS", "RESET_OUT_OF_RANGE"))
 
 
 def _expectation(value=None, anchors=()):
@@ -44,7 +47,7 @@ def _unowned_mask(register):
 
 
 _INT_INPUTS = ("address", "size", "old", "data", "swClear", "hwSet", "byteEnable")
-_BOOL_INPUTS = ("locked", "shadowPending")
+_BOOL_INPUTS = ("locked", "shadowPending", "commit", "reset")
 
 
 def _check_inputs(register, case):
@@ -69,12 +72,24 @@ def _check_inputs(register, case):
         raise ValueError("priority must be a string")
 
 
-def _derived(axis, register, case):
+def _race_target(fields, case):
+    """The single W1C bit touched by SW clear or HW set, with its field; None when no such bit exists."""
+    touched = case["swClear"] | case["hwSet"]
+    if touched == 0 or touched & (touched - 1):
+        return None
+    bit = touched.bit_length() - 1
+    owners = [f for f in fields if f["lsb"] <= bit <= f["msb"]]
+    if len(owners) != 1 or owners[0]["lsb"] != bit or owners[0]["msb"] != bit or owners[0].get("access") != "W1C":
+        return None
+    return owners[0], bit
+
+
+def _derived(axis, register, case, structural):
     """Values csr_model computes from the inputs; only returned when the case carries a source anchor.
 
     docs/37 gives no lock rule and no default byte-enable lanes, so those inputs leave the value unknown.
     """
-    if case.get("locked") is True:
+    if structural or case.get("locked") is True:
         return {}
     if axis in ("byte_enable", "old_value") and "byteEnable" not in case:
         return {}
@@ -95,23 +110,37 @@ def _derived(axis, register, case):
         non_target = owned & ~covered
         return dict(fieldUpdate=update, nonTargetBits=dict(mask=non_target, value=case["old"] & non_target))
     if axis == "sw_clear_hw_set":
-        race = csr_model.sw_hw_race(case["old"], case["swClear"], case["hwSet"], case.get("priority"))
-        if not case.get("anchorRefs") or race["status"] != "resolved":
+        target = _race_target(register["fields"], case)
+        if target is None or not case.get("anchorRefs"):
+            return {}
+        field, bit = target
+        race = csr_model.sw_hw_race(case["old"] >> bit & 1, case["swClear"] >> bit & 1, case["hwSet"] >> bit & 1,
+                                    case.get("priority"))
+        if race["status"] != "resolved":
             return {}
         if race.get("priority") is not None and not case.get("priorityAnchorRefs"):
             return {}
-        return dict(fieldUpdate=race["next"])
+        return dict(fieldUpdate={field["name"]: race["next"]})
     return {}
 
 
-def build_case(axis, register, case, index):
+def _hit(register, address):
+    if "offsetBytes" not in register:
+        return None
+    base = register["offsetBytes"]
+    if type(base) is not int or base < 0:
+        raise ValueError("offsetBytes must be a non-negative integer")
+    return base <= address < base + (register["width"] + 7) // 8
+
+
+def build_case(axis, register, case, index, structural):
     if axis not in AXES:
         raise ValueError("unknown axis")
     missing = [k for k in REQUIRED_INPUTS[axis] if k not in case]
     if missing:
         raise ValueError(f"{axis} case needs inputs: {', '.join(missing)}")
     _check_inputs(register, case)
-    derived = _derived(axis, register, case)
+    derived = _derived(axis, register, case, structural)
     given = case.get("expected", {})
     if set(given) - set(EXPECTATIONS):
         raise ValueError("unknown expectation key")
@@ -130,9 +159,20 @@ def build_case(axis, register, case, index):
             expectations[key] = _expectation(derived[key], anchors)
         else:
             expectations[key] = _expectation()
+    inputs = {k: v for k, v in case.items() if k not in ("expected", "anchorRefs", "priorityAnchorRefs")}
+    if axis == "hit_miss":
+        hit = _hit(register, case["address"])
+        if hit is not None:
+            inputs["hit"] = hit
     return dict(id=f"CSR-{axis}-{index}", axis=axis, status="draft", behaviorVerified=False,
-                inputs={k: v for k, v in case.items() if k not in ("expected", "anchorRefs", "priorityAnchorRefs")},
-                unownedMask=_unowned_mask(register), expectations=expectations)
+                inputs=inputs, unownedMask=_unowned_mask(register), expectations=expectations)
+
+
+def _missing_sides(axis, built):
+    if axis != "hit_miss":
+        return []
+    seen = {c["inputs"].get("hit") for c in built}
+    return [side for side, value in (("hit", True), ("miss", False)) if value not in seen]
 
 
 DERIVED_AXES = ("byte_enable", "old_value", "sw_clear_hw_set")
@@ -145,6 +185,7 @@ def explore(register, declarations, obligations=None, profile_id=None, spec_vers
     profile_id/spec_version are carried so interaction_cases.register_csr_candidates can reject other profiles/versions.
     """
     findings = csr_model.check_register(register["width"], register["fields"])
+    structural = any(f["code"] in STRUCTURAL_CODES for f in findings)
     obligations = obligations or {}
     for axis in set(declarations) | set(obligations):
         if axis not in AXES:
@@ -165,11 +206,12 @@ def explore(register, declarations, obligations=None, profile_id=None, spec_vers
             axes[axis] = dict(status=status, reason=decl["reason"], anchorRefs=list(decl["anchorRefs"]),
                               obligationRefs=links)
             continue
-        built = [build_case(axis, register, c, i) for i, c in enumerate(decl.get("cases", []), 1)]
+        built = [build_case(axis, register, c, i, structural) for i, c in enumerate(decl.get("cases", []), 1)]
         if not built:
             raise ValueError("explored axis needs at least one case")
         cases.extend(built)
-        axes[axis] = dict(status=status, caseIds=[c["id"] for c in built], obligationRefs=links)
+        axes[axis] = dict(status=status, caseIds=[c["id"] for c in built], obligationRefs=links,
+                          missingSides=_missing_sides(axis, built))
     for axis in AXES:
         axes[axis]["derivation"] = "csr_model" if axis in DERIVED_AXES else "none"
     return dict(profileId=profile_id, specVersion=spec_version, registerFindings=findings, axes=axes, cases=cases,
