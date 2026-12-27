@@ -23,13 +23,23 @@ def main():
             page = browser.new_page(viewport={"width": 1600, "height": 900})
             page.goto(f"http://127.0.0.1:{server.server_port}/")
             expect(page.locator('#jump option[value="REQ-AWA-002"]')).to_be_attached(timeout=30000)
-            for requirement, pattern in (("REQ-AWA-002", "VP-AWA-02"), ("REQ-AWA-005", "VP-AWA-06")):
+            # FX-03 covers arbitration, W ownership, LAST and B routing.
+            # FX-04 covers stalled AW and W payloads.
+            for requirement, pattern in (("REQ-AWA-001", "VP-AWA-01"),
+                                         ("REQ-AWA-002", "VP-AWA-02"),
+                                         ("REQ-AWA-003", "VP-AWA-04"),
+                                         ("REQ-AWA-004", "VP-AWA-05"),
+                                         ("REQ-AWA-005", "VP-AWA-06"),
+                                         ("REQ-AWA-005", "VP-AWA-07")):
                 page.locator("#jump").select_option(requirement)
                 enable_follow(page)
                 show_candidate(page)
                 expect(page.locator("#spec .raw").first).to_be_attached()
                 expect(page.locator("#rtl [data-source-line]").first).to_be_attached()
+                expect(page.locator("#spec mark").filter(has_text=requirement)).to_have_count(1)
+                expect(page.locator("#rtl mark").first).to_be_attached()
                 page.locator("#right-kind").select_option("pattern")
+                page.locator(f'#verification .pattern-index button[data-id="{pattern}"]').click()
                 card = page.locator(f'#verification .pattern-card').filter(has_text=pattern).first
                 expect(card).to_be_visible()
                 page.locator("#right-kind").select_option("sva")
