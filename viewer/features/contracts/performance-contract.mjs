@@ -1,12 +1,29 @@
 // Draws the Core-built performance view (docs/48 9.4); pass/fail and causality are decided by Core, never here.
 import {evaluationWindowSpec,windowStatusLabel} from './evaluation-window.mjs'
+import {performanceItemsForAnchor} from './performance-anchor-navigation.mjs'
 export function budgetLabel(row){
   return row.status==='unknown'?'unknown ('+row.reason+(row.detail?': '+row.detail:'')+')':row.status
 }
 export function histogramBars(dist){
   if(!dist||dist.status!=='ok')return []
-  const max=Math.max(...dist.counts,1)
+  const max=dist.counts.reduce((a,b)=>Math.max(a,b),1)
   return dist.counts.map((count,index)=>({index,count,ratio:count/max}))
+}
+
+// Keep timestamp arithmetic exact until converting bounded display coordinates.
+export function timelineSegments(items){
+  const parse=value=>{
+    if(typeof value!=='string'||!/^-?\d+(?:\.\d{1,18})?$/.test(value))return null
+    const negative=value.startsWith('-'),[whole,fraction='']=value.replace('-','').split('.')
+    const n=BigInt(whole)*10n**18n+BigInt(fraction.padEnd(18,'0'))
+    return negative?-n:n
+  }
+  const ranges=items.map(t=>[parse(t.requestNs),parse(t.responseNs)])
+  const valid=ranges.flat().filter(v=>v!==null)
+  if(!valid.length)return ranges.map(()=>null)
+  const lo=valid.reduce((a,b)=>a<b?a:b),hi=valid.reduce((a,b)=>a>b?a:b),span=hi-lo
+  return ranges.map(([start,end])=>start===null||end===null||end<start?null:
+    {left:span?Number((start-lo)*1000n/span)/10:0,width:span?Number((end-start)*1000n/span)/10:0})
 }
 export function stallLabel(group){
   return group.causality==='evidenced'?'candidate (evidence: '+group.evidenceRefs.join(',')+')':'candidate (causality unknown)'
@@ -17,12 +34,15 @@ export function setupPerformanceContract(button,{request,snapshot,profileId,jump
   dialog.id='performance-contract-view';dialog.className='decision-preview';dialog.setAttribute('aria-label','性能契約')
   dialog.innerHTML='<header><strong>性能契約 (候補)</strong><button data-close>閉じる</button></header>'+
     '<label>対象profile <input data-pf-target-profile></label> <label>対象版 <input data-pf-target-snapshot></label> <button data-pf-load>読込</button>'+
-    '<p role="status" data-pf-status></p><div data-pf-budgets></div><div data-pf-distribution></div><div data-pf-timeline></div><div data-pf-stalls></div>'+
+    '<details><summary>評価区間と環境</summary>'+['process','voltage','temperature','clockRef','frequency','load','environment','warmup','start','end','includeIncomplete']
+      .map(key=>'<label>'+key+' <input data-ew="'+key+'"></label>').join(' ')+'</details>'+
+    '<p role="status" data-pf-status></p><p data-pf-window></p><div data-pf-budgets></div><div data-pf-distribution></div><div data-pf-timeline></div><div data-pf-stalls></div>'+
     '<p data-pf-selected></p>'
   document.body.append(dialog)
   const q=s=>dialog.querySelector(s)
   const status=q('[data-pf-status]')
   const log=[];dialog.dataset.pfLog='[]'
+  let currentView=null,lastAnchor=null
   const record=e=>{log.push(e);dialog.dataset.pfLog=JSON.stringify(log)}
   const select=(kind,id,anchors=[])=>{
     dialog.dataset.pfSelected=kind+':'+id
@@ -43,6 +63,18 @@ export function setupPerformanceContract(button,{request,snapshot,profileId,jump
     b.addEventListener('click',()=>select(kind,id,anchors))
     parent.append(b)
   }
+  function reveal(anchor){
+    const matches=performanceItemsForAnchor(currentView,anchor)
+    if(matches.length===1)select(matches[0].kind,matches[0].id,
+      matches[0].kind==='budget'?currentView.budgets.find(r=>(r.measurementId?r.budgetId+'/'+r.measurementId:r.budgetId)===matches[0].id)?.anchorRefs:
+      matches[0].kind==='transaction'?currentView.timeline.items.find(r=>r.id===matches[0].id)?.anchorRefs:
+      currentView.stallCandidates.find(r=>r.resource===matches[0].id)?.anchorRefs)
+    else if(matches.length>1)q('[data-pf-selected]').textContent='関連候補: '+matches.map(m=>m.kind+':'+m.id).join(', ')
+  }
+  globalThis.window?.addEventListener('sael:anchor-jump',event=>{
+    lastAnchor=event.detail?.id
+    if(dialog.open)reveal(lastAnchor)
+  })
   function draw(view){
     for(const s of ['[data-pf-budgets]','[data-pf-distribution]','[data-pf-timeline]','[data-pf-stalls]'])q(s).replaceChildren()
     for(const row of view.budgets){
@@ -61,9 +93,17 @@ export function setupPerformanceContract(button,{request,snapshot,profileId,jump
         box.append(d)
       }
     }else box.textContent='unknown ('+dist.reason+')'
-    for(const t of view.timeline.items){
+    const segments=timelineSegments(view.timeline.items)
+    for(const [index,t] of view.timeline.items.entries()){
       item(q('[data-pf-timeline]'),{pfTxn:t.id,pfTxnState:t.status},
         `${t.id} ${t.requestNs}→${t.responseNs===null?'?':t.responseNs} latency ${t.latencyNs===null?'unknown':t.latencyNs}`,t.id,'transaction',t.anchorRefs)
+      const segment=segments[index]
+      if(segment){
+        const track=document.createElement('span'),bar=document.createElement('span')
+        track.dataset.pfInterval=t.id;track.style.cssText='display:block;position:relative;height:8px;background:#8883'
+        bar.style.cssText='position:absolute;height:8px;background:#3889bf;left:'+segment.left+'%;width:'+segment.width+'%'
+        track.append(bar);q('[data-pf-timeline]').append(track)
+      }
     }
     for(const u of view.timeline.unknown){
       const p=document.createElement('p');p.dataset.pfTxnUnknown=u.id;p.textContent=`${u.id} unknown (${u.reason})`
@@ -77,14 +117,17 @@ export function setupPerformanceContract(button,{request,snapshot,profileId,jump
   let active=null
   async function load(){
     active?.abort()
+    currentView=null
     const controller=active=new AbortController()
     for(const s of ['[data-pf-budgets]','[data-pf-distribution]','[data-pf-timeline]','[data-pf-stalls]'])q(s).replaceChildren()
+    q('[data-pf-selected]').replaceChildren()
     const query=new URLSearchParams({snapshot:snapshot.snapshotId,profile:profileId})
     const tp=q('[data-pf-target-profile]').value.trim(),ts=q('[data-pf-target-snapshot]').value.trim()
     if(tp)query.set('targetProfile',tp)
     if(ts)query.set('targetSnapshot',ts)
     const inputs=Object.fromEntries([...dialog.querySelectorAll('[data-ew]')].map(el=>[el.dataset.ew,el.value]))
-    query.set('evaluationWindow',JSON.stringify(evaluationWindowSpec(inputs)))
+    if(Object.values(inputs).some(value=>String(value).trim()!==''))
+      query.set('evaluationWindow',JSON.stringify(evaluationWindowSpec(inputs)))
     status.textContent='取得中…'
     try{
       const response=await request('/api/v1/performance-contract?'+query,{signal:controller.signal,
@@ -97,8 +140,10 @@ export function setupPerformanceContract(button,{request,snapshot,profileId,jump
       status.dataset.pfStatus=view.status
       q('[data-pf-window]').textContent=windowStatusLabel(view.evaluationWindow)
       if(view.status!=='ok'){status.textContent=`${view.status}: ${view.reason||''}`;record({load:view.status});return}
+      currentView=view
       status.textContent=`完了 (${view.provenance||'unspecified'})`
       draw(view)
+      if(lastAnchor){reveal(lastAnchor);lastAnchor=null}
       record({load:'ok',budgets:view.budgets.length})
     }catch(error){
       if(error.name==='AbortError'||active!==controller)return

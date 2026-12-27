@@ -82,3 +82,48 @@ export function renderPowerContract(root,view,{onSelect}={}){
   }
   root.append(evidenceSection(view.evidence,onSelect),list)
 }
+
+export function setupPowerContract(button,{request,snapshot,onAnchor}){
+  const dialog=document.createElement('dialog')
+  dialog.className='decision-preview'
+  dialog.setAttribute('aria-label','電力契約')
+  dialog.innerHTML='<header><strong>電力契約</strong><button data-close>閉じる</button></header>'+
+    '<p role="status" data-status></p><div data-links></div><div data-body></div>'
+  document.body.append(dialog)
+  const $=s=>dialog.querySelector(s)
+  let active=null
+  $('[data-close]').onclick=()=>dialog.close()
+  dialog.onclose=()=>{active?.abort();active=null}
+  button.onclick=async()=>{
+    active?.abort()
+    const controller=active=new AbortController()
+    dialog.showModal()
+    $('[data-body]').replaceChildren();$('[data-links]').replaceChildren()
+    $('[data-status]').textContent='取得中…'
+    try{
+      const response=await request('/api/v1/power-contract/view?'+new URLSearchParams({snapshot:snapshot.snapshotId}),
+        {signal:controller.signal,headers:{'X-SAEL-Session':snapshot.session||''}})
+      if(!response.ok)throw Error(response.status===409?'版を再読込してください':'取得できません')
+      const result=await response.json()
+      if(controller.signal.aborted)return
+      if(result.snapshotId!==snapshot.snapshotId)throw Error('版が一致しません')
+      $('[data-status]').textContent=result.data?.status==='available'?'取得済み':'未判定: '+(result.data?.reason||'')
+      for(const item of result.data?.items||[]){
+        if(item.view?.snapshotId!==snapshot.snapshotId||item.view?.profileId!==snapshot.profileId){
+          $('[data-status]').textContent='版またはprofileが一致しません'
+          continue
+        }
+        const section=document.createElement('section')
+        const title=document.createElement('h3');title.textContent=item.id;section.append(title)
+        $('[data-body]').append(section)
+        renderPowerContract(section,item.view,{onSelect:row=>{
+          const links=$('[data-links]');links.replaceChildren()
+          const anchor=row.anchor||row.anchorRef
+          if(!anchor){links.textContent='原文位置: 未定義';return}
+          const jump=document.createElement('button');jump.textContent='原文 '+anchor
+          jump.onclick=()=>{dialog.close();onAnchor?.(anchor)};links.append(jump)
+        }})
+      }
+    }catch(error){if(!controller.signal.aborted){$('[data-status]').textContent=error.message;$('[data-body]').replaceChildren()}}
+  }
+}

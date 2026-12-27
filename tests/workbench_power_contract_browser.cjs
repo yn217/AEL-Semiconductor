@@ -10,10 +10,10 @@ const view={snapshotId:'S1',profileId:'P1',
   states:[
     {id:'ST1',domainId:'D1',domainLabel:'CORE',colorIndex:0,anchor:'A1',supplyStatus:'off',clockPolicy:'unknown',resetPolicy:'notApplicable'}],
   sequence:[
-    {id:'SA',domainId:'D1',domainLabel:'CORE',colorIndex:0,action:'isolate',after:[],anchor:'A2',orderStatus:'ordered'},
-    {id:'SB',domainId:'D1',domainLabel:'CORE',colorIndex:0,action:'power_off',after:['SA'],anchor:null,orderStatus:'ordered'},
-    {id:'SC',domainId:'X',domainLabel:'unknown',colorIndex:null,action:'unknown',after:['SD'],anchor:null,orderStatus:'cycle'},
-    {id:'SD',domainId:'X',domainLabel:'unknown',colorIndex:null,action:'unknown',after:['SC'],anchor:null,orderStatus:'cycle'}],
+    {id:'SA',domainId:'D1',domainLabel:'CORE',colorIndex:0,action:'isolate',after:[],anchor:'A2',orderStatus:'ordered',orderNumber:1},
+    {id:'SB',domainId:'D1',domainLabel:'CORE',colorIndex:0,action:'power_off',after:['SA'],anchor:null,orderStatus:'ordered',orderNumber:2},
+    {id:'SC',domainId:'X',domainLabel:'unknown',colorIndex:null,action:'unknown',after:['SD'],anchor:null,orderStatus:'cycle',orderNumber:null},
+    {id:'SD',domainId:'X',domainLabel:'unknown',colorIndex:null,action:'unknown',after:['SC'],anchor:null,orderStatus:'cycle',orderNumber:null}],
   evidence:[{id:'E1',kind:'upf',status:'current'},{id:'E2',kind:'upf',status:'stale'}],
   diagnostics:[{rule:'order-cycle',target:'SC,SD',message:'循環'}]}
 
@@ -38,6 +38,10 @@ async function run(){
       window.__sel=[]
       const h=document.createElement('div');h.id='ok';document.body.append(h)
       m.renderPowerContract(h,view,{onSelect:r=>window.__sel.push(r.id)})
+      const button=document.createElement('button');button.id='power-probe';document.body.append(button)
+      m.setupPowerContract(button,{snapshot:{snapshotId:'S1',profileId:'P1'},
+        request:async()=>({ok:true,json:async()=>({snapshotId:'S1',data:{status:'available',items:[{id:'PWR',view}]}})}),
+        onAnchor:id=>{window.__anchor=id}})
     },view)
     const st=await page.locator('#ok tr[data-id="ST1"] td').allInnerTexts()
     assert.match(st[0],/■ CORE/)
@@ -58,9 +62,14 @@ async function run(){
       assert.equal(await page.locator(`#ok tr[data-id="${id}"] td[data-status="cycle"]`).count(),1)
     }
     assert.match(await page.locator('#ok [role="status"]').innerText(),/旧版の証跡 1 件は現行合格として扱いません/)
-    assert.match(await page.locator('#ok ul').innerText(),/order-cycle/)
+    assert.match(await page.locator('#ok > ul').innerText(),/order-cycle/)
     await page.locator('#ok tr[data-id="SA"]').click()
     assert.deepEqual(await page.evaluate(()=>window.__sel),['SA'])
+    await page.locator('#power-probe').click()
+    const dialog=page.getByRole('dialog',{name:'電力契約'})
+    await dialog.locator('tr[data-id="ST1"]').click()
+    await dialog.getByRole('button',{name:'原文 A1'}).click()
+    assert.equal(await page.evaluate(()=>window.__anchor),'A1')
 
     console.log('power contract browser ok')
   }finally{
