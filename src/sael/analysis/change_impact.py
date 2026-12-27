@@ -197,7 +197,7 @@ def compare(baseline, current):
             return key in changed
         if kind == "Anchor":
             spec = records.get(records[key].get("artifact"), {}).get("artifactKind") == "spec"
-            return not (spec and anchor_states.get(key) in {"unchanged", "unknown"})
+            return not (spec and anchor_states.get(key) in {"unchanged", "unknown", "unresolved"})
         return True
     paths = {key: (key, None, None) for key in sorted(changed)}
     queue = deque(paths)
