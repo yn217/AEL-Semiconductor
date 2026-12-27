@@ -157,6 +157,37 @@ def _parent_exists(model, item):
     return not parent or parent in model.records
 
 
+_TRACE_REVIEW_FIELDS = ("from", "to", "relation", "role", "rationale", "anchors", "scope")
+
+
+def _trace_review_basis(model, trace):
+    """Keep the reviewed fields and dependency fingerprints with the immutable review."""
+    dependencies = sorted(model.review_dependencies(trace["id"]))
+    sources = {}
+    for key in dependencies:
+        record = model.records.get(key, {})
+        artifact = record.get("artifact") if record.get("kind") == "Anchor" else None
+        if artifact:
+            source = model.sources.get(artifact)
+            sources[key] = dict(artifactId=artifact, hash=source.hash if source else None,
+                                resolved=key in model.resolved)
+    return dict(fields={key: deepcopy(trace.get(key)) for key in _TRACE_REVIEW_FIELDS},
+                dependencies={key: loader.digest(model.records.get(key)) for key in dependencies},
+                sources=sources)
+
+
+def _trace_review_changes(model, trace, review):
+    old = review.get("extensions", {}).get("traceReviewBasis")
+    if not isinstance(old, dict) or any(not isinstance(old.get(section), dict)
+                                       for section in ("fields", "dependencies", "sources")):
+        return None
+    current = _trace_review_basis(model, trace)
+    return {section: {key: dict(previous=old.get(section, {}).get(key), current=current[section].get(key))
+                      for key in sorted(set(old.get(section, {})) | set(current[section]))
+                      if old.get(section, {}).get(key) != current[section].get(key)}
+            for section in ("fields", "dependencies", "sources")}
+
+
 def describe(model, trace, *, include_digest=True):
     key = trace["id"]
     if trace.get("kind") == "Trace":
@@ -185,6 +216,8 @@ def describe(model, trace, *, include_digest=True):
     if head:
         result["reviewReason"] = head.get("reason", "")
         result["reviewDecision"] = head["decision"]
+        if trace.get("kind") == "Trace" and (state == "stale" or head.get("targetDigest") != model.target_digest(key)):
+            result["reviewChanges"] = _trace_review_changes(model, trace, head)
     if head and head.get("reproposalOf"):
         result["reproposalOf"] = head["reproposalOf"]
         origin = model.records.get(head["reproposalOf"])
@@ -246,6 +279,8 @@ def _review(model, body):
                   decision=body["decision"], reason=body["reason"].strip(), previousReviewId=previous,
                   targetDigest=body["targetDigest"], profileDigest=loader.digest(model.profiles[model.profile]),
                   extensions={"snapshotId": model.snapshot_id, "profileId": model.profile})
+    if item["kind"] == "Trace":
+        record["extensions"]["traceReviewBasis"] = _trace_review_basis(model, item)
     if origin:
         record["reproposalOf"] = origin
     loader.validate(record)

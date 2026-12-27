@@ -88,6 +88,32 @@ class ReviewTests(unittest.TestCase):
     def write(self, body, path=REVIEW):
         return reviews.write(self.project, self.model, path, body)
 
+    def test_trace_review_shows_changes_against_immutable_approved_basis(self):
+        original_body = self.body.copy()
+        review_id = self.write(original_body)
+        self.reload()
+        review_path = self.sidecar / "reviews" / (review_id + ".json")
+        original_review = review_path.read_bytes()
+        trace_path = next(path for path in (self.sidecar / "traces").rglob("*.json")
+                          if json.loads(path.read_text(encoding="utf8")).get("id") == TARGET)
+        trace = json.loads(trace_path.read_text(encoding="utf8"))
+        old_reason = trace["rationale"]
+        trace["rationale"] = "Updated candidate rationale"
+        trace_path.write_text(json.dumps(trace), encoding="utf8")
+        self.reload()
+        state = reviews.describe(self.model, self.model.records[TARGET])
+        self.assertEqual("stale", state["reviewState"])
+        self.assertEqual(dict(previous=old_reason, current=trace["rationale"]),
+                         state["reviewChanges"]["fields"]["rationale"])
+        self.assertEqual(original_review, review_path.read_bytes())
+        with self.assertRaises(reviews.Conflict):
+            self.write(dict(original_body, expectedSnapshotId=self.model.snapshot_id))
+        new_review = self.write(dict(original_body, expectedSnapshotId=self.model.snapshot_id,
+                                     targetDigest=state["targetDigest"]))
+        self.reload()
+        self.assertEqual(review_id, self.model.records[new_review]["previousReviewId"])
+        self.assertEqual("approved", reviews.describe(self.model, self.model.records[TARGET])["reviewState"])
+
     def test_group_approval_requires_all_confirmed_targets(self):
         member = {k: self.body[k] for k in ('targetId', 'targetDigest', 'decision', 'reason')}
         group = dict(self.request, reviews=[member], confirmedIds=[])
