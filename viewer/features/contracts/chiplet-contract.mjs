@@ -41,7 +41,7 @@ export function currentEvidence(logs=[],pin){
 // Core (chiplet_view.py) judges endpoints, accept permission, lanes and logs; this only reshapes them for drawing.
 export function buildChipletView(payload,pin){
   const anchors=(v)=>Array.isArray(v)&&v.length?[...v]:UNKNOWN
-  const links=(payload?.links||[]).map(l=>({id:l.id,contract:l.contract,state:l.state,lanes:l.lanes,
+  const links=(payload?.links||[]).map(l=>({id:l.id,contract:l.contract,state:l.state,lanes:l.lanes,judgement:l.judgement,
     sourceAnchorRefs:anchors(l.sourceAnchorRefs),rtlAnchorRefs:anchors(l.rtlAnchorRefs)}))
   return {pin:pinCheck(payload,pin),dies:buildDieTree(payload?.dies),links,logs:payload?.logs||[]}
 }
@@ -73,8 +73,10 @@ export function setupChipletContract(button,{request,snapshot,profileId,jump}){
       b.dataset.ccLink=l.id;b.dataset.ccAccept=text(l.state.acceptAllowed);b.dataset.ccActive=text(l.state.active)
       b.dataset.ccDegraded=text(l.lanes.degraded);b.dataset.ccLaneTotal=text(l.lanes.totalWidth)
       b.dataset.ccMismatch=l.contract.rows.filter(r=>r.result==='mismatch').map(r=>r.field).join(',')
+      const findings=(l.judgement?.findings||[]).map(f=>f.code)
+      b.dataset.ccJudgement=text(l.judgement?.status);b.dataset.ccFindings=findings.join(',')
       b.textContent=`${l.id} active ${text(l.state.active)} / accept ${text(l.state.acceptAllowed)} / lanes ${text(l.lanes.totalWidth)} degraded ${text(l.lanes.degraded)} / `+
-        l.contract.rows.map(r=>`${r.field}:${r.result}`).join(' ')
+        l.contract.rows.map(r=>`${r.field}:${r.result}`).join(' ')+` / judgement ${text(l.judgement?.status)}`+(findings.length?` [${findings.join(', ')}]`:'')
       b.addEventListener('click',()=>{
         const id='link:'+l.id;dialog.dataset.ccSelected=id;q('[data-cc-selected]').textContent=id+' source '+[].concat(l.sourceAnchorRefs).join(',')+' rtl '+[].concat(l.rtlAnchorRefs).join(',')
         const box=q('[data-cc-anchors]');box.replaceChildren()

@@ -135,6 +135,20 @@ class ReadApi(unittest.TestCase):
                                             targetSnapshot="X"))[1]["data"]["status"], "snapshot_mismatch")
 
 
+class CoreJudgementOnLinks(unittest.TestCase):
+    def test_contradiction_fails_and_missing_evidence_stays_unknown(self):
+        links = {l["id"]: l["judgement"] for l in cv.view_for(FIXTURE)["links"]}
+        l1 = {f["code"] for f in links["L1"]["findings"]}
+        self.assertEqual((links["L1"]["status"], "CREDIT_UNIT_MISMATCH" in l1), ("fail", True))
+        self.assertEqual(links["L3"]["status"], "unknown")
+        self.assertIn("RECOVERY_UNKNOWN", {f["code"] for f in links["L3"]["findings"]})
+
+    def test_zero_width_is_an_error_not_unknown(self):
+        links = {l["id"]: l["judgement"] for l in cv.view_for(FIXTURE)["links"]}
+        self.assertIn("WIDTH_INVALID", {f["code"] for f in links["L2"]["findings"]})
+        self.assertEqual(links["L2"]["status"], "fail")
+
+
 class ViewerWiring(unittest.TestCase):
     def test_app_uses_module_and_viewer_does_not_judge(self):
         app = (ROOT / "viewer" / "app" / "app.js").read_text(encoding="utf-8")
