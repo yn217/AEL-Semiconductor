@@ -5699,7 +5699,10 @@ document.onclick=async e=>{
   if(item?.kind==='Requirement'){
     if(e.target.closest('#status')){
       raw=true;preserveRTLScroll=rightKind==='rtl'
-      return chooseLinkedRequirement(item)
+      $('status').tabIndex=-1
+      chooseLinkedRequirement(item)
+      $('status').focus({preventScroll:true})
+      return
     }
     return choose(item)
   }
@@ -5998,6 +6001,10 @@ worker.addEventListener('message',({data})=>{
     quickResults.append(button)
   }
 })
+function focusRelatedLink(anchorId){
+  const button=[...$('links').querySelectorAll('button')].find(b=>b.dataset.id===anchorId)
+  button?.focus()
+}
 async function navigateRelated(step,fromStart=false){
   relatedNavigation?.abort()
   const controller=relatedNavigation=new AbortController(), owner=(pinned||current).id
@@ -6039,10 +6046,12 @@ async function navigateRelated(step,fromStart=false){
       const anchor=result.anchor
       db.set(anchor.id,anchor)
       linkOffset=result.offset
+      const hadLinkFocus=$('links').contains(document.activeElement)
       $('links').innerHTML=linkBar(pinned||current,impact,linkOffset)
       preserveSpecScroll=true;setMobilePane('right')
       if(candidateMode){candidateFocus={owner,anchor};render()}
       else render(anchor)
+      if(hadLinkFocus)focusRelatedLink(anchor.id)
       return true
     }
     while(true){
@@ -6061,10 +6070,12 @@ async function navigateRelated(step,fromStart=false){
       const eligible=target?.anyActive!==false&&(!candidateMode||target?.anyProposed)
       if(eligible&&anchor?.valid&&db.get(anchor.artifact)?.artifactKind==='rtl'){
         linkOffset=Math.floor(index/100)*100
+        const hadLinkFocus=$('links').contains(document.activeElement)
         $('links').innerHTML=linkBar(pinned||current,impact,linkOffset)
         preserveSpecScroll=true;setMobilePane('right')
         if(candidateMode){candidateFocus={owner,anchor};render()}
         else render(anchor)
+        if(hadLinkFocus)focusRelatedLink(anchor.id)
         return true
       }
       index+=step;scanned++
