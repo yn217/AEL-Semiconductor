@@ -46,9 +46,17 @@ def classify(probe, rules, inspected_refs, searched_version):
         if rule["origin"] not in EVIDENCE_ORIGINS:
             raise ValueError("Evidence origin not allowed: " + str(rule["origin"]))
     missing = sorted(set(probe["requiredSourceRefs"]) - set(inspected_refs))
-    same = [r for r in rules if (r["observableRef"], r["phase"]) == (probe["observableRef"], probe["phase"])]
-    undecided = [r["id"] for r in same if r.get("approved") is not True or not _decided(r.get("applies"))]
-    applicable = [r for r in same if r["approved"] is True and r["applies"] is True]
+    same = [r for r in rules if (r["observableRef"], r["phase"]) == (probe["observableRef"], probe["phase"])
+            and all(k not in r or r[k] == probe[k] for k in ("targetKey", "scopeDigest", "caseRef", "viewpoint"))]
+    def grounded(r):
+        return (isinstance(r.get("sourceAnchorRef"), str) and bool(r["sourceAnchorRef"])
+                and isinstance(r.get("expected"), str) and bool(r["expected"])
+                and ("sourceRef" not in r or r["sourceRef"] in inspected_refs))
+    applicable = [r for r in same if r.get("approved") is True and r.get("applies") is True and grounded(r)]
+    grounded_conflict = len({r["expected"] for r in applicable}) > 1
+    undecided = [r["id"] for r in same if r.get("approved") is not True or not _decided(r.get("applies"))
+                 or (r.get("applies") is True and not grounded(r)
+                     and not (r.get("priority") is True and grounded_conflict))]
     expected = sorted({r["expected"] for r in applicable})
     by_interpretation = {}
     for r in applicable:
@@ -57,7 +65,7 @@ def classify(probe, rules, inspected_refs, searched_version):
     explicit = {r["expected"] for r in applicable if r.get("priority") is True and r.get("sourceAnchorRef")}
     if len(expected) > 1 and len(explicit) == 1 and explicit <= set(expected):
         expected = sorted(explicit)
-    if missing or undecided or not probe["requiredSourceRefs"]:
+    if missing or undecided or not probe["requiredSourceRefs"] or not searched_version:
         cls = "incomplete_search"
     elif not all(probe[k] for k in ("targetKey", "caseRef", "observableRef", "phase")):
         cls = "incomplete_search"
@@ -91,8 +99,10 @@ def classify(probe, rules, inspected_refs, searched_version):
             for field in ("condition", "derivation", "sourceText"):
                 if field in r:
                     reading[field] = deepcopy(r[field])
+    probe_ref = _digest({k: probe[k] for k in PROBE_KEYS})
+    candidate_id = "GFC-" + _digest([probe_ref, searched_version, cls])[:20] if cls in CANDIDATE_CLASSES else None
     return dict(
-        probeRef=_digest({k: probe[k] for k in PROBE_KEYS}), classification=cls,
+        candidateId=candidate_id, probeRef=probe_ref, classification=cls,
         sourceAnchorRefs=sorted({r["sourceAnchorRef"] for r in applicable}),
         missingUnits=missing, undecidedRules=undecided,
         alternativeInterpretations=expected if cls in ("conflict_candidate", "ambiguous") else [],
