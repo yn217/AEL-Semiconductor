@@ -90,9 +90,12 @@ def page(root, scope, sid, view="remaining", offset=0, limit=50, group=None, doc
     db = readonly(root, "metrics.sqlite3")
     try:
         field = coverage.FIELDS[snap["axis"]]
-        clause = {"remaining": f"m.{field}=0", "denominator": "1=1", "numerator": f"m.{field}=1",
-                  "excluded": "m.excluded=1", "unapproved": "m.approved=0"}.get(view)
+        clause = {"remaining": "m.approved=0 AND m.excluded=0", "denominator": "1=1",
+                  "numerator": f"m.{field}=1", "unmet": f"m.{field}=0",
+                  "unprocessed": "m.processed=0", "excluded": "m.excluded=1",
+                  "unapproved": "m.approved=0"}.get(view)
         if clause is None: raise ValueError("invalid view")
+        view_clause = clause
         args = [scope_binding(scope), sid]
         if group:
             clause += " AND EXISTS(SELECT 1 FROM groups g WHERE g.binding=m.binding AND g.snapshot=m.snapshot AND g.member=m.id AND g.groupId=?)"
@@ -100,12 +103,27 @@ def page(root, scope, sid, view="remaining", offset=0, limit=50, group=None, doc
         if document:
             clause += " AND EXISTS(SELECT 1 FROM groups g WHERE g.binding=m.binding AND g.snapshot=m.snapshot AND g.member=m.id AND g.groupId=?)"
             args.append(document)
+        base = "m.binding=? AND m.snapshot=?"
+        base_args = [scope_binding(scope), sid]
+        for value in (group, document):
+            if value:
+                base += " AND EXISTS(SELECT 1 FROM groups g WHERE g.binding=m.binding AND g.snapshot=m.snapshot AND g.member=m.id AND g.groupId=?)"
+                base_args.append(value)
+        den, processed, approved, excluded, overlap, numerator, count = db.execute(f"""
+          SELECT COUNT(*),COALESCE(SUM(m.processed),0),COALESCE(SUM(m.approved),0),
+          COALESCE(SUM(m.excluded),0),COALESCE(SUM(m.approved*m.excluded),0),
+          COALESCE(SUM(m.{field}),0),COALESCE(SUM(CASE WHEN {view_clause} THEN 1 ELSE 0 END),0)
+          FROM members m WHERE {base}""", base_args).fetchone()
         rows = db.execute(f"""SELECT m.id,m.states,m.refs,m.processed,m.defined,m.approved,m.passed,m.excluded
           FROM members m WHERE m.binding=? AND m.snapshot=? AND {clause} ORDER BY m.ordinal LIMIT ? OFFSET ?""",
           [*args, limit+1, offset]).fetchall()
-        return dict(items=[dict(id=i, states=json.loads(s), refs=json.loads(r), processed=bool(p), defined=bool(d),
+        known = snap["state"] not in ("UNKNOWN", "SUPERSEDED")
+        return dict(items=[dict(id=i, states=json.loads(s), refs=json.loads(r)[:20], processed=bool(p), defined=bool(d),
                     approved=bool(a), passed=bool(v), excluded=bool(x)) for i,s,r,p,d,a,v,x in rows[:limit]],
-                    nextOffset=offset+limit if len(rows)>limit else None, fresh=fresh, state=snap["state"], axis=snap["axis"])
+                    nextOffset=offset+limit if len(rows)>limit else None, fresh=fresh, state=snap["state"], axis=snap["axis"],
+                    denominator=den if known else None, knownMembers=den, numerator=numerator if known else None,
+                    processed=processed, approved=approved, excluded=excluded,
+                    remaining=den-approved-excluded+overlap if known else None, filteredCount=count)
     finally:
         db.close()
 
