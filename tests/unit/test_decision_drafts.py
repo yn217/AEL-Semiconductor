@@ -91,6 +91,22 @@ class DecisionDraftTests(unittest.TestCase):
         self.assertEqual(impact['coverageChangedRules'], [loose['id']])
         self.assertTrue(impact['domainOrOutputsChanged'])
 
+    def test_reverting_axis_in_later_revision_shows_previous_candidate_diff(self):
+        initial = drafts.load(self.model)
+        changed = copy.deepcopy(initial['table'])
+        changed['axes'][0]['partitions'].append({'id': 'extra'})
+        args = dict(expected_snapshot='snapshot', expected_digest=initial['baseDigest'], reason='Edit axis')
+        drafts.save(self.model, expected_revision=0, table=changed, **args)
+        drafts.save(self.model, expected_revision=1, table=initial['table'], **args)
+        result = drafts.diff(self.model, 2)
+        self.assertEqual(result['newCoordinates']['count'], '0')
+        self.assertEqual(result['removedCoordinates']['count'], '0')
+        previous = result['previousVersion']
+        self.assertEqual((previous['fromRevision'], previous['toRevision']), (1, 2))
+        self.assertGreater(int(previous['removedCoordinates']['count']), 0)
+        self.assertEqual(previous['changes']['axes']['changed']['ids'], [changed['axes'][0]['id']])
+        self.assertEqual(drafts.load(self.model)['revision'], 2)
+
     def _approve(self, rule_ids):
         import decision_rule_review as review
         self.model.anchor_spans = {a: {} for a in self.model.resolved}

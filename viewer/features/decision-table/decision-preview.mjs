@@ -316,6 +316,24 @@ export function setupDecisionPreview(button,{request,snapshot}){
       if(diff.titleChange){
         const title=document.createElement('p');title.textContent='表題: '+diff.titleChange.before+' → '+diff.titleChange.after;content.append(title)
       }
+      if(diff.previousVersion){
+        const previous=diff.previousVersion, details=document.createElement('details'), summary=document.createElement('summary')
+        summary.textContent='前候補版 '+previous.fromRevision+' → '+previous.toRevision+' の差分'
+        const counts=document.createElement('p')
+        counts.textContent='追加座標 '+previous.newCoordinates.count+' · 削除座標 '+previous.removedCoordinates.count
+        details.append(summary,counts)
+        for(const [kind,changes] of Object.entries(previous.changes)){
+          const line=document.createElement('p')
+          line.textContent={axes:'条件軸',outputs:'出力',rules:'規則'}[kind]+' · '+
+            [['追加',changes.added],['削除',changes.removed],['変更',changes.changed]]
+              .filter(([,group])=>group.count).map(([label,group])=>label+' '+group.count+' ('+group.ids.join(', ')+')').join(' · ')
+          details.append(line)
+          if(kind==='axes')for(const change of changes.details){
+            const value=document.createElement('pre');value.textContent=JSON.stringify(change,null,2);details.append(value)
+          }
+        }
+        content.append(details)
+      }
       for(const [label,rows] of [['追加座標の例',diff.newCoordinates],['削除座標の例',diff.removedCoordinates]]){
         if(rows.count==='0')continue
         const heading=document.createElement('h3');heading.textContent=label+(rows.truncated?'（先頭20件）':'')
