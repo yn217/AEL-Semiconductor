@@ -12,31 +12,52 @@ CLASSES = ("defined_direct", "defined_derived", "conflict_candidate", "ambiguous
            "missing_candidate", "incomplete_search")
 PROBE_KEYS = ("targetKey", "scopeDigest", "caseRef", "observableRef", "phase", "viewpoint",
               "requiredSourceRefs", "assumptionRefs")
+VIEWPOINTS = ("受付", "更新", "保持", "副作用", "優先", "reset/error", "資源同一性", "時間", "環境", "構成", "valid条件")
+CANDIDATE_CLASSES = ("missing_candidate", "conflict_candidate", "ambiguous")
 
 
 def _digest(value):
     return sha256(json.dumps(value, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode()).hexdigest()
 
 
+def _decided(value):
+    return value is True or value is False
+
+
+def expand_probes(target_key, scope_digest, cases, required_sources):
+    """One GapProbe per (case, observable, viewpoint). cases: {caseRef: {"phase": str, "observables": [str]}}."""
+    return [dict(targetKey=target_key, scopeDigest=scope_digest, caseRef=case_ref, observableRef=obs,
+                 phase=spec["phase"], viewpoint=vp, requiredSourceRefs=list(required_sources), assumptionRefs=[])
+            for case_ref, spec in sorted(cases.items())
+            for obs in spec["observables"]
+            for vp in VIEWPOINTS]
+
+
 def classify(probe, rules, inspected_refs, searched_version):
     """Classify one GapProbe against approved rules. rules: dicts with id, observableRef, phase,
-    origin, kind ('direct'|'general'), applies (True|False|None), expected, sourceAnchorRef,
-    optional interpretation. Returns a FindingCandidate dict."""
+    origin, approved (True only when approved), kind ('direct'|'general'), applies (True|False|None),
+    expected, sourceAnchorRef, optional interpretation. Returns a FindingCandidate dict."""
     if any(k not in probe for k in PROBE_KEYS):
         raise ValueError("Invalid GapProbe")
+    if probe["viewpoint"] not in VIEWPOINTS:
+        raise ValueError("Unknown viewpoint: " + str(probe["viewpoint"]))
     for rule in rules:
         if rule["origin"] not in EVIDENCE_ORIGINS:
             raise ValueError("Evidence origin not allowed: " + str(rule["origin"]))
     missing = sorted(set(probe["requiredSourceRefs"]) - set(inspected_refs))
     same = [r for r in rules if (r["observableRef"], r["phase"]) == (probe["observableRef"], probe["phase"])]
-    undecided = [r["id"] for r in same if r.get("applies") is not True and r.get("applies") is not False]
-    applicable = [r for r in same if r["applies"] is True]
+    undecided = [r["id"] for r in same if r.get("approved") is not True or not _decided(r.get("applies"))]
+    applicable = [r for r in same if r["approved"] is True and r["applies"] is True]
     expected = sorted({r["expected"] for r in applicable})
-    if missing or undecided:
+    by_interpretation = {}
+    for r in applicable:
+        if r.get("interpretation"):
+            by_interpretation.setdefault(r["interpretation"], set()).add(r["expected"])
+    if missing or undecided or not probe["requiredSourceRefs"]:
         cls = "incomplete_search"
     elif not applicable:
         cls = "missing_candidate"
-    elif len({r.get("interpretation") for r in applicable if r.get("interpretation")}) > 1:
+    elif len({frozenset(v) for v in by_interpretation.values()}) > 1:
         cls = "ambiguous"
     elif len(expected) > 1:
         cls = "conflict_candidate"
@@ -60,5 +81,21 @@ def register(probes, rules, inspected_refs, searched_version):
     for f in findings:
         counts[f["classification"]] += 1
     return dict(findings=findings, counts=counts, total=len(findings),
-                candidates=[f for f in findings if f["classification"] in
-                            ("missing_candidate", "conflict_candidate", "ambiguous")])
+                candidates=[f for f in findings if f["classification"] in CANDIDATE_CLASSES])
+
+
+def _ratio(numerator, denominator):
+    return None if not denominator else numerator / denominator
+
+
+def evaluate_pairs(pairs):
+    """pairs: (kind 'normal'|'mutant', finding). Detection, false-positive and unjudged rates are kept apart;
+    a rate is None when its denominator is empty."""
+    normal = [f for kind, f in pairs if kind == "normal"]
+    mutant = [f for kind, f in pairs if kind == "mutant"]
+    unjudged = [f for _, f in pairs if f["classification"] == "incomplete_search"]
+    return dict(
+        detectionRate=_ratio(sum(f["classification"] in CANDIDATE_CLASSES for f in mutant), len(mutant)),
+        falsePositiveRate=_ratio(sum(f["classification"] in CANDIDATE_CLASSES for f in normal), len(normal)),
+        unjudgedRate=_ratio(len(unjudged), len(pairs)),
+        counts=dict(normal=len(normal), mutant=len(mutant), unjudged=len(unjudged)))
