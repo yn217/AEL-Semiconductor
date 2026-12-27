@@ -119,9 +119,9 @@
       "target": "DEV-020",
       "scope": "full",
       "verification": "partial",
-      "targetVersion": "0.92",
-      "evidence": "tests/test_opc_acceptance_at_06_11.py",
-      "executionEvidence": "python -m unittest discover -s tests -p test_opc_acceptance_at_06_11.py: 7 tests OK",
+      "targetCommit": "8cbe73d49dad9838a70ddf07760f362f90b55d71",
+      "evidence": "tests/acceptance/test_opc_acceptance_at_06_11.py",
+      "executionEvidence": "python -m unittest discover -s tests/acceptance -p test_opc_acceptance_at_06_11.py: 7 tests OK（2026-12-28）",
       "unmetReason": "independent review and formal acceptance of the current version not done"
     },
     {
@@ -131,10 +131,10 @@
       "target": "DEV-020",
       "scope": "full",
       "verification": "partial",
-      "targetVersion": "0.92",
-      "evidence": "tests/test_opc_acceptance_at_06_11.py",
-      "executionEvidence": "python -m unittest discover -s tests -p test_opc_acceptance_at_06_11.py: 7 tests OK",
-      "unmetReason": "SVA and RTL jumps are checked only as anchor artifact and span data; no browser run, and no independent review"
+      "targetCommit": "8cbe73d49dad9838a70ddf07760f362f90b55d71",
+      "evidence": "tests/acceptance/test_opc_acceptance_at_06_11.py",
+      "executionEvidence": "python -m unittest discover -s tests/acceptance -p test_opc_acceptance_at_06_11.py: 7 tests OK（2026-12-28）; python -B tests/browser_interaction_phase_table.py: FIFO phase cells and spec/RTL/evidence jumps PASS（headless Edge, 2026-12-28）",
+      "unmetReason": "検証パタンへの移動とSVAへの移動はブラウザで未確認。独立レビュー未実施"
     },
     {
       "id": "OPC-AT-08",
@@ -159,10 +159,10 @@
       "target": "DEV-020",
       "scope": "full",
       "verification": "partial",
-      "targetVersion": "0.92",
-      "evidence": "tests/test_opc_acceptance_at_06_11.py",
-      "executionEvidence": "python -m unittest discover -s tests -p test_opc_acceptance_at_06_11.py: 7 tests OK",
-      "unmetReason": "CSV/JSON output and keyboard operation are not verified here; no browser run"
+      "targetCommit": "8cbe73d49dad9838a70ddf07760f362f90b55d71",
+      "evidence": "tests/acceptance/test_opc_acceptance_at_06_11.py",
+      "executionEvidence": "python -m unittest discover -s tests/acceptance -p test_opc_acceptance_at_06_11.py: 7 tests OK（2026-12-28）; python -B tests/browser_interaction_state_export.py: PASS（headless Edge、保存先はスタブ、2026-12-28）; node --test tests/interaction_export.test.mjs: 5 pass; node --test tests/interaction_stream.test.mjs: 3 pass; node --test tests/interaction_execution_filter.test.mjs: 2 pass",
+      "unmetReason": "実ファイル保存ダイアログでの出力は未確認（保存先はスタブ）。独立レビュー未実施"
     },
     {
       "id": "OPC-AT-11",
@@ -170,10 +170,10 @@
       "stage": "M2",
       "target": "DEV-020",
       "scope": "full",
-      "verification": "not_run",
-      "targetVersion": "0.92",
-      "executionEvidence": null,
-      "unmetReason": "pair and sequence listing, keyboard use and CSV/JSON output need a real browser, which was not available in this session"
+      "verification": "partial",
+      "targetCommit": "8cbe73d49dad9838a70ddf07760f362f90b55d71",
+      "executionEvidence": "python -m unittest discover -s tests/acceptance -p test_opc_acceptance_at_06_11.py: 7 tests OK; python -B tests/browser_interaction_state_export.py: PASS（操作ペアの全体/不足のみ、キー操作、CSV/JSON、headless Edge、2026-12-28）; python -B tests/browser_interaction_phase_table.py: シーケンスのセル表示 PASS; node --test tests/interaction_execution_filter.test.mjs: 2 pass; node --test tests/interaction_stream.test.mjs: 3 pass; node --test tests/interaction_export.test.mjs: 5 pass",
+      "unmetReason": "実ファイル保存ダイアログでの出力は未確認（保存先はスタブ）。独立レビュー未実施"
     },
     {
       "id": "EXP-AT-01",

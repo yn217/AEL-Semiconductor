@@ -31,6 +31,7 @@ def anchored_model(root, *, resolved=True):
     return SimpleNamespace(
         root=root, profile='default', snapshot_id='S', records=records,
         resolved={ANCHOR} if resolved else set(), anchor_spans={ANCHOR: dict(start=1, end=4)} if resolved else {},
+        by_kind={}, reviews={}, valid_traces=set(), runs={},
         preview_link_lock=Lock(), preview_link_index=({}, {}, OrderedDict()))
 
 

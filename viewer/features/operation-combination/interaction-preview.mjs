@@ -49,9 +49,12 @@ export function executionOptions(){
   return '<option value="">全て（実行状態を表示しない）</option><option value="all">全て（実行状態を表示）</option>'+
     ['not_run','stale','fail','pass','partial','inconclusive'].map(k=>'<option value="'+k+'">'+executionLabels[k]+'のみ</option>').join('')
 }
+// A missing plan is shown apart from specification gaps (不足) and execution results.
+export const planLabels={planned:'計画済み',planned_candidate:'計画候補（未承認）',unplanned:'未計画',no_requirement:'要求なし'}
 export function caseStatusText(status){
   if(!status)return ''
-  return ' · 実行: '+(executionLabels[status.execution]||status.execution)
+  const plan=status.plan?' · 計画: '+(planLabels[status.plan]||status.plan):''
+  return plan+' · 実行: '+(executionLabels[status.execution]||status.execution)
 }
 export function isSelectedRelationPair(pair,left,right,kind){
   return !!pair&&((pair[0]===left&&pair[1]===right)||

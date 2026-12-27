@@ -164,6 +164,21 @@ class OperationCombinationContractTest(unittest.TestCase):
         sym = interaction_page(self.model, matrix=(0, 0, 'same_edge'), size=10)['cells']
         self.assertFalse(any(c['directed'] for c in sym))
 
+    def test_two_transactions_of_one_operation_stay_distinct_on_the_diagonal(self):
+        data = json.loads(PREVIEW.read_text(encoding='utf8'))
+        case = next(c for c in data['cases'] if c['id'] == 'OPC-FIFO-09')
+        case['occurrences'][0]['transactionRef'] = 'T1'
+        case['occurrences'][1]['transactionRef'] = 'T2'
+        folder, model = with_preview(data)
+        with folder:
+            page = interaction_page(model, pair=('before', 'WRITE', 'WRITE'), size=100)
+            selected = next(c for c in page['cases'] if c['id'] == 'OPC-FIFO-09')
+            self.assertEqual([p['id'] for p in selected['pairs']], ['before:WRITE[T1]>WRITE[T2]'])
+            cells = interaction_page(model, matrix=(0, 0, 'before'), size=10)['cells']
+            diagonal = next(c for c in cells if (c['left'], c['right']) == ('WRITE', 'WRITE'))
+            self.assertTrue(diagonal['diagonal'])
+            self.assertEqual(diagonal['count'], 1)
+
     def test_interval_and_interruption_kinds_are_not_registered_for_sync_fifo(self):
         kinds = interaction_page(self.model, matrix=(0, 0, 'same_edge'), size=10)['relationKinds']
         self.assertEqual(sorted(kinds), ['before', 'same_edge'])
