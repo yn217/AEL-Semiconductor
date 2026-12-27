@@ -56,6 +56,27 @@ class TimingBindingTests(unittest.TestCase):
         self.assertEqual(timing_binding.reverse(self.binding, self.meta, self.signals, sid, 21, 'core', version)
                          ['status'], 'outOfRange')
 
+    def test_nonzero_phase_is_refused_as_unsupported(self):
+        version = dict(timingId="T1", revision="r2", contentHash="c2")
+        sid = next(sid for sid, name, _ in self.signals if name == 'top.data')
+        self.binding["clockDomains"]["core"]["phase"] = 0
+        self.assertEqual(self.resolve()["status"], "ok")
+        self.binding["clockDomains"]["core"]["phase"] = 1
+        self.assertEqual(self.resolve(), dict(status="unsupported", reason="phase", domainId="core"))
+        self.assertEqual(timing_binding.reverse(self.binding, self.meta, self.signals, sid, 20, "core", version)
+                         ["reason"], "phase")
+
+    def test_roundtrip_leaves_wave_index_and_chart_unchanged(self):
+        version = dict(timingId="T1", revision="r2", contentHash="c2")
+        sid = next(sid for sid, name, _ in self.signals if name == 'top.data')
+        paths = [self.db.parent / "run.vcd", self.db]
+        before_files, before_binding = [p.read_bytes() for p in paths], repr(self.binding)
+        self.assertEqual(self.resolve()["status"], "ok")
+        self.assertEqual(timing_binding.reverse(self.binding, self.meta, self.signals, sid, 20, "core", version)
+                         ["status"], "ok")
+        self.assertEqual([p.read_bytes() for p in paths], before_files)
+        self.assertEqual(repr(self.binding), before_binding)
+
     def setUp(self):
         self.tmp = TemporaryDirectory()
         root = Path(self.tmp.name)

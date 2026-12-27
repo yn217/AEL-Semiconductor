@@ -36,6 +36,16 @@ def domain_of(binding, domain_id):
     return domain
 
 
+def supported_domain(binding, domain_id):
+    """Return (domain, None), or (None, refusal) when the domain has no agreed cycle-to-tick rule."""
+    domain = domain_of(binding, domain_id)
+    if domain is None:
+        return None, fail("unsupported", reason="clockDomain", domainId=domain_id)
+    if domain.get("phase", 0) != 0:
+        return None, fail("unsupported", reason="phase", domainId=domain_id)
+    return domain, None
+
+
 def cycle_to_tick(domain, cycle):
     tick = domain["origin"] + cycle * domain["period"]
     return tick if is_int(cycle) and tick <= MAX_TIME else None
@@ -100,9 +110,9 @@ def resolve(binding, request, meta, wave_signals):
     if not (is_int(start) and is_int(end) and start <= end):
         return fail("invalidRequest", reason="cycleRange")
     domain_id = request.get("domainId")
-    domain = domain_of(binding, domain_id)
-    if domain is None:
-        return fail("unsupported", reason="clockDomain", domainId=domain_id)
+    domain, refusal = supported_domain(binding, domain_id)
+    if refusal:
+        return refusal
     scale, unit = unit_fs(meta.get("scale", "")), unit_fs(domain.get("timeUnit", ""))
     if scale is None or unit != scale:
         return fail("unsupported", reason="timeUnit", waveScale=meta.get("scale"), domainUnit=domain.get("timeUnit"))
@@ -154,9 +164,9 @@ def reverse(binding, meta, wave_signals, wave_signal_id, tick, domain_id, chart_
     declared = signal_registry(binding)
     if declared is None:
         return fail('invalidRequest', reason='signalRegistry')
-    domain = domain_of(binding, domain_id)
-    if domain is None:
-        return fail("unsupported", reason="clockDomain", domainId=domain_id)
+    domain, refusal = supported_domain(binding, domain_id)
+    if refusal:
+        return refusal
     if unit_fs(meta.get('scale', '')) != unit_fs(domain.get('timeUnit', '')) or unit_fs(meta.get('scale', '')) is None:
         return fail('unsupported', reason='timeUnit')
     names = {sid: (name, width) for sid, name, width in wave_signals}
