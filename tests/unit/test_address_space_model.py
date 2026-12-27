@@ -4,7 +4,7 @@ import sys
 import unittest
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 import model_loader
 
 SNAP, PROF = "SNAP-1", "default"
@@ -131,7 +131,7 @@ class AddressSpaceModel(unittest.TestCase):
         self.assertEqual(codes(load([a])), ["schema"])
 
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 COMMON = ["schemaVersion", "id", "title", "revision", "lifecycle", "owner", "profileId",
           "baseSnapshotId", "sourceAnchorRefs", "instancePath"]
 SPEC_FIELDS = {

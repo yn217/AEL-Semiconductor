@@ -9,7 +9,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tests"))
 import address_space_view as av
-from test_address_space_model import SNAP, PROF, region, space, access, translation
+from unit.test_address_space_model import SNAP, PROF, region, space, access, translation
 
 
 def view(records, snap=SNAP, prof=PROF):

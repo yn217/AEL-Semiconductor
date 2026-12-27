@@ -3,12 +3,12 @@ from tempfile import TemporaryDirectory
 import sys
 import unittest
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-sys.path.insert(0, str(Path(__file__).resolve().parent))
 import exploration_queue as q
 from ai_generation_queue import counts, process_batch, start_run
 from ai_verification_generation import target_key
-from test_ai_verification_generation import cand
+from unit.test_ai_verification_generation import cand
 
 
 def T(s):

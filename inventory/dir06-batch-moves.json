@@ -17095,7 +17095,7 @@
       "category": "unit",
       "status": "existing-test",
       "sha256_before": "b2db1b72c24e18656b2e98f38e89b9e11baac7f8058655095cb872fd18cebb0d",
-      "sha256_after": "894ce8dea06cdeea8586b2df388af876343c1bd219bc724fdbdc125928730a1c",
+      "sha256_after": "a3c55220f4221f0440923090bf842c58b35a6190c449bb7f020c33eca1831fa9",
       "content_changed": true,
       "test_ids": 18,
       "skip_markers": 0,
@@ -41559,6 +41559,283 @@
         },
         {
           "id": "test_workspace_layout_model.T.test_secrets_and_source_text_rejected",
+          "skip": false,
+          "reason": ""
+        }
+      ]
+    },
+    {
+      "old_path": "test_address_space_model.py",
+      "new_path": "unit/test_address_space_model.py",
+      "category": "unit",
+      "status": "existing-test",
+      "sha256_before": "320f3f049a08b508201df9c3a5b81930ee19565e54bb416101a92127b93457c7",
+      "sha256_after": "889ab41d51fc660522b59ba207145e83750b75bdfcab4b9179c9d8ad16852201",
+      "content_changed": true,
+      "test_ids": 18,
+      "skip_markers": 0,
+      "collection": [
+        {
+          "id": "test_address_space_model.AddressSpaceModel.test_access_crossing_boundary_is_representable",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_address_space_model.AddressSpaceModel.test_all_four_types_load",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_address_space_model.AddressSpaceModel.test_d01_adjacent_regions_are_both_accepted_without_overlap_verdict",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_address_space_model.AddressSpaceModel.test_d05_upper_bound_uses_arbitrary_precision",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_address_space_model.AddressSpaceModel.test_duplicate_id_keeps_first",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_address_space_model.AddressSpaceModel.test_large_declared_width_does_not_allocate_address_space",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_address_space_model.AddressSpaceModel.test_missing_and_extra_fields_rejected",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_address_space_model.AddressSpaceModel.test_size_zero_negative_and_non_decimal_rejected",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_address_space_model.AddressSpaceModel.test_snapshot_and_profile_mismatch_excluded",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_address_space_model.AddressSpaceModel.test_stale_referent_is_unresolved",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_address_space_model.AddressSpaceModel.test_unknown_is_not_zero_or_default",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_address_space_model.AddressSpaceModel.test_unresolved_references",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_address_space_model.AddressSpaceModel.test_word_unit_bounds_are_unknown",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_address_space_model.ContractReconciliation.test_common_fields_match_record_schema",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_address_space_model.ContractReconciliation.test_docs_89_snapshot_id_corresponds_to_base_snapshot_id",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_address_space_model.ContractReconciliation.test_source_anchor_refs_follow_record_schema_cardinality",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_address_space_model.ContractReconciliation.test_translation_kind_is_renamed_pending_contract_review",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_address_space_model.ContractReconciliation.test_typed_fields_are_exactly_the_spec_list_with_translation_rename",
+          "skip": false,
+          "reason": ""
+        }
+      ]
+    },
+    {
+      "old_path": "test_ai_verification_generation.py",
+      "new_path": "unit/test_ai_verification_generation.py",
+      "category": "unit",
+      "status": "existing-test",
+      "sha256_before": "7407f19c1b9f4f3a9734ef76e3bda019323da0bdb9a535fef0c4e0d235ef8e73",
+      "sha256_after": "9d699f75319a73dad5acc49f15535049bc249fcc6662296d71b4f99ff5327e30",
+      "content_changed": true,
+      "test_ids": 16,
+      "skip_markers": 0,
+      "collection": [
+        {
+          "id": "test_ai_verification_generation.Gen.test_batch_limit_five_and_lazy_enumeration",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_ai_verification_generation.Gen.test_counts_separate_GEN_D01_D02",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_ai_verification_generation.Gen.test_duplicates_flagged_obligation_kept_GEN_D07",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_ai_verification_generation.Gen.test_empty_response_not_done",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_ai_verification_generation.Gen.test_independent_review_and_unknown",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_ai_verification_generation.Gen.test_invalid_candidates_leave_target_blocked_after_attempts",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_ai_verification_generation.Gen.test_partial_response_requeues_missing_GEN_D03",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_ai_verification_generation.Gen.test_profile_mismatch_rejected",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_ai_verification_generation.Gen.test_refusal_retries_with_reason_then_fails",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_ai_verification_generation.Gen.test_resume_keeps_lazy_cursor_without_duplicates",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_ai_verification_generation.Gen.test_serializable",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_ai_verification_generation.Gen.test_stale_snapshot_rejected_GEN_D08",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_ai_verification_generation.Gen.test_stop_at_50_then_resume_keeps_70_AI_81_01_02",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_ai_verification_generation.Gen.test_unknown_response_key_rejected",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_ai_verification_generation.Gen.test_validation_evidence_and_refs",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_ai_verification_generation.Gen.test_validation_rejects_stimulus_only_and_tbd_expected_GEN_D04_D05",
+          "skip": false,
+          "reason": ""
+        }
+      ]
+    },
+    {
+      "old_path": "test_ai_generation_queue.py",
+      "new_path": "unit/test_ai_generation_queue.py",
+      "category": "unit",
+      "status": "existing-test",
+      "sha256_before": "b80cd2ee586d91392f8969e7cf131250222a71d56eded5481e9de5acd39a349e",
+      "sha256_after": "fb709caf74e69693ec9b690a11dd28fc92ae6d11830cde9bb10069746d1bd27d",
+      "content_changed": true,
+      "test_ids": 7,
+      "skip_markers": 0,
+      "collection": [
+        {
+          "id": "test_ai_generation_queue.GenQueue.test_expired_lease_batch_is_requeued_by_next_process_batch",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_ai_generation_queue.GenQueue.test_invalid_candidate_is_not_done_and_valid_one_is_needs_review",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_ai_generation_queue.GenQueue.test_killed_worker_lease_expires_and_late_commit_is_refused",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_ai_generation_queue.GenQueue.test_missing_and_refused_retry_then_fail_after_max_attempts",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_ai_generation_queue.GenQueue.test_provider_failure_requeues_and_empty_run_is_exhausted",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_ai_generation_queue.GenQueue.test_stale_snapshot_invalidates_queue_and_late_results_are_dropped",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_ai_generation_queue.GenQueue.test_stop_after_50_resume_from_file_completes_120_without_double_count",
+          "skip": false,
+          "reason": ""
+        }
+      ]
+    },
+    {
+      "old_path": "test_verification_generation_integrated.py",
+      "new_path": "integration/test_verification_generation_integrated.py",
+      "category": "integration",
+      "status": "existing-test",
+      "sha256_before": "2ab6b89e096ded76045773b318f4c7bd6fd36c9b91dab57a9d7fcea332b9a05e",
+      "sha256_after": "89103ee6c85642bcbf9f69e78f6268dcf782119f19a573cca38b0528f43173ec",
+      "content_changed": true,
+      "test_ids": 4,
+      "skip_markers": 0,
+      "collection": [
+        {
+          "id": "test_verification_generation_integrated.GenerationIntegrationTest.test_fixed_denominators_and_independent_rules",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_verification_generation_integrated.GenerationIntegrationTest.test_partial_reviewed_batch_and_stale_context",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_verification_generation_integrated.GenerationIntegrationTest.test_reviewed_generation_restarts_after_partial_registration_and_50_targets",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_verification_generation_integrated.GenerationIntegrationTest.test_scope_and_reference_gates",
           "skip": false,
           "reason": ""
         }

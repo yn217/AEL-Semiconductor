@@ -10,8 +10,10 @@ from ai_verification_generation import target_key
 from ai_verification_generation_model import generation_request_for
 from verification_discovery_ledger import (assessment_matrix, review_matrix, coverage_axes,
                                             split_range, LedgerError)
-from test_ai_verification_generation import cand
-from test_ai_generation_queue import RUN, T
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from unit.test_ai_verification_generation import cand
+from unit.test_ai_generation_queue import RUN, T
 
 
 class GenerationIntegrationTest(unittest.TestCase):
