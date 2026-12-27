@@ -769,6 +769,7 @@ class State:
         # Public lifecycle identifier. Never derive this from the write token.
         self.instance_id = secrets.token_hex(16)
         self.lock = threading.Lock()
+        self.index_commit_lock = threading.Lock()
         # Snapshot-local API views can be initialized while a new index is
         # being built under the write lock.
         self.view_lock = threading.Lock()
@@ -1159,7 +1160,7 @@ class State:
                 self.index_state = "failed"
 
     def cancel_index_job(self, job_id):
-        with INIT:
+        with self.index_commit_lock, INIT:
             job = self.index_jobs.get(job_id)
             if (not self.busy or not self.index_cancel or job_id != self.index_job_id
                     or not job or job["state"] != "running"):
@@ -1304,14 +1305,22 @@ class State:
         if cancel_event is not None and cancel_event.is_set():
             raise source_index.IndexCancelled("project indexing canceled")
         versions = (model,) + tuple(v for v in self.versions if v.snapshot_id != model.snapshot_id)[:1]
-        # Job persistence can fail. Keep the previous snapshot published until
-        # the dependent models have been attached successfully.
-        self._attach_task_models(model)
-        self.stamp = stamp
-        self.suppressed_signature = None
-        kept = {v.snapshot_id for v in versions}
-        self.retired_snapshot_ids = (self.retired_snapshot_ids + [v.snapshot_id for v in self.versions if v.snapshot_id not in kept])[-256:]
-        self.versions = versions
+        # Serialize the final attachment and publication with cancellation.
+        # Once this commit phase starts, a cancel is no longer accepted.
+        with self.index_commit_lock:
+            if cancel_event is not None and cancel_event.is_set():
+                raise source_index.IndexCancelled("project indexing canceled")
+            # Job persistence can fail. Keep the previous snapshot published
+            # until the dependent models have been attached successfully.
+            self._attach_task_models(model)
+            with INIT:
+                self.stamp = stamp
+                self.suppressed_signature = None
+                kept = {v.snapshot_id for v in versions}
+                self.retired_snapshot_ids = (self.retired_snapshot_ids + [v.snapshot_id for v in self.versions if v.snapshot_id not in kept])[-256:]
+                self.versions = versions
+                if cancel_event is not None and self.index_cancel is cancel_event:
+                    self.index_cancel = None
         return model
 
     def _persist_pattern_job_locked(self, job):
