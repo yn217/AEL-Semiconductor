@@ -2615,9 +2615,16 @@ bindLazyButton(perfCompareButton,async()=>{
   const {setupPerformanceCompare}=await import('../features/contracts/performance-compare.mjs')
   setupPerformanceCompare(perfCompareButton,{request:fetch,snapshot})
 })
+const defectButton=document.createElement('button')
+defectButton.textContent='不具合回帰'
+perfCompareButton.after(defectButton)
+bindLazyButton(defectButton,async()=>{
+  const {setupDefectRegression}=await import('../features/contracts/defect-regression.mjs')
+  setupDefectRegression(defectButton,{request:fetch,snapshot})
+})
 const dftButton=document.createElement('button')
 dftButton.textContent='DFT契約'
-perfCompareButton.after(dftButton)
+defectButton.after(dftButton)
 bindLazyButton(dftButton,async()=>{
   const {setupDftContract}=await import('../features/contracts/dft-contract.mjs')
   setupDftContract(dftButton,{request:fetch,snapshot})

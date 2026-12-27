@@ -380,6 +380,20 @@ class View:
                 following = cursor(offset + limit)
             data = dict({k: v for k, v in built.items() if k != "pages"}, snapshotId=self.snapshot, profileId=m.profile, contentHash=source.hash,
                         complete=built["complete"] and not unavailable, unavailableArtifacts=unavailable, units=units)
+        elif route == "defect-regression":
+            from sael.review.defect_regression_view import build_regression_review
+            raw = p.get("records", "{}")
+            require(len(raw) <= 16000, 400, "Defect input exceeds limit")
+            try:
+                record = json.loads(raw)
+                require(isinstance(record, dict) and isinstance(record.get("current"), dict)
+                        and record["current"].get("snapshotId") == self.snapshot
+                        and record["current"].get("profileId") == m.profile, 409, "Defect scope conflict")
+                data = build_regression_review(record["defect"], record.get("occurrence"), record.get("before"),
+                    record.get("after"), record.get("baseline"), record["current"], record.get("case"), record.get("fix"))
+                data["candidateOnly"] = True
+            except (ValueError, TypeError, KeyError) as exc:
+                raise RequestError(422, "Invalid defect review: " + str(exc)) from exc
         elif route == "performance-compare":
             from sael.analysis.performance_comparison_preview import compare_pinned
             raw = p.get("records", "{}")
