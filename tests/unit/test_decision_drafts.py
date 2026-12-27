@@ -90,6 +90,36 @@ class DecisionDraftTests(unittest.TestCase):
         self.assertEqual(impact['coverageChangedRules'], [loose['id']])
         self.assertTrue(impact['domainOrOutputsChanged'])
 
+    def test_previous_candidate_approval_changed_in_next_revision_is_reported(self):
+        initial = drafts.load(self.model)
+        target = next(r for r in initial['table']['rules'] if r['selector'])
+        table = copy.deepcopy(initial['table'])
+        next(r for r in table['rules'] if r['id'] == target['id'])['priority'] = 7
+        args = dict(expected_snapshot='snapshot', expected_digest=initial['baseDigest'], reason='Reprioritize')
+        drafts.save(self.model, expected_revision=0, table=table, **args)
+        self._approve_draft(target['id'], 1)
+        edited = copy.deepcopy(table)
+        next(r for r in edited['rules'] if r['id'] == target['id'])['priority'] = 9
+        drafts.save(self.model, expected_revision=1, table=edited, **args)
+        previous = drafts.diff(self.model, 2)['previousVersion']
+        self.assertEqual(previous['approvals'], dict(count=1, ids=[target['id']]))
+        self.assertEqual(previous['approvalImpact']['changedRules'], [target['id']])
+
+    def test_previous_candidate_approval_unchanged_in_next_revision_is_not_reported(self):
+        initial = drafts.load(self.model)
+        target = next(r for r in initial['table']['rules'] if r['selector'])
+        table = copy.deepcopy(initial['table'])
+        table['title'] = 'Draft one'
+        args = dict(expected_snapshot='snapshot', expected_digest=initial['baseDigest'], reason='Retitle')
+        drafts.save(self.model, expected_revision=0, table=table, **args)
+        self._approve_draft(target['id'], 1)
+        edited = copy.deepcopy(table)
+        edited['title'] = 'Draft two'
+        drafts.save(self.model, expected_revision=1, table=edited, **args)
+        previous = drafts.diff(self.model, 2)['previousVersion']
+        self.assertEqual(previous['approvals']['count'], 1)
+        self.assertEqual(previous['approvalImpact']['changedRules'], [])
+
     def test_reverting_axis_in_later_revision_shows_previous_candidate_diff(self):
         initial = drafts.load(self.model)
         changed = copy.deepcopy(initial['table'])
@@ -119,6 +149,14 @@ class DecisionDraftTests(unittest.TestCase):
             review.submit(self.model, dict(snapshotId='snapshot', previewDigest=key[-1], draftRevision=0,
                                            ruleId=rule_id, revision=0, decision='approved',
                                            reviewer='r', reason='ok'))
+
+    def _approve_draft(self, rule_id, revision):
+        import decision_rule_review as review
+        self._mark_spec_basis()
+        _, key = review.scope(self.model, revision)
+        review.submit(self.model, dict(snapshotId='snapshot', previewDigest=key[-1], draftRevision=revision,
+                                       ruleId=rule_id, revision=0, decision='approved',
+                                       reviewer='r', reason='ok'))
 
     def _ids(self, table):
         from decision_table import DecisionTablePreview
