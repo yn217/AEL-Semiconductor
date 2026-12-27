@@ -1,5 +1,7 @@
 """AT-023: traverse the comparison using only keyboard input."""
+import shutil
 import sys
+import tempfile
 from pathlib import Path
 from threading import Thread
 from time import monotonic
@@ -35,7 +37,51 @@ def visible_focus(page):
     }"""), "Keyboard focus must have a visible outline in the viewport"
 
 
+def negative_controls(playwright):
+    """Without trace links, keys must not move the selection and focus must stay visible."""
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp) / "p"
+        shutil.copytree(serve.PROJECT, root, ignore=shutil.ignore_patterns(".sael-cache", "__pycache__"))
+        for trace in (root / ".sael/traces").glob("*.json"):
+            trace.unlink()
+        with serve.ThreadingHTTPServer(("127.0.0.1", 0), serve.Handler) as server:
+            server.project, server.profile = root, None
+            server.state = serve.State(server)
+            server.state.refresh()
+            thread = Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            try:
+                browser = playwright.chromium.launch(channel="msedge", headless=True)
+                page = browser.new_page(viewport={"width": 1440, "height": 900})
+                page.set_default_timeout(5000)
+                errors = []
+                page.on("pageerror", lambda error: errors.append(str(error)))
+                page.goto(f"http://127.0.0.1:{server.server_port}/")
+                page.locator("#spec .raw").first.wait_for()
+                tab_to(page, 'section h2 details summary')
+                page.keyboard.press("Enter")
+                tab_to(page, '#source')
+                page.keyboard.press("Enter")
+                tab_to(page, '#spec article[data-id="REQ-FIFO-003-A"]')
+                visible_focus(page)
+                page.keyboard.press("Enter")
+                requirement(page, "REQ-FIFO-003-A")
+                assert page.locator("#links button").count() == 0, "No trace link may be shown"
+                page.keyboard.press("F8")
+                requirement(page, "REQ-FIFO-003-A")
+                assert page.evaluate("document.activeElement.matches('#spec article[data-id=\"REQ-FIFO-003-A\"]')"), "Focus must stay on the requirement without a related range"
+                visible_focus(page)
+                assert not errors, errors
+                print("AT-023 negative: no trace link and no next related range keep selection and focus")
+                browser.close()
+            finally:
+                server.shutdown()
+                thread.join()
+
+
 def main():
+    with sync_playwright() as playwright:
+        negative_controls(playwright)
     with sync_playwright() as playwright, serve.ThreadingHTTPServer(("127.0.0.1", 0), serve.Handler) as server:
         server.project, server.profile = serve.PROJECT, None
         server.state = serve.State(server)
