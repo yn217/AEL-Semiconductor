@@ -3,6 +3,7 @@ const UNDECIDED = '未判定'
 const shown = (v) => (v === null || v === undefined || v === 'unknown' ? UNDECIDED
   : Array.isArray(v) ? (v.length ? v.join(',') : '(なし)') : String(v))
 const outcomesText = (v) => (Array.isArray(v) ? (v.length ? v.map((o) => JSON.stringify(o)).join(' | ') : '(なし)') : UNDECIDED)
+const provenance = (r) => ` [承認=${shown(r.approvalState)} instance=${shown(r.instancePath)}]`
 
 export function acceptCoherencyResponse(result, snapshot) {
   if (!result || typeof result !== 'object' || !Array.isArray(result.lines) ||
@@ -49,7 +50,7 @@ export function renderCoherency(doc, host, view, { current, jump = () => {} }) {
       const text = r.status === 'observed'
         ? `${r.agentRef}: 状態=${shown(r.state)} owner=${shown(r.owner)} sharers=${shown(r.sharers)} dirty=${shown(r.dirty)} transient=${shown(r.transientRefs)}`
         : `${r.agentRef ?? ''}: ${UNDECIDED} (${r.reason})`
-      row(doc, sec, 'line-state', r, text, stale, jump)
+      row(doc, sec, 'line-state', r, text + provenance(r), stale, jump)
     }
     host.append(sec)
   }
@@ -59,9 +60,9 @@ export function renderCoherency(doc, host, view, { current, jump = () => {} }) {
     const h = doc.createElement('h3')
     h.textContent = `agent ${agent.agentRef}`
     sec.append(h)
-    for (const e of agent.ordered) row(doc, sec, 'timeline', e, `t=${e.time} ${e.kind} ${e.lineRef}`, stale, jump)
+    for (const e of agent.ordered) row(doc, sec, 'timeline', e, `t=${e.time} ${shown(e.kind)} ${e.lineRef}` + provenance(e), stale, jump)
     for (const e of agent.unordered) {
-      row(doc, sec, 'timeline-unordered', e, `順序${UNDECIDED}: ${e.kind} ${e.lineRef} (${e.reason})`, stale, jump)
+      row(doc, sec, 'timeline-unordered', e, `順序${UNDECIDED}: ${shown(e.kind)} ${e.lineRef} (${e.reason})` + provenance(e), stale, jump)
     }
     host.append(sec)
   }

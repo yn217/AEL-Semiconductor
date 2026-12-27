@@ -69,4 +69,11 @@ assert.equal(acceptCoherencyResponse(null, 's1').ok, false)
 assert.equal(acceptCoherencyResponse({ lines: [] }, 's1').ok, false)
 assert.equal(acceptCoherencyResponse(view, 's2').reason, 'snapshot-mismatch')
 assert.equal(acceptCoherencyResponse(view, 's1').ok, true)
+// provenance: approval state and instance are shown; missing values show 未判定
+const provHost = new El('div')
+renderCoherency(doc, provHost, { ...view, timeline: [], litmus: [], lines: [{ lineRef: 'L1', rows: [
+  { recordId: 'p', agentRef: 'A0', status: 'observed', state: 'M', owner: 'A0', sharers: [], dirty: true, transientRefs: [], sourceAnchorRefs: [], approvalState: 'approved', instancePath: 'top.u0' },
+  { recordId: 'q', agentRef: 'A1', status: 'unknown', reason: 'ref_missing', sourceAnchorRefs: [] }] }] }, { current: 's1' })
+assert.match(provHost.all(e => e.dataset.id === 'p')[0].textContent, /\[承認=approved instance=top\.u0\]/)
+assert.match(provHost.all(e => e.dataset.id === 'q')[0].textContent, /\[承認=未判定 instance=未判定\]/)
 console.log('ok')
