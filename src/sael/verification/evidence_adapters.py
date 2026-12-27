@@ -28,9 +28,19 @@ def normalize_coverage(report, snapshot_id, profile_id):
     provenance = report.get('provenance')
     countable = (isinstance(provenance, str) and bool(provenance.strip())
                  and provenance.strip().lower() not in UNCOUNTED_PROVENANCE)
-    result = aggregate(bins, measurements, definition_digest=report['definitionDigest'],
+    kept, rejected = [], []
+    for measurement in measurements:
+        if (any(measurement.get(key) is not None and report.get(key) is not None
+                and measurement[key] != report[key] for key in ('tool', 'toolVersion'))
+                or measurement.get('profileId', profile_id) != profile_id):
+            rejected.append(dict(binRef=measurement.get('binRef'), runId=measurement.get('runId'),
+                                 reason='tool_or_profile_mismatch'))
+        else:
+            kept.append(measurement)
+    result = aggregate(bins, kept, definition_digest=report['definitionDigest'],
                        instance_ref=report['instanceRef'], profile=profile_id,
                        tool_reported=report.get('toolReported'))
+    result['rejectedMeasurements'].extend(rejected)
     return dict(kind=COVERAGE, snapshotId=snapshot_id, profileId=profile_id, tool=report.get('tool'),
                 toolVersion=report.get('toolVersion'), provenance=COVERAGE, sourceProvenance=provenance,
                 countable=countable, result=result,

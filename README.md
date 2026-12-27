@@ -14,6 +14,14 @@
 
 同期 FIFO の DEMO fixture を使った実ブラウザ操作です。候補リンクと検証実行証跡は区別して表示しています。
 
+### 仕様レビュー
+
+FIFO fixture の固定レビューキュー、原文抜粋、判断 Draft を実ブラウザで操作した画面です。
+
+![仕様レビュー・ライト](docs/screenshots/spec-review/spec-review-light.png)
+
+[ダーク表示](docs/screenshots/spec-review/spec-review-dark.png)
+
 ### 比較プリセットと仕様・検証パタン
 
 比較の組合せを「仕様 / 検証パタン」に切り替えた画面です。

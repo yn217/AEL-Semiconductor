@@ -35,9 +35,10 @@ function inspect(records, profile) {
         }
         break
       case 'EvidenceRun':
+        for (const result of item.results)
+          group(runs, result.patternId + '/' + result.checkpointId, {
+            run:item.profileId === profile ? item : {...item, freshness:'other_profile'}, result})
         if (item.profileId === profile) {
-          for (const result of item.results)
-            group(runs, result.patternId + '/' + result.checkpointId, {run: item, result})
           if(item.freshness==='current'&&item.provenance!=='synthetic')for(const m of item.coverageMeasurements||[]){
             const art=entities.get(m.artifactId)
             if(art?.artifactKind==='coverage'&&art.contentHash===m.contentHash)
@@ -67,6 +68,8 @@ function inspect(records, profile) {
         const cps = checkpoints.get(ob?.id) || []
         const related = new Set(direct)
         const observations = []
+        const executionEvidence = []
+        const implementation = []
         const details = []
         for (const {pattern, cp} of cps) {
           const linked = direct.some(t => approved(t) && t.relation === 'verified_by' && t.to.id === pattern.id &&
@@ -78,12 +81,15 @@ function inspect(records, profile) {
           const check = support.filter(t => approved(t) && t.relation === 'observed_by' && t.from.fieldId === cp.id)
           if (!approvedNA && !check.length) flags.add('観測未リンク')
           const evidence = runs.get(key) || []
+          executionEvidence.push({patternId: pattern.id, checkpointId: cp.id,
+            runs: evidence.map(({run, result}) => ({runId: run.runId, profileId:run.profileId, freshness: run.freshness || 'unknown',
+              provenance: run.provenance, status: result.status, artifactId: result.artifactId}))})
           if (!approvedNA && !evidence.some(e => e.run.freshness === 'current' && e.run.provenance !== 'synthetic' &&
             e.result.status !== 'not_run')) flags.add('未実施')
           for (const {run, result} of evidence) {
             const synthetic = run.provenance === 'synthetic'
             if (synthetic) flags.add('DEMO')
-            if (result.status === 'fail' && !synthetic) flags.add('FAIL 記録')
+            if (result.status === 'fail' && !synthetic && run.freshness === 'current') flags.add('FAIL 記録')
             observations.push((synthetic ? 'DEMO ' : (run.freshness||'版未照合')+' ') + result.status.toUpperCase())
             details.push(run.runId + ' · ' + key + ' · ' + result.status + ' · ' + result.reason)
           }
@@ -99,6 +105,10 @@ function inspect(records, profile) {
           const kind = entities.get(trace.to.id)?.artifactKind
           if (!kind) continue
           const current = resolved(trace)
+          if (kind === 'rtl' && trace.relation === 'implemented_by' && direct.includes(trace)) {
+            implementation.push({traceId: trace.id, artifactId: trace.to.id,
+              state: current && approved(trace) ? 'confirmed' : !current ? 'unresolved' : 'candidate'})
+          }
           if (!approvedNA && !current) flags.add('範囲未解決')
           if (current && trace.reviewState === 'approved' && (kind !== 'rtl' || trace.relation === 'implemented_by')) {
             counts.set(kind, (counts.get(kind) || 0) + 1)
@@ -113,9 +123,9 @@ function inspect(records, profile) {
         if (!approvedNA && req.requiredRelations.includes('verified_by') && !direct.some(t => approved(t) && t.relation === 'verified_by'))
           flags.add(candidatePatternLink(direct) ? 'パターン候補のみ' : 'パターン未リンク')
         const text = [req.id, req.title, req.statement, ac.id, ac.expected, ob?.id, ob?.condition,
-          ob?.viewpoint, ...details].join(' ').toLowerCase()
+          ob?.viewpoint, ob?.reason, ...flags, ...details].join(' ').toLowerCase()
         const values=measured.get(req.id)||[]
-        rows.push({req, ac, ob, applicable, counts, cps, observations, details, flags, text,
+        rows.push({req, ac, ob, applicable, counts, cps, observations, executionEvidence, implementation, details, flags, text,
           measuredCoverage:{count:values.length,items:values.slice(0,5)}})
       }
     }

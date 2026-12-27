@@ -2605,6 +2605,28 @@ def prepare_pattern_task(model, task_id, requirement_ids, *, sensitivity="intern
     return request, ranges
 
 
+def pattern_candidate_key(candidate):
+    """Identify identical proposed behavior independently of generated record IDs."""
+    if not all(key in candidate for key in ("requirements", "viewpoints", "method", "stimulus", "expected")):
+        return ("id", candidate.get("id"))
+    stimuli = candidate["stimulus"]
+    positions = {item["id"]: i for i, item in enumerate(stimuli)}
+    normalized_stimuli = [{k: v for k, v in item.items() if k != "id"} for item in stimuli]
+    checkpoints = []
+    for item in candidate["expected"]:
+        checkpoint = {k: v for k, v in item.items() if k != "id"}
+        checkpoint["stimulusRef"] = positions.get(item.get("stimulusRef"), item.get("stimulusRef"))
+        for key in ("obligationRefs", "observables"):
+            if key in checkpoint:
+                checkpoint[key] = sorted(checkpoint[key])
+        checkpoints.append(checkpoint)
+    content = dict(requirements=sorted(candidate["requirements"]), viewpoints=sorted(candidate["viewpoints"]),
+                   method=candidate["method"], preconditions=candidate.get("preconditions", []),
+                   stimulus=normalized_stimuli, expected=checkpoints)
+    return ("behavior", sha256(json.dumps(content, sort_keys=True, ensure_ascii=False,
+                                          separators=(",", ":")).encode()).hexdigest())
+
+
 def pattern_obligation_coverage(context_ranges, candidates):
     """Report assigned obligations without a retained draft checkpoint."""
     obligations = set()
@@ -3525,6 +3547,7 @@ def validate_pattern_response(model, task, plan, assignment, materialized, respo
                   "extensions": {"aiProposal": {"taskId": task.task_id,
                       "modelId": assignment.model_id, "templateVersion": response["templateVersion"],
                       "generatedAt": response["generatedAt"], "inputDigest": assignment.input_digest,
+                      "snapshotId": task.snapshot_id, "profileId": task.profile_id,
                       "status": "candidate"}}}
         if record_id in ids:
             raise ValueError("duplicate generated candidate ID")

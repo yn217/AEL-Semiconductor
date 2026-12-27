@@ -37,7 +37,10 @@ def main():
             thread.join()
     if report := os.environ.get("SAEL_ZOOM_REPORT"):
         sha = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
-        Path(report).write_text(json.dumps({"baseSha": sha, "os": platform.platform(),
+        Path(report).parent.mkdir(parents=True, exist_ok=True)
+        Path(report).write_text(json.dumps({"baseSha": sha,
+            "trackedWorkingTreeDirty": subprocess.run(["git", "diff", "--quiet", "HEAD"], check=False).returncode != 0,
+            "os": platform.platform(),
             "scope": "Actual tab zoom; requested window sizes. Physical display resolutions are unchanged.",
             "observations": observations}, indent=2) + "\n", encoding="utf8")
 

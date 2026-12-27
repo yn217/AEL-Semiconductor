@@ -11,9 +11,10 @@ class CheckpointEvidence:
         self.failures = {}
         self.failure_group_cache = {}
         for run in model.by_kind["EvidenceRun"]:
-            if run["profileId"] != model.profile or run.get("lifecycle") == "deprecated":
+            if run.get("lifecycle") == "deprecated":
                 continue
-            state = getattr(model, "runs", {}).get(run["id"], "blocked")
+            state = ("other_profile" if run["profileId"] != model.profile else
+                     getattr(model, "runs", {}).get(run["id"], "blocked"))
             manifest = {key: run.get(key) for key in ("runId", "profileId", "seed", "startedAt", "endedAt", "inputs",
                                                        "tool", "provenance", "artifacts", "commandArtifactId")}
             for result in run["results"]:
@@ -27,7 +28,7 @@ class CheckpointEvidence:
                         warnings.append("noncurrent_pass")
                     if command != "matched":
                         warnings.append("command_unverified")
-                self.rows[key].append(dict(runId=run["runId"], recordId=run["id"],
+                self.rows[key].append(dict(runId=run["runId"], recordId=run["id"], profileId=run["profileId"],
                     freshness=state, provenance=run["provenance"], status=result["status"],
                     commandCheck=command, warnings=warnings, manifest=manifest,
                     reason=result["reason"], artifactId=result.get("artifactId"), span=result.get("span")))

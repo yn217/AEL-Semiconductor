@@ -3,6 +3,7 @@ import argparse
 import ast
 import hashlib
 import json
+import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -22,13 +23,35 @@ def inventory(paths, root=ROOT):
             raise ValueError("Test path outside inventory root")
         if path.is_dir():
             files.update(path.rglob("test_*.py"))
-        elif path.is_file() and path.suffix == ".py":
+            files.update(path.rglob("*.test.mjs"))
+            files.update(path.rglob("*.test.js"))
+        elif path.is_file() and path.suffix in (".py", ".mjs", ".js"):
             files.add(path)
         else:
-            raise ValueError("Python test path required")
+            raise ValueError("Test source path required")
     result = {}
     for path in sorted(files):
-        tree = ast.parse(path.read_text(encoding="utf-8-sig"), filename=str(path))
+        if not path.resolve().is_relative_to(root):
+            raise ValueError("Test source outside inventory root")
+        source = path.read_text(encoding="utf-8-sig")
+        if path.suffix in (".mjs", ".js"):
+            # JavaScript is tracked at file granularity, including helper assertions.
+            # A changed digest requires review without guessing whether it weakened a test.
+            key = path.relative_to(root).as_posix()
+            result[key] = dict(sourceDigest=hashlib.sha256(source.encode("utf-8")).hexdigest(),
+                               skip=bool(re.search(r"\b(?:test|it|describe)\.skip\s*\(", source)),
+                               expectedFailure=bool(re.search(r"\b(?:test|it)\.todo\s*\(", source)))
+            continue
+        tree = ast.parse(source, filename=str(path))
+        helpers = [node for node in tree.body if not isinstance(
+            node, (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef))]
+        helpers.extend(node for node in tree.body if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+                       and not node.name.startswith("test"))
+        for node in tree.body:
+            if isinstance(node, ast.ClassDef):
+                helpers.extend(child for child in node.body if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef))
+                               and not child.name.startswith("test"))
+        fixture_digest = digest(helpers)
         def collect(nodes, prefix="", inherited=()):
             for node in nodes:
                 if isinstance(node, ast.ClassDef):
@@ -42,7 +65,8 @@ def inventory(paths, root=ROOT):
                     key = path.relative_to(root).as_posix() + "::" + prefix + node.name
                     result[key] = dict(skip=any("skip" in n for n in names),
                                        expectedFailure=any("xfail" in n or "expectedFailure" in n for n in names),
-                                       assertionDigest=digest(assertions), fixtureDigest=digest(decorators))
+                                       assertionDigest=digest(assertions), fixtureDigest=digest(decorators),
+                                       helperDigest=fixture_digest)
         collect(tree.body)
     return result
 

@@ -18,3 +18,19 @@ const pane=c.pane('rtl','Artifact','RTL-A',span)
 assert.equal(pane.panes.rtl.id,'RTL-A')
 assert.equal(old.panes.rtl,undefined)
 assert.equal(c.select('Requirement','REQ-B').panes.rtl,undefined)
+
+// Reverse completion must never revive an earlier selection, including A→B→A.
+{
+  const context=createSelectionContext({project:'fifo',profile:'default',revisionId:'S1'})
+  const tickets=[]
+  for(let i=0;i<100;i++){
+    const id=i%2===0?'REQ-A':'REQ-B'
+    context.select('Requirement',id)
+    tickets.push(context.begin('source',{target:id,scope:'source-read'}))
+  }
+  const applied=[]
+  for(let i=tickets.length-1;i>=0;i--)
+    if(context.finish(tickets[i],'ok',{sequence:i}))applied.push(i)
+  assert.deepEqual(applied,[99])
+  assert.equal(context.view('source').data.sequence,99)
+}

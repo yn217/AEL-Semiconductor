@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {tabKeyTarget, focusIfIdle, returnFocus, setStatus, contrastRatio, measureTokens, stateMarker, rangeMarker, findForbiddenDecoration, TOKENS} from '../viewer/components/accessibility.mjs'
+import {tabKeyTarget, focusIfIdle, restoreDecisionFocus, returnFocus, setStatus, contrastRatio, measureTokens, stateMarker, rangeMarker, findForbiddenDecoration, TOKENS} from '../viewer/components/accessibility.mjs'
 
 assert.equal(tabKeyTarget('ArrowRight', 2, 3), 0)
 assert.equal(tabKeyTarget('ArrowLeft', 0, 3), 2)
@@ -13,6 +13,18 @@ assert.equal(tabKeyTarget('ArrowRight', 3, 3), null)
 
 const body = {}
 const element = () => ({focused: 0, isConnected: true, closest: () => null, focus() { this.focused++ }})
+{
+  const origin=element(), status=element(), other=element(), body={}
+  const doc={activeElement:body,body,documentElement:{}}
+  assert.equal(restoreDecisionFocus(origin,status,doc),true)
+  assert.equal(origin.focused,1)
+  origin.disabled=true
+  assert.equal(restoreDecisionFocus(origin,status,doc),true)
+  assert.equal(status.focused,1);assert.equal(status.tabIndex,-1)
+  doc.activeElement=other
+  assert.equal(restoreDecisionFocus(origin,status,doc),false)
+  assert.equal(status.focused,1)
+}
 {
   const other = element(), target = element()
   assert.equal(focusIfIdle(target, {activeElement: other, body, documentElement: {}}), false)

@@ -39,8 +39,23 @@ SVA = ROOT / "examples/l2_mshr/verif/l2_mshr_sva.sv"
 TOP = "l2_mshr_trace_tb"
 SCENARIOS = ("mix", "full", "merge", "cmdstall", "respstall", "reset", "violation")
 SEEDS = (1, 2)
-FIELDS = 18
+FIELDS = 19
 ASSERTION = re.compile(r"Assertion failed in \S*\.(\w+):")
+
+# These changes affect only temporary RTL copies. Each must reach the named
+# independent checkpoint, even if an unrelated assertion also fires.
+BOUNDARY_FAULTS = {
+    "wrong bank": (("l2_mshr.sv", "assign mem_bank = bank[mem_entry];",
+                    "assign mem_bank = ~bank[mem_entry];"), {"mem_bank"}),
+    "wrong response ID": (("l2_mshr.sv", "assign resp_id = waiter[resp_entry][resp_waiter];",
+                           "assign resp_id = waiter[resp_entry][resp_waiter] ^ ID_W'(1);"), {"resp_fifo"}),
+    "free on refill": (("l2_mshr_table.sv", "if (free && free_entry == E_W'(e)) st[e] <= 2'd0;",
+                        "if ((free && free_entry == E_W'(e)) || (refill && refill_entry == E_W'(e))) st[e] <= 2'd0;"),
+                       {"req_ready", "resp_fifo"}),
+    "merge requires free": (("l2_mshr_req_ctrl.sv", "wire can_merge = hit &&",
+                             "wire can_merge = free_any && hit &&"), {"req_ready"}),
+    "allocate when waiter full": ((FAULTS["allocate a second entry when waiters are full"][:3]), {"req_ready"}),
+}
 
 
 def parse_trace(text):
@@ -54,7 +69,7 @@ def parse_trace(text):
             raise ValueError("malformed trace line: " + line)
         (rst_n, req_valid, req_ready, req_id, req_addr, mem_valid, mem_ready, mem_entry, mem_line,
          refill_valid, refill_ready, refill_entry, _refill_tag, refill_violation,
-         resp_valid, resp_ready, resp_id, resp_tag) = parts
+         resp_valid, resp_ready, resp_id, resp_tag, mem_bank) = parts
         if rst_n == "0":
             entry_line.clear()
             events.append(dict(rst_n=0))
@@ -64,6 +79,7 @@ def parse_trace(text):
                   mem_hs=None, refill=None, resp_hs=None)
         if mem_valid == "1" and mem_ready == "1":
             ev["mem_hs"] = int(mem_line, 16)
+            ev["mem_bank"] = int(mem_bank)
         if refill_valid == "1" and refill_ready == "1":
             # A refill is legal only once per accepted command; an entry with no pending command maps to
             # a line no request can name, so the oracle sees an unknown refill.
@@ -90,7 +106,8 @@ def judge(text):
                 requests=sum(1 for ev in events if ev.get("req") and ev["req_ready"]),
                 responses=sum(1 for ev in events if ev.get("resp_hs")), merges=merges,
                 stalls=sum(1 for r in oracle.results if r["checkpoint"] == "req_ready" and not r["expected"]),
-                oracle_errors=len(failures), first_oracle_error=failures[0] if failures else None,
+                oracle_errors=len(failures), failed_checkpoints=sorted({r["checkpoint"] for r in failures}),
+                first_oracle_error=failures[0] if failures else None,
                 env_violations=len(env), env_unflagged=sum(r["status"] == "fail" for r in env),
                 ended="END" in text)
 
@@ -116,13 +133,13 @@ def build(workdir, fault=None, sva=False):
     return workdir / "obj_dir/sim"
 
 
-def control(fault=None):
+def control(fault=None, scenarios=SCENARIOS, seeds=SEEDS):
     """Every scenario and seed: the oracle reads one simulation, the SVA runs in a second."""
     result = dict(runs={}, oracle_errors=0, env_violations=0, env_unflagged=0, sva_failures=[])
     with tempfile.TemporaryDirectory() as plain, tempfile.TemporaryDirectory() as with_sva:
         sim, sva_sim = build(plain, fault), build(with_sva, fault, sva=True)
-        for scn in SCENARIOS:
-            for seed in SEEDS:
+        for scn in scenarios:
+            for seed in seeds:
                 key = f"{scn}/{seed}"
                 run = subprocess.run([str(sim), f"+SCN={scn}", f"+SEED={seed}"], capture_output=True,
                                      text=True, timeout=300)
@@ -148,6 +165,8 @@ def classify(result, kind):
     flagged = result["oracle_errors"] > 0 or result["env_unflagged"] > 0 or bool(result["sva_failures"])
     if kind == "normal":
         return "FAIL" if flagged or result.get("errors") else "PASS"
+    if result.get("errors"):
+        return "INVALID"
     return "DETECTED" if flagged else "MISSED"
 
 
@@ -170,7 +189,7 @@ def tr(rst_n=1, req=None, ready=0, mem=None, refill=None, viol=0, resp=None):
     ref_v, ref_e = (1, refill) if refill is not None else (0, 0)
     resp_v, resp_id, resp_tag = (1, *resp) if resp else (0, 0, 0)
     return (f"TR {rst_n} {req_valid} {ready} {req_id} {req_addr:x} {mem_v} {mem_v} {mem_e} {mem_l:x} "
-            f"{ref_v} 1 {ref_e} 0 {viol} {resp_v} {resp_v} {resp_id} {resp_tag:x}")
+            f"{ref_v} 1 {ref_e} 0 {viol} {resp_v} {resp_v} {resp_id} {resp_tag:x} {mem_l % 2}")
 
 
 class TraceParserAndLogTest(unittest.TestCase):
@@ -221,6 +240,24 @@ class TraceParserAndLogTest(unittest.TestCase):
 
 @unittest.skipUnless(shutil.which("verilator"), "Verilator is required for the RTL run")
 class L2MshrRtlOracleTest(unittest.TestCase):
+    def test_boundary_controls_reach_independent_checkpoints(self):
+        log_dir = os.environ.get("L2_MSHR_LOG_DIR") or tempfile.mkdtemp(prefix="l2_mshr_boundary_")
+        def run(fault=None):
+            return control(fault, scenarios=("full", "merge", "respstall"), seeds=(1,))
+        normal = run()
+        faults = {name: run(fault) for name, (fault, _) in BOUNDARY_FAULTS.items()}
+        normal_log, fault_log = write_logs(log_dir, normal, faults)
+        print("logs:", normal_log, fault_log)
+        self.assertEqual(classify(normal, "normal"), "PASS")
+        self.assertTrue(any(r["merges"] for r in normal["runs"].values()))
+        self.assertTrue(any(r["stalls"] for r in normal["runs"].values()))
+        for name, (_, expected) in BOUNDARY_FAULTS.items():
+            with self.subTest(name):
+                result = faults[name]
+                self.assertEqual(classify(result, "fault"), "DETECTED", result.get("errors"))
+                checkpoints = {cp for run in result["runs"].values() for cp in run["failed_checkpoints"]}
+                self.assertTrue(checkpoints & expected, (name, checkpoints))
+
     def test_normal_and_fault_controls_with_oracle_and_sva(self):
         log_dir = os.environ.get("L2_MSHR_LOG_DIR") or tempfile.mkdtemp(prefix="l2_mshr_logs_")
         normal = control()

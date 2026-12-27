@@ -4,6 +4,8 @@ const LABEL = { match: "一致", mismatch: "不一致", unknown: "unknown" };
 export function rasRowsModel(result) {
   const section = (items) => items.map((it) => ({
     run: it.run, targetRef: it.targetRef, stale: !!it.stale,
+    applicability: it.applicability ?? 'unknown', execution: it.execution ?? 'unknown',
+    expectedClass: it.expectedClass ?? 'unknown',
     findings: it.findings.map((f) => ({code: f.code, id: f.id ?? null, anchorRef: f.anchorRef ?? null, span: f.span ?? null})),
     rows: it.rows.map((r) => ({ aspect: r.aspect, expected: r.expected ?? null, observed: r.observed ?? null,
       status: r.status, label: LABEL[r.status] ?? "unknown" })),
@@ -25,7 +27,12 @@ export function renderRasComparison(doc, host, result) {
     for (const it of items) {
       const table = doc.createElement("table");
       table.dataset.targetRef = it.targetRef ?? "";
+      table.dataset.applicability = it.applicability;
+      table.dataset.execution = it.execution;
       if (it.stale) table.dataset.stale = "true";
+      const head = doc.createElement("thead"), summary = doc.createElement("tr"), title = doc.createElement("th");
+      title.textContent = `適用性: ${it.applicability} · 実行証跡: ${it.execution} · 期待分類: ${it.expectedClass}`;
+      summary.append(title); head.append(summary); table.append(head);
       for (const r of it.rows) {
         const tr = doc.createElement("tr");
         tr.dataset.aspect = r.aspect;

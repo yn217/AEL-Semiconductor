@@ -34,14 +34,14 @@ GOLD = [
     edge(s_wvalid=[1, 0], s_w=[W(0xB, 1), None], m_wvalid=1, m_w=W(0xB, 1)),    # 6 VP-05 LAST, no READY
     edge(s_wvalid=[1, 0], s_w=[W(0xB, 1), None], m_wvalid=1, m_w=W(0xB, 1),
          m_wready=1, s_wready=[1, 0]),                                          # 7 final beat
-    edge(m_bvalid=1, m_bid=1, s_bvalid=[1, 0], s_awvalid=[0, 1], s_aw=[None, A1]),  # 8 VP-06 B stall
-    edge(m_bvalid=1, m_bid=1, s_bvalid=[1, 0], s_bready=[1, 0], m_bready=1,
+    edge(m_bvalid=1, m_bid=1, s_bid=1, m_bresp=2, s_bresp=2, s_bvalid=[1, 0], s_awvalid=[0, 1], s_aw=[None, A1]),  # 8 VP-06 B stall
+    edge(m_bvalid=1, m_bid=1, s_bid=1, m_bresp=2, s_bresp=2, s_bvalid=[1, 0], s_bready=[1, 0], m_bready=1,
          s_awvalid=[0, 1], s_aw=[None, A1]),                                    # 9 B accepted
     edge(s_awvalid=[1, 1], s_aw=[A0, A1], s_awready=[0, 1]),                    # 10 VP-07 ptr=1
     edge(m_awvalid=1, m_aw=A1, m_awready=1),                                    # 11
     edge(s_wvalid=[0, 1], s_w=[None, W(0x5, 1)], m_wvalid=1, m_w=W(0x5, 1),
          m_wready=1, s_wready=[0, 1]),                                          # 12 1 beat (len 0)
-    edge(m_bvalid=1, m_bid=2, s_bvalid=[0, 1], s_bready=[0, 1], m_bready=1),    # 13 B to initiator 1
+    edge(m_bvalid=1, m_bid=2, s_bid=2, s_bvalid=[0, 1], s_bready=[0, 1], m_bready=1),    # 13 B to initiator 1
     edge(s_awvalid=[1, 0], s_aw=[A0, None], s_awready=[1, 0]),                  # 14 accepted
     edge(rst_n=0),                                                              # 15 VP-08 reset in AW
     edge(s_awvalid=[1, 1], s_aw=[A0, A1], s_awready=[1, 0]),                    # 16 pointer back to 0
@@ -87,7 +87,7 @@ class AxiWriteArbiterOracleTest(unittest.TestCase):
                 trace.append(edge(s_wvalid=[1, 0], s_w=[w, None], m_wvalid=1, m_w=w))
             trace.append(edge(s_wvalid=[1, 0], s_w=[w, None], m_wvalid=1, m_w=w,
                               m_wready=1, s_wready=[1, 0]))
-        trace.append(edge(m_bvalid=1, m_bid=3, s_bvalid=[1, 0], s_bready=[1, 0], m_bready=1))
+        trace.append(edge(m_bvalid=1, m_bid=3, s_bid=3, s_bvalid=[1, 0], s_bready=[1, 0], m_bready=1))
         oracle = run(trace)
         self.assertEqual(oracle.violations, [])
         self.assertEqual([r for r in oracle.results if r["status"] != "pass"], [])

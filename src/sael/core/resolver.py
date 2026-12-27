@@ -10,7 +10,7 @@ from io import TextIOWrapper
 import re
 from threading import Lock
 
-from source_index import LIMIT, PAGE
+from source_index import LIMIT, PAGE, advance_fence, markdown_table_cells
 
 
 _known = OrderedDict()
@@ -48,15 +48,42 @@ def _span(first, left, last, right):
 def source_map(source, first=1, size=PAGE):
     """Yield lightweight navigation locations for a single visible page."""
     md = source.path.suffix.lower() in (".md", ".markdown")
-    in_comment = False
+    if md:
+        context = source.markdown_blocks(first, include_math=True)
+        fence, in_comment, math = context["fence"], context["comment"], context["math"]
+    else:
+        context = source.sv_context(first)
+        in_comment = context["block"]
     for n, text in enumerate(source.read(first, size), first):
         if md:
+            marker = re.match(r"^ {0,3}(`{3,}|~{3,})(.*)", text)
+            if fence:
+                if marker:
+                    fence = advance_fence(fence, marker[1].encode(), marker[2].encode())
+                continue
+            if in_comment:
+                in_comment = "-->" not in text
+                continue
+            if re.match(r"^ {0,3}<!--", text):
+                in_comment = "-->" not in text
+                continue
+            if marker and not math:
+                fence = advance_fence(None, marker[1].encode(), marker[2].encode())
+                continue
+            if re.fullmatch(r" {0,3}\$\$[ \t]*", text):
+                math = not math
+                continue
+            if math:
+                continue
             if text.strip().startswith("|"):
-                for cell in re.finditer(r"(?<=\|)(?:\\\||[^|])+(?=\|)", text):
-                    value = cell[0].strip()
+                cells = markdown_table_cells(text)
+                offset = text.index("|") + 1
+                for cell in cells:
+                    value = cell.strip()
                     if value:
-                        start = cell.start() + len(cell[0]) - len(cell[0].lstrip())
+                        start = offset + len(cell) - len(cell.lstrip())
                         yield "cell", _span(n, start + 1, n, start + len(value) + 1)
+                    offset += len(cell) + 1
             else:
                 for sentence in re.finditer(r"[^\s。！？][^。！？]*[。！？]?", text):
                     yield "sentence", _span(n, sentence.start()+1, n, sentence.end()+1)
@@ -113,7 +140,7 @@ def _windows(source, count):
         source.check(stream)
 
 
-def resolve(source, anchor, search=True):
+def resolve(source, anchor, search=True, *, verify_span=False):
     """Return an internal status. 'changed' never authorizes an automatic jump."""
     if anchor["locator"]["type"] != "range":
         return _result("unsupported")
@@ -124,7 +151,9 @@ def resolve(source, anchor, search=True):
     count = span["endLine"] - first + 1
     if count < 1 or count > PAGE or first < 1:
         return _result("unsupported")
-    if snapshot["contentHash"] in (source.hash, source.lf_hash):
+    # A changed document can still contain the exact reviewed range. This
+    # opt-in checks the range hash without changing the stored snapshot.
+    if verify_span or snapshot["contentHash"] in (source.hash, source.lf_hash):
         if span["endLine"] > source.lines:
             return _result("missing")
         try:
@@ -156,10 +185,23 @@ def resolve(source, anchor, search=True):
         if old and count == 1:
             pos = row.find(old)
             while pos >= 0:
-                matches.append(_span(n, pos+1, n, pos+1+len(old)))
+                if rows[0][pos:pos+len(old)] == old:
+                    matches.append(_span(n, pos+1, n, pos+1+len(old)))
                 if len(matches) == 2:
                     break
                 pos = row.find(old, pos + 1)
+        elif old and count > 1:
+            parts = old.split("\n")
+            if len(parts) == count and rows[0].endswith(parts[0]) and rows[-1].startswith(parts[-1]):
+                pos = len(rows[0]) - len(parts[0])
+                token = len(parts[0]) - len(parts[0].lstrip())
+                code_start = pos + token
+                if (list(rows)[1:-1] == parts[1:-1] and
+                        (not sv or not parts[0].strip() or
+                         row[code_start:code_start+1] == rows[0][code_start:code_start+1])):
+                    matches.append(_span(n, pos+1, n+count-1, len(parts[-1])+1))
+                elif n == first and list(rows)[1:-1] == parts[1:-1]:
+                    changed = True
         else:
             if sv and not row.strip():
                 continue

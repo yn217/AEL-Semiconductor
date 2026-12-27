@@ -113,6 +113,8 @@ def inspect(source):
             kind = parent.kind.name
             if kind == "ClassDeclaration":
                 names.append(token_name(parent.name))
+            elif kind == "CovergroupDeclaration":
+                names.append(token_name(parent.name))
             elif kind in ("TaskDeclaration", "FunctionDeclaration"):
                 names.append(token_name(parent.prototype.name))
             elif kind == "PackageDeclaration":
@@ -143,6 +145,9 @@ def inspect(source):
             row["name"] = token_name(getattr(node, "name", None))
         elif kind == "coverpoint":
             row["name"] = str(node.expr).strip()[:256]
+            label = str(node.label).strip().rstrip(":").strip() if node.label else ""
+            if label:
+                row["label"] = label
         else:
             row["name"] = str(node.left).strip()[:256]
             row["callArguments"] = str(node.arguments).strip()[:256]

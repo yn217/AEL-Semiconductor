@@ -32,6 +32,18 @@ class EvaluationWindowTest(unittest.TestCase):
         self.assertEqual(w["pvt"]["temperature"], "unknown")
         self.assertEqual(w["missing"], ["pvt.temperature", "load"])
 
+    def test_missing_snapshot_and_rebinding_measurement(self):
+        missing = win(snapshot_id=None)
+        self.assertFalse(missing["fixed"])
+        self.assertIn("snapshotId", missing["missing"])
+        incomplete = ew.bind_measurement(win(), dict(start="10us", end="1us"))
+        self.assertFalse(incomplete["fixed"])
+        repaired = ew.bind_measurement(incomplete, MEASUREMENT)
+        self.assertTrue(repaired["fixed"])
+        self.assertEqual(repaired["missing"], [])
+        self.assertEqual(repaired["key"], win()["key"])
+        self.assertFalse(ew.applicability(ew.make_result(win(), "measured", "bw", "30", "run"), missing)[0])
+
     def test_measured_and_model_stay_separate(self):
         w = win()
         m = ew.make_result(w, "measured", "bw", "30", "run1")

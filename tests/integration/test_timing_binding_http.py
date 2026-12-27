@@ -121,8 +121,8 @@ class TimingBindingHttp(unittest.TestCase):
         status, back = self.call(reverse=versioned)
         self.assertEqual((status, back["status"], back["signalId"], back["cycle"], back["exact"]),
                          (200, "ok", "S-DATA", 2, True))
-        _, off = self.call(reverse=dict(versioned, tick="25"))
-        self.assertEqual((off["cycle"], off["exact"]), (2, False))
+        _, off = self.call(reverse=dict(versioned, tick="15"))
+        self.assertEqual((off["cycle"], off["exact"]), (1, False))
         self.assertEqual(self.call(reverse=dict(versioned, revision='old'))[1]['status'], 'versionMismatch')
         stale = dict(snapshotId='old', artifactId='ART-WAVE', binding=self.binding, reverse=versioned)
         self.assertEqual(self.post(stale)[1]['reason'], 'snapshot')
@@ -155,6 +155,21 @@ class TimingBindingHttp(unittest.TestCase):
         self.assertEqual(self.call(request={**self.request, "signalIds": [{}]})[0], 400)
         self.binding["clockDomains"] = []
         self.assertEqual(self.call(request=self.request)[0], 400)
+
+    def test_unpinned_and_non_roundtrippable_selections_are_refused(self):
+        version = dict(timingId='T1', revision='r2', contentHash='c2')
+        status, selected = self.call(request=self.request)
+        self.assertEqual(status, 200)
+        sid = selected['signals'][0]['waveSignalId']
+        reverse = dict(version, waveSignalId=sid, tick='21', domainId='core')
+        self.assertEqual(self.call(reverse=reverse)[1]['status'], 'outOfRange')
+        self.binding['signals'].append(dict(self.binding['signals'][0], signalId='S-ALIAS'))
+        self.assertEqual(self.call(request=self.request)[1]['status'], 'domainOrSignalMismatch')
+        self.assertEqual(self.call(reverse=dict(reverse, tick='20'))[1]['status'], 'domainOrSignalMismatch')
+        del self.binding['timingId']
+        request = dict(self.request)
+        del request['timingId']
+        self.assertEqual(self.call(request=request)[1]['status'], 'invalidRequest')
 
 
 if __name__ == "__main__":

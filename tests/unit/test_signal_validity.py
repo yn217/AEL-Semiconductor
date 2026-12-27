@@ -106,3 +106,13 @@ class SignalValidity(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+class LargeRangeTest(unittest.TestCase):
+    def test_large_intervals_do_not_expand_to_individual_bits(self):
+        c = copy.deepcopy(BASE)
+        c["bitRanges"] = [[10**12 - 1, 0]]
+        c["obligations"][0]["expectation"] = {"kind": "unknown"}
+        self.assertEqual(sv.parse_contract(c, 10**12).bitRanges, ((10**12 - 1, 0),))
+        c["bitRanges"].append([4, 3])
+        with self.assertRaises(sv.ContractError):
+            sv.parse_contract(c, 10**12)

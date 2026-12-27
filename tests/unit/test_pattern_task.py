@@ -6,6 +6,7 @@ import sys
 import tempfile
 import time
 import unittest
+from copy import deepcopy
 from concurrent.futures import ThreadPoolExecutor
 from threading import Event
 from types import SimpleNamespace
@@ -14,6 +15,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
 import model_loader
+import reviews
 import serve
 import task_router
 from task_router import ProviderSpec
@@ -111,6 +113,21 @@ class PatternTaskTests(unittest.TestCase):
         candidate = job["data"]["proposals"][0]
         self.assertEqual(candidate["lifecycle"], "draft")
         self.assertFalse((self.project / ".sael/patterns" / (candidate["id"] + ".json")).exists())
+        # A fresh write envelope must not make an old embedded candidate current.
+        for field in ("snapshotId", "profileId"):
+            stale = deepcopy(candidate)
+            stale["extensions"]["aiProposal"][field] = "old-version"
+            with self.assertRaises(reviews.Conflict):
+                reviews.write(self.project, self.model, "/api/v1/pattern-proposals", dict(
+                    expectedSnapshotId=self.model.snapshot_id, profileId=self.model.profile,
+                    record=stale, reason="Review candidate"))
+        incomplete = deepcopy(candidate)
+        del incomplete["extensions"]["aiProposal"]["inputDigest"]
+        with self.assertRaises(ValueError):
+            reviews.write(self.project, self.model, "/api/v1/pattern-proposals", dict(
+                expectedSnapshotId=self.model.snapshot_id, profileId=self.model.profile,
+                record=incomplete, reason="Review candidate"))
+        self.assertFalse((self.project / ".saelp/patterns" / (candidate["id"] + ".json")).exists())
         with self.assertRaises(ValueError):
             self.state.save_pattern_candidate({"taskId": plan["taskId"],
                 "snapshotId": plan["snapshotId"], "patternId": candidate["id"], "reason": " "})

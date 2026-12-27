@@ -1247,6 +1247,9 @@ function cancelNavigation(keepIntent=null){
   linkRequest?.abort()
   linkRequest=null
   cancelEvidencePatternPage()
+  hitRequest++
+  hitController?.abort()
+  hitController=null
   selectionLookup.cancel()
   sourcePrefetch.cancel()
   relatedNavigation?.abort()
@@ -1266,6 +1269,7 @@ async function fetchSelectionResult(action,query,signal,onWait=()=>{}){
   const deadline=performance.now()+120000
   while(true){
     const response=await fetch(browse+action+'?'+query,{signal})
+    if(signal.aborted)throw new DOMException('Aborted','AbortError')
     if(response.status!==202&&response.status!==429){
       if(!response.ok)throw Error('関連範囲を取得できません。')
       return response.json()
@@ -2377,9 +2381,11 @@ const searchArtifacts=createArtifactCatalog(()=>snapshot.records)
 $('interaction-preview-open').hidden=!snapshot.interactionPreview
 bindLazyButton($('interaction-preview-open'),async()=>{
   const {setupInteractionPreview}=await import('../features/operation-combination/interaction-preview.mjs')
-  setupInteractionPreview($('interaction-preview-open'),{request:fetch,snapshot,artifactCatalog:searchArtifacts})
+  setupInteractionPreview($('interaction-preview-open'),{request:fetch,snapshot,artifactCatalog:searchArtifacts,
+    openPattern:(id,requirementId)=>openCatalogItem(id,{requirementId})})
 },error=>{$('notice').textContent=error.message})
 const inventoryButton=document.createElement('button')
+inventoryButton.id='source-inventory-open'
 const planButton=document.createElement('button')
 planButton.textContent='検証計画'
 $('verification-commands').append(planButton)
@@ -2406,6 +2412,7 @@ bindLazyButton(planButton,async()=>{
 inventoryButton.textContent='原文棚卸し'
 $('decision-preview-open').before(inventoryButton)
 const ingestButton=document.createElement('button')
+ingestButton.id='specification-inventory-open'
 ingestButton.textContent='仕様書取り込み台帳'
 inventoryButton.before(ingestButton)
 const coverageButton=document.createElement('button')
@@ -2960,7 +2967,7 @@ async function loadSource(id,art,active,requested,preserveScroll=false,windowMov
     linkedColumnPanels.get(id).hidden=true
   }
   if(name&&file.documentSource){
-    const key=art+':'+target
+    const key=snapshot.snapshotId+':'+art+':'+target
     name.dataset.documentLocation=key
     fetch('/api/document-location/'+snapshot.snapshotId+'/'+art+'?line='+target)
       .then(r=>r.ok?r.json():null).then(data=>{
@@ -2969,6 +2976,14 @@ async function loadSource(id,art,active,requested,preserveScroll=false,windowMov
         const label=unit?(data.format==='pdf'?' p.':' 段落 ')+unit:''
         name.textContent=file.path+' · '+data.path+label+' · 版 '+data.documentHash.slice(0,12)+
           (data.format==='pdf'?' · OCR未確認（未実施）':'')+(data.stale?' · 要更新':'')
+        if(!data.stale){
+          const original=document.createElement('a')
+          original.href='/api/document-original/'+snapshot.snapshotId+'/'+art+
+            (data.format==='pdf'&&unit?'#page='+unit:'')
+          original.textContent=data.format==='pdf'?' · 原PDFを開く':' · 原DOCXを取得'
+          original.target='_blank';original.rel='noopener'
+          name.append(original)
+        }
         name.title=name.textContent
       }).catch(()=>{})
   }else if(name)delete name.dataset.documentLocation
@@ -3859,7 +3874,7 @@ async function loadCompareEvidence(container,pattern,checkpoint,start=0,dedicate
     }
     if(controller.signal.aborted)return
     const labels=evidenceStates
-    const freshness={current:'現行',stale:'旧版',demo:'DEMO',blocked:'無効'}
+    const freshness={current:'現行',stale:'旧版',demo:'DEMO',blocked:'無効',other_profile:'別Profile'}
     const commandChecks={matched:'コマンド記録一致',invalid:'コマンド記録無効',unverified:'コマンド未照合'}
     const title=document.createElement('strong')
     title.textContent='実行証跡 · '+(labels[data.state]||data.state)
@@ -3909,7 +3924,8 @@ async function loadCompareEvidence(container,pattern,checkpoint,start=0,dedicate
     for(const item of data.items){
       const row=document.createElement('div')
       row.className='checkpoint-evidence-row'
-      row.textContent=item.runId+' · '+(item.provenance==='synthetic'?'DEMO':freshness[item.freshness]||item.freshness)+' · '+
+      row.textContent=item.runId+' · '+(freshness[item.freshness]||item.freshness)+
+        ' · '+(item.profileId||'Profile未記録')+(item.provenance==='synthetic'?' · DEMO':'')+' · '+
         (labels[item.status]||item.status)+' · '+(commandChecks[item.commandCheck]||'コマンド未照合')+' · '+item.reason
       row.title='コマンド記録の内容を照合します。実行主体や実行事実の認証は行いません。'
       const compare=document.createElement('button');compare.type='button';compare.textContent='比較対象'
@@ -5686,8 +5702,19 @@ window.addEventListener('sael:source-jump',async event=>{
   if(kind==='sva'||kind==='checker'||kind==='coverage'){rightKind='sva';assertions=true;preserveRightScroll=false}
   else if(kind==='test'||kind==='uvm'){rightKind='test';assertions=false;preserveRTLScroll=false}
   else if(kind==='rtl'){rightKind='rtl';preserveRTLScroll=false}
+  else if(kind==='log'&&/\.(log|txt|json|jsonl|csv|out)$/i.test(artifact.path)){
+    artifactTabs.openFile(artifact.id,span.startLine,span)
+    return
+  }
   const jump={id:'JUMP-'+artifact.id,artifact:artifact.id,kind:'Anchor',valid:true,snapshot:{span}}
   render(jump)
+  if(detail.focusSource){
+    const sourcePane=$(targetPane)
+    if(sourcePane){
+      if(!sourcePane.hasAttribute('tabindex'))sourcePane.tabIndex=-1
+      sourcePane.focus({preventScroll:true})
+    }
+  }
 })
 let relatedNavigation=null
 const quickOpen=document.createElement('dialog')
@@ -5915,7 +5942,11 @@ async function navigateRelated(step,fromStart=false){
       }
       index+=step;scanned++
     }
-  }catch(error){if(!fromStart)throw error;if(error.name!=='AbortError')$('notice').textContent=error.message}
+  }catch(error){
+    if(controller.signal.aborted||(pinned||current).id!==owner||rightKind!=='rtl')return
+    if(!fromStart)throw error
+    if(error.name!=='AbortError')$('notice').textContent=error.message
+  }
 }
 async function navigateVerification(step){
   relatedNavigation?.abort()
@@ -6106,10 +6137,26 @@ for(const [side,label] of [['spec','仕様'],['right','比較対象']]){
 }
 $('work-extra').append(shortcutMenu)
 refreshPaneShortcuts()
+function setCompactScroll(enabled,remember=false){
+  const workspace=$('workspace')
+  workspace.dataset.compareScroll=String(enabled)
+  $('mobile-scroll').setAttribute('aria-pressed',String(enabled))
+  if(enabled){
+    workspace.tabIndex=0
+    workspace.setAttribute('aria-label','比較ペインの横スクロール')
+  }else{
+    workspace.removeAttribute('tabindex')
+    workspace.removeAttribute('aria-label')
+    workspace.scrollLeft=0
+  }
+  if(remember)try{localStorage.setItem(mobileSplitKey+':scroll',String(enabled))}catch{}
+}
 function setMobileSplit(enabled){
   $('workspace').dataset.mobileSplit=String(enabled)
   $('mobile-split').setAttribute('aria-pressed',String(enabled))
   $('mobile-orientation').hidden=!enabled
+  $('mobile-scroll').hidden=!enabled
+  if(!enabled)setCompactScroll(false)
   setMobilePane($('workspace').dataset.mobilePane||'spec')
   window.dispatchEvent(new Event('sael:split-measure'))
 }
@@ -6117,11 +6164,22 @@ const mobileSplitKey='sael:compact-compare:'+snapshot.projectId+':'+snapshot.pro
 $('mobile-split').onclick=()=>{
   const enabled=$('workspace').dataset.mobileSplit!=='true'
   setMobileSplit(enabled)
+  if(enabled&&!$('workspace').classList.contains('stacked')){
+    try{setCompactScroll(localStorage.getItem(mobileSplitKey+':scroll')==='true')}catch{}
+  }
   try{localStorage.setItem(mobileSplitKey,String(enabled))}catch{}
 }
 $('mobile-orientation').onclick=()=>$('split-orientation').click()
+$('mobile-scroll').onclick=()=>{
+  const enabled=$('workspace').dataset.compareScroll!=='true'
+  if(enabled&&$('workspace').classList.contains('stacked'))$('split-orientation').click()
+  setCompactScroll(enabled,true)
+  window.dispatchEvent(new Event('sael:split-measure'))
+}
 window.addEventListener('sael:split-orientation',()=>{
-  $('mobile-orientation').textContent=$('workspace').classList.contains('stacked')?'左右分割':'上下分割'
+  const stacked=$('workspace').classList.contains('stacked')
+  $('mobile-orientation').textContent=stacked?'左右分割':'上下分割'
+  if(stacked&&$('workspace').dataset.compareScroll==='true')setCompactScroll(false)
 })
 for(const button of document.querySelectorAll('#pane-switch [data-pane]'))
   button.onclick=()=>{
@@ -6255,6 +6313,9 @@ $('follow').onclick=()=>{
     render();return
   }
   // Resume on the next selection without moving either pane.
+  selectionContext.paneView('rtl',{follow:true,pinned:!!pinned})
+  selectionContext.paneView('verification',{follow:true,pinned:false})
+  recordView(lastJump)
   $('follow').classList.add('on');$('follow').textContent='承認リンク追従 ON'
   $('follow').setAttribute('aria-pressed','true')
 }
@@ -6339,25 +6400,18 @@ if(linkState.get('rev')===snapshot.snapshotId&&linkState.has('req')){
   splitLayout.setOrientation(linkState.get('layout')==='stacked')
 }
 stackedView=splitLayout.isStacked()
-// Keep both artifacts visible on compact screens unless the user chose a
-// single pane. Very narrow screens use the stacked comparison for readability.
-if(narrowViewport.matches){
-  let compactCompare=true
-  let savedOrientation=null
-  try{
-    compactCompare=localStorage.getItem(mobileSplitKey)!=='false'
-    savedOrientation=localStorage.getItem(splitKey+':orientation')
-  }catch{}
-  if(compactCompare){
-    if(matchMedia('(max-width: 700px)').matches&&!linkState.has('layout')&&!savedOrientation&&!stackedView){
-      splitLayout.setOrientation(true)
-      stackedView=splitLayout.isStacked()
-    }
-    setMobileSplit(true)
-  }
-}
+// Keep the compact display choice across viewport changes. The orientation is
+// changed only by an explicit action or a restored workspace.
+let compactCompare=true,compactScroll=false
+try{
+  compactCompare=localStorage.getItem(mobileSplitKey)!=='false'
+  compactScroll=localStorage.getItem(mobileSplitKey+':scroll')==='true'
+}catch{}
+setMobileSplit(compactCompare)
+if(compactCompare&&compactScroll&&!stackedView&&!linkState.has('layout'))setCompactScroll(true)
 $('split-orientation').addEventListener('click',()=>{
   stackedView=splitLayout.isStacked()
+  if(stackedView&&$('workspace').dataset.mobileSplit==='true')setCompactScroll(false,true)
   if(current&&!restoring)recordView(lastJump)
 })
 setupCompareLayout(document.querySelector('#workspace > section:nth-of-type(2)'),
@@ -6923,32 +6977,36 @@ if(snapshot.session){
         const row=selectionElement(body,'p',`${selectionLabels[item.match]} · ${item.id} · ${item.start.join(':')}–${item.end.join(':')} `)
         const owners=selectionElement(row,'button','関連要求')
         let list=null
+        const ownerLookup=createSelectionLookup()
         const showOwners=async(start=0)=>{
+          const ticket=ownerLookup.begin()
+          const signal=AbortSignal.any([controller.signal,ticket])
           owners.disabled=true
           try{
             const ids=snapshot.windowed?(await (async()=>{
-              const response=await fetch(browse+'reverse-batch?'+new URLSearchParams({ids:item.id,start,size:20}),{signal:controller.signal})
+              const response=await fetch(browse+'reverse-batch?'+new URLSearchParams({ids:item.id,start,size:20}),{signal})
               if(!response.ok)throw Error('関連要求を取得できません。')
               return await response.json()
             })()):(()=>{const all=reverse([item.id]).map(r=>r.id);return {items:all.slice(start,start+20),total:all.length}})()
-            if(controller.signal.aborted)return
+            if(signal.aborted||!ownerLookup.isCurrent(ticket))return
             if(!list)list=selectionElement(row,'span')
             list.replaceChildren()
             for(const id of ids.items){
               const link=selectionElement(list,'button',id)
               link.onclick=async()=>{
                 try{
-                  if(snapshot.windowed&&!loaded.has(id))await fetchWindow(id,controller.signal)
+                  if(snapshot.windowed&&!loaded.has(id))await fetchWindow(id,signal)
+                  if(signal.aborted||!ownerLookup.isCurrent(ticket))return
                   const target=known.get(id)||db.get(id)
                   if(target)chooseSelectionTarget(target,range)
-                }catch(error){$('notice').textContent=error.message}
+                }catch(error){if(!signal.aborted&&ownerLookup.isCurrent(ticket))$('notice').textContent=error.message}
               }
             }
             if(!ids.items.length)selectionElement(list,'small','関連要求なし')
             if(start>0)selectionElement(list,'button','要求 前へ').onclick=()=>showOwners(Math.max(0,start-20))
             if(start+20<ids.total)selectionElement(list,'button','要求 次へ').onclick=()=>showOwners(start+20)
-          }catch(error){if(!controller.signal.aborted)selectionElement(row,'small',error.message)}
-          finally{owners.disabled=false}
+          }catch(error){if(!signal.aborted&&ownerLookup.isCurrent(ticket))selectionElement(row,'small',error.message)}
+          finally{if(ownerLookup.isCurrent(ticket))owners.disabled=false}
         }
         owners.onclick=()=>showOwners()
       }

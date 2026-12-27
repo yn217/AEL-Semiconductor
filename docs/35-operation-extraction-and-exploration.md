@@ -87,6 +87,7 @@ snapshot、profile が変わった cursor は拒否する。
 同じ引数で再実行すると保存済み cursor から続行する。
 状態は `.sael-workbench/operation-exploration.sqlite` に保存する。
 ページと cursor は同一トランザクションで更新する。中断時は同じ位置から再開できる。
+応答を失う可能性がある場合は `--at-ordinal 0` のように開始位置を指定し、再送時も同じ位置と `--size` を使う。登録済みの範囲は再取得し、未登録の途中範囲は拒否する。次ページには応答の `progress.enumerated` を指定する。
 snapshot または profile が変わった場合は旧 run を stale にして、新しい run ID を要求する。
 これは候補 DDL を使う明示的な試行経路であり、登録状態は queued のまま保持する。
 評価・承認の完了を意味しない。`--run-id` と `--cursor` は併用できない。

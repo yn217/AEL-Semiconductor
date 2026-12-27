@@ -69,10 +69,16 @@ export function setupInventoryLedger(button,{request,snapshot}){
         open.onclick=()=>{documentId=doc.documentId;selectedFormat=doc.format;offset=0;load()}
         td.append(open)
         if(doc.format==='pdf'&&doc.sha256)pdfButton(td,doc.documentId,1,'原本PDF')
-        cell(row,[doc.revisionId,doc.format,doc.byteLength==null?null:doc.byteLength+' bytes'].filter(Boolean).join(' · '))
+        const version=cell(row,[doc.revisionId,doc.format,doc.byteLength==null?null:doc.byteLength+' bytes'].filter(Boolean).join(' · '))
+        if(doc.sha256){
+          const hash=document.createElement('div')
+          hash.textContent='SHA-256 · '+doc.sha256
+          hash.style.overflowWrap='anywhere';version.append(hash)
+        }
         cell(row,doc.status)
-        cell(row,[...(doc.diagnostics||[]).map(d=>d.code),
-          ...(doc.unprocessedRanges||[]).map(r=>r.join('–'))].join(' · '))
+        cell(row,[...(doc.diagnostics||[]).map(d=>[d.code,d.note].filter(Boolean).join(' ')),
+          ...(doc.aliasCandidates||[]).map(path=>'同一ハッシュ候補 '+path),
+          ...(doc.unprocessedRanges||[]).map(r=>'未処理 '+r.join('–'))].join(' · '))
         body.append(row)
       }
       for(const unit of data.units){

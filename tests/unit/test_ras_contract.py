@@ -174,6 +174,22 @@ class RasCompare(unittest.TestCase):
         self.assertTrue(r["stale"])
         self.assertTrue(all(x["status"] == "unknown" for x in r["rows"]))
 
+    def test_applicability_is_independent_of_recorded_fault_evidence(self):
+        injection = dict(targetRef="t", bitPositions=[3], snapshot="s", profile="p")
+        no_run = R.compare_set(P, [dict(injection=injection, expected=EXP)], snapshot="s", profile="p")["injections"][0]
+        self.assertEqual((no_run["applicability"], no_run["execution"]), ("applicable", "notRecorded"))
+        observed = dict(EXP, injectedBits=[3], snapshot="s", profile="p")
+        current = R.compare_run(P, injection, EXP, observed, snapshot="s", profile="p")
+        self.assertEqual((current["applicability"], current["execution"]), ("applicable", "recorded"))
+        old = R.compare_run(P, injection, EXP, dict(observed, snapshot="old"), snapshot="s", profile="p")
+        self.assertEqual((old["applicability"], old["execution"]), ("applicable", "stale"))
+        self.assertTrue(all(r["status"] == "unknown" for r in old["rows"]))
+        unpinned = R.compare_run(P, injection, EXP, dict(EXP, injectedBits=[3]), snapshot="s", profile="p")
+        self.assertEqual(unpinned["execution"], "unknown")
+        self.assertTrue(all(r["status"] == "unknown" for r in unpinned["rows"]))
+        outside = R.compare_run(P, dict(injection, bitPositions=[1, 2, 3]), None, None, snapshot="s", profile="p")
+        self.assertEqual(outside["applicability"], "unknown")
+
 
 
 if __name__ == "__main__":

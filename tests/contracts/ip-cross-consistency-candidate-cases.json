@@ -1,0 +1,60 @@
+{
+  "contract": "EXT-106",
+  "version": "0.89",
+  "binding": {
+    "id": "CONN-1",
+    "producerRef": "P",
+    "consumerRef": "C",
+    "snapshot": "S1",
+    "profile": "P1"
+  },
+  "endpoints": [
+    {
+      "id": "P",
+      "instanceRef": "top.producer",
+      "direction": "out",
+      "width": 8,
+      "resetPolarity": "active_low",
+      "resetKind": "async",
+      "snapshot": "S1",
+      "profile": "P1",
+      "sourceAnchors": ["producer.md#L4"],
+      "sourceText": "Producer drives 8 bits after active-low asynchronous reset."
+    },
+    {
+      "id": "C",
+      "instanceRef": "top.consumer",
+      "direction": "in",
+      "width": 8,
+      "resetPolarity": "active_low",
+      "resetKind": "async",
+      "snapshot": "S1",
+      "profile": "P1",
+      "sourceAnchors": ["consumer.md#L9"],
+      "sourceText": "Consumer accepts 8 bits with active-low asynchronous reset."
+    }
+  ],
+  "cases": [
+    {"id": "direct", "status": "ok", "checks": ["ok", "ok", "ok"]},
+    {
+      "id": "conflict",
+      "consumer": {
+        "direction": "out",
+        "width": 16,
+        "resetPolarity": "active_high",
+        "sourceText": "Consumer drives 16 bits with active-high asynchronous reset."
+      },
+      "status": "mismatch",
+      "checks": ["mismatch", "mismatch", "mismatch"]
+    },
+    {"id": "missing_peer", "missingConsumer": true, "status": "unknown", "reason": "endpoint_unresolved_or_ambiguous"},
+    {
+      "id": "other_profile",
+      "consumer": {"profile": "P2", "width": 16},
+      "status": "unknown",
+      "reason": "scope_unconfirmed_or_differs"
+    },
+    {"id": "adapter", "binding": {"adapterRef": "A"}, "status": "unknown", "reason": "adapter_contract_not_supported"},
+    {"id": "missing_source", "consumer": {"sourceText": ""}, "status": "unknown", "reason": "source_unconfirmed"}
+  ]
+}

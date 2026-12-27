@@ -13,6 +13,16 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 class CanonicalCombinationReadTest(unittest.TestCase):
+    def test_only_resolved_specification_anchors_can_support_expectations(self):
+        from types import SimpleNamespace
+        model = SimpleNamespace(resolved={"A-SPEC", "A-RTL", "A-MISSING"}, records={
+            "A-SPEC": dict(kind="Anchor", artifact="SPEC"),
+            "A-RTL": dict(kind="Anchor", artifact="RTL"),
+            "SPEC": dict(kind="Artifact", artifactKind="spec"),
+            "RTL": dict(kind="Artifact", artifactKind="rtl"),
+        })
+        self.assertEqual(canonical.specification_anchors(model), {"A-SPEC"})
+
     def test_gap_codes_keep_absence_basis_and_conflict_distinct(self):
         def expectation(kind, anchors, value=None):
             e = dict(kind=kind, sourceAnchorRefs=anchors)
@@ -63,7 +73,7 @@ class CanonicalCombinationReadTest(unittest.TestCase):
         self.assertIn(("REQ-NOT-ANCHOR", "Anchor"), refs)
         resolved = set(ref for ref, kind in refs if kind == "Anchor") - {"REQ-NOT-ANCHOR"}
         model = SimpleNamespace(by_kind={"DecisionTable": [table]}, profile="default",
-                                reviews={table["id"]: {"decision": "approved"}}, resolved=resolved)
+                                reviews={table["id"]: {"decision": "approved"}}, resolved=resolved, records={})
         _, preview, _ = canonical.table(model, table["id"])
         self.assertNotIn(rule["id"], preview.verified)
 

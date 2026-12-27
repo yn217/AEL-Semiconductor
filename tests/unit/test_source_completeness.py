@@ -3,7 +3,7 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from source_completeness import anchor_basis, approval_basis, extraction_status
+from source_completeness import anchor_basis, anchor_units, approval_basis, extraction_status
 
 
 class _Model:
@@ -17,6 +17,28 @@ class AnchorlessGapTests(unittest.TestCase):
         got = anchor_basis(_Model(), [])
         self.assertEqual((got['approvable'], got['reason'], got['provenance'], got['specEvidence']),
                          (False, 'no_evidence', 'none', []))
+
+    def test_anchor_kind_and_resolution_do_not_turn_other_or_missing_sources_into_rtl(self):
+        model = _Model()
+        model.profile = 'active'
+        model.records = {
+            'AS': dict(kind='Artifact', artifactKind='spec', profiles=['active']),
+            'AR': dict(kind='Artifact', artifactKind='rtl', profiles=['other']),
+            'AT': dict(kind='Artifact', artifactKind='test'),
+            'S': dict(kind='Anchor', artifact='AS'), 'R': dict(kind='Anchor', artifact='AR'),
+            'T': dict(kind='Anchor', artifact='AT'), 'U': dict(kind='Anchor', artifact='AS'),
+        }
+        model.resolved = {'S', 'R', 'T'}
+        rows = {r['id']: r for r in anchor_units(model, ['S', 'R', 'T', 'U', 'missing'])}
+        self.assertEqual((rows['R']['origin'], rows['R']['fetched']), ('rtl', False))
+        self.assertEqual((rows['T']['origin'], rows['missing']['origin']), ('other', 'other'))
+        basis = anchor_basis(model, ['R', 'T', 'U', 'missing'])
+        self.assertFalse(basis['approvable'])
+        self.assertEqual(basis['implementationEvidence'], [])
+        self.assertEqual(basis['unfetchedImplementationEvidence'], ['R'])
+        self.assertEqual(basis['unfetchedEvidence'], ['U'])
+        self.assertEqual(basis['unknownEvidence'], ['T', 'missing'])
+        self.assertTrue(anchor_basis(model, ['S', 'R'])['approvable'])
 
 
 def unit(uid, origin='spec', fetched=True, status='extracted'):

@@ -1,4 +1,7 @@
 from pathlib import Path
+from tempfile import TemporaryDirectory
+import json
+import shutil
 import sys
 import unittest
 
@@ -20,6 +23,40 @@ FORMAL = dict(kind='formal', snapshotId='S', profileId='default', tool='fv', pro
 
 
 class AdapterTests(unittest.TestCase):
+    def test_fixed_reports_through_cli_do_not_modify_project(self):
+        import sael
+        import model_loader
+        root = Path(__file__).resolve().parents[2]
+        with TemporaryDirectory() as tmp:
+            project = Path(tmp) / 'fifo'
+            shutil.copytree(root / 'examples/sync_fifo', project)
+            model = model_loader.load(project)
+            reports = [dict(cov(), snapshotId=model.snapshot_id, profileId=model.profile),
+                       dict(FORMAL, snapshotId=model.snapshot_id, profileId=model.profile)]
+            path = project / 'reports.json'
+            path.write_text(json.dumps(reports), encoding='utf8')
+            original = path.read_bytes()
+            result, code = sael.execute(sael.parse(['--project', str(project), 'evidence', 'normalize', 'reports.json']))
+            self.assertEqual(code, 0)
+            self.assertEqual(len(result['registered']['coverage']), 1)
+            self.assertEqual(len(result['registered']['formal']), 1)
+            self.assertFalse(result['merged'])
+            self.assertEqual(path.read_bytes(), original)
+            self.assertFalse((project / '.sael-workbench').exists())
+
+    def test_embedded_tool_and_profile_mismatches_do_not_contribute(self):
+        measurement = dict(definitionDigest='D', instanceRef='I', binRef='b1', status='measured', hitCount=3,
+                           tool='other', profileId='default')
+        coverage = cov(measurements=[measurement, dict(measurement, tool='cov-a', profileId='other')])
+        formal = dict(FORMAL, results=[FORMAL['results'][0], dict(FORMAL['results'][0], tool='other')])
+        result = register_reports([coverage, formal], 'S', 'default')['registered']
+        c, f = result['coverage'][0], result['formal'][0]
+        self.assertEqual(c['result']['normal']['knownCovered'], 0)
+        self.assertEqual(len(c['result']['rejectedMeasurements']), 2)
+        self.assertEqual(len(f['results']), 1)
+        self.assertEqual(f['results'][0]['tool'], 'fv')
+        self.assertEqual(f['rejected'][0]['reason'], 'tool_mismatch')
+
     def test_coverage_and_formal_register_separately_with_own_provenance(self):
         out = register_reports([cov(), FORMAL], 'S', 'default')
         c, f = out['registered']['coverage'][0], out['registered']['formal'][0]

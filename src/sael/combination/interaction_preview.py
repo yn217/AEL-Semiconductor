@@ -8,7 +8,8 @@ from model_loader import safe_path
 from preview_file import read_preview
 from interaction_cases import (validate_interaction, interaction_diagnostics, sequence_diagnostics,
                                occurrence_labels, resource_pair_state)
-from combination_preview import related_links
+from combination_preview import related_links, related_patterns, related_execution_evidence
+from gap_review import GapConflict, candidate_id
 
 _gap_cache_lock = Lock()
 
@@ -33,6 +34,24 @@ def _gap_index(model, cases, pairs, digest):
         while len(cache) > 4:
             cache.popitem(last=False)
     return result
+
+
+def resource_relation_window(relations, index, labels):
+    """Include same-resource chains and their incident declarations for visible labels."""
+    pending = list(labels)
+    seen = set(labels)
+    selected = set()
+    while pending:
+        label = pending.pop()
+        for i in index.get(label, ()):
+            selected.add(i)
+            relation = relations[i]
+            if relation['kind'] == 'same':
+                for other in (relation['leftLabel'], relation['rightLabel']):
+                    if other not in seen:
+                        seen.add(other)
+                        pending.append(other)
+    return [relations[i] for i in sorted(selected)]
 
 
 def _case_index(case):
@@ -217,7 +236,7 @@ def gap_candidates(model, group=None, *, case_id=None):
     approved or resolved; reviewState is always candidate and disposition open.
     """
     _, cases, _, digest = load_interaction(model)
-    records = []
+    records, seen_ids = [], set()
     if case_id is not None and case_id not in cases:
         raise KeyError('Unknown interaction case')
     for case_id in ([case_id] if case_id is not None else sorted(cases)):
@@ -241,9 +260,12 @@ def gap_candidates(model, group=None, *, case_id=None):
             refs = sorted(finding['expectationIds'])
             selected = [e for _, e in sorted(by_id[key] for key in refs)]
             basis = sorted({a for e in selected for a in e['sourceAnchorRefs']})
-            seed = json.dumps([case_id, finding['code'], refs, basis], ensure_ascii=False, separators=(',', ':'))
+            ident = candidate_id(case_id, finding['code'], refs, basis)
+            if ident in seen_ids:
+                raise GapConflict('Ambiguous gap identity')
+            seen_ids.add(ident)
             records.append(dict(
-                id='GAP-' + sha256(seed.encode()).hexdigest()[:16].upper(), group=kind, gapClass=GAP_CLASSES[kind], kind=GAP_KINDS[kind],
+                id=ident, group=kind, gapClass=GAP_CLASSES[kind], kind=GAP_KINDS[kind],
                 code=finding['code'], caseRefs=[case_id], expectationRefs=refs, sourceAnchorRefs=basis,
                 expectations=[dict(id=e['id'], stepRef=e['stepRef'], phase=e['phase'], observable=e['observable'],
                                    value=e.get('value'), sourceAnchorRefs=e['sourceAnchorRefs'])
@@ -314,11 +336,13 @@ def interaction_page(model, *, start=0, size=50, case_id=None, matrix=None, pair
             raise ValueError('Invalid matrix window')
         operations = indexes.operations
         rows, columns = operations[row:row+size], operations[col:col+size]
+        gap_pairs = _gap_index(model, cases, pairs, preview_digest)[2] if gaps_only else None
+        filtered_pairs = gap_pairs if gap_pairs is not None else pairs
         cells = []
         for left in rows:
             for right in columns:
                 a, b = (right, left) if kind == 'same_edge' and right < left else (left, right)
-                count = len(pairs.get((kind, a, b), ()))
+                count = len(select(filtered_pairs.get((kind, a, b), ())))
                 if count:
                     cells.append(dict(left=left, right=right, count=count, diagonal=left == right,
                                       directed=kind != 'same_edge'))
@@ -374,8 +398,7 @@ def interaction_page(model, *, start=0, size=50, case_id=None, matrix=None, pair
                                      edge=steps[step_positions[by_occurrence[key]['stepRef']]]['edge'])
                            for key in endpoints}
     labels = {label for occurrence in occurrences for label in occurrence_labels(occurrence)}
-    resource_ids = {i for label in labels for i in resource_index.get(label, ())}
-    resources = [case['resourceRelations'][i] for i in sorted(resource_ids)]
+    resources = resource_relation_window(case['resourceRelations'], resource_index, labels)
     visible = dict(id=case['id'], title=case['title'], initial=case['initial'], steps=window,
                    occurrences=occurrences, expectations=observations, relations=relations,
                    relatedOccurrences=related_occurrences, resourceRelations=resources)
@@ -386,6 +409,8 @@ def interaction_page(model, *, start=0, size=50, case_id=None, matrix=None, pair
         if record and record['kind'] == 'Anchor' and key in model.resolved and key in model.anchor_spans:
             anchors[key] = dict(artifact=record['artifact'], span=model.anchor_spans[key])
     return dict(common, case=visible, anchors=anchors, relatedLinks=related_links(model, anchors),
+                relatedPatterns=related_patterns(model, anchors),
+                relatedEvidence=related_execution_evidence(model, anchors),
                 diagnosticObservations=related_observations,
                 diagnostics=interaction_diagnostics(observations, anchors) + continuity,
                 totalSteps=len(steps), nextStep=start+size if start+size < len(steps) else None,

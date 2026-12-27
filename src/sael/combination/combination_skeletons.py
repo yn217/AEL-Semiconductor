@@ -19,12 +19,15 @@ def _progress(conn, run_id):
     return dict(state, completion=stages)
 
 
-def register_page(model, entries, kind, operations, conn, run_id, size=100):
+def register_page(model, entries, kind, operations, conn, run_id, size=100, *, at_ordinal=None):
     """Atomically register one page in the opt-in candidate queue."""
     if not isinstance(run_id, str) or not 1 <= len(run_id) <= 128:
         raise ValueError("Invalid run ID")
     if type(size) is not int or not 1 <= size <= 200:
         raise ValueError("Invalid page size")
+    if at_ordinal is not None and (not isinstance(at_ordinal, str)
+            or not re.fullmatch(r"0|[1-9][0-9]{0,255}", at_ordinal)):
+        raise ValueError("Invalid requested ordinal")
     now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     existing = conn.execute("SELECT * FROM exploration_run WHERE run_id=?", (run_id,)).fetchone()
     if existing:
@@ -41,6 +44,8 @@ def register_page(model, entries, kind, operations, conn, run_id, size=100):
         if existing["state"] in ("stale", "canceled"):
             raise queue.QueueError("Run is no longer active")
     else:
+        if at_ordinal not in (None, "0"):
+            raise queue.QueueError("A new run must start at ordinal zero")
         conn.execute("BEGIN IMMEDIATE")
         try:
             queue.create_run(conn, dict(runId=run_id, projectId=model.config["projectId"],
@@ -53,6 +58,20 @@ def register_page(model, entries, kind, operations, conn, run_id, size=100):
             conn.execute("ROLLBACK")
             raise
     state = queue.progress(conn, run_id)
+    if at_ordinal is not None and int(at_ordinal) != int(state["enumerated"]):
+        start, registered = int(at_ordinal), int(state["enumerated"])
+        if start > registered or min(start + size, int(first["total"])) > registered:
+            raise queue.QueueError("Requested page is not fully registered; resume at the stored cursor")
+        plan = first["plan"]
+        cursor = dict(planId=plan["id"], revision=plan["revision"], nextOrdinal=at_ordinal, exhausted=False)
+        result = explore(model, entries, kind, operations, cursor, size)
+        # Reconstruct only a fully registered page. Never fill a gap during replay.
+        for row in result["rows"]:
+            stored = conn.execute("SELECT target_key FROM exploration_item WHERE run_id=? AND ordinal=?",
+                                  (run_id, row["ordinal"])).fetchone()
+            if not stored or stored["target_key"] != digest([plan["id"], row["ordinal"]]):
+                raise queue.QueueError("Registered page is missing or inconsistent")
+        return dict(runId=run_id, progress=_progress(conn, run_id), page=result, evaluated=False, replayed=True)
     if state["exhausted"]:
         return dict(runId=run_id, progress=_progress(conn, run_id), page=None, evaluated=False)
     cursor = dict(planId=plan["id"], revision=plan["revision"],
@@ -145,6 +164,43 @@ def inspect_run(model, entries, kind, operations, conn, run_id, start="0", size=
     end = offset + count
     return dict(runId=run_id, progress=_progress(conn, run_id), rows=rows,
                 next=str(end) if end < registered else None, readOnly=True)
+
+
+def compare_run(model, entries, kind, operations, conn, run_id, start='0', size=100):
+    """Compare a frozen operation run to current inputs without advancing or reusing decisions."""
+    if (not isinstance(start, str) or not re.fullmatch(r'0|[1-9][0-9]{0,255}', start)
+            or type(size) is not int or not 1 <= size <= 200):
+        raise ValueError('Invalid comparison page')
+    run = conn.execute('SELECT * FROM exploration_run WHERE run_id=?', (run_id,)).fetchone()
+    if not run or run['project_id'] != model.config['projectId']:
+        raise queue.QueueError('Unknown run for this project')
+    progress = _progress(conn, run_id)
+    offset, registered = int(start), int(progress['enumerated'])
+    if offset > registered:
+        raise ValueError('Page starts beyond registered targets')
+    try:
+        current = explore(model, entries, kind, operations, size=1)
+    except ValueError:
+        current = None
+    changed = (current is None or current['plan']['id'] != run['input_digest'] or
+               (run['snapshot_id'], run['profile_id']) != (model.snapshot_id, model.profile))
+    end = min(registered, offset + size)
+    rows = conn.execute('SELECT ordinal,target_key,status FROM exploration_item WHERE run_id=? '
+                        'AND (length(ordinal)>? OR (length(ordinal)=? AND ordinal>=?)) '
+                        'ORDER BY length(ordinal),ordinal LIMIT ?', (run_id, len(start), len(start), start, end-offset))
+    items = []
+    for row in rows:
+        ordinal = int(row['ordinal'])
+        candidate = None
+        if current is not None and ordinal < int(current['total']):
+            candidate = skeleton_at(kind, current['operations'], ordinal)
+        items.append(dict(ordinal=row['ordinal'], oldTargetKey=row['target_key'], oldStatus=row['status'],
+                          status='stale' if changed or run['state'] == 'stale' else row['status'],
+                          currentAtOrdinal=candidate))
+    return dict(runId=run_id, previousScope=json.loads(run['frozen_input_json']),
+                currentScope=None if current is None else dict(kind=kind, operations=current['operations'], plan=current['plan']),
+                inputsChanged=changed, currentAvailable=current is not None, progress=progress, items=items,
+                next=str(end) if end < registered else None, readOnly=True, evaluated=False, approved=False)
 
 
 def explore(model, entries, kind, operation_ids, cursor=None, size=100):

@@ -18,6 +18,29 @@ class InteractionPreviewTest(unittest.TestCase):
         self.model = SimpleNamespace(root=ROOT / 'examples/sync_fifo', profile='default',
                                      snapshot_id='S', records={})
 
+    def test_matrix_counts_match_filtered_pair_lists(self):
+        import interaction_preview as preview
+        def status(model, case):
+            state = {'OPC-FIFO-01': 'fail', 'OPC-FIFO-02': 'stale'}.get(case['id'], 'not_run')
+            return dict(execution=dict(state=state), plan=dict(state='unplanned'),
+                        specification=dict(state='gap' if case['id'] == 'OPC-FIFO-01' else 'stated'))
+
+        with patch.object(preview, 'case_status', side_effect=status), patch.object(
+                preview, 'case_gaps', side_effect=lambda model, case: ['missing_value']
+                if case['id'] == 'OPC-FIFO-01' else []):
+            for kind in ('same_edge', 'before'):
+                for gaps, execution in ((False, 'fail'), (False, 'stale'), (True, 'stale'), (True, 'fail')):
+                    matrix = interaction_page(self.model, matrix=(0, 0, kind), size=12,
+                                              gaps_only=gaps, execution=execution)
+                    for cell in matrix['cells']:
+                        page = interaction_page(self.model, pair=(kind, cell['left'], cell['right']),
+                                                gaps_only=gaps, execution=execution)
+                        self.assertEqual(cell['count'], page['total'])
+                    if gaps and execution == 'stale':
+                        self.assertEqual(matrix['cells'], [])
+                    if not gaps and execution == 'stale' and kind == 'before':
+                        self.assertTrue(matrix['cells'])
+
     def test_matrix_and_gap_pages_reuse_snapshot_indexes(self):
         import interaction_preview as preview
         preview.load_interaction(self.model, indexed=True)

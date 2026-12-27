@@ -322,10 +322,12 @@ class ReleaseGateTest(unittest.TestCase):
         dist = self.root / "dist"
         (dist / "wheels").mkdir(parents=True)
         wheel = dist / "wheels" / "a-1-py3-none-any.whl"
-        wheel.write_bytes(b"wheel")
+        from zipfile import ZipFile
+        with ZipFile(wheel, 'w') as archive:
+            archive.writestr('a-1.dist-info/METADATA', 'Name: a\nVersion: 1\n')
         sha = release_bundle.digest(wheel)
         (dist / "requirements.lock").write_text(f"a==1 --hash=sha256:{sha}\n", encoding="utf8")
-        (dist / "sbom.json").write_text(json.dumps({"packages": [{"sha256": sha}]}), encoding="utf8")
+        (dist / "sbom.json").write_text(json.dumps({"packages": [{"sha256": sha, "name": "a", "version": "1", "file": wheel.name}]}), encoding="utf8")
 
         def seal():
             files = {p.relative_to(dist).as_posix(): release_bundle.digest(p)
@@ -333,6 +335,10 @@ class ReleaseGateTest(unittest.TestCase):
             (dist / "manifest.json").write_text(json.dumps(files), encoding="utf8")
         seal()
         verify_distribution(dist)
+        (dist / 'requirements.lock').write_text(f'a==2 --hash=sha256:{sha}\n', encoding='utf8')
+        seal()
+        with self.assertRaisesRegex(ValueError, 'metadata'):
+            verify_distribution(dist)
         (dist / "requirements.lock").write_text("a==1 --hash=sha256:" + "0" * 64 + "\n", encoding="utf8")
         seal()
         with self.assertRaises(ValueError):

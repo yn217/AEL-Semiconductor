@@ -1,5 +1,12 @@
-"""DT-AT-01 / DT-AT-03 / DT-AT-04: decision table UI checked against independent expectations."""
+"""DT-AT-01 / DT-AT-03 / DT-AT-04: compare the decision UI with the specification.
+
+For actual RTL comparison, first run tests/run_fifo_decisions.py --report FILE,
+then run this script with --rtl-report FILE --comparison-report OUTPUT.
+The comparison rejects reports whose input file hashes no longer match.
+"""
 import json
+import argparse
+from hashlib import sha256
 import shutil
 import sys
 from pathlib import Path
@@ -63,7 +70,30 @@ def shown_value(text, pre):
     return EXPRESSIONS[value](pre)
 
 
-def check_fifo_rows(page, dialog):
+def rtl_rows(report, project):
+    """Reject stale reports before comparing displayed values with measurements."""
+    if report.get('passed') is not True:
+        raise ValueError('A successful RTL run is required')
+    paths = {'examples/sync_fifo/specs/fifo.md': project / 'specs/fifo.md',
+             'examples/sync_fifo/analysis/decision-table-preview.json': project / 'analysis/decision-table-preview.json',
+             'examples/sync_fifo/rtl/sync_fifo.sv': project / 'rtl/sync_fifo.sv',
+             'tests/contracts/fifo-decision-oracle.json': ROOT / 'tests/contracts/fifo-decision-oracle.json'}
+    if report.get('decisionBasis') != {key: sha256(path.read_bytes()).hexdigest() for key, path in paths.items()}:
+        raise ValueError('RTL report input versions differ')
+    rows = report['decisionRows']
+    measured = {row['id']: row for row in rows}
+    if len(rows) != len(measured) or len(measured) != len(ORACLE['rows']):
+        raise ValueError('Incomplete or duplicate RTL rows')
+    for ref in ORACLE['rows']:
+        row = measured.get(ref['id'])
+        if not row or any(row[k] != ref[k] for k in ('input', 'expected', 'requirementRefs')):
+            raise ValueError('RTL row basis differs: ' + ref['id'])
+        if row['observed'] != ref['expected']:
+            raise ValueError('RTL observation differs: ' + ref['id'])
+    return measured
+
+
+def check_fifo_rows(page, dialog, measured=None):
     rows = collect_all_pages(dialog)
     assert len(rows) == len(ORACLE["rows"]) == 24, (len(rows), len(ORACLE["rows"]))
     by_input = {}
@@ -71,12 +101,17 @@ def check_fifo_rows(page, dialog):
         i = ref["input"]
         by_input[(i["rst_n"], i["pre_occupancy"], i["wr_en"], i["rd_en"])] = ref
     matched = set()
+    comparison = []
     expression_cells = 0
-    for row in rows.values():
+    for ui_id, row in rows.items():
         pre = PRE_BY_OCC[row["occ"]]
         key = (int(row["rst"]), pre, int(row["wr"]), int(row["rd"]))
         ref = by_input[key]
         matched.add(ref["id"])
+        if measured is not None:
+            comparison.append(dict(uiCaseId=ui_id, oracleId=ref['id'], input=ref['input'],
+                                   expected=ref['expected'], rtlObserved=measured[ref['id']]['observed'],
+                                   uiText={output: row[output] for output in ref['expected']}))
         for output, expected in ref["expected"].items():
             text = row[output]
             state = text.partition(" · ")[0]
@@ -85,8 +120,11 @@ def check_fifo_rows(page, dialog):
             if not text.partition(" · ")[2].startswith("integer: "):
                 expression_cells += 1
             assert shown_value(text, pre) == expected, (ref["id"], output, text, expected)
+            if measured is not None:
+                assert shown_value(text, pre) == measured[ref['id']]['observed'][output], (ref['id'], output, text)
     assert len(matched) == 24, matched
     print(f"expression-shown cells evaluated against oracle: {expression_cells}")
+    return comparison
 
 
 def kinds_table():
@@ -161,13 +199,20 @@ def run_scenario(browser, project, check):
     try:
         page = browser.new_page()
         page.goto(f"http://127.0.0.1:{server.server_port}/")
-        check(page, open_dialog(page))
+        return check(page, open_dialog(page))
     finally:
         server.shutdown()
         thread.join()
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--rtl-report', type=Path, help='Compare the UI with a fresh Verilator decision report')
+    parser.add_argument('--comparison-report', type=Path, help='Write the row-by-row UI and RTL comparison')
+    args = parser.parse_args()
+    if args.comparison_report and not args.rtl_report:
+        parser.error('--comparison-report requires --rtl-report')
+    report = json.loads(args.rtl_report.read_text(encoding='utf8')) if args.rtl_report else None
     with sync_playwright() as pw:
         browser = pw.chromium.launch(channel="msedge", headless=True)
         try:
@@ -175,7 +220,15 @@ def main():
                 project = Path(folder) / "fifo"
                 shutil.copytree(ROOT / "examples/sync_fifo", project,
                                 ignore=shutil.ignore_patterns(".sael-cache", ".sael-workbench"))
-                run_scenario(browser, project, check_fifo_rows)
+                measured = rtl_rows(report, project) if report else None
+                comparison = run_scenario(browser, project, lambda page, dialog: check_fifo_rows(page, dialog, measured))
+            if report:
+                if args.comparison_report:
+                    args.comparison_report.write_text(json.dumps(dict(tool=report['tool'],
+                        decisionBasis=report['decisionBasis'], rows=comparison), ensure_ascii=False, indent=2) + '\n',
+                        encoding='utf8')
+                print('PASS: UI 24 rows match the pinned RTL observations and specification oracle')
+                return
             with TemporaryDirectory() as folder:
                 project = Path(folder) / "mutated"
                 shutil.copytree(ROOT / "examples/sync_fifo", project,

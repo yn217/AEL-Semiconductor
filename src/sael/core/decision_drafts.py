@@ -114,6 +114,18 @@ def diff(model, revision):
     if not revision or candidate['revision'] != revision or candidate.get('stale'):
         raise DecisionDraftConflict('Decision draft changed')
     result = decision_diff.compare(original, candidate['table'])
+    # Keep the base approval impact separate from the change since the prior
+    # saved candidate. A previous draft has no inherited approvals.
+    if revision > 1:
+        path = _path(model.root)
+        with closing(sqlite3.connect(path.as_uri() + '?mode=ro', uri=True)) as db:
+            row = db.execute('SELECT payload FROM decision_revision WHERE table_id=? AND profile=? AND revision=?',
+                             (original['id'], model.profile, revision - 1)).fetchone()
+        if not row:
+            raise DecisionDraftConflict('Previous decision draft is unavailable')
+        previous = json.loads(row[0])
+        result['previousVersion'] = dict(fromRevision=revision - 1, toRevision=revision,
+                                         **decision_diff.compare(previous['table'], candidate['table']))
     reviews = decision_rule_review.current(model, (model.profile, model.snapshot_id, original['id'], digest))
     approved = sorted(key for key, value in reviews.items() if value['decision'] == 'approved')
     old_rules = {rule['id']: rule for rule in original['rules']}

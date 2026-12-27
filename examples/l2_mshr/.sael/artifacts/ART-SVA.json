@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "id": "ART-SVA",
+  "title": "verif/l2_mshr_sva.sv",
+  "revision": 1,
+  "lifecycle": "draft",
+  "owner": "fixture",
+  "kind": "Artifact",
+  "artifactKind": "sva",
+  "path": "verif/l2_mshr_sva.sv",
+  "contentHash": "f3bc70e9b3f5405fc8a0027f1f150bf3e68da1c1781f01fe912894b389614f2d",
+  "profiles": [
+    "default"
+  ]
+}

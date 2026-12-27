@@ -4,6 +4,10 @@ import {buildDecisionCsv,buildTwoAxisMatrix,formatDecisionCsvCell,rowHasGap,coll
 assert.match(interruptionMessage(9007199254740993n,9007199254740993n,2n),/未評価: 0 行/)
 assert.throws(()=>interruptionMessage(9007199254740994n,9007199254740993n,2n),RangeError)
 import {displayCaseId,evidenceJumpBlock,valueLabel} from '../viewer/features/decision-table/decision-preview.mjs'
+import {rulePriorityLabel} from '../viewer/features/decision-table/decision-preview.mjs'
+assert.equal(rulePriorityLabel({priority:null}),'優先順位なし')
+assert.equal(rulePriorityLabel({priority:0,priorityAnchorRefs:[]}),'優先順位 0 · 根拠未確認')
+assert.equal(rulePriorityLabel({priority:2,priorityAnchorRefs:['ANC-1']}),'優先順位 2')
 {
   const {decisionRowDisplay,gapLabel}=await import('../viewer/features/decision-table/decision-preview.mjs')
   const mk=(state,gapKind)=>({outputId:'o',specificationState:state,gapKind,expectationCandidates:[]})
@@ -56,6 +60,8 @@ assert.equal(formatDecisionCsvCell('plain'),'plain')
 assert.equal(formatDecisionCsvCell(null),'')
 assert.equal(formatDecisionCsvCell('=1+1'),"'=1+1")
 assert.equal(formatDecisionCsvCell('+cmd'),"'+cmd")
+assert.equal(formatDecisionCsvCell('  =1+1'),"'  =1+1")
+assert.equal(formatDecisionCsvCell('\uFEFF@cmd'),"'\uFEFF@cmd")
 assert.equal(formatDecisionCsvCell('-1'),"'-1")
 assert.equal(formatDecisionCsvCell('@SUM(A1)'),"'@SUM(A1)")
 assert.equal(formatDecisionCsvCell('\tfoo'),"'\tfoo")

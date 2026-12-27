@@ -1,13 +1,13 @@
 """Command-line access to the same local SAEL model as the Workbench."""
 import argparse
 from collections import deque
+import errno
 import json
 import re
 import sqlite3
 import sys
 from pathlib import Path
 
-import sael.source.model_loader as loader
 from sael.source.source_index import Changed
 
 
@@ -17,6 +17,9 @@ def parse(argv):
     parser.add_argument("--profile")
     parser.add_argument("--format", choices=["text", "json"], default="text")
     commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("doctor", help="check local Python dependencies without opening a project")
+    csr_irq = commands.add_parser('csr-interrupt-trace', help='inspect a local read-only CSR/interrupt candidate')
+    csr_irq.add_argument('candidate', help='project-relative candidate JSON')
     init = commands.add_parser("init", help="create a starter project or register an existing spec/RTL pair")
     init.add_argument("--root", type=Path)
     init.add_argument("--dry-run", action="store_true")
@@ -88,6 +91,13 @@ def parse(argv):
     combinations.add_argument("--table-page", metavar="TABLE_ID", help="include an unapproved decision-table page")
     combinations.add_argument("--start", help="decimal ordinal for --table-page")
     combinations.add_argument("--size", type=int, help="rows for --table-page (1–100)")
+    decision_run = commands.add_parser("decision-enumerate", help="register or inspect a finite canonical table in an opt-in local queue")
+    decision_run.add_argument("--table", required=True, help="canonical DecisionTable ID")
+    decision_run.add_argument("--run-id", required=True, help="create or resume this run")
+    decision_run.add_argument("--size", type=int, default=100, help="page size, 1–100")
+    decision_run.add_argument("--inspect", action="store_true", help="read registered targets without advancing")
+    decision_run.add_argument("--compare-current", action="store_true", help="with --inspect, compare the frozen run with the current plan")
+    decision_run.add_argument("--start", default="0", help="decimal ordinal for inspection")
     skeletons = commands.add_parser("combination-explore", help="page manual operation skeletons from a candidate catalog")
     skeletons.add_argument("--input", required=True, help="project-relative JSON catalog bundle")
     skeletons.add_argument("--kind", required=True, choices=["simultaneous_pair", "ordered_pair", "simultaneous_triple"])
@@ -99,9 +109,11 @@ def parse(argv):
     continuation.add_argument("--run-id", help="create or resume a local durable enumeration")
     skeletons.add_argument("--inspect", action="store_true", help="read registered targets for --run-id without advancing")
     skeletons.add_argument("--start", help="decimal ordinal for --inspect")
+    skeletons.add_argument("--compare-current", action="store_true", help="with --inspect, compare frozen and current inputs")
     skeletons.add_argument("--size", type=int, default=100)
     skeletons.add_argument("--work", choices=["acquire", "commit", "finalize"], help="work step on --run-id (needs --request-id)")
     skeletons.add_argument("--request-id", help="idempotency ID for --work; resend it after a lost response")
+    skeletons.add_argument("--at-ordinal", help="expected enumeration cursor; retry the same ordinal and size after a lost response")
     skeletons.add_argument("--token", help="lease token for acquire/commit (unique per attempt)")
     skeletons.add_argument("--lease-seconds", type=int, default=300)
     skeletons.add_argument("--target-key", help="target for commit")
@@ -167,6 +179,7 @@ CHECK_ENGINE = dict(id="sael-check", version="1", determinismClass="pure_determi
 
 
 def report(m, rules=None):
+    import sael.source.model_loader as loader
     ds = sorted(m.diagnostics, key=loader.diagnostic_sort_key)
     if rules:
         allowed = {"SCH-001", "ID-001", "REF-001", "TRC-001", "TRC-002", "ANC-001", "ANC-002", "ANC-003",
@@ -241,6 +254,7 @@ def contract(m, selection):
 
 
 def inspect(m, entity, field, depth, limit):
+    import sael.source.model_loader as loader
     from sael.server.api_read import View
     if not (0 <= depth <= 32 and 1 <= limit <= 500):
         raise ValueError("expected depth 0..32, limit 1..500")
@@ -285,6 +299,10 @@ def inspect(m, entity, field, depth, limit):
 
 
 def execute(args):
+    if args.command == "doctor":
+        from sael.cli.runtime_diagnostics import diagnose
+        result = diagnose()
+        return result, 0 if result["available"] else 1
     if args.command == "index" and args.dry_run and (args.combination_db or args.snapshot_db):
         raise ValueError("--dry-run cannot write an index")
     if args.command == "init":
@@ -318,13 +336,24 @@ def execute(args):
         from sael.source.source_index import recover_offset_index
         return recover_offset_index(project, args.apply), 0
     if args.command == "serve":
-        from sael.server import app as serve
-        if not 1 <= args.port <= 65535:
+        if not 0 <= args.port <= 65535:
             raise ValueError("invalid port")
-        serve.run(project, args.port, args.profile, provider_config=args.provider_config,
-                  external_send_enabled=args.allow_external_send, open_browser=not args.no_open,
-                  project_roots=args.project_to_open)
+        from sael.cli.runtime_diagnostics import diagnose
+        runtime = diagnose(check_imports=False)
+        missing = [d["distribution"] for d in runtime["dependencies"] if d["state"] == "unavailable"]
+        if missing:
+            print("Unavailable dependencies: " + ", ".join(missing) + ". Run sael doctor for details.", file=sys.stderr)
+        from sael.server import app as serve
+        try:
+            serve.run(project, args.port, args.profile, provider_config=args.provider_config,
+                      external_send_enabled=args.allow_external_send, open_browser=not args.no_open,
+                      project_roots=args.project_to_open)
+        except OSError as exc:
+            if exc.errno == errno.EADDRINUSE or getattr(exc, "winerror", None) == 10048:
+                raise ValueError(f"Port {args.port} is already in use. Choose another --port or --port 0.") from exc
+            raise
         return {}, 0
+    import sael.source.model_loader as loader
     dry = args.command == "index" and args.dry_run
     m = loader.load(project, args.profile, getattr(args, "strict", False), dry_run=dry,
                     full=getattr(args, "full", False) or
@@ -336,6 +365,17 @@ def execute(args):
     result = report(m, getattr(args, "rule", None))
     if m.fatal:
         return result, 2
+    if args.command == 'csr-interrupt-trace':
+        import sael.core.csr_interrupt_trace as csr_interrupt_trace
+        path = loader.safe_path(m.root, args.candidate)
+        with path.open('rb') as stream:
+            raw = stream.read(1024 * 1024 + 1)
+        if len(raw) > 1024 * 1024:
+            raise ValueError('CSR candidate exceeds 1 MiB')
+        candidate = json.loads(raw.decode('utf-8-sig'))
+        if not isinstance(candidate, dict) or not isinstance(candidate.get('fields'), list) or not isinstance(candidate.get('steps'), list):
+            raise ValueError('CSR candidate fields and steps are required')
+        return csr_interrupt_trace.report(m, candidate), 0
     if args.command == "release-assess":
         import sael.core.product_release_workflow as product_release_workflow
         assessment = product_release_workflow.assess(m, args.manifest, args.reviews, args.history, args.record)
@@ -373,6 +413,35 @@ def execute(args):
         plan['planDigest'] = digest([plan['inputDigest'], m.profile, input_digest])
         plan['entryPoint'] = 'high-order-plan'
         return dict(data=plan, inputDigest=input_digest), 0
+    if args.command == "decision-enumerate":
+        from contextlib import closing
+        from sael.combination.decision_enumeration import compare_run, inspect_run, register_page
+        from sael.core import exploration_queue as queue
+        if not args.inspect and args.start != "0":
+            raise ValueError("--start requires --inspect")
+        if args.compare_current and not args.inspect:
+            raise ValueError("--compare-current requires --inspect")
+        name = ".sael-workbench/decision-enumeration.sqlite"
+        for suffix in ("", "-journal", "-wal", "-shm"):
+            loader.safe_path(m.root, name + suffix)
+        path = loader.safe_path(m.root, name)
+        try:
+            if args.inspect:
+                if not path.is_file():
+                    raise ValueError("No local decision enumeration queue")
+                with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)) as conn:
+                    conn.row_factory = sqlite3.Row
+                    conn.execute("BEGIN")
+                    read = compare_run if args.compare_current else inspect_run
+                    data = read(m, conn, args.run_id, args.table, args.start, args.size)
+            else:
+                path.parent.mkdir(exist_ok=True)
+                loader.safe_path(m.root, name)
+                with closing(queue.open_queue(path)) as conn:
+                    data = register_page(m, conn, args.run_id, args.table, args.size)
+        except queue.QueueError as exc:
+            raise ValueError(str(exc)) from exc
+        return dict(data=data), 0
     if args.command == "operation-history":
         from sael.analysis import operation_history
         history = operation_history.load(loader.safe_path(m.root, args.input))
@@ -396,11 +465,15 @@ def execute(args):
             operations = args.operation
         if args.inspect and not args.run_id or args.start is not None and not args.inspect:
             raise ValueError("--inspect requires --run-id; --start requires --inspect")
+        if args.compare_current and not args.inspect:
+            raise ValueError("--compare-current requires --inspect")
         if args.work and (args.run_id is None or args.inspect or not args.request_id):
             raise ValueError("--work requires --run-id and --request-id and not --inspect")
+        if args.at_ordinal is not None and (not args.run_id or args.inspect or args.work):
+            raise ValueError("--at-ordinal requires --run-id and cannot be used with --inspect or --work")
         if args.run_id is not None:
             from contextlib import closing
-            from sael.combination.combination_skeletons import inspect_run, register_page, work_run
+            from sael.combination.combination_skeletons import compare_run, inspect_run, register_page, work_run
             import sael.core.exploration_queue as queue
             suffixes = ("", "-journal", "-wal", "-shm")
             for suffix in suffixes:
@@ -413,8 +486,9 @@ def execute(args):
                     with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)) as conn:
                         conn.row_factory = sqlite3.Row
                         conn.execute("BEGIN")
-                        data = inspect_run(m, entries, args.kind, operations, conn, args.run_id,
-                                           args.start if args.start is not None else "0", args.size)
+                        read = compare_run if args.compare_current else inspect_run
+                        data = read(m, entries, args.kind, operations, conn, args.run_id,
+                                    args.start if args.start is not None else "0", args.size)
                 elif args.work:
                     if not path.is_file():
                         raise ValueError("No local operation queue")
@@ -427,7 +501,8 @@ def execute(args):
                     path.parent.mkdir(exist_ok=True)
                     loader.safe_path(m.root, ".sael-workbench/operation-exploration.sqlite")
                     with closing(queue.open_queue(path)) as conn:
-                        data = register_page(m, entries, args.kind, operations, conn, args.run_id, args.size)
+                        data = register_page(m, entries, args.kind, operations, conn, args.run_id, args.size,
+                                             at_ordinal=args.at_ordinal)
             except queue.QueueError as exc:
                 raise ValueError(str(exc)) from exc
         else:

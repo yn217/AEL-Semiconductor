@@ -142,13 +142,15 @@ def validate_interaction(case, operations):
     return {"status": "structurally_valid", "behaviorVerified": False}
 
 
-def classify_interaction_pairs(case, operations):
+def classify_interaction_pairs(case, operations, *, start=0, size=100):
     """Classify occurrence pairs by time domain and resource relation, separately.
 
     Pairs in different domains are never ordered or merged by edge number; they
     stay unexpanded until an approved shared clock schedule exists. Resource
     relations come only from explicit declarations (unknown otherwise).
     """
+    if type(start) is not int or start < 0 or type(size) is not int or not 1 <= size <= 100:
+        raise ValueError('Invalid interaction pair page')
     validate_interaction(case, operations)
     steps = {step["id"]: step for step in case["steps"]}
     occurrences = sorted(case["occurrences"], key=lambda o: o["id"])
@@ -164,8 +166,17 @@ def classify_interaction_pairs(case, operations):
     distinct = {frozenset((root(r["leftLabel"]), root(r["rightLabel"])))
                 for r in case["resourceRelations"] if r["kind"] == "distinct"}
     pairs = []
+    total = len(occurrences) * (len(occurrences) - 1) // 2
+    if start > total:
+        raise ValueError('Interaction pair start exceeds total')
+    # Skip complete triangular rows without constructing the preceding pairs.
+    offset = start
     for i, a in enumerate(occurrences):
-        for b in occurrences[i + 1:]:
+        width = len(occurrences) - i - 1
+        if offset >= width:
+            offset -= width
+            continue
+        for b in occurrences[i + 1 + offset:i + 1 + offset + size - len(pairs)]:
             left, right = steps[a['stepRef']], steps[b['stepRef']]
             same_domain = left['domainRef'] == right['domainRef']
             edge_relation = ('unknown' if not same_domain else 'same_edge' if left['edge'] == right['edge']
@@ -176,7 +187,11 @@ def classify_interaction_pairs(case, operations):
             pairs.append(dict(occurrences=[a["id"], b["id"]],
                               timing="same_domain" if same_domain else "cross_domain_unexpanded",
                               edgeRelation=edge_relation, transaction=transaction, resource=resource))
+        offset = 0
+        if len(pairs) == size:
+            break
     return dict(pairs=pairs,
+                totalPairs=total, next=start + len(pairs) if start + len(pairs) < total else None,
                 expansion="three_or_more_unexpanded" if len(occurrences) > 2 else "pair",
                 behaviorVerified=False)
 
@@ -221,7 +236,7 @@ def numeric_interaction_candidates(table_id, candidates, profile_id, spec_versio
     return numeric_candidate_rows(table_id, profile_id, registered)
 
 
-def register_fsm_candidates(targets, profile_id, snapshot_id=None):
+def register_fsm_candidates(targets, profile_id, snapshot_id=None, guard_payloads=None):
     """Register doc 41 s9.3 FSM exploration targets as 33-35 combination candidates for one profile/snapshot.
 
     Targets bound to another profile/snapshot come back as `rejected` with a reason. Targets without a 09
@@ -245,7 +260,8 @@ def register_fsm_candidates(targets, profile_id, snapshot_id=None):
             id=t["id"], source="fsm_contract", kind=t["kind"], profileId=profile_id, scope=t["scope"],
             axisValues=dict(t["axisValues"]), explorationState=t["status"], reason=t.get("gap"),
             exclusion=t.get("exclusion"), reviewState="candidate", obligationRefs=list(t["obligationRefs"]),
-            unknownChannels=sorted(k for k, v in t["aspects"].items() if v["expected"] == "unknown")))
+            unknownChannels=sorted(k for k, v in t["aspects"].items() if v["expected"] == "unknown"),
+            guardPayloads=None if guard_payloads is None else guard_payloads.get(t["scope"]["state"], [])))
     return dict(registered=sorted(registered, key=lambda r: r["id"]), rejected=sorted(rejected, key=lambda r: r["id"]),
                 behaviorVerified=False)
 
@@ -326,6 +342,21 @@ def plan_configuration_candidates(table_id, profile_id, snapshot_id, explored, p
     queue, cursor = page(plan, new_cursor(plan["id"], plan["revision"]), len(rows), lambda i: rows[i], size=page_size)
     return dict(rows=rows, registrations=registrations, rejected=registration["rejected"],
                 queue=queue, cursor=cursor, behaviorVerified=False)
+
+
+def plan_ordering_candidates(table_id, contract_id, profile_id, snapshot, candidates, cursor=None, page_size=100):
+    """Place transaction_ordering.register_candidates() rows on the 33 table, the 34 interaction list and the 35 queue."""
+    from exploration_plan import new_cursor, page
+    from decision_table import ordering_candidate_rows
+    rows, registrations = ordering_candidate_rows(table_id, profile_id, snapshot, candidates)
+    plan = dict(id="ordering-" + table_id + "-" + contract_id, revision=snapshot)
+    queue, next_cursor = page(plan, cursor or new_cursor(plan["id"], plan["revision"]), len(rows),
+                              lambda i: rows[i], size=page_size)
+    interactions = [dict(id=r["id"], candidateId=r["candidateId"], category=r["selections"]["orderingCategory"],
+                         case=r["selections"]["orderingCase"], timing="unknown", resource="unknown",
+                         behaviorVerified=False) for r in rows]
+    return dict(rows=rows, registrations=registrations, interactions=interactions, queue=queue,
+                cursor=next_cursor, behaviorVerified=False)
 
 
 def register_ras_candidates(candidates, mapping, profile_id, spec_version=None):

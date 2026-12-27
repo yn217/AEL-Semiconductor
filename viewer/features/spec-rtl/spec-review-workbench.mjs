@@ -1,25 +1,27 @@
 import {renderReviewHistory} from './spec-review-history.mjs'
 import {createReviewDraftHistory} from './review-draft-history.mjs'
 import {createReviewSessionDrafts, clearReviewSessionDrafts} from './review-session-drafts.mjs'
+import {restoreDecisionFocus} from '../../components/accessibility.mjs'
 
 export function setupSpecReview(button, {request, snapshot, getRequirement}) {
   const dialog = document.createElement('dialog')
-  dialog.className = 'decision-preview'
+  dialog.className = 'decision-preview spec-review-dialog'
   dialog.innerHTML = `<header><strong>仕様レビュー</strong><button data-close>閉じる</button></header>
-    <label>判断種類 <select data-kind></select></label>
+    <div class="spec-review-filters"><label>判断種類 <select data-kind></select></label>
     <label>状態 <select data-state><option value="all">全状態</option><option value="pending">未処理</option>
       <option value="on_hold">保留</option><option value="approved">承認</option><option value="rejected">却下</option>
       <option value="revision_requested">修正要求</option><option value="expired">失効</option></select></label>
     <label>優先度 <select data-priority><option value="all">全優先度</option><option>P0</option><option>P1</option>
       <option>P2</option><option>P3</option></select></label>
-    <label>表示順 <select data-order><option value="source">原文順</option><option value="priority">優先度順</option></select></label>
+    <label>表示順 <select data-order><option value="source">原文順</option><option value="priority">優先度順</option></select></label></div>
     <p data-summary></p>
     <p data-status role="status"></p>
     <button data-return hidden>記録した対象に戻る</button>
     <button data-restart>対象一覧を更新</button>
-    <section data-queue></section>
-    <nav><button data-prev>前へ</button><button data-next>次へ</button></nav>
-    <section data-detail></section>
+    <div class="spec-review-workspace">
+      <aside class="spec-review-queue"><strong>レビュー対象</strong><section data-queue></section>
+        <nav><button data-prev>前へ</button><button data-next>次へ</button></nav></aside>
+      <div class="spec-review-main"><section data-detail></section>
     <form data-form>
       <label>判断 <select data-action>
         <option value="hold">保留</option><option value="approve">承認</option>
@@ -35,7 +37,7 @@ export function setupSpecReview(button, {request, snapshot, getRequirement}) {
       <p data-blocker id="spec-review-save-reason"></p>
       <button data-save disabled aria-describedby="spec-review-save-reason">判断を記録</button>
       <button type="button" data-save-next disabled>記録して次へ</button>
-    </form>`
+    </form></div></div>`
   document.body.append(dialog)
   const el = name => dialog.querySelector('[data-' + name + ']')
   let offset = 0, next = null, selected = null, page = null, generation = 0, previewGeneration = 0, busy = false
@@ -315,6 +317,8 @@ export function setupSpecReview(button, {request, snapshot, getRequirement}) {
   }
   async function saveDecision(advance) {
     if (el('save').disabled || !selected) return
+    const origin = dialog.contains(document.activeElement) ? document.activeElement : null
+    let moved = false
     const ob = selected.obligation, action = el('action').value
     const draft = drafts.get(ob.id) || {action, reason:el('reason').value, key:crypto.randomUUID()}
     drafts.set(ob.id, draft)
@@ -333,11 +337,13 @@ export function setupSpecReview(button, {request, snapshot, getRequirement}) {
       if (advance) {
         const index = page.items.findIndex(entry => entry.obligation.id === ob.id)
         if (index >= 0 && index + 1 < page.items.length) {
+          moved = true
           choose(page.items[index + 1])
           el('status').textContent = '判断を記録しました。次の対象を表示しています。'
           return
         }
         if (next !== null) {
+          moved = true
           const destination = next
           await load(destination)
           if (accessLost) return
@@ -360,6 +366,8 @@ export function setupSpecReview(button, {request, snapshot, getRequirement}) {
       el('confirm').checked = false
     } finally {
       busy = false; dialog.inert = false; update()
+      const destination = moved ? el('queue').querySelector('[aria-current="true"]') : null
+      restoreDecisionFocus(origin, el('status'), document, destination)
     }
   }
   button.onclick = () => { dialog.showModal(); queueId = null; load() }

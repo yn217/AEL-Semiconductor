@@ -17,6 +17,7 @@ ORACLE_TO_CHECKPOINT = {
     'aw-held-to-target': ('VP-AWA-02', 'CP-01'),
     'w-ready-owner-only': ('VP-AWA-04', 'CP-01'),
     'b-routed-to-owner': ('VP-AWA-07', 'CP-01'),
+    'b-response-payload': ('VP-AWA-07', 'CP-01'),
     'w-stall-hold': ('VP-AWA-05', 'CP-01'),
     'b-stall-hold': ('VP-AWA-06', 'CP-01'),
 }
@@ -58,6 +59,18 @@ def to_results(checks, artifact_id):
 
 
 class AxiWriteArbiterOracleEvidence(unittest.TestCase):
+    def test_b_response_mismatch_is_not_lost_in_evidence(self):
+        checks = oracle.Oracle()
+        beat = {'data': 0xB, 'last': 1}
+        checks.run(gold_events() + [
+            oracle.edge(s_wvalid=[1, 0], s_wready=[1, 0], s_w=[beat, None],
+                        m_wvalid=1, m_wready=1, m_w=beat),
+            oracle.edge(m_bvalid=1, m_bready=1, m_bid=1, m_bresp=2,
+                        s_bvalid=[1, 0], s_bready=[1, 0], s_bid=1, s_bresp=0),
+        ])
+        result = to_results(checks.results, 'ART-ORACLE')
+        self.assertEqual(next(r for r in result if r['patternId'] == 'VP-AWA-07')['status'], 'fail')
+
     def setUp(self):
         import evidence
         import model_loader

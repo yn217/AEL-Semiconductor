@@ -45,7 +45,7 @@ export const workflows=[
 ]
 export const scenarios=[
   ['新規IPの仕様書を作成する','上位仕様と制約を確認し、原文の選択範囲から要求の draft を作る。',[['選択を要求化','manual-requirement'],['仕様原文','index-preview-open']]],
-  ['既存IPの仕様書とRTLを取り込む','原本を登録し、仕様と RTL の版を確認する。',[['プロジェクト','project-open'],['仕様とRTL','mode-spec']]],
+  ['既存IPの仕様書とRTLを取り込む','プロジェクトの原本と版を確認し、取り込み台帳の未処理範囲を確認する。',[['プロジェクト','project-open'],['仕様書取り込み台帳','specification-inventory-open'],['原文棚卸し','source-inventory-open'],['仕様とRTL','mode-spec']]],
   ['仕様の未定義条件を発見する','未定義と到達不能を分けて原文を確認する。',[['決定表','decision-preview-open'],['原文マップ','source-map-open'],['人間レビュー','human-review-open']]],
   ['同時動作の仕様漏れを発見する','同時動作と例外の根拠を確認する。',[['動作組合せ','interaction-preview-open']]],
   ['複数サイクル動作の矛盾を発見する','順序と観測時点を確認する。',[['動作組合せ','interaction-preview-open'],['タイミング','timing-chart-open'],['形式検査','formal-verification-open']]],

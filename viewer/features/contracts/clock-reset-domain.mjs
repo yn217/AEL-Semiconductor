@@ -9,10 +9,10 @@ export function crossingsOfCell(matrix, key) {
   return (matrix?.crossings || []).filter((c) => c.sourceClock === source && c.destClock === dest);
 }
 
-// Targets in the order circuit, SDC, source, evidence; an undeclared link stays unlinked (null).
+// Targets in the order circuit, declaration, source, evidence; an undeclared link stays unlinked (null).
 export function linkTargets(crossing) {
   const links = crossing?.links || {};
-  return ['circuit', 'sdc', 'source', 'evidence'].map((kind) => ({ kind, ref: typeof links[kind] === 'string' && links[kind] ? links[kind] : null }));
+  return ['circuit', 'declaration', 'source', 'evidence'].map((kind) => ({ kind, ref: typeof links[kind] === 'string' && links[kind] ? links[kind] : null }));
 }
 
 // Cycles of different domains are never merged into one position.
@@ -22,7 +22,7 @@ export function sameCycleScope(a, b) {
 
 const UNDECIDED = '未判定';
 const shown = (v) => (v === null || v === undefined || v === 'unknown' ? UNDECIDED : String(v));
-const LINK_LABEL = { circuit: '同期回路', sdc: 'SDC', source: '原文', evidence: '証跡' };
+const LINK_LABEL = { circuit: '同期回路', declaration: '宣言元', source: '原文', evidence: '証跡' };
 
 export function acceptClockResetResponse(result, snapshot) {
   if (!result || typeof result !== 'object' || !Array.isArray(result.cells) || !Array.isArray(result.crossings)) return { ok: false, reason: 'invalid' };

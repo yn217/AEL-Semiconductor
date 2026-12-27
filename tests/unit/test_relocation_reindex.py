@@ -55,6 +55,21 @@ class RelocationReindexTest(unittest.TestCase):
                     self.assertEqual(moved.records[anchor_id]['snapshot'], anchor['snapshot'])
                     self.assertIn(anchor_id, moved.resolved)
                     self.assertEqual(moved.anchor_spans[anchor_id]['startLine'], span['startLine'] + 3)
+                    # A logic edit at the same location must invalidate the old
+                    # anchor even though the assignment name still exists.
+                    self.assertIn('!empty', needle)
+                    rtl.write_text(moved_text.replace(needle, needle.replace('!empty', 'empty')), encoding='utf8')
+                    changed = state.refresh()
+                    changed_candidate = relocate(changed.snapshot_id)
+                    self.assertEqual(changed_candidate['status'], 'missing')
+                    self.assertEqual(changed_candidate['candidates'], [])
+                    self.assertTrue(changed_candidate['candidateOnly'])
+                    self.assertIn(artifact, changed.stale)
+                    self.assertTrue(any(d['ruleId'] == 'ANC-001' and d['entityId'] == anchor_id
+                                        for d in changed.diagnostics))
+                    self.assertNotIn(anchor_id, changed.resolved)
+                    self.assertFalse(changed.trace_dock_index.anchors[anchor_id]['valid'])
+                    self.assertEqual(changed.records[anchor_id]['snapshot'], anchor['snapshot'])
                     rtl.write_text(moved_text + '\n' + needle + '\n', encoding='utf8')
                     duplicate = state.refresh()
                     ambiguous = relocate(duplicate.snapshot_id)

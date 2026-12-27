@@ -41,6 +41,10 @@ class SelectionSync(unittest.TestCase):
 
     def test_guards(self):
         m = msg("D", "d1", "diagram_element", dict(elementId="write_gate"))
+        for bad in (dict(m, correlationToken=[]), dict(m, artifactRef=dict(artifactId=[], revisionDigest="d1")),
+                    dict(m, selectionPayload=dict(elementId=[])),
+                    msg("W", "w1", "signal_slice", dict(signal=[], unit="ns"))):
+            self.assertEqual(self.run_(bad)["status"], "unsupported")
         self.assertEqual(self.run_(m, {"t"})["reason"], "loop")
         self.assertEqual(self.run_(dict(m, snapshotId="S0"))["status"], "rejected")
         self.assertEqual(self.run_(dict(m, profileId="Q"))["status"], "rejected")

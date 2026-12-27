@@ -232,6 +232,9 @@ class EngineTests(unittest.TestCase):
 
     def test_equality_and_case_equality(self):
         x = bits('10xz')
+        self.assertEqual(apply('==', x, x)['code'], 'XZ_COMPARISON')
+        self.assertEqual(apply('==', None, x)['code'], 'UNOBSERVED')
+        self.assertEqual(apply('<', bits('1111', True), bits('0001', False))['code'], 'WIDTH_MISMATCH')
         self.assertEqual(apply('==', x, x)['status'], 'unknown')
         self.assertEqual(apply('!=', x, x)['status'], 'unknown')
         self.assertTrue(val(apply('===', x, x))['value'])

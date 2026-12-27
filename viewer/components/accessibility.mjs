@@ -50,6 +50,20 @@ export function focusIfIdle(element, doc = document) {
   return true
 }
 
+// Recording may temporarily make a dialog inert or disable its action. Restore
+// the action when possible, otherwise announce the result at the status region.
+// Never move focus away from a control the user has since selected.
+export function restoreDecisionFocus(origin, status, doc = document, destination = null) {
+  if (!origin || !status?.isConnected) return false
+  const active = doc.activeElement
+  if (active && active !== doc.body && active !== doc.documentElement && active !== origin) return false
+  const preferred = destination || origin
+  const target = preferred.isConnected && !preferred.disabled && !preferred.closest?.('[hidden]') ? preferred : status
+  if (target === status) status.tabIndex = -1
+  if (active !== target) target.focus({preventScroll:true})
+  return true
+}
+
 // Return focus to the opener after a popup closes; never steal it when the user already moved elsewhere.
 export function returnFocus(opener, closedContainer, doc = document) {
   if (!opener || !opener.isConnected || opener.closest('[hidden]')) return false

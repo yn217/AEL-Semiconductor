@@ -5,14 +5,14 @@ import { runInNewContext } from 'node:vm'
 
 // Run the production event branch with a controllable transport. The stub
 // deliberately does not honor abort, as an already delivered reply can race.
-const source = readFileSync(new URL('../viewer/app/app.js', import.meta.url), 'utf8')
+const source = readFileSync(new URL('../viewer/app/app.js', import.meta.url), 'utf8').replace(/\r\n/g,'\n')
 function between(start, end) {
   const from = source.indexOf(start)
   const to = source.indexOf(end, from + start.length)
   assert.ok(from >= 0 && to > from, 'Find the production handler')
   return source.slice(from, to)
 }
-const cancel = between('function cancelNavigation(){', 'function failedWindow(){')
+const cancel = between('function cancelNavigation(', 'function failedWindow(){')
 const cancelEvidence = between('function cancelEvidencePatternPage(){', 'let swapped=false')
 const handler = between("  const linkPage=e.target.closest('[data-link-page]')", "  const hit=e.target.closest('[data-hit]')")
 
@@ -23,9 +23,11 @@ function setup() {
   const rows = new Map(['A','B'].map(id => [id, {remoteId:id, targetCount:101, targets:[], offset:0}]))
   const vm = runInNewContext(`
     let navigation=0, linkRequest=null, linkOffset=0, pendingWindow=null, restoring=false, restoreView=null
+    let hitRequest=0, hitController=null
     const historySourcePositions=new Map()
     let relatedNavigation=null, restoringReloadPositions=false
     const selectionLookup={cancel(){}}, sourcePrefetch={cancel(){}}, browse='/api/browse/'
+    const quickIntents={cancel(){}}
     const $=id=>id==='links'?links:id==='notice'?notice:{}
     const db=new Map([['A',{id:'A'}], ['B',{id:'B'}]])
     const implementation=owner=>rows.get(owner.id)

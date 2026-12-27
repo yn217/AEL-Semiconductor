@@ -1,0 +1,62 @@
+"""Candidate downstream work for a specification draft. No execution is inferred."""
+
+
+def obligation_work(model, standing):
+    """Resolve explicit checkpoint/obligation references and scoped trace approvals."""
+    records = getattr(model, 'records', {}) or {}
+    profile = getattr(model, 'profile', None)
+    reviews = getattr(model, 'reviews', {}) or {}
+    valid = getattr(model, 'valid_traces', None)
+    obligations = {key: records[key] for key in standing['obligations'] if key in records}
+    if not obligations:
+        return {}
+    owners = {ob['requirementId'] for ob in obligations.values()}
+    checkpoints = {key: [] for key in obligations}
+
+    def active(record):
+        return (record.get('lifecycle') != 'deprecated'
+                and (not profile or profile in record.get('profiles', [profile]))
+                and (not profile or profile in record.get('scope', [profile])))
+
+    for pid, pattern in records.items():
+        if pattern.get('kind') != 'VerificationPattern' or not active(pattern):
+            continue
+        for checkpoint in pattern.get('expected', ()):
+            for oid in set(checkpoint.get('obligationRefs', ())) & obligations.keys():
+                checkpoints[oid].append((pid, checkpoint['id']))
+
+    links = {rid: [] for rid in owners}
+    for tid, trace in records.items():
+        if (trace.get('kind') != 'Trace' or not active(trace)
+                or valid is not None and tid not in valid):
+            continue
+        source = trace.get('from', {})
+        if source.get('id') in owners:
+            decision = (reviews.get(tid) or {}).get('decision')
+            if decision != 'rejected':
+                links[source['id']].append((trace, decision))
+
+    result = {}
+    for oid, ob in sorted(obligations.items()):
+        rid = ob['requirementId']
+        acceptance = ob.get('acceptanceId')
+        scoped = [(trace, decision) for trace, decision in links[rid]
+                  if trace.get('from', {}).get('fieldId') in (None, acceptance)]
+        rtl = [decision for trace, decision in scoped if trace.get('relation') == 'implemented_by'
+               and records.get(trace.get('to', {}).get('id'), {}).get('artifactKind') == 'rtl']
+        expected = sorted(set(checkpoints[oid]))
+        approved = set()
+        candidates = set()
+        for trace, decision in scoped:
+            if trace.get('relation') != 'verified_by':
+                continue
+            target = trace.get('to', {})
+            matches = {(pid, cp) for pid, cp in expected
+                       if target.get('id') == pid and target.get('fieldId') in (None, cp)}
+            (approved if decision == 'approved' else candidates).update(matches)
+        verification = ('approved' if expected and len(approved) == len(expected) else
+                        'partial' if approved else 'candidate_only' if candidates else 'no_link')
+        result[oid] = dict(requirementId=rid, patternIds=sorted({pid for pid, _ in expected}),
+                           rtl='approved' if 'approved' in rtl else 'candidate_only' if rtl else 'no_link',
+                           verification=verification, execution='not_assessed')
+    return result

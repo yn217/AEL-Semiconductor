@@ -62,3 +62,18 @@ class OnboardingDryRunTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+class LinkedSidecarTest(unittest.TestCase):
+    def test_linked_sidecar_directory_is_not_read(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp) / "project"
+            outside = Path(tmp) / "outside"
+            root.mkdir()
+            outside.mkdir()
+            try:
+                (root / ".sael").symlink_to(outside, target_is_directory=True)
+            except OSError:
+                self.skipTest("Directory symlinks unavailable")
+            result = od.dry_run(root)
+            self.assertIn("Linked sidecar directory denied", result["problems"])
+            self.assertTrue(result["sourceHashesUnchanged"])

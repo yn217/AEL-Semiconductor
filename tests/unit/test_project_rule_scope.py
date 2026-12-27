@@ -44,6 +44,36 @@ class Vectors(unittest.TestCase):
 
 
 class Resolve(unittest.TestCase):
+    def test_exact_revision_and_profile_are_required_for_a_pin(self):
+        packs = [dict(pack(1, "same"), profiles=["A"]), dict(pack(2, "same"), profiles=["A"]),
+                 dict(pack(3, "other"), profiles=["B"])]
+        ambiguous = prs.resolve_packs(packs, {"team.fifo": "same"}, "P1", "A", NOW)
+        self.assertEqual([p["status"] for p in ambiguous],
+                         ["version_ambiguous", "version_ambiguous", "out_of_scope"])
+        pinned = prs.resolve_packs(packs, {"team.fifo": {"revision": 2, "digest": "same"}}, "P1", "A", NOW)
+        self.assertEqual([p["status"] for p in pinned], ["version_mismatch", "applied", "out_of_scope"])
+
+    def test_conflicting_content_and_unknown_profile_never_apply(self):
+        packs = [pack(1, "one"), pack(1, "two"), dict(pack(2, "three"), profiles=None)]
+        result = prs.resolve_packs(packs, {"team.fifo": {"revision": 1, "digest": "one"}}, "P1", "A", NOW)
+        self.assertEqual([p["status"] for p in result], ["revision_conflict", "revision_conflict", "unknown_scope"])
+
+    def test_waiver_cannot_apply_to_another_project_or_revision(self):
+        scope = {"project": "P1", "profile": "A", "revision": 1, "digest": "old"}
+        waiver = dict(approved=True, scope=scope, expiry="2030-06-01T00:00:00Z")
+        packs = [pack(1, "old", waiver=waiver), dict(pack(2, "new", waiver=waiver), project="P2")]
+        result = prs.resolve_packs(packs, {"team.fifo": {"revision": 2, "digest": "new"}}, "P1", "A", NOW)
+        self.assertEqual([p["status"] for p in result], ["version_mismatch", "out_of_scope"])
+        self.assertEqual([p["waiverState"] for p in result], ["scope_mismatch", "scope_mismatch"])
+
+    def test_waiver_is_bound_to_revision_even_with_identical_digest(self):
+        scope = {"project": "P1", "profile": "A", "revision": 1, "digest": "same"}
+        waiver = dict(approved=True, scope=scope, expiry="2030-06-01T00:00:00Z")
+        result = prs.resolve_packs([pack(2, "same", waiver=waiver)],
+                                   {"team.fifo": {"revision": 2, "digest": "same"}}, "P1", "A", NOW)
+        self.assertEqual(result[0]["status"], "applied")
+        self.assertEqual(result[0]["waiverState"], "scope_mismatch")
+
     def test_versions_and_projects(self):
         packs = [pack(1, "d1"), pack(2, "d2"), dict(pack(2, "d2"), project="P2")]
         r = prs.resolve_packs(packs, {"team.fifo": "d2"}, "P1", "A", NOW)
@@ -54,7 +84,7 @@ class Resolve(unittest.TestCase):
         self.assertEqual([x["status"] for x in r], ["not_adopted", "not_approved"])
 
     def test_waiver_scope_and_expiry(self):
-        s = {"project": "P1", "profile": "A", "digest": "d1"}
+        s = {"project": "P1", "profile": "A", "revision": 1, "digest": "d1"}
         w = dict(approved=True, scope=s, expiry="2030-06-01T00:00:00Z")
         ad = {"team.fifo": "d1"}
         r = prs.resolve_packs([pack(1, "d1", waiver=w)], ad, "P1", "A", NOW)
@@ -72,6 +102,7 @@ class MissingEvidenceTest(unittest.TestCase):
         self.assertEqual(prs.freshness({}, {})["freshness"], "stale")
         self.assertEqual(prs.waiver_state({"approved": "false"}, {}, NOW), "none")
         self.assertEqual(prs.check_override(False, "a", "a", "false", True), "override_unapproved")
+        self.assertEqual(prs.check_override(False, None, None, True, True), "override_parent_mismatch")
 
 
 if __name__ == "__main__":

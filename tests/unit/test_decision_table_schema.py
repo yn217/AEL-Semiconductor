@@ -50,7 +50,10 @@ def anchors_of(table):
 
 
 def stub_for(table):
-    records = [dict(id=table["componentRef"], kind="Component")]
+    records = [dict(id=table["componentRef"], kind="Component", lifecycle="draft", profiles=["default"])]
+    records += [dict(id=domain, kind="DomainDefinition", lifecycle="draft", profileId="default",
+                     clock=dict(componentRef=table["componentRef"]))
+                for domain in {item["domainRef"] for item in table["axes"] + table["outputs"]}]
     records += [dict(id=a, kind="Anchor") for a in anchors_of(table)]
     return Stub(records)
 
@@ -106,11 +109,83 @@ class DecisionTableSchemaTest(unittest.TestCase):
             else:
                 self.assertTrue([d for d in model.diagnostics if d["ruleId"] == "SCH-001"])
 
+    def test_real_loader_checks_table_domains_and_reads_legacy_records(self):
+        table = valid_table()
+        domain = copy.deepcopy(next(c["record"] for c in CASES
+                                    if c["valid"] and c["record"]["kind"] == "DomainDefinition"))
+
+        def use_fixture_refs(value):
+            if isinstance(value, dict):
+                for key, item in value.items():
+                    if key == "componentRef":
+                        value[key] = "CMP-FIFO"
+                    elif key in ("sourceAnchorRefs", "priorityAnchorRefs"):
+                        value[key] = ["ANC-SPEC-003-A"] if item else []
+                    else:
+                        use_fixture_refs(item)
+            elif isinstance(value, list):
+                for item in value:
+                    use_fixture_refs(item)
+
+        use_fixture_refs(table)
+        use_fixture_refs(domain)
+        with tempfile.TemporaryDirectory() as folder:
+            project = Path(folder) / "p"
+            shutil.copytree(ROOT / "examples/sync_fifo", project,
+                            ignore=shutil.ignore_patterns(".sael-cache", ".sael-workbench"))
+            table_path = project / ".sael/model/DT-FIFO.json"
+            table_path.write_text(json.dumps(table), "utf8")
+            (project / ".sael/model/CLK-FIFO.json").write_text(json.dumps(domain), "utf8")
+            model = model_loader.load(project)
+            self.assertIn("CMP-FIFO", model.records)
+            self.assertIn(table["id"], model.records)
+            self.assertFalse([d for d in model.diagnostics if d["entityId"] == table["id"]])
+            table["outputs"][0]["domainRef"] = "CMP-FIFO"
+            table_path.write_text(json.dumps(table), "utf8")
+            model = model_loader.load(project)
+            self.assertTrue(any(d["ruleId"] == "REF-001" and d["entityId"] == table["id"]
+                                and "CMP-FIFO" in d["message"] for d in model.diagnostics))
+
     def test_loader_accepts_table_with_resolvable_references(self):
         table = valid_table()
         stub = stub_for(table)
         stub.check(table)
         self.assertEqual(stub.diagnostics, [])
+
+    def test_component_profile_and_observable_component_are_checked(self):
+        table = valid_table()
+        stub = stub_for(table)
+        stub.records[table["componentRef"]]["profiles"] = ["other"]
+        table["outputs"][0]["observable"]["componentRef"] = "COMP-OTHER"
+        stub.records["COMP-OTHER"] = dict(id="COMP-OTHER", kind="Component", lifecycle="deprecated", profiles=["default"])
+        stub.check(table)
+        self.assertEqual(sum(rule == "REF-001" for rule, _ in stub.diagnostics), 2)
+
+    def test_component_changes_are_in_review_dependency_closure(self):
+        table = valid_table()
+        table["outputs"][0]["observable"]["componentRef"] = "COMP-OTHER"
+        stub = stub_for(table)
+        stub.records[table["id"]] = table
+        deps = model_loader.Model.review_dependencies(stub, table["id"])
+        self.assertIn(table["componentRef"], deps)
+        self.assertIn("COMP-OTHER", deps)
+        for item in table["axes"] + table["outputs"]:
+            self.assertIn(item["domainRef"], deps)
+
+    def test_domains_must_exist_with_matching_kind_and_profile(self):
+        table = valid_table()
+        domain_id = table["axes"][0]["domainRef"]
+        for replacement in (None, dict(kind="Component", profiles=["default"]),
+                            dict(kind="DomainDefinition", profileId="other"),
+                            dict(kind="DomainDefinition", profileId="default", lifecycle="deprecated")):
+            with self.subTest(replacement=replacement):
+                stub = stub_for(table)
+                if replacement is None:
+                    stub.records.pop(domain_id)
+                else:
+                    stub.records[domain_id] = dict(id=domain_id, **replacement)
+                stub.check(table)
+                self.assertTrue(any(rule == "REF-001" and domain_id in msg for rule, msg in stub.diagnostics))
 
     def test_loader_reports_dangling_and_inconsistent_references(self):
         table = valid_table()

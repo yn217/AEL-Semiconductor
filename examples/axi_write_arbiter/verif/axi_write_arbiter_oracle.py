@@ -16,7 +16,7 @@ def edge(**kw):
          "m_awvalid": 0, "m_awready": 0, "m_aw": None,
          "s_wvalid": [0, 0], "s_wready": [0, 0], "s_w": [None, None],
          "m_wvalid": 0, "m_wready": 0, "m_w": None,
-         "m_bvalid": 0, "m_bid": 0, "s_bvalid": [0, 0], "s_bready": [0, 0],
+         "m_bvalid": 0, "m_bid": 0, "m_bresp": 0, "s_bid": 0, "s_bresp": 0, "s_bvalid": [0, 0], "s_bready": [0, 0],
          "m_bready": 0}
     e.update(kw)
     return e
@@ -118,6 +118,10 @@ class Oracle:
             c(cyc, "b-routed-to-owner", ["REQ-AWA-005"],
               {"s_bvalid": exp_bv, "m_bready": e["s_bready"][o]},
               {"s_bvalid": e["s_bvalid"], "m_bready": e["m_bready"]})
+            if e["m_bvalid"]:
+                c(cyc, "b-response-payload", ["REQ-AWA-005"],
+                  {"id": e["m_bid"], "resp": e["m_bresp"]},
+                  {"id": e["s_bid"], "resp": e["s_bresp"]})
             c(cyc, "next-aw-refused-until-b", ["REQ-AWA-005", "REQ-AWA-001"],
               {"s_awready": zero2, "s_wready": zero2},
               {"s_awready": e["s_awready"], "s_wready": e["s_wready"]})

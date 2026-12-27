@@ -33,6 +33,33 @@ def push(i, vc, typ, data):
 
 
 class OracleTest(unittest.TestCase):
+    def test_credit_boundary_matrix_isolated_per_vc(self):
+        # Independent arithmetic over the specified pre-edge credit table.
+        for vc in range(2):
+            for pre in range(5):
+                for send in range(2):
+                    for returned in range(2):
+                        if send and pre == 0:
+                            continue  # forbidden send is tested separately
+                        with self.subTest(vc=vc, pre=pre, send=send, returned=returned):
+                            o = orc.Oracle()
+                            o.credit[vc] = pre
+                            o.credit[1-vc] = 2
+                            if send:
+                                o.step(rec(**push(0, vc, orc.SINGLE, 42)))
+                            returns = [0, 0]
+                            returns[vc] = returned
+                            returns[1-vc] = 1
+                            invalid = returned and not send and pre == 4
+                            flags = [0, 0]
+                            flags[vc] = int(invalid)
+                            o.step(rec(out_valid=send, out_ready=send, out_vc=vc,
+                                       out_type=orc.SINGLE, out_data=42,
+                                       credit_return=returns, credit_violation=flags))
+                            self.assertEqual(o.errors, [])
+                            self.assertEqual(o.credit[vc], pre if invalid else pre - send + returned)
+                            self.assertEqual(o.credit[1-vc], 3)
+
     def test_orphan_body_and_tail_are_environment_violations_until_reset(self):
         for typ in (orc.BODY, orc.TAIL):
             with self.subTest(typ=typ):

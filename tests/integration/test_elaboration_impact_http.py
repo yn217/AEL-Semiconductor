@@ -65,6 +65,36 @@ class ElaborationImpactHttp(unittest.TestCase):
         self.assertEqual(job['state'], 'completed')
         self.assertTrue(self.elaborate(snapshot)['items'])
 
+    def test_failed_job_separates_unresolved_from_unselected(self):
+        rtl = self.project / 'rtl' / 'sync_fifo.sv'
+        source = rtl.read_text(encoding='utf-8')
+        position = source.rfind('endmodule')
+        self.assertGreater(position, 0)
+        rtl.write_text(source[:position] + '\nimport missing_pkg::*;\n'
+                       'if (0) begin : unused_branch wire ignored_signal; end\n'
+                       + source[position:], encoding='utf-8')
+        self.state.publish(model_loader.load(self.project))
+        snapshot = self.state.versions[0].snapshot_id
+        headers = {'Origin': self.base, 'X-SAEL-Session': self.state.token, 'X-SAEL-Confirm': 'yes',
+                   'Content-Type': 'application/json'}
+        request = Request(self.base + '/api/v1/elaboration/jobs', headers=headers,
+                          data=json.dumps({'snapshotId': snapshot}).encode())
+        with urlopen(request, timeout=10) as response:
+            job = json.loads(response.read())['data']
+        deadline = time.monotonic() + 30
+        while job['state'] in ('queued', 'running') and time.monotonic() < deadline:
+            time.sleep(.1)
+            request = Request(self.base + '/api/v1/elaboration/jobs/' + job['jobId'] + '?snapshot=' + snapshot,
+                              headers={'X-SAEL-Session': self.state.token})
+            with urlopen(request, timeout=10) as response:
+                job = json.loads(response.read())['data']
+        self.assertEqual(job['state'], 'failed')
+        self.assertEqual(job['errorCode'], 'not_publishable')
+        self.assertTrue(any(s['kind'] == 'package' and s['name'] == 'missing_pkg' for s in job['failedScopes']))
+        self.assertTrue(any(s['name'] == 'unused_branch' for s in job['unselected']))
+        self.assertFalse(any(s.get('name') == 'unused_branch' for s in job['failedScopes']))
+        self.assertIsNone(getattr(self.state.versions[0], 'elaboration_result', None))
+
     def test_background_impact_reuses_worker_input(self):
         baseline = self.state.versions[0]
         self.elaborate(baseline.snapshot_id)

@@ -3,6 +3,13 @@ import {sourceColumnForTextNode} from '../../rendering/trace-edges.mjs'
 
 // Resolve a DOM selection endpoint to the original Unicode source position.
 export function sourceSelectionPoint(node,offset,bias='start'){
+  // DOM offsets use UTF-16. A boundary inside a surrogate pair cannot name
+  // a source column, so do not silently move it to a neighboring character.
+  if(node?.nodeType===3){
+    const text=node.data
+    if(!Number.isSafeInteger(offset)||offset<0||offset>text.length||
+      (offset>0&&offset<text.length&&/[\uD800-\uDBFF]/.test(text[offset-1])&&/[\uDC00-\uDFFF]/.test(text[offset])))return null
+  }
   const element=node?.nodeType===1?node:node?.parentElement
   const row=element?.closest('.row,.raw')
   if(!row||row.firstChild?.contains(node))return null

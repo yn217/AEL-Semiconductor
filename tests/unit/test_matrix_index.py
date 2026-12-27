@@ -172,6 +172,33 @@ class MatrixIndexTest(unittest.TestCase):
             row = MatrixIndex(records, profile).page(size=1)['items'][0]
             self.assertEqual('証跡不足' not in row['flags'], sufficient)
 
+    def test_historical_failure_and_implementation_are_independent(self):
+        profile, records = fixture(1, 1)
+        trace = next(r for r in records if r['kind'] == 'Trace')
+        trace['reviewState'] = 'approved'
+        obligation = next(r for r in records if r['kind'] == 'VerificationObligation')
+        records.extend([
+            {'id': 'VP', 'kind': 'VerificationPattern', 'profiles': [profile],
+             'expected': [{'id': 'CP', 'expected': 'read', 'obligationRefs': [obligation['id']]}]},
+            {'id': 'OLD', 'kind': 'EvidenceRun', 'runId': 'old', 'profileId': profile,
+             'provenance': 'imported', 'freshness': 'stale',
+             'results': [{'patternId': 'VP', 'checkpointId': 'CP', 'status': 'fail', 'artifactId': 'ART', 'reason': 'old'}]},
+            {'id': 'NEW', 'kind': 'EvidenceRun', 'runId': 'new', 'profileId': profile,
+             'provenance': 'imported', 'freshness': 'current',
+             'results': [{'patternId': 'VP', 'checkpointId': 'CP', 'status': 'pass', 'artifactId': 'ART', 'reason': 'new'}]},
+        ])
+        row = MatrixIndex(records, profile).page(size=1)['items'][0]
+        self.assertNotIn('FAIL 記録', row['flags'])
+        self.assertEqual(row['implementation'][0]['state'], 'confirmed')
+        self.assertEqual([r['freshness'] for r in row['executionEvidence'][0]['runs']], ['stale', 'current'])
+        records[-1]['results'][0]['status'] = 'fail'
+        row = MatrixIndex(records, profile).page(size=1)['items'][0]
+        self.assertIn('FAIL 記録', row['flags'])
+        trace['reviewState'] = 'proposed'
+        row = MatrixIndex(records, profile).page(size=1)['items'][0]
+        self.assertEqual(row['implementation'][0]['state'], 'candidate')
+        self.assertIn('FAIL 記録', row['flags'])
+
     def test_search_refinement_reuses_candidates(self):
         profile, records = fixture(20, 0)
         index = MatrixIndex(records, profile)

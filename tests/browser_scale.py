@@ -204,7 +204,9 @@ def run(project, samples, channel=None, allow_bundles=False, url=None, auto_foll
                         const sample=await new Promise((resolve,reject)=>{
                           const start=performance.now()
                           let specMs=null,rtlMs=null,done=false
-                          const timer=setTimeout(()=>finish(Error('Follow timeout '+id)),15000)
+                          const timer=setTimeout(()=>finish(Error('Follow timeout '+JSON.stringify({id,specMs,rtlMs,
+                            follow:document.querySelector('#follow')?.getAttribute('aria-pressed'),
+                            notice:document.querySelector('#notice')?.textContent}))),15000)
                           function finish(error){
                             if(done)return
                             done=true;clearTimeout(timer);window.removeEventListener('sael:pane-rendered',on)
@@ -214,16 +216,7 @@ def run(project, samples, channel=None, allow_bundles=False, url=None, auto_foll
                             const d=e.detail
                             if(d.requirementId!==id||!d.hydrated)return
                             if(d.pane==='spec'&&!d.windowMove&&d.linked&&specMs===null)specMs=performance.now()-start
-                            if(d.pane==='rtl'&&d.linked){
-                              const bar=document.querySelector('#links')
-                              const link=[...bar.querySelectorAll('button[data-id]')].find(b=>b.textContent.includes('承認済'))
-                              const line=Number(link?.textContent.match(/ L([0-9]+)/)?.[1]||0)
-                              const pane=document.querySelector('#rtl')
-                              const row=pane.querySelector('[data-source-line="'+line+'"][data-linked="1"]')
-                              const r=row?.getBoundingClientRect(),p=pane.getBoundingClientRect()
-                              if(bar.dataset.owner===id&&line&&r&&r.bottom>p.top&&r.top<p.bottom)
-                                rtlMs=performance.now()-start
-                            }
+                            if(d.pane==='rtl'&&d.linked&&d.painted)rtlMs=performance.now()-start
                             if(specMs!==null&&rtlMs!==null)finish()
                           }
                           window.addEventListener('sael:pane-rendered',on)

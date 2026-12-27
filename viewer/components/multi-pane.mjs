@@ -44,12 +44,13 @@ export function setFollow(ws,paneId,on){
   return next
 }
 
-// A reveal is programmatic: it moves follow-on panes only and never records history.
-export function applyReveal(ws,paneId,tab,viewState){
+// Automatic reveals respect Follow and pin. An explicit choice can open another
+// tab while retaining the pinned tab. History is recorded by the navigation caller.
+export function applyReveal(ws,paneId,tab,viewState,{explicit=false}={}){
   const target=pane(ws,paneId)
-  if(!target||target.followMode==='off')return {ws,applied:false}
+  if(!target||(!explicit&&target.followMode==='off'))return {ws,applied:false}
   const key=tabKey(tab)
-  if(target.pinned.includes(target.activeTab)&&target.activeTab!==key)return {ws,applied:false}
+  if(!explicit&&target.pinned.includes(target.activeTab)&&target.activeTab!==key)return {ws,applied:false}
   if(tab.snapshotId!==ws.context.snapshotId||tab.profileId!==ws.context.profileId)return {ws,applied:false}
   const next=clone(ws), copy=pane(next,paneId)
   if(!copy.tabs.some(item=>tabKey(item)===key))copy.tabs.push(tab)

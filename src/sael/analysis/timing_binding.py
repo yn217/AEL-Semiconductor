@@ -57,6 +57,11 @@ def load(index_path):
 
 
 def check_version(binding, request, meta):
+    if (any(not isinstance(binding.get(key), str) or not binding[key].strip()
+            for key in ('timingId', 'sourceRevision', 'contentHash', 'waveHash'))
+            or any(not isinstance(request.get(key), str) or not request[key].strip()
+                   for key in ('timingId', 'revision', 'contentHash'))):
+        return fail('invalidRequest', reason='versionIdentity')
     if request.get("timingId") != binding.get("timingId"):
         return fail("versionMismatch", reason="timingId")
     if (request.get("revision") != binding.get("sourceRevision")
@@ -88,8 +93,8 @@ def resolve(binding, request, meta, wave_signals):
     if bad:
         return bad
     ids = request.get("signalIds")
-    if (not isinstance(ids, list) or not 1 <= len(ids) <= MAX_SIGNALS or len(set(ids)) != len(ids)
-            or not all(isinstance(i, str) for i in ids)):
+    if (not isinstance(ids, list) or not 1 <= len(ids) <= MAX_SIGNALS
+            or not all(isinstance(i, str) and i for i in ids) or len(set(ids)) != len(ids)):
         return fail("invalidRequest", reason="signalIds")
     start, end = request.get("cycleStart"), request.get("cycleEnd")
     if not (is_int(start) and is_int(end) and start <= end):
@@ -121,7 +126,12 @@ def resolve(binding, request, meta, wave_signals):
             (missing if not found else mismatched).append(chart_id)
             continue
         sid, width = found[0]
-        if entry.get("width") != width:
+        if not is_int(entry.get("width"), 1) or entry["width"] != width:
+            mismatched.append(chart_id)
+            continue
+        owners = [s for s in declared.values() if s.get('wavePath') == entry['wavePath']
+                  and s.get('width') == width and s.get('domainId') == domain_id]
+        if len(owners) != 1:
             mismatched.append(chart_id)
             continue
         mapped.append(dict(signalId=chart_id, waveSignalId=sid, wavePath=entry["wavePath"], width=width))
@@ -153,10 +163,12 @@ def reverse(binding, meta, wave_signals, wave_signal_id, tick, domain_id, chart_
     if wave_signal_id not in names:
         return fail("missing", waveSignalId=wave_signal_id)
     name, width = names[wave_signal_id]
-    owners = [s for s in declared.values() if s.get("wavePath") == name and s.get('width') == width
+    owners = [s for s in declared.values() if s.get("wavePath") == name and is_int(s.get('width'), 1) and s['width'] == width
               and s.get("domainId") == domain_id]
     if len(owners) != 1:
         return fail("domainOrSignalMismatch", waveSignalId=wave_signal_id)
+    if not is_int(tick) or tick > int(meta.get('end', -1)):
+        return fail('outOfRange', tick=tick)
     converted = tick_to_cycle(domain, tick)
     if converted is None:
         return fail("outOfRange", tick=tick)

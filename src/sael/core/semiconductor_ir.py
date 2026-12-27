@@ -7,6 +7,7 @@ Separate from the MVP schema v1.
 """
 import copy
 import threading
+import tempfile
 from hashlib import sha256
 from types import MappingProxyType
 import json
@@ -50,6 +51,8 @@ TARGET_KINDS = {"typeRef": ("Type",), "definitionRef": ("DesignUnit",), "parentR
                 "processRef": ("Process",), "portRefs": ("Port",), "domainRefs": ("Domain",),
                 "assignmentRefs": ("Assignment",), "parameterRefs": ("Signal",), "connectionRef": ("Connection",),
                 "sourceEndpoints": ("Endpoint",), "targetEndpoints": ("Endpoint",)}
+TARGET_KINDS.update({"fieldTypeRef": ("Type",), "sourceEndpointId": ("Endpoint",),
+                     "targetEndpointId": ("Endpoint",)})
 OWNER_KINDS = {"Port": ("DesignUnit",), "Signal": ("DesignUnit",), "Process": ("DesignUnit",)}
 
 # kind -> (required fields, fields that hold references to other nodes)
@@ -276,7 +279,7 @@ def _connection_errors(node, err):
         err("bitMapping", "must be a list of segments")
     else:
         keys = set(SEGMENT_KEYS)
-        target_bits = set()
+        target_ranges = {}
         for i, seg in enumerate(node["bitMapping"]):
             p = "bitMapping[%d]" % i
             if not isinstance(seg, dict) or not keys <= set(seg) <= keys | set(DECLARED_RANGE_KEYS):
@@ -307,11 +310,11 @@ def _connection_errors(node, err):
                     err(p + ".length", "exceeds the target width %d" % widths[1])
             if _is_id(seg["targetEndpointId"]) and _is_int(seg["targetLsbOffset"]) and seg["targetLsbOffset"] >= 0 \
                     and _is_int(seg["length"]) and seg["length"] >= 1:
-                span = {(seg["targetEndpointId"], bit)
-                        for bit in range(seg["targetLsbOffset"], seg["targetLsbOffset"] + seg["length"])}
-                if span & target_bits:
+                lo, hi = seg["targetLsbOffset"], seg["targetLsbOffset"] + seg["length"]
+                ranges = target_ranges.setdefault(seg["targetEndpointId"], [])
+                if any(lo < end and start < hi for start, end in ranges):
                     err(p, "target bits are already mapped by an earlier segment")
-                target_bits |= span
+                ranges.append((lo, hi))
     _span_errors(node["sourceSpans"], err, "sourceSpans")
 
 
@@ -365,10 +368,12 @@ def validate_node(node):
     if not isinstance(node, dict):
         return [("", "node must be an object")]
     kind = node.get("kind")
-    if kind not in SPECS:
+    if not isinstance(kind, str) or kind not in SPECS:
         return [("kind", "unknown node kind %r" % (kind,))]
     required, _ = SPECS[kind]
     allowed = set(COMMON) | set(required) | set(OPTIONAL.get(kind, ()))
+    if node.get("layer") == "intent":
+        allowed.update(("specVersion", "basis"))
     if node.get("layer") == "evidence":
         allowed.add("observation")
     for field in sorted(set(node) - allowed):
@@ -382,6 +387,10 @@ def validate_node(node):
         return errors
     if not _is_id(node["id"]):
         err("id", "invalid ID")
+    if node.get("layer") == "intent":
+        for field in ("specVersion", "basis"):
+            if field in node and not _nonempty(node[field]):
+                err(field, "must be non-empty")
     if node["layer"] not in LAYERS:
         err("layer", "must be one of %s" % ", ".join(LAYERS))
     if node["quality"] not in QUALITIES:
@@ -400,7 +409,8 @@ def validate_node(node):
     for field in refs:
         if field in node:
             value = node[field]
-            ok = _id_list(value) if isinstance(value, list) else (_is_id(value) or (value is None and field in ("parentRef", "instanceRef")))
+            is_list = field.endswith("Refs") or field in ("sourceEndpoints", "targetEndpoints")
+            ok = _id_list(value) if is_list else (_is_id(value) or (value is None and field == "parentRef"))
             if not ok:
                 err(field, "must be an ID%s" % (" list" if field.endswith("Refs") else ""))
     for field in required:
@@ -579,19 +589,112 @@ def candidate_schema():
                    "processKind": "processKind", "updatePhase": "updatePhase", "domainKind": "domainKind",
                    "edge": "edge", "resourceKind": "resourceKind", "dependencyKind": "dependencyKind",
                    "certainty": "certainty"}
+    def schema_ref(name):
+        return {"$ref": "#/$defs/" + name}
+
+    def object_schema(properties, required=None):
+        return {"type": "object", "properties": properties, "required": list(required or properties),
+                "additionalProperties": False}
+
+    def array_of(items, **constraints):
+        return {"type": "array", "items": items, **constraints}
+
+    text = {"type": "string", "minLength": 1}
+    integer = {"type": "integer"}
+    natural = {"type": "integer", "minimum": 0}
+    positive = {"type": "integer", "minimum": 1}
+    ids = array_of(id_ref, uniqueItems=True)
+    span = props["origin"]["properties"]["sourceSpans"]["items"]
+    declared = object_schema({"left": integer, "right": integer})
+    width_text = {"type": "string", "pattern": "^[1-9][0-9]*$"}
+    nullable_width = {"anyOf": [width_text, {"type": "null"}]}
+    selection = {"oneOf": [object_schema({"kind": {"const": "whole"}}),
+                            object_schema({"kind": {"const": "packed_slice"}, "left": integer, "right": integer}),
+                            object_schema({"kind": {"const": "unpacked_index"}, "index": integer}),
+                            object_schema({"kind": {"const": "dynamic"}, "certainty": {"const": "unknown"}}),
+                            object_schema({"kind": {"const": "dynamic"}, "certainty": {"enum": ["unknown", "conservative"]},
+                                           "low": integer, "high": integer})]}
+    segment_props = {"sourceEndpointId": id_ref, "targetEndpointId": id_ref, "sourceLsbOffset": natural,
+                     "targetLsbOffset": natural, "length": positive, "order": {"enum": list(ENUMS["order"])},
+                     "sourceDeclaredRange": declared, "targetDeclaredRange": declared}
+    segment = object_schema(segment_props, ("sourceEndpointId", "targetEndpointId", "sourceLsbOffset",
+                                           "targetLsbOffset", "length", "order"))
+    connection_conversion = object_schema({"kind": {"enum": list(ENUMS["conversion"])},
+                                          "sourceWidth": nullable_width, "targetWidth": nullable_width})
+    dimension = object_schema({"packed": array_of(declared),
+                               "unpacked": array_of(object_schema({"count": positive,
+                                   "direction": {"enum": list(ENUMS["indexDirection"])}}))})
+    field_schemas = {
+        "name": text, "declarationRefs": ids, "parameterRefs": ids, "portRefs": ids,
+        "definitionRef": id_ref, "unresolvedReason": text, "parentRef": {"anyOf": [id_ref, {"type": "null"}]},
+        "pathSegments": array_of(text, minItems=1), "parameterBindings": {"type": "object"},
+        "ownerRef": id_ref, "typeRef": id_ref, "domainRefs": ids, "unsupportedReason": text,
+        "typeKind": {"enum": list(TYPE_KINDS)}, "width": nullable_width, "widthReason": text,
+        "dimensions": dimension, "unit": {"anyOf": [text, {"type": "null"}]}, "domain": {"anyOf": [text, {"type": "null"}]},
+        "refKind": {"enum": sorted(SPECS)}, "fields": array_of(object_schema({"name": text, "typeRef": id_ref,
+                                                                                "required": {"type": "boolean"}})),
+        "instanceRef": id_ref, "portOrSignalRef": id_ref, "selection": selection,
+        "sourceEndpoints": array_of(id_ref, minItems=1, uniqueItems=True),
+        "targetEndpoints": array_of(id_ref, minItems=1, uniqueItems=True),
+        "bitMapping": array_of(segment), "sourceSpans": array_of(span),
+        "eventRefs": ids, "assignmentRefs": ids, "targetRef": id_ref, "exprRef": id_ref,
+        "guardRefs": ids, "processRef": id_ref, "signalRef": id_ref, "relationRefs": ids,
+        "phaseRefs": ids, "resourceRefs": ids, "effectRefs": ids,
+        "identityKeys": array_of(text, minItems=1), "fromRef": id_ref, "toRef": id_ref,
+        "connectionRef": id_ref, "sourceEndpointId": id_ref, "targetEndpointId": id_ref,
+        "sourceWidth": {"anyOf": [positive, {"const": "unknown"}]},
+        "targetWidth": {"anyOf": [positive, {"const": "unknown"}]},
+    }
     branches = []
     for kind, (required, _) in sorted(SPECS.items()):
         kind_props = {"kind": {"const": kind}}
         for field in required:
             if field in enum_fields:
                 kind_props[field] = {"enum": list(ENUMS[enum_fields[field]])}
+            elif field == "conversion":
+                kind_props[field] = connection_conversion if kind == "Connection" else {"enum": ["sign_extend", "zero_extend", "truncate", "cast"]}
+            else:
+                kind_props[field] = field_schemas[field]
+        for field in OPTIONAL.get(kind, ()):
+            kind_props[field] = field_schemas[field]
+        allowed = set(COMMON) | set(required) | set(OPTIONAL.get(kind, ())) | {"observation", "specVersion", "basis"}
+        constraints = []
+        if kind == "Instance":
+            constraints.append({"oneOf": [{"required": ["definitionRef"], "not": {"required": ["unresolvedReason"]}},
+                                          {"required": ["unresolvedReason"], "not": {"required": ["definitionRef"]}}]})
+        if kind == "Port":
+            constraints.append({"if": {"properties": {"direction": {"const": "unsupported"}}},
+                                "then": {"required": ["unsupportedReason"]},
+                                "else": {"not": {"required": ["unsupportedReason"]}}})
         if kind == "Type":
-            kind_props["typeKind"] = {"enum": list(TYPE_KINDS)}
-            kind_props["width"] = {"type": ["string", "null"], "pattern": "^[1-9][0-9]*$"}
-        branches.append({"if": {"properties": {"kind": {"const": kind}}},
-                         "then": {"required": list(required), "properties": kind_props}})
+            constraints.append({"if": {"properties": {"widthState": {"const": "known"}}},
+                                "then": {"required": ["width"], "properties": {"width": width_text},
+                                         "not": {"required": ["widthReason"]}},
+                                "else": {"required": ["width", "widthReason"], "properties": {"width": {"type": "null"}}}})
+            for type_kind, field in (("Ref", "refKind"), ("Record", "fields")):
+                constraints.append({"if": {"properties": {"typeKind": {"const": type_kind}}},
+                                    "then": {"required": [field]}, "else": {"not": {"required": [field]}}})
+        if kind == "Conversion":
+            kind_props["widthState"] = {"enum": ["known", "unknown"]}
+        if kind == "Operation":
+            kind_props["layer"] = {"const": "intent"}
+        branch = {"required": list(required), "properties": kind_props, "propertyNames": {"enum": sorted(allowed)}}
+        if constraints:
+            branch["allOf"] = constraints
+        branches.append({"if": {"properties": {"kind": {"const": kind}}}, "then": branch})
+    branches.append({"if": {"properties": {"layer": {"const": "evidence"}}},
+                     "then": {"required": ["observation"], "properties": {"observation": object_schema({
+                         "command": text, "input": text, "result": text})}},
+                     "else": {"not": {"required": ["observation"]}}})
+    branches.append({"if": {"properties": {"layer": {"const": "intent"}}},
+                     "then": {"properties": {"specVersion": text, "basis": text}},
+                     "else": {"not": {"anyOf": [{"required": ["specVersion"]}, {"required": ["basis"]}]}}})
     ref = {"type": "object", "required": ["layer", "id"], "additionalProperties": False,
-           "properties": {"layer": {"enum": list(LAYERS)}, "id": {"type": "string", "minLength": 1}}}
+           "dependentRequired": {"snapshotId": ["profileId"], "profileId": ["snapshotId"]},
+           "properties": {"layer": {"enum": list(LAYERS)}, "id": id_ref,
+                          "snapshotId": id_ref, "profileId": id_ref},
+           "allOf": [{"if": {"properties": {"layer": {"const": "intent"}}},
+                      "then": {"not": {"required": ["snapshotId"]}}}]}
     defs = {
         "ref": ref,
         "node": {"type": "object", "required": ["id", "kind", "layer"],
@@ -645,6 +748,8 @@ def validate_store_node(node):
     if not isinstance(node, dict):
         raise IRError("node はobject")
     _text(node, "id")
+    if not _is_id(node["id"]):
+        raise IRError("id は有効なレイヤ内識別子が必要")
     kind = _text(node, "kind")
     if kind not in SPECS and not (kind == "OperationCombinationCase" and node.get("layer") == "intent"):
         raise IRError("kind 不正")
@@ -663,11 +768,20 @@ def validate_store_node(node):
     if layer in ANALYSIS_LAYERS:
         _text(node, "snapshotId")
         _text(node, "profileId")
+        if not all(_is_id(node[k]) for k in ("snapshotId", "profileId")):
+            raise IRError("snapshotId/profileId は有効な識別子が必要")
+        refs = node.get("diagnosticRefs")
+        if not _id_list(refs) or len(refs) != len(set(refs)):
+            raise IRError("diagnosticRefs は重複のない ID 配列が必要")
         if node.get("quality") not in QUALITIES:
             raise IRError("解析レイヤは quality が必須（未指定は未判定として扱わない）")
         origin = node.get("origin")
         if not isinstance(origin, dict):
             raise IRError("解析レイヤは origin が必須")
+        origin_errors = []
+        _origin_errors(node, lambda path, message: origin_errors.append(path + ": " + message))
+        if origin_errors:
+            raise IRError("IR-ORIGIN", origin_errors[0])
         _text(origin, "adapter")
         _text(origin, "version")
         if not isinstance(origin.get("inputDigest"), str) or DIGEST_PATTERN.fullmatch(origin["inputDigest"]) is None:
@@ -715,8 +829,25 @@ class IRStore:
         self._nodes[key] = copy.deepcopy(node)
         return key
 
-    def get(self, layer, node_id):
-        key = self._single(layer, node_id)
+    def _resolve_ref(self, ref):
+        if not isinstance(ref, dict) or not set(ref) <= {"layer", "id", "snapshotId", "profileId"}:
+            raise IRError("参照は layer と id を持つ object が必要")
+        layer, node_id = ref.get("layer"), ref.get("id")
+        if layer not in LAYERS or not _is_id(node_id):
+            raise IRError("参照の layer/id が不正")
+        scoped = "snapshotId" in ref or "profileId" in ref
+        if scoped:
+            if layer == "intent" or not _is_id(ref.get("snapshotId")) or not _is_id(ref.get("profileId")):
+                raise IRError("解析参照には snapshotId と profileId の両方が必要")
+            key = (layer, ref["snapshotId"], ref["profileId"], node_id)
+            return key if key in self._nodes else None
+        return self._single(layer, node_id)
+
+    def get(self, layer, node_id, snapshot_id=None, profile_id=None):
+        ref = {"layer": layer, "id": node_id}
+        if snapshot_id is not None or profile_id is not None:
+            ref.update(snapshotId=snapshot_id, profileId=profile_id)
+        key = self._resolve_ref(ref)
         return copy.deepcopy(self._nodes[key]) if key else None
 
     def same_id(self, node_id):
@@ -738,7 +869,7 @@ class IRStore:
         refs = []
         for k in ("fromRef", "toRef"):
             r = mapping.get(k)
-            key = self._single(r.get("layer"), r.get("id")) if isinstance(r, dict) else None
+            key = self._resolve_ref(r)
             if key is None:
                 raise IRError(f"{k} が存在しないノードを指す")
             refs.append(self._nodes[key])
@@ -759,12 +890,22 @@ class IRStore:
             raise IRError("構造一致を機能一致として確定できない")
         if any(f in mapping for f in APPROVAL_FIELDS):
             raise IRError("MappingCandidate に承認フラグを付けない")
-        self._mappings[mid] = copy.deepcopy(dict(mapping, kind="MappingCandidate", functionalMatch=fm))
+        stored = copy.deepcopy(dict(mapping, kind="MappingCandidate", functionalMatch=fm))
+        for field, node in zip(("fromRef", "toRef"), refs):
+            if node["layer"] in ANALYSIS_LAYERS:
+                stored[field].update(snapshotId=node["snapshotId"], profileId=node["profileId"])
+        self._mappings[mid] = stored
         return mid
 
-    def mappings_for(self, layer, node_id):
+    def mappings_for(self, layer, node_id, snapshot_id=None, profile_id=None):
+        ref = {"layer": layer, "id": node_id}
+        if snapshot_id is not None or profile_id is not None:
+            ref.update(snapshotId=snapshot_id, profileId=profile_id)
+        key = self._resolve_ref(ref)
+        if key is None:
+            return []
         return [copy.deepcopy(m) for m in self._mappings.values()
-                if any((m[k]["layer"], m[k]["id"]) == (layer, node_id) for k in ("fromRef", "toRef"))]
+                if any(self._resolve_ref(m[k]) == key for k in ("fromRef", "toRef"))]
 
 
 def id_scope(layer):
@@ -938,7 +1079,9 @@ def offset_to_index(rng, offset):
 def bit_segment(source, target, source_lsb, target_lsb, length, order="forward",
                 source_range=None, target_range=None):
     """One bitMapping segment; keeps the declared-range back-conversion."""
-    if order not in ORDERS:
+    if not all(_is_id(v) for v in (source, target)):
+        raise IRError("endpoint", "source and target endpoint IDs are required")
+    if not isinstance(order, str) or order not in ORDERS:
         raise IRError("order", "order must be forward or reverse")
     seg = {"sourceEndpointId": source, "targetEndpointId": target,
            "sourceLsbOffset": _int(source_lsb, "offset", "sourceLsbOffset"),
@@ -947,6 +1090,9 @@ def bit_segment(source, target, source_lsb, target_lsb, length, order="forward",
     for side, lsb, rng in (("source", source_lsb, source_range), ("target", target_lsb, target_range)):
         if rng is None:
             continue
+        if not isinstance(rng, dict) or not all(k in rng for k in ("left", "right", "width", "descending")) \
+                or rng != declared_range(rng["left"], rng["right"]):
+            raise IRError("range", f"{side} range must come from declared_range")
         if lsb + length > rng["width"]:
             raise IRError("offset", f"{side} segment exceeds declared width {rng['width']}")
         seg[side + "DeclaredRange"] = {"left": offset_to_index(rng, lsb + length - 1),
@@ -966,16 +1112,25 @@ def validate_bit_mapping(segments):
             diags.append({"rule": "segment", "index": i, "message": "missing " + ",".join(missing)})
             continue
         if not isinstance(seg["order"], str) or seg["order"] not in ORDERS or type(seg["length"]) is not int \
-                or seg["length"] < 1 or not isinstance(seg["targetEndpointId"], str) \
+                or seg["length"] < 1 or not all(_is_id(seg[k]) for k in ("sourceEndpointId", "targetEndpointId")) \
                 or any(type(seg[f]) is not int or seg[f] < 0 for f in ("sourceLsbOffset", "targetLsbOffset")):
             diags.append({"rule": "segment", "index": i, "message": "invalid endpoint, order, offset or length"})
             continue
-        for bit in range(seg["targetLsbOffset"], seg["targetLsbOffset"] + seg["length"]):
-            key = (seg["targetEndpointId"], bit)
-            if key in used:
-                diags.append({"rule": "overlap", "index": i, "message": f"target bit {bit} already mapped by segment {used[key]}"})
+        errors = []
+        for field in DECLARED_RANGE_KEYS:
+            if field in seg:
+                _declared_range_errors(seg[field], seg["length"], field, lambda path, message: errors.append(message))
+        if errors:
+            diags.append({"rule": "segment", "index": i, "message": "; ".join(errors)})
+            continue
+        lo, hi = seg["targetLsbOffset"], seg["targetLsbOffset"] + seg["length"]
+        ranges = used.setdefault(seg["targetEndpointId"], [])
+        for start, end, previous in ranges:
+            if lo < end and start < hi:
+                diags.append({"rule": "overlap", "index": i,
+                              "message": f"target bit {max(lo, start)} already mapped by segment {previous}"})
                 break
-            used[key] = i
+        ranges.append((lo, hi, i))
     return diags
 
 
@@ -993,8 +1148,10 @@ def _width(w):
 
 def conversion_node(kind, source_endpoint, target_endpoint, source_width, target_width):
     """Separate conversion node; unknown widths stay "unknown", never 0."""
-    if kind not in CONVERSIONS:
+    if not isinstance(kind, str) or kind not in CONVERSIONS:
         raise IRError("conversion", f"unsupported conversion {kind!r}")
+    if not all(_is_id(v) for v in (source_endpoint, target_endpoint)):
+        raise IRError("endpoint", "source and target endpoint IDs are required")
     sw, tw = _width(source_width), _width(target_width)
     for name, raw, w in (("source", source_width, sw), ("target", target_width, tw)):
         if w is None and raw not in (None, "unknown"):
@@ -1010,9 +1167,11 @@ def conversion_node(kind, source_endpoint, target_endpoint, source_width, target
 
 
 def dynamic_select(endpoint, candidate_lo=None, candidate_hi=None, certainty="conservative", width=None):
-    if certainty not in CERTAINTIES:
+    if not _is_id(endpoint):
+        raise IRError("endpoint", "endpoint ID is required")
+    if not isinstance(certainty, str) or certainty not in CERTAINTIES:
         raise IRError("certainty", "certainty must be conservative or unknown")
-    if certainty == "unknown":
+    if certainty == "unknown" and candidate_lo is None and candidate_hi is None:
         return {"endpointId": endpoint, "candidateRange": None, "certainty": certainty}
     if candidate_lo is None or candidate_hi is None:
         raise IRError("candidate", "conservative select needs a candidate range")
@@ -1102,15 +1261,23 @@ def select_dependency(width, index):
 
 def connect(source_endpoint, target_endpoint, source_width, target_width, conversion=None,
             snapshot_id=None, profile_id=None, source_spans=(), reason=None, diagnostic_refs=(),
-            source_range=None, target_range=None):
+            source_range=None, target_range=None, order="forward"):
     """Connection node plus, when widths change, a separate conversion node.
 
     Differing known widths need an explicit conversion kind (none is guessed); unknown widths need a diagnostic
     reference and get no bitMapping. The bit correspondence of cast is not specified, so cast maps no bits and
     always needs a diagnostic reference.
     """
+    if not all(_is_id(v) for v in (source_endpoint, target_endpoint)):
+        raise IRError("endpoint", "source and target endpoint IDs are required")
+    if not isinstance(order, str) or order not in ORDERS:
+        raise IRError("order", "order must be forward or reverse")
+    for width in (source_width, target_width):
+        if _width(width) is None and width not in (None, "unknown"):
+            raise IRError("width", "width must be a positive integer or unknown")
     known = _width(source_width) is not None and _width(target_width) is not None
     spans = list(source_spans)
+    diagnostic_refs = list(diagnostic_refs)
     if not spans and not reason:
         raise IRError("IR-SPAN", "a connection without a source span needs a generated reason")
     if known and source_width != target_width and conversion in (None, "none"):
@@ -1118,17 +1285,18 @@ def connect(source_endpoint, target_endpoint, source_width, target_width, conver
     if not known and not diagnostic_refs:
         raise IRError("width", "unknown width needs a diagnostic reference")
     kind = conversion or "none"
-    if kind != "none" and kind not in CONVERSIONS:
+    if not isinstance(kind, str) or (kind != "none" and kind not in CONVERSIONS):
         raise IRError("conversion", f"unsupported conversion {kind!r}")
     if kind == "cast" and not diagnostic_refs:
         raise IRError("conversion", "cast bit correspondence is not specified: a diagnostic reference is required")
     mapping = []
     if known and kind != "cast":
-        mapping = [bit_segment(source_endpoint, target_endpoint, 0, 0, min(source_width, target_width),
+        mapping = [bit_segment(source_endpoint, target_endpoint, 0, 0, min(source_width, target_width), order=order,
                                source_range=source_range, target_range=target_range)]
     quality = "complete" if known and kind != "cast" else "unresolved"
     digest = sha256(json.dumps([source_endpoint, target_endpoint, kind, source_width, target_width,
-                                snapshot_id, profile_id], sort_keys=True).encode()).hexdigest()
+                                snapshot_id, profile_id, source_range, target_range, order,
+                                spans, reason, diagnostic_refs], sort_keys=True).encode()).hexdigest()
     origin = {"adapter": "ir", "version": "1", "inputDigest": digest, "sourceSpans": spans}
     if reason:
         origin["reason"] = reason
@@ -1413,11 +1581,21 @@ def hierarchy_cycles(nodes):
 # ---- stages 2-4,6: per node reference-dependent checks ---------------------
 def _refs(node):
     for field in sorted(SINGLE_REFS):
-        if node.get(field) is not None:
+        if _is_id(node.get(field)):
             yield field, node[field]
     for field in sorted(LIST_REFS):
-        for ref in node.get(field) or ():
-            yield field, ref
+        values = node.get(field)
+        for ref in values if isinstance(values, (list, tuple)) else ():
+            if _is_id(ref):
+                yield field, ref
+    if node.get("kind") == "Type" and node.get("typeKind") == "Record":
+        for field in node.get("fields", ()) if isinstance(node.get("fields"), (list, tuple)) else ():
+            if isinstance(field, dict) and _is_id(field.get("typeRef")):
+                yield "fieldTypeRef", field["typeRef"]
+    if node.get("kind") == "Conversion":
+        for field in ("sourceEndpointId", "targetEndpointId"):
+            if _is_id(node.get(field)):
+                yield field, node[field]
 
 
 def check_node(node, nodes, artifacts):
@@ -1945,11 +2123,16 @@ def build_snapshot(nodes, snapshot_id, profile_id, artifacts=None):
 def update_snapshot(old, upsert=(), remove=(), verify=True):
     """Re-analyse the dependency closure of changed ids; verify against a full analysis."""
     upsert = copy.deepcopy(list(upsert))
-    changed = {n.get("id") for n in upsert if isinstance(n, dict)} | set(remove)
-    raw = [n for n in old._raw if n.get("id") not in changed] + upsert
+    remove = list(remove)
+    if not all(_is_id(nid) for nid in remove):
+        raise IRError("IR-ID", "removed nodes must have valid IDs")
+    remove = set(remove)
+    changed = {n["id"] for n in upsert if isinstance(n, dict) and _is_id(n.get("id"))} | remove
+    raw = [n for n in old._raw if not isinstance(n, dict) or not isinstance(n.get("id"), str)
+           or n["id"] not in changed] + upsert
     both = {n["id"]: n for n in old._raw + raw if isinstance(n, dict) and isinstance(n.get("id"), str)
             and not isinstance(n.get("kind"), type(None))}
-    dirty = _reverse_closure({k: v for k, v in both.items() if v.get("kind") in KINDS}, changed)
+    dirty = _reverse_closure({k: v for k, v in both.items() if isinstance(v.get("kind"), str) and v["kind"] in KINDS}, changed)
     body, cache = _analyse(raw, old["snapshotId"], old["profileId"], old._artifacts, old._cache, dirty)
     new = Snapshot(body, raw, old._artifacts, cache)
     if verify and build_snapshot(raw, old["snapshotId"], old["profileId"], old._artifacts).digest != new.digest:
@@ -2009,29 +2192,38 @@ def analyze_incremental(previous, spec, force_wrong=False):
     return {"files": copy.deepcopy(files)}
 
 
+_publication_lock = threading.Lock()
+
+
 def publish_snapshot(path, data, fail=False, cancel_event=None):
     """Write data to path via a temp file and os.replace.
 
     Failed, cancelled or unserializable publications report their status and leave the existing file untouched.
     """
     path = Path(path)
-    tmp = path.with_name(path.name + ".tmp")
     try:
-        text = json.dumps(data, sort_keys=True)
+        text = json.dumps(_plain(data.data if isinstance(data, Snapshot) else data), sort_keys=True)
     except (TypeError, ValueError) as exc:
         return {"status": "unsupported", "reason": str(exc)}
+    tmp = None
     try:
-        tmp.write_text(text, encoding="utf8")
+        with tempfile.NamedTemporaryFile(mode="w", encoding="utf8", dir=path.parent,
+                                         prefix=path.name + ".", suffix=".tmp", delete=False) as f:
+            tmp = Path(f.name)
+            f.write(text)
         if fail:
             raise OSError("publication failed before replace")
         if cancel_event is not None and cancel_event.is_set():
-            tmp.unlink()
             return {"status": "cancelled", "reason": "publication cancelled before replace"}
-        os.replace(tmp, path)
+        with _publication_lock:
+            if cancel_event is not None and cancel_event.is_set():
+                return {"status": "cancelled", "reason": "publication cancelled before replace"}
+            os.replace(tmp, path)
     except OSError as exc:
-        if tmp.exists():
-            tmp.unlink()
         return {"status": "failed", "reason": str(exc)}
+    finally:
+        if tmp is not None:
+            tmp.unlink(missing_ok=True)
     return {"status": "published"}
 
 

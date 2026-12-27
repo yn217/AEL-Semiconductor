@@ -51,6 +51,9 @@ class UvmTests(unittest.TestCase):
         self.assertTrue(all(r["scope"] == "bus_pkg.bus_cov" for r in covergroups.values()))
         points = sorted(r["name"] for r in result["items"] if r["kind"] == "coverpoint")
         self.assertEqual(points, ["addr[3:0]", "addr[7:4]", "len"])
+        self.assertEqual({r["label"]: r["scope"] for r in result["items"] if r["kind"] == "coverpoint"},
+                         {"cp_low": "bus_pkg.bus_cov.cg_addr", "cp_high": "bus_pkg.bus_cov.cg_addr",
+                          "cp_len": "bus_pkg.bus_cov.cg_len"})
         macros = [r for r in result["items"] if r["kind"] == "macro"]
         by_name = {}
         for row in macros:
@@ -77,7 +80,7 @@ class UvmTests(unittest.TestCase):
             result = uvm.inspect(open_source(ROOT / "tests/fixtures" / name))
             decls = {}
             for r in result["items"]:
-                if r["kind"] in ("class", "task", "function"):
+                if r["kind"] in ("class", "task", "function", "covergroup"):
                     decls.setdefault(".".join(filter(None, (r["scope"], r["name"]))), []).append(r)
             scoped = [r for r in result["items"] if r["scope"]]
             self.assertTrue(scoped, name)

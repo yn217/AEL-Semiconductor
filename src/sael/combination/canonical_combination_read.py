@@ -11,15 +11,27 @@ def records(model, kind):
             if r["profileId"] == model.profile and r["lifecycle"] != "deprecated"}
 
 
+def specification_anchors(model, candidates=None):
+    """Only resolved anchors of specification artifacts can justify expectations."""
+    return {key for key in (model.resolved if candidates is None else candidates)
+            if key in model.resolved and (anchor := model.records.get(key, {})).get("kind") == "Anchor"
+            and model.records.get(anchor.get("artifact"), {}).get("artifactKind") == "spec"}
+
+
 def table(model, table_id):
     record = records(model, "DecisionTable").get(table_id)
     if record is None:
         return None
     review = model.reviews.get(table_id, {})
     approved = record["lifecycle"] == "approved" and review.get("decision") == "approved"
+    refs = {a for rule in record["rules"] for key in ("sourceAnchorRefs", "priorityAnchorRefs")
+            for a in rule[key]}
+    refs.update(a for rule in record["rules"] for value in rule["expectations"].values()
+                for a in value["sourceAnchorRefs"])
+    spec_anchors = specification_anchors(model, refs)
     verified = [r["id"] for r in record["rules"] if approved and r["sourceAnchorRefs"]
                 and all(v["sourceAnchorRefs"] for v in r["expectations"].values())
-                and all(a in model.resolved for a in
+                and all(a in spec_anchors for a in
                         r["sourceAnchorRefs"] + r["priorityAnchorRefs"] +
                         [a for v in r["expectations"].values() for a in v["sourceAnchorRefs"]])]
     return record, DecisionTablePreview(record, verified_rule_ids=verified), digest([record, verified, review])

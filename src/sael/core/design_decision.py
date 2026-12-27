@@ -39,13 +39,13 @@ def validate(decision):
     return errors
 
 
-def read_records(decisions, requirements=()):
+def read_records(decisions, requirements=None):
     """Group by decision id; mark the highest revision `current`, older ones `superseded`.
 
     Returns {"rows": [...], "diagnostics": [...]}. Invalid or duplicate-revision decisions are diagnosed
     and not shown as rows. requirementRefs matching no known requirement are listed as unresolved.
     """
-    known = {r["id"] for r in requirements}
+    known = None if requirements is None else {r["id"] for r in requirements}
     diagnostics, valid, counts, latest = [], [], {}, {}
     for d in decisions:
         if (isinstance(d, dict) and isinstance(d.get("id"), str) and d["id"]
@@ -72,7 +72,7 @@ def read_records(decisions, requirements=()):
             "rejected": [{"id": a["id"], "reason": a["tradeoffs"]} for a in d["alternatives"] if a["disposition"] == "rejected"],
             "rationale": d["rationale"], "rationaleConfirmed": d["rationale"] != UNKNOWN,
             "sourceAnchorRefs": list(d["sourceAnchorRefs"]), "requirementRefs": list(d["requirementRefs"]),
-            "unresolvedRequirementRefs": [r for r in d["requirementRefs"] if requirements and r not in known],
+            "unresolvedRequirementRefs": [r for r in d["requirementRefs"] if known is not None and r not in known],
             "approval": "not_evaluated",
         })
     return {"rows": rows, "diagnostics": diagnostics}

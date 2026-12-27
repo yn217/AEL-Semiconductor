@@ -47,11 +47,15 @@ export function expectationValueLabel(value){
 export const executionLabels={not_run:'未実施',stale:'旧版',fail:'FAIL',pass:'PASS',partial:'一部のみ',inconclusive:'判定不能'}
 export function executionOptions(){
   return '<option value="">全て（実行状態を表示しない）</option><option value="all">全て（実行状態を表示）</option>'+
-    ['not_run','stale','fail'].map(k=>'<option value="'+k+'">'+executionLabels[k]+'のみ</option>').join('')
+    ['not_run','stale','fail','pass','partial','inconclusive'].map(k=>'<option value="'+k+'">'+executionLabels[k]+'のみ</option>').join('')
 }
 export function caseStatusText(status){
   if(!status)return ''
   return ' · 実行: '+(executionLabels[status.execution]||status.execution)
+}
+export function isSelectedRelationPair(pair,left,right,kind){
+  return !!pair&&((pair[0]===left&&pair[1]===right)||
+    (kind==='same_edge'&&pair[0]===right&&pair[1]===left))
 }
 export const relationLabels={same_edge:'同 edge',before:'前後',during:'実行中',overlap:'重複',interrupted_by:'中断'}
 // Every relation kind stays selectable; kinds without registered pairs are labelled as unregistered.
@@ -197,16 +201,38 @@ export function lifecycleSection(lifecycle){
   return box
 }
 
+const findingNames={missing_value:'期待値未記載',missing_basis:'仕様根拠未記載',
+  unresolved_basis:'仕様根拠を解決できません',conflicting_literals:'同一時点の整数期待値が競合',
+  discontinuous_literals:'連続edgeのpostと次のpreが不一致です。入力変化や非同期動作を確認してください。'}
+const linkReviewLabel=state=>({approved:'承認済み',proposed:'候補',reviewed:'レビュー済み'}[state]||state||'未確認')
+export function expectationFindings(findings,id){
+  return (findings||[]).filter(f=>f.expectationIds.includes(id)).map(f=>findingNames[f.code]||f.code)
+}
+export function gapFocusIndex(key,index,count){
+  if(index<0||index>=count)return null
+  if(key==='Home')return 0
+  if(key==='End')return count-1
+  if(key==='ArrowDown'||key==='ArrowRight')return Math.min(count-1,index+1)
+  if(key==='ArrowUp'||key==='ArrowLeft')return Math.max(0,index-1)
+  return null
+}
+function gapArrowNavigation(root,selector){
+  root.addEventListener('keydown',event=>{
+    if(event.isComposing||event.keyCode===229||event.altKey||event.ctrlKey||event.metaKey||event.shiftKey)return
+    const items=[...root.querySelectorAll(selector)]
+    const index=gapFocusIndex(event.key,items.indexOf(event.target),items.length)
+    if(index===null)return
+    event.preventDefault()
+    items[index].focus()
+  })
+}
 export function interactionFindingView(findings,expectations,inspect){
   if(!findings?.length)return null
   const box=document.createElement('details'), summary=document.createElement('summary')
   summary.textContent='表示範囲の診断候補 · '+findings.length+' 件';box.append(summary)
-  const names={missing_value:'期待値未記載',missing_basis:'仕様根拠未記載',
-    unresolved_basis:'仕様根拠を解決できません',conflicting_literals:'同一時点の整数期待値が競合',
-    discontinuous_literals:'連続edgeのpostと次のpreが不一致です。入力変化や非同期動作を確認してください。'}
   const byId=new Map(expectations.map(e=>[e.id,e]))
   for(const finding of findings){
-    const row=document.createElement('p');row.textContent=names[finding.code]||finding.code
+    const row=document.createElement('p');row.textContent=findingNames[finding.code]||finding.code
     for(const key of finding.expectationIds){
       const observation=byId.get(key)
       if(!observation)continue
@@ -218,7 +244,7 @@ export function interactionFindingView(findings,expectations,inspect){
   return box
 }
 
-export function setupInteractionPreview(button,{request,snapshot,artifactCatalog}){
+export function setupInteractionPreview(button,{request,snapshot,artifactCatalog,openPattern=()=>false}){
   const dialog=document.createElement('dialog')
   dialog.className='interaction-preview'
   dialog.setAttribute('aria-label','動作組合せ候補')
@@ -302,7 +328,8 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
     }catch(error){if(ticket===reportTicket)reportArea.textContent=error.message}
     finally{if(ticket===reportTicket)reportFile.value=''}
   }
-  let controller=null, gapController=null, row=0, col=0, kind='same_edge', digest=null, gapsOnly=false, selectedPair=null, gapPos={group:null,start:0,id:null,resume:false}
+  let controller=null, gapController=null, row=0, col=0, kind='same_edge', digest=null, gapsOnly=false, selectedPair=null, gapPos={group:null,start:0,id:null,resume:false,view:null}
+  let returnToGap=null, restoreExcerpts=new Set()
   let draftRevision=null, exportController=null
   const editor=document.createElement('dialog')
   editor.className='interaction-preview'
@@ -406,9 +433,10 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
     el('cases').replaceChildren();el('timeline').replaceChildren();el('detail').replaceChildren()
     el('matrix').replaceChildren();status.textContent='読み込み中…'
     try{
-      const data=await get({row:String(row),col:String(col),size:String(size),relation:kind},signal)
+      const data=await get({row:String(row),col:String(col),size:String(size),relation:kind,
+        ...(gapsOnly?{gaps:'1'}:{}),...executionQuery()},signal)
       el('kind-tabs').replaceChildren(...relationOptions(data.relationKinds).map(({value,label,registered})=>{
-        const tab=action(label,()=>{kind=value;row=col=0;selectedPair=null;matrix()})
+        const tab=action(label,()=>{kind=value;matrix()})
         tab.setAttribute('aria-pressed',String(kind===value));tab.dataset.kind=value
         if(!registered)tab.title='手動登録はありません（0 件）'
         return tab
@@ -430,19 +458,20 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
           td.firstChild.setAttribute('aria-label',(directed?left+' → '+right:left+' / '+right)+(left===right?' · 対角(同一動作の別発生)':'')+' · '+count+' 件')
           if(left===right)td.firstChild.dataset.diagonal='1'
           if(directed)td.firstChild.title=left+' → '+right
-          td.firstChild.setAttribute('aria-pressed',String(selectedPair?.[0]===left&&selectedPair?.[1]===right))
+          td.firstChild.setAttribute('aria-pressed',String(isSelectedRelationPair(selectedPair,left,right,kind)))
           td.firstChild.disabled=!count;tr.append(td)
         }
         table.append(tr)
       }
       el('matrix').append(table)
+      if(selectedPair&&!data.cells.some(c=>isSelectedRelationPair(selectedPair,c.left,c.right,kind)))selectedPair=null
       if(selectedPair)return cases(...selectedPair,0)
     }catch(error){fail(error,signal)}
   }
   async function cases(left,right,start){
     const signal=begin()
     for(const cell of el('matrix').querySelectorAll('button[data-left]'))
-      cell.setAttribute('aria-pressed',String(cell.dataset.left===left&&cell.dataset.right===right))
+      cell.setAttribute('aria-pressed',String(isSelectedRelationPair([left,right],cell.dataset.left,cell.dataset.right,kind)))
     el('cases').replaceChildren();el('timeline').replaceChildren();el('detail').replaceChildren()
     try{
       const data=await get({left,right,relation:kind,start:String(start),size:'20',...(gapsOnly?{gaps:'1'}:{}),...executionQuery()},signal)
@@ -475,12 +504,13 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
     }
     multiCases(ops)
   }
-  const groupLabels={undefined:'未定義',basis_unconfirmed:'根拠未確認',conflict:'競合'}
+  const groupLabels={undefined:'未定義候補',spec_missing:'仕様欠落の記録',basis_unconfirmed:'根拠未確認',conflict:'競合',other:'その他'}
   // Read a bounded excerpt only on demand; the full anchor remains navigable.
   function sourceExcerpt(parent,id,anchor,signal){
     const file=artifactCatalog.get(anchor.artifact)
     if(!file?.hash){parent.append(node('span',id+' · 原文の版を取得できません'));return}
     const details=node('details',''), summary=node('summary',id+' · 原文を表示'), pre=node('pre','')
+    details.dataset.sourceAnchor=id
     pre.style.cssText='white-space:pre-wrap;max-height:180px;overflow:auto'
     details.append(summary,pre,action('原文へ移動',()=>jump(anchor.artifact,anchor.span)))
     let loaded=false, loading=false
@@ -499,6 +529,7 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
       }catch(error){if(!signal.aborted)pre.textContent=error.message+' 再度開いてください。'}
       finally{loading=false}
     }
+    if(restoreExcerpts.has(id))details.open=true
     parent.append(details)
   }
   async function gapEvidence(gap,panel,section){
@@ -532,6 +563,7 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
     }catch(error){if(!signal.aborted)section.replaceChildren(node('p',error.message))}
   }
   function conflictCompare(gap){
+    gapPos.view='compare'
     const panel=el('detail');panel.replaceChildren()
     panel.append(node('h3',gap.caseRefs[0]+' · 競合する期待'))
     panel.append(node('p','期待は自動採用しません。仕様作成者が優先順位の根拠を確認してください（'+(gap.priorityBasis?'根拠あり':'優先順位の根拠: 未記録')+'）。'))
@@ -549,7 +581,29 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
     gapEvidence(gap,panel,sources)
     panel.append(action('case の時間軸と原文位置を開く',()=>detail(gap.caseRefs[0])))
   }
+  function formalGapCompare(gap){
+    gapPos.view='compare'
+    const panel=el('detail'), signal=begin()
+    panel.replaceChildren(node('h3',groupLabels[gap.group]+' · '+gap.id),
+      node('p','登録記録 · '+gap.lifecycle+' · '+gap.gapKind),node('p',gap.reason))
+    if(gap.scopeIncomplete)panel.append(node('p','検索範囲が不完全なため仕様欠落を確定できません。'))
+    panel.append(node('p','確認済み範囲: '+(gap.searchScope.inspectedUnitRefs.join(', ')||'なし')+
+      ' · 未取得範囲: '+(gap.searchScope.missingUnitRefs.join(', ')||'なし')))
+    const sources=node('section','');panel.append(sources)
+    for(const ref of gap.sourceAnchorRefs){
+      const anchor=gap.anchors[ref]
+      if(anchor)sourceExcerpt(sources,ref,anchor,signal)
+      else sources.append(node('span',ref+' · 根拠未解決'))
+    }
+    for(const target of gap.targets){
+      if(target.kind==='decision_cell'){
+        panel.append(node('p',target.tableRef+' · '+target.outputId+' · '+JSON.stringify(target.selections)))
+      }
+    }
+    for(const id of gap.caseRefs)panel.append(action(id+' · case を開く',()=>detail(id)))
+  }
   function gapCompare(gap){
+    gapPos.view='compare'
     const panel=el('detail');panel.replaceChildren(node('h3',groupLabels[gap.group]+' · '+gap.id))
     panel.append(node('p',gap.group==='basis_unconfirmed'?'根拠未確認です。仕様欠落とは判定しません。':
       '未定義の候補です。原文と検索範囲を確認してください。'))
@@ -572,29 +626,45 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
         ' · リスク受容 '+(data.acceptedRisk||0)+'。検証結果は別に管理します。'))
       const bar=node('div','')
       for(const key of Object.keys(groupLabels)){
-        const b=action(groupLabels[key]+' '+(data.counts[key]||0),()=>gapList(key,0))
+        const b=action(groupLabels[key]+' '+(data.counts[key]||0),()=>{
+          gapPos.id=null;gapPos.view=null;restoreExcerpts.clear()
+          controller?.abort();el('detail').replaceChildren()
+          gapList(key,0)
+        })
         b.setAttribute('aria-pressed',String(group===key));b.dataset.gapGroup=key;bar.append(b)
       }
+      gapArrowNavigation(bar,'button')
       box.append(bar)
       if(group){
         const list=node('ul','')
         for(const g of data.gaps){
-          const li=node('li',''), first=g.caseRefs[0];li.append(action((first||'(case なし)')+' · '+g.code+(g.archived?' · 過去の候補':'')+(g.expectationRefs.length?' · '+g.expectationRefs.join(', '):''),()=>{gapPos.id=g.id;if(g.group==='conflict')conflictCompare(g);else gapCompare(g)}))
+          const li=node('li',''), first=g.caseRefs[0];li.append(action((first||'(case なし)')+' · '+(g.code||g.gapKind)+(g.archived?' · 過去の候補':'')+(g.expectationRefs.length?' · '+g.expectationRefs.join(', '):''),()=>{gapPos.id=g.id;if(g.formal)formalGapCompare(g);else if(g.group==='conflict')conflictCompare(g);else gapCompare(g)}))
           li.firstChild.dataset.gapId=g.id
-          li.append(action('手動レビュー',()=>{gapPos.id=g.id;reviewGap(g.id)}))
+          if(!g.formal)li.append(action('手動レビュー',()=>{gapPos.id=g.id;reviewGap(g.id)}))
           list.append(li)
         }
+        gapArrowNavigation(list,'[data-gap-id]')
         if(!data.gaps.length)list.append(node('li','この区分の候補はありません。'))
         box.append(list)
         if(start)box.append(action('前の候補',()=>gapList(group,Math.max(0,start-20))))
         if(data.next!==null)box.append(action('次の候補',()=>gapList(group,data.next)))
       }
       const back=focusId&&[...box.querySelectorAll('[data-gap-id]')].find(b=>b.dataset.gapId===focusId)
-      if(back){back.focus();back.scrollIntoView({block:'nearest'})}
+      if(back){
+        const selected=data.gaps.find(g=>g.id===focusId)
+        if(selected){
+          if(gapPos.view==='review'&&!selected.formal)await reviewGap(selected.id)
+          else if(selected.formal)formalGapCompare(selected)
+          else if(selected.group==='conflict')conflictCompare(selected)
+          else gapCompare(selected)
+        }
+        back.focus();back.scrollIntoView({block:'nearest'})
+      }
       else if(group)box.querySelector('[data-gap-group="'+group+'"]')?.focus()
     }catch(error){fail(error,signal)}
   }
   async function reviewGap(id){
+    gapPos.view='review'
     const signal=begin(), panel=el('detail')
     panel.replaceChildren(node('p','レビュー情報を取得中…'))
     try{
@@ -645,7 +715,7 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
       if(data.downstream){
         const section=node('section','')
         section.append(node('h3','RTL・検証の対応状況'))
-        const states={no_link:'未関連付け',candidate_only:'候補のみ',approved:'承認リンクあり'}
+        const states={partial:'\u4e00\u90e8\u627f\u8a8d',no_link:'未関連付け',candidate_only:'候補のみ',approved:'承認リンクあり'}
         for(const [key,label] of [['rtl','RTL'],['verification','検証']]){
           const standing=data.downstream[key]
           section.append(node('strong',label+' · '+(states[standing.status]||standing.status)))
@@ -659,6 +729,13 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
           if(standing.targetCount>(standing.targets||[]).length)
             section.append(node('small','先頭50範囲を表示しています。'))
         }
+        for(const [id,work] of Object.entries(data.downstream.obligationWork||{})){
+          section.append(node('p',id+' · '+work.requirementId+' · RTL: '+(states[work.rtl]||work.rtl)
+            +' · 検証: '+(states[work.verification]||work.verification)
+            +' · パタン: '+(work.patternIds.join(', ')||'未登録')))
+        }
+        if(data.downstream.obligationWorkCount>Object.keys(data.downstream.obligationWork||{}).length)
+          section.append(node('small','先頭50義務を表示しています。'))
         section.append(node('p','仕様の診断解消と RTL・検証の対応は独立しています。実行結果は未評価です。'))
         panel.append(section)
       }
@@ -860,8 +937,18 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
   el('export-cancel').onclick=()=>exportController?.abort()
   function jump(artifact,span,relatedIds=[]){
     gapPos.resume=gapPos.group!==null
+    if(gapPos.resume){
+      restoreExcerpts=new Set([...el('detail').querySelectorAll('details[open][data-source-anchor]')]
+        .map(item=>item.dataset.sourceAnchor))
+      returnToGap?.remove()
+      returnToGap=action('仕様不足レビューへ戻る',()=>{returnToGap.remove();returnToGap=null;button.click()})
+      returnToGap.type='button'
+      const notice=document.getElementById('notice')
+      if(notice)notice.after(returnToGap)
+      else document.body.prepend(returnToGap)
+    }
     dialog.close()
-    window.dispatchEvent(new CustomEvent('sael:source-jump',{detail:{artifact,span,relatedIds,search:true}}))
+    window.dispatchEvent(new CustomEvent('sael:source-jump',{detail:{artifact,span,relatedIds,search:true,focusSource:true}}))
   }
   async function editDraft(caseId,expectationId,anchorId,previewDigest){
     const signal=begin(), panel=el('detail')
@@ -981,7 +1068,7 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
           recheckList.append(entry)
         }
       }
-      const linkStates={no_link:'未関連付け',candidate_only:'候補のみ',approved:'承認リンクあり'}
+      const linkStates={partial:'\u4e00\u90e8\u627f\u8a8d',no_link:'未関連付け',candidate_only:'候補のみ',approved:'承認リンクあり'}
       const impactButton=action('影響範囲を表示',async()=>{
         const d=selectedDraft()
         if(!d||impactButton.disabled)return
@@ -1008,6 +1095,11 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
               impactPanel.append(node('p',item.requirementId+' · 仕様候補レビュー · RTL: '+action(item.rtl)+
                 ' · 検証: '+action(item.verification)+' · 義務: '+(item.obligations.join(', ')||'未登録')+
                 ' · パタン: '+(item.patterns.join(', ')||'未登録')+' · 実行未評価'))
+              for(const [id,state] of Object.entries(item.obligationWork||{})){
+                impactPanel.append(node('p',id+' · RTL: '+(linkStates[state.rtl]||state.rtl)
+                  +' · 検証: '+(linkStates[state.verification]||state.verification)
+                  +' · パタン: '+(state.patternIds.join(', ')||'未登録')))
+              }
             }
           }
         }catch(error){if(!signal.aborted)status.textContent=error.message}
@@ -1132,6 +1224,31 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
       for(const relation of c.resourceRelations)
         relations.append(node('p',relation.leftLabel+' / '+relation.rightLabel+' · '+relation.kind))
       if(c.relations.length||c.resourceRelations.length)out.append(relations)
+      if(c.occurrences.length>1){
+        const panel=node('details',''), heading=node('summary','動作ペアの時刻・transaction・資源を比較')
+        const left=node('select',''),right=node('select',''),result=node('p','')
+        left.setAttribute('aria-label','動作ペア A');right.setAttribute('aria-label','動作ペア B')
+        for(const occurrence of c.occurrences){
+          const label=[occurrence.id,occurrence.operationId,occurrence.phaseId,
+            occurrence.transactionLabel??occurrence.transactionRef??'transaction 未指定'].join(' · ')
+          for(const select of [left,right]){
+            const option=node('option',label);option.value=occurrence.id;select.append(option)
+          }
+        }
+        right.selectedIndex=1
+        const steps=new Map(c.steps.map(step=>[step.id,step]))
+        const occurrences=new Map(c.occurrences.map(o=>[o.id,o]))
+        const labels={same_edge:'同一edge',before:'Aが先',after:'Bが先',same:'同一',distinct:'別',
+          cross_domain_unexpanded:'別domain・時刻未展開',unknown:'不明',unbound:'未指定'}
+        function update(){
+          const pair=compareOccurrencePair(occurrences.get(left.value),occurrences.get(right.value),steps,c.resourceRelations)
+          result.textContent=pair?'時刻 '+labels[pair.timing]+' · transaction '+labels[pair.transaction]+
+            ' · 資源 '+labels[pair.resource]:'異なる動作を選択してください。'
+        }
+        left.onchange=right.onchange=update;update();panel.append(heading,left,right,result)
+        if(c.occurrences.length>2)panel.append(node('p','3動作以上の組合せは未展開です。選択した2動作を比較します。'))
+        out.append(panel)
+      }
       const table=node('table',''), header=node('tr',''),phaseRow=node('tr','')
       table.className='timing-grid'
       const grid=timelineGrid(c),phaseLabels={input:'入力刺激',pre:'pre',sample:'sample',post:'post'}
@@ -1176,16 +1293,29 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
         const step=grid.steps.find(item=>item.id===e.stepRef)
         panel.replaceChildren(node('strong',e.observable+' · '+e.phase+' · '+expectationValueLabel(e.value)),
           node('p','観測点 '+e.stepRef+' · edge '+(step?.edge??'不明')+' · clock domain '+(step?.domainRef??'不明')))
+        for(const finding of expectationFindings(data.diagnostics,e.id))panel.append(node('p',finding))
         if(!e.sourceAnchorRefs.length)panel.append(node('p','仕様根拠は未登録です。期待値を RTL から補完しません。'))
         for(const ref of e.sourceAnchorRefs){
           const a=data.anchors[ref]
           if(a)sourceExcerpt(panel,ref,a,signal)
           else panel.append(node('p',ref+' · 根拠未解決'))
           if(a&&!el('draft-view').checked)panel.append(action(ref+' · 修正案を編集',()=>editDraft(id,e.id,ref,data.previewDigest)))
+          for(const link of data.relatedPatterns?.[ref]||[]){
+            const state=linkReviewLabel(link.reviewState)
+            panel.append(action(link.patternId+(link.checkpointId?' / '+link.checkpointId:'')+' · '+state+' · 検証パタンへ',
+              ()=>{dialog.close();openPattern(link.patternId,link.requirementId)}))
+          }
           for(const link of data.relatedLinks[ref]?.items||[]){
-            const via=link.patternId?' · 検証パタン '+link.patternId+' ('+link.patternReviewState+')':''
-            panel.append(action(link.requirementId+' · '+link.artifactKind+' · '+link.reviewState+via,
+            const via=link.patternId?' · 検証パタン '+link.patternId+' ('+linkReviewLabel(link.patternReviewState)+')':''
+            panel.append(action(link.requirementId+' · '+link.artifactKind+' · '+linkReviewLabel(link.reviewState)+via,
               ()=>jump(link.artifact,link.span,[link.requirementId])))
+          }
+          for(const evidence of data.relatedEvidence?.[ref]||[]){
+            const label='関連要求の証跡 · '+evidence.runId+' · '+evidence.patternId+' / '+evidence.checkpointId+
+              ' · '+evidence.freshness+' · '+evidence.status
+            if(evidence.jump)panel.append(action(label+' · 証跡へ',
+              ()=>jump(evidence.jump.artifact,evidence.jump.span,[evidence.requirementId])))
+            else panel.append(node('p',label+' · 移動先なし'))
           }
         }
       }
@@ -1290,7 +1420,8 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
           if(!values.length){td.textContent='—';td.className='timing-empty';td.title='記録なし'}
           for(const item of values){
             if(item.expectation){
-              const b=action(item.value,()=>{
+              const findings=expectationFindings(data.diagnostics,item.expectation.id)
+              const b=action(item.value+(findings.length?' · '+findings.join(' / '):''),()=>{
                 inspect(item.expectation)
               })
               b.dataset.expectation=item.expectation.id
@@ -1364,10 +1495,12 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
     if(!el('draft-view').checked)gapList(null)
   }
   button.onclick=()=>{
+    returnToGap?.remove();returnToGap=null
     if(gapPos.resume){
-      gapPos.resume=false;dialog.showModal();matrix();gapList(gapPos.group,gapPos.start,gapPos.id);return
+      gapPos.resume=false;dialog.showModal()
+      matrix().then(()=>gapList(gapPos.group,gapPos.start,gapPos.id));return
     }
-    gapPos.group=null;gapPos.start=0;gapPos.id=null
+    gapPos.group=null;gapPos.start=0;gapPos.id=null;gapPos.view=null;restoreExcerpts.clear()
     if(takeCombinationResume(button)){dialog.showModal();matrix();gapList(null);return}
     row=col=0;kind='same_edge';digest=null;selectedPair=null;draftRevision=null
     el('draft-view').checked=false;el('gaplist').hidden=false;dialog.showModal();matrix();gapList(null)
@@ -1403,3 +1536,31 @@ function timingFocus(root,items,position,selected){
     if(target){event.preventDefault();target.focus()}
   }
 }
+export function compareOccurrencePair(a,b,steps,relations){
+  if(!a||!b||a.id===b.id)return null
+  const sa=steps.get(a.stepRef),sb=steps.get(b.stepRef)
+  const timing=!sa||!sb?'unknown':sa.domainRef!==sb.domainRef?'cross_domain_unexpanded':
+    sa.edge===sb.edge?'same_edge':sa.edge<sb.edge?'before':'after'
+  const ta=a.transactionLabel??a.transactionRef,tb=b.transactionLabel??b.transactionRef
+  const transaction=ta==null||tb==null?'unknown':ta===tb?'same':'distinct'
+  const parent=new Map()
+  function root(label){
+    let current=label
+    while(parent.has(current)&&parent.get(current)!==current)current=parent.get(current)
+    return current
+  }
+  for(const r of relations)if(r.kind==='same'){
+    const x=root(r.leftLabel),y=root(r.rightLabel)
+    if(x!==y)parent.set(y,x)
+  }
+  const distinct=relations.filter(r=>r.kind==='distinct').map(r=>[root(r.leftLabel),root(r.rightLabel)])
+  const labels=o=>[...new Set([...(o.resourceLabels||[]),...(o.resourceLabel==null?[]:[o.resourceLabel])])]
+  const left=labels(a),right=labels(b),states=new Set()
+  for(const x of left)for(const y of right){
+    const rx=root(x),ry=root(y)
+    states.add(rx===ry?'same':distinct.some(([p,q])=>(p===rx&&q===ry)||(p===ry&&q===rx))?'distinct':'unknown')
+  }
+  const resource=!left.length||!right.length?'unbound':states.size===1?[...states][0]:'unknown'
+  return {timing,transaction,resource}
+}
+

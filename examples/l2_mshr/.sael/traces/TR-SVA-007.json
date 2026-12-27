@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "id": "TR-SVA-007",
+  "title": "TR-SVA-007",
+  "revision": 1,
+  "lifecycle": "draft",
+  "owner": "fixture",
+  "kind": "Trace",
+  "from": {
+    "id": "REQ-MSHR-007"
+  },
+  "relation": "verified_by",
+  "to": {
+    "id": "ART-SVA"
+  },
+  "anchors": [
+    {
+      "anchorId": "ANC-SVA-007",
+      "role": "check",
+      "order": 0
+    }
+  ],
+  "role": "check",
+  "rationale": "対応する assertion の候補。独立レビュー前。",
+  "scope": [
+    "default"
+  ],
+  "origin": "manual"
+}

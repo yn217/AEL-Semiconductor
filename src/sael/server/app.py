@@ -769,6 +769,7 @@ class State:
         # Public lifecycle identifier. Never derive this from the write token.
         self.instance_id = secrets.token_hex(16)
         self.lock = threading.Lock()
+        self.index_commit_lock = threading.Lock()
         # Snapshot-local API views can be initialized while a new index is
         # being built under the write lock.
         self.view_lock = threading.Lock()
@@ -1159,7 +1160,7 @@ class State:
                 self.index_state = "failed"
 
     def cancel_index_job(self, job_id):
-        with INIT:
+        with self.index_commit_lock, INIT:
             job = self.index_jobs.get(job_id)
             if (not self.busy or not self.index_cancel or job_id != self.index_job_id
                     or not job or job["state"] != "running"):
@@ -1304,14 +1305,22 @@ class State:
         if cancel_event is not None and cancel_event.is_set():
             raise source_index.IndexCancelled("project indexing canceled")
         versions = (model,) + tuple(v for v in self.versions if v.snapshot_id != model.snapshot_id)[:1]
-        # Job persistence can fail. Keep the previous snapshot published until
-        # the dependent models have been attached successfully.
-        self._attach_task_models(model)
-        self.stamp = stamp
-        self.suppressed_signature = None
-        kept = {v.snapshot_id for v in versions}
-        self.retired_snapshot_ids = (self.retired_snapshot_ids + [v.snapshot_id for v in self.versions if v.snapshot_id not in kept])[-256:]
-        self.versions = versions
+        # Serialize the final attachment and publication with cancellation.
+        # Once this commit phase starts, a cancel is no longer accepted.
+        with self.index_commit_lock:
+            if cancel_event is not None and cancel_event.is_set():
+                raise source_index.IndexCancelled("project indexing canceled")
+            # Job persistence can fail. Keep the previous snapshot published
+            # until the dependent models have been attached successfully.
+            self._attach_task_models(model)
+            with INIT:
+                self.stamp = stamp
+                self.suppressed_signature = None
+                kept = {v.snapshot_id for v in versions}
+                self.retired_snapshot_ids = (self.retired_snapshot_ids + [v.snapshot_id for v in self.versions if v.snapshot_id not in kept])[-256:]
+                self.versions = versions
+                if cancel_event is not None and self.index_cancel is cancel_event:
+                    self.index_cancel = None
         return model
 
     def _persist_pattern_job_locked(self, job):
@@ -2584,10 +2593,18 @@ class State:
                                 real = remaining[index]
                                 try:
                                     result = future.result()
-                                    known = {item["id"] for item in state["candidates"] if item.get("id") is not None}
-                                    fresh = [item for item in result["proposals"]
-                                             if item.get("id") is None or item["id"] not in known]
-                                    state["duplicates"] += len(result["proposals"]) - len(fresh)
+                                    known = {task_router.pattern_candidate_key(item) for item in state["candidates"]}
+                                    known_ids = {item["id"] for item in state["candidates"] if item.get("id") is not None}
+                                    fresh = []
+                                    for item in result["proposals"]:
+                                        key = task_router.pattern_candidate_key(item)
+                                        if key in known or item.get("id") is not None and item["id"] in known_ids:
+                                            state["duplicates"] += 1
+                                            continue
+                                        known.add(key)
+                                        if item.get("id") is not None:
+                                            known_ids.add(item["id"])
+                                        fresh.append(item)
                                     available = 100 - len(state["candidates"])
                                     state["truncated"] |= len(fresh) > available
                                     state["candidates"].extend(fresh[:available])
@@ -3228,7 +3245,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send(encode(dict(code=f"HTTP_{status}",message=message,diagnosticId=secrets.token_hex(8),
                               retryable=status == 409,details={})),status)
 
-    def send(self, data, status=200, mime="application/json", asset=None, compressed_data=None, server_timing=None):
+    def send(self, data, status=200, mime="application/json", asset=None, compressed_data=None, server_timing=None,
+             attachment=None):
         accepts_gzip = False
         for part in self.headers.get("Accept-Encoding", "").split(","):
             fields = part.strip().split(";")
@@ -3249,7 +3267,10 @@ class Handler(BaseHTTPRequestHandler):
             data = (compressed_data if compressed_data is not None else
                     asset.compressed if asset and asset.compressed else gzip.compress(data, compresslevel=1, mtime=0))
         self.send_response(status)
-        self.send_header("Content-Type", mime + "; charset=utf-8")
+        self.send_header("Content-Type", mime if mime in ("application/pdf", "application/octet-stream")
+                         else mime + "; charset=utf-8")
+        if attachment:
+            self.send_header("Content-Disposition", 'attachment; filename="' + attachment + '"')
         if server_timing:
             self.send_header("Server-Timing", server_timing)
         self.send_header("Cache-Control", "no-cache" if asset else "no-store")
@@ -4355,6 +4376,19 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(encode(configuration_contract.profile_report(
                 model.profile, model.by_kind["Parameter"], model.by_kind["VariantConstraint"],
                 model.by_kind["ConfigurationProfile"])))
+        original = re.fullmatch(r"/api/document-original/([a-f0-9]{64})/([A-Z][A-Z0-9_-]*)", request_url.path)
+        if original:
+            from sael.core.document_source import registered_original
+            model = next((m for m in versions if m.snapshot_id == original[1]), None)
+            if model is None:
+                return self.error(409, "Reload the snapshot")
+            if request_url.query:
+                return self.error(400, "Unexpected query")
+            if not model.records.get(original[2], {}).get("documentSource"):
+                return self.error(404, "Document not found")
+            data, fmt = registered_original(model, original[2])
+            return self.send(data, mime="application/pdf" if fmt == "pdf" else "application/octet-stream",
+                             attachment="document.docx" if fmt == "docx" else None)
         document = re.fullmatch(r"/api/document-location/([a-f0-9]{64})/([A-Z][A-Z0-9_-]*)", request_url.path)
         if document:
             from bisect import bisect_right
@@ -5412,18 +5446,28 @@ class Handler(BaseHTTPRequestHandler):
                         or any(not params[k].isascii() or not params[k].isdecimal() or len(params[k]) > 10
                                for k in ("start", "size"))
                         or not 1 <= int(params["size"]) <= 100
-                        or params.get("group", "undefined") not in ("undefined", "basis_unconfirmed", "conflict")):
+                        or params.get("group", "undefined") not in (
+                            "undefined", "basis_unconfirmed", "conflict", "spec_missing", "other")):
                     return self.error(400, "Invalid gap arguments")
                 model = next((m for m in versions if m.snapshot_id == params["snapshot"]), None)
                 if model is None:
                     return self.error(409, "Snapshot unavailable")
                 try:
                     from sael.combination.interaction_preview import gap_candidates
-                    all_records = gap_candidates(model)
+                    from sael.combination.formal_gap_read import registered_gaps
+                    formal = registered_gaps(model)
+                    try:
+                        all_records = gap_candidates(model)
+                    except FileNotFoundError:
+                        if not formal:
+                            raise
+                        all_records = []
+                    formal_ids = {g["id"] for g in formal}
+                    all_records = [g for g in all_records if g["id"] not in formal_ids] + formal
                     import sael.analysis.gap_workbench as gap_workbench
                     all_records += gap_workbench.archived_gaps(model, all_records)
                     records = [g for g in all_records if not params.get("group") or g["group"] == params["group"]]
-                    review_counts = gap_workbench.review_counts(model, all_records)
+                    review_counts = gap_workbench.review_counts(model, [g for g in all_records if not g.get("formal")])
                 except FileNotFoundError:
                     return self.error(404, "Interaction preview unavailable")
                 start, size = int(params["start"]), int(params["size"])
@@ -5491,7 +5535,7 @@ class Handler(BaseHTTPRequestHandler):
                                 {"snapshot", "multi", "ops", "start", "size"}):
                     return self.error(400, "Invalid interaction arguments")
                 if params.get("gaps", "0") not in ("0", "1") or (
-                        "gaps" in params and ("case" in keys or "row" in keys)):
+                        "gaps" in params and "case" in keys):
                     return self.error(400, "Invalid interaction arguments")
                 if "multi" in keys and (params["multi"] != "1" or "ops" in keys and
                         (len(params["ops"].split(",")) > 8 or any(not re.fullmatch(
@@ -5503,7 +5547,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self.error(400, "Invalid interaction page")
                 if "draft" in params and int(params["draft"]) < 1:
                     return self.error(400, "Invalid interaction draft")
-                if "execution" in params and ("case" in keys or "row" in keys or params["execution"] not in (
+                if "execution" in params and ("case" in keys or params["execution"] not in (
                         "all", "not_run", "stale", "fail", "pass", "partial", "inconclusive")):
                     return self.error(400, "Invalid interaction arguments")
                 if any(not re.fullmatch(r"[A-Z][A-Z0-9_-]{0,127}", params[k])
@@ -6021,7 +6065,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self.error(409, "Snapshot changed")
                 cases = getattr(model, "transaction_ordering_cases", None)
                 if not cases:
-                    return self.send(encode(dict(snapshotId=model.snapshot_id, data=dict(
+                    return self.send(encode(dict(snapshotId=model.snapshot_id, profileId=model.profile, data=dict(
                         status="unknown", items=[], total=0, reason="no reviewed transaction ordering data"))))
                 try:
                     items = []
@@ -6031,12 +6075,13 @@ class Handler(BaseHTTPRequestHandler):
                         if contract.get("snapshot") != model.snapshot_id or contract.get("profile") != profile:
                             raise ValueError("snapshot or profile mismatch")
                         result = transaction_ordering.analyze(contract, c["events"])
-                        items.append(dict(id=c["id"], profile=profile, result=result,
+                        items.append(dict(id=c["id"], profile=profile, orderingRules=contract.get("orderingRules") or [],
+                                          result=result,
                                           comparison=transaction_ordering.compare_reports(result, c.get("report"))))
                 except (ValueError, KeyError, TypeError, AttributeError) as error:
-                    return self.send(encode(dict(snapshotId=model.snapshot_id, data=dict(
+                    return self.send(encode(dict(snapshotId=model.snapshot_id, profileId=model.profile, data=dict(
                         status="unknown", items=[], total=0, reason="transaction ordering data is invalid: %s" % error))))
-                return self.send(encode(dict(snapshotId=model.snapshot_id, data=dict(
+                return self.send(encode(dict(snapshotId=model.snapshot_id, profileId=model.profile, data=dict(
                     status="available", items=items, total=len(items)))))
             if url.path == "/api/v1/rtl-signals":
                 pairs = parse_qsl(url.query, keep_blank_values=True, max_num_fields=6)

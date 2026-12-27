@@ -64,6 +64,21 @@ def main():
                     expect(page.locator("#review-status")).to_contain_text("保存しました")
                     old = server.state.versions[0]
                     old_review = old.reviews[TARGET]
+                    # An independent link in the same specification keeps its
+                    # own approval after the edit.
+                    page.reload()
+                    page.locator("#jump").select_option("REQ-FIFO-001")
+                    expect(page.locator("#status")).to_contain_text("REQ-FIFO-001")
+                    expect(page.locator("#review-open")).to_be_enabled()
+                    page.locator("#review-open").click()
+                    page.locator("#review-target").select_option("TR-RTL-001")
+                    page.locator("#review-reason").fill("独立したデータ順序を確認")
+                    page.locator("#review-confirm").check()
+                    with page.expect_response(lambda r: r.request.method == "POST") as independent:
+                        page.locator("#review-approve").click()
+                    assert independent.value.status == 200, independent.value.text()
+                    expect(page.locator("#review-status")).to_contain_text("保存しました")
+                    independent_review = server.state.versions[0].reviews["TR-RTL-001"]["id"]
                     original = spec.read_bytes()
                     phrase = "wr_enが1でもwriteを受理しない".encode()
                     changed = original.replace(phrase, "wr_enが1でもwriteを受け付けない".encode(), 1)
@@ -74,12 +89,20 @@ def main():
                     assert current.snapshot_id != old.snapshot_id
                     assert TARGET not in current.reviews
                     assert current.records[old_review["id"]]["decision"] == "approved"
+                    assert current.reviews["TR-RTL-001"]["id"] == independent_review
                     page.reload()
                     open_review(page)
                     expect(page.locator("#review-preview")).to_contain_text("要再確認")
                     expect(page.locator("#review-approve")).to_be_disabled()
                     page.locator("#review-history summary").click()
                     expect(page.locator("#review-history")).to_contain_text("Full時の書き込み受付条件を確認")
+                    page.locator("#review-close").click()
+                    page.locator("#jump").select_option("REQ-FIFO-001")
+                    expect(page.locator("#status")).to_contain_text("REQ-FIFO-001")
+                    expect(page.locator("#review-open")).to_be_enabled()
+                    page.locator("#review-open").click()
+                    page.locator("#review-target").select_option("TR-RTL-001")
+                    expect(page.locator("#review-preview")).to_contain_text("承認済み")
                     browser.close()
             finally:
                 server.shutdown()

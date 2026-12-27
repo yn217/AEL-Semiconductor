@@ -42,9 +42,11 @@ class GapDraftTest(unittest.TestCase):
         gap = dict(caseRefs=['C'], expectationRefs=['E'], sourceAnchorRefs=['A'], interactionDigest='D')
         old = gap_drafts.save(self.model, self.body)
         self.ctx.update(snapshotId='old')
+        self.model.snapshot_id = 'old'
         for i in range(1, 46):
             gap_drafts.save(self.model, dict(self.body, expectedSnapshotId='old', requestId=f'{i:032x}'))
         self.ctx.update(snapshotId='S')
+        self.model.snapshot_id = 'S'
         current = gap_drafts.save(self.model, dict(self.body, requestId='f'*32))
         gap_drafts.save(self.model, dict(self.body, draftId=old['draftId'], expectedRevision=1,
             requestId='e'*32, replacement='changed'))
@@ -113,7 +115,7 @@ class GapDraftTest(unittest.TestCase):
         self.model.reviews = {'IMPL1': dict(decision='approved'), 'IMPL_REJ': dict(decision='rejected')}
         first = gap_drafts.save(self.model, self.body)
         impact = gap_drafts.export_review(self.model, 'C', 'E', first['draftId'], 1)['impact']
-        self.assertEqual(impact['rtl']['status'], 'approved')
+        self.assertEqual(impact['rtl']['status'], 'partial')
         self.assertEqual(impact['rtl']['byRequirement'], {'R1': 'approved', 'R2': 'no_link'})
         self.assertEqual(impact['rtl']['unapprovedRequirementCount'], 1)
         self.assertEqual(impact['verification']['byRequirement'], {'R1': 'no_link', 'R2': 'candidate_only'})
@@ -200,6 +202,7 @@ class GapDraftTest(unittest.TestCase):
     def test_rebase_requires_explicit_confirmation_and_keeps_history(self):
         first = gap_drafts.save(self.model, self.body)
         self.ctx.update(snapshotId='S2', previewDigest='D2')
+        self.model.snapshot_id = 'S2'
         update = dict(self.body, expectedSnapshotId='S2', previewDigest='D2', draftId=first['draftId'],
                       expectedRevision=1, requestId='b'*32)
         with self.assertRaises(gap_drafts.DraftConflict):

@@ -53,7 +53,26 @@ class GapDisplay(unittest.TestCase):
             self.assertEqual(len(failed), 1)                                               # a FAIL was recorded...
             self.assertEqual((gaps["failed"], gaps["unexecuted"]), (0, 0))                 # ...but unapproved links never count it
             self.assertIn("適用判断", lines[1])
-            self.assertEqual(len(lines), 7)
+            self.assertIn("義務合格", "\n".join(lines))
+            self.assertIn("チェックポイント合格", "\n".join(lines))
+
+    def test_dimensions_show_independent_rates_and_empty_denominators(self):
+        with tempfile.TemporaryDirectory() as directory:
+            rate = dict(numerator=0, denominator=0, percent=None)
+            summary = dict(counts=dict(applicable=0, na=0, undecided=0),
+                           rates={k: rate for k in ("applicability", "plan", "implementation", "evaluated", "passed")},
+                           dimensions=dict(obligations=rate, patterns=dict(numerator=2, denominator=4, percent=50),
+                                           checkers=rate, checkpointEvidence=dict(numerator=1, denominator=3, percent=33.33),
+                                           checkpointPass=dict(numerator=0, denominator=3, percent=0),
+                                           evidenceStates=dict(failed=1, ambiguous=1, insufficient_or_unexecuted=1),
+                                           scope="test scope"))
+            lines = render(directory, summary)
+            self.assertIn("義務合格 0/0 (分母なし)", lines)
+            self.assertIn("パターン関連承認 2/4 (50%)", lines)
+            self.assertIn("チェックポイント評価 1/3 (33.33%)", lines)
+            self.assertIn("チェックポイント合格 0/3 (0%)", lines)
+            self.assertIn("評価 FAIL 1 · 評価競合 1 · 証跡不足・未実施 1", lines)
+            self.assertIn("集計範囲 · test scope", lines)
 
     def test_missing_gaps_are_not_invented(self):
         with tempfile.TemporaryDirectory() as directory:

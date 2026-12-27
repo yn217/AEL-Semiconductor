@@ -601,6 +601,28 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
     title.textContent = 'レビュー履歴　' + seen.size + ' 件'
   }
 
+  function showReviewChanges(panel, trace) {
+    if (!('reviewChanges' in trace)) return
+    const details = add(panel, 'details', '')
+    details.open = true
+    add(details, 'summary', '直近のレビューからの変更')
+    if (!trace.reviewChanges) {
+      add(details, 'p', '旧レビューに比較用の記録がありません。履歴と現行の根拠を確認してください。')
+      return
+    }
+    const labels = {fields:'関連付け', dependencies:'参照レコードのハッシュ', sources:'原文と範囲の解決状態'}
+    let count = 0
+    for (const [section, changes] of Object.entries(trace.reviewChanges)) {
+      for (const [key, change] of Object.entries(changes)) {
+        count++
+        add(details, 'strong', labels[section] + ' · ' + key)
+        add(details, 'pre', 'レビュー時\n' + JSON.stringify(change.previous, null, 2) +
+          '\n現在\n' + JSON.stringify(change.current, null, 2))
+      }
+    }
+    if (!count) add(details, 'p', '記録された項目に差分はありません。プロファイルと範囲を確認してください。')
+  }
+
   async function loadTracePreview(id,offset=0) {
     const response=await fetch('/api/browse/'+snapshotId+'/trace-preview/'+id+'?start='+offset,
       {signal:readController.signal})
@@ -903,6 +925,7 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
     } else {
       add(panel, 'small', states[trace.reviewState] + ' · ' + trace.targetDigest.slice(0,12))
       if(trace.reviewReason) add(panel,'p','直近の判断理由 · '+trace.reviewReason)
+      showReviewChanges(panel, trace)
       if(trace.reproposalOrigin) add(panel,'p','再提案元 · '+trace.reproposalOrigin.targetId+
         ' · '+trace.reproposalOrigin.id+' · 却下理由 '+trace.reproposalOrigin.reason)
       if(trace.kind==='Trace'){
@@ -1198,6 +1221,7 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
             add(diff,'pre','当初\n'+display(previous[key])+'\n現在\n'+display(item[key]))
           }
           status.append(diff)
+          showReviewChanges(status, item)
         } else add(status,'p','最新版に対象がありません。最新版を読み込んでください。')
         confirm.checked=false
       } else {

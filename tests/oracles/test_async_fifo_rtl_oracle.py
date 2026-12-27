@@ -66,9 +66,14 @@ def run_rtl(rtl_text, plusargs, workdir):
         capture_output=True, text=True, cwd=work)
     if build.returncode:
         raise AssertionError("Verilator build failed:\n" + build.stdout + build.stderr)
-    return {name: subprocess.run([str(work / "obj_dir/sim"), *args], capture_output=True,
-                                 text=True, cwd=work, timeout=120).stdout
-            for name, args in plusargs.items()}
+    traces = {}
+    for name, args in plusargs.items():
+        run = subprocess.run([str(work / "obj_dir/sim"), *args], capture_output=True,
+                             text=True, cwd=work, timeout=120)
+        if run.returncode or "DONE" not in run.stdout:
+            raise AssertionError(f"RTL trace did not complete for {name}:\n{run.stdout}\n{run.stderr}")
+        traces[name] = run.stdout
+    return traces
 
 
 class TraceParserTest(unittest.TestCase):

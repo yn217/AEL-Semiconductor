@@ -36,6 +36,18 @@ def load_provider_config_from(config):
 
 
 class ProviderTests(unittest.TestCase):
+    def test_retry_cannot_extend_connection_deadline(self):
+        from providers import _open_with_retry
+        error = urllib.error.HTTPError('https://example.com', 429, 'limited', {}, BytesIO())
+        budget = RequestBudget(2)
+        with patch('providers._open_provider', side_effect=error) as call, \
+                patch('providers.time.monotonic', side_effect=[10, 10.5]), \
+                patch('providers.time.sleep') as sleep:
+            with self.assertRaises(TimeoutError):
+                _open_with_retry('request', 1, 2, budget.acquire)
+        self.assertEqual((call.call_count, budget.used), (1, 1))
+        sleep.assert_not_called()
+
     def test_opt_in_retry_only_for_transient_http_rejections(self):
         from providers import _open_with_retry
         def rejection(code, retry_after=None):

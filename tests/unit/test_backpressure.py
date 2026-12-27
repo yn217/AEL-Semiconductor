@@ -43,6 +43,49 @@ class TraceTest(unittest.TestCase):
         r = trace_pressure([E("a", "b", certainty="unknown"), E("a", "c", certainty="conservative")], "a", True)
         self.assertEqual({x["to"]: x["status"] for x in r["reached"]}, {"b": "unknown", "c": "possible"})
 
+    def test_axi_aw_stall_path_retains_conditions_and_stops_without_stall(self):
+        # Synthetic edges derived from REQ-AWA-001/002. The state transition
+        # crosses an edge, so this path is not a combinational dependency.
+        edges = [
+            E("target.AWREADY", "target.AW_handshake", guardRef="target.AWVALID",
+              eventRelationRef="same_edge"),
+            E("target.AW_handshake", "phase.AW_PENDING", "sequential",
+              holdCondition="AW_PENDING and target.AWVALID and not target.AWREADY",
+              guardRef="REQ-AWA-002", eventRelationRef="next_edge"),
+            E("phase.AW_PENDING", "initiator.AWREADY", guardRef="REQ-AWA-001"),
+        ]
+        stalled = trace_pressure(edges, "target.AWREADY", True,
+                                 domains={n: "clk" for n in
+                                          ("target.AWREADY", "target.AW_handshake",
+                                           "phase.AW_PENDING", "initiator.AWREADY")})
+        self.assertEqual(stalled["endpoints"], ["initiator.AWREADY"])
+        self.assertEqual(stalled["reached"][1]["hold"], "register")
+        self.assertIn("not target.AWREADY", stalled["reached"][1]["holdCondition"])
+        self.assertEqual(stalled["reached"][1]["eventRelationRef"], "next_edge")
+        clear = trace_pressure(edges, "target.AWREADY", False)
+        self.assertEqual(clear["endpoints"], ["initiator.AWREADY"])
+        self.assertTrue(all(r["hold"] is None and r["holdCondition"] is None
+                            and r["status"] == "possible" for r in clear["reached"]))
+
+    def test_unknown_path_and_missing_domain_do_not_propagate(self):
+        edges = [E("a", "b", certainty="unknown"), E("b", "c")]
+        result = trace_pressure(edges, "a", True)
+        self.assertEqual(result["status"], "partial")
+        self.assertEqual([r["to"] for r in result["reached"]], ["b"])
+        self.assertEqual(result["boundary"][0]["reason"], "unknown_dependency")
+        missing = trace_pressure([E("a", "b")], "a", True, domains={"a": "clk"})
+        self.assertEqual(missing["boundary"][0]["reason"], "domain_boundary")
+        self.assertEqual(missing["reached"], [])
+
+    def test_cycles_and_conservative_paths_remain_visible(self):
+        result = trace_pressure([E("a", "b", certainty="conservative"), E("b", "c"),
+                                 E("c", "b", "sequential")], "a", True)
+        self.assertEqual(result["cycles"], [["b", "c"]])
+        self.assertEqual(result["reached"][1]["pathCertainty"], "conservative")
+        self.assertEqual(result["reached"][1]["status"], "possible")
+        with self.assertRaises(ValueError):
+            trace_pressure([], "a", True, max_nodes=0)
+
     def test_domain_boundary_not_expanded(self):
         edges = [E("a", "b"), E("b", "c", "cdc"), E("c", "d"), E("a", "e")]
         r = trace_pressure(edges, "a", True, domains={"a": "x", "b": "x", "c": "y", "d": "y", "e": "z"})

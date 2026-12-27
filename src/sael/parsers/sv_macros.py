@@ -146,15 +146,26 @@ def definition(model, artifact, line, column):
                     index.setdefault(key, []).append(origin)
             cached = (provenance, index)
             model._macro_provenance_index = cached
-        origins = [origin for origin in (cached[1].get((name, artifact, line, hit.start() + 1), ())
-                   if provenance is not None and cached else ()) if origin['artifactId'] in model.sources]
+        raw_origins = (cached[1].get((name, artifact, line, hit.start() + 1), ())
+                       if provenance is not None and cached else ())
+        origins, seen = [], set()
+        for origin in raw_origins:
+            aid = origin["artifactId"]
+            if aid not in model.sources:
+                return unresolved("unregistered-origin")
+            coordinates = tuple(origin[k] for k in ("startLine", "startColumn", "endLine", "endColumn"))
+            if (aid, coordinates) not in seen:
+                seen.add((aid, coordinates))
+                origins.append(origin)
         if origins:
+            # Every returned target must still refer to the indexed source.
+            for aid in {origin["artifactId"] for origin in origins}:
+                with model.sources[aid].path.open("rb") as stream:
+                    model.sources[aid].check(stream)
             first = origins[0]
-            aid = first['artifactId']
-            with model.sources[aid].path.open('rb') as stream:
-                model.sources[aid].check(stream)
-            span = {k: v for k, v in first.items() if k != 'artifactId'}
-            return True, dict(kind='macro-expanded-source', name=name, expansionSpan=expansion,
+            aid = first["artifactId"]
+            span = {k: v for k, v in first.items() if k != "artifactId"}
+            return True, dict(kind="macro-expanded-source", name=name, expansionSpan=expansion,
                               artifactId=aid, hash=model.sources[aid].hash, span=span, origins=origins)
         profile = model.profiles[model.profile]
         if name in profile.get('defines', {}):

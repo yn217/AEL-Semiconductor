@@ -109,10 +109,12 @@ class MatrixIndex:
                         for key in checkpoint["obligationRefs"]:
                             checkpoints[key].append({"pattern": item, "cp": checkpoint})
             elif kind == "EvidenceRun":
+                if item["profileId"] != profile:
+                    item = dict(item, freshness="other_profile")
+                for result in item["results"]:
+                    runs[result["patternId"] + "/" + result["checkpointId"]].append(
+                        {"run": item, "result": result})
                 if item["profileId"] == profile:
-                    for result in item["results"]:
-                        runs[result["patternId"] + "/" + result["checkpointId"]].append(
-                            {"run": item, "result": result})
                     if item.get("freshness") == "current" and item.get("provenance") != "synthetic":
                         for measurement in item.get("coverageMeasurements", ()):
                             artifact = entities.get(measurement["artifactId"], {})
@@ -208,7 +210,7 @@ class MatrixIndex:
                 synthetic = run["provenance"] == "synthetic"
                 if synthetic:
                     flag("DEMO")
-                if outcome["status"] == "fail" and not synthetic:
+                if outcome["status"] == "fail" and not synthetic and run.get("freshness") == "current":
                     flag("FAIL 記録")
                 observations.append(("DEMO " if synthetic else (run.get("freshness") or "版未照合") + " ")
                                     + outcome["status"].upper())
@@ -224,6 +226,7 @@ class MatrixIndex:
             flag("証跡不足")
 
         counts = {}
+        implementation = []
         related = {trace["id"]: trace for trace in direct}
         for item in cps:
             pattern, cp = item["pattern"], item["cp"]
@@ -234,6 +237,10 @@ class MatrixIndex:
             if not kind:
                 continue
             current = resolved_link(trace, entities)
+            if kind == "rtl" and trace["relation"] == "implemented_by" and trace in direct:
+                implementation.append({"traceId": trace["id"], "artifactId": trace["to"]["id"],
+                                       "state": "confirmed" if current and approved_link(trace, entities)
+                                       else "unresolved" if not current else "candidate"})
             if not approved_na and not current:
                 flag("範囲未解決")
             if current and approved_link(trace, entities) and (kind != "rtl" or trace["relation"] == "implemented_by"):
@@ -249,9 +256,18 @@ class MatrixIndex:
         text = " ".join(str(value) for value in (
             req["id"], req["title"], req["statement"], acceptance["id"], acceptance["expected"],
             obligation["id"] if obligation else "", obligation.get("condition", "") if obligation else "",
-            obligation.get("viewpoint", "") if obligation else "")).lower()
+            obligation.get("viewpoint", "") if obligation else "",
+            obligation.get("reason", "") if obligation else "", *flags)).lower()
         return {"req": req, "ac": acceptance, "ob": obligation, "applicable": applicable,
                 "counts": counts, "cps": cps, "observations": observations,
+                "implementation": implementation,
+                "executionEvidence": [{"patternId": item["pattern"]["id"], "checkpointId": item["cp"]["id"],
+                    "runs": [{"runId": e["run"]["runId"], "profileId": e["run"]["profileId"],
+                              "freshness": e["run"].get("freshness", "unknown"),
+                              "provenance": e["run"].get("provenance"), "status": e["result"]["status"],
+                              "artifactId": e["result"].get("artifactId")}
+                             for e in runs[item["pattern"]["id"] + "/" + item["cp"]["id"]]]}
+                    for item in cps],
                 "flags": flags, "text": text}
 
     def _details(self, row):
@@ -390,6 +406,8 @@ class MatrixIndex:
                    if ob else None),
             "applicable": row["applicable"],
             "counts": row["counts"],
+            "implementation": row["implementation"],
+            "executionEvidence": row["executionEvidence"],
             "cps": [{"pattern": {"id": item["pattern"]["id"]},
                      "cp": {key: item["cp"][key] for key in ("id", "expected") if key in item["cp"]}}
                     for item in row["cps"]],

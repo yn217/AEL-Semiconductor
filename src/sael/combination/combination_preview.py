@@ -112,6 +112,80 @@ def related_links(model, anchor_ids):
     return result
 
 
+def related_patterns(model, anchor_ids):
+    """Return explicit requirement-to-pattern links even without code traces."""
+    anchor_ids = set(anchor_ids)
+    if not anchor_ids:
+        return {}
+    owners = {}
+    for req in getattr(model, 'by_kind', {}).get('Requirement', ()):
+        if model.profile not in profiles(req) or req.get('lifecycle') == 'deprecated':
+            continue
+        for anchor in set(req.get('sourceAnchors', ())) & anchor_ids:
+            owners.setdefault(req['id'], []).append(anchor)
+    result = {}
+    reviewed = {r['targetId'] for r in getattr(model, 'by_kind', {}).get('Review', ())}
+    for trace in getattr(model, 'by_kind', {}).get('Trace', ()):
+        if (trace['relation'] != 'verified_by' or trace.get('lifecycle') == 'deprecated'
+                or trace['id'] not in model.valid_traces or model.profile not in trace['scope']):
+            continue
+        req, target = trace['from']['id'], trace['to']
+        pattern = model.records.get(target['id'], {})
+        if (req not in owners or pattern.get('kind') != 'VerificationPattern'
+                or pattern.get('lifecycle') == 'deprecated' or model.profile not in profiles(pattern)):
+            continue
+        state = _trace_state(model, trace, reviewed)
+        if not state:
+            continue
+        item = dict(requirementId=req, patternId=target['id'], traceId=trace['id'], reviewState=state,
+                    checkpointId=target.get('fieldId'))
+        for anchor in owners[req]:
+            result.setdefault(anchor, []).append(item)
+    return {anchor: sorted(items, key=lambda item: (item['patternId'], item['traceId']))
+            for anchor, items in result.items()}
+
+
+def related_execution_evidence(model, anchor_ids):
+    """Project run results through approved requirement-to-pattern links."""
+    anchor_ids = set(anchor_ids)
+    if not anchor_ids:
+        return {}
+    owners = {}
+    for req in model.by_kind.get('Requirement', ()):
+        if model.profile not in profiles(req) or req['lifecycle'] == 'deprecated':
+            continue
+        for anchor in set(req.get('sourceAnchors', ())) & anchor_ids:
+            owners.setdefault(req['id'], []).append(anchor)
+    patterns = {}
+    for trace in model.by_kind.get('Trace', ()):
+        if (trace['relation'] != 'verified_by' or trace['lifecycle'] == 'deprecated' or trace['id'] not in model.valid_traces
+                or model.profile not in trace['scope']
+                or model.reviews.get(trace['id'], {}).get('decision') != 'approved'):
+            continue
+        req, pattern = trace['from']['id'], trace['to']
+        if req in owners and model.records.get(pattern['id'], {}).get('kind') == 'VerificationPattern':
+            patterns.setdefault(pattern['id'], []).append((req, pattern.get('fieldId')))
+    results = {}
+    for run in sorted(model.by_kind.get('EvidenceRun', ()), key=lambda r: (r['runId'], r['id'])):
+        if run['profileId'] != model.profile or run['lifecycle'] == 'deprecated':
+            continue
+        freshness = model.runs.get(run['id'], 'unknown')
+        for result in run['results']:
+            for req, checkpoint in patterns.get(result['patternId'], ()):
+                if checkpoint and checkpoint != result['checkpointId']:
+                    continue
+                artifact, span = result.get('artifactId'), result.get('span')
+                jump = (dict(artifact=artifact, span=span) if freshness in ('current', 'demo') and span
+                        and artifact in run['artifacts'] and artifact in model.sources else None)
+                item = dict(runId=run['runId'], patternId=result['patternId'], checkpointId=result['checkpointId'],
+                            requirementId=req, status=result['status'], freshness=freshness, jump=jump)
+                for anchor in owners[req]:
+                    entries = results.setdefault(anchor, [])
+                    if len(entries) < 20:
+                        entries.append(item)
+    return results
+
+
 def decision_page(model, start=0, size=50, filters=None, gaps_only=False, draft=False, search=""):
     if draft:
         import decision_drafts

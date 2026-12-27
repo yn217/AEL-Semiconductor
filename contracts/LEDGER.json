@@ -389,7 +389,7 @@
    "legacy_path": "schemas/semiconductor-ir-candidate.schema.json",
    "area": "schemas",
    "status": "candidate",
-   "sha256": "c84bf16ad5c70b81a8f37cad15061fcec0ce00d86c2d4e4c1a370ef41dd5da78",
+   "sha256": "92fa1ad50a3c505102e7a49e2904e01842ba82cc0266a6a70e53e91c5223ac66",
    "revised_after_move": "4472436b (#213)",
    "move_sha256": "2cf6d945a8115c90ff71f9197ac748be36b4d189844eb1b28ac7d8164a1708bc",
    "amendment": "Committed contract revision 2d5823c9b4b5e8778d3c2e1e6e9ebbab6d327df1"
@@ -485,7 +485,7 @@
    "legacy_path": "api/openapi.json",
    "area": "api",
    "status": "official",
-   "sha256": "efdd8a1ad37da32ae503be299f9854b3afe5cb29c856bc9d140b68923fb7c3c1",
+   "sha256": "cbecab9d2dbec1ffc11e920b8b87116707be0576de14e3be7f7df4c9d1100c11",
    "move_sha256": "54455af52433fe07a304d4dfb0ad225333a73e525b465f8a03b897590fb3ed5b",
    "amendment": "Issue 120: combination read routes"
   },

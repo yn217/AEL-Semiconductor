@@ -347,9 +347,13 @@ def main(outdir):
     ok = True
     for name, stim in scenarios().items():
         o = evaluate(simulate(_norm(stim)))
-        normal.append(f"{name}: verdict={o.verdict()} FW={o.checked['FW']} FR={o.checked['FR']} "
+        verdict = o.verdict()
+        if verdict == "pass" and not (o.checked["FW"] and o.checked["FR"]):
+            verdict = "unknown"
+        normal.append(f"{name}: verdict={verdict} FW={o.checked['FW']} FR={o.checked['FR']} "
                       f"findings={len(o.findings)} {o.findings[:2]}")
-        ok &= o.verdict() != "fail"
+        # An unknown or one-sided trace is not a successful normal control.
+        ok &= verdict == "pass"
     (out / "normal_control.log").write_text("\n".join(normal) + "\n", encoding="utf8")
     for fault in FAULTS:
         killed = []

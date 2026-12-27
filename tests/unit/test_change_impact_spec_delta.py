@@ -49,6 +49,17 @@ class SpecDeltaImpact(unittest.TestCase):
         self.assertEqual(ids(rows), {"REQ-A", "TR-A"})
         self.assertTrue(all(not r["present"] for r in rows))
 
+    def test_removed_link_keeps_its_old_requirement_context_without_mutation(self):
+        import copy
+        old = base()
+        current = base()
+        del current['TR-A']
+        before = copy.deepcopy((old, current))
+        rows = change_impact.compare(snap('S1', old), snap('S2', current))
+        self.assertIn('TR-A', ids(rows))
+        self.assertNotIn('TR-B', ids(rows))
+        self.assertEqual((old, current), before)
+
     def test_no_change_returns_nothing(self):
         self.assertEqual(change_impact.compare(snap("S1", base()), snap("S2", base())), [])
 

@@ -103,6 +103,30 @@ class CoverageReportTest(unittest.TestCase):
         model.reviews.pop("TR-I")
         self.assertEqual(report(model)["summary"]["counts"]["implementation"], 0)
 
+    def test_distinct_dimension_units_and_ambiguous_evidence(self):
+        model = fixture()
+        checker = dict(id="SVA", kind="Artifact", artifactKind="sva", profiles=["p"])
+        trace = dict(id="TR-C", kind="Trace", relation="observed_by", scope=["p"],
+                     **{"from": {"id": "PAT", "fieldId": "CP"}, "to": {"id": "SVA"}})
+        model.by_kind["Artifact"] = [checker]
+        model.by_kind["Trace"].append(trace)
+        model.records.update(SVA=checker, **{"TR-C": trace})
+        model.reviews.update({k: dict(decision="approved") for k in ("SVA", "TR-C")})
+        model.valid_traces.add("TR-C")
+        dims = report(model)["summary"]["dimensions"]
+        for key in ("obligations", "patterns", "checkers", "checkpointEvidence", "checkpointPass"):
+            self.assertEqual(dims[key], dict(numerator=1, denominator=1, percent=100.0))
+        model.by_kind["EvidenceRun"].append(dict(id="RUN-2", runId="R2", profileId="p",
+            provenance="simulation", results=[dict(patternId="PAT", checkpointId="CP", status="fail")]))
+        model.runs["RUN-2"] = "current"
+        dims = report(model)["summary"]["dimensions"]
+        self.assertEqual(dims["evidenceStates"]["ambiguous"], 1)
+        self.assertEqual(dims["checkpointPass"]["numerator"], 0)
+        self.assertEqual(report(model, run_id="R2")["summary"]["dimensions"]["evidenceStates"]["failed"], 1)
+        model.by_kind["Requirement"] = []
+        model.by_kind["Artifact"] = []
+        self.assertIsNone(report(model)["summary"]["dimensions"]["checkers"]["percent"])
+
     def test_zero_denominator_is_null(self):
         model = fixture()
         model.by_kind["Requirement"] = []

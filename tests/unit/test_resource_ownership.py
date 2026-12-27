@@ -341,3 +341,10 @@ class Finding(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+class MalformedResourceKeyTest(unittest.TestCase):
+    def test_invalid_keys_do_not_report_parallel_or_collision(self):
+        valid = ev(["i0", "mshr", [0]])
+        for key in ("abc", [], ["i0", "mshr", None]):
+            self.assertEqual(ro.classify_pair(valid, ev(key, "B"))["status"], "hold")
+        self.assertEqual(ro.classify_pair(valid, ev(("i0", "mshr", (0,)), "B"))["status"], "collision")

@@ -179,6 +179,12 @@ def compare(baseline, current):
         key = queue.popleft()
         if records[key].get("kind") == "Artifact" and key not in changed:
             continue
+        # A specification range verified at its original coordinates has no
+        # direct text change. Retain it as a context candidate, but do not
+        # propagate a file-level edit into all of its approved links.
+        if (records[key].get("kind") == "Anchor" and paths[key][2] == "source_context"
+                and records.get(records[key].get("artifact"), {}).get("artifactKind") == "spec"):
+            continue
         for target, reason in sorted(adjacency.get(key, ())):
             if target not in paths:
                 paths[target] = (paths[key][0], key, reason)

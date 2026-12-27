@@ -57,6 +57,13 @@ def main():
                         page.keyboard.press('Escape')
                         expect(dialog).to_be_visible()
                         expect(dialog.locator('[data-detail]')).to_be_empty()
+                        expect(buttons.first).to_be_focused()
+                        page.keyboard.press('Enter')
+                        drill = dialog.get_by_role('button', name='構成条件を個別に表示')
+                        drill.focus()
+                        page.keyboard.press('Escape')
+                        expect(dialog.locator('[data-detail]')).to_be_empty()
+                        expect(buttons.first).to_be_focused()
                         first_cell = page.evaluate('document.activeElement.closest("td").cellIndex')
                         first_row = page.evaluate('document.activeElement.closest("tr").rowIndex')
                         for key in ('ArrowRight', 'ArrowDown'):

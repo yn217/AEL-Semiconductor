@@ -11,7 +11,7 @@ from pathlib import Path
 
 from jsonschema import Draft202012Validator
 
-from gap_review import GapState
+from gap_review import GapState, next_state
 
 SCHEMA = RESOURCE_ROOT / "contracts/schemas/gap-record.schema.json"
 STATUS = {"draft": "draft", "reviewed": "reviewed", "approved": "approved", "deprecated": "expired"}
@@ -95,6 +95,46 @@ def operation_ref(records, ref):
     return record
 
 
+def invalid_action_chains(actions):
+    """Find malformed canonical histories without treating actions as approved."""
+    by_id = {a['id']: a for a in actions}
+    def basis(a):
+        return a['gapRef'], a['gapRevision'], a['gapDigest'], a['profileId']
+    children = {}
+    for a in actions:
+        children.setdefault((basis(a), a['previousActionId']), []).append(a['id'])
+    conflicts = {key for ids in children.values() if len(ids) > 1 for key in ids}
+    states = {}
+    for ident in by_id:
+        path, visiting, current = [], set(), ident
+        state = ('candidate', 'open')
+        while current is not None:
+            if current in states:
+                state = states[current]
+                break
+            if current in visiting or current in conflicts or current not in by_id:
+                state = None
+                break
+            visiting.add(current)
+            action = by_id[current]
+            path.append(current)
+            prev = action['previousActionId']
+            if prev is not None and (prev not in by_id or basis(by_id[prev]) != basis(action)):
+                state = None
+                break
+            current = prev
+        for key in reversed(path):
+            if state is not None:
+                try:
+                    state = next_state(state, by_id[key]['action'])
+                except ValueError:
+                    state = None
+            states[key] = state
+        if ident not in states:
+            states[ident] = None
+    return {key for key, state in states.items() if state is None}
+
+
 def check_canonical(model, record):
     """Check typed links in canonical records without applying a review action."""
     from model_loader import digest
@@ -129,3 +169,8 @@ def check_canonical(model, record):
             prev = model.ref(rid, record["previousActionId"], "GapAction")
             if prev and (prev["gapRef"] != record["gapRef"] or prev["id"] == rid):
                 model.report("REV-002", rid, "Gap action history conflict")
+        if hasattr(model, 'by_kind'):
+            if not hasattr(model, '_invalid_gap_action_chains'):
+                model._invalid_gap_action_chains = invalid_action_chains(model.by_kind.get('GapAction', ()))
+            if rid in model._invalid_gap_action_chains:
+                model.report('REV-002', rid, 'Invalid or branched gap action history')

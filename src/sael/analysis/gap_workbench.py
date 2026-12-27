@@ -262,11 +262,16 @@ def downstream(model, gap, index=None):
                     if len(targets) < 50:
                         targets.append(dict(traceId=rid, anchorId=aid, artifact=records[aid]['artifact'],
                                             span=spans[aid], decision=decisions[rid] or 'proposed'))
-        return dict(status='approved' if approved else 'candidate_only' if live else 'no_link',
+        complete = bool(by_requirement) and all(state == 'approved' for state in by_requirement.values())
+        status = 'approved' if complete else 'partial' if approved else 'candidate_only' if live else 'no_link'
+        return dict(status=status,
                     approvedLinks=sorted(approved), candidateLinks=sorted(set(live) - set(approved)),
                     rejectedLinks=sorted(set(links) - set(live)), byRequirement=by_requirement,
                     targets=targets, targetCount=target_count)
+    from sael.analysis.gap_impact import obligation_work
+    work = obligation_work(model, dict(obligations=obligations))
     return dict(requirements=requirements, obligations=obligations, patterns=patterns,
+                obligationWork=dict(list(work.items())[:50]), obligationWorkCount=len(work),
                 rtl=standing('implemented_by', owned), verification=standing('verified_by', owned | set(patterns)),
                 executed='not_assessed',
                 note='A resolved or risk-accepted gap does not mean RTL changed, verification exists, or anything passed.')
@@ -385,16 +390,15 @@ def submit(model, body):
                     or model.profile not in artifact.get('profiles', ())):
                 raise ValueError('Resolved specification counterevidence required')
             counter_refs[key] = 'Anchor'
-    journal.path.parent.mkdir(exist_ok=True)
     try:
-        state = journal.read(candidate.gap_id) if journal.path.exists() else journal.initialize(candidate)
+        state = journal.read(candidate.gap_id)
+        initial = None
     except KeyError:
-        state = journal.initialize(candidate)
+        state = initial = candidate
     if state.digest != candidate.digest or state.profile != candidate.profile:
         raise GapConflict('Gap basis changed')
     if (state.revision, state.digest) != (body['expectedRevision'], body['expectedDigest']):
         raise GapConflict('Gap revision changed')
-    journal.remember_basis(state, gap)
     refs = {key: model.records[key]['kind'] for key in gap['sourceAnchorRefs']
             if key in model.resolved and key in model.records}
     refs.update({key: 'Case' for key in gap['caseRefs']})
@@ -413,7 +417,9 @@ def submit(model, body):
         recheckSnapshotId=None, evaluationDigest=None)
     def verify(_, *, limited_scope_required):
         return not limited_scope_required or body['limitedScopeAcknowledged']
+    journal.path.parent.mkdir(exist_ok=True)
     result, applied = journal.submit(action, verify_review=verify, references=refs,
                                      snapshot_id=model.snapshot_id, rechecks={},
-                                     basis=anchor_basis(model, gap['sourceAnchorRefs']))
+                                     basis=anchor_basis(model, gap['sourceAnchorRefs']),
+                                     initial=initial, gap_basis=gap)
     return dict(state=asdict(result), applied=applied)

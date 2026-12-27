@@ -210,6 +210,20 @@ DRAFT = {"snapshot": "s1", "profile": "p", "outstandingLimit": 4,
                        {"scope": "different-id", "relation": "free", "exceptions": []}]}
 
 
+class AbortTest(unittest.TestCase):
+    def test_abort_is_unknown_and_does_not_drop_outstanding(self):
+        result = analyze_ordering(contract(resetRule="flush"), [
+            ev(0, "accept", "A"), ev(1, "abort", "A"), ev(2, "resp", "A")], True)
+        self.assertEqual(codes(result, "unknown"), ["abort_rule_unspecified"])
+        self.assertEqual(codes(result, "violation"), [])
+        self.assertEqual(result["outstanding"][-1]["settled"], 0)
+
+    def test_abort_without_open_transaction_is_not_an_extra_response(self):
+        result = analyze_ordering(contract(), [ev(0, "abort", "A"), ev(1, "accept", "A"), ev(2, "resp", "A")], True)
+        self.assertEqual(codes(result, "unknown"), ["abort_rule_unspecified"])
+        self.assertNotIn("extra_response", codes(result))
+
+
 class DraftOrderingTest(unittest.TestCase):
     def test_d01_same_id_reverse(self):
         r = analyze(DRAFT, [dev(1, "accept", "A"), dev(2, "accept", "A"),
@@ -249,6 +263,25 @@ class DraftOrderingTest(unittest.TestCase):
         self.assertEqual([t["acceptSequence"] for t in r["instances"]], [1])
         self.assertIn("unknown", dkinds(r))
         self.assertNotIn("extra-response", dkinds(r))
+
+    def test_retry_same_identity_attaches_to_original(self):
+        c = {**DRAFT, "retryRule": "same_identity"}
+        r = analyze(c, [dev(1, "accept", "A"), dev(2, "accept", "A", retry=True), dev(3, "complete", "A")])
+        self.assertEqual([t["acceptSequence"] for t in r["instances"]], [1])
+        self.assertEqual(dkinds(r), [])
+
+    def test_retry_same_identity_without_original_is_unknown(self):
+        c = {**DRAFT, "retryRule": "same_identity"}
+        r = analyze(c, [dev(1, "accept", "A", retry=True), dev(2, "complete", "A")])
+        self.assertEqual(r["instances"], [])
+        self.assertIn("unknown", dkinds(r))
+        self.assertNotIn("extra-response", dkinds(r))
+
+    def test_unrecognised_retry_rule_value_is_unknown_not_new_instance(self):
+        c = {**DRAFT, "retryRule": "by_sequence"}
+        r = analyze(c, [dev(1, "accept", "A"), dev(2, "accept", "A", retry=True)])
+        self.assertEqual([t["acceptSequence"] for t in r["instances"]], [1])
+        self.assertIn("unknown", dkinds(r))
 
     def test_d03_duplicate_and_extra(self):
         r = analyze(DRAFT, [dev(1, "accept", "A"), dev(2, "complete", "A"),

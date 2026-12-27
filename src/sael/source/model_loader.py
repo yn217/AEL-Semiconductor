@@ -95,7 +95,7 @@ def unique(pairs):
     obj = {}
     for key, val in pairs:
         if not isinstance(key, str) or key in obj:
-            raise ValueError("non-string or duplicate key: " + str(key))
+            raise ValueError("non-string or duplicate key")
         obj[key] = val
     return obj
 
@@ -322,10 +322,13 @@ def validate(obj, project=False):
         specialized = anchor_locator_validators().get(tag) if isinstance(tag, str) else None
         if specialized is not None and specialized.is_valid(obj):
             return
-    # Preserve the original schema's diagnostics for every rejected record.
+    # jsonschema messages can include the entire rejected input. Do not expose
+    # values or arbitrary mapping keys in CLI diagnostics.
     error = next(validator.iter_errors(obj), None)
     if error:
-        raise ValueError(f"{error.json_path}: {error.message[:240]}")
+        location = "$" + "".join(f"[{part}]" if isinstance(part, int) else ".*"
+                                  for part in error.absolute_path)
+        raise ValueError(f"{location}: schema constraint failed ({error.validator})")
 
 
 @lru_cache(maxsize=1)
@@ -1871,8 +1874,12 @@ class Model:
             relocate = (art in self.stale and self.records[art].get("artifactKind") == "rtl"
                         and source.stamp[2] <= 1024 * 1024
                         and self.range_anchor_counts.get(art, 0) <= 256)
-            result = resolve(source, r, search=relocate)
-            if result["status"] != "resolved" or (art in self.stale and not relocate):
+            # An unchanged specification range remains valid at its original
+            # coordinates even when another section of the file was edited.
+            # Never relocate specification text implicitly.
+            verify_span = art in self.stale and self.records[art].get("artifactKind") == "spec"
+            result = resolve(source, r, search=relocate, verify_span=verify_span)
+            if result["status"] != "resolved" or (art in self.stale and not (relocate or verify_span)):
                 if result["status"] == "ambiguous":
                     self.ambiguous_anchors.add(rid)
                 status = result["status"]
@@ -1952,7 +1959,7 @@ class Model:
                         self.sv_checked.add(aid)
 
     def resolve_range_batches(self, cancel_event=None):
-        """Validate unchanged range anchors with one scoped reader per artifact.
+        """Validate exact range anchors with one scoped reader per artifact.
 
         Unresolved or unsupported entries still go through check_anchor for
         the normal diagnostics. No source handle survives this pass.
@@ -1963,9 +1970,10 @@ class Model:
             art = r["artifact"]
             if (r["id"] not in self.resolved and r["anchorKind"] == "range"
                     and r["locator"]["type"] == "range" and art in self.sources
-                    and art not in self.stale and self.records[art]["kind"] == "Artifact"
-                    and r["snapshot"]["contentHash"] in
-                    (self.sources[art].hash, self.sources[art].lf_hash)):
+                    and self.records[art]["kind"] == "Artifact"
+                    and ((art in self.stale and self.records[art].get("artifactKind") == "spec")
+                         or (art not in self.stale and r["snapshot"]["contentHash"] in
+                             (self.sources[art].hash, self.sources[art].lf_hash)))):
                 groups[art].append(r)
         for art, anchors in groups.items():
             # Validation results are keyed by anchor ID. Visit source blocks
@@ -1982,7 +1990,7 @@ class Model:
                             (span["endLine"], span["endColumn"])):
                         continue
                     try:
-                        result = resolve(reader, anchor, search=False)
+                        result = resolve(reader, anchor, search=False, verify_span=art in self.stale)
                     except ValueError:
                         continue
                     if result["status"] == "resolved":
@@ -2012,6 +2020,9 @@ class Model:
             "evidenced_by": (left == "sva" or slot == "expected") and right == "EvidenceRun",
             "illustrated_by": left == "Requirement" and right in {"diagram", "timing"},
         }
+        if rel == "verified_by" and right == "VerificationPattern" and src["id"] not in dst["requirements"]:
+            self.report("TRC-002", rid, "Verification pattern does not reference the source requirement")
+            return
         if rel in {"depends_on", "affects", "conflicts_with"}:
             ok = not {left, right}.intersection({"EvidenceRun", "Review", "Waiver"})
         else:
@@ -2111,13 +2122,26 @@ class Model:
                         for item in value:
                             yield from nested_anchors(item)
                 deps.extend(nested_anchors(obj))
-                if obj["kind"] == "OperationDefinition":
+                if obj.get("componentRef"):
+                    deps.append(obj["componentRef"])
+                if obj["kind"] == "DomainDefinition":
+                    deps.append(obj["clock"]["componentRef"])
+                if obj["kind"] == "DecisionTable":
+                    deps.extend(item["observable"]["componentRef"] for group in ("axes", "outputs")
+                                for item in obj[group])
+                    deps.extend(item["domainRef"] for group in ("axes", "outputs") for item in obj[group])
+                elif obj["kind"] == "OperationDefinition":
                     deps.extend(obj["resourceRefs"])
                     deps.extend(p["domainRef"] for p in obj["phases"])
                 elif obj["kind"] == "InteractionCase":
                     deps.append(obj["domainRef"])
                     deps.extend(o["operationId"] for o in obj["occurrences"])
                     deps.extend(b["resourceRef"] for b in obj["resourceBindings"])
+                    deps.extend(item["observable"]["componentRef"] for item in
+                                obj["initialConditions"] + obj["expectations"])
+                    deps.extend(item["observable"]["componentRef"] for step in obj["steps"]
+                                for item in step["stimuli"])
+                    deps.extend(ref for item in obj["expectations"] for ref in item["obligationRefs"])
                 elif obj["kind"] == "GapAction":
                     deps.append(obj["gapRef"])
                     if obj["previousActionId"]:
@@ -2431,7 +2455,16 @@ class Model:
         rid = r["id"]
         if r["profileId"] not in self.profiles:
             self.report("REF-001", rid, "Unknown profile: " + r["profileId"])
-        self.ref(rid, r["componentRef"], "Component")
+        for domain_id in dict.fromkeys(item["domainRef"] for group in ("axes", "outputs") for item in r[group]):
+            domain = self.ref(rid, domain_id, "DomainDefinition")
+            if domain and (domain.get("lifecycle") == "deprecated" or domain["profileId"] != r["profileId"]):
+                self.report("REF-001", rid, "Domain unavailable for table profile: " + domain_id)
+        component_refs = [r["componentRef"]] + [item["observable"]["componentRef"]
+                                              for group in ("axes", "outputs") for item in r[group]]
+        for component_id in dict.fromkeys(component_refs):
+            component = self.ref(rid, component_id, "Component")
+            if component and (component.get("lifecycle") == "deprecated" or r["profileId"] not in profiles(component)):
+                self.report("REF-001", rid, "Component unavailable for table profile: " + component_id)
         anchors = list(r["sourceAnchorRefs"])
         anchors += [a for c in r["domainConstraints"] for a in c["sourceAnchorRefs"]]
         for group in ("axes", "outputs"):

@@ -17,6 +17,23 @@ def stored(data):
 
 
 class StalenessTests(unittest.TestCase):
+    def test_profile_identity_and_incomplete_parts_cannot_be_reused(self):
+        first = dict(DATA, profileId='default')
+        second = dict(DATA, profileId='alternate')
+        old = stored(first)
+        self.assertNotEqual(old['configDigest'], stored(second)['configDigest'])
+        self.assertEqual(elaboration.invalidated_by(old, second), ['profileId'])
+        with self.assertRaisesRegex(ValueError, 'profileId'):
+            elaboration.require_same_record(old, stored(second))
+        missing = deepcopy(old)
+        del missing['configParts']['profileId']
+        self.assertEqual(elaboration.invalidated_by(missing, first), ['unknown'])
+        with self.assertRaisesRegex(ValueError, 'unknown'):
+            elaboration.require_same_record(missing, old)
+        corrupt = deepcopy(old)
+        corrupt['configParts']['tops'] = 'incorrect'
+        self.assertEqual(elaboration.invalidated_by(corrupt, first), ['unknown'])
+
     def test_an_identical_configuration_keeps_the_result_current(self):
         self.assertEqual(elaboration.invalidated_by(stored(DATA), deepcopy(DATA)), [])
 
