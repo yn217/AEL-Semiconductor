@@ -44,6 +44,11 @@ module l2_mshr_merge_boundaries_tb;
       end
       @(negedge clk);
     end
+    repeat (4) begin
+      #1;
+      if (mem_valid) $fatal(1, "extra command after merge");
+      @(negedge clk);
+    end
     $display("CHECK VP-MSHR-02 CP-01 PASS");
     reset_table();
     request_line(0, 0, 1);
