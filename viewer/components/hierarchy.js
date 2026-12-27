@@ -329,7 +329,7 @@ export function setupHierarchy(panel,snapshotId,session,openSource){
             if(!response.ok)throw Error('接続一覧を取得できません。')
             const body=await response.json()
             const {renderInterfaceContract}=await import('/interface-contract.mjs')
-            renderInterfaceContract(result,body.data,{snapshot:body.snapshotId,profile:'rtl-structure'},selection=>{
+            renderInterfaceContract(result,body.data,{snapshot:body.snapshotId,profile:body.profileId},selection=>{
               if(selection.role==='rtl'){
                 const hit=selection.endpoint || (selection.endpoints.length===1 ? selection.endpoints[0] : null)
                 if(hit?.artifactId)openSource(hit.artifactId,1)

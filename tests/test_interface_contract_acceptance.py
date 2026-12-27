@@ -69,14 +69,35 @@ class InterfaceContractAcceptance(unittest.TestCase):
     def test_d05_unknown_domain_is_compatibility_unknown(self):
         m = ic()
         guarantee = dict(kind='guarantee', predicate='payload_hold', domain='clk_a', anchorRef='A1',
-                         profile='p1', snapshot='s1', lifecycle='approved')
+                         profile='p1', snapshot='s1', event='e1', lifecycle='approved')
         assumption = dict(kind='assumption', predicate='payload_hold', domain='clk_a', anchorRef='A2',
-                          profile='p1', snapshot='s1', lifecycle='approved')
+                          profile='p1', snapshot='s1', event='e1', lifecycle='approved')
         self.assertEqual(m.compatibility(guarantee, assumption)['verdict'], 'compatible')
         result = m.compatibility(guarantee, dict(assumption, domain=None))
         self.assertEqual(result['verdict'], 'unknown')
         self.assertEqual(result['basis'], 'domain_unknown')
         self.assertNotEqual(m.compatibility(guarantee, dict(assumption, domain='clk_b'))['verdict'], 'compatible')
+
+    def test_valid_only_completion_is_a_race_candidate(self):
+        m = ic()
+        valid_only = dict(RV, completion='valid')
+        found = m.valid_only_completion_candidates(valid_only, tx((1, 1, 5), (1, 0, 6), (0, 0, 7), (1, 0, 8)))
+        self.assertEqual([f['cycle'] for f in found], [1, 3])
+        self.assertEqual({f['code'] for f in found}, {'valid_only_completion_race'})
+        self.assertEqual(found[0]['anchorRef'], 'ANC-RV')
+
+    def test_valid_and_ready_completion_has_no_race_candidate(self):
+        m = ic()
+        self.assertEqual(m.valid_only_completion_candidates(dict(RV, completion='valid&&ready'),
+                                                            tx((1, 0, 6), (1, 1, 6))), [])
+        self.assertEqual(m.valid_only_completion_candidates(dict(RV, completion='valid'), tx((1, 1, 5))), [])
+
+    def test_unknown_completion_rule_is_rejected(self):
+        m = ic()
+        with self.assertRaises(ValueError):
+            m.valid_only_completion_candidates(dict(RV, completion='ready'), tx((1, 1, 5)))
+        with self.assertRaises(ValueError):
+            m.valid_only_completion_candidates(RV, tx((1, 1, 5)))
 
     def test_at01_same_instance_name_resolves_per_hierarchy_path(self):
         m = ic()

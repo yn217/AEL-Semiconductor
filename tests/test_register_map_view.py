@@ -6,7 +6,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import register_map_view as rmv
 
-STATUS = dict(id="R-STATUS", name="STATUS", offsetBytes=0x10, widthBits=32, links=dict(rtl=["RTL-1"], spec=["ANC-1"]),
+STATUS = dict(id="R-STATUS", name="STATUS", offsetBytes=0x10, widthBits=32, count=1, links=dict(rtl=["RTL-1"], spec=["ANC-1"]),
               fields=[dict(name="IRQ_PENDING", lsb=0, msb=0, access="W1C", resetValue=0, resetKnownMask=1, anchorRef="ANC-1")])
 
 
