@@ -129,6 +129,7 @@ def dispatch(root, snapshot, profile, operation, payload=None, actor="", reason=
                                  (scope_binding(scope), args["modelDigest"])).fetchone()
                 audit = json.loads(row[0]) if row else None
             return dict(model=info, index=index, obligation=obligation, types=spec["types"],
+                        approximation=spec["approximation"], timeoutMs=spec.get("timeoutMs", 1000),
                         assumptions=spec.get("assumptions", []), evidence=spec["evidence"],
                         result=json.loads(result[0]) if result else None,
                         diagnostics=json.loads(diagnostic[0]) if diagnostic else None, assumptionAudit=audit)

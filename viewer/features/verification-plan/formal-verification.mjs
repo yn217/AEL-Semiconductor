@@ -136,6 +136,7 @@ export function setupLocalFormal({request,snapshot}){
     '<pre data-assumption-status style="white-space:pre-wrap;max-height:15vh;overflow:auto"></pre>'+
     '<pre data-assumptions style="white-space:pre-wrap;max-height:20vh;overflow:auto"></pre>'+
     '<h4>Solver 結果・範囲</h4><p data-result-summary role="status"></p><pre data-result style="white-space:pre-wrap;max-height:35vh;overflow:auto"></pre>'+
+    '<details><summary>Solver 入力（SMT-LIB）</summary><pre data-smtlib style="white-space:pre-wrap;max-height:25vh;overflow:auto"></pre></details>'+
     '<div data-witness></div><button data-review>独立承認を確認</button> <button data-approve disabled>承認</button> '+
     '<button data-run disabled>次の義務を実行</button> <button data-diagnose disabled>仮定感度</button> '+
     '<button data-retry disabled>未決着を再実行</button></section></div>'
@@ -171,7 +172,7 @@ export function setupLocalFormal({request,snapshot}){
     finally{busy=false}
   }}
   function clearDetail(){
-    selected=null;for(const k of ['source','assumptions','result','witness'])$(k).replaceChildren()
+    selected=null;for(const k of ['source','assumptions','result','witness','smtlib'])$(k).replaceChildren()
     $('diagnose').disabled=$('retry').disabled=true
     $('assumption-status').textContent=''
     $('result-summary').textContent=''
@@ -187,7 +188,9 @@ export function setupLocalFormal({request,snapshot}){
     const r=d.result||{}
     const summary=formalResultSummary(r,d.obligation)
     $('result-summary').textContent=summary.status+' · '+summary.meaning+' · '+summary.scope+' · 元 RTL 全体の証明ではありません。'
-    $('result').textContent=pretty({result:{...r,smtlib:r.smtlib?'SMT-LIB は証跡として保持':undefined},diagnostics:d.diagnostics,
+    const {smtlib,...result}=r
+    $('smtlib').textContent=smtlib||'Solver 入力は未取得です。'
+    $('result').textContent=pretty({result,diagnostics:d.diagnostics,approximation:d.approximation,timeoutMs:d.timeoutMs,
       scope:d.obligation.mode||'STATIC',bound:d.obligation.bound??null})
     const lane=$('witness');lane.replaceChildren(node('strong','形式反例 / Solver witness'))
     if(Array.isArray(r.witness))r.witness.forEach((frame,i)=>lane.append(node('p','T'+i+' · '+pretty(frame))))

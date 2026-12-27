@@ -10,7 +10,9 @@ import formal_workbench_gateway as gateway
 class FormalGatewayTests(unittest.TestCase):
     def test_review_inspection_and_scope_isolation(self):
         scope = dict(coverageScopeId="scope", snapshotId="s1", profileId="p", generation=1, documents=[])
-        spec = dict(types={"a": {"kind": "bool"}}, evidence=[{}], assumptions=[], approximation="EXACT",
+        spec = dict(types={"a": {"kind": "bool"}}, evidence=[{}],
+                    assumptions=[dict(id="A1", origin="ENVIRONMENT", evidenceRefs=["e"], expression=dict(op="var", name="a"))],
+                    approximation="OVER", timeoutMs=1234,
                     obligations=[dict(id="f", kind="SAT", origin="EXPLICIT", evidenceRefs=["e"],
                                       terms=dict(condition=dict(op="var", name="a")))])
         with tempfile.TemporaryDirectory() as root, \
@@ -24,7 +26,11 @@ class FormalGatewayTests(unittest.TestCase):
             dg = call("formal-save", spec=spec, previewDigest=token)["modelDigest"]
             self.assertEqual(call("models")["items"][0]["modelDigest"], dg)
             self.assertEqual(call("obligations", modelDigest=dg)["items"][0]["result"], "NOT_RUN")
-            self.assertIsNone(call("inspect", modelDigest=dg, index=0)["result"])
+            detail = call("inspect", modelDigest=dg, index=0)
+            self.assertIsNone(detail["result"])
+            self.assertEqual(detail["assumptions"][0]["evidenceRefs"], ["e"])
+            self.assertEqual(detail["evidence"]["e"]["occurrenceId"], "occ")
+            self.assertEqual((detail["approximation"], detail["timeoutMs"]), ("OVER", 1234))
             with self.assertRaises(ValueError):
                 call("formal-run", modelDigest=dg)
             with self.assertRaises(ValueError):
@@ -32,7 +38,9 @@ class FormalGatewayTests(unittest.TestCase):
             approval = call("formal-approve-preview", "reviewer", modelDigest=dg)["previewDigest"]
             call("formal-approve", "reviewer", modelDigest=dg, previewDigest=approval)
             call("formal-run", "reviewer", modelDigest=dg)
-            self.assertEqual(call("inspect", modelDigest=dg, index=0)["result"]["result"], "SAT")
+            result = call("inspect", modelDigest=dg, index=0)["result"]
+            self.assertEqual(result["result"], "SAT")
+            self.assertIn("smtlib", result)
             with patch("readonly_scope_cache.current_scope", return_value=([], dict(scope, snapshotId="s2"))):
                 with self.assertRaises(ValueError):
                     call("inspect", modelDigest=dg, index=0)
