@@ -42,20 +42,20 @@ class CombinationSkeletonTests(unittest.TestCase):
         now = "2026-01-01T00:00:00Z"
         with closing(queue.open_queue()) as conn:
             register_page(model, entries, "ordered_pair", ["OP-RD", "OP-WR"], conn, "R", 2)
-            lease = work_run(model, conn, "R", "a1", "acquire", dict(token="t1", leaseSeconds=60), now)["response"]["item"]
+            lease = work_run(model, entries, "ordered_pair", ["OP-RD", "OP-WR"], conn, "R", "a1", "acquire", dict(token="t1", leaseSeconds=60), now)["response"]["item"]
             payload = dict(targetKey=lease["targetKey"], token="t1", status="proposed", output='{"x":1}')
-            work_run(model, conn, "R", "c1", "commit", payload, now)
-            work_run(model, conn, "R", "c2", "commit", payload, now)  # lost receipt, same effect
+            work_run(model, entries, "ordered_pair", ["OP-RD", "OP-WR"], conn, "R", "c1", "commit", payload, now)
+            work_run(model, entries, "ordered_pair", ["OP-RD", "OP-WR"], conn, "R", "c2", "commit", payload, now)  # lost receipt, same effect
             with self.assertRaises(queue.QueueError):
-                work_run(model, conn, "R", "c3", "commit", dict(payload, output='{"x":2}'), now)
+                work_run(model, entries, "ordered_pair", ["OP-RD", "OP-WR"], conn, "R", "c3", "commit", dict(payload, output='{"x":2}'), now)
             original_snapshot = model.snapshot_id
             model.snapshot_id = "changed"
             with self.assertRaises(queue.QueueError):
-                work_run(model, conn, "R", "a2", "acquire", dict(token="t2", leaseSeconds=60), now)
+                work_run(model, entries, "ordered_pair", ["OP-RD", "OP-WR"], conn, "R", "a2", "acquire", dict(token="t2", leaseSeconds=60), now)
             self.assertEqual(queue.progress(conn, "R")["items"], {"stale": 2})
             model.snapshot_id = original_snapshot
             with self.assertRaises(queue.QueueError):
-                work_run(model, conn, "R", "c1", "commit", payload, now)
+                work_run(model, entries, "ordered_pair", ["OP-RD", "OP-WR"], conn, "R", "c1", "commit", payload, now)
 
     def test_durable_resume_and_changed_scope(self):
         model, entries, _, _ = fixture()
