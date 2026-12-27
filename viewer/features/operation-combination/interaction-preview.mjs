@@ -1295,11 +1295,14 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
           node('p','観測点 '+e.stepRef+' · edge '+(step?.edge??'不明')+' · clock domain '+(step?.domainRef??'不明')))
         for(const finding of expectationFindings(data.diagnostics,e.id))panel.append(node('p',finding))
         if(!e.sourceAnchorRefs.length)panel.append(node('p','仕様根拠は未登録です。期待値を RTL から補完しません。'))
-        for(const ref of e.sourceAnchorRefs){
+        basisLinks(panel,e.sourceAnchorRefs,e.id)
+      }
+      function basisLinks(panel,refs,expectationId){
+        for(const ref of refs){
           const a=data.anchors[ref]
           if(a)sourceExcerpt(panel,ref,a,signal)
           else panel.append(node('p',ref+' · 根拠未解決'))
-          if(a&&!el('draft-view').checked)panel.append(action(ref+' · 修正案を編集',()=>editDraft(id,e.id,ref,data.previewDigest)))
+          if(a&&expectationId&&!el('draft-view').checked)panel.append(action(ref+' · 修正案を編集',()=>editDraft(id,expectationId,ref,data.previewDigest)))
           for(const link of data.relatedPatterns?.[ref]||[]){
             const state=linkReviewLabel(link.reviewState)
             panel.append(action(link.patternId+(link.checkpointId?' / '+link.checkpointId:'')+' · '+state+' · 検証パタンへ',
@@ -1318,6 +1321,13 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
             else panel.append(node('p',label+' · 移動先なし'))
           }
         }
+      }
+      function inspectCell(row,label){
+        const panel=el('detail'),refs=Object.keys(data.anchors||{}).sort()
+        panel.replaceChildren(node('strong',row.label+' · '+label),
+          node('p','入力刺激と動作には仕様根拠が登録されていません。表示中の期待の根拠を開きます。'))
+        if(!refs.length)panel.append(node('p','表示中の期待に仕様根拠がありません。'))
+        basisLinks(panel,refs,null)
       }
       const findings=interactionFindingView(data.diagnostics,[...c.expectations,...(data.diagnosticObservations||[])],inspect)
       if(findings)out.append(findings)
@@ -1428,7 +1438,13 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
               b.setAttribute('aria-pressed',String(selectedExpectation===item.expectation.id))
               b.setAttribute('aria-label',row.label+' = '+item.value+' · '+item.expectation.phase)
               td.append(b)
-            }else td.append(node('div',item.value))
+            }else{
+              const step=grid.steps[Math.floor(column/4)]
+              const b=action(item.value,()=>inspectCell(row,label+' · E'+step.edge+' · '+phaseLabels[grid.columns[column%4]]))
+              b.dataset.cell=row.kind
+              b.setAttribute('aria-label',row.label+' = '+item.value+' · '+label)
+              td.append(b)
+            }
           }
           tr.append(td)
         }
