@@ -2622,9 +2622,16 @@ bindLazyButton(defectButton,async()=>{
   const {setupDefectRegression}=await import('../features/contracts/defect-regression.mjs')
   setupDefectRegression(defectButton,{request:fetch,snapshot})
 })
+const engineeringButton=document.createElement('button')
+engineeringButton.textContent='設計解析候補'
+defectButton.after(engineeringButton)
+bindLazyButton(engineeringButton,async()=>{
+  const {setupEngineeringPreview}=await import('../features/contracts/engineering-preview.mjs')
+  setupEngineeringPreview(engineeringButton,{request:fetch,snapshot})
+})
 const dftButton=document.createElement('button')
 dftButton.textContent='DFT契約'
-defectButton.after(dftButton)
+engineeringButton.after(dftButton)
 bindLazyButton(dftButton,async()=>{
   const {setupDftContract}=await import('../features/contracts/dft-contract.mjs')
   setupDftContract(dftButton,{request:fetch,snapshot})

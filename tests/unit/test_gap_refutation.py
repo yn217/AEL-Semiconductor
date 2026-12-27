@@ -77,9 +77,6 @@ class GapRefutation(unittest.TestCase):
         self.assertEqual(result["solverStatus"], "unknown")
 
 
-if __name__ == "__main__":
-    unittest.main()
-
 class MissingIndependentSourceTest(unittest.TestCase):
     def test_missing_requirement_basis_cannot_produce_refutation(self):
         ob = obligation()
@@ -88,3 +85,44 @@ class MissingIndependentSourceTest(unittest.TestCase):
         self.assertEqual(result["verdict"], "unknown")
         self.assertEqual(result["witnesses"], [])
         self.assertIn("missing_independent_source", result["limitations"])
+
+
+class IndependentCheckpointTest(unittest.TestCase):
+    def test_full_occupancy_does_not_cover_pointer_or_memory(self):
+        ob = obligation()
+        ob["requiredCheckpoints"] = [dict(id="OCC", observable="occupancy", phase="post", checkerRef="CHK-O", expectedRef="EXP-O"),
+                                     dict(id="PTR", observable="pointer", phase="post", checkerRef="CHK-P", expectedRef="EXP-P")]
+        cps = [dict(id="C-O", requiredCheckpointRef="OCC", status="approved", observable="occupancy", phase="post",
+                    checkerRef="CHK-O", expectedRef="EXP-O", assignments=all12()),
+               dict(id="C-P", requiredCheckpointRef="PTR", status="approved", observable="pointer", phase="post",
+                    checkerRef="CHK-WRONG", expectedRef="EXP-P", assignments=all12())]
+        result = refute(ob, cps)
+        self.assertEqual(len(result["witnesses"]), 12)
+        self.assertTrue(all(w["missingCheckpointRefs"] == ["PTR"] for w in result["witnesses"]))
+        self.assertEqual(result["checkpointReview"][1]["mismatchedFields"], ["checkerRef"])
+        cps[1]["checkerRef"] = "CHK-P"
+        self.assertEqual(refute(ob, cps)["verdict"], "no_candidate_in_scope")
+
+    def test_foreign_obligation_and_invalid_mapping_never_cover(self):
+        r = refute(obligation(), [dict(cp(all12()), obligationRef="OTHER"), cp([{}])])
+        self.assertEqual(len(r["witnesses"]), 12)
+        self.assertFalse(any(c["includedInCoverage"] for c in r["checkpointReview"]))
+
+    def test_incomplete_required_semantics_do_not_establish_coverage(self):
+        ob = obligation()
+        ob["requiredCheckpoints"] = [dict(id="C", observable="occupancy", phase="post")]
+        result = refute(ob, [dict(cp(all12()), requiredCheckpointRef="C")])
+        self.assertEqual(result["verdict"], "unknown")
+        self.assertIn("incomplete_required_checkpoint_semantics", result["limitations"])
+
+    def test_type_distinction_and_ambiguous_legacy_keys(self):
+        ob = dict(id="O", variables={"a": [True, 1]}, expectations={"True": "E1", "1": "E2"},
+                  requiredCheckpoint=dict(observable="o", phase="post"), sourceRefs=["spec"])
+        result = refute(ob, [dict(id="C", status="approved", observable="o", phase="post", assignments=[{"a": 1}])])
+        self.assertEqual([w["assignment"] for w in result["witnesses"]], [{"a": True}])
+        ob["variables"] = {"a": [1, "1"]}
+        self.assertIn("ambiguous_assignment_key", refute(ob, [])["limitations"])
+
+
+if __name__ == "__main__":
+    unittest.main()

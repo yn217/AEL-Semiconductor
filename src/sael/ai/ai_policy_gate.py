@@ -25,7 +25,9 @@ def evaluate_policy(policy, *, provider_id, is_local, sensitivity, external_send
     """Return {status, diagnostics}. Pure; performs no I/O."""
     if not isinstance(policy, dict) or not policy:
         return dict(status=NO_POLICY, diagnostics=["no policy supplied"])
-    if policy.get("approved") is not True or not policy.get("approvedBy") or not policy.get("policyDigest"):
+    if (policy.get("approved") is not True or not isinstance(policy.get("approvedBy"), str)
+            or not policy["approvedBy"].strip() or not isinstance(policy.get("policyDigest"), str)
+            or not policy["policyDigest"]):
         return dict(status=UNAPPROVED, diagnostics=["policy is not approved for this digest"])
     try:
         digest = policy_digest(policy)
@@ -36,9 +38,12 @@ def evaluate_policy(policy, *, provider_id, is_local, sensitivity, external_send
 
     if not isinstance(provider_id, str) or not provider_id.strip() or not isinstance(sensitivity, str) or not sensitivity.strip():
         return dict(status=INCOMPLETE, diagnostics=["provider identity or sensitivity is unknown"])
-    forbidden = policy.get("forbidden") or {}
-    if not isinstance(forbidden, dict) or any(
-            not isinstance(forbidden.get(k, []), list) for k in ('providers', 'sensitivities')):
+    forbidden = policy.get("forbidden", {})
+    if (not isinstance(forbidden, dict) or set(forbidden) - {"providers", "sensitivities", "externalSend"}
+            or ("externalSend" in forbidden and type(forbidden["externalSend"]) is not bool)
+            or any(not isinstance(forbidden.get(k, []), list) or
+                   any(not isinstance(v, str) or not v.strip() for v in forbidden.get(k, []))
+                   for k in ("providers", "sensitivities"))):
         return dict(status=INCOMPLETE, diagnostics=["invalid forbidden rules"])
     violations = []
     if provider_id in (forbidden.get("providers") or ()):
@@ -58,11 +63,12 @@ def evaluate_policy(policy, *, provider_id, is_local, sensitivity, external_send
     required = policy.get("requiredObligationIds")
     obligations = policy.get('obligations')
     if not isinstance(obligations, list) or any(not isinstance(o, dict) or not isinstance(o.get('id'), str)
+                                                or not o['id'].strip()
                                                 for o in obligations):
         return dict(status=INCOMPLETE, diagnostics=['invalid obligation inventory'])
     declared = {item['id']: item for item in obligations}
     if len(declared) != len(obligations) or (isinstance(required, list) and
-            (any(not isinstance(r, str) for r in required) or len(set(required)) != len(required))):
+            (any(not isinstance(r, str) or not r.strip() for r in required) or len(set(required)) != len(required))):
         return dict(status=INCOMPLETE, diagnostics=['duplicate or invalid obligation identifiers'])
     if not isinstance(required, list):
         return dict(status=INCOMPLETE, diagnostics=["required obligation inventory is invalid"])
@@ -74,7 +80,8 @@ def evaluate_policy(policy, *, provider_id, is_local, sensitivity, external_send
         if item is None:
             problems.append(f"obligation {rid} is missing")
         elif item.get("applicability") == "not_applicable":
-            if not item.get("justificationRef") or item.get("justificationApproved") is not True:
+            if (not isinstance(item.get("justificationRef"), str) or not item["justificationRef"].strip()
+                    or item.get("justificationApproved") is not True):
                 problems.append(f"obligation {rid} lacks an approved not-applicable basis")
         elif item.get("applicability") != "applies":
             problems.append(f"obligation {rid} has unknown applicability")
@@ -103,7 +110,7 @@ def require_ai_policy(policy, task, adapter, external_send_enabled=False):
     sensitivity = getattr(task, "sensitivity", None)
     if not isinstance(sensitivity, str) or not sensitivity.strip():
         raise PolicyNotReady(dict(status=INCOMPLETE, diagnostics=["task sensitivity is unknown"]))
-    verdict = evaluate_policy(policy, provider_id=adapter.provider_id, is_local=adapter.is_local,
+    verdict = evaluate_policy(policy, provider_id=getattr(adapter, "provider_id", None), is_local=getattr(adapter, "is_local", None),
                               sensitivity=sensitivity, external_send_enabled=external_send_enabled)
     if verdict["status"] != READY:
         raise PolicyNotReady(verdict)
