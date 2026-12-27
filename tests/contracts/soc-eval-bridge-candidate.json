@@ -1,0 +1,16 @@
+{
+  "version": "bridge-candidate-1",
+  "fixtureId": "sael_eval_soc",
+  "manifest": "examples/soc_eval/manifest.json",
+  "contract": "examples/soc_eval/specs/bridge-contract.md",
+  "boundaries": [
+    {"id": "BR-AXI-NOC", "from": "u_arb", "to": "u_noc", "status": "ASSUME", "inputWidth": 32, "outputWidth": 64, "conversion": "OPEN", "ordering": "one_outstanding", "reset": "coordinated", "credit": "pre_credit_positive"},
+    {"id": "BR-CDC-REQ", "from": "u_noc", "to": "u_cdc_req", "status": "ASSUME", "inputWidth": 64, "outputWidth": 64, "conversion": "assumed_fifo_width_64", "ordering": "fifo", "reset": "ready_before_aw", "credit": "flit_C4_per_vc"},
+    {"id": "BR-CDC-RESP", "from": "u_l2", "to": "u_cdc_resp", "status": "ASSUME", "inputWidth": null, "outputWidth": null, "conversion": "OPEN", "ordering": "no_loss_or_duplication", "reset": "ready_before_aw", "credit": "return_max_one_per_clock_per_vc"},
+    {"id": "BR-NOC-L2", "from": "u_noc", "to": "u_l2", "status": "OPEN", "inputWidth": 64, "outputWidth": null, "conversion": "OPEN", "ordering": "unique_inflight_id_assumed", "reset": "coordinated", "credit": "OPEN"},
+    {"id": "BR-L2-WRITE", "from": "u_arb", "to": "u_l2", "status": "CONFLICT", "inputWidth": 32, "outputWidth": null, "conversion": "OPEN", "ordering": "unsupported_write", "reset": "coordinated", "credit": "OPEN"}
+  ],
+  "resetPredecessors": {"r_arb": ["r_noc", "r_l2", "r_cdc_req", "r_cdc_resp"]},
+  "creditTotals": {"0": 4, "1": 4},
+  "executionStatus": "not_run"
+}
