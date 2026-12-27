@@ -34,6 +34,18 @@ class RasExploration(unittest.TestCase):
         self.assertEqual(ras.expectation(parity, "1")["expected"], "detected")
         self.assertEqual(ras.expectation(parity, "2")["status"], "unknown")
 
+    def test_three_plus_defined_only_when_guarantee_covers_codeword(self):
+        narrow = dict(dataBits=8, checkBits=4, guaranteedCorrection=3, guaranteedDetection=3)
+        self.assertEqual(ras.expectation(narrow, "3+")["status"], "unknown")
+        full = dict(dataBits=8, checkBits=4, guaranteedCorrection=12, guaranteedDetection=12)
+        self.assertEqual(ras.expectation(full, "3+")["expected"], "corrected")
+
+    def test_write_operation_has_no_correction_expectation(self):
+        cands = by_id(ras.enumerate_candidates(SECDED))
+        self.assertEqual(cands["RAS-weight-1-data-read"]["expected"], "corrected")
+        self.assertIsNone(cands["RAS-weight-1-data-write"]["expected"])
+        self.assertEqual(cands["RAS-weight-1-data-write"]["reason"], "write-side expectation not specified")
+
     def test_candidates_cover_all_axes(self):
         cands = by_id(ras.enumerate_candidates(SECDED))
         for weight in ras.WEIGHTS:

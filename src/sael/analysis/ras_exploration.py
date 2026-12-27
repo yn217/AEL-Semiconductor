@@ -42,15 +42,20 @@ def expectation(protection, weight):
     _check_protection(protection)
     if weight == "0":
         return dict(status="defined", expected="no_error")
-    low = 3 if weight == "3+" else int(weight)
     width = protection["dataBits"] + protection["checkBits"]
     corr, det = protection["guaranteedCorrection"], protection["guaranteedDetection"]
-    high = width if weight == "3+" else low
-    if low > width or not _is_int(corr) or not _is_int(det):
-        return dict(status="unknown", expected=None, reason="weight or guarantee is undefined")
-    # A grouped 3+ row is defined only when every physically possible weight has the same class.
-    if low <= corr < high or low <= det < high:
-        return dict(status="unknown", expected=None, reason="weight range crosses a guarantee boundary")
+    if not _is_int(corr) or not _is_int(det):
+        return dict(status="unknown", expected=None, reason="guarantee is undefined")
+    if weight == "3+":
+        # 3 or more is not generally guaranteed; only a guarantee covering every possible weight decides it.
+        if corr >= width:
+            return dict(status="defined", expected="corrected")
+        if det >= width:
+            return dict(status="defined", expected="detected")
+        return dict(status="unknown", expected=None, reason="3+ is not generally guaranteed")
+    low = int(weight)
+    if low > width:
+        return dict(status="unknown", expected=None, reason="weight exceeds codeword width")
     if low <= corr:
         return dict(status="defined", expected="corrected")
     if low <= det:
@@ -75,6 +80,8 @@ def enumerate_candidates(protection, *, scrub_write_priority=None, reset_rule=No
         if weight == "0" and site == "check":
             continue                      # weight 0 injects no bit; the data variant stands for it
         exp = expectation(protection, weight)
+        if op == "write" and exp["expected"] not in (None, "no_error"):
+            exp = dict(status=exp["status"], expected=None, reason="write-side expectation not specified")
         add("weight", f"{weight}-{site}-{op}", exp["status"], weight=weight, site=site, op=op, expected=exp["expected"],
             **({"reason": exp["reason"]} if "reason" in exp else {}))
     add("scrub_write", "same-line", "defined" if scrub_write_priority else "unknown",
