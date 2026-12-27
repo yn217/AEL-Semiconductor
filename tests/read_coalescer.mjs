@@ -45,4 +45,23 @@ const active=bounded.read(url+'/4'), queued=bounded.read(url+'/5')
 const canceledReads=Promise.all([assert.rejects(active,{name:'AbortError'}),assert.rejects(queued,{name:'AbortError'})])
 bounded.clear()
 await canceledReads
+// Clearing must not release capacity while an aborted fetch is still running.
+const slowCalls=[]
+const slow=createReadCoalescer((url,options)=>new Promise((resolve,reject)=>{
+  slowCalls.push({url,options,resolve,reject})
+}),1,1)
+const old=slow.read(url+'/old')
+await Promise.resolve()
+const oldRejected=assert.rejects(old,{name:'AbortError'})
+slow.clear()
+await oldRejected
+assert.equal(slowCalls[0].options.signal.aborted,true)
+const fresh=slow.read(url+'/fresh')
+await Promise.resolve()
+assert.equal(slowCalls.length,1)
+slowCalls[0].resolve(new Response('obsolete'))
+await new Promise(resolve=>setTimeout(resolve,0))
+assert.equal(slowCalls.length,2)
+slowCalls[1].resolve(new Response('fresh'))
+assert.equal(await (await fresh).text(),'fresh')
 console.log('Snapshot read coalescing OK')

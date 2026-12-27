@@ -12,7 +12,9 @@ export function createReadCoalescer(fetcher=(...args)=>fetch(...args), capacity=
       flight.controller.abort()
       for(const listener of flight.listeners.splice(0))listener.reject(aborted())
     }
-    flights.clear();queued.clear();active.clear()
+    // Aborted fetches can settle asynchronously (or ignore abort in a custom
+    // fetcher). Keep their slots until finish() releases them.
+    flights.clear();queued.clear()
   }
   function pump(){
     while(active.size<capacity&&queued.size){
