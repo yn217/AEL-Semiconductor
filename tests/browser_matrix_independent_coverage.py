@@ -6,7 +6,10 @@ from threading import Thread
 from playwright.sync_api import expect, sync_playwright
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from test_matrix_independent_coverage import build_coverage_mixed
+import sys as _test_sys
+from pathlib import Path as _TestPath
+_test_sys.path.insert(0, str(_TestPath(__file__).resolve().parents[1] / "tests"))
+from unit.test_matrix_independent_coverage import build_coverage_mixed
 import serve
 
 

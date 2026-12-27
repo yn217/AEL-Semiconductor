@@ -6,10 +6,10 @@ import sys
 from tempfile import TemporaryDirectory
 import unittest
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import sys as _trace_sys
 from pathlib import Path as _TracePath
-_trace_sys.path.insert(0, str(_TracePath(__file__).resolve().parents[0]))
+_trace_sys.path.insert(0, str(_TracePath(__file__).resolve().parents[1]))
 from integration import test_matrix_mixed_states_http as mixed
 
 

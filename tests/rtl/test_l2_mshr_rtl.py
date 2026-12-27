@@ -15,7 +15,7 @@ import subprocess
 import tempfile
 import unittest
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 RTL_DIR = ROOT / "examples/l2_mshr/rtl"
 TB = ROOT / "examples/l2_mshr/verif/l2_mshr_smoke_tb.sv"
 TOP = "l2_mshr_smoke_tb"

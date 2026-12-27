@@ -12,7 +12,10 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parent))
 import document_structure as ds
-from test_document_structure import make_pdf
+import sys as _test_sys
+from pathlib import Path as _TestPath
+_test_sys.path.insert(0, str(_TestPath(__file__).resolve().parents[1] / "tests"))
+from unit.test_document_structure import make_pdf
 
 
 def peak_rss_bytes():

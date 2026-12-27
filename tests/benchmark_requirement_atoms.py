@@ -5,7 +5,10 @@ import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import test_requirement_atoms_ext as fx  # noqa: E402
+import sys as _test_sys
+from pathlib import Path as _TestPath
+_test_sys.path.insert(0, str(_TestPath(__file__).resolve().parents[1] / "tests"))
+from unit import test_requirement_atoms_ext as fx  # noqa: E402
 from requirement_atom_store import Store, intake_human_decomposition  # noqa: E402
 
 

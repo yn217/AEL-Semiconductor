@@ -18,6 +18,10 @@ backup_recovery モジュールは未実装。試験が前提とする仮APIは�
                      validationResult, activationState('activated'|'rejected')
   rebuild_index(project_root) -> dict(table -> sorted rows)
 """
+
+import sys as _fixture_sys
+from pathlib import Path as _FixturePath
+_fixture_sys.path.insert(0, str(_FixturePath(__file__).resolve().parents[1]))
 import hashlib
 import json
 from pathlib import Path
@@ -26,7 +30,7 @@ import sys
 import tempfile
 import unittest
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 CONTRACTS = ROOT / "tests" / "contracts"
 

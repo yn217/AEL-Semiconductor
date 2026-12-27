@@ -8,7 +8,10 @@ from playwright.sync_api import expect, sync_playwright
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 import serve
-from test_noc_credit_fixture import NocCreditVersionedEvidence
+import sys as _test_sys
+from pathlib import Path as _TestPath
+_test_sys.path.insert(0, str(_TestPath(__file__).resolve().parents[1] / "tests"))
+from unit.test_noc_credit_fixture import NocCreditVersionedEvidence
 from viewer_helpers import enable_follow, show_candidate
 
 

@@ -10,7 +10,10 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 import evidence
 import serve
-from test_l2_mshr_fixture import L2MshrVersionedEvidence
+import sys as _test_sys
+from pathlib import Path as _TestPath
+_test_sys.path.insert(0, str(_TestPath(__file__).resolve().parents[1] / "tests"))
+from unit.test_l2_mshr_fixture import L2MshrVersionedEvidence
 from viewer_helpers import enable_follow, show_candidate
 
 

@@ -7,13 +7,13 @@ import sys
 from tempfile import TemporaryDirectory
 import unittest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from combination_catalog import CombinationCatalog, check_bundle
 from decision_catalog import candidate_page, validate_table
 from decision_table import DecisionTablePreview
 import sys as _trace_sys
 from pathlib import Path as _TracePath
-_trace_sys.path.insert(0, str(_TracePath(__file__).resolve().parents[0]))
+_trace_sys.path.insert(0, str(_TracePath(__file__).resolve().parents[1]))
 from unit.test_combination_catalog import fixture
 
 
@@ -80,7 +80,7 @@ class DecisionCatalogTest(unittest.TestCase):
 
     def test_cli_pages_use_real_snapshot(self):
         import model_loader
-        root = Path(__file__).resolve().parents[1]
+        root = Path(__file__).resolve().parents[2]
         with TemporaryDirectory() as temp:
             project = Path(temp) / "fifo"
             shutil.copytree(root / "examples/sync_fifo", project)

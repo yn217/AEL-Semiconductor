@@ -7,7 +7,7 @@ import sys
 import tempfile
 import unittest
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 BASE = ROOT / 'examples/axi_write_arbiter'
 sys.path.insert(0, str(BASE / 'verif'))
 import axi_write_arbiter_oracle as oracle

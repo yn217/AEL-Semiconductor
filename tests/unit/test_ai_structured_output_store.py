@@ -11,7 +11,10 @@ sys.path.insert(0, str(ROOT / "tests"))
 
 import ai_structured_output as so
 import ai_structured_output_store as st
-from test_ai_structured_output import IDENT, SRC, jl, manifest, rec
+import sys as _test_sys
+from pathlib import Path as _TestPath
+_test_sys.path.insert(0, str(_TestPath(__file__).resolve().parents[2] / "tests"))
+from unit.test_ai_structured_output import IDENT, SRC, jl, manifest, rec
 
 
 def reject(case, r, m=None):

@@ -36,7 +36,7 @@
       },
       "tests": [
         {
-          "path": "tests/test_async_fifo_oracle.py",
+          "path": "tests/oracles/test_async_fifo_oracle.py",
           "command": "python -m unittest discover -s tests -p test_async_fifo_oracle.py",
           "result": "pass",
           "ranOn": "2026-12-23"
@@ -100,8 +100,8 @@
       },
       "tests": [
         {
-          "path": "tests/test_browse_http.py",
-          "command": "python -m unittest discover -s tests -p test_browse_http.py",
+          "path": "tests/integration/test_browse_http.py",
+          "command": "python -m unittest discover -s tests/integration -p test_browse_http.py",
           "result": "not_run"
         },
         {
@@ -390,8 +390,8 @@
       },
       "tests": [
         {
-          "path": "tests/test_evidence.py",
-          "command": "python -m unittest discover -s tests -p test_evidence.py",
+          "path": "tests/unit/test_evidence.py",
+          "command": "python -m unittest discover -s tests/unit -p test_evidence.py",
           "result": "not_run"
         }
       ],
@@ -410,8 +410,8 @@
       },
       "tests": [
         {
-          "path": "tests/test_evidence.py",
-          "command": "python -m unittest discover -s tests -p test_evidence.py",
+          "path": "tests/unit/test_evidence.py",
+          "command": "python -m unittest discover -s tests/unit -p test_evidence.py",
           "result": "not_run"
         }
       ],
@@ -430,8 +430,8 @@
       },
       "tests": [
         {
-          "path": "tests/test_evidence.py",
-          "command": "python -m unittest discover -s tests -p test_evidence.py",
+          "path": "tests/unit/test_evidence.py",
+          "command": "python -m unittest discover -s tests/unit -p test_evidence.py",
           "result": "not_run"
         }
       ],
@@ -705,8 +705,8 @@
       },
       "tests": [
         {
-          "path": "tests/test_evidence.py",
-          "command": "python -m unittest discover -s tests -p test_evidence.py",
+          "path": "tests/unit/test_evidence.py",
+          "command": "python -m unittest discover -s tests/unit -p test_evidence.py",
           "result": "not_run"
         },
         {
@@ -801,8 +801,8 @@
       },
       "tests": [
         {
-          "path": "tests/test_evidence.py",
-          "command": "python -m unittest discover -s tests -p test_evidence.py",
+          "path": "tests/unit/test_evidence.py",
+          "command": "python -m unittest discover -s tests/unit -p test_evidence.py",
           "result": "not_run"
         }
       ],
@@ -1333,8 +1333,8 @@
       },
       "tests": [
         {
-          "path": "tests/test_evidence.py",
-          "command": "python -m unittest discover -s tests -p test_evidence.py",
+          "path": "tests/unit/test_evidence.py",
+          "command": "python -m unittest discover -s tests/unit -p test_evidence.py",
           "result": "not_run"
         },
         {
@@ -1360,8 +1360,8 @@
       },
       "tests": [
         {
-          "path": "tests/test_evidence.py",
-          "command": "python -m unittest discover -s tests -p test_evidence.py",
+          "path": "tests/unit/test_evidence.py",
+          "command": "python -m unittest discover -s tests/unit -p test_evidence.py",
           "result": "not_run"
         }
       ],
@@ -1497,8 +1497,8 @@
       },
       "tests": [
         {
-          "path": "tests/test_browse_http.py",
-          "command": "python -m unittest discover -s tests -p test_browse_http.py",
+          "path": "tests/integration/test_browse_http.py",
+          "command": "python -m unittest discover -s tests/integration -p test_browse_http.py",
           "result": "not_run"
         },
         {
@@ -2049,8 +2049,8 @@
           "result": "not_run"
         },
         {
-          "path": "tests/test_noc_credit_rtl.py",
-          "command": "python -m unittest discover -s tests -p test_noc_credit_rtl.py",
+          "path": "tests/rtl/test_noc_credit_rtl.py",
+          "command": "python -m unittest discover -s tests/rtl -p test_noc_credit_rtl.py",
           "result": "not_run"
         }
       ],

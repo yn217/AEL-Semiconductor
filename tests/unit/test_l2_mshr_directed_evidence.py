@@ -14,7 +14,10 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 import evidence
 import model_loader
-from test_l2_mshr_rtl import run_smoke
+import sys as _test_sys
+from pathlib import Path as _TestPath
+_test_sys.path.insert(0, str(_TestPath(__file__).resolve().parents[2] / "tests"))
+from rtl.test_l2_mshr_rtl import run_smoke
 
 
 @unittest.skipUnless(shutil.which("verilator"), "Verilator is required for the RTL run")

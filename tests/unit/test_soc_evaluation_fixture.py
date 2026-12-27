@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 import soc_evaluation_fixture as fx
 import soc_evaluation_fixture as sf
 
@@ -151,7 +151,7 @@ class Mutation(unittest.TestCase):
         self.assertEqual(len(c["missing"]), 5)
 
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 FIXTURE = ROOT / "examples" / "soc_eval"
 EXPECTED_KIND = {"MUT-WIDTH": sf.STATIC, "MUT-RESET-ORDER": sf.STATIC, "MUT-CREDIT-LEAK": sf.RUNTIME,
                  "MUT-ORDER-VIOLATION": sf.RUNTIME, "MUT-SPEC-GAP": sf.STATIC, "MUT-STALE-EVIDENCE": sf.STATIC}
