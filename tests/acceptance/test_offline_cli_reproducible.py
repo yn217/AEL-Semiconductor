@@ -13,7 +13,7 @@ import unittest
 import unittest.mock
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 
 BLOCKER = '''
 import os, socket
@@ -48,7 +48,7 @@ def build_report(cases, environ):
                 commitSource="GITHUB_SHA" if environ.get("GITHUB_SHA") else "git HEAD",
                 checkoutCommit=head_commit(), ciCommit=environ.get("GITHUB_SHA") or None,
                 platform=platform.platform(), python=platform.python_version(), network="blocked by sitecustomize",
-                reproduce="python -m unittest discover -s tests -p test_offline_cli_reproducible.py -v",
+                reproduce="python -m unittest discover -s tests/acceptance -p test_offline_cli_reproducible.py -v",
                 passCriteria="stdout, stderr and exit code identical across two runs with hash seeds 0 and 12345; "
                              "no network attempt; no source file changed; the drifted fixture reports differently",
                 result="pass", cases=cases)
