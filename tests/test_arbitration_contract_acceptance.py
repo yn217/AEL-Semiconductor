@@ -141,6 +141,11 @@ class ArbitrationAcceptance(unittest.TestCase):
         self.assertEqual(p.locate_from_anchor(fwd["rtl_anchor"])["rule"], f["rule"])
         self.assertEqual(p.locate_from_anchor(fwd["spec_anchor"])["rule"], f["rule"])
 
+    def test_AT04_unknown_anchor_unresolved(self):
+        p = product()
+        self.assertIsNone(p.locate_from_anchor("docs/43-arbitration-contract.md#ARB-D99"))
+        self.assertIsNone(p.locate_from_anchor("unknown/path.md#ARB-D01"))
+
     @unittest.expectedFailure
     def test_AT04_pattern_anchor_resolved_unimplemented(self):
         f = self.check(D01_IN, fault("D01", 0, "grant", 2))["findings"][0]
