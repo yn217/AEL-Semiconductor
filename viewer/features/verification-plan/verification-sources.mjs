@@ -293,10 +293,18 @@ export function setupVerificationSources(button,{request,snapshot,getSelection=(
         state.value=draft?.state??j.state;reason.value=draft?.reason??'';judgmentKey=null;confirm.checked=false
         history=histories.get(currentKey)??createDraftHistory({state:state.value,reason:reason.value})
         histories.set(currentKey,history);undo.disabled=!history.canUndo;redo.disabled=!history.canRedo
-        status.textContent=externallyChanged?'別タブで更新されました。下書きを保持して再取得してください。':'関連レビュー '+ctx.reviewState+' · '+j.freshness+' · version '+j.version
-        save.disabled=externallyChanged||!ctx.eligible||ctx.reviewState!=='approved'
+        status.textContent=connectionStale?'接続状態を確認し、現行版を再取得してください。':externallyChanged?'別タブで更新されました。下書きを保持して再取得してください。':'関連レビュー '+ctx.reviewState+' · '+j.freshness+' · version '+j.version
+        save.disabled=externallyChanged||connectionStale||connectionStale||!ctx.eligible||ctx.reviewState!=='approved'
       }
       let externallyChanged=false
+      let connectionStale=!navigator.onLine
+      function connectionChanged(){
+        connectionStale=true
+        save.disabled=true
+        status.textContent=navigator.onLine?'再接続しました。現行版を再取得してください。':'接続が切れました。下書きを保持しています。'
+      }
+      window.addEventListener('offline',connectionChanged,{signal})
+      window.addEventListener('online',connectionChanged,{signal})
       if(channel)channel.onmessage=({data:notice})=>{
         if(notice?.snapshotId!==ctx.snapshotId||notice?.profileId!==ctx.profileId||notice?.traceId!==traceId)return
         if(!ctx.aspects.includes(notice.aspect)||notice.version<=data.judgments[notice.aspect].version)return
@@ -318,6 +326,7 @@ export function setupVerificationSources(button,{request,snapshot,getSelection=(
       state.onchange=()=>remember()
       reload.onclick=()=>review(traceId)
       save.onclick=async()=>{
+        if(connectionStale||!navigator.onLine){connectionChanged();return}
         if(!reason.value.trim()||!confirm.checked){status.textContent='判断の根拠と対象版の確認が必要です。';return}
         judgmentKey??=crypto.randomUUID()
         const savedDraftKey=draftKey()
@@ -361,12 +370,12 @@ export function setupVerificationSources(button,{request,snapshot,getSelection=(
                   aspect:payload.aspect,version:judgment.version})
               }else{
                 status.textContent='保存を確認できません。下書きを保持しています。'
-                save.disabled=externallyChanged
+                save.disabled=externallyChanged||connectionStale
               }
             }catch{
               if(!signal.aborted){
                 status.textContent='保存結果を照会できません。下書きを保持しています。'
-                save.disabled=externallyChanged
+                save.disabled=externallyChanged||connectionStale
               }
             }
           }
