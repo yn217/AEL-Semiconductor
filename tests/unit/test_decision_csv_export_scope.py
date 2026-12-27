@@ -125,6 +125,15 @@ class DecisionCsvExportScopeTest(unittest.TestCase):
             for value in rec.values():
                 self.assertFalse(value[:1] in "=+-@\t\r" and value != "", value)
 
+    def test_excluded_unreachable_forbidden_row_state_matches_screen(self):
+        rows = [{"id": "DC-X", "selections": {"a": "1", "b": "2"}, "applicability": "excluded",
+                 "reachability": "unreachable", "stimulusLegality": "forbidden",
+                 "cells": [{"outputId": "o", "specificationState": "defined", "expectationCandidates": []}]}]
+        out = self.run_tricky(rows)
+        self.assertEqual(out["screen"][0]["rowState"], "承認済み対象外 · 到達不能 · 禁止 · 記述あり")
+        self.assert_csv_matches_screen(out["csv"], out["screen"], ["a", "b"], ["o"])
+        self.assertEqual(list(csv.DictReader(io.StringIO(out["csv"][len(BOM):])))[0]["hasGap"], "false")
+
     def run_tricky(self, rows):
         page = {"axes": ["a", "b"], "outputs": ["o"], "total": "3", "rows": rows, "next": None}
         pages = {"0": page}
@@ -135,11 +144,13 @@ class DecisionCsvExportScopeTest(unittest.TestCase):
         self.assertEqual(len(records), len(screen))
         for rec, disp in zip(records, screen):
             self.assertEqual(rec["caseId"], disp["caseId"])
+            self.assertEqual(rec["rowState"], disp["rowState"])
             for axis, shown in zip(axes, disp["axes"]):
                 self.assertEqual(rec[axis].removeprefix("'") if shown[:1] in "=+-@\t\r" and shown else rec[axis], shown)
             for out, cell in zip(outputs, disp["cells"]):
                 self.assertEqual(cell["outputId"], out)
                 self.assertEqual(rec[out + ":state"], cell["state"])
+                self.assertEqual(rec[out + ":gap"], cell["gapLabel"] or "")
                 exp = rec[out + ":expectation"]
                 exp = exp.removeprefix("'") if exp[:1] == "'" else exp
                 self.assertEqual(exp, cell["expectation"])

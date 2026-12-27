@@ -138,16 +138,16 @@ class DecisionCsvBrowserTest(unittest.TestCase):
             self.assertEqual(scanned, total)
             expect(status).to_contain_text("CSV を出力しました")
 
-    def test_download_matches_multiple_displayed_pages(self):
-        page, dialog = self.open_dialog(NO_SAVE_API)
+    def collect_displayed(self, dialog):
         axes = dialog.locator("[data-axis] option").evaluate_all("options => options.map(o => o.value)")
-        displayed, pages = {}, 0
+        displayed, screen, pages = {}, {}, 0
         while True:
             rows = dialog.locator("tbody tr[data-case-id]").evaluate_all("""rows => rows.map(r =>
-                [r.dataset.caseId, ...Array.from(r.cells).slice(2).map(c => c.textContent)])""")
+                [r.dataset.caseId, r.cells[1].textContent, ...Array.from(r.cells).slice(2).map(c => c.textContent)])""")
             self.assertTrue(rows)
             for row in rows:
-                displayed[row[0]] = row[1:1 + len(axes)]
+                displayed[row[0]] = row[2:2 + len(axes)]
+                screen[row[0]] = (row[1], row[2 + len(axes):])
             pages += 1
             nxt = dialog.locator("[data-next]")
             if nxt.is_disabled():
@@ -156,7 +156,9 @@ class DecisionCsvBrowserTest(unittest.TestCase):
             nxt.click()
             expect(dialog.locator("tbody tr[data-case-id]").first).not_to_have_attribute("data-case-id", previous)
             self.assertLess(pages, 100)
-        self.assertGreater(pages, 1)
+        return axes, displayed, screen, pages
+
+    def assert_download_matches(self, page, dialog, axes, displayed, screen):
         with page.expect_download(timeout=60000) as download:
             dialog.locator("[data-export-csv]").click()
         records = parse_csv(Path(download.value.path()).read_text(encoding="utf-8"))
@@ -164,6 +166,67 @@ class DecisionCsvBrowserTest(unittest.TestCase):
         exported = {row[0]: [row[header.index(axis)] for axis in axes] for row in records[1:]}
         self.assertEqual(len(records) - 1, len(displayed))
         self.assertEqual(exported, displayed)
+        outputs = [name[:-len(":state")] for name in header if name.endswith(":state")]
+        for row in records[1:]:
+            state_text, cell_texts = screen[row[0]]
+            self.assertEqual(row[header.index("rowState")], state_text)
+            for output, text in zip(outputs, cell_texts):
+                expectation = row[header.index(output + ":expectation")]
+                if expectation[:1] == "'" and expectation[1:2] in ("=", "+", "-", "@", "\t", "\r"):
+                    expectation = expectation[1:]
+                self.assertTrue(text.endswith(expectation or "根拠なし"), (row[0], output, text, expectation))
+                gap = row[header.index(output + ":gap")]
+                if gap:
+                    self.assertTrue(text.startswith(gap + " · "), (row[0], output, text, gap))
+
+    def test_download_matches_multiple_displayed_pages(self):
+        page, dialog = self.open_dialog(NO_SAVE_API)
+        axes, displayed, screen, pages = self.collect_displayed(dialog)
+        self.assertGreater(pages, 1)
+        self.assert_download_matches(page, dialog, axes, displayed, screen)
+
+    def test_download_matches_displayed_rows_with_search_and_gaps(self):
+        page, dialog = self.open_dialog(NO_SAVE_API)
+        term = dialog.locator("tbody tr[data-case-id]").first.locator("td").nth(2).inner_text()
+        dialog.locator("[data-search]").fill(term)
+        dialog.locator("[data-search-form] button[type=submit]").click()
+        dialog.locator("[data-gaps-only]").check()
+        expect(dialog.locator("[role=status]")).to_contain_text("走査", timeout=30000)
+        axes, displayed, screen, _ = self.collect_displayed(dialog)
+        self.assertTrue(displayed)
+        self.assert_download_matches(page, dialog, axes, displayed, screen)
+
+    def test_fetch_failure_discards_output_without_closing(self):
+        page, dialog = self.open_dialog(SAVE_STUB)
+        page.route("**/api/v1/decision-preview*", lambda route: route.fulfill(status=500, body="{}"))
+        dialog.locator("[data-export-csv]").click()
+        expect(dialog.locator("[role=status]")).to_contain_text("CSV 出力用の候補を取得できません", timeout=60000)
+        self.assertTrue(page.evaluate("window.__csv.aborted"))
+        self.assertFalse(page.evaluate("window.__csv.closed"))
+        self.assertEqual(page.evaluate("window.__csv.chunks.length"), 0)
+        expect(dialog.locator("[data-export-csv]")).to_be_enabled()
+
+    def test_fetch_failure_on_second_page_discards_partial_output(self):
+        page, dialog = self.open_dialog(SAVE_STUB)
+        calls = []
+
+        def first_page_has_more(route):
+            calls.append(route.request.url)
+            if len(calls) == 1:
+                response = route.fetch()
+                body = response.json()
+                body["next"] = "10"
+                route.fulfill(response=response, json=body)
+            else:
+                route.fulfill(status=500, body="{}")
+
+        page.route("**/api/v1/decision-preview*", first_page_has_more)
+        dialog.locator("[data-export-csv]").click()
+        expect(dialog.locator("[role=status]")).to_contain_text("CSV 出力用の候補を取得できません", timeout=60000)
+        self.assertEqual(len(calls), 2)
+        self.assertGreater(page.evaluate("window.__csv.chunks.length"), 0)
+        self.assertTrue(page.evaluate("window.__csv.aborted"))
+        self.assertFalse(page.evaluate("window.__csv.closed"))
 
 
 if __name__ == "__main__":
