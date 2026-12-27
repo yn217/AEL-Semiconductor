@@ -328,5 +328,85 @@ class ElaborationConfigTests(unittest.TestCase):
         self.assertNotIn("unresolved", result)
 
 
+class ProfileSeparationTests(unittest.TestCase):
+    @staticmethod
+    def _multi(root, files, profiles):
+        for path, text in files.items():
+            (root / path).parent.mkdir(parents=True, exist_ok=True)
+            (root / path).write_text(text, encoding="utf-8")
+        records = {"ART-" + str(i): dict(kind="Artifact", path=path, profiles=[name for name, p in profiles.items()
+                   if path in p["orderedSources"]]) for i, path in enumerate(files)}
+        sources = {aid: open_source(root / r["path"]) for aid, r in records.items()}
+        return SimpleNamespace(root=root, profile=None, records=records, profiles=profiles, sources=sources)
+
+    @staticmethod
+    def _run(model, name):
+        model.profile = name
+        return elaboration.compile_profile(elaboration.payload(model))
+
+    def test_same_module_under_two_profiles_keeps_each_width(self):
+        # AT-029: one source text, one module definition; each profile's parameter choice stays on its own instances.
+        text = ("module leaf #(parameter int WIDTH=8)(input logic [WIDTH-1:0] a); endmodule\n"
+                "module top #(parameter int W=8)(input logic [W-1:0] a);\n"
+                " leaf #(.WIDTH(W)) u(.a(a));\nendmodule\n")
+        base = dict(orderedSources=["rtl/v.sv"], includeDirs=[], topModules=["top"], defines={})
+        profiles = {"p8": dict(base, parameterOverrides={"W": "8"}),
+                    "p16": dict(base, parameterOverrides={"W": "16"})}
+        with TemporaryDirectory() as tmp:
+            model = self._multi(Path(tmp), {"rtl/v.sv": text}, profiles)
+            for name, width in (("p8", 8), ("p16", 16)):
+                with self.subTest(profile=name):
+                    result = self._run(model, name)
+                    self.assertEqual(result["status"], "elaborated", result.get("diagnostics"))
+                    items = {row["path"]: row for row in result["items"]}
+                    self.assertEqual(items["top.u"]["module"], "leaf")
+                    self.assertEqual(items["top.u"]["parameters"], {"WIDTH": str(width)})
+                    self.assertEqual(items["top"]["parameters"], {"W": str(width)})
+                    self.assertEqual({p["name"]: p["type"] for p in items["top.u"]["ports"]},
+                                     {"a": f"logic[{width - 1}:0]"})
+
+    def test_same_module_name_in_another_profile_is_not_linked(self):
+        # FX-09: a module with the same name in another profile's artifact is never used by this profile.
+        profiles = {"pA": dict(orderedSources=["rtl/a.sv"], includeDirs=[], topModules=["top"], defines={},
+                               parameterOverrides={}),
+                    "pB": dict(orderedSources=["rtl/b.sv"], includeDirs=[], topModules=["top"], defines={},
+                               parameterOverrides={})}
+        files = {"rtl/a.sv": "module leaf #(parameter int WIDTH=8)(input logic [WIDTH-1:0] a); endmodule\n"
+                             "module top; leaf u(.a('0)); endmodule\n",
+                 "rtl/b.sv": "module leaf #(parameter int WIDTH=16)(input logic [WIDTH-1:0] a); endmodule\n"
+                             "module top; leaf u(.a('0)); endmodule\n"}
+        with TemporaryDirectory() as tmp:
+            model = self._multi(Path(tmp), files, profiles)
+            a = self._run(model, "pA")
+            b = self._run(model, "pB")
+            self.assertEqual(a["status"], "elaborated", a.get("diagnostics"))
+            self.assertEqual(b["status"], "elaborated", b.get("diagnostics"))
+            self.assertEqual({row["artifactId"] for row in a["items"]}, {"ART-0"})
+            self.assertEqual({row["artifactId"] for row in b["items"]}, {"ART-1"})
+            self.assertEqual({row["parameters"]["WIDTH"] for row in a["items"] if row["module"] == "leaf"}, {"8"})
+            self.assertEqual({row["parameters"]["WIDTH"] for row in b["items"] if row["module"] == "leaf"}, {"16"})
+            model.profile = "pA"
+            foreign = dict(profiles["pA"], orderedSources=["rtl/b.sv"])
+            model.profiles = dict(profiles, pA=foreign)
+            with self.assertRaises(ValueError):
+                elaboration.payload(model)
+
+    def test_stored_result_names_each_mutated_part(self):
+        # FX-10: a changed, removed or never-run configuration is reported as such, not as current.
+        base = dict(orderedSources=["rtl/top.sv"], includeDirs=[], topModules=["top"], defines={}, parameterOverrides={})
+        text = "module top #(parameter W=1); endmodule\n"
+        def data_for(source, **changes):
+            with TemporaryDirectory() as tmp:
+                model = _model(Path(tmp), {"rtl/top.sv": source}, dict(base, **changes))
+                return elaboration.payload(model)
+        stored_data = data_for(text)
+        stored = dict(configDigest=elaboration.config_digest(stored_data), configParts=elaboration.config_parts(stored_data))
+        self.assertEqual(elaboration.invalidated_by(stored, data_for(text)), [])
+        self.assertEqual(elaboration.invalidated_by(stored, data_for(text + "// x\n")), ["sources"])
+        self.assertEqual(elaboration.invalidated_by(stored, data_for(text, parameterOverrides={"W": "2"})), ["parameters"])
+        self.assertEqual(elaboration.invalidated_by(None, data_for(text)), ["unknown"])
+        self.assertEqual(elaboration.invalidated_by({"configDigest": "x"}, data_for(text)), ["unknown"])
+
+
 if __name__ == "__main__":
     unittest.main()
