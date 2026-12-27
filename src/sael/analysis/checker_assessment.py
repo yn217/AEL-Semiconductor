@@ -54,7 +54,7 @@ def _complete(rows):
             return False
         if 'rst_n' in r and (type(r['rst_n']) not in (bool, int) or r['rst_n'] not in (0, 1)):
             return False
-    return all(a['cycle'] < b['cycle'] for a, b in zip(rows, rows[1:]))
+    return all(a['cycle'] + 1 == b['cycle'] for a, b in zip(rows, rows[1:]))
 
 
 def _oracle_verdict(rows, initial, approved):

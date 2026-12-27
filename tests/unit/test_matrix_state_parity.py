@@ -24,6 +24,16 @@ _trace_sys.path.insert(0, str(_TracePath(__file__).resolve().parents[1]))
 from unit.test_offline_diagnostics_matrix import MATRIX_JS
 
 MATRIX_MODULE = ROOT / "viewer/features/trace-graph/matrix-data.js"
+SIX_STATES_JS = """
+import { pathToFileURL } from 'node:url'
+const [, , moduleFile, dataFile] = process.argv
+const {readFileSync} = await import('node:fs')
+const {records, profile} = JSON.parse(readFileSync(dataFile, 'utf8'))
+const {matrixQuery} = await import(pathToFileURL(moduleFile).href)
+const page = matrixQuery(records, profile)({term: '', start: 0, size: 100, ticket: 1})
+console.log(JSON.stringify(page.items.map(row => ({req: row.req.id, ob: row.ob?.id || null,
+  flags: [...row.flags], observations: row.observations}))))
+"""
 
 
 def browser_flags(node, directory, records, profile):
@@ -70,6 +80,58 @@ class StateParity(unittest.TestCase):
                 self.assertIn("未実施", rows[NOTRUN_OB])
                 self.assertIn("DEMO", rows[NOTRUN_OB])
                 self.assertNotIn("未実施", rows[PASS_OB])
+
+    def test_six_states_on_one_matrix_stay_distinct_in_browser(self):
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("node is not installed")
+        profile = "default"
+        def requirement(rid, ac):
+            return dict(kind="Requirement", id=rid, title=rid, statement=rid, verificationScope="leaf",
+                        applicability=dict(profiles=[profile]), acceptance=[dict(id=ac, expected="expected")],
+                        requiredRelations=[])
+        def obligation(oid, rid, ac):
+            return dict(kind="VerificationObligation", id=oid, profileId=profile, requirementId=rid, acceptanceId=ac,
+                        applicability="applicable", viewpoint="functional", condition="c", reason="r")
+        def pattern(pid, oid):
+            return dict(kind="VerificationPattern", id=pid, profiles=[profile], expected=[dict(id="CP-1", obligationRefs=[oid])])
+        def run(rid, pid, status, freshness, provenance="tool"):
+            return dict(kind="EvidenceRun", id=rid, runId=rid, profileId=profile, provenance=provenance,
+                        freshness=freshness, results=[dict(patternId=pid, checkpointId="CP-1", status=status, reason="r")])
+        records = [
+            requirement("REQ-CAND", "AC-1"), obligation("OB-CAND", "REQ-CAND", "AC-1"), pattern("VP-CAND", "OB-CAND"),
+            {"kind": "Trace", "id": "TR-CAND", "from": {"id": "REQ-CAND"}, "to": {"id": "VP-CAND"},
+             "relation": "verified_by", "reviewState": "candidate", "scope": [profile], "anchors": []},
+            requirement("REQ-MISS", "AC-2"),
+            requirement("REQ-NR", "AC-3"), obligation("OB-NR", "REQ-NR", "AC-3"), pattern("VP-NR", "OB-NR"),
+            run("RUN-NR", "VP-NR", "not_run", "current"),
+            requirement("REQ-FAIL", "AC-4"), obligation("OB-FAIL", "REQ-FAIL", "AC-4"), pattern("VP-FAIL", "OB-FAIL"),
+            run("RUN-FAIL", "VP-FAIL", "fail", "current"),
+            requirement("REQ-OLD", "AC-5"), obligation("OB-OLD", "REQ-OLD", "AC-5"), pattern("VP-OLD", "OB-OLD"),
+            run("RUN-OLD", "VP-OLD", "pass", "stale"),
+            requirement("REQ-DEMO", "AC-6"), obligation("OB-DEMO", "REQ-DEMO", "AC-6"), pattern("VP-DEMO", "OB-DEMO"),
+            run("RUN-DEMO", "VP-DEMO", "pass", "current", "synthetic"),
+        ]
+        with tempfile.TemporaryDirectory() as directory:
+            script = Path(directory) / "six-states.mjs"
+            script.write_text(SIX_STATES_JS, "utf8")
+            data = Path(directory) / "six-states.json"
+            data.write_text(json.dumps({"records": records, "profile": profile}), "utf8")
+            done = subprocess.run([node, str(script), str(MATRIX_MODULE), str(data)], check=True,
+                                  capture_output=True, encoding="utf-8", timeout=60)
+        rows = {row["ob"] or row["req"]: row for row in json.loads(done.stdout)}
+        self.assertIn("パターン候補のみ", rows["OB-CAND"]["flags"])
+        self.assertIn("未実施", rows["OB-CAND"]["flags"])
+        self.assertIn("義務未登録", rows["REQ-MISS"]["flags"])
+        self.assertIn("未実施", rows["OB-NR"]["flags"])
+        self.assertIn("FAIL 記録", rows["OB-FAIL"]["flags"])
+        self.assertNotIn("未実施", rows["OB-FAIL"]["flags"])
+        self.assertIn("未実施", rows["OB-OLD"]["flags"])
+        self.assertIn("stale PASS", rows["OB-OLD"]["observations"])
+        self.assertIn("DEMO", rows["OB-DEMO"]["flags"])
+        for name in ("OB-CAND", "OB-NR", "OB-OLD"):
+            self.assertNotIn("FAIL 記録", rows[name]["flags"], name)
+        self.assertNotIn("DEMO", rows["OB-OLD"]["flags"])
 
 
 if __name__ == "__main__":

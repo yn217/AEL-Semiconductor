@@ -63,6 +63,9 @@ def evaluate_spec_expression(text, bindings=None, language=GRAMMAR, scope=None):
     if language != GRAMMAR:
         return dict(status='unsupported', diagnostics=[dict(
             code='LANGUAGE_VERSION', message=f'language {language!r} is not {GRAMMAR}')])
+    if not isinstance(text, str):
+        return dict(status='error', diagnostics=[dict(
+            code='INVALID_SOURCE', message='Specification expression must be text')])
     tree = _parse(text)
     if tree.get('budget'):
         return dict(status='limit', diagnostics=[dict(

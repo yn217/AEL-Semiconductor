@@ -13,7 +13,7 @@ def register_occurrence(defect_ref, occ):
     if origin not in ORIGINS:
         raise ValueError("unknown origin: %r" % (origin,))
     version = {k: occ.get(k) for k in VERSION_KEYS}
-    verified = bool(occ.get("runRef") and occ.get("manifestRef") and origin != "synthetic"
+    verified = bool(occ.get("runRef") and occ.get("manifestRef") and origin in ("simulation", "formal", "emulation", "silicon")
                     and occ.get("snapshotId") and occ.get("failureSignatureRef"))
     return dict(defectRef=defect_ref, id=occ.get("id"), origin=origin, version=version, runRef=occ.get("runRef"),
                 failureSignatureRef=occ.get("failureSignatureRef"), sourceRefs=list(occ.get("sourceRefs") or ()),
@@ -24,6 +24,8 @@ def judge_run(run, current):
     """pass/fail only when executed, finished, non-synthetic and for the current version; else unjudged/stale."""
     if not run:
         return dict(result=UNJUDGED, reason="run_missing")
+    if not all(current.get(k) for k in ("snapshotId", "profileId")):
+        return dict(result=UNJUDGED, reason="current_scope_missing")
     if not run.get("runId"):
         return dict(result=UNJUDGED, reason="run_identity_missing")
     status = run.get("status")

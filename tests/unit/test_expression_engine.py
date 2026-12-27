@@ -511,3 +511,9 @@ class ConditionOperationSemanticsTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+class InvalidExpressionSourceTest(unittest.TestCase):
+    def test_non_text_is_not_executed_or_parsed(self):
+        for source in (None, 42, {"kind": "bool"}):
+            result = engine.evaluate_spec_expression(source)
+            self.assertEqual((result["status"], codes(result)), ("error", ["INVALID_SOURCE"]))

@@ -68,7 +68,9 @@ class CheckpointEvidenceTest(unittest.TestCase):
         self.assertEqual(state("CP-NOTRUN"), "not_run")
         self.assertEqual(state("CP-STALE"), "stale")
         self.assertEqual(state("CP-DEMO"), "demo")
-        for unreported in ("CP-OTHER", "CP-DEPR", "CP-NONE"):
+        self.assertEqual(state("CP-OTHER"), "other_profile")
+        self.assertEqual(index.page("VP-MIX", "CP-OTHER")["currentCount"], 0)
+        for unreported in ("CP-DEPR", "CP-NONE"):
             self.assertEqual(state(unreported), "not_run")
         # The stale run stays listed beside the current one but is not counted as current.
         page = index.page("VP-MIX", "CP-PASS")

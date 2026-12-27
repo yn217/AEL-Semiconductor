@@ -24,12 +24,15 @@ class ImpactRows(list):
         super().__init__(rows)
         self.by_id = {r["id"]: r for r in rows}
         self._retest = None
+        self._retest_key = None
         self._retest_lock = Lock()
 
     def retest(self, current):
         with self._retest_lock:
-            if self._retest is None:
+            key = (current.project_id, current.profile, current.snapshot_id)
+            if self._retest is None or self._retest_key != key:
                 self._retest = retest_preview(self, current)
+                self._retest_key = key
             return self._retest
 
 

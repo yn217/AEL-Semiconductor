@@ -56,3 +56,11 @@ class MinimizationTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+class InvalidReplayTest(unittest.TestCase):
+    def test_invalid_replay_contract_is_rejected(self):
+        for case in (dict(kind="other", input="W", budget=1),
+                     dict(kind="fifo", input="W", budget=-1),
+                     dict(kind="fifo", input=None, budget=1)):
+            with self.assertRaises(ValueError):
+                reduce_case(case)

@@ -44,10 +44,11 @@ def main():
                         page.goto(f"http://127.0.0.1:{server.server_port}/")
                         page.locator('#jump option[value="REQ-FIFO-002"]').wait_for(state="attached")
                         page.locator("#jump").select_option("REQ-FIFO-002")
-                        field = page.locator("#rtl .paging input[type=number]")
+                        paging = page.locator("#rtl .paging").first
+                        field = paging.locator("input[type=number]")
                         field.wait_for()
                         field.fill("1800")
-                        page.locator("#rtl .paging").get_by_role("button", name="移動").click()
+                        paging.get_by_role("button", name="移動").click()
                         page.wait_for_function("""() => [...document.querySelectorAll('#rtl [data-source-line]')]
                           .some(r=>r.dataset.sourceLine==='1800')""")
                         before = position(page)
@@ -73,10 +74,11 @@ def main():
                         picker = page.get_by_role("dialog", name="比較ファイルを開く")
                         picker.locator("input").fill("rtl/sync_fifo.sv")
                         picker.get_by_role("button", name="rtl/sync_fifo.sv · rtl").click()
-                        field = page.locator("#rtl .paging input[type=number]")
+                        paging = page.locator("#rtl .paging").first
+                        field = paging.locator("input[type=number]")
                         field.wait_for()
                         field.fill("2100")
-                        page.locator("#rtl .paging").get_by_role("button", name="移動").click()
+                        paging.get_by_role("button", name="移動").click()
                         page.wait_for_function("""() => !!document.querySelector('#rtl [data-source-line="2100"]')""")
                         pinned = position(page)
                         page.locator("#jump").select_option("REQ-FIFO-003-A")

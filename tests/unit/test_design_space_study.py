@@ -68,3 +68,13 @@ class DesignSpaceStudyTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+class CandidateIdentityTest(unittest.TestCase):
+    def test_distinct_typed_values_cannot_overwrite_candidate_ids(self):
+        study = dict(axes=[dict(id="depth", unit="entries", values=[1, "1"]),
+                           dict(id="width", unit="bits", values=[8])],
+                     condition=dict(scenarioRef="s", fidelity="L0", modelVersion="v1", inputRevision="r1"),
+                     objectives=[dict(metric="area", direction="min")])
+        with self.assertRaisesRegex(ValueError, "IDs collide"):
+            enumerate_candidates(study)
+
