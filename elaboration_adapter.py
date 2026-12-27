@@ -5,10 +5,12 @@ import re
 
 LEVELS = ("L1", "L2", "L3")
 STAGES = ("parse", "elaborate")
-# Only toolMode "pyslang" has a source (docs/13, docs/38). The languageMode values are not listed in docs/92 or docs/13.
-LANGUAGE_MODES =("systemverilog-2017", "systemverilog-2012", "verilog-2005")
-TOOL_MODES = ("pyslang",)
-NOT_INTERPRETED_BY_PYSLANG_RUNNER = ("topModules", "parameterOverrides", "libraryMappings", "languageMode", "libraryAllowlist")
+# docs/13 and docs/92 do not enumerate languageMode/toolMode values. These are the values used by the
+# project's existing CompileProfiles (examples/*/sael.project.yaml). The runner applies none of them.
+LANGUAGE_MODES = ("systemverilog", "systemverilog-2017", "systemverilog-2012", "verilog-2005")
+TOOL_MODES = ("generic", "pyslang")
+NOT_INTERPRETED_BY_PYSLANG_RUNNER = ("topModules", "parameterOverrides", "libraryMappings", "languageMode",
+                                     "toolMode", "libraryAllowlist")
 RESULT_FIELDS = ("stage", "quality", "coveredFiles", "coveredScopes", "diagnostics", "inputDigest", "toolVersion")
 _ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:-]*$")
 _SHELL = re.compile(r"[$`;&|<>*?\n\r\0]|\$\(|~")
