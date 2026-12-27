@@ -89,6 +89,7 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
     <label><input type="checkbox" id="review-confirm"> 対象・版・理由を確認しました。関連の承認と機能検証の合否は別です。</label>
     <button id="review-group-add" disabled>確認済み対象をグループに追加</button>
     <section id="review-group" hidden><strong>グループ承認対象</strong><div id="review-group-items"></div>
+      <button id="review-group-clear">グループ草案を破棄</button><label><input type="checkbox" id="review-group-clear-confirm"> 草案の破棄を確認</label>
       <label>抜取 seed <input id="review-sample-seed" maxlength="128"></label>
       <label>抜取件数 <input id="review-sample-size" type="number" min="1" max="100" value="1"></label>
       <button id="review-sample-preview">抜取対象を確認</button><button id="review-sample-clear">全件に戻す</button>
@@ -164,6 +165,7 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
   }
   function renderGroup(){
     clearSample()
+    el('group-clear-confirm').checked=false;el('group-clear').disabled=true
     const list=el('group-items');list.replaceChildren();el('group').hidden=!group.size
     for(const [id,m] of group){const detail=groupDetails.get(id)
       const row=add(list,'p',id+' · '+(detail?.caption||'')+' · '+m.targetDigest+' ')
@@ -177,6 +179,11 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
       }
       const remove=add(row,'button','削除');remove.onclick=()=>{group.delete(id);groupDetails.delete(id);renderGroup()}}
     el('group-confirm').checked=false;el('group-save').disabled=true
+  }
+  el('group-clear-confirm').onchange=()=>{el('group-clear').disabled=!el('group-clear-confirm').checked||writing||frozen||!group.size}
+  el('group-clear').onclick=()=>{
+    if(writing||frozen||!el('group-clear-confirm').checked)return
+    group.clear();groupDetails.clear();renderGroup();update();status.textContent='グループ草案を破棄しました。保存済み判断は変更していません。'
   }
   el('group-add').onclick=()=>{
     if(!pending?.canApprove||!confirm.checked||!reason.value.trim()||writing||frozen||revisionSourceStale||group.size>=100)return
