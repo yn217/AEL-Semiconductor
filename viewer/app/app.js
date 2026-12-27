@@ -2540,7 +2540,8 @@ arbitrationButton.hidden=!files.some(file=>file.artifactKind==='spec')
 inventoryButton.after(arbitrationButton)
 bindLazyButton(arbitrationButton,async()=>{
   const {setupArbitrationContract}=await import('../features/contracts/arbitration-contract.mjs')
-  setupArbitrationContract(arbitrationButton,{request:fetch,snapshot,files})
+  setupArbitrationContract(arbitrationButton,{request:fetch,snapshot,onAnchor:id=>
+    window.dispatchEvent(new CustomEvent('sael:anchor-jump',{detail:{id}}))})
 })
 const designDecisionsButton=document.createElement('button')
 designDecisionsButton.textContent='設計判断'
