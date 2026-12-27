@@ -168,6 +168,16 @@ class AsyncFifoSmokeTest(unittest.TestCase):
             self.assertNotEqual(code, 0, output)
             self.assertIn("a_read_accept", output)
 
+    def test_bound_assertion_rejects_ready_during_reset(self):
+        rtl = RTL.read_text(encoding="utf8")
+        old = "assign w_ready = wrst_sync[1];"
+        self.assertEqual(rtl.count(old), 1)
+        with tempfile.TemporaryDirectory() as workdir:
+            code, output = run_smoke(rtl.replace(old, "assign w_ready = 1'b1;"),
+                                     workdir, with_sva=True)
+        self.assertNotEqual(code, 0, output)
+        self.assertIn("a_write_reset", output)
+
     def test_two_clock_smoke_passes(self):
         with tempfile.TemporaryDirectory() as workdir:
             code, output = run_smoke(RTL.read_text(encoding="utf8"), workdir)

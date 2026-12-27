@@ -4,6 +4,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "reference"))
 import async_fifo_oracle as af  # noqa: E402
@@ -69,6 +70,10 @@ class ControlRunTest(unittest.TestCase):
             self.assertEqual(af.main(d), 0)
             self.assertNotIn("SURVIVED", (Path(d) / "fault_control.log").read_text("utf8"))
             self.assertNotIn("KILLED", (Path(d) / "normal_control.log").read_text("utf8"))
+
+    def test_missing_normal_trace_cannot_pass_the_runner(self):
+        with tempfile.TemporaryDirectory() as d, patch.object(af, "simulate", return_value=[]):
+            self.assertEqual(af.main(d), 1)
 
 
 if __name__ == "__main__":
