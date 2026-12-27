@@ -3,6 +3,7 @@ import {setupCombinationNavigation,takeCombinationResume} from '../../state/comb
 
 const stateLabels={defined:'記述あり',undefined:'未定義',unknown:'未判定',conflict:'競合',needs_review:'要レビュー'}
 const gapLabels={spec_missing:'仕様欠落',evidence_unconfirmed:'根拠未確認',conflict:'競合'}
+const verificationLabels={unassigned:'検証未割当',unlinked:'未リンク',not_run:'未実施',evidence_recorded:'実行証跡あり'}
 export function gapLabel(cell){
   if(cell.specificationState==='unknown'&&Array.isArray(cell.matchedRuleIds)&&!cell.matchedRuleIds.length)
     return '規則なし・欠落候補'
@@ -114,6 +115,17 @@ export async function streamDecisionExport(fetchPage,write,gapsOnly,signal,onPro
     if(data.next===null)return {scanned:cursor,total,count}
   }
 }
+export async function writeDecisionExport(writable,fetchPage,gapsOnly,signal,onProgress){
+  try{
+    const result=await streamDecisionExport(fetchPage,chunk=>writable.write(chunk),gapsOnly,signal,onProgress)
+    if(signal.aborted)throw abortedExport(result.scanned,result.total,result.count)
+    await writable.close()
+    return result
+  }catch(error){
+    try{await writable.abort()}catch{}
+    throw error
+  }
+}
 // Evidence jumps are allowed only inside the snapshot and profile that produced the page.
 export function evidenceJumpBlock(data,snapshot){
   if(!data)return '表示中の決定表を確認できないため、根拠へ移動できません。'
@@ -214,6 +226,7 @@ export function decisionRowDisplay(row,axes){
   return {
     caseId:row.id,
     shortId:displayCaseId(row.id),
+    rowState:rowStateText(row),
     axes:axes.map(axis=>row.selections[axis]),
     cells:row.cells.map(cell=>({outputId:cell.outputId,state:cell.specificationState,
       stateLabel:stateLabels[cell.specificationState]||cell.specificationState,
@@ -224,14 +237,15 @@ export function decisionRowDisplay(row,axes){
   }
 }
 export function buildDecisionCsv(axes,outputs,rows,{header=true}={}){
-  const columns=['caseId',...axes,...outputs.flatMap(id=>[id+':state',id+':expectation']),'hasGap']
+  const columns=['caseId',...axes,'rowState',...outputs.flatMap(id=>[id+':state',id+':gap',id+':expectation']),'hasGap']
   const lines=header?[columns.map(formatDecisionCsvCell).join(',')]:[]
   for(const row of rows){
     const byOutput=new Map(row.cells.map(cell=>[cell.outputId,cell]))
-    const values=[row.id,...axes.map(axis=>row.selections[axis]??'')]
+    const values=[row.id,...axes.map(axis=>row.selections[axis]??''),rowStateText(row)]
     for(const output of outputs){
       const cell=byOutput.get(output)
       values.push(cell?.specificationState??'unknown')
+      values.push(cell?gapLabel(cell)??'':'')
       values.push(cell?.expectationCandidates?.map(valueLabel).join(' / ')||'')
     }
     values.push(rowHasGap(row)?'true':'false')
@@ -487,8 +501,7 @@ export function setupDecisionPreview(button,{request,snapshot}){
   compareDialog.querySelector('[data-close]').onclick=()=>compareDialog.close()
   function jumpFromRule(anchor){
     if(!anchor?.artifact||!anchor?.span||evidenceJumpBlock(lastData,snapshot))return
-    button.dataset.resumeCombination='1'
-    compareDialog.close();ruleDialog.close();dialog.close()
+    compareDialog.close();ruleDialog.close();leaveForSource()
     window.dispatchEvent(new CustomEvent('sael:source-jump',{detail:{
       artifact:anchor.artifact,span:anchor.span,search:true,
       sourceContext:{snapshotId:lastData.snapshotId,profileId:lastData.profileId,projectId:snapshot.projectId}
@@ -555,6 +568,8 @@ export function setupDecisionPreview(button,{request,snapshot}){
       const ctx=await response.json()
       if(!ruleDialog.open||ticket!==ruleTicket)return
       if(ctx.snapshotId!==snapshot.snapshotId||ctx.previewDigest!==digest)throw Error('候補の版が変わりました。')
+      const blocked=evidenceJumpBlock(ctx,snapshot)
+      if(blocked)throw Error(blocked)
       ruleContext=ctx
       const pre=document.createElement('pre');pre.textContent=JSON.stringify(ctx.rule,null,2);ruleEl('rule').append(pre)
       for(const [id,anchor] of Object.entries(ctx.anchors)){
@@ -615,6 +630,7 @@ export function setupDecisionPreview(button,{request,snapshot}){
   const axisSelect=dialog.querySelector('[data-axis]'), valueInput=dialog.querySelector('[data-value]')
   const filters=new Map(), widths=new Map(), selected=new Map()
   let partitions={}, pivot=null, axisSignature=null, retainedCell=null
+  let resumeMatrix=null, matrixSelection=null, matrixRestore=null
   const table=dialog.querySelector('table'), cols=table.querySelector('colgroup')
   function suggestions(){
     const term=valueInput.value.toLocaleLowerCase(),matches=[]
@@ -702,11 +718,59 @@ export function setupDecisionPreview(button,{request,snapshot}){
     }
   }
   const size=20n
+  // Reopening the table resumes the same page, filters, and cell or matrix selection.
+  function leaveForSource(){
+    button.dataset.resumeCombination='1'
+    resumeMatrix=matrixToggle.checked?{matrixStart,rowOffset,colOffset,cell:matrixSelection}:null
+    dialog.close()
+  }
+  function rowEvidence(row,data){
+    detail.replaceChildren()
+    const title=document.createElement('strong')
+    const states=[...new Set(row.cells.map(cell=>stateLabels[cell.specificationState]||cell.specificationState))]
+    title.textContent='ケース '+row.id+' · '+states.join(' / ')
+    detail.append(title)
+    const blocked=evidenceJumpBlock(lastData,snapshot)
+    if(blocked){
+      const notice=document.createElement('p');notice.setAttribute('role','alert');notice.textContent=blocked;detail.append(notice)
+    }
+    const ids=[...new Set(row.cells.flatMap(cell=>cell.expectationCandidates.flatMap(value=>value.sourceAnchorRefs)))]
+    if(!ids.length){
+      const none=document.createElement('p');none.textContent='根拠未解決 · この行には原文アンカーがありません';detail.append(none);return
+    }
+    for(const id of ids){
+      const anchor=data.anchors[id], link=document.createElement('button')
+      const linkState=evidenceLinkState(id,anchor,blocked)
+      link.textContent=linkState.text;link.disabled=linkState.disabled
+      link.onclick=()=>{
+        if(evidenceJumpBlock(lastData,snapshot))return
+        leaveForSource()
+        window.dispatchEvent(new CustomEvent('sael:source-jump',{detail:{artifact:anchor.artifact,span:anchor.span,search:true}}))
+      }
+      detail.append(link)
+      for(const item of data.relatedLinks[id]?.items||[]){
+        const source=document.createElement('button')
+        source.textContent=item.requirementId+' · '+item.artifactKind+' · '+item.anchorId+' · '+relatedReviewLabel(item.reviewState)
+        source.disabled=!!blocked
+        source.onclick=()=>{
+          if(evidenceJumpBlock(lastData,snapshot))return
+          leaveForSource()
+          window.dispatchEvent(new CustomEvent('sael:source-jump',{detail:{artifact:item.artifact,span:item.span,relatedIds:[item.requirementId],search:true}}))
+        }
+        detail.append(source)
+      }
+    }
+  }
   function inspect(cell,anchors,relatedLinks,row){
     detail.replaceChildren()
     const title=document.createElement('strong')
     title.textContent=cell.outputId+' · '+(stateLabels[cell.specificationState]||cell.specificationState)+(gapLabel(cell)?' · '+gapLabel(cell):'')
     detail.append(title)
+    if(cell.verificationState){
+      const verification=document.createElement('p')
+      verification.textContent='検証: '+(verificationLabels[cell.verificationState]||cell.verificationState)
+      detail.append(verification)
+    }
     if(cell.specificationState==='unknown'&&cell.matchedRuleIds?.length===0){
       const note=document.createElement('p')
       note.textContent='この出力に一致する規則はありません。仕様欠落の確定には原文確認が必要です。'
@@ -721,11 +785,9 @@ export function setupDecisionPreview(button,{request,snapshot}){
     if(blocked){
       const notice=document.createElement('p');notice.setAttribute('role','alert');notice.textContent=blocked;detail.append(notice)
     }
-    // Reopening the table resumes the same page, filters and cell.
     const evidenceJump=target=>{
       if(evidenceJumpBlock(lastData,snapshot))return
-      button.dataset.resumeCombination='1'
-      dialog.close()
+      leaveForSource()
       window.dispatchEvent(new CustomEvent('sael:source-jump',{detail:{...target,
         sourceContext:{snapshotId:lastData.snapshotId,profileId:lastData.profileId,projectId:snapshot.projectId}}}))
     }
@@ -883,9 +945,11 @@ export function setupDecisionPreview(button,{request,snapshot}){
           btn.textContent=bucket.count+' 件'+(bucket.gapCount?'（不足 '+bucket.gapCount+'）':'')
           btn.setAttribute('aria-label',rAxis+'='+rVal+' × '+cAxis+'='+cVal+' · '+out+' · '+btn.textContent)
           btn.setAttribute('aria-controls',detail.id);btn.setAttribute('aria-expanded','false')
+          btn.dataset.key=JSON.stringify([rVal,cVal])
           btn.onclick=()=>{
             if(detailOrigin?.hasAttribute('aria-expanded'))detailOrigin.setAttribute('aria-expanded','false')
             detailOrigin=btn;btn.setAttribute('aria-expanded','true')
+            matrixSelection=btn.dataset.key
             detail.replaceChildren()
             const heading=document.createElement('strong')
             heading.textContent=rAxis+'='+rVal+' × '+cAxis+'='+cVal+' · '+out+'（'+bucket.count+' 件）'
@@ -927,6 +991,11 @@ export function setupDecisionPreview(button,{request,snapshot}){
         }
       }
       rovingFocus(body,'td > button')
+      if(matrixRestore){
+        const target=[...body.querySelectorAll('td > button')].find(item=>item.dataset.key===matrixRestore)
+        matrixRestore=null
+        target?.click()
+      }
       return
     }
     const header=document.createElement('tr')
@@ -943,10 +1012,9 @@ export function setupDecisionPreview(button,{request,snapshot}){
       id.textContent=displayCaseId(row.id);id.title=row.id
       id.setAttribute('aria-label',row.id)
       id.className='decision-case-id'
-      const states=[...new Set(row.cells.map(cell=>cell.specificationState))]
-      state.textContent=rowStateText(row,states)
-      tr.append(id,state)
       const display=decisionRowDisplay(row,data.axes)
+      state.textContent=display.rowState
+      tr.append(id,state)
       for(const value of display.axes){
         const td=document.createElement('td');td.textContent=value;tr.append(td)
       }
@@ -961,8 +1029,7 @@ export function setupDecisionPreview(button,{request,snapshot}){
       td.setAttribute('aria-selected','false')
       const action=td.querySelector('button')
       if(action)action.tabIndex=-1
-      const show=()=>c===0?(detail.textContent='ケース '+visible[r].id):
-        c===1?(detail.textContent=[...new Set(visible[r].cells.map(cell=>stateLabels[cell.specificationState]||cell.specificationState))].join(' / ')):
+      const show=()=>c<2?rowEvidence(visible[r],data):
         c<data.axes.length+2?(detail.textContent=data.axes[c-2]+' = '+visible[r].selections[data.axes[c-2]]):
         inspect(visible[r].cells[c-data.axes.length-2],data.anchors,data.relatedLinks,visible[r])
       td.onclick=event=>selectCell(td,r,c,event,show)
@@ -1000,6 +1067,7 @@ export function setupDecisionPreview(button,{request,snapshot}){
     controller?.abort()
     matrixController?.abort();matrixStop?.abort();matrixData=null
     matrixStart=0n;matrixHistory.length=0;rowOffset=colOffset=0
+    matrixSelection=null;matrixRestore=restoreMatrix?.cell??null
     if(restoreMatrix){matrixStart=restoreMatrix.matrixStart;rowOffset=restoreMatrix.rowOffset;colOffset=restoreMatrix.colOffset}
     matrixNav.hidden=!matrixToggle.checked
     const active=controller=new AbortController()
@@ -1079,7 +1147,7 @@ export function setupDecisionPreview(button,{request,snapshot}){
           status.textContent='フィルタ範囲を集計中… · '+describeEvaluation(matrixRun.snapshot())
         }})
       if(active.signal.aborted||pageController.signal.aborted)return
-      if(!result.stopped)matrixRun.record(runId,result.scanned)
+      if(!result.stopped){matrixRun.record(runId,result.scanned);matrixRun.finish(runId)}
       matrixStopButton.disabled=true
       matrixData=result;renderRows(data,offset)
       matrixPrev.disabled=!matrixHistory.length;matrixNext.disabled=result.complete||result.scanned===result.start
@@ -1109,7 +1177,6 @@ export function setupDecisionPreview(button,{request,snapshot}){
     const active=exportController=new AbortController()
     exportCsv.disabled=true;cancelCsv.hidden=false
     const exportFilters=new Map(filters), exportGaps=gapsOnly.checked, exportSearch=search
-    let writable=null
     try{
       const fetchPage=async(cursor,batch,gaps)=>{
         const query=new URLSearchParams({snapshot:snapshot.snapshotId,start:String(cursor),size:String(batch)})
@@ -1131,12 +1198,8 @@ export function setupDecisionPreview(button,{request,snapshot}){
         const handle=await window.showSaveFilePicker({suggestedName:'decision-preview.csv',
           types:[{description:'CSV',accept:{'text/csv':['.csv']}}]})
         if(active.signal.aborted)return
-        writable=await handle.createWritable()
-        const result=await streamDecisionExport(fetchPage,chunk=>writable.write(chunk),exportGaps,active.signal,
+        const result=await writeDecisionExport(await handle.createWritable(),fetchPage,exportGaps,active.signal,
           ({scanned,total,count})=>{status.textContent='CSV 出力中 · '+scanned+' / '+total+' 行、出力 '+count+' 行'})
-        if(active.signal.aborted)throw abortedExport(result.scanned,result.total,result.count)
-        await writable.close()
-        writable=null
         status.textContent='CSV を出力しました（走査 '+result.scanned+' / '+result.total+' 行、出力 '+result.count+' 行）。'
         return
       }
@@ -1153,7 +1216,6 @@ export function setupDecisionPreview(button,{request,snapshot}){
         'CSV を出力しました（走査 '+scanned+' / '+total+' 行、出力 '+rows.length+' 行）。':
         'CSV を部分出力しました（走査 '+scanned+' / '+total+' 行、出力 '+rows.length+' 行）。'
     }catch(error){
-      if(writable){try{await writable.abort()}catch{}}
       if(error.progress&&cancelled===active||!active.signal.aborted&&error.name!=='AbortError')status.textContent=error.message
     }
     finally{if(exportController===active){exportCsv.disabled=false;cancelCsv.hidden=true}}
@@ -1173,7 +1235,11 @@ export function setupDecisionPreview(button,{request,snapshot}){
     digest=null;reviewDigest=null;history.length=0;filters.clear();filterLabels();page(0n)
   }
   button.onclick=()=>{
-    if(takeCombinationResume(button)){dialog.showModal();page(offset);return}
+    if(takeCombinationResume(button)){
+      const restore=resumeMatrix;resumeMatrix=null
+      dialog.showModal();page(offset,restore);return
+    }
+    resumeMatrix=null
     digest=null;reviewDigest=null;retainedCell=null;draftView.checked=false;draftRevision=null;filters.clear();gapsOnly.checked=false;search='';searchInput.value='';filterLabels();dialog.showModal();page(0n)
   }
   dialog.querySelector('[data-close]').onclick=()=>dialog.close()

@@ -46,6 +46,37 @@ class GapApprovalTest(unittest.TestCase):
         self.assertEqual(self.approve(), (state, True))
         self.assertEqual(len(self.journal.history("GAP-1")), 1)
 
+    def test_approval_records_time_reason_and_states(self):
+        self.approve()
+        [entry] = self.journal.history("GAP-1")
+        self.assertEqual(approval_entry_issues(entry), [])
+        self.assertEqual(entry["reason"], ACTION["reason"])
+        self.assertEqual(entry["previousState"], dict(review="candidate", disposition="open", head=None))
+        self.assertEqual(entry["nextState"], dict(review="confirmed", disposition=entry["dispositionAfter"], head="GACT-1"))
+        self.assertRegex(entry["at"], r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\+00:00$")
+
+    def test_identical_retry_keeps_the_recorded_history(self):
+        self.approve()
+        before = self.journal.history("GAP-1")
+        self.approve()
+        self.assertEqual(self.journal.history("GAP-1"), before)
+
+    def test_reassessment_is_in_history_with_states_and_reason(self):
+        self.approve()
+        before = self.journal.read("GAP-1")
+        event = dict(id="GACT-R1", expectedRevision=1, expectedDigest=DIGEST, profileId="default",
+                     previousActionId="GACT-1", actorId="reviewer", reason="Specification changed")
+        self.journal.advance_version(gap_state(model(), dict(GAP, revision=2), "c" * 64), expected_revision=1,
+                                     expected_digest=DIGEST, expected_head="GACT-1", review_event=event)
+        [approved, reassessed] = self.journal.history("GAP-1")
+        self.assertEqual((reassessed["actionId"], reassessed["action"], reassessed["applied"],
+                          reassessed["reason"]), ("GACT-R1", "reassess", True, "Specification changed"))
+        self.assertEqual(reassessed["previousState"],
+                         dict(review=before.review, disposition=before.disposition, head=before.head))
+        self.assertEqual(reassessed["nextState"], dict(review="candidate", disposition="open", head=None))
+        self.assertEqual(approval_entry_issues(reassessed), [])
+        self.assertEqual(approved["actionId"], "GACT-1")
+
     def test_authority_is_required_and_refusal_stores_nothing(self):
         for over in (dict(authorize=None), dict(authorize=lambda *_: False), dict(authorize=lambda *_: "yes"),
                      dict(actor_id="intruder")):
@@ -195,6 +226,7 @@ class GapSchemaRegistrationTest(unittest.TestCase):
         self.assertTrue(set(names) <= set(spec["components"]["schemas"]))
         entry = dict(kind="GapApprovalEntry", actionId="GACT-1", gapRef="GAP-1", gapRevision=1, gapDigest=DIGEST,
                      profileId="default", previousActionId=None, action="confirm", actorId="reviewer",
+                     at="2026-12-28T00:00:00+00:00", reason="r", previousState=None, nextState=None,
                      applied=True, reviewAfter="confirmed", dispositionAfter="open", headAfter="GACT-1")
         for name, good in zip(names, (GAP, ACTION, entry)):
             validator = Draft202012Validator({"$ref": "#/components/schemas/" + name,

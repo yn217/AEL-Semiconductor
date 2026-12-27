@@ -64,8 +64,10 @@ export function inspectWorkSession(raw,context){
   const query=resumeQuery(entry.query,context.project,context.profile,context.revision)
   if(!query)return {state:'invalid',session:null}
   return {state:'ready',session:{schemaVersion:entry.schemaVersion||1,sessionId:typeof entry.sessionId==='string'?entry.sessionId:null,
-    query,panes:resumePanes(entry.panes)}}
+    query,panes:resumePanes(entry.panes),tabs:tabsOf(entry.tabs)}}
 }
+
+function tabsOf(value){return value&&typeof value==='object'&&!Array.isArray(value)?value:null}
 
 export function workSession(raw,context){return inspectWorkSession(raw,context).session}
 
@@ -76,11 +78,11 @@ export function createWorkSessionStorage(shared,tab,key,context,sessionId){
     latest(){return read(shared,key)},
     inspectLatest(){try{return inspectWorkSession(shared.getItem(key),context)}catch{return {state:'unavailable',session:null}}},
     current(){return read(tab,key+'.tab')},
-    write(query,panes){
+    write(query,panes,tabs){
       const safe=resumeQuery(query,context.project,context.profile,context.revision)
       if(!safe)return false
       const entry={schemaVersion:context.instance?2:1,...(context.instance?{instance:context.instance}:{}),
-        sessionId,query:safe,panes:resumePanes(panes)}
+        sessionId,query:safe,panes:resumePanes(panes),tabs:tabsOf(tabs)}
       const raw=JSON.stringify(entry)
       try{tab.setItem(key+'.tab',raw)}catch{}
       const previous=read(shared,key)
@@ -117,7 +119,7 @@ export function setupWorkGuide(context,actions){
       unavailable:'前回の作業情報を読み込めません。ブラウザの保存設定を確認してください。'}
     resumeNotice.textContent=messages[state]||'';resumeNotice.hidden=!messages[state]
   }
-  let started=false, leaving=false, revoked=false, saved=null, savedPanes={}, pending={}, lastQuery=null, timer=0
+  let started=false, leaving=false, revoked=false, saved=null, savedPanes={}, savedTabs=null, resumeTabs=null, pending={}, lastQuery=null, timer=0
   globalThis.addEventListener?.('sael:permission-revoked',()=>{
     revoked=true;clearTimeout(timer);pending={};saved=null;savedPanes={};lastQuery=null
     try{localStorage.removeItem(key)}catch{}
@@ -128,12 +130,15 @@ export function setupWorkGuide(context,actions){
     showResumeStatus(result.state)
     saved=entry?.query||null
     savedPanes=entry?.panes||{}
+    savedTabs=entry?.tabs||null
     if(current?.query===location.hash)pending=current.panes
     const pendingRaw=sessionStorage.getItem(key+'.resume')
     sessionStorage.removeItem(key+'.resume')
     const entryPending=JSON.parse(pendingRaw||'null')
     if(entryPending&&entryPending.query===location.hash&&
-      resumeQuery(entryPending.query,context.project,context.profile,context.revision))pending=resumePanes(entryPending.panes)
+      resumeQuery(entryPending.query,context.project,context.profile,context.revision)){
+      pending=resumePanes(entryPending.panes);resumeTabs=entryPending.tabs||null
+    }
   }catch{}
   const deepLink=new URLSearchParams(location.hash.slice(1)).has('req')
   if(deepLink)started=true
@@ -147,11 +152,11 @@ export function setupWorkGuide(context,actions){
     if(event.key!==key||deepLink||started)return
     const result=sessions.inspectLatest(), entry=result.session
     showResumeStatus(result.state)
-    saved=entry?.query||null;savedPanes=entry?.panes||{}
+    saved=entry?.query||null;savedPanes=entry?.panes||{};savedTabs=entry?.tabs||null
     resume.hidden=!saved
   })
   resume.onclick=()=>{if(saved){
-    try{sessionStorage.setItem(key+'.resume',JSON.stringify({query:saved,panes:savedPanes}))}catch{}
+    try{sessionStorage.setItem(key+'.resume',JSON.stringify({query:saved,panes:savedPanes,tabs:savedTabs}))}catch{}
     leaving=true
     history.replaceState(null,'',saved);location.reload()
   }}
@@ -161,6 +166,7 @@ export function setupWorkGuide(context,actions){
     start(){started=true;showResumeStatus('ready')},
     leaving(){return leaving},
     discard(){pending={}},
+    resumeTabs(){return resumeTabs},
     save(query){
       if(revoked||!started)return
       const safe=resumeQuery(query,context.project,context.profile,context.revision)
@@ -170,12 +176,12 @@ export function setupWorkGuide(context,actions){
       if(revoked||!started||!lastQuery)return
       clearTimeout(timer)
       timer=setTimeout(()=>{
-        try{sessions.write(lastQuery,{...actions.positions(),...pending})}catch{}
+        try{sessions.write(lastQuery,{...actions.positions(),...pending},actions.tabs())}catch{}
       },200)
     },
     flush(){
       clearTimeout(timer)
-      if(!revoked&&started&&lastQuery)try{sessions.write(lastQuery,{...actions.positions(),...pending})}catch{}
+      if(!revoked&&started&&lastQuery)try{sessions.write(lastQuery,{...actions.positions(),...pending},actions.tabs())}catch{}
     },
     peek(id,art,hash){
       const pane=pending[id]

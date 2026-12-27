@@ -2,7 +2,7 @@
   "issue": 68,
   "targetVersion": {
     "baseCommit": "175d091",
-    "note": "この記録の試験は 175d091 の上に積んだ作業ツリーで実行した"
+    "note": "DT-AT-02 と DT-AT-06 はそれぞれの targetVersion を記録。DT-AT-01/03/04 は個別の targetVersion（941e09a1）で再実行した"
   },
   "environment": {
     "os": "Windows 10 Home 10.0.19045",
@@ -12,23 +12,28 @@
   "entries": [
     {
       "id": "DT-AT-01",
+      "targetVersion": "941e09a1（作業ツリーはクリーン、git status で確認）",
       "verification": "partial",
       "runs": [
         {
-          "command": "python tests/browser_decision_oracle_ui.py",
-          "result": "PASS: 実ブラウザ(msedge, headless)で FIFO 決定表 24 行を表示し、tests/contracts/fifo-decision-oracle.json と突合。式表示の 4 セルは pre/pre-1/pre+1 を独立に評価して一致。期待値を変えた表では不一致を検出(異常系)。"
-        },
-        {
           "command": "python -m unittest discover -s tests -p test_decision_table.py",
-          "result": "Ran 16 tests OK"
+          "result": "Ran 18 tests OK（941e09a1 で再実行）"
         },
         {
-          "command": "python tests/test_fifo_decision_oracle_independent.py",
-          "result": "PASS: 24 oracle rows match independent derivation from fifo.md"
+          "command": "python -m unittest discover -s tests -p test_fifo_preview_oracle.py",
+          "result": "Ran 8 tests OK（941e09a1 で再実行）"
+        },
+        {
+          "command": "python tests/oracles/test_fifo_decision_oracle_independent.py",
+          "result": "PASS: 24 oracle rows match independent derivation from fifo.md（941e09a1 で再実行。旧記録の tests/test_fifo_decision_oracle_independent.py は存在しないパス）"
+        },
+        {
+          "command": "python tests/browser_decision_oracle_ui.py (175d091 時点の記録)",
+          "result": "PASS: 実ブラウザ(msedge, headless)で FIFO 決定表 24 行を表示し、tests/contracts/fifo-decision-oracle.json と突合。941e09a1 では未再実行（この環境では実ブラウザ試験を実行しない）"
         }
       ],
       "notRun": [
-        "対象外(applicability excluded)の UI 表示: 決定表プレビューは行の applicability を常に unknown で返すため、画面上の対象外は再現できない",
+        "対象外(applicability excluded)の UI 表示: 公式 FIFO 表は applicability を常に unknown で返すため対象外行は出ない。承認済み対象外の表示は viewer/features/decision-table/decision-preview.mjs で描画できるが、リポジトリにそれを実ブラウザで確認する試験はない（一時スクリプトによる確認は正式記録ではない）",
         "ライト/ダークのスクリーンショット、目視確認: 未取得",
         "独立人手レビュー(REM-021): 未実施"
       ]
@@ -36,12 +41,12 @@
     {
       "id": "DT-AT-02",
       "issue": 69,
-      "targetVersion": "dee95fd の上に積んだ作業ツリー（試験追加のみ）",
+      "targetVersion": "c9b47f70（作業ツリーはクリーン、git status で確認）",
       "verification": "partial",
       "runs": [
         {
           "command": "python -m unittest discover -s tests -p test_decision_table.py",
-          "result": "Ran 16 tests OK（test_missing_rule_and_contradicting_rule_are_separate_controls を含む。規則の除去は unknown、矛盾規則の追加は conflict として別々に確認）"
+          "result": "Ran 20 tests OK（c9b47f70 で再実行。規則の除去は unknown、矛盾規則の追加は conflict として別々に確認）"
         },
         {
           "command": "python -m unittest discover -s tests -p test_decision_table.py (issue 27 監査時)",
@@ -53,6 +58,7 @@
         }
       ],
       "notRun": [
+        "c9b47f70 での tests/browser_decision_rule_review.py の再実行: この作業では実ブラウザ試験を実行しない。現行版での成否は未確認（監査時の記録のみ）",
         "実ブラウザでの隔離 fixture 表示と欠落・競合の目視確認: 未実施",
         "ライト/ダークのスクリーンショット: 未取得",
         "独立人手レビュー: 未実施",
@@ -61,39 +67,49 @@
     },
     {
       "id": "DT-AT-03",
+      "targetVersion": "941e09a1（作業ツリーはクリーン、git status で確認）",
       "verification": "partial",
       "runs": [
         {
-          "command": "python tests/browser_decision_oracle_ui.py",
-          "result": "PASS: 同一行の 9 出力を表示。承認前は全出力が 根拠未確認。出力ごとに承認すると 記述あり / 仕様欠落 / 根拠未確認 が同一行に並ぶことを確認。未定義セルの詳細に 未定義・仕様欠落 を表示。"
+          "command": "python -m unittest discover -s tests -p test_decision_table.py",
+          "result": "Ran 18 tests OK（941e09a1 で再実行。test_each_output_keeps_its_own_basis_and_expectation_kind を含む）"
         },
         {
-          "command": "python -m unittest discover -s tests -p test_decision_table.py",
-          "result": "Ran 16 tests OK (test_each_output_keeps_its_own_basis_and_expectation_kind を含む)"
+          "command": "python -m unittest discover -s tests/unit -p test_decision_table.py",
+          "result": "Ran 20 tests OK（897cba50 の上の作業ツリー。verificationState の試験2件を追加）"
+        },
+        {
+          "command": "node tests/decision_preview.mjs",
+          "result": "Decision preview: PASS（897cba50 の上の作業ツリー）"
+        },
+        {
+          "command": "python tests/browser_decision_oracle_ui.py (175d091 時点の記録)",
+          "result": "PASS（175d091 時点）: 同一行の 9 出力を表示。承認前は全出力が 根拠未確認。出力ごとに承認すると 記述あり / 仕様欠落 / 根拠未確認 が同一行に並ぶことを確認。941e09a1 では未再実行"
         }
       ],
       "notRun": [
-        "実ブラウザの目視・スクリーンショット: 未取得",
+        "実ブラウザの目視・スクリーンショット: 未取得（この環境では実行不能）",
         "独立人手レビュー: 未実施",
-        "未実装: obligationRefs・traceRefs・evidenceRefs は常に空（decision_table.py の _row）。出力ごとの検証義務・実装リンク・実行状態の算出元が仕様に定まっていないため、検証状態の表示は未達",
+        "部分実装: 出力ごとの検証状態（verificationState: unassigned / unlinked / not_run / evidence_recorded）を decision_table.py の _row で付与し、詳細パネルに表示する。ただし参照元となる出力別の obligationRefs・traceRefs・evidenceRefs は表の規則に無いため、現状は全セル unassigned。鮮度（旧版）と計画・実行の集計は docs/33 10.2 の既存規約が未確認のため未実装",
         "仕様判断が必要: 承認前の未定義(undefined)出力は、設計どおり 根拠未確認 と表示される。仕様欠落として先に見せるかは仕様判断"
       ]
     },
     {
       "id": "DT-AT-04",
+      "targetVersion": "941e09a1（作業ツリーはクリーン、git status で確認）",
       "verification": "partial",
       "runs": [
         {
-          "command": "python tests/browser_decision_oracle_ui.py",
-          "result": "PASS: 整数 0・bool false・text 0・bits x・bits z・hold・dont_care・undefined・unknown を個別の文字列として表示し、互いに混同しないことを確認。"
+          "command": "python -m unittest discover -s tests -p test_decision_table.py",
+          "result": "Ran 18 tests OK（941e09a1 で再実行）"
         },
         {
-          "command": "python -m unittest discover -s tests -p test_decision_table.py",
-          "result": "Ran 16 tests OK"
+          "command": "python tests/browser_decision_oracle_ui.py (175d091 時点の記録)",
+          "result": "PASS（175d091 時点）: 整数 0・bool false・text 0・bits x・bits z・hold・dont_care・undefined・unknown を個別の文字列として表示。941e09a1 では未再実行"
         }
       ],
       "notRun": [
-        "対象外(applicability excluded)の UI 表示: 未再現(DT-AT-01 と同じ理由)",
+        "対象外(applicability excluded)の UI 表示: リポジトリに実ブラウザ試験がない（DT-AT-01 と同じ。表示描画は decision-preview.mjs にある）",
         "実ブラウザの目視・スクリーンショット: 未取得",
         "独立人手レビュー: 未実施"
       ]
@@ -110,23 +126,24 @@
     {
       "id": "DT-AT-06",
       "issue": 69,
-      "targetVersion": "dee95fd の上に積んだ作業ツリー（試験追加のみ）",
+      "targetVersion": "c9b47f70（作業ツリーはクリーン、git status で確認）",
       "verification": "partial",
       "runs": [
         {
           "command": "python -m unittest discover -s tests -p test_decision_drafts.py",
-          "result": "Ran 9 tests OK（軸の追加で新規行 12 件と未変更規則の承認要再確認、部分改名で旧行 8 件・新行 8 件と承認済み規則の変更、区分と規則の削除で削除行 8 件、参照中区分の削除は保存拒否、承認済み規則の変更を検出）"
+          "result": "Ran 11 tests OK（c9b47f70 で再実行。保存候補版の承認は基準版の承認影響に含めない（docs/33:97-98 の基準版限定の規定に従う）。旧記録: 9 tests OK（軸の追加で新規行 12 件と未変更規則の承認要再確認、部分改名で旧行 8 件・新行 8 件と承認済み規則の変更、区分と規則の削除で削除行 8 件、参照中区分の削除は保存拒否、承認済み規則の変更を検出）"
         },
         {
           "command": "python -m unittest discover -s tests -p test_decision_diff.py",
-          "result": "Ran 2 tests OK"
+          "result": "Ran 3 tests OK（c9b47f70 で再実行）"
         },
         {
           "command": "node tests/decision_preview.mjs",
-          "result": "Decision preview: PASS（承認影響の表示行 approvalImpactLines を含む）"
+          "result": "Decision preview: PASS（c9b47f70 で再実行。承認影響の表示行 approvalImpactLines を含む）"
         }
       ],
       "notRun": [
+        "直前の保存候補版で記録した承認への影響: 未実装。docs/33:97-98 は基準版のローカル承認に限定しているため、候補版承認を含めるかは仕様判断として未決定",
         "実ブラウザで保存候補の差分ダイアログを軸編集後に開く操作: 未実施",
         "ライト/ダークのスクリーンショット: 未取得",
         "独立人手レビュー: 未実施",
@@ -135,11 +152,23 @@
     },
     {
       "id": "DT-AT-07",
-      "verification": "not-run",
-      "runs": [],
+      "verification": "partial",
+      "runs": [
+        {
+          "command": "python tests/browser_decision_matrix_stop.py",
+          "result": "例外なく完了。fixture examples/sync_fifo（応答の total を 5000 に書き換え）、Microsoft Edge 159 headless で、開始直後・1ページ目後・停止直後・遅延応答後の画面文字列を evidence/browser/decision-matrix-stop-probe.json と decision-matrix-stop-stopped.png に保存"
+        },
+        {
+          "command": "node tests/decision_preview.mjs",
+          "result": "Decision preview: PASS（上限到達 10000 行の部分評価表示を含む）"
+        }
+      ],
       "notRun": [
-        "大規模展開の中断・部分評価の表示: この監査では実ブラウザで確認していない。status は preview・constraintsEvaluated=false を返すが、中断表示の試験は未実行",
-        "架空の PASS を出さないことの確認: 未実施"
+        "上限到達（10000 行超）の実ブラウザ確認: node の集計・状態試験でのみ確認",
+        "ライト/ダークのスクリーンショット: 停止時の 1 枚のみ（ライト/ダークの区別なし）",
+        "別OSでの実ブラウザ確認: Windows のみ",
+        "独立人手レビュー: 未実施",
+        "記録対象の作業ツリー: 42940521 の上に、停止試験の証跡保存の変更を加えた状態で実行"
       ]
     },
     {
@@ -153,6 +182,10 @@
         {
           "command": "python tests/browser_decision_csv.py",
           "result": "Ran 5 tests OK（CSV 出力を実ブラウザで確認）"
+        },
+        {
+          "command": "python -m unittest discover -s tests -p test_decision_csv_export_scope.py",
+          "result": "Ran 7 tests OK（HEAD 57a4d4ad・作業ツリーはクリーン。CSV の rowState・セル欠落区分・hasGap を画面の行表示と突合。ブラウザ試験ではない）"
         }
       ],
       "notRun": [

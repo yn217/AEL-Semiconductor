@@ -19,6 +19,7 @@ import source_index
 from sael.core import interrupt_model
 from sael.core import power_contract
 from module_index_cache import ModuleIndexCache
+from sael.verification.verification_pattern_detail import PHASES, is_tbd
 
 VIEWPOINTS = frozenset("FUNC BND CONC RES BP SEQ FSM RST ARB ERR CFG CDC RDC CLK PWR PERF END".split())
 SIDECAR_LIMIT = 4 * 1024**2
@@ -329,6 +330,9 @@ def validate(obj, project=False):
         location = "$" + "".join(f"[{part}]" if isinstance(part, int) else ".*"
                                   for part in error.absolute_path)
         raise ValueError(f"{location}: schema constraint failed ({error.validator})")
+    if not project and kind == "VerificationPattern" and obj.get("lifecycle") in ("reviewed", "approved"):
+        if any(is_tbd(cp.get("expected")) for cp in obj.get("expected", [])):
+            raise ValueError("expected: TBD cannot be reviewed or approved (docs/56 keeps TBD as draft)")
 
 
 @lru_cache(maxsize=1)
@@ -1077,9 +1081,25 @@ def missing_pattern_expectation(record):
         for cp in expected))
 
 
-STEP_KEYS = {"stepRef", "domainRef", "eventRef", "offset", "repeat", "dependsOn", "parallelGroup"}
+PROVENANCE_KEYS = {"instanceRef", "artifactDigest", "sourceRef", "approvalState", "sourceAnchorRefs"}
+STEP_KEYS = {"stepRef", "domainRef", "eventRef", "offset", "repeat", "dependsOn", "parallelGroup",
+             "endCondition"} | PROVENANCE_KEYS
 BINDING_KEYS = {"patternRef", "checkpointRef", "signalRefs", "phase", "checkerAnchorRefs",
-                "expectedOrigin", "sourceAnchorRefs"}
+                "expectedOrigin", "sourceAnchorRefs"} | PROVENANCE_KEYS
+DETAIL_KEYS = {"patternRef", "snapshotId", "profileId", "stepSchedules", "observationBindings"}
+BASIS_UNSTATED = {"", "guess", "unknown"}
+INVALID_DETAIL_CODES = {"pattern-ref-mismatch", "unknown-checkpoint", "unknown-step", "duplicate-step",
+                        "dependency-cycle", "repeat-not-positive", "tbd-approved",
+                        "snapshot-mismatch", "profile-mismatch", "unresolved-ref"}
+UNKNOWN_DETAIL_CODES = {"stimulus-only", "observation-only", "expected-time-missing", "unknown-phase",
+                        "missing-basis", "cross-domain-offset", "snapshot-missing", "profile-missing",
+                        "tbd-draft", "expected-tbd-draft", "expected-value-missing", "end-condition-missing"}
+
+
+def _has_tbd(value):
+    if isinstance(value, list):
+        return any(_has_tbd(v) for v in value)
+    return isinstance(value, str) and is_tbd(value)
 
 
 @lru_cache(maxsize=1)
@@ -1095,8 +1115,11 @@ def check_pattern_detail_schema(detail):
             for e in _pattern_detail_validator().iter_errors(detail)]
 
 
-def inspect_pattern_detail(pattern, detail):
-    """Check docs/56 9.1/9.2 extension candidates; never executes them (MVP) nor fills TBD."""
+def inspect_pattern_detail(pattern, detail, *, snapshot=None, profile=None, known_refs=None):
+    """Check docs/56 9.1/9.2 extension candidates; never executes them (MVP) nor fills TBD.
+
+    known_refs: ids of signals and anchors that exist in the pinned input; None leaves them unverified.
+    """
     schema_errors = check_pattern_detail_schema(detail)
     if schema_errors:
         return {"executable": False, "diagnostics": [], "manualReview": [], "unknownAttributes": [],
@@ -1107,19 +1130,49 @@ def inspect_pattern_detail(pattern, detail):
         diags.append({"code": code, "ref": ref})
 
     pid = pattern.get("id")
+    unknown += [{"ref": pid, "attribute": k} for k in detail if k not in DETAIL_KEYS]
+    if "patternRef" in detail and detail["patternRef"] != pid:
+        diag("pattern-ref-mismatch", pid)
+    for key, want, label in (("snapshotId", snapshot, "snapshot"), ("profileId", profile, "profile")):
+        if want is None:
+            continue
+        if key not in detail:
+            diag(f"{label}-missing", pid)
+        elif detail[key] != want:
+            diag(f"{label}-mismatch", pid)
+    approved = pattern.get("lifecycle") in ("reviewed", "approved")
     expected = {e.get("id"): e for e in pattern.get("expected", []) if isinstance(e, dict)}
     for e in expected.values():
-        if e.get("expected") in ("TBD", "tbd"):
-            diag("expected-tbd-draft", e.get("id"))
+        if is_tbd(e.get("expected")):
+            diag("tbd-approved" if approved else "expected-tbd-draft", e.get("id"))
+        elif e.get("expected") in (None, ""):
+            diag("expected-value-missing", e.get("id"))
+    known_steps = {s.get("id") for s in pattern.get("stimulus", []) if isinstance(s, dict)}
     steps = detail.get("stepSchedules", [])
     bindings = detail.get("observationBindings", [])
-    by_step = {s.get("stepRef"): s for s in steps}
+
+    def tbd_in_extension(item, ref):
+        if any(_has_tbd(v) for v in item.values()):
+            diag("tbd-approved" if approved else "tbd-draft", ref)
+
+    by_step = {}
+    for s in steps:
+        if s.get("stepRef") in by_step:
+            diag("duplicate-step", s.get("stepRef"))
+        by_step[s.get("stepRef")] = s
     for s in steps:
         ref = s.get("stepRef")
         unknown += [{"ref": ref, "attribute": k} for k in s if k not in STEP_KEYS]
+        tbd_in_extension(s, ref)
+        if ref not in known_steps:
+            diag("unknown-step", ref)
+        if isinstance(s.get("endCondition"), str):
+            manual.append({"ref": ref, "field": "endCondition", "value": s["endCondition"]})
         rep = s.get("repeat")
         if isinstance(rep, str):
             manual.append({"ref": ref, "field": "repeat", "value": rep})
+            if not s.get("endCondition"):
+                diag("end-condition-missing", ref)
         elif isinstance(rep, bool) or not isinstance(rep, int) or rep <= 0:
             diag("repeat-not-positive", ref)
         for dep in s.get("dependsOn", []):
@@ -1146,19 +1199,36 @@ def inspect_pattern_detail(pattern, detail):
     for b in bindings:
         ref = b.get("checkpointRef")
         unknown += [{"ref": ref, "attribute": k} for k in b if k not in BINDING_KEYS]
+        tbd_in_extension(b, ref)
         if b.get("patternRef") != pid:
             diag("pattern-ref-mismatch", ref)
         if ref not in expected:
             diag("unknown-checkpoint", ref)
         if not b.get("phase"):
             diag("expected-time-missing", ref)
-    if steps and not bindings and not expected:
+        elif b["phase"] not in PHASES:
+            diag("unknown-phase", ref)
+        if (not b.get("signalRefs") or not b.get("sourceAnchorRefs")
+                or str(b.get("expectedOrigin", "")).strip().lower() in BASIS_UNSTATED):
+            diag("missing-basis", ref)
+        if known_refs is not None:
+            for key in ("signalRefs", "checkerAnchorRefs", "sourceAnchorRefs"):
+                for target in b.get(key, []):
+                    if target not in known_refs:
+                        diag("unresolved-ref", target)
+    if (steps or pattern.get("stimulus")) and not bindings:
         diag("stimulus-only", pid)
     if bindings and not steps and not pattern.get("stimulus"):
         diag("observation-only", pid)
+    codes = {d["code"] for d in diags}
+    if codes & INVALID_DETAIL_CODES:
+        status = "invalid"
+    elif unknown or manual or codes & UNKNOWN_DETAIL_CODES:
+        status = "unknown"
+    else:
+        status = "checked"
     return {"executable": False, "diagnostics": diags, "manualReview": manual,
-            "unknownAttributes": unknown, "schemaErrors": [],
-            "status": "unknown" if unknown or manual else "checked"}
+            "unknownAttributes": unknown, "schemaErrors": [], "status": status}
 
 
 def profiles(record):

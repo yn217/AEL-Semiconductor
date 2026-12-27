@@ -57,8 +57,18 @@ def main():
                 jump.select_option('REQ-FIFO-003-A')
                 expect(page.locator('#spec mark').filter(has_text='wr_accept').first).to_be_attached()
                 expect(page.locator('#verification article').first).to_be_attached()
+                follow = page.locator('#follow')
+                follow.click()
+                expect(follow).to_have_text('承認リンクを追従')
+                jump.select_option('REQ-FIFO-002')
+                expect(page.locator('#spec mark').filter(has_text='rd_accept')).to_have_count(0)
+                follow.click()
+                expect(follow).to_have_text('承認リンク追従 ON')
+                expect(page.locator('#spec mark').filter(has_text='rd_accept')).to_have_count(0)
+                jump.select_option('REQ-FIFO-003-A')
+                expect(page.locator('#spec mark').filter(has_text='wr_accept').first).to_be_attached()
                 jump.select_option('REQ-FIFO-001')
-                expect(page.locator('#spec')).to_contain_text('承認済みの RTL リンクはありません')
+                expect(page.get_by_text('承認済みリンクなし', exact=True)).to_be_visible()
                 page.locator('#compare-preset').select_option('spec-rtl')
                 expect(page.locator('#spec .raw').first).to_be_attached()
                 assert not errors, errors
@@ -81,7 +91,7 @@ def main():
                 jump.select_option('REQ-FIFO-003-A')
                 expect(page.locator('#spec mark').filter(has_text='wr_accept').first).to_be_attached(timeout=15000)
                 jump.select_option('REQ-FIFO-001')
-                expect(page.locator('#spec')).to_contain_text('承認済みの RTL リンクはありません', timeout=15000)
+                expect(page.get_by_text('承認済みリンクなし', exact=True)).to_be_visible(timeout=15000)
                 assert not errors, errors
             finally:
                 browser.close()

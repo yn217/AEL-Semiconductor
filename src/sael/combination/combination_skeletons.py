@@ -16,15 +16,26 @@ def _progress(conn, run_id):
     total = None if state["total"] is None else int(state["total"])
     stages = completion(total, int(state["enumerated"]), state["exhausted"], statuses,
                         budget_stopped=state["budgetExhausted"])
-    return dict(state, completion=stages)
+    return dict(state, completion=dict(stages, cursor=state["enumerated"]))
 
 
-def register_page(model, entries, kind, operations, conn, run_id, size=100, *, at_ordinal=None):
+def _frozen_scope(entries, kind, first):
+    return dict(kind=kind, operations=first["operations"], unselectedOperations=first["unselectedOperations"],
+                notEnumerated=first["scope"]["notEnumerated"], catalogDigest=digest([entries]))
+
+
+def _stored_scope(conn, run_id):
+    return json.loads(conn.execute("SELECT frozen_input_json FROM exploration_run WHERE run_id=?", (run_id,)).fetchone()[0])
+
+
+def register_page(model, entries, kind, operations, conn, run_id, size=100, *, at_ordinal=None, budget=None):
     """Atomically register one page in the opt-in candidate queue."""
     if not isinstance(run_id, str) or not 1 <= len(run_id) <= 128:
         raise ValueError("Invalid run ID")
     if type(size) is not int or not 1 <= size <= 200:
         raise ValueError("Invalid page size")
+    if budget is not None:
+        queue._decimal(budget, "budget")
     if at_ordinal is not None and (not isinstance(at_ordinal, str)
             or not re.fullmatch(r"0|[1-9][0-9]{0,255}", at_ordinal)):
         raise ValueError("Invalid requested ordinal")
@@ -40,19 +51,26 @@ def register_page(model, entries, kind, operations, conn, run_id, size=100, *, a
     plan = first["plan"]
     if existing:
         if existing["input_digest"] != plan["id"]:
+            if _stored_scope(conn, run_id)["catalogDigest"] != digest([entries]):
+                queue.mark_stale(conn, run_id, plan["id"], now)
             raise queue.QueueError("Run input changed; use a new run ID")
         if existing["state"] in ("stale", "canceled"):
             raise queue.QueueError("Run is no longer active")
+        if budget is not None and budget != existing["budget"]:
+            raise queue.QueueError("Run budget is fixed by its plan; use a new run ID")
     else:
         if at_ordinal not in (None, "0"):
             raise queue.QueueError("A new run must start at ordinal zero")
         conn.execute("BEGIN IMMEDIATE")
         try:
-            queue.create_run(conn, dict(runId=run_id, projectId=model.config["projectId"],
+            run_spec = dict(runId=run_id, projectId=model.config["projectId"],
                 snapshotId=model.snapshot_id, profileId=model.profile, planId=run_id,
-                planRevision=1, inputDigest=plan["id"], total=first["total"]), now)
+                planRevision=1, inputDigest=plan["id"], total=first["total"])
+            if budget is not None:
+                run_spec["budget"] = budget
+            queue.create_run(conn, run_spec, now)
             conn.execute("UPDATE exploration_run SET frozen_input_json=? WHERE run_id=?",
-                         (json.dumps(dict(kind=kind, operations=first["operations"]), sort_keys=True), run_id))
+                         (json.dumps(_frozen_scope(entries, kind, first), sort_keys=True), run_id))
             conn.execute("COMMIT")
         except BaseException:
             conn.execute("ROLLBACK")
@@ -71,37 +89,61 @@ def register_page(model, entries, kind, operations, conn, run_id, size=100, *, a
                                   (run_id, row["ordinal"])).fetchone()
             if not stored or stored["target_key"] != digest([plan["id"], row["ordinal"]]):
                 raise queue.QueueError("Registered page is missing or inconsistent")
-        return dict(runId=run_id, progress=_progress(conn, run_id), page=result, evaluated=False, replayed=True)
+        return dict(runId=run_id, progress=_progress(conn, run_id), page=result, scope=_stored_scope(conn, run_id),
+                    evaluated=False, replayed=True)
     if state["exhausted"]:
-        return dict(runId=run_id, progress=_progress(conn, run_id), page=None, evaluated=False)
+        return dict(runId=run_id, progress=_progress(conn, run_id), page=None, scope=_stored_scope(conn, run_id),
+                    evaluated=False)
     cursor = dict(planId=plan["id"], revision=plan["revision"],
                   nextOrdinal=state["enumerated"], exhausted=False)
     result = explore(model, entries, kind, operations, cursor, size)
     end = result["cursor"]
     items = [(row["ordinal"], digest([plan["id"], row["ordinal"]])) for row in result["rows"]]
     queue.save_page(conn, run_id, state["enumerated"], items, end["nextOrdinal"], end["exhausted"], now)
-    return dict(runId=run_id, progress=_progress(conn, run_id), page=result, evaluated=False)
+    return dict(runId=run_id, progress=_progress(conn, run_id), page=result, scope=_stored_scope(conn, run_id),
+                evaluated=False)
 
 
-def work_run(model, conn, run_id, request_id, action, params, now=None):
-    """Product entry for acquire / commit / finalize with an idempotent work_request receipt.
+def _current_plan_id(model, entries, kind, operations):
+    try:
+        return explore(model, entries, kind, operations, size=1)["plan"]["id"]
+    except ValueError:
+        return None
+
+
+def work_run(model, entries, kind, operations, conn, run_id, request_id, action, params, now=None):
+    """Product entry for acquire / commit / finalize / retry / pause / resume with an idempotent work_request receipt.
 
     A repeated request_id with the same content returns the stored response and changes nothing, so a lost
-    response can be recovered by resending. Same id with other content is a conflict.
+    response can be recovered by resending. Same id with other content is a conflict. Any input change
+    (snapshot, profile, catalog, selection or kind) stales the run before the step is refused.
     """
-    if action not in ("acquire", "commit", "finalize") or not isinstance(params, dict):
+    if action not in ("acquire", "commit", "finalize", "retry", "pause", "resume") or not isinstance(params, dict):
         raise ValueError("Invalid work action")
     now = now or datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-    run = conn.execute("SELECT project_id,snapshot_id,profile_id,state FROM exploration_run WHERE run_id=?", (run_id,)).fetchone()
+    run = conn.execute("SELECT project_id,snapshot_id,profile_id,input_digest,state FROM exploration_run WHERE run_id=?",
+                       (run_id,)).fetchone()
     if not run or run["project_id"] != model.config["projectId"]:
         raise queue.QueueError("Unknown run for this project")
-    if (run['snapshot_id'], run['profile_id']) != (model.snapshot_id, model.profile):
-        queue.mark_stale(conn, run_id, digest([model.snapshot_id, model.profile]), now)
-        raise queue.QueueError("Run snapshot or profile changed; use a new run ID")
-    if run['state'] in ('stale', 'canceled'):
+    current = _current_plan_id(model, entries, kind, operations)
+    if run['state'] != 'stale':
+        if (run['snapshot_id'], run['profile_id']) != (model.snapshot_id, model.profile):
+            queue.mark_stale(conn, run_id, digest([model.snapshot_id, model.profile]), now)
+            raise queue.QueueError("Run snapshot or profile changed; use a new run ID")
+        if current != run['input_digest']:
+            queue.mark_stale(conn, run_id, current or digest(["unavailable", run_id]), now)
+            raise queue.QueueError("Run input changed; use a new run ID")
+    if run['state'] in ('stale', 'canceled') and action != "finalize":
         raise queue.QueueError("Run is no longer active")
 
     def respond():
+        if action == "retry":
+            queue.retry(conn, run_id, params.get("targetKey"), now)
+            return dict(action=action, targetKey=params["targetKey"])
+        if action == "pause":
+            return dict(action=action, state=queue.pause(conn, run_id, now))
+        if action == "resume":
+            return dict(action=action, state=queue.resume(conn, run_id, now))
         if action == "acquire":
             seconds = params.get("leaseSeconds")
             if type(seconds) is not int or not 1 <= seconds <= 86400:
@@ -162,7 +204,7 @@ def inspect_run(model, entries, kind, operations, conn, run_id, start="0", size=
             rows.append(dict(item, targetKey=stored["target_key"], state=stored["status"],
                              output=json.loads(stored["output_json"]) if stored["output_json"] else None))
     end = offset + count
-    return dict(runId=run_id, progress=_progress(conn, run_id), rows=rows,
+    return dict(runId=run_id, progress=_progress(conn, run_id), scope=json.loads(run["frozen_input_json"]), rows=rows,
                 next=str(end) if end < registered else None, readOnly=True)
 
 

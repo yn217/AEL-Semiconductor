@@ -6,6 +6,7 @@ import sys
 from tempfile import TemporaryDirectory
 import unittest
 from contextlib import closing
+from copy import deepcopy
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
@@ -42,20 +43,20 @@ class CombinationSkeletonTests(unittest.TestCase):
         now = "2026-01-01T00:00:00Z"
         with closing(queue.open_queue()) as conn:
             register_page(model, entries, "ordered_pair", ["OP-RD", "OP-WR"], conn, "R", 2)
-            lease = work_run(model, conn, "R", "a1", "acquire", dict(token="t1", leaseSeconds=60), now)["response"]["item"]
+            lease = work_run(model, entries, "ordered_pair", ["OP-RD", "OP-WR"], conn, "R", "a1", "acquire", dict(token="t1", leaseSeconds=60), now)["response"]["item"]
             payload = dict(targetKey=lease["targetKey"], token="t1", status="proposed", output='{"x":1}')
-            work_run(model, conn, "R", "c1", "commit", payload, now)
-            work_run(model, conn, "R", "c2", "commit", payload, now)  # lost receipt, same effect
+            work_run(model, entries, "ordered_pair", ["OP-RD", "OP-WR"], conn, "R", "c1", "commit", payload, now)
+            work_run(model, entries, "ordered_pair", ["OP-RD", "OP-WR"], conn, "R", "c2", "commit", payload, now)  # lost receipt, same effect
             with self.assertRaises(queue.QueueError):
-                work_run(model, conn, "R", "c3", "commit", dict(payload, output='{"x":2}'), now)
+                work_run(model, entries, "ordered_pair", ["OP-RD", "OP-WR"], conn, "R", "c3", "commit", dict(payload, output='{"x":2}'), now)
             original_snapshot = model.snapshot_id
             model.snapshot_id = "changed"
             with self.assertRaises(queue.QueueError):
-                work_run(model, conn, "R", "a2", "acquire", dict(token="t2", leaseSeconds=60), now)
+                work_run(model, entries, "ordered_pair", ["OP-RD", "OP-WR"], conn, "R", "a2", "acquire", dict(token="t2", leaseSeconds=60), now)
             self.assertEqual(queue.progress(conn, "R")["items"], {"stale": 2})
             model.snapshot_id = original_snapshot
             with self.assertRaises(queue.QueueError):
-                work_run(model, conn, "R", "c1", "commit", payload, now)
+                work_run(model, entries, "ordered_pair", ["OP-RD", "OP-WR"], conn, "R", "c1", "commit", payload, now)
 
     def test_durable_resume_and_changed_scope(self):
         model, entries, _, _ = fixture()
@@ -220,3 +221,35 @@ class CombinationSkeletonTests(unittest.TestCase):
             done = inspect_run(model, entries, "ordered_pair", ops, conn, "S")["progress"]["completion"]
             self.assertEqual((done["state"], done["evaluationComplete"], done["reviewComplete"]),
                              ("evaluated", True, False))
+            self.assertEqual((done["cursor"], done["total"], done["evaluated"]), ("4", 4, 4))
+
+    def test_scope_with_unselected_and_not_enumerated_is_kept_across_exhaustion_and_inspect(self):
+        model, entries, _, _ = fixture()
+        model.config = {"projectId": "P"}
+        ops = ["OP-RD", "OP-WR"]
+        expected = explore(model, entries, "ordered_pair", ops)
+        with closing(queue.open_queue(":memory:")) as conn:
+            first = register_page(model, entries, "ordered_pair", ops, conn, "R", 2)
+            self.assertEqual(first["scope"]["unselectedOperations"], expected["unselectedOperations"])
+            self.assertEqual(first["scope"]["notEnumerated"], expected["scope"]["notEnumerated"])
+            register_page(model, entries, "ordered_pair", ops, conn, "R", 2)
+            exhausted = register_page(model, entries, "ordered_pair", ops, conn, "R", 2)
+            self.assertIsNone(exhausted["page"])
+            self.assertEqual(exhausted["scope"], first["scope"])
+            view = inspect_run(model, entries, "ordered_pair", ops, conn, "R", "3", 1)
+            self.assertEqual(view["scope"]["notEnumerated"], expected["scope"]["notEnumerated"])
+            self.assertEqual(view["scope"]["unselectedOperations"], expected["unselectedOperations"])
+
+    def test_catalog_change_stales_registered_targets_and_refuses_the_page(self):
+        model, entries, _, _ = fixture()
+        model.config = {"projectId": "P"}
+        ops = ["OP-RD", "OP-WR"]
+        changed = deepcopy(entries)
+        changed[-1]["valueType"]["maximum"] = "9"
+        with closing(queue.open_queue(":memory:")) as conn:
+            register_page(model, entries, "ordered_pair", ops, conn, "R", 2)
+            with self.assertRaises(queue.QueueError):
+                register_page(model, changed, "ordered_pair", ops, conn, "R", 2)
+            state = queue.progress(conn, "R")
+            self.assertEqual((state["items"], state["enumerated"]), ({"stale": 2}, "2"))
+            self.assertEqual(conn.execute("SELECT state FROM exploration_run WHERE run_id='R'").fetchone()[0], "stale")

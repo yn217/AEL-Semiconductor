@@ -1,0 +1,48 @@
+{
+  "schemaVersion": 1,
+  "id": "VP-AF-01",
+  "title": "write速/read遅、連続write",
+  "revision": 1,
+  "lifecycle": "draft",
+  "owner": "fixture",
+  "kind": "VerificationPattern",
+  "requirements": [
+    "REQ-AF-004"
+  ],
+  "viewpoints": [
+    "BND"
+  ],
+  "profiles": [
+    "default"
+  ],
+  "method": "simulation",
+  "preconditions": [
+    {
+      "id": "PRE-01",
+      "text": "仕様表の前提条件を参照"
+    }
+  ],
+  "stimulus": [
+    {
+      "id": "ST-01",
+      "event": "各domainのedge",
+      "repeat": 1,
+      "action": "write速/read遅、連続write"
+    }
+  ],
+  "expected": [
+    {
+      "id": "CP-01",
+      "stimulusRef": "ST-01",
+      "timing": "仕様の対象edgeと再開後",
+      "expected": "overflowなし、full抑止",
+      "observables": [
+        "full",
+        "empty"
+      ],
+      "obligationRefs": [
+        "OB-AF-01"
+      ]
+    }
+  ]
+}

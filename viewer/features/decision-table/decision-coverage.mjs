@@ -30,6 +30,10 @@ export function createEvaluationRun(){
       if(!state||id!==state.runId||state.status!=='running')return false
       state.status='stopped';state.log.push('stop '+state.end);return true
     },
+    finish(id){
+      if(!state||id!==state.runId||state.status!=='running')return false
+      state.status='capped';state.log.push('cap '+state.end);return true
+    },
     snapshot,
   }
 }
@@ -43,6 +47,7 @@ export function describeEvaluation(snap){
   if(snap.evaluatedEnd<snap.total)ranges.push((snap.evaluatedEnd+1n)+'–'+snap.total)
   const rest=ranges.length?'未評価 '+ranges.join('、'):'未評価 なし'
   const label=snap.status==='running'?'評価中':snap.status==='stopped'?'中断（残りは未評価。PASS・仕様欠落ではありません）':
+    snap.status==='capped'?'上限到達で部分評価（残りは未評価。PASS・仕様欠落ではありません）':
     snap.unevaluated>0n?'範囲の評価完了':'評価完了'
   return head+' · '+done+' · '+rest+' · '+label
 }

@@ -1304,6 +1304,14 @@ class State:
             raise Changed
         if cancel_event is not None and cancel_event.is_set():
             raise source_index.IndexCancelled("project indexing canceled")
+        # Keep each published version's sources readable after the working
+        # files change or disappear. Copies are shared by content hash.
+        for artifact, src in model.sources.items():
+            try:
+                self.archive.path(artifact, src.hash)
+            except ValueError:
+                continue
+            self.archive.pin(artifact, src)
         versions = (model,) + tuple(v for v in self.versions if v.snapshot_id != model.snapshot_id)[:1]
         # Serialize the final attachment and publication with cancellation.
         # Once this commit phase starts, a cancel is no longer accepted.
@@ -5441,13 +5449,17 @@ class Handler(BaseHTTPRequestHandler):
                 finally:
                     self.state.search_slots.release()
             if url.path == "/api/v1/gaps":
-                allowed = {"snapshot", "start", "size", "group"}
+                allowed = {"snapshot", "start", "size", "group", "code", "q", "state", "assignee"}
                 if (not {"snapshot", "start", "size"} <= set(params) or not set(params) <= allowed
                         or any(not params[k].isascii() or not params[k].isdecimal() or len(params[k]) > 10
                                for k in ("start", "size"))
                         or not 1 <= int(params["size"]) <= 100
                         or params.get("group", "undefined") not in (
-                            "undefined", "basis_unconfirmed", "conflict", "spec_missing", "other")):
+                            "undefined", "basis_unconfirmed", "conflict", "spec_missing", "other")
+                        or not re.fullmatch(r"[a-z_]{0,40}", params.get("code", ""))
+                        or params.get("state", "all") not in ("all", "candidate", "confirmed", "rejected", "stale")
+                        or len(params.get("assignee", "")) > 100
+                        or len(params.get("q", "")) > 100):
                     return self.error(400, "Invalid gap arguments")
                 model = next((m for m in versions if m.snapshot_id == params["snapshot"]), None)
                 if model is None:
@@ -5466,8 +5478,23 @@ class Handler(BaseHTTPRequestHandler):
                     all_records = [g for g in all_records if g["id"] not in formal_ids] + formal
                     import sael.analysis.gap_workbench as gap_workbench
                     all_records += gap_workbench.archived_gaps(model, all_records)
-                    records = [g for g in all_records if not params.get("group") or g["group"] == params["group"]]
+                    needle = params.get("q", "").casefold()
+                    states = gap_workbench.review_states(model)
+                    review_of = {g["id"]: states.get(g["id"], {}).get("review", "candidate") for g in all_records}
+                    records = [g for g in all_records
+                               if (not params.get("group") or g["group"] == params["group"])
+                               and (not params.get("code") or g.get("code") == params["code"])
+                               and (params.get("state", "all") == "all" or review_of[g["id"]] == params["state"])
+                               and (not params.get("assignee")
+                                    or states.get(g["id"], {}).get("assignee") == params["assignee"])
+                               and (not needle or needle in " ".join(
+                                   [g["id"], g["group"], str(g.get("code", ""))] + g.get("caseRefs", [])
+                                   + g.get("expectationRefs", []) + g.get("sourceAnchorRefs", [])).casefold())]
                     review_counts = gap_workbench.review_counts(model, [g for g in all_records if not g.get("formal")])
+                    review_counts["candidate"] = sum(review_of[g["id"]] == "candidate"
+                                                     for g in all_records if not g.get("formal"))
+                    review_counts["undecided"] = sum(review_of[g["id"]] == "stale"
+                                                     for g in all_records if not g.get("formal"))
                 except FileNotFoundError:
                     return self.error(404, "Interaction preview unavailable")
                 start, size = int(params["start"]), int(params["size"])
@@ -6223,7 +6250,8 @@ class Handler(BaseHTTPRequestHandler):
                     evaluation = signoff.evaluate_gates(baseline, doc["gates"])
                     table = signoff.gate_table(evaluation)
                     details = {g["id"]: signoff.drill_down(g, r) for g, r in zip(doc["gates"], evaluation["gates"])}
-                    report = signoff.export(baseline, doc["gates"], doc.get("decisions") or [])
+                    report = signoff.export(baseline, doc["gates"], doc.get("decisions") or [],
+                                            doc.get("evidenceAudit") or [])
                 except (KeyError, TypeError, ValueError, AttributeError) as exc:
                     return self.error(400, "Invalid signoff document: " + str(exc))
                 return self.send(encode(dict(snapshotId=model.snapshot_id, profileId=model.profile,
@@ -6860,9 +6888,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(redacted_export(result, self.state.token))
             if self.path == "/api/v1/gap-draft-rechecks":
                 import sael.analysis.gap_drafts as gap_drafts
-                fields = {"caseId", "expectationId", "draftId", "revision", "requestId", "reason"}
-                if (set(body) != fields or any(not isinstance(body[k], str) for k in fields - {"revision"})
-                        or type(body["revision"]) is not int or body["revision"] < 1
+                fields = {"caseId", "expectationId", "draftId", "expectedRevision", "expectedSnapshotId", "profileId",
+                          "requestId", "reason"}
+                if (set(body) != fields or any(not isinstance(body[k], str) for k in fields - {"expectedRevision"})
+                        or type(body["expectedRevision"]) is not int or body["expectedRevision"] < 1
                         or any(not re.fullmatch(r"[A-Z][A-Z0-9_-]{0,127}", body[k]) for k in ("caseId", "expectationId"))
                         or not re.fullmatch(r"GDR-[A-F0-9]{32}", body["draftId"])):
                     raise ValueError("Invalid recheck request")
@@ -6873,9 +6902,11 @@ class Handler(BaseHTTPRequestHandler):
                         return self.error(422, "Invalid project")
                     if previous is None or model.snapshot_id != previous.snapshot_id:
                         model = self.state.publish(model)
+                    if (body["expectedSnapshotId"], body["profileId"]) != (model.snapshot_id, model.profile):
+                        return self.error(409, "Snapshot or profile changed")
                     try:
                         result = gap_drafts.recheck(model, body["caseId"], body["expectationId"], body["draftId"],
-                                                    body["revision"], body["requestId"], body["reason"])
+                                                    body["expectedRevision"], body["requestId"], body["reason"])
                     except gap_drafts.DraftConflict as exc:
                         return self.error(409, str(exc))
                     except (KeyError, OSError, sqlite3.Error):

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {buildDecisionCsv,buildTwoAxisMatrix,formatDecisionCsvCell,rowHasGap,collectDecisionExport,collectDecisionMatrix,streamDecisionExport,interruptionMessage} from '../viewer/features/decision-table/decision-preview.mjs'
+import {buildDecisionCsv,buildTwoAxisMatrix,formatDecisionCsvCell,rowHasGap,collectDecisionExport,collectDecisionMatrix,streamDecisionExport,writeDecisionExport,interruptionMessage} from '../viewer/features/decision-table/decision-preview.mjs'
 
 assert.match(interruptionMessage(9007199254740993n,9007199254740993n,2n),/未評価: 0 行/)
 assert.throws(()=>interruptionMessage(9007199254740994n,9007199254740993n,2n),RangeError)
@@ -92,9 +92,17 @@ assert.equal(rowHasGap(gapRow),true)
 const csv=buildDecisionCsv(['rst','wr'],['wr_accept','rd_accept'],[definedRow,gapRow])
 assert.ok(csv.startsWith('\ufeff'))
 const lines=csv.slice(1).trimEnd().split('\r\n')
-assert.equal(lines[0],'caseId,rst,wr,wr_accept:state,wr_accept:expectation,rd_accept:state,rd_accept:expectation,hasGap')
-assert.equal(lines[1],'DC-1,1,1,defined,integer: 1,defined,integer: 0,false')
-assert.equal(lines[2],'DC-2,1,\'=bad,needs_review,"\'@ref, ""quoted""",unknown,,true')
+assert.equal(lines[0],'caseId,rst,wr,rowState,wr_accept:state,wr_accept:gap,wr_accept:expectation,rd_accept:state,rd_accept:gap,rd_accept:expectation,hasGap')
+assert.equal(lines[1],'DC-1,1,1,記述あり,defined,,integer: 1,defined,,integer: 0,false')
+assert.equal(lines[2],'DC-2,1,\'=bad,要レビュー / 未判定,needs_review,,"\'@ref, ""quoted""",unknown,,,true')
+{
+  const excluded={...gapRow,id:'DC-3',applicability:'excluded',reachability:'unreachable',stimulusLegality:'forbidden'}
+  const excludedLine=buildDecisionCsv(['rst','wr'],['wr_accept'],[excluded]).slice(1).trimEnd().split('\r\n')[1]
+  assert.equal(excludedLine,'DC-3,1,\'=bad,承認済み対象外 · 到達不能 · 禁止 · 要レビュー / 未判定,needs_review,,"\'@ref, ""quoted""",false')
+  const spec={id:'DC-4',selections:{rst:'1',wr:'=bad'},cells:[{outputId:'wr_accept',specificationState:'undefined',gapKind:'spec_missing',expectationCandidates:[]}]}
+  const specLine=buildDecisionCsv(['rst','wr'],['wr_accept'],[spec]).slice(1).trimEnd().split('\r\n')[1]
+  assert.equal(specLine,'DC-4,1,\'=bad,未定義,undefined,仕様欠落,,true')
+}
 
 const matrix=buildTwoAxisMatrix([definedRow,gapRow],'rst','wr','wr_accept')
 assert.deepEqual(matrix.rowValues,['1'])
@@ -208,6 +216,23 @@ await assert.rejects(()=>collectDecisionMatrix(async()=>({total:'2',rows:[],next
   assert.equal(run.record(range,5000n),true)
   assert.match(describeEvaluation(run.snapshot()),/未評価 1–2000 · 範囲の評価完了/)
   assert.throws(()=>run.begin(10n,11n),RangeError)
+  const capped=createEvaluationRun()
+  const capId=capped.begin(20000n)
+  assert.equal(capped.record(capId,10000n),true)
+  assert.equal(capped.finish(capId),true)
+  assert.equal(capped.snapshot().status,'capped')
+  assert.equal(describeEvaluation(capped.snapshot()),'対象 20000 件 · 評価済み 1–10000 · 未評価 10001–20000 · 上限到達で部分評価（残りは未評価。PASS・仕様欠落ではありません）')
+  assert.equal(capped.record(capId,20000n),false)
+  assert.equal(capped.finish(capId),false)
+  const staleCap=capped.begin(5n)
+  assert.equal(capped.finish(capId),false)
+  assert.equal(capped.snapshot().status,'running')
+  assert.equal(capped.finish(staleCap),true)
+  const done=createEvaluationRun()
+  const doneId=done.begin(3n)
+  assert.equal(done.record(doneId,3n),true)
+  assert.equal(done.finish(doneId),false)
+  assert.equal(done.snapshot().status,'complete')
 
   const stop=new AbortController(),abort=new AbortController()
   const seen=[]
@@ -275,6 +300,24 @@ await assert.rejects(()=>collectDecisionMatrix(async()=>({total:'2',rows:[],next
   await assert.rejects(()=>collectDecisionExport(async()=>({}),false,ac2.signal),e=>e.progress.total===null)
 }
 
+{
+  const events=[]
+  const writable={write:async chunk=>events.push('write'),close:async()=>events.push('close'),abort:async()=>events.push('abort')}
+  const result=await writeDecisionExport(writable,async()=>({total:'1',axes:['rst'],outputs:[],rows:[definedRow],next:null}),
+    true,signal)
+  assert.deepEqual(events,['write','close'])
+  assert.deepEqual(result,{scanned:1n,total:1n,count:1n})
+}
+{
+  const events=[]
+  const writable={write:async()=>events.push('write'),close:async()=>events.push('close'),abort:async()=>events.push('abort')}
+  await assert.rejects(()=>writeDecisionExport(writable,async cursor=>{
+    if(cursor===100n)throw Error('network down')
+    return {total:'350',axes:['rst'],outputs:[],rows:[definedRow],next:'100'}
+  },true,signal),/network down/)
+  assert.deepEqual(events,['write','abort'])
+}
+
 // D07 (#158, DT-AT-02 / DT-D03): missing, unconfirmed and conflict stay separate in matrix and CSV.
 {
   const mk=(id,wr,state)=>({id,selections:{rst:'1',wr},cells:[{outputId:'o',specificationState:state,expectationCandidates:[]}]})
@@ -285,5 +328,5 @@ await assert.rejects(()=>collectDecisionMatrix(async()=>({total:'2',rows:[],next
   assert.deepEqual(m.cells.get('1\x002').states,{conflict:1})
   assert.equal(m.cells.get('1\x003').gapCount,0)
   const out=buildDecisionCsv(['rst','wr'],['o'],rows).slice(1).trimEnd().split('\r\n')
-  assert.deepEqual(out.slice(1).map(l=>l.split(',')[3]),['undefined','unknown','conflict','defined'])
+  assert.deepEqual(out.slice(1).map(l=>l.split(',')[4]),['undefined','unknown','conflict','defined'])
 }

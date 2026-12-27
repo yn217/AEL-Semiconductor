@@ -49,9 +49,12 @@ export function executionOptions(){
   return '<option value="">全て（実行状態を表示しない）</option><option value="all">全て（実行状態を表示）</option>'+
     ['not_run','stale','fail','pass','partial','inconclusive'].map(k=>'<option value="'+k+'">'+executionLabels[k]+'のみ</option>').join('')
 }
+// A missing plan is shown apart from specification gaps (不足) and execution results.
+export const planLabels={planned:'計画済み',planned_candidate:'計画候補（未承認）',unplanned:'未計画',no_requirement:'要求なし'}
 export function caseStatusText(status){
   if(!status)return ''
-  return ' · 実行: '+(executionLabels[status.execution]||status.execution)
+  const plan=status.plan?' · 計画: '+(planLabels[status.plan]||status.plan):''
+  return plan+' · 実行: '+(executionLabels[status.execution]||status.execution)
 }
 export function isSelectedRelationPair(pair,left,right,kind){
   return !!pair&&((pair[0]===left&&pair[1]===right)||
@@ -64,6 +67,19 @@ export function relationOptions(registered){
     const isRegistered=registered.includes(value)
     return {value,label:isRegistered?relationLabels[value]:relationLabels[value]+' · 未登録',registered:isRegistered}
   })
+}
+export function matrixCellLabel(count){return count?String(count):'未登録'}
+export function cellBreakdownLabel(b){
+  return '未定義 '+b.undefined+' · 根拠未確認 '+b.basisUnconfirmed+' · 競合 '+b.conflict+' · 未割当 '+b.unassigned
+}
+export const opcLabels={'OPC-01':'同時成立の規約','OPC-03':'実行中の重複','OPC-04':'完了・中断の境界',
+  'OPC-05':'同一/異資源の条件','OPC-06':'複数transactionの順序','OPC-07':'介入時の副作用','OPC-09':'根拠ありだが検証未割当'}
+export function opcDiagnosticLines(findings,notDerived){
+  const lines=findings.map(f=>f.code+' · '+(opcLabels[f.code]||f.code)+' · 段階 '+(f.phaseIds?.join(', ')||'—')+
+    ' · 動作 '+(f.occurrenceIds?.join(', ')||'—')+' · 観測点 '+(f.stepRef??'—')+
+    (f.expectationIds?.length?' · 期待 '+f.expectationIds.join(', '):'')+' · 候補（未承認）')
+  lines.push('未導出: '+notDerived.join(', ')+'（仕様規則が未定義のため候補を作りません）')
+  return lines
 }
 function interactionExportRow(c,includeStatus){
   return {id:c.id,title:c.title,specificationGaps:c.gaps||[],
@@ -328,7 +344,7 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
     }catch(error){if(ticket===reportTicket)reportArea.textContent=error.message}
     finally{if(ticket===reportTicket)reportFile.value=''}
   }
-  let controller=null, gapController=null, row=0, col=0, kind='same_edge', digest=null, gapsOnly=false, selectedPair=null, gapPos={group:null,start:0,id:null,resume:false,view:null}
+  let controller=null, gapController=null, row=0, col=0, kind='same_edge', digest=null, gapsOnly=false, selectedPair=null, gapPos={group:null,start:0,id:null,resume:false,view:null,code:'',q:'',state:'all',assignee:''}
   let returnToGap=null, restoreExcerpts=new Set()
   let draftRevision=null, exportController=null
   const editor=document.createElement('dialog')
@@ -435,17 +451,19 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
     try{
       const data=await get({row:String(row),col:String(col),size:String(size),relation:kind,
         ...(gapsOnly?{gaps:'1'}:{}),...executionQuery()},signal)
+      multiMode=false
       el('kind-tabs').replaceChildren(...relationOptions(data.relationKinds).map(({value,label,registered})=>{
         const tab=action(label,()=>{kind=value;matrix()})
         tab.setAttribute('aria-pressed',String(kind===value));tab.dataset.kind=value
         if(!registered)tab.title='手動登録はありません（0 件）'
         return tab
-      }))
+      }),multiKindTab())
       status.textContent=data.title+' · 操作 '+data.total+' 件 · '+(row+1)+'行 / '+(col+1)+'列'+
         (data.relationKinds.includes(kind)?'':' · 「'+relationLabels[kind]+'」の手動登録はありません（0 件）')
       el('up').disabled=row===0;el('left').disabled=col===0
       el('down').disabled=row+size>=data.total;el('right').disabled=col+size>=data.total
       const counts=new Map(data.cells.map(c=>[c.left+'|'+c.right,c.count])), directed=data.cells.some(c=>c.directed)
+      const breakdowns=new Map(data.cells.map(c=>[c.left+'|'+c.right,c.breakdown]))
       const table=node('table',''), head=node('tr','');head.append(node('th','A / B'))
       for(const right of data.columns)head.append(node('th',right))
       table.append(head)
@@ -453,9 +471,12 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
         const tr=node('tr','');tr.append(node('th',left))
         for(const right of data.columns){
           const td=node('td',''), count=counts.get(left+'|'+right)||0
-          td.append(action(count?String(count):'—',()=>{selectedPair=[left,right];cases(left,right,0)}))
+          td.append(action(matrixCellLabel(count),()=>{selectedPair=[left,right];cases(left,right,0)}))
           td.firstChild.dataset.left=left;td.firstChild.dataset.right=right
-          td.firstChild.setAttribute('aria-label',(directed?left+' → '+right:left+' / '+right)+(left===right?' · 対角(同一動作の別発生)':'')+' · '+count+' 件')
+          const breakdown=breakdowns.get(left+'|'+right)
+          td.firstChild.setAttribute('aria-label',(directed?left+' → '+right:left+' / '+right)+(left===right?' · 対角(同一動作の別発生)':'')+' · '+
+            (count?count+' 件 · '+cellBreakdownLabel(breakdown):'未登録'))
+          if(breakdown)td.append(node('small',cellBreakdownLabel(breakdown)))
           if(left===right)td.firstChild.dataset.diagonal='1'
           if(directed)td.firstChild.title=left+' → '+right
           td.firstChild.setAttribute('aria-pressed',String(isSelectedRelationPair(selectedPair,left,right,kind)))
@@ -481,9 +502,10 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
       if(data.next!==null)list.append(action('次の候補',()=>cases(left,right,data.next)))
     }catch(error){fail(error,signal)}
   }
+  let multiMode=false
   async function multiCases(ops,start=0){
     const signal=begin()
-    selectedPair=null
+    selectedPair=null;multiMode=true
     el('cases').replaceChildren();el('timeline').replaceChildren();el('detail').replaceChildren()
     try{
       const data=await get({multi:'1',start:String(start),size:'20',...(ops.length?{ops:ops.join(',')}:{ }),
@@ -497,13 +519,19 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
       if(data.next!==null)list.append(action('次の候補',()=>multiCases(ops,data.next)))
     }catch(error){fail(error,signal)}
   }
-  el('multi-search').onclick=()=>{
+  function multiOperations(){
     const ops=[...new Set(el('multi-ops').value.trim().split(/[\s,]+/).filter(Boolean))]
     if(ops.length>8||ops.some(op=>!/^[A-Z][A-Z0-9_-]{0,127}$/.test(op))){
-      status.textContent='動作 ID を8件以内で指定してください。';return
+      status.textContent='動作 ID を8件以内で指定してください。';return null
     }
-    multiCases(ops)
+    return ops
   }
+  function multiKindTab(){
+    const tab=action('3動作以上',()=>{const ops=multiOperations();if(ops)multiCases(ops)})
+    tab.setAttribute('aria-pressed',String(multiMode));tab.dataset.kind='multi'
+    return tab
+  }
+  el('multi-search').onclick=()=>{const ops=multiOperations();if(ops)multiCases(ops)}
   const groupLabels={undefined:'未定義候補',spec_missing:'仕様欠落の記録',basis_unconfirmed:'根拠未確認',conflict:'競合',other:'その他'}
   // Read a bounded excerpt only on demand; the full anchor remains navigable.
   function sourceExcerpt(parent,id,anchor,signal){
@@ -616,14 +644,46 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
     gapController?.abort();gapController=new AbortController()
     const signal=gapController.signal, box=el('gaplist')
     try{
-      const query=new URLSearchParams({snapshot:snapshot.snapshotId,start:String(start),size:'20',...(group?{group}:{})})
+      const query=new URLSearchParams({snapshot:snapshot.snapshotId,start:String(start),size:'20',...(group?{group}:{}),
+        ...(gapPos.code?{code:gapPos.code}:{}),...(gapPos.q?{q:gapPos.q}:{}),
+        ...(gapPos.state!=='all'?{state:gapPos.state}:{}),...(gapPos.assignee?{assignee:gapPos.assignee}:{})})
       const res=await request('/api/v1/gaps?'+query,{signal,headers:{'X-SAEL-Session':snapshot.session||''}})
       if(!res.ok)throw Error('仕様不足の候補を取得できません。')
       const data=await res.json()
       if(signal.aborted)return
       if(data.snapshotId!==snapshot.snapshotId)throw Error('候補の版が変わりました。閉じて開き直してください。')
-      box.replaceChildren(node('p','確認済み '+data.confirmed+' · 解決済み '+data.resolved+
+      box.replaceChildren(node('p','候補 '+(data.candidate||0)+' · 未判定 '+(data.undecided||0)+
+        ' · 確認済み '+data.confirmed+' · 解決済み '+data.resolved+
         ' · リスク受容 '+(data.acceptedRisk||0)+'。検証結果は別に管理します。'))
+      const filter=document.createElement('form')
+      filter.setAttribute('aria-label','候補の絞り込み')
+      const codeField=document.createElement('input')
+      codeField.name='code';codeField.maxLength=40;codeField.pattern='[a-z_]{0,40}';codeField.value=gapPos.code
+      codeField.setAttribute('aria-label','診断種別')
+      const stateField=document.createElement('select')
+      stateField.name='state';stateField.setAttribute('aria-label','状態')
+      for(const [value,label] of [['all','すべての状態'],['candidate','候補'],['confirmed','確認済み'],['rejected','却下'],['stale','未判定(再評価待ち)']]){
+        const option=document.createElement('option');option.value=value;option.textContent=label;option.selected=gapPos.state===value
+        stateField.append(option)
+      }
+      const assigneeField=document.createElement('input')
+      assigneeField.name='assignee';assigneeField.maxLength=100;assigneeField.value=gapPos.assignee
+      assigneeField.setAttribute('aria-label','担当')
+      const qField=document.createElement('input')
+      qField.name='q';qField.maxLength=100;qField.value=gapPos.q;qField.setAttribute('aria-label','検索')
+      const apply=document.createElement('button')
+      apply.type='submit';apply.textContent='絞り込む'
+      filter.append(codeField,stateField,assigneeField,qField,apply)
+      filter.addEventListener('submit',event=>{
+        event.preventDefault()
+        if(!codeField.checkValidity())return
+        gapPos.code=codeField.value.trim();gapPos.q=qField.value.trim()
+        gapPos.state=stateField.value;gapPos.assignee=assigneeField.value.trim()
+        gapPos.id=null;gapPos.view=null;restoreExcerpts.clear()
+        controller?.abort();el('detail').replaceChildren()
+        gapList(gapPos.group,0)
+      })
+      box.append(filter)
       const bar=node('div','')
       for(const key of Object.keys(groupLabels)){
         const b=action(groupLabels[key]+' '+(data.counts[key]||0),()=>{
@@ -1065,6 +1125,8 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
             ' · パターン '+r.impact.patterns.total+' · ギャップ '+r.impact.gapCount+
             ' · RTL未承認の要求 '+(r.impact.rtl.unapprovedRequirementCount??'未記録')+
             ' · 検証未承認の要求 '+(r.impact.verification.unapprovedRequirementCount??'未記録')))
+          if(r.currentImpact)entry.append(node('p','現行版での影響(候補・未評価): 要求 '+r.currentImpact.requirements.total+
+            ' · 義務 '+r.currentImpact.obligations.total+' · ギャップ '+r.currentImpact.gapCount))
           recheckList.append(entry)
         }
       }
@@ -1080,13 +1142,16 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
           if(!res.ok)throw Error('版または原文が変わりました。修正案を開き直してください。')
           const packet=await res.json(), i=packet.impact
           if(signal.aborted||selection.value!==d.draftId)return
-          const list=(label,v)=>node('p',label+' ('+v.total+'件): '+(v.ids.join(', ')||'なし'))
-          const standing=(label,s)=>[node('p',label+' · '+(linkStates[s.status]||s.status)+' · 未承認の要求 '+s.unapprovedRequirementCount+'件'),
+          const basis=i.linkBasis||{}
+          const basisLabel=value=>value==='direct_anchor'?'直接影響':'推定影響(候補)'
+          const list=(label,v,key)=>node('p',label+' ('+v.total+'件): '+(v.ids.join(', ')||'なし')+' · '+basisLabel(basis[key]))
+          const standing=(label,s,key)=>[node('p',label+' · '+(linkStates[s.status]||s.status)+' · 未承認の要求 '+s.unapprovedRequirementCount+'件 · '+basisLabel(basis[key])),
             ...Object.entries(s.byRequirement).map(([req,state])=>node('p',req+' · '+label+' · '+(linkStates[state]||state)))]
           impactPanel.replaceChildren(node('p','影響範囲(候補・未評価) · 根拠: 共有する原文アンカー'),
-            node('p','ギャップ ('+i.gapCount+'件): '+(i.gapRefs.join(', ')||'なし')),
-            list('要求',i.requirements),list('検証義務',i.obligations),list('検証パターン',i.patterns),
-            ...standing('RTL',i.rtl),...standing('検証',i.verification),node('p','実行結果: 未評価'))
+            node('p','ギャップ ('+i.gapCount+'件): '+(i.gapRefs.join(', ')||'なし')+' · '+basisLabel(basis.gaps)),
+            list('要求',i.requirements,'requirements'),list('検証義務',i.obligations,'obligations'),
+            list('検証パターン',i.patterns,'patterns'),
+            ...standing('RTL',i.rtl,'rtl'),...standing('検証',i.verification,'verification'),node('p','実行結果: 未評価'))
           if(i.remainingWork){
             const work=i.remainingWork
             impactPanel.append(node('strong','残作業候補 · '+work.total+' 要求'+(work.truncated?'（先頭50件）':'')))
@@ -1111,7 +1176,8 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
         if(!d||recheckButton.disabled||!recheckReason.value.trim())return
         recheckButton.disabled=true
         try{
-          const fields={caseId,expectationId,draftId:d.draftId,revision:d.revision,reason:recheckReason.value}
+          const fields={caseId,expectationId,draftId:d.draftId,expectedRevision:d.revision,
+            expectedSnapshotId:ctx.snapshotId,profileId:ctx.profileId,reason:recheckReason.value}
           const signature=JSON.stringify(fields)
           if(!recheckPending||recheckPending.signature!==signature)recheckPending={signature,id:crypto.randomUUID().replaceAll('-','')}
           const res=await request('/api/v1/gap-draft-rechecks',{method:'POST',headers:{'Content-Type':'application/json',
@@ -1135,6 +1201,12 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
       }
       replacement.addEventListener('input',updateExport);reason.addEventListener('input',updateExport)
       const label=(text,control)=>{const l=node('label',text);l.append(control);return l}
+      const proposalInputs=Object.fromEntries(['condition','expectation','timing','exception','affectedCases'].map(key=>{
+        const input=document.createElement('input');input.type='text';input.maxLength=2000;return [key,input]}))
+      const proposalPanel=node('fieldset','');proposalPanel.append(node('legend','修正案の項目(空欄はTBD)'),
+        label('追加条件',proposalInputs.condition),label('期待',proposalInputs.expectation),
+        label('時点',proposalInputs.timing),label('例外',proposalInputs.exception),
+        label('影響case(カンマ区切り)',proposalInputs.affectedCases))
       const submit=node('button','修正案を保存');submit.type='submit'
       replacement.value=anchor.text;replacement.maxLength=16384;reason.maxLength=2000;reason.required=true
       selection.onchange=()=>{
@@ -1144,6 +1216,9 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
         const stale=!!d&&(d.snapshotId!==ctx.snapshotId||d.previewDigest!==ctx.previewDigest)
         rebasePanel.hidden=!stale;acknowledge.checked=false;oldText.textContent=stale?d.anchor.text:''
         replacement.value=d?.replacement??anchor.text;reason.value=stale?'':d?.reason??''
+        for(const key of Object.keys(proposalInputs)){
+          const value=stale||!d?.proposal?'':d.proposal[key]
+          proposalInputs[key].value=Array.isArray(value)?value.filter(c=>c!=='TBD').join(', '):value==='TBD'?'':value}
         impactPanel.replaceChildren();recheckList.replaceChildren();recheckPending=null
         if(d)request('/api/v1/gap-drafts?'+new URLSearchParams({snapshot:snapshot.snapshotId,case:caseId,
           expectation:expectationId,draft:d.draftId,rechecks:'1'}),{signal,headers:sessionHeaders})
@@ -1160,7 +1235,10 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
         if(stale&&!acknowledge.checked){status.textContent='旧版と現行原文の確認が必要です。';return}
         const fields={expectedSnapshotId:ctx.snapshotId,profileId:ctx.profileId,previewDigest:ctx.previewDigest,
           caseId,expectationId,anchorId,draftId:d?.draftId||null,expectedRevision:d?.revision||0,
-          replacement:replacement.value,reason:reason.value,...(stale?{rebase:true}:{})}
+          replacement:replacement.value,reason:reason.value,...(stale?{rebase:true}:{}),
+          proposal:{condition:proposalInputs.condition.value.trim(),expectation:proposalInputs.expectation.value.trim(),
+            timing:proposalInputs.timing.value.trim(),exception:proposalInputs.exception.value.trim(),
+            affectedCases:proposalInputs.affectedCases.value.split(',').map(s=>s.trim()).filter(Boolean)}}
         const signature=JSON.stringify(fields)
         if(!pending||pending.signature!==signature)pending={signature,id:crypto.randomUUID().replaceAll('-','')}
         busy=true;submit.disabled=true
@@ -1184,7 +1262,7 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
       }
       updateExport()
       form.append(label('修正案',selection),more,historyButton,historyPanel,node('p','原文 · '+anchorId),original,
-        rebasePanel,label('修正後の原文案',replacement),label('理由',reason),submit,exportButton,bundleButton,
+        rebasePanel,label('修正後の原文案',replacement),label('理由',reason),proposalPanel,submit,exportButton,bundleButton,
         impactButton,impactPanel,label('再確認の理由',recheckReason),recheckButton,recheckList,status)
       panel.replaceChildren(node('strong','仕様修正案の下書き'),form)
     }catch(error){if(!signal.aborted)panel.replaceChildren(node('p',error.message))}
@@ -1295,11 +1373,14 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
           node('p','観測点 '+e.stepRef+' · edge '+(step?.edge??'不明')+' · clock domain '+(step?.domainRef??'不明')))
         for(const finding of expectationFindings(data.diagnostics,e.id))panel.append(node('p',finding))
         if(!e.sourceAnchorRefs.length)panel.append(node('p','仕様根拠は未登録です。期待値を RTL から補完しません。'))
-        for(const ref of e.sourceAnchorRefs){
+        basisLinks(panel,e.sourceAnchorRefs,e.id)
+      }
+      function basisLinks(panel,refs,expectationId){
+        for(const ref of refs){
           const a=data.anchors[ref]
           if(a)sourceExcerpt(panel,ref,a,signal)
           else panel.append(node('p',ref+' · 根拠未解決'))
-          if(a&&!el('draft-view').checked)panel.append(action(ref+' · 修正案を編集',()=>editDraft(id,e.id,ref,data.previewDigest)))
+          if(a&&expectationId&&!el('draft-view').checked)panel.append(action(ref+' · 修正案を編集',()=>editDraft(id,expectationId,ref,data.previewDigest)))
           for(const link of data.relatedPatterns?.[ref]||[]){
             const state=linkReviewLabel(link.reviewState)
             panel.append(action(link.patternId+(link.checkpointId?' / '+link.checkpointId:'')+' · '+state+' · 検証パタンへ',
@@ -1319,8 +1400,20 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
           }
         }
       }
+      function inspectCell(row,label){
+        const panel=el('detail'),refs=Object.keys(data.anchors||{}).sort()
+        panel.replaceChildren(node('strong',row.label+' · '+label),
+          node('p','入力刺激と動作には仕様根拠が登録されていません。表示中の期待の根拠を開きます。'))
+        if(!refs.length)panel.append(node('p','表示中の期待に仕様根拠がありません。'))
+        basisLinks(panel,refs,null)
+      }
       const findings=interactionFindingView(data.diagnostics,[...c.expectations,...(data.diagnosticObservations||[])],inspect)
       if(findings)out.append(findings)
+      if(data.opcNotDerived){
+        const opc=node('details','');opc.append(node('summary','OPC 追加診断（候補・未承認）'))
+        for(const line of opcDiagnosticLines(data.opcDiagnostics||[],data.opcNotDerived))opc.append(node('p',line))
+        out.append(opc)
+      }
       const waveBox=node('details',''),waveControls=node('nav',''),waveScroll=node('div','')
       waveBox.className='timing-waves';waveBox.open=true
       waveScroll.className='timing-wave-scroll'
@@ -1428,7 +1521,13 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
               b.setAttribute('aria-pressed',String(selectedExpectation===item.expectation.id))
               b.setAttribute('aria-label',row.label+' = '+item.value+' · '+item.expectation.phase)
               td.append(b)
-            }else td.append(node('div',item.value))
+            }else{
+              const step=grid.steps[Math.floor(column/4)]
+              const b=action(item.value,()=>inspectCell(row,label+' · E'+step.edge+' · '+phaseLabels[grid.columns[column%4]]))
+              b.dataset.cell=row.kind
+              b.setAttribute('aria-label',row.label+' = '+item.value+' · '+label)
+              td.append(b)
+            }
           }
           tr.append(td)
         }
@@ -1500,7 +1599,7 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
       gapPos.resume=false;dialog.showModal()
       matrix().then(()=>gapList(gapPos.group,gapPos.start,gapPos.id));return
     }
-    gapPos.group=null;gapPos.start=0;gapPos.id=null;gapPos.view=null;restoreExcerpts.clear()
+    gapPos.group=null;gapPos.start=0;gapPos.id=null;gapPos.view=null;gapPos.code='';gapPos.q='';restoreExcerpts.clear()
     if(takeCombinationResume(button)){dialog.showModal();matrix();gapList(null);return}
     row=col=0;kind='same_edge';digest=null;selectedPair=null;draftRevision=null
     el('draft-view').checked=false;el('gaplist').hidden=false;dialog.showModal();matrix();gapList(null)

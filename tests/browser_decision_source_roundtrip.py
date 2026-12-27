@@ -36,6 +36,17 @@ def main():
             expect(dialog).to_be_visible()
             expect(dialog.locator(f'tr[data-case-id="{case_id}"]')).to_be_attached(timeout=30000)
             expect(dialog.locator("[data-detail]")).not_to_be_empty()
+            row_id = dialog.locator(f'tr[data-case-id="{case_id}"] td').first
+            row_id.click()
+            row_source = dialog.locator("[data-detail]").get_by_role("button", name="原文へ").first
+            expect(row_source).to_be_enabled()
+            row_source.click()
+            expect(dialog).to_be_hidden()
+            if not page.locator("#decision-preview-open").is_visible():
+                menu.click()
+            page.locator("#decision-preview-open").click()
+            expect(dialog).to_be_visible()
+            expect(dialog.locator(f'tr[data-case-id="{case_id}"]')).to_be_attached(timeout=30000)
         finally:
             browser.close()
 

@@ -1972,6 +1972,7 @@ bindLazyButton(focusButton,async()=>{
   focusButton.onclick=()=>{update();dialog.showModal()}
 },error=>{$('notice').textContent=error.message})
 const workGuide=setupWorkGuide({project:snapshot.projectId,profile:snapshot.profileId,revision:snapshot.snapshotId,instance:snapshot.instanceId},{
+  tabs(){return {left:specTabs.serialize(),right:artifactTabs.serialize()}},
   positions(){
     const result={}
     for(const id of ['spec','rtl','verification']){
@@ -3843,7 +3844,7 @@ const compareSectionOffsets=new Map()
 let compareCheckpointFocus=''
 let evidencePaneRequest=null
 const evidenceStates={pass:'PASS',fail:'FAIL',not_run:'未実行',inconclusive:'判定不能',blocked:'保留',
-  stale:'旧版',demo:'DEMO',multiple:'複数実行'}
+  stale:'旧版',demo:'DEMO',multiple:'複数実行',other_profile:'不適用（別profile）'}
 const compareEvidenceCache=new Map()
 const evidenceRunSelections=new Map()
 const inlineEvidenceRequests=new WeakMap()
@@ -4463,11 +4464,13 @@ const tabOptions={files,snapshot,searchWorker:worker,firstLine:id=>mounted.get(i
 const artifactTabs=setupArtifactTabs({...tabOptions,onChange:tab=>{
   if(tab){rightKind=tab.kind;assertions=tab.kind==='sva'}
   artifactTabs.invalidate()
+  workGuide.capture()
   render()
 }})
 const specTabs=setupArtifactTabs({...tabOptions,side:'left',onChange:tab=>{
   if(tab){raw=true;leftPattern=false;leftRtlFollow=false;leftRtlAnchor=null;leftRtlRanges=[];leftRtlPreviewOwner=null}
   specTabs.invalidate()
+  workGuide.capture()
   render()
 }})
 const specFilesButton=document.createElement('button')
@@ -4488,7 +4491,8 @@ stopLeftRtlPreview.hidden=true
 $('left-label').after(stopLeftRtlPreview)
 stopLeftRtlPreview.onclick=()=>{leftRtlPreviewOwner=null;leftRtlAnchor=null;leftRtlJumpId=null;render()}
 if(['reload','back_forward'].includes(performance.getEntriesByType('navigation')[0]?.type)){
-  const right=artifactTabs.restore(), left=specTabs.restore()
+  const resumed=workGuide.resumeTabs()
+  const right=artifactTabs.restore(resumed?resumed.right??null:undefined), left=specTabs.restore(resumed?resumed.left??null:undefined)
   for(const [id,p] of Object.entries(reloadPositions||{})){
     if(!p.art)continue
     const position={art:p.art,hash:p.hash,line:p.line,scroll:[p.x,p.offset]}
@@ -5658,9 +5662,15 @@ window.addEventListener('sael:source-jump',async event=>{
     return
   }
   const detail=event.detail||{}, artifact=db.get(detail.artifact)
-  if(!artifact||artifact.kind!=='Artifact'||!detail.span)return
+  if(!artifact||artifact.kind!=='Artifact'||!detail.span){
+    $('status').textContent='移動先の原文が表示中の版に見つかりません。再読込してください。'
+    return
+  }
   const span=detail.span
-  if(!validSourceJumpSpan(span,artifact.lines))return
+  if(!validSourceJumpSpan(span,artifact.lines)){
+    $('status').textContent='移動先の範囲が原文と一致しません。再読込してください。'
+    return
+  }
   const targetPane=artifact.artifactKind==='spec'?'spec':artifact.artifactKind==='rtl'?'rtl':'verification'
   if(!selectionContext.canReveal(targetPane,true))return
   // An explicit source jump supersedes any pending requirement navigation,
@@ -6724,6 +6734,8 @@ if(snapshot.session){
       const changed=status.snapshotId!==snapshot.snapshotId
       connectionState(statusMode(snapshot,status))
       indexJobId=status.indexJobId;indexState=status.indexState||'idle'
+      $('index-state').hidden=!status.indexing
+      $('index-state').textContent=status.indexing?'索引更新中 · 表示中は旧snapshotです':''
       $('fresh').hidden=!changed&&!status.problem&&!status.indexing&&indexState!=='canceled'
       $('fresh').textContent=status.indexing?(indexState==='cancelling'?'索引を停止しています…':
         '索引をキャンセル'+(status.indexProgress?' · '+indexProgressText(status.indexProgress):'')):

@@ -5,6 +5,7 @@ approve the cases or verify RTL behavior (verificationState stays not_assessed).
 """
 from pathlib import Path
 import json
+import re
 import sys
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
@@ -48,6 +49,51 @@ def interrupted_preview(data):
                     'fromEnd': 'AE', 'toEnd': 'BE'}],
         resourceRelations=[], expectations=[])
     return dict(data, cases=data['cases'] + [case])
+
+
+CYCLE_FIELDS = {'pre_occupancy': ('pre', 'occupancy'), 'post_occupancy': ('post', 'occupancy'),
+                'wr_accept': ('sample', 'wr_accept'), 'rd_accept': ('sample', 'rd_accept'),
+                'post_rd_valid': ('post', 'rd_valid')}
+
+
+def cycle_mismatches(data, case_id):
+    """(edge, field) pairs where the contract's cycle value differs from the preview expectation or stimulus."""
+    case = next(c for c in data['cases'] if c['id'] == case_id)
+    contract = next(c for c in CONTRACT['cases'] if c['id'] == case_id)
+    values = {(e['stepRef'], e['phase'], e['observable']): e['value'] for e in case['expectations']}
+    steps = {s['id']: s for s in case['steps']}
+    found = []
+    for cycle in contract.get('cycles', []):
+        step = f"S{cycle['edge']}"
+        for field, (phase, observable) in CYCLE_FIELDS.items():
+            if values.get((step, phase, observable)) != str(cycle[field]):
+                found.append((cycle['edge'], field))
+        for field in ('wr_en', 'rd_en', 'rst_n'):
+            if steps[step]['stimuli'].get(field) != str(cycle[field]):
+                found.append((cycle['edge'], field))
+    return found
+
+
+ARROW_SEQUENCE = re.compile(r'\d+(?:→\d+)+')
+PHASE_ORDER = {'pre': 0, 'sample': 1, 'post': 2}
+
+
+def observed_sequence(data, case_id, observable):
+    """Values of one observable in edge order; consecutive repeats collapse to one state."""
+    case = next(c for c in data['cases'] if c['id'] == case_id)
+    edges = {s['id']: s['edge'] for s in case['steps']}
+    rows = sorted((edges[e['stepRef']], PHASE_ORDER[e['phase']], int(e['value']))
+                  for e in case['expectations'] if e['observable'] == observable and e['value'].isdigit())
+    values = []
+    for _, _, value in rows:
+        if not values or values[-1] != value:
+            values.append(value)
+    return values
+
+
+def contract_sequence(case_id):
+    expected = next(c for c in CONTRACT['cases'] if c['id'] == case_id)['expected']
+    return [int(v) for v in ARROW_SEQUENCE.search(expected).group(0).split('→')]
 
 
 def build_run_record():
@@ -164,6 +210,21 @@ class OperationCombinationContractTest(unittest.TestCase):
         sym = interaction_page(self.model, matrix=(0, 0, 'same_edge'), size=10)['cells']
         self.assertFalse(any(c['directed'] for c in sym))
 
+    def test_two_transactions_of_one_operation_stay_distinct_on_the_diagonal(self):
+        data = json.loads(PREVIEW.read_text(encoding='utf8'))
+        case = next(c for c in data['cases'] if c['id'] == 'OPC-FIFO-09')
+        case['occurrences'][0]['transactionRef'] = 'T1'
+        case['occurrences'][1]['transactionRef'] = 'T2'
+        folder, model = with_preview(data)
+        with folder:
+            page = interaction_page(model, pair=('before', 'WRITE', 'WRITE'), size=100)
+            selected = next(c for c in page['cases'] if c['id'] == 'OPC-FIFO-09')
+            self.assertEqual([p['id'] for p in selected['pairs']], ['before:WRITE[T1]>WRITE[T2]'])
+            cells = interaction_page(model, matrix=(0, 0, 'before'), size=10)['cells']
+            diagonal = next(c for c in cells if (c['left'], c['right']) == ('WRITE', 'WRITE'))
+            self.assertTrue(diagonal['diagonal'])
+            self.assertEqual(diagonal['count'], 1)
+
     def test_interval_and_interruption_kinds_are_not_registered_for_sync_fifo(self):
         kinds = interaction_page(self.model, matrix=(0, 0, 'same_edge'), size=10)['relationKinds']
         self.assertEqual(sorted(kinds), ['before', 'same_edge'])
@@ -203,6 +264,34 @@ class OperationCombinationContractTest(unittest.TestCase):
         page = interaction_page(self.model, start=0, size=2)
         self.assertEqual(page['total'], 9)
         self.assertEqual(page['next'], 2)
+        multi = interaction_page(self.model, multi_ops=['WRITE', 'READ', 'RESET'], size=50)
+        self.assertIsNone(multi['coverage']['searchBound'])
+        self.assertEqual(multi['coverage']['unexpandedRange'], 'not_enumerated')
+        self.assertNotIn('complete', multi['coverage'])
+
+    def test_fifo_02_cycle_values_match_the_preview_expectations(self):
+        self.assertEqual(cycle_mismatches(self.data, 'OPC-FIFO-02'), [])
+        mutated = json.loads(json.dumps(self.data))
+        next(e for c in mutated['cases'] if c['id'] == 'OPC-FIFO-02'
+             for e in c['expectations'] if e['id'] == 'E0')['value'] = '6'
+        self.assertIn((0, 'post_occupancy'), cycle_mismatches(mutated, 'OPC-FIFO-02'))
+
+    def test_contract_arrow_sequences_match_preview_where_pre_state_is_stated(self):
+        for case_id in ('OPC-FIFO-01', 'OPC-FIFO-02'):
+            with self.subTest(case_id):
+                self.assertEqual(observed_sequence(self.data, case_id, 'occupancy'), contract_sequence(case_id))
+
+    @unittest.expectedFailure
+    def test_empty_start_occupancy_sequence_0_to_1_is_stated_in_preview(self):
+        self.assertEqual(observed_sequence(self.data, 'OPC-FIFO-03', 'occupancy'), contract_sequence('OPC-FIFO-03'))
+
+    @unittest.expectedFailure
+    def test_empty_start_occupancy_sequence_0_1_0_is_stated_in_preview(self):
+        self.assertEqual(observed_sequence(self.data, 'OPC-FIFO-04', 'occupancy'), contract_sequence('OPC-FIFO-04'))
+
+    @unittest.expectedFailure
+    def test_write_pointer_sequence_7_0_1_is_stated_in_preview(self):
+        self.assertEqual(observed_sequence(self.data, 'OPC-FIFO-09', 'wr_ptr'), contract_sequence('OPC-FIFO-09'))
 
 
 if __name__ == '__main__':

@@ -32,6 +32,10 @@ test('execution options list unexecuted, stale and FAIL separately from gaps',()
   assert.equal(caseStatusText(undefined),'')
   assert.equal(caseStatusText({execution:'stale'}),' · 実行: '+executionLabels.stale)
   assert.equal(caseStatusText({execution:'unknown_future'}),' · 実行: unknown_future')
+  assert.equal(caseStatusText({execution:'not_run',plan:'unplanned'}),' · 計画: 未計画 · 実行: 未実施')
+  assert.equal(caseStatusText({execution:'pass',plan:'no_requirement'}),' · 計画: 要求なし · 実行: PASS')
+  assert.equal(caseStatusText({execution:'stale',plan:'planned_candidate'}),' · 計画: 計画候補（未承認） · 実行: 旧版')
+  assert.equal(caseStatusText({execution:'stale',plan:'unknown_future'}),' · 計画: unknown_future · 実行: 旧版')
 })
 
 test('execution filter is sent with the pair query, combined with gaps, and statuses are shown',async()=>{
@@ -47,7 +51,8 @@ test('execution filter is sent with the pair query, combined with gaps, and stat
       const data=q.has('left')?{...common,total:1,next:null,
           cases:[{id:'C',title:'case',gaps:['missing_value'],status:{execution:'stale',plan:'planned',specification:'gap'}}]}:
         {...common,title:'preview',rows:['READ'],columns:['WRITE'],relationKinds:['same_edge'],
-          total:1,cells:[{left:'READ',right:'WRITE',count:1}]}
+          total:1,cells:[{left:'READ',right:'WRITE',count:1,
+            breakdown:{undefined:0,basisUnconfirmed:0,conflict:0,unassigned:1}}]}
       return {ok:true,json:async()=>data}
     }
     setupInteractionPreview(button,{request,snapshot:{snapshotId:'S'}})
@@ -64,6 +69,7 @@ test('execution filter is sent with the pair query, combined with gaps, and stat
     const label=part('cases').children.flatMap(n=>n.textContent).join('|')
     assert.match(label,/不足: missing_value/)
     assert.match(label,/実行: 旧版/)
+    assert.match(label,/計画: 計画済み/)
     part('gaps').onchange({target:{checked:true}});await flush()
     assert.equal(requests.at(-1).gaps,'1')
     assert.equal(requests.at(-1).execution,'stale')

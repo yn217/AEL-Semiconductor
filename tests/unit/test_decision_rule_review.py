@@ -27,6 +27,8 @@ class DecisionRuleReviewTests(unittest.TestCase):
         self.model = SimpleNamespace(root=root, profile="default", snapshot_id="snap",
             resolved=anchors, records={a: dict(kind="Anchor", artifact="SPEC") for a in anchors},
             anchor_spans={a: dict(startLine=1, startColumn=1, endLine=1, endColumn=2) for a in anchors})
+        self.model.records["SPEC"] = dict(kind="Artifact", artifactKind="spec")
+        self.model.records["RTL"] = dict(kind="Artifact", artifactKind="rtl")
         self.rule = table["rules"][0]["id"]
 
     def body(self):
@@ -59,6 +61,14 @@ class DecisionRuleReviewTests(unittest.TestCase):
         self.model.resolved.clear()
         with self.assertRaises(ValueError):
             reviews.submit(self.model, body)
+
+    def test_rtl_only_basis_cannot_approve_rule_or_expectation(self):
+        for record in self.model.records.values():
+            if record.get("kind") == "Anchor":
+                record["artifact"] = "RTL"
+        with self.assertRaisesRegex(ValueError, "Specification basis"):
+            reviews.submit(self.model, self.body())
+        self.assertFalse(reviews.path(self.model.root).exists())
 
     def test_excerpts_are_optional_and_source_failures_remain_visible(self):
         source = SimpleNamespace(range_text=lambda *args: '原文')

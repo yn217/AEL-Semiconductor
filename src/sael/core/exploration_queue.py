@@ -228,7 +228,48 @@ def commit_item(conn, run_id, target_key, token, status, now, output_json=None):
         conn.execute('UPDATE exploration_attempt SET ended_at=?, result=? WHERE run_id=? AND lease_token=?',
                      (now, status, run_id, token))
         _propagate_blocks(conn, run_id)
+        conn.execute("UPDATE exploration_run SET state='paused', updated_at=? WHERE run_id=? AND state='pausing' "
+                     "AND NOT EXISTS (SELECT 1 FROM exploration_item WHERE run_id=? AND status='running')", (now, run_id, run_id))
         conn.execute('COMMIT')
+    except BaseException:
+        conn.execute('ROLLBACK')
+        raise
+
+
+def pause(conn, run_id, now):
+    """Stop handing out new work. A live lease may still commit; the run is `paused` once none is left."""
+    _utc(now, 'now')
+    conn.execute('BEGIN IMMEDIATE')
+    try:
+        run = conn.execute('SELECT state FROM exploration_run WHERE run_id=?', (run_id,)).fetchone()
+        if run is None:
+            raise QueueError('Unknown run')
+        if run['state'] not in ('queued', 'running', 'pausing', 'paused'):
+            raise QueueError('Only a queued or running run can be paused')
+        leased = conn.execute("SELECT 1 FROM exploration_item WHERE run_id=? AND status='running'", (run_id,)).fetchone()
+        state = 'pausing' if leased else 'paused'
+        conn.execute('UPDATE exploration_run SET state=?, run_revision=run_revision+1, updated_at=? WHERE run_id=?',
+                     (state, now, run_id))
+        conn.execute('COMMIT')
+        return state
+    except BaseException:
+        conn.execute('ROLLBACK')
+        raise
+
+
+def resume(conn, run_id, now):
+    _utc(now, 'now')
+    conn.execute('BEGIN IMMEDIATE')
+    try:
+        run = conn.execute('SELECT state FROM exploration_run WHERE run_id=?', (run_id,)).fetchone()
+        if run is None:
+            raise QueueError('Unknown run')
+        if run['state'] not in ('pausing', 'paused'):
+            raise QueueError('Only a paused run can be resumed')
+        conn.execute("UPDATE exploration_run SET state='running', run_revision=run_revision+1, updated_at=? WHERE run_id=?",
+                     (now, run_id))
+        conn.execute('COMMIT')
+        return 'running'
     except BaseException:
         conn.execute('ROLLBACK')
         raise
@@ -426,6 +467,26 @@ def retry(conn, run_id, target_key, now):
         if run['state'] == 'completed':           # a re-queued item means the run is no longer complete
             conn.execute("UPDATE exploration_run SET state='partial', updated_at=? WHERE run_id=?", (now, run_id))
         _propagate_blocks(conn, run_id)           # still-failed dependencies re-block it at once, with a reason
+        conn.execute('COMMIT')
+    except BaseException:
+        conn.execute('ROLLBACK')
+        raise
+
+
+def approve(conn, run_id, target_key, now):
+    """Human approval: a proposed or needs_review item becomes reviewed. Nothing else changes."""
+    _utc(now, 'now')
+    conn.execute('BEGIN IMMEDIATE')
+    try:
+        run = conn.execute('SELECT state FROM exploration_run WHERE run_id=?', (run_id,)).fetchone()
+        row = conn.execute('SELECT status FROM exploration_item WHERE run_id=? AND target_key=?', (run_id, target_key)).fetchone()
+        if run is None or row is None:
+            raise QueueError('Unknown run or target')
+        if run['state'] in ('stale', 'canceled') or row['status'] not in ('proposed', 'needs_review'):
+            raise QueueError('Only a proposed or needs_review item of a live run can be approved')
+        conn.execute("UPDATE exploration_item SET status='reviewed', revision=revision+1 WHERE run_id=? AND target_key=?",
+                     (run_id, target_key))
+        conn.execute('UPDATE exploration_run SET run_revision=run_revision+1, updated_at=? WHERE run_id=?', (now, run_id))
         conn.execute('COMMIT')
     except BaseException:
         conn.execute('ROLLBACK')

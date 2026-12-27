@@ -6,6 +6,7 @@ import json
 import sqlite3
 
 import decision_drafts
+import source_completeness
 from source_index import Changed
 from model_loader import safe_path
 
@@ -94,6 +95,11 @@ def submit(model, body):
     if body["decision"] == "approved" and (ctx["unresolved"] or not rule["sourceAnchorRefs"]
             or any(not v["sourceAnchorRefs"] for v in rule["expectations"].values())):
         raise ValueError("Resolved rule and expectation anchors are required")
+    if body["decision"] == "approved" and (
+            not source_completeness.anchor_basis(model, rule["sourceAnchorRefs"])["approvable"]
+            or any(not source_completeness.anchor_basis(model, v["sourceAnchorRefs"])["approvable"]
+                   for v in rule["expectations"].values())):
+        raise ValueError("Specification basis is required for rule and expectation approval")
     _, key = scope(model, body["draftRevision"])
     if key[-1] != ctx["previewDigest"]:
         raise RuleReviewConflict("Decision preview changed")

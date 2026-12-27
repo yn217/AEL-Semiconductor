@@ -6,6 +6,10 @@ ORDER = ("precondition", "stimulus", "expectedRef", "observation",
 _TBD = re.compile(r"^\s*(tbd|tbc|todo|未定|未確定)\s*$", re.I)
 
 
+def is_tbd(text):
+    return bool(_TBD.match(str(text or "")))
+
+
 def _d(stage, code, subject, message, severity="error"):
     return {"stage": stage, "code": code, "subject": subject,
             "message": message, "severity": severity}
@@ -129,7 +133,7 @@ def inspect_pattern(pattern, obligations=None, schedule=None, evidence=None):
         out.append(_d("obligation", "requirement-mismatch", pattern.get("id"),
                       f"requirements {sorted(reqs)} != obligation requirements {sorted(obl_reqs, key=str)}"))
     for c in cps:
-        if _TBD.match(str(c.get("expected") or "")) and pattern.get("lifecycle") in ("reviewed", "approved"):
+        if is_tbd(c.get("expected")) and pattern.get("lifecycle") in ("reviewed", "approved"):
             out.append(_d("approval", "tbd-approved", c.get("id"), "TBD expected cannot be approved"))
     if evidence is not None:
         for c in cps:
@@ -337,7 +341,7 @@ def judge_checkpoint(case_id, checkpoint_id, requirement_refs, expected, actual,
     """OracleResult. Unobserved/undefined expected -> unknown; violation is a separate axis."""
     if not observed or actual is None:
         status, reason = "unknown", "not observed"
-    elif expected is None or (isinstance(expected, str) and _TBD.match(expected)):
+    elif expected is None or (isinstance(expected, str) and is_tbd(expected)):
         status, reason = "unknown", "expected undefined (TBD)"
     elif expected == actual:
         status, reason = "pass", "match"

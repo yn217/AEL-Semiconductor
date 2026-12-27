@@ -20,6 +20,9 @@ class GapDraftTest(unittest.TestCase):
         self.patch = patch.object(gap_drafts, 'context', return_value=self.ctx)
         self.patch.start()
         self.addCleanup(self.patch.stop)
+        self.operations_patch = patch.object(gap_drafts, 'case_operations', return_value=[])
+        self.operations_patch.start()
+        self.addCleanup(self.operations_patch.stop)
         self.body = dict(expectedSnapshotId='S', profileId='default', previewDigest='D', caseId='C',
                          expectationId='E', anchorId='A', draftId=None, expectedRevision=0,
                          requestId='a'*32, replacement='new text', reason='reason')
@@ -98,8 +101,27 @@ class GapDraftTest(unittest.TestCase):
         self.assertEqual(impact['requirements'], dict(ids=['R1', 'R2'], total=2))
         self.assertEqual(impact['obligations'], dict(ids=['OB1', 'OB2'], total=2))
         self.assertEqual(impact['patterns'], dict(ids=['VP1', 'VP2'], total=2))
+        self.assertEqual(impact['linkBasis']['requirements'], 'direct_anchor')
+        self.assertEqual(impact['linkBasis']['obligations'], 'via_requirement')
         self.assertEqual((impact['rtl']['status'], impact['verification']['status']), ('no_link', 'no_link'))
         self.assertEqual(impact['executed'], 'not_assessed')
+
+    @patch.object(gap_drafts, 'gap_candidates', return_value=[dict(id='GAP-1', expectationRefs=['E'], sourceAnchorRefs=['A'])])
+    def test_impact_lists_target_case_operations_as_direct_and_leaves_diagram_timing_open(self, _gaps):
+        first = gap_drafts.save(self.model, self.body)
+        with patch.object(gap_drafts, 'case_operations', return_value=['OP2', 'OP1']):
+            impact = gap_drafts.export_review(self.model, 'C', 'E', first['draftId'], 1)['impact']
+        self.assertEqual(impact['operations'], dict(ids=['OP2', 'OP1'], total=2, basis='direct_case'))
+        self.assertEqual(impact['linkBasis']['operations'], 'direct_case')
+        self.assertEqual(impact['unassessed'], ['diagram', 'timing'])
+
+    def test_case_operations_are_empty_for_unknown_case(self):
+        self.operations_patch.stop()
+        data = dict(profileId='default')
+        cases = {'C': dict(occurrences=[dict(operationId='OP1'), dict(operationId='OP1')])}
+        with patch.object(gap_drafts, 'load_interaction', return_value=(data, cases, {}, 'D')):
+            self.assertEqual(gap_drafts.case_operations(self.model, 'C'), ['OP1'])
+            self.assertEqual(gap_drafts.case_operations(self.model, 'unknown'), [])
 
     @patch.object(gap_drafts, 'gap_candidates', return_value=[dict(id='GAP-1', expectationRefs=['E'], sourceAnchorRefs=['A'])])
     def test_mixed_approved_and_unlinked_requirements_stay_visible_per_requirement(self, _gaps):
@@ -162,6 +184,25 @@ class GapDraftTest(unittest.TestCase):
             gap_drafts.recheck(*args, 'bad', 'x')
         self.assertEqual(source.read_bytes(), before)
         self.assertEqual(gap_drafts.list_rechecks(self.model, 'GDR-' + 'B' * 32), [])
+
+    @patch.object(gap_drafts, 'gap_candidates', return_value=[dict(id='GAP-1', expectationRefs=['E'], sourceAnchorRefs=['A'])])
+    def test_stale_recheck_evaluates_the_same_anchor_on_the_new_snapshot(self, _gaps):
+        first = gap_drafts.save(self.model, self.body)
+        self.ctx.update(snapshotId='S2', previewDigest='D2')
+        self.model.snapshot_id = 'S2'
+        stale = gap_drafts.recheck(self.model, 'C', 'E', first['draftId'], 1, 'e5' * 16, 'after snapshot change')
+        self.assertEqual((stale['outcome'], stale['impact']), ('stale', None))
+        self.assertEqual((stale['currentImpact']['gapRefs'], stale['currentImpact']['impactType']), (['GAP-1'], 'candidate'))
+        self.ctx['anchors'].pop('A')
+        gone = gap_drafts.recheck(self.model, 'C', 'E', first['draftId'], 1, 'e6' * 16, 'anchor removed')
+        self.assertIsNone(gone['currentImpact'])
+
+    def test_proposal_keeps_undecided_values_as_tbd_and_rejects_unknown_fields(self):
+        draft = gap_drafts.save(self.model, dict(self.body, proposal=dict(condition='full で書込可', affectedCases=['C2'])))
+        self.assertEqual(draft['proposal'], dict(condition='full で書込可', expectation='TBD', timing='TBD',
+                                                 exception='TBD', affectedCases=['C2']))
+        with self.assertRaises(ValueError):
+            gap_drafts.save(self.model, dict(self.body, requestId='d' * 32, proposal=dict(timing='t', extra='x')))
 
     def test_concurrent_revision_has_one_winner(self):
         first = gap_drafts.save(self.model, self.body)

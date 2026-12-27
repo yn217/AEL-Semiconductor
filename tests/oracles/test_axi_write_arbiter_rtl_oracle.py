@@ -39,7 +39,7 @@ SEEDS = (1, 2)
 FIELDS = 40
 ASSERTION = re.compile(r"Assertion failed in \S*\.(\w+):")
 
-# RTL fault controls: the five of tests/test_axi_write_arbiter_rtl.py and four more.
+# RTL fault controls; each must be detected by the oracle or the SVA run.
 FAULTS = {
     "round robin stuck": ("rr_ptr <= ~owner;", "rr_ptr <= 1'b0;"),
     "released on WLAST presented": ("wire w_final = w_hs && (beats == aw_len);",
@@ -59,6 +59,11 @@ FAULTS = {
     "target AW valid during reset": ("assign m_awvalid = rst_n && (state == AW_PENDING);",
                                      "assign m_awvalid = (state == AW_PENDING);"),
     "B response corrupted": ("assign s_bresp = m_bresp;", "assign s_bresp = ~m_bresp;"),
+    "reset keeps the round robin pointer": ("rr_ptr <= 1'b0;", "rr_ptr <= rr_ptr;"),
+    "beat counter counts two per W beat": ("else if (w_hs) beats <= beats + 8'd1;",
+                                           "else if (w_hs) beats <= beats + 8'd2;"),
+    "B released without the initiator's BREADY": ("assign m_bready = b_open && s_bready[owner];",
+                                                  "assign m_bready = b_open;"),
 }
 
 
