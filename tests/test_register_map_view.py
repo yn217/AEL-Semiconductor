@@ -58,7 +58,14 @@ class View(unittest.TestCase):
         b["registers"] = [STATUS, other]
         self.assertEqual(rmv.build_register_map_view(b)["diagnostics"][0]["code"], "ADDRESS_OVERLAP")
         b["registers"] = [STATUS, dict(other, aliasRef="R-STATUS")]
-        self.assertEqual(rmv.build_register_map_view(b)["diagnostics"][0]["code"], "DECLARED_ALIAS")
+        self.assertEqual(rmv.build_register_map_view(b)["diagnostics"][0]["code"], "ALIAS_RANGE_MISMATCH")
+
+    def test_declared_alias_requires_identical_range(self):
+        b = block()
+        b["registers"] = [STATUS, dict(STATUS, id="R-ALIAS", name="ALIAS", aliasRef="R-STATUS")]
+        self.assertEqual([d["code"] for d in rmv.build_register_map_view(b)["diagnostics"]], ["DECLARED_ALIAS"])
+        b["registers"] = [STATUS, dict(STATUS, id="R-ALIAS", name="ALIAS", widthBits=16, aliasRef="R-STATUS")]
+        self.assertEqual([d["code"] for d in rmv.build_register_map_view(b)["diagnostics"]], ["ALIAS_RANGE_MISMATCH"])
 
     def test_profile_mismatch_and_bad_input(self):
         self.assertEqual(rmv.build_register_map_view(block(), profile="P2")["status"], "profile_mismatch")

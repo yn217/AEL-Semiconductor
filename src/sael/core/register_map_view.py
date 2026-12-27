@@ -133,7 +133,13 @@ def build_register_map_view(block, profile=None, radix="hex"):
             for oid, ostart, oend in spans:
                 if oid != reg["id"] and addr < oend and ostart < addr + size:
                     alias = reg.get("aliasRef") == oid or any(r.get("id") == oid and r.get("aliasRef") == reg["id"] for r in regs)
-                    diagnostics.append(dict(code="DECLARED_ALIAS" if alias else "ADDRESS_OVERLAP", registerId=reg["id"], other=oid))
+                    if not alias:
+                        code = "ADDRESS_OVERLAP"
+                    elif (ostart, oend) == (addr, addr + size):
+                        code = "DECLARED_ALIAS"
+                    else:
+                        code = "ALIAS_RANGE_MISMATCH"
+                    diagnostics.append(dict(code=code, registerId=reg["id"], other=oid))
             spans.append((reg["id"], addr, addr + size))
     rows.sort(key=lambda r: (r["address"], r["registerId"]))
     return dict(status="ok", complete=not any(d["code"] == "ADDRESS_ROW_LIMIT" for d in diagnostics),
