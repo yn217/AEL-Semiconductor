@@ -60,7 +60,7 @@ class ContractTests(unittest.TestCase):
 
     def test_sat_result_has_all_fields_and_typed_witness(self):
         r = run(task())
-        self.assertEqual((r['status'], r['taskId'], r['scope']), ('sat', 'T1', 'bounded'))
+        self.assertEqual((r['status'], r['taskId'], r['scope']), ('sat', 'T1', 'condition_only'))
         self.assertEqual(r['witness'], [dict(variableId='x', type='Int', value=3, time=0)])
         for key in ('assumptionStatus', 'diagnostics', 'elapsedMs', 'inputDigest', 'solverVersion', 'proofArtifactRef'):
             self.assertIn(key, r)
@@ -105,6 +105,12 @@ class ContractTests(unittest.TestCase):
         r = run(t)
         self.assertEqual(r['status'], 'timeout')
         self.assertNotEqual(r['scope'], 'unbounded')
+
+    def test_scope_is_preserved_on_early_exits(self):
+        self.assertEqual(run_task(task(), EXPRS, {})['scope'], 'condition_only')
+        self.assertEqual(run_task(task(), EXPRS, dict(m=MODEL), cancel=lambda: True)['scope'], 'condition_only')
+        t = task('reachability', transitionModelRef='tm', bound=0)
+        self.assertEqual(run_task(t, EXPRS, {})['scope'], 'bounded')
 
     def test_digest_changes_with_task_and_unsat_is_not_independent_proof(self):
         a, b = run(task('overlap', ('q1', 'q1'))), run(task('overlap', ('q1', 'q2')))
