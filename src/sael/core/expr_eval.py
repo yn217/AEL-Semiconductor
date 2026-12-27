@@ -28,9 +28,16 @@ def _bool(value):
     return dict(type='Bool', value=value)
 
 
+def _to_int(digits, base=10):
+    try:
+        return int(digits, base)
+    except ValueError:
+        raise _Stop('limit', 'INT_LITERAL_TOO_LARGE', 'integer literal exceeds the conversion limit') from None
+
+
 def _literal(text):
     if "'" not in text:
-        return dict(type='Int', value=int(text))
+        return dict(type='Int', value=_to_int(text))
     width_text, rest = text.split("'", 1)
     signed = rest[0] in 'sS'
     rest = rest[1:] if signed else rest
@@ -41,7 +48,7 @@ def _literal(text):
     if base == 'd':
         if any(c in 'xz' for c in digits):
             raise _Stop('unsupported', 'DECIMAL_XZ', 'x/z in a decimal literal is not supported')
-        number = int(digits)
+        number = _to_int(digits)
         if number >= 1 << width:
             raise _Stop('error', 'LITERAL_OVERFLOW', f'{text} does not fit in {width} bits')
         bits = format(number, 'b').zfill(width)
@@ -68,6 +75,15 @@ def _valid_binding(value):
     return (type(value.get('width')) is int and type(value.get('signed')) is bool
             and isinstance(value.get('bits'), str) and len(value['bits']) == value['width'] > 0
             and not set(value['bits']) - set('01xz'))
+
+
+def check_binding(name, value):
+    if value.get('type') not in ('Bool', 'Int', 'Bits'):
+        raise _Stop('error', 'BAD_BINDING', f"binding {name} has no supported type")
+    if not _valid_binding(value):
+        raise _Stop('error', 'BAD_BINDING', f"binding {name} is not a valid {value['type']} value")
+    if value['type'] == 'Bits' and value['width'] > MAX_WIDTH:
+        raise _Stop('limit', 'WIDTH_LIMIT', f'binding {name} width {value["width"]} exceeds {MAX_WIDTH}')
 
 
 def _known(value):
@@ -138,10 +154,7 @@ def evaluate(tree, bindings=None, cancelled=None):
                 diagnostics.append(dict(code='UNOBSERVED', ref=item['text']))
                 return None
             value = bindings[item['text']]
-            if value.get('type') not in ('Bool', 'Int', 'Bits'):
-                raise _Stop('error', 'BAD_BINDING', f"binding {item['text']} has no supported type")
-            if not _valid_binding(value):
-                raise _Stop('error', 'BAD_BINDING', f"binding {item['text']} is not a valid {value['type']} value")
+            check_binding(item['text'], value)
             return value
         if kind == 'not':
             truth = _truth(node(item['operand'], depth + 1), '!')
@@ -246,7 +259,8 @@ def evaluate_condition(text, bindings=None, *, cancelled=None, context=None):
         result = dict(status='limit', diagnostics=[dict(
             code='AST_LIMIT', message='expression exceeds the depth or node limit')])
     else:
-        result = evaluate(tree, bindings, cancelled=cancelled)
+        import expression_engine
+        result = expression_engine.analyze(tree, bindings, cancelled=cancelled)
     return dict(result, inputDigest=digest)
 
 

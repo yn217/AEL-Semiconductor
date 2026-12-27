@@ -328,5 +328,59 @@ class ConditionIntegrationTests(unittest.TestCase):
         self.assertEqual(evaluate_condition('a === 1', x)['status'], 'error')
 
 
+class StagedPipelineTests(unittest.TestCase):
+    def test_condition_path_runs_typecheck_before_evaluation(self):
+        result = evaluate_condition('(a + 1) && x', {'a': I(1)})
+        self.assertEqual((result['status'], result['stage'], codes(result)), ('error', 'typecheck', ['NOT_BOOL']))
+
+    def test_spec_path_typechecks_arithmetic_of_bool_operands(self):
+        for text in ('a + b', 'a - 1 == 0 && a * b'):
+            result = engine.evaluate_spec_expression(text, dict(a=B(True), b=B(True)))
+            self.assertEqual((result['status'], codes(result)), ('error', ['TYPE_MISMATCH']), text)
+
+    def test_arithmetic_type_mismatch_is_found_in_unevaluated_branch(self):
+        result = evaluate_condition('(a == 2) && ((a + b) == 1)', {'a': I(2), 'b': B(True)})
+        self.assertEqual((result['status'], codes(result)), ('error', ['TYPE_MISMATCH']))
+
+    def test_arithmetic_static_type_is_checked_without_bindings(self):
+        result = analyze(parse_condition('(a + b) == 1 && c'), scope=dict(a=('Int',), b=('UInt',), c=('Bool',)))
+        self.assertEqual((result['status'], result['stage'], codes(result)), ('error', 'typecheck', ['TYPE_MISMATCH']))
+
+    def test_function_arguments_and_results_are_typed(self):
+        scope = dict(x=('Bool',), n=('Int',), u=('UInt',))
+        cases = (('is_known(x)', None), ('clog2(x)', 'TYPE_MISMATCH'), ('clog2(n, n)', 'ARITY'),
+                 ('min(n, u)', 'TYPE_MISMATCH'), ('min()', 'ARITY'), ('ceil_div(n, n) == u', None),
+                 ('ceil_div(n, n) && x', 'NOT_BOOL'), ('is_known(n) == x', None))
+        for text, code in cases:
+            result = analyze(parse_condition(text), scope=scope)
+            if code:
+                self.assertEqual((result['stage'], codes(result)), ('typecheck', [code]), text)
+            else:
+                self.assertEqual(result['stage'], 'evaluate', text)
+
+    def test_disallowed_function_is_not_typed_as_unknown(self):
+        result = analyze(parse_condition('foo(n) == 1'), scope=dict(n=('Int',)))
+        self.assertEqual((result['status'], codes(result)), ('unsupported', ['FUNCTION_NOT_ALLOWED']))
+
+    def test_huge_decimal_literal_is_a_limit_diagnostic(self):
+        text = '1' * 5000 + ' == 1'
+        for result in (analyze(text), evaluate_condition(text)):
+            self.assertEqual((result['status'], codes(result)), ('limit', ['INT_LITERAL_TOO_LARGE']))
+        self.assertEqual((engine.evaluate_spec_expression(text)['status'], codes(engine.evaluate_spec_expression(text))),
+                         ('limit', ['AST_LIMIT']))
+
+    def test_huge_decimal_literal_in_sized_literal_is_a_limit_diagnostic(self):
+        result = evaluate_condition("8'd" + '9' * 5000 + ' == 1')
+        self.assertEqual((result['status'], codes(result)), ('limit', ['INT_LITERAL_TOO_LARGE']))
+
+    def test_binding_wider_than_bits_limit_is_limit(self):
+        wide = bits('0' * 5000)
+        narrow = bits('0' * 4096)
+        for result in (analyze('a == b', dict(a=wide, b=wide)), evaluate_condition('a == b', dict(a=wide, b=wide)),
+                       engine.evaluate_spec_expression('a == b', dict(a=wide, b=wide))):
+            self.assertEqual((result['status'], codes(result)), ('limit', ['WIDTH_LIMIT']))
+        self.assertEqual(evaluate_condition('a == b', dict(a=narrow, b=narrow))['status'], 'value')
+
+
 if __name__ == '__main__':
     unittest.main()

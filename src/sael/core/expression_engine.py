@@ -74,6 +74,9 @@ def evaluate_spec_expression(text, bindings=None, language=GRAMMAR):
     if tree['kind'] == 'unknown' and any(op in text for op in _ARITHMETIC):
         return dict(status='unsupported', diagnostics=[dict(
             code='BITS_ARITHMETIC', message='arithmetic needs explicit cast/width contracts; unsupported')])
+    failure = _typecheck(tree, bindings, None)
+    if failure:
+        return dict(status=failure['status'], diagnostics=failure['diagnostics'])
     result = expr_eval.evaluate(tree, bindings)
     if result['status'] == 'unknown' and any(item['kind'] in expr_eval._ARITHMETIC for item, _ in _walk(tree)):
         # untyped operands cannot be told apart from Bits, whose arithmetic is unsupported
@@ -94,7 +97,7 @@ def evaluate_rtl_expression(_text, _bindings=None):
 
 STAGES = ('parse', 'scope', 'typecheck', 'operations', 'dependencies', 'evaluate', 'diagnostics')
 _LOGIC = ('and', 'or')
-_COMPARE = ('eq', 'ne', 'lt', 'le', 'gt', 'ge')
+_COMPARE = ('eq', 'ne', 'lt', 'le', 'gt', 'ge', 'case_eq', 'case_ne')
 
 
 def _type_of(value):
@@ -146,10 +149,8 @@ def _static_type(item, bindings, scope):
         return _type_of(expr_eval._literal(item['text']))
     if kind == 'ref':
         if item['text'] in bindings:
-            value = bindings[item['text']]
-            if value.get('type') not in ('Bool', 'Int', 'Bits') or not expr_eval._valid_binding(value):
-                raise _Stop('error', 'BAD_BINDING', f"binding {item['text']} is not a valid typed value")
-            return _type_of(value)
+            expr_eval.check_binding(item['text'], bindings[item['text']])
+            return _type_of(bindings[item['text']])
         return scope.get(item['text']) if scope else None
     if kind == 'not':
         _require_bool(_static_type(item['operand'], bindings, scope), '!')
@@ -165,7 +166,7 @@ def _static_type(item, bindings, scope):
                 raise _Stop('error', 'TYPE_MISMATCH', f'cannot compare {left[0]} with {right[0]}')
             if left != right:
                 raise _Stop('error', 'WIDTH_MISMATCH', 'Bits operands need the same width and signedness')
-            if left[0] == 'Bool' and kind not in ('eq', 'ne'):
+            if left[0] == 'Bool' and kind not in ('eq', 'ne', 'case_eq', 'case_ne'):
                 raise _Stop('error', 'NOT_ORDERED', 'Bool values have no order')
         return ('Bool',)
     if kind == 'neg':
@@ -174,22 +175,63 @@ def _static_type(item, bindings, scope):
             raise _Stop('unsupported', 'BITS_ARITHMETIC', 'arithmetic on Bits is unsupported')
         if operand is not None and operand[0] != 'Int':
             raise _Stop('error', 'TYPE_MISMATCH', f'unary - needs Int, got {operand[0]}')
-        return None
+        return operand
     if kind == 'call':
         if item['name'] not in _FUNCTIONS:
             raise _Stop('unsupported', 'FUNCTION_NOT_ALLOWED', f"function {item['name']!r} is not in the allow-list")
-        for arg in item['args']:
-            _static_type(arg, bindings, scope)
-        return None
+        return _call_type(item['name'], [_static_type(arg, bindings, scope) for arg in item['args']])
     if kind in expr_eval._ARITHMETIC:
         types = [_static_type(item[side], bindings, scope) for side in ('left', 'right')]
-        if any(t is not None and t[0] == 'Bits' for t in types):
-            raise _Stop('unsupported', 'BITS_ARITHMETIC', 'arithmetic on Bits is unsupported')
-        return None
+        return _numeric_type(expr_eval._ARITHMETIC[kind], types)
+    if kind == 'unknown':
+        raise _Stop('unsupported', 'UNSUPPORTED_SYNTAX', item.get('reason', 'unsupported expression'))
     raise _Stop('unsupported', 'UNSUPPORTED_NODE', f'unsupported node kind {kind!r}')
 
 
-def analyze(source, bindings=None, scope=None):
+def _numeric_type(name, types):
+    known = [t for t in types if t is not None]
+    for t in known:
+        if t[0] == 'Bits':
+            raise _Stop('unsupported', 'BITS_ARITHMETIC', f'{name} on Bits is unsupported until width/sign/overflow are specified')
+        if t[0] not in ('Int', 'UInt'):
+            raise _Stop('error', 'TYPE_MISMATCH', f'{name} needs Int/UInt operands, got {t[0]}')
+    if len(set(known)) > 1:
+        raise _Stop('error', 'TYPE_MISMATCH', f'{name} needs the same type on both sides')
+    return known[0] if known else None
+
+
+_ARITY = {'is_known': 1, 'clog2': 1, 'ceil_div': 2, 'wrap_inc': 2}
+
+
+def _call_type(name, types):
+    if name in _ARITY and len(types) != _ARITY[name]:
+        raise _Stop('error', 'ARITY', f'{name} takes {_ARITY[name]} argument(s)')
+    if name == 'is_known':
+        return ('Bool',)
+    if name in ('min', 'max'):
+        if not types:
+            raise _Stop('error', 'ARITY', f'{name} needs at least 1 argument')
+        return _numeric_type(name, types)
+    for t in types:
+        if t is not None and t[0] not in ('Int', 'UInt'):
+            _numeric_type(name, [t])
+    return ('UInt',)
+
+
+def _typecheck(tree, bindings, scope):
+    """Type and operation check of every node, including branches a short circuit would skip."""
+    bindings = bindings or {}
+    try:
+        for item, _ in _walk(tree):
+            if item['kind'] == 'literal':
+                expr_eval._literal(item['text'])
+        _static_type(tree, bindings, scope)
+    except _Stop as stop:
+        return _fail(stop.status, stop.code, stop.message, 'typecheck' if stop.status == 'error' else 'operations')
+    return None
+
+
+def analyze(source, bindings=None, scope=None, cancelled=None):
     """source: condition text or an AST from spec_expression. scope: optional {name: type tuple or None}
     of declared symbols; without it any name resolves as an observable that may be unobserved."""
     bindings = bindings or {}
@@ -215,14 +257,10 @@ def analyze(source, bindings=None, scope=None):
         missing = [name for name in refs if name not in scope and name not in bindings]
         if missing:
             return _fail('error', 'UNRESOLVED_SYMBOL', f'symbol not in scope: {", ".join(missing)}', 'scope')
-    try:
-        for item, _ in _walk(tree):
-            if item['kind'] == 'literal':
-                expr_eval._literal(item['text'])
-        _static_type(tree, bindings, scope)
-    except _Stop as stop:
-        return _fail(stop.status, stop.code, stop.message, 'typecheck' if stop.status == 'error' else 'operations')
-    result = expr_eval.evaluate(tree, bindings)
+    failure = _typecheck(tree, bindings, scope)
+    if failure:
+        return failure
+    result = expr_eval.evaluate(tree, bindings, cancelled=cancelled)
     result.update(stage='evaluate', dependencies=refs)
     return result
 
