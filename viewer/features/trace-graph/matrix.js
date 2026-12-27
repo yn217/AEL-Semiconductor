@@ -54,10 +54,13 @@ function rowElement(body, row, compare) {
   else {
     const detail = add(execution, 'details')
     add(detail, 'summary', row.executionEvidence.map(item => item.checkpointId + ' ' + checkpointState(item.runs)).join(' · '))
+    const freshness = {current:'現行', stale:'旧版', demo:'DEMO', blocked:'無効', other_profile:'別Profile'}
     for (const item of row.executionEvidence) {
       add(detail, 'div', item.patternId + ' / ' + item.checkpointId + ' · ' + checkpointState(item.runs))
       for (const run of item.runs) add(detail, 'div', run.runId + ' · ' +
-        (run.provenance === 'synthetic' ? 'DEMO' : run.freshness) + ' · ' + run.status.toUpperCase())
+        (freshness[run.freshness] || run.freshness) +
+        (run.provenance === 'synthetic' ? ' · DEMO' : '') +
+        ' · ' + (run.profileId || 'Profile未記録') + ' · ' + run.status.toUpperCase())
     }
   }
   const gaps = flagList.filter(flag => flag !== '未実施' && flag !== '対象外・承認済み')

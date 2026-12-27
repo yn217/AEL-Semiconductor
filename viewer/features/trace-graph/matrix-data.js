@@ -35,9 +35,10 @@ function inspect(records, profile) {
         }
         break
       case 'EvidenceRun':
+        for (const result of item.results)
+          group(runs, result.patternId + '/' + result.checkpointId, {
+            run:item.profileId === profile ? item : {...item, freshness:'other_profile'}, result})
         if (item.profileId === profile) {
-          for (const result of item.results)
-            group(runs, result.patternId + '/' + result.checkpointId, {run: item, result})
           if(item.freshness==='current'&&item.provenance!=='synthetic')for(const m of item.coverageMeasurements||[]){
             const art=entities.get(m.artifactId)
             if(art?.artifactKind==='coverage'&&art.contentHash===m.contentHash)
@@ -81,7 +82,7 @@ function inspect(records, profile) {
           if (!approvedNA && !check.length) flags.add('観測未リンク')
           const evidence = runs.get(key) || []
           executionEvidence.push({patternId: pattern.id, checkpointId: cp.id,
-            runs: evidence.map(({run, result}) => ({runId: run.runId, freshness: run.freshness || 'unknown',
+            runs: evidence.map(({run, result}) => ({runId: run.runId, profileId:run.profileId, freshness: run.freshness || 'unknown',
               provenance: run.provenance, status: result.status, artifactId: result.artifactId}))})
           if (!approvedNA && !evidence.some(e => e.run.freshness === 'current' && e.run.provenance !== 'synthetic' &&
             e.result.status !== 'not_run')) flags.add('未実施')

@@ -3865,7 +3865,7 @@ async function loadCompareEvidence(container,pattern,checkpoint,start=0,dedicate
     }
     if(controller.signal.aborted)return
     const labels=evidenceStates
-    const freshness={current:'現行',stale:'旧版',demo:'DEMO',blocked:'無効'}
+    const freshness={current:'現行',stale:'旧版',demo:'DEMO',blocked:'無効',other_profile:'別Profile'}
     const commandChecks={matched:'コマンド記録一致',invalid:'コマンド記録無効',unverified:'コマンド未照合'}
     const title=document.createElement('strong')
     title.textContent='実行証跡 · '+(labels[data.state]||data.state)
@@ -3915,7 +3915,8 @@ async function loadCompareEvidence(container,pattern,checkpoint,start=0,dedicate
     for(const item of data.items){
       const row=document.createElement('div')
       row.className='checkpoint-evidence-row'
-      row.textContent=item.runId+' · '+(item.provenance==='synthetic'?'DEMO':freshness[item.freshness]||item.freshness)+' · '+
+      row.textContent=item.runId+' · '+(freshness[item.freshness]||item.freshness)+
+        ' · '+(item.profileId||'Profile未記録')+(item.provenance==='synthetic'?' · DEMO':'')+' · '+
         (labels[item.status]||item.status)+' · '+(commandChecks[item.commandCheck]||'コマンド未照合')+' · '+item.reason
       row.title='コマンド記録の内容を照合します。実行主体や実行事実の認証は行いません。'
       const compare=document.createElement('button');compare.type='button';compare.textContent='比較対象'

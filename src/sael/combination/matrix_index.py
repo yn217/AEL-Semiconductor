@@ -109,10 +109,12 @@ class MatrixIndex:
                         for key in checkpoint["obligationRefs"]:
                             checkpoints[key].append({"pattern": item, "cp": checkpoint})
             elif kind == "EvidenceRun":
+                if item["profileId"] != profile:
+                    item = dict(item, freshness="other_profile")
+                for result in item["results"]:
+                    runs[result["patternId"] + "/" + result["checkpointId"]].append(
+                        {"run": item, "result": result})
                 if item["profileId"] == profile:
-                    for result in item["results"]:
-                        runs[result["patternId"] + "/" + result["checkpointId"]].append(
-                            {"run": item, "result": result})
                     if item.get("freshness") == "current" and item.get("provenance") != "synthetic":
                         for measurement in item.get("coverageMeasurements", ()):
                             artifact = entities.get(measurement["artifactId"], {})
@@ -260,7 +262,8 @@ class MatrixIndex:
                 "counts": counts, "cps": cps, "observations": observations,
                 "implementation": implementation,
                 "executionEvidence": [{"patternId": item["pattern"]["id"], "checkpointId": item["cp"]["id"],
-                    "runs": [{"runId": e["run"]["runId"], "freshness": e["run"].get("freshness", "unknown"),
+                    "runs": [{"runId": e["run"]["runId"], "profileId": e["run"]["profileId"],
+                              "freshness": e["run"].get("freshness", "unknown"),
                               "provenance": e["run"].get("provenance"), "status": e["result"]["status"],
                               "artifactId": e["result"].get("artifactId")}
                              for e in runs[item["pattern"]["id"] + "/" + item["cp"]["id"]]]}

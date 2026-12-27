@@ -7,12 +7,17 @@ import shutil
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
+from threading import Thread
+from urllib.parse import urlencode
+from urllib.request import Request, urlopen
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 import evidence
 import model_loader
+import serve
 from checkpoint_evidence import CheckpointEvidence
 
 REQUIRED = ("runId", "profileId", "tool", "seed", "startedAt", "endedAt", "provenance", "artifacts", "results", "inputs")
@@ -109,6 +114,56 @@ class RecordedFields(unittest.TestCase):
         loaded = model_loader.load(self.root)
         self.assertEqual((loaded.runs["EV-01"], loaded.runs["EV-WIDE"]), ("current", "other_profile"))
         self.assertEqual(CheckpointEvidence(loaded).page("VP-FIFO-003-01", "CP-01")["currentCount"], 1)
+
+    def test_mixed_evidence_is_visible_through_snapshot_http(self):
+        config = self.root / "sael.project.yaml"
+        project = json.loads(config.read_text(encoding="utf8"))
+        project["profiles"].append(dict(project["profiles"][0], id="wide",
+                                        parameterOverrides={"WIDTH": "64", "DEPTH": "8"}))
+        config.write_text(json.dumps(project), "utf8")
+        self.model = model_loader.load(self.root)
+        self.run["inputs"] = dict(evidence.input_digests(self.model), commandDigest="0" * 64)
+        self.run["results"] = [dict(self.result, checkpointId=cp, status=status)
+                               for cp, status in (("CP-01", "pass"), ("CP-02", "fail"), ("CP-03", "not_run"))]
+        self.imported()
+        folder = self.root / ".sael" / "evidence"
+        old = dict(self.run, id="EV-OLD", runId="run-old", inputs=dict(self.run["inputs"], rtlDigest="f" * 64),
+                   results=[dict(self.result, checkpointId="CP-03")])
+        demo = dict(self.run, id="EV-DEMO", runId="run-demo", provenance="synthetic",
+                    results=[dict(self.result, checkpointId="CP-03")])
+        other = dict(self.run, id="EV-WIDE", runId="run-wide", profileId="wide", results=[self.result])
+        for run in (old, demo, other):
+            (folder / (run["id"] + ".json")).write_text(json.dumps(run), "utf8")
+        with serve.ThreadingHTTPServer(("127.0.0.1", 0), serve.Handler) as server:
+            server.project = self.root
+            server.state = state = serve.State(server)
+            with patch.object(serve, "EAGER_LIMIT", 0):
+                model = state.refresh()
+            thread = Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            base = f"http://127.0.0.1:{server.server_port}/api/browse/{model.snapshot_id}"
+
+            def get(path):
+                with urlopen(Request(base + path, headers={"X-SAEL-Session": state.token}), timeout=15) as response:
+                    return json.load(response)
+
+            try:
+                def checkpoint(cp):
+                    return get("/checkpoint-evidence/VP-FIFO-003-01?" + urlencode({"checkpoint": cp}))
+                first, second, third = [checkpoint(cp) for cp in ("CP-01", "CP-02", "CP-03")]
+                self.assertEqual([p["state"] for p in (first, second, third)], ["pass", "fail", "not_run"])
+                self.assertEqual(first["currentCount"], 1)
+                self.assertEqual({r["freshness"] for r in first["items"]}, {"current", "other_profile"})
+                self.assertEqual({r["freshness"] for r in third["items"]}, {"current", "stale", "demo"})
+                self.assertNotEqual(model.execution.get("REQ-FIFO-003-B"), "pass")
+                matrix = get("/matrix?" + urlencode({"term": "REQ-FIFO-003-A", "size": 100}))
+                entries = [run for row in matrix["items"] for cp in row["executionEvidence"]
+                           if cp["patternId"] == "VP-FIFO-003-01" and cp["checkpointId"] == "CP-01"
+                           for run in cp["runs"]]
+                self.assertTrue(any(r["profileId"] == "wide" and r["freshness"] == "other_profile" for r in entries))
+            finally:
+                server.shutdown()
+                thread.join(timeout=5)
 
     def test_a_result_artifact_for_another_profile_cannot_prove_a_current_pass(self):
         config = self.root / "sael.project.yaml"
