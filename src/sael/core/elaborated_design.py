@@ -229,7 +229,10 @@ def publish(previous, result):
     """Return (current, outcome). A non-publishable result never replaces the previous snapshot."""
     if publishable(result):
         return result, dict(published=True, failedScopes=[], stages=stage_report(result))
+    unselected = result.get("unselected") or []
     return previous, dict(published=False, failedScopes=failed_scopes(result),
+                          unselected=unselected[:100], unselectedTotal=len(unselected),
+                          unselectedTruncated=bool(result.get("unselectedTruncated") or len(unselected) > 100),
                           stages=stage_report(result), protected=previous is not None)
 
 

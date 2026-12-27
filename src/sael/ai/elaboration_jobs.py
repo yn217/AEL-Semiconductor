@@ -55,7 +55,9 @@ class ElaborationJobs:
                             job['state'] = 'completed'
                         else:
                             job.update(state='failed', errorCode='not_publishable', message='公開条件を満たさないため、現行の展開結果は変わりません。',
-                                       failedScopes=outcome['failedScopes'])
+                                       failedScopes=outcome['failedScopes'], unselected=outcome['unselected'],
+                                       unselectedTotal=outcome['unselectedTotal'],
+                                       unselectedTruncated=outcome['unselectedTruncated'])
             except IndexCancelled:
                 with self.lock:
                     job['state'] = 'canceled'
