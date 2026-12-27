@@ -529,6 +529,8 @@ def load_transaction_ordering(records, profile=None, snapshot=None, anchor_ids=N
             raise ValueError(f"{r['id']}: profile mismatch")
         if snapshot is not None and r["baseSnapshotId"] != snapshot:
             raise ValueError(f"{r['id']}: snapshot mismatch")
+        if by_id and _version_key(r) != _version_key(next(iter(by_id.values()))):
+            raise ValueError(f"{r['id']}: profile or snapshot mixed in one load")
         by_id[r["id"]] = r
     if anchor_ids is not None:
         known = set(anchor_ids)
@@ -540,18 +542,28 @@ def load_transaction_ordering(records, profile=None, snapshot=None, anchor_ids=N
                 if aid not in known:
                     raise ValueError(f"{r['id']}: unresolved source anchor {aid}")
     for r in by_id.values():
-        refs = (r["orderingRules"] if r["kind"] == "TransactionContract" and isinstance(r["orderingRules"], list)
-                else [])
-        for ref in refs:
-            if by_id.get(ref, {}).get("kind") != "OrderingRule":
-                raise ValueError(f"{r['id']}: unresolved ordering rule {ref}")
+        if r["kind"] == "TransactionContract" and isinstance(r["orderingRules"], list):
+            for ref in r["orderingRules"]:
+                rule = by_id.get(ref)
+                if rule is None or rule["kind"] != "OrderingRule":
+                    raise ValueError(f"{r['id']}: unresolved ordering rule {ref}")
+                if _scope_key(rule) != _scope_key(r):
+                    raise ValueError(f"{r['id']}: ordering rule {ref} differs in profile, snapshot or instance")
         if r["kind"] == "TransactionInstance":
             contract = by_id.get(r["contractRef"])
             if contract is None or contract["kind"] != "TransactionContract":
                 raise ValueError(f"{r['id']}: unresolved contract {r['contractRef']}")
-            if (contract["profileId"], contract["instancePath"]) != (r["profileId"], r["instancePath"]):
-                raise ValueError(f"{r['id']}: contract profile or instance differs")
+            if _scope_key(contract) != _scope_key(r):
+                raise ValueError(f"{r['id']}: contract profile, snapshot or instance differs")
     return by_id
+
+
+def _version_key(record):
+    return (record["profileId"], record["baseSnapshotId"])
+
+
+def _scope_key(record):
+    return (record["profileId"], record["baseSnapshotId"], tuple(record["instancePath"]))
 
 
 @lru_cache(maxsize=1)
