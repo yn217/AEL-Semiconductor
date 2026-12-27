@@ -630,6 +630,43 @@ export function setupDecisionPreview(button,{request,snapshot}){
     resumeMatrix=matrixToggle.checked?{matrixStart,rowOffset,colOffset,cell:matrixSelection}:null
     dialog.close()
   }
+  function rowEvidence(row,data){
+    detail.replaceChildren()
+    const title=document.createElement('strong')
+    const states=[...new Set(row.cells.map(cell=>stateLabels[cell.specificationState]||cell.specificationState))]
+    title.textContent='ケース '+row.id+' · '+states.join(' / ')
+    detail.append(title)
+    const blocked=evidenceJumpBlock(lastData,snapshot)
+    if(blocked){
+      const notice=document.createElement('p');notice.setAttribute('role','alert');notice.textContent=blocked;detail.append(notice)
+    }
+    const ids=[...new Set(row.cells.flatMap(cell=>cell.expectationCandidates.flatMap(value=>value.sourceAnchorRefs)))]
+    if(!ids.length){
+      const none=document.createElement('p');none.textContent='根拠未解決 · この行には原文アンカーがありません';detail.append(none);return
+    }
+    for(const id of ids){
+      const anchor=data.anchors[id], link=document.createElement('button')
+      const linkState=evidenceLinkState(id,anchor,blocked)
+      link.textContent=linkState.text;link.disabled=linkState.disabled
+      link.onclick=()=>{
+        if(evidenceJumpBlock(lastData,snapshot))return
+        leaveForSource()
+        window.dispatchEvent(new CustomEvent('sael:source-jump',{detail:{artifact:anchor.artifact,span:anchor.span,search:true}}))
+      }
+      detail.append(link)
+      for(const item of data.relatedLinks[id]?.items||[]){
+        const source=document.createElement('button')
+        source.textContent=item.requirementId+' · '+item.artifactKind+' · '+item.anchorId+' · '+relatedReviewLabel(item.reviewState)
+        source.disabled=!!blocked
+        source.onclick=()=>{
+          if(evidenceJumpBlock(lastData,snapshot))return
+          leaveForSource()
+          window.dispatchEvent(new CustomEvent('sael:source-jump',{detail:{artifact:item.artifact,span:item.span,relatedIds:[item.requirementId],search:true}}))
+        }
+        detail.append(source)
+      }
+    }
+  }
   function inspect(cell,anchors,relatedLinks,row){
     detail.replaceChildren()
     const title=document.createElement('strong')
@@ -864,8 +901,7 @@ export function setupDecisionPreview(button,{request,snapshot}){
       td.setAttribute('aria-selected','false')
       const action=td.querySelector('button')
       if(action)action.tabIndex=-1
-      const show=()=>c===0?(detail.textContent='ケース '+visible[r].id):
-        c===1?(detail.textContent=[...new Set(visible[r].cells.map(cell=>stateLabels[cell.specificationState]||cell.specificationState))].join(' / ')):
+      const show=()=>c<2?rowEvidence(visible[r],data):
         c<data.axes.length+2?(detail.textContent=data.axes[c-2]+' = '+visible[r].selections[data.axes[c-2]]):
         inspect(visible[r].cells[c-data.axes.length-2],data.anchors,data.relatedLinks,visible[r])
       td.onclick=event=>selectCell(td,r,c,event,show)
