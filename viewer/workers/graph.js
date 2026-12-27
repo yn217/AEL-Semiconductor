@@ -169,11 +169,11 @@ self.onmessage=async()=>{
         return
       }
       if(snapshot.windowed){
-        const {term='',flag='',start=0,size=100,ticket=0}=event.data
+        const {term='',flag='',flags='',match='all',start=0,size=100,ticket=0}=event.data
         cancelMatrix()
         matrixController=new AbortController()
         const current=matrixController
-        const params=new URLSearchParams({term,flag,start:String(start),size:String(size),ticket:String(ticket)})
+        const params=new URLSearchParams({term,flag,flags,match,start:String(start),size:String(size),ticket:String(ticket)})
         const searchId=term?crypto.randomUUID().replaceAll('-',''):null
         matrixSearchId=searchId
         if(searchId)params.set('searchId',searchId)

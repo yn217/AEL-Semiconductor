@@ -191,10 +191,22 @@ function build(dialog, worker, profile, snapshotId, compare, coverageArtifacts) 
   add(tools, 'small', '検索・絞り込みは表の行にのみ適用します。')
   const filter = add(tools, 'select')
   filter.setAttribute('aria-label', '状態で絞り込み')
-  for (const label of ['すべて','適用未決','対象外の申請','対象外・承認済み','義務未登録','RTL 不足','RTL 候補のみ','パターン未リンク','パターン候補のみ',
-    '期待未登録','観測未リンク','範囲未解決','未実施','証跡不足','FAIL 記録','DEMO']) {
+  const flagLabels=['適用未決','対象外の申請','対象外・承認済み','義務未登録','RTL 不足','RTL 候補のみ','パターン未リンク','パターン候補のみ',
+    '期待未登録','観測未リンク','範囲未解決','未実施','証跡不足','FAIL 記録','DEMO']
+  for (const label of ['すべて',...flagLabels]) {
     add(filter, 'option', label)
   }
+  const multi=add(tools,'details'), multiTitle=add(multi,'summary','複数状態で絞る')
+  const match=add(multi,'select');match.setAttribute('aria-label','状態の一致条件')
+  for(const [value,label] of [['all','すべて一致'],['any','いずれか一致']]){
+    const option=add(match,'option',label);option.value=value
+  }
+  const checks=flagLabels.map(label=>{
+    const wrap=add(multi,'label'), input=add(wrap,'input');input.type='checkbox';input.value=label
+    wrap.append(document.createTextNode(label));return input
+  })
+  const clearFlags=add(multi,'button','複数条件を解除')
+  const selectedFlags=()=>checks.filter(input=>input.checked).map(input=>input.value).join('|')
   const count = add(tools, 'small')
   count.setAttribute('aria-live', 'polite')
   const retry=add(tools,'button','再試行')
@@ -216,7 +228,7 @@ function build(dialog, worker, profile, snapshotId, compare, coverageArtifacts) 
     retry.hidden=true
     prev.disabled=next.disabled=true
     worker.postMessage({ticket:++ticket,start:offset,size,
-      term:input.value.trim().toLowerCase(),flag:filter.selectedIndex?filter.value:''})
+      term:input.value.trim().toLowerCase(),flag:filter.selectedIndex?filter.value:'',flags:selectedFlags(),match:match.value})
   }
   worker.addEventListener('message',async ({data})=>{
     if(data?.type==='search')return
@@ -260,6 +272,9 @@ function build(dialog, worker, profile, snapshotId, compare, coverageArtifacts) 
     searchTimer=setTimeout(()=>render(0,'filter',inputStarted),150)
   }
   filter.onchange=()=>render(0,'filter')
+  match.onchange=()=>render(0,'filter')
+  for(const check of checks)check.onchange=()=>render(0,'filter')
+  clearFlags.onclick=()=>{for(const check of checks)check.checked=false;filter.selectedIndex=0;render(0,'filter')}
   retry.onclick=()=>render(0)
   prev.onclick=()=>render(start-size)
   next.onclick=()=>render(start+size)

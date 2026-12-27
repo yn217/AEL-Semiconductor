@@ -33,6 +33,12 @@ def main():
                 expect(row).to_contain_text('run-mixed · ART-COV-MIX · bins 3/4 (75%)')
                 expect(row).to_contain_text('観測未リンク')
                 expect(row).not_to_contain_text('bins 4/4')
+                dialog.get_by_text('複数状態で絞る').click()
+                dialog.get_by_label('パターン候補のみ', exact=True).check()
+                dialog.get_by_label('FAIL 記録', exact=True).check()
+                expect(row).to_contain_text('current FAIL')
+                dialog.get_by_label('状態の一致条件').select_option('any')
+                dialog.get_by_role('button', name='複数条件を解除').click()
             finally:
                 browser.close()
                 server.shutdown()

@@ -312,12 +312,15 @@ class MatrixIndex:
                 if cancel and cancel.is_set():
                     raise
                 return self._matching(term, flag, cancel)
+        mode, selected = flag if isinstance(flag, tuple) else ("all", (flag,) if flag else ())
         def matching_ids():
             for position, i in enumerate(source):
                 if position % 128 == 0 and cancel and cancel.is_set():
                     raise MatrixCancelled()
                 row = self.rows[i]
-                if ((not flag or flag in row["flags"]) and
+                matched = not selected or (any(f in row["flags"] for f in selected) if mode == "any"
+                                           else all(f in row["flags"] for f in selected))
+                if (matched and
                         (not term or term in row["text"] or term in self._search_details(i))):
                     yield i
         try:
@@ -363,11 +366,14 @@ class MatrixIndex:
                 self._detail_chars -= len(removed) + 1
         return value
 
-    def page(self, *, term="", flag="", start=0, size=100, ticket=0, cancel=None):
+    def page(self, *, term="", flag="", flags="", match="all", start=0, size=100, ticket=0, cancel=None):
         if not isinstance(start, int) or not isinstance(size, int) or not isinstance(ticket, int) or not 0 <= start <= 10**9 or not 1 <= size <= 100:
             raise ValueError("Invalid matrix page")
         term = term.strip().lower()
-        matches = self._matching(term, flag, cancel)
+        selected = tuple(sorted(set(([flag] if flag else []) + (flags.split("|") if flags else []))))
+        if match not in ("all", "any") or len(selected) > 16 or any(not f or len(f) > 64 for f in selected):
+            raise ValueError("Invalid matrix state filter")
+        matches = self._matching(term, (match, selected), cancel)
         total = len(matches)
         items = [self._public_row(self.rows[i]) for i in matches[start:start + size]]
         return {"summary": self.summary, "ticket": ticket, "start": start,

@@ -128,7 +128,7 @@ function inspect(records, profile) {
 // the thread boundary, with the request ID to discard superseded filters.
 export function matrixQuery(records,profile){
   let summary,rows,filtered,lastKey
-  return ({term,flag,start,size,ticket})=>{
+  return ({term,flag='',flags='',match='all',start,size,ticket})=>{
     if(!summary){
       const data=inspect(records,profile)
       rows=data.rows
@@ -139,9 +139,11 @@ export function matrixQuery(records,profile){
       summary={requirements:data.requirements.length,n,a,linked,rtl,missing:rows.length-n}
       records=null
     }
-    const key=JSON.stringify([term,flag])
+    const selected=[...new Set([...(flag?[flag]:[]),...(flags?flags.split('|'):[])])].sort()
+    const key=JSON.stringify([term,selected,match])
     if(key!==lastKey){
-      filtered=rows.filter(row=>(!flag||row.flags.has(flag))&&row.text.includes(term))
+      filtered=rows.filter(row=>(!selected.length||(match==='any'?selected.some(f=>row.flags.has(f)):
+        selected.every(f=>row.flags.has(f))))&&row.text.includes(term))
       lastKey=key
     }
     return {summary,ticket,start,total:filtered.length,items:filtered.slice(start,start+size)}

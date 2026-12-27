@@ -804,7 +804,7 @@ class State:
                                for spec in self.task_providers if not spec.is_local}
         self.provider_load_lock = threading.Lock()
         self.provider_load = {}
-        self.external_send_enabled = bool(getattr(server, "external_send_enabled", False))
+        self.external_send_enabled = getattr(server, "external_send_enabled", False) is True
         self.task_lock = threading.RLock()
         self.task_slots = threading.BoundedSemaphore(2)
         self.search_slots = threading.BoundedSemaphore(4)
@@ -4959,11 +4959,12 @@ class Handler(BaseHTTPRequestHandler):
             if action == "matrix" and key is None:
                 pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=8)
                 params = dict(pairs)
-                if len(params) != len(pairs) or set(params) - {"term", "flag", "start", "size", "ticket", "searchId"}:
+                if len(params) != len(pairs) or set(params) - {"term", "flag", "flags", "match", "start", "size", "ticket", "searchId"}:
                     return self.error(400, "Invalid matrix arguments")
                 if "searchId" in params and not re.fullmatch(r"[a-f0-9]{32}", params["searchId"]):
                     return self.error(400, "Invalid search ID")
-                if len(params.get("term", "")) > 512 or len(params.get("flag", "")) > 64:
+                if (len(params.get("term", "")) > 512 or len(params.get("flag", "")) > 64 or
+                        len(params.get("flags", "")) > 1024 or params.get("match", "all") not in ("all", "any")):
                     return self.error(400, "Matrix filter is too long")
                 for name, default in (("start", "0"), ("size", "100"), ("ticket", "0")):
                     value = params.get(name, default)
@@ -4978,6 +4979,8 @@ class Handler(BaseHTTPRequestHandler):
                     return self.error(429, "Matrix search is busy")
                 except MatrixCancelled:
                     return self.error(409, "Matrix search canceled")
+                except ValueError:
+                    return self.error(400, "Invalid matrix filter")
             if action == "pattern" and key in index.patterns:
                 return self.send(encode(review_wire_records(model, [index.patterns[key]])[0]))
             if action == "reverse" and key:
@@ -7037,7 +7040,7 @@ def run(project=PROJECT,port=8765,profile=None,*,task_providers=(),task_adapters
         server.task_providers = tuple(task_providers)
         server.task_adapters = dict(task_adapters or {})
         server.ai_work_policy = ai_work_policy
-        server.external_send_enabled = bool(external_send_enabled)
+        server.external_send_enabled = external_send_enabled is True
         server.state = State(server)
         from sael.project.project_sessions import ProjectSessions
         def create_project_server(root, sessions, selected_profile):
