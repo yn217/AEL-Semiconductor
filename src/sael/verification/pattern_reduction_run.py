@@ -9,6 +9,7 @@ import hashlib
 import json
 import os
 import re
+import sys
 from itertools import combinations
 
 from gap_refutation import ENGINE_VERSION as REFUTATION_ENGINE_VERSION, refute
@@ -19,6 +20,7 @@ RUN_SCHEMA = "pattern-reduction-run-0.1"
 PATTERN_REDUCTION_VERSION = "pattern-reduction-0.1"
 LIMITATIONS = ["no_external_solver", "no_independent_oracle", "plan_only", "store_not_modified"]
 REPRODUCE = "python -m unittest discover -s tests/unit -p test_pattern_reduction_run.py"
+RERUN = "python -m pattern_reduction_run rerun <record.json>"
 RUN_ID_PATTERN = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 
 
@@ -54,7 +56,7 @@ def evaluate(job):
                 snapshotId=job.get("snapshotId"), profileId=job.get("profileId"),
                 engineVersions=dict(patternReduction=PATTERN_REDUCTION_VERSION,
                                     gapRefutation=REFUTATION_ENGINE_VERSION),
-                limitations=list(LIMITATIONS), reproduce=REPRODUCE)
+                limitations=list(LIMITATIONS), reproduce=REPRODUCE, rerun=RERUN)
 
     def unknown(reason, **extra):
         return dict(base, status="unknown", reason=reason, **extra)
@@ -132,3 +134,21 @@ def rerun_matches(path):
     body = {k: v for k, v in stored.items() if k != "recordDigest"}
     fresh = json.loads(json.dumps(evaluate(stored["input"]), ensure_ascii=False))
     return fresh == json.loads(json.dumps(body, ensure_ascii=False))
+
+
+def main(argv=None):
+    args = list(sys.argv[1:] if argv is None else argv)
+    if len(args) != 2 or args[0] != "rerun":
+        print("usage: python -m pattern_reduction_run rerun <record.json>", file=sys.stderr)
+        return 2
+    try:
+        matched = rerun_matches(args[1])
+    except (OSError, ValueError) as e:
+        print(e, file=sys.stderr)
+        return 1
+    print("reproduced" if matched else "not reproduced")
+    return 0 if matched else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
