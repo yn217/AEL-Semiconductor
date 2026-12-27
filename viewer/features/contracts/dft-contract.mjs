@@ -24,6 +24,13 @@ export function findingTarget(finding,tables){
   return section?{section,id:key}:null
 }
 
+export function findingEvidence(finding,tables){
+  const target=findingTarget(finding,tables)
+  const row=target?tables[target.section].rows.find(r=>r.id===target.id):null
+  const anchorRef=finding.anchorRef??row?.anchorRef??null
+  return anchorRef?`原文: ${anchorRef}`:'原文anchor未設定'
+}
+
 const SECTIONS=[['modes','モード表'],['chains','chain一覧'],['memories','memory割当'],['report','外部DFT報告']]
 const UNJUDGED='未判定'
 const cellState=(text,stale)=>stale?'stale':text==='unknown'||text==='notRun'?'unknown':text==='stale'?'stale':'known'
@@ -78,6 +85,9 @@ export function renderDftContract(host,payload,context,onSelect){
       link.onclick=()=>choose(target.section,target.id)
       li.append(link)
     }else li.textContent=label
+    const evidence=document.createElement('span');evidence.dataset.role='finding-evidence'
+    evidence.textContent=' '+findingEvidence(f,tables)
+    li.append(evidence)
     list.append(li)
   }
   host.append(list)

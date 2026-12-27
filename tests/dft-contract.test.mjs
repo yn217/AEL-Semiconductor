@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {dftTables,selectDftRow,findingTarget} from '../viewer/features/contracts/dft-contract.mjs'
+import {dftTables,selectDftRow,findingTarget,findingEvidence} from '../viewer/features/contracts/dft-contract.mjs'
 
 const A=n=>({anchorRef:'ANC-'+n,span:{startLine:1,endLine:2}})
 const view={profile:'p1',snapshot:'s1',
@@ -41,4 +41,11 @@ test('finding links to the row it concerns; unknown target gives no link',()=>{
   assert.deepEqual(findingTarget({code:'REPORT_STALE',testRef:'T-A'},t),{section:'report',id:'T-A'})
   assert.equal(findingTarget({code:'REPORT_TEST_UNPLANNED',testRef:'T-Z'},t),null)
   assert.equal(findingTarget({code:'MODE_EXCLUSIVITY_UNKNOWN'},t),null)
+})
+test('finding shows the source anchor of the row it concerns; without anchor it says so',()=>{
+  const t=dftTables(view)
+  assert.equal(findingEvidence(view.memories.findings[0],t),'原文: ANC-B')
+  assert.equal(findingEvidence({code:'MEMORY_UNASSIGNED',id:'MEM-X'},t),'原文anchor未設定')
+  assert.equal(findingEvidence({code:'MODE_EXCLUSIVITY_UNKNOWN'},t),'原文anchor未設定')
+  assert.equal(findingEvidence({code:'X',anchorRef:'ANC-F',id:'MEM-X'},t),'原文: ANC-F')
 })

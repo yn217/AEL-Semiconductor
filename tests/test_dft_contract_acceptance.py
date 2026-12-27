@@ -57,6 +57,15 @@ class At(unittest.TestCase):
         one = d.check_mode_exclusion([dict(id='F', kind='functional', active=True), dict(id='T', kind='test', active=False)])
         self.assertEqual(one['findings'], [])
 
+    def test_at02_view_finding_carries_source_anchor(self):
+        anchored = dict(profile='P1', snapshot='S1', modes=[], chains=[], memoryTests=[],
+                        memories=[dict(id='m2', anchorRef='SPEC#m2', span=dict(startLine=3, endLine=4))])
+        f = d.build_view(anchored, None, 'P1', 'S1')['memories']['findings']
+        self.assertEqual(f, [dict(code='MEMORY_UNASSIGNED', id='m2', anchorRef='SPEC#m2', span=dict(startLine=3, endLine=4))])
+        bare = dict(anchored, memories=[dict(id='m2')])
+        f = d.build_view(bare, None, 'P1', 'S1')['memories']['findings']
+        self.assertEqual(f, [dict(code='MEMORY_UNASSIGNED', id='m2')])
+
     def test_at03_unknown_undefined_not_applicable_kept_apart(self):
         full = dict(start='s', done='d', fail='f', repair='r', recovery_init='i')
         ev = lambda e, p=None: d.check_memory_test_expectations(e, p)['events']
@@ -81,6 +90,16 @@ class At(unittest.TestCase):
         params = {p['name'] for p in api['paths']['/api/v1/dft-contract']['get']['parameters']}
         self.assertTrue({'snapshot', 'profile', 'contract'} <= params)
         self.assertIn("features/contracts/dft-contract.mjs", (root / 'viewer' / 'app' / 'app.js').read_text(encoding='utf-8'))
+
+    @unittest.expectedFailure
+    def test_at04_rtl_pattern_navigation_not_implemented(self):
+        # Not implemented: docs/49 defines RTL extraction and verification plan as separate records, but the candidate
+        # contract has no RTL/pattern anchor field, so the view cannot expose a jump target for them.
+        contract = dict(profile='P1', snapshot='S1', modes=[], chains=[], memories=[dict(id='m0', anchorRef='SPEC#m0')],
+                        memoryTests=[dict(id='MB1', memoryRef='m0', algorithmRef='march', startEvent='s', doneEvent='d',
+                                          resultRule='r', rtlAnchorRef='RTL#mb1', patternAnchorRef='PAT#mb1')])
+        row = d.build_view(contract, None, 'P1', 'S1')['memories']['rows'][0]
+        self.assertEqual((row.get('rtlAnchorRef'), row.get('patternAnchorRef')), ('RTL#mb1', 'PAT#mb1'))
 
     def test_at05_stale_after_profile_or_snapshot_change(self):
         cid = explore(SPEC)['candidates'][0]['id']
