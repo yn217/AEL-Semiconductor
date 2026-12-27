@@ -394,6 +394,13 @@ def normalize(raw_instances, top=None):
     return {"instances": instances, "inactive": inactive, "diagnostics": diagnostics}
 
 
+def _connection_for_row(row):
+    signals = row.get("signals") or {}
+    ranges = {name: (s["left"], s["right"]) for name, s in signals.items() if "left" in s}
+    widths = {name: s.get("width") for name, s in signals.items()}
+    return connection_ir(row, ranges, widths)
+
+
 def from_result(result, top=None):
     """normalize() over a real elaboration result (elaboration.compile_profile / run).
 
@@ -406,11 +413,18 @@ def from_result(result, top=None):
     out["unselected"] = list((result or {}).get("unselected") or [])
     out["status"] = (result or {}).get("status")
     out["provenance"] = {key: (result or {})[key] for key in PROVENANCE_KEYS if key in (result or {})}
-    out["connectionIR"] = {}
+    out["connectionIR"], out["processes"], out["dependencies"] = {}, {}, {}
     for row in (result or {}).get("items") or []:
         segments = [path_segment(s) for s in row.get("pathSegments") or []]
         if segments and None not in segments:
-            out["connectionIR"][instance_id(segments, top)] = [connection_ir(c) for c in row.get("connections") or []]
+            iid = instance_id(segments, top)
+            out["connectionIR"][iid] = [_connection_for_row(c) for c in row.get("connections") or []]
+            if row.get("connectionsTruncated"):
+                out["diagnostics"].append(_diag("connections-truncated", display_path(segments),
+                                                "only the first %d port connections are listed" % elaboration.CONNECTION_LIMIT))
+            if "processes" in row:
+                out["processes"][iid] = [dict(id=p.get("id"), **classify_process(p)) for p in row["processes"]]
+                out["dependencies"][iid] = classify_driver_load(row["processes"])
     return out
 
 
@@ -426,6 +440,7 @@ PORT_KINDS = {"input": "input", "output": "output", "inout": "inout",
               "ref": "unsupported", "interface": "interface"}
 PROCESS_KINDS = {"continuous": "continuous_assign", "blocking": "blocking_assign",
                  "nba": "nonblocking_assign", "alias": "alias"}
+EDGE_KINDS = ("EdgeKind.PosEdge", "EdgeKind.NegEdge")
 
 
 def span(start, end):
@@ -670,7 +685,10 @@ def classify_process(proc):
     if kind == "alias":
         out["certainty"] = "unknown"
         out["diagnostics"].append({"code": "alias_not_resolved"})
-    if (proc.get("guard") or {}).get("unknown"):
+    chain = _guard_chain(proc.get("guard"))
+    if chain:
+        out["guards"] = chain
+    if any(entry.get("unknown") for entry in chain):
         out["certainty"] = "unknown"
         out["diagnostics"].append({"code": "guard_not_evaluated"})
     for role in ("lhs", "rhs", "guard", "clock", "reset"):
@@ -686,45 +704,84 @@ def classify_process(proc):
     return out
 
 
+def _guard_chain(guard):
+    """Every enclosing guard, innermost first, with its own source span; unknown guards stay marked."""
+    chain = []
+    while guard:
+        entry = {}
+        if guard.get("unknown"):
+            entry["unknown"] = True
+        if guard.get("span"):
+            entry.update(text=guard.get("text"), **guard["span"])
+            if guard.get("negated"):
+                entry["negated"] = True
+        if guard.get("selector"):
+            entry["selector"] = dict(text=guard["selector"].get("text"), **guard["selector"]["span"])
+        chain.append(entry)
+        guard = guard.get("outer")
+    return chain
+
+
 def classify_driver_load(processes):
-    """Structural driver/load rows. Ordering between processes is never asserted."""
-    drivers, loads, unknown, aliased = {}, {}, [], set()
+    """Structural driver/load rows. Ordering between processes is never asserted.
+
+    A process whose read set cannot be fully enumerated (unknown expression, unknown guard,
+    missing RHS) is listed in unknownLoadProcesses; its reads are not guessed."""
+    drivers, loads, unknown, aliased, unknown_loads = {}, {}, [], set(), []
     for proc in processes:
         info = classify_process(proc)
         if info["statementKind"] == "alias":
-            aliased.update(_signals(info.get("lhs")) + _signals(info.get("rhs")))
+            aliased.update(_reads(info.get("lhs"))[0] + _reads(info.get("rhs"))[0])
             unknown.append(proc.get("id"))
+            unknown_loads.append(proc.get("id"))
             continue
         if info.get("lhs", {}).get("kind", "unknown") == "unknown":
             unknown.append(proc.get("id"))
-        for ref in _signals(info.get("lhs")):
+        lhs_names, complete = _reads(info.get("lhs"))
+        for ref in lhs_names:
             drivers.setdefault(ref, []).append(proc.get("id"))
-        exprs = [proc.get("rhs")]
+        reads = [proc.get("rhs")]
+        if proc.get("compound"):
+            reads.append(proc.get("lhs"))
         guard = proc.get("guard")
         while guard:
-            exprs.append(guard)
+            if guard.get("selector"):
+                reads.append(guard["selector"])
+            reads.append(guard)
             guard = guard.get("outer")
-        for expr in exprs:
-            if expr and expr.get("text"):
-                for ref in _signals(expression_ir(expr["text"])):
-                    loads.setdefault(ref, []).append(proc.get("id"))
-    return {"drivers": drivers, "loads": loads, "unknownDriverProcesses": unknown, "ordering": "unspecified",
-            "timing": "not_modeled", "propagation": "structural_only",
+        for item in reads:
+            if not item or not item.get("text"):
+                complete = False
+                continue
+            names, ok = _reads(expression_ir(item["text"]))
+            complete = complete and ok
+            for ref in names:
+                loads.setdefault(ref, []).append(proc.get("id"))
+        if not complete and proc.get("id") not in unknown_loads:
+            unknown_loads.append(proc.get("id"))
+    return {"drivers": drivers, "loads": loads, "unknownDriverProcesses": unknown,
+            "unknownLoadProcesses": unknown_loads, "loadsComplete": not unknown_loads,
+            "ordering": "unspecified", "timing": "not_modeled", "propagation": "structural_only",
             "multipleDrivers": sorted(s for s, p in drivers.items() if len(set(p)) > 1 and s not in aliased),
             "aliasedSignals": sorted(aliased)}
 
 
-def _signals(node):
+def _reads(node):
+    """(signal names read by an expression IR node, whether every read was enumerated)."""
     if not node:
-        return []
+        return [], True
     if "signal" in node:
-        return [node["signal"]]
-    found = []
-    for key in ("operand",):
-        found += _signals(node.get(key))
-    for part in node.get("parts", ()):
-        found += _signals(part)
-    return found
+        return [node["signal"]], True
+    if node.get("reason") == "dynamic_index":
+        return [node["baseSignal"]], False
+    if node["kind"] == "unknown":
+        return [], False
+    names, complete = [], True
+    for child in [node.get("operand"), *node.get("parts", ())]:
+        found, ok = _reads(child)
+        names += found
+        complete = complete and ok
+    return names, complete
 
 
 def _direction(row):
@@ -794,7 +851,7 @@ def connection_ir(row, signal_ranges=None, signal_widths=None):
     port = row.get("port")
     direction = _direction(row)
     target = dict(endpointId="target", portOrSignalRef=port, selection="whole")
-    out = dict(port=port, direction=direction, state=row.get("state"), sourceEndpoints=[],
+    out = dict(port=port, direction=direction, state=row.get("state"), connectionStyle=row.get("style"), sourceEndpoints=[],
                targetEndpoints=[target], bitMapping=None, conversion=[], sourceSpans={},
                certainty="unknown", reason=None)
     if row.get("actualSpan"):
@@ -814,6 +871,10 @@ def connection_ir(row, signal_ranges=None, signal_widths=None):
         node = _extend(node, None if is_output else formal)
     casts = []
     pieces = _pieces(node, casts)
+    unsupported = {n for n, s in (row.get("signals") or {}).items() if s.get("shape") == "unsupported"}
+    for piece in pieces:
+        if piece["ref"] in unsupported and piece["selection"] == "packed_slice":
+            piece["width"] = None
     ranges = signal_ranges or {}
     segments, offset, known = [], 0, True
     for number, piece in enumerate(pieces):
@@ -896,24 +957,43 @@ def connection_ir(row, signal_ranges=None, signal_widths=None):
 
 
 def extract_processes(text):
-    """Assignment records with separate LHS/RHS/guard/clock/reset source spans, from one SystemVerilog text
-    (offsets index into `text`). Clock/reset are set only when the sensitivity list and the outermost
-    `if` condition give evidence: a reset is an event signal that is the outermost condition (optionally
-    negated); a clock is the single remaining event. Otherwise the role is left out (unknown)."""
+    """Assignment records of one SystemVerilog text, with every instance walked (offsets index into `text`)."""
     import pyslang as slang
     manager = slang.SourceManager()
     bag = slang.Bag()
     tree = slang.syntax.SyntaxTree.fromBuffers([manager.assignText("src", text)], manager, bag)
     compilation = slang.ast.Compilation(bag)
     compilation.addSyntaxTree(tree)
+    bodies = [top.body for top in compilation.getRoot().topInstances]
+    return process_records(slang, bodies, lambda _buffer: text, lambda _position: {}, descend=True)
+
+
+def process_records(slang, bodies, text_of, locate, descend=False):
+    """Assignment records with separate LHS/RHS/guard/clock/reset source spans for the given scope bodies.
+
+    text_of(buffer_id) gives the source text; locate(position) adds artifact/line to each span. Child
+    instances are walked only when descend is set, so an instance row keeps just its own processes.
+    Clock/reset are set only when the sensitivity list and the outermost `if` condition give evidence:
+    a reset is an event signal that is the outermost condition (optionally negated); a clock is the
+    single remaining event. Otherwise the role is left out (unknown)."""
     records = []
+    alias = getattr(slang.ast, "NetAliasSymbol", None)
+    primitive = getattr(slang.ast, "PrimitiveInstanceSymbol", None)
 
     def item(node):
         rng = node.sourceRange
-        return dict(text=text[rng.start.offset:rng.end.offset], span=dict(start=rng.start.offset, end=rng.end.offset))
+        text = text_of(rng.start.buffer)
+        return dict(text=text[rng.start.offset:rng.end.offset],
+                    span=dict(start=rng.start.offset, end=rng.end.offset, **locate(rng.start)))
 
     def assign_record(node, kind, guard, clock, reset):
-        return dict(id="p%d" % len(records), kind=kind, lhs=item(node.left), rhs=item(node.right),
+        compound = getattr(node, "op", None) is not None
+        rhs = item(node.right.right if compound else node.right)
+        return dict(id="p%d" % len(records), kind=kind, lhs=item(node.left), rhs=rhs,
+                    guard=guard, clock=clock, reset=reset, **({"compound": True} if compound else {}))
+
+    def unknown_record(guard=None, clock=None, reset=None):
+        return dict(id="p%d" % len(records), kind="unknown_statement", lhs=None, rhs=None,
                     guard=guard, clock=clock, reset=reset)
 
     def walk(stmt, guard, clock, reset, top):
@@ -936,8 +1016,12 @@ def extract_processes(text):
             for index, sub in enumerate(stmt.list):
                 walk(sub, guard, clock, reset, top if index == 0 else None)
             return
+        if name == "ExpressionStatement" and type(stmt.expr).__name__ != "AssignmentExpression":
+            records.append(unknown_record(guard, clock, reset))
+            return
         if name != "ExpressionStatement":
-            guard = dict(unknown=True)
+            selector = {"selector": item(stmt.expr)} if name == "CaseStatement" else {}
+            guard = dict(unknown=True, **selector, **({"outer": guard} if guard else {}))
         found = []
 
         def visitor(node):
@@ -955,26 +1039,26 @@ def extract_processes(text):
                 stmt, events = child.body, []
                 if type(stmt).__name__ == "TimedStatement":
                     timing = stmt.timing
-                    events = [item(e.expr) for e in (getattr(timing, "events", None) or [timing])
-                              if hasattr(e, "expr")]
+                    raw = [e for e in (getattr(timing, "events", None) or [timing]) if hasattr(e, "expr")]
+                    if raw and all(str(e.edge) in EDGE_KINDS for e in raw):
+                        events = [item(e.expr) for e in raw]
                     stmt = stmt.stmt
                 walk(stmt, None, events[0] if len(events) == 1 else None, None, events or None)
             elif isinstance(child, slang.ast.InstanceSymbol):
-                collect(child.body)
+                if descend:
+                    collect(child.body)
             elif isinstance(child, (slang.ast.GenerateBlockSymbol,)) and not child.isUninstantiated:
                 collect(child)
             elif isinstance(child, slang.ast.GenerateBlockArraySymbol):
                 for entry in child.entries:
                     collect(entry)
+            elif alias is not None and isinstance(child, alias):
+                records.append(dict(id="p%d" % len(records), kind="alias"))
+            elif primitive is not None and isinstance(child, primitive):
+                records.append(unknown_record())
 
-    for top in compilation.getRoot().topInstances:
-        collect(top.body)
-    alias = getattr(slang.ast, "NetAliasSymbol", None)
-    if alias is not None:
-        for top in compilation.getRoot().topInstances:
-            for child in top.body:
-                if isinstance(child, alias):
-                    records.append(dict(id="p%d" % len(records), kind="alias"))
+    for body in bodies:
+        collect(body)
     return records
 
 

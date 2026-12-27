@@ -584,6 +584,15 @@ class ReresolutionTests(unittest.TestCase):
         self.assertEqual(ed.reresolution_candidates(None, None), [])
         self.assertEqual(ed.reresolution_candidates({'items': ['x', {}]}, [5]), [])
 
+    def test_change_impact_carries_reresolution_when_current_items_given(self):
+        now = [ITEMS[0], dict(path='top.v0', parent='top', module='leaf', artifactId='F2')]
+        r = ed.change_impact(stored(DATA), deepcopy(DATA), current_items=now)
+        self.assertEqual([x['oldPath'] for x in r['reresolution']], ['top.u0', 'top.u1'])
+        self.assertTrue(all(x['autoReplaced'] is False and x['candidates'] == ['top.v0'] for x in r['reresolution']))
+
+    def test_change_impact_without_current_items_has_no_reresolution(self):
+        self.assertEqual(ed.change_impact(stored(DATA), deepcopy(DATA))['reresolution'], [])
+
 
 class StagedImpactTests(unittest.TestCase):
     def stages(self, result):
@@ -1006,8 +1015,20 @@ class ConnectionIRTests(unittest.TestCase):
         self.assertEqual(text[raw["d"]["actualSpan"]["start"]:raw["d"]["actualSpan"]["end"]], "a")
         self.assertEqual((rows["d"]["certainty"], rows["d"]["bitMapping"][0]["length"]), ("exact", 8))
         self.assertEqual(rows["q"]["direction"], "output")
-        self.assertEqual(rows["w"]["conversion"][-1]["kind"], "unknown")
+        self.assertEqual((rows["w"]["conversion"], rows["w"]["certainty"]), ([], "exact"))
         self.assertEqual(out["connectionIR"][ids["top"]], [])
+
+    def test_real_frontend_part_select_uses_declared_range_of_parent_signal(self):
+        text = ("module leaf(input [3:0] d); endmodule\n"
+                "module top; wire [7:0] b; wire [0:7] c; leaf u(.d(b[5:2])); leaf v(.d(c[0:3])); endmodule\n")
+        out = ed.from_result(compile_text(text), top="top")
+        ids = {i["displayPath"]: i["instanceId"] for i in out["instances"]}
+        descending = out["connectionIR"][ids["top.u"]][0]
+        ascending = out["connectionIR"][ids["top.v"]][0]
+        self.assertEqual((descending["certainty"], descending["bitMapping"][0]["sourceLsbOffset"],
+                          descending["bitMapping"][0]["sourceDeclaredRange"]), ("exact", 2, {"left": 5, "right": 2}))
+        self.assertEqual((ascending["certainty"], ascending["bitMapping"][0]["sourceLsbOffset"],
+                          ascending["bitMapping"][0]["sourceDeclaredRange"]), ("exact", 4, {"left": 0, "right": 3}))
 
     def test_connection_ir_is_keyed_by_instance_id_not_display_path(self):
         out = ed.from_result(compile_text("module leaf(input a); endmodule\n"
@@ -1030,6 +1051,66 @@ class ConnectionIRTests(unittest.TestCase):
         self.assertEqual(conv({}), [("truncate", 4)])
         self.assertEqual(conv({"N": "8"}), [])
         self.assertEqual(ed.from_result(None)["connectionIR"], {})
+
+    def test_undeclared_type_connection_is_unresolved_not_exact(self):
+        out = ed.from_result(compile_text("module leaf(input [3:0] d); endmodule\n"
+                                          "module top; missing_t x; leaf u(.d(x)); endmodule\n"), top="top")
+        ids = {i["displayPath"]: i["instanceId"] for i in out["instances"]}
+        ir = out["connectionIR"][ids["top.u"]][0]
+        self.assertEqual((ir["state"], ir["certainty"], ir["reason"], ir["bitMapping"]),
+                         ("unresolved", "unknown", "connection_unresolved", None))
+
+    def test_element_select_of_unpacked_or_multidimensional_signal_is_unknown(self):
+        for decl, actual in (("wire [3:0] m [2]", "m[1]"), ("wire [1:0][3:0] p", "p[1]")):
+            out = ed.from_result(compile_text("module leaf(input [3:0] d); endmodule\n"
+                                              "module top; %s; leaf u(.d(%s)); endmodule\n" % (decl, actual)),
+                                 top="top")
+            ids = {i["displayPath"]: i["instanceId"] for i in out["instances"]}
+            ir = out["connectionIR"][ids["top.u"]][0]
+            self.assertEqual(ir["sourceEndpoints"][0]["selection"], "packed_slice")
+            self.assertEqual((ir["certainty"], ir["bitMapping"]), ("unknown", None))
+
+    def test_connection_list_beyond_the_limit_is_reported(self):
+        ports = ", ".join("input p%d" % i for i in range(101))
+        conns = ", ".join(".p%d(1'b0)" % i for i in range(101))
+        out = ed.from_result(compile_text("module leaf(%s); endmodule\nmodule top; leaf u(%s); endmodule\n"
+                                          % (ports, conns)), top="top")
+        ids = {i["displayPath"]: i["instanceId"] for i in out["instances"]}
+        self.assertEqual(len(out["connectionIR"][ids["top.u"]]), 100)
+        self.assertIn("connections-truncated", [d["code"] for d in out["diagnostics"]])
+
+
+class GuardChainTests(unittest.TestCase):
+    TEXT = ("module top(input a, input b, input c, output reg q);\n"
+            "always @* if (a) begin if (b) q = 1; else q = 0; end\n"
+            "always @* case (c) 1: q = a; default: q = b; endcase\n"
+            "endmodule\n")
+
+    def records(self):
+        return {r["rhs"]["text"]: r for r in ed.extract_processes(self.TEXT)}
+
+    def test_nested_if_keeps_outer_condition_with_its_span(self):
+        guards = classify_process(self.records()["1"])["guards"]
+        self.assertEqual([g["text"] for g in guards], ["b", "a"])
+        self.assertEqual(self.TEXT[guards[1]["start"]:guards[1]["end"]], "a")
+        self.assertNotIn("negated", guards[1])
+
+    def test_else_branch_is_negated_and_keeps_outer_condition(self):
+        guards = classify_process(self.records()["0"])["guards"]
+        self.assertEqual((guards[0]["text"], guards[0].get("negated")), ("b", True))
+        self.assertEqual(guards[1]["text"], "a")
+
+    def test_case_guard_is_unknown_with_selector_span(self):
+        info = classify_process(self.records()["a"])
+        self.assertEqual(info["certainty"], "unknown")
+        selector = info["guards"][0]["selector"]
+        self.assertEqual(self.TEXT[selector["start"]:selector["end"]], "c")
+
+    def test_case_selector_and_expression_operands_are_loads(self):
+        deps = classify_driver_load(ed.extract_processes(self.TEXT))
+        self.assertIn("c", deps["loads"])
+        self.assertIn("a", deps["loads"])
+        self.assertFalse(deps["loadsComplete"])
 
 
 class ProcessExtractionTests(unittest.TestCase):
@@ -1097,12 +1178,13 @@ class ProcessExtractionTests(unittest.TestCase):
         records = ed.extract_processes(src)
         self.assertEqual(len(records), 2)
         for rec in records:
-            self.assertEqual(rec["guard"], {"unknown": True})
+            self.assertTrue(rec["guard"]["unknown"])
+            self.assertEqual(rec["guard"]["selector"]["text"], "s")
             info = classify_process(rec)
             self.assertEqual(info["certainty"], "unknown")
             self.assertEqual(info["diagnostics"], [{"code": "guard_not_evaluated"}])
         loads = classify_driver_load(records)["loads"]
-        self.assertNotIn("s", loads)
+        self.assertEqual(sorted(loads["s"]), ["p0", "p1"])
 
     def test_nested_if_keeps_outer_condition_in_guard_chain(self):
         src = ("module t(input c, input a, input b, output reg q);\n"
@@ -1119,6 +1201,70 @@ class ProcessExtractionTests(unittest.TestCase):
         self.assertEqual((r["ordering"], r["timing"]), ("unspecified", "not_modeled"))
         self.assertEqual(r["multipleDrivers"], ["q"])
         self.assertIn("d", r["loads"])
+
+
+class UnknownReadTests(unittest.TestCase):
+    def test_complete_reads_are_reported_complete(self):
+        r = classify_driver_load(ed.extract_processes("module t(input a, output w); assign w = a; endmodule\n"))
+        self.assertEqual((r["loads"], r["loadsComplete"], r["unknownLoadProcesses"]), ({"a": ["p0"]}, True, []))
+
+    def test_function_and_operator_reads_are_unknown_not_dropped(self):
+        src = ("module t(input a, input b, input i, input s, output reg q, output w, output reg r);\n"
+               "function automatic logic f(input logic x); return x; endfunction\n"
+               "assign w = a & b;\n"
+               "always_comb case (s) 1'b1: r = i; default: r = 1'b0; endcase\n"
+               "always_comb q = f(b);\n"
+               "endmodule\n")
+        records = ed.extract_processes(src)
+        r = classify_driver_load(records)
+        self.assertFalse(r["loadsComplete"])
+        self.assertEqual(sorted(r["unknownLoadProcesses"]), sorted(rec["id"] for rec in records))
+        self.assertEqual(r["loads"]["s"], ["p1", "p2"])
+        self.assertNotIn("a", r["loads"])
+        self.assertNotIn("b", r["loads"])
+
+    def test_dynamic_index_keeps_base_signal_as_unknown_load(self):
+        r = classify_driver_load(ed.extract_processes(
+            "module t(input [3:0] b, input [1:0] i, output reg q);\nalways_comb q = b[i];\nendmodule\n"))
+        self.assertEqual(r["loads"]["b"], ["p0"])
+        self.assertEqual(r["unknownLoadProcesses"], ["p0"])
+
+    def test_missing_rhs_is_not_complete(self):
+        r = classify_driver_load([dict(id="p0", kind="continuous", lhs=dict(text="w", span=dict(start=0, end=1)))])
+        self.assertEqual((r["loadsComplete"], r["unknownLoadProcesses"]), (False, ["p0"]))
+
+
+class ProductionProcessTests(unittest.TestCase):
+    TEXT = ("module leaf(input clk, input a, output reg y);\n"
+            "always @(posedge clk) y <= a;\nendmodule\n"
+            "module top(input clk, input a, output w);\n"
+            "leaf u(.clk(clk), .a(a), .y(w));\nassign w = a;\nendmodule\n")
+
+    def setUp(self):
+        self.result = compile_text(self.TEXT)
+        self.out = ed.from_result(self.result, top="top")
+        self.ids = {i["displayPath"]: i["instanceId"] for i in self.out["instances"]}
+
+    def test_child_instance_keeps_its_own_processes_with_spans(self):
+        self.assertEqual(self.result["status"], "elaborated", self.result.get("diagnostics"))
+        child = self.out["processes"][self.ids["top.u"]]
+        self.assertEqual([p["statementKind"] for p in child], ["nonblocking_assign"])
+        lhs = child[0]["spans"]["lhs"]
+        self.assertEqual((lhs["text"], self.TEXT[lhs["start"]:lhs["end"]], lhs["line"]), ("y", "y", 2))
+        self.assertIn("artifactId", lhs)
+        self.assertEqual(self.out["dependencies"][self.ids["top.u"]]["loads"], {"a": [child[0]["id"]]})
+
+    def test_parent_instance_gets_only_its_own_continuous_assign(self):
+        parent = self.out["processes"][self.ids["top"]]
+        self.assertEqual([p["statementKind"] for p in parent], ["continuous_assign"])
+        self.assertEqual(self.out["dependencies"][self.ids["top"]]["loadsComplete"], True)
+
+    def test_blocking_and_nonblocking_drivers_are_distinguished(self):
+        result = compile_text("module top(input clk, input a); logic r;\n"
+                              "always @(posedge clk) r <= a;\nalways @(posedge clk) r = ~a;\nendmodule\n")
+        self.assertEqual(result["status"], "elaborated", result.get("diagnostics"))
+        driver = {d["signal"]: d for d in result["drivers"]}["top.r"]
+        self.assertEqual((driver["kind"], driver["assignments"]), ("procedural", ["blocking", "nonblocking"]))
 
 
 class AliasTests(unittest.TestCase):
@@ -1155,6 +1301,12 @@ class StructuredIdentityTests(unittest.TestCase):
         rows = ed.reresolution_candidates(dict(items=[escaped, nested]), [nested])
         self.assertEqual([(r['oldArtifactId'], r['status']) for r in rows], [('F2', 'candidates')])
 
+    def test_same_instance_id_with_changed_definition_is_present_not_a_candidate(self):
+        top = dict(kind='instance', name='top')
+        before = self.row([top, dict(kind='instance', name='u0')], 'F2', module='leaf')
+        after = self.row([top, dict(kind='instance', name='u0')], 'F3', module='other')
+        self.assertEqual(ed.reresolution_candidates(dict(items=[before]), [after]), [])
+
     def test_quality_gate_flags_only_repeated_identities(self):
         top = dict(kind='instance', name='top')
         escaped = self.row([top, dict(kind='instance', name='a.b')], 'F2')
@@ -1173,6 +1325,75 @@ class ParameterValueLimitTests(unittest.TestCase):
     def test_value_limit_keeps_exactly_256_and_refuses_longer_text(self):
         self.assertEqual(elaboration._bounded('x' * 256), 'x' * 256)
         self.assertIsNone(elaboration._bounded('x' * 257))
+
+
+class FrontendAuditTests(unittest.TestCase):
+    LEAF = "module leaf(input [7:0] d, input [3:0] e, output [3:0] q); endmodule\n"
+
+    def test_signed_implicit_conversion_keeps_source_and_sign_extends(self):
+        text = ("module leaf(input [7:0] d); endmodule\n"
+                "module top; logic signed [3:0] s; leaf u(.d(s)); endmodule\n")
+        out = ed.from_result(compile_text(text), top="top")
+        ids = {i["displayPath"]: i["instanceId"] for i in out["instances"]}
+        ir = out["connectionIR"][ids["top.u"]][0]
+        self.assertEqual([e["portOrSignalRef"] for e in ir["sourceEndpoints"]], ["s"])
+        self.assertEqual(ir["conversion"], [dict(kind="sign_extend", fromWidth=4, toWidth=8)])
+        self.assertEqual(ir["certainty"], "exact")
+
+    def test_output_port_drives_the_actual_with_truncation(self):
+        text = ("module leaf(output [7:0] q); endmodule\n"
+                "module top; wire [3:0] o; leaf u(.q(o)); endmodule\n")
+        out = ed.from_result(compile_text(text), top="top")
+        ids = {i["displayPath"]: i["instanceId"] for i in out["instances"]}
+        ir = out["connectionIR"][ids["top.u"]][0]
+        self.assertEqual(ir["direction"], "output")
+        self.assertEqual([(e["portOrSignalRef"], e["selection"]) for e in ir["sourceEndpoints"]], [("q", "whole")])
+        self.assertEqual([e["portOrSignalRef"] for e in ir["targetEndpoints"]], ["o"])
+        self.assertEqual(ir["conversion"], [dict(kind="truncate", fromWidth=8, toWidth=4)])
+        self.assertEqual([(s["sourceLsbOffset"], s["targetLsbOffset"], s["length"]) for s in ir["bitMapping"]],
+                         [(0, 0, 4)])
+
+    def test_connection_style_is_kept_in_the_production_ir(self):
+        text = self.LEAF + "module top; wire [7:0] d; wire [3:0] e; wire [3:0] q; leaf u(.d, .e(e), .q(q)); endmodule\n"
+        out = ed.from_result(compile_text(text), top="top")
+        ids = {i["displayPath"]: i["instanceId"] for i in out["instances"]}
+        styles = {c["port"]: c["connectionStyle"] for c in out["connectionIR"][ids["top.u"]]}
+        self.assertEqual(styles, {"d": "implicit_name", "e": "named", "q": "named"})
+        wild = ed.from_result(compile_text(self.LEAF + "module top; wire [7:0] d; wire [3:0] e; wire [3:0] q; "
+                                           "leaf u(.*); endmodule\n"), top="top")
+        wild_ids = {i["displayPath"]: i["instanceId"] for i in wild["instances"]}
+        self.assertEqual({c["connectionStyle"] for c in wild["connectionIR"][wild_ids["top.u"]]}, {"implicit_all"})
+
+    def test_compound_assignment_rhs_is_the_operand_and_the_target_is_also_read(self):
+        records = ed.extract_processes("module t(input a, output reg y);\nalways_comb y += a;\nendmodule\n")
+        self.assertEqual(records[0]["rhs"]["text"], "a")
+        r = classify_driver_load(records)
+        self.assertEqual((sorted(r["loads"]), r["loadsComplete"]), (["a", "y"], True))
+
+    def test_level_sensitive_event_is_not_a_clock_or_reset(self):
+        rec = ed.extract_processes("module t(input a, output reg y);\nalways @(a) y = a;\nendmodule\n")[0]
+        self.assertEqual((rec["clock"], rec["reset"]), (None, None))
+
+    def test_task_call_is_an_unknown_statement_not_a_fake_assignment(self):
+        src = ("module t(input a, output reg y); task automatic f(input x, output z); z = x; endtask\n"
+               "always_comb begin f(a, y); end\nendmodule\n")
+        records = ed.extract_processes(src)
+        self.assertEqual([r["kind"] for r in records], ["unknown_statement"])
+        r = classify_driver_load(records)
+        self.assertEqual((r["loadsComplete"], r["unknownLoadProcesses"], r["drivers"]), (False, ["p0"], {}))
+
+    def test_gate_primitive_and_alias_make_the_load_set_incomplete(self):
+        gate = classify_driver_load(ed.extract_processes(
+            "module t(input a, input b, output y); and g(y, a, b); endmodule\n"))
+        self.assertEqual((gate["loadsComplete"], gate["unknownDriverProcesses"]), (False, ["p0"]))
+        alias = classify_driver_load(ed.extract_processes("module t(input y, output x); alias x = y; endmodule\n"))
+        self.assertFalse(alias["loadsComplete"])
+
+    def test_dynamic_left_index_reads_are_not_reported_complete(self):
+        records = ed.extract_processes("module t(input [1:0] i, input y, output reg [3:0] a);\n"
+                                       "always_comb a[i] = y;\nendmodule\n")
+        r = classify_driver_load(records)
+        self.assertEqual((r["drivers"], r["loadsComplete"], r["unknownLoadProcesses"]), ({"a": ["p0"]}, False, ["p0"]))
 
 
 if __name__ == '__main__':
