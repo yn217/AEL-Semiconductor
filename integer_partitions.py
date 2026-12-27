@@ -22,6 +22,18 @@ def digest(value):
                                      ensure_ascii=False).encode()).hexdigest()
 
 
+class UnsupportedInput(ValueError):
+    pass
+
+
+def propose_contract(**kwargs):
+    try:
+        return propose(**kwargs)
+    except UnsupportedInput as exc:
+        return dict(version=VERSION, status="unknown", reason=str(exc), partitions=[],
+                    intervalCoverage="not_computed")
+
+
 def propose(*, axis, lower, upper, comparisons, boundaries, context):
     if not isinstance(axis, str) or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_.-]{0,99}", axis):
         raise ValueError("Invalid axis")
@@ -33,8 +45,11 @@ def propose(*, axis, lower, upper, comparisons, boundaries, context):
     cuts = {lo, hi + 1}
     for item in comparisons:
         if not isinstance(item, dict) or set(item) != {"operator", "constant"} or item["operator"] not in OPS:
-            raise ValueError("Unsupported comparison")
-        value = integer(item["constant"])
+            raise UnsupportedInput("Unsupported comparison")
+        try:
+            value = integer(item["constant"])
+        except ValueError:
+            raise UnsupportedInput("Non-integer constant (arithmetic, X/Z or cast) needs typed analysis")
         if item["operator"] in ("<", ">="):
             cuts.add(value)
         elif item["operator"] in ("<=", ">"):
@@ -54,11 +69,13 @@ def propose(*, axis, lower, upper, comparisons, boundaries, context):
     for a, b in zip(cuts, cuts[1:]):
         parts.append(dict(id="PART-" + digest([scope, str(a), str(b - 1)])[:24],
                           lower=str(a), upper=str(b - 1),
+                          predicate=f"{a} <= {axis} <= {b - 1}",
                           representatives=list(dict.fromkeys((str(a), str(b - 1))))))
     # Sorted adjacent closed intervals cover the entire declared domain.
     assert parts and int(parts[0]["lower"]) == lo and int(parts[-1]["upper"]) == hi
     assert all(int(a["upper"]) + 1 == int(b["lower"]) for a, b in zip(parts, parts[1:]))
     return dict(version=VERSION, scopeDigest=scope, axis=axis, lower=lower, upper=upper,
+                domainPredicate=f"{lower} <= {axis} <= {upper}",
                 partitions=parts, domainSize=str(hi - lo + 1), status="draft",
                 intervalCoverage="complete_for_declared_integer_domain")
 
