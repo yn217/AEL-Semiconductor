@@ -51,10 +51,21 @@ class OfflineFailureDiagnostics(unittest.TestCase):
 
     def test_missing_link_is_a_violation(self):
         (self.project / ".sael/traces/TR-RTL-003-A.json").unlink()
-        code, out, err = self.check(1)
+        first, second = self.check(1), self.check(42)
+        self.assertEqual(first, second)
+        code, out, err = first
         self.assertEqual((code, err), (1, ""))
-        self.assertTrue(any(d["ruleId"] == "TRC-001" and d["blocking"]
+        self.assertTrue(any(d["ruleId"] == "TRC-001" and d["entityId"] == "REQ-FIFO-003-A" and d["blocking"]
                             for d in json.loads(out)["diagnostics"]))
+        coverage = subprocess.run(
+            [sys.executable, "-B", str(ROOT / "sael.py"), "--project", str(self.project),
+             "--format", "json", "coverage"], capture_output=True, encoding="utf-8", timeout=90,
+            env=dict(os.environ, PYTHONUTF8="1"))
+        self.assertEqual(coverage.returncode, 0, coverage.stderr)
+        rows = json.loads(coverage.stdout)["data"]["rows"]
+        matching = [r for r in rows if r["requirementId"] == "REQ-FIFO-003-A"]
+        self.assertTrue(matching)
+        self.assertTrue(all(not r["implementation"] for r in matching))
 
     def test_doctor_does_not_echo_import_exception(self):
         with patch.object(runtime_diagnostics.metadata, "version", return_value="1"), \
