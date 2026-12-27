@@ -19,6 +19,37 @@ def record(path):
 
 
 class ResolverTest(unittest.TestCase):
+    def test_page_lexical_context_and_markdown_cell_coordinates(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            md = Path(tmp) / "spec.md"
+            md.write_text('```sv\n| hidden |\n```\n| 😀 | `a|b` | x\\|y |\n', encoding="utf8")
+            source = open_source(md)
+            self.assertEqual(list(source_map(source, 2, 1)), [])
+            cells = list(source_map(source, 4, 1))
+            self.assertEqual([(s['startColumn'], s['endColumn']) for _, s in cells],
+                             [(3, 4), (7, 12), (15, 19)])
+            sv = Path(tmp) / "code.sv"
+            sv.write_text('/*\nassign hidden = a;\n*/\nassign visible = b;\n', encoding="utf8")
+            source = open_source(sv)
+            self.assertEqual(list(source_map(source, 2, 1)), [])
+            self.assertEqual(next(source_map(source, 4, 1))[0], 'assign')
+
+    def test_multiline_relocation_after_indentation_shift(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            old = Path(tmp) / 'old.sv'
+            old.write_text('  assign a =\n b;\n', encoding='utf8')
+            baseline = open_source(old)
+            anchor = dict(locator=dict(type='range', textHash=sha256(b'assign a =\n b;').hexdigest()),
+                          snapshot=dict(contentHash=baseline.hash, span=dict(startLine=1, startColumn=3,
+                                      endLine=2, endColumn=4)))
+            self.assertEqual(resolve(baseline, anchor)['status'], 'resolved')
+            new = Path(tmp) / 'new.sv'
+            new.write_text('// moved\n      assign a =\n b;\n', encoding='utf8')
+            result = resolve(open_source(new), anchor)
+            self.assertEqual(result['span'], dict(startLine=2, startColumn=7, endLine=3, endColumn=4))
+            new.write_text('/*\n      assign a =\n b;\n*/\n', encoding='utf8')
+            self.assertIsNone(resolve(open_source(new), anchor)['span'])
+
     def test_multiline_relocation_ignores_inline_block_comment(self):
         with tempfile.TemporaryDirectory() as tmp:
             original = Path(tmp) / "original.sv"
