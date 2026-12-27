@@ -1,8 +1,11 @@
 """docs/96 8.2 measurement record (per-condition 30 trials, cold/warm separation, raw data kept)
 and 8.3 scale/anomaly rules (pure decisions; unknown inputs yield 'unknown').
 """
+import ctypes
 import hashlib
 import json
+import os
+import platform
 from itertools import islice
 from pathlib import Path
 from performance_summary import summarize_trials
@@ -43,6 +46,54 @@ def build_measurement(metric, mode, trials, *, warmup_count, cache_clear_method,
                 environmentRecorded=bool(environment),
                 failedCount=sum(summary['counts'][k] for k in ('failed', 'timeout', 'interrupted', 'unverified')),
                 summary=summary, rawTrials=[dict(t) for t in trials])
+
+
+REFERENCE_CPU_COUNT = 8
+REFERENCE_RAM_BYTES = 32 * 2**30
+
+
+def total_ram_bytes():
+    if os.name == 'nt':
+        class MemoryStatus(ctypes.Structure):
+            _fields_ = [('length', ctypes.c_ulong), ('load', ctypes.c_ulong),
+                        ('totalPhys', ctypes.c_ulonglong), ('availPhys', ctypes.c_ulonglong),
+                        ('totalPageFile', ctypes.c_ulonglong), ('availPageFile', ctypes.c_ulonglong),
+                        ('totalVirtual', ctypes.c_ulonglong), ('availVirtual', ctypes.c_ulonglong),
+                        ('availExtendedVirtual', ctypes.c_ulonglong)]
+        status = MemoryStatus()
+        status.length = ctypes.sizeof(status)
+        if not ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status)):
+            return None
+        return int(status.totalPhys)
+    try:
+        return os.sysconf('SC_PHYS_PAGES') * os.sysconf('SC_PAGE_SIZE')
+    except (ValueError, OSError):
+        return None
+
+
+def collect_environment(*, storage=None, browser=None, build_digest=None):
+    """Hardware/OS facts; storage, browser and build digest are recorded only when supplied."""
+    return dict(os=platform.platform(), cpuCount=os.cpu_count(), ramBytes=total_ram_bytes(),
+                storage=storage, browser=browser, buildDigest=build_digest)
+
+
+def compare_reference(environment):
+    """docs/96 8.1 reference: 8core+, RAM 32GB, SSD, Chromium; each unknown or lower item is a difference."""
+    differences = []
+    cpu = environment.get('cpuCount')
+    if cpu is None:
+        differences.append('cpu_unknown')
+    elif cpu < REFERENCE_CPU_COUNT:
+        differences.append('cpu_below_reference')
+    ram = environment.get('ramBytes')
+    if ram is None:
+        differences.append('ram_unknown')
+    elif ram < REFERENCE_RAM_BYTES:
+        differences.append('ram_below_reference')
+    for key in ('storage', 'browser', 'buildDigest'):
+        if not environment.get(key):
+            differences.append(key + '_unknown')
+    return dict(matchesReference=not differences, differences=differences)
 
 
 def group_by_condition(records):

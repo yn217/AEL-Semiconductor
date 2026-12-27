@@ -39,6 +39,17 @@ class PerformanceScaleTests(unittest.TestCase):
     def test_missing_environment_flagged(self):
         self.assertFalse(self.build()['environmentRecorded'])
 
+    def test_reference_environment_matches_only_when_all_items_recorded(self):
+        full = dict(cpuCount=8, ramBytes=32 * 2**30, storage='ssd', browser='msedge 159', buildDigest='sha256:aa')
+        self.assertEqual(ps.compare_reference(full), dict(matchesReference=True, differences=[]))
+
+    def test_reference_environment_lists_each_difference(self):
+        low = dict(cpuCount=4, ramBytes=16 * 2**30, storage=None, browser='msedge 159', buildDigest=None)
+        self.assertEqual(ps.compare_reference(low)['differences'],
+                         ['cpu_below_reference', 'ram_below_reference', 'storage_unknown', 'buildDigest_unknown'])
+        self.assertEqual(ps.compare_reference(dict())['differences'],
+                         ['cpu_unknown', 'ram_unknown', 'storage_unknown', 'browser_unknown', 'buildDigest_unknown'])
+
     def test_requires_warmup_and_cache_clear(self):
         for kw in (dict(warmup_count=None), dict(warmup_count=-1), dict(cache_clear_method=' ')):
             with self.subTest(kw=kw), self.assertRaises(ValueError):
