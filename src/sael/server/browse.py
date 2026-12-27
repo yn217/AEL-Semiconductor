@@ -1886,6 +1886,66 @@ class BrowseIndex:
                 future.set_result(edge_index)
         elif edge_index is None:
             edge_index = future.result()
+        offscreen = None
+        if grouped and source_artifact and source_first is not None:
+            # Count destination ranges outside the viewport without returning or
+            # scanning all edges on every scroll. Only count owners with a valid
+            # source in the displayed specification artifact.
+            from bisect import bisect_left, bisect_right
+            summary_key = (key, source_artifact)
+            with impact["_rangeLock"]:
+                summaries = impact.setdefault("edgeDirectionIndexes", OrderedDict())
+                builds = impact.setdefault("edgeDirectionBuilds", {})
+                summary = summaries.get(summary_key)
+                if summary is not None:
+                    summaries.move_to_end(summary_key)
+                future = builds.get(summary_key)
+                build = summary is None and future is None
+                if build:
+                    future = builds[summary_key] = Future()
+            if build:
+                try:
+                    owners = {}
+                    starts, rows = [], []
+                    for row in edge_index.rows:
+                        begin, end, anchor, trace, owner = row
+                        if owner not in owners:
+                            owners[owner] = any(
+                                self.anchors.get(aid, {}).get("valid") and
+                                self.anchors[aid]["artifact"] == source_artifact
+                                for aid in self.records.get(owner, {}).get("sourceAnchors", ()))
+                        if owners[owner]:
+                            starts.append(begin)
+                            rows.append(row)
+                    end_rows = sorted(rows, key=lambda row: row[1])
+                    summary = starts, rows, [row[1] for row in end_rows], end_rows
+                except BaseException as exc:
+                    with impact["_rangeLock"]:
+                        builds.pop(summary_key, None)
+                        future.set_exception(exc)
+                    raise
+                with impact["_rangeLock"]:
+                    summaries[summary_key] = summary
+                    while len(summaries) > 4:
+                        summaries.popitem(last=False)
+                    builds.pop(summary_key, None)
+                    future.set_result(summary)
+            elif summary is None:
+                summary = future.result()
+            starts, rows, ends, end_rows = summary
+            above = bisect_right(ends, (first, 1))
+            below_start = bisect_left(starts, (last + 1, 1))
+            def jump_target(row):
+                anchor, owner = row[2], row[4]
+                return dict(artifact=anchor["artifact"], span=anchor["snapshot"]["span"], owner=owner)
+            offscreen = dict(above=above, below=len(starts) - below_start, state=state, artifact=artifact,
+                             aboveTarget=jump_target(end_rows[above - 1]) if above else None,
+                             belowTarget=jump_target(rows[below_start]) if below_start < len(rows) else None)
+        def grouped_result(groups, overflow):
+            result = dict(groups=list(groups.values()), overflow=overflow)
+            if offscreen is not None:
+                result["offscreen"] = offscreen
+            return result
         def source_window(owner):
             key = (owner, source_artifact)
             with impact["_rangeLock"]:
@@ -2035,18 +2095,18 @@ class BrowseIndex:
                 group_key = (owner, trace)
                 if group_key not in groups:
                     if direct_only and len(groups) >= 3:
-                        return dict(groups=list(groups.values()), overflow=True)
+                        return grouped_result(groups, True)
                     if dest_count >= 8 or source_count >= 8:
-                        return dict(groups=list(groups.values()), overflow=True)
+                        return grouped_result(groups, True)
                     visible = sources[:8 - source_count]
                     groups[group_key] = dict(owner=owner, trace=trace, state=state,
                                              sources=[endpoint(s) for s in visible], destinations=[])
                     source_count += len(visible)
                     if len(visible) < len(sources):
                         groups[group_key]["destinations"].append(endpoint(anchor))
-                        return dict(groups=list(groups.values()), overflow=True)
+                        return grouped_result(groups, True)
                 if dest_count >= 8:
-                    return dict(groups=list(groups.values()), overflow=True)
+                    return grouped_result(groups, True)
                 groups[group_key]["destinations"].append(endpoint(anchor))
                 dest_count += 1
                 continue
@@ -2056,7 +2116,7 @@ class BrowseIndex:
                 # the overlay can draw. It is not itself rendered.
                 if len(edges) == 9:
                     return edges
-        return dict(groups=list(groups.values()), overflow=False) if grouped else edges
+        return grouped_result(groups, False) if grouped else edges
 
     def verification_impact(self, rid, artifact_kind=None, approved_only=False, include_candidate=False):
         if rid not in self.records or self.records[rid]["kind"] != "Requirement":

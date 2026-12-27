@@ -78,6 +78,32 @@ export function setupLinkOverlay(){
   retry.hidden=true
   button.after(retry)
   retry.onclick=()=>window.dispatchEvent(new CustomEvent('sael:trace-retry'))
+  const directionControls=document.createElement('span')
+  directionControls.className='trace-direction-controls'
+  directionControls.setAttribute('aria-label','RTL画面外の関連範囲')
+  directionControls.hidden=true
+  const directionButtons=['above','below'].map(direction=>{
+    const b=document.createElement('button')
+    b.type='button';directionControls.append(b)
+    b.onclick=()=>{
+      const target=traceState?.edges?.offscreen?.[direction+'Target']
+      if(target)window.dispatchEvent(new CustomEvent('sael:source-jump',{detail:{
+        artifact:target.artifact,span:target.span,search:true,relatedIds:[target.owner]}}))
+    }
+    return b
+  })
+  retry.after(directionControls)
+  function updateDirections(){
+    const summary=traceState?.edges?.offscreen
+    directionControls.hidden=!enabled||!summary||!(summary.above||summary.below)
+    for(const [index,direction] of ['above','below'].entries()){
+      const button=directionButtons[index], count=summary?.[direction]||0
+      const state=summary?.state==='proposed'?'候補':'承認済み'
+      button.textContent=(direction==='above'?'↑ 上':'↓ 下')+' '+state+' '+count
+      button.title='RTLの'+(direction==='above'?'上':'下')+'にある最寄りの関連範囲へ移動'
+      button.disabled=!count
+    }
+  }
   const panes=['spec','rtl','verification'].map(id=>document.getElementById(id))
   const ns='http://www.w3.org/2000/svg'
   const svg=document.createElementNS(ns,'svg')
@@ -357,6 +383,7 @@ export function setupLinkOverlay(){
   }
   button.addEventListener('click',()=>{
     enabled=!enabled
+    updateDirections()
     lastTraceFrame=''
     button.setAttribute('aria-pressed',String(enabled))
     schedule()
@@ -369,6 +396,7 @@ export function setupLinkOverlay(){
     geometryEpoch++;lastTraceFrame=''
     retry.hidden=true
     traceState=event.detail;indexPending=event.detail.indexState?.pending||0;indexError=!!event.detail.indexState?.error
+    updateDirections()
     if(indexPending)button.setAttribute('aria-busy','true');else button.removeAttribute('aria-busy')
     clearResolutions();schedule()
   })
