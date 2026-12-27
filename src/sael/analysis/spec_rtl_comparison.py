@@ -6,7 +6,7 @@ Mappings require explicit approval; nothing is inferred from RTL.
 """
 import re
 from boolean_trace_check import check_assignment, check_four_state
-from spec_expression import parse_expected
+from spec_expression import parse_condition, parse_expected
 from sv_adapter import _prepare_syntax
 
 SCOPE = 'same-name independent one-bit inputs; two-state and four-state exhaustive; combinational only'
@@ -26,6 +26,18 @@ def _code_only(source):
 def _rename(text, mapping):
     return re.sub(r'[A-Za-z_][A-Za-z0-9_]*',
                   lambda m: mapping.get(m.group(), m.group()), text)
+
+
+def _references(tree):
+    if tree.get('kind') == 'ref':
+        return {tree['text']}
+    refs = set()
+    for key in ('left', 'right', 'operand'):
+        if isinstance(tree.get(key), dict):
+            refs.update(_references(tree[key]))
+    for arg in tree.get('args', []):
+        refs.update(_references(arg))
+    return refs
 
 
 def compare_acceptance(acceptance, rtl_source, mapping=None, signal_widths=None):
@@ -74,6 +86,14 @@ def compare_acceptance(acceptance, rtl_source, mapping=None, signal_widths=None)
         return result('unknown', 'multiple continuous drivers for %s' % target)
     condition = _rename(acceptance['condition'], rename)
     expected = _rename(acceptance['expected'], rename)
+    rhs = re.fullmatch(r'\s*assign\s+\w+\s*=\s*(.+?);\s*', drivers[0], re.DOTALL)
+    try:
+        names = _references(parse_condition(condition)) | _references(parse_condition(rhs[1])) | {target}
+    except (ValueError, TypeError):
+        return result('unknown', 'unsupported expression')
+    if not isinstance(signal_widths, dict) or any(type(signal_widths.get(n)) is not int
+                                                  or signal_widths[n] != 1 for n in names):
+        return result('unknown', 'scalar widths must be established for every compared signal')
     two = check_assignment(condition, expected, drivers[0], signal_widths=signal_widths)
     four = check_four_state(condition, expected, drivers[0], signal_widths=signal_widths)
     detail = dict(twoState=two, fourState=four, rtlTarget=target)
