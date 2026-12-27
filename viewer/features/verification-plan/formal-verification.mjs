@@ -14,6 +14,25 @@ export function formalResultSummary(result,obligation={}){
   return {meaning,scope,status:result?.result||'NOT_RUN'}
 }
 
+// Only the solver's recorded depth identifies the target frame.
+export function renderBmcWitness(doc,host,result){
+  if(!Array.isArray(result.witness)||!result.witness.length)return false
+  const frames=result.witness,last=frames.length-1
+  const target=Number.isInteger(result.depth)&&result.depth>=0&&result.depth<=last?result.depth:null
+  let index=target??0
+  const make=(tag,text)=>{const el=doc.createElement(tag);el.textContent=text;return el}
+  const prev=make('button','前の時点'),next=make('button','次の時点'),jump=make('button','検出時点へ')
+  const range=make('input','');range.type='range';range.min='0';range.max=String(last)
+  range.setAttribute('aria-label','形式反例の時点')
+  const status=make('p',''),frame=make('pre','');status.setAttribute('role','status')
+  function show(i){index=Math.max(0,Math.min(last,i));range.value=String(index)
+    status.textContent='T'+index+' / T'+last+(index===target?' · Solver 検出時点':'')
+    frame.textContent=JSON.stringify(frames[index],null,2);prev.disabled=index===0;next.disabled=index===last}
+  prev.onclick=()=>show(index-1);next.onclick=()=>show(index+1);jump.onclick=()=>show(target??0)
+  jump.disabled=target===null;range.oninput=()=>show(Number(range.value))
+  host.append(prev,range,next,jump,status,frame);show(index);return true
+}
+
 export function formalLane(result){
   const cx=result&&result.counterexample
   if(!cx)return {origin:'formal',available:false,steps:[],unknown:['counterexample']}
@@ -196,7 +215,7 @@ export function setupLocalFormal({request,snapshot}){
     $('result').textContent=pretty({result,diagnostics:d.diagnostics,approximation:d.approximation,timeoutMs:d.timeoutMs,
       scope:d.obligation.mode||'STATIC',bound:d.obligation.bound??null})
     const lane=$('witness');lane.replaceChildren(node('strong','形式反例 / Solver witness'))
-    if(Array.isArray(r.witness))r.witness.forEach((frame,i)=>lane.append(node('p','T'+i+' · '+pretty(frame))))
+    if(Array.isArray(r.witness))renderBmcWitness(document,lane,r)
     else if(r.witness)lane.append(node('pre',pretty(r.witness)))
     else lane.append(node('p','反例なし、または未取得'))
     lane.append(node('small','シミュレーション波形は別の実行証跡です。'))
