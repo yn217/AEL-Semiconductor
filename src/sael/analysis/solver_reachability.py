@@ -318,6 +318,10 @@ def witness_table(task, result):
     witness = result.get('witness')
     if result.get('status') != 'sat' or witness is None:
         return None
+    if (isinstance(witness, list) and witness and isinstance(witness[0], dict)
+            and 'variableId' in witness[0] and ('variables' in task or 'states' in task)):
+        from .solver_witness_view import project_witness
+        return project_witness(task, result)['table']
     steps = _steps(witness)
     names = sorted(steps[0]) if steps else []
     return dict(lane=LANE, origin='solver', simulated=False, evidence=False, taskId=result.get('taskId'),
