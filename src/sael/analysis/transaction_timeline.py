@@ -6,6 +6,7 @@ base are never ordered, and no ordering rule between events is assumed. Undecida
 
 EVENT_KINDS = ("request", "accept", "start", "complete", "response", "stall", "retry", "abort", "reset")
 from collections import Counter
+import re
 ORIGINS = ("expected", "observed", "solver_candidate")
 REQUIRED = ("id", "transactionRef", "instanceRef", "domainRef", "eventKind", "origin")
 OPTIONAL = ("localEdge", "phase", "absoluteTime", "artifactRef")
@@ -63,6 +64,49 @@ def compare_local_edge(a, b):
     return dict(order="before" if x < y else "after" if x > y else "same", basis="same_domain_local_edge")
 
 
+EVENT_PHASES = ("pre_sample", "sampled", "post_update")
+
+
+def compare_event_refs(a, b, *, basis="local_edges", tick_context=None):
+    """Compare EXT-111 event coordinates without inferring cross-domain order.
+
+    absoluteTick is a canonical decimal string in the shared manifest context.
+    Simultaneous edges in different domains have no ordering within the tick.
+    """
+    def valid(ref):
+        return (isinstance(ref, dict) and _text(ref.get("domainRef"))
+                and _int(ref.get("localEdge")) and ref["localEdge"] >= 0
+                and ref.get("phase") in EVENT_PHASES
+                and ("absoluteTick" not in ref or isinstance(ref["absoluteTick"], str)
+                     and re.fullmatch(r"0|[1-9][0-9]*", ref["absoluteTick"]) is not None))
+
+    def order(x, y):
+        return "before" if x < y else "after" if x > y else "same"
+
+    if not valid(a) or not valid(b):
+        return dict(order="unknown", basis="invalid_event_ref")
+    same_domain = a["domainRef"] == b["domainRef"]
+    if basis == "local_edges":
+        if not same_domain:
+            return dict(order="unknown", basis="different_domain")
+        x = (a["localEdge"], EVENT_PHASES.index(a["phase"]))
+        y = (b["localEdge"], EVENT_PHASES.index(b["phase"]))
+        return dict(order=order(x, y), basis="local_edge_and_phase")
+    if basis != "absolute_ticks":
+        return dict(order="unknown", basis="unsupported_basis")
+    if not isinstance(tick_context, dict) or not all(_text(tick_context.get(k)) for k in ("unit", "base")):
+        return dict(order="unknown", basis="tick_context_missing")
+    if "absoluteTick" not in a or "absoluteTick" not in b:
+        return dict(order="unknown", basis="tick_missing")
+    x, y = ((len(ref["absoluteTick"]), ref["absoluteTick"]) for ref in (a, b))
+    if x != y:
+        return dict(order=order(x, y), basis="absolute_tick")
+    if same_domain and a["localEdge"] == b["localEdge"]:
+        return dict(order=order(EVENT_PHASES.index(a["phase"]), EVENT_PHASES.index(b["phase"])),
+                    basis="same_edge_phase")
+    return dict(order="same_tick", basis="simultaneous_edges")
+
+
 def compare_absolute_time(a, b):
     """Order of two events by absoluteTime. A different unit or base, or a missing time, is 'unknown' (no conversion)."""
     if check_event(a) or check_event(b):
@@ -109,6 +153,12 @@ def _position(event, axis):
         return event.get("localEdge")
     absolute = event.get("absoluteTime")
     return absolute["tick"] if absolute else None
+
+
+def _display_order(event, axis):
+    phase = event.get("phase")
+    return (_position(event, axis), event["domainRef"], event.get("localEdge", -1),
+            EVENT_PHASES.index(phase) if phase in EVENT_PHASES else len(EVENT_PHASES), event["id"])
 
 
 def _interval_records(records, kind, axis, snapshot, profile):
@@ -164,7 +214,7 @@ def read_view(snapshot_id, profile_id, records, axis, start, end):
         if high >= start and low <= end:
             # Return visible events and at most one boundary context event per side.
             # Preserve an active interval's start when it crosses the left boundary.
-            ordered = sorted(group, key=lambda e: (_position(e, axis), e["id"]))
+            ordered = sorted(group, key=lambda e: _display_order(e, axis))
             before = [e for e in ordered if _position(e, axis) < start]
             after = [e for e in ordered if _position(e, axis) > end]
             visible = [e for e in ordered if start <= _position(e, axis) <= end]
@@ -178,7 +228,7 @@ def read_view(snapshot_id, profile_id, records, axis, start, end):
             if active and active not in left:
                 left.insert(0, active)
             shown += left + visible + after[:1]
-    shown.sort(key=lambda e: (_position(e, axis), e["id"]))
+    shown.sort(key=lambda e: _display_order(e, axis))
     positions = [_position(e, axis) for e in placed]
     overlaps = lambda r: r["end"] >= start and r["start"] <= end
     return dict(base, status="ok", reason=None, events=shown, extent=[min(positions), max(positions)] if positions else None,
