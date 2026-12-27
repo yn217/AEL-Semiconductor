@@ -81,6 +81,13 @@ def check_invariants(model, line_states):
     return results
 
 
+def _missing_agents(model, rows):
+    declared = model.get("agentRefs")
+    if not isinstance(declared, list):
+        return False
+    return not set(declared) <= {r.get("agentRef") for r in rows}
+
+
 def _check_line(model, inv, line, rows):
     kind = inv["kind"]
     if kind == "single_writer":
@@ -90,6 +97,8 @@ def _check_line(model, inv, line, rows):
             return _one(inv, VIOLATION, lineRef=line, agents=writers)
         if any(p not in PERMISSIONS for p in perms) or any(not r.get("agentRef") for r in rows):
             return _one(inv, UNKNOWN, lineRef=line, reason="permission unknown")
+        if _missing_agents(model, rows):
+            return _one(inv, UNKNOWN, lineRef=line, reason="agent line state missing")
         return _one(inv, PASS, lineRef=line)
     if kind == "single_owner":
         if any("owner" not in r or r["owner"] == "unknown" for r in rows):
@@ -97,6 +106,8 @@ def _check_line(model, inv, line, rows):
         owners = sorted({r["owner"] for r in rows if r["owner"] is not None})
         if len(owners) >= 2:
             return _one(inv, VIOLATION, lineRef=line, agents=owners)
+        if _missing_agents(model, rows):
+            return _one(inv, UNKNOWN, lineRef=line, reason="agent line state missing")
         return _one(inv, PASS, lineRef=line)
     return _one(inv, UNKNOWN, lineRef=line, reason="invariant meaning not specified by docs/52")
 

@@ -233,7 +233,25 @@ class CoherencyContractTest(unittest.TestCase):
         result = coherency_contract.analyze_candidate(d)
         analysis = result["models"][0]["analysis"]
         self.assertEqual(coherency_contract.check_model(d["models"][0]), [])
-        self.assertEqual([f["status"] for f in analysis["lineCoherence"]["invariants"]], ["pass"])
+        self.assertEqual([f["status"] for f in analysis["lineCoherence"]["invariants"]], ["unknown"])
+        self.assertEqual(analysis["lineCoherence"]["invariants"][0]["reason"], "agent line state missing")
+
+    def test_missing_agent_line_state_is_unknown_not_pass(self):
+        for kind in ("single_writer", "single_owner"):
+            with self.subTest(kind=kind):
+                d = doc()
+                d["models"][0]["invariants"] = [dict(id="X", kind=kind, adopted=True)]
+                d["lineStates"][0].update(owner="A0")
+                findings = coherency_contract.analyze_candidate(d)["models"][0]["analysis"]["lineCoherence"]["invariants"]
+                self.assertEqual([f["status"] for f in findings], ["unknown"])
+                self.assertEqual(findings[0]["reason"], "agent line state missing")
+
+    def test_all_agent_line_states_present_passes(self):
+        d = doc()
+        d["models"][0]["invariants"] = [dict(id="O", kind="single_owner", adopted=True)]
+        d["lineStates"].append(dict(d["lineStates"][0], id="LS2", agentRef="A1", stateRef="I", owner="A0"))
+        findings = coherency_contract.analyze_candidate(d)["models"][0]["analysis"]["lineCoherence"]["invariants"]
+        self.assertEqual([f["status"] for f in findings], ["pass"])
 
     def test_input_not_mutated(self):
         d = doc()
