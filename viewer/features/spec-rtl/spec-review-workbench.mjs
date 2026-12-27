@@ -38,7 +38,7 @@ export function setupSpecReview(button, {request, snapshot, getRequirement}) {
   document.body.append(dialog)
   const el = name => dialog.querySelector('[data-' + name + ']')
   let offset = 0, next = null, selected = null, page = null, generation = 0, previewGeneration = 0, busy = false
-  let savedItem = null, queueId = null
+  let savedItem = null, queueId = null, previewController = null
   const drafts = new Map(), history = createReviewDraftHistory()
   const sessionDrafts = createReviewSessionDrafts(sessionStorage, snapshot)
   window.addEventListener('sael:permission-revoked', () => revokeAccess(), {once:true})
@@ -47,7 +47,7 @@ export function setupSpecReview(button, {request, snapshot, getRequirement}) {
   function revokeAccess() {
     if (accessLost) return
     accessLost = true
-    generation++; previewGeneration++
+    generation++; previewGeneration++; previewController?.abort()
     drafts.clear(); history.clear(); clearReviewSessionDrafts(sessionStorage)
     selected = page = next = null
     dialog.close()
@@ -83,6 +83,7 @@ export function setupSpecReview(button, {request, snapshot, getRequirement}) {
       (index === page.items.length - 1 && next === null)
   }
   function choose(item) {
+    previewController?.abort()
     selected = item
     for (const row of el('queue').querySelectorAll('button[data-obligation]')) {
       const active = row.dataset.obligation === item.obligation.id
@@ -113,7 +114,9 @@ export function setupSpecReview(button, {request, snapshot, getRequirement}) {
         const end = Math.min(span.endLine, span.startLine + 7)
         const path = [anchor.artifact, anchor.hash, span.startLine, span.startColumn,
           end, end === span.endLine ? span.endColumn : 1].join('/')
-        const response = await request('/api/range/' + path)
+        previewController?.abort()
+        const controller = previewController = new AbortController()
+        const response = await request('/api/range/' + path, {signal:controller.signal})
         if (response.status === 401 || response.status === 403) {
           revokeAccess()
           return
@@ -167,6 +170,7 @@ export function setupSpecReview(button, {request, snapshot, getRequirement}) {
     if (accessLost) return
     const ticket = ++generation
     selected = null
+    previewController?.abort(); previewGeneration++
     el('return').hidden = true
     el('detail').replaceChildren()
     el('queue').replaceChildren()
@@ -235,6 +239,7 @@ export function setupSpecReview(button, {request, snapshot, getRequirement}) {
   for (const name of ['state', 'priority', 'order']) el(name).onchange = () => { queueId = null; load() }
   el('prev').onclick = () => load(Math.max(0, offset - 50))
   el('next').onclick = () => { if (next !== null) load(next) }
+  dialog.addEventListener('close', () => { previewController?.abort(); previewGeneration++ })
   el('close').onclick = () => dialog.close()
   el('restart').onclick = () => { queueId = null; load() }
   el('return').onclick = () => {
