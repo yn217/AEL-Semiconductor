@@ -67,8 +67,7 @@ class DecisionDraftTests(unittest.TestCase):
 
     def test_axis_edit_reports_new_rows_and_affected_old_approvals(self):
         import decision_rule_review as review
-        self.model.anchor_spans = {a: {} for a in self.model.resolved}
-        self.model.records = {a: {'kind': 'Anchor', 'artifact': 'A'} for a in self.model.resolved}
+        self._mark_spec_basis()
         initial = drafts.load(self.model)
         _, key = review.scope(self.model)
         rules = initial['table']['rules']
@@ -107,10 +106,14 @@ class DecisionDraftTests(unittest.TestCase):
         self.assertEqual(previous['changes']['axes']['changed']['ids'], [changed['axes'][0]['id']])
         self.assertEqual(drafts.load(self.model)['revision'], 2)
 
-    def _approve(self, rule_ids):
-        import decision_rule_review as review
+    def _mark_spec_basis(self):
         self.model.anchor_spans = {a: {} for a in self.model.resolved}
         self.model.records = {a: {'kind': 'Anchor', 'artifact': 'A'} for a in self.model.resolved}
+        self.model.records['A'] = {'kind': 'Artifact', 'artifactKind': 'spec'}
+
+    def _approve(self, rule_ids):
+        import decision_rule_review as review
+        self._mark_spec_basis()
         _, key = review.scope(self.model)
         for rule_id in rule_ids:
             review.submit(self.model, dict(snapshotId='snapshot', previewDigest=key[-1], draftRevision=0,
