@@ -263,6 +263,12 @@ class DraftOrderingTest(unittest.TestCase):
         self.assertNotIn("stale-response-after-flush", dkinds(r))
         self.assertEqual(dkinds(analyze({**DRAFT, "resetRule": "retain"}, evs)), [])
 
+    def test_response_after_undefined_reset_is_unknown_not_extra(self):
+        evs = [dev(1, "accept", "A"), dev(2, "reset"), dev(3, "complete", "A")]
+        r = analyze({**DRAFT, "resetRule": None}, evs)
+        self.assertNotIn("extra-response", dkinds(r))
+        self.assertGreaterEqual(dkinds(r).count("unknown"), 2)
+
     def test_d05_boundary_outstanding(self):
         evs = [dev(1, "accept", "A"), dev(2, "accept", "B"), dev(2, "complete", "A")]
         r = analyze({**DRAFT, "outstandingLimit": 1}, evs)

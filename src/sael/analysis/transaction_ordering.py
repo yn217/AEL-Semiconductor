@@ -382,7 +382,7 @@ def analyze(contract, events):
     limit = contract.get("outstandingLimit")
     simul = contract.get("simultaneousRule")
     insts, open_, timeline, findings, outstanding = [], [], {}, [], []
-    epoch, last_done, unresolved_retry = {}, {}, set()
+    epoch, last_done, unresolved_retry, unresolved_reset = {}, {}, set(), set()
     n_accept = 0
 
     def find(kind, ev, why, **extra):
@@ -412,6 +412,8 @@ def analyze(contract, events):
             if not mine:
                 if tid in unresolved_retry:
                     find("unknown", ev, "response for retry whose identity rule is not defined")
+                elif tid in unresolved_reset:
+                    find("unknown", ev, "response after reset whose handling is not defined")
                 elif any(t["id"] == tid and t["status"] == "flushed" for t in insts):
                     find("stale-response-after-flush", ev, "response to a flushed transaction")
                 elif tid in last_done:
@@ -453,6 +455,7 @@ def analyze(contract, events):
                     t["status"] = "flushed"
                 else:
                     t["status"] = "unknown"
+                    unresolved_reset.add(t["id"])
                     find("unknown", ev, "reset handling of open transactions not defined",
                          transactionKey=t["transactionKey"])
                 open_.remove(t)
