@@ -94,6 +94,36 @@ class CsrInterruptTrace(unittest.TestCase):
             with self.subTest(fields=fields), self.assertRaises(ValueError):
                 run(fields, [dict(hwEvent=True)])
 
+    def test_findings_keep_the_declaration_or_field_position(self):
+        decl = dict(field="IRQ_NOPE", expectedAccess="W1C", anchorRef="ANC-DECL", span=dict(startLine=3, endLine=3))
+        missing = t.check_setup(8, [EN, PE], ROLE_EN, decl)
+        self.assertEqual([(f["code"], f["role"], f["anchorRef"], f["span"]) for f in missing],
+                         [("ROLE_FIELD_MISSING", "pending", "ANC-DECL", dict(startLine=3, endLine=3))])
+        with self.assertRaises(t.UntraceableFixture) as refused:
+            run([EN, dict(PE, name="IRQ_EN")], [dict(hwEvent=True)])
+        self.assertIn(("DUPLICATE_NAME", "ANC-PEND"), [(f["code"], f.get("anchorRef")) for f in refused.exception.findings])
+
+    def test_rw_pending_sw_write_and_hw_event_is_decided_only_by_priority(self):
+        rw, role = dict(PE, access="RW"), dict(field="IRQ_PEND", expectedAccess="RW")
+        steps = [dict(hwEvent=True, write=dict(data=0b11)), dict(hwEvent=True, write=dict(data=0b01))]
+        rows = t.trace(8, [EN, rw], ROLE_EN, role, steps)
+        self.assertEqual(rows[0]["pending"], 1)                                 # SW writes 1 and HW sets: agree
+        self.assertEqual((rows[1]["pending"], rows[1]["irq"]), (None, None))    # SW writes 0 and HW sets: no priority
+        self.assertIn("priority not specified", rows[1]["reasons"][0])
+        self.assertEqual(t.trace(8, [EN, rw], ROLE_EN, role, steps, "hw_set")[1]["pending"], 1)
+        self.assertEqual(t.trace(8, [EN, rw], ROLE_EN, role, steps, "sw_clear")[1]["pending"], 0)
+
+    def test_rc_pending_is_cleared_by_read_only_when_clear_time_is_stated(self):
+        rc, role = dict(PE, access="RC"), dict(field="IRQ_PEND", expectedAccess="RC")
+        steps = [dict(write=dict(data=0b01)), dict(hwEvent=True)]
+        rows = t.trace(8, [EN, rc], ROLE_EN, role, steps + [dict(read=dict(clearAt="read_accept"))])
+        self.assertEqual([(r["pending"], r["irq"]) for r in rows], [(0, 0), (1, 1), (0, 0)])
+        unstated = t.trace(8, [EN, rc], ROLE_EN, role, steps + [dict(read=dict())])
+        self.assertEqual((unstated[2]["pending"], unstated[2]["irq"]), (None, None))
+        self.assertIn("pending RC clear timing not specified", unstated[2]["reasons"])
+        with self.assertRaises(ValueError):
+            t.trace(8, [EN, rc], ROLE_EN, role, [dict(hwEvent=True, read=dict())])
+
 
 if __name__ == "__main__":
     unittest.main()

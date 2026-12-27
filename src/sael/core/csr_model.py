@@ -28,7 +28,7 @@ def check_register(width, fields):
             findings.append(dict(code="MISSING_NAME", **{k: field[k] for k in ("anchorRef", "span") if k in field}))
             field = dict(field, name=None)
         elif field["name"] in names:
-            findings.append(dict(code="DUPLICATE_NAME", name=field["name"]))
+            findings.append(dict(code="DUPLICATE_NAME", **_field_label(field)))
         names[field["name"]] = field
         lsb, msb = field.get("lsb"), field.get("msb")
         label = _field_label(field)
