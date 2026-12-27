@@ -86,9 +86,13 @@ class At02(unittest.TestCase):
         self.assertEqual((r["status"], r["value"], r["limit"], r["measurementId"]), ("fail", "8", "16", "X1"))
 
     def test_competing_stall_causality_needs_evidence(self):
-        got = {g["resource"]: g for g in pv.stall_candidates(
+        injected = {g["resource"]: g for g in pv.stall_candidates(
             [dict(resource="arb"), dict(resource="fifo", evidenceRefs=["E1"])])}
-        self.assertEqual((got["arb"]["causality"], got["fifo"]["causality"]), ("unknown", "evidenced"))
+        self.assertEqual((injected["arb"]["causality"], injected["arb"]["evidenceRefs"]), ("unknown", []))
+        self.assertEqual((injected["fifo"]["causality"], injected["fifo"]["evidenceRefs"]), ("evidenced", ["E1"]))
+        alone = {g["resource"]: g for g in pv.stall_candidates([dict(resource="fifo", evidenceRefs=["E1"])])}
+        self.assertEqual(sorted(alone), ["fifo"])
+        self.assertEqual((alone["fifo"]["causality"], alone["fifo"]["evidenceRefs"]), ("evidenced", ["E1"]))
 
 
 class At03(unittest.TestCase):
