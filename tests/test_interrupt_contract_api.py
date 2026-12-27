@@ -100,7 +100,7 @@ class Anchors(unittest.TestCase):
 
 
 class VersionAndProfile(unittest.TestCase):
-    SOURCES = [dict(id='A', triggerKind='edge')]
+    SOURCES = [dict(id='A', triggerKind='edge', maskStage='notify_gate', clearRule='declared', profileId='P1', snapshotId='S1')]
 
     def state(self, explored, **kw):
         return {r['id']: r['explorationState'] for r in ie.build_plan(self.SOURCES, explored=explored, **kw)}['event_mask:A']

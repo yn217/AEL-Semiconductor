@@ -92,7 +92,7 @@ class At02FaultInjection(unittest.TestCase):
         self.assertEqual(ic.check_source(SPEC), [])
 
     def test_exploration_plan_has_no_expectation_for_clear_race_until_stated(self):
-        row = {r["id"]: r for r in ie.build_plan([dict(id="A", triggerKind="edge")])}["event_clear:A"]
+        row = {r["id"]: r for r in ie.build_plan([dict(id="A", triggerKind="edge", maskStage="notify_gate", clearRule="declared")])}["event_clear:A"]
         self.assertEqual(row["expectations"]["pending"]["state"], "unknown")
         self.assertEqual(row["explorationState"], "unexplored")
 
@@ -127,7 +127,7 @@ class At03UndefinedNotMixed(unittest.TestCase):
 
     def test_unknown_not_applicable_and_unexplored_stay_distinct(self):
         rows = {r["id"]: r for r in ie.build_plan(
-            [dict(id="E", triggerKind="edge"), dict(id="X")], excluded={"event_mask:E": "out of scope"})}
+            [dict(id="E", triggerKind="edge", maskStage="notify_gate", clearRule="declared"), dict(id="X")], excluded={"event_mask:E": "out of scope"})}
         self.assertEqual(rows["level_continuation:E"]["explorationState"], "not_applicable")
         self.assertEqual(rows["level_continuation:X"]["explorationState"], "unknown")
         self.assertEqual(rows["event_mask:E"]["explorationState"], "excluded")
@@ -167,7 +167,7 @@ class At05StaleEvidence(unittest.TestCase):
         self.assertIn("PROFILE_MISMATCH", codes(im.check_set([self.record("S1", "P0")], snapshot_id="S1", profile_id="P1", anchor_ids={"A"})))
 
     def test_old_exploration_evidence_is_not_counted_explored_after_snapshot_change(self):
-        sources = [dict(id="A", triggerKind="edge")]
+        sources = [dict(id="A", triggerKind="edge", maskStage="notify_gate", clearRule="declared", profileId="P1", snapshotId="S1")]
         old = ie.build_plan(sources, explored=["event_mask:A"], snapshot="S0")
         new = ie.build_plan(sources, explored=["event_mask:A"], snapshot="S1")
         state = {r["id"]: r["explorationState"] for r in new}["event_mask:A"]
@@ -175,7 +175,7 @@ class At05StaleEvidence(unittest.TestCase):
         self.assertEqual(state, "stale_evidence")
 
     def test_evidence_bound_to_current_snapshot_and_profile_counts_and_old_does_not(self):
-        sources = [dict(id="A", triggerKind="edge")]
+        sources = [dict(id="A", triggerKind="edge", maskStage="notify_gate", clearRule="declared", profileId="P1", snapshotId="S1")]
 
         def state(proof, snapshot="S1", profile="P1"):
             rows = ie.build_plan(sources, explored={"event_mask:A": proof}, snapshot=snapshot, profile=profile)

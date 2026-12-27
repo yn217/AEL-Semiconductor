@@ -5,7 +5,8 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from interrupt_exploration import FAMILIES, SLOTS, build_plan, enumerate_candidates
 
-SOURCES = [dict(id="B", triggerKind="level"), dict(id="A", triggerKind="edge")]
+DECLARED = dict(maskStage="pending", clearRule="declared", profileId="P1", snapshotId="S1")
+SOURCES = [dict(id="B", triggerKind="level", **DECLARED), dict(id="A", triggerKind="edge", **DECLARED)]
 
 
 class InterruptExplorationTest(unittest.TestCase):
@@ -87,6 +88,42 @@ class InterruptExplorationTest(unittest.TestCase):
             enumerate_candidates([dict(id="A"), dict(id="A")])
         with self.assertRaises(ValueError):
             enumerate_candidates([dict(id="bad id")])
+        with self.assertRaises(ValueError):
+            enumerate_candidates(["A"])
+
+    def test_missing_mask_or_clear_declaration_is_unknown(self):
+        rows = {r["id"]: r for r in build_plan([dict(id="A", triggerKind="edge", clearRule="declared")])}
+        self.assertEqual(rows["event_mask:A"]["explorationState"], "unknown")
+        self.assertEqual(rows["event_clear:A"]["explorationState"], "unexplored")
+        self.assertEqual(rows["reset_event:A"]["explorationState"], "unexplored")
+
+    def test_multi_source_needs_both_triggers_declared(self):
+        rows = {r["id"]: r for r in build_plan(SOURCES + [dict(id="C", **DECLARED)])}
+        self.assertEqual(rows["multi_source:A+C"]["explorationState"], "unknown")
+        self.assertEqual(rows["multi_source:A+B"]["explorationState"], "unexplored")
+
+    def test_source_from_other_profile_or_snapshot_is_not_unexplored(self):
+        foreign = [dict(id="A", triggerKind="edge", **DECLARED),
+                   dict(id="Z", triggerKind="edge", maskStage="pending", clearRule="declared", profileId="P2", snapshotId="S9")]
+        rows = {r["id"]: r for r in build_plan(foreign, profile="P1", snapshot="S1")}
+        self.assertEqual(rows["event_mask:Z"]["explorationState"], "unknown")
+        self.assertEqual(rows["event_mask:Z"]["sourceBinding"], "mismatch")
+        self.assertEqual(rows["event_mask:A"]["explorationState"], "unexplored")
+
+    def test_reachability_is_separate_and_validated(self):
+        rows = self.rows(reachability={"event_mask:A": "reachable"})
+        self.assertEqual(rows["event_mask:A"]["reachability"], "reachable")
+        self.assertEqual(rows["event_mask:A"]["explorationState"], "unexplored")
+        self.assertEqual(rows["event_mask:B"]["reachability"], "unknown")
+        with self.assertRaises(ValueError):
+            build_plan(SOURCES, reachability={"event_mask:A": "maybe"})
+
+    def test_unknown_candidates_register_as_undetermined(self):
+        from decision_table import interrupt_candidate_rows
+        rows, regs = interrupt_candidate_rows("T1", "P1", build_plan(SOURCES + [dict(id="C", **DECLARED)]))
+        self.assertIn("multi_source:A+C", regs)
+        row = next(r for r in rows if r["candidateId"] == "multi_source:A+C")
+        self.assertEqual((row["specificationState"], row["verified"]), ("unknown", False))
 
 
 class EvidenceBindingAndRegistrationTest(unittest.TestCase):

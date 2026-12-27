@@ -2,14 +2,17 @@
 
 Candidates are enumerated only from explicitly declared sources. No priority,
 clear-vs-set or mask rule is inferred: an expectation without a source anchor,
-or a trigger/mask declaration that is missing, stays "unknown".
+or a trigger/mask/clear declaration that is missing, stays "unknown".
 """
 from itertools import combinations
 import re
 
 FAMILIES = ("event_mask", "event_clear", "unmask_pending", "multi_source", "level_continuation", "reset_event")
+MASK_FAMILIES = ("event_mask", "unmask_pending")
 SLOTS = ("pending", "irq", "cause", "other_source_pending")
 TRIGGERS = ("edge", "level")
+MASK_STAGES = ("pending", "notify", "pending_gate", "notify_gate")
+REACHABILITY = ("reachable", "unreachable", "unknown")
 ID = re.compile(r"[A-Za-z0-9_.-]{1,128}\Z")
 
 
@@ -19,33 +22,48 @@ def _require_id(value, label):
     return value
 
 
+def _single_applicability(family, source):
+    trigger = source.get("triggerKind")
+    if family == "level_continuation":
+        if trigger == "edge":
+            return "not_applicable", "triggerKind=edge"
+        if trigger not in TRIGGERS:
+            return "unknown", "triggerKind undeclared"
+        return "applicable", None
+    if trigger not in TRIGGERS:
+        return "unknown", "triggerKind undeclared"
+    if family in MASK_FAMILIES and source.get("maskStage") not in MASK_STAGES:
+        return "unknown", "maskStage undeclared"
+    if family == "event_clear" and not isinstance(source.get("clearRule"), str):
+        return "unknown", "clearRule undeclared"
+    return "applicable", None
+
+
 def enumerate_candidates(sources):
     """One candidate per family and source (pairs for multi_source), sorted by id."""
     ids = []
     for source in sources:
-        ids.append(_require_id(source["id"], "source id"))
+        if not isinstance(source, dict):
+            raise ValueError("Source must be an object")
+        ids.append(_require_id(source.get("id"), "source id"))
     if len(ids) != len(set(ids)):
         raise ValueError("Duplicate source id")
+    by_id = {source["id"]: source for source in sources}
     result = []
     for source in sorted(sources, key=lambda s: s["id"]):
-        trigger = source.get("triggerKind")
         for family in FAMILIES:
             if family == "multi_source":
                 continue
-            applicability, reason = "applicable", None
-            if family == "level_continuation":
-                if trigger == "edge":
-                    applicability, reason = "not_applicable", "triggerKind=edge"
-                elif trigger not in TRIGGERS:
-                    applicability = "unknown"
-            elif trigger not in TRIGGERS:
-                applicability = "unknown"
+            applicability, reason = _single_applicability(family, source)
             result.append(dict(id=family + ":" + source["id"], family=family,
                                sourceRefs=[source["id"]], applicability=applicability,
                                reason=reason))
     for left, right in combinations(sorted(ids), 2):
+        pair = (by_id[left], by_id[right])
+        undeclared = any(s.get("triggerKind") not in TRIGGERS for s in pair)
         result.append(dict(id="multi_source:%s+%s" % (left, right), family="multi_source",
-                           sourceRefs=[left, right], applicability="applicable", reason=None))
+                           sourceRefs=[left, right], applicability="unknown" if undeclared else "applicable",
+                           reason="triggerKind undeclared" if undeclared else None))
     return sorted(result, key=lambda c: c["id"])
 
 
@@ -59,16 +77,21 @@ def _evidence_current(proof, profile, snapshot):
 
 
 def build_plan(sources, expectations=(), explored=(), excluded=None, obligation_map=None,
-               known_obligations=(), profile=None, snapshot=None):
+               known_obligations=(), profile=None, snapshot=None, reachability=None):
     """Return candidates with separate expectation slots, exploration state and obligation links.
 
     expectations: dicts {candidateId, slot, value, sourceAnchorRefs}.
     explored: candidate ids with executed exploration evidence, or {id: {snapshot, profile}} naming what produced it.
     When the plan names a snapshot/profile, evidence without a matching binding is "stale_evidence", not "explored".
+    A source declared under another snapshot/profile is never "unexplored": "unknown", or "stale_evidence" with evidence.
     excluded: {candidateId: reason} approved out-of-scope decisions.
     obligation_map: {candidateId: obligationId} against known_obligations (docs/09).
+    reachability: {candidateId: reachable|unreachable|unknown}, kept apart from applicability and exploration state.
     """
     candidates = {c["id"]: c for c in enumerate_candidates(sources)}
+    foreign = {s["id"] for s in sources
+               if (profile is not None and s.get("profileId") != profile)
+               or (snapshot is not None and s.get("snapshotId") != snapshot)}
     slots = {key: {slot: dict(state="unknown", value=None, reason="no_expectation") for slot in SLOTS}
              for key in candidates}
     for item in expectations:
@@ -93,17 +116,23 @@ def build_plan(sources, expectations=(), explored=(), excluded=None, obligation_
             raise ValueError("Exclusion needs a reason: " + key)
         if key in explored:
             raise ValueError("Candidate is both explored and excluded: " + key)
+    reach = dict(reachability or {})
+    if not set(reach) <= set(candidates) or any(state not in REACHABILITY for state in reach.values()):
+        raise ValueError("Invalid reachability state")
     obligation_map, known = dict(obligation_map or {}), set(known_obligations)
     if not set(obligation_map) <= set(candidates):
         raise ValueError("Obligation map names an unknown candidate")
     rows = []
     for key, cand in candidates.items():
+        bound = "mismatch" if foreign & set(cand["sourceRefs"]) else "matched"
         if key in excluded:
             state = "excluded"
         elif cand["applicability"] == "not_applicable":
             state = "not_applicable"
         elif cand["applicability"] == "unknown":
             state = "unknown"
+        elif bound == "mismatch":
+            state = "stale_evidence" if key in explored else "unknown"
         elif key in explored:
             state = "explored" if _evidence_current(evidence.get(key), profile, snapshot) else "stale_evidence"
         else:
@@ -113,5 +142,5 @@ def build_plan(sources, expectations=(), explored=(), excluded=None, obligation_
         rows.append(dict(cand, explorationState=state, exclusionReason=excluded.get(key, cand["reason"]),
                          expectations=slots[key], obligationId=obligation if link == "mapped" else None,
                          obligationLink=link, registry="33-35", profile=profile, snapshot=snapshot,
-                         behaviorVerified=False))
+                         sourceBinding=bound, reachability=reach.get(key, "unknown"), behaviorVerified=False))
     return rows
