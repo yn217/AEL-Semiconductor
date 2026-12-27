@@ -137,6 +137,30 @@ class PowerContractTests(unittest.TestCase):
         v = pc.build_view(c, S, P)
         self.assertEqual(v["states"][1]["clockPolicy"], pc.NOT_APPLICABLE)
 
+    def test_stated_chain_is_numbered_and_unordered_step_is_unknown(self):
+        c = contract(steps=[{"id": "A", "domain": "D1", "action": "x"},
+                            {"id": "B", "domain": "D1", "action": "y", "after": ["A"]},
+                            {"id": "C", "domain": "D1", "action": "z"}])
+        rows = {r["id"]: r for r in pc.build_view(c, S, P)["sequence"]}
+        self.assertEqual((rows["A"]["orderStatus"], rows["A"]["orderNumber"]), ("ordered", 1))
+        self.assertEqual((rows["B"]["orderStatus"], rows["B"]["orderNumber"]), ("ordered", 2))
+        self.assertEqual((rows["C"]["orderStatus"], rows["C"]["orderNumber"]), ("unknown", None))
+        self.assertIn("order-unknown", {d["rule"] for d in pc.build_view(c, S, P)["diagnostics"]})
+
+    def test_step_after_unresolved_reference_is_not_numbered(self):
+        c = contract(steps=[{"id": "A", "domain": "D1", "action": "x", "after": ["Z"]},
+                            {"id": "B", "domain": "D1", "action": "y", "after": ["A"]}])
+        rows = {r["id"]: r for r in pc.build_view(c, S, P)["sequence"]}
+        self.assertEqual({rows[i]["orderStatus"] for i in ("A", "B")}, {"unknown"})
+        self.assertEqual({rows[i]["orderNumber"] for i in ("A", "B")}, {None})
+
+    def test_domain_color_palette_defined_for_both_themes(self):
+        css = (Path(__file__).resolve().parents[1] / "viewer" / "styles" / "style.css").read_text(encoding="utf-8")
+        for i in range(pc.PALETTE):
+            self.assertIn('[data-domain-color="%d"]{--dc:var(--d%d)}' % (i, i), css)
+            self.assertEqual(css.count("--d%d:#" % i), 2)
+        self.assertIn("[data-domain-color]{color:var(--dc);box-shadow:inset 3px 0 var(--dc)}", css)
+
 
 if __name__ == "__main__":
     unittest.main()

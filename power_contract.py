@@ -251,6 +251,18 @@ def _order(steps, diagnostics):
     return out, set(cyclic)
 
 
+def _fixed_order(steps, order):
+    """Steps whose position follows from stated edges; a step with no edge, an unresolved or unfixed predecessor is not."""
+    by_id = {s["id"]: s for s in steps}
+    depended = {dep for s in steps for dep in (s.get("after") or [])}
+    fixed = set()
+    for sid in order:
+        deps = by_id[sid].get("after") or []
+        if (deps or sid in depended) and all(dep in fixed for dep in deps):
+            fixed.add(sid)
+    return [sid for sid in order if sid in fixed]
+
+
 def build_view(contract, snapshot_id, profile_id, window=None):
     """Build state and sequence tables pinned to one snapshot/profile; evidence is judged against `window` if given."""
     if contract.get("snapshotId") != snapshot_id or contract.get("profileId") != profile_id:
@@ -271,19 +283,30 @@ def build_view(contract, snapshot_id, profile_id, window=None):
     by_id = {d["id"]: d for d in domains}
     steps = contract.get("steps") or []
     order, cyclic = _order(steps, diagnostics)
-    position = {sid: n for n, sid in enumerate(order)}
+    fixed = _fixed_order(steps, order)
+    position = {sid: n for n, sid in enumerate(fixed)}
     sequence = []
-    for step in sorted(steps, key=lambda s: (s["id"] in cyclic, position.get(s["id"], 0), s["id"])):
+    for step in sorted(steps, key=lambda s: (2 if s["id"] in cyclic else 0 if s["id"] in position else 1,
+                                             position.get(s["id"], 0), s["id"])):
+        sid = step["id"]
         domain = by_id.get(step.get("domain"))
         if domain is None:
-            diagnostics.append({"rule": "unknown-reference", "target": step["id"],
-                                "message": "domain が未定義です。"})
-        sequence.append({"id": step["id"], "action": _value(step, "action"),
+            diagnostics.append({"rule": "unknown-reference", "target": sid, "message": "domain が未定義です。"})
+        if sid in cyclic:
+            status = "cycle"
+        elif sid in position:
+            status = "ordered"
+        else:
+            status = "unknown"
+            diagnostics.append({"rule": "order-unknown", "target": sid,
+                                "message": "順序の根拠が仕様にないため未判定です。番号を付けません。"})
+        sequence.append({"id": sid, "action": _value(step, "action"),
                          "domainId": step.get("domain") or UNKNOWN,
                          "domainLabel": domain["label"] if domain else UNKNOWN,
                          "colorIndex": domain["colorIndex"] if domain else None,
                          "after": list(step.get("after") or []), "anchor": step.get("anchor"),
-                         "orderStatus": "cycle" if step["id"] in cyclic else "ordered"})
+                         "orderStatus": status,
+                         "orderNumber": position[sid] + 1 if status == "ordered" else None})
     evidence = []
     for item in contract.get("evidence") or []:
         current = item.get("snapshotId") == snapshot_id and item.get("profileId") == profile_id

@@ -329,7 +329,7 @@ export function setupHierarchy(panel,snapshotId,session,openSource,profileId=nul
             if(body.data.status!=='available'){result.textContent='未判定: '+(body.data.reason||'電源契約なし');return}
             for(const item of body.data.items){
               const host=element('div');host.dataset.powerItem=item.id;result.append(host)
-              renderPowerContract(host,item.view,{onSelect:row=>{result.dataset.selected=JSON.stringify({id:row.id,anchor:row.anchor??null,snapshot:body.snapshotId,profile:item.view.profileId})}})
+              renderPowerContract(host,item.view,{onSelect:row=>{result.dataset.selected=JSON.stringify({id:row.id,anchor:row.anchor??null,snapshot:body.snapshotId,profile:item.view.profileId});jumpToAnchor(row.anchor)}})
             }
           }catch(error){result.textContent=error.message}
         }

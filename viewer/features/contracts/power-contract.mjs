@@ -1,5 +1,6 @@
 // Renders the Core power view model. Values are shown as received; no ordering or defaults are inferred.
 const LABEL={unknown:'未定義',notApplicable:'対象外',cycle:'循環',stale:'旧版',current:'現行'}
+const ORDER={ordered:'確定',cycle:'循環',unknown:'未判定'}
 const text=value=>LABEL[value]||String(value)
 function cell(value){
   const td=document.createElement('td')
@@ -39,9 +40,12 @@ export function renderPowerContract(root,view,{onSelect}={}){
     table(['domain','状態','電源','clock','reset'],view.states,(tr,r)=>{
       tr.append(domainCell(r),cell(r.id),cell(r.supplyStatus),cell(r.clockPolicy),cell(r.resetPolicy))
     },onSelect,'states'),
-    table(['表示順','domain','動作','前提','順序'],view.sequence,(tr,r,index)=>{
-      tr.append(cell(r.orderStatus==='cycle'?'-':String(index+1)),
-        domainCell(r),cell(r.action),cell(r.after.join(', ')||'-'),cell(r.orderStatus))
+    table(['表示順','domain','動作','前提','順序'],view.sequence,(tr,r)=>{
+      const order=document.createElement('td')
+      order.textContent=ORDER[r.orderStatus]||String(r.orderStatus)
+      if(r.orderStatus!=='ordered')order.dataset.status=r.orderStatus
+      tr.append(cell(r.orderNumber===null?'-':String(r.orderNumber)),
+        domainCell(r),cell(r.action),cell(r.after.join(', ')||'-'),order)
     },onSelect,'sequence'))
   const orderNote=document.createElement('p')
   orderNote.textContent='実行順序の根拠は「前提」欄です。表示順は未指定の順序を確定しません。'
