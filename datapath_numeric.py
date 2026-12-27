@@ -236,22 +236,34 @@ def numeric_view(snapshot_id, profile_id, formats, operations, stages):
                     stages=[], operations=[])
     by_id = {f["id"]: f for f in fmts}
     width_of = lambda ref: by_id[ref].get("width", UNKNOWN) if ref in by_id else UNKNOWN
-    op_rows = [{"id": o.get("id"),
-                "operandWidths": {r: width_of(r) for r in (o.get("operandRefs") if isinstance(o.get("operandRefs"), list) else [])},
-                "resultWidth": width_of(o.get("resultRef")),
-                "operandDataTypes": {r: data_type(r, by_id) for r in (o.get("operandRefs") if isinstance(o.get("operandRefs"), list) else [])},
-                "resultDataType": data_type(o.get("resultRef"), by_id),
-                "expression": o.get("mathDefinition", UNKNOWN),
-                "referenceModelRef": o.get("referenceModelRef", UNKNOWN),
-                "anchor": o.get("anchor"), "instance": o.get("instance"),
-                "rounding": o.get("rounding", UNKNOWN),
-                "overflowPolicy": o.get("overflowPolicy", UNKNOWN),
-                "rules": [{"name": k, "value": o.get(k, UNKNOWN)} for k in ("rounding", "overflowPolicy")],
-                "unresolved": [k for k in ("mathDefinition", "intermediateFormats", "rounding", "overflowPolicy",
-                                           "exceptionPolicy", "referenceModelRef")
-                               if o.get(k, UNKNOWN) == UNKNOWN]}
-               for o in ops]
+    op_rows = []
+    for o in ops:
+        refs = o.get("operandRefs") if isinstance(o.get("operandRefs"), list) else []
+        operand_types = {r: data_type(r, by_id) for r in refs}
+        result_type = data_type(o.get("resultRef"), by_id)
+        op_rows.append({"id": o.get("id"),
+                        "operandWidths": {r: width_of(r) for r in refs},
+                        "resultWidth": width_of(o.get("resultRef")),
+                        "operandDataTypes": operand_types,
+                        "resultDataType": result_type,
+                        "expression": o.get("mathDefinition", UNKNOWN),
+                        "referenceModelRef": o.get("referenceModelRef", UNKNOWN),
+                        "anchor": o.get("anchor"), "instance": o.get("instance"),
+                        "reviewState": o.get("reviewState", UNKNOWN),
+                        "floatScope": float_scope(list(operand_types.values()) + [result_type]),
+                        "rounding": o.get("rounding", UNKNOWN),
+                        "overflowPolicy": o.get("overflowPolicy", UNKNOWN),
+                        "rules": [{"name": k, "value": o.get(k, UNKNOWN)} for k in ("rounding", "overflowPolicy")],
+                        "unresolved": [k for k in ("mathDefinition", "intermediateFormats", "rounding", "overflowPolicy",
+                                                   "exceptionPolicy", "referenceModelRef")
+                                       if o.get(k, UNKNOWN) == UNKNOWN]})
     return dict(base, status="ok", stages=stage_table(stgs, by_id), operations=op_rows)
+
+
+def float_scope(data_types):
+    """No floating-point scope is adopted in the spec yet, so a float format is never shown as IEEE-compliant."""
+    stated = any(t.get("floatFormat", UNKNOWN) != UNKNOWN for t in data_types)
+    return {"status": UNKNOWN, "reason": "no adopted float scope" if stated else "float format not stated"}
 
 
 def data_type(ref, formats):
@@ -271,6 +283,7 @@ def stage_table(stages, formats):
         widths = {r: (formats[r]["width"] if r in formats and _is_int(formats[r].get("width")) else UNKNOWN)
                   for r in refs}
         rows.append({"id": s.get("id"), "operation": s.get("operation"), "widths": widths,
+                     "reviewState": s.get("reviewState", UNKNOWN),
                      "timing": {name: s.get(name, UNKNOWN) for name in TIMING_FIELDS},
                      "dataTypes": {r: data_type(r, formats) for r in refs},
                      "status": "resolved" if listed and UNKNOWN not in widths.values() else UNKNOWN})
