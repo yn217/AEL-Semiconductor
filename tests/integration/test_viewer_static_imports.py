@@ -19,6 +19,13 @@ class ViewerStaticImports(unittest.TestCase):
                    and '/' + path.relative_to(viewer).as_posix() not in serve.STATIC]
         self.assertEqual(sorted(missing), [])
 
+    def test_all_viewer_assets_are_in_source_distribution(self):
+        manifest = (ROOT / "MANIFEST.in").read_text(encoding="utf-8")
+        included = {line.split(maxsplit=1)[1] for line in manifest.splitlines() if line.startswith("include viewer/")}
+        assets = {path.relative_to(ROOT).as_posix() for path in (ROOT / "viewer").rglob("*")
+                  if path.is_file() and path.suffix in (".js", ".mjs", ".css")}
+        self.assertEqual(sorted(assets - included), [])
+
     def test_every_relative_import_of_a_served_module_is_served(self):
         missing = []
         viewer = (ROOT / 'viewer').resolve()

@@ -400,6 +400,8 @@ CANONICAL_URLS = frozenset("/" + path for path in MOVED.values()) | {
     "/state/gui-migration-mode.mjs",
     "/features/gap-review/review-holds.mjs",
     "/components/analysis-poll.mjs",
+    "/features/ai-review/ai-review-selection.mjs",
+    "/features/trace-graph/matrix-evidence.mjs",
     "/features/spec-rtl/review-draft-history.mjs",
     "/features/spec-rtl/review-session-drafts.mjs",
     "/features/spec-rtl/spec-review-history.mjs",
