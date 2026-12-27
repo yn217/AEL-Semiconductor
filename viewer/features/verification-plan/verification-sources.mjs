@@ -220,6 +220,14 @@ export function setupVerificationSources(button,{request,snapshot,getSelection=(
       for(const s of ['UNKNOWN','MATCH','MISMATCH','PARTIAL'])state.add(new Option(s,s))
       const reason=node('textarea','');reason.setAttribute('aria-label','判断の根拠');reason.placeholder='原文と照合した根拠';reason.maxLength=2000
       const save=node('button','判断を保存'), reload=node('button','保存済み判断を再取得')
+      const recovery=node('section',''), recover=node('button','旧版の下書きを現在版へ移す')
+      let recoveryKey=null
+      recover.onclick=()=>{
+        const old=drafts.get(recoveryKey)
+        if(!old||drafts.has(draftKey()))return
+        state.value=old.state;reason.value=old.reason
+        drafts.delete(recoveryKey);remember();display()
+      }
       const discard=node('button','この項目の下書きを破棄')
       let discardArmed=false
       discard.onclick=()=>{
@@ -249,7 +257,25 @@ export function setupVerificationSources(button,{request,snapshot,getSelection=(
         previous.disabled=aspect.selectedIndex<=0;next.disabled=aspect.selectedIndex>=aspect.options.length-1
         discardArmed=false;discard.textContent='この項目の下書きを破棄'
         discard.disabled=!drafts.has(draftKey())
-        const draft=drafts.get(draftKey())
+        const currentKey=draftKey(), currentParts=JSON.parse(currentKey)
+        recoveryKey=null
+        if(!drafts.has(currentKey)){
+          let latest=-1
+          for(const key of drafts.keys()){
+            const parts=JSON.parse(key)
+            if(parts.length===currentParts.length&&parts.slice(0,-1).every((v,i)=>v===currentParts[i])&&
+                parts.at(-1)<currentParts.at(-1)&&parts.at(-1)>latest){
+              recoveryKey=key;latest=parts.at(-1)
+            }
+          }
+        }
+        recovery.replaceChildren()
+        if(recoveryKey){
+          const old=drafts.get(recoveryKey)
+          recovery.append(node('p','旧判断版 '+JSON.parse(recoveryKey).at(-1)+' の下書き · '+old.state),
+            node('pre',old.reason),recover)
+        }
+        const draft=drafts.get(currentKey)
         state.value=draft?.state??j.state;reason.value=draft?.reason??j.reason??'';judgmentKey=null;confirm.checked=false
         status.textContent='関連レビュー '+ctx.reviewState+' · '+j.freshness+' · version '+j.version
         save.disabled=!ctx.eligible||ctx.reviewState!=='approved'
@@ -293,6 +319,7 @@ export function setupVerificationSources(button,{request,snapshot,getSelection=(
       }
       const actions=node('section','');actions.className='verification-semantic-actions'
       actions.append(state,reason,confirmation,save,reload,discard)
+      host.append(recovery)
       host.append(progress,aspect,previous,next,unresolved,evidence,actions);display()
     }catch(error){if(!signal.aborted)host.replaceChildren(node('p',error.message))}
   }
