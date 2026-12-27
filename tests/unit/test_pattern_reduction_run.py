@@ -86,6 +86,68 @@ class GateTest(unittest.TestCase):
         self.assertFalse(r["approvable"])
         self.assertTrue(any("unsatisfied" in x for x in r["gate"]["reasons"]))
 
+    def test_undecided_refutation_blocks_even_outside_the_merge(self):
+        undecided = {
+            "expectation TBD": dict(obligation("o9"), expectations={}),
+            "scope empty": dict(obligation("o9"), excluded=[dict(x=0), dict(x=1)]),
+            "bound exceeded": dict(obligation("o9"), variables={str(i): [0, 1] for i in range(20)}),
+        }
+        for name, ob in undecided.items():
+            with self.subTest(name):
+                r = evaluate(job(refutations=[dict(obligation=ob, checkpoints=[])]))
+                self.assertFalse(r["approvable"])
+                self.assertIn("refutation unresolved: o9", r["gate"]["reasons"])
+
+
+def covered(key, refs):
+    return dict(key=key, basis="exact", sourceRefs=refs)
+
+
+def scoped(pid, covers, **over):
+    base = dict(pattern(pid, covers), snapshotId="s", scopeDigest="d", assumptionDigest="a",
+                checkerSemanticsVersion="c")
+    base.update(over)
+    return base
+
+
+class EvidenceAndScopeTest(unittest.TestCase):
+    def scope(self, **over):
+        base = dict(snapshotId="s", profileId="p", scopeDigest="d", signatureVersion="1",
+                    assumptionDigest="a", checkerSemanticsVersion="c")
+        base.update(over)
+        return base
+
+    def test_matching_scope_and_evidence_is_approvable_and_keeps_survivor_evidence(self):
+        patterns = [scoped("A", [covered("o1", ["spec#1"]), covered("o2", ["spec#1"]), covered("o3", ["spec#1"])], cost=3),
+                    scoped("B", [covered("o1", ["spec#1"])]),
+                    scoped("C", [covered("o2", ["spec#1"])])]
+        r = evaluate(job(patterns=patterns, comparisonScope=self.scope()))
+        self.assertTrue(r["approvable"])
+        self.assertIn(dict(survivorRef="A", target="o1", evidenceRefs=["spec#1"]), r["proposal"]["survivorMappings"])
+
+    def test_evidence_mismatch_blocks_merge(self):
+        patterns = [pattern("A", []), pattern("B", [])]
+        patterns[0]["covers"] = [covered("o1", ["spec#1"]), covered("o2", ["spec#1"]), covered("o3", ["spec#1"])]
+        patterns[1]["covers"] = [covered("o1", ["spec#2"])]
+        r = evaluate(job(patterns=patterns))
+        self.assertFalse(r["proposal"]["approvable"])
+        self.assertIn("evidence refs differ for o1; not merged", r["proposal"]["diagnostics"])
+        self.assertEqual(r["obligationMappings"], [])
+
+    def test_scope_mismatch_in_run_blocks_approval(self):
+        patterns = [scoped("A", [covered("o1", ["spec#1"]), covered("o2", ["spec#1"]), covered("o3", ["spec#1"])], cost=3),
+                    scoped("B", [covered("o1", ["spec#1"])], signatureVersion="2")]
+        r = evaluate(job(patterns=patterns, comparisonScope=self.scope()))
+        self.assertFalse(r["approvable"])
+        self.assertIn("scope differs: B (signatureVersion)", r["gate"]["reasons"])
+
+    def test_missing_profile_field_is_not_silently_merged(self):
+        removed = pattern("B", ["o1"])
+        del removed["resetAssumption"]
+        r = evaluate(job(patterns=[pattern("A", ["o1", "o2", "o3"], cost=3), removed, pattern("C", ["o2"])]))
+        self.assertFalse(r["approvable"])
+        self.assertIn("B unresolved: resetAssumption", r["gate"]["reasons"])
+
 
 class AbnormalRunTest(unittest.TestCase):
     def test_missing_scope_is_unknown(self):

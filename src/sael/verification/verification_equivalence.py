@@ -400,6 +400,8 @@ def propose_merge(left, right, survivor='left', approved=False, legacyEvidence=N
         blockers.append('refuted: %s' % ', '.join(refuted))
     if left.get('obligationRefs') != right.get('obligationRefs'):
         blockers.append('obligations differ; each must be mapped and reviewed')
+    if sorted(left.get('sourceRefs') or []) != sorted(right.get('sourceRefs') or []):
+        blockers.append('evidence refs differ; not merged')
     return dict(state='proposed', autoMerge=False, approvalGranted=False, humanApprovalRequired=True,
                 survivor=survivor, classification=result['classification'],
                 originalIds=[i for i in (ids.get('left'), ids.get('right')) if i],

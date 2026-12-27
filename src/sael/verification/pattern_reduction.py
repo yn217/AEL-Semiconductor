@@ -201,12 +201,12 @@ def unresolved_refutation_keys(refutations):
                  or r.get('verdict') == 'scope_empty')}
 
 
-def _cover_refs(pattern, key):
-    """sourceRefs/evidenceRefs recorded on the cover entries of `key` (string entries carry none)."""
+def _cover_refs(pattern, key, fields=("sourceRefs", "evidenceRefs")):
+    """Refs recorded on the cover entries of `key` (string entries carry none)."""
     refs = []
     for e in pattern.get("covers", []):
         if isinstance(e, dict) and e.get("key") == key:
-            for f in ("sourceRefs", "evidenceRefs"):
+            for f in fields:
                 refs += [r for r in e.get(f, []) if r not in refs]
     return refs
 
@@ -260,6 +260,12 @@ def build_merge_proposal(proposal_id, remove_ids, survivor_ids, patterns, scope_
         found = next((s for s in sorted(survivor_ids) if key in valid_covers(by_id[s])
                       and not any(_checkpoint_conflict(by_id[i], by_id[s], key) for i in source_ids)), None)
         source_valid = all(key in valid_covers(by_id[i]) for i in remove_ids if key in _declared_targets(by_id[i]))
+        if found:
+            survivor_refs = set(_cover_refs(by_id[found], key, ("sourceRefs",)))
+            source_refs = {r for i in source_ids for r in _cover_refs(by_id[i], key, ("sourceRefs",))}
+            if survivor_refs and source_refs and survivor_refs != source_refs:
+                diagnostics.append("evidence refs differ for %s; not merged" % key)
+                found = None
         if found and source_valid and not diagnostics:
             refs = []
             for i in sorted(remove_ids):
@@ -272,6 +278,8 @@ def build_merge_proposal(proposal_id, remove_ids, survivor_ids, patterns, scope_
     source_mappings = [dict(sourcePatternRef=i, target=key,
                             valid=key in valid_covers(by_id[i]), evidenceRefs=_cover_refs(by_id[i], key))
                        for i in sorted(remove_ids) for key in sorted(_declared_targets(by_id[i]))]
+    survivor_mappings = [dict(survivorRef=s, target=key, evidenceRefs=_cover_refs(by_id[s], key))
+                         for s in sorted(survivor_ids) for key in sorted(valid_covers(by_id[s]))]
     input_digests = {i: _digest(by_id[i]) for i in sorted(set(remove_ids) | set(survivor_ids))}
 
     def cost(ids):
@@ -280,6 +288,7 @@ def build_merge_proposal(proposal_id, remove_ids, survivor_ids, patterns, scope_
     return dict(id=proposal_id, status="ok", sourcePatternRefs=sorted(remove_ids),
                 survivorRefs=sorted(survivor_ids), scopeDigest=scope_digest,
                 obligationMappings=mappings, sourceMappings=source_mappings, unmatchedTargets=unmatched, refutedTargets=refuted,
+                survivorMappings=survivor_mappings,
                 aliases=aliases, inputDigests=input_digests, reviewRefs=sorted(review_refs),
                 estimatedCostBefore=None if len(units) > 1 else cost(involved),
                 estimatedCostAfter=None if len(units) > 1 else cost(survivor_ids),
