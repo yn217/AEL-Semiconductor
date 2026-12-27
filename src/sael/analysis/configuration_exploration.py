@@ -76,8 +76,11 @@ def explore(parameters, constraints=(), instances=(), obligations=(), evaluated=
                 if not isinstance(item, dict):
                     unknown = True
                     continue
-                if item and all(k in bindings and bindings[k] == v for k, v in item.items()):
+                if not item or any(k in bindings and bindings[k] != v for k, v in item.items()):
+                    continue
+                if all(k in bindings for k in item):
                     return "illegal"
+                unknown = True
         return "unknown" if constraint_unknown or cyclic or unknown else "legal"
 
     def add(kind, subject, bindings, status=None, reason=None, **extra):

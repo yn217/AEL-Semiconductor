@@ -6,6 +6,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from types import SimpleNamespace
 import configuration_exploration as ce
 from interaction_cases import register_configuration_candidates
+from decision_table import configuration_candidate_rows
 from coverage_report import map_configuration_candidates
 
 
@@ -73,6 +74,13 @@ class ExplorationTests(unittest.TestCase):
         self.assertEqual(by(r, "min", "DEPTH")["legalStatus"], "unknown")
         self.assertEqual(by(r, "below_min", "DEPTH")["legalStatus"], "illegal")
 
+    def test_partial_forbidden_binding_is_unknown_and_conflicting_one_is_legal(self):
+        aw = dict(id="AW", legalDomain=dict(min=1, max=4), defaultValue=4)
+        r = ce.explore([DEPTH, aw], [dict(id="K", forbidden=[{"DEPTH": 1, "AW": 4}])])
+        self.assertEqual(by(r, "min", "DEPTH")["legalStatus"], "unknown")
+        self.assertEqual(by(r, "default", "AW")["legalStatus"], "unknown")
+        self.assertEqual(by(r, "max", "DEPTH")["legalStatus"], "legal")
+
     def test_same_definition_instances(self):
         inst = [dict(id="u0", definitionRef="fifo", bindings={"DEPTH": 1}),
                 dict(id="u1", definitionRef="fifo", bindings={"DEPTH": 3}),
@@ -124,6 +132,25 @@ class RegistrationTests(unittest.TestCase):
                          ("not_applicable", "unknown", "unbounded_domain"))
         self.assertEqual({r["reviewState"] for r in reg["registered"]}, {"candidate"})
         self.assertEqual(by_id["cfg:DEPTH:min"]["explorationState"], "unexplored")
+
+    def test_explore_to_decision_table_rows(self):
+        cands = self.explore(profile="p", snapshot="s1")["candidates"]
+        reg = register_configuration_candidates(cands, "p", "s1")["registered"]
+        rows, regs = configuration_candidate_rows("T-CFG", "p", reg)
+        expected = {c["id"] for c in reg if c["explorationState"] == "unexplored"}
+        self.assertEqual(set(regs), expected)
+        self.assertIn("cfg:DEPTH:min", regs)
+        self.assertNotIn("cfg:X:min", regs)
+        row = next(r for r in rows if r["candidateId"] == "cfg:DEPTH:min")
+        self.assertEqual((row["legalStatus"], row["verified"], row["candidateValue"]), ("legal", False, None))
+        self.assertEqual(len({r["id"] for r in rows}), len(rows))
+
+    def test_explored_candidates_are_not_registered_as_rows(self):
+        cands = self.explore(profile="p", snapshot="s1", evaluated={"cfg:DEPTH:min"})["candidates"]
+        reg = register_configuration_candidates(cands, "p", "s1")["registered"]
+        _, regs = configuration_candidate_rows("T-CFG", "p", reg)
+        self.assertNotIn("cfg:DEPTH:min", regs)
+        self.assertIn("cfg:DEPTH:max", regs)
 
     def test_registration_rejects_other_profile_version_and_duplicates(self):
         cands = self.explore(profile="p", snapshot="s1")["candidates"]
