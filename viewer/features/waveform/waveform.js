@@ -255,7 +255,12 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
     const expectedIds=[...expectedBySignal.keys()]
     const height=Math.max(70,32+((wave?.signals.length||0)+expectedIds.length)*lane), dpr=window.devicePixelRatio||1
     canvas.style.width=width+'px';canvas.style.height=height+'px'
-    canvas.width=width*dpr;canvas.height=height*dpr;ctx.scale(dpr,dpr)
+    // Assigning canvas dimensions clears its backing store and resets the
+    // context even when the dimensions are unchanged.
+    const pixelWidth=Math.floor(width*dpr),pixelHeight=Math.floor(height*dpr)
+    if(canvas.width!==pixelWidth)canvas.width=pixelWidth
+    if(canvas.height!==pixelHeight)canvas.height=pixelHeight
+    ctx.setTransform(dpr,0,0,dpr,0,0)
     ctx.fillStyle='#111b25';ctx.fillRect(0,0,width,height)
     if(!wave){$('wave-table-body').replaceChildren();return}
     const start=BigInt(wave.start), end=BigInt(wave.end), span=end-start||1n
