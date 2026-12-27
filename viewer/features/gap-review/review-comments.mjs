@@ -179,7 +179,21 @@ export function setupReviewComments(button,{request=fetch,snapshot,getSelection,
   }
   function render(){
     body.replaceChildren();controls.replaceChildren()
-    for(const t of threads)body.append(action(t.id+' · '+t.status,()=>{selected=t;render()}))
+    const queue=el('nav');queue.setAttribute('aria-label','レビュー指摘一覧')
+    for(const [index,t] of threads.entries()){
+      const item=action(t.id+' · '+t.status,()=>{
+        selected=t;render();body.querySelectorAll('nav button')[index]?.focus()
+      })
+      item.setAttribute('aria-pressed',String(selected?.id===t.id))
+      item.onkeydown=event=>{
+        if(event.isComposing||!['ArrowUp','ArrowDown'].includes(event.key))return
+        const next=index+(event.key==='ArrowUp'?-1:1)
+        const target=queue.querySelectorAll('button')[next]
+        if(target){event.preventDefault();target.click()}
+      }
+      queue.append(item)
+    }
+    body.append(queue)
     if(selected){
       const view=el('div');view.innerHTML=renderThreadDrawer(selected,{snapshotId:snapshot.snapshotId,profileId:snapshot.profileId})
       body.append(view)
