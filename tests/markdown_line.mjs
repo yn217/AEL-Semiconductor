@@ -1,4 +1,21 @@
-import {markdownLine,markdownFenceRows,markdownTableRows,diagramReference,projectReference,createMarkdownRenderCache,tableCells} from '../viewer/rendering/markdown-line.js'
+import assert from 'node:assert/strict'
+import {markdownLine,markdownFenceRows,markdownTableRows,diagramReference,projectReference,createMarkdownRenderCache,markdownRenderKey,tableCells} from '../viewer/rendering/markdown-line.js'
+
+// Repeated generated rows share the rendered HTML only in the same context.
+{
+  const cache=createMarkdownRenderCache(), text='| **signal** | value |'
+  let renders=0
+  function render(snapshot,path,table){
+    const key=markdownRenderKey(snapshot,'SPEC',path,text,false,table,null)
+    let result=cache.get(key)
+    if(!result){renders++;result=markdownLine(text,[],false,null,table);cache.set(key,result)}
+    return result
+  }
+  for(let i=0;i<1000;i++)render('v1','spec/a.md',true)
+  assert.equal(renders,1)
+  render('v2','spec/a.md',true);render('v1','spec/b.md',true);render('v1','spec/a.md',false)
+  assert.equal(renders,4)
+}
 {
   const row='| 😀 ``a`|b`` | `unclosed | 最後 |', chars=Array.from(row)
   const cells=tableCells(row).map(([a,b])=>chars.slice(a,b).join('').trim())

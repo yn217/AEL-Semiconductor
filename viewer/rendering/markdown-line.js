@@ -2,8 +2,13 @@
 // Coordinates are Unicode code points, as in the anchor contract.
 const escape=text=>String(text).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 
-// Cache only unselected rendered lines. Keys must include source revision,
-// line, and Markdown context. Bound both entries and retained HTML size.
+// Unselected rendered lines depend on the source revision and Markdown
+// context, but not their line number. Reuse identical generated lines.
+export function markdownRenderKey(snapshot,artifact,path,text,fenced,table,commentEnd){
+  return JSON.stringify([snapshot,artifact,path,fenced,table,commentEnd,text])
+}
+
+// Bound both entries and retained HTML size.
 export function createMarkdownRenderCache({maxEntries=4096,maxChars=2*1024*1024}={}){
   const entries=new Map()
   let chars=0
