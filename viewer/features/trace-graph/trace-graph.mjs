@@ -59,6 +59,10 @@ export function exploreTraceGraph(graph,query){
     if(!adjacent.has(k)){
       const outgoing=query.direction==='in'?[]:out.get(k)||[]
       const entering=query.direction==='out'?[]:incoming.get(k)||[]
+      if(!kinds&&!states&&(!outgoing.length||!entering.length)){
+        adjacent.set(k,outgoing.length?outgoing:entering)
+        return adjacent.get(k)
+      }
       const edges=[]
       let outIndex=0,inIndex=0
       // Both indexes are already ordered by trace ID at construction.
