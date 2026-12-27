@@ -164,7 +164,7 @@
    "legacy_path": "schemas/datapath-numeric-candidate.schema.json",
    "area": "schemas",
    "status": "candidate",
-   "sha256": "c7cd46f25110b5dade442daa29d219b480d47fc1b7153821198bb162a6f82fc0"
+   "sha256": "69fbf877b7220089856f4420fbcf5a0ab96377c2387dbcfb7f75f018130c5d94"
   },
   {
    "path": "contracts/schemas/design-decision-candidate.schema.json",
@@ -252,7 +252,7 @@
    "legacy_path": "schemas/interface-contract-candidate.schema.json",
    "area": "schemas",
    "status": "candidate",
-   "sha256": "1972f98439b58a9b6a3c65db1606cb3939acb5ac59468018252b23cfa27de6c1"
+   "sha256": "3a04492aa898a118bb39fddb394b1789707f8e3bd27007d4d0fb1a1b0c1c2442"
   },
   {
    "path": "contracts/schemas/interrupt-contract-candidate.schema.json",
