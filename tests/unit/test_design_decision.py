@@ -71,6 +71,10 @@ class DesignDecision(unittest.TestCase):
         self.assertEqual(row["unresolvedRequirementRefs"], ["REQ-FIFO-1"])
         self.assertEqual(reqs, snapshot)
 
+    def test_empty_requirement_inventory_is_not_an_unchecked_inventory(self):
+        row = dd.read_records([make()], iter(()))['rows'][0]
+        self.assertEqual(row['unresolvedRequirementRefs'], ['REQ-FIFO-1'])
+
 
 if __name__ == "__main__":
     unittest.main()
