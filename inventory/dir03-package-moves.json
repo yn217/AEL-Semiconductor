@@ -463,6 +463,17 @@
   {"old_path": "schema_migration.py", "new_path": "src/sael/core/schema_migration.py", "old_path_now": "compat-wrapper", "subpackage": "core"},
   {"old_path": "sec036_benchmark.py", "new_path": "src/sael/core/sec036_benchmark.py", "old_path_now": "compat-wrapper", "subpackage": "core"},
   {"old_path": "combination_index_cli.py", "new_path": "src/sael/combination/combination_index_cli.py", "old_path_now": "compat-wrapper", "subpackage": "combination"}
+,
+  {"old_path": "acceptance_audit.py", "new_path": "src/sael/analysis/acceptance_audit.py", "old_path_now": "compat-wrapper", "subpackage": "analysis"},
+  {"old_path": "design_decision.py", "new_path": "src/sael/core/design_decision.py", "old_path_now": "compat-wrapper", "subpackage": "core"},
+  {"old_path": "exploration_queue.py", "new_path": "src/sael/core/exploration_queue.py", "old_path_now": "compat-wrapper", "subpackage": "core"},
+  {"old_path": "interrupt_model.py", "new_path": "src/sael/core/interrupt_model.py", "old_path_now": "compat-wrapper", "subpackage": "core"},
+  {"old_path": "product_integration_review.py", "new_path": "src/sael/core/product_integration_review.py", "old_path_now": "compat-wrapper", "subpackage": "core"},
+  {"old_path": "backup_restore.py", "new_path": "src/sael/project/backup_restore.py", "old_path_now": "compat-wrapper", "subpackage": "project"},
+  {"old_path": "index_migration.py", "new_path": "src/sael/project/index_migration.py", "old_path_now": "compat-wrapper", "subpackage": "project"},
+  {"old_path": "provider_prompt.py", "new_path": "src/sael/integration/provider_prompt.py", "old_path_now": "compat-wrapper", "subpackage": "integration"},
+  {"old_path": "sva_adapter.py", "new_path": "src/sael/verification/sva_adapter.py", "old_path_now": "compat-wrapper", "subpackage": "verification"},
+  {"old_path": "unittest_evidence.py", "new_path": "src/sael/verification/unittest_evidence.py", "old_path_now": "compat-wrapper", "subpackage": "verification"}
  ],
  "not_moved": "All other root-level modules remain in place and are shipped via py-modules in pyproject.toml. Which subpackage each belongs to is not specified, so no assignment is guessed."
 }
