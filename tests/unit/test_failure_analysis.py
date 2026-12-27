@@ -138,6 +138,16 @@ def fail(run="RUN-2", time=100, **kw):
 
 
 class FailureViewTest(unittest.TestCase):
+    def test_repeated_signatures_are_candidates_and_keep_each_failure(self):
+        events = [dict(fail(time=10), id="F1", instanceRef="top.a", classification="RTL"),
+                  dict(fail(time=20), id="F2", instanceRef="top.a", classification="RTL"),
+                  dict(fail(time=30), id="F3", instanceRef="top.b", classification="RTL"),
+                  dict(fail(time=40), id="F4", instanceRef=None, classification="RTL")]
+        view = build_view(S, events, [], [])
+        self.assertEqual([r["eventId"] for r in view["reportedFailures"]], ["F1", "F2", "F3", "F4"])
+        self.assertEqual([g["indices"] for g in view["failureClusters"]], [[0, 1]])
+        self.assertEqual(view["failureClusters"][0]["instanceRef"], "top.a")
+
     def test_first_mismatch_and_reported_fail_are_separate(self):
         mm = [dict(id="MM-B", runId="RUN-2", eventTime=50), dict(id="MM-A", runId="RUN-2", eventTime=20)]
         v = build_view(S, [fail()], mm, [])

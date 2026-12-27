@@ -8,6 +8,15 @@ from checkpoint_evidence import CheckpointEvidence
 
 
 class CheckpointEvidenceTest(unittest.TestCase):
+    def test_repeated_failure_groups_require_current_matching_recorded_inputs(self):
+        base = dict(freshness="current", provenance="measured", reason="timeout",
+                    commandCheck="matched", manifest=dict(inputs=["rtl-v1"], tool="sim", seed=7))
+        rows = [base, dict(base), dict(base, freshness="stale"), dict(base, provenance="synthetic"),
+                dict(base, manifest=dict(inputs=["rtl-v2"], tool="sim", seed=7))]
+        groups = CheckpointEvidence.failure_groups(rows)
+        self.assertEqual(groups["total"], 1)
+        self.assertEqual(groups["items"][0]["indices"], [0, 1])
+
     def test_freshness_profiles_and_multiple_runs(self):
         runs, states = [], {}
         def add(name, state, status, profile="default", provenance="tool"):

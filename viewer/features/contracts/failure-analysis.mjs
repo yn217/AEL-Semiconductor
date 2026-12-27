@@ -8,6 +8,7 @@ export function buildColumns(data){
   return {
     first:{state:first.state||UNKNOWN,eventTime:first.eventTime,refs:first.mismatchRefs||[],reason:first.reason},
     failures:data?.reportedFailures||[],
+    clusters:data?.failureClusters||[],
     candidates:data?.causalCandidates||[],
     prior:data?.priorRunFailures||[],
     ranges:data?.waveRanges||[],
@@ -41,12 +42,12 @@ export function setupFailureAnalysis(button,{request,snapshot,profileId,waveFile
     '<label>対象profile <input data-fa-target-profile></label> <label>対象版 <input data-fa-target-snapshot></label> <button data-fa-load>読込</button>'+
     '<details><summary>登録済み実行の FAIL を確認</summary><form data-recorded-form>'+
     '<label>パタン ID <input data-pattern required></label> <label>チェックポイント ID <input data-checkpoint required></label> '+
-    '<button>実行証跡を取得</button></form><p data-recorded-status role="status"></p><div data-recorded-list></div></details>'+
+    '<button>実行証跡を取得</button></form><p data-recorded-status role="status"></p><div data-recorded-groups></div><div data-recorded-list></div></details>'+
     '<p role="status" data-fa-status></p>'+
     '<div style="display:flex;gap:1em"><section data-fa-col="first"><h4>最初の観測不一致</h4></section>'+
     '<section data-fa-col="reported"><h4>報告されたFAIL</h4></section>'+
     '<section data-fa-col="candidates"><h4>原因候補</h4></section></div>'+
-    '<div data-fa-prior></div><div data-fa-ranges></div><div data-fa-excluded-list></div><p data-fa-selected></p>'+
+    '<section data-fa-clusters></section><div data-fa-prior></div><div data-fa-ranges></div><div data-fa-excluded-list></div><p data-fa-selected></p>'+
     '<nav aria-label="FAIL連続確認" data-fa-navigation></nav><div data-fa-comparison></div>' +
     '<section aria-label="選択対象の根拠"><h4>選択対象の詳細</h4><pre data-fa-detail style="white-space:pre-wrap"></pre>'+
     '<div data-fa-wave-links></div></section>'
@@ -61,7 +62,7 @@ export function setupFailureAnalysis(button,{request,snapshot,profileId,waveFile
       const col=q(`[data-fa-col="${s}"]`)
       col.replaceChildren(col.querySelector('h4'))
     }
-    for(const s of ['[data-fa-prior]','[data-fa-ranges]','[data-fa-excluded-list]'])q(s).replaceChildren()
+    for(const s of ['[data-fa-prior]','[data-fa-ranges]','[data-fa-excluded-list]','[data-fa-clusters]'])q(s).replaceChildren()
     q('[data-fa-selected]').textContent='';q('[data-fa-detail]').textContent=''
     q('[data-fa-wave-links]').replaceChildren()
     q('[data-fa-navigation]').replaceChildren();q('[data-fa-comparison]').replaceChildren()
@@ -113,6 +114,8 @@ export function setupFailureAnalysis(button,{request,snapshot,profileId,waveFile
     add(first,'p',`${cols.first.state}${cols.first.eventTime!==undefined?' t='+cols.first.eventTime:''} ${cols.first.refs.join(',')} ${cols.first.reason||''}`.trim(),
       {faFirst:cols.first.state,faFirstTime:text(cols.first.eventTime)})
     const relatedCandidates=candidatesByFailure(cols.candidates)
+    const checkpointCounts=new Map()
+    for(const f of cols.failures)checkpointCounts.set(f.checkpointRef,(checkpointCounts.get(f.checkpointRef)||0)+1)
     let selectedIndex=-1
     const navigation=q('[data-fa-navigation]'), comparison=q('[data-fa-comparison]')
     const previous=document.createElement('button'), next=document.createElement('button'), count=document.createElement('span')
@@ -131,7 +134,8 @@ export function setupFailureAnalysis(button,{request,snapshot,profileId,waveFile
       }
       const hypotheses=document.createElement('section'),heading=document.createElement('h4')
       heading.textContent='この FAIL の原因候補';hypotheses.append(heading)
-      const related=relatedCandidates.get(f.checkpointRef)||[]
+      const uniqueCheckpoint=checkpointCounts.get(f.checkpointRef)===1
+      const related=relatedCandidates.get(f.eventId||'')||(uniqueCheckpoint?relatedCandidates.get(f.checkpointRef):null)||[]
       if(!related.length){const p=document.createElement('p');p.textContent='関連する原因候補は未登録です。';hypotheses.append(p)}
       for(const candidate of related){
         const detail=document.createElement('details'),summary=document.createElement('summary')
@@ -166,6 +170,23 @@ export function setupFailureAnalysis(button,{request,snapshot,profileId,waveFile
       const button=q('[data-fa-col="reported"]').querySelector(`[data-fa-index="${index}"]`)
       button?.click()
     }
+    const clusters=q('[data-fa-clusters]'),clusterTitle=document.createElement('h4')
+    clusterTitle.textContent='反復する観測署名 · 同一原因は未確定';clusters.append(clusterTitle)
+    paged(clusters,cols.clusters,(list,group)=>{
+      const detail=document.createElement('details'),summary=document.createElement('summary')
+      summary.textContent=`${group.checkpointRef} · ${group.instanceRef} · ${group.indices.length} FAIL · ${group.signature.slice(0,8)}`
+      detail.append(summary)
+      let loaded=false
+      detail.ontoggle=()=>{
+        if(!detail.open||loaded)return
+        loaded=true
+        paged(detail,group.indices,(parent,index)=>{
+          const b=document.createElement('button');b.textContent=`#${index+1} · t=${text(cols.failures[index]?.eventTime)}`
+          b.onclick=()=>navigate(index);parent.append(b)
+        })
+      }
+      list.append(detail)
+    })
     previous.onclick=()=>navigate(selectedIndex-1);next.onclick=()=>navigate(selectedIndex+1)
     previous.disabled=true;next.disabled=!cols.failures.length
     count.textContent=cols.failures.length?' 未選択 / '+cols.failures.length+' ':' FAIL 記録なし '
@@ -204,12 +225,12 @@ export function setupFailureAnalysis(button,{request,snapshot,profileId,waveFile
     }
   }
   let recordedRequest=null
-  async function recordedFailures(offset=0){
+  async function recordedFailures(offset=0,focusIndex=null){
     const pattern=q('[data-pattern]').value.trim(),checkpoint=q('[data-checkpoint]').value.trim()
     const message=q('[data-recorded-status]'),list=q('[data-recorded-list]')
     recordedRequest?.abort()
     const controller=recordedRequest=new AbortController()
-    list.replaceChildren()
+    list.replaceChildren();q('[data-recorded-groups]').replaceChildren()
     if(![pattern,checkpoint].every(id=>/^[A-Z][A-Z0-9_-]{0,159}$/.test(id))){
       message.textContent='有効な ID を入力してください。';return
     }
@@ -222,7 +243,27 @@ export function setupFailureAnalysis(button,{request,snapshot,profileId,waveFile
       const page=await response.json()
       if(controller.signal.aborted)return
       message.textContent='FAIL '+page.total+' 件 / 全 '+page.allCount+' 件。原因は未確定です。'
-      for(const item of page.items){
+      const groups=q('[data-recorded-groups]')
+      if(page.failureGroups?.total){
+        const title=document.createElement('h4');title.textContent='同じ記録理由・入力の候補群 · '+page.failureGroups.total+' 群';groups.append(title)
+        for(const group of page.failureGroups.items){
+          const detail=document.createElement('details'),summary=document.createElement('summary')
+          summary.textContent=group.reason+' · '+group.count+' 件';detail.append(summary)
+          let loaded=false
+          detail.ontoggle=()=>{
+            if(!detail.open||loaded)return
+            loaded=true
+            for(const index of group.indices){
+              const b=document.createElement('button');b.textContent='FAIL #'+(index+1)
+              b.onclick=()=>recordedFailures(Math.floor(index/20)*20,index);detail.append(b)
+            }
+            if(group.count>group.indices.length)detail.append(document.createTextNode(' · 先頭100件のみ表示'))
+          }
+          groups.append(detail)
+        }
+        if(page.failureGroups.total>page.failureGroups.items.length)groups.append(document.createTextNode(' · 先頭100群のみ表示'))
+      }
+      for(const [local,item] of page.items.entries()){
         const row=document.createElement('article'),title=document.createElement('strong'),detail=document.createElement('p')
         title.textContent=item.runId+' · '+item.freshness+' · '+item.provenance
         detail.textContent=item.reason||'理由未記録'
@@ -233,6 +274,7 @@ export function setupFailureAnalysis(button,{request,snapshot,profileId,waveFile
           row.append(link)
         }
         list.append(row)
+        if(offset+local===focusIndex){row.tabIndex=-1;row.focus()}
       }
       const nav=document.createElement('nav')
       for(const [label,start,disabled] of [['前へ',Math.max(0,offset-20),offset===0],['次へ',offset+20,offset+20>=page.total]]){
