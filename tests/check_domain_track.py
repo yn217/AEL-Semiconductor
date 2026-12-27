@@ -13,6 +13,7 @@ FIELDS = ("doc", "domain", "prefix", "constraints", "counterexamples", "fixture"
           "requirements", "modules", "tests", "productImplementation", "evidence", "independentAcceptance")
 STAGE_RE = re.compile(r"依存順 (\d+)/18")
 RESULT_TEST_RE = re.compile(r"python (tests/\S+\.py)")
+BASIS_RE = re.compile(r"docs/(\S+\.md) (\d+(?:\.\d+)?) 受入ケース (\S+?)\(")
 
 
 def load(*parts):
@@ -36,6 +37,26 @@ def check_stage_order(rows):
             if row["prefix"] in stages and dep in stages and stages[dep] >= stages[row["prefix"]]:
                 errors.append(f"{row['prefix']}: stage {stages[row['prefix']]} is not after dependency {dep} "
                               f"({stages[dep]})")
+    return errors
+
+
+def check_basis(name, counterexample, doc, root=ROOT):
+    basis = counterexample.get("basis", "")
+    match = BASIS_RE.match(basis)
+    if not match:
+        return [f"{name}: {counterexample.get('id')} basis format invalid {basis}"]
+    file_name, section, case_id = match.groups()
+    errors = []
+    if file_name != doc:
+        errors.append(f"{name}: {case_id} basis points to {file_name}, expected {doc}")
+    if case_id != counterexample.get("id"):
+        errors.append(f"{name}: basis case {case_id} != {counterexample.get('id')}")
+    path = os.path.join(root, "docs", file_name)
+    if os.path.exists(path):
+        with open(path, encoding="utf-8") as handle:
+            text = handle.read()
+        if not re.search(rf"^#+ {re.escape(section)}[ .].*受入", text, re.M):
+            errors.append(f"{name}: {case_id} basis section {section} not found in {file_name}")
     return errors
 
 
@@ -71,8 +92,9 @@ def check():
         if sorted(ids) != expected:
             errors.append(f"{name}: counterexample IDs {sorted(ids)} != contract {expected}")
         for c in row.get("counterexamples", []):
-            if not c.get("basis") or cases.get(c["id"], {}).get("assertion") != c.get("assertion"):
-                errors.append(f"{name}: {c.get('id')} assertion/basis mismatch")
+            if cases.get(c["id"], {}).get("assertion") != c.get("assertion"):
+                errors.append(f"{name}: {c.get('id')} assertion mismatch")
+            errors.extend(check_basis(name, c, row.get("doc", "")))
         for path in row.get("modules", []) + row.get("tests", []) + row.get("fixture", {}).get("paths", []):
             if not os.path.exists(os.path.join(ROOT, path)):
                 errors.append(f"{name}: path not found {path}")

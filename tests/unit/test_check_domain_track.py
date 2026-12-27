@@ -1,6 +1,10 @@
+import os
+import sys
 import unittest
 
-import check_domain_track
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+
+import check_domain_track  # noqa: E402
 
 
 def row(prefix, stage, depends=()):
@@ -36,6 +40,20 @@ class CheckStageOrderTest(unittest.TestCase):
     def test_existing_result_test_file_passes(self):
         row_data = {"evidence": {"results": [{"command": "PYTHONPATH=. python tests/unit/test_csr_model.py"}]}}
         self.assertEqual(check_domain_track.check_result_commands("CSR", row_data), [])
+
+    def test_basis_pointing_to_acceptance_section_passes(self):
+        counterexample = {"id": "DFT-D01", "basis": "docs/49-dft-contract.md 9.5 受入ケース DFT-D01(tests/x.json)"}
+        self.assertEqual(check_domain_track.check_basis("DFT", counterexample, "49-dft-contract.md"), [])
+
+    def test_basis_pointing_to_open_issues_chapter_is_reported(self):
+        counterexample = {"id": "DFT-D01", "basis": "docs/49-dft-contract.md 8 受入ケース DFT-D01(tests/x.json)"}
+        errors = check_domain_track.check_basis("DFT", counterexample, "49-dft-contract.md")
+        self.assertEqual(errors, ["DFT: DFT-D01 basis section 8 not found in 49-dft-contract.md"])
+
+    def test_basis_for_other_document_is_reported(self):
+        counterexample = {"id": "DFT-D01", "basis": "docs/50-address-space-contract.md 9.5 受入ケース DFT-D01(x)"}
+        errors = check_domain_track.check_basis("DFT", counterexample, "49-dft-contract.md")
+        self.assertEqual(errors, ["DFT: DFT-D01 basis points to 50-address-space-contract.md, expected 49-dft-contract.md"])
 
     def test_committed_map_passes_full_check(self):
         self.assertEqual(check_domain_track.check(), [])
