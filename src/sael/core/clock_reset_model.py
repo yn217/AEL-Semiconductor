@@ -27,6 +27,14 @@ def load_clock_reset_records(records, snapshot_id, profile_id):
         rid = r.get("id") if is_obj else None
         errs = [e.message for e in _v().iter_errors(r)] if is_obj else ["not an object"]
         if not errs:
+            # These fields name a single clock or reset signal. The general
+            # candidate value schema also accepts numbers and objects, which
+            # cannot identify a domain reliably.
+            refs = {"ClockDomain": ("clockRef",), "ClockRelation": ("a", "b"),
+                    "ResetDomain": ("signalRef",)}.get(r["kind"], ())
+            for key in refs:
+                if not isinstance(r[key], str) or not r[key].strip():
+                    errs.append(f"{key} must be a non-empty reference string or unknown")
             stage_key = {"ResetDomain": "syncStages", "CrossingIntent": "stages"}.get(r["kind"])
             if stage_key:
                 stages = r[stage_key]
