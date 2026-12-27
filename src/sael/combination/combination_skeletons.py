@@ -19,12 +19,15 @@ def _progress(conn, run_id):
     return dict(state, completion=stages)
 
 
-def register_page(model, entries, kind, operations, conn, run_id, size=100):
+def register_page(model, entries, kind, operations, conn, run_id, size=100, *, at_ordinal=None):
     """Atomically register one page in the opt-in candidate queue."""
     if not isinstance(run_id, str) or not 1 <= len(run_id) <= 128:
         raise ValueError("Invalid run ID")
     if type(size) is not int or not 1 <= size <= 200:
         raise ValueError("Invalid page size")
+    if at_ordinal is not None and (not isinstance(at_ordinal, str)
+            or not re.fullmatch(r"0|[1-9][0-9]{0,255}", at_ordinal)):
+        raise ValueError("Invalid requested ordinal")
     now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     existing = conn.execute("SELECT * FROM exploration_run WHERE run_id=?", (run_id,)).fetchone()
     if existing:
@@ -41,6 +44,8 @@ def register_page(model, entries, kind, operations, conn, run_id, size=100):
         if existing["state"] in ("stale", "canceled"):
             raise queue.QueueError("Run is no longer active")
     else:
+        if at_ordinal not in (None, "0"):
+            raise queue.QueueError("A new run must start at ordinal zero")
         conn.execute("BEGIN IMMEDIATE")
         try:
             queue.create_run(conn, dict(runId=run_id, projectId=model.config["projectId"],
@@ -53,6 +58,20 @@ def register_page(model, entries, kind, operations, conn, run_id, size=100):
             conn.execute("ROLLBACK")
             raise
     state = queue.progress(conn, run_id)
+    if at_ordinal is not None and int(at_ordinal) != int(state["enumerated"]):
+        start, registered = int(at_ordinal), int(state["enumerated"])
+        if start > registered or min(start + size, int(first["total"])) > registered:
+            raise queue.QueueError("Requested page is not fully registered; resume at the stored cursor")
+        plan = first["plan"]
+        cursor = dict(planId=plan["id"], revision=plan["revision"], nextOrdinal=at_ordinal, exhausted=False)
+        result = explore(model, entries, kind, operations, cursor, size)
+        # Reconstruct only a fully registered page. Never fill a gap during replay.
+        for row in result["rows"]:
+            stored = conn.execute("SELECT target_key FROM exploration_item WHERE run_id=? AND ordinal=?",
+                                  (run_id, row["ordinal"])).fetchone()
+            if not stored or stored["target_key"] != digest([plan["id"], row["ordinal"]]):
+                raise queue.QueueError("Registered page is missing or inconsistent")
+        return dict(runId=run_id, progress=_progress(conn, run_id), page=result, evaluated=False, replayed=True)
     if state["exhausted"]:
         return dict(runId=run_id, progress=_progress(conn, run_id), page=None, evaluated=False)
     cursor = dict(planId=plan["id"], revision=plan["revision"],

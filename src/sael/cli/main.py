@@ -111,6 +111,7 @@ def parse(argv):
     skeletons.add_argument("--size", type=int, default=100)
     skeletons.add_argument("--work", choices=["acquire", "commit", "finalize"], help="work step on --run-id (needs --request-id)")
     skeletons.add_argument("--request-id", help="idempotency ID for --work; resend it after a lost response")
+    skeletons.add_argument("--at-ordinal", help="expected enumeration cursor; retry the same ordinal and size after a lost response")
     skeletons.add_argument("--token", help="lease token for acquire/commit (unique per attempt)")
     skeletons.add_argument("--lease-seconds", type=int, default=300)
     skeletons.add_argument("--target-key", help="target for commit")
@@ -446,6 +447,8 @@ def execute(args):
             raise ValueError("--compare-current requires --inspect")
         if args.work and (args.run_id is None or args.inspect or not args.request_id):
             raise ValueError("--work requires --run-id and --request-id and not --inspect")
+        if args.at_ordinal is not None and (not args.run_id or args.inspect or args.work):
+            raise ValueError("--at-ordinal requires --run-id and cannot be used with --inspect or --work")
         if args.run_id is not None:
             from contextlib import closing
             from sael.combination.combination_skeletons import compare_run, inspect_run, register_page, work_run
@@ -476,7 +479,8 @@ def execute(args):
                     path.parent.mkdir(exist_ok=True)
                     loader.safe_path(m.root, ".sael-workbench/operation-exploration.sqlite")
                     with closing(queue.open_queue(path)) as conn:
-                        data = register_page(m, entries, args.kind, operations, conn, args.run_id, args.size)
+                        data = register_page(m, entries, args.kind, operations, conn, args.run_id, args.size,
+                                             at_ordinal=args.at_ordinal)
             except queue.QueueError as exc:
                 raise ValueError(str(exc)) from exc
         else:
