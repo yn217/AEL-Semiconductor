@@ -40,11 +40,21 @@ function aggregatePixels(initial,transitions,start,end,width){
   const pixels=Math.floor(width), pixelScale=BigInt(pixels), span=end-start, buckets=[]
   let previous=initial
   const less=(a,b)=>a.length!==b.length?a.length<b.length:a<b
+  // Repeated bus values are common in dense traces. Bound the cache by
+  // both entry count and value length so wide vectors cannot retain large data.
+  const normalized=new Map()
+  function binaryBits(value){
+    if(typeof value!=='string')return null
+    if(normalized.has(value))return normalized.get(value)
+    const bits=/^[01]+$/.test(value)?value.replace(/^0+(?=.)/,''):null
+    if(value.length<=256&&normalized.size<64)normalized.set(value,bits)
+    return bits
+  }
   function include(bucket,value){
-    if(typeof value!=='string'||!/^[01]+$/.test(value)){bucket.unknown=true;return}
+    const bits=binaryBits(value)
+    if(bits===null){bucket.unknown=true;return}
     // Compare unsigned binary strings before converting the extrema. Wide
     // vectors can have thousands of bits and thousands of transitions.
-    const bits=value.replace(/^0+(?=.)/,'')
     if(bucket.min===null||less(bits,bucket.min))bucket.min=bits
     if(bucket.max===null||less(bucket.max,bits))bucket.max=bits
   }
