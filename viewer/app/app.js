@@ -3844,7 +3844,7 @@ const compareSectionOffsets=new Map()
 let compareCheckpointFocus=''
 let evidencePaneRequest=null
 const evidenceStates={pass:'PASS',fail:'FAIL',not_run:'未実行',inconclusive:'判定不能',blocked:'保留',
-  stale:'旧版',demo:'DEMO',multiple:'複数実行'}
+  stale:'旧版',demo:'DEMO',multiple:'複数実行',other_profile:'不適用（別profile）'}
 const compareEvidenceCache=new Map()
 const evidenceRunSelections=new Map()
 const inlineEvidenceRequests=new WeakMap()
