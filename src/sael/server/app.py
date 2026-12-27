@@ -5991,6 +5991,8 @@ class Handler(BaseHTTPRequestHandler):
                 finally:
                     if cancel is not None:
                         self.state.source_searches.finish(params["searchId"])
+                for change in result["changes"]:
+                    change["affectedLinks"] = reviews.affected_links_for_spec_change(model, change["id"])
                 return self.send(encode(dict(snapshotId=model.snapshot_id, data=result)))
             if url.path == "/api/v1/memory-contract/comparison":
                 import sael.core.memory_contract as memory_contract
