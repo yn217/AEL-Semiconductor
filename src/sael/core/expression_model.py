@@ -86,7 +86,7 @@ def _span_problems(span):
     return ['sourceSpan needs artifactId and 0 <= startByte <= endByte']
 
 
-def node_problems(node, path='$'):
+def _node_local_problems(node, path):
     if not isinstance(node, dict):
         return [f'{path}: node must be an object']
     problems = [f'{path}: unknown field {name}' for name in node if name not in NODE_FIELDS + (
@@ -123,26 +123,71 @@ def node_problems(node, path='$'):
     for name in ('typeRef', 'resolution', 'provenance'):
         if node.get(name) is not None and not isinstance(node[name], (str, dict)):
             problems.append(f'{path}: {name} must be null, text or object')
-    for index, child in enumerate(children):
-        problems += node_problems(child, f'{path}.children[{index}]')
     return problems
+
+
+# Validation limits protect callers from untrusted, excessively deep or wide ASTs.
+# Count occurrences, including shared subtrees, so a DAG cannot expand without bound.
+MAX_TREE_DEPTH = 128
+MAX_TREE_NODES = 10000
+
+
+def _walk_nodes(root, path='$'):
+    """Visit nodes in source order with bounded memory and detect ancestor cycles."""
+    stack = [(iter([(root, path)]), None)]
+    active = set()
+    count = 0
+    while stack:
+        iterator, owner = stack[-1]
+        try:
+            node, current = next(iterator)
+        except StopIteration:
+            stack.pop()
+            if owner is not None:
+                active.remove(owner)
+            continue
+        if count >= MAX_TREE_NODES:
+            raise ValueError(f'{current}: tree node limit exceeded')
+        if len(stack) > MAX_TREE_DEPTH:
+            raise ValueError(f'{current}: tree depth limit exceeded')
+        count += 1
+        if isinstance(node, dict) and id(node) in active:
+            raise ValueError(f'{current}: cyclic tree')
+        yield node, current
+        children = node.get('children') if isinstance(node, dict) else None
+        if isinstance(children, list) and children:
+            owner = id(node)
+            active.add(owner)
+            stack.append((iter(_child_paths(children, current)), owner))
+
+
+def _child_paths(children, path):
+    for index, child in enumerate(children):
+        yield child, f'{path}.children[{index}]'
+
+
+def _tree_problems(root, path, check_ids):
+    problems = []
+    seen = set()
+    try:
+        for node, current in _walk_nodes(root, path):
+            problems += _node_local_problems(node, current)
+            node_id = node.get('id') if isinstance(node, dict) else None
+            if check_ids and _text(node_id):
+                if node_id in seen:
+                    problems.append(f'duplicate node id {node_id!r}')
+                seen.add(node_id)
+    except ValueError as error:
+        problems.append(str(error))
+    return problems
+
+
+def node_problems(node, path='$'):
+    return _tree_problems(node, path, False)
 
 
 def tree_problems(root):
-    problems = node_problems(root)
-    ids, seen = [], []
-
-    def walk(node):
-        if isinstance(node, dict) and isinstance(node.get('children'), list):
-            ids.append(node.get('id'))
-            for child in node['children']:
-                walk(child)
-    walk(root)
-    for node_id in ids:
-        if node_id in seen:
-            problems.append(f'duplicate node id {node_id!r}')
-        seen.append(node_id)
-    return problems
+    return _tree_problems(root, '$', True)
 
 
 def context_problems(context):
@@ -196,11 +241,9 @@ def context_mismatch_problems(expected, actual):
 
 
 def _calls(root):
-    if isinstance(root, dict):
-        if root.get('kind') == 'call':
-            yield root
-        for child in root.get('children') or []:
-            yield from _calls(child)
+    for node, _ in _walk_nodes(root):
+        if isinstance(node, dict) and node.get('kind') == 'call':
+            yield node
 
 
 def function_version_problems(root, supported):
@@ -221,10 +264,10 @@ def unbound_refs(root, context):
     Bindings carry no domain, so a ref whose domainRef differs from the context's is not evidenced."""
     bound = {(b['symbolRef'], b['at']['phase'], b['at']['cycleOffset']) for b in context.get('bindings', [])}
     missing = []
-
-    def walk(node):
+    seen = set()
+    for node, _ in _walk_nodes(root):
         if not isinstance(node, dict):
-            return
+            continue
         ref = node.get('ref')
         if node.get('kind') == 'ref' and isinstance(ref, dict):
             key = (ref.get('symbolRef'), ref.get('phase'), ref.get('cycleOffset'))
@@ -234,11 +277,9 @@ def unbound_refs(root, context):
                 entry = key + ('UNBOUND',)
             else:
                 entry = None
-            if entry is not None and entry not in missing:
+            if entry is not None and entry not in seen:
+                seen.add(entry)
                 missing.append(entry)
-        for child in node.get('children') or []:
-            walk(child)
-    walk(root)
     return missing
 
 
