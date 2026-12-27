@@ -72,6 +72,13 @@ class GateTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "CYCLE"):
             gate.evaluate_gui_gates([ob("O1")], manifests, [], specs, baseline, reviews)
 
+    def test_gate_policy_cannot_omit_an_expected_obligation(self):
+        baseline = dict(commitSha="a"*40, specRevision="r1", fixtureDigest="b"*64)
+        specs = {g: dict(dependsOn=[], obligationIds=["O1"]) for g in gate.GUI_GATES}
+        result = gate.evaluate_gui_gates([ob("O1"), ob("O2")], [], [], specs, baseline)
+        self.assertEqual(result["unassignedObligations"], ["O2"])
+        self.assertIn("GATE_POLICY_COVERAGE_INCOMPLETE", result["gates"]["G0"]["reasons"])
+
     def test_coverage_indexes_run_members_once(self):
         obs = [ob("O%d" % i) for i in range(100)]
         runs = [run([o["obligationId"] for o in obs]), run(["O2"], rev="old")]

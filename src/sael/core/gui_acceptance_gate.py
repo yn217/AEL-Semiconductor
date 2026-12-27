@@ -201,6 +201,9 @@ def evaluate_gui_gates(obligations, runs, approvals, specs, baseline, human_revi
                             and denominator_review.get('obligationSetDigest') == obligation_set_digest(obligations))
     evidence_problems = {str(i) + ":" + str(r.get("runId", "")): verify_evidence_files(r, evidence_root)
                          for i, r in enumerate(current_runs) if r.get("result") == "PASS"}
+    assigned = {oid for spec in specs.values() if isinstance(spec.get("obligationIds"), list)
+                for oid in spec["obligationIds"] if isinstance(oid, str)}
+    unassigned = sorted(set(by_id) - assigned)
     cov = coverage(obligations, current_runs, current_approvals)
     remaining = set(cov["remaining"])
     results = {}
@@ -209,6 +212,8 @@ def evaluate_gui_gates(obligations, runs, approvals, specs, baseline, human_revi
         reasons = []
         if gid == "G1" and any(evidence_problems.values()):
             reasons.append("EVIDENCE_FILES_UNVERIFIED")
+        if gid == 'G0' and unassigned:
+            reasons.append('GATE_POLICY_COVERAGE_INCOMPLETE')
         if gid == 'G0' and provisional:
             reasons.append('EXPECTED_SET_PROVISIONAL')
         if gid == 'G0' and not denominator_verified:
@@ -235,7 +240,7 @@ def evaluate_gui_gates(obligations, runs, approvals, specs, baseline, human_revi
             reasons.append("DEPENDENCY_BLOCKED")
         results[gid] = dict(status="BLOCKED" if reasons else "PASS", reasons=reasons,
                             remaining=missing, blockedBy=blocked)
-    return dict(gates=results, evidenceProblems={k: v for k, v in evidence_problems.items() if v}, status="PASS" if all(r["status"] == "PASS" for r in results.values())
+    return dict(gates=results, unassignedObligations=unassigned, evidenceProblems={k: v for k, v in evidence_problems.items() if v}, status="PASS" if all(r["status"] == "PASS" for r in results.values())
                 else "BLOCKED")
 
 
