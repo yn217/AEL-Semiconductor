@@ -19,7 +19,7 @@ export function setupSpecReview(button, {request, snapshot, getRequirement}) {
     </form>`
   document.body.append(dialog)
   const el = name => dialog.querySelector('[data-' + name + ']')
-  let offset = 0, next = null, selected = null, page = null, generation = 0, busy = false
+  let offset = 0, next = null, selected = null, page = null, generation = 0, previewGeneration = 0, busy = false
   const drafts = new Map()
   async function post(body) {
     const response = await request('/api/v1/spec-review', {
@@ -37,6 +37,7 @@ export function setupSpecReview(button, {request, snapshot, getRequirement}) {
   }
   function choose(item) {
     selected = item
+    previewGeneration++
     const ob = item.obligation
     const detail = el('detail')
     detail.replaceChildren()
@@ -47,7 +48,30 @@ export function setupSpecReview(button, {request, snapshot, getRequirement}) {
     const state = document.createElement('p')
     state.textContent = ob.reviewKind + ' · ' + ob.state + ' · v' + ob.version + ' · ' + ob.targetDigest
     detail.append(title, text, state)
+    const preview = document.createElement('pre')
+    preview.setAttribute('aria-label', '原文抜粋')
+    async function excerpt(anchor) {
+      const ticket = ++previewGeneration
+      preview.textContent = '原文取得中…'
+      try {
+        const span = anchor.span
+        const end = Math.min(span.endLine, span.startLine + 7)
+        const path = [anchor.artifact, anchor.hash, span.startLine, span.startColumn,
+          end, end === span.endLine ? span.endColumn : 1].join('/')
+        const response = await request('/api/range/' + path)
+        if (!response.ok) throw Error('原文を取得できません')
+        const result = await response.json()
+        if (ticket === previewGeneration) preview.textContent = result.text
+      } catch (error) {
+        if (ticket === previewGeneration) preview.textContent = error.message
+      }
+    }
     for (const anchor of item.anchors) {
+      const inspect = document.createElement('button')
+      inspect.textContent = anchor.id + ' を比較'
+      inspect.disabled = !anchor.hash
+      inspect.onclick = () => excerpt(anchor)
+      detail.append(inspect)
       const jump = document.createElement('button')
       jump.textContent = anchor.id + ' · L' + anchor.span.startLine
       jump.onclick = () => {
@@ -58,6 +82,9 @@ export function setupSpecReview(button, {request, snapshot, getRequirement}) {
       }
       detail.append(jump)
     }
+    detail.append(preview)
+    if (item.anchors[0]?.hash) excerpt(item.anchors[0])
+    else preview.textContent = '原文位置は未解決です。'
     const draft = drafts.get(ob.id)
     el('action').value = draft?.action || 'hold'
     el('reason').value = draft?.reason ?? ob.reason ?? ''
@@ -100,7 +127,7 @@ export function setupSpecReview(button, {request, snapshot, getRequirement}) {
   el('close').onclick = () => dialog.close()
   el('form').oninput = () => {
     if (!selected) return
-    drafts.set(selected.obligation.id, {action:el('action').value, reason:el('reason').value})
+    drafts.set(selected.obligation.id, {action:el('action').value, reason:el('reason').value, key:crypto.randomUUID()})
     el('confirm').checked = false
     update()
   }
@@ -109,12 +136,14 @@ export function setupSpecReview(button, {request, snapshot, getRequirement}) {
     event.preventDefault()
     if (el('save').disabled || !selected) return
     const ob = selected.obligation, action = el('action').value
+    const draft = drafts.get(ob.id) || {action, reason:el('reason').value, key:crypto.randomUUID()}
+    drafts.set(ob.id, draft)
     busy = true; dialog.inert = true; update()
     try {
       await post({operation:'write', decision:{snapshotId:snapshot.snapshotId, profileId:snapshot.profileId,
         targetId:ob.targetId, targetDigest:ob.targetDigest, kind:ob.reviewKind, version:ob.version,
         action, reason:el('reason').value, approvedScope:action === 'approve' ? [ob.reviewKind] : null,
-        key:crypto.randomUUID(), confirmed:true}})
+        key:draft.key, confirmed:true}})
       drafts.delete(ob.id)
       await load(offset)
       el('status').textContent = '判断を記録しました。'
