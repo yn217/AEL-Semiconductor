@@ -6,7 +6,7 @@ from collections import OrderedDict
 from threading import Lock
 from unittest.mock import patch
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from source_index import open_source
 from sv_adapter import MAX_BYTES, module_units, parse_module, parse
 from model_loader import Model

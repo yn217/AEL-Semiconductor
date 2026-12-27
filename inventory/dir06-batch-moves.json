@@ -57270,6 +57270,210 @@
           "reason": ""
         }
       ]
+    },
+    {
+      "old_path": "test_sv_adapter.py",
+      "new_path": "unit/test_sv_adapter.py",
+      "category": "unit",
+      "status": "existing-test",
+      "sha256_before": "b6305d70500aefe9c5a41502e701a1455769c761868ef93b99518efc9b120fad",
+      "sha256_after": "c0182b849a56c12cbcb5ca9029e55eda18eeb8812fff7c8c93933750c2fe5cbe",
+      "content_changed": true,
+      "test_ids": 13,
+      "skip_markers": 1,
+      "collection": [
+        {
+          "id": "test_sv_adapter.BoundedDiagnosticTest.test_retains_samples_and_exact_omitted_count",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_sv_adapter.SvAdapterTest.test_assignment_control_hints_include_enclosing_conditions",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_sv_adapter.SvAdapterTest.test_assignment_read_hints_are_syntax_scoped_ranges",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_sv_adapter.SvAdapterTest.test_duplicate_and_removed_assignment_never_supply_a_jump",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_sv_adapter.SvAdapterTest.test_fifo_ast_anchor_relocates_after_comments",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_sv_adapter.SvAdapterTest.test_indexed_module_parse_reuses_unit_boundaries",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_sv_adapter.SvAdapterTest.test_large_file_is_partitioned_without_losing_absolute_spans",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_sv_adapter.SvAdapterTest.test_large_parse_stops_when_global_ast_node_budget_is_exhausted",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_sv_adapter.SvAdapterTest.test_large_scanner_handles_always_event_control_and_nested_module_spans",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_sv_adapter.SvAdapterTest.test_large_scanner_stops_at_bounded_overlong_physical_line",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_sv_adapter.SvAdapterTest.test_list_declarators_have_independent_relocatable_anchors",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_sv_adapter.SvAdapterTest.test_literal_backticks_do_not_disable_source_anchors",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_sv_adapter.SvAdapterTest.test_selected_unit_rejects_preprocessor_includes",
+          "skip": false,
+          "reason": ""
+        }
+      ]
+    },
+    {
+      "old_path": "test_sv_unit_stream.py",
+      "new_path": "unit/test_sv_unit_stream.py",
+      "category": "unit",
+      "status": "existing-test",
+      "sha256_before": "1f11e6ee36e68f2100321c0c156e7a04c552d1affe1d66ce48307e04405a5160",
+      "sha256_after": "7d0e823e35759135a5a8c5fddc92338ee5b977c5481585738c345ea231f2348b",
+      "content_changed": true,
+      "test_ids": 18,
+      "skip_markers": 0,
+      "collection": [
+        {
+          "id": "test_sv_unit_stream.UnitStreamTest.test_anchor_cache_concurrent_eviction",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_sv_unit_stream.UnitStreamTest.test_anchor_uses_unique_selected_module_after_global_budget",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_sv_unit_stream.UnitStreamTest.test_batched_candidates_match_individual_scans",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_sv_unit_stream.UnitStreamTest.test_bulk_scan_matches_line_scan",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_sv_unit_stream.UnitStreamTest.test_bulk_scan_rejects_nul_in_comment",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_sv_unit_stream.UnitStreamTest.test_changed_package_anchor_does_not_trust_old_span",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_sv_unit_stream.UnitStreamTest.test_large_parse_reuses_source_stream",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_sv_unit_stream.UnitStreamTest.test_large_symbol_batch_keeps_selective_candidates",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_sv_unit_stream.UnitStreamTest.test_many_candidate_groups_read_the_source_once",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_sv_unit_stream.UnitStreamTest.test_medium_anchor_uses_selected_module_without_full_parse",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_sv_unit_stream.UnitStreamTest.test_multiline_design_unit_headers",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_sv_unit_stream.UnitStreamTest.test_named_lookup_preserves_scanner_position",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_sv_unit_stream.UnitStreamTest.test_package_anchor_uses_containing_unit_without_full_parse",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_sv_unit_stream.UnitStreamTest.test_plain_line_skip_preserves_lexical_boundaries",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_sv_unit_stream.UnitStreamTest.test_same_version_package_anchor_detects_duplicate",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_sv_unit_stream.UnitStreamTest.test_standalone_directives_preserve_source_positions",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_sv_unit_stream.UnitStreamTest.test_unresolved_header_is_not_silently_omitted",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_sv_unit_stream.UnitStreamTest.test_unterminated_unit_is_not_published_as_complete",
+          "skip": false,
+          "reason": ""
+        }
+      ]
+    },
+    {
+      "old_path": "test_source_range.py",
+      "new_path": "unit/test_source_range.py",
+      "category": "unit",
+      "status": "existing-test",
+      "sha256_before": "ab760fd28e3c9aa2abc70f3fdb083c4a3aa98ff97658ee58e4aa2baeec67bb1a",
+      "sha256_after": "4aa5a04aef0013c2fb54205d1de6316979a5899da438826f725fe7dad799c61d",
+      "content_changed": true,
+      "test_ids": 2,
+      "skip_markers": 0,
+      "collection": [
+        {
+          "id": "test_source_range.SourceRangeTest.test_concurrent_column_checkpoints",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_source_range.SourceRangeTest.test_unicode_crlf_and_limits",
+          "skip": false,
+          "reason": ""
+        }
+      ]
     }
   ]
 }

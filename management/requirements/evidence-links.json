@@ -245,8 +245,8 @@
           "result": "not_run"
         },
         {
-          "path": "tests/test_sv_adapter.py",
-          "command": "python -m unittest discover -s tests -p test_sv_adapter.py",
+          "path": "tests/unit/test_sv_adapter.py",
+          "command": "python -m unittest discover -s tests/unit -p test_sv_adapter.py",
           "result": "not_run"
         }
       ],
@@ -270,8 +270,8 @@
           "result": "not_run"
         },
         {
-          "path": "tests/test_sv_adapter.py",
-          "command": "python -m unittest discover -s tests -p test_sv_adapter.py",
+          "path": "tests/unit/test_sv_adapter.py",
+          "command": "python -m unittest discover -s tests/unit -p test_sv_adapter.py",
           "result": "not_run"
         }
       ],
@@ -295,8 +295,8 @@
           "result": "not_run"
         },
         {
-          "path": "tests/test_sv_unit_stream.py",
-          "command": "python -m unittest discover -s tests -p test_sv_unit_stream.py",
+          "path": "tests/unit/test_sv_unit_stream.py",
+          "command": "python -m unittest discover -s tests/unit -p test_sv_unit_stream.py",
           "result": "not_run"
         }
       ],
@@ -565,8 +565,8 @@
           "result": "not_run"
         },
         {
-          "path": "tests/test_source_range.py",
-          "command": "python -m unittest discover -s tests -p test_source_range.py",
+          "path": "tests/unit/test_source_range.py",
+          "command": "python -m unittest discover -s tests/unit -p test_source_range.py",
           "result": "not_run"
         },
         {
@@ -1114,8 +1114,8 @@
       },
       "tests": [
         {
-          "path": "tests/test_source_range.py",
-          "command": "python -m unittest discover -s tests -p test_source_range.py",
+          "path": "tests/unit/test_source_range.py",
+          "command": "python -m unittest discover -s tests/unit -p test_source_range.py",
           "result": "not_run"
         },
         {
@@ -1281,8 +1281,8 @@
           "result": "not_run"
         },
         {
-          "path": "tests/test_sv_adapter.py",
-          "command": "python -m unittest discover -s tests -p test_sv_adapter.py",
+          "path": "tests/unit/test_sv_adapter.py",
+          "command": "python -m unittest discover -s tests/unit -p test_sv_adapter.py",
           "result": "not_run"
         }
       ],

@@ -5,7 +5,7 @@ from hashlib import sha256
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from source_index import Source, version
 from resolver import resolve
 from task_router import _span_text
