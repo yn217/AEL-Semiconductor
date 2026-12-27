@@ -123,6 +123,11 @@ def extract(path):
             lines.append(marker)
             first = len(lines) + 1
             normalized = text.replace("\r\n", "\n").replace("\r", "\n")
+            if fmt == "pdf" and not normalized.strip():
+                # A scanned or blank page cannot be treated as extracted text.
+                lines.append("<!-- No extractable text; OCR was not performed. -->")
+                locations.append(dict(unit=unit, firstLine=first, lastLine=len(lines)))
+                continue
             size += len(normalized.encode("utf-8"))
             if size > MAX_TEXT:
                 raise ValueError("Extracted text exceeds 16 MiB")
