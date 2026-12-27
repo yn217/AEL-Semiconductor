@@ -130,7 +130,8 @@ class MemoryTests(unittest.TestCase):
         items = memory_obligations(self.MEM)
         self.assertEqual(sorted((r['group'], r['kind']) for r in items),
                          [('gap', 'mem_out_of_range_undefined'), ('gap', 'mem_same_address_undefined'),
-                          ('obligation', 'mem_boundary'), ('obligation', 'mem_boundary'), ('obligation', 'mem_retention')])
+                          ('obligation', 'mem_boundary'), ('obligation', 'mem_boundary'),
+                          ('obligation', 'mem_idle_retention'), ('obligation', 'mem_retention')])
         self.assertEqual(sorted(r['scope']['address'] for r in items if r['kind'] == 'mem_boundary'), [0, 7])
         self.assertEqual(next(r for r in items if r['kind'] == 'mem_out_of_range_undefined')['scope'], dict(address=8))
 

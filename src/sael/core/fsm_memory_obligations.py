@@ -60,7 +60,7 @@ def _validate_fsm(fsm):
         if code is None:
             continue
         _need(type(code) is int and code >= 0 or isinstance(code, str) and code, 'State encoding must be a non-negative integer or a non-empty string')
-        _need(width is None or type(code) is not int or code < 2 ** width, 'State encoding does not fit stateWidth: ' + state['id'])
+        _need(width is None or type(code) is not int or code.bit_length() <= width, 'State encoding does not fit stateWidth: ' + state['id'])
         _need(code not in codes, 'Duplicate state encoding %r: %s and %s' % (code, codes.get(code), state['id']))
         codes[code] = state['id']
     initial = _initial_state(fsm)
@@ -107,6 +107,29 @@ def _bind(items, snapshot_id, profile_id):
     for item in items:
         item['snapshotId'], item['profileId'] = snapshot_id, profile_id
     return items
+
+
+def _illegal_encoding_obligations(fsm):
+    # Unlisted events and unused state encodings have different recovery rules.
+    # Reuse the FSM contract's bounded representation of unused encodings.
+    if fsm.get('stateWidth') is None:
+        return []
+    from sael.core.fsm_contract import check_illegal_encodings
+    out = []
+    for finding in check_illegal_encodings(fsm):
+        scope = dict(finding['scope'])
+        recovery = scope.pop('recoverTo', None)
+        anchors = finding['sourceAnchorRefs']
+        if recovery is not None and anchors:
+            out.append(_item(OBLIGATION, 'fsm_illegal_state_recovery', scope,
+                             'recovery from an unused state encoding', anchors, recovery))
+        elif finding['code'] == 'illegal_unknown':
+            out.append(_item(UNKNOWN, 'fsm_illegal_encoding_unknown', scope,
+                             'state encodings are not fully specified', anchors))
+        else:
+            out.append(_item(GAP, 'fsm_illegal_state_recovery_undefined', scope,
+                             'unused state encodings exist but sourced recovery is not stated', anchors))
+    return out
 
 
 def fsm_obligations(fsm, snapshot_id=None, profile_id=None):
@@ -173,6 +196,7 @@ def _fsm_obligations(fsm):
                                      'self-loop is listed but its output/resource side effects are not stated',
                                      move.get('sourceAnchors')))
     out.extend(_reachability(fsm, states, events, by_pair, hold, unlisted, policy_anchors))
+    out.extend(_illegal_encoding_obligations(fsm))
     # Events that can be true in the same cycle (e.g. start and reset): different destinations need a sourced winner.
     rules = {frozenset(r['events']): r for r in fsm.get('eventPriority', []) if r.get('anchors') and r.get('winner')}
     for pair in fsm.get('concurrentEvents', []):
@@ -314,6 +338,8 @@ def memory_obligations(memory):
     if writes:
         out.append(_item(OBLIGATION, 'mem_retention', dict(writePorts=writes),
                          'a write changes only the addressed (masked) bits; other addresses keep their value', anchors, 'unchanged'))
+        out.append(_item(OBLIGATION, 'mem_idle_retention', dict(writePorts=writes),
+                         'without an accepted write or a specified reset or scrub, stored data is retained', anchors, 'unchanged'))
     if writes and reads:
         policy = memory.get('sameAddressPolicy')  # 'old' | 'new' | 'no_change' | None
         if policy in ('old', 'new', 'no_change'):

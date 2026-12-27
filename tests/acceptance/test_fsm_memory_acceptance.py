@@ -226,6 +226,34 @@ class MemoryAcceptance(unittest.TestCase):
 
 
 class RecordAndEntryPoint(unittest.TestCase):
+    def test_cli_keeps_illegal_state_and_memory_boundary_retention_separate(self):
+        fsm = dict(FSM, unlistedPolicy='forbidden', illegalStatePolicy=dict(recoverTo='IDLE', anchors=['A-REC']))
+        del fsm['holdPolicy']
+        with tempfile.TemporaryDirectory() as folder:
+            spec = Path(folder) / 'spec.json'
+            spec.write_text(json.dumps(fsm), encoding='utf-8')
+            result = self.run_cli('fsm', str(spec), '--snapshot', 'S1', '--profile', 'P1')
+            self.assertEqual(result.returncode, 0, result.stderr)
+            items = json.loads(result.stdout)['items']
+            self.assertTrue(kinds(items, 'fsm_illegal_transition'))
+            recovery = kinds(items, 'fsm_illegal_state_recovery')[0]
+            self.assertEqual((recovery['scope'], recovery['expected'], recovery['sourceAnchorRefs']),
+                             (dict(unused=[3]), 'IDLE', ['A-REC']))
+            fsm['illegalStatePolicy'].pop('anchors')
+            spec.write_text(json.dumps(fsm), encoding='utf-8')
+            result = self.run_cli('fsm', str(spec), '--snapshot', 'S1', '--profile', 'P1')
+            items = json.loads(result.stdout)['items']
+            self.assertFalse(kinds(items, 'fsm_illegal_state_recovery'))
+            self.assertTrue(kinds(items, 'fsm_illegal_state_recovery_undefined'))
+            spec.write_text(json.dumps(dict(MEM, outOfRangePolicy='error')), encoding='utf-8')
+            result = self.run_cli('memory', str(spec), '--snapshot', 'S1', '--profile', 'P1')
+            self.assertEqual(result.returncode, 0, result.stderr)
+            items = json.loads(result.stdout)['items']
+            self.assertEqual(sorted(r['scope']['address'] for r in kinds(items, 'mem_boundary')), [0, 7, 8])
+            for kind in ('mem_retention', 'mem_idle_retention', 'mem_mask_isolation'):
+                self.assertEqual(kinds(items, kind)[0]['expected'], 'unchanged')
+                self.assertEqual(kinds(items, kind)[0]['sourceAnchorRefs'], ['A-MEM'])
+
     def test_at05_changed_spec_snapshot_or_profile_makes_the_record_stale(self):
         record = build_record('fsm', FSM, 'S1', 'P1')
         self.assertEqual(record_status(record, FSM, 'S1', 'P1'), 'current')
