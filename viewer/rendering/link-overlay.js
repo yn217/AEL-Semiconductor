@@ -327,7 +327,14 @@ export function setupLinkOverlay(){
         drawnPoints.add(key);endpoints.push(p)
       }
     }
-    if(!paths.length){hide();return}
+    if(!paths.length){
+      hide()
+      if(overflowed){
+        setOverflow(true)
+        button.title='関連線の一部を省略しました。関連箇所一覧で確認できます。'
+      }
+      return
+    }
     setOverflow(overflowed)
     overflow.style.display=overflowed?'':'none'
     if(overflowed){

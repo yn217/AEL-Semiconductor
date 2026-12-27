@@ -383,7 +383,11 @@ export function traceEndpointGroups(impact,requirement,lookup,options={}){
   const {artifact,onlyAnchor,includeProposed=false,directOnly=false,acceptSource=()=>true,acceptDest=()=>true,destinationWindow,
     sourceArtifact,sourceWindow,sourceIndex}=options
   const groups=new Map(), sourcesByOwner=new Map(), belongs=new Map([[requirement.id,true]])
-  let sourceCount=0,destCount=0
+  let sourceCount=0,destCount=0,work=0
+  // A line can contain thousands of horizontally off-screen anchors. Bound
+  // geometry and ownership checks even when none yield a drawable group.
+  const workLimit=4096
+  const partial=()=>({groups:[...groups.values()],overflow:true})
   function inSubtree(id){
     const path=new Set()
     while(id&&!belongs.has(id)&&!path.has(id)){path.add(id);id=lookup(id)?.parent}
@@ -397,10 +401,12 @@ export function traceEndpointGroups(impact,requirement,lookup,options={}){
   const visibleTargets=sourceIndex?.windowTargets?sourceIndex.windowTargets(candidates,artifact,destinationWindow,directOnly?undefined:requirement.id,includeProposed):
     windowTargets(candidates,artifact,destinationWindow)
   for(const target of visibleTargets){
+    if(++work>workLimit)return partial()
     const dest=target.anchor
     if(!dest?.valid||dest.artifact!==artifact||(onlyAnchor&&dest.id!==onlyAnchor))continue
     let destVisible
     for(const {t,node} of drawingRefs(target)){
+      if(++work>workLimit)return partial()
       if(directOnly&&node?.id!==requirement.id)continue
       if(!inSubtree(node?.id)||t.reviewState!=='approved'&&!(includeProposed&&t.reviewState==='proposed'))continue
       // Geometry reads can trigger layout. Check ownership and review state first,
@@ -412,8 +418,9 @@ export function traceEndpointGroups(impact,requirement,lookup,options={}){
       if(!sourcesByOwner.has(owner.id)){
         const sources=[]
         const candidates=sourceIndex?sourceIndex(owner,sourceArtifact,sourceWindow):
-          (owner.sourceAnchors||[]).map(id=>lookup(id))
+          (function*(){for(const id of owner.sourceAnchors||[])yield lookup(id)})()
         for(const source of candidates){
+          if(++work>workLimit)return partial()
           if(source?.valid&&acceptSource(source))sources.push(source)
           if(sources.length===9)break
         }
