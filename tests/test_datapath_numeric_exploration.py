@@ -289,5 +289,53 @@ class NumericDecisionRowsTest(unittest.TestCase):
         self.assertEqual((rows, registrations), ([], {}))
 
 
+class UnstatedRuleTest(unittest.TestCase):
+    def test_accumulate_without_operand_is_listed_as_unknown(self):
+        items = numeric_candidates({'accumulateLengths': [4], 'lanes': 1})
+        acc = pick(items, 'accumulate_length', length=4)
+        self.assertEqual(len(acc), 1)
+        self.assertTrue(all(v['state'] == 'unknown' for v in acc[0]['expectations'].values()))
+        self.assertEqual(len(pick(items, 'continuous_input', length=4)), 2)
+
+    def test_result_overflow_uses_result_format_bounds(self):
+        spec = dict(operand=dict(width=8, signed=True), result=dict(width=16, signed=True),
+                    overflowPolicy='saturate', operation='sum_of_products')
+        above = pick(numeric_candidates(spec), 'overflow', name='result_above_max')[0]
+        self.assertEqual(above['scope']['mathematicalValue'], 32768)
+        self.assertEqual(above['expectations']['value']['value'], 32767)
+        self.assertEqual(above['obligationRefs'], [])
+
+    def test_result_overflow_without_policy_is_unknown(self):
+        spec = dict(result=dict(width=8, signed=True))
+        c = pick(numeric_candidates(spec), 'overflow', name='result_below_min')[0]
+        self.assertEqual(c['expectations']['value']['state'], 'unknown')
+
+    def test_operation_unstated_leaves_arithmetic_unknown(self):
+        spec = dict(operand=dict(width=8, signed=True), result=dict(width=16, signed=True))
+        items = numeric_candidates(spec)
+        for kind in ('sign_combination', 'carry', 'accumulate_length', 'continuous_input'):
+            for c in pick(items, kind):
+                self.assertEqual(c['expectations']['value']['state'], 'unknown', kind)
+                self.assertIsNone(c['expectations']['value']['value'])
+
+    def test_pipeline_unstated_yields_unknown_combinations(self):
+        items = numeric_candidates(dict(operand=dict(width=8, signed=True)))
+        for kind in ('accept_stall', 'valid_flush', 'reset_output'):
+            cands = pick(items, kind)
+            self.assertEqual(len(cands), 4)
+            self.assertEqual({(c['scope'][c['combination']['operands'][0]], c['scope'][c['combination']['operands'][1]])
+                              for c in cands}, {(0, 0), (0, 1), (1, 0), (1, 1)})
+            for c in cands:
+                self.assertTrue(all(v['state'] == 'unknown' for v in c['expectations'].values()))
+                self.assertEqual(c['explorationState'], 'unexplored')
+
+    def test_pipeline_stated_combinations_keep_rule_expectations(self):
+        spec = dict(pipeline=dict(stallRule=dict(hold=True, tag='held', valid='held')))
+        stalls = pick(numeric_candidates(spec), 'accept_stall')
+        self.assertEqual(len(stalls), 4)
+        self.assertTrue(all(c['expectations']['hold']['value'] is True for c in stalls))
+        self.assertTrue(all(c['expectations']['exception']['state'] == 'unknown' for c in stalls))
+
+
 if __name__ == '__main__':
     unittest.main()

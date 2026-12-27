@@ -99,43 +99,27 @@ def _numeric_candidates(spec):
         else:
             out.append(_cand(kind, scope, operands, expect, obligations, anchors))
 
-    operand = spec.get('operand')
+    operand, result, policy = spec.get('operand'), spec.get('result'), spec.get('overflowPolicy')
     if operand is not None:
         _validate_format(operand, 'operand')
-        lo, hi = _range(operand)
+    if result is not None:
+        _validate_format(result, 'result')
+    stated_sum = spec.get('operation') == 'sum_of_products'
+    lo, hi = _range(operand) if operand is not None else (None, None)
+    if operand is not None:
         for name, v in (('min', lo), ('max', hi), ('zero', 0), ('plus_one', 1), ('minus_one', -1)):
             if not lo <= v <= hi:
                 out.append(_cand('boundary_value', dict(name=name, value=v), ['operand'], {}, obligations, anchors,
                                  'out_of_scope', 'value is not representable in the operand format'))
             else:
                 add('boundary_value', dict(name=name, value=v), ['operand'], {})
-        result = spec.get('result')
-        if result is not None:
-            _validate_format(result, 'result')
-        policy = spec.get('overflowPolicy')
         for name, v in (('above_max', hi + 1), ('below_min', lo - 1)):
             expect = {}
             if result is not None and policy in ('saturate', 'wrap'):
-                # The overflow target is the stated result format; a mismatch with a wider one is judged by the caller.
                 expect['value'] = _apply_overflow(v, result, policy)
             add('overflow', dict(name=name, mathematicalValue=v, policy=policy), ['operand', 'result'], expect)
-        stated_sum = spec.get('operation') == 'sum_of_products'
-        for n in spec.get('accumulateLengths', []):
-            _need(_is_int(n) and n >= 1, 'accumulateLengths must be positive integers')
-            expect = {}
-            if result is not None and stated_sum:
-                products = (lo * lo, lo * hi, hi * hi)
-                low, high = n * min(products), n * max(products)
-                result_low, result_high = _range(result)
-                expect['value'] = dict(worstCaseMagnitude=max(abs(low), abs(high)),
-                                       fitsResult=result_low <= low and high <= result_high)
-            add('accumulate_length', dict(length=n), ['operand', 'result'], expect)
-            high_expect = {'value': n * hi * hi} if stated_sum else {}
-            low_expect = {'value': n * lo * lo} if stated_sum else {}
-            add('continuous_input', dict(length=n, pattern='all_max'), ['operand'], high_expect)
-            add('continuous_input', dict(length=n, pattern='all_min'), ['operand'], low_expect)
         for a, b in ((x, y) for x in (lo, hi) for y in (lo, hi)):
-            add('sign_combination', dict(a=a, b=b), ['operand'], {'value': a * b})
+            add('sign_combination', dict(a=a, b=b), ['operand'], {'value': a * b} if stated_sum else {})
         result_range = _range(result) if result is not None else None
         for a, b in ((hi, 1), (hi, hi), (lo, -1), (lo, lo)):
             if not lo <= b <= hi:
@@ -143,9 +127,27 @@ def _numeric_candidates(spec):
                                  'addend is not representable in the operand format'))
                 continue
             expect = {}
-            if result_range is not None:
+            if result_range is not None and stated_sum:
                 expect['value'] = dict(sum=a + b, fitsResult=result_range[0] <= a + b <= result_range[1])
             add('carry', dict(a=a, b=b), ['operand'], expect)
+    if result is not None:
+        rlo, rhi = _range(result)
+        for name, v in (('result_above_max', rhi + 1), ('result_below_min', rlo - 1)):
+            expect = {'value': _apply_overflow(v, result, policy)} if policy in ('saturate', 'wrap') else {}
+            add('overflow', dict(name=name, mathematicalValue=v, policy=policy), ['result'], expect)
+    for n in spec.get('accumulateLengths', []):
+        _need(_is_int(n) and n >= 1, 'accumulateLengths must be positive integers')
+        expect = {}
+        if operand is not None and result is not None and stated_sum:
+            products = (lo * lo, lo * hi, hi * hi)
+            low, high = n * min(products), n * max(products)
+            result_low, result_high = _range(result)
+            expect['value'] = dict(worstCaseMagnitude=max(abs(low), abs(high)),
+                                   fitsResult=result_low <= low and high <= result_high)
+        add('accumulate_length', dict(length=n), ['operand', 'result'], expect)
+        for pattern, v in (('all_max', hi), ('all_min', lo)):
+            expect = {'value': n * v * v} if operand is not None and stated_sum else {}
+            add('continuous_input', dict(length=n, pattern=pattern), ['operand'], expect)
 
     rounding = spec.get('rounding')
     if rounding is not None:
@@ -185,17 +187,6 @@ def _numeric_candidates(spec):
         for sv in flt['specialValues']:
             add('float_special', dict(value=sv), ['result'], {})
 
-    pipe = spec.get('pipeline')
-    if pipe is not None:
-        _need(isinstance(pipe, dict), 'pipeline must be an object')
-        for kind, rule_key, ops in (('accept_stall', 'stallRule', ['accept', 'stall']),
-                                    ('valid_flush', 'flushRule', ['valid', 'flush']),
-                                    ('reset_output', 'resetRule', ['reset', 'output_present'])):
-            rule = pipe.get(rule_key)
-            _need(rule is None or isinstance(rule, dict), rule_key + ' must be an object')
-            expect = {k: rule[k] for k in CHANNELS if k in rule} if rule else {}
-            add(kind, dict(rule=rule_key, stated=bool(expect)), ops, expect)
-
     budget = spec.get('errorBudget')
     if budget is not None:
         _need(isinstance(budget, dict) and budget.get('metric') in ERROR_METRICS,
@@ -203,6 +194,19 @@ def _numeric_candidates(spec):
         add('error_metric', dict(metric=budget['metric']), ['result'], {})
         if budget['metric'] == 'rel':
             add('zero_reference', dict(reference=0, policy=budget.get('zeroReferencePolicy')), ['result'], {})
+    pipe = spec.get('pipeline')
+    _need(pipe is None or isinstance(pipe, dict), 'pipeline must be an object')
+    if pipe is not None or out:
+        pipe = pipe or {}
+        for kind, rule_key, ops in (('accept_stall', 'stallRule', ['accept', 'stall']),
+                                    ('valid_flush', 'flushRule', ['valid', 'flush']),
+                                    ('reset_output', 'resetRule', ['reset', 'output_present'])):
+            rule = pipe.get(rule_key)
+            _need(rule is None or isinstance(rule, dict), rule_key + ' must be an object')
+            expect = {k: rule[k] for k in CHANNELS if k in rule} if rule else {}
+            for first in (0, 1):
+                for second in (0, 1):
+                    add(kind, dict(rule=rule_key, stated=bool(expect), **{ops[0]: first, ops[1]: second}), ops, expect)
     if not out:
         out.append(_cand('unclassified', dict(reason='spec states no numeric section'), [], {}, obligations, anchors))
     return sorted(out, key=lambda r: (r['kind'], json.dumps(r['scope'], sort_keys=True)))
