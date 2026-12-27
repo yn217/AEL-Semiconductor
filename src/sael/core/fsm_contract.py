@@ -80,6 +80,22 @@ def guard_payloads(fsm):
             for s in fsm.get('states', [])}
 
 
+def _priority_winner(fsm, ids):
+    """Use only an explicitly ordered, anchored rule covering all simultaneous transitions."""
+    rule = fsm.get('priorityRule')
+    anchors = rule.get('sourceAnchorRefs') if isinstance(rule, dict) else None
+    if not isinstance(anchors, list) or not anchors or not all(isinstance(a, str) and a for a in anchors):
+        return None
+    order = rule.get('order')
+    if (not isinstance(order, list) or not all(isinstance(i, str) for i in order)
+            or len(set(order)) != len(order) or not set(ids) <= set(order)):
+        return None
+    declared = {t['id'] for t in fsm.get('transitions', [])}
+    if not set(order) <= declared:
+        return None
+    return next(i for i in order if i in ids)
+
+
 def check_guards(fsm):
     """Separate overlap (several guards true) from hole (none true) for each pre-state."""
     signals = fsm.get('signals')
@@ -112,9 +128,16 @@ def check_guards(fsm):
         for ids, examples in sorted(overlaps.items()):
             moves = [t for t in fsm['transitions'] if t['id'] in ids]
             scope = dict(state=state, transitions=list(ids), example=examples[0], count=len(examples))
-            diags.append(_d('guard_overlap_unresolved', 'error', scope,
-                            'guards hold together; the spec states no priority direction, so no winner is chosen',
-                            [a for m in moves for a in m.get('sourceAnchors') or []]))
+            winner = _priority_winner(fsm, ids)
+            if winner is not None:
+                scope['selectedTransition'] = winner
+                diags.append(_d('guard_overlap_resolved', 'info', scope,
+                                'simultaneous guards resolved by the stated priority order',
+                                fsm['priorityRule']['sourceAnchorRefs']))
+            else:
+                diags.append(_d('guard_overlap_unresolved', 'error', scope,
+                                'guards hold together; the spec states no priority direction, so no winner is chosen',
+                                [a for m in moves for a in m.get('sourceAnchors') or []]))
         if holes:
             hold_anchors = fsm.get('holdPolicyAnchors') or []
             if hold == 'implicit_hold' and hold_anchors:
