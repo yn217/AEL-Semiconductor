@@ -4997,7 +4997,8 @@ function render(jump){
   $('pin').hidden=rightKind!=='rtl'
   updateSelectionDock(r,ps)
   renderComparePatterns(r,ps)
-  document.querySelector('footer small').textContent='検証実行　'+({not_run:'未実施',pass:'合格',fail:'失敗',stale:'版不一致'}[r.execution]||r.execution||'未実施')
+  document.querySelector('footer small').textContent='検証実行　'+({not_run:'未実施',pass:'合格',fail:'失敗',stale:'版不一致',
+    incomplete:'未完了',blocked:'保留',inconclusive:'判定不能'}[r.execution]||r.execution||'未実施')
   $('status').textContent=r.id+'　'+r.title
   if(rightKind==='pattern'){
     const scroll=workGuide.take('verification')
