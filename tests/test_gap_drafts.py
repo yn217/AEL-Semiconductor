@@ -119,6 +119,12 @@ class GapDraftTest(unittest.TestCase):
         self.assertEqual(impact['verification']['byRequirement'], {'R1': 'no_link', 'R2': 'candidate_only'})
         self.assertEqual(impact['verification']['unapprovedRequirementCount'], 2)
         self.assertEqual(impact['executed'], 'not_assessed')
+        work = {item['requirementId']: item for item in impact['remainingWork']['items']}
+        self.assertEqual(work['R1']['rtl'], 'review_existing_link')
+        self.assertEqual(work['R2']['rtl'], 'resolve_link')
+        self.assertEqual(work['R2']['verification'], 'resolve_link')
+        self.assertEqual(work['R2']['patterns'], ['VP2'])
+        self.assertEqual(work['R1']['execution'], 'not_assessed')
         recheck = gap_drafts.recheck(self.model, 'C', 'E', first['draftId'], 1, 'd4' * 16, 'mixed check')
         self.assertEqual(recheck['impact']['rtl']['unapprovedRequirementCount'], 1)
 

@@ -471,6 +471,36 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
     multiCases(ops)
   }
   const groupLabels={undefined:'未定義',basis_unconfirmed:'根拠未確認',conflict:'競合'}
+  async function gapEvidence(gap,panel,section){
+    const signal=begin()
+    try{
+      const query=new URLSearchParams({snapshot:snapshot.snapshotId,gap:gap.id})
+      const response=await request('/api/v1/gap-review?'+query,{signal,headers:{'X-SAEL-Session':snapshot.session||''}})
+      if(!response.ok)throw Error('原文の根拠を取得できません。')
+      const data=await response.json()
+      if(signal.aborted)return
+      if(data.snapshotId!==snapshot.snapshotId||data.profileId!==snapshot.profileId)
+        throw Error('原文の版または profile が異なります。')
+      for(const expectation of gap.expectations||[]){
+        const row=node('div','');row.append(node('strong',expectation.id+' · 原文 '))
+        if(!expectation.sourceAnchorRefs.length)row.append(node('span','根拠未確認'))
+        for(const ref of expectation.sourceAnchorRefs){
+          const anchor=data.anchors[ref]
+          row.append(anchor?action(ref+' · 原文へ',()=>jump(anchor.artifact,anchor.span)):
+            node('span',ref+' · 根拠未解決'))
+        }
+        section.append(row)
+      }
+      if(!gap.expectations?.length){
+        for(const ref of gap.sourceAnchorRefs||[]){
+          const anchor=data.anchors[ref]
+          section.append(anchor?action(ref+' · 原文へ',()=>jump(anchor.artifact,anchor.span)):
+            node('span',ref+' · 根拠未解決'))
+        }
+      }
+      if(!section.children.length) section.append(node('p','原文の範囲は未確認です。'))
+    }catch(error){if(!signal.aborted)section.replaceChildren(node('p',error.message))}
+  }
   function conflictCompare(gap){
     const panel=el('detail');panel.replaceChildren()
     panel.append(node('h3',gap.caseRefs[0]+' · 競合する期待'))
@@ -485,7 +515,17 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
       table.append(tr)
     }
     panel.append(table)
+    const sources=node('section','');panel.append(sources)
+    gapEvidence(gap,panel,sources)
     panel.append(action('case の時間軸と原文位置を開く',()=>detail(gap.caseRefs[0])))
+  }
+  function gapCompare(gap){
+    const panel=el('detail');panel.replaceChildren(node('h3',groupLabels[gap.group]+' · '+gap.id))
+    panel.append(node('p',gap.group==='basis_unconfirmed'?'根拠未確認です。仕様欠落とは判定しません。':
+      '未定義の候補です。原文と検索範囲を確認してください。'))
+    const sources=node('section','');panel.append(sources)
+    gapEvidence(gap,panel,sources)
+    if(gap.caseRefs[0])panel.append(action('case の時間軸と原文位置を開く',()=>detail(gap.caseRefs[0])))
   }
   async function gapList(group,start=0,focusId=null){
     gapPos.group=group;gapPos.start=start
@@ -509,9 +549,8 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
       if(group){
         const list=node('ul','')
         for(const g of data.gaps){
-          const li=node('li',''), first=g.caseRefs[0];li.append(action((first||'(case なし)')+' · '+g.code+(g.archived?' · 過去の候補':'')+(g.expectationRefs.length?' · '+g.expectationRefs.join(', '):''),()=>{gapPos.id=g.id;if(!first)return;if(g.group==='conflict')conflictCompare(g);else detail(first)}))
+          const li=node('li',''), first=g.caseRefs[0];li.append(action((first||'(case なし)')+' · '+g.code+(g.archived?' · 過去の候補':'')+(g.expectationRefs.length?' · '+g.expectationRefs.join(', '):''),()=>{gapPos.id=g.id;if(g.group==='conflict')conflictCompare(g);else gapCompare(g)}))
           li.firstChild.dataset.gapId=g.id
-          if(!first)li.firstChild.disabled=true
           li.append(action('手動レビュー',()=>{gapPos.id=g.id;reviewGap(g.id)}))
           list.append(li)
         }
@@ -930,6 +969,16 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
             node('p','ギャップ ('+i.gapCount+'件): '+(i.gapRefs.join(', ')||'なし')),
             list('要求',i.requirements),list('検証義務',i.obligations),list('検証パターン',i.patterns),
             ...standing('RTL',i.rtl),...standing('検証',i.verification),node('p','実行結果: 未評価'))
+          if(i.remainingWork){
+            const work=i.remainingWork
+            impactPanel.append(node('strong','残作業候補 · '+work.total+' 要求'+(work.truncated?'（先頭50件）':'')))
+            for(const item of work.items){
+              const action=value=>value==='review_existing_link'?'既存リンクを再確認':'リンクを確認・追加'
+              impactPanel.append(node('p',item.requirementId+' · 仕様候補レビュー · RTL: '+action(item.rtl)+
+                ' · 検証: '+action(item.verification)+' · 義務: '+(item.obligations.join(', ')||'未登録')+
+                ' · パタン: '+(item.patterns.join(', ')||'未登録')+' · 実行未評価'))
+            }
+          }
         }catch(error){if(!signal.aborted)status.textContent=error.message}
         finally{impactButton.disabled=false}
       })
