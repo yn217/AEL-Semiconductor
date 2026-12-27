@@ -6107,6 +6107,7 @@ class Handler(BaseHTTPRequestHandler):
                     status="available", items=items, total=len(items)))))
             if url.path == "/api/v1/transaction-ordering/view":
                 import sael.analysis.transaction_ordering as transaction_ordering
+                from sael.analysis.transaction_ordering_view_bridge import analyze_ordering_view
                 if set(params) != {"snapshot"}:
                     return self.error(400, "snapshot is required")
                 model = next((m for m in versions if m.snapshot_id == params["snapshot"]), None)
@@ -6123,7 +6124,7 @@ class Handler(BaseHTTPRequestHandler):
                         profile = c.get("profile", contract.get("profile"))
                         if contract.get("snapshot") != model.snapshot_id or contract.get("profile") != profile:
                             raise ValueError("snapshot or profile mismatch")
-                        result = transaction_ordering.analyze(contract, c["events"])
+                        result = analyze_ordering_view(contract, c["events"], observation_complete=c.get("observationComplete") is True)
                         items.append(dict(id=c["id"], profile=profile, orderingRules=contract.get("orderingRules") or [],
                                           result=result,
                                           comparison=transaction_ordering.compare_reports(result, c.get("report"))))
