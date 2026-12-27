@@ -662,6 +662,8 @@ def classify_process(proc):
         item = proc.get(role)
         if item and item.get("span"):
             out["spans"][role] = {"text": item.get("text"), **item["span"]}
+            if item.get("negated"):
+                out["spans"][role]["negated"] = True
     for role in ("lhs", "rhs"):
         item = proc.get(role)
         if item and item.get("text") and "span" in item:
@@ -905,7 +907,7 @@ def extract_processes(text):
                     reset, clock = found_reset, found_clock
             walk(stmt.ifTrue, cond, clock, reset, None)
             if stmt.ifFalse is not None:
-                walk(stmt.ifFalse, cond, clock, reset, None)
+                walk(stmt.ifFalse, dict(cond, negated=True), clock, reset, None)
             return
         found = []
 
@@ -928,6 +930,8 @@ def extract_processes(text):
                               if hasattr(e, "expr")]
                     stmt = stmt.stmt
                 walk(stmt, None, events[0] if len(events) == 1 else None, None, events or None)
+            elif isinstance(child, slang.ast.InstanceSymbol):
+                collect(child.body)
             elif isinstance(child, (slang.ast.GenerateBlockSymbol,)) and not child.isUninstantiated:
                 collect(child)
             elif isinstance(child, slang.ast.GenerateBlockArraySymbol):

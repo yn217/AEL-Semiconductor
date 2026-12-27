@@ -984,6 +984,21 @@ class ProcessExtractionTests(unittest.TestCase):
         self.assertEqual((rec["clock"], rec["reset"]), (None, None))
         self.assertEqual(ed.extract_processes("module t; endmodule\n"), [])
 
+    def test_else_branch_guard_is_negated_and_child_instances_are_walked(self):
+        src = ("module leaf(input a, output reg y);\nalways @* y = a;\nendmodule\n"
+               "module top(input c, input a, output reg q, output w);\n"
+               "leaf u(.a(a), .y(w));\n"
+               "always_comb if (c) q = a; else q = !a;\n"
+               "endmodule\n")
+        records = ed.extract_processes(src)
+        child = [r for r in records if r["lhs"]["text"] == "y"]
+        self.assertEqual(len(child), 1)
+        self.assertIsNone(child[0]["guard"])
+        true_branch = next(r for r in records if r["rhs"]["text"] == "a" and r["lhs"]["text"] == "q")
+        else_branch = next(r for r in records if r["rhs"]["text"] == "!a")
+        self.assertEqual((true_branch["guard"]["text"], true_branch["guard"].get("negated")), ("c", None))
+        self.assertEqual((else_branch["guard"]["text"], else_branch["guard"].get("negated")), ("c", True))
+
     def test_driver_load_over_real_records_does_not_order_processes(self):
         r = classify_driver_load(self.records)
         self.assertEqual((r["ordering"], r["timing"]), ("unspecified", "not_modeled"))
