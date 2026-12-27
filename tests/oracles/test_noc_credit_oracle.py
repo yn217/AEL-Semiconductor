@@ -187,5 +187,49 @@ class OracleTest(unittest.TestCase):
         self.assertEqual(o.errors, [])
 
 
+REF_PATH = Path(__file__).resolve().parents[2] / "tests/reference/noc_credit_oracle.py"
+ref_spec = importlib.util.spec_from_file_location("noc_credit_reference", REF_PATH)
+ref = importlib.util.module_from_spec(ref_spec)
+ref_spec.loader.exec_module(ref)
+C, SINGLE = ref.C, ref.SINGLE
+
+
+class ReferenceOracleContractTest(unittest.TestCase):
+    def test_result_records_follow_contract_section_2(self):
+        required = {"caseId", "checkpointId", "requirementRefs", "expected", "actual", "status",
+                    "reason", "eventRef", "sourceDigest", "profileId"}
+        for case in ref.CASES:
+            results, _ = ref.run(case)
+            self.assertTrue(results, case["id"])
+            for r in results:
+                with self.subTest(case=case["id"], checkpoint=r.get("checkpointId")):
+                    self.assertEqual(set(r), required)
+                    self.assertIn(r["status"], ref.STATUSES)
+                    self.assertEqual(r["caseId"], case["id"])
+                    self.assertEqual(r["requirementRefs"], case["reqs"])
+                    self.assertEqual(r["sourceDigest"], ref.SOURCE_DIGEST)
+
+    def test_halted_vc_reports_unknown_not_pass_or_crash(self):
+        case = ref._case("VP-NOC-11")
+        case = dict(case, events=case["events"] + [
+            ref.edge([C - 1, C], accept=ref.acc(0, SINGLE), offered=[0]),
+            ref.edge([C - 1, C], ret=[1, 0], viol=(1, 0))])
+        results, env = ref.run(case)
+        self.assertEqual(env, [(1, "return at full credit on VC0")])
+        self.assertEqual([r["status"] for r in results if r["status"] == "fail"], [])
+        halted = [r for r in results if r["checkpointId"].startswith("credit_post_vc0")
+                  and r["eventRef"].endswith("#2")]
+        self.assertEqual([r["status"] for r in halted], ["unknown"])
+        self.assertEqual([r["status"] for r in results if r["checkpointId"] == "send_credit"
+                          and r["eventRef"].endswith("#2")], ["unknown"])
+
+    def test_halted_vc_with_clean_flag_is_not_reported_as_pass(self):
+        case = ref._case("VP-NOC-11")
+        case = dict(case, events=case["events"] + [ref.edge([C, C], ret=[1, 0], viol=(0, 0))])
+        results, _ = ref.run(case)
+        last = [r for r in results if r["eventRef"].endswith("#2")]
+        self.assertTrue(all(r["status"] != "pass" for r in last if r["checkpointId"].startswith(("credit_post_vc0", "violation_vc0"))))
+
+
 if __name__ == "__main__":
     unittest.main()
