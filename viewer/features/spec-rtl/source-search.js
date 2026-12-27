@@ -1,5 +1,5 @@
 import {request as fetch} from '../../services/connection.mjs'
-import {nextBatchedGlobalSourcePage} from './global-source-search.mjs'
+import {nextBatchedGlobalSourcePage,rememberSourcePage} from './global-source-search.mjs'
 import {createCandidateCompare} from './candidate-compare.mjs'
 import {rightSearchPane,usesRtlFilePicker,sourceSearchShortcut} from './source-search-target.mjs'
 import {bindResultListNavigation} from '../../components/result-list-navigation.mjs'
@@ -70,7 +70,7 @@ export function setupSourceSearch(getFile,getFiles=()=>[],worker,getArtifact=id=
   })
   filter.oninput=fillRtlFiles
   fileSelect.onchange=()=>{
-    controller?.abort();cursor=null;history=[];results.replaceChildren();next.disabled=prev.disabled=true
+    controller?.abort();cursor=null;history=null;results.replaceChildren();next.disabled=prev.disabled=true
     file=rtlById.get(fileSelect.value)||null
     searchReady=false
     offerRestore()
@@ -190,7 +190,7 @@ export function setupSourceSearch(getFile,getFiles=()=>[],worker,getArtifact=id=
     details.addEventListener('toggle',()=>{if(details.open&&!loaded&&!pending)load()})
     return details
   }
-  let pane='spec',file=null,cursor=null,term='',controller=null,pageStart=null,history=[],globalMode=null
+  let pane='spec',file=null,cursor=null,term='',controller=null,pageStart=null,history=null,globalMode=null
   // Keep only navigation metadata in this tab. Results are fetched again
   // against the same snapshot when the user returns to the search.
   const savedSearches=new Map(), restoreButton=dialog.querySelector('[data-restore]')
@@ -208,7 +208,7 @@ export function setupSourceSearch(getFile,getFiles=()=>[],worker,getArtifact=id=
   function rememberSearch(){
     if(!searchReady||!searchScope||!term)return
     savedSearches.delete(searchScope)
-    savedSearches.set(searchScope,{term,filter:usesRtlFilePicker(pane,file,document.getElementById('right-kind').value)?filter.value:'',start:structuredClone(pageStart),history:structuredClone(history),
+    savedSearches.set(searchScope,{term,filter:usesRtlFilePicker(pane,file,document.getElementById('right-kind').value)?filter.value:'',start:structuredClone(pageStart),history,
       scroll:dialog.scrollTop,resultScroll:results.scrollTop,
       focus:[...results.querySelectorAll('button')].indexOf(document.activeElement)})
     if(savedSearches.size>12)savedSearches.delete(savedSearches.keys().next().value)
@@ -223,7 +223,7 @@ export function setupSourceSearch(getFile,getFiles=()=>[],worker,getArtifact=id=
     const saved=savedSearches.get(searchScope)
     if(!saved)return
     term=input.value=saved.term
-    history=structuredClone(saved.history)
+    history=saved.history
     if(!globalMode&&usesRtlFilePicker(pane,file,document.getElementById('right-kind').value)){filter.value=saved.filter;fillRtlFiles()}
     const started=interaction
     const pending=(globalMode?scanGlobal:scan)(structuredClone(saved.start))
@@ -278,7 +278,7 @@ export function setupSourceSearch(getFile,getFiles=()=>[],worker,getArtifact=id=
       if(file)rtlById.set(file.id,file)
       initRtlCatalog();rtlFiles.hidden=false;filter.value='';fillRtlFiles()
     }
-    controller?.abort();cursor=null;history=[];results.replaceChildren();next.disabled=prev.disabled=true
+    controller?.abort();cursor=null;history=null;results.replaceChildren();next.disabled=prev.disabled=true
     status.textContent=file?.path||'検索できる原文がありません。'
     dialog.querySelector('form').hidden=!file&&pane!=='rtl'
     structure.hidden=!(target==='rtl'&&file)
@@ -288,7 +288,7 @@ export function setupSourceSearch(getFile,getFiles=()=>[],worker,getArtifact=id=
   }
   function openGlobal(){
     rtlFiles.hidden=true
-    controller?.abort();globalMode=true;file=null;cursor=null;history=[]
+    controller?.abort();globalMode=true;file=null;cursor=null;history=null
     offerRestore(true)
     dialog.querySelector('header strong').textContent='全体原文検索'
     dialog.setAttribute('aria-label','全体原文検索')
@@ -338,7 +338,7 @@ export function setupSourceSearch(getFile,getFiles=()=>[],worker,getArtifact=id=
         if(source?.artifactKind==='rtl')appendTraceButton(source,item)
       }
       status.textContent=(page.file?`${page.file.path} · ${page.items.length} 件`:'一致なし')+(cursor?' · 続きあり':' · 終了')
-      next.disabled=!cursor;prev.disabled=!history.length
+      next.disabled=!cursor;prev.disabled=!history
       searchReady=true;rememberSearch()
     }catch(error){if(!current.signal.aborted){
       status.textContent=error.message;retryAction=()=>scanGlobal(start);retry.hidden=false
@@ -399,7 +399,7 @@ export function setupSourceSearch(getFile,getFiles=()=>[],worker,getArtifact=id=
       }
       status.textContent=file.path+' · '+page.items.length+' 件'+(cursor?' · 続きあり':' · 終了')
       next.disabled=!cursor
-      prev.disabled=!history.length
+      prev.disabled=!history
       searchReady=true;rememberSearch()
     }catch(error){if(controller===current&&!current.signal.aborted&&error.name!=='AbortError'){
       status.textContent=error.message;retryAction=()=>scan(start);retry.hidden=false
@@ -644,22 +644,23 @@ export function setupSourceSearch(getFile,getFiles=()=>[],worker,getArtifact=id=
     searchReady=false
     retry.hidden=true;retryAction=null
     controller?.abort()
-    controller=null;cursor=null;history=[]
+    controller=null;cursor=null;history=null
     results.replaceChildren()
     next.disabled=prev.disabled=true
     status.textContent=globalMode?'全体検索':file?.path||'検索できる原文がありません。'
   })
   dialog.querySelector('form').onsubmit=e=>{
-    e.preventDefault();term=input.value;cursor=null;history=[]
+    e.preventDefault();term=input.value;cursor=null;history=null
     if(term&&globalMode)scanGlobal()
     else if(term&&file)scan()
     else if(term)status.textContent='検索するファイルを選択してください。'
   }
   async function movePage(direction){
     const button=direction>0?next:prev,hadFocus=document.activeElement===button
-    if(direction>0?!cursor:!history.length)return
-    const position=direction>0?cursor:history.pop()
-    if(direction>0)history.push(pageStart)
+    if(direction>0?!cursor:!history)return
+    const position=direction>0?cursor:history.position
+    if(direction>0)history=rememberSourcePage(history,pageStart)
+    else history=history.previous
     const started=interaction
     const pending=(globalMode?scanGlobal:scan)(position),current=controller
     await pending

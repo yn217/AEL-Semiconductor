@@ -1,4 +1,10 @@
 // Search immutable source pages in catalog order with bounded look-ahead.
+// Page cursors are immutable. Saved searches can share this stack without
+// copying every previous page on each navigation.
+export function rememberSourcePage(history,position){
+  return {position,previous:history}
+}
+
 function advances(from,to){
   if(!Number.isSafeInteger(to.index)||to.index<0||!Number.isSafeInteger(from.index))return false
   if(to.index!==from.index)return to.index>from.index
