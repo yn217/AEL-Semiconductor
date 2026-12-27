@@ -3,7 +3,12 @@ const UNJUDGED = '未判定'
 
 export function formatPointerUpdate(contract) {
   const u = contract && contract.pointerUpdate
-  return u ? `${u.formula} @${u.event} (${u.anchor})` : UNJUDGED
+  return u ? `${u.formula} @${u.event} (${u.anchor}: ${u.text})` : UNJUDGED
+}
+
+export function formatEligibility(contract) {
+  const e = contract && contract.eligibility
+  return e ? `${e.rule} (${e.anchor}: ${e.text})` : UNJUDGED
 }
 
 export function timelineRows(timeline) {
@@ -42,6 +47,12 @@ export function renderArbitrationContract(host, payload, context) {
   head.dataset.role = 'status'
   head.textContent = stale ? '版またはprofileが現在と異なります（古い結果）' : `${contract.snapshot} / ${contract.profile}`
   host.append(head)
+
+  const eligibility = document.createElement('p')
+  eligibility.dataset.role = 'eligibility'
+  eligibility.dataset.state = contract.eligibility?.rule && contract.eligibility.rule !== 'unknown' ? (stale ? 'stale' : 'specified') : 'unknown'
+  eligibility.textContent = '許可条件: ' + formatEligibility(contract)
+  host.append(eligibility)
 
   const update = document.createElement('p')
   update.dataset.role = 'pointer-update'

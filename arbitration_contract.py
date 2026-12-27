@@ -291,7 +291,8 @@ def build_contract(spec_text, snapshot, profile):
             "event": "transaction-complete" if "transaction完了時" in fair else UNKNOWN,
             "formula": "pointerPost = owner + 1" if "完了ownerの次" in fair else UNKNOWN,
             "wrap": UNKNOWN,
-            "anchor": "REQ-AWA-006"},
+            "anchor": "REQ-AWA-006",
+            "text": fair.splitlines()[0]},
         "pointerReset": 0 if reset and "pointer=0" in reset else UNKNOWN,
         "fairness": fairness, "unknowns": unknowns,
     }

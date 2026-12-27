@@ -124,6 +124,21 @@ class ArbitrationContractTest(unittest.TestCase):
         self.assertEqual(c["fairness"]["scope"], ac.UNKNOWN)
         self.assertIn("pointer wrap-around after last requester", c["unknowns"])
 
+    def test_rule_sources_are_returned_with_their_spec_text(self):
+        self.assertIn("IDLE時のみ", self.c["eligibility"]["text"])
+        self.assertEqual(self.c["eligibility"]["anchor"], "REQ-AWA-001")
+        self.assertIn("完了", self.c["pointerUpdate"]["text"])
+        self.assertEqual(self.c["pointerUpdate"]["anchor"], "REQ-AWA-006")
+
+    def test_placeholder_spec_body_gives_unknown_rules(self):
+        spec = "2 initiator\n### REQ-AWA-001 AW\nTBD\n\n### REQ-AWA-006 Fairness\nTBD\n"
+        c = ac.build_contract(spec, "s", "p")
+        self.assertEqual(c["eligibility"]["rule"], ac.UNKNOWN)
+        self.assertEqual(c["eligibility"]["text"], "TBD")
+        self.assertEqual(c["pointerUpdate"]["formula"], ac.UNKNOWN)
+        self.assertEqual(c["pointerUpdate"]["event"], ac.UNKNOWN)
+        self.assertEqual(ac.requester_table(c, [1, 0], "IDLE")["rows"][0]["eligible"], None)
+
     def test_missing_sections_are_unknown(self):
         c = ac.build_contract("# empty", "s", "p")
         self.assertIsNone(c["pointerUpdate"])
