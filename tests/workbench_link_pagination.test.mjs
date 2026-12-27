@@ -24,7 +24,8 @@ function setup() {
   const vm = runInNewContext(`
     let navigation=0, linkRequest=null, linkOffset=0, pendingWindow=null, restoring=false, restoreView=null
     const historySourcePositions=new Map()
-    const selectionLookup={cancel(){}}, browse='/api/browse/'
+    let relatedNavigation=null, restoringReloadPositions=false
+    const selectionLookup={cancel(){}}, sourcePrefetch={cancel(){}}, browse='/api/browse/'
     const $=id=>id==='links'?links:id==='notice'?notice:{}
     const db=new Map([['A',{id:'A'}], ['B',{id:'B'}]])
     const implementation=owner=>rows.get(owner.id)
