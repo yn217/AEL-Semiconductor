@@ -1,23 +1,40 @@
 // Render helpers for the Core-provided arbitration contract; no rule logic lives here.
 const UNJUDGED = '未判定'
+const UNKNOWN = 'unknown'
 
 export function formatPointerUpdate(contract) {
   const u = contract && contract.pointerUpdate
-  return u ? `${u.formula} @${u.event} (${u.anchor}: ${u.text})` : UNJUDGED
+  if (!u || u.formula === UNKNOWN || u.event === UNKNOWN) return UNJUDGED
+  return `${u.formula} @${u.event} (${u.anchor}${u.text ? `: ${u.text}` : ''})`
 }
 
 export function formatEligibility(contract) {
   const e = contract && contract.eligibility
-  return e ? `${e.rule} (${e.anchor}: ${e.text})` : UNJUDGED
+  if (!e) return UNJUDGED
+  const rule = e.rule === UNKNOWN ? UNJUDGED : e.rule
+  return `${rule} (${e.anchor}${e.text ? `: ${e.text}` : ''})`
 }
 
 export function timelineRows(timeline) {
   const stale = timeline.status === 'stale'
-  return timeline.events.map(e => ({
-    cycle: e.cycle, kind: e.kind, requester: e.requester ?? '-',
-    pointer: e.pointerPre === e.pointerPost ? String(e.pointerPost) : `${e.pointerPre} -> ${e.pointerPost}`,
-    stale,
-  }))
+  return timeline.events.map(e => {
+    const unknownPointer = e.pointerPre === UNKNOWN || e.pointerPost === UNKNOWN
+    const pointer = unknownPointer ? UNJUDGED : e.pointerPre === e.pointerPost ? String(e.pointerPost) : `${e.pointerPre} -> ${e.pointerPost}`
+    return { cycle: e.cycle, kind: e.kind, requester: e.requester ?? '-', pointer, stale }
+  })
+}
+
+// Timeline events are typed in by the user as a JSON array; the Core validates their shape.
+export function parseTimelineEvents(text) {
+  if (!text.trim()) return null
+  let events
+  try {
+    events = JSON.parse(text)
+  } catch {
+    throw Error('時系列はJSONで入力してください')
+  }
+  if (!Array.isArray(events)) throw Error('時系列はJSON配列で入力してください')
+  return events
 }
 
 function cell(row, text, state, field) {
@@ -27,8 +44,6 @@ function cell(row, text, state, field) {
   if (state) td.dataset.state = state
   row.append(td)
 }
-
-const known = value => (value === null || value === undefined || value === 'unknown' ? null : value)
 
 // payload: Core `data` of /api/v1/arbitration-contract; context: the snapshot/profile the screen is pinned to.
 export function renderArbitrationContract(host, payload, context) {
@@ -50,21 +65,22 @@ export function renderArbitrationContract(host, payload, context) {
 
   const eligibility = document.createElement('p')
   eligibility.dataset.role = 'eligibility'
-  eligibility.dataset.state = contract.eligibility?.rule && contract.eligibility.rule !== 'unknown' ? (stale ? 'stale' : 'specified') : 'unknown'
+  eligibility.dataset.state = contract.eligibility?.rule && contract.eligibility.rule !== UNKNOWN ? (stale ? 'stale' : 'specified') : 'unknown'
   eligibility.textContent = '許可条件: ' + formatEligibility(contract)
   host.append(eligibility)
 
   const update = document.createElement('p')
   update.dataset.role = 'pointer-update'
-  update.dataset.state = contract.pointerUpdate ? (stale ? 'stale' : 'specified') : 'unknown'
+  const updateKnown = formatPointerUpdate(contract) !== UNJUDGED
+  update.dataset.state = updateKnown ? (stale ? 'stale' : 'specified') : 'unknown'
   update.textContent = 'pointer更新式: ' + formatPointerUpdate(contract)
   host.append(update)
 
   const fair = document.createElement('p')
   fair.dataset.role = 'fairness'
-  const fairnessStatus = payload.fairnessJudgment?.status || 'unknown'
+  const fairnessStatus = payload.fairnessJudgment?.status || UNKNOWN
   fair.dataset.state = stale ? 'stale' : fairnessStatus
-  fair.textContent = '公平性: ' + (stale ? '古い結果' : fairnessStatus === 'unknown' ? UNJUDGED : fairnessStatus)
+  fair.textContent = '公平性: ' + (stale ? '古い結果' : fairnessStatus === UNKNOWN ? UNJUDGED : fairnessStatus)
   host.append(fair)
 
   const table = document.createElement('table')
@@ -78,13 +94,13 @@ export function renderArbitrationContract(host, payload, context) {
       cell(tr, r.requester)
       cell(tr, r.request == null ? UNJUDGED : r.request ? '1' : '0', null, 'request')
       cell(tr, r.eligible === null ? UNJUDGED : r.eligible ? 'はい' : 'いいえ',
-        stale ? 'stale' : r.eligible === null ? 'unknown' : 'known', 'eligible')
+        stale ? 'stale' : r.eligible === null ? UNKNOWN : 'known', 'eligible')
       table.tBodies[0].append(tr)
     }
     const sel = document.createElement('p')
     sel.dataset.role = 'selected'
-    sel.dataset.state = stale ? 'stale' : rt.selected === 'unknown' ? 'unknown' : 'known'
-    sel.textContent = '選択: ' + (rt.selected === 'unknown' ? UNJUDGED : rt.selected ?? 'なし')
+    sel.dataset.state = stale ? 'stale' : rt.selected === UNKNOWN ? UNKNOWN : 'known'
+    sel.textContent = '選択: ' + (rt.selected === UNKNOWN ? UNJUDGED : rt.selected ?? 'なし')
     host.append(table, sel)
   } else {
     host.append(table)
@@ -97,7 +113,8 @@ export function renderArbitrationContract(host, payload, context) {
     const tr = document.createElement('tr')
     tr.dataset.cycle = String(r.cycle)
     cell(tr, String(r.cycle)); cell(tr, r.kind, null, 'kind'); cell(tr, String(r.requester))
-    cell(tr, known(r.pointer) === null ? UNJUDGED : r.pointer, r.stale || stale ? 'stale' : known(r.pointer) === null ? 'unknown' : 'known', 'pointer')
+    const pointerState = r.stale || stale ? 'stale' : r.pointer === UNJUDGED ? UNKNOWN : 'known'
+    cell(tr, r.pointer, pointerState, 'pointer')
     tl.tBodies[0].append(tr)
   }
   host.append(tl)
@@ -129,6 +146,7 @@ export function setupArbitrationContract(button, { request, snapshot, files }) {
     '<label>仕様書 <select data-file></select></label> ' +
     '<label>request <input data-requests placeholder="例 11" size="8"></label> ' +
     '<label>state <input data-state placeholder="例 IDLE" size="8"></label> ' +
+    '<label>時系列(JSON) <textarea data-events rows="3" cols="50" placeholder=\'[{"cycle":1,"kind":"grant_present","requester":1}]\'></textarea></label> ' +
     '<button data-load>表示</button><p role="status" data-status></p><div data-host></div>'
   document.body.append(dialog)
   const $ = selector => dialog.querySelector(selector)
@@ -144,6 +162,15 @@ export function setupArbitrationContract(button, { request, snapshot, files }) {
     const query = new URLSearchParams({ profile: snapshot.profileId, snapshot: snapshot.snapshotId, artifact: $('[data-file]').value })
     if ($('[data-requests]').value) query.set('requests', $('[data-requests]').value)
     if ($('[data-state]').value) query.set('state', $('[data-state]').value)
+    let events
+    try {
+      events = parseTimelineEvents($('[data-events]').value)
+    } catch (error) {
+      $('[data-status]').textContent = error.message
+      $('[data-host]').replaceChildren()
+      return
+    }
+    if (events) query.set('events', JSON.stringify(events))
     $('[data-status]').textContent = '取得中…'
     try {
       const response = await request('/api/v1/arbitration-contract?' + query, {
