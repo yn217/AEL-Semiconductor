@@ -58,6 +58,23 @@ def check_mask(memory, port, mask):
     return dict(status="ok", lanes=lanes)
 
 
+def mask_bits(memory, port, mask):
+    """Bits a write mask selects: each mask bit is one writeMaskGranularity lane. None when the granularity is not stated."""
+    if mask is None:
+        return (1 << memory["width"]) - 1
+    checked = check_mask(memory, port, mask)
+    if checked["status"] == UNKNOWN:
+        return None
+    if checked["status"] != "ok":
+        raise ValueError("Mask does not fit the lanes: " + checked["status"])
+    gran = port["writeMaskGranularity"]
+    bits = 0
+    for lane in range(checked["lanes"]):
+        if mask >> lane & 1:
+            bits |= ((1 << gran) - 1) << (lane * gran)
+    return bits
+
+
 def bank_row(memory, address):
     """Explicit bank/row translation; unknown for an unspecified mapping or out-of-range address."""
     banks = memory.get("bankCount", 1)
@@ -71,7 +88,7 @@ def bank_row(memory, address):
     return dict(status="ok", bank=address // rows, row=address % rows)
 
 
-def classify_pair(memory, a, b):
+def classify_pair(memory, a, b, port_a=None, port_b=None):
     """Address relation (same_address / same_bank_diff_address / diff_bank) and, for the same address, mask relation."""
     ta, tb = bank_row(memory, a.get("address")), bank_row(memory, b.get("address"))
     if ta["status"] != "ok" or tb["status"] != "ok":
@@ -85,10 +102,11 @@ def classify_pair(memory, a, b):
     ma, mb = a.get("mask"), b.get("mask")
     if rel != "same_address":
         mask = "not_applicable"
-    elif not _is_int(ma) or not _is_int(mb) or ma < 0 or mb < 0:
+    elif not _is_int(ma) or not _is_int(mb):
         mask = UNKNOWN
     else:
-        mask = "overlap" if ma & mb else "disjoint"
+        bits_a, bits_b = mask_bits(memory, port_a or {}, ma), mask_bits(memory, port_b or {}, mb)
+        mask = UNKNOWN if bits_a is None or bits_b is None else "overlap" if bits_a & bits_b else "disjoint"
     return dict(addressRelation=rel, maskRelation=mask)
 
 
@@ -152,9 +170,9 @@ def collide(rule, old, new, previous_output):
                 update=memory_update(rule.get("writeResult"), old, new))
 
 
-def diagnose_write_write(memory, a, b, priority=None):
+def diagnose_write_write(memory, a, b, priority=None, port_a=None, port_b=None):
     """Duplicate write needs an explicit priority when addresses match and masks overlap; never pick a winner."""
-    rel = classify_pair(memory, a, b)
+    rel = classify_pair(memory, a, b, port_a, port_b)
     if rel["addressRelation"] == UNKNOWN or (rel["addressRelation"] == "same_address" and rel["maskRelation"] == UNKNOWN):
         return dict(status=UNKNOWN, **rel)
     if rel["addressRelation"] != "same_address" or rel["maskRelation"] == "disjoint":
@@ -258,9 +276,17 @@ def _rule_for(memory, pair, relation, operations=None, mask_relation=None):
     return hits[0] if len(hits) == 1 else None
 
 
-def _apply_mask(old, new, mask, width):
+def _apply_mask(old, new, bits, width):
     full = (1 << width) - 1
-    return (old & ~mask & full) | (new & mask & full)
+    return (old & ~bits & full) | (new & bits & full)
+
+
+def _collision_domain(group, ports):
+    """'same', 'different', or None when an access has no stated clock domain (its port or the access must state one)."""
+    domains = [a.get('domain') or ports[a['port']].get('domainRef') for a in group]
+    if any(d is None for d in domains):
+        return None
+    return 'different' if len(set(domains)) > 1 else 'same'
 
 
 def expected_cycle(memory, pre, accesses, previous_output=None):
@@ -271,63 +297,74 @@ def expected_cycle(memory, pre, accesses, previous_output=None):
     _check_memory(memory)
     ports = {p['id']: p for p in memory['ports']}
     width, depth = memory['width'], memory['depth']
+    full = (1 << width) - 1
+    writes, reads_in = [], []
     for a in accesses:
         _need(a.get('port') in ports and a.get('op') in ('read', 'write'), 'Access needs a known port and op')
-        kind = ports[a['port']]['kind']
+        port = ports[a['port']]
+        kind = port['kind']
         _need(kind == 'rw' or kind == ('r' if a['op'] == 'read' else 'w'), 'Operation not supported by port')
-        declared_domain = ports[a['port']].get('domainRef')
+        declared_domain = port.get('domainRef')
         _need(not declared_domain or not a.get('domain') or declared_domain == a['domain'], 'Access domain differs from port')
         _need(_is_int(a.get('address')) and 0 <= a['address'] < depth, 'Address out of range')
         if a['op'] == 'write':
             _need(_is_int(a.get('data')) and 0 <= a['data'] < (1 << width), 'Write data does not fit the width')
-            _need(_is_int(a.get('mask', (1 << width) - 1)) and 0 <= a.get('mask', 0) < (1 << width), 'Mask does not fit the width')
+            _need(a.get('mask') is None or _is_int(a['mask']), 'Mask must be an integer')
+            writes.append(dict(a, bits=mask_bits(memory, port, a.get('mask'))))
+        else:
+            reads_in.append(a)
     post = {addr: ('value', v) for addr, v in pre.items()}
     reads, notes = {}, []
-    writes = [a for a in accesses if a['op'] == 'write']
-    reads_in = [a for a in accesses if a['op'] == 'read']
-    def different_domains(group):
-        return len({a.get('domain') or ports[a['port']].get('domainRef') for a in group}) > 1
     by_addr = {}
     for w in writes:
         by_addr.setdefault(w['address'], []).append(w)
     for addr, group in by_addr.items():
         current = pre.get(addr)
         if len(group) > 1:
-            pair = [g['port'] for g in group[:2]]
-            overlap = len(group) == 2 and (group[0].get('mask', -1) & group[1].get('mask', -1)) != 0
-            rule = _rule_for(memory, pair, SAME, ['write', 'write'], 'overlap' if overlap else 'disjoint') if len(group) == 2 else None
-            if different_domains(group):
+            domain = _collision_domain(group, ports)
+            if domain == 'different':
                 post[addr] = ('undefined', 'different clock domains collide: timing not defined')
-            elif not overlap and len(group) == 2:
+                continue
+            if domain is None:
+                post[addr] = ('unknown', 'clock domain not stated for colliding writes')
+                continue
+            if any(g['bits'] is None for g in group):
+                post[addr] = ('unknown', 'write mask granularity not stated')
+                continue
+            pair = [g['port'] for g in group[:2]]
+            overlap = len(group) == 2 and (group[0]['bits'] & group[1]['bits']) != 0
+            rule = _rule_for(memory, pair, SAME, ['write', 'write'], 'overlap' if overlap else 'disjoint') if len(group) == 2 else None
+            if not overlap and len(group) == 2:
                 merged = current if current is not None else 0
                 for g in group:
-                    merged = _apply_mask(merged, g['data'], g.get('mask', (1 << width) - 1), width)
+                    merged = _apply_mask(merged, g['data'], g['bits'], width)
                 post[addr] = ('value', merged) if current is not None else ('unknown', 'pre value not given')
             elif rule and rule.get('priority') in pair and rule.get('sourceAnchors'):
                 win = next(g for g in group if g['port'] == rule['priority'])
-                post[addr] = ('value', _apply_mask(current if current is not None else 0, win['data'],
-                                                   win.get('mask', (1 << width) - 1), width)) if current is not None \
+                post[addr] = ('value', _apply_mask(current if current is not None else 0, win['data'], win['bits'], width)) if current is not None \
                     else ('unknown', 'pre value not given')
             else:
                 post[addr] = ('unknown', 'overlapping writes without a sourced priority')
                 notes.append(dict(kind='write_priority_missing', address=addr, ports=sorted(g['port'] for g in group)))
         else:
             w = group[0]
-            if current is None:
-                full = w.get('mask', (1 << width) - 1) == (1 << width) - 1
-                post[addr] = ('value', w['data']) if full else ('unknown', 'pre value not given for a partial write')
+            if w['bits'] is None:
+                post[addr] = ('unknown', 'write mask granularity not stated')
+            elif current is None:
+                post[addr] = ('value', w['data']) if w['bits'] == full else ('unknown', 'pre value not given for a partial write')
             else:
-                post[addr] = ('value', _apply_mask(current, w['data'], w.get('mask', (1 << width) - 1), width))
+                post[addr] = ('value', _apply_mask(current, w['data'], w['bits'], width))
     # A sourced read/write collision may independently specify whether the write takes effect.
     for addr, group in by_addr.items():
         policies = set()
         for r in (r for r in reads_in if r['address'] == addr):
             for w in group:
-                if different_domains([r, w]):
+                domain = _collision_domain([r, w], ports)
+                if domain == 'different':
                     continue
                 rule = _rule_for(memory, [r['port'], w['port']], SAME, ['read', 'write'])
                 if rule and rule.get('sourceAnchors') and 'writeResult' in rule:
-                    policies.add(rule['writeResult'])
+                    policies.add(rule['writeResult'] if domain else UNKNOWN)
         if len(policies) > 1:
             post[addr] = ('unknown', 'conflicting write-result policies')
         elif policies:
@@ -342,8 +379,16 @@ def expected_cycle(memory, pre, accesses, previous_output=None):
         if not same:
             reads[key] = ('value', pre[addr]) if addr in pre else ('unknown', 'pre value not given')
             continue
-        if different_domains([r] + same):
+        domain = _collision_domain([r] + same, ports)
+        if domain == 'different':
             reads[key] = ('undefined', 'different clock domains collide: timing not defined')
+            continue
+        if domain is None:
+            reads[key] = ('unknown', 'clock domain not stated for the colliding read')
+            continue
+        if len(same) > 1:
+            reads[key] = ('unknown', 'several writes to the same address: read result not stated')
+            notes.append(dict(kind='read_result_multiple_writers', address=addr, ports=sorted(g['port'] for g in same)))
             continue
         rule = _rule_for(memory, [r['port'], same[0]['port']], SAME, ['read', 'write'])
         result = rule.get('readResult') if rule and rule.get('sourceAnchors') else None

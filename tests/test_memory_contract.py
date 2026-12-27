@@ -9,6 +9,7 @@ from memory_contract import address_relation, compare_views, expected_cycle, por
 
 MEM = dict(depth=16, width=32, bankCount=4, addressMapping="low_interleave")
 PORT = dict(writeMaskGranularity=8)
+BIT_PORT = dict(writeMaskGranularity=1)
 
 
 class MemoryContract(unittest.TestCase):
@@ -34,7 +35,7 @@ class MemoryContract(unittest.TestCase):
         self.assertIn("DEPTH_NOT_DIVISIBLE_BY_BANKS", [f["code"] for f in mc.check_memory(dict(MEM, bankCount=3))])
 
     def test_pair_classification(self):
-        c = lambda a, b: mc.classify_pair(MEM, a, b)
+        c = lambda a, b: mc.classify_pair(MEM, a, b, BIT_PORT, BIT_PORT)
         self.assertEqual(c(dict(address=5, mask=3), dict(address=5, mask=6)),
                          dict(addressRelation="same_address", maskRelation="overlap"))
         self.assertEqual(c(dict(address=5, mask=1), dict(address=5, mask=2))["maskRelation"], "disjoint")
@@ -42,6 +43,11 @@ class MemoryContract(unittest.TestCase):
         self.assertEqual(c(dict(address=1), dict(address=2))["addressRelation"], "diff_bank")
         self.assertEqual(c(dict(address=5), dict(address=5))["maskRelation"], "unknown")
         self.assertEqual(c(dict(address=5), dict(address=99))["addressRelation"], "unknown")
+
+    def test_pair_mask_relation_follows_granularity_lanes(self):
+        lanes = mc.classify_pair(MEM, dict(address=5, mask=1), dict(address=5, mask=1), PORT, PORT)
+        self.assertEqual(lanes["maskRelation"], "overlap")
+        self.assertEqual(mc.classify_pair(MEM, dict(address=5, mask=1), dict(address=5, mask=1))["maskRelation"], "unknown")
 
     def test_read_latency_points_are_distinct(self):
         t = mc.read_timing(10, 2, 13)
@@ -70,11 +76,13 @@ class MemoryContract(unittest.TestCase):
 
     def test_d04_duplicate_write_priority(self):
         a, b = dict(address=5, mask=3), dict(address=5, mask=6)
-        self.assertEqual(mc.diagnose_write_write(MEM, a, b)["code"], "MISSING_WRITE_PRIORITY")
-        self.assertEqual(mc.diagnose_write_write(MEM, a, b, "port_b")["status"], "resolved")
-        self.assertEqual(mc.diagnose_write_write(MEM, a, dict(address=5, mask=4))["status"], "no_conflict")
-        self.assertEqual(mc.diagnose_write_write(MEM, a, dict(address=6, mask=3))["status"], "no_conflict")
-        self.assertEqual(mc.diagnose_write_write(MEM, dict(address=5), b)["status"], "unknown")
+        diag = lambda *args, **kw: mc.diagnose_write_write(MEM, *args, port_a=BIT_PORT, port_b=BIT_PORT, **kw)
+        self.assertEqual(diag(a, b)["code"], "MISSING_WRITE_PRIORITY")
+        self.assertEqual(diag(a, b, "port_b")["status"], "resolved")
+        self.assertEqual(diag(a, dict(address=5, mask=4))["status"], "no_conflict")
+        self.assertEqual(diag(a, dict(address=6, mask=3))["status"], "no_conflict")
+        self.assertEqual(diag(dict(address=5), b)["status"], "unknown")
+        self.assertEqual(mc.diagnose_write_write(MEM, a, b)["status"], "unknown")
 
     def test_d05_cross_domain(self):
         a, b = dict(domainRef="clkA"), dict(domainRef="clkB")
@@ -88,7 +96,9 @@ A = ['A-1']
 
 
 def mem(**kw):
-    base = dict(depth=16, width=8, bankCount=1, ports=[dict(id='R', kind='r'), dict(id='W', kind='w')], collisionRules=[])
+    base = dict(depth=16, width=8, bankCount=1,
+                ports=[dict(id='R', kind='r', domainRef='clk'), dict(id='W', kind='w', domainRef='clk', writeMaskGranularity=1)],
+                collisionRules=[])
     base.update(kw)
     return base
 
@@ -106,6 +116,15 @@ class ExpectedTests(unittest.TestCase):
         cycle = expected_cycle(m, {3: 0x12}, CYCLE)
         self.assertEqual(cycle['reads']['R'], ('value', 0x12))
         self.assertEqual(cycle['post'][3], ('value', 0x12))
+
+    def test_write_result_undefined_and_unknown_are_reflected(self):
+        for policy, expected in (('undefined', 'undefined'), ('unknown', 'unknown')):
+            m = mem(collisionRules=[rule('old', writeResult=policy)])
+            self.assertEqual(expected_cycle(m, {3: 0x12}, CYCLE)['post'][3][0], expected)
+
+    def test_write_result_applies_only_to_a_read_write_collision(self):
+        m = mem(collisionRules=[rule('old', writeResult='not_written')])
+        self.assertEqual(expected_cycle(m, {3: 0x12}, CYCLE[:1])['post'][3], ('value', 0x34))
 
     def test_unrelated_domain_does_not_poison_same_domain_collision(self):
         m = mem(ports=[dict(id='R', kind='r', domainRef='A'), dict(id='W', kind='w', domainRef='A'),
@@ -138,13 +157,33 @@ class ExpectedTests(unittest.TestCase):
         self.assertEqual(expected_cycle(unsourced, {3: 0x12}, CYCLE)['reads']['R'][0], 'unknown')
         self.assertEqual(self.run_rule('undefined')['reads']['R'][0], 'undefined')
 
+    def test_mask_is_lanes_of_write_mask_granularity(self):
+        lanes = mem(ports=[dict(id='R', kind='r', domainRef='clk'), dict(id='W', kind='w', domainRef='clk', writeMaskGranularity=8)],
+                    width=8)
+        write = lambda mask: [dict(port='W', op='write', address=3, data=0x34, mask=mask)]
+        self.assertEqual(expected_cycle(lanes, {3: 0x12}, write(1))['post'][3], ('value', 0x34))
+        self.assertEqual(expected_cycle(lanes, {3: 0x12}, write(0))['post'][3], ('value', 0x12))
+        with self.assertRaises(ValueError):
+            expected_cycle(lanes, {3: 0x12}, write(2))
+
+    def test_mask_without_granularity_is_unknown_and_bad_granularity_is_rejected(self):
+        no_gran = mem(ports=[dict(id='R', kind='r', domainRef='clk'), dict(id='W', kind='w', domainRef='clk')], width=8)
+        partial = [dict(port='W', op='write', address=3, data=0x34, mask=1)]
+        self.assertEqual(expected_cycle(no_gran, {3: 0x12}, partial)['post'][3][0], 'unknown')
+        bad = mem(ports=[dict(id='R', kind='r', domainRef='clk'), dict(id='W', kind='w', domainRef='clk', writeMaskGranularity=3)],
+                  width=8)
+        with self.assertRaises(ValueError):
+            expected_cycle(bad, {3: 0x12}, partial)
+
     def test_mask_keeps_unmasked_bits_and_partial_write_needs_pre(self):
         w = [dict(port='W', op='write', address=1, data=0xFF, mask=0x0F)]
         self.assertEqual(expected_cycle(mem(), {1: 0xA0}, w)['post'][1], ('value', 0xAF))
         self.assertEqual(expected_cycle(mem(), {}, w)['post'][1][0], 'unknown')
 
     def test_overlapping_writes_need_a_sourced_priority(self):
-        m = mem(ports=[dict(id='W1', kind='w'), dict(id='W2', kind='w')])
+        ports = [dict(id='W1', kind='w', domainRef='clk', writeMaskGranularity=1),
+                 dict(id='W2', kind='w', domainRef='clk', writeMaskGranularity=1)]
+        m = mem(ports=ports)
         acc = [dict(port='W1', op='write', address=2, data=0x11), dict(port='W2', op='write', address=2, data=0x22)]
         out = expected_cycle(m, {2: 0}, acc)
         self.assertEqual(out['post'][2][0], 'unknown')
@@ -152,12 +191,33 @@ class ExpectedTests(unittest.TestCase):
         m['collisionRules'] = [dict(portPair=['W1', 'W2'], addressRelation='same_address', priority='W2', sourceAnchors=A)]
         self.assertEqual(expected_cycle(m, {2: 0}, acc)['post'][2], ('value', 0x22))
         disjoint = [dict(acc[0], mask=0x0F), dict(acc[1], mask=0xF0)]
-        self.assertEqual(expected_cycle(mem(ports=m['ports']), {2: 0}, disjoint)['post'][2], ('value', 0x21))
+        self.assertEqual(expected_cycle(mem(ports=ports), {2: 0}, disjoint)['post'][2], ('value', 0x21))
 
     def test_different_domains_collide_as_undefined(self):
-        acc = [dict(CYCLE[0], domain='a'), dict(CYCLE[1], domain='b')]
-        out = expected_cycle(mem(collisionRules=[rule('new')]), {3: 0x12}, acc)
+        ports = [dict(id='R', kind='r', domainRef='a'), dict(id='W', kind='w', domainRef='b')]
+        out = expected_cycle(mem(ports=ports, collisionRules=[rule('new')]), {3: 0x12}, CYCLE)
         self.assertEqual(out['reads']['R'][0], 'undefined')
+        acc = [dict(CYCLE[0], domain='a'), dict(CYCLE[1], domain='b')]
+        plain = [dict(id='R', kind='r'), dict(id='W', kind='w', writeMaskGranularity=1)]
+        self.assertEqual(expected_cycle(mem(ports=plain, collisionRules=[rule('new')]), {3: 0x12}, acc)['reads']['R'][0], 'undefined')
+
+    def test_missing_clock_domain_on_collision_is_unknown(self):
+        plain = [dict(id='R', kind='r'), dict(id='W', kind='w', writeMaskGranularity=1)]
+        out = expected_cycle(mem(ports=plain, collisionRules=[rule('new')]), {3: 0x12}, CYCLE)
+        self.assertEqual(out['reads']['R'][0], 'unknown')
+        self.assertEqual(out['post'][3][0], 'value')
+
+    def test_several_writers_to_one_address_make_the_read_unknown_in_any_order(self):
+        ports = [dict(id='R', kind='r', domainRef='clk'), dict(id='W1', kind='w', domainRef='clk', writeMaskGranularity=1),
+                 dict(id='W2', kind='w', domainRef='clk', writeMaskGranularity=1)]
+        m = mem(ports=ports, collisionRules=[dict(portPair=['R', 'W1'], addressRelation='same_address', readResult='old', sourceAnchors=A),
+                                             dict(portPair=['R', 'W2'], addressRelation='same_address', readResult='new', sourceAnchors=A)])
+        acc = [dict(port='W1', op='write', address=3, data=0x12), dict(port='W2', op='write', address=3, data=0x34),
+               dict(port='R', op='read', address=3)]
+        for order in (acc, list(reversed(acc))):
+            out = expected_cycle(m, {3: 0}, order)
+            self.assertEqual(out['reads']['R'][0], 'unknown')
+            self.assertEqual(out['notes'][-1]['kind'], 'read_result_multiple_writers')
 
     def test_invalid_input_is_rejected(self):
         for bad in (dict(port='X', op='read', address=0), dict(port='R', op='read', address=16),

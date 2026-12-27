@@ -2,13 +2,12 @@ import assert from 'node:assert/strict'
 import {verdictState, expectationText, renderMemoryContract} from '../viewer/features/contracts/memory-contract.mjs'
 
 const ctx = {snapshot: 'S1', profile: 'P1'}
-assert.equal(verdictState('match', null, ctx), 'match')
-assert.equal(verdictState('mismatch', null, ctx), 'mismatch')
-assert.equal(verdictState('probably-match', null, ctx), 'unknown')
-assert.equal(verdictState(undefined, null, ctx), 'unknown')
-assert.equal(verdictState('toString', null, ctx), 'unknown')
-assert.equal(verdictState('match', {snapshot: 'S0', profile: 'P1'}, ctx), 'stale')
-assert.equal(verdictState('match', {snapshot: 'S1', profile: 'P2'}, ctx), 'stale')
+assert.equal(verdictState('match'), 'match')
+assert.equal(verdictState('mismatch'), 'mismatch')
+assert.equal(verdictState('stale'), 'stale')
+assert.equal(verdictState('probably-match'), 'unknown')
+assert.equal(verdictState(undefined), 'unknown')
+assert.equal(verdictState('toString'), 'unknown')
 assert.equal(expectationText({state: 'value', value: 18}), '18')
 assert.equal(expectationText({state: 'unknown', value: null}), '未判定')
 assert.equal(expectationText({state: 'undefined'}), '仕様上未定義')
@@ -59,7 +58,13 @@ assert.equal(selected[0].source, 'rtl')
 assert.equal(selected[0].snapshot, 'S1')
 
 root = new Node('div')
-renderMemoryContract(root, {status: 'available', items: [item]}, {snapshot: 'S2', profile: 'P1'}, () => {})
+renderMemoryContract(root, {status: 'available', items: [item]}, {snapshot: 'S1', profile: null}, () => {})
+const nullContext = root.all().filter(n => n.attrs['data-source'] && n.attrs['data-kind']).map(r => r.attrs['data-state'])
+assert.deepEqual(nullContext, ['unknown', 'match', 'unknown'], 'a row Core judged match must not be re-judged stale by the viewer')
+
+root = new Node('div')
+const coreStale = {...item, rows: [{...item.rows[1], status: 'stale'}]}
+renderMemoryContract(root, {status: 'available', items: [coreStale]}, {snapshot: 'S2', profile: 'P1'}, () => {})
 const stale = root.all().filter(n => n.attrs['data-source'] && n.attrs['data-kind']).map(r => r.attrs['data-state'])
-assert.deepEqual(stale, ['stale', 'stale', 'stale'])
+assert.deepEqual(stale, ['stale'])
 console.log('memory_contract ok')
