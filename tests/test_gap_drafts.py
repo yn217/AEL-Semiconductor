@@ -100,6 +100,29 @@ class GapDraftTest(unittest.TestCase):
         self.assertEqual(impact['executed'], 'not_assessed')
 
     @patch.object(gap_drafts, 'gap_candidates', return_value=[dict(id='GAP-1', expectationRefs=['E'], sourceAnchorRefs=['A'])])
+    def test_mixed_approved_and_unlinked_requirements_stay_visible_per_requirement(self, _gaps):
+        # GREV-AT-05 / GREV-D05: an approved RTL link on R1 must not hide R2's missing RTL or verification.
+        req = lambda: dict(kind='Requirement', sourceAnchors=['A'])
+        self.model.records = {
+            'R1': req(), 'R2': req(),
+            'IMPL1': dict(kind='Trace', relation='implemented_by', **{'from': {'id': 'R1'}}),
+            'IMPL_REJ': dict(kind='Trace', relation='implemented_by', **{'from': {'id': 'R2'}}),
+            'VP2': dict(kind='VerificationPattern', requirements=['R2']),
+            'VER2': dict(kind='Trace', relation='verified_by', **{'from': {'id': 'VP2'}}),
+        }
+        self.model.reviews = {'IMPL1': dict(decision='approved'), 'IMPL_REJ': dict(decision='rejected')}
+        first = gap_drafts.save(self.model, self.body)
+        impact = gap_drafts.export_review(self.model, 'C', 'E', first['draftId'], 1)['impact']
+        self.assertEqual(impact['rtl']['status'], 'approved')
+        self.assertEqual(impact['rtl']['byRequirement'], {'R1': 'approved', 'R2': 'no_link'})
+        self.assertEqual(impact['rtl']['unapprovedRequirementCount'], 1)
+        self.assertEqual(impact['verification']['byRequirement'], {'R1': 'no_link', 'R2': 'candidate_only'})
+        self.assertEqual(impact['verification']['unapprovedRequirementCount'], 2)
+        self.assertEqual(impact['executed'], 'not_assessed')
+        recheck = gap_drafts.recheck(self.model, 'C', 'E', first['draftId'], 1, 'd4' * 16, 'mixed check')
+        self.assertEqual(recheck['impact']['rtl']['unapprovedRequirementCount'], 1)
+
+    @patch.object(gap_drafts, 'gap_candidates', return_value=[dict(id='GAP-1', expectationRefs=['E'], sourceAnchorRefs=['A'])])
     def test_recheck_records_current_and_stale_without_touching_source(self, _gaps):
         source = self.model.root / 'spec.md'
         source.write_text('original', encoding='utf-8')
@@ -153,7 +176,8 @@ class GapDraftTest(unittest.TestCase):
             draft = gap_drafts.save(self.model, dict(self.body, anchorId=anchor, requestId=token*32))
             entries.append(dict(caseId='C', expectationId='E', draftId=draft['draftId'], revision=1))
         with patch('gap_workbench.downstream', return_value=dict(requirements=[], obligations=[], patterns=[],
-                rtl=dict(status='unknown', targets=[], targetCount=0), verification=dict(status='unknown', targets=[], targetCount=0))):
+                rtl=dict(status='unknown', targets=[], targetCount=0, byRequirement={}),
+                verification=dict(status='unknown', targets=[], targetCount=0, byRequirement={}))):
             _gaps.reset_mock()
             bundle = gap_drafts.export_bundle(self.model, entries[:2])
             self.assertEqual(len(bundle['packets']), 2)

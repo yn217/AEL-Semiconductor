@@ -301,13 +301,28 @@ class DecisionTableTest(unittest.TestCase):
         self.assertEqual({v for k, v in states.items() if k not in ("o_undef", "o_unknown")}, {"defined"})
         # Equal-looking values of different kinds/types disagree instead of collapsing into one.
         for left, right, state in (("o_int", "o_bool", "conflict"), ("o_int", "o_text", "conflict"),
-                                   ("o_x", "o_z", "conflict"), ("o_int", "o_hold", "needs_review"),
+                                   ("o_x", "o_z", "conflict"), ("o_int", "o_hold", "conflict"),
+                                   ("o_int", "o_undef", "conflict"),
                                    ("o_dc", "o_hold", "needs_review"), ("o_undef", "o_unknown", "needs_review")):
             pair = dict(table, outputs=[dict(id="o")], rules=[
                 dict(id="L", selector={}, expectations={"o": expectations[left]}, priority=None, priorityAnchorRefs=[]),
                 dict(id="R", selector={}, expectations={"o": expectations[right]}, priority=None, priorityAnchorRefs=[])])
             cell = DecisionTablePreview(pair, verified_rule_ids=["L", "R"]).page(0, 1)["rows"][0]["cells"][0]
             self.assertEqual(cell["specificationState"], state, (left, right))
+
+    def test_api_contract_names_the_three_gap_states(self):
+        api = json.loads((Path(__file__).parent.parent / "contracts/api/openapi.json").read_text(encoding="utf8"))
+        cell = (api["paths"]["/api/v1/decision-preview"]["get"]["responses"]["200"]["content"]["application/json"]
+                ["schema"]["properties"]["rows"]["items"]["properties"]["cells"]["items"]["properties"])
+        self.assertEqual(set(cell["gapKind"]["enum"]) - {None}, {"spec_missing", "evidence_unconfirmed", "conflict"})
+        self.assertEqual(set(cell["specificationState"]["enum"]),
+                         {"defined", "undefined", "unknown", "needs_review", "conflict"})
+        table = fifo_table()
+        page = DecisionTablePreview(table, verified_rule_ids=[r["id"] for r in table["rules"]]).page(0, 100)
+        for row in page["rows"]:
+            for c in row["cells"]:
+                self.assertIn(c["specificationState"], cell["specificationState"]["enum"])
+                self.assertIn(c["gapKind"], cell["gapKind"]["enum"])
 
     def test_identity_ignores_display_order_and_rejects_invalid_selector(self):
         self.assertEqual(case_id("DT", "default", {"B": "Y", "A": "X"}),

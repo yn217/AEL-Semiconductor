@@ -1,0 +1,213 @@
+"""Core analysis rules for docs/38 section 8.2 (integer/numeric datapath).
+
+Pure functions. Insufficient evidence returns UNKNOWN, never a guessed value.
+"""
+UNKNOWN = "unknown"
+UNEVALUATED = "unevaluated"
+
+SUPPORTED_BITS_OPS = frozenset({"add", "sub", "mul", "shl", "shr", "neg"})
+FLOAT_FEATURES = ("special_values", "ftz", "rounding")
+
+
+def _is_int(v):
+    return isinstance(v, int) and not isinstance(v, bool)
+
+
+def range_of(width, signed):
+    if not _is_int(width) or width <= 0 or not isinstance(signed, bool):
+        return None
+    if signed:
+        return (-(1 << (width - 1)), (1 << (width - 1)) - 1)
+    return (0, (1 << width) - 1)
+
+
+def required_width(lo, hi):
+    """Minimum (width, signed) holding every value in [lo, hi]."""
+    if not (_is_int(lo) and _is_int(hi)) or lo > hi:
+        return None
+    if lo >= 0:
+        return (max(hi.bit_length(), 1), False)
+    return (max((-lo - 1).bit_length(), max(hi, 0).bit_length()) + 1, True)
+
+
+def product_range(a, b):
+    c = [x * y for x in a for y in b]
+    return (min(c), max(c))
+
+
+def mac_required_width(a_width, a_signed, b_width, b_signed, terms):
+    """Widths for a sum of `terms` products, derived from value ranges."""
+    ra, rb = range_of(a_width, a_signed), range_of(b_width, b_signed)
+    if ra is None or rb is None or not _is_int(terms) or terms <= 0:
+        return {"status": UNKNOWN, "reason": "invalid or missing operand format/terms"}
+    plo, phi = product_range(ra, rb)
+    slo, shi = plo * terms, phi * terms
+    pw, sw = required_width(plo, phi), required_width(slo, shi)
+    return {"status": "ok", "productRange": (plo, phi), "productWidth": pw[0],
+            "productSigned": pw[1], "sumRange": (slo, shi), "sumWidth": sw[0],
+            "sumSigned": sw[1]}
+
+
+def divide_nearest_even(value, divisor):
+    """Round value/divisor to nearest integer, ties to even, on |value|."""
+    if not _is_int(value) or not _is_int(divisor) or divisor <= 0:
+        return None
+    sign = -1 if value < 0 else 1
+    q, r = divmod(abs(value), divisor)
+    if 2 * r > divisor or (2 * r == divisor and q % 2 == 1):
+        q += 1
+    return sign * q
+
+
+def shift_right_nearest_even(value, shift):
+    if not _is_int(shift) or shift < 0:
+        return None
+    return divide_nearest_even(value, 1 << shift)
+
+
+def saturate(value, width, signed=True):
+    r = range_of(width, signed)
+    if r is None or not _is_int(value):
+        return None
+    return min(max(value, r[0]), r[1])
+
+
+def wrap(value, width, signed=True):
+    r = range_of(width, signed)
+    if r is None or not _is_int(value):
+        return None
+    v = value & ((1 << width) - 1)
+    return v - (1 << width) if signed and v > r[1] else v
+
+
+def apply_overflow(value, width, signed, policy):
+    """Saturation and wrap are distinct policies; any other policy is unknown."""
+    if policy == "saturate":
+        out = saturate(value, width, signed)
+    elif policy == "wrap":
+        out = wrap(value, width, signed)
+    else:
+        return {"status": UNKNOWN, "reason": "overflow policy not specified"}
+    if out is None:
+        return {"status": UNKNOWN, "reason": "invalid format or value"}
+    return {"status": "ok", "value": out, "overflowed": out != value}
+
+
+def check_float_profile(requested, supported):
+    """Float special values/FTZ/rounding only within the adopted scope."""
+    if not supported:
+        return {"status": UNKNOWN, "reason": "no adopted float scope"}
+    missing = [f for f in FLOAT_FEATURES if f not in requested]
+    if missing:
+        return {"status": UNKNOWN, "reason": "unspecified: " + ",".join(missing)}
+    bad = [f for f in FLOAT_FEATURES if requested[f] not in supported.get(f, ())]
+    if bad:
+        return {"status": UNKNOWN, "reason": "outside adopted scope: " + ",".join(bad)}
+    return {"status": "ok"}
+
+
+def bits_operation_status(op, oracle=None):
+    """Unsupported Bits arithmetic: external oracle or unevaluated."""
+    if op in SUPPORTED_BITS_OPS:
+        return {"status": "ok"}
+    if oracle:
+        return {"status": "external-oracle", "oracle": oracle}
+    return {"status": UNEVALUATED, "reason": "unsupported Bits arithmetic: %s" % op}
+
+
+def stage_values(math_value, stages):
+    """Keep the mathematical value separate from per-stage bit-exact results.
+
+    stages: list of dicts {name,width,signed,overflow}. mathValue is untouched.
+    """
+    out, cur = [], math_value
+    for s in stages:
+        res = apply_overflow(cur, s.get("width"), s.get("signed"), s.get("overflow"))
+        out.append(dict(res, stage=s.get("name")))
+        if res["status"] != "ok":
+            break
+        cur = res["value"]
+    return {"mathValue": math_value, "stages": out}
+
+
+def signed_range(width, signed=True):
+    if not _is_int(width) or width < 1 or type(signed) is not bool:
+        raise ValueError("width must be positive and signed must be boolean")
+    return range_of(width, signed)
+
+
+def sum_of_products_width(operand_width, terms, signed=True):
+    if not _is_int(terms) or terms < 1:
+        raise ValueError("terms must be a positive integer")
+    lo, hi = signed_range(operand_width, signed)
+    products = [lo * lo, lo * hi, hi * hi]
+    low, high = min(products) * terms, max(products) * terms
+    width, signed_result = required_width(low, high)
+    return width if signed_result else width + 1
+
+
+def round_shift_nearest_even(value, shift):
+    if not _is_int(value) or not _is_int(shift) or shift < 1:
+        raise ValueError("shift must be a positive integer")
+    return divide_nearest_even(value, 1 << shift)
+
+
+
+def check_sum_of_products(operand_width, terms, accumulator_width, values):
+    """Compare an accumulator width and mathematical sum for a vector."""
+    needed = sum_of_products_width(operand_width, terms)
+    lo_operand, hi_operand = signed_range(operand_width)
+    if (len(values) != terms or any(not isinstance(pair, (tuple, list)) or len(pair) != 2 or
+            any(not _is_int(v) or not lo_operand <= v <= hi_operand for v in pair) for pair in values)):
+        raise ValueError("values must contain exactly terms signed operand pairs within width")
+    total = sum(a * b for a, b in values)
+    lo, hi = signed_range(accumulator_width)
+    return {"status": "pass" if lo <= total <= hi and accumulator_width >= needed else "fail",
+            "requiredWidth": needed, "mathValue": total, "accumulatorWidth": accumulator_width,
+            "overflow": not lo <= total <= hi}
+
+
+def float_condition(fmt):
+    """Float formats need explicit NaN/rounding rules; absent ones are unknown."""
+    missing = [k for k in ("nan", "rounding") if not (fmt or {}).get(k)]
+    return {"status": UNKNOWN if missing else "defined", "missing": missing}
+
+
+def numeric_view(snapshot_id, profile_id, formats, operations, stages):
+    """GUI payload: stage table, operand widths, expression/RTL/reference model.
+
+    Records of another snapshot/profile are excluded and counted, never merged.
+    Without any record of the selected profile the status is unknown.
+    """
+    def pick(records):
+        kept = [r for r in records if r.get("snapshotId", snapshot_id) == snapshot_id
+                and r.get("profileId") == profile_id]
+        return kept, len(records) - len(kept)
+    (fmts, x1), (ops, x2), (stgs, x3) = pick(formats), pick(operations), pick(stages)
+    base = {"snapshotId": snapshot_id, "profileId": profile_id, "excluded": x1 + x2 + x3}
+    if not (fmts or ops or stgs):
+        return dict(base, status=UNKNOWN, reason="no numeric records for this snapshot/profile",
+                    stages=[], operations=[])
+    by_id = {f["id"]: f for f in fmts}
+    width_of = lambda ref: by_id[ref].get("width", UNKNOWN) if ref in by_id else UNKNOWN
+    op_rows = [{"id": o.get("id"),
+                "operandWidths": {r: width_of(r) for r in (o.get("operandRefs") if isinstance(o.get("operandRefs"), list) else [])},
+                "resultWidth": width_of(o.get("resultRef")),
+                "expression": o.get("mathDefinition", UNKNOWN),
+                "referenceModelRef": o.get("referenceModelRef", UNKNOWN),
+                "anchor": o.get("anchor"), "instance": o.get("instance"),
+                "unresolved": [k for k in ("mathDefinition", "referenceModelRef") if o.get(k, UNKNOWN) == UNKNOWN]}
+               for o in ops]
+    return dict(base, status="ok", stages=stage_table(stgs, by_id), operations=op_rows)
+
+
+def stage_table(stages, formats):
+    """Stage rows with operand widths; unresolved format refs are unknown, not guessed."""
+    rows = []
+    for s in stages:
+        refs = list(s.get("inputRefs", [])) + list(s.get("outputRefs", []))
+        widths = {r: (formats[r]["width"] if r in formats and _is_int(formats[r].get("width")) else UNKNOWN)
+                  for r in refs}
+        rows.append({"id": s.get("id"), "operation": s.get("operation"), "widths": widths,
+                     "status": UNKNOWN if UNKNOWN in widths.values() else "resolved"})
+    return rows

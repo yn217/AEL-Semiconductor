@@ -50,11 +50,12 @@ function createTraceYield(){
 export function createTraceSourceIndex(lookup,{onStart,onReady,onError,
   yieldControl=createTraceYield()}={}){
   const indexes=new WeakMap(), targetIndexes=new WeakMap(), windows=new WeakMap(), artifactGroups=new WeakMap(),
+    heavyReferences=new WeakMap(),
     pending=new WeakSet(), failed=new WeakSet(), largeTargets=new WeakMap()
   // A selection may visit thousands of roots in the same immutable snapshot.
   // Bound the strong interval indexes retained across those visits.
   const recentWindows=new Map()
-  let disposed=false, pendingCount=0, hasError=false
+  let disposed=false, pendingCount=0, hasError=false, heavyPending=0, densePending=0
   function needsTargetIndex(targets){
     if(targets.length>256)return true
     if(largeTargets.has(targets))return largeTargets.get(targets)
@@ -194,7 +195,10 @@ export function createTraceSourceIndex(lookup,{onStart,onReady,onError,
     if(!artifacts){artifacts=new Map();windows.set(targets,artifacts)}
     let roots=artifacts.get(artifact)
     if(!roots){roots=new Map();artifacts.set(artifact,roots)}
-    const rootKey=JSON.stringify([root??null,includeProposed])
+    // The spatial index depends on the immutable target snapshot and artifact,
+    // not the selected requirement. Reuse it across root selections and
+    // review-state filters. Filtering is restricted to viewport intersections.
+    const rootKey='spatial'
     let entry=roots.get(rootKey)
     if(!entry){entry={index:null,cancelled:false};roots.set(rootKey,entry)}
     recentWindows.delete(entry)
@@ -208,34 +212,16 @@ export function createTraceSourceIndex(lookup,{onStart,onReady,onError,
       const oldest=recentWindows.keys().next().value
       recentWindows.get(oldest)();recentWindows.delete(oldest)
     }
-    if(entry.index)return (function*(){
-      for(const row of entry.index.iterate(window.first,window.last))yield row.target
-    })()
+    if(entry.index)return visibleTargets(entry,window,root,includeProposed)
     start(entry,async()=>{
-      const rows=[], membership=new Map(root?[[root,true]]:[])
-      function belongs(id){
-        const path=new Set()
-        while(id&&!membership.has(id)&&!path.has(id)){path.add(id);id=lookup(id)?.parent}
-        const found=membership.get(id)===true
-        for(const part of path)membership.set(part,found)
-        return found
-      }
+      const rows=[]
       let work=0
       await yieldControl()
       if(disposed||entry.cancelled)return
       const groups=await groupTargetsByArtifact(targets)
       for(const {target,span,ordinal} of groups.get(artifact)||[]){
         if(disposed||entry.cancelled)return
-        const refs=[], seen=new Set()
-        for(const ref of drawingRefs(target)){
-          const state=ref.t?.reviewState
-          if((state==='approved'||includeProposed&&state==='proposed')&&(!root||belongs(ref.node?.id))){
-            const key=JSON.stringify([ref.node?.id,ref.t?.id,state])
-            if(!seen.has(key)){seen.add(key);refs.push(ref)}
-          }
-          if(++work>=2048){work=0;await yieldControl();if(disposed||entry.cancelled)return}
-        }
-        if(refs.length)rows.push({target:{anchor:target.anchor,refs},ordinal,start:span.startLine,end:lastSpanLine(span)})
+        rows.push({target,ordinal,start:span.startLine,end:lastSpanLine(span)})
         if(++work>=2048){work=0;await yieldControl();if(disposed||entry.cancelled)return}
       }
       entry.index=await createIntervalWindowCooperatively(rows,yieldControl,()=>disposed||entry.cancelled)
@@ -243,6 +229,112 @@ export function createTraceSourceIndex(lookup,{onStart,onReady,onError,
       pending.delete(entry);pendingCount--;onReady?.(pendingCount)
     })
     return []
+  }
+  function* visibleTargets(entry,window,root,includeProposed){
+    // Cache ancestry per selected root, bounded independently of the number
+    // of targets. Never inspect references belonging to off-screen targets.
+    const memberships=entry.memberships??=new Map()
+    const key=root??null
+    let membership=memberships.get(key)
+    if(!membership)membership=new Map(root?[[root,true]]:[])
+    memberships.delete(key);memberships.set(key,membership)
+    while(memberships.size>8)memberships.delete(memberships.keys().next().value)
+    function belongs(id){
+      const path=new Set()
+      while(id&&!membership.has(id)&&!path.has(id)){path.add(id);id=lookup(id)?.parent}
+      const found=membership.get(id)===true
+      for(const part of path)membership.set(part,found)
+      if(membership.size>8192){
+        // Retain the root; ancestry can be recomputed safely after eviction.
+        for(const part of membership.keys()){
+          if(part!==root)membership.delete(part)
+          if(membership.size<=4096)break
+        }
+      }
+      return found
+    }
+    function addReference(ref,out,seen){
+      const state=ref.t?.reviewState
+      if((state==='approved'||includeProposed&&state==='proposed')&&(!root||belongs(ref.node?.id))){
+        const key=JSON.stringify([ref.node?.id,ref.t?.id,state])
+        if(!seen.has(key)){seen.add(key);out.push(ref)}
+      }
+    }
+    const dense=entry.dense??=new Map(), denseKey=JSON.stringify([root??null,includeProposed])
+    const existing=dense.get(denseKey)
+    if(existing?.index){
+      for(const row of existing.index.iterate(window.first,window.last))yield row.target
+      return
+    }
+    if(existing)return
+    let examined=0,referenceWork=0
+    for(const {target} of entry.index.iterate(window.first,window.last)){
+      // Many overlapping ranges can make even a viewport query expensive.
+      // Build a root-specific index only for this dense case, off the frame.
+      if(++examined>512||referenceWork>=2048){
+        if(!existing&&densePending<4){
+          const job={index:null};dense.set(denseKey,job);densePending++
+          while(dense.size>8)dense.delete(dense.keys().next().value)
+          start(job,async()=>{
+            try{
+              const rows=[];let work=0
+              await yieldControl()
+              for(const row of entry.index.iterate(-Infinity,Infinity)){
+                if(disposed)return
+                const refs=[],seen=new Set()
+                for(const ref of drawingRefs(row.target)){
+                  addReference(ref,refs,seen)
+                  if(++work>=2048){work=0;await yieldControl();if(disposed)return}
+                }
+                if(refs.length)rows.push({target:{anchor:row.target.anchor,refs},ordinal:row.ordinal,
+                  start:row.start,end:row.end})
+                if(++work>=2048){work=0;await yieldControl()}
+              }
+              job.index=await createIntervalWindowCooperatively(rows,yieldControl,()=>disposed)
+              if(disposed)return
+              pending.delete(job);pendingCount--;onReady?.(pendingCount)
+            }finally{densePending--}
+          })
+        }
+        return
+      }
+      const input=drawingRefs(target)
+      let refs=[]
+      if(input.length>2048){
+        // A single visible line may have an enormous number of links. Filter
+        // cooperatively instead of blocking a scroll frame on that one line.
+        let cache=heavyReferences.get(target)
+        if(!cache){cache=new Map();heavyReferences.set(target,cache)}
+        const cacheKey=JSON.stringify([root??null,includeProposed])
+        let job=cache.get(cacheKey)
+        if(!job&&heavyPending<4){
+          job={refs:null};cache.set(cacheKey,job)
+          while(cache.size>8)cache.delete(cache.keys().next().value)
+          heavyPending++
+          start(job,async()=>{
+            try{
+              const out=[],seen=new Set()
+              for(let i=0;i<input.length;i++){
+                if(disposed)return
+                addReference(input[i],out,seen)
+                if(i%2048===2047)await yieldControl()
+              }
+              if(disposed)return
+              job.refs=out;pending.delete(job);pendingCount--;onReady?.(pendingCount)
+            }finally{heavyPending--}
+          })
+        }
+        if(!job?.refs)continue
+        refs=job.refs
+      }else{
+        // Several moderately dense lines can be as expensive as one huge
+        // line. Switch to the cooperative index after a bounded frame budget.
+        referenceWork+=input.length
+        const seen=new Set()
+        for(const ref of input)addReference(ref,refs,seen)
+      }
+      if(refs.length)yield {anchor:target.anchor,refs}
+    }
   }
   resolve.dispose=()=>{disposed=true;recentWindows.clear()}
   resolve.state=()=>({pending:pendingCount,error:hasError})
@@ -294,7 +386,11 @@ export function traceEndpointGroups(impact,requirement,lookup,options={}){
   const {artifact,onlyAnchor,includeProposed=false,directOnly=false,acceptSource=()=>true,acceptDest=()=>true,destinationWindow,
     sourceArtifact,sourceWindow,sourceIndex}=options
   const groups=new Map(), sourcesByOwner=new Map(), belongs=new Map([[requirement.id,true]])
-  let sourceCount=0,destCount=0
+  let sourceCount=0,destCount=0,work=0
+  // A line can contain thousands of horizontally off-screen anchors. Bound
+  // geometry and ownership checks even when none yield a drawable group.
+  const workLimit=4096
+  const partial=()=>({groups:[...groups.values()],overflow:true})
   function inSubtree(id){
     const path=new Set()
     while(id&&!belongs.has(id)&&!path.has(id)){path.add(id);id=lookup(id)?.parent}
@@ -308,10 +404,12 @@ export function traceEndpointGroups(impact,requirement,lookup,options={}){
   const visibleTargets=sourceIndex?.windowTargets?sourceIndex.windowTargets(candidates,artifact,destinationWindow,directOnly?undefined:requirement.id,includeProposed):
     windowTargets(candidates,artifact,destinationWindow)
   for(const target of visibleTargets){
+    if(++work>workLimit)return partial()
     const dest=target.anchor
     if(!dest?.valid||dest.artifact!==artifact||(onlyAnchor&&dest.id!==onlyAnchor))continue
     let destVisible
     for(const {t,node} of drawingRefs(target)){
+      if(++work>workLimit)return partial()
       if(directOnly&&node?.id!==requirement.id)continue
       if(!inSubtree(node?.id)||t.reviewState!=='approved'&&!(includeProposed&&t.reviewState==='proposed'))continue
       // Geometry reads can trigger layout. Check ownership and review state first,
@@ -323,8 +421,9 @@ export function traceEndpointGroups(impact,requirement,lookup,options={}){
       if(!sourcesByOwner.has(owner.id)){
         const sources=[]
         const candidates=sourceIndex?sourceIndex(owner,sourceArtifact,sourceWindow):
-          (owner.sourceAnchors||[]).map(id=>lookup(id))
+          (function*(){for(const id of owner.sourceAnchors||[])yield lookup(id)})()
         for(const source of candidates){
+          if(++work>workLimit)return partial()
           if(source?.valid&&acceptSource(source))sources.push(source)
           if(sources.length===9)break
         }

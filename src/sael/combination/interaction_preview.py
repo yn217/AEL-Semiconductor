@@ -1,0 +1,459 @@
+"""Read-only, bounded manual interaction scenarios for the Workbench."""
+from functools import lru_cache
+from collections import defaultdict, OrderedDict
+from threading import Lock
+import json
+from hashlib import sha256
+from model_loader import safe_path
+from preview_file import read_preview
+from interaction_cases import (validate_interaction, interaction_diagnostics, sequence_diagnostics,
+                               occurrence_labels, resource_pair_state)
+from combination_preview import related_links
+
+_gap_cache_lock = Lock()
+
+
+def _gap_index(model, cases, pairs, digest):
+    """Cache snapshot-specific diagnostics for repeated filtered list queries."""
+    key = (model.snapshot_id, model.profile, digest, id(model.records),
+           id(getattr(model, 'resolved', None)), id(getattr(model, 'anchor_spans', None)))
+    with _gap_cache_lock:
+        cache = getattr(model, '_interaction_gap_cache', None)
+        if cache is None:
+            cache = model._interaction_gap_cache = OrderedDict()
+        if key in cache:
+            cache.move_to_end(key)
+            return cache[key]
+    gaps = {key: tuple(case_gaps(model, case)) for key, case in cases.items()}
+    result = (gaps, tuple(key for key in sorted(cases) if gaps[key]),
+              {pair: tuple(key for key in ids if gaps[key]) for pair, ids in pairs.items()})
+    with _gap_cache_lock:
+        cache[key] = result
+        cache.move_to_end(key)
+        while len(cache) > 4:
+            cache.popitem(last=False)
+    return result
+
+
+def _case_index(case):
+    steps = sorted(case['steps'], key=lambda step: step['edge'])
+    positions = {step['id']: i for i, step in enumerate(steps)}
+    occurrences = {o['id']: o for o in case['occurrences']}
+    observations, actions, relations, resources = (defaultdict(list) for _ in range(4))
+    for i, e in enumerate(case['expectations']):
+        observations[e['stepRef']].append(i)
+    for i, o in enumerate(case['occurrences']):
+        actions[o['stepRef']].append(i)
+    for i, relation in enumerate(case['relations']):
+        for step in {occurrences[relation[k]]['stepRef']
+                     for k in ('from', 'to', 'fromEnd', 'toEnd') if k in relation}:
+            relations[step].append(i)
+    for i, relation in enumerate(case.get('resourceRelations', [])):
+        for label in {relation['leftLabel'], relation['rightLabel']}:
+            resources[label].append(i)
+    sequence = sequence_diagnostics(steps, case['expectations'])
+    sequence_by_id = defaultdict(list)
+    for i, finding in enumerate(sequence):
+        for key in finding['expectationIds']:
+            sequence_by_id[key].append(i)
+    expectation_positions = {e['id']: i for i, e in enumerate(case['expectations'])}
+    return (steps, positions, occurrences, observations, actions, relations, resources,
+            sequence, sequence_by_id, expectation_positions)
+
+
+class InteractionIndexes(dict):
+    """Snapshot-local indexes shared by matrix and case-list pages."""
+    def __init__(self, cases, operations, pairs):
+        super().__init__((key, _case_index(case)) for key, case in cases.items())
+        self.operations = sorted(operations)
+        self.relation_kinds = sorted({key[0] for key in pairs})
+        self.case_ids = tuple(sorted(cases))
+        def operation_count(case):
+            # Multiple phases of one operation/transaction are one action.
+            # Missing transaction IDs cannot establish separate instances.
+            return len({(o['operationId'], o.get('transactionLabel', o.get('transactionRef')))
+                        for o in case['occurrences']})
+        self.multi_ids = tuple(key for key in self.case_ids if operation_count(cases[key]) >= 3)
+        self.multi_by_operation = defaultdict(set)
+        self.case_operations = {}
+        for key in self.multi_ids:
+            ops = tuple(sorted({o['operationId'] for o in cases[key]['occurrences']}))
+            self.case_operations[key] = ops
+            for op in ops:
+                self.multi_by_operation[op].add(key)
+
+    def multi_cases(self, operations):
+        if not operations:
+            return self.multi_ids
+        matches = [self.multi_by_operation.get(op, set()) for op in operations]
+        return tuple(sorted(set.intersection(*matches)))
+
+
+@lru_cache(maxsize=4)
+def _compile(raw):
+    data = json.loads(raw)
+    cases, pairs = {}, defaultdict(set)
+    for case in data['cases']:
+        if case['id'] in cases:
+            raise ValueError('Duplicate interaction case')
+        validate_interaction(case, data['operations'])
+        if len({step['domainRef'] for step in case['steps']}) != 1:
+            raise ValueError('Preview requires a single clock domain per case')
+        steps = {s['id'] for s in case['steps']}
+        for expectation in case['expectations']:
+            if expectation['phase'] not in ('pre', 'sample', 'post') or expectation['stepRef'] not in steps:
+                raise ValueError('Invalid observation phase or step')
+            if not isinstance(expectation['sourceAnchorRefs'], list):
+                raise ValueError('Invalid source references')
+        occurrences = {o['id']: o for o in case['occurrences']}
+        for relation in case['relations']:
+            left, right = (occurrences[relation[k]]['operationId'] for k in ('from', 'to'))
+            if relation['kind'] == 'same_edge':
+                left, right = sorted((left, right))
+            pairs[(relation['kind'], left, right)].add(case['id'])
+        cases[case['id']] = case
+    indexes = InteractionIndexes(cases, data['operations'], pairs)
+    return data, cases, {key: tuple(sorted(ids)) for key, ids in pairs.items()}, indexes
+
+
+def relation_pairs(case, kind=None, left=None, right=None):
+    """Distinct (operation, transaction) pairs of a case's relations.
+
+    The same operation in two transactions is two different pairs, and `before` keeps its
+    direction. Only same_edge is symmetric. A missing transactionRef stays None: it is
+    never guessed from names or order.
+    """
+    occurrences = {o['id']: o for o in case['occurrences']}
+    parent = {}
+    def root(label):
+        while parent.setdefault(label, label) != label:
+            label = parent[label]
+        return label
+    for r in case.get('resourceRelations', []):
+        if r['kind'] == 'same':
+            parent[root(r['leftLabel'])] = root(r['rightLabel'])
+    distinct = {frozenset((root(r['leftLabel']), root(r['rightLabel'])))
+                for r in case.get('resourceRelations', []) if r['kind'] == 'distinct'}
+    result, seen = [], set()
+    for relation in case['relations']:
+        def endpoint(occurrence):
+            labels = occurrence_labels(occurrence)
+            return dict(operationId=occurrence['operationId'],
+                        transactionRef=occurrence.get('transactionLabel', occurrence.get('transactionRef')),
+                        resourceLabel=labels[0] if len(labels) == 1 else None)
+        left_occ, right_occ = (occurrences[relation[k]] for k in ('from', 'to'))
+        ends = [endpoint(left_occ), endpoint(right_occ)]
+        if relation['kind'] == 'same_edge':
+            ends.sort(key=lambda e: (e['operationId'], e['transactionRef'] or ''))
+        if kind and (relation['kind'], ends[0]['operationId'], ends[1]['operationId']) != (kind, left, right):
+            continue
+        label = lambda e: e['operationId'] + ('[' + e['transactionRef'] + ']' if e['transactionRef'] else '')
+        pair_id = f"{relation['kind']}:{label(ends[0])}>{label(ends[1])}"
+        resource = resource_pair_state(occurrence_labels(left_occ), occurrence_labels(right_occ), root, distinct)
+        if resource == 'unbound':
+            resource = None
+        else:
+            pair_id += '@' + resource
+        if pair_id not in seen:
+            seen.add(pair_id)
+            result.append(dict(id=pair_id, kind=relation['kind'], left=ends[0], right=ends[1], resource=resource))
+    return sorted(result, key=lambda p: p['id'])
+
+
+def load_interaction(model, indexed=False):
+    path = safe_path(model.root, 'analysis/interaction-preview.json')
+    raw, digest = read_preview(path)
+    data, cases, pairs, indexes = _compile(raw)
+    if data['profileId'] != model.profile:
+        raise ValueError('Interaction preview profile differs')
+    result = data, cases, pairs, digest
+    return (*result, indexes) if indexed else result
+
+
+def interaction_observation(model, case_id, expectation_id):
+    _, cases, _, digest = load_interaction(model)
+    case = cases.get(case_id)
+    if not case:
+        raise KeyError('Unknown interaction case')
+    matches = [e for e in case['expectations'] if e['id'] == expectation_id]
+    if len(matches) != 1:
+        raise KeyError('Unknown or ambiguous expectation')
+    return matches[0], digest
+
+
+def case_gaps(model, case):
+    """Spec-side gap codes for one case; empty means every expectation is stated and anchored.
+
+    A case without any expectation is its own gap: absence is never read as PASS.
+    """
+    if not case['expectations']:
+        return ['no_expectation']
+    anchors = {}
+    for key in {a for e in case['expectations'] for a in e['sourceAnchorRefs']}:
+        record = model.records.get(key)
+        if record and record['kind'] == 'Anchor' and key in model.resolved and key in model.anchor_spans:
+            anchors[key] = True
+    findings = interaction_diagnostics(case['expectations'], anchors)
+    findings.extend(sequence_diagnostics(case['steps'], case['expectations']))
+    return sorted({f['code'] for f in findings})
+
+
+GAP_GROUPS = {
+    'no_expectation': 'undefined', 'missing_value': 'undefined',
+    'missing_basis': 'basis_unconfirmed', 'unresolved_basis': 'basis_unconfirmed',
+    'conflicting_literals': 'conflict', 'discontinuous_literals': 'conflict',
+}
+# A missing expectation is only a candidate: spec_missing needs a confirmed search scope (docs/33 10.2),
+# which this derivation does not have, so it is classed as evidence_unconfirmed.
+GAP_KINDS = {'undefined': 'missing_expected', 'conflict': 'conflicting_rules', 'basis_unconfirmed': 'evidence_unconfirmed'}
+GAP_CLASSES = {'undefined': 'evidence_unconfirmed', 'basis_unconfirmed': 'evidence_unconfirmed', 'conflict': 'conflict'}
+
+
+def gap_candidates(model, group=None, *, case_id=None):
+    """Derive unreviewed GapRecord candidates from interaction cases.
+
+    The three groups stay separate: a missing statement (undefined), a stated but
+    unconfirmed source basis, and conflicting statements. Nothing here is confirmed,
+    approved or resolved; reviewState is always candidate and disposition open.
+    """
+    _, cases, _, digest = load_interaction(model)
+    records = []
+    if case_id is not None and case_id not in cases:
+        raise KeyError('Unknown interaction case')
+    for case_id in ([case_id] if case_id is not None else sorted(cases)):
+        case = cases[case_id]
+        expectations = case['expectations']
+        by_id = {e['id']: (i, e) for i, e in enumerate(expectations)}
+        if not expectations:
+            findings = [dict(code='no_expectation', expectationIds=[])]
+        else:
+            anchors = {}
+            for key in {a for e in expectations for a in e['sourceAnchorRefs']}:
+                record = model.records.get(key)
+                if record and record['kind'] == 'Anchor' and key in model.resolved and key in model.anchor_spans:
+                    anchors[key] = True
+            findings = interaction_diagnostics(expectations, anchors)
+            findings.extend(sequence_diagnostics(case['steps'], expectations))
+        for finding in findings:
+            kind = GAP_GROUPS[finding['code']]
+            if group and kind != group:
+                continue
+            refs = sorted(finding['expectationIds'])
+            selected = [e for _, e in sorted(by_id[key] for key in refs)]
+            basis = sorted({a for e in selected for a in e['sourceAnchorRefs']})
+            seed = json.dumps([case_id, finding['code'], refs, basis], ensure_ascii=False, separators=(',', ':'))
+            records.append(dict(
+                id='GAP-' + sha256(seed.encode()).hexdigest()[:16].upper(), group=kind, gapClass=GAP_CLASSES[kind], kind=GAP_KINDS[kind],
+                code=finding['code'], caseRefs=[case_id], expectationRefs=refs, sourceAnchorRefs=basis,
+                expectations=[dict(id=e['id'], stepRef=e['stepRef'], phase=e['phase'], observable=e['observable'],
+                                   value=e.get('value'), sourceAnchorRefs=e['sourceAnchorRefs'])
+                              for e in selected],
+                priorityBasis=None,
+                snapshotId=model.snapshot_id, profileId=model.profile, interactionDigest=digest,
+                reviewState='candidate', disposition='open', generated=True))
+    return records
+
+
+def interaction_page(model, *, start=0, size=50, case_id=None, matrix=None, pair=None, multi_ops=None, gaps_only=False,
+                     draft_revision=None, execution=None):
+    execution_states = ('all', 'not_run', 'stale', 'fail', 'pass', 'partial', 'inconclusive')
+    if execution is not None and execution not in execution_states:
+        raise ValueError('Invalid execution filter')
+    if draft_revision is None:
+        data, cases, pairs, preview_digest, indexes = load_interaction(model, indexed=True)
+    else:
+        import interaction_drafts
+        candidate = interaction_drafts.load(model)
+        if candidate['revision'] != draft_revision or candidate.get('stale'):
+            raise interaction_drafts.InteractionDraftConflict('Current draft unavailable')
+        raw = interaction_drafts._encode(candidate['table']).encode()
+        data, cases, pairs, indexes = _compile(raw)
+        preview_digest = sha256(raw).hexdigest()
+    if type(start) is not int or start < 0 or type(size) is not int or not 1 <= size <= 100:
+        raise ValueError('Invalid interaction page')
+    common = dict(title=data['title'], snapshotId=model.snapshot_id, previewDigest=preview_digest)
+    statuses = {}
+
+    def state_of(key):
+        if key not in statuses:
+            full = case_status(model, cases[key])
+            statuses[key] = dict(execution=full['execution']['state'], plan=full['plan']['state'],
+                                 specification=full['specification']['state'])
+        return statuses[key]
+
+    def select(ids):
+        if execution in (None, 'all'):
+            return ids
+        return type(ids)(key for key in ids if state_of(key)['execution'] == execution)
+
+    def with_state(entry):
+        if execution is not None:
+            entry['status'] = state_of(entry['id'])
+        return entry
+    if multi_ops is not None:
+        if (matrix is not None or pair is not None or case_id is not None or len(multi_ops) > 8
+                or len(set(multi_ops)) != len(multi_ops) or any(op not in data['operations'] for op in multi_ops)):
+            raise ValueError('Invalid operation filter')
+        ids = indexes.multi_cases(multi_ops)
+        gaps = None
+        if gaps_only:
+            gaps, _, _ = _gap_index(model, cases, pairs, preview_digest)
+            ids = tuple(key for key in ids if gaps[key])
+        ids = select(ids)
+        return dict(common, total=len(ids), next=start+size if start+size < len(ids) else None,
+                    coverage=dict(mode='manual_registration', explored=len(indexes.multi_ids), maxOperations=8,
+                                  unexpandedRange='not_enumerated', searchBound=None),
+                    cases=[with_state(dict(id=key, title=cases[key]['title'], operations=indexes.case_operations[key],
+                                occurrenceCount=len({(o['operationId'], o.get('transactionRef'))
+                                                     for o in cases[key]['occurrences']}),
+                                gaps=list(gaps[key]) if gaps is not None else case_gaps(model, cases[key])))
+                           for key in ids[start:start+size]])
+    if matrix is not None:
+        row, col, kind = matrix
+        if min(row, col) < 0 or size > 50:
+            raise ValueError('Invalid matrix window')
+        operations = indexes.operations
+        rows, columns = operations[row:row+size], operations[col:col+size]
+        cells = []
+        for left in rows:
+            for right in columns:
+                a, b = (right, left) if kind == 'same_edge' and right < left else (left, right)
+                count = len(pairs.get((kind, a, b), ()))
+                if count:
+                    cells.append(dict(left=left, right=right, count=count, diagonal=left == right,
+                                      directed=kind != 'same_edge'))
+        return dict(common, rows=rows, columns=columns, cells=cells, total=len(operations),
+                    relationKinds=indexes.relation_kinds)
+    if pair is not None:
+        kind, left, right = pair
+        if left not in data['operations'] or right not in data['operations']:
+            raise KeyError('Unknown operation')
+        if kind == 'same_edge' and right < left:
+            left, right = right, left
+        ids = pairs.get((kind, left, right), ())
+        gaps = None
+        if gaps_only:
+            gaps, _, gap_pairs = _gap_index(model, cases, pairs, preview_digest)
+            ids = gap_pairs.get((kind, left, right), ())
+        ids = select(ids)
+        return dict(common, total=len(ids), next=start+size if start+size < len(ids) else None,
+                    cases=[with_state(dict(id=key, title=cases[key]['title'],
+                                gaps=list(gaps[key]) if gaps is not None else case_gaps(model, cases[key]),
+                                pairs=relation_pairs(cases[key], kind, left, right)))
+                           for key in ids[start:start+size]])
+    if case_id is None:
+        gaps, ids = None, indexes.case_ids
+        if gaps_only:
+            gaps, ids, _ = _gap_index(model, cases, pairs, preview_digest)
+        ids = select(ids)
+        return dict(common, total=len(ids), next=start+size if start+size < len(ids) else None,
+                    cases=[with_state(dict(id=c['id'], title=c['title'],
+                                gaps=list(gaps[c['id']]) if gaps is not None else case_gaps(model, c)))
+                           for c in (cases[key] for key in ids[start:start+size])])
+    if case_id not in cases:
+        raise KeyError('Unknown interaction case')
+    case = cases[case_id]
+    (steps, step_positions, by_occurrence, observation_index, action_index, relation_index,
+     resource_index, sequence, sequence_by_id, expectation_positions) = indexes[case_id]
+    window = steps[start:start+size]
+    step_ids = {step['id'] for step in window}
+    observation_ids = sorted(i for step in window for i in observation_index.get(step['id'], ()))
+    action_ids = sorted(i for step in window for i in action_index.get(step['id'], ()))
+    observations = [case['expectations'][i] for i in observation_ids]
+    sequence_ids = sorted({i for e in observations for i in sequence_by_id.get(e['id'], ())})
+    continuity = [sequence[i] for i in sequence_ids]
+    visible_ids = {e['id'] for e in observations}
+    related_observations = [case['expectations'][expectation_positions[key]]
+                            for key in sorted({key for f in continuity for key in f['expectationIds']}
+                                              - visible_ids)]
+    occurrences = [case['occurrences'][i] for i in action_ids]
+    relation_ids = {i for step in step_ids for i in relation_index.get(step, ())}
+    relations = [case['relations'][i] for i in sorted(relation_ids)]
+    endpoints = {r[k] for r in relations for k in ('from', 'to', 'fromEnd', 'toEnd') if k in r}
+    related_occurrences = {key: dict(by_occurrence[key], stepIndex=step_positions[by_occurrence[key]['stepRef']],
+                                     edge=steps[step_positions[by_occurrence[key]['stepRef']]]['edge'])
+                           for key in endpoints}
+    labels = {label for occurrence in occurrences for label in occurrence_labels(occurrence)}
+    resource_ids = {i for label in labels for i in resource_index.get(label, ())}
+    resources = [case['resourceRelations'][i] for i in sorted(resource_ids)]
+    visible = dict(id=case['id'], title=case['title'], initial=case['initial'], steps=window,
+                   occurrences=occurrences, expectations=observations, relations=relations,
+                   relatedOccurrences=related_occurrences, resourceRelations=resources)
+    refs = {a for e in observations + related_observations for a in e['sourceAnchorRefs']}
+    anchors = {}
+    for key in refs:
+        record = model.records.get(key)
+        if record and record['kind'] == 'Anchor' and key in model.resolved and key in model.anchor_spans:
+            anchors[key] = dict(artifact=record['artifact'], span=model.anchor_spans[key])
+    return dict(common, case=visible, anchors=anchors, relatedLinks=related_links(model, anchors),
+                diagnosticObservations=related_observations,
+                diagnostics=interaction_diagnostics(observations, anchors) + continuity,
+                totalSteps=len(steps), nextStep=start+size if start+size < len(steps) else None,
+                behaviorVerified=False)
+
+
+def case_status(model, case):
+    """Specification, plan and execution state of a case, kept as independent axes.
+
+    A spec gap is never a failure and a missing plan is never a pass. Execution is read only
+    from approved verified_by links to patterns; anchor sharing alone does not plan a case.
+    The case table is a manual registration, so no combined verdict is produced.
+    """
+    gaps = case_gaps(model, case)
+    groups = sorted({GAP_GROUPS[g] for g in gaps})
+    specification = dict(state='gap' if gaps else 'stated', codes=gaps, groups=groups)
+    by_kind = getattr(model, 'by_kind', None) or {}
+    anchors = {a for e in case['expectations'] for a in e['sourceAnchorRefs']}
+    owners = sorted(r['id'] for r in by_kind.get('Requirement', ())
+                    if anchors.intersection(r.get('sourceAnchors', ())) and r.get('lifecycle') != 'deprecated')
+    reviews = getattr(model, 'reviews', {}) or {}
+    valid = getattr(model, 'valid_traces', ()) or ()
+    patterns = {p['id'] for p in by_kind.get('VerificationPattern', ())}
+    approved, candidate = set(), set()
+    for trace in by_kind.get('Trace', ()):
+        if (trace['from']['id'] not in owners or trace['relation'] != 'verified_by'
+                or trace['to']['id'] not in patterns or trace['id'] not in valid
+                or model.profile not in trace['scope'] or trace.get('lifecycle') == 'deprecated'):
+            continue
+        decision = reviews.get(trace['id'], {}).get('decision')
+        if decision == 'approved':
+            approved.add(trace['to']['id'])
+        elif decision != 'rejected':
+            candidate.add(trace['to']['id'])
+    if not owners:
+        plan_state = 'no_requirement'
+    elif approved:
+        plan_state = 'planned'
+    elif candidate:
+        plan_state = 'planned_candidate'
+    else:
+        plan_state = 'unplanned'
+    plan = dict(state=plan_state, requirementIds=owners, patternIds=sorted(approved),
+                candidatePatternIds=sorted(candidate - approved))
+    states = getattr(model, 'runs', {}) or {}
+    current, stale = {}, set()
+    for run in by_kind.get('EvidenceRun', ()):
+        if run.get('lifecycle') == 'deprecated' or run['profileId'] != model.profile or run['provenance'] == 'synthetic':
+            continue
+        for result in run['results']:
+            if result['patternId'] not in approved:
+                continue
+            if states.get(run['id']) == 'current':
+                current.setdefault(result['patternId'], []).append(result['status'])
+            else:
+                stale.add(result['patternId'])
+    statuses = {s for values in current.values() for s in values}
+    if not approved:
+        execution_state = 'not_run'
+    elif 'fail' in statuses:
+        execution_state = 'fail'
+    elif statuses == {'pass'} and set(current) == approved:
+        execution_state = 'pass'
+    elif statuses - {'not_run'}:
+        execution_state = 'partial' if 'pass' in statuses else 'inconclusive'
+    elif stale:
+        execution_state = 'stale'
+    else:
+        execution_state = 'not_run'
+    execution = dict(state=execution_state, patternIds=sorted(approved), stalePatternIds=sorted(stale - set(current)))
+    return dict(specification=specification, plan=plan, execution=execution, behaviorVerified=False)

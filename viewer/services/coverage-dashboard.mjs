@@ -7,7 +7,7 @@ export function setupCoverageDashboard(button,{request,snapshot,openRequirement=
     '<p>指標ごとの期待集合を表示します。総合完成度は算出しません。</p>'+
     '<label>対象範囲 <select data-scope></select></label> <button data-refresh>更新</button>'+
     '<p data-context></p><nav><button data-overview>指標一覧</button> <button data-matrix>章・観点マトリクス</button> '+
-    '<button data-registered>登録義務の網羅性</button> <button data-gates>Completion Gate</button> <button data-back>戻る</button></nav>'+
+    '<button data-registered>登録義務の網羅性</button> <button data-quality>AI 抽出評価</button> <button data-gates>Completion Gate</button> <button data-back>戻る</button></nav>'+
     '<p role="status" data-status></p><section data-content></section>'
   document.body.append(dialog)
   const $=s=>dialog.querySelector(s), content=$('[data-content]'), status=$('[data-status]'), scope=$('[data-scope]')
@@ -121,7 +121,7 @@ export function setupCoverageDashboard(button,{request,snapshot,openRequirement=
         if(!scope.options.length){status.textContent='対象範囲がありません。原文カバレッジで範囲を作成してください。';return}
       }
       if(state.mode==='resolution'){
-        const {mountCoverageResolution}=await import('./coverage-resolution.mjs')
+        const {mountCoverageResolution}=await import('../features/coverage/coverage-resolution.mjs')
         if(id!==generation)return
         async function transport(operation,payload,signal){
           const response=await request('/api/v1/coverage-resolution',{method:'POST',signal,
@@ -184,6 +184,14 @@ export function setupCoverageDashboard(button,{request,snapshot,openRequirement=
         content.append(el('h3','文書 × 観点・グループ'),el('p',data.fresh?'取得時点で一致':'上流データ変更の可能性があります'))
         renderMatrix(data)
         pager(data.nextOffset)
+      }else if(state.mode==='quality'){
+        content.append(el('h3','対象文書の AI 抽出評価'),el('p','原文処理率と抽出精度は別の指標です。証跡の再検証は評価 Workbench で行ってください。'))
+        if(!data.available){content.append(el('p','一致する公開可能な評価結果はありません。'));return}
+        content.append(table(['評価 ID','構成','Recall','Precision','F1','重大見落とし','未裁定'],data.reports.map(r=>
+          [r.reportId,r.configuration,...['EVAL-001','EVAL-002','EVAL-003'].map(k=>{
+            const m=r.metrics[k];return m?.state==='VALIDATED'&&m.value!=null?(m.value*100).toFixed(1)+'%':m?.state||'UNKNOWN'
+          }),r.criticalMisses,r.criticalUnresolved])))
+        content.append(el('p','原文ハッシュ一致・DEV/TUNE のみ · '+data.freshness+(data.truncated?' · 最新50件まで':'')))
       }else if(state.mode==='detail'){
         content.append(el('h3','期待集合の詳細 · '+data.axis),el('p',data.fresh?'取得時点で一致':'上流データ変更の可能性があります'))
         content.append(action('残件解消・版比較',()=>navigate({mode:'resolution',sid:state.sid})))
@@ -217,6 +225,7 @@ export function setupCoverageDashboard(button,{request,snapshot,openRequirement=
   $('[data-overview]').onclick=()=>navigate({mode:'overview'})
   $('[data-registered]').onclick=()=>navigate({mode:'registered',offset:0,gaps:true})
   $('[data-gates]').onclick=()=>navigate({mode:'gates'})
+  $('[data-quality]').onclick=()=>navigate({mode:'quality'})
   $('[data-matrix]').onclick=()=>{if(state.sid)navigate({mode:'matrix',sid:state.sid,offset:0});else status.textContent='指標一覧の「行列」から対象を選択してください。'}
   $('[data-back]').onclick=()=>{if(history.length){state=history.pop();load()}}
   $('[data-refresh]').onclick=load

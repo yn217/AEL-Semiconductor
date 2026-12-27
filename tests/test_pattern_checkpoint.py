@@ -126,6 +126,7 @@ class PatternCheckpointTests(unittest.TestCase):
             state._persist_pattern_job_locked(state.task_jobs["JOB"])
             restored = self.restore(store, "newer")
             self.assertEqual(restored.task_jobs["JOB"]["state"], "stale")
+            self.assertIn("snapshotが変わりました", restored.task_jobs["JOB"]["message"])
             with self.assertRaises(serve.Changed):
                 restored.resume_pattern_job("JOB", "snap")
 

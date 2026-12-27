@@ -1,0 +1,40 @@
+.engineering-context {
+  color: var(--text, #dce5ef);
+  background: var(--panel, #202a36);
+  border: 1px solid #596b80;
+  border-radius: 6px;
+  padding: .65rem;
+  min-width: 0;
+  max-height: 100%;
+  overflow: auto;
+  font: inherit;
+}
+.engineering-context header,
+.engineering-context nav {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .35rem;
+}
+.engineering-context header { justify-content: space-between; }
+.engineering-context section {
+  border-top: 1px solid #596b80;
+  margin-top: .65rem;
+  padding-top: .55rem;
+}
+.engineering-context label { display: block; margin: .35rem 0; }
+.engineering-context input,
+.engineering-context select { width: 100%; box-sizing: border-box; }
+.engineering-context pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 15rem;
+  overflow: auto;
+  padding: .5rem;
+  border: 1px solid #596b80;
+  border-radius: 4px;
+}
+.engineering-context [data-links] { display: flex; flex-wrap: wrap; gap: .35rem; }
+.engineering-context button:focus-visible,
+.engineering-context input:focus-visible,
+.engineering-context select:focus-visible { outline: 2px solid #44aaf5; outline-offset: 2px; }

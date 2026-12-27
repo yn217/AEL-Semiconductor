@@ -106,8 +106,12 @@ MOVES = ROOT / "inventory" / "dir06-test-moves.json"
 def load_moves(path=MOVES):
     if not Path(path).is_file():
         return {}
-    return {m["old_path"]: m["new_path"]
-            for m in json.loads(Path(path).read_text(encoding="utf-8"))["entries"]}
+    paths = [Path(path)]
+    followup = ROOT / "inventory" / "dir06-followup-moves.json"
+    if Path(path) == MOVES and followup.is_file():
+        paths.append(followup)
+    return {m["old_path"]: m["new_path"] for ledger in paths
+            for m in json.loads(ledger.read_text(encoding="utf-8"))["entries"]}
 
 
 def compare(before_path, after_path, moves=None):

@@ -1,0 +1,15 @@
+{
+  "run": {"id": "fixture-normal", "targetVersion": "fixture", "modelVersion": "fixture-model",
+          "promptVersion": "fixture-prompt", "unsupportedScope": ["synthetic fixture only"],
+          "artifactKind": "reference_implementation"},
+  "cases": [
+    {"id": "G1", "status": "ok", "candidates": [
+      {"key": "R1", "anchor": "anchor-R1", "sourceDigest": "@SOURCE"},
+      {"key": "R2", "anchor": "anchor-R2", "sourceDigest": "@SOURCE"}
+    ]},
+    {"id": "G2", "status": "ok", "candidates": [
+      {"key": "R3", "anchor": "anchor-R3", "sourceDigest": "@SOURCE"}
+    ]},
+    {"id": "CTL1", "status": "ok", "candidates": []}
+  ]
+}

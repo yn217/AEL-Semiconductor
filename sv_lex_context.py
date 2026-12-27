@@ -12,6 +12,15 @@ NON_COMMENT_LINE = re.compile(rb'(?m)^[ \t]*(?:[^ \t/\r\n]|/(?!/)|\r(?!\n))')
 STATE_CHANGE = re.compile(rb'/\*|["\\]')
 
 
+def state_change_offset(raw):
+    """Find a possible state change, quickly rejecting ordinary code blocks."""
+    # Byte substring searches use optimized native routines. Most RTL blocks
+    # contain none of these bytes, making the general regex scan unnecessary.
+    if b'/*' not in raw and b'"' not in raw and b'\\' not in raw:
+        return -1
+    return STATE_CHANGE.search(raw).start()
+
+
 def scan_line(stream, state):
     """Consume one line in chunks, returning context before the following line."""
     mode = "block" if state.get("block") else "string" if state.get("string") else "normal"

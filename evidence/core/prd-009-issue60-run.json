@@ -1,0 +1,38 @@
+{
+  "issue": 60,
+  "requirement": "PRD-009",
+  "baseCommit": "7d58161b",
+  "scope": "partial: independent link/implementation/result/coverage states and candidate-link distinction; issue 60 is not closed",
+  "environment": {
+    "os": "Windows 10 Home 10.0.19045",
+    "python": "3.10.9",
+    "node": "v24.18.0",
+    "shell": "Git Bash / PowerShell",
+    "browser": "not run"
+  },
+  "passCriteria": [
+    "Existing and new tests in the listed files pass with exit code 0",
+    "Candidate-only and missing pattern links are shown with different labels and the candidate labels match the CLI candidate diagnostics",
+    "Mixed project numbers, execution states and functional coverage are identical with and without candidate SVA links"
+  ],
+  "reproduction": [
+    "python -m unittest discover -s tests -p test_independent_link_impl_result_coverage.py",
+    "python -m unittest discover -s tests -p test_matrix_index.py",
+    "python -m unittest discover -s tests -p test_offline_diagnostics_matrix.py",
+    "python -m unittest discover -s tests -p test_matrix_mixed_states_http.py",
+    "python -m unittest discover -s tests -p test_matrix_approved_pass_http.py"
+  ],
+  "results": [
+    {"file": "test_independent_link_impl_result_coverage.py", "ran": 7, "outcome": "OK", "note": "includes new mixed-project candidate-SVA comparison"},
+    {"file": "test_matrix_index.py", "ran": 15, "outcome": "OK", "note": "includes new candidate-vs-missing pattern link test"},
+    {"file": "test_offline_diagnostics_matrix.py", "ran": 3, "outcome": "OK", "note": "CLI, server and node matrix agree; candidate labels match CLI candidate diagnostics"},
+    {"file": "test_matrix_mixed_states_http.py", "ran": 2, "outcome": "FAIL", "failed": 1, "note": "test_every_state_at_once_filters_search_and_counts_agree line 128 (evidence-missing flag on OB-003-01-03); not verified against baseline"},
+    {"file": "test_matrix_approved_pass_http.py", "ran": 4, "outcome": "FAIL", "failed": 1, "note": "test_approved_links_and_current_pass_count_as_passed line 72 (unlinked flag on OB-001-01-01); not verified against baseline"}
+  ],
+  "notDone": [
+    "Independent review (not performed)",
+    "Real browser E2E and light/dark screenshots (not performed)",
+    "Separate OS run (not performed)",
+    "Closing conditions of issue 60 are not met; this record does not close the issue"
+  ]
+}

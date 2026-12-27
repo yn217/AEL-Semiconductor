@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {valueAt,signalEvents,adjacentChange} from '../viewer/features/waveform/waveform-values.mjs'
+import {valueAt,signalEvents,adjacentChange,createWaveCursorReader} from '../viewer/features/waveform/waveform-values.mjs'
 const signal={initial:null,changes:[['5','0'],['10','1'],['10','x'],['9223372036854775807','z']]}
 for(const [tick,expected] of [[0n,null],[5n,'0'],[9n,'0'],[10n,'x'],[9223372036854775807n,'z']])
   assert.equal(valueAt(signal,tick),expected)
@@ -28,4 +28,19 @@ assert.equal(adjacentChange(signals,11n,-1,0n,20n),5n)
 assert.equal(adjacentChange(signals,5n,1,0n,20n),12n)
 assert.equal(adjacentChange(signals,12n,1,0n,20n),null)
 assert.equal(adjacentChange(signals,12n,1,0n,9223372036854775807n),9223372036854775807n)
+const readCursor=createWaveCursorReader()
+for(const s of [signal,gap,truncated,{initial:null,changes:[]}]){
+  for(const tick of [0n,5n,6n,9n,10n,11n,12n,21n,23n,9223372036854775807n,9n,0n])
+    assert.equal(readCursor(s,tick),valueAt(s,tick))
+}
+let cursorReads=0
+const sparse={initial:'0',changes:new Proxy(Array.from({length:100000},(_,i)=>
+  [String(i*100),String(i%2)]),{get(target,key,receiver){
+  if(/^\d+$/.test(String(key)))cursorReads++
+  return Reflect.get(target,key,receiver)
+}})}
+assert.equal(readCursor(sparse,9999901n),'1')
+const initialReads=cursorReads
+for(let i=2;i<90;i++)assert.equal(readCursor(sparse,9999900n+BigInt(i)),'1')
+assert.equal(cursorReads,initialReads,'cursor movement inside an interval must not rescan')
 console.log('Waveform cursor values: PASS')

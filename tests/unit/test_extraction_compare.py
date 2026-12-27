@@ -2,7 +2,7 @@ from pathlib import Path
 import sys
 import unittest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from extraction_compare import (build_scope, check_guards, common_guard_conflict, compare_one_to_many,
                                 compare_pair, comparison_state, find_candidates, metrics)
 

@@ -13,7 +13,7 @@ from combination_preview import _compile_preview, decision_page, related_links
 
 
 class CombinationPreviewTest(unittest.TestCase):
-    def test_shared_anchor_summary_is_bounded_and_reused(self):
+    def test_shared_anchor_summary_lists_every_link_and_is_reused(self):
         class CountedTraces(dict):
             reads = 0
             def get(self, *args):
@@ -24,7 +24,8 @@ class CombinationPreviewTest(unittest.TestCase):
         traces = CountedTraces({owner: [dict(traceId='T')] for owner in owners['SPEC']})
         model = SimpleNamespace(preview_link_lock=Lock(), preview_link_index=(owners, traces, OrderedDict()))
         first = related_links(model, ['SPEC'])['SPEC']
-        self.assertEqual((first['total'], len(first['items'])), (3000, 20))
+        self.assertEqual((first['total'], len(first['items'])), (3000, 3000))
+        self.assertEqual({item['requirementId'] for item in first['items']}, set(owners['SPEC']))
         reads = traces.reads
         self.assertEqual(related_links(model, ['SPEC'])['SPEC'], first)
         self.assertEqual(traces.reads, reads)
@@ -54,7 +55,7 @@ class CombinationPreviewTest(unittest.TestCase):
         relations = dict(T1='implemented_by', T2='verified_by', T3='verified_by', T4='verified_by')
         def trace(name):
             return dict(id=name, scope=['default'], lifecycle='draft', relation=relations[name],
-                        anchors=[dict(anchorId='A' + name)], **{'from': dict(id='R')})
+                        anchors=[dict(anchorId='A' + name)], to=dict(id='X' + name), **{'from': dict(id='R')})
         records = {}
         for name, kind in kinds.items():
             records['A' + name] = dict(kind='Anchor', artifact='ART' + name)

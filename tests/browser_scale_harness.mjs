@@ -35,4 +35,36 @@ const follow=vm.runInNewContext('('+matches[0][1]+')',context)
 const followed=await follow({samples:2,warm:false})
 for(const key of ['spec','rtl','total','httpWait','httpTransfer','render'])assert.equal(followed[key].length,2)
 assert.equal(listeners.size,0)
+
+const warm=await follow({samples:2,warm:true})
+assert.equal(warm.firstPass.httpWait.length,2)
+assert.equal(warm.firstPass.render.length,2)
+assert.equal(warm.httpWait.length,2)
+assert.equal(listeners.size,0)
+
+await assert.rejects(follow({samples:5,warm:false}),/Not enough scale requirements/)
+assert.equal(listeners.size,0)
+
+const splitSource=source.match(/const union=[\s\S]*?(?=\n\s*const chosen=)/)?.[0]
+assert.ok(splitSource,'split helper not found')
+const cases=JSON.parse(readFileSync(new URL('./browser_breakdown_cases.json',import.meta.url),'utf8'))
+for(const c of cases){
+  const split=vm.runInNewContext(`(()=>{${splitSource}\nreturn split})()`,{
+    performance:{getEntriesByType:()=>c.entries},location:{href:'http://127.0.0.1/'},URL
+  })
+  const got=split(c.start,c.now)
+  for(const [key,expected] of Object.entries(c.expected))assert.equal(got[key],expected,`${c.name}: ${key}`)
+}
+
+let pendingTimeout=null
+const silentSelect={...select,dispatchEvent(){}}
+const silent=vm.runInNewContext('('+matches[0][1]+')',{
+  ...context,
+  document:{querySelector:s=>s==='#jump'?silentSelect:context.document.querySelector(s)},
+  setTimeout:fn=>{pendingTimeout=fn;return 0},clearTimeout(){}
+})
+const stalled=silent({samples:2,warm:false})
+pendingTimeout()
+await assert.rejects(stalled,/Follow timeout/)
+assert.equal(listeners.size,0)
 console.log('browser scale event protocol OK')

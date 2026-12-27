@@ -4,7 +4,7 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from ai_candidate_quality import score_case, summarize
+from ai_candidate_quality import score_case, summarize, verify_provenance
 
 OK = dict(anchorExists=True, digestMatch=True)
 
@@ -57,6 +57,22 @@ class CandidateQualityTest(unittest.TestCase):
     def test_malformed_provenance_rejected(self):
         r = score_case(dict(id='a', status='ok', required=['x'], candidates=[dict(key='x')]))
         self.assertEqual((r['hits'], r['provenanceFailures']), (0, 1))
+
+    def test_stopped_obligations_are_unprocessed_not_missed(self):
+        r = summarize([dict(id='a', status='ok', required=['x', 'y', 'z'], unprocessed=['y', 'z'],
+                            candidates=[cand('x')])])
+        self.assertEqual((r['misses'], r['unprocessedObligations']), (0, 2))
+        self.assertEqual(r['recall'], 1 / 3)
+
+    def test_provenance_is_computed_from_source_not_self_reported(self):
+        src, digest = 'alpha beta', 'd1'
+        self.assertEqual(verify_provenance(dict(anchor='alpha', sourceDigest='d1'), src, digest),
+                         dict(anchorExists=True, digestMatch=True))
+        self.assertEqual(verify_provenance(dict(anchor='gamma', sourceDigest='d1'), src, digest),
+                         dict(anchorExists=False, digestMatch=True))
+        self.assertEqual(verify_provenance(dict(anchor='alpha', sourceDigest='d2'), src, digest),
+                         dict(anchorExists=True, digestMatch=False))
+        self.assertEqual(verify_provenance(dict(sourceDigest='d1'), src, digest)['anchorExists'], False)
 
 
 if __name__ == '__main__':

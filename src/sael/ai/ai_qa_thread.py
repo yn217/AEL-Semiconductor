@@ -1,0 +1,93 @@
+"""Versioned AI question / designer answer ledger bound to a requirement (EXT-158 candidate).
+
+In-memory and append-only. It never approves, edits a specification, or runs a provider.
+Persistence is deliberately out of scope until the storage boundary (#26) is settled.
+"""
+from hashlib import sha256
+import json
+from ai_answer_preview import question_bundle, preview_answer
+
+STATES = ('open', 'held', 'awaiting_reevaluation', 'reevaluated')
+
+
+def _digest(value):
+    return sha256(json.dumps(value, sort_keys=True, ensure_ascii=False, separators=(',', ':')).encode()).hexdigest()
+
+
+class QuestionLedger:
+    def __init__(self):
+        self._events = {}
+
+    def _latest(self, question_id):
+        history = self._events.get(question_id)
+        if not history:
+            raise KeyError('Unknown question')
+        return history[-1]
+
+    def _append(self, question_id, expected_version, state, **extra):
+        last = self._latest(question_id)
+        if expected_version != last['version']:
+            raise ValueError('Version conflict')
+        event = dict(last, **extra, version=last['version'] + 1, state=state)
+        self._events[question_id].append(event)
+        return event
+
+    def ask(self, model, request):
+        bundle = question_bundle(model, request)
+        qid = 'QA-' + _digest(bundle)[:24]
+        if qid in self._events:
+            raise ValueError('Question already recorded')
+        self._events[qid] = [dict(
+            questionId=qid, version=1, state='open', snapshotId=model.snapshot_id, profileId=model.profile,
+            requirementId=request['requirementId'], targetRefs=list(request['targetRefs']),
+            question=request['question'], bundleDigest=_digest(bundle),
+            designerAnswer=None, reevaluation=None)]
+        return self._events[qid][0]
+
+    def hold(self, question_id, expected_version):
+        if self._latest(question_id)['state'] != 'open':
+            raise ValueError('Only an open question can be held')
+        return self._append(question_id, expected_version, 'held')
+
+    def resume(self, question_id, expected_version):
+        if self._latest(question_id)['state'] != 'held':
+            raise ValueError('Only a held question can resume')
+        return self._append(question_id, expected_version, 'open')
+
+    def answer(self, question_id, expected_version, author, text):
+        last = self._latest(question_id)
+        if last['state'] not in ('open', 'held'):
+            raise ValueError('Question already answered')
+        if not all(isinstance(v, str) and 0 < len(v.strip()) <= limit for v, limit in ((author, 128), (text, 4000))):
+            raise ValueError('Invalid designer answer')
+        return self._append(question_id, expected_version, 'awaiting_reevaluation',
+                            designerAnswer=dict(author=author, text=text, version=expected_version + 1))
+
+    def reevaluate(self, model, question_id, expected_version, ai_answer):
+        last = self._latest(question_id)
+        if last['state'] != 'awaiting_reevaluation':
+            raise ValueError('No designer answer awaiting reevaluation')
+        if (last['snapshotId'], last['profileId']) != (model.snapshot_id, model.profile):
+            raise ValueError('Question snapshot or profile differs')
+        if (ai_answer.get('requirementId'), ai_answer.get('targetRefs')) != (last['requirementId'], last['targetRefs']):
+            raise ValueError('Answer scope differs from the question')
+        preview = preview_answer(model, ai_answer)
+        return self._append(question_id, expected_version, 'reevaluated',
+                            reevaluation=dict(inputDigest=preview['inputDigest'], verdict=preview['verdict'],
+                                              modelId=preview['modelId'],
+                                              answerVersion=last['designerAnswer']['version']))
+
+    def history(self, question_id):
+        self._latest(question_id)
+        return [dict(e) for e in self._events[question_id]]
+
+    def view(self, model):
+        """Latest versioned state per question. Never an approval or an execution result."""
+        items = []
+        for history in self._events.values():
+            e = dict(history[-1])
+            e['stale'] = (e['snapshotId'], e['profileId']) != (model.snapshot_id, model.profile)
+            e['approval'] = 'none'
+            e['executionEvidence'] = 'none'
+            items.append(e)
+        return sorted(items, key=lambda e: e['questionId'])

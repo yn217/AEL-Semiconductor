@@ -30,6 +30,20 @@ class SelectionReportSeparation(unittest.TestCase):
         result = selection_report(sel, True)["approvedFollowBreakdown"]["windowCore"]
         self.assertEqual(result["maxMs"], 2.0)
 
+    def test_window_core_with_missing_window_requests_keeps_present_samples(self):
+        sel = follow_selection()
+        sel["windowCoreMs"] = [None, 1.0, 3.0]
+        breakdown = selection_report(sel, True)["approvedFollowBreakdown"]
+        self.assertEqual(breakdown["windowCore"]["maxMs"], 3.0)
+        self.assertEqual(breakdown["windowCoreMissingSamples"], 1)
+
+    def test_window_core_all_missing_reports_no_value_and_full_count(self):
+        sel = follow_selection()
+        sel["windowCoreMs"] = [None, None, None]
+        breakdown = selection_report(sel, True)["approvedFollowBreakdown"]
+        self.assertIsNone(breakdown["windowCore"])
+        self.assertEqual(breakdown["windowCoreMissingSamples"], 3)
+
     def test_auto_follow_has_no_explicit_candidate_keys(self):
         for warm in (False, True):
             report = selection_report(follow_selection(warm), True, warm)

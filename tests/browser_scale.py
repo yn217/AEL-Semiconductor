@@ -15,6 +15,35 @@ import serve
 from acceptance_audit import evidence_fingerprint
 
 
+def union_ms(spans):
+    total, end = 0.0, float("-inf")
+    for start, stop in sorted(span for span in spans if span[1] > span[0]):
+        if stop <= end:
+            continue
+        total += stop - max(start, end)
+        end = stop
+    return total
+
+
+def follow_breakdown(entries, start, now):
+    """Python oracle for the browser split; zero timings count as missing, as in the JS `||` fallback."""
+    api = [e for e in entries if e["path"].startswith("/api/") and e["startTime"] >= start and e["responseEnd"] <= now]
+    def first(*values):
+        return next((v for v in values[:-1] if v), values[-1])
+    wait = union_ms((first(e.get("requestStart"), e["startTime"]), first(e.get("responseStart"), e["responseEnd"])) for e in api)
+    transfer = union_ms((first(e.get("responseStart"), e["responseEnd"]), e["responseEnd"]) for e in api)
+    everything = union_ms((e["startTime"], e["responseEnd"]) for e in api)
+    cores = [t["duration"] for e in api for t in e.get("serverTiming", []) if t["name"] == "window-core"]
+    return {"httpWait": wait, "httpTransfer": transfer, "render": max(0.0, now - start - everything),
+            "windowCoreMs": sum(cores) if cores else None}
+
+
+def window_core_summary(values):
+    """Summarize samples that had a window request; samples without one are reported separately."""
+    present = [v for v in values if isinstance(v, (int, float))]
+    return summarize(present) if present else None
+
+
 def selection_report(selection, auto_follow, warm_selection=False):
     """Mode-specific report fields; approved follow and explicit candidate clicks never share keys."""
     def measured(values):
@@ -26,7 +55,9 @@ def selection_report(selection, auto_follow, warm_selection=False):
         report["approvedFollowBreakdown"] = {
             "scope": "Approved follow only; excludes explicit candidate clicks. Wait is request-to-first-byte (Core and server handler), transfer is first-to-last byte, render is the remainder",
             "reuse": {key: summarize(selection[key]) for key in ("httpWait", "httpTransfer", "render")},
-            "windowCore": measured(selection.get("windowCoreMs", [])),
+            "windowCore": window_core_summary(selection["windowCoreMs"]) if "windowCoreMs" in selection else None,
+            "windowCoreMissingSamples": (sum(1 for v in selection["windowCoreMs"] if not isinstance(v, (int, float)))
+                                         if "windowCoreMs" in selection else None),
             "firstPass": ({key: summarize(selection["firstPass"][key]) for key in ("httpWait", "httpTransfer", "render")}
                           if warm_selection else None)}
         report["firstPass"] = ({key: measured(values) for key, values in selection["firstPass"].items()}

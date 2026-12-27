@@ -1,6 +1,7 @@
 import sys
 import unittest
 import ast
+import inspect
 from pathlib import Path
 from unittest import mock
 
@@ -78,11 +79,11 @@ class CoreOwnsJudgement(unittest.TestCase):
             self.assertEqual(cv.litmus_results(lit, obs, "s1", "p")[0]["status"], "unknown")
 
     def test_view_has_no_own_rule_tables(self):
-        names = {n.id for n in ast.walk(ast.parse((ROOT / "coherency_view.py").read_text(encoding="utf-8")))
+        names = {n.id for n in ast.walk(ast.parse(inspect.getsource(cv)))
                  if isinstance(n, ast.Name)}
         for forbidden in ("PERMISSIONS", "INVARIANT_KINDS", "BARRIER_KINDS", "check_invariants", "check_operation"):
             self.assertNotIn(forbidden, names)
-        src = (ROOT / "coherency_view.py").read_text(encoding="utf-8")
+        src = inspect.getsource(cv)
         self.assertIn("coherency_contract.judge_outcome", src)
 
     def test_view_does_not_judge_line_states(self):

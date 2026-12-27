@@ -17,13 +17,14 @@
         {"id": "E0", "stepRef": "S0", "phase": "sample", "observable": "wr_accept", "value": "0", "sourceAnchorRefs": ["ANC-SPEC-003-A"]},
         {"id": "E1", "stepRef": "S0", "phase": "sample", "observable": "rd_accept", "value": "1", "sourceAnchorRefs": ["ANC-SPEC-007"]},
         {"id": "E2", "stepRef": "S0", "phase": "post", "observable": "occupancy", "value": "7", "sourceAnchorRefs": ["ANC-SPEC-007"]},
-        {"id": "E3", "stepRef": "S0", "phase": "pre", "observable": "occupancy", "value": "8", "sourceAnchorRefs": ["ANC-SPEC-007"]}
+        {"id": "E3", "stepRef": "S0", "phase": "pre", "observable": "occupancy", "value": "8", "sourceAnchorRefs": ["ANC-SPEC-007"]},
+        {"id": "E4", "stepRef": "S0", "phase": "post", "observable": "write pointer", "value": "保持", "sourceAnchorRefs": ["ANC-SPEC-003-B"]}
       ]
     },
     {
       "id": "OPC-FIFO-02", "title": "Full から read 後に write", "initial": "occupancy=8、reset 解除",
       "steps": [
-        {"id": "S0", "edge": 0, "domainRef": "CLK", "stimuli": {"wr_en": "0", "rd_en": "1", "rst_n": "1"}},
+        {"id": "S0", "edge": 0, "domainRef": "CLK", "stimuli": {"wr_en": "1", "rd_en": "1", "rst_n": "1"}},
         {"id": "S1", "edge": 1, "domainRef": "CLK", "stimuli": {"wr_en": "1", "rd_en": "0", "rst_n": "1"}}
       ],
       "occurrences": [{"id": "R", "operationId": "READ", "phaseId": "request", "stepRef": "S0"}, {"id": "W", "operationId": "WRITE", "phaseId": "request", "stepRef": "S1"}],
@@ -34,7 +35,12 @@
         {"id": "E1", "stepRef": "S1", "phase": "sample", "observable": "wr_accept", "value": "1", "sourceAnchorRefs": ["ANC-SPEC-007"]},
         {"id": "E2", "stepRef": "S1", "phase": "post", "observable": "occupancy", "value": "8", "sourceAnchorRefs": ["ANC-SPEC-007"]},
         {"id": "E3", "stepRef": "S0", "phase": "pre", "observable": "occupancy", "value": "8", "sourceAnchorRefs": ["ANC-SPEC-007"]},
-        {"id": "E4", "stepRef": "S1", "phase": "pre", "observable": "occupancy", "value": "7", "sourceAnchorRefs": ["ANC-SPEC-007"]}
+        {"id": "E4", "stepRef": "S1", "phase": "pre", "observable": "occupancy", "value": "7", "sourceAnchorRefs": ["ANC-SPEC-007"]},
+        {"id": "E5", "stepRef": "S0", "phase": "sample", "observable": "wr_accept", "value": "0", "sourceAnchorRefs": ["ANC-SPEC-003-A"]},
+        {"id": "E6", "stepRef": "S0", "phase": "sample", "observable": "rd_accept", "value": "1", "sourceAnchorRefs": ["ANC-SPEC-007"]},
+        {"id": "E7", "stepRef": "S0", "phase": "post", "observable": "rd_valid", "value": "1", "sourceAnchorRefs": ["ANC-SPEC-008"]},
+        {"id": "E8", "stepRef": "S1", "phase": "sample", "observable": "rd_accept", "value": "0", "sourceAnchorRefs": ["ANC-SPEC-007"]},
+        {"id": "E9", "stepRef": "S1", "phase": "post", "observable": "rd_valid", "value": "0", "sourceAnchorRefs": ["ANC-SPEC-008"]}
       ]
     },
     {

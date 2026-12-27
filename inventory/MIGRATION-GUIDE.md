@@ -11,11 +11,14 @@
 | DIR-04 | `viewer/*` を `app/components/features/rendering/state/workers/services/styles` へ。旧フラットURLは配信継続 | `viewer_paths.py` の `MOVED` |
 | DIR-05 | `schemas/ api/ db/` を `contracts/` へ | `contracts/LEDGER.json` |
 | DIR-06 | 参照オラクル等を `tests/reference`、候補シナリオを `tests/contract/candidates` へ。残りのフラットな試験は未移設 | `inventory/dir06-test-moves.json` |
+| DIR-06 追補 | AI 出力検査と抽出比較の単体試験を `tests/unit` へ移設 | `inventory/dir06-followup-moves.json` |
 | DIR-07 | 新設 `management/` と生成ツール(移設ではない) | `inventory/dir07-management.json` |
 
 DIR-01 台帳の `python-module` の `src/ael/...` と `test-python` の `tests/python/...` は候補のままで、実際の配置とは異なる。実際の配置は上表の記録が正本。`tools/dir08_path_map.py check` が、台帳の全ファイルが旧パスまたは記録された新パスに存在することを検査する。
 
 ## 使い方
+- DIR-06 追補の収集 ID・skip・内容ハッシュを確認する場合は `python -m tools.dir06_followup_check` を実行する。パッケージ探索時の `unit.` 接頭辞は旧モジュール名に正規化して比較する。検査は試験を実行しない。
+- 移設した試験だけを実行する場合は `python -m unittest discover -s tests/unit -p test_ai_result_validator.py` と `python -m unittest discover -s tests/unit -p test_extraction_compare.py` を使用する。通常の `tests` 探索でも `unit` パッケージから収集できる。
 - 全体回帰: `python tools/regression_suite.py --report regression.json` (`--list` で工程一覧、`--stage ID` で絞込、`--strict` で未実行も失敗扱い)。
 - 工程: リンク / import境界 / ビューワー静的import / 起動 / offline CLI / API / MCP / 契約runner / RTLオラクル / ビューワー(node) / ブラウザE2E / 台帳。
 - 前提が無い工程 (node 未導入、playwright 未導入など) は `not-run` と理由を報告に残す。合格扱いにしない。

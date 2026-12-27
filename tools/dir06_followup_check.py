@@ -1,0 +1,63 @@
+"""Verify only the DIR-06 follow-up moves, without executing tests."""
+import hashlib
+import importlib.util
+import json
+from pathlib import Path
+import sys
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from tools.test_inventory import SKIP_PY
+
+
+def collect(path):
+    # Load with the legacy module name so test IDs remain comparable.
+    name = path.stem
+    spec = importlib.util.spec_from_file_location(name, path)
+    module = importlib.util.module_from_spec(spec)
+    previous = sys.modules.get(name)
+    sys.modules[name] = module
+    try:
+        spec.loader.exec_module(module)
+        suite = unittest.defaultTestLoader.loadTestsFromModule(module)
+        def walk(item):
+            if isinstance(item, unittest.TestSuite):
+                for child in item:
+                    yield from walk(child)
+            else:
+                cls = type(item)
+                yield dict(id=item.id(), skip=bool(getattr(item, "__unittest_skip__", False)
+                    or getattr(cls, "__unittest_skip__", False)),
+                    reason=getattr(item, "__unittest_skip_why__", getattr(cls, "__unittest_skip_why__", "")))
+        return list(walk(suite))
+    finally:
+        if previous is None:
+            sys.modules.pop(name, None)
+        else:
+            sys.modules[name] = previous
+
+
+def check():
+    ledger = json.loads((ROOT / "inventory/dir06-followup-moves.json").read_text(encoding="utf-8"))
+    problems = []
+    for entry in ledger["entries"]:
+        old = ROOT / "tests" / entry["old_path"]
+        new = ROOT / "tests" / entry["new_path"]
+        if old.exists() or not new.is_file():
+            problems.append("path: " + entry["old_path"])
+            continue
+        raw = new.read_bytes().replace(b"\r\n", b"\n")
+        if hashlib.sha256(raw).hexdigest() != entry["sha256_after"]:
+            problems.append("hash: " + entry["new_path"])
+        if len(SKIP_PY.findall(raw.decode("utf-8"))) != entry["skip_markers"]:
+            problems.append("skip markers: " + entry["new_path"])
+        if collect(new) != entry["collection"]:
+            problems.append("collection: " + entry["new_path"])
+    return problems
+
+
+if __name__ == "__main__":
+    errors = check()
+    print(json.dumps(dict(errors=errors, testsExecuted=False), ensure_ascii=False))
+    sys.exit(bool(errors))

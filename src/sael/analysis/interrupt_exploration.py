@@ -1,0 +1,117 @@
+"""Combination exploration candidates for the 45 interrupt contract (section 9.3).
+
+Candidates are enumerated only from explicitly declared sources. No priority,
+clear-vs-set or mask rule is inferred: an expectation without a source anchor,
+or a trigger/mask declaration that is missing, stays "unknown".
+"""
+from itertools import combinations
+import re
+
+FAMILIES = ("event_mask", "event_clear", "unmask_pending", "multi_source", "level_continuation", "reset_event")
+SLOTS = ("pending", "irq", "cause", "other_source_pending")
+TRIGGERS = ("edge", "level")
+ID = re.compile(r"[A-Za-z0-9_.-]{1,128}\Z")
+
+
+def _require_id(value, label):
+    if not isinstance(value, str) or not ID.match(value):
+        raise ValueError("Invalid " + label)
+    return value
+
+
+def enumerate_candidates(sources):
+    """One candidate per family and source (pairs for multi_source), sorted by id."""
+    ids = []
+    for source in sources:
+        ids.append(_require_id(source["id"], "source id"))
+    if len(ids) != len(set(ids)):
+        raise ValueError("Duplicate source id")
+    result = []
+    for source in sorted(sources, key=lambda s: s["id"]):
+        trigger = source.get("triggerKind")
+        for family in FAMILIES:
+            if family == "multi_source":
+                continue
+            applicability, reason = "applicable", None
+            if family == "level_continuation":
+                if trigger == "edge":
+                    applicability, reason = "not_applicable", "triggerKind=edge"
+                elif trigger not in TRIGGERS:
+                    applicability = "unknown"
+            elif trigger not in TRIGGERS:
+                applicability = "unknown"
+            result.append(dict(id=family + ":" + source["id"], family=family,
+                               sourceRefs=[source["id"]], applicability=applicability,
+                               reason=reason))
+    for left, right in combinations(sorted(ids), 2):
+        result.append(dict(id="multi_source:%s+%s" % (left, right), family="multi_source",
+                           sourceRefs=[left, right], applicability="applicable", reason=None))
+    return sorted(result, key=lambda c: c["id"])
+
+
+def _evidence_current(proof, profile, snapshot):
+    """With no snapshot/profile on the plan, any evidence counts (legacy). Otherwise it must name the same ones."""
+    if snapshot is None and profile is None:
+        return True
+    if not isinstance(proof, dict):
+        return False
+    return (snapshot is None or proof.get("snapshot") == snapshot) and (profile is None or proof.get("profile") == profile)
+
+
+def build_plan(sources, expectations=(), explored=(), excluded=None, obligation_map=None,
+               known_obligations=(), profile=None, snapshot=None):
+    """Return candidates with separate expectation slots, exploration state and obligation links.
+
+    expectations: dicts {candidateId, slot, value, sourceAnchorRefs}.
+    explored: candidate ids with executed exploration evidence, or {id: {snapshot, profile}} naming what produced it.
+    When the plan names a snapshot/profile, evidence without a matching binding is "stale_evidence", not "explored".
+    excluded: {candidateId: reason} approved out-of-scope decisions.
+    obligation_map: {candidateId: obligationId} against known_obligations (docs/09).
+    """
+    candidates = {c["id"]: c for c in enumerate_candidates(sources)}
+    slots = {key: {slot: dict(state="unknown", value=None, reason="no_expectation") for slot in SLOTS}
+             for key in candidates}
+    for item in expectations:
+        key, slot = item["candidateId"], item["slot"]
+        if key not in candidates or slot not in SLOTS:
+            raise ValueError("Unknown expectation target")
+        if slots[key][slot]["reason"] != "no_expectation":
+            raise ValueError("Duplicate expectation for " + key + "/" + slot)
+        value, refs = item.get("value"), item.get("sourceAnchorRefs", [])
+        if value is None or isinstance(value, str) and not value.strip():
+            slots[key][slot] = dict(state="unknown", value=None, reason="missing_value")
+        elif not isinstance(refs, (list, tuple)) or not refs or any(not isinstance(r, str) or not ID.fullmatch(r) for r in refs):
+            slots[key][slot] = dict(state="unknown", value=None, reason="missing_basis")
+        else:
+            slots[key][slot] = dict(state="defined", value=value, reason=None, sourceAnchorRefs=list(refs))
+    evidence = dict(explored) if isinstance(explored, dict) else {}
+    explored, excluded = set(explored), dict(excluded or {})
+    if not explored <= set(candidates) or not set(excluded) <= set(candidates):
+        raise ValueError("Unknown candidate in exploration state")
+    for key, reason in excluded.items():
+        if not isinstance(reason, str) or not reason.strip():
+            raise ValueError("Exclusion needs a reason: " + key)
+        if key in explored:
+            raise ValueError("Candidate is both explored and excluded: " + key)
+    obligation_map, known = dict(obligation_map or {}), set(known_obligations)
+    if not set(obligation_map) <= set(candidates):
+        raise ValueError("Obligation map names an unknown candidate")
+    rows = []
+    for key, cand in candidates.items():
+        if key in excluded:
+            state = "excluded"
+        elif cand["applicability"] == "not_applicable":
+            state = "not_applicable"
+        elif cand["applicability"] == "unknown":
+            state = "unknown"
+        elif key in explored:
+            state = "explored" if _evidence_current(evidence.get(key), profile, snapshot) else "stale_evidence"
+        else:
+            state = "unexplored"
+        obligation = obligation_map.get(key)
+        link = "unmapped" if obligation is None else "mapped" if obligation in known else "dangling"
+        rows.append(dict(cand, explorationState=state, exclusionReason=excluded.get(key, cand["reason"]),
+                         expectations=slots[key], obligationId=obligation if link == "mapped" else None,
+                         obligationLink=link, registry="33-35", profile=profile, snapshot=snapshot,
+                         behaviorVerified=False))
+    return rows

@@ -1322,7 +1322,8 @@ class State:
         progress = {"data": job.get("data"), "diagnostics": job.get("diagnostics", []),
                     "candidates": state["candidates"], "unresolved": state["unresolved"],
                     "searched": sorted(state["searched"]), "finished": finished.checkpoint(),
-                    "failed": sorted(state["failed"]), "truncated": state["truncated"]}
+                    "failed": sorted(state["failed"]), "truncated": state["truncated"],
+                    "duplicates": state["duplicates"]}
         inputs = None
         if not job.get("_patternPersisted"):
             inputs = {"version": 1, "plan": _serialize_task_plan(state["task"], state["plan"]),
@@ -1361,6 +1362,8 @@ class State:
                 status = "stale"
             job = dict(summary, state=status, data=progress["data"], diagnostics=progress["diagnostics"],
                        _patternPersisted=True)
+            if status == "stale":
+                job["message"] = "snapshotが変わりました。最新版で新しいタスクを作成してください"
             retryable = status == "completed" and bool(failed) and (progress.get("data") or {}).get("status") == "incomplete_search"
             if status == "canceled" or retryable:
                 if status == "canceled":
@@ -1368,7 +1371,8 @@ class State:
                 job["_pat"] = dict(self._new_pattern_state(current, task, plan, context),
                     candidates=progress["candidates"], unresolved=progress["unresolved"],
                     searched=set(progress["searched"]), finished=finished,
-                    failed=set(progress["failed"]), truncated=bool(progress["truncated"]))
+                    failed=set(progress["failed"]), truncated=bool(progress["truncated"]),
+                    duplicates=int(progress.get("duplicates", 0)))
             if status != summary["state"]:
                 saved_summary = {key: job[key] for key in summary}
                 self.pattern_checkpoints.save(job_id, saved_summary, progress)
@@ -2511,7 +2515,7 @@ class State:
     def _new_pattern_state(model, task, plan, context_ranges):
         return {"model": model, "task": task, "plan": plan, "context": context_ranges,
                 "candidates": [], "unresolved": {}, "searched": set(), "finished": AssignmentProgress(len(plan.assignments)),
-                "failed": set(), "truncated": False}
+                "failed": set(), "truncated": False, "duplicates": 0}
 
     def _run_pattern_task(self, job_id, model=None, task=None, plan=None, context_ranges=None):
         with self.task_lock:
@@ -2578,6 +2582,7 @@ class State:
                                     known = {item["id"] for item in state["candidates"] if item.get("id") is not None}
                                     fresh = [item for item in result["proposals"]
                                              if item.get("id") is None or item["id"] not in known]
+                                    state["duplicates"] += len(result["proposals"]) - len(fresh)
                                     available = 100 - len(state["candidates"])
                                     state["truncated"] |= len(fresh) > available
                                     state["candidates"].extend(fresh[:available])
@@ -2623,7 +2628,8 @@ class State:
             data = {"taskId": task.task_id, "snapshotId": task.snapshot_id,
                     "profileId": task.profile_id, "status": status,
                     "proposals": candidates[:100], "unresolved": list(unresolved.values())[:500],
-                    "obligationCoverage": coverage,
+                    "obligationCoverage": coverage, "duplicateCandidateCount": state["duplicates"],
+                    "remainingAssignmentCount": len(plan.assignments) - len(state["finished"]),
                     "searchedArtifactIds": sorted(searched),
                     "unprocessedRanges": [{"artifactId": ref.artifact_id, "rangeId": ref.range_id,
                         "startByte": ref.start_byte, "endByte": ref.end_byte, "digest": ref.digest}
@@ -2671,6 +2677,7 @@ class State:
                 "searchedArtifactIds": sorted(state["searched"]),
                 "finishedAssignmentCount": len(state["finished"]),
                 "remainingAssignmentCount": len(plan.assignments) - len(state["finished"]),
+                "duplicateCandidateCount": state["duplicates"],
                 "diagnostics": list(diagnostics)}
 
     def cancel_pattern_job(self, job_id, snapshot_id):
@@ -3465,6 +3472,8 @@ class Handler(BaseHTTPRequestHandler):
                         int(params.get("offset", "0")), int(params.get("limit", "50")), params.get("group"), params.get("document"))
                 elif mode == "gates":
                     data = coverage_dashboard.gates(self.state.project, scope)
+                elif mode == "quality":
+                    data = coverage_dashboard.quality_reports(self.state.project, scope)
                 else:
                     return self.error(400, "Invalid dashboard mode")
             except KeyError:
@@ -5981,7 +5990,7 @@ class Handler(BaseHTTPRequestHandler):
                 if url.path.startswith("/api/v1/interface-contract/"):
                     import interface_contract
                     result = interface_contract.connections(result)
-                return self.send(encode(dict(snapshotId=model.snapshot_id, data=result)))
+                return self.send(encode(dict(snapshotId=model.snapshot_id, profileId=model.profile, data=result)))
             model = next((m for m in versions if m.snapshot_id == params.get("snapshot")),versions[0])
             with self.state.view_lock if not hasattr(model,"view") else nullcontext():
                 if not hasattr(model,"view"):
@@ -6210,10 +6219,16 @@ class Handler(BaseHTTPRequestHandler):
                     if not model or (body["snapshotId"], body["profileId"]) != (model.snapshot_id, model.profile):
                         return self.error(409, "Snapshot changed")
                     result = semantic.read(model, body["traceId"], body["instance"])
-                elif operation == "reverse":
+                elif operation in ("reverse", "signal"):
                     import rtl_reverse_inventory as reverse
-                    if set(body) != {"operation", "snapshotId", "profileId", "artifactId", "module", "offset"}:
+                    required = {"operation", "snapshotId", "profileId", "artifactId", "module", "offset"}
+                    if operation == "signal":
+                        required.add("symbol")
+                    if set(body) != required:
                         return self.error(400, "Invalid reverse inventory request")
+                    if operation == "signal" and (not isinstance(body["symbol"], str) or
+                            not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_$]{0,255}", body["symbol"])):
+                        return self.error(400, "Invalid signal name")
                     model = self.state.versions[0] if self.state.versions else None
                     if not model or (body["snapshotId"], body["profileId"]) != (model.snapshot_id, model.profile):
                         return self.error(409, "Snapshot changed")
@@ -6228,7 +6243,8 @@ class Handler(BaseHTTPRequestHandler):
                     try:
                         inventory = model.rtl_reverse_indexes.get_or_build((art, module),
                             lambda: reverse.Inventory(model, art, module))
-                        result = inventory.page(model, body["offset"])
+                        result = (inventory.signal_page(model, body["symbol"], body["offset"])
+                                  if operation == "signal" else inventory.page(model, body["offset"]))
                     finally:
                         self.state.search_slots.release()
                 elif operation == "write" and set(body) == {"operation", "judgment"}:

@@ -17,7 +17,7 @@ sys.path.insert(0, str(ROOT / "tests"))
 import model_loader
 import serve
 from task_router import ProviderSpec
-from test_pattern_task import LocalPatternProvider
+from test_pattern_task import LocalPatternProvider, approved_offline_policy
 
 
 def child(project, cache, ready, log, mode):
@@ -41,7 +41,8 @@ def child(project, cache, ready, log, mode):
     server.state = serve.State(SimpleNamespace(project=Path(project), profile=None, server_port=server.server_port,
         task_cache=Path(cache), task_providers=(ProviderSpec("MODEL-B", provider.model_id,
         frozenset({"propose_pattern"}), 500_000, frozenset({"internal"}), is_local=True),),
-        task_adapters={"MODEL-B": provider}, external_send_enabled=False))
+        task_adapters={"MODEL-B": provider}, external_send_enabled=False,
+        ai_work_policy=approved_offline_policy()))
     server.project = server.state.project
     model = server.state.publish(model_loader.load(Path(project)))
     ready_path = Path(ready)
@@ -130,6 +131,15 @@ class PatternProcessRecovery(unittest.TestCase):
                 self.assertTrue(set(finished_ids).isdisjoint(resumed_ids))
                 self.assertEqual(len(resumed_ids), len(set(resumed_ids)))
                 self.assertEqual(len(resumed_ids), done["totalUnits"] - partial["completedUnits"])
+                result = request(restarted, f"/api/v1/tasks/patterns/jobs/{job_id}?snapshot={restarted['snapshot']}")
+                self.assertEqual(result["data"]["duplicateCandidateCount"], 0)
+                proposals = result["data"]["proposals"]
+                candidate_ids = [item["id"] for item in proposals]
+                obligation_refs = [ref for item in proposals for check in item["expected"]
+                                   for ref in check["obligationRefs"]]
+                self.assertEqual(len(candidate_ids), len(set(candidate_ids)))
+                self.assertEqual(len(obligation_refs), len(set(obligation_refs)))
+                self.assertEqual(len(proposals), min(100, done["totalUnits"]))
             finally:
                 stop()
 

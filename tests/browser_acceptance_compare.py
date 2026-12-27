@@ -223,6 +223,12 @@ def check_verification(page):
     expect(page.locator("#verification [data-checkpoint=CP-04][aria-pressed=true]")).to_have_count(1)
     assert page.locator("#jump").input_value() == "REQ-FIFO-003-A"
     assert spec.evaluate("e => e.scrollTop") == scroll
+    page.locator("#right-kind").select_option("rtl")
+    expect(page.locator("#rtl mark")).to_be_attached()
+    page.locator("#right-kind").select_option("sva")
+    expect(page.locator("#verification mark").first).to_contain_text("a_full_simultaneous")
+    assert page.locator("#jump").input_value() == "REQ-FIFO-003-A"
+    assert spec.evaluate("e => e.scrollTop") == scroll
 
 
 CHECKS = {"AT-001": check_spec_requirement_click, "AT-002": check_reverse_pointer, "AT-003": check_multiple_links,

@@ -1,6 +1,21 @@
 import assert from 'node:assert/strict'
 import {fileCatalog,scopedFileCatalog,searchFiles} from '../viewer/features/spec-rtl/file-search.mjs'
 
+// Extending a dense query only revisits its matches, even above the position
+// array limit. Non-matching catalog entries must not be searched again.
+{
+  let reads=0
+  const hit={id:'H',get text(){reads++;return 'alpha beta'}}
+  const miss={id:'M',get text(){reads++;return 'other'}}
+  const catalog=Array.from({length:400002},(_,i)=>i%2?miss:hit), cache={}
+  assert.equal((await searchFiles(catalog,'alpha',()=>true,async()=>{},cache)).total,200001)
+  assert.equal(cache.positions,null)
+  reads=0
+  assert.equal((await searchFiles(catalog,'alpha beta',()=>true,async()=>{},cache)).total,200001)
+  assert.equal(reads,200001)
+  assert.deepEqual((await searchFiles(catalog,'alpha beta',()=>true,async()=>{},cache,200000)).ids,['H'])
+}
+
 // Search accepts width variants while preserving the artifact's original ID.
 const widthCatalog=fileCatalog([{kind:'Artifact',artifactKind:'spec',id:'ART-WIDTH',
   path:'仕様/ＦＩＦＯ_ｶﾞｲﾄﾞ.md'}])

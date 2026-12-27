@@ -98,6 +98,8 @@ class PatternObligationCoverageTest(unittest.TestCase):
                                 500_000, frozenset({"internal"}), is_local=True)
         plan = TaskRouter().plan(task, [provider])
         state = serve.State.__new__(serve.State)
+        state.task_dispatch_budget = None
+        state.ai_work_policy = None
         state.task_lock, state.task_slots = Lock(), BoundedSemaphore(1)
         state.task_slots.acquire()
         state.task_jobs = {"JOB": {"state": "queued", "totalUnits": len(plan.assignments)}}

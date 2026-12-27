@@ -7,6 +7,8 @@ export function judgmentRows(results){
     verdict:VERDICTS[r?.verdict]||'未判定',
     summary:String(r?.summary??''),
     model:'自己申告 '+String(r?.modelId??'不明'),
+    scope: [ ['snapshot',r?.snapshotId],['profile',r?.profileId],['instance',r?.instanceId],
+      ['入力 digest',r?.inputManifestDigest??r?.inputDigest] ].map(([label,value])=>label+' '+String(value??'不明')).join(' · '),
     grounds:(Array.isArray(r?.findings)?r.findings:[]).map(f=>({
       label:[f?.severity,f?.category].filter(Boolean).join(' · '),
       issue:String(f?.issue??''),quote:String(f?.quote??''),
@@ -30,22 +32,30 @@ function freshnessNote(f){
   return {state,text:parts.join(' · ')}
 }
 
-export function renderJudgmentList(doc,results){
+export function renderJudgmentList(doc,results,{onEvidence}={}){
   const make=(tag,text)=>{const e=doc.createElement(tag);if(text!==undefined)e.textContent=text;return e}
   const root=make('section');root.setAttribute('aria-label','AI判断一覧')
   const rows=judgmentRows(results)
   if(!rows.length)root.append(make('p','AI判断はありません。'))
-  for(const row of rows){
+  for(const [index,row] of rows.entries()){
     const card=make('article')
-    card.append(make('strong',row.targetId+' · '+row.verdict),make('p',row.summary),make('small',row.model))
+    card.append(make('strong',row.targetId+' · '+row.verdict),make('p',row.summary),make('small',row.model),make('p',row.scope))
     if(row.freshness){
       const note=make('p',row.freshness.text);note.dataset.freshness=row.freshness.state
       card.append(note)
     }
     if(row.reask)card.append(make('small',row.reask))
-    for(const g of row.grounds){
+    for(const [groundIndex,g] of row.grounds.entries()){
       const item=make('section')
       item.append(make('p',g.label+' · '+g.issue),make('blockquote',g.quote),make('small',g.location))
+      const finding=results[index]?.findings?.[groundIndex]
+      const span=finding?.span
+      if(onEvidence&&results[index]?.freshness?.state!=='stale'&&finding?.artifactId&&
+        ['startLine','startColumn','endLine','endColumn'].every(k=>Number.isSafeInteger(span?.[k])&&span[k]>0)){
+        const jump=make('button','この版の根拠へ');jump.type='button'
+        jump.onclick=()=>onEvidence({artifactId:finding.artifactId,span},results[index])
+        item.append(jump)
+      }
       card.append(item)
     }
     if(row.limitations.length)card.append(make('small','制約 · '+row.limitations.join(' / ')))

@@ -43,14 +43,21 @@ def raw_records(root):
 
 def raw_links(recs):
     """Independent (requirement, category, target) set computed directly from raw JSON records."""
-    cats = {"spec": "spec", "rtl": "rtl", "sva": "sva", "test": "checker", "coverage": "coverage"}
+    cats = {"spec": "spec", "rtl": "rtl", "sva": "sva", "checker": "checker", "test": "checker", "coverage": "coverage"}
     traces = [r for r in recs.values() if r["kind"] == "Trace"]
     verifiers = defaultdict(set)
     links = set()
     for t in traces:
         if t["relation"] == "verified_by" and recs.get(t["from"]["id"], {}).get("kind") == "Requirement":
             verifiers[t["to"]["id"]].add(t["from"]["id"])
-            links.add((t["from"]["id"], "pattern", t["to"]["id"]))
+            dst = recs.get(t["to"]["id"], {})
+            if dst.get("kind") == "VerificationPattern":
+                links.add((t["from"]["id"], "pattern", t["to"]["id"]))
+            elif dst.get("kind") == "Artifact" and dst.get("artifactKind") in cats:
+                links.add((t["from"]["id"], cats[dst["artifactKind"]], t["to"]["id"]))
+    for t in traces:
+        if t["relation"] == "evidenced_by" and recs.get(t["to"]["id"], {}).get("kind") == "EvidenceRun":
+            links.update((q, "result", t["to"]["id"]) for q in verifiers[t["from"]["id"]])
     for r in recs.values():
         if r["kind"] == "Requirement":
             for a in r.get("sourceAnchors", []):
@@ -71,6 +78,34 @@ def raw_links(recs):
             for cov in run.get("coverageMeasurements", []):
                 links.add((cov["requirementId"], "coverage", cov["artifactId"]))
     return links
+
+
+def write_trace(root, tid, src, relation, dst, anchors=()):
+    (root / ".sael/traces" / (tid + ".json")).write_text(json.dumps(dict(
+        schemaVersion=1, kind="Trace", id=tid, title=tid, revision=1, lifecycle="draft", owner="fixture",
+        **{"from": src}, relation=relation, to=dict(id=dst),
+        anchors=[dict(anchorId=a, role="check", order=i) for i, a in enumerate(anchors)],
+        role="verification", rationale="fixture", scope=["default"], origin="manual")), "utf8")
+
+
+def write_range_artifact(root, aid, kind, path, line):
+    data = (line + "\n").encode()
+    (root / path).parent.mkdir(exist_ok=True)
+    (root / path).write_bytes(data)
+    (root / ".sael/artifacts" / (aid + ".json")).write_text(json.dumps(dict(
+        schemaVersion=1, kind="Artifact", id=aid, title=aid, revision=1, lifecycle="draft", owner="fixture",
+        artifactKind=kind, path=path, contentHash=hashlib.sha256(data).hexdigest(), profiles=["default"])), "utf8")
+    (root / ".sael/anchors" / ("ANC-" + aid + ".json")).write_text(json.dumps(dict(
+        schemaVersion=1, kind="Anchor", id="ANC-" + aid, title="ANC-" + aid, revision=1, lifecycle="draft",
+        owner="fixture", artifact=aid, anchorKind="range",
+        locator=dict(type="range", textHash=hashlib.sha256(line.encode()).hexdigest()),
+        snapshot=dict(contentHash=hashlib.sha256(data).hexdigest(),
+                      span=dict(startLine=1, startColumn=1, endLine=1, endColumn=len(line) + 1)))), "utf8")
+    return "ANC-" + aid
+
+
+def link_triples(report):
+    return {(link["requirement"], link["category"], link["target"]) for link in report["links"]}
 
 
 def verified_requirements(recs, pid):
@@ -303,6 +338,89 @@ class ResultAndCoverageLinkTest(unittest.TestCase):
         report = link_reconciliation.reconcile(self.build())
         assert_link_versions(self, report, raw_records(self.root))
         self.assertTrue({"result", "coverage"} <= {link["category"] for link in report["links"]})
+
+    def test_evidenced_by_links_requirements_through_pattern(self):
+        self.build()
+        write_trace(self.root, "TR-EVID-VP-003-01", dict(id="VP-FIFO-003-01", fieldId="CP-01"), "evidenced_by", "EV-R1")
+        report = link_reconciliation.reconcile(model_loader.load(self.root))
+        self.assertTrue(report["consistent"], report["problems"])
+        self.assertEqual(link_triples(report), raw_links(raw_records(self.root)))
+        via = [link for link in report["links"] if link["via"] == "TR-EVID-VP-003-01"]
+        self.assertEqual({link["requirement"] for link in via}, verified_requirements(raw_records(self.root), "VP-FIFO-003-01"))
+        self.assertEqual({link["category"] for link in via}, {"result"})
+
+    def test_result_without_requirement_is_listed_as_unlinked(self):
+        self.build()
+        for t in self.raw("traces"):
+            if t["relation"] == "verified_by" and t["to"]["id"] == "VP-FIFO-003-01":
+                (self.root / ".sael/traces" / (t["id"] + ".json")).unlink()
+        report = link_reconciliation.reconcile(model_loader.load(self.root))
+        self.assertEqual(report["unlinkedResults"], [dict(run="EV-R1", patternId="VP-FIFO-003-01", checkpointId="CP-01")])
+        self.assertEqual(report["counts"]["result"], 0)
+
+    def test_synthetic_run_inputs_are_listed_not_compared(self):
+        self.build()
+        path = next(p for p in (self.root / ".sael/evidence").glob("*.json") if json.loads(p.read_text("utf8")).get("id") == "EV-R1")
+        data = json.loads(path.read_text("utf8"))
+        data["provenance"] = "synthetic"
+        data["inputs"]["specDigest"] = "0" * 64
+        path.write_text(json.dumps(data), "utf8")
+        report = link_reconciliation.reconcile(model_loader.load(self.root))
+        self.assertIn(dict(run="EV-R1", reason="synthetic"), report["unverifiedRuns"])
+        self.assertNotIn("specDigest", {p["via"] for p in report["problems"] if p["code"] == "INPUT-MISMATCH"})
+
+    def test_fresh_run_is_not_listed_as_unverified(self):
+        report = link_reconciliation.reconcile(self.build())
+        self.assertEqual(report["unverifiedRuns"], [])
+        self.assertEqual(report["unlinkedResults"], [])
+
+
+class DirectArtifactLinkTest(unittest.TestCase):
+    """Requirement verified_by an SVA artifact and a checker artifact; expectations come from raw JSON."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = project_copy(tmp.name)
+
+    def test_direct_sva_link_matches_raw_records(self):
+        write_trace(self.root, "TR-DIRECT-SVA-001", dict(id="REQ-FIFO-001"), "verified_by", "ART-SVA", ["ANC-SVA-A-FULL-REJECT"])
+        report = link_reconciliation.reconcile(model_loader.load(self.root))
+        self.assertTrue(report["consistent"], report["problems"])
+        recs = raw_records(self.root)
+        self.assertEqual(link_triples(report), raw_links(recs))
+        self.assertIn("REQ-FIFO-001", report["reverseOf"]["ART-SVA|sva"])
+        self.assertNotIn("ART-SVA|pattern", report["reverseOf"])
+        link = next(link for link in report["links"] if link["via"] == "TR-DIRECT-SVA-001")
+        self.assertEqual((link["category"], link["target"]), ("sva", "ART-SVA"))
+        assert_link_versions(self, report, recs)
+
+    def test_removed_direct_sva_link_is_reported_by_reverse_walk(self):
+        write_trace(self.root, "TR-DIRECT-SVA-001", dict(id="REQ-FIFO-001"), "verified_by", "ART-SVA", ["ANC-SVA-A-FULL-REJECT"])
+        model = model_loader.load(self.root)
+        full = link_reconciliation._reverse_from_targets(model)
+        self.assertIn(("REQ-FIFO-001", "sva", "ART-SVA"), full)
+        with mock.patch.object(link_reconciliation, "_reverse_from_targets", return_value=full - {("REQ-FIFO-001", "sva", "ART-SVA")}):
+            report = link_reconciliation.reconcile(model)
+        self.assertFalse(report["consistent"])
+        self.assertIn(dict(code="REVERSE-MISSING", requirement="REQ-FIFO-001", target="ART-SVA", via="sva"), report["problems"])
+
+    def test_checker_observed_by_links_requirements_through_pattern(self):
+        anchor = write_range_artifact(self.root, "ART-CHK", "checker", "verif/checker.sv", "assert property (p_chk);")
+        write_trace(self.root, "TR-CHK-VP-003-01-CP-01", dict(id="VP-FIFO-003-01", fieldId="CP-01"), "observed_by", "ART-CHK", [anchor])
+        report = link_reconciliation.reconcile(model_loader.load(self.root))
+        self.assertTrue(report["consistent"], report["problems"])
+        recs = raw_records(self.root)
+        self.assertEqual(link_triples(report), raw_links(recs))
+        verifiers = verified_requirements(recs, "VP-FIFO-003-01")
+        self.assertEqual(set(report["reverseOf"]["ART-CHK|checker"]), verifiers)
+        self.assertIn("ART-CHK", {link["target"] for link in report["links"] if link["category"] == "checker"})
+        assert_link_versions(self, report, recs)
+
+    def test_checker_artifact_without_observed_by_is_not_linked(self):
+        write_range_artifact(self.root, "ART-CHK", "checker", "verif/checker.sv", "assert property (p_chk);")
+        report = link_reconciliation.reconcile(model_loader.load(self.root))
+        self.assertNotIn("ART-CHK|checker", report["reverseOf"])
 
 
 class CoverageDefinitionLinkTest(unittest.TestCase):

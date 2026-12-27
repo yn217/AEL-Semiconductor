@@ -92,6 +92,20 @@ export function renderSymbolPopup(doc,host,popup){
   add(doc,host,'p',`参照: ${popup.references.length}`,{field:'references'})
 }
 
+const spanOf=o=>({startLine:o.startLine,startColumn:o.startColumn,endLine:o.endLine,endColumn:o.endColumn})
+// Keeps the macro call site apart from every definition target (docs/13 SV-AT-04, docs/69 CODE-D05/D06).
+export function definitionTargets(result){
+  if(!result||typeof result!=='object')return {status:'none',targets:[],callSite:null}
+  const callSite=result.expansionSpan??null
+  if(result.kind==='macro-unresolved')return {status:'unresolved',name:result.name,reason:result.reason,callSite,targets:[]}
+  if(!result.span)return {status:'none',targets:[],callSite:null}
+  const origins=result.kind==='macro-expanded-source'&&Array.isArray(result.origins)&&result.origins.length
+    ?result.origins:[{artifactId:result.artifactId,...result.span}]
+  const role=result.kind==='macro-source-candidate'?'マクロ定義候補（展開未評価）':result.kind==='macro-expanded-source'?'マクロ定義':'定義'
+  return {status:'resolved',name:result.name,callSite,targets:origins.map((o,i)=>({
+    artifactId:o.artifactId,span:spanOf(o),label:origins.length>1?`${role} ${i+1}/${origins.length}`:role}))}
+}
+
 export function setupCodeViewer(button,{request,snapshot,files,currentSnapshot=()=>snapshot.snapshotId,profileId}){
   if(!document.getElementById('code-viewer-styles')){
     const style=document.createElement('link');style.id='code-viewer-styles';style.rel='stylesheet'
@@ -161,18 +175,24 @@ export function setupCodeViewer(button,{request,snapshot,files,currentSnapshot=(
       }
       if(controller.signal.aborted||st.data!==data)return
       popupHost.replaceChildren()
-      if(!result?.span){popupHost.textContent=`${UNKNOWN}: 一意に解決できる定義がありません。`;return}
-      const go=()=>{
-        const target=result.artifactId||data.artifact
+      const model=definitionTargets(result)
+      if(model.status==='unresolved'){
+        add(document,popupHost,'p',`${UNKNOWN}: ${model.name} のマクロ定義を解決できません（${model.reason}）。定義へは移動しません。`,{field:'unresolved'})
+        if(model.callSite)add(document,popupHost,'p',`呼出 L${model.callSite.startLine}:${model.callSite.startColumn}`,{field:'call-site'})
+        return
+      }
+      if(model.status!=='resolved'||!model.targets.length){popupHost.textContent=`${UNKNOWN}: 一意に解決できる定義がありません。`;return}
+      if(model.callSite)add(document,popupHost,'p',`呼出 L${model.callSite.startLine}:${model.callSite.startColumn}`,{field:'call-site'})
+      const go=t=>{
+        const target=t.artifactId||data.artifact
         if(!list.some(f=>f.id===target)){popupHost.textContent=`${UNKNOWN}: 定義ファイルが表示対象にありません。`;return}
-        select.value=target;st.mode='full';focusBox.hidden=true;st.first=Math.floor((result.span.startLine-1)/PAGE)*PAGE+1
-        st.cursor={line:result.span.startLine,column:result.span.startColumn};st.selectedAnchor=null
+        select.value=target;st.mode='full';focusBox.hidden=true;st.first=Math.floor((t.span.startLine-1)/PAGE)*PAGE+1
+        st.cursor={line:t.span.startLine,column:t.span.startColumn};st.selectedAnchor=null
         pendingReveal=true
         popupHost.hidden=true;load()
       }
-      const b=add(document,popupHost,'button',`${result.name||'定義'} / ${result.artifactId||data.artifact} L${result.span.startLine}`)
-      b.onclick=go
-      if(jump)go()
+      for(const t of model.targets)add(document,popupHost,'button',`${model.name||'定義'} / ${t.label} / ${t.artifactId||data.artifact} L${t.span.startLine}`).onclick=()=>go(t)
+      if(jump)go(model.targets[0])
     }catch(error){if(!controller.signal.aborted)popupHost.textContent=error.message}
   }
   const paint=()=>{

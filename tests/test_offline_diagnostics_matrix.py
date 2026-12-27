@@ -57,6 +57,7 @@ console.log(JSON.stringify({total: page.total, summary: page.summary,
 """
 
 FLAG_FOR = {"implemented_by": "RTL 不足", "verified_by": "パターン未リンク"}
+CANDIDATE_FLAG = "パターン候補のみ"
 CASES = {
     "control": [],
     "rtl_link_removed": ["TR-RTL-003-A.json"],
@@ -138,7 +139,11 @@ class OfflineDiagnosticsMatrixTest(unittest.TestCase):
 
     def flagged(self, rows):
         return {(row["req"], relation) for row in rows
-                for relation, flag in FLAG_FOR.items() if flag in row["flags"]}
+                for relation, flag in FLAG_FOR.items() if flag in row["flags"] or
+                (relation == "verified_by" and CANDIDATE_FLAG in row["flags"])}
+
+    def candidate_flagged(self, rows):
+        return {(row["req"], "verified_by") for row in rows if CANDIDATE_FLAG in row["flags"]}
 
     def candidate_links(self, diagnostics):
         # The matrix requires approval. The CLI reports candidate-only links
@@ -170,6 +175,8 @@ class OfflineDiagnosticsMatrixTest(unittest.TestCase):
                                 "flags": row["flags"]} for row in server_page["items"]]
                 self.assertEqual(server_page["total"], len(server_rows))
                 self.assertEqual(matrix_gaps, self.flagged(server_rows))
+                self.assertEqual({link for link in self.candidate_links(result["diagnostics"]) if link[1] == "verified_by"},
+                                 self.candidate_flagged(server_rows))
                 if node:
                     script = Path(self.temp.name) / "matrix.mjs"
                     script.write_text(MATRIX_JS, "utf8")

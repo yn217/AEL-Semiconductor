@@ -1181,7 +1181,7 @@ function cancelNavigation(){
   pendingWindow=null
   restoring=false
   restoreView=null
-  historySourcePositions.clear()
+  if(!restoringReloadPositions)historySourcePositions.clear()
   $('review-open').disabled=false
 }
 function failedWindow(){
@@ -1731,6 +1731,23 @@ if(linkState.get('rev')===snapshot.snapshotId){
   if(['spec','right'].includes(linkState.get('pane')))maxPane=linkState.get('pane')
 }
 const visits=[], panes=['spec','rtl','verification'], historySourcePositions=new Map()
+// Restore the logical source positions before any initial render can start.
+// Startup performs asynchronous reads later in this module, during which
+// source loads may already run.
+let reloadPositions=null
+let restoringReloadPositions=false
+try{
+  const saved=JSON.parse(sessionStorage.getItem('sael.source-reload')||'null')
+  sessionStorage.removeItem('sael.source-reload')
+  if(performance.getEntriesByType('navigation')[0]?.type==='reload'&&
+    saved?.revision===snapshot.snapshotId&&saved.hash===location.hash){
+    reloadPositions=resumePanes(saved.positions)
+    for(const [id,p] of Object.entries(reloadPositions)){
+      if(p.art)historySourcePositions.set(id,{art:p.art,hash:p.hash,line:p.line,scroll:[p.x,p.offset]})
+    }
+    restoringReloadPositions=historySourcePositions.size>0
+  }
+}catch{}
 let guideReady=false
 const modeViews=new Map()
 const modeRequirements=new Map()
@@ -1766,10 +1783,10 @@ const workModes=setupWorkModes($('work-mode'),$('work-area'),kind=>{
   if(view&&!$('verification').hidden)$('verification').scrollTop=view.scroll
 })
 bindLazyButton($('workflow-navigator-open'),async()=>{
-  const {setupWorkflowNavigator}=await import('../components/workflow-navigator.mjs')
+  const {setupWorkflowNavigator,scenarioPane}=await import('../components/workflow-navigator.mjs')
   setupWorkflowNavigator($('workflow-navigator-open'),{context:{project:snapshot.projectId,profile:snapshot.profileId,snapshot:snapshot.snapshotId,session:snapshot.session},activate:number=>{
-    const kind=number>=9&&number<=12?'pattern':number===13||number===14?'evidence':'rtl'
-    selectRightKind(kind)
+    const kind=scenarioPane(number)
+    if(kind)selectRightKind(kind,true)
   }})
 },error=>{$('notice').textContent=error.message})
 $('workflow-navigator-open').disabled=false
@@ -1784,6 +1801,92 @@ bindLazyButton(engineeringToolsButton,async()=>{
       profile:snapshot.profileId,requirement:current?.id}),
     selectPane:kind=>selectRightKind(kind,true)
   })
+},error=>{$('notice').textContent=error.message})
+const contextButton=document.createElement('button')
+contextButton.type='button';contextButton.textContent='作業対象と根拠'
+engineeringToolsButton.after(contextButton)
+bindLazyButton(contextButton,async()=>{
+  const {mountEngineeringContext}=await import('../features/workflow/engineering-context.mjs')
+  const dialog=document.createElement('dialog'),host=document.createElement('div')
+  dialog.setAttribute('aria-label','作業対象と根拠')
+  dialog.style.cssText='width:min(650px,94vw);max-height:88vh;overflow:auto'
+  const close=document.createElement('button');close.textContent='閉じる';close.onclick=()=>dialog.close()
+  dialog.append(host,close);document.body.append(dialog)
+  function contextForSelection(){
+    if(current?.kind!=='Requirement')return null
+    const anchors=spec(current).slice(0,256).map(a=>{
+      const file=db.get(a.artifact)
+      return file?.hash&&a.snapshot?.span?{id:a.id,artifact:a.artifact,path:file.path,
+        hash:file.hash,span:a.snapshot.span}:null
+    }).filter(Boolean)
+    const links=[...previewPatterns(current.id)].slice(0,12).map(p=>({
+      id:p.id,label:p.id+' · 検証パタン',area:'verification'}))
+    return {snapshotId:snapshot.snapshotId,profileId:snapshot.profileId,requirementId:current.id,
+      title:current.title,statement:current.statement,anchors,links}
+  }
+  const controller=mountEngineeringContext(host,{request:fetch,
+    openArea:(area,ctx,link)=>{
+      if(ctx.snapshotId!==snapshot.snapshotId||ctx.profileId!==snapshot.profileId)return
+      const target=db.get(ctx.requirementId)||known.get(ctx.requirementId)
+      if(target?.kind!=='Requirement')return
+      dialog.close()
+      if(current.id!==target.id)choose(target)
+      if(area==='rtl'||area==='verification'){
+        if(area==='verification'&&link)selectedPattern=link.id
+        selectRightKind(area==='rtl'?'rtl':'pattern',true)
+      }else{
+        const id={review:'human-review-open',extract:'ai-planner-open',gap:'decision-preview-open',
+          sequence:'timing-chart-open'}[area]
+        const control=id&&$(id)
+        if(control&&!control.disabled&&!control.hidden)control.click()
+        else $('notice').textContent='この対象では関連する作業を開けません。'
+      }
+    },
+    jumpSource:(a,ctx)=>{
+      dialog.close()
+      window.dispatchEvent(new CustomEvent('sael:source-jump',{detail:{artifact:a.artifact,
+        hash:a.hash,span:a.span,search:true,relatedIds:[ctx.requirementId]}}))
+    }
+  })
+  window.addEventListener('sael:requirement-change',()=>{
+    if(dialog.open)controller.update(contextForSelection())
+  })
+  contextButton.onclick=()=>{controller.update(contextForSelection());dialog.showModal()}
+},error=>{$('notice').textContent=error.message})
+const focusButton=document.createElement('button')
+focusButton.type='button';focusButton.textContent='比較根拠'
+contextButton.after(focusButton)
+bindLazyButton(focusButton,async()=>{
+  const {mountComparisonFocus,buildComparisonContext}=await import('../features/workflow/comparison-focus.mjs')
+  const dialog=document.createElement('dialog'),host=document.createElement('div')
+  dialog.setAttribute('aria-label','比較対象と判断根拠')
+  dialog.style.cssText='width:min(1000px,94vw);max-height:90vh;overflow:auto'
+  const close=document.createElement('button');close.textContent='閉じる';close.onclick=()=>dialog.close()
+  dialog.append(host,close);document.body.append(dialog)
+  const jump=(anchor,ctx)=>{
+    if(!anchor?.span||ctx.snapshotId!==snapshot.snapshotId||ctx.profileId!==snapshot.profileId)return
+    dialog.close()
+    if(anchor.artifact&&db.get(anchor.artifact)?.artifactKind==='rtl')selectRightKind('rtl',true)
+    window.dispatchEvent(new CustomEvent('sael:source-jump',{detail:{artifact:anchor.artifact,
+      hash:anchor.hash,span:anchor.span,search:true,relatedIds:[ctx.requirementId]}}))
+  }
+  const focus=mountComparisonFocus(host,{request:fetch,jumpEvidence:jump,jumpPair:(pair,ctx)=>jump(pair.rtl,ctx)})
+  function anchorView(a){
+    const file=a?.valid&&db.get(a.artifact)
+    return file?.hash&&a.snapshot?.span?{id:a.id,artifact:a.artifact,path:file.path,hash:file.hash,span:a.snapshot.span}:null
+  }
+  function update(){
+    if(current?.kind!=='Requirement')return focus.update(null)
+    const source=spec(current), traces=links(current.id,'implemented_by')
+    focus.update(buildComparisonContext({snapshotId:snapshot.snapshotId,profileId:snapshot.profileId,
+      requirementId:current.id,instance:snapshot.instanceId,condition:current.applicability?.condition,
+      specAnchors:source.slice(0,2).map(anchorView).filter(Boolean),
+      traces:traces.slice(0,256),truncated:traces.length>256||source.length>2,
+      resolve:id=>{const a=db.get(id);return db.get(a?.artifact)?.artifactKind==='rtl'?anchorView(a):null}
+    }))
+  }
+  window.addEventListener('sael:requirement-change',()=>{if(dialog.open)update()})
+  focusButton.onclick=()=>{update();dialog.showModal()}
 },error=>{$('notice').textContent=error.message})
 const workGuide=setupWorkGuide({project:snapshot.projectId,profile:snapshot.profileId,revision:snapshot.snapshotId,instance:snapshot.instanceId},{
   positions(){
@@ -1835,7 +1938,10 @@ document.addEventListener('scroll',event=>{
   if(['spec','rtl','verification'].includes(event.target?.id))workGuide.capture()
 },true)
 for(const event of ['pointerdown','keydown','wheel','touchstart']){
-  document.addEventListener(event,()=>{workGuide.discard();modeResume=null},{capture:true,passive:true})
+  document.addEventListener(event,()=>{
+    workGuide.discard();modeResume=null
+    if(restoringReloadPositions){restoringReloadPositions=false;historySourcePositions.clear()}
+  },{capture:true,passive:true})
 }
 const historySession=crypto.randomUUID()
 let historySerial=0
@@ -1896,7 +2002,8 @@ function recordView(jump){
       visits.splice(++pos,Infinity,{key,current,raw,follow,candidatePreview,pinned,swapped,stackedView,threePane,
         priorCompare,priorRightKind,priorThreeLeft,assertions,rightKind,selectedPattern,selectedCheckpoint,leftPattern,leftRtlFollow,
         leftRtlAnchor:leftRtlPreviewOwner?null:leftRtlAnchor,leftRtlPreviewOwner,matrixGap,jump,
-        tabId:artifactTabs.current?.id||null,specTabId:specTabs.current?.id||null,maxPane})
+        tabId:artifactTabs.current?.id||null,specTabId:specTabs.current?.id||null,maxPane,
+        selectionCheckpoint:selectionContext.checkpoint()})
       if(visits.length>128){visits.shift();pos--}
       bookmark(pos>0,key)
     }
@@ -1915,6 +2022,7 @@ function recordView(jump){
   $('swap').classList.toggle('on',swapped)
 }
 async function restore(index){
+  restoringReloadPositions=false
   cancelNavigation()
   const view=visits[index]
   if(!view)return
@@ -1929,6 +2037,11 @@ async function restore(index){
     artifactTabs.restorePosition(position);specTabs.restorePosition(position)
   }
   ;({current,raw,follow,candidatePreview=false,pinned,swapped,stackedView=false,maxPane,assertions,rightKind,selectedPattern,selectedCheckpoint,leftPattern=false,leftRtlFollow=false,leftRtlAnchor=null,matrixGap}=view)
+  if(!selectionContext.restore(view.selectionCheckpoint)){
+    selectionContext.select(current.kind,current.id)
+    selectionContext.mode(rightKind)
+  }
+  publishSelectionContext(selectionContext.value())
   leftRtlPreviewOwner=null;leftRtlJumpId=null;leftRtlRanges=[]
   if(threePane)setThreePane(false,false)
   const bounds=$('workspace').getBoundingClientRect()
@@ -3092,7 +3205,10 @@ async function loadSource(id,art,active,requested,preserveScroll=false,windowMov
     if(row){
       pane.scrollTop+=row.getBoundingClientRect().top-pane.getBoundingClientRect().top-windowMove.offset
       pane.scrollLeft=windowMove.x
-      if(historyPosition&&historySourcePositions.get(id)===historyPosition)historySourcePositions.delete(id)
+      if(historyPosition&&historySourcePositions.get(id)===historyPosition){
+        historySourcePositions.delete(id)
+        if(!historySourcePositions.size)restoringReloadPositions=false
+      }
       if(modePosition&&modeResume===modePosition)modeResume=null
     }
     if(resume&&workGuide.take(id,art,file.hash)===resume){
@@ -3611,6 +3727,8 @@ async function loadCompareEvidence(container,pattern,checkpoint,start=0,dedicate
   const key=[pattern,checkpoint,start,statusFilter||'all'].join('/')
   container.textContent='実行証跡を取得中…'
   try{
+    const {compareEvidenceRuns,renderEvidenceAudit,displayEvidenceValue}=await import('../features/verification-plan/result-evidence-audit.mjs')
+    if(controller.signal.aborted)return
     let data=compareEvidenceCache.get(key)
     if(!data){
       const query=new URLSearchParams({checkpoint,start:String(start),size:'20'})
@@ -3657,9 +3775,10 @@ async function loadCompareEvidence(container,pattern,checkpoint,start=0,dedicate
         table.append(tr)
       }
       appendRow(['項目',a.runId,b.runId,'比較'],true)
-      const fields=['profileId','seed','specDigest','rtlDigest','testDigest','traceDigest','profileDigest','commandDigest']
-      const value=(run,key)=>run.manifest?.[key]??run.manifest?.inputs?.[key]
-      for(const field of fields){const left=value(a,field),right=value(b,field);appendRow([field,left??'未記録',right??'未記録',left==null||right==null?'不明':left===right?'一致':'変更'])}
+      for(const field of compareEvidenceRuns(a,b)){
+        appendRow([field.key,displayEvidenceValue(field.left),displayEvidenceValue(field.right),
+          field.state==='unknown'?'不明':field.state==='same'?'一致':'変更'])
+      }
       appendRow(['記録結果',labels[a.status]||a.status,labels[b.status]||b.status,'個別結果'])
       comparisonTable.append(table)
     }
@@ -3685,6 +3804,9 @@ async function loadCompareEvidence(container,pattern,checkpoint,start=0,dedicate
         renderRunComparison()
       }
       row.append(' ',compare)
+      const audit=document.createElement('details'), auditTitle=document.createElement('summary')
+      auditTitle.textContent='証跡の確認事項'
+      audit.append(auditTitle,renderEvidenceAudit(item));row.append(audit)
       const warningLabels={synthetic_pass:'合成データの PASS',noncurrent_pass:'現行版以外の PASS',
         command_unverified:'コマンド記録未照合'}
       if(item.warnings?.length){
@@ -4233,6 +4355,11 @@ $('left-label').after(stopLeftRtlPreview)
 stopLeftRtlPreview.onclick=()=>{leftRtlPreviewOwner=null;leftRtlAnchor=null;leftRtlJumpId=null;render()}
 if(['reload','back_forward'].includes(performance.getEntriesByType('navigation')[0]?.type)){
   const right=artifactTabs.restore(), left=specTabs.restore()
+  for(const [id,p] of Object.entries(reloadPositions||{})){
+    if(!p.art)continue
+    const position={art:p.art,hash:p.hash,line:p.line,scroll:[p.x,p.offset]}
+    artifactTabs.restorePosition(position);specTabs.restorePosition(position)
+  }
   if(right){rightKind=right.kind;assertions=right.kind==='sva'}
   if(left)raw=true
 }
@@ -4298,7 +4425,15 @@ const pendingAiReviews=[]
 const ensureAiDock=createLazyFeature(async()=>{
   const {setupAiReviewDock}=await import('../features/ai-review/ai-review-dock.mjs')
   window.removeEventListener('sael:ai-review',queueAiReview)
-  aiDockView=setupAiReviewDock(aiDockToggle,$('workspace'),{snapshot})
+  aiDockView=setupAiReviewDock(aiDockToggle,$('workspace'),{snapshot,openEvidence:(finding,result)=>{
+    const file=db.get(finding.artifactId)
+    if(result.snapshotId!==snapshot.snapshotId||result.profileId!==snapshot.profileId||
+       !file||!validSourceJumpSpan(finding.span,file.lines)){
+      $('notice').textContent='現在の版で AI 根拠の範囲を解決できません。';return
+    }
+    window.dispatchEvent(new CustomEvent('sael:source-jump',{detail:{artifact:file.id,hash:file.hash,
+      span:finding.span,search:true,relatedIds:[result.requirementId]}}))
+  }})
   if(aiDockOwner)aiDockView.update(aiDockOwner)
   for(const detail of pendingAiReviews.splice(0))
     window.dispatchEvent(new CustomEvent('sael:ai-review',{detail}))
@@ -4960,9 +5095,11 @@ async function requestDefinition(view,line,column){
     if(controller.signal.aborted||mounted.get('rtl')!==view)return true
     if(!result){$('notice').textContent='一意に解決できる定義がありません。';return true}
     if(result.kind==='macro-unresolved'){$('notice').textContent=result.name+' · マクロ定義を解決できません（'+result.reason+'）。展開元のみ特定';return true}
-    const label=result.kind==='macro-expanded-source'?result.name+' · 展開元'+
+    const sites=result.expansionSpan?' · 定義 L'+result.span.startLine+':'+result.span.startColumn+
+      ' / 呼出 L'+result.expansionSpan.startLine+':'+result.expansionSpan.startColumn:''
+    const label=(result.kind==='macro-expanded-source'?result.name+' · 展開元'+
       (result.origins?.length>1?'（先頭 / '+result.origins.length+'範囲）':''):
-      result.kind==='macro-source-candidate'?result.name+' · マクロ定義候補（展開未評価）':result.name+' の定義'
+      result.kind==='macro-source-candidate'?result.name+' · マクロ定義候補（展開未評価）':result.name+' の定義')+sites
     if(result.artifactId&&result.artifactId!==view.art){
       artifactTabs.openFile(result.artifactId,result.span.startLine,result.span)
       if(narrowViewport.matches&&$('workspace').dataset.mobileSplit!=='true')setMobilePane('right')
@@ -6115,22 +6252,6 @@ if(initial?.valid&&!initialLinked&&implementation(current).remoteId){
     const response=await fetch(browse+'impact-anchor/'+current.id+'?'+new URLSearchParams({anchorId:initial.id}))
     if(response.ok)initialLinked=await response.json()
   }catch{}
-}
-// Only restore on reload for this exact URL and snapshot.
-// A copied URL starts at its explicit linked location.
-const navigationType=performance.getEntriesByType('navigation')[0]?.type
-let savedPositions=null
-try{
-  savedPositions=JSON.parse(sessionStorage.getItem('sael.source-reload')||'null')
-  sessionStorage.removeItem('sael.source-reload')
-}catch{}
-if(navigationType==='reload'&&savedPositions?.revision===snapshot.snapshotId&&savedPositions.hash===location.hash){
-  for(const [id,p] of Object.entries(resumePanes(savedPositions.positions))){
-    if(!p.art)continue
-    const position={art:p.art,hash:p.hash,line:p.line,scroll:[p.x,p.offset]}
-    historySourcePositions.set(id,position)
-    artifactTabs.restorePosition(position);specTabs.restorePosition(position)
-  }
 }
 scheduleRender(artifactTabs.current||specTabs.current?undefined:initialSourceJump||(initialLinked?initial:undefined))
 

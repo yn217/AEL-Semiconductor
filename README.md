@@ -8,6 +8,8 @@
 
 [AEL 互換性の調査](docs/ael-interoperability.md)に、型の対応候補と未実装の互換範囲を整理しています。
 
+[機能別仕様索引](docs/specification-by-function.md)から既存の仕様書を参照できます。
+
 ## Workbench スクリーンショット
 
 同期 FIFO の DEMO fixture を使った実ブラウザ操作です。候補リンクと検証実行証跡は区別して表示しています。

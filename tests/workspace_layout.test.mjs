@@ -6,6 +6,13 @@ import * as L from '../viewer/state/workspace-layout.mjs'
     panes:[{artifactId:'SPEC-1',viewState:{scrollTop:12},sourceText:'secret'},{artifactId:'RTL-1'}],
     selectionId:'REQ-1',layoutMode:'stacked'}
   const result=L.workspaceMetadata(input,context)
+  // Existing comparison modes must survive a workspace save and reload.
+  for(const rightKind of ['rtl','spec','pattern','sva','log','test','evidence','impact']){
+    const saved=L.workspaceMetadata({...input,rightKind},context)
+    const restored=L.readWorkspaceMetadata({getItem:()=>JSON.stringify(saved.state)},context)
+    assert.equal(restored.state.rightKind,rightKind)
+  }
+  assert.equal(L.workspaceMetadata({...input,rightKind:'unknown'},context).state.rightKind,'rtl')
   assert.equal(result.status,'ok')
   assert.equal(JSON.stringify(result.state).includes('secret'),false)
   assert.equal(L.workspaceMetadata(input,{...context,projectId:'P2'}).status,'foreign')

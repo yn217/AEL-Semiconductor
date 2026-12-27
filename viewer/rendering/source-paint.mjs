@@ -1,16 +1,49 @@
 import {sourceColumns} from '../features/spec-rtl/source-window.mjs'
 import {visibleHighlights} from './span-index.js'
 
+// Packed indexes are immutable snapshots. Reuse the decoded spans for repeated
+// viewport paints without retaining source text or entire artifact revisions.
+const paintRows=new WeakMap()
+function cachedRows(index){
+  let rows=paintRows.get(index)
+  if(!rows){rows={entries:new Map(),count:0};paintRows.set(index,rows)}
+  return rows
+}
+function rememberPaint(rows,key,spans){
+  // Dense source lines are expensive to decode on every scroll. Retain them
+  // within the same global span budget instead of excluding them entirely.
+  if(!spans.length||spans.length>2048)return
+  const value=Object.freeze(spans.map(span=>Object.freeze(span)))
+  rows.entries.set(key,value);rows.count+=value.length
+  while(rows.entries.size>512||rows.count>16384){
+    const oldest=rows.entries.keys().next().value
+    rows.count-=rows.entries.get(oldest).length;rows.entries.delete(oldest)
+  }
+}
+
 // Resolve columns only when this row has a potential painted span.
 export function sourcePaintSpans(index,line,text){
   // UTF-16 length bounds the number of source columns. Most RTL rows have
   // no surrogate pairs, so this is already the exact query window.
   const limit=Math.min(text.length,4096)
+  // Surrogate pairs need column conversion. Cache only the direct BMP case.
+  const rows=index?.packed&&!/[\uD800-\uDBFF]/.test(text)?cachedRows(index):null
+  const key=rows?line+':'+limit:null
+  const cached=rows?.entries.get(key)
+  if(cached){
+    rows.entries.delete(key);rows.entries.set(key,cached)
+    return {spans:cached,columns:sourceColumns(text)}
+  }
   let visible=visibleHighlights(index,line,limit)
   if(!visible.length)return {spans:[],columns:null}
   const columns=sourceColumns(text)
   if(columns.length<limit)visible=visibleHighlights(index,line,columns.length)
-  return {spans:visible.map(anchor=>anchor.snapshot.span),columns}
+  const spans=visible.map(anchor=>anchor.snapshot.span)
+  if(rows){
+    rememberPaint(rows,key,spans)
+    return {spans:rows.entries.get(key)||spans,columns}
+  }
+  return {spans,columns}
 }
 
 // Return a single paint interval when the primary range does not split it.

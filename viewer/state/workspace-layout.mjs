@@ -99,7 +99,7 @@ export function workspaceMetadata(input,context){
   return {status:'ok',state:{formatVersion:1,projectId:context.projectId,
     context:{snapshotId:context.snapshotId,profileId:context.profileId},paneRatios:[...ratios],panes,
     layoutMode:input.layoutMode==='stacked'?'stacked':'split',
-    rightKind:['rtl','pattern','sva','test','evidence','impact'].includes(input.rightKind)?input.rightKind:'rtl',
+    rightKind:['rtl','spec','pattern','sva','log','test','evidence','impact'].includes(input.rightKind)?input.rightKind:'rtl',
     selectionId:identifier(input.selectionId)?input.selectionId:null,
     navigatorState:{collapsed:input.navigatorState?.collapsed===true}}}
 }

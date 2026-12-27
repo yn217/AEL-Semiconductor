@@ -1,6 +1,12 @@
 """Viewer source layout. Public URLs: every file under its new path, plus legacy flat URLs."""
 # legacy flat file name -> new path under viewer/ (the move ledger for DIR-04)
 MOVED = {
+    "run-ledger-view.mjs": "services/run-ledger-view.mjs",
+    "rtl-signal-compare.mjs": "features/spec-rtl/rtl-signal-compare.mjs",
+    "review-draft-history.mjs": "services/review-draft-history.mjs",
+    "review-evidence-checklist.mjs": "services/review-evidence-checklist.mjs",
+    "result-evidence-audit.mjs": "features/verification-plan/result-evidence-audit.mjs",
+    "external-integration.mjs": "features/external-integration.mjs",
     "exception-preview.mjs": "features/gap-review/exception-preview.mjs",
     "numeric-draft.mjs": "features/gap-review/numeric-draft.mjs",
     "timing-draft.mjs": "features/gap-review/timing-draft.mjs",
@@ -14,6 +20,10 @@ MOVED = {
     "human-review-view.mjs": "services/human-review.mjs",
     "workflow-navigator.mjs": "components/workflow-navigator.mjs",
     "engineering-workspaces.mjs": "components/engineering-workspaces.mjs",
+    "engineering-context.mjs": "features/workflow/engineering-context.mjs",
+    "engineering-context.css": "features/workflow/engineering-context.css",
+    "comparison-focus.mjs": "features/workflow/comparison-focus.mjs",
+    "comparison-focus.css": "features/workflow/comparison-focus.css",
     "scenario-contracts.mjs": "components/scenario-contracts.mjs",
     "selection-context.mjs": "state/selection-context.mjs",
     "status-badge.mjs": "components/status-badge.mjs",
@@ -138,6 +148,7 @@ MOVED = {
     "soc-evaluation-fixture.mjs": "features/contracts/soc-evaluation-fixture.mjs",
     "source-diff.js": "features/spec-rtl/source-diff.js",
     "impact-evidence-review.mjs": "features/spec-rtl/impact-evidence-review.mjs",
+    "impact-retest-draft.mjs": "features/spec-rtl/impact-retest-draft.mjs",
     "result-list-navigation.mjs": "components/result-list-navigation.mjs",
     "navigator-keyboard.mjs": "components/navigator-keyboard.mjs",
     "timing-navigation.mjs": "features/operation-combination/timing-navigation.mjs",
