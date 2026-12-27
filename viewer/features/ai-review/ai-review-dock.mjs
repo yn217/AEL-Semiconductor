@@ -1,4 +1,4 @@
-import {compareJudgments,conclusionLabel} from './ai-judgment-compare.mjs'
+import {createAiDecisionSession,renderAiEvidenceComparison} from './ai-judgment-evidence.mjs'
 import {aiDockPlacement,aiDockAvailableWidth,clampAiDockSize} from './ai-dock-placement.mjs'
 import {renderJudgmentList} from './ai-judgment-list.mjs'
 import {renderQuestionList} from './ai-question-list.mjs'
@@ -9,6 +9,7 @@ export function setupAiReviewDock(toggle,workspace,{snapshot,openEvidence}){
   panel.id='ai-review-dock';panel.hidden=true;panel.setAttribute('aria-label','AI判断一覧')
   toggle.setAttribute('aria-controls',panel.id);toggle.setAttribute('aria-expanded','false')
   const area=workspace.parentElement, results=new Map()
+  const decisionSession=createAiDecisionSession()
   let questions=[], splitterEl=null
   area.after(panel)
   let requirement=null, pinned=null, follow=true, preferredPlacement='right', placement='bottom', maximized=false, size=240, rightSize=280
@@ -55,28 +56,13 @@ export function setupAiReviewDock(toggle,workspace,{snapshot,openEvidence}){
       follow=!follow;pinned=follow?null:currentKey();render()
     })
     followButton.setAttribute('aria-pressed',String(follow))
-    header.append(title,right,bottom,maximize,followButton,close)
+    const task=button('AI実行の範囲を確認',()=>document.getElementById('ai-open')?.click())
+    task.title='別の実行画面で送信先と範囲を確認します。ここでは送信しません。'
+    header.append(title,right,bottom,maximize,followButton,task,close)
     const content=node('div','');content.className='ai-dock-content'
     const scope=currentKey(), rows=results.get(scope)||[]
     content.append(node('p',follow?'対象 · '+(requirement?.id||'未選択'):'固定対象 · '+scope.split('/').at(-1)))
-    if(rows.length>1){
-      const comparison=compareJudgments(rows), box=node('section','')
-      box.className='ai-judgment-compare';box.append(node('strong','複数AI判断の比較（多数決・自動承認なし）'))
-      if(comparison.inputDiffers)box.append(node('p','入力版が異なる回答があります。異なる版の値は比較せず別群で表示します。'))
-      for(const group of comparison.groups){
-        box.append(node('p','入力 '+String(group.inputDigest).slice(0,12)+' · '+conclusionLabel[group.conclusion]+' · '+group.models.join(', ')))
-        if(group.unlocated)box.append(node('p','位置未確認の根拠 · '+group.unlocated+' 件'))
-        for(const item of group.evidence){
-          const detail=node('details',''), heading=node('summary',(item.shared?'共通参照 ':'参照差 ')+item.artifactId+' L'+
-            item.span.startLine+'–'+item.span.endLine+' · '+item.models.join(', '))
-          detail.append(heading)
-          for(const finding of item.findings)detail.append(node('p',finding.model+' · '+(finding.category||'分類不明')+
-            ' · '+(finding.severity||'重大度不明')+'\n'+(finding.issue||'')+'\n影響 '+(finding.impact||'')))
-          box.append(detail)
-        }
-      }
-      content.append(box)
-    }
+    if(rows.length)content.append(renderAiEvidenceComparison(document,rows,{session:decisionSession,onEvidence:openEvidence}))
     content.append(renderJudgmentList(document,rows,{onEvidence:openEvidence}))
     content.append(renderQuestionList(document,questions.filter(q=>q.requirementId===scope.split('/').at(-1))))
     const splitter=node('div','');splitter.className='ai-dock-splitter';splitter.tabIndex=0
@@ -138,7 +124,8 @@ export function setupAiReviewDock(toggle,workspace,{snapshot,openEvidence}){
   window.addEventListener('sael:ai-review',({detail:result})=>{
     if(!result||result.snapshotId!==snapshot.snapshotId||result.profileId!==snapshot.profileId||!result.requirementId)return
     const scope=key(result.requirementId), rows=results.get(scope)||[]
-    results.delete(scope);results.set(scope,[...rows.filter(r=>r.inputDigest!==result.inputDigest||r.modelId!==result.modelId),result].slice(-20))
+    results.delete(scope);results.set(scope,[...rows.filter(r=>r.inputDigest!==result.inputDigest||
+      r.taskId!==result.taskId||r.modelId!==result.modelId),result].slice(-20))
     if(results.size>20)results.delete(results.keys().next().value)
     if(!follow||requirement?.id!==result.requirementId){follow=false;pinned=scope}
     show()

@@ -28,6 +28,7 @@ MOVED = {
     "selection-context.mjs": "state/selection-context.mjs",
     "status-badge.mjs": "components/status-badge.mjs",
     "ai-judgment-compare.mjs": "features/ai-review/ai-judgment-compare.mjs",
+    "ai-judgment-evidence.mjs": "features/ai-review/ai-judgment-evidence.mjs",
     "ai-judgment-list.mjs": "features/ai-review/ai-judgment-list.mjs",
     "ai-question-list.mjs": "features/ai-review/ai-question-list.mjs",
     "judgment-workbench.mjs": "features/judgment/judgment-workbench.mjs",
