@@ -1436,7 +1436,8 @@ function linkBar(r,result=implementation(r),offset=0){
   const items=(result.remoteId?targets:targets.slice(offset,offset+100)).map(({anchor:a,refs,count,allApproved,anyApproved,anyProposed,anyDirect,anyIndirect,anyActive,anyStale},index)=>{
     const ordinal=offset+index+1
     const position=ordinal+'/'+total
-    const detail=refs.slice(0,20).map(({ref,t,node})=>t.id+' / '+short(node)+' · '+ref.role+' · '+t.reviewState).join(' | ')+
+    const roles=[...new Set(refs.map(({ref})=>ref.role||'役割未登録'))]
+    const detail=refs.slice(0,20).map(({ref,t,node})=>t.id+' / '+short(node)+' · '+(ref.role||'役割未登録')+' · '+t.reviewState).join(' | ')+
       (count>20?' | 他 '+(count-20)+' 件':'')
     if(!a?.valid)return '<small>'+position+' · '+esc(detail)+' 未解決</small>'
     const file=db.get(a.artifact)
@@ -1444,7 +1445,8 @@ function linkBar(r,result=implementation(r),offset=0){
     const state=anyActive===false?'失効':anyApproved&&anyProposed?'承認済・候補':allApproved?'承認済':anyApproved?'承認済・要確認':'候補'
     const origin=direct&&(anyIndirect??refs.some(x=>x.node.id!==r.id))?'直接・子要求経由':direct?'直接':'子要求経由'
     const label=position+' · '+state+(anyStale&&anyActive?' · 失効を含む':'')+' · '+origin+
-      ' · '+(file?.path||a.artifact)+' L'+line(a)+' · '+refs[0].ref.role+' · rev '+(file?.revision??'未記録')
+      ' · '+(file?.path||a.artifact)+' L'+line(a)+' · '+roles.slice(0,4).join(' / ')+
+      (roles.length>4?' 他'+(roles.length-4)+'役割':'')+' · rev '+(file?.revision??'未記録')
     const context='profile '+snapshot.profileId+' · snapshot '+snapshot.snapshotId+' · '+detail
     return '<button title="'+esc(context)+'" '+(anyActive===false?'disabled':'data-id="'+a.id+'"')+'>'+esc(label)+
       (indirect?' · '+refs.slice(0,10).map(x=>short(x.node)).join(', ')+(count>10?' 他'+(count-10)+'件':''):'')+
@@ -5053,8 +5055,8 @@ async function showLinkReasons(index){
       panel.replaceChildren()
       for(const {ref,t,node} of rows){
         const article=document.createElement('article'), heading=document.createElement('strong'), reason=document.createElement('p')
-        heading.textContent=t.id+' · '+node.id+' · '+ref.role+' · '+(t.reviewState||'')
-        reason.textContent=t.rationale||'理由を取得できませんでした。'
+        heading.textContent=t.id+' · '+node.id+' · '+(ref.role||'役割未登録')+' · '+(t.reviewState||'')
+        reason.textContent=t.rationale?.trim()||'理由は未登録です。'
         const review=document.createElement('button')
         review.textContent='Traceをレビュー'
         review.onclick=()=>{

@@ -35,8 +35,13 @@ def main():
         anchor['snapshot']['contentHash'] = digest
         write(metadata / 'anchors/ANC-RTL-AUX-PTR.json', anchor)
         trace = read(metadata / 'traces/TR-RTL-003-C.json')
+        trace['anchors'][0]['role'] = 'state_update'
+        trace['anchors'][1]['role'] = 'output'
+        trace['anchors'].append(dict(anchorId='ANC-RTL-WR-ACCEPT', role='acceptance', order=2))
+        trace['rationale'] = 'fixture: write control and memory update'
+        write(metadata / 'traces/TR-RTL-003-C.json', trace)
         trace.update(id='TR-RTL-003-C-AUX', to={'id': 'ART-RTL-AUX'},
-                     anchors=[dict(anchorId='ANC-RTL-AUX-PTR', role='implementation', order=0)])
+                     anchors=[dict(anchorId='ANC-RTL-AUX-PTR', role='prohibition', order=0)], rationale=' ')
         write(metadata / 'traces/TR-RTL-003-C-AUX.json', trace)
 
         with local_server(project) as url, sync_playwright() as pw:
@@ -48,20 +53,29 @@ def main():
                 page.locator('#jump').select_option('REQ-FIFO-003-C')
                 page.locator('#right-kind').select_option('rtl')
                 links = page.locator('#links button[data-id]')
-                expect(links).to_have_count(3)
+                expect(links).to_have_count(4)
                 ids = links.evaluate_all('els => els.map(e => e.dataset.id)')
-                assert set(ids) == {'ANC-RTL-WR-GUARD', 'ANC-RTL-WR-MEM', 'ANC-RTL-AUX-PTR'}, ids
+                roles = {'ANC-RTL-WR-GUARD': 'state_update', 'ANC-RTL-WR-MEM': 'output',
+                         'ANC-RTL-WR-ACCEPT': 'acceptance', 'ANC-RTL-AUX-PTR': 'prohibition'}
+                assert set(ids) == set(roles), ids
                 labels = links.evaluate_all('els => els.map(e => e.textContent)')
                 for index, label in enumerate(labels):
-                    assert f'{index + 1}/3' in label and 'implementation' in label, label
+                    assert f'{index + 1}/4' in label and roles[ids[index]] in label, label
                 expected = {'ANC-RTL-WR-GUARD': 'end else if (wr_accept) begin',
                             'ANC-RTL-WR-MEM': 'mem[wr_ptr] <= wr_data;',
+                            'ANC-RTL-WR-ACCEPT': 'assign wr_accept = rst_n && wr_en && !full;',
                             'ANC-RTL-AUX-PTR': 'wr_ptr <= next_ptr(wr_ptr);'}
                 for anchor_id in ids:
                     page.locator(f'#links button[data-id="{anchor_id}"]').click()
                     expect(page.locator('#rtl mark').filter(has_text=expected[anchor_id]).first).to_be_visible()
                     if anchor_id == 'ANC-RTL-AUX-PTR':
                         expect(page.locator('#right-file')).to_contain_text('fifo_aux.sv')
+                    page.locator(f'button[data-link-reasons]').nth(ids.index(anchor_id)).click()
+                    dialog = page.get_by_role('dialog', name='関連リンクの根拠')
+                    expect(dialog.locator('article strong')).to_contain_text(roles[anchor_id])
+                    expect(dialog.locator('article p')).to_have_text(
+                        '理由は未登録です。' if anchor_id == 'ANC-RTL-AUX-PTR' else 'fixture: write control and memory update')
+                    dialog.get_by_role('button', name='閉じる').click()
                 page.locator('#right-kind').select_option('sva')
                 expect(page.locator('#jump')).to_have_value('REQ-FIFO-003-C')
             finally:
