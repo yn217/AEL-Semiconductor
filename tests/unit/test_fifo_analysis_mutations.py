@@ -42,6 +42,14 @@ class AnalysisMutationTest(unittest.TestCase):
         for name in ('ANC-RTL-WR-ACCEPT', 'ANC-RTL-RD-ACCEPT', 'ANC-RTL-WRAP'):
             self.assertEqual(resolver.resolve(source, anchor(name))['status'], 'resolved', name)
 
+    def test_mut01_accept_condition_change_is_stale_not_functional_fail(self):
+        self.assertNotIn('ART-RTL', model_loader.load(self.root).stale)
+        source = self.mutate('rtl/sync_fifo.sv', lambda s: s.replace('wr_en && !full;', 'wr_en && full;', 1))
+        model = model_loader.load(self.root)
+        self.assertIn('ART-RTL', model.stale)
+        self.assertNotEqual(resolver.resolve(source, anchor('ANC-RTL-WR-ACCEPT'))['status'], 'resolved')
+        self.assertFalse(any(model.execution.get(r) == 'fail' for r in model.execution))
+
     def test_mut09_sva_antecedent_change_is_stale_not_functional_fail(self):
         self.mutate('verif/fifo_sva.sv', lambda s: s.replace(GUARD, 'rst_n && !full && wr_en |->', 1))
         model = model_loader.load(self.root)
@@ -120,6 +128,15 @@ class EvidenceMutationTest(unittest.TestCase):
         requirement, run = self.state()
         self.assertEqual(requirement, 'stale')
         self.assertNotEqual(run, 'current')
+
+    def test_mut12_deleted_log_file_is_missing_not_current_success(self):
+        self.assertEqual(self.state()[1], 'current')
+        self.log.unlink()
+        self.model = model_loader.load(self.root)
+        self.model.by_kind['EvidenceRun'].append(self.run)
+        requirement, run = self.state()
+        self.assertNotEqual(run, 'current')
+        self.assertNotEqual(requirement, 'pass')
 
     def test_mut12_removed_evidence_is_not_current_success(self):
         self.run['artifacts'] = []

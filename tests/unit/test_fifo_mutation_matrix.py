@@ -6,11 +6,13 @@ ROOT = Path(__file__).resolve().parents[2]
 
 BEHAVIOUR = {f'MUT-{i:02d}' for i in range(1, 9)}
 ANALYSIS = {
+    'MUT-01': ['test_mut01_accept_condition_change_is_stale_not_functional_fail'],
     'MUT-09': ['test_mut09_sva_antecedent_change_is_stale_not_functional_fail'],
     'MUT-10': ['test_mut10_leading_comments_move_the_range_only'],
     'MUT-11': ['test_mut11_duplicate_is_ambiguous_and_deleted_is_missing',
                'test_mut11_deleted_range_is_not_relocated'],
     'MUT-12': ['test_mut12_changed_version_is_stale_and_not_counted',
+               'test_mut12_deleted_log_file_is_missing_not_current_success',
                'test_mut12_removed_evidence_is_not_current_success'],
 }
 

@@ -19,6 +19,7 @@ sys.path.insert(0, str(ROOT))
 import serve
 
 FAKE_TOTAL = "5000"
+EVIDENCE = ROOT / "evidence" / "browser"
 
 
 def main():
@@ -85,11 +86,13 @@ def run(browser, port):
     # Before any matrix page returns: target count shown, nothing evaluated yet.
     expect(status).to_contain_text(f"対象 {FAKE_TOTAL} 件 · 評価済み なし · 未評価 1–{FAKE_TOTAL} · 評価中", timeout=30000)
     expect(stop).to_be_enabled()
+    steps = [snapshot(page, dialog, status, "開始直後・最初の集計応答前", log)]
     wait_held(page, held, 0)
     release(held, 0)
 
     # First page evaluated: evaluated and unevaluated ranges are distinct.
     expect(status).to_contain_text(f"評価済み 1–1000 · 未評価 1001–{FAKE_TOTAL} · 評価中", timeout=30000)
+    steps.append(snapshot(page, dialog, status, "1ページ目を評価後", log))
     wait_held(page, held, 1000)
 
     stop.click()
@@ -103,6 +106,8 @@ def run(browser, port):
     cells = dialog.locator('tbody td button')
     assert cells.count() >= 1, "rows fetched before the stop must stay visible"
     before = dialog.locator('tbody').inner_text()
+    steps.append(snapshot(page, dialog, status, "停止直後（2ページ目は未応答）", log))
+    dialog.screenshot(path=str(EVIDENCE / "decision-matrix-stop-stopped.png"))
 
     # The late response arrives after the stop and must not change anything.
     release(held, 1000)
@@ -110,7 +115,25 @@ def run(browser, port):
     assert status.inner_text() == text
     assert dialog.locator('tbody').inner_text() == before
     assert log == [0, 1000], log
+    steps.append(snapshot(page, dialog, status, "遅延応答の後", log))
+    EVIDENCE.mkdir(parents=True, exist_ok=True)
+    (EVIDENCE / "decision-matrix-stop-probe.json").write_text(json.dumps({
+        "fixture": "examples/sync_fifo",
+        "browser": f"msedge {browser.version}",
+        "fakeTotal": int(FAKE_TOTAL),
+        "requestStarts": log,
+        "steps": steps,
+    }, ensure_ascii=False, indent=2), encoding="utf-8")
     page.close()
+
+
+def snapshot(page, dialog, status, label, log):
+    return {
+        "step": label,
+        "status": status.inner_text(),
+        "cellCount": dialog.locator('tbody td button').count(),
+        "requestStarts": list(log),
+    }
 
 
 def wait_held(page, held, start):
