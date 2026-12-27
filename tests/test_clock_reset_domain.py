@@ -55,7 +55,8 @@ class CrossingTests(unittest.TestCase):
     def test_multibit_independent_vs_coherent(self):
         self.assertEqual(crd.check_coherence({"width": 8, "transferKind": "multibit"})["coherence"],
                          "independent_bits")
-        self.assertEqual(crd.check_coherence({"width": 8, "transferKind": "gray"})["coherence"], "coherent")
+        self.assertEqual(crd.check_coherence({"width": 8, "transferKind": "gray", "structure": ["gray_encoder"]})["coherence"],
+                         "coherent")
         self.assertEqual(crd.check_coherence({"width": 1, "transferKind": "level"})["coherence"], "single_bit")
         self.assertEqual(crd.check_coherence({"transferKind": "gray"})["coherence"], "unknown")
         self.assertEqual(crd.check_coherence({"width": 4})["coherence"], "unknown")
@@ -101,7 +102,8 @@ class GatingTests(unittest.TestCase):
             {"id": "x", "kind": "other"}])
         self.assertEqual(res[0]["status"], "unknown")
         self.assertEqual(codes(res[0]), ["testEnableSpec_missing"])
-        self.assertEqual(res[1]["status"], "ok")
+        self.assertEqual(res[1]["status"], "unknown")
+        self.assertEqual(codes(res[1]), ["rtl_not_compared"])
         self.assertEqual(codes(res[2]), ["kind_unknown"])
 
 
@@ -223,6 +225,15 @@ class BoundaryTests(unittest.TestCase):
         self.assertEqual(r["relation"], "unknown")
         r = crd.check_domain_relations(clocks, [{"a": "B", "b": "A", "relation": "sync", "mode": "m"}])[0]
         self.assertEqual(r["relation"], "sync")
+
+    def test_declared_coherent_without_structure_is_unknown(self):
+        r = crd.check_coherence({"width": 8, "transferKind": "gray"})
+        self.assertEqual((r["coherence"], codes(r)), ("unknown", ["coherence_unconfirmed"]))
+
+    def test_clock_mux_with_rtl_confirmed_is_ok(self):
+        g = crd.check_gating([{"id": "m", "kind": "clock_mux", "switchCondition": "sel", "glitchFree": True,
+                               "rtlSelect": "sel", "rtlGlitchFreeStructure": True}])[0]
+        self.assertEqual((g["status"], g["diagnostics"]), ("ok", []))
 
     def test_reset_stage_counts(self):
         self.assertEqual(crd.check_reset_deassert({"syncStages": 3, "targetClockRunning": True})["completion"],

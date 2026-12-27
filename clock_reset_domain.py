@@ -129,8 +129,11 @@ def check_coherence(crossing):
     if width == 1:
         return {"coherence": "single_bit", "diagnostics": []}
     if kind in COHERENT_KINDS:
-        return {"coherence": "coherent", "basis": classify_crossing_detail(crossing)["basis"],
-                "safety": "not_proven", "diagnostics": []}
+        basis = classify_crossing_detail(crossing)["basis"]
+        if basis == "declared_only":
+            return {"coherence": UNKNOWN, "diagnostics": [_diag(
+                "coherence_unconfirmed", "coherent transfer declared but not confirmed by RTL structure")]}
+        return {"coherence": "coherent", "basis": basis, "safety": "not_proven", "diagnostics": []}
     if kind in ("multibit", "level", "pulse"):
         return {"coherence": "independent_bits", "diagnostics": [_diag(
             "multibit_independent_sync", "multi-bit bus synchronized per bit; coherence not guaranteed")]}
@@ -216,9 +219,10 @@ def check_gating(gating):
         else:
             diags.append(_diag("kind_unknown", "unsupported gating kind"))
             compared = False
-        ok = not diags and (compared or kind == "clock_mux")
+        if not diags and not compared:
+            diags.append(_diag("rtl_not_compared", "no RTL value to compare; not confirmed"))
         out.append({"id": g.get("id"), "kind": kind, "rtlCompared": compared,
-                    "status": "ok" if ok else UNKNOWN, "diagnostics": diags})
+                    "status": "ok" if not diags else UNKNOWN, "diagnostics": diags})
     return out
 
 
