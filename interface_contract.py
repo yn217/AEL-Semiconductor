@@ -560,6 +560,7 @@ def connections(hierarchy_page):
         for b in keys[x + 1:]:
             if _overlaps(a, b):
                 flagged.update((a, b))
+    context = {"snapshot": hierarchy_page.get("snapshot"), "profile": hierarchy_page.get("profile")}
     items = []
     for key, endpoints in nets.items():
         name, low, high = key
@@ -574,6 +575,7 @@ def connections(hierarchy_page):
             "id": f"{hierarchy_page['module']}:{slice_text}",
             "net": name, "slice": None if low is None else [low, high],
             "endpoints": endpoints,
+            "context": context,
             "sides": {"rtl": "available", "spec": "unknown", "sva": "unknown"},
             "direction": "unknown", "compatibility": "unknown",
             "reason": "no reviewed producer/consumer contract",

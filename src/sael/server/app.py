@@ -6005,7 +6005,8 @@ class Handler(BaseHTTPRequestHandler):
                 result = hierarchy.children(model, module, int(start), int(size), params.get("signal"))
                 if url.path.startswith("/api/v1/interface-contract/"):
                     import interface_contract
-                    result = interface_contract.connections(result)
+                    result = interface_contract.connections(
+                        {**result, "snapshot": model.snapshot_id, "profile": model.profile})
                 return self.send(encode(dict(snapshotId=model.snapshot_id, profileId=model.profile, data=result)))
             model = next((m for m in versions if m.snapshot_id == params.get("snapshot")),versions[0])
             with self.state.view_lock if not hasattr(model,"view") else nullcontext():

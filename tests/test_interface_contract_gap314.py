@@ -97,21 +97,27 @@ class IfAt04Handshake(unittest.TestCase):
 
 
 class IfAt07NavigationData(unittest.TestCase):
-    # データ側のみ。RTL該当行・SVAへの移動はビューワー側と実ブラウザ試験が必要で未達。
     def test_each_endpoint_carries_its_source_anchor(self):
         items = [edge("a", "x", [("p", "n")], sourceAnchors=["a.md#L3"]),
                  edge("b", "y", [("q", "n")], sourceAnchors=["b.md#L9"])]
         endpoints = connections(page(items))["items"][0]["endpoints"]
         self.assertEqual([e.get("sourceAnchors") for e in endpoints], [["a.md#L3"], ["b.md#L9"]])
 
+    # 未達: spec/SVA側は審査済み契約データが無く unknown のまま。失敗として残す。
+    def test_spec_and_sva_sides_are_navigable(self):
+        items = [edge("a", "x", [("p", "n")]), edge("b", "y", [("q", "n")])]
+        sides = connections(page(items))["items"][0]["sides"]
+        self.assertEqual((sides["spec"], sides["sva"]), ("available", "available"))
+
 
 class IfAt08ProfileReevaluation(unittest.TestCase):
-    # データ側のみ。viewerのprofile固定(rtl-structure)とstale表示は未達。
-    def test_result_records_profile_so_change_is_visible(self):
+    def test_items_carry_the_profile_they_were_evaluated_under(self):
         items = [edge("a", "x", [("p", "n")]), edge("b", "y", [("q", "n")])]
-        r1 = connections(page(items, profile="p1"))
-        r2 = connections(page(items, profile="p2"))
-        self.assertNotEqual(r1.get("profile"), r2.get("profile"))
+        r1 = connections(page(items, snapshot="s1", profile="p1"))
+        r2 = connections(page(items, snapshot="s1", profile="p2"))
+        self.assertEqual(r1["items"][0]["context"], {"snapshot": "s1", "profile": "p1"})
+        self.assertNotEqual(r1["items"][0]["context"], r2["items"][0]["context"])
+        self.assertEqual(r2["profile"], "p2")
 
 
 if __name__ == "__main__":
