@@ -14,7 +14,8 @@ SAME_EDGE_ORDER = {None: None, "hw_set": ("hw", "sw"), "sw_clear": ("sw", "hw")}
 class UntraceableFixture(ValueError):
     def __init__(self, findings):
         self.findings = findings
-        super().__init__("fixture is not traceable: " + ", ".join(sorted({f["code"] for f in findings})))
+        where = sorted(f["code"] + ("@" + f["anchorRef"] if "anchorRef" in f else "") for f in findings)
+        super().__init__("fixture is not traceable: " + ", ".join(where))
 
 
 def _pick(fields, name):

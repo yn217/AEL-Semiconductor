@@ -102,6 +102,7 @@ class CsrInterruptTrace(unittest.TestCase):
         with self.assertRaises(t.UntraceableFixture) as refused:
             run([EN, dict(PE, name="IRQ_EN")], [dict(hwEvent=True)])
         self.assertIn(("DUPLICATE_NAME", "ANC-PEND"), [(f["code"], f.get("anchorRef")) for f in refused.exception.findings])
+        self.assertIn("DUPLICATE_NAME@ANC-PEND", str(refused.exception))
 
     def test_rw_pending_sw_write_and_hw_event_is_decided_only_by_priority(self):
         rw, role = dict(PE, access="RW"), dict(field="IRQ_PEND", expectedAccess="RW")
