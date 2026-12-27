@@ -18,6 +18,8 @@ assert.equal(formatNumeric(1,'unknown','hex'),'unknown')
 assert.equal(formatNumeric(1,8,'octal'),'unknown')
 assert.equal(formatNumeric('x',8,'hex'),'unknown')
 assert.equal(formatNumeric(1,8,'real',-1),'unknown')
+assert.equal(formatNumeric(64,8,'real'),'unknown')
+assert.equal(traceRow({input:64,width:8},'real').input,'unknown')
 assert.deepEqual(traceRow({input:3,intermediate:null,expected:5,actual:200,width:8},'unsigned'),{input:'3',intermediate:'unknown',expected:'5',actual:'200'})
 
 // view rows

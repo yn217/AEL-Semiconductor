@@ -10,7 +10,7 @@ import datapath_numeric_model as m
 SNAPSHOT = {'contentHash': 'b' * 64, 'span': {'startLine': 1, 'startColumn': 1, 'endLine': 2, 'endColumn': 1}}
 ANCHOR = {'id': 'ANC-1', 'artifact': 'ART-1', 'anchorKind': 'md_block',
           'locator': {'type': 'md_block', 'fingerprint': 'a' * 64}, 'snapshot': SNAPSHOT}
-COMMON = {'snapshotId': 'snap1', 'profileId': 'default', 'anchor': ANCHOR}
+COMMON = {'snapshotId': 'snap1', 'profileId': 'default', 'reviewState': m.UNKNOWN, 'anchor': ANCHOR}
 
 
 def fmt(**kw):
@@ -43,6 +43,13 @@ def budget(**kw):
     return r
 
 
+def refvec(**kw):
+    r = {'id': 'RV-1', 'type': 'ReferenceVector', 'modelVersion': '1.0', 'dependency': m.UNKNOWN,
+         'precision': 'int64', 'seed': 7, 'inputDigest': m.UNKNOWN, **COMMON}
+    r.update(kw)
+    return r
+
+
 class DatapathNumericTest(unittest.TestCase):
     def test_references_cannot_cross_snapshot_or_profile(self):
         self.assertTrue(m.check_references([fmt(profileId='other'), op()]))
@@ -52,7 +59,7 @@ class DatapathNumericTest(unittest.TestCase):
         self.assertTrue(m.validate_record(fmt(scale=float('nan'))))
 
     def test_valid_records_with_optional_instance_anchor(self):
-        for r in (fmt(instance='top.u0'), op(), stage(), budget()):
+        for r in (fmt(instance='top.u0'), op(), stage(), budget(), refvec()):
             self.assertEqual(m.validate_record(r, 'snap1', 'default'), [])
 
     def test_unknown_is_accepted_and_reported_unresolved(self):
@@ -137,7 +144,8 @@ class DatapathNumericTest(unittest.TestCase):
         self.assertTrue(m.check_references([fmt(), eb, op(resultRef='EB-2')]))
         self.assertTrue(m.check_references([fmt(), eb, op(intermediateFormats=['EB-2'])]))
         self.assertTrue(m.check_references([fmt(), eb, stage(inputRefs=['EB-2'])]))
-        self.assertEqual(m.check_references([fmt(), eb, op(referenceModelRef='EB-2')]), [])
+        self.assertTrue(m.check_references([fmt(), eb, op(referenceModelRef='EB-2')]))
+        self.assertEqual(m.check_references([fmt(), refvec(), op(referenceModelRef='RV-1')]), [])
 
     def test_reference_model_ref_must_resolve(self):
         errs = m.check_references([fmt(), op(referenceModelRef='NOPE')])
@@ -160,6 +168,30 @@ class DatapathNumericTest(unittest.TestCase):
         kept, rejected = m.admit(records, 'snap1', 'default')
         self.assertEqual([r['id'] for r in rejected], ['OP-1'])
         self.assertEqual(len(kept), 3)
+
+    def test_review_state_is_required_and_nonempty(self):
+        r = fmt()
+        del r['reviewState']
+        self.assertTrue(m.validate_record(r))
+        self.assertTrue(m.validate_record(fmt(reviewState='')))
+        self.assertTrue(m.validate_record(fmt(reviewState=1)))
+        self.assertEqual(m.validate_record(fmt(reviewState='candidate')), [])
+
+    def test_reference_vector_fields_are_required(self):
+        for name in m.FIELDS['ReferenceVector']:
+            r = refvec()
+            del r[name]
+            self.assertTrue(m.validate_record(r), name)
+        self.assertTrue(m.validate_record(refvec(seed=True)))
+        self.assertTrue(m.validate_record(refvec(extra=1)))
+        self.assertEqual(m.validate_record(refvec(dependency='numpy', inputDigest='c' * 64)), [])
+
+    def test_records_without_version_scope_are_rejected_not_kept_as_current(self):
+        no_snapshot = {k: v for k, v in fmt().items() if k != 'snapshotId'}
+        no_profile = {k: v for k, v in fmt().items() if k != 'profileId'}
+        kept, rejected = m.admit([no_snapshot, no_profile], 'snap1', 'default')
+        self.assertEqual(kept, [])
+        self.assertEqual([r['id'] for r in rejected], ['FMT-1', 'FMT-1'])
 
     def test_schema_matches_field_lists(self):
         schema = json.loads((ROOT / 'contracts/schemas/datapath-numeric-candidate.schema.json').read_text(encoding='utf-8'))

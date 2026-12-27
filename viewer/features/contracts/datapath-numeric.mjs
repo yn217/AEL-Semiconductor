@@ -1,5 +1,5 @@
 // Radix switching for numeric trace rows. Values come from Core; unknown stays unknown.
-export function formatNumeric(value,width,radix,fractionBits=0){
+export function formatNumeric(value,width,radix,fractionBits){
   if(value==null||!Number.isInteger(width)||width<1||width>4096||
      (typeof value==='number'&&!Number.isSafeInteger(value)))return 'unknown'
   let v

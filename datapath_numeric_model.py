@@ -11,8 +11,9 @@ FIELDS = {
     'PipelineStage': ('inputRefs', 'outputRefs', 'acceptEvent', 'produceEvent', 'stallRule', 'flushRule',
                       'latency', 'ii'),
     'ErrorBudget': ('metric', 'limit', 'domain', 'zeroReferencePolicy'),
+    'ReferenceVector': ('modelVersion', 'dependency', 'precision', 'seed', 'inputDigest'),
 }
-COMMON = ('id', 'type', 'snapshotId', 'profileId')
+COMMON = ('id', 'type', 'snapshotId', 'profileId', 'reviewState')
 ID_RE = re.compile(r'^[A-Z][A-Z0-9_-]*$')
 PROFILE_RE = re.compile(r'^[A-Za-z0-9_.-]+$')
 HASH_RE = re.compile(r'^[a-f0-9]{64}$')
@@ -20,7 +21,7 @@ ANCHOR_KINDS = {'md_block', 'sv_ast', 'range', 'pattern_field'}
 REF_LISTS = {'operandRefs', 'intermediateFormats', 'inputRefs', 'outputRefs'}
 REF_SCALARS = {'resultRef', 'referenceModelRef'}
 REF_TYPES = {'operandRefs': 'DataFormat', 'intermediateFormats': 'DataFormat', 'inputRefs': 'DataFormat',
-             'outputRefs': 'DataFormat', 'resultRef': 'DataFormat'}
+             'outputRefs': 'DataFormat', 'resultRef': 'DataFormat', 'referenceModelRef': 'ReferenceVector'}
 ERROR_METRICS = {'abs', 'rel', 'ulp', 'bit_exact'}
 NONNEG_INTS = {'fractionBits', 'latency', 'ii'}
 POSITIVE_INTS = {'width', 'laneCount'}
@@ -116,6 +117,8 @@ def validate_record(record, expected_snapshot=None, expected_profile=None):
         errors.append('snapshotId: differs from the pinned snapshot')
     if expected_profile is not None and record.get('profileId') != expected_profile:
         errors.append('profileId: differs from the selected profile')
+    if 'reviewState' in record and not (isinstance(record['reviewState'], str) and record['reviewState']):
+        errors.append('reviewState: non-empty string or "unknown" required')
     if 'instance' in record and not (isinstance(record['instance'], str) and record['instance']):
         errors.append('instance: non-empty string required')
     if 'anchor' not in record:
@@ -169,10 +172,14 @@ def check_references(records):
 
 
 def admit(records, snapshot_id, profile_id):
-    """Split records into kept and rejected; only records of the pinned snapshot/profile are validated here."""
+    """Split records into kept and rejected; records without a version scope are rejected, not treated as current."""
     kept, rejected = [], []
     for r in records:
-        if isinstance(r, dict) and (r.get('snapshotId'), r.get('profileId')) == (snapshot_id, profile_id):
+        if not isinstance(r, dict):
+            kept.append(r)
+            continue
+        scope_known = isinstance(r.get('snapshotId'), str) and isinstance(r.get('profileId'), str)
+        if not scope_known or (r.get('snapshotId'), r.get('profileId')) == (snapshot_id, profile_id):
             errors = validate_record(r, snapshot_id, profile_id)
             if errors:
                 rejected.append({'id': r.get('id'), 'errors': errors})

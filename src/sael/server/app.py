@@ -4192,7 +4192,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.error(409, "Reload the snapshot")
             if request_url.query:
                 return self.error(400, "Unexpected query")
-            kinds = ("DataFormat", "NumericOperation", "PipelineStage", "ErrorBudget")
+            kinds = ("DataFormat", "NumericOperation", "PipelineStage", "ErrorBudget", "ReferenceVector")
             admitted, rejected = {}, []
             for kind in kinds:
                 admitted[kind], found = datapath_numeric_model.admit(
