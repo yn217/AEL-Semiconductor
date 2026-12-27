@@ -54,7 +54,7 @@ import {comparePresets,comparisonPreset,initialComparisonCheckpoint} from '../fe
 import {setupWorkNavigator} from '../components/navigator.js'
 import {createHighlightJobs} from '../rendering/highlight-jobs.mjs'
 import {createSourceLoadQueue,supersedesSourceRequest} from '../state/source-load-queue.mjs'
-import {svWindowAnalysis,renderSvSlice} from '../rendering/sv-lex.mjs'
+import {svWindowAnalysis,renderSvSlice,createSvSliceRenderer} from '../rendering/sv-lex.mjs'
 import {prepareSvAnalysis} from '../rendering/sv-lex-jobs.mjs'
 import {codeIndentGuides} from '../rendering/code-indent.mjs'
 import {setupSvFolding} from '../rendering/sv-folding.mjs'
@@ -557,7 +557,7 @@ columnDialog.querySelector('[data-next]').onclick=()=>{if(columnNext)showColumns
 setupHierarchy($('topology'),snapshot.snapshotId,snapshot.session,(artifact,line)=>{
   rightKind='rtl';follow=false;assertions=false
   render();load('rtl',artifact,[],line)
-})
+},snapshot.profileId)
 const profileHierarchy=document.createElement('button')
 profileHierarchy.textContent='プロファイル階層'
 profileHierarchy.hidden=!(snapshot.profile?.topModules||[]).length
@@ -570,7 +570,7 @@ profileHierarchy.onclick=()=>{
   panel.append(explorer);dialog.append(close,panel);document.body.append(dialog)
   setupHierarchy(panel,snapshot.snapshotId,snapshot.session,(artifact,line)=>{
     dialog.close();rightKind='rtl';follow=false;assertions=false;render();load('rtl',artifact,[],line)
-  })
+  },snapshot.profileId)
   dialog.onclose=()=>dialog.remove();dialog.showModal()
   // Each configured top is independently selectable even without Component records.
   for(const top of snapshot.profile.topModules){
@@ -3218,7 +3218,7 @@ async function loadSource(id,art,active,requested,preserveScroll=false,windowMov
   else pane.innerHTML=controls+source(art,active,rows,first,selectedIndex,mappedLines,truncated,fenced,file.artifactKind,codeTokens,tables,primary)
   invalidateMappedRows(pane)
   syncMappedTabStop(pane)
-  syncMarkdownCellTabStops(pane)
+  if(file.artifactKind==='spec'&&formattedMarkdown)syncMarkdownCellTabStops(pane)
   if(renderMetrics){
     window.dispatchEvent(new CustomEvent('sael:render-phase',{detail:{phase:id+'-prepare',ms:domStarted-started}}))
     window.dispatchEvent(new CustomEvent('sael:render-phase',{detail:{phase:id+'-dom',ms:performance.now()-domStarted}}))
@@ -3580,12 +3580,13 @@ function source(art,active,rows,first,selectedIndex,mappedLines=null,truncated=n
     }
     const cuts=[...new Set([0,length,...events.keys()])].sort((a,b)=>a-b)
     let covering=0, traceCovering=0
+    const renderSlice=markdown||plain?null:createSvSliceRenderer(text,syntaxRows[i],esc)
     const content=cuts.slice(1).map((end,j)=>{
       const start=cuts[j]
       covering+=events.get(start)||0
       traceCovering+=traceEvents?.get(start)||0
       const from=columns.offsetAt(start), to=columns.offsetAt(end)
-      const rendered=markdown||plain?esc(text.slice(from,to)):renderSvSlice(text,syntaxRows[i],from,to,esc)
+      const rendered=renderSlice?renderSlice(from,to):esc(text.slice(from,to))
       const trace=traceCount>0&&(traceCount===intervals.length||traceCovering>0)
       return covering>0?'<mark'+(start>=primaryStart&&start<primaryEnd?' class="primary-link"':'')+
         (trace?' data-trace-paint':'')+'>'+rendered+'</mark>':rendered
@@ -5678,7 +5679,7 @@ async function openCatalogItem(id,impact=null){
         setupHierarchy(panel,snapshot.snapshotId,snapshot.session,(artifact,line)=>{
           dialog.close();rightKind='rtl';follow=false;assertions=false
           render();load('rtl',artifact,[],line)
-        })
+        },snapshot.profileId)
         dialog.onclose=()=>dialog.remove()
         dialog.showModal();launch.click();return
       }

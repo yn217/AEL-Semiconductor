@@ -901,27 +901,38 @@ class Source:
         return dict(rows=list(rows), truncated=list(truncated))
 
     def _preview_reusing(self, first, size):
-        """Reuse the largest cached overlap while keeping every read version-bound."""
+        """Reuse the union of cached windows, reading only uncovered gaps."""
         end = min(self.lines + 1, first + size)
-        best = None
         with self._cache_lock:
-            for (start, _), (rows, truncated, _) in self._preview_pages.items():
-                lo, hi = max(first, start), min(end, start + len(rows))
-                if hi > lo and (best is None or hi - lo > best[1] - best[0]):
-                    best = lo, hi, start, rows, truncated
-        if best is None:
+            pages = [(start, start + len(rows), rows, truncated)
+                     for (start, _), (rows, truncated, _) in self._preview_pages.items()
+                     if start < end and start + len(rows) > first]
+        if not pages:
             return self._preview(first, size)
-        lo, hi, start, rows, truncated = best
         # Cached text may outlive a file replacement, including a fully covered request.
         with self.path.open('rb') as stream:
             self.check(stream)
-        prefix = self._preview(first, lo - first) if lo > first else dict(rows=[], truncated=[])
-        suffix = self._preview(hi, end - hi) if hi < end else dict(rows=[], truncated=[])
+        result, truncated_lines = [], []
+        cursor = first
+        pages.sort(key=lambda page: page[0])
+        while cursor < end:
+            covering = max((page for page in pages if page[0] <= cursor < page[1]),
+                           key=lambda page: page[1], default=None)
+            if covering is None:
+                stop = min((page[0] for page in pages if page[0] > cursor), default=end)
+                stop = min(stop, end)
+                gap = self._preview(cursor, stop - cursor)
+                result.extend(gap['rows'])
+                truncated_lines.extend(gap['truncated'])
+            else:
+                start, last, rows, truncated = covering
+                stop = min(last, end)
+                result.extend(rows[cursor - start:stop - start])
+                truncated_lines.extend(line for line in truncated if cursor <= line < stop)
+            cursor = stop
         with self.path.open('rb') as stream:
             self.check(stream)
-        return dict(rows=prefix['rows'] + list(rows[lo - start:hi - start]) + suffix['rows'],
-                    truncated=prefix['truncated'] + [line for line in truncated if lo <= line < hi]
-                    + suffix['truncated'])
+        return dict(rows=result, truncated=truncated_lines)
 
     def _preview(self, first, size):
         """Read bounded line prefixes, consuming long lines in chunks."""

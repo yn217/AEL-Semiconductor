@@ -19,6 +19,12 @@ export function confirmedBulkTargets(targets,checked,commonConfirmed){
   return targets.filter(id=>checked.has(id))
 }
 
+// A refreshed queue may reorder rows. Restore only the same versioned target.
+export function refreshedReviewIndex(items,previous){
+  if(!previous||!Array.isArray(items))return -1
+  return items.findIndex(row=>row.target===previous.target&&row.version===previous.version)
+}
+
 export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEvidence}){
   const d=document.createElement('dialog');d.className='decision-preview'
   d.style.cssText='width:min(1250px,94vw);max-width:94vw;max-height:90vh;overflow:auto'
@@ -35,7 +41,9 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
     '<section aria-label="根拠原文の比較"><nav><button data-excerpt-prev disabled>前の原文範囲</button> <span data-excerpt-position></span> <button data-excerpt-next disabled>次の原文範囲</button></nav><pre data-excerpt style="white-space:pre-wrap;max-height:180px;overflow:auto"></pre></section>'+
     '<label>担当者 <input data-actor></label>'+
     '<label>判断 <select data-decision><option>APPROVE</option><option>REJECT</option><option>REQUEST_REANALYSIS</option>'+
-    '<option>REQUEST_SPEC_CHANGE</option><option>REQUEST_EVIDENCE</option><option>REOPEN</option></select></label>'+
+    '<option>REQUEST_SPEC_CHANGE</option><option>REQUEST_EVIDENCE</option><option>DEFER</option><option>REOPEN</option></select></label>'+
+    '<fieldset data-defer hidden><legend>保留の追跡</legend><label>期限 <input type="date" data-due></label> '+
+    '<label>担当 <input data-owner></label></fieldset>'+
     '<label>理由 <textarea data-reason></textarea></label><div aria-label="未保存判断の履歴">'+
     '<button data-undo disabled>下書きを戻す</button> <button data-redo disabled>下書きをやり直す</button></div>'+
     '<div style="position:sticky;bottom:0;background:var(--panel);padding:.5rem">'+
@@ -54,8 +62,14 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
   const history=createReviewDraftHistory()
   let composing=false
   const selected=new Map()
+  let selectedGroup=null
+  function syncBulkChoices(){
+    for(const box of d.querySelectorAll('[data-bulk-choice]')){
+      box.disabled=box.dataset.eligible!=='true'||(selectedGroup!==null&&box.dataset.group!==selectedGroup)
+    }
+  }
   let excerptController=null
-  let queuePage=null
+  let queuePage=null,queueIdentity=null
   let bulkToken=null,bulkSeq=0,bulkBusy=false
   const bulkChecked=new Set()
   let currentExcerpt=null
@@ -137,9 +151,15 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
   }
   function clear(){previewSeq++;token=null;$('[data-commit]').disabled=$('[data-commit-next]').disabled=true;clearBulk()}
   function remember(){
-    if(chosenKey)drafts.set(chosenKey,{decision:$('[data-decision]').value,reason:$('[data-reason]').value})
+    if(chosenKey)drafts.set(chosenKey,draftValue())
   }
-  function draftValue(){return {decision:$('[data-decision]').value,reason:$('[data-reason]').value}}
+  function draftValue(){return {decision:$('[data-decision]').value,reason:$('[data-reason]').value,
+    due:$('[data-due]').value,owner:$('[data-owner]').value}}
+  function updateDefer(){ $('[data-defer]').hidden=$('[data-decision]').value!=='DEFER' }
+  function restoreDraft(value){
+    $('[data-decision]').value=value?.decision||'APPROVE';$('[data-reason]').value=value?.reason||''
+    $('[data-due]').value=value?.due||'';$('[data-owner]').value=value?.owner||'';updateDefer()
+  }
   function historyControls(){
     const state=history.available(chosenKey)
     $('[data-undo]').disabled=!state.undo;$('[data-redo]').disabled=!state.redo
@@ -152,7 +172,7 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
   function moveDraft(delta){
     const value=history.move(chosenKey,delta)
     if(!value)return
-    clear();$('[data-decision]').value=value.decision;$('[data-reason]').value=value.reason
+    clear();restoreDraft(value)
     remember();historyControls()
   }
   $('[data-undo]').onclick=()=>moveDraft(-1)
@@ -161,7 +181,7 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
   $('[data-reason]').addEventListener('compositionend',()=>{composing=false;recordDraft()})
   d.addEventListener('keydown',e=>{
     if(e.isComposing||composing||e.keyCode===229||!(e.ctrlKey||e.metaKey)||e.altKey||
-       !e.target.matches('[data-reason],[data-decision],[data-undo],[data-redo]'))return
+       !e.target.matches('[data-reason],[data-decision],[data-due],[data-owner],[data-undo],[data-redo]'))return
     const key=e.key.toLowerCase()
     if(key!=='z'&&key!=='y')return
     e.preventDefault();moveDraft(key==='y'||e.shiftKey?1:-1)
@@ -172,8 +192,7 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
     itemIndex=[...$('[data-list]').querySelectorAll('button')].indexOf(button)
     updateNavigation()
     const draft=drafts.get(chosenKey)
-    $('[data-reason]').value=draft?.reason||''
-    $('[data-decision]').value=draft?.decision||'APPROVE'
+    restoreDraft(draft)
     history.seed(chosenKey,draftValue());historyControls()
     $('[data-detail]').textContent=JSON.stringify(row,null,2)
     evidenceLinks($('[data-evidence]'),row.refs,true)
@@ -207,8 +226,12 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
     for(const c of data.cards)for(const s of c.snapshots)if(s.status==='PUBLISHED')opt(metric,s.snapshotId,c.family+' '+s.axis)
   }
   async function load(selectEdge,supplied=null){
-    const id=++seq;remember();clear();clearExcerpt();selected.clear();chosen=null;chosenKey=null;itemIndex=-1;updateNavigation();$('[data-detail]').textContent='';$('[data-evidence]').replaceChildren();$('[data-list]').replaceChildren()
-    queuePage=null
+    const identity=JSON.stringify([snapshot.snapshotId,snapshot.profileId,sc.value,metric.value,offset])
+    const previous=!selectEdge&&identity===queueIdentity&&chosen?{target:chosen.target,version:chosen.version}:null
+    const list=$('[data-list]'),scroll=list.parentElement.scrollTop
+    const focused=previous&&list.contains(document.activeElement)
+    const id=++seq;remember();clear();clearExcerpt();selected.clear();selectedGroup=null;chosen=null;chosenKey=null;itemIndex=-1;updateNavigation();$('[data-detail]').textContent='';$('[data-evidence]').replaceChildren();$('[data-list]').replaceChildren()
+    queuePage=null;queueIdentity=null
     $('[data-review-checklist]').replaceChildren()
     status.textContent='取得中…'
     try{
@@ -221,6 +244,7 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
       const data=supplied||await post('page',{metric:metric.value,offset})
       if(id!==seq)return
       queuePage=data
+      queueIdentity=identity
       for(const row of data.items){
         const b=document.createElement('button');b.textContent=row.target+' ';b.append(statusBadge(document,row.state))
         b.style.display='block';b.onclick=()=>selectRow(row,b)
@@ -234,16 +258,28 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
           }
         }
         const box=document.createElement('input');box.type='checkbox';box.setAttribute('aria-label',row.target+' を一括選択')
-        box.onchange=()=>{clearBulk();if(box.checked)selected.set(row.target,{target:row.target,version:row.version})
-          else selected.delete(row.target)}
-        const line=document.createElement('div');line.append(box,b);$('[data-list]').append(line)
+        box.dataset.bulkChoice='';box.dataset.eligible=String(row.bulk?.eligible===true)
+        box.dataset.group=row.bulk?.group||''
+        box.onchange=()=>{clearBulk();if(box.checked){selectedGroup=box.dataset.group;selected.set(row.target,{target:row.target,version:row.version})}
+          else{selected.delete(row.target);if(!selected.size)selectedGroup=null}syncBulkChoices()}
+        const hint=document.createElement('small')
+        hint.textContent=row.bulk?.eligible?'一括候補 · 群 '+row.bulk.group.slice(0,8):'一括対象外 · '+(row.bulk?.reason||'適格性未確認')
+        const line=document.createElement('div');line.append(box,b,hint);$('[data-list]').append(line)
       }
+      syncBulkChoices()
       next=data.nextOffset;$('[data-next]').disabled=next==null;$('[data-prev]').disabled=!offset
       updateNavigation()
       if(selectEdge){
         const buttons=[...$('[data-list]').querySelectorAll('button')]
         const b=selectEdge==='first'?buttons[0]:buttons.at(-1)
         if(b){b.click();b.focus()}
+      }else if(previous){
+        const index=refreshedReviewIndex(data.items,previous)
+        const b=[...list.querySelectorAll('button')][index]
+        if(b){
+          b.click();list.parentElement.scrollTop=scroll
+          if(focused)b.focus({preventScroll:true})
+        }
       }
       status.textContent='Policy '+data.policy+(data.fresh?'':' · STALE')
     }catch(e){if(id===seq)status.textContent=e.message}
@@ -253,6 +289,7 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
     const ticket=previewSeq
     const payload={metric:metric.value,target:chosen.target,version:chosen.version,actor:$('[data-actor]').value,
       decision:$('[data-decision]').value,reason:$('[data-reason]').value,key:crypto.randomUUID()}
+    if(payload.decision==='DEFER')Object.assign(payload,{due:$('[data-due]').value,owner:$('[data-owner]').value})
     try{const r=await post('preview',payload);if(ticket!==previewSeq)return
       token={...payload,previewDigest:r.previewDigest}
       status.textContent='記録予定 '+r.state;$('[data-commit]').disabled=false
@@ -279,7 +316,7 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
       chosen.version=result.version;chosen.state=result.state
       const currentButton=[...$('[data-list]').querySelectorAll('button')][itemIndex]
       if(currentButton){currentButton.replaceChildren(document.createTextNode(chosen.target+' '),statusBadge(document,result.state))}
-      drafts.delete(key);history.clear(key);chosenKey=null;$('[data-reason]').value='';historyControls()
+      drafts.delete(key);history.clear(key);chosenKey=null;restoreDraft(null);historyControls()
       $('[data-detail]').textContent=JSON.stringify(chosen,null,2)
       if(destination){
         focusNext=true
@@ -345,7 +382,7 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
     }catch(e){status.textContent=e.message}
   }
   $('[data-actor]').oninput=()=>{clear();remember()}
-  for(const s of ['[data-reason]','[data-decision]'])$(s).oninput=recordDraft
+  for(const s of ['[data-reason]','[data-decision]','[data-due]','[data-owner]'])$(s).oninput=()=>{updateDefer();recordDraft()}
   sc.onchange=async()=>{offset=0;try{await metrics();load()}catch(e){status.textContent=e.message}}
   metric.onchange=()=>{offset=0;load()}
   $('[data-load]').onclick=()=>{offset=0;load()}

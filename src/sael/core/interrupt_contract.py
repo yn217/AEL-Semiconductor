@@ -189,6 +189,34 @@ def _irq(spec, pending, mask):
     return UNKNOWN          # pending already set while masked: the spec does not say whether IRQ drops
 
 
+def trace_view(spec, trace, anchors=None):
+    """Cycle table of one source: Core's pending/IRQ per cycle next to the expected values, each compared as match/mismatch/unknown."""
+    rows, pending, prev_event = [], spec.get("resetPending"), 0
+    for index, cycle in enumerate(trace):
+        if not isinstance(cycle, dict) or not isinstance(cycle.get("expected", {}), dict):
+            raise ValueError("trace cycle must be an object with object expectations")
+        event, mask, clear = cycle.get("event"), cycle.get("mask"), cycle.get("clear", 0)
+        known = all(type(v) is int and v in (0, 1) for v in (pending, event, prev_event, mask, clear))
+        if known:
+            out = step(spec, pending, event, prev_event, mask, clear)
+            observed = dict(pending=out["pending"], irq=out["irq"])
+        else:
+            observed = dict(pending=UNKNOWN, irq=UNKNOWN)
+        pending, prev_event = observed["pending"], event
+        expected = cycle.get("expected", {})
+        comparison = {}
+        for key in ("pending", "irq"):
+            if key not in expected:
+                comparison[key] = "no_expectation"
+            elif observed[key] == UNKNOWN:
+                comparison[key] = UNKNOWN
+            else:
+                comparison[key] = "match" if observed[key] == expected[key] else "mismatch"
+        rows.append(dict(cycle=index, rawEvent=event, mask=mask, observed=observed, expected=expected,
+                         comparison=comparison, sourceAnchorRefs=list(anchors or [])))
+    return rows
+
+
 def arbitrate(pendings, order=None):
     """Winner among simultaneously pending sources; unknown unless the spec supplies an order covering them all."""
     if any(v == UNKNOWN for v in pendings.values()):

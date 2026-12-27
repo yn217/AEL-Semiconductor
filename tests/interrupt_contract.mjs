@@ -61,4 +61,38 @@ renderInterruptContract(root, {status: 'available', items: [item]}, {snapshot: '
 const stale = root.all().filter(n => n.attrs['data-rule'] && n.tag === 'div').map(r => r.attrs['data-state'])
 assert.deepEqual(stale, ['stale', 'stale', 'stale'])
 assert.ok(!root.all().some(n => n.tag === 'div' && n.attrs['data-rule'] && /notify_gate/.test(n.textContent)))
+root = new Node('div')
+renderInterruptContract(root, {status: 'available', items: [{...item, routes: undefined, trace: undefined}]}, ctx, () => {})
+assert.ok(root.all().some(n => n.attrs['data-route-status'] === 'unknown'))
+assert.ok(root.all().some(n => n.attrs['data-trace-status'] === 'unknown'))
+
+const routed = {
+  ...item,
+  routes: [
+    {route: {id: 'R1', anchorRef: 'A-R1'}, source: {id: 'INT-1', anchorRef: 'A1'}, csr: null, csrDeclared: true,
+      destination: {id: 'D1', anchorRef: 'A-D1'}, status: 'unknown', missing: [{kind: 'csr', ref: 'C9'}]},
+    {route: {id: 'R2'}, source: {id: 'INT-1', anchorRef: 'A1'}, csr: null, csrDeclared: false,
+      destination: {id: 'D1', anchorRef: 'A-D1'}, status: 'resolved', missing: []}],
+  trace: [
+    {cycle: 0, rawEvent: 1, mask: 1, observed: {pending: 1, irq: 0}, expected: {pending: 1}, comparison: {pending: 'match', irq: 'no_expectation'}, sourceAnchorRefs: ['A1']},
+    {cycle: 1, rawEvent: 0, mask: 0, observed: {pending: 1, irq: 1}, expected: {irq: 0}, comparison: {pending: 'no_expectation', irq: 'mismatch'}, sourceAnchorRefs: ['A1']}]}
+root = new Node('div')
+const traced = []
+renderInterruptContract(root, {status: 'available', items: [routed]}, ctx, s => traced.push(s))
+const routeRows = root.all().filter(n => n.attrs['data-route'] && n.tag === 'div')
+assert.deepEqual(routeRows.map(r => r.attrs['data-state']), ['unknown', 'resolved'])
+assert.equal(routeRows[0].textContent, 'R1: INT-1 → CSR 未解決 → D1 未判定 [A-R1, A1, A-D1]')
+assert.equal(routeRows[1].textContent, 'R2: INT-1 → CSR 未宣言 → D1 確定 [A1, A-D1]')
+assert.deepEqual(root.all().filter(n => n.attrs['data-cycle'] && n.tag === 'tr').map(n => n.attrs['data-state']), ['match', 'mismatch'])
+assert.ok(root.all().some(n => n.tag === 'td' && n.textContent === '不一致'))
+assert.ok(root.all().some(n => n.tag === 'td' && n.textContent === '期待なし'))
+root.all().find(n => n.tag === 'button' && n.attrs['data-cycle'] === '1').onclick()
+assert.equal(traced[0].cycle, 1)
+assert.deepEqual(traced[0].anchors, ['A1'])
+assert.equal(traced[0].snapshot, 'S1')
+
+root = new Node('div')
+renderInterruptContract(root, {status: 'available', items: [routed]}, {snapshot: 'S1', profile: 'P2'}, () => {})
+assert.ok(root.all().filter(n => n.attrs['data-route'] && n.tag === 'div').every(n => n.attrs['data-state'] === 'stale'))
+assert.ok(root.all().filter(n => n.attrs['data-cycle'] && n.tag === 'tr').every(n => n.attrs['data-state'] === 'stale'))
 console.log('interrupt_contract ok')

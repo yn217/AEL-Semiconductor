@@ -15,6 +15,17 @@ export function buildColumns(data){
   }
 }
 
+// Only explicit failure references associate hypotheses with a failure.
+export function candidatesByFailure(candidates){
+  const index=new Map()
+  for(const candidate of candidates){
+    if(typeof candidate.failureRef!=='string'||!candidate.failureRef)continue
+    if(!index.has(candidate.failureRef))index.set(candidate.failureRef,[])
+    index.get(candidate.failureRef).push(candidate)
+  }
+  return index
+}
+
 // Keep the DOM bounded even when a run reports many failures.
 export function pageWindow(items,offset=0,size=100){
   const start=Math.max(0,Math.min(offset,Math.max(0,Math.ceil(items.length/size)-1)*size))
@@ -98,6 +109,7 @@ export function setupFailureAnalysis(button,{request,snapshot,profileId,waveFile
     const first=q('[data-fa-col="first"]')
     add(first,'p',`${cols.first.state}${cols.first.eventTime!==undefined?' t='+cols.first.eventTime:''} ${cols.first.refs.join(',')} ${cols.first.reason||''}`.trim(),
       {faFirst:cols.first.state,faFirstTime:text(cols.first.eventTime)})
+    const relatedCandidates=candidatesByFailure(cols.candidates)
     let selectedIndex=-1
     const navigation=q('[data-fa-navigation]'), comparison=q('[data-fa-comparison]')
     const previous=document.createElement('button'), next=document.createElement('button'), count=document.createElement('span')
@@ -114,7 +126,22 @@ export function setupFailureAnalysis(button,{request,snapshot,profileId,waveFile
         const term=document.createElement('dt'),valueNode=document.createElement('dd')
         term.textContent=label;valueNode.textContent=text(value);fields.append(term,valueNode)
       }
-      comparison.replaceChildren(fields)
+      const hypotheses=document.createElement('section'),heading=document.createElement('h4')
+      heading.textContent='この FAIL の原因候補';hypotheses.append(heading)
+      const related=relatedCandidates.get(f.checkpointRef)||[]
+      if(!related.length){const p=document.createElement('p');p.textContent='関連する原因候補は未登録です。';hypotheses.append(p)}
+      for(const candidate of related){
+        const detail=document.createElement('details'),summary=document.createElement('summary')
+        summary.textContent=(candidate.displayLabel||'仮説')+' · '+(candidate.hypothesis||UNKNOWN)
+        detail.append(summary)
+        for(const [label,items] of [['依存経路',candidate.dependencyPaths],['観測不一致',candidate.observedMismatchRefs],
+          ['反証',candidate.counterEvidenceRefs],['不足証拠',candidate.missingEvidenceRefs]]){
+          const p=document.createElement('p');p.textContent=label+' · '+(items?.length?items.join(' / '):UNKNOWN)
+          detail.append(p)
+        }
+        hypotheses.append(detail)
+      }
+      comparison.replaceChildren(fields,hypotheses)
       count.textContent=' '+(index+1)+' / '+cols.failures.length+' '
       previous.disabled=index===0;next.disabled=index===cols.failures.length-1
       for(const button of q('[data-fa-col="reported"]').querySelectorAll('[data-fa-index]'))

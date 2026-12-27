@@ -56,6 +56,9 @@ class HumanReviewStoreTest(unittest.TestCase):
             db.close()
             members = [dict(target=t, version=0) for t in ("T", "U")]
             with patch.object(reviews.dashboard, "selected", return_value=(dict(status="PUBLISHED", state="FIXED", family="COV-004"), True)):
+                candidates = reviews.read_page(root, scope, "m")["items"]
+                self.assertTrue(all(r["bulk"]["eligible"] for r in candidates))
+                self.assertEqual(candidates[0]["bulk"]["group"], candidates[1]["bulk"]["group"])
                 p = reviews.bulk_approve(root, scope, "m", members, "alice", "checked", "batch")
                 with self.assertRaises(ValueError):
                     reviews.bulk_approve(root, scope, "m", members, "alice", "checked", "batch",
@@ -64,6 +67,7 @@ class HumanReviewStoreTest(unittest.TestCase):
                                               p["previewDigest"], True, ["T", "U"], True)
                 self.assertTrue(result["applied"])
                 self.assertEqual([r["version"] for r in reviews.read_page(root, scope, "m")["items"]], [1, 1])
+                self.assertTrue(all(not r["bulk"]["eligible"] for r in reviews.read_page(root, scope, "m")["items"]))
                 gate = reviews.gate_input(root, scope, "m", "GATE-014")
                 self.assertEqual(gate["approved"], ["T", "U"])
                 with self.assertRaises(ValueError):
@@ -88,6 +92,13 @@ class HumanReviewStoreTest(unittest.TestCase):
                        (binding, "m", "T", 0, 1, 1, 0, 0, 0, 0, '["ref"]', "{}", 0, 0))
             db.close()
             with patch.object(reviews.dashboard, "selected", return_value=(dict(status="PUBLISHED", family="COV-004"), True)):
+                with self.assertRaises(ValueError):
+                    reviews.decide(root, scope, "m", "T", "alice", "DEFER", "waiting", 0, "defer")
+                defer = reviews.decide(root, scope, "m", "T", "alice", "DEFER", "waiting", 0, "defer",
+                                       due="2027-01-01", owner="bob")
+                with self.assertRaises(ValueError):
+                    reviews.decide(root, scope, "m", "T", "alice", "DEFER", "waiting", 0, "defer",
+                                   defer["previewDigest"], True, due="2027-01-02", owner="bob")
                 p = reviews.decide(root, scope, "m", "T", "alice", "APPROVE", "checked", 0, "a")
                 self.assertEqual(p["state"], "DECISION_PROPOSED")
                 self.assertEqual(reviews.read_page(root, scope, "m")["items"][0]["version"], 0)

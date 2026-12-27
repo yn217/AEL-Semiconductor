@@ -1,5 +1,11 @@
 const labels={not_assessed:'未評価',candidate:'候補',applicable:'適用',NA:'承認済み対象外',conflict:'競合'}
 
+export function planGridStep(row,col,key,rowCount,colCount){
+  const delta={ArrowUp:[-1,0],ArrowDown:[1,0],ArrowLeft:[0,-1],ArrowRight:[0,1]}[key]
+  if(!delta||!rowCount||!colCount)return null
+  return [Math.max(0,Math.min(rowCount-1,row+delta[0])),Math.max(0,Math.min(colCount-1,col+delta[1]))]
+}
+
 // Ordinals are decimal strings because the Cartesian space may exceed Number's precision.
 export function validPartitionOrdinal(value,total){
   return typeof value==='string'&&typeof total==='string'&&/^(0|[1-9][0-9]{0,255})$/.test(value)&&
@@ -80,11 +86,29 @@ export function setupVerificationPlan(button,{request,snapshot,openRequirement,o
               const condition=document.createElement('p')
               condition.textContent='義務の条件 · '+(ob.condition||'未記録')+' · '+(ob.lifecycle||'版状態不明')
               detail.append(condition)
+              const basis=document.createElement('p')
+              basis.textContent='要求の原文参照 · '+(ob.requirementSourceAnchors?.join(' / ')||'未記録')+
+                ' · 義務の期待値は仕様から確認してください'
+              detail.append(basis)
+              const source=document.createElement('button');source.type='button'
+              source.textContent='要求原文を確認 · '+row.requirementId
+              source.onclick=()=>{dialog.close();openRequirement(row.requirementId)}
+              detail.append(source)
               const links=ob.patternLinks
               if(ob.applicability==='applicable'&&!links?.count){
-                const open=document.createElement('button');open.type='button';open.textContent='要求原文と検証計画を開く'
-                open.onclick=()=>{dialog.close();openRequirement(row.requirementId)}
-                detail.append(open)
+                const draft=document.createElement('button');draft.type='button';draft.textContent='パタン下書き候補を出力'
+                draft.onclick=()=>{
+                  // A sidecar proposal preserves unknowns for the editor/reviewer.
+                  const proposal={kind:'VerificationPatternProposal',status:'draft',snapshotId:snapshot.snapshotId,
+                    profileId:snapshot.profileId,requirements:[row.requirementId],obligationRefs:[ob.id],
+                    requirementSourceAnchors:ob.requirementSourceAnchors||[],precondition:ob.condition||'TBD',
+                    stimulus:'TBD',expected:'TBD',observables:'TBD',timing:'TBD',
+                    checker:'TBD',reviewState:'unreviewed'}
+                  const url=URL.createObjectURL(new Blob([JSON.stringify(proposal,null,2)],{type:'application/json'}))
+                  const a=document.createElement('a');a.href=url;a.download='pattern-proposal.json';a.click()
+                  setTimeout(()=>URL.revokeObjectURL(url),1000)
+                }
+                detail.append(draft)
               }
               if(links){
                 const note=document.createElement('p')
@@ -110,6 +134,25 @@ export function setupVerificationPlan(button,{request,snapshot,openRequirement,o
           td.append(control);tr.append(td)
         }
         $('tbody').append(tr)
+      }
+      // Arrow keys move between adjacent viewpoint cells. Tab remains available
+      // for the requirement links and the review controls.
+      const gridRows=[...$('tbody').rows].map(tr=>[...tr.cells].slice(1).map(td=>td.querySelector('button')))
+      let activeCell=gridRows[0]?.[0]
+      for(const [r,controls] of gridRows.entries())for(const [c,control] of controls.entries()){
+        control.tabIndex=control===activeCell?0:-1
+        control.addEventListener('focus',()=>{
+          if(activeCell)activeCell.tabIndex=-1
+          activeCell=control;control.tabIndex=0
+        })
+        control.addEventListener('keydown',event=>{
+          const next=planGridStep(r,c,event.key,gridRows.length,controls.length)
+          if(!next)return
+          event.preventDefault()
+          const target=gridRows[next[0]]?.[next[1]]
+          target?.focus()
+          target?.scrollIntoView({block:'nearest',inline:'nearest'})
+        })
       }
       following=result.nextCursor;$('[data-next]').disabled=!following
     }catch(error){if(!active.signal.aborted)$('[role=status]').textContent=error.message}

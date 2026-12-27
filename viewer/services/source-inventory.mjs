@@ -38,7 +38,12 @@ export function setupSourceInventory(button,{request,snapshot,files}){
     const panel=$('[data-preview]'), heading=document.createElement('h3'), text=document.createElement('pre')
     heading.textContent=artifact.path+' · L'+unit.startLine+'–'+unit.endLine
     text.style.cssText='white-space:pre-wrap;overflow:auto;max-height:24vh';text.textContent='取得中…'
-    panel.replaceChildren(heading,text)
+    const state=document.createElement('p')
+    state.textContent='抽出状態 · '+(states[unit.disposition]||unit.disposition)+
+      ' · 根拠 '+((unit.anchorRefs||[]).join(' / ')||'未関連')+
+      (unit.empty?' · 空の原文単位':'')+(unit.opaque?' · 構造未解析':'')+
+      (unit.diagnostics?.length?' · 要確認 '+unit.diagnostics.join(' / '):'')
+    panel.replaceChildren(heading,state,text)
     const span=inventorySpan(unit)
     if(!span||!artifact.hash){text.textContent='原文範囲未解決';return}
     const end=Math.min(span.endLine,span.startLine+7)
@@ -92,6 +97,13 @@ export function setupSourceInventory(button,{request,snapshot,files}){
         const inspect=document.createElement('button');inspect.type='button';inspect.textContent='原文を確認'
         const artifact=filesById.get(data.artifactId)
         inspect.disabled=!span||!artifact?.hash;inspect.onclick=()=>preview(unit,artifact)
+        inspect.dataset.inspect=''
+        inspect.addEventListener('keydown',event=>{
+          if(event.isComposing||!['ArrowUp','ArrowDown'].includes(event.key))return
+          const rows=[...body.querySelectorAll('button[data-inspect]')]
+          const index=rows.indexOf(inspect)+(event.key==='ArrowUp'?-1:1)
+          if(rows[index]&&!rows[index].disabled){event.preventDefault();rows[index].focus();rows[index].click()}
+        })
         jump.onclick=()=>{
           dialog.close()
           window.dispatchEvent(new CustomEvent('sael:source-jump',{
