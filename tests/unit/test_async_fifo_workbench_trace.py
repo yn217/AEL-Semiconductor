@@ -99,6 +99,15 @@ class AsyncFifoWorkbenchTrace(unittest.TestCase):
             with self.subTest(pattern=pattern):
                 self.assertEqual(inspect(pattern)['record']['requirements'], [req])
 
+    def test_vp_af_01_to_03_realized_by_smoke_stimulus(self):
+        files = {'ART-TEST': PROJECT / 'verif/async_fifo_smoke_tb.sv'}
+        stimuli = {'VP-AF-01': 'write_pct = 100; read_pct = 20;',
+                   'VP-AF-02': 'write_pct = 15; read_pct = 100;',
+                   'VP-AF-03': 'write_pct = 60; read_pct = 60;'}
+        for pattern, needle in stimuli.items():
+            with self.subTest(pattern=pattern):
+                self.assertEqual(link_texts(pattern, 'realized_by', files=files), [needle])
+
     def test_vp_af_08_reports_missing_cdc_evidence_as_unconfirmed(self):
         record = inspect('VP-AF-08')['record']
         self.assertIn('未確認', record['expected'][0]['expected'])

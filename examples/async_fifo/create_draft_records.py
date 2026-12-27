@@ -126,7 +126,9 @@ def main():
         write('traces', dict(base(tid, 'Trace'), **{'from': dict(id=req)}, relation='verified_by',
             to=dict(id=pattern), anchors=[], role='verification', rationale='仕様表に基づく未承認パタン候補。',
             scope=['default'], origin='manual'))
-        stimulus = {4: '@(negedge rclk); r_run = 0; stopped_count = reads;',
+        stimulus = {1: 'write_pct = 100; read_pct = 20;', 2: 'write_pct = 15; read_pct = 100;',
+                    3: 'write_pct = 60; read_pct = 60;',
+                    4: '@(negedge rclk); r_run = 0; stopped_count = reads;',
                     5: '@(negedge wclk); w_run = 0; stopped_count = writes;',
                     6: '#2 arst_n = 0;'}.get(number)
         if stimulus:

@@ -20,5 +20,22 @@ smoke は Gray 遷移、ポインタ周回、データ順序、停止・再開�
 空 FIFO 読み出しの故障注入では、実シミュレーションで `a_read_accept` の違反を検出し、
 期待した異常終了を確認した。対照試験は 1 件合格。
 
+## 対象 fixture の SHA-256
+
+今回の記録時点の内容ハッシュ。上の実行記録の時点とは対応づけていない（旧実行の fixture SHA は未記録）。
+
+| ファイル | SHA-256 |
+| --- | --- |
+| `examples/async_fifo/rtl/async_fifo.sv` | `d53a70e848f2c964d87e10d2cc6da2e8cc766416fb8c787f4a2772b39920daa0` |
+| `examples/async_fifo/verif/async_fifo_sva.sv` | `436db35b736bd550c6e0317a61c131ea2437fb4f46f001db072dc795a2b0e31b` |
+| `examples/async_fifo/verif/async_fifo_smoke_tb.sv` | `abd8cdd59374048abd3c41d41cc00f355c57b67c8483cf92dee044a11c8764c7` |
+| `tests/async_fifo_trace_tb.sv` | `57dabd27bef91d620accbdadd0f4251e790a8b8843942a32f750e0e858aa46ef` |
+
+`tests/oracles/test_async_fifo_rtl_oracle.py` は実行時に RTL と TB のハッシュを生ログ先頭へ出力する。
+生ログは `build/async_fifo_rtl/` に出力され、リポジトリにはコミットしない。
+
+## 未達
+
 Windows ネイティブ実行、独立 gold、UI 接続、物理 CDC・メタステーブル性の検証は未実施。
+今回の作業では Verilator が無く RTL の実行と生ログ取得を行っていない。
 これらの受入を本記録で認定しない。
