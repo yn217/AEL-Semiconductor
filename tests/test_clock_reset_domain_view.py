@@ -79,6 +79,20 @@ class ReadView(unittest.TestCase):
         self.assertEqual(view([])["status"], "unknown")
         self.assertEqual(view([None, {"kind": "ClockDomain"}, "x"])["status"], "unknown")
 
+    def test_same_mode_conflicting_relations_are_unknown_with_finding(self):
+        for order in (("sync", "async"), ("async", "sync")):
+            v = view([rec("ClockDomain"), rec("ClockRelation", id="CR-1", relation=order[0]),
+                      rec("ClockRelation", id="CR-2", relation=order[1]), crossing()])
+            self.assertEqual(v["crossings"][0]["relation"], "unknown")
+            cell = next(c for c in v["cells"] if c["source"] == "clk_a" and c["dest"] == "clk_b")
+            self.assertEqual(cell["modeRelations"], dict(func="unknown"))
+            self.assertIn("relation-conflict", cell["findingCodes"])
+            self.assertEqual([f["code"] for f in v["findings"]], ["relation-conflict"])
+
+    def test_undefined_relation_value_is_unknown(self):
+        v = view([rec("ClockDomain"), rec("ClockRelation", relation="maybe")])
+        self.assertEqual(v["cells"][0]["relation"], "unknown")
+
     def test_view_is_json_serializable(self):
         json.dumps(view([rec("ClockDomain"), rec("ClockRelation"), crossing()]))
 

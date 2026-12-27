@@ -271,6 +271,46 @@ class EvidenceReconcileTests(unittest.TestCase):
         self.assertEqual(ev, [])
 
 
+class SpecRecordInputTests(unittest.TestCase):
+    def test_mode_refs_form_is_read_for_relations(self):
+        clocks = [{"clockRef": x, "modeRefs": ["func"]} for x in ("A", "B")]
+        rel = [{"a": "A", "b": "B", "mode": "func", "relation": "sync"}]
+        self.assertEqual(crd.check_domain_relations(clocks, rel)[0]["relation"], "sync")
+        self.assertEqual(crd.check_domain_relations(clocks, [])[0]["relation"], "unknown")
+
+    def test_spec_stages_read_from_crossing_stages_field(self):
+        self.assertEqual(crd.check_synchronizer({"stages": 3, "rtlStages": 2})["structureMatch"], "mismatch")
+        r = crd.check_synchronizer({"stages": "unknown", "rtlStages": 2})
+        self.assertEqual((r["structureMatch"], codes(r)), ("unknown", ["stages_unknown"]))
+
+    def test_reset_target_clock_must_be_determined(self):
+        base = {"syncStages": 2, "targetClockRunning": True}
+        self.assertEqual(crd.check_reset_deassert(dict(base, targetClockRefs=["clk_a"]))["completion"],
+                         "after_2_target_edges")
+        for targets in ([], "unknown", ["unknown"]):
+            r = crd.check_reset_deassert(dict(base, targetClockRefs=targets))
+            self.assertEqual((r["completion"], codes(r)), ("unknown", ["target_clock_unmapped"]))
+
+    def test_icg_without_rtl_or_with_unknown_value_is_unknown(self):
+        g = crd.check_gating([{"id": "i", "kind": "icg", "enableSpec": "en", "testEnableSpec": "te"}])[0]
+        self.assertEqual(g["status"], "unknown")
+        g = crd.check_gating([{"id": "i", "kind": "icg", "enableSpec": "unknown", "testEnableSpec": "te",
+                               "rtlEnable": "en", "rtlTestEnable": "te"}])[0]
+        self.assertEqual((g["status"], codes(g)), ("unknown", ["enableSpec_missing"]))
+
+    def test_clock_mux_unknown_literals_are_unknown(self):
+        g = crd.check_gating([{"id": "m", "kind": "clock_mux", "switchCondition": "unknown",
+                               "glitchFree": "unknown"}])[0]
+        self.assertEqual(g["status"], "unknown")
+        self.assertEqual(codes(g), ["switch_condition_missing", "glitch_free_unknown"])
+
+    def test_profile_on_evidence_only_is_unknown(self):
+        cr = [{"id": "c1", "snapshot": "s1", "mode": "m1"}]
+        ev = {"tool": "cdc", "crossingId": "c1", "snapshot": "s1", "mode": "m1", "profile": "p2"}
+        r = crd.reconcile_evidence(cr, [ev])[0]
+        self.assertEqual((r["status"], codes(r)), ("unknown", ["profile_unknown"]))
+
+
 class CliTests(unittest.TestCase):
     def test_cli_prints_unknown_for_missing_evidence(self):
         import json

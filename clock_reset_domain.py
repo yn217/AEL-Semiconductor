@@ -22,7 +22,8 @@ def check_domain_relations(clocks, relations):
     """Per-mode relation of every clock pair. Equal frequency is never evidence of sync."""
     refs = {}
     for c in clocks:
-        for mode in c.get("modes") or [None]:
+        modes = c.get("modeRefs", c.get("modes"))
+        for mode in modes if isinstance(modes, list) and modes else [None]:
             refs.setdefault(mode, {})[c["clockRef"]] = c
     declared = {}
     for r in relations:
@@ -90,9 +91,18 @@ def classify_crossing(crossing):
     return classify_crossing_detail(crossing)["category"]
 
 
+def _stated(value):
+    return value is not None and value != UNKNOWN
+
+
 def check_synchronizer(crossing):
     """Compare spec stages with RTL structure. Never asserts safety."""
-    spec, rtl = crossing.get("specStages"), crossing.get("rtlStages")
+    spec = crossing.get("specStages", crossing.get("stages"))
+    rtl = crossing.get("rtlStages")
+    if not _stated(spec):
+        spec = None
+    if not _stated(rtl):
+        rtl = None
     diags = []
     if any(v is not None and (isinstance(v, bool) or not isinstance(v, int) or v < 1) for v in (spec, rtl)):
         match = UNKNOWN
@@ -147,6 +157,11 @@ def check_reset_deassert(reset):
     running = reset.get("targetClockRunning")
     if type(stages) is not int or stages < 1:
         return {"completion": UNKNOWN, "diagnostics": [_diag("sync_stages_unknown", "reset sync stages missing")]}
+    if "targetClockRefs" in reset:
+        targets = reset["targetClockRefs"]
+        if not (isinstance(targets, list) and targets and all(_stated(t) and isinstance(t, str) for t in targets)):
+            return {"completion": UNKNOWN, "diagnostics": [_diag(
+                "target_clock_unmapped", "reset has no determined target clock; completion not inferred")]}
     if running is True:
         return {"completion": "after_%d_target_edges" % stages, "diagnostics": []}
     code = "target_clock_stopped" if running is False else "target_clock_state_unknown"
@@ -183,25 +198,27 @@ def check_gating(gating):
         kind, diags = g.get("kind"), []
         if kind == "icg":
             for key, rtl in (("enableSpec", "rtlEnable"), ("testEnableSpec", "rtlTestEnable")):
-                if g.get(key) is None:
+                if not _stated(g.get(key)):
                     diags.append(_diag(key + "_missing", "%s not specified" % key))
-                elif g.get(rtl) is not None and g[key] != g[rtl]:
+                elif _stated(g.get(rtl)) and g[key] != g[rtl]:
                     diags.append(_diag(key + "_mismatch", "spec %s, RTL %s" % (g[key], g[rtl])))
+            compared = _stated(g.get("rtlEnable")) and _stated(g.get("rtlTestEnable"))
         elif kind == "clock_mux":
-            if g.get("switchCondition") is None:
+            if not _stated(g.get("switchCondition")):
                 diags.append(_diag("switch_condition_missing", "clock mux switch condition not specified"))
-            elif g.get("rtlSelect") is not None and g["switchCondition"] != g["rtlSelect"]:
+            elif _stated(g.get("rtlSelect")) and g["switchCondition"] != g["rtlSelect"]:
                 diags.append(_diag("switch_condition_mismatch", "spec %s, RTL %s" % (g["switchCondition"], g["rtlSelect"])))
-            if g.get("glitchFree") is None:
+            if not isinstance(g.get("glitchFree"), bool):
                 diags.append(_diag("glitch_free_unknown", "glitch-free switching not stated"))
             elif g["glitchFree"] and g.get("rtlGlitchFreeStructure") is False:
                 diags.append(_diag("glitch_free_not_in_rtl", "glitch-free stated but RTL structure not confirmed"))
+            compared = _stated(g.get("rtlSelect")) and isinstance(g.get("rtlGlitchFreeStructure"), bool)
         else:
             diags.append(_diag("kind_unknown", "unsupported gating kind"))
-        compared = any(g.get(k) is not None for k in
-                       ("rtlEnable", "rtlTestEnable", "rtlSelect", "rtlGlitchFreeStructure"))
+            compared = False
+        ok = not diags and (compared or kind == "clock_mux")
         out.append({"id": g.get("id"), "kind": kind, "rtlCompared": compared,
-                    "status": "ok" if not diags else UNKNOWN, "diagnostics": diags})
+                    "status": "ok" if ok else UNKNOWN, "diagnostics": diags})
     return out
 
 
@@ -220,7 +237,7 @@ def reconcile_evidence(crossings, evidence):
             for key in ("snapshot", "mode", "profile"):
                 ev, cv = e.get(key), c.get(key)
                 if ev is None or cv is None:
-                    if key != "profile":
+                    if key != "profile" or ev is not None:
                         diags.append(_diag(key + "_unknown", "%s missing on evidence or crossing" % key))
                 elif ev != cv:
                     diags.append(_diag(key + "_mismatch", "evidence %s differs from crossing" % key))

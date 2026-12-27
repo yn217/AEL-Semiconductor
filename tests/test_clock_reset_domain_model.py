@@ -3,15 +3,16 @@ import unittest
 
 import clock_reset_model as m
 
-BASE = dict(snapshotId="S1", profileId="default", instancePath=["top"])
+BASE = dict(snapshotId="S1", profileId="default", instancePath=["top"], reviewState="candidate")
 GOOD = {
     "ClockDomain": dict(id="CD-1", kind="ClockDomain", clockRef="clk_a", edge="rising", clockKind="unknown",
-                        sourceRef="SDC-1", frequencyRange="unknown", modeRefs=["func"], stopPolicy="unknown", **BASE),
+                        sourceRef="SDC-1", frequencyRange="unknown", modeRefs=["func"], stopPolicy="unknown",
+                        anchors=[{"anchorId": "A-1"}], **BASE),
     "ClockRelation": dict(id="CR-1", kind="ClockRelation", a="clk_a", b="clk_b", relation="unknown",
                           phaseConstraint="unknown", mode="func", sourceAnchors=[{"anchorId": "A-1"}], **BASE),
     "ResetDomain": dict(id="RD-1", kind="ResetDomain", signalRef="rst_n", polarity="low", assertion="async",
                         deassertion="sync", targetClockRefs=["clk_a"], syncStages=2, minWidth="unknown",
-                        releaseCondition="unknown", **BASE),
+                        releaseCondition="unknown", anchors=[{"anchorId": "A-2"}], **BASE),
     "CrossingIntent": dict(id="CI-1", kind="CrossingIntent", sourceEndpoint="a.q", destinationEndpoint="b.d",
                            transferKind="unknown", syncMethod="2ff", stages=2, stabilityWindow="unknown",
                            pulseInterval="unknown", resetRelation="unknown", clockStopPolicy="unknown", **BASE),
@@ -48,6 +49,17 @@ class ClockResetModelTest(unittest.TestCase):
             bad = copy.deepcopy(rec)
             del bad[DROP[kind]]
             self.assertEqual(len(load([bad])["rejected"]), 1, kind)
+
+    def test_review_state_and_anchor_are_required_for_domains(self):
+        for kind in ("ClockDomain", "ResetDomain"):
+            bad = copy.deepcopy(GOOD[kind])
+            bad["reviewState"] = "approved_by_ai"
+            self.assertEqual(len(load([bad])["rejected"]), 1, kind)
+            bad = copy.deepcopy(GOOD[kind])
+            bad["anchors"] = []
+            self.assertEqual(len(load([bad])["rejected"]), 1, kind)
+        approved = dict(copy.deepcopy(GOOD["ClockDomain"]), reviewState="approved")
+        self.assertEqual(len(load([approved])["records"]), 1)
 
     def test_snapshot_and_profile_mismatch(self):
         r = list(GOOD.values())
