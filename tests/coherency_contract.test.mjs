@@ -16,7 +16,7 @@ const view = { snapshotId: 's1', profileId: 'p', status: 'ok', reason: null,
   timeline: [{ agentRef: 'A0',
     ordered: [{ recordId: 'o1', status: 'observed', kind: 'write', lineRef: 'L0', time: 1, sourceAnchorRefs: [] }],
     unordered: [{ recordId: 'o2', status: 'unknown', reason: 'time_missing', kind: 'snoop', lineRef: 'L0', sourceAnchorRefs: [] }] }],
-  litmus: [{ litmusId: 'LT', sourceAnchorRefs: ['ANC-LS'], results: [
+  litmus: [{ litmusId: 'LT', sourceAnchorRefs: ['ANC-LS'], allowedOutcomes: [{ r: 1 }], forbiddenOutcomes: [{ r: 0 }], results: [
     { litmusId: 'LT', observationId: 'x1', outcome: { r: 1 }, status: 'pass', reason: 'allowed_outcome' },
     { litmusId: 'LT', observationId: 'x2', outcome: { r: 0 }, status: 'fail', reason: 'forbidden_outcome_observed' },
     { litmusId: 'LT', observationId: 'x3', outcome: { r: 2 }, status: 'unknown', reason: 'outcome_not_listed' }] }] }
@@ -45,6 +45,11 @@ assert.match(lit('x1').textContent, /許可outcome/)
 assert.match(lit('x2').textContent, /禁止outcome/)
 assert.match(lit('x3').textContent, /未判定 \(outcome_not_listed\)/)
 assert.doesNotMatch(lit('x3').textContent, /許可|禁止/)
+const expectRow = host.all(e => e.dataset.expect === 'litmus')[0]
+assert.equal(expectRow.textContent, '期待 許可: {"r":1} / 禁止: {"r":0}')
+const undefinedHost = new El('div')
+renderCoherency(doc, undefinedHost, { ...view, litmus: [{ litmusId: 'LU', results: [] }] }, { current: 's1' })
+assert.equal(undefinedHost.all(e => e.dataset.expect === 'litmus')[0].textContent, '期待 許可: 未判定 / 禁止: 未判定')
 // jumps: missing anchors disabled; present anchors jump; litmus falls back to the litmus anchor
 const btn = (row, k) => row.all(e => e.tag === 'button' && e.dataset.jump === k)[0]
 assert.equal(btn(rowOf('line-state', 'b'), 'spec').disabled, true)

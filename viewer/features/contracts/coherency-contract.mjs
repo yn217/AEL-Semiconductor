@@ -2,6 +2,7 @@
 const UNDECIDED = '未判定'
 const shown = (v) => (v === null || v === undefined || v === 'unknown' ? UNDECIDED
   : Array.isArray(v) ? (v.length ? v.join(',') : '(なし)') : String(v))
+const outcomesText = (v) => (Array.isArray(v) ? (v.length ? v.map((o) => JSON.stringify(o)).join(' | ') : '(なし)') : UNDECIDED)
 
 export function acceptCoherencyResponse(result, snapshot) {
   if (!result || typeof result !== 'object' || !Array.isArray(result.lines) ||
@@ -70,6 +71,10 @@ export function renderCoherency(doc, host, view, { current, jump = () => {} }) {
     const h = doc.createElement('h3')
     h.textContent = `litmus ${lit.litmusId}`
     sec.append(h)
+    const expect = doc.createElement('p')
+    expect.dataset.expect = 'litmus'
+    expect.textContent = `期待 許可: ${outcomesText(lit.allowedOutcomes)} / 禁止: ${outcomesText(lit.forbiddenOutcomes)}`
+    sec.append(expect)
     for (const r of lit.results) {
       const verdict = r.status === 'pass' ? '許可outcome' : r.status === 'fail' ? '禁止outcome' : UNDECIDED
       row(doc, sec, 'litmus', { ...r, sourceAnchorRefs: r.sourceAnchorRefs ?? lit.sourceAnchorRefs },
