@@ -638,6 +638,15 @@ export function setupDecisionPreview(button,{request,snapshot}){
       window.dispatchEvent(new CustomEvent('sael:source-jump',{detail:target}))
     }
     if(row){
+      const caseDigest=digest,caseDraftRevision=draftView.checked?(draftRevision||0):0
+      const conditions=document.createElement('dl')
+      conditions.setAttribute('aria-label','選択ケースの全条件')
+      for(const [axis,value] of Object.entries(row.selections||{})){
+        const name=document.createElement('dt'),condition=document.createElement('dd')
+        name.textContent=axis;condition.textContent=String(value)
+        conditions.append(name,condition)
+      }
+      detail.append(conditions)
       const form=document.createElement('form'), heading=document.createElement('strong')
       heading.textContent='ケースの手動判定 · '+row.id;form.append(heading)
       const evaluation=document.createElement('small')
@@ -667,15 +676,20 @@ export function setupDecisionPreview(button,{request,snapshot}){
       }
       const reviewer=input('確認者',prior?.reviewer,100),reason=input('判定理由',prior?.reason,2000)
       const save=document.createElement('button'), message=document.createElement('p')
-      save.type='submit';save.textContent='原文確認後に承認して記録';message.setAttribute('role','status')
+      save.type='submit';save.textContent='原文確認後に承認して記録';save.disabled=!!blocked;message.setAttribute('role','status')
       form.append(save,message);detail.append(form)
       form.onsubmit=async event=>{
-        event.preventDefault();save.disabled=true
+        event.preventDefault()
+        if(evidenceJumpBlock(lastData,snapshot)||caseDigest!==digest||
+          caseDraftRevision!==(draftView.checked?(draftRevision||0):0)){
+          message.textContent='評価版が変更されています。ケースを再選択してください。';save.disabled=true;return
+        }
+        save.disabled=true
         try{
           const response=await request('/api/v1/decision-case-review',{method:'POST',headers:{
             'Content-Type':'application/json','X-SAEL-Session':snapshot.session||'','X-SAEL-Confirm':'yes'},
-            body:JSON.stringify({snapshotId:snapshot.snapshotId,previewDigest:digest,
-              draftRevision:draftView.checked?(draftRevision||0):0,selections:row.selections,
+            body:JSON.stringify({snapshotId:snapshot.snapshotId,previewDigest:caseDigest,
+              draftRevision:caseDraftRevision,selections:row.selections,
               revision:prior?.revision||0,applicability:values.applicability.value,
               reachability:values.reachability.value,stimulusLegality:values.stimulusLegality.value,
               anchorRefs:refs.value.split(',').map(s=>s.trim()).filter(Boolean),reviewer:reviewer.value,reason:reason.value})})
