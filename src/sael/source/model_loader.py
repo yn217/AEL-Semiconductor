@@ -2012,6 +2012,9 @@ class Model:
             "evidenced_by": (left == "sva" or slot == "expected") and right == "EvidenceRun",
             "illustrated_by": left == "Requirement" and right in {"diagram", "timing"},
         }
+        if rel == "verified_by" and right == "VerificationPattern" and src["id"] not in dst["requirements"]:
+            self.report("TRC-002", rid, "Verification pattern does not reference the source requirement")
+            return
         if rel in {"depends_on", "affects", "conflicts_with"}:
             ok = not {left, right}.intersection({"EvidenceRun", "Review", "Waiver"})
         else:
