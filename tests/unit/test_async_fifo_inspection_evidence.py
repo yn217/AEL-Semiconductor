@@ -35,10 +35,22 @@ class AsyncFifoInspectionEvidenceTests(unittest.TestCase):
             loaded = model_loader.load(project)
             self.assertEqual(loaded.runs["EV-STRUCT-01"], "current")
             self.assertNotEqual(loaded.execution.get("REQ-AF-003"), "pass")  # physical check remains missing
+            self.assertNotEqual(loaded.execution.get("REQ-AF-004"), "pass")  # FX-02 behavior is not executed
             changed = dict(receipt, inputIdentity="bad")
             with self.assertRaises(ValueError):
                 evidence_manifest(loaded, changed, "ART-INSPECTION", "STRUCT-02",
                                   run["startedAt"], run["endedAt"])
+
+    def test_fx02_full_from_read_pointer_domain_is_refused(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            project = shutil.copytree(ROOT / "examples/async_fifo", Path(tmp) / "fifo")
+            rtl = project / "rtl/async_fifo.sv"
+            text = rtl.read_text(encoding="utf8")
+            wrong = text.replace("assign full = (wgray == {~wq2_rgray", "assign full = (wgray == {~rq2_wgray")
+            self.assertNotEqual(wrong, text)
+            rtl.write_text(wrong, encoding="utf8", newline="\n")
+            with self.assertRaises(ValueError):
+                inspect_fifo(model_loader.load(project))
 
     def test_inspection_detects_first_stage_fanout(self):
         from sael.verification.async_fifo_workbench import _sync_structure
