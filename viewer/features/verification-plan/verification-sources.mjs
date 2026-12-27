@@ -13,6 +13,15 @@ export function setupVerificationSources(button,{request,snapshot,getSelection=(
   const node=(tag,text)=>{const e=document.createElement(tag);e.textContent=text;return e}
   let controller=null,reviewController=null,offset=0,following=null,pattern=''
   const drafts=new Map()
+  const draftStatus=document.createElement('p')
+  draftStatus.setAttribute('role','status')
+  dialog.querySelector('header').after(draftStatus)
+  function updateDraftStatus(){
+    draftStatus.textContent=drafts.size?'未保存の判断 '+drafts.size+' 件 · この画面のセッション内に保持しています。':''
+  }
+  window.addEventListener('beforeunload',event=>{
+    if(drafts.size){event.preventDefault();event.returnValue=''}
+  })
   let pageItems=[], split='horizontal'
   function renderRoles(data){
     const host=$('roles'), checkpoints=node('select',''), kind=node('select',''), table=node('table','')
@@ -211,14 +220,21 @@ export function setupVerificationSources(button,{request,snapshot,getSelection=(
       for(const s of ['UNKNOWN','MATCH','MISMATCH','PARTIAL'])state.add(new Option(s,s))
       const reason=node('textarea','');reason.setAttribute('aria-label','判断の根拠');reason.placeholder='原文と照合した根拠';reason.maxLength=2000
       const save=node('button','判断を保存'), reload=node('button','保存済み判断を再取得')
+      const discard=node('button','この項目の下書きを破棄')
+      let discardArmed=false
+      discard.onclick=()=>{
+        if(!drafts.has(draftKey()))return
+        if(!discardArmed){discardArmed=true;discard.textContent='破棄を確定';return}
+        drafts.delete(draftKey());updateDraftStatus();display()
+      }
       const confirm=node('input','');confirm.type='checkbox'
       const confirmation=node('label','');confirmation.append(confirm,' 対象版と原文を確認した')
       let judgmentKey=null
       const draftKey=()=>JSON.stringify([ctx.snapshotId,ctx.profileId,ctx.traceId,ctx.traceDigest,aspect.value,data.judgments[aspect.value].version])
       function remember(){
         drafts.set(draftKey(),{state:state.value,reason:reason.value})
-        if(drafts.size>128)drafts.delete(drafts.keys().next().value)
-        judgmentKey=null;confirm.checked=false
+        judgmentKey=null;confirm.checked=false;discardArmed=false
+        discard.textContent='この項目の下書きを破棄';discard.disabled=false;updateDraftStatus()
       }
       function display(){
         const j=data.judgments[aspect.value]
@@ -231,6 +247,8 @@ export function setupVerificationSources(button,{request,snapshot,getSelection=(
         if(!facts.length)evidence.append(node('p','専用の計画情報は未記録です。原文と照合して判断してください。'))
         evidence.append(node('small','関連付け・意味判断・実行結果は個別に確認します。'))
         previous.disabled=aspect.selectedIndex<=0;next.disabled=aspect.selectedIndex>=aspect.options.length-1
+        discardArmed=false;discard.textContent='この項目の下書きを破棄'
+        discard.disabled=!drafts.has(draftKey())
         const draft=drafts.get(draftKey())
         state.value=draft?.state??j.state;reason.value=draft?.reason??j.reason??'';judgmentKey=null;confirm.checked=false
         status.textContent='関連レビュー '+ctx.reviewState+' · '+j.freshness+' · version '+j.version
@@ -262,12 +280,12 @@ export function setupVerificationSources(button,{request,snapshot,getSelection=(
           const result=await semantic('write',{judgment:payload},signal)
           timing('commit','success')
           if(signal.aborted)return
-          drafts.delete(draftKey());data.judgments[payload.aspect]=result;display();status.textContent='保存しました · version '+result.version
+          drafts.delete(draftKey());updateDraftStatus();data.judgments[payload.aspect]=result;display();status.textContent='保存しました · version '+result.version
         }catch(error){timing('commit',signal.aborted?'interrupted':'failed');if(!signal.aborted){status.textContent=error.message+' · 入力は保持しています。';save.disabled=false}}
         finally{aspect.disabled=state.disabled=reason.disabled=reload.disabled=false}
       }
       const actions=node('section','');actions.className='verification-semantic-actions'
-      actions.append(state,reason,confirmation,save,reload)
+      actions.append(state,reason,confirmation,save,reload,discard)
       host.append(progress,aspect,previous,next,unresolved,evidence,actions);display()
     }catch(error){if(!signal.aborted)host.replaceChildren(node('p',error.message))}
   }
