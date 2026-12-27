@@ -89,6 +89,12 @@ def parse(argv):
     combinations.add_argument("--table-page", metavar="TABLE_ID", help="include an unapproved decision-table page")
     combinations.add_argument("--start", help="decimal ordinal for --table-page")
     combinations.add_argument("--size", type=int, help="rows for --table-page (1–100)")
+    decision_run = commands.add_parser("decision-enumerate", help="register or inspect a finite canonical table in an opt-in local queue")
+    decision_run.add_argument("--table", required=True, help="canonical DecisionTable ID")
+    decision_run.add_argument("--run-id", required=True, help="create or resume this run")
+    decision_run.add_argument("--size", type=int, default=100, help="page size, 1–100")
+    decision_run.add_argument("--inspect", action="store_true", help="read registered targets without advancing")
+    decision_run.add_argument("--start", default="0", help="decimal ordinal for inspection")
     skeletons = commands.add_parser("combination-explore", help="page manual operation skeletons from a candidate catalog")
     skeletons.add_argument("--input", required=True, help="project-relative JSON catalog bundle")
     skeletons.add_argument("--kind", required=True, choices=["simultaneous_pair", "ordered_pair", "simultaneous_triple"])
@@ -389,6 +395,32 @@ def execute(args):
         plan['planDigest'] = digest([plan['inputDigest'], m.profile, input_digest])
         plan['entryPoint'] = 'high-order-plan'
         return dict(data=plan, inputDigest=input_digest), 0
+    if args.command == "decision-enumerate":
+        from contextlib import closing
+        from sael.combination.decision_enumeration import inspect_run, register_page
+        from sael.core import exploration_queue as queue
+        if not args.inspect and args.start != "0":
+            raise ValueError("--start requires --inspect")
+        name = ".sael-workbench/decision-enumeration.sqlite"
+        for suffix in ("", "-journal", "-wal", "-shm"):
+            loader.safe_path(m.root, name + suffix)
+        path = loader.safe_path(m.root, name)
+        try:
+            if args.inspect:
+                if not path.is_file():
+                    raise ValueError("No local decision enumeration queue")
+                with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)) as conn:
+                    conn.row_factory = sqlite3.Row
+                    conn.execute("BEGIN")
+                    data = inspect_run(m, conn, args.run_id, args.table, args.start, args.size)
+            else:
+                path.parent.mkdir(exist_ok=True)
+                loader.safe_path(m.root, name)
+                with closing(queue.open_queue(path)) as conn:
+                    data = register_page(m, conn, args.run_id, args.table, args.size)
+        except queue.QueueError as exc:
+            raise ValueError(str(exc)) from exc
+        return dict(data=data), 0
     if args.command == "combination-explore":
         from sael.core.combination_catalog import CombinationCatalog
         from sael.combination.combination_skeletons import explore

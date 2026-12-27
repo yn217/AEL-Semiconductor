@@ -1,0 +1,73 @@
+from contextlib import closing
+from pathlib import Path
+import tempfile
+from types import SimpleNamespace
+import unittest
+from unittest.mock import patch
+
+from sael.combination import decision_enumeration as enumeration
+from sael.core import exploration_queue as queue
+
+
+def model():
+    table = dict(id='DT-1', kind='DecisionTable', profileId='default', lifecycle='draft',
+                 axes=[dict(id='A', partitions=[dict(id=f'P-{i:03}') for i in range(120)])],
+                 outputs=[dict(id='OUT')], rules=[])
+    return SimpleNamespace(by_kind={'DecisionTable': [table]}, profile='default', snapshot_id='S1',
+                           config={'projectId': 'P1'}, diagnostics=[], reviews={}, resolved=set())
+
+
+class DecisionEnumerationTest(unittest.TestCase):
+    def test_reopen_resume_and_read_only_inspection(self):
+        m = model()
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'queue.sqlite'
+            with closing(queue.open_queue(path)) as conn:
+                first = enumeration.register_page(m, conn, 'RUN-1', 'DT-1', 50)
+                self.assertEqual(first['progress']['remaining'], '70')
+            with closing(queue.open_queue(path)) as conn:
+                inspected = enumeration.inspect_run(m, conn, 'RUN-1', 'DT-1', '45', 10)
+                self.assertEqual(len(inspected['items']), 5)
+                self.assertEqual(inspected['progress']['enumerated'], '50')
+                second = enumeration.register_page(m, conn, 'RUN-1', 'DT-1', 100)
+                self.assertEqual(second['progress']['remaining'], '0')
+                self.assertTrue(second['progress']['exhausted'])
+                self.assertEqual(second['progress']['items'], {'queued': 120})
+                all_rows = enumeration.inspect_run(m, conn, 'RUN-1', 'DT-1', '0', 100)['items']
+                self.assertEqual(len({r['caseId'] for r in all_rows}), 100)
+                self.assertFalse(second['evaluated'])
+                self.assertFalse(second['approved'])
+
+    def test_failed_page_rolls_back_and_changed_snapshot_is_stale(self):
+        m = model()
+        with closing(queue.open_queue()) as conn:
+            save = queue.save_page
+            def fail(*args, **kwargs):
+                return save(*args, **kwargs, fail_after_items=True)
+            with patch.object(queue, 'save_page', side_effect=fail):
+                with self.assertRaises(RuntimeError):
+                    enumeration.register_page(m, conn, 'RUN-1', 'DT-1', 50)
+            self.assertEqual(queue.progress(conn, 'RUN-1')['enumerated'], '0')
+            self.assertEqual(queue.progress(conn, 'RUN-1')['items'], {})
+            enumeration.register_page(m, conn, 'RUN-1', 'DT-1', 50)
+            m.snapshot_id = 'S2'
+            with self.assertRaises(queue.QueueError):
+                enumeration.inspect_run(m, conn, 'RUN-1', 'DT-1')
+            self.assertEqual(conn.execute('SELECT state FROM exploration_run').fetchone()[0], 'running')
+            with self.assertRaises(queue.QueueError):
+                enumeration.register_page(m, conn, 'RUN-1', 'DT-1')
+            self.assertEqual(conn.execute('SELECT state FROM exploration_run').fetchone()[0], 'stale')
+
+    def test_blocking_table_and_invalid_bounds_are_rejected(self):
+        m = model()
+        with closing(queue.open_queue()) as conn:
+            with self.assertRaises(ValueError):
+                enumeration.register_page(m, conn, 'RUN-1', 'DT-1', 101)
+            m.diagnostics = [dict(entityId='DT-1', blocking=True)]
+            with self.assertRaises(ValueError):
+                enumeration.register_page(m, conn, 'RUN-1', 'DT-1')
+            self.assertEqual(conn.execute('SELECT COUNT(*) FROM exploration_run').fetchone()[0], 0)
+
+
+if __name__ == '__main__':
+    unittest.main()
