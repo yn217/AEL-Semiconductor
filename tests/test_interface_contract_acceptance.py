@@ -68,9 +68,9 @@ class InterfaceContractAcceptance(unittest.TestCase):
     def test_d05_unknown_domain_is_compatibility_unknown(self):
         m = ic()
         guarantee = dict(kind='guarantee', predicate='payload_hold', domain='clk_a', anchorRef='A1',
-                         profile='p1', snapshot='s1')
+                         profile='p1', snapshot='s1', lifecycle='approved')
         assumption = dict(kind='assumption', predicate='payload_hold', domain='clk_a', anchorRef='A2',
-                          profile='p1', snapshot='s1')
+                          profile='p1', snapshot='s1', lifecycle='approved')
         self.assertEqual(m.compatibility(guarantee, assumption)['verdict'], 'compatible')
         result = m.compatibility(guarantee, dict(assumption, domain=None))
         self.assertEqual(result['verdict'], 'unknown')

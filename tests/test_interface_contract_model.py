@@ -38,8 +38,8 @@ def bundle():
         rec("Binding", "BND-1", producerRef="EP-A", consumerRef="EP-B",
             bitMappings=[dict(producerSlice=dict(msb=31, lsb=0), consumerSlice=dict(msb=31, lsb=0))],
             adapterRef=None, tieOff=None, unconnectedReason=None),
-        rec("Clause", "CL-1", clauseKind="guarantee", predicateRef="PRED-1", eventRef=None,
-            sourceAnchors=["A-1"]),
+        rec("Clause", "CL-1", clauseKind="guarantee", endpointRef="EP-A", predicateRef="PRED-1",
+            eventRef=None, sourceAnchors=["A-1"]),
     ]
 
 
@@ -201,7 +201,7 @@ class InterfaceContractModelTest(unittest.TestCase):
         self.assertEqual(status("1.0", "1.0"), "ok")
 
     def test_compatibility_needs_matching_profile_and_snapshot(self):
-        g = dict(predicate="P", domain="CLK", profile="p1", snapshot="s1")
+        g = dict(predicate="P", domain="CLK", profile="p1", snapshot="s1", lifecycle="approved")
         self.assertEqual(interface_contract.compatibility(g, dict(g))["verdict"], "compatible")
         for key in ("profile", "snapshot"):
             differs = dict(g, **{key: "other"})
@@ -209,6 +209,58 @@ class InterfaceContractModelTest(unittest.TestCase):
             missing = {k: v for k, v in g.items() if k != key}
             self.assertEqual(interface_contract.compatibility(g, missing)["basis"],
                              "profile_or_snapshot_unknown_or_differs", key)
+
+    def test_identical_predicate_requires_approved_clauses(self):
+        g = dict(predicate="P", domain="CLK", profile="p1", snapshot="s1", lifecycle="draft")
+        self.assertEqual(interface_contract.compatibility(g, dict(g)),
+                         {"verdict": "unknown", "basis": "unapproved_clause"})
+        approved = dict(g, lifecycle="approved")
+        self.assertEqual(interface_contract.compatibility(approved, dict(approved))["verdict"], "compatible")
+
+    def test_clause_links_to_endpoint_in_analysis(self):
+        rows = wired_rows()
+        rows.append(dict(rec("Clause", "CL-2", clauseKind="assumption", endpointRef="EP-B",
+                             predicateRef="PRED-1", eventRef=None, sourceAnchors=["A-1"])))
+        self.assertEqual(model_loader.check_interface_contracts(rows), [])
+        result = interface_contract.analyze(interface_contract.from_candidate_records(rows))["results"][0]
+        contract = next(f for f in result["findings"] if f["check"] == "contract")
+        self.assertEqual(contract["reason"], "pending_counterexample_search_doc91")
+        self.assertEqual(contract["guarantees"], ["PRED-1"])
+        self.assertEqual(contract["assumptions"], ["PRED-1"])
+
+    def test_bidirectional_direction_is_unknown(self):
+        rows = wired_rows()
+        rows[3]["direction"] = "inout"
+        result = interface_contract.analyze(interface_contract.from_candidate_records(rows))["results"][0]
+        direction = next(f for f in result["findings"] if f["check"] == "direction")
+        self.assertEqual((direction["status"], direction["reason"]),
+                         ("unknown", "direction_bidirectional_unspecified"))
+        self.assertNotEqual(result["status"], "ok")
+
+    def test_external_refs_resolve_only_when_registry_given(self):
+        self.assertEqual(model_loader.check_interface_contracts(bundle()), [])
+        text = " ".join(p[1] for p in model_loader.check_interface_contracts(bundle(), external_ids=set()))
+        self.assertIn("PAY-1 does not resolve", text)
+        self.assertIn("PRED-1 does not resolve", text)
+        self.assertEqual(model_loader.check_interface_contracts(
+            bundle(), external_ids={"PAY-1", "PRED-1", "PROTO-RV"}), [])
+
+    def test_findings_carry_common_fields(self):
+        result = interface_contract.analyze(interface_contract.from_candidate_records(wired_rows()))["results"][0]
+        self.assertEqual((result["profile"], result["snapshot"], result["lifecycle"]),
+                         ("default", "SNAP-1", "draft"))
+        self.assertEqual(result["sourceAnchorRefs"], ["A-1"])
+        for finding in result["findings"]:
+            self.assertEqual(finding["profile"], "default", finding["check"])
+            self.assertEqual(finding["snapshot"], "SNAP-1", finding["check"])
+
+    def test_endpoint_from_other_snapshot_is_unknown(self):
+        rows = wired_rows()
+        rows[3]["baseSnapshotId"] = "SNAP-2"
+        result = interface_contract.analyze(interface_contract.from_candidate_records(rows))["results"][0]
+        profile = next(f for f in result["findings"] if f["check"] == "profile")
+        self.assertEqual((profile["status"], profile["reason"]), ("unknown", "profile_or_snapshot_differs"))
+        self.assertNotEqual(result["status"], "ok")
 
 
 if __name__ == "__main__":

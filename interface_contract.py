@@ -9,8 +9,15 @@ from hierarchy import signal_parts
 OK, MISMATCH, UNKNOWN = "ok", "mismatch", "unknown"
 
 
+COMMON_FIELDS = ("profile", "snapshot", "revision", "lifecycle", "sourceAnchorRefs")
+
+
+def _common(binding):
+    return {k: binding[k] for k in COMMON_FIELDS if k in binding}
+
+
 def _finding(binding, check, status, reason, **extra):
-    return {"bindingRef": binding.get("id"), "check": check, "status": status,
+    return {"bindingRef": binding.get("id"), **_common(binding), "check": check, "status": status,
             "reason": reason, **extra}
 
 
@@ -43,6 +50,8 @@ def _check_direction(b, p, c):
     pd, cd = (normalize.get(e.get("direction"), e.get("direction")) for e in (p, c))
     if pd not in ("in", "out", "inout") or cd not in ("in", "out", "inout"):
         return _finding(b, "direction", UNKNOWN, "direction_undefined")
+    if "inout" in (pd, cd):
+        return _finding(b, "direction", UNKNOWN, "direction_bidirectional_unspecified")
     if pd == "in" or cd == "out":
         return _finding(b, "direction", MISMATCH, "direction_reversed")
     return _finding(b, "direction", OK, "producer_drives_consumer")
@@ -225,7 +234,7 @@ def evaluate_binding(binding, endpoints, clauses=(), adapters=(), solver_context
                 _check_contract(binding, p, c, clauses, solver_context)]
     states = {f["status"] for f in findings}
     status = MISMATCH if MISMATCH in states else UNKNOWN if UNKNOWN in states else OK
-    return {"bindingRef": binding.get("id"), "status": status, "findings": findings,
+    return {"bindingRef": binding.get("id"), **_common(binding), "status": status, "findings": findings,
             "sources": {"producer": _source(p), "consumer": _source(c)}}
 
 
@@ -238,6 +247,10 @@ def check_binding(binding, producer, consumer, adapters=None):
     if f["status"] == OK:
         return []
     return [{**f, "code": _WIDTH_CODES.get(f["reason"], f["reason"])}]
+
+
+def _approved(clause):
+    return clause.get("lifecycle", clause.get("reviewState")) == "approved"
 
 
 def compatibility(guarantee, assumption, solver_context=None):
@@ -277,6 +290,8 @@ def compatibility(guarantee, assumption, solver_context=None):
         verdict = {'sat': 'incompatible', 'unsat': 'compatible'}.get(result['status'], UNKNOWN)
         return {"verdict": verdict, "basis": "bounded_counterexample_search", "solver": result}
     if guarantee.get("predicate") and guarantee.get("predicate") == assumption.get("predicate"):
+        if not (_approved(guarantee) and _approved(assumption)):
+            return {"verdict": UNKNOWN, "basis": "unapproved_clause"}
         return {"verdict": "compatible", "basis": "identical_predicate"}
     return {"verdict": UNKNOWN, "basis": "pending_counterexample_search_doc91"}
 
@@ -387,10 +402,7 @@ def comb_loop_candidates(edges):
 
 
 def from_candidate_records(records):
-    """Map docs/39 §7.1 candidate records (schema field names) to the analyze() input.
-
-    Clause has no endpoint link in the candidate schema, so no clause is matched to an endpoint.
-    """
+    """Map docs/39 §7.1 candidate records (schema field names) to the analyze() input."""
     model = {"endpoints": [], "bindings": [], "clauses": []}
     for r in records:
         scope = {"profile": r.get("profileId"), "snapshot": r.get("baseSnapshotId")}

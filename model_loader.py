@@ -337,10 +337,11 @@ def validate_interface_contract(obj):
         raise ValueError(f"{error.json_path}: {error.message[:240]}")
 
 
-def check_interface_contracts(records, instance_ids=None, anchor_ids=None):
+def check_interface_contracts(records, instance_ids=None, anchor_ids=None, external_ids=None):
     """Candidate-only checks: shape, duplicate ids, one profile/snapshot, dangling refs.
 
-    instanceRef and source anchors are resolved only when instance_ids / anchor_ids are given."""
+    instanceRef, source anchors and references to records outside the bundle are resolved
+    only when instance_ids / anchor_ids / external_ids are given."""
     problems, by_id = [], {}
     for index, record in enumerate(records):
         try:
@@ -356,14 +357,31 @@ def check_interface_contracts(records, instance_ids=None, anchor_ids=None):
         problems.append((None, "records mix profile/snapshot"))
     for rid, record in by_id.items():
         refs = []
-        if record["kind"] == "InterfaceDefinition":
+        kind = record["kind"]
+        if kind == "InterfaceDefinition":
             refs = [("channelRefs", r, "Channel") for r in record["channelRefs"]]
-        elif record["kind"] == "Binding":
+            refs.append(("protocolRef", record["protocolRef"], None))
+        elif kind == "Channel":
+            refs = [("payloadRefs", r, None) for r in record["payloadRefs"]]
+            refs += [(f, record[f], None) for f in ("acceptPredicate", "stabilityRule", "orderingRef") if record[f]]
+        elif kind == "Endpoint":
+            refs = [("domainRefs", r, None) for r in record["domainRefs"]]
+            refs += [("typeRef", record["typeRef"], None)] if record["typeRef"] else []
+        elif kind == "Binding":
             refs = [(f, record[f], "Endpoint") for f in ("producerRef", "consumerRef") if record[f]]
-        for field, ref, kind in refs:
+            refs += [("adapterRef", record["adapterRef"], None)] if record["adapterRef"] else []
+        elif kind == "Clause":
+            refs = [("predicateRef", record["predicateRef"], None)]
+            refs += [(f, record[f], None) for f in ("eventRef",) if record[f]]
+            refs += [("endpointRef", record["endpointRef"], "Endpoint")] if record["endpointRef"] else []
+        for field, ref, expected in refs:
             target = by_id.get(ref)
-            if target is None or target["kind"] != kind:
-                problems.append((None, f"{rid}.{field}: {ref} is not a {kind} in this bundle"))
+            if expected is None:
+                if external_ids is not None and target is None and ref not in external_ids:
+                    problems.append((None, f"{rid}.{field}: {ref} does not resolve"))
+                continue
+            if target is None or target["kind"] != expected:
+                problems.append((None, f"{rid}.{field}: {ref} is not a {expected} in this bundle"))
         if anchor_ids is not None:
             for field in ("sourceAnchorRefs", "sourceAnchors"):
                 for aid in record.get(field) or []:
