@@ -208,7 +208,7 @@
       "area": "組合せ・レビュー",
       "task": "動作ペア対角・方向・重複・介入",
       "status": "open",
-      "evidence": "未確認または未実装。完了には実ファイル・試験証跡が必要"
+      "evidence": "部分確認: src/sael/combination/interaction_preview.py・interaction_cases.py（OPC-01/03-07/09の診断、OPC-02/08/10は未導出）、tests/unit/test_operation_combination_cases.py（9ケースの構造・cycles照合、run-log再生成）、tests/unit/test_interaction_preview.py（OPC-D07）、tests/unit/test_interaction_cases.py（OPC-D04）。未達: RTL未実行、独立レビュー未実施、OPC-02/08/10の仕様規則、MUT-04の探索深さ/時間制限、OPC-09の義務/パタン/checkpoint表示"
     },
     {
       "id": "REM-024",

@@ -50,6 +50,29 @@ def interrupted_preview(data):
     return dict(data, cases=data['cases'] + [case])
 
 
+CYCLE_FIELDS = {'pre_occupancy': ('pre', 'occupancy'), 'post_occupancy': ('post', 'occupancy'),
+                'wr_accept': ('sample', 'wr_accept'), 'rd_accept': ('sample', 'rd_accept'),
+                'post_rd_valid': ('post', 'rd_valid')}
+
+
+def cycle_mismatches(data, case_id):
+    """(edge, field) pairs where the contract's cycle value differs from the preview expectation or stimulus."""
+    case = next(c for c in data['cases'] if c['id'] == case_id)
+    contract = next(c for c in CONTRACT['cases'] if c['id'] == case_id)
+    values = {(e['stepRef'], e['phase'], e['observable']): e['value'] for e in case['expectations']}
+    steps = {s['id']: s for s in case['steps']}
+    found = []
+    for cycle in contract.get('cycles', []):
+        step = f"S{cycle['edge']}"
+        for field, (phase, observable) in CYCLE_FIELDS.items():
+            if values.get((step, phase, observable)) != str(cycle[field]):
+                found.append((cycle['edge'], field))
+        for field in ('wr_en', 'rd_en', 'rst_n'):
+            if steps[step]['stimuli'].get(field) != str(cycle[field]):
+                found.append((cycle['edge'], field))
+    return found
+
+
 def build_run_record():
     """Re-runs the nine cases and four abnormal scenarios against the preview. RTL is not run."""
     model = model_for(ROOT / 'examples/sync_fifo')
@@ -218,6 +241,13 @@ class OperationCombinationContractTest(unittest.TestCase):
         page = interaction_page(self.model, start=0, size=2)
         self.assertEqual(page['total'], 9)
         self.assertEqual(page['next'], 2)
+
+    def test_fifo_02_cycle_values_match_the_preview_expectations(self):
+        self.assertEqual(cycle_mismatches(self.data, 'OPC-FIFO-02'), [])
+        mutated = json.loads(json.dumps(self.data))
+        next(e for c in mutated['cases'] if c['id'] == 'OPC-FIFO-02'
+             for e in c['expectations'] if e['id'] == 'E0')['value'] = '6'
+        self.assertIn((0, 'post_occupancy'), cycle_mismatches(mutated, 'OPC-FIFO-02'))
 
 
 if __name__ == '__main__':

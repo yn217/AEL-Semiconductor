@@ -795,6 +795,35 @@ class InteractionPreviewTest(unittest.TestCase):
             unanchored = self._opc(case['id'], data, folder)['opcDiagnostics']
         self.assertNotIn('OPC-09', [f['code'] for f in unanchored])
 
+    def _presented_then_accepted(self, data, accept_step):
+        data['operations']['WRITE']['phases'].append(dict(id='accept', domainRef='CLK'))
+        case = self._ordered_case(data, expectations_at_s1=False)
+        case['occurrences'] = [dict(id='V', operationId='WRITE', phaseId='request', stepRef='S0', transactionRef='T1'),
+                               dict(id='A', operationId='WRITE', phaseId='accept', stepRef=accept_step, transactionRef='T1')]
+        case['relations'] = [dict(kind='before', domainRef='CLK', **{'from': 'V', 'to': 'A'}, minOffset=1, maxOffset=1)]
+        case['resourceRelations'] = []
+        return case
+
+    def test_opc_presented_valid_and_accept_are_separate_occurrences(self):
+        data = self._fixture()
+        case = self._presented_then_accepted(data, 'S1')
+        with TemporaryDirectory() as folder:
+            model = self._model_for(data, folder)
+            page = interaction_page(model, case_id=case['id'])
+            pairs = interaction_page(model, pair=('before', 'WRITE', 'WRITE'), size=100)
+        self.assertEqual([(o['id'], o['phaseId'], o['stepRef']) for o in page['case']['occurrences']],
+                         [('V', 'request', 'S0'), ('A', 'accept', 'S1')])
+        self.assertEqual([p['id'] for c in pairs['cases'] if c['id'] == case['id'] for p in c['pairs']],
+                         ['before:WRITE[T1]>WRITE[T1]'])
+
+    def test_opc_accept_on_the_presentation_edge_is_not_a_later_accept(self):
+        data = self._fixture()
+        self._presented_then_accepted(data, 'S0')
+        with TemporaryDirectory() as folder:
+            model = self._model_for(data, folder)
+            with self.assertRaisesRegex(ValueError, 'before offset'):
+                interaction_page(model, case_id='OPC-FIFO-02')
+
 
 if __name__ == '__main__':
     unittest.main()
