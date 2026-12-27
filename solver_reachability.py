@@ -125,8 +125,8 @@ def _witness(raw, variables):
             for n, v in sorted(raw.items())]
 
 
-def _input_digest(task, exprs, models):
-    """Digest of the task plus what its references resolve to; unresolved parts are digested as None."""
+def _resolved(task, exprs, models):
+    """What the task's references resolve to; unresolved parts are None."""
     refs = task['queryExprRef'] if isinstance(task['queryExprRef'], list) else [task['queryExprRef']]
     model_key = task['transitionModelRef'] if task['kind'] == 'reachability' else task['modelDigest']
     model = models.get(model_key)
@@ -134,8 +134,11 @@ def _input_digest(task, exprs, models):
         model = normalize_transition_model(model)[0]
     approved = [dict(id=a['id'], expr=exprs.get(a['exprRef']), reviewState=a['reviewState'])
                 for a in task['assumptions'] if a['reviewState'] == 'approved']
-    return bounded_solver._digest(dict(task=task, model=model, queries=[exprs.get(r) for r in refs],
-                                       assumptions=approved))
+    return dict(model=model, queries=[exprs.get(r) for r in refs], assumptions=approved)
+
+
+def _input_digest(task, exprs, models):
+    return bounded_solver._digest(dict(task=task, **_resolved(task, exprs, models)))
 
 
 VARIABLE_TYPES = ('Bool', 'Int', 'Bits')
@@ -159,7 +162,15 @@ def _model_gaps(task, model):
 def run_task(task, exprs, models, cancel=None):
     """exprs: {exprRef: expression text}; models: {key: dict(variables, domain?)} looked up by modelDigest,
     or a reachability model (states, inputs?, initial, transition) by transitionModelRef.
-    An unresolved ref yields unknown, never a guess."""
+    An unresolved ref yields unknown, never a guess. Every result carries the resolved inputs as reproduction."""
+    result = _run_task(task, exprs, models, cancel)
+    resolved = _resolved(task, exprs, models) if not validate_task(task) else None
+    return dict(result, reproduction=dict(entry='run_task', solverVersion=result['solverVersion'],
+                                          inputDigest=result['inputDigest'], task=deepcopy(task),
+                                          resolved=deepcopy(resolved)))
+
+
+def _run_task(task, exprs, models, cancel=None):
     started = time.monotonic()
     problems = validate_task(task)
     if problems:
@@ -191,13 +202,21 @@ def run_task(task, exprs, models, cancel=None):
     if kind == 'reachability' and len(refs) != 1:
         return _result(task, 'unknown', started=started, digest=digest,
                        diagnostics=diagnostics + [dict(code='MULTIPLE_QUERIES_UNSUPPORTED', refs=refs)])
-    task_ids = {a['id'] for a in task['assumptions']}
-    missing =[r for r in refs if r not in exprs] + ([] if model else [model_key])
-    if kind == 'reachability' and model:
-        missing += [r for r in model.get('assumptionRefs') or [] if r not in task_ids]
+    by_id = {a['id']: a for a in task['assumptions']}
+    model_refs = list(model.get('assumptionRefs') or []) if kind == 'reachability' and model else []
+    missing = [r for r in refs if r not in exprs] + ([] if model else [model_key])
+    missing += [r for r in model_refs if r not in by_id]
     if missing:
         return _result(task, 'unknown', started=started, digest=digest,
                        diagnostics=diagnostics + [dict(code='UNRESOLVED_REF', ref=m) for m in missing])
+    unapproved = [r for r in model_refs if by_id[r]['reviewState'] != 'approved']
+    if unapproved:
+        return _result(task, 'unknown', started=started, digest=digest,
+                       diagnostics=diagnostics + [dict(code='ASSUMPTION_NOT_APPROVED', ref=r) for r in unapproved])
+    if kind == 'reachability':
+        diagnostics += [dict(code='ASSUMPTION_NOT_IN_MODEL', assumption=a['id']) for a in approved
+                        if a['id'] not in model_refs]
+        approved = [a for a in approved if a['id'] in model_refs]
     gaps = _model_gaps(task, model) if model else []
     if gaps:
         return _result(task, 'unknown', started=started, digest=digest, diagnostics=diagnostics + gaps)
@@ -347,8 +366,10 @@ def _check_path(model, path):
     return []
 
 
-def cache_key(task, solver_version=SOLVER_VERSION):
-    """snapshot / profile / model / assumption / query / bound / solver version / whole-input digest."""
+def cache_key(task, solver_version=SOLVER_VERSION, input_digest=None):
+    """snapshot / profile / model / assumption / query / bound / solver version / whole-input digest.
+    input_digest is the resolved-input digest (inputDigest of run_task); without it, model and query
+    content behind references is not part of the key."""
     snapshot, profile = task.get('snapshotId'), task.get('profileId')
     if not snapshot or not profile:
         raise ValueError('Task needs snapshotId and profileId to be cached')
@@ -356,8 +377,9 @@ def cache_key(task, solver_version=SOLVER_VERSION):
                       if a.get('reviewState') == 'approved')
     model = {k: task.get(k) for k in ('variables', 'domain', 'states', 'inputs', 'initial', 'transition')}
     query = task.get('queries') if 'queries' in task else task.get('target')
+    whole = _digest(task) if input_digest is None else _hash([_digest(task), input_digest])
     return (snapshot, profile, task.get('modelDigest') or _hash(model), _hash(approved), _hash(query),
-            task.get('bound'), solver_version, _digest(task))
+            task.get('bound'), solver_version, whole)
 
 
 class ReachabilityCache(SolverCache):
@@ -368,8 +390,8 @@ class ReachabilityCache(SolverCache):
         self.partials = {}
         self.history = []
 
-    def get(self, task):
-        found = self._items.get(cache_key(task))
+    def get(self, task, input_digest=None):
+        found = self._items.get(cache_key(task, input_digest=input_digest))
         return deepcopy(found) if found is not None else None
 
     def retire_stale(self, solver_version):
@@ -381,19 +403,20 @@ class ReachabilityCache(SolverCache):
                                      currentSolverVersion=solver_version))
         return len(stale)
 
-    def put(self, task, result):
+    def put(self, task, result, input_digest=None):
         if result['status'] not in ('sat', 'unsat') or result.get('solverVersion') != SOLVER_VERSION:
             return False
         if len(self._items) >= self.max_entries:
             self._items.pop(next(iter(self._items)))
-        self._items[cache_key(task)] = deepcopy(result)
+        self._items[cache_key(task, input_digest=input_digest)] = deepcopy(result)
         return True
 
     def invalidate(self, snapshot_id=None, profile_id=None):
         stale = [k for k in self._items if (snapshot_id is None or k[0] == snapshot_id)
                  and (profile_id is None or k[1] == profile_id)]
         for key in stale:
-            del self._items[key]
+            record = self._items.pop(key)
+            self.history.append(dict(record, stale=True, staleReason='INVALIDATED'))
         for key in list(self.partials):
             if (snapshot_id is None or key[0] == snapshot_id) and (profile_id is None or key[1] == profile_id):
                 del self.partials[key]

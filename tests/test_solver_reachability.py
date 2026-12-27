@@ -505,5 +505,58 @@ class ContractGapTests(unittest.TestCase):
                          (True, 'sat', 'enum-2'))
 
 
+class AssumptionResolutionAndEvidenceTests(unittest.TestCase):
+    def test_model_ref_to_unapproved_assumption_is_unknown(self):
+        r = run_task(reach_task(assumptions=[assume('draft', 'q1')]), EXPRS, dict(tm=TM_SPEC))
+        self.assertEqual((r['status'], r['witness']), ('unknown', None))
+        self.assertIn(dict(code='ASSUMPTION_NOT_APPROVED', ref='A1'), r['diagnostics'])
+
+    def test_approved_assumption_not_referenced_by_model_is_not_applied(self):
+        tm = dict(TM_SPEC, assumptionRefs=[])
+        r = run_task(reach_task(assumptions=[assume('approved', 'bad')]), EXPRS, dict(tm=tm))
+        self.assertEqual(r['status'], 'sat')
+        self.assertIn(dict(code='ASSUMPTION_NOT_IN_MODEL', assumption='A1'), r['diagnostics'])
+
+    def test_assumption_search_limit_makes_sat_unknown_not_decided(self):
+        t, exprs = dict(reach_task(bound=0), resourceLimit=10), dict(EXPRS, tgt='x == 0')
+        r = run_task(t, exprs, dict(tm=TM_SPEC))
+        self.assertEqual((r['status'], r['assumptionStatus'], r['witness']), ('unknown', 'unknown', None))
+        self.assertIn('ASSUMPTION_SEARCH_LIMIT', [d['code'] for d in r['diagnostics']])
+        self.assertEqual(run_task(dict(t, resourceLimit=10000), exprs, dict(tm=TM_SPEC))['status'], 'sat')
+
+    def test_sat_at_initial_state_with_inconsistent_assumption_is_unknown(self):
+        t = dict(reach_task(assumptions=[assume('approved', 'bad')]), bound=0)
+        r = run_task(t, dict(EXPRS, tgt='x == 0'), dict(tm=TM_SPEC))
+        self.assertEqual((r['status'], r['assumptionStatus'], r['witness']), ('unknown', 'inconsistent', None))
+
+    def test_result_keeps_resolved_inputs_and_saves_to_run_record(self):
+        from bounded_solver import load_run, save_run
+        import tempfile
+        r = run_task(reach_task(), EXPRS, dict(tm=TM_SPEC))
+        self.assertEqual(r['reproduction']['resolved']['assumptions'],
+                         [dict(id='A1', expr='x < 3', reviewState='approved')])
+        with tempfile.TemporaryDirectory() as folder:
+            record = load_run(save_run(folder, r))
+        self.assertEqual(record['result']['reproduction']['resolved'], r['reproduction']['resolved'])
+        self.assertEqual(record['result']['status'], 'sat')
+
+    def test_invalidate_keeps_stale_history(self):
+        cache, t = sr.ReachabilityCache(), keyed(bs_task('gap', ['x < 3', 'x > 3']))
+        self.assertTrue(cache.put(t, solve(t)))
+        self.assertEqual(cache.invalidate('S1'), 1)
+        self.assertIsNone(cache.get(t))
+        self.assertEqual((cache.history[-1]['stale'], cache.history[-1]['staleReason'], cache.history[-1]['status']),
+                         (True, 'INVALIDATED', 'sat'))
+
+    def test_cache_hit_requires_matching_resolved_input_digest(self):
+        cache, t = sr.ReachabilityCache(), reach_task()
+        r = run_task(t, EXPRS, dict(tm=TM_SPEC))
+        self.assertTrue(cache.put(t, r, input_digest=r['inputDigest']))
+        self.assertEqual(cache.get(t, r['inputDigest'])['status'], 'sat')
+        self.assertIsNone(cache.get(t))
+        changed = run_task(t, EXPRS, dict(tm=dict(TM_SPEC, transitionPredicate=['x == 0 && next_x == 2'])))
+        self.assertIsNone(cache.get(t, changed['inputDigest']))
+
+
 if __name__ == '__main__':
     unittest.main()

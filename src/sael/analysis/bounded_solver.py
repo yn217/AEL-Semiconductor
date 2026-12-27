@@ -251,8 +251,7 @@ def reach(model, cancel=None):
     assumption_status = 'unknown'
 
     def finish(status, **extra):
-        verdict = 'consistent' if status == 'sat' else assumption_status
-        return dict(base, status=status, assumptionStatus=verdict, diagnostics=diagnostics,
+        return dict(base, status=status, assumptionStatus=assumption_status, diagnostics=diagnostics,
                     reproduction=_reproduction('reach', model, digest), **extra)
 
     # Undefined parts are never completed (no "all states initial", no self-loop): the search does not start.
@@ -334,6 +333,9 @@ def reach(model, cancel=None):
             if hit is None:
                 undecided = True
             elif hit:
+                if assumption_status != 'consistent':
+                    diagnostics.append(dict(code='ASSUMPTION_NOT_CONSISTENT', status=assumption_status))
+                    return finish('unknown', witness=None)
                 return finish('sat', witness=_path_witness(names, in_names, states_path, inputs_path), length=step)
         if step == bound:
             break
