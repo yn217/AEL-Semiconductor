@@ -343,6 +343,19 @@
   {"old_path": "workflow_progress.py", "new_path": "src/sael/core/workflow_progress.py", "old_path_now": "compat-wrapper", "subpackage": "core"},
   {"old_path": "workflow_transitions.py", "new_path": "src/sael/core/workflow_transitions.py", "old_path_now": "compat-wrapper", "subpackage": "core"},
   {"old_path": "workspace_state.py", "new_path": "src/sael/core/workspace_state.py", "old_path_now": "compat-wrapper", "subpackage": "core"}
+,
+  {"old_path": "sv_adapter.py", "new_path": "src/sael/parsers/sv_adapter.py", "old_path_now": "compat-wrapper", "subpackage": "parsers"},
+  {"old_path": "sv_lex_context.py", "new_path": "src/sael/parsers/sv_lex_context.py", "old_path_now": "compat-wrapper", "subpackage": "parsers"},
+  {"old_path": "sv_macros.py", "new_path": "src/sael/parsers/sv_macros.py", "old_path_now": "compat-wrapper", "subpackage": "parsers"},
+  {"old_path": "sv_provenance.py", "new_path": "src/sael/parsers/sv_provenance.py", "old_path_now": "compat-wrapper", "subpackage": "parsers"},
+  {"old_path": "sv_unit_cache.py", "new_path": "src/sael/parsers/sv_unit_cache.py", "old_path_now": "compat-wrapper", "subpackage": "parsers"},
+  {"old_path": "sva_assertion.py", "new_path": "src/sael/parsers/sva_assertion.py", "old_path_now": "compat-wrapper", "subpackage": "parsers"},
+  {"old_path": "hierarchy.py", "new_path": "src/sael/parsers/hierarchy.py", "old_path_now": "compat-wrapper", "subpackage": "parsers"},
+  {"old_path": "wait_cycle_view.py", "new_path": "src/sael/analysis/wait_cycle_view.py", "old_path_now": "compat-wrapper", "subpackage": "analysis"},
+  {"old_path": "wait_cycles.py", "new_path": "src/sael/analysis/wait_cycles.py", "old_path_now": "compat-wrapper", "subpackage": "analysis"},
+  {"old_path": "variant_diff.py", "new_path": "src/sael/analysis/variant_diff.py", "old_path_now": "compat-wrapper", "subpackage": "analysis"},
+  {"old_path": "timing_binding.py", "new_path": "src/sael/analysis/timing_binding.py", "old_path_now": "compat-wrapper", "subpackage": "analysis"},
+  {"old_path": "stimulus_conformance.py", "new_path": "src/sael/analysis/stimulus_conformance.py", "old_path_now": "compat-wrapper", "subpackage": "analysis"}
  ],
  "not_moved": "All other root-level modules remain in place and are shipped via py-modules in pyproject.toml. Which subpackage each belongs to is not specified, so no assignment is guessed."
 }
