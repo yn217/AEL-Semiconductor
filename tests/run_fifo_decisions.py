@@ -237,7 +237,7 @@ def run(verilator, make, make_args=(), sva=False, mutations=False, mutation_ids=
                 passed=all(r['passed'] for r in results))
 
 
-ANALYSIS_MODULE = 'test_fifo_analysis_mutations'
+ANALYSIS_MODULE = 'unit.test_fifo_analysis_mutations'
 ANALYSIS_TESTS = (
     ('baseline', 'AnalysisMutationTest.test_unmodified_fixture_control_is_not_stale_and_anchors_resolve'),
     ('MUT-09', 'AnalysisMutationTest.test_mut09_sva_antecedent_change_is_stale_not_functional_fail'),
@@ -263,7 +263,7 @@ def run_analysis():
                             failures=[text for _, text in outcome.failures + outcome.errors][-3:]))
     return dict(platform=platform.platform(), python=platform.python_version(),
                 inputSha256={p.relative_to(ROOT).as_posix(): sha256(p.read_bytes()).hexdigest()
-                             for p in (Path(__file__).resolve(), ROOT / 'tests' / (ANALYSIS_MODULE + '.py'))},
+                             for p in (Path(__file__).resolve(), ROOT / 'tests/unit/test_fifo_analysis_mutations.py')},
                 results=results, passed=all(r['passed'] for r in results))
 
 

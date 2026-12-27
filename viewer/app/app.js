@@ -7,6 +7,7 @@ import {createRelatedStepQueue} from '../state/related-step-queue.mjs'
 import {setupSpecFiles} from '../features/spec-rtl/spec-files.mjs'
 import {setupWorkGuide,setupWorkModes,workModeFor,guideAction,resumePanes} from '../components/work-guide.mjs'
 import {createSelectionContext,describeSelection} from '../state/selection-context.mjs'
+import {createNavigationIntents} from '../state/navigation-intents.mjs'
 import {request as fetch} from '../services/connection.mjs'
 import {waitForShared} from '../services/wait-for-shared.mjs'
 import {createSourcePreviewLoader,visibleSourcePosition} from '../features/spec-rtl/source-window.mjs'
@@ -1053,6 +1054,7 @@ function indexPattern(item){
 for(const item of records)indexPattern(item)
 let rightKind='rtl'
 let navigation=0, pendingWindow=null, hitRequest=0, hitController=null
+const quickIntents=createNavigationIntents()
 const selectionLookup=createSelectionLookup()
 let hitAnchors=[], hitAnchorTotal=0, hitLine=0, hitArtifact='', hitAnchorPage=null,
   hitAnchorOffset=0, hitOwnerOffset=0, hitLocalOwners=null, hitFromSearch=false, hitRange=null
@@ -1216,8 +1218,9 @@ async function fetchPatternPage(id,query,signal){
   if(cached){patternCacheWeight-=cached.weight;patternCache.delete(id)}
   return true
 }
-function cancelNavigation(){
+function cancelNavigation(keepIntent=null){
   // Pagination belongs to one view intent, including A → B → A.
+  quickIntents.cancel(keepIntent)
   linkRequest?.abort()
   linkRequest=null
   cancelEvidencePatternPage()
@@ -2263,7 +2266,7 @@ function cycle(){
   if(renderMetrics)window.dispatchEvent(new CustomEvent('sael:render-phase',{
     detail:{phase:'render',ms:performance.now()-started}}))
 }
-function choose(r){
+function choose(r,keepIntent=null){
   candidateFocus=null
   workGuide.start()
   workGuide.discard()
@@ -2280,7 +2283,7 @@ function choose(r){
   hitRequest++
   hitController?.abort()
   hitController=null
-  cancelNavigation()
+  cancelNavigation(keepIntent)
   if(current?.id!==r?.id){selectedPattern=null;selectedCheckpoint=null}
   matrixGap=null
   current=r
@@ -5637,7 +5640,7 @@ quickOpen.innerHTML='<header><strong>ファイル・要求・パタンを開く<
   '<input type="search" aria-label="ID・名前で検索" placeholder="ID・名前で検索"><p role="status"></p><div data-results></div>'
 document.body.append(quickOpen)
 const quickInput=quickOpen.querySelector('input'), quickResults=quickOpen.querySelector('[data-results]')
-let quickTicket=0, quickTimer, quickController=null
+let quickTicket=0, quickTimer
 function searchQuick(){
   const ticket=++quickTicket, term=quickInput.value
   setStatus(quickOpen.querySelector('[role=status]'),'',{loading:true})
@@ -5655,8 +5658,7 @@ async function openCatalogItem(id,impact=null){
       const item=db.get(id)||known.get(id)||(impact?{id,kind:'VerificationPattern'}:null)
       if(!item)return
       if(quickOpen.open)quickOpen.close()
-      quickController?.abort()
-      const controller=quickController=new AbortController()
+      const controller=quickIntents.begin()
       if(item.kind==='Artifact'){
         ;(item.artifactKind==='spec'?specTabs:artifactTabs).openFile(id);return
       }
@@ -5699,7 +5701,7 @@ async function openCatalogItem(id,impact=null){
           if(!target)throw Error('関連する要求がありません。')
         }
         if(controller.signal.aborted)return
-        choose(target)
+        choose(target,controller)
         if(pattern){
           if(snapshot.windowed){
             if(!loaded.has(target.id))await fetchWindow(target.id,controller.signal)

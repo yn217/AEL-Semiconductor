@@ -8,7 +8,10 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import ai_structured_output as contract
 from benchmark_task_planner import peak_rss_bytes
-from test_ai_structured_output import IDENT, manifest, rec
+import sys as _test_sys
+from pathlib import Path as _TestPath
+_test_sys.path.insert(0, str(_TestPath(__file__).resolve().parents[1] / "tests"))
+from unit.test_ai_structured_output import IDENT, manifest, rec
 
 
 def run(pages):

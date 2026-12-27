@@ -3,7 +3,10 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import test_link_reconciliation as fixtures
+import sys as _test_sys
+from pathlib import Path as _TestPath
+_test_sys.path.insert(0, str(_TestPath(__file__).resolve().parents[2] / "tests"))
+from unit import test_link_reconciliation as fixtures
 from sael.server.app import display_records
 from sael.server.browse import BrowseIndex
 from sael.traceability.artifact_reverse import reverse_target_page, forward_target_page

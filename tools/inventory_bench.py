@@ -15,7 +15,10 @@ import time
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT), str(ROOT / "tests")]
 import spec_inventory as inv
-from test_spec_inventory import make_pdf
+import sys as _test_sys
+from pathlib import Path as _TestPath
+_test_sys.path.insert(0, str(_TestPath(__file__).resolve().parents[1] / "tests"))
+from unit.test_spec_inventory import make_pdf
 
 PAGE_COUNTS = (500, 1000, 2000)
 

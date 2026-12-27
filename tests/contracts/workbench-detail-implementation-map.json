@@ -64,7 +64,7 @@
   {"doc": "docs/76-review-comments.md", "title": "レビューコメント",
    "requirementIds": ["GUI-76-01","COMM-D01","COMM-D02","COMM-D03","COMM-D04","COMM-D05","COMM-D06"],
    "python": ["reviews.py", "review_export.py"], "viewer": ["viewer/review-comments.mjs", "viewer/review.js"],
-   "tests": [{"path": "tests/test_reviews.py", "ran": false}, {"path": "tests/unit/test_review_export.py", "ran": true}, {"path": "tests/review_comments.mjs", "ran": true}, {"path": "tests/browser_markdown_comments.py", "ran": false}],
+   "tests": [{"path": "tests/unit/test_reviews.py", "ran": false}, {"path": "tests/unit/test_review_export.py", "ran": true}, {"path": "tests/review_comments.mjs", "ran": true}, {"path": "tests/browser_markdown_comments.py", "ran": false}],
    "viewerWired": "review.jsは別経路で存在。review-comments.mjsは取り込みimportなし"},
   {"doc": "docs/77-workspace-layout.md", "title": "ワークスペースレイアウト",
    "requirementIds": ["GUI-77-01","LAY-D01","LAY-D02","LAY-D03","LAY-D04","LAY-D05","LAY-D06"],

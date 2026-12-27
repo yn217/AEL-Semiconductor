@@ -11,7 +11,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[2]
 MAP = ROOT / "tests/contracts/m2-combination-acceptance-map.json"
 IDS = ("EXP-AT-07", "EXP-AT-09")
-EVIDENCE = "tests/test_source_completeness.py"
+EVIDENCE = "tests/unit/test_source_completeness.py"
 
 
 def load_map():
@@ -35,8 +35,8 @@ def record_problems(entry, version):
 
 
 def count_tests(module):
-    loader = unittest.defaultTestLoader
-    return loader.discover(str(ROOT / "tests"), pattern=module).countTestCases()
+    directory = str((ROOT / EVIDENCE).parent)
+    return unittest.TestLoader().discover(directory, pattern=module, top_level_dir=directory).countTestCases()
 
 
 class ExpAcceptanceRecordTests(unittest.TestCase):

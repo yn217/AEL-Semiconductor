@@ -14,7 +14,10 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 import evidence
 import model_loader
-from test_noc_credit_rtl import run_smoke
+import sys as _test_sys
+from pathlib import Path as _TestPath
+_test_sys.path.insert(0, str(_TestPath(__file__).resolve().parents[2] / "tests"))
+from rtl.test_noc_credit_rtl import run_smoke
 
 # Each counter is asserted by the smoke bench before it prints PASS.
 CHECKS = {"01": "reset_mid", "02": "exhaust", "03": "zero_return", "04": "same_vc",
