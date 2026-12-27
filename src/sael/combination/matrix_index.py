@@ -87,7 +87,7 @@ class MatrixIndex:
         for i, item in enumerate(records):
             check_cancel(cancel, i)
             entities[item["id"]] = item
-        obligations, links, checkpoints, runs = (defaultdict(list) for _ in range(4))
+        obligations, links, checkpoints, runs, measured = (defaultdict(list) for _ in range(5))
         requirements = []
         for i, item in enumerate(records):
             check_cancel(cancel, i)
@@ -113,7 +113,17 @@ class MatrixIndex:
                     for result in item["results"]:
                         runs[result["patternId"] + "/" + result["checkpointId"]].append(
                             {"run": item, "result": result})
+                    if item.get("freshness") == "current" and item.get("provenance") != "synthetic":
+                        for measurement in item.get("coverageMeasurements", ()):
+                            artifact = entities.get(measurement["artifactId"], {})
+                            if (artifact.get("artifactKind") == "coverage" and
+                                    artifact.get("contentHash") == measurement.get("contentHash")):
+                                measured[measurement["requirementId"]].append(dict(
+                                    runId=item["runId"], artifactId=measurement["artifactId"],
+                                    metric=measurement["metric"], covered=measurement["covered"], total=measurement["total"]))
 
+        for values in measured.values():
+            values.sort(key=lambda value: (value["runId"], value["artifactId"], value["metric"]))
         fields = defaultdict(lambda: defaultdict(list))
         for i, (owner, traces) in enumerate(links.items()):
             check_cancel(cancel, i)
@@ -135,8 +145,11 @@ class MatrixIndex:
                 verified = {(t["to"]["id"], t["to"].get("fieldId")) for t in direct
                             if t["relation"] == "verified_by" and approved_link(t, entities)}
                 for obligation in targets:
-                    self.rows.append(self._row(req, acceptance, obligation, direct,
-                                               verified, checkpoints, fields, runs, entities))
+                    row = self._row(req, acceptance, obligation, direct,
+                                    verified, checkpoints, fields, runs, entities)
+                    values = measured[req["id"]]
+                    row["measuredCoverage"] = dict(count=len(values), items=values[:5])
+                    self.rows.append(row)
 
         self.summary = dict(requirements=len(requirements), n=0, a=0, missing=0, linked=0, rtl=0)
         for i, row in enumerate(self.rows):
@@ -375,6 +388,7 @@ class MatrixIndex:
                      "cp": {key: item["cp"][key] for key in ("id", "expected") if key in item["cp"]}}
                     for item in row["cps"]],
             "observations": row["observations"],
+            "measuredCoverage": row["measuredCoverage"],
             "details": self._details(row),
             "flags": row["flags"],
         }

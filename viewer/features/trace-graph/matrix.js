@@ -31,6 +31,18 @@ function rowElement(body, row, compare) {
   add(tr, 'td', count('rtl') || '—')
   add(tr, 'td', new Set(cps.map(c => c.pattern.id)).size + ' / ' + cps.length)
   for (const kind of ['sva','uvm','coverage']) add(tr, 'td', count(kind) || '—')
+  const measurement=add(tr,'td'), measured=row.measuredCoverage
+  if(!measured?.count)measurement.textContent='現行実測なし'
+  else{
+    const detail=add(measurement,'details')
+    add(detail,'summary',measured.count+' 件（要求単位）')
+    for(const m of measured.items){
+      const percent=m.total?Math.round(10000*m.covered/m.total)/100:null
+      add(detail,'div',m.runId+' · '+m.artifactId+' · '+m.metric+' '+m.covered+'/'+m.total+
+        (percent===null?' (N/A)':' ('+percent+'%)'))
+    }
+    if(measured.count>measured.items.length)add(detail,'div','ほか '+(measured.count-measured.items.length)+' 件')
+  }
   add(tr, 'td', (count('diagram') || 0) + (count('timing') || 0) || '—')
   add(tr, 'td', [...new Set(observations)].join('・') || (ob?.naApproved ? '対象外' : cps.length ? '未実施' : '期待なし'))
   const gaps = flagList.filter(flag => flag !== '未実施' && flag !== '対象外・承認済み')
@@ -191,7 +203,7 @@ function build(dialog, worker, profile, snapshotId, compare, coverageArtifacts) 
   const scroll = add(dialog, 'div', undefined, 'mx-scroll')
   const table = add(scroll, 'table')
   const head = add(add(table, 'thead'), 'tr')
-  for (const name of ['要求 ↗','義務・観点 ▾','適用','RTL','パターン / 期待','SVA','UVM','Coverage','図・波形','証跡','要確認'])
+  for (const name of ['要求 ↗','義務・観点 ▾','適用','RTLリンク','パターン / 期待','SVAリンク','UVMリンク','Coverageリンク','Coverage実測（要求）','図・波形','実行結果','要確認'])
     add(head, 'th', name)
   const body = add(table, 'tbody')
   let start=0, ticket=0, searchTimer=0, requestStarted=0, requestKind='initial', measure=false

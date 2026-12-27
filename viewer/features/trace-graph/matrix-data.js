@@ -12,7 +12,7 @@ function inspect(records, profile) {
   const candidatePatternLink = (direct, patternId, fieldId) => direct.some(t => t.relation === 'verified_by' &&
     t.reviewState !== 'approved' && (patternId === undefined || t.to.id === patternId) &&
     (fieldId === undefined || !t.to.fieldId || t.to.fieldId === fieldId))
-  const obligations = new Map(), links = new Map(), checkpoints = new Map(), runs = new Map()
+  const obligations = new Map(), links = new Map(), checkpoints = new Map(), runs = new Map(), measured = new Map()
   const requirements = []
   for (const item of records) {
     if (item.lifecycle === 'deprecated') continue
@@ -38,10 +38,17 @@ function inspect(records, profile) {
         if (item.profileId === profile) {
           for (const result of item.results)
             group(runs, result.patternId + '/' + result.checkpointId, {run: item, result})
+          if(item.freshness==='current'&&item.provenance!=='synthetic')for(const m of item.coverageMeasurements||[]){
+            const art=entities.get(m.artifactId)
+            if(art?.artifactKind==='coverage'&&art.contentHash===m.contentHash)
+              group(measured,m.requirementId,{runId:item.runId,artifactId:m.artifactId,metric:m.metric,covered:m.covered,total:m.total})
+          }
         }
         break
     }
   }
+  for(const values of measured.values())values.sort((a,b)=>a.runId.localeCompare(b.runId)||
+    a.artifactId.localeCompare(b.artifactId)||a.metric.localeCompare(b.metric))
   const rows = []
   for (const req of requirements.sort((a, b) => a.id.localeCompare(b.id))) {
     const registered = obligations.get(req.id) || []
@@ -107,7 +114,9 @@ function inspect(records, profile) {
           flags.add(candidatePatternLink(direct) ? 'パターン候補のみ' : 'パターン未リンク')
         const text = [req.id, req.title, req.statement, ac.id, ac.expected, ob?.id, ob?.condition,
           ob?.viewpoint, ...details].join(' ').toLowerCase()
-        rows.push({req, ac, ob, applicable, counts, cps, observations, details, flags, text})
+        const values=measured.get(req.id)||[]
+        rows.push({req, ac, ob, applicable, counts, cps, observations, details, flags, text,
+          measuredCoverage:{count:values.length,items:values.slice(0,5)}})
       }
     }
   }
