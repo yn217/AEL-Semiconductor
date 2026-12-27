@@ -413,7 +413,10 @@ def save_run(directory, result, oracle=None):
     if oracle is not None:
         if not isinstance(oracle, dict) or 'status' not in oracle:
             raise ValueError('Oracle needs a status')
-        record.update(oracle=dict(oracle), oracleAgrees=oracle['status'] == result['status'])
+        if 'inputDigest' in oracle and oracle['inputDigest'] != result['inputDigest']:
+            raise ValueError('Oracle belongs to another input')
+        agrees = oracle['status'] == result['status'] and oracle.get('witness') == json.loads(json.dumps(result.get('witness')))
+        record.update(oracle=dict(oracle), oracleAgrees=agrees)
     target = folder / f"run-{result['inputDigest'][:16]}-{result['solverVersion']}-{result['status']}.json"
     if target.exists():
         saved = load_run(target)

@@ -351,6 +351,18 @@ class SolverAcceptance(unittest.TestCase):
             record = bounded_solver.load_run(bounded_solver.save_run(folder, got, oracle=dict(oracle, status='unsat')))
             self.assertFalse(record['oracleAgrees'])
 
+    def test_sys_91_04_oracle_with_other_witness_or_input_is_not_agreed_or_saved(self):
+        import tempfile
+        got = solve(task('gap', ['x < 3', 'x > 3']))
+        with tempfile.TemporaryDirectory() as folder:
+            wrong = dict(method='brute force', status='sat', witness=dict(x=5))
+            record = bounded_solver.load_run(bounded_solver.save_run(folder, got, oracle=wrong))
+            self.assertFalse(record['oracleAgrees'])
+            other = dict(method='brute force', status='sat', witness=dict(x=3), inputDigest='c' * 64)
+            with self.assertRaises(ValueError):
+                bounded_solver.save_run(folder, got, oracle=other)
+            self.assertEqual(len(list(Path(folder).glob('run-*.json'))), 1)
+
 
 if __name__ == '__main__':
     unittest.main()
