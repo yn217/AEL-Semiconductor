@@ -96,6 +96,8 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
       <label>抜取件数 <input id="review-sample-size" type="number" min="1" max="100" value="1"></label>
       <button id="review-sample-preview">抜取対象を確認</button><button id="review-sample-clear">全件に戻す</button>
       <p id="review-sample-status" role="status"></p>
+      <button id="review-group-preview">対象と版をサーバーで確認</button>
+      <div id="review-group-preview-result" role="status"></div>
       <label><input type="checkbox" id="review-group-confirm"> 表示された全対象と理由を確認しました。</label>
       <button id="review-group-save" disabled>全対象を承認</button></section>
     <div class="review-actions">
@@ -154,8 +156,14 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
   el('global-target-prev').onclick=()=>moveQueueTarget(-1)
   el('global-target-next').onclick=()=>moveQueueTarget(1)
   const group=new Map(),groupDetails=new Map()
-  let samplePlan=null,sampleVersion=0
-  function clearSample(){samplePlan=null;sampleVersion++;el('sample-status').textContent='';el('group-confirm').checked=false;el('group-save').disabled=true
+  let samplePlan=null,sampleVersion=0,groupPreview=null,previewVersion=0
+  function clearGroupPreview(){groupPreview=null;previewVersion++;el('group-preview-result').replaceChildren();el('group-confirm').checked=false;el('group-save').disabled=true}
+  function groupRequest(){
+    const reviews=samplePlan?samplePlan.ids.map(id=>group.get(id)):[...group.values()]
+    return {expectedSnapshotId:snapshotId,profileId,reviews,confirmedIds:reviews.map(r=>r.targetId),
+      ...(samplePlan?{sampleAudit:{seed:samplePlan.seed,size:samplePlan.size,population:samplePlan.population}}:{})}
+  }
+  function clearSample(){clearGroupPreview();samplePlan=null;sampleVersion++;el('sample-status').textContent='';el('group-confirm').checked=false;el('group-save').disabled=true
     for(const badge of el('group-items').querySelectorAll('[data-sample-badge]'))badge.textContent=''}
   el('sample-seed').oninput=el('sample-size').oninput=clearSample
   el('sample-clear').onclick=clearSample
@@ -185,7 +193,7 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
       const badge=add(row,'span','');badge.dataset.sampleBadge=id
       const label=add(row,'label','判断理由 '),editor=add(label,'input','')
       editor.value=m.reason;editor.maxLength=2000
-      editor.oninput=()=>{m.reason=editor.value;el('group-confirm').checked=false;el('group-save').disabled=true}
+      editor.oninput=()=>{m.reason=editor.value;clearGroupPreview()}
       const revisit=add(row,'button','対象を再確認');revisit.onclick=()=>{
         el('group-confirm').checked=false;el('group-save').disabled=true
         selectTrace(id,id,detail?.sourceId||null,detail?.kind||'Trace')
@@ -209,18 +217,29 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
       caption:[pending.kind,pending.relation,pending.from?.id,pending.to?.id].filter(Boolean).join(' → ')})
     renderGroup();confirm.checked=false;update()
   }
-  el('group-confirm').onchange=()=>{el('group-save').disabled=!el('group-confirm').checked||!group.size||[...group.values()].some(m=>!m.reason.trim())||writing||frozen}
+  el('group-preview').onclick=async()=>{
+    if(writing||frozen||!group.size||[...group.values()].some(m=>!m.reason.trim()))return
+    clearGroupPreview();const version=previewVersion,body=JSON.stringify(groupRequest())
+    try{
+      const res=await fetch('/api/v1/review-group-preview',{method:'POST',headers:{'Content-Type':'application/json','X-SAEL-Session':session,'X-SAEL-Confirm':'yes'},body})
+      const result=await res.json()
+      if(version!==previewVersion||body!==JSON.stringify(groupRequest()))return
+      if(!res.ok)throw Error(result.message||'対象を確認できません。最新版を確認してください。')
+      groupPreview={digest:result.data.previewDigest,body}
+      const panel=el('group-preview-result');add(panel,'p','確認対象 '+result.data.targets.length+' 件 · '+groupPreview.digest)
+      for(const t of result.data.targets)add(panel,'p',t.id+' · '+t.digest+' · 前回 '+(t.previousReviewId||'なし')+' · '+t.reason)
+    }catch(e){if(version===previewVersion)el('group-preview-result').textContent=e.message}
+  }
+  el('group-confirm').onchange=()=>{el('group-save').disabled=!el('group-confirm').checked||!groupPreview||!group.size||[...group.values()].some(m=>!m.reason.trim())||writing||frozen}
   el('group-save').onclick=async()=>{
-    if(writing||frozen||!group.size||!el('group-confirm').checked||[...group.values()].some(m=>!m.reason.trim()))return
+    if(writing||frozen||!group.size||!groupPreview||groupPreview.body!==JSON.stringify(groupRequest())||!el('group-confirm').checked||[...group.values()].some(m=>!m.reason.trim()))return
     writing=true;update()
     try{
-      const reviews=samplePlan?samplePlan.ids.map(id=>group.get(id)):[...group.values()]
       const res=await fetch('/api/v1/reviews',{method:'POST',headers:{'Content-Type':'application/json','X-SAEL-Session':session,'X-SAEL-Confirm':'yes'},
-        body:JSON.stringify({expectedSnapshotId:snapshotId,profileId,reviews,confirmedIds:reviews.map(r=>r.targetId),
-          ...(samplePlan?{sampleAudit:{seed:samplePlan.seed,size:samplePlan.size,population:samplePlan.population}}:{})})})
+        body:JSON.stringify({...groupRequest(),previewDigest:groupPreview.digest})})
       if(!res.ok)throw Error('グループ承認を保存できません。版を再確認してください。')
       group.clear();groupDetails.clear();renderGroup();frozen=true;status.textContent='グループ承認を保存しました。最新版を読み込んでください。'
-    }catch(e){status.textContent=e.message;el('group-confirm').checked=false}
+    }catch(e){status.textContent=e.message;clearGroupPreview()}
     finally{writing=false;update()}
   }
   el('reason-template').onchange = () => {
@@ -499,7 +518,7 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
     }
     const ready = !writing && !frozen && !revisionSourceStale && pending && reason.value.trim() && confirm.checked
     el('group-add').disabled=!ready||!pending?.canApprove||!!proposal()||group.size>=100
-    el('group-save').disabled=writing||frozen||!group.size||!el('group-confirm').checked||[...group.values()].some(m=>!m.reason.trim())
+    el('group-save').disabled=writing||frozen||!group.size||!groupPreview||!el('group-confirm').checked||[...group.values()].some(m=>!m.reason.trim())
     disable(el('approve'),!ready || !pending.canApprove)
     disable(el('reject'),!ready)
     disable(el('save'),!ready||!!queue.length)

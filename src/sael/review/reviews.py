@@ -522,9 +522,9 @@ def write(project: Path, model: loader.Model, path: str, body: dict) -> str:
     return record["id"]
 
 
-def write_review_group(project, model, body):
-    """Publish individually validated approvals together after explicit member confirmation."""
-    if set(body) - {"expectedSnapshotId", "profileId", "reviews", "confirmedIds", "sampleAudit"} or not {"expectedSnapshotId", "profileId", "reviews", "confirmedIds"} <= set(body):
+def _prepare_review_group(project, model, body):
+    """Validate the complete group against a single snapshot without publishing."""
+    if set(body) - {"expectedSnapshotId", "profileId", "reviews", "confirmedIds", "sampleAudit", "previewDigest"} or not {"expectedSnapshotId", "profileId", "reviews", "confirmedIds"} <= set(body):
         raise ValueError("Invalid review group")
     if Path(project).resolve() != model.root or body["profileId"] != model.profile or body["expectedSnapshotId"] != model.snapshot_id:
         raise Conflict("Review group snapshot changed")
@@ -560,11 +560,33 @@ def write_review_group(project, model, body):
             signature = current
         elif current != signature:
             raise ValueError("Group targets must share kind, relation and role")
-        record = _review(model, m)
+        try:
+            record = _review(model, m)
+        except Conflict as exc:
+            raise Conflict(f"{m['targetId']}: {exc}") from exc
+        except ValueError as exc:
+            raise ValueError(f"{m['targetId']}: {exc}") from exc
         if audit is not None:
             record.setdefault("extensions", {})["sampleAudit"] = audit
         _check_sidecar_write(model, dict(body, **m), record, [])
         records.append(record)
+    digest = loader.digest({k: body[k] for k in ("expectedSnapshotId", "profileId", "reviews", "confirmedIds", "sampleAudit") if k in body})
+    return records, digest
+
+
+def preview_review_group(project, model, body):
+    """Return the exact target and version set bound to the proposed decisions."""
+    records, digest = _prepare_review_group(project, model, body)
+    return dict(previewDigest=digest, snapshotId=model.snapshot_id, profileId=model.profile,
+                targets=[dict(id=r['targetId'], digest=r['targetDigest'], previousReviewId=r['previousReviewId'],
+                              reason=r['reason']) for r in records])
+
+
+def write_review_group(project, model, body):
+    """Publish individually validated approvals together after a matching preview."""
+    records, digest = _prepare_review_group(project, model, body)
+    if body.get("previewDigest") != digest:
+        raise Conflict("Review group preview changed. Preview and confirm again.")
     sidecar = loader.safe_path(model.root, model.config["roots"]["sidecar"])
     if not sidecar.is_dir() or sidecar == model.root or model.ignored(sidecar):
         raise ValueError("Unsafe sidecar")
