@@ -308,6 +308,16 @@
   {"old_path": "combination_skeletons.py", "new_path": "src/sael/combination/combination_skeletons.py", "old_path_now": "compat-wrapper", "subpackage": "combination"},
   {"old_path": "matrix_index.py", "new_path": "src/sael/combination/matrix_index.py", "old_path_now": "compat-wrapper", "subpackage": "combination"},
   {"old_path": "module_index_cache.py", "new_path": "src/sael/core/module_index_cache.py", "old_path_now": "compat-wrapper", "subpackage": "core"}
+,
+  {"old_path": "extraction_compare.py", "new_path": "src/sael/analysis/extraction_compare.py", "old_path_now": "compat-wrapper", "subpackage": "analysis"},
+  {"old_path": "extraction_eval.py", "new_path": "src/sael/analysis/extraction_eval.py", "old_path_now": "compat-wrapper", "subpackage": "analysis"},
+  {"old_path": "extraction_expectation.py", "new_path": "src/sael/analysis/extraction_expectation.py", "old_path_now": "compat-wrapper", "subpackage": "analysis"},
+  {"old_path": "extraction_perspectives.py", "new_path": "src/sael/analysis/extraction_perspectives.py", "old_path_now": "compat-wrapper", "subpackage": "analysis"},
+  {"old_path": "interpretation_compare.py", "new_path": "src/sael/analysis/interpretation_compare.py", "old_path_now": "compat-wrapper", "subpackage": "analysis"},
+  {"old_path": "evaluation_window.py", "new_path": "src/sael/core/evaluation_window.py", "old_path_now": "compat-wrapper", "subpackage": "core"},
+  {"old_path": "evaluation_workbench.py", "new_path": "src/sael/core/evaluation_workbench.py", "old_path_now": "compat-wrapper", "subpackage": "core"},
+  {"old_path": "completion_gate.py", "new_path": "src/sael/core/completion_gate.py", "old_path_now": "compat-wrapper", "subpackage": "core"},
+  {"old_path": "completion_workbench.py", "new_path": "src/sael/core/completion_workbench.py", "old_path_now": "compat-wrapper", "subpackage": "core"}
  ],
  "not_moved": "All other root-level modules remain in place and are shipped via py-modules in pyproject.toml. Which subpackage each belongs to is not specified, so no assignment is guessed."
 }
