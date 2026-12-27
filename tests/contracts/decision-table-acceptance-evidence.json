@@ -135,11 +135,23 @@
     },
     {
       "id": "DT-AT-07",
-      "verification": "not-run",
-      "runs": [],
+      "verification": "partial",
+      "runs": [
+        {
+          "command": "python tests/browser_decision_matrix_stop.py",
+          "result": "例外なく完了。fixture examples/sync_fifo（応答の total を 5000 に書き換え）、Microsoft Edge 159 headless で、開始直後・1ページ目後・停止直後・遅延応答後の画面文字列を evidence/browser/decision-matrix-stop-probe.json と decision-matrix-stop-stopped.png に保存"
+        },
+        {
+          "command": "node tests/decision_preview.mjs",
+          "result": "Decision preview: PASS（上限到達 10000 行の部分評価表示を含む）"
+        }
+      ],
       "notRun": [
-        "大規模展開の中断・部分評価の表示: この監査では実ブラウザで確認していない。status は preview・constraintsEvaluated=false を返すが、中断表示の試験は未実行",
-        "架空の PASS を出さないことの確認: 未実施"
+        "上限到達（10000 行超）の実ブラウザ確認: node の集計・状態試験でのみ確認",
+        "ライト/ダークのスクリーンショット: 停止時の 1 枚のみ（ライト/ダークの区別なし）",
+        "別OSでの実ブラウザ確認: Windows のみ",
+        "独立人手レビュー: 未実施",
+        "記録対象の作業ツリー: 42940521 の上に、停止試験の証跡保存の変更を加えた状態で実行"
       ]
     },
     {
