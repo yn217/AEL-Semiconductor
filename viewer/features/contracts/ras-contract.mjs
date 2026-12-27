@@ -27,11 +27,12 @@ export function renderRasComparison(doc, host, result, onAnchor = () => {}) {
     for (const it of items) {
       const table = doc.createElement("table");
       table.dataset.targetRef = it.targetRef ?? "";
+      table.dataset.run = it.run ?? "";
       table.dataset.applicability = it.applicability;
       table.dataset.execution = it.execution;
       if (it.stale) table.dataset.stale = "true";
       const head = doc.createElement("thead"), summary = doc.createElement("tr"), title = doc.createElement("th");
-      title.textContent = `適用性: ${it.applicability} · 実行証跡: ${it.execution} · 期待分類: ${it.expectedClass}`;
+      title.textContent = `${it.targetRef ?? '対象未判定'} · ${it.run ?? '実行記録なし'} · 適用性: ${it.applicability} · 実行証跡: ${it.execution} · 期待分類: ${it.expectedClass}${it.stale ? ' · 版違い' : ''}`;
       summary.append(title); head.append(summary); table.append(head);
       for (const r of it.rows) {
         const tr = doc.createElement("tr");
@@ -60,9 +61,10 @@ export function renderRasComparison(doc, host, result, onAnchor = () => {}) {
   }
 }
 
-export function acceptRasResponse(result, snapshot) {
+export function acceptRasResponse(result, snapshot, profile) {
   if (!result || typeof result !== "object") return { ok: false, reason: "invalid" };
   if (result.snapshotId !== snapshot) return { ok: false, reason: "snapshot-mismatch" };
+  if (profile != null && result.profileId !== profile) return { ok: false, reason: "profile-mismatch" };
   return { ok: true };
 }
 
@@ -83,12 +85,13 @@ export function setupRasContract(button, { request, snapshot, currentSnapshot = 
     const asked = currentSnapshot();
     status.textContent = "取得中…";
     dialog.dataset.rasStale = "true";
+    body.replaceChildren();
     try {
       const response = await request("/api/ras/" + asked, { signal: controller.signal });
       if (!response.ok) throw new Error(response.status === 409 ? "スナップショットを再読込してください" : "取得できません");
       const data = await response.json();
       if (controller.signal.aborted || asked !== currentSnapshot()) return;
-      if (!acceptRasResponse(data, asked).ok) throw new Error("版が一致しない応答を破棄しました");
+      if (!acceptRasResponse(data, asked, snapshot.profileId).ok) throw new Error("版またはprofileが一致しない応答を破棄しました");
       dialog.dataset.rasVersion = data.snapshotId;
       dialog.dataset.rasStale = "false";
       status.textContent = data.status === "ok" ? "取得済み (profile " + data.profileId + ")" : "未判定: " + (data.reason || "");

@@ -185,7 +185,7 @@ class PowerContractTests(unittest.TestCase):
         self.assertEqual((rows["E2"]["layer"], rows["E2"]["anchorRef"]), (pc.UNKNOWN, None))
 
     def test_domain_color_palette_defined_for_both_themes(self):
-        css = (Path(__file__).resolve().parents[1] / "viewer" / "styles" / "style.css").read_text(encoding="utf-8")
+        css = (Path(__file__).resolve().parents[2] / "viewer" / "styles" / "style.css").read_text(encoding="utf-8")
         for i in range(pc.PALETTE):
             self.assertIn('[data-domain-color="%d"]{--dc:var(--d%d)}' % (i, i), css)
             self.assertEqual(css.count("--d%d:#" % i), 2)
