@@ -36,6 +36,27 @@ class CodeCoverageTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             run("r", [reg("a"), reg("a")])
 
+    def test_undecided_status_stays_unknown_despite_hits(self):
+        for status in ("unknown", "bogus"):
+            imported = run("r", [dict(reg("a", hit=3), status=status)])
+            region = next(iter(imported["regions"].values()))
+            self.assertEqual(region["status"], "unknown")
+            self.assertEqual(summarize(imported["regions"])["line"]["covered"], 0)
+            self.assertEqual(summarize(imported["regions"])["line"]["unknown"], 1)
+
+    def test_measured_without_hitcount_is_unknown_not_error(self):
+        imported = run("r", [dict(reg("a", hit=None), status="measured")])
+        region = next(iter(imported["regions"].values()))
+        self.assertEqual(region["status"], "unknown")
+        self.assertEqual(summarize(imported["regions"])["line"]["unknown"], 1)
+
+    def test_undecided_status_in_merge_stays_unknown(self):
+        a = run("a", [dict(reg("x", hit=3), status="bogus")])
+        b = run("b", [reg("x", hit=0)])
+        merged = merge([a, b], "union")
+        self.assertTrue(merged["merged"])
+        self.assertEqual(merged["regions"][("line", "top", "x")]["status"], "unknown")
+
     def test_unresolved_span_is_unknown_and_kept(self):
         r = run("r", [reg("a", spans=((1, 99),)), reg("b", spans=())])
         for k in r["regions"].values():

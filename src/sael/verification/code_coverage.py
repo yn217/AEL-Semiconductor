@@ -38,11 +38,15 @@ def import_run(report, source_lengths=None):
         limit = lengths.get(reg.get("artifactRef"))
         resolved = bool(spans) and limit is not None and all(
             isinstance(s, (list, tuple)) and len(s) == 2 and 1 <= s[0] <= s[1] <= limit for s in spans)
-        status = reg.get("status") or ("unmeasured" if hit is None else "measured")
+        status = reg.get("status")
+        if status is None:
+            status = "unmeasured" if hit is None else "measured"
+        decided = status in ("measured", "unmeasured", "excluded", "unreachable") and not (
+            status == "measured" and hit is None)
         if status == "unmeasured":
             hit = None
         regions[(kind, reg.get("instanceRef"), key)] = dict(
-            reg, hitCount=hit, status="unknown" if not resolved else status,
+            reg, hitCount=hit, status="unknown" if not (resolved and decided) else status,
             spanResolved=resolved, toolStatus=status)
     run = {k: report[k] for k in HEADER}
     run.update(runId=report["runId"], regions=regions, snapshotId=report.get("snapshotId"),
