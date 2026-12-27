@@ -18,7 +18,8 @@ def reg(key, kind, hit, spans=((1, 2),), inst="top"):
 
 def make(rid, regions, **over):
     base = dict(runId=rid, toolId="vcs", toolVersion="1", compileDigest="c1", instrumentationDigest="i1",
-                sourceDigest="s1", regions=regions)
+                sourceDigest="s1", regions=regions,
+                metricDefinitions=[dict(metricKind=k, toolDefinition={}) for k in cc.METRICS])
     base.update(over)
     return cc.import_run(base, LEN)
 
@@ -108,7 +109,7 @@ class Acceptance(unittest.TestCase):
         m = cc.merge([a, b], "sum")
         self.assertFalse(m["merged"])
         self.assertIn("toolVersion differs", m["reasons"])
-        ok = cc.merge([a, b], "sum", {"toolVersionsCompatible": True})
+        ok = cc.merge([a, b], "sum", {"adapterId": "ad", "toolVersionsCompatible": True})
         self.assertTrue(ok["merged"])
 
     def test_reverse_lookup_boundaries(self):
