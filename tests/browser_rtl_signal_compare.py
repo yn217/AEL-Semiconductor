@@ -43,7 +43,10 @@ def main():
                     try:
                         page = browser.new_page(viewport={"width": 1440, "height": 900})
                         errors = []
+                        failed_assets = []
                         page.on("pageerror", lambda error: errors.append(str(error)))
+                        page.on("response", lambda response: failed_assets.append(response.url)
+                                if response.status >= 400 and not response.url.endswith("/favicon.ico") else None)
                         page.goto(f"http://127.0.0.1:{server.server_port}/")
                         # Mount the same hierarchy component used by the workbench.
                         page.evaluate("""async () => {
@@ -74,6 +77,7 @@ def main():
                         jump.click()
                         assert panel.get_attribute("data-jump").startswith("ART-RTL-TOP:")
                         assert not errors, errors
+                        assert not failed_assets, failed_assets
                     finally:
                         browser.close()
             finally:

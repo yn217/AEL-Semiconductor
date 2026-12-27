@@ -587,6 +587,16 @@ dialog input[type=search]{writing-mode:horizontal-tb;appearance:auto;width:100%;
 .wave-canvas { max-height: 36vh; overflow: auto; background: #111b25; }
 .wave-surface { position: relative; width: max-content; }
 .wave-canvas canvas { display: block; cursor: crosshair; touch-action: none; }
+.wave-surface [data-wave-lane] {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 42px;
+  box-sizing: border-box;
+  border: 1px solid #80b5ff;
+  background: #80b5ff18;
+  pointer-events: none;
+}
 .wave-surface [data-wave-cursor] {
   position: absolute;
   top: 20px;

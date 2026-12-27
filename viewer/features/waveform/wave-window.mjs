@@ -5,6 +5,12 @@ export function waveTickAt(x,label,width,start,end){
   return start+(end-start)*BigInt(fraction)/1000000n
 }
 
+export function waveLaneAt(y,top,lane,count){
+  if(!Number.isFinite(y)||lane<=0||y<top)return null
+  const index=Math.floor((y-top)/lane)
+  return index<count?index:null
+}
+
 export function moveWindow(start,end,last,direction){
   if(start<0n||end<start||last<end||![-1,1].includes(direction))throw RangeError('Invalid window')
   const span=end-start, step=span||1n
