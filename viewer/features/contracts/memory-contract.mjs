@@ -43,6 +43,15 @@ export function renderMemoryContract(root, payload, context, onSelect, log = [],
   }
   payload.items.forEach((item, index) => {
     const box = el(doc, 'div', {'data-memory-item': String(index)})
+    const stale = item.snapshot !== context.snapshot || (context.profile != null && item.profile !== context.profile)
+    if (stale) {
+      box.append(el(doc, 'small', {'data-state': 'stale'}, '版違いのため比較できません'))
+    }
+    for (const ref of stale ? [] : item.anchorRefs || []) {
+      const open = el(doc, 'button', {type: 'button', 'data-anchor': ref}, '原文 ' + ref)
+      open.onclick = () => onMove({id: ref})
+      box.append(open)
+    }
     box.append(table(doc, 'ports', ['port組合せ', 'address関係'], item.portCombinations.map(c =>
       el(doc, 'tr', {'data-ports': c.portPair.join('+'), 'data-relation': c.addressRelation}, `${c.portPair.join('+')} | ${c.addressRelation === 'unknown' ? '未判定' : c.addressRelation}`))))
     box.append(table(doc, 'pre', ['pre address', 'value'], item.pre.map(p =>
@@ -52,10 +61,11 @@ export function renderMemoryContract(root, payload, context, onSelect, log = [],
     box.append(table(doc, 'reads', ['read port', 'response'], item.reads.map(r =>
       el(doc, 'tr', {'data-port': String(r.port), 'data-state': r.state}, `${r.port} | ${expectationText(r)}`))))
     for (const r of item.rows) {
-      const st = verdictState(r.status)
+      const st = stale ? 'stale' : verdictState(r.status)
       const row = el(doc, 'div', {'data-source': r.source, 'data-kind': r.kind, 'data-key': String(r.key), 'data-state': st},
         `${r.source} ${r.kind} ${r.key}: ${LABEL[st]}` + (st === 'match' || st === 'mismatch' ? ` (期待 ${expectationText(r.expected)} / 観測 ${r.observed})` : ''))
       const b = el(doc, 'button', {type: 'button', 'data-source': r.source}, '比較')
+      b.disabled = stale
       b.onclick = () => {
         const selection = {item: index, source: r.source, kind: r.kind, key: r.key, snapshot: context.snapshot, profile: context.profile}
         log.push(selection)
@@ -64,7 +74,7 @@ export function renderMemoryContract(root, payload, context, onSelect, log = [],
       row.append(b)
       box.append(row)
     }
-    for (const ref of item.anchorRefs || []) {
+    for (const ref of stale ? [] : item.anchorRefs || []) {
       for (const target of moveTargets(ref, context.anchors || [], context.links || [])) {
         const b = el(doc, 'button', {type: 'button', 'data-move': target.kind, 'data-from': ref}, `${ref} → ${target.kind} ${target.file}:${target.line}`)
         b.onclick = () => onMove(target)
