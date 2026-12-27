@@ -26,7 +26,12 @@ def populate(db, snapshot, cancel=None):
         if cancel and cancel():
             raise InterruptedError("combination index canceled")
         case = json.loads(raw)
-        semantic = identity_key(interaction_canonical(case, operations, resources), interaction=True)
+        # Canonicalization accepts record collections, not ID dictionaries.
+        # Restrict each collection to this case's references to avoid scanning
+        # the entire catalog for every indexed case.
+        case_operations = [operations[k] for k in sorted({o['operationId'] for o in case['occurrences']}) if k in operations]
+        case_resources = [resources[k] for k in sorted({b['resourceRef'] for b in case['resourceBindings']}) if k in resources]
+        semantic = identity_key(interaction_canonical(case, case_operations, case_resources), interaction=True)
         db.execute("INSERT INTO comb_interaction(snapshot_id,case_id,semantic_key) VALUES(?,?,?)",
                    (snapshot, key, semantic))
         occurrences = {o["id"]: o for o in case["occurrences"]}
