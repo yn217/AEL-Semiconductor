@@ -39,7 +39,9 @@ def item_state(entry, root, problems):
     for f in files:
         if not (root / f).is_file():
             problems.append({'id': iid, 'problem': 'implementation file missing', 'path': f})
-    if not files or any(not (root / f).is_file() for f in files):
+    if not files:
+        return '部分' if any((root / t.get('path', '')).is_file() for t in entry.get('tests', [])) else '未着手'
+    if any(not (root / f).is_file() for f in files):
         return '未着手'
     state = '実装' if impl.get('completeness') == 'complete' else '部分'
     tests = entry.get('tests') or []
@@ -54,7 +56,7 @@ def item_state(entry, root, problems):
         state = '試験合格'
     acc = entry.get('acceptance')
     if acc:
-        valid = (state == '試験合格' and acc.get('reviewer') and acc.get('reviewer') != impl.get('author')
+        valid = (state == '試験合格' and impl.get('author') and acc.get('reviewer') and acc.get('reviewer') != impl.get('author')
                  and acc.get('decision') == 'approved')
         if valid:
             state = '受入完了'
@@ -99,6 +101,11 @@ def build(root):
         if iid not in seen:
             findings.append({'kind': 'link-entry-for-unknown-id', 'id': iid})
     for r in rows:
+        # Related records provide navigation only. Their evidence never promotes
+        # this row's state or becomes a direct issue/PR assignment.
+        related = sorted({ref for refs in r['refs'].values() for ref in refs if ref in entries and ref != r['id']})
+        r['relatedEvidence'] = [{'id': ref, 'issues': entries[ref].get('issues', []),
+                                 'prs': entries[ref].get('prs', [])} for ref in related]
         for ref_key in ('acceptanceRefs', 'devRefs', 'remRefs'):
             for ref in r['refs'][ref_key]:
                 if ref not in seen:
