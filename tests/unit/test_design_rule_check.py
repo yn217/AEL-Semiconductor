@@ -52,6 +52,28 @@ class Rules(unittest.TestCase):
         self.assertEqual(drc.evaluate_rule(rule(), obs(rst_n=True, wr_accept=True))["status"], "unknown")
         self.assertEqual(drc.evaluate_rule(rule())["status"], "not_run")
 
+    def test_condition_precedes_both_rule_categories(self):
+        # Fixed candidate vectors. A violating predicate must not turn an
+        # inapplicable or unresolved condition into a rule failure.
+        for kind, predicate, diagnostic in (
+                ("forbid_event", "wr_accept", "prohibition_violation"),
+                ("invariant", "!wr_accept", "invariant_violation")):
+            candidate = rule(kind=kind, predicate=predicate)
+            before = drc.digest(candidate)
+            with self.subTest(kind=kind):
+                inactive = drc.evaluate_rule(candidate, obs(full=False, rst_n=True, wr_accept=True))
+                unresolved = drc.evaluate_rule(candidate, obs(rst_n=True, wr_accept=True))
+                violation = drc.evaluate_rule(candidate, obs(full=True, rst_n=True, wr_accept=True))
+                normal = drc.evaluate_rule(candidate, obs(full=True, rst_n=True, wr_accept=False))
+                self.assertEqual(inactive["status"], "not_applicable")
+                self.assertEqual(inactive["diagnostics"], [])
+                self.assertEqual(unresolved["status"], "unknown")
+                self.assertEqual(unresolved["diagnostics"][0]["code"], "CONDITION_UNKNOWN")
+                self.assertEqual((violation["status"], violation["diagnostics"][0]["code"]),
+                                 ("fail", diagnostic))
+                self.assertEqual((normal["status"], normal["provenAllStates"]), ("pass", False))
+                self.assertEqual(drc.digest(candidate), before)
+
     def test_finite_trace_pass_is_not_proof(self):  # INTENT-16
         res = drc.evaluate_rule(rule(), obs(full=True, rst_n=True, wr_accept=False))
         self.assertEqual((res["scope"], res["provenAllStates"]), ("observed_only", False))

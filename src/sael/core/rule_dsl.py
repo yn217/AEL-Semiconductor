@@ -152,7 +152,7 @@ def check_rule(program):
     for alias, b in bindings.items():
         type_ref = b.get('typeRef') if isinstance(b, dict) else None
         m = TYPE.match(type_ref) if isinstance(type_ref, str) else None
-        if not ALIAS.match(alias) or alias in ('true', 'false'):
+        if not isinstance(alias, str) or not ALIAS.fullmatch(alias) or alias in ('true', 'false'):
             fail('bad_alias', 'Invalid alias %r' % alias)
         elif not m or not isinstance(b.get('symbolRef'), str) or not b['symbolRef']:
             fail('bad_binding', 'Binding %s needs symbolRef and typeRef Bool|UInt|Bits<n>' % alias)
