@@ -60,6 +60,12 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
   const history=createReviewDraftHistory()
   let composing=false
   const selected=new Map()
+  let selectedGroup=null
+  function syncBulkChoices(){
+    for(const box of d.querySelectorAll('[data-bulk-choice]')){
+      box.disabled=box.dataset.eligible!=='true'||(selectedGroup!==null&&box.dataset.group!==selectedGroup)
+    }
+  }
   let excerptController=null
   let queuePage=null,queueIdentity=null
   let bulkToken=null,bulkSeq=0,bulkBusy=false
@@ -217,7 +223,7 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
     const previous=!selectEdge&&identity===queueIdentity&&chosen?{target:chosen.target,version:chosen.version}:null
     const list=$('[data-list]'),scroll=list.parentElement.scrollTop
     const focused=previous&&list.contains(document.activeElement)
-    const id=++seq;remember();clear();clearExcerpt();selected.clear();chosen=null;chosenKey=null;itemIndex=-1;updateNavigation();$('[data-detail]').textContent='';$('[data-evidence]').replaceChildren();$('[data-list]').replaceChildren()
+    const id=++seq;remember();clear();clearExcerpt();selected.clear();selectedGroup=null;chosen=null;chosenKey=null;itemIndex=-1;updateNavigation();$('[data-detail]').textContent='';$('[data-evidence]').replaceChildren();$('[data-list]').replaceChildren()
     queuePage=null;queueIdentity=null
     $('[data-review-checklist]').replaceChildren()
     status.textContent='取得中…'
@@ -245,10 +251,15 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
           }
         }
         const box=document.createElement('input');box.type='checkbox';box.setAttribute('aria-label',row.target+' を一括選択')
-        box.onchange=()=>{clearBulk();if(box.checked)selected.set(row.target,{target:row.target,version:row.version})
-          else selected.delete(row.target)}
-        const line=document.createElement('div');line.append(box,b);$('[data-list]').append(line)
+        box.dataset.bulkChoice='';box.dataset.eligible=String(row.bulk?.eligible===true)
+        box.dataset.group=row.bulk?.group||''
+        box.onchange=()=>{clearBulk();if(box.checked){selectedGroup=box.dataset.group;selected.set(row.target,{target:row.target,version:row.version})}
+          else{selected.delete(row.target);if(!selected.size)selectedGroup=null}syncBulkChoices()}
+        const hint=document.createElement('small')
+        hint.textContent=row.bulk?.eligible?'一括候補 · 群 '+row.bulk.group.slice(0,8):'一括対象外 · '+(row.bulk?.reason||'適格性未確認')
+        const line=document.createElement('div');line.append(box,b,hint);$('[data-list]').append(line)
       }
+      syncBulkChoices()
       next=data.nextOffset;$('[data-next]').disabled=next==null;$('[data-prev]').disabled=!offset
       updateNavigation()
       if(selectEdge){

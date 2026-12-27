@@ -117,6 +117,23 @@ def queue_order(src, configs):
         src.create_function("queue_rank" + str(i), 1, lambda target, i=i: ranks.get(target, default)[i])
 
 
+def bulk_classification(pol, binding, sid, family, target):
+    """Validate the policy's evidence-backed classification before offering a group."""
+    a = pol.get("bulkTargets", {}).get(binding, {}).get(sid, {}).get(target)
+    rule = pol["families"].get(family, {})
+    if not isinstance(a, dict) or a.get("equivalence") != "proven" or not a.get("evidenceRefs"):
+        raise ValueError("bulk equivalence evidence unavailable: " + target)
+    if a.get("severity") not in ("P2", "P3") or any(a.get(k) for k in review.BULK_BLOCKERS):
+        raise ValueError("bulk target blocked: " + target)
+    if any(k not in a for k in review.GROUP_KEY):
+        raise ValueError("incomplete bulk classification: " + target)
+    if (a["scope"] != binding or a["targetRevision"] != sid or a["reviewKind"] != rule.get("kind") or
+            a["policyRevision"] != pol["revision"] or not isinstance(a["evidenceRefs"], list) or
+            any(not isinstance(ref, str) or not ref.strip() for ref in a["evidenceRefs"])):
+        raise ValueError("bulk classification revision mismatch: " + target)
+    return a
+
+
 def read_page(root, scope, sid, offset=0, limit=50):
     if offset < 0 or not 1 <= limit <= 100: raise ValueError("invalid review page")
     pol, pd = policy(root)
@@ -138,9 +155,17 @@ def read_page(root, scope, sid, offset=0, limit=50):
             history = db.execute("SELECT version,body FROM decisions WHERE binding=? AND metric=? AND member=? ORDER BY version",
                                  (scope_binding(scope), sid, base.id)).fetchall()
             o = replay(base, history)
-            out.append(dict(id=o.id, target=mid, version=o.version, state=o.state,
+            queue = dependencies(scope, sid, mid, pol, pd, src, db)
+            try:
+                a = bulk_classification(pol, scope_binding(scope), sid, snap["family"], mid)
+                if not fresh or queue["blocked"] or not o.author or o.missing_evidence or o.state in ("APPROVED", "CANCELLED"):
+                    raise ValueError("失効・依存未承認・根拠/作成者不足・判断済み")
+                bulk = dict(eligible=True, group=digest([a[k] for k in review.GROUP_KEY]))
+            except ValueError as exc:
+                bulk = dict(eligible=False, reason=str(exc))
+            out.append(dict(id=o.id, target=mid, version=o.version, state=o.state, bulk=bulk,
                             missingEvidence=o.missing_evidence, roles=o.required_roles, refs=json.loads(refs),
-                            queue=dependencies(scope, sid, mid, pol, pd, src, db)))
+                            queue=queue))
         return dict(items=out, fresh=fresh, policy=pol["revision"], nextOffset=offset+limit if len(rows)>limit else None)
     finally:
         src.close()
@@ -220,23 +245,10 @@ def bulk_approve(root, scope, sid, members, actor, reason, key, preview=None, co
     pol, pd = policy(root)
     binding = scope_binding(scope)
     snap, fresh = dashboard.selected(root, scope, sid)
-    rule = pol["families"].get(snap["family"], {})
     if not fresh or snap["status"] != "PUBLISHED":
         raise ValueError("metric is stale or unpublished")
-    classifications = pol.get("bulkTargets", {}).get(binding, {}).get(sid, {})
-    attrs = []
-    for target in ids:
-        a = classifications.get(target)
-        if not isinstance(a, dict) or a.get("equivalence") != "proven" or not a.get("evidenceRefs"):
-            raise ValueError("bulk equivalence evidence unavailable: " + target)
-        if a.get("severity") not in ("P2", "P3") or any(a.get(k) for k in review.BULK_BLOCKERS):
-            raise ValueError("bulk target blocked: " + target)
-        if any(k not in a for k in review.GROUP_KEY):
-            raise ValueError("incomplete bulk classification: " + target)
-        if (a["scope"] != binding or a["targetRevision"] != sid or a["reviewKind"] != rule.get("kind") or
-            a["policyRevision"] != pol["revision"] or not isinstance(a["evidenceRefs"], list)):
-            raise ValueError("bulk classification revision mismatch: " + target)
-        attrs.append([a[k] for k in review.GROUP_KEY])
+    classifications = {target: bulk_classification(pol, binding, sid, snap["family"], target) for target in ids}
+    attrs = [[classifications[target][k] for k in review.GROUP_KEY] for target in ids]
     if any(a != attrs[0] for a in attrs[1:]):
         raise ValueError("bulk targets are not equivalent")
     token = digest([binding, sid, pd, members, actor, reason, key, attrs[0],
