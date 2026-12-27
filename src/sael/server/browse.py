@@ -4,6 +4,7 @@ from array import array
 import sys
 from collections import defaultdict, OrderedDict
 from concurrent.futures import Future
+from heapq import merge
 from threading import Lock, Thread, BoundedSemaphore
 from interval_index import IntervalIndex
 from matrix_index import MatrixIndex, MatrixSearches, check_cancel
@@ -1781,26 +1782,25 @@ class BrowseIndex:
             if mixed:
                 result.sort(key=lambda item: item[:4])
         elif columns is not None:
-            multi_count = len(result)
-            # Visit only lines with single-line ranges. Sparse generated RTL
-            # windows otherwise perform several binary searches per empty row.
-            starts = index["singleStarts"]
-            begin = bisect_left(starts, (first, 0))
-            limit = bisect_left(starts, (last + 1, 0), begin)
-            while begin < limit:
-                line = starts[begin][0]
-                stop = bisect_right(starts, (line, columns), begin, limit)
-                result.extend(index["single"][begin:stop])
-                if include_next:
-                    # Retain one off-screen start per row for the column jump
-                    # control without transferring every span in a long line.
-                    following = bisect_right(index["starts"], (line, columns))
-                    if (following < len(index["ranges"]) and index["starts"][following][0] == line
-                            and index["ranges"][following][2] == line):
-                        result.append(index["ranges"][following])
-                begin = bisect_left(starts, (line + 1, 0), stop, limit)
-            if include_next or multi_count and len(result) > multi_count:
-                result.sort(key=lambda item: item[:4])
+            # Stream sorted single-line ranges into the wire encoder. Dense
+            # windows need not allocate and sort a second list of every span.
+            def single_ranges():
+                starts = index["singleStarts"]
+                begin = bisect_left(starts, (first, 0))
+                limit = bisect_left(starts, (last + 1, 0), begin)
+                while begin < limit:
+                    line = starts[begin][0]
+                    stop = bisect_right(starts, (line, columns), begin, limit)
+                    for pos in range(begin, stop):
+                        yield index["single"][pos]
+                    if include_next:
+                        # Retain only the next off-screen start on each line.
+                        following = bisect_right(index["starts"], (line, columns))
+                        if (following < len(index["ranges"]) and index["starts"][following][0] == line
+                                and index["ranges"][following][2] == line):
+                            yield index["ranges"][following]
+                    begin = bisect_left(starts, (line + 1, 0), stop, limit)
+            result = merge(result, single_ranges(), key=lambda item: item[:4])
         return pack_paint_ranges_binary(result) if binary else [self._paint_record(item) for item in result]
 
     def impact_has_anchor(self, rid, anchor):
