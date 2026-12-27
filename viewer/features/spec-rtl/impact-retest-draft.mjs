@@ -30,7 +30,7 @@ export function createRetestDraftState({maxItems=5000,maxBytes=8*1024*1024}={}){
           // response itself remains bounded by the server's page size.
           const cost=JSON.stringify(item).length*2+256
           if(items.size>=maxItems||bytes+cost>maxBytes){limited=true;break}
-          items.set(id,{item,include:true,reason:''});bytes+=cost
+          items.set(id,{item,include:true,reason:'',variants:[]});bytes+=cost
         }
         accepted++
       }
@@ -45,6 +45,17 @@ export function createRetestDraftState({maxItems=5000,maxBytes=8*1024*1024}={}){
       return true
     },
     get(key){return items.get(key)},
+    setVariants(key,values){
+      const entry=items.get(key)
+      if(!entry?.item.obligationId||!Array.isArray(values)||values.length>8)return false
+      const fields=['configuration','seed','stimulus','checker']
+      const variants=values.map(value=>Object.fromEntries(fields.map(field=>
+        [field,String(value[field]||'').slice(0,4000)])))
+      const size=value=>value.length?JSON.stringify(value).length*2+128:0
+      const delta=size(variants)-size(entry.variants)
+      if(bytes+delta>maxBytes){limited=true;return false}
+      bytes+=delta;entry.variants=variants;return true
+    },
     setContext(key,value){if(key in context)context[key]=String(value).slice(0,4000)},
     get context(){return {...context}},
     get total(){return total},
@@ -66,10 +77,22 @@ export function createRetestDraftState({maxItems=5000,maxBytes=8*1024*1024}={}){
     export(){
       if(!identity)throw Error('比較結果がありません。')
       const [baselineSnapshotId,snapshotId]=identity.split('/')
-      const included=[],excluded=[],unresolved=[]
-      for(const {item,include,reason} of items.values()){
+      const included=[],excluded=[],unresolved=[],plans=[]
+      for(const {item,include,reason,variants} of items.values()){
         if(!item.obligationId){unresolved.push(item);continue}
-        if(include)included.push(item)
+        if(include){
+          included.push(item)
+          const seen=new Set()
+          for(const variant of variants.length?variants:[{}]){
+            const conditions=Object.fromEntries(Object.keys(context).map(key=>
+              [key,variant[key]?.trim()||context[key].trim()]))
+            const configuration=conditions.configuration
+            if(variants.length&&!configuration)throw Error(item.obligationId+' の構成を指定してください。')
+            if(variants.length&&seen.has(configuration))throw Error(item.obligationId+' の構成が重複しています。')
+            seen.add(configuration)
+            plans.push({obligationId:item.obligationId,profileId:item.profileId,conditions})
+          }
+        }
         else{
           if(!reason.trim())throw Error(item.obligationId+' の除外理由が必要です。')
           excluded.push({...item,exclusionReason:reason.trim()})
@@ -81,7 +104,7 @@ export function createRetestDraftState({maxItems=5000,maxBytes=8*1024*1024}={}){
         allPagesLoaded:this.complete,detailsComplete,impactCompleteness:'not_established',
         scopeComplete:false,loadedCount:items.size,totalCount:total,
         limitReached:limited,missingRanges:this.missingRanges(),
-        context:{...context},included,excluded,unresolved,
+        context:{...context},included,excluded,unresolved,plans,
         execution:'not_requested',approval:'not_applied'}
     }
   }
@@ -149,6 +172,53 @@ export function createRetestDraftPanel({snapshot,request}){
     }
     check.onchange=save;reason.oninput=save
     box.append(label,reason)
+    const details=document.createElement('details'), summary=document.createElement('summary')
+    summary.textContent='構成別の再現条件'
+    details.append(summary)
+    let initialized=false
+    details.ontoggle=()=>{
+      if(!details.open||initialized)return
+      initialized=true
+      const note=document.createElement('p'), list=document.createElement('div')
+      note.textContent='構成別候補を追加すると共通条件の候補を置き換えます。空欄は共通条件を使用します。'
+      const add=document.createElement('button')
+      add.type='button';add.textContent='構成別候補を追加'
+      const drawVariants=()=>{
+        list.replaceChildren()
+        add.disabled=entry.variants.length>=8
+        entry.variants.forEach((variant,index)=>{
+          const group=document.createElement('fieldset'), legend=document.createElement('legend')
+          legend.textContent='候補 '+(index+1);group.append(legend)
+          for(const [field,text] of Object.entries(fields)){
+            const label=document.createElement('label'), input=document.createElement('input')
+            input.maxLength=4000;input.value=variant[field]
+            label.append(document.createTextNode(text+' '),input);group.append(label)
+            input.oninput=()=>{
+              const next=entry.variants.map(v=>({...v}))
+              next[index][field]=input.value
+              if(!state.setVariants(key,next)){
+                input.value=entry.variants[index][field]
+                $('message').textContent='下書きの保持上限に到達しました。'
+              }
+              update()
+            }
+          }
+          const remove=document.createElement('button')
+          remove.type='button';remove.textContent='この構成を削除'
+          remove.onclick=()=>{
+            state.setVariants(key,entry.variants.filter((_,i)=>i!==index));drawVariants();update()
+          }
+          group.append(remove);list.append(group)
+        })
+      }
+      add.onclick=()=>{
+        if(state.setVariants(key,[...entry.variants,{}]))drawVariants()
+        else $('message').textContent='下書きの保持上限に到達しました。'
+        update()
+      }
+      details.append(note,list,add);drawVariants()
+    }
+    box.append(details)
     return box
   }
   $('collect').onclick=async()=>{
