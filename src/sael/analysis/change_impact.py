@@ -186,28 +186,27 @@ def compare(baseline, current):
                 for artifact in record.get("artifacts", ()):
                     edge(artifact, key, "evidence_artifact")
 
-    # Multi-source breadth-first traversal records the shortest explainable
-    # path. An indirectly reached artifact is terminal so a single changed
-    # requirement cannot fan out through every anchor in a shared RTL file.
+    # Changed roots expand. A reached requirement only reaches its verification
+    # records, so sibling links are not reported. Spec anchors whose text is
+    # unchanged or unverifiable stay undetermined and do not fan out.
+    verification_edges = {"verification_pattern", "verification_obligation",
+                          "obligation_pattern", "execution_evidence"}
+    def expands(key):
+        kind = records[key].get("kind")
+        if kind == "Artifact":
+            return key in changed
+        if kind == "Anchor":
+            spec = records.get(records[key].get("artifact"), {}).get("artifactKind") == "spec"
+            return not (spec and anchor_states.get(key) in {"unchanged", "unknown"})
+        return True
     paths = {key: (key, None, None) for key in sorted(changed)}
     queue = deque(paths)
     while queue:
         key = queue.popleft()
-        if records[key].get("kind") == "Artifact" and key not in changed:
-            continue
-        # A specification range verified at its original coordinates has no
-        # direct text change. Retain it as a context candidate, but do not
-        # propagate a file-level edit into all of its approved links.
-        if (records[key].get("kind") == "Anchor" and paths[key][2] == "source_context"
-                and records.get(records[key].get("artifact"), {}).get("artifactKind") == "spec"):
+        if not expands(key):
             continue
         for target, reason in sorted(adjacency.get(key, ())):
-            # A changed link requires reviewing its endpoints. It does not
-            # change the endpoint requirement's own outgoing links. Following
-            # them would report unrelated sibling traces as changed scope.
-            if (records[key].get("kind") == "Requirement" and paths[key][2] in
-                    {"trace_owner", "trace_target"} and
-                    records[paths[key][0]].get("kind") == "Trace" and reason == "outgoing_trace"):
+            if records[key].get("kind") == "Requirement" and paths[key][1] is not None and reason not in verification_edges:
                 continue
             if target not in paths:
                 paths[target] = (paths[key][0], key, reason)

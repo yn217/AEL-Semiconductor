@@ -86,6 +86,25 @@ class SpecDeltaImpact(unittest.TestCase):
         self.assertEqual(report['approval'], 'not_applied')
         self.assertEqual(report['unaffectedClaim'], 'not_established')
 
+    def test_changed_link_does_not_report_unrelated_links_sharing_an_endpoint(self):
+        old = base()
+        old['TR-A2'] = trace('TR-A2', 'REQ-A', 'REQ-B')
+        current = dict(old)
+        current['TR-A'] = dict(old['TR-A'], note='reworded')
+        rows = change_impact.compare(snap('S1', old), snap('S2', current))
+        self.assertEqual(ids(rows), {'TR-A', 'REQ-A'})
+
+    def test_changed_requirement_reports_endpoints_as_candidates_not_changes(self):
+        old = base()
+        old['TR-A2'] = trace('TR-A2', 'REQ-A', 'REQ-B')
+        current = dict(old)
+        current['REQ-A'] = req('REQ-A', 'a2')
+        rows = {r['id']: r for r in change_impact.compare(snap('S1', old), snap('S2', current))}
+        self.assertEqual(set(rows), {'REQ-A', 'TR-A', 'TR-A2', 'REQ-B'})
+        self.assertNotIn('TR-B', rows)
+        self.assertEqual(rows['REQ-B']['change'], 'review_candidate')
+        self.assertEqual(rows['TR-A2']['change'], 'review_candidate')
+
     def test_no_change_returns_nothing(self):
         self.assertEqual(change_impact.compare(snap("S1", base()), snap("S2", base())), [])
 
