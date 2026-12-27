@@ -138,7 +138,11 @@
     {"key":"text:比較根拠","label":"比較根拠","surface":"work-tabs","destination":"work-tabs","target":"比較根拠(操作内容は本台帳の範囲外で未確認)","condition":"常時表示(hidden制御なし)","source":"app/app.js","needle":"focusButton.textContent='比較根拠'"},
     {"key":"text:成果物逆引き","label":"成果物逆引き","surface":"work-commands","destination":"group:移動","target":"成果物逆引き(現在の版の対象から関連要求を検索)","condition":"常時表示(hidden制御なし)。対象の有無による無効化は部品側(未確認)","source":"app/app.js","needle":"reverseTargetButton.textContent='成果物逆引き'"},
     {"key":"text:要求の関連成果物","label":"要求の関連成果物","surface":"work-commands","destination":"group:移動","target":"要求の関連成果物(選択中の要求から成果物を検索)","condition":"常時表示(hidden制御なし)。要求の有無による無効化は部品側(未確認)","source":"app/app.js","needle":"forwardTargetButton.textContent='要求の関連成果物'"},
-    {"key":"text:プロファイル階層","label":"プロファイル階層","surface":"pane-commands","destination":"menu:比較の補助","target":"プロファイル階層(トップモジュール一覧)","condition":"プロファイルにトップモジュールがあるときのみ表示(app.js 579)","source":"app/app.js","needle":"profileHierarchy.textContent='プロファイル階層'"}
+    {"key":"text:プロファイル階層","label":"プロファイル階層","surface":"pane-commands","destination":"menu:比較の補助","target":"プロファイル階層(トップモジュール一覧)","condition":"プロファイルにトップモジュールがあるときのみ表示(app.js 579)","source":"app/app.js","needle":"profileHierarchy.textContent='プロファイル階層'"},
+    {"key":"verification-sources-open","label":"検証実装の根拠","surface":"global-menu","destination":"menu:検証設計","target":"検証実装の根拠(選択中のパタン・チェックポイントの実装根拠)","condition":"常時表示(hidden制御なし)。選択が無い場合の扱いは開いたダイアログ側(未確認)","source":"app/app.js","needle":"verificationSourceButton.id='verification-sources-open'"},
+    {"key":"text:検索を開く","label":"検索を開く","surface":"global-menu","destination":"menu:ツール","target":"全体検索(クイック検索を全範囲で開く)","condition":"常時表示(hidden制御なし)","source":"app/app.js","needle":"searchOpenButton.textContent='検索を開く'"},
+    {"key":"text:コマンドパレット","label":"コマンドパレット","surface":"global-menu","destination":"menu:ツール","target":"コマンド検索(クイック検索をコマンドのみで開く)","condition":"常時表示(hidden制御なし)","source":"app/app.js","needle":"commandPaletteButton.textContent='コマンドパレット'"},
+    {"key":"text:前件カバレッジ","label":"前件カバレッジ","surface":"header","destination":"header","target":"SVA前件カバレッジ(前件のサンプリング回数。証明・機能カバレッジ率ではない)","condition":"coverage成果物(.json、2000行以下)があるときのみ表示(antecedent-coverage.mjs 20-22)","source":"features/gap-review/antecedent-coverage.mjs","needle":"button.textContent='前件カバレッジ'"}
   ],
   "runtimeExcluded": [
     {"label":"再試行","reason":"通知・結果内の再試行(scopeExcluded)"},
@@ -148,7 +152,6 @@
     {"label":"折り畳みを再取得","reason":"パネル内の再取得(scopeExcluded)"},
     {"label":"L","reason":"行内の局所ボタン(scopeExcluded)"},
     {"label":"一致範囲の関連要求","reason":"検索結果の行内(scopeExcluded)"},
-    {"label":"前件カバレッジ","reason":"ダイアログ内の局所ボタン(scopeExcluded)"},
     {"label":"同名 assert を探す","reason":"ダイアログ内の行操作(scopeExcluded)"},
     {"label":"原文へ · ","reason":"レビュー・計画の項目内リンク(scopeExcluded)"},
     {"label":"アンカー同期スクロール · 待機","reason":"表示同期の状態表示内(scopeExcluded)"},
