@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict'
 import {summarizeSamples,createInitialPaneReadiness,setupRenderMetrics} from '../viewer/rendering/render-metrics.mjs'
 assert.equal(summarizeSamples([]),null)
-assert.deepEqual(summarizeSamples([4,1,3,2]),{samples:4,p50Ms:2,p95Ms:4,maxMs:4})
+assert.deepEqual(summarizeSamples([4,1,3,2]),{samples:4,p50Ms:2,p95Ms:4,p99Ms:4,p99SampleSufficient:false,maxMs:4})
 const values=Array.from({length:30},(_,i)=>i+1)
-assert.deepEqual(summarizeSamples(values),{samples:30,p50Ms:15,p95Ms:29,maxMs:30})
+assert.deepEqual(summarizeSamples(values),{samples:30,p50Ms:15,p95Ms:29,p99Ms:30,p99SampleSufficient:false,maxMs:30})
+assert.equal(summarizeSamples(Array.from({length:100},(_,i)=>i+1)).p99Ms,99)
+assert.equal(summarizeSamples(Array(100).fill(1)).p99SampleSufficient,true)
 assert.deepEqual(values,Array.from({length:30},(_,i)=>i+1))
 const ready=createInitialPaneReadiness()
 const event=(pane,requirementId='REQ-1',hydrated=true,windowMove=false)=>({pane,requirementId,hydrated,windowMove})
