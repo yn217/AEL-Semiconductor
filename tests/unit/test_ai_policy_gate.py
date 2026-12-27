@@ -207,12 +207,37 @@ class RouterIntegrationTest(unittest.TestCase):
                     self.assertEqual((net.call_count, net2.call_count), (0, 0))
 
 
-if __name__ == "__main__":
-    unittest.main()
-
 class MissingPolicyInputsTest(unittest.TestCase):
     def test_invalid_required_inventory_or_provider_never_dispatches(self):
         for p, provider in ((policy(requiredObligationIds=4), FakeProvider()),
                             (policy(), FakeProvider(provider_id=" "))):
             out, fake = run(p, provider)
             self.assertEqual((out["status"], fake.calls), ("incomplete", 0))
+
+    def test_invalid_forbidden_rules_cannot_be_silently_ignored(self):
+        for forbidden in ([], None, {"provider": ["fake"]}, {"providers": [None]},
+                          {"sensitivities": [""]}, {"externalSend": "false"}):
+            with self.subTest(forbidden=forbidden):
+                out, provider = run(policy(forbidden=forbidden))
+                self.assertEqual((out["status"], provider.calls), ("incomplete", 0))
+
+    def test_empty_ids_and_nonhuman_approval_are_rejected(self):
+        for pol, status in ((policy(approvedBy=True), "unapproved"),
+                            (policy(approvedBy="  "), "unapproved"),
+                            (policy(requiredObligationIds=[""], obligations=[dict(id="", applicability="applies")]), "incomplete"),
+                            (policy(obligations=[dict(id="R1", applicability="not_applicable", justificationRef=1,
+                                                      justificationApproved=True)]), "incomplete")):
+            with self.subTest(status=status):
+                out, provider = run(pol)
+                self.assertEqual((out["status"], provider.calls), (status, 0))
+
+    def test_missing_adapter_metadata_stops_before_dispatch(self):
+        from types import SimpleNamespace
+        from ai_policy_gate import require_ai_policy, PolicyNotReady
+        with self.assertRaises(PolicyNotReady) as cm:
+            require_ai_policy(policy(), SimpleNamespace(sensitivity="internal"), SimpleNamespace())
+        self.assertEqual(cm.exception.verdict["status"], "incomplete")
+
+
+if __name__ == "__main__":
+    unittest.main()

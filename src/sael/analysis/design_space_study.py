@@ -8,6 +8,7 @@ import itertools
 import json
 import math
 import re
+from copy import deepcopy
 
 _ID = re.compile(r"[A-Za-z0-9_.-]{1,128}")
 _OPS = {"<=": lambda v, l: v <= l, ">=": lambda v, l: v >= l,
@@ -16,7 +17,9 @@ CONDITION_KEYS = ("scenarioRef", "fidelity", "modelVersion", "seed", "inputRevis
 
 
 def _known(v):
-    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+    if type(v) is int:
+        return True
+    return type(v) is float and math.isfinite(v)
 
 
 def roofline_upper_bound(compute_peak, bandwidth, intensity):
@@ -47,6 +50,8 @@ def _check_study(study):
     objs = study.get("objectives")
     if not objs or any(o.get("direction") not in ("min", "max") or not o.get("metric") for o in objs):
         raise ValueError("Invalid objectives")
+    if len({o["metric"] for o in objs}) != len(objs):
+        raise ValueError("Duplicate objective metric")
     for c in study.get("constraints", []):
         if c.get("operator") not in _OPS or not _known(c.get("limit")) or not c.get("metric"):
             raise ValueError("Invalid constraint")
@@ -82,6 +87,25 @@ def _dominates(a, b, objectives):
     return better
 
 
+def _constraint_result(constraint, values, condition):
+    """A measurement is usable only for the declared scenario and fidelity."""
+    metric = constraint["metric"]
+    for key, constraint_key in (("scenarioRef", "scenarioRef"), ("fidelity", "requiredFidelity")):
+        if constraint.get(constraint_key) is not None and constraint[constraint_key] != condition.get(key):
+            return dict(metric=metric, result="unknown", reason=constraint_key + " does not match study condition")
+    value = values.get(metric)
+    if value is None:
+        return dict(metric=metric, result="unknown", reason="measurement unavailable")
+    return dict(metric=metric, result="pass" if _OPS[constraint["operator"]](value, constraint["limit"]) else "fail")
+
+
+def _condition_matches(actual, expected):
+    try:
+        return json.dumps(actual, allow_nan=False, sort_keys=True) == expected
+    except (TypeError, ValueError):
+        return False
+
+
 def evaluate(study, measurements):
     """measurements: {candidateId: {"condition": {...}, "metrics": {name: number|None}}}.
 
@@ -98,20 +122,31 @@ def evaluate(study, measurements):
     results = []
     for c in cands:
         m = measurements.get(c["id"])
-        r = dict(candidateRef=c["id"], bindings=c["bindings"], condition=dict(cond),
-                 constraintResults=[], metrics={})
+        actual = m.get("condition") if isinstance(m, dict) else None
+        try:
+            actual = json.loads(json.dumps(actual, allow_nan=False, sort_keys=True))
+        except (TypeError, ValueError):
+            actual = None
+        r = dict(candidateRef=c["id"], bindings=c["bindings"], condition=deepcopy(cond),
+                 measurementCondition=actual, conditionMatch=None if m is None else _condition_matches(actual, want),
+                 constraintResults=[], constraintStatus="unknown", metrics={})
         if m is None:
             r["status"] = "not_run"
-        elif json.dumps(m.get("condition"), allow_nan=False, sort_keys=True) != want:
+        elif not isinstance(m, dict):
+            r["status"] = "partial"
+        elif not _condition_matches(m.get("condition"), want):
             r["status"] = "stale"
         else:
-            vals = {n: (m["metrics"].get(n) if _known(m["metrics"].get(n)) else None) for n in sorted(needed)}
+            measured = m.get("metrics") if isinstance(m.get("metrics"), dict) else {}
+            vals = {n: (measured.get(n) if _known(measured.get(n)) else None) for n in sorted(needed)}
             r["metrics"] = vals
             for con in study.get("constraints", []):
-                v = vals[con["metric"]]
-                res = "unknown" if v is None else ("pass" if _OPS[con["operator"]](v, con["limit"]) else "fail")
-                r["constraintResults"].append(dict(metric=con["metric"], result=res))
-            r["status"] = "complete" if all(v is not None for v in vals.values()) else "partial"
+                r["constraintResults"].append(_constraint_result(con, vals, cond))
+            outcomes = {c["result"] for c in r["constraintResults"]}
+            r["constraintStatus"] = ("fail" if "fail" in outcomes else "unknown" if "unknown" in outcomes else
+                                     "pass" if outcomes else "not_required")
+            r["status"] = ("complete" if all(v is not None for v in vals.values()) and
+                           "unknown" not in outcomes else "partial")
         results.append(r)
     comparable = [r for r in results if r["status"] == "complete"
                   and all(x["result"] == "pass" for x in r["constraintResults"])]
@@ -119,13 +154,16 @@ def evaluate(study, measurements):
                    if not any(_dominates(o["metrics"], r["metrics"], study["objectives"])
                               for o in comparable if o is not r))
     for r in results:
-        if r not in comparable:
+        if r["constraintStatus"] == "fail":
+            r["pareto"] = "infeasible"
+        elif r not in comparable:
             r["pareto"] = "unjudged"
         else:
             r["pareto"] = "front" if r["candidateRef"] in front else "dominated"
     return dict(studyId=study.get("id"), revision=study.get("revision"), condition=dict(cond),
                 enumerated=len(cands), results=results, paretoFront=front,
                 unjudged=sorted(r["candidateRef"] for r in results if r["pareto"] == "unjudged"),
+                infeasible=sorted(r["candidateRef"] for r in results if r["pareto"] == "infeasible"),
                 scope="enumerated candidates only",
                 note="Pareto front is not proof that constraints are met on the real design; "
                      "unknown/missing values are unjudged, not excluded.")

@@ -1,0 +1,23 @@
+import unittest
+
+from sael.core.physical_consistency import SCOPE, POWER_CONTEXT, compare_measurement, power_reduction
+
+
+class PhysicalConsistencyTest(unittest.TestCase):
+    def test_scope_and_uncertainty(self):
+        scope = {k: "same" for k in SCOPE}
+        expected = dict(scope, metric="Fmax", operator="min", value=800, unit="MHz")
+        observed = dict(scope, metric="Fmax", value="0.75", unit="GHz")
+        result = compare_measurement(expected, observed)
+        self.assertEqual((result["status"], float(result["margin"])), ("fail_candidate", -50))
+        self.assertEqual(compare_measurement(expected, dict(observed, cornerRef="fast"))["status"], "incomparable")
+        self.assertEqual(compare_measurement(expected, dict(observed, clockRef=None))["status"], "unknown")
+        self.assertEqual(compare_measurement(expected, dict(observed, value="0.8", uncertainty="0.01"))["status"], "unknown")
+
+    def test_power_requires_same_load_and_positive_baseline(self):
+        scope = {k: "same" for k in POWER_CONTEXT}
+        base = dict(scope, kind="dynamic", value=10, unit="mW")
+        new = dict(base, value=6)
+        self.assertEqual(float(power_reduction(base, new)["reduction"]), 0.4)
+        self.assertEqual(power_reduction(base, dict(new, activityRef="other"))["status"], "incomparable")
+        self.assertEqual(power_reduction(dict(base, value=0), new)["status"], "unknown")

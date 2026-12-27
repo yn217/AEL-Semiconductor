@@ -2594,9 +2594,44 @@ bindLazyButton(ipCompatButton,async()=>{
   const {setupIpCompatibility}=await import('../features/contracts/ip-compatibility.mjs')
   setupIpCompatibility(ipCompatButton,{request:fetch,snapshot})
 })
+const physicalButton=document.createElement('button')
+physicalButton.textContent='物理測定照合'
+ipCompatButton.after(physicalButton)
+bindLazyButton(physicalButton,async()=>{
+  const {setupPhysical}=await import('../features/contracts/physical-consistency.mjs')
+  setupPhysical(physicalButton,{request:fetch,snapshot})
+})
+const ecoButton=document.createElement('button')
+ecoButton.textContent='ECO再検証'
+physicalButton.after(ecoButton)
+bindLazyButton(ecoButton,async()=>{
+  const {setupEcoReview}=await import('../features/contracts/eco-review.mjs')
+  setupEcoReview(ecoButton,{request:fetch,snapshot})
+})
+const perfCompareButton=document.createElement('button')
+perfCompareButton.textContent='性能比較'
+ecoButton.after(perfCompareButton)
+bindLazyButton(perfCompareButton,async()=>{
+  const {setupPerformanceCompare}=await import('../features/contracts/performance-compare.mjs')
+  setupPerformanceCompare(perfCompareButton,{request:fetch,snapshot})
+})
+const defectButton=document.createElement('button')
+defectButton.textContent='不具合回帰'
+perfCompareButton.after(defectButton)
+bindLazyButton(defectButton,async()=>{
+  const {setupDefectRegression}=await import('../features/contracts/defect-regression.mjs')
+  setupDefectRegression(defectButton,{request:fetch,snapshot})
+})
+const engineeringButton=document.createElement('button')
+engineeringButton.textContent='設計解析候補'
+defectButton.after(engineeringButton)
+bindLazyButton(engineeringButton,async()=>{
+  const {setupEngineeringPreview}=await import('../features/contracts/engineering-preview.mjs')
+  setupEngineeringPreview(engineeringButton,{request:fetch,snapshot})
+})
 const dftButton=document.createElement('button')
 dftButton.textContent='DFT契約'
-ipCompatButton.after(dftButton)
+engineeringButton.after(dftButton)
 bindLazyButton(dftButton,async()=>{
   const {setupDftContract}=await import('../features/contracts/dft-contract.mjs')
   setupDftContract(dftButton,{request:fetch,snapshot})

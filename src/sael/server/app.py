@@ -3823,7 +3823,7 @@ class Handler(BaseHTTPRequestHandler):
             params = dict(pairs)
             start = params.get("start", "0")
             if (len(params) != len(pairs) or set(params) - {"snapshot", "baseline", "start", "view"}
-                    or params.get("view", "impact") not in {"impact", "retest"}
+                    or params.get("view", "impact") not in {"impact", "retest", "eco"}
                     or not params.get("snapshot") or not start.isdecimal() or len(start) > 10
                     or int(start) > 10**9):
                 return self.error(400, "Invalid change impact page")
@@ -3834,6 +3834,20 @@ class Handler(BaseHTTPRequestHandler):
                 return self.error(409, "Two retained snapshots are required")
             rows = self.state.impact_report(baseline, current)
             import sael.analysis.change_impact as change_impact
+            if params.get("view") == "eco":
+                try:
+                    report = rows.eco_review(baseline, current)
+                except (ValueError, KeyError) as exc:
+                    return self.error(409, str(exc))
+                offset = int(start)
+                fields = ("changedIds", "impactCandidates", "revalidation", "unresolvedMappings",
+                          "historicalEvidenceIds", "unrelatedEvidenceIds", "changedUnscopedEvidenceIds")
+                page = {k: report[k][offset:offset+100] for k in fields}
+                totals = {k: len(report[k]) for k in fields}
+                return self.send(encode(dict(snapshotId=current.snapshot_id, baselineSnapshotId=baseline.snapshot_id,
+                    profileId=current.profile, start=offset, data=page, totals=totals,
+                    next=offset+100 if offset+100 < max(totals.values()) else None,
+                    limits=report["limits"], approval=report["approval"], verification=report["verification"])))
             if params.get("view") == "retest":
                 rows = rows.retest(current)
             offset = int(start)
