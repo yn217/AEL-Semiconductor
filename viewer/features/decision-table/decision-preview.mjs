@@ -3,7 +3,18 @@ import {setupCombinationNavigation,takeCombinationResume} from '../../state/comb
 
 const stateLabels={defined:'記述あり',undefined:'未定義',unknown:'未判定',conflict:'競合',needs_review:'要レビュー'}
 const gapLabels={spec_missing:'仕様欠落',evidence_unconfirmed:'根拠未確認',conflict:'競合'}
-export function gapLabel(cell){return cell.gapKind?gapLabels[cell.gapKind]||cell.gapKind:null}
+export function gapLabel(cell){
+  if(cell.specificationState==='unknown'&&Array.isArray(cell.matchedRuleIds)&&!cell.matchedRuleIds.length)
+    return '規則なし・欠落候補'
+  return cell.gapKind?gapLabels[cell.gapKind]||cell.gapKind:null
+}
+export function priorityWarning(rules){
+  if(rules.some(rule=>rule.priority!=null&&!rule.priorityAnchorRefs?.length))
+    return '優先順位の根拠が不足しています。順位だけでは競合を解消できません。'
+  if(rules.some(rule=>rule.priority==null))
+    return '優先順位が未指定の規則があります。競合の解消には根拠が必要です。'
+  return '同順位や根拠の有効性を確認してください。'
+}
 export function rulePriorityLabel(rule){
   return rule.priority===null||rule.priority===undefined?'優先順位なし':
     '優先順位 '+rule.priority+(rule.priorityAnchorRefs?.length?'':' · 根拠未確認')
@@ -122,6 +133,12 @@ export function valueLabel(value){
   if(value.kind==='literal')return value.value.type+': '+value.value.value
   if(value.kind==='expression')return value.text
   return value.kind+(value.reason?' · '+value.reason:'')
+}
+export function ruleOutputEvidence(rule,outputId){
+  const expectation=rule.expectations?.[outputId]
+  if(!expectation)return null
+  return {expectation,sourceAnchorRefs:[...(expectation.sourceAnchorRefs||[])],
+    priorityAnchorRefs:[...(rule.priorityAnchorRefs||[])]}
 }
 export function rowHasGap(row){
   return row.applicability!=='excluded'&&row.cells.some(cell=>cell.specificationState!=='defined')
@@ -453,11 +470,11 @@ export function setupDecisionPreview(button,{request,snapshot}){
       sourceContext:{snapshotId:lastData.snapshotId,profileId:lastData.profileId,projectId:snapshot.projectId}
     }}))
   }
-  async function compareRules(ids){
+  async function compareRules(ids,outputId=null,conflict=false){
     const ticket=++compareTicket, cards=compareDialog.querySelector('[data-cards]')
     const status=compareDialog.querySelector('[data-status]')
     cards.replaceChildren();status.textContent='読み込み中…';compareDialog.showModal()
-    const list=ids.slice(0,8)
+    const list=ids.slice(0,8), rules=[]
     for(const id of list){
       try{
         const query=new URLSearchParams({snapshot:snapshot.snapshotId,rule:id})
@@ -467,10 +484,17 @@ export function setupDecisionPreview(button,{request,snapshot}){
         const ctx=await response.json()
         if(ticket!==compareTicket||!compareDialog.open)return
         if(ctx.snapshotId!==snapshot.snapshotId||ctx.previewDigest!==digest)throw Error('候補の版が変わりました。')
+        rules.push(ctx.rule)
         const card=document.createElement('section'), heading=document.createElement('strong')
         heading.textContent=id+' · '+rulePriorityLabel(ctx.rule);card.append(heading)
-        const value=document.createElement('pre');value.textContent=JSON.stringify(ctx.rule.expectations,null,2);card.append(value)
+        const output=outputId?ruleOutputEvidence(ctx.rule,outputId):null
+        const value=document.createElement('pre')
+        value.textContent=output?outputId+' · '+valueLabel(output.expectation):
+          outputId?outputId+' · この規則に期待値なし':JSON.stringify(ctx.rule.expectations,null,2)
+        card.append(value)
+        const relevant=output?new Set([...output.sourceAnchorRefs,...output.priorityAnchorRefs]):null
         for(const [anchorId,anchor] of Object.entries(ctx.anchors)){
+          if(relevant&&!relevant.has(anchorId))continue
           const label=document.createElement('button');label.type='button';label.textContent=anchorId+' · 原文へ'
           label.disabled=!anchor.artifact||!anchor.span||!!evidenceJumpBlock(lastData,snapshot)
           label.onclick=()=>jumpFromRule(anchor);card.append(label)
@@ -485,7 +509,7 @@ export function setupDecisionPreview(button,{request,snapshot}){
       }catch(error){if(ticket!==compareTicket)return;status.textContent=id+' · '+error.message;return}
     }
     status.textContent=(ids.length>8?'先頭8件を表示しています。':'')+
-      '規則と優先順位の根拠を比較してください。根拠のない順位では競合を解消しません。'
+      (conflict?priorityWarning(rules):'規則と優先順位の根拠を比較してください。根拠のない順位では競合を解消しません。')
   }
   const ruleEl=name=>ruleDialog.querySelector('[data-'+name+']')
   let ruleContext=null,ruleTicket=0
@@ -657,6 +681,16 @@ export function setupDecisionPreview(button,{request,snapshot}){
     const title=document.createElement('strong')
     title.textContent=cell.outputId+' · '+(stateLabels[cell.specificationState]||cell.specificationState)+(gapLabel(cell)?' · '+gapLabel(cell):'')
     detail.append(title)
+    if(cell.specificationState==='unknown'&&cell.matchedRuleIds?.length===0){
+      const note=document.createElement('p')
+      note.textContent='この出力に一致する規則はありません。仕様欠落の確定には原文確認が必要です。'
+      detail.append(note)
+    }
+    if(cell.specificationState==='conflict'){
+      const note=document.createElement('p')
+      note.textContent='期待値が競合しています。適用規則と優先順位の根拠を比較してください。'
+      detail.append(note)
+    }
     const blocked=evidenceJumpBlock(lastData,snapshot)
     if(blocked){
       const notice=document.createElement('p');notice.setAttribute('role','alert');notice.textContent=blocked;detail.append(notice)
@@ -730,9 +764,9 @@ export function setupDecisionPreview(button,{request,snapshot}){
         }catch(error){message.textContent=error.message;save.disabled=false}
       }
     }
-    if((cell.matchedRuleIds||[]).length>1){
-      const compare=document.createElement('button');compare.textContent='適用規則と根拠を比較'
-      compare.onclick=()=>compareRules(cell.matchedRuleIds);detail.append(compare)
+    if((cell.matchedRuleIds||[]).length){
+      const compare=document.createElement('button');compare.textContent='この出力の規則・根拠を比較'
+      compare.onclick=()=>compareRules(cell.matchedRuleIds,cell.outputId,cell.specificationState==='conflict');detail.append(compare)
     }
     for(const id of cell.matchedRuleIds||[]){
       const button=document.createElement('button')
