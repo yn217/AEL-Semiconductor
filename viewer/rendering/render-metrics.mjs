@@ -24,7 +24,7 @@ export function createInitialPaneReadiness(){
 export function setupRenderMetrics(snapshot,{initialStartup=true,onStop=()=>{}}={}) {
   const lifetime=new AbortController(), listenerOptions={signal:lifetime.signal}
   const samples={selectionToHighlight:[],selectionToSpec:[],selectionToRtl:[],explicitLinkToRtl:[]}
-  const trials=[]
+  const trials=[], operations={}
   let cacheMode='unknown'
   const record=(operationId,state,elapsedMs,correct,mode=cacheMode)=>{
     trials.push({operationId,state:state==='completed'?'success':state==='timeout'?'timeout':'interrupted',
@@ -68,6 +68,12 @@ export function setupRenderMetrics(snapshot,{initialStartup=true,onStop=()=>{}}=
   },listenerOptions)
   window.addEventListener('sael:selection-painted',event=>{
     if(highlight&&highlight.id===event.detail.id&&highlight.epoch===event.detail.epoch)finishHighlight('completed')
+  },listenerOptions)
+  window.addEventListener('sael:operation-timing',({detail:{operation,phase,outcome,ms}})=>{
+    if(!Number.isFinite(ms)||ms<0||!['verification-save'].includes(operation))return
+    const key=[operation,phase,outcome].join('/')
+    const values=operations[key]??=[]
+    values.push(ms);if(values.length>limit)values.shift()
   },listenerOptions)
   window.addEventListener('sael:render-phase',({detail:{phase,ms}})=>{
     const values=phases[phase]??=[]
@@ -134,6 +140,7 @@ export function setupRenderMetrics(snapshot,{initialStartup=true,onStop=()=>{}}=
       byCacheMode:Object.fromEntries(['unknown','cold','warm'].map(mode=>[mode,
         Object.fromEntries(['selection_highlight','select_counterpart','explicit_link'].map(operation=>
           [operation,summarizeSamples(trials.filter(t=>t.cacheMode===mode&&t.operationId===operation&&t.state==='success').map(t=>t.elapsedMs))]))])),
+      operationTimings:Object.fromEntries(Object.entries(operations).map(([key,values])=>[key,summarizeSamples(values)])),
       outcomes,
       phases:Object.fromEntries(Object.entries(phases).map(([key,values])=>[key,summarizeSamples(values)])),
       scope:'Browser navigation start to first pane, and user actions to two animation frames'}
@@ -152,7 +159,7 @@ export function setupRenderMetrics(snapshot,{initialStartup=true,onStop=()=>{}}=
   dialog.querySelector('[data-reset]').onclick=()=>{
     finishHighlight('superseded');finish('selection','superseded');finish('link','superseded')
     for(const counts of Object.values(outcomes))for(const key of Object.keys(counts))counts[key]=0
-    for(const values of [...Object.values(samples),...Object.values(phases)])values.length=0
+    for(const values of [...Object.values(samples),...Object.values(phases),...Object.values(operations)])values.length=0
     trials.length=0
     refresh()
   }

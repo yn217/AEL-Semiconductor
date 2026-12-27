@@ -240,11 +240,25 @@ export function setupVerificationSources(button,{request,snapshot,getSelection=(
         const payload={snapshotId:ctx.snapshotId,profileId:ctx.profileId,traceId,traceDigest:ctx.traceDigest,
           aspect:aspect.value,state:state.value,reason:reason.value,version:data.judgments[aspect.value].version,key:judgmentKey}
         save.disabled=aspect.disabled=state.disabled=reason.disabled=reload.disabled=true
+        const measuring=document.documentElement.hasAttribute('data-render-metrics')
+        const started=measuring?performance.now():0
+        const timing=(phase,outcome)=>{
+          if(measuring)window.dispatchEvent(new CustomEvent('sael:operation-timing',{
+            detail:{operation:'verification-save',phase,outcome,ms:performance.now()-started}}))
+        }
+        status.textContent='保存を受け付けました。'
+        if(measuring){
+          const feedback=status.textContent
+          requestAnimationFrame(()=>requestAnimationFrame(()=>{
+            if(!signal.aborted&&status.textContent===feedback)timing('feedback','visible')
+          }))
+        }
         try{
           const result=await semantic('write',{judgment:payload},signal)
+          timing('commit','success')
           if(signal.aborted)return
           drafts.delete(draftKey());data.judgments[payload.aspect]=result;display();status.textContent='保存しました · version '+result.version
-        }catch(error){if(!signal.aborted){status.textContent=error.message+' · 入力は保持しています。';save.disabled=false}}
+        }catch(error){timing('commit',signal.aborted?'interrupted':'failed');if(!signal.aborted){status.textContent=error.message+' · 入力は保持しています。';save.disabled=false}}
         finally{aspect.disabled=state.disabled=reason.disabled=reload.disabled=false}
       }
       const actions=node('section','');actions.className='verification-semantic-actions'
