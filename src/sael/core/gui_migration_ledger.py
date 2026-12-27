@@ -245,3 +245,43 @@ def evaluate_flag_contract(flag, now):
     if not isinstance(digest, str) or not re.fullmatch(r'[a-f0-9]{64}', digest):
         reasons.append('evidenceDigest required')
     return dict(status='BLOCKED' if reasons else 'REQUIRES_EVIDENCE_REVIEW', reasons=reasons)
+
+
+def evaluate_data_preview(before, after):
+    """Validate a migration preview's preserved records before any commit.
+
+    Unknown fields are retained. Unconvertible or missing records are
+    quarantined for review and never synthesized from defaults.
+    """
+    fields = ('sourceDigest', 'references', 'approvalHistory', 'evidence', 'expectedSet')
+    def index(rows):
+        if not isinstance(rows, list):
+            raise ValueError('record inventory required')
+        result = {}
+        for row in rows:
+            key = row.get('id') if isinstance(row, dict) else None
+            if not isinstance(key, str) or not key or key in result:
+                raise ValueError('invalid or duplicate record ID')
+            result[key] = row
+        return result
+    old, new = index(before), index(after)
+    quarantine = {}
+    for key, source in old.items():
+        target = new.get(key)
+        if target is None:
+            quarantine[key] = ['missing converted record']
+            continue
+        reasons = []
+        for field in fields:
+            if field not in source or field not in target or source[field] != target[field]:
+                reasons.append(field + ' not preserved')
+        digest = source.get('sourceDigest')
+        if not isinstance(digest, str) or not re.fullmatch(r'[a-f0-9]{64}', digest):
+            reasons.append('invalid sourceDigest')
+        for field in sorted(source.keys() - target.keys() - set(fields)):
+            reasons.append(field + ' unknown field lost')
+        if reasons:
+            quarantine[key] = reasons
+    unexpected = sorted(set(new) - set(old))
+    return dict(status='BLOCKED' if quarantine or unexpected or not old else 'REQUIRES_EVIDENCE_REVIEW',
+                quarantine=quarantine, unexpected=unexpected)

@@ -17,6 +17,18 @@ def rec(i="L1", **kw):
 
 
 class LedgerTest(unittest.TestCase):
+    def test_preview_quarantines_lost_evidence_without_defaults(self):
+        source = dict(id='R1', sourceDigest=H, references=['R2'], approvalHistory=['A1'],
+                      evidence=['E1'], expectedSet=['X1'], draft='keep')
+        self.assertEqual(led.evaluate_data_preview([source], [dict(source)])['status'], 'REQUIRES_EVIDENCE_REVIEW')
+        changed = dict(source, expectedSet=[])
+        del changed['draft']
+        result = led.evaluate_data_preview([source], [changed])
+        self.assertEqual(result['status'], 'BLOCKED')
+        self.assertIn('expectedSet not preserved', result['quarantine']['R1'])
+        self.assertIn('draft unknown field lost', result['quarantine']['R1'])
+        self.assertEqual(source['expectedSet'], ['X1'])
+
     def test_flag_switch_requires_preserved_state_and_unexpired_scope(self):
         from datetime import datetime, timezone
         now = datetime(2026, 1, 1, tzinfo=timezone.utc)
