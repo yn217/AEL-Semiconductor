@@ -36,7 +36,7 @@ def audit(spec, oracle, depth=8):
     for row in oracle["rows"]:
         i = row["input"]
         key = tuple(i[k] for k in ("rst_n", "pre_occupancy", "wr_en", "rd_en"))
-        if key not in expected_inputs or key in seen:
+        if any(type(value) is not int for value in key) or key not in expected_inputs or key in seen:
             errors.append(dict(row=row["id"], reason="invalid or duplicate input"))
             continue
         seen.add(key)
@@ -52,7 +52,8 @@ def audit(spec, oracle, depth=8):
                 raise ValueError("Unknown post expression: " + expr)
             post = values[expr]
         expected = dict(wr_accept=wa, rd_accept=ra, post_occupancy=post, post_rd_valid=ra)
-        if row["expected"] != expected:
+        if (not isinstance(row["expected"], dict) or
+                any(type(value) is not int for value in row["expected"].values()) or row["expected"] != expected):
             errors.append(dict(row=row["id"], expectedFromSpec=expected, recorded=row["expected"]))
     if seen != expected_inputs:
         errors.append(dict(reason="missing inputs", inputs=sorted(expected_inputs - seen)))
