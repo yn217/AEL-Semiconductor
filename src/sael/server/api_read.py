@@ -516,7 +516,7 @@ class View:
             radix = p.get("radix", "hex")
             require(radix in ("hex", "dec"), 400, "radix must be hex or dec")
             data = register_map_view.view_for(RESOURCE_ROOT / "examples" / "register_map",
-                                              p.get("targetProfile"), radix)
+                                              p.get("targetProfile"), radix, snapshot=self.snapshot)
             require(data is not None, 404, "Register map unavailable")
         elif route == "performance-contract":
             # Candidate contract (docs/48 9.4): Core builds the view, the viewer only draws it.
