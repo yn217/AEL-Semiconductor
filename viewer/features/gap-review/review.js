@@ -166,8 +166,11 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
     clearSample()
     const list=el('group-items');list.replaceChildren();el('group').hidden=!group.size
     for(const [id,m] of group){const detail=groupDetails.get(id)
-      const row=add(list,'p',id+' · '+(detail?.caption||'')+' · '+m.targetDigest+' · '+m.reason+' ')
+      const row=add(list,'p',id+' · '+(detail?.caption||'')+' · '+m.targetDigest+' ')
       const badge=add(row,'span','');badge.dataset.sampleBadge=id
+      const label=add(row,'label','判断理由 '),editor=add(label,'input','')
+      editor.value=m.reason;editor.maxLength=2000
+      editor.oninput=()=>{m.reason=editor.value;el('group-confirm').checked=false;el('group-save').disabled=true}
       const revisit=add(row,'button','対象を再確認');revisit.onclick=()=>{
         el('group-confirm').checked=false;el('group-save').disabled=true
         selectTrace(id,id,detail?.sourceId||null,detail?.kind||'Trace')
@@ -186,9 +189,9 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
       caption:[pending.kind,pending.relation,pending.from?.id,pending.to?.id].filter(Boolean).join(' → ')})
     renderGroup();confirm.checked=false;update()
   }
-  el('group-confirm').onchange=()=>{el('group-save').disabled=!el('group-confirm').checked||!group.size||writing||frozen}
+  el('group-confirm').onchange=()=>{el('group-save').disabled=!el('group-confirm').checked||!group.size||[...group.values()].some(m=>!m.reason.trim())||writing||frozen}
   el('group-save').onclick=async()=>{
-    if(writing||frozen||!group.size||!el('group-confirm').checked)return
+    if(writing||frozen||!group.size||!el('group-confirm').checked||[...group.values()].some(m=>!m.reason.trim()))return
     writing=true;update()
     try{
       const reviews=samplePlan?samplePlan.ids.map(id=>group.get(id)):[...group.values()]
@@ -476,7 +479,7 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
     }
     const ready = !writing && !frozen && !revisionSourceStale && pending && reason.value.trim() && confirm.checked
     el('group-add').disabled=!ready||!pending?.canApprove||!!proposal()||group.size>=100
-    el('group-save').disabled=writing||frozen||!group.size||!el('group-confirm').checked
+    el('group-save').disabled=writing||frozen||!group.size||!el('group-confirm').checked||[...group.values()].some(m=>!m.reason.trim())
     disable(el('approve'),!ready || !pending.canApprove)
     disable(el('reject'),!ready)
     disable(el('save'),!ready||!!queue.length)
