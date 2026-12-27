@@ -7,20 +7,38 @@ Missing inputs stay `unknown`; nothing is defaulted.
 """
 import hashlib
 import json
+import re
+from decimal import Decimal
 
 PVT_FIELDS = ("process", "voltage", "temperature")
 CLOCK_FIELDS = ("clockRef", "frequency")
 KINDS = ("measured", "model")
 ENVIRONMENTS = ("soc", "emulation", "rtlSim", "synthesis")
+TIME_UNITS = dict(ns=Decimal(1), us=Decimal(10) ** 3, ms=Decimal(10) ** 6, s=Decimal(10) ** 9)
+TIME_PATTERN = re.compile(r"^(\d+(?:\.\d+)?)(ns|us|ms|s)$")
 
 
 def _present(v):
     return isinstance(v, str) and v != ""
 
 
+def _duration(v):
+    """(record, nanoseconds) for '<number><ns|us|ms|s>'; a zero duration needs no unit. Anything else is None."""
+    if v == "0" or (isinstance(v, (int, float)) and not isinstance(v, bool) and v == 0):
+        return dict(value="0", unit=None), Decimal(0)
+    m = TIME_PATTERN.match(v) if isinstance(v, str) else None
+    if m is None:
+        return None
+    return dict(value=m.group(1), unit=m.group(2)), Decimal(m.group(1)) * TIME_UNITS[m.group(2)]
+
+
+def _key(body):
+    return hashlib.sha256(json.dumps(body, sort_keys=True).encode("utf8")).hexdigest()[:16]
+
+
 def make_window(window_id, *, snapshot_id, profile_id, pvt, clock, load, environment):
     """Build a window. Each group is kept separate; absent fields become 'unknown' and are listed."""
-    if environment not in ENVIRONMENTS:
+    if environment is not None and environment not in ENVIRONMENTS:
         raise ValueError("invalid environment")
     groups = dict(
         pvt={f: pvt.get(f) if _present(pvt.get(f)) else "unknown" for f in PVT_FIELDS},
@@ -30,9 +48,35 @@ def make_window(window_id, *, snapshot_id, profile_id, pvt, clock, load, environ
     )
     missing = [g + "." + f for g in ("pvt", "clock") for f, v in groups[g].items() if v == "unknown"]
     missing += [g for g in ("profile", "load") if groups[g] == "unknown"]
-    body = dict(groups, snapshotId=snapshot_id, environment=environment)
-    key = hashlib.sha256(json.dumps(body, sort_keys=True).encode("utf8")).hexdigest()[:16]
-    return dict(id=window_id, key=key, fixed=not missing, missing=missing, **body)
+    if environment is None:
+        missing.append("environment")
+    body = dict(groups, snapshotId=snapshot_id, environment=environment or "unknown")
+    return dict(id=window_id, key=_key(body), fixed=not missing, missing=missing, **body)
+
+
+def bind_measurement(window, spec):
+    """Attach the docs/48 9.1 measurement window; each time has its own unit, start must precede end."""
+    spec = spec if isinstance(spec, dict) else {}
+    durations = {f: _duration(spec.get(f)) for f in ("warmup", "start", "end")}
+    measurement = {f: d[0] if d else "unknown" for f, d in durations.items()}
+    include = spec.get("includeIncomplete")
+    measurement["includeIncomplete"] = include if isinstance(include, bool) else "unknown"
+    missing = list(window["missing"]) + ["measurement." + f for f, v in measurement.items() if v == "unknown"]
+    if durations["start"] and durations["end"] and durations["start"][1] >= durations["end"][1]:
+        missing.append("measurement.range (start must precede end)")
+    body = {f: window[f] for f in ("pvt", "clock", "profile", "load", "snapshotId", "environment")}
+    body["measurement"] = measurement
+    return dict(window, key=_key(body), fixed=not missing, missing=missing, measurement=measurement)
+
+
+def window_from_spec(spec, snapshot_id, profile_id):
+    """Window from a request object (pvt, clock, load, environment, measurement); anything absent stays unknown."""
+    spec = spec if isinstance(spec, dict) else {}
+    window = make_window("EW", snapshot_id=snapshot_id, profile_id=profile_id,
+                         pvt=spec.get("pvt") if isinstance(spec.get("pvt"), dict) else {},
+                         clock=spec.get("clock") if isinstance(spec.get("clock"), dict) else {},
+                         load=spec.get("load"), environment=spec.get("environment"))
+    return bind_measurement(window, spec.get("measurement"))
 
 
 def make_result(window, kind, quantity, value, source):
@@ -47,12 +91,16 @@ def make_result(window, kind, quantity, value, source):
 
 def applicability(result, target):
     """Whether `result` may be used for `target`: (ok, reason)."""
+    if "measurement" not in target:
+        return False, "target window has no measurement window (docs/48 9.1)"
     if not target["fixed"]:
         return False, "target window not fixed: " + ",".join(target["missing"])
+    if result["environment"] == "synthesis" and target["environment"] == "soc":
+        return False, "synthesis result is not valid for a real SoC"
     if result["windowKey"] != target["key"]:
-        if result["environment"] == "synthesis" and target["environment"] == "soc":
-            return False, "synthesis result is not valid for a real SoC"
         return False, "window key mismatch (PVT/clock/profile/load/snapshot differ)"
+    if result["environment"] != target["environment"]:
+        return False, "result environment differs from window"
     return True, "ok"
 
 

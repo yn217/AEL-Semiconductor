@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "id": "TR-TEST-04-ST",
+  "title": "TR-TEST-04-ST",
+  "revision": 1,
+  "lifecycle": "draft",
+  "owner": "fixture",
+  "kind": "Trace",
+  "from": {
+    "id": "VP-AWA-04",
+    "fieldId": "ST-01"
+  },
+  "relation": "realized_by",
+  "to": {
+    "id": "ART-TEST"
+  },
+  "anchors": [
+    {
+      "anchorId": "ANC-TEST-04-1",
+      "role": "stimulus",
+      "order": 0
+    }
+  ],
+  "role": "stimulus",
+  "rationale": "他initiatorのWVALID提示を作る刺激。未実行・独立レビュー前。",
+  "scope": [
+    "default"
+  ],
+  "origin": "manual"
+}

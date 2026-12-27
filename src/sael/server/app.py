@@ -5885,8 +5885,13 @@ class Handler(BaseHTTPRequestHandler):
                     status="available", items=items, total=len(items)))))
             if url.path == "/api/v1/power-contract/view":
                 import sael.core.power_contract as power_contract
-                if set(params) != {"snapshot"}:
+                import sael.core.evaluation_window as evaluation_window
+                if "snapshot" not in params or set(params) - {"snapshot", "evaluationWindow"}:
                     return self.error(400, "snapshot is required")
+                try:
+                    window_spec = json.loads(params["evaluationWindow"]) if params.get("evaluationWindow") else None
+                except ValueError:
+                    return self.error(400, "evaluationWindow is invalid JSON")
                 model = next((m for m in versions if m.snapshot_id == params["snapshot"]), None)
                 if model is None:
                     return self.error(409, "Snapshot changed")
@@ -5895,8 +5900,12 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send(encode(dict(snapshotId=model.snapshot_id, data=dict(
                         status="unknown", items=[], total=0, reason="no reviewed power contract data"))))
                 try:
-                    items = [dict(id=c["id"], view=power_contract.build_view(
-                        c["contract"], model.snapshot_id, c.get("profile", c["contract"].get("profileId")))) for c in cases]
+                    items = []
+                    for c in cases:
+                        profile = c.get("profile", c["contract"].get("profileId"))
+                        window = evaluation_window.window_from_spec(window_spec, model.snapshot_id, profile)
+                        items.append(dict(id=c["id"], view=power_contract.build_view(
+                            c["contract"], model.snapshot_id, profile, window)))
                 except (ValueError, KeyError, TypeError) as error:
                     return self.send(encode(dict(snapshotId=model.snapshot_id, data=dict(
                         status="unknown", items=[], total=0, reason="power contract data is invalid: %s" % error))))

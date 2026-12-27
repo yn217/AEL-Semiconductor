@@ -13,7 +13,8 @@ ART = {"a.sv": {"length": 1000}}
 
 def base(nid, kind, **fields):
     node = {"id": nid, "kind": kind, "layer": "elaborated", "snapshotId": S, "profileId": P,
-            "origin": {"adapter": "t", "sourceSpans": [{"artifactId": "a.sv", "start": 0, "end": 10}]},
+            "origin": {"adapter": "t", "version": "1", "inputDigest": "a" * 64,
+                       "sourceSpans": [{"artifactId": "a.sv", "start": 0, "end": 10}]},
             "quality": "complete", "diagnosticRefs": []}
     node.update(fields)
     return node
@@ -64,12 +65,20 @@ def build(nodes):
 
 
 class GraphIsolationTest(unittest.TestCase):
+    def test_declaration_ref_stays_inside_snapshot(self):
+        other = dict(unit("s0"), snapshotId="snap2")
+        result = ir.validate_graph([dict(unit("U"), declarationRefs=["s0"]), other])
+        self.assertIn(("elaborated", "U"), result["isolated"])
+        self.assertTrue(any("crosses snapshot" in m for _, m in result["isolated"][("elaborated", "U")]))
+        same = ir.validate_graph([dict(unit("U"), declarationRefs=["s0"]), unit("s0")])
+        self.assertEqual(sorted(same["valid"]), [("elaborated", "U"), ("elaborated", "s0")])
+
     def test_duplicate_definition_isolates_instances_transitively(self):
         result = ir.validate_graph([unit("U"), unit("U"), inst("I"), inst("J", parent="I")])
-        self.assertNotIn("U", result["valid"])
-        self.assertNotIn("I", result["valid"])
-        self.assertNotIn("J", result["valid"])
-        self.assertIn("J", result["isolated"])
+        self.assertNotIn(("elaborated", "U"), result["valid"])
+        self.assertNotIn(("elaborated", "I"), result["valid"])
+        self.assertNotIn(("elaborated", "J"), result["valid"])
+        self.assertIn(("elaborated", "J"), result["isolated"])
 
 
 def codes(snap, nid=None):
@@ -77,6 +86,33 @@ def codes(snap, nid=None):
 
 
 class FormatTest(unittest.TestCase):
+    def test_parser_output_with_approval_flag_is_quarantined(self):
+        s = build([dict(unit("U"), approved=True)])
+        self.assertIn("U", s["quarantined"])
+        self.assertNotIn("U", s["nodes"])
+
+    def test_origin_without_version_or_digest_is_quarantined(self):
+        for field in ("version", "inputDigest"):
+            node = unit("U")
+            del node["origin"][field]
+            self.assertIn("U", build([node])["quarantined"])
+
+    def test_reduced_quality_gets_diagnostic_reference(self):
+        s = build([dict(unit("U"), quality="partial")])
+        self.assertEqual(s["nodes"]["U"]["quality"], "partial")
+        self.assertTrue(s["nodes"]["U"]["diagnosticRefs"])
+        self.assertTrue(set(s["nodes"]["U"]["diagnosticRefs"]) <= {d["id"] for d in s["diagnostics"]})
+
+    def test_unknown_input_diagnostic_ref_is_unresolved(self):
+        s = build([dict(unit("U"), diagnosticRefs=["nope"])])
+        self.assertEqual(s["nodes"]["U"]["quality"], "unresolved")
+        self.assertIn("IR-DIAGREF", {d["code"] for d in s["diagnostics"]})
+
+    def test_complete_node_has_no_diagnostic_reference(self):
+        s = build([unit("U")])
+        self.assertEqual(s["nodes"]["U"]["quality"], "complete")
+        self.assertFalse(s["nodes"]["U"]["diagnosticRefs"])
+
     def test_invalid_node_is_quarantined_and_others_kept(self):
         bad = base("X", "Port", ownerRef="U", name="x", direction="sideways", typeRef="T", domainRefs=[])
         missing = base("Y", "Signal", ownerRef="U", name="y", typeRef="T")
@@ -281,9 +317,10 @@ class DependencyTest(unittest.TestCase):
 class SpanTest(unittest.TestCase):
     def test_missing_span_is_flagged_and_generated_node_is_explicit(self):  # IR-D07
         plain = base("N1", "Signal", ownerRef="U", name="n", typeRef="T", storageKind="net")
-        plain["origin"] = {"adapter": "t"}
+        plain["origin"] = {"adapter": "t", "version": "1", "inputDigest": "b" * 64}
         gen = base("N2", "Signal", ownerRef="U", name="g", typeRef="T", storageKind="net")
-        gen["origin"] = {"adapter": "t", "generated": True, "generatedReason": "genvar expansion"}
+        gen["origin"] = {"adapter": "t", "version": "1", "inputDigest": "b" * 64, "sourceSpans": [],
+                         "generated": True, "generatedReason": "genvar expansion"}
         s = build([unit("U"), vtype("T", 7, 0), plain, gen])
         self.assertIn("IR-SPAN", codes(s, "N1"))
         self.assertEqual(s["nodes"]["N1"]["quality"], "partial")

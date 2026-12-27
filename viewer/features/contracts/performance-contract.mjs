@@ -1,6 +1,7 @@
 // Draws the Core-built performance view (docs/48 9.4); pass/fail and causality are decided by Core, never here.
+import {evaluationWindowSpec,windowStatusLabel} from './evaluation-window.mjs'
 export function budgetLabel(row){
-  return row.status==='unknown'?'unknown ('+row.reason+')':row.status
+  return row.status==='unknown'?'unknown ('+row.reason+(row.detail?': '+row.detail:'')+')':row.status
 }
 export function histogramBars(dist){
   if(!dist||dist.status!=='ok')return []
@@ -47,7 +48,7 @@ export function setupPerformanceContract(button,{request,snapshot,profileId,jump
     for(const row of view.budgets){
       const id=row.measurementId?row.budgetId+'/'+row.measurementId:row.budgetId
       item(q('[data-pf-budgets]'),{pfBudget:row.budgetId,pfBudgetState:row.status,pfReason:row.reason||''},
-        `${row.budgetId} ${budgetLabel(row)}`+(row.status==='pass'||row.status==='fail'?` value ${row.value} limit ${row.limit} margin ${row.margin}`:''),id,'budget',row.anchorRefs)
+        `${row.budgetId} ${budgetLabel(row)}`+(row.status==='pass'||row.status==='fail'?` value ${row.value} limit ${row.limit} margin ${row.margin} source ${row.source} env ${row.environment}`:''),id,'budget',row.anchorRefs)
     }
     const dist=view.distribution,box=q('[data-pf-distribution]')
     box.dataset.pfDistribution=dist.status
@@ -82,6 +83,8 @@ export function setupPerformanceContract(button,{request,snapshot,profileId,jump
     const tp=q('[data-pf-target-profile]').value.trim(),ts=q('[data-pf-target-snapshot]').value.trim()
     if(tp)query.set('targetProfile',tp)
     if(ts)query.set('targetSnapshot',ts)
+    const inputs=Object.fromEntries([...dialog.querySelectorAll('[data-ew]')].map(el=>[el.dataset.ew,el.value]))
+    query.set('evaluationWindow',JSON.stringify(evaluationWindowSpec(inputs)))
     status.textContent='取得中…'
     try{
       const response=await request('/api/v1/performance-contract?'+query,{signal:controller.signal,
@@ -92,6 +95,7 @@ export function setupPerformanceContract(button,{request,snapshot,profileId,jump
       if(payload.snapshotId!==snapshot.snapshotId||payload.profileId!==profileId)throw new Error('版またはprofileが一致しません')
       const view=payload.data
       status.dataset.pfStatus=view.status
+      q('[data-pf-window]').textContent=windowStatusLabel(view.evaluationWindow)
       if(view.status!=='ok'){status.textContent=`${view.status}: ${view.reason||''}`;record({load:view.status});return}
       status.textContent=`完了 (${view.provenance||'unspecified'})`
       draw(view)

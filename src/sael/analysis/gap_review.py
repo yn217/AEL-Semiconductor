@@ -51,7 +51,7 @@ def register_implicit_candidates(probes, rules, inspected_refs, searched_version
         elif finding in result["candidates"]:
             ref = finding["probeRef"]
             states.append(GapState(
-                gap_id="IMPL-" + ref[:16], revision=1, digest=ref, profile=profile,
+                gap_id="GAP-" + ref[:16].upper(), revision=1, digest=ref, profile=profile,
                 target_refs=(probe["targetKey"] + ":" + probe["observableRef"],),
                 inspected_units=tuple(sorted(set(probe["requiredSourceRefs"]) & set(inspected_refs))),
                 missing_units=tuple(finding["missingUnits"])))

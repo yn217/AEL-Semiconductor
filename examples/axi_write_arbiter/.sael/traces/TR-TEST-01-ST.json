@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "id": "TR-TEST-01-ST",
+  "title": "TR-TEST-01-ST",
+  "revision": 1,
+  "lifecycle": "draft",
+  "owner": "fixture",
+  "kind": "Trace",
+  "from": {
+    "id": "VP-AWA-01",
+    "fieldId": "ST-01"
+  },
+  "relation": "realized_by",
+  "to": {
+    "id": "ART-TEST"
+  },
+  "anchors": [
+    {
+      "anchorId": "ANC-TEST-01-1",
+      "role": "stimulus",
+      "order": 0
+    }
+  ],
+  "role": "stimulus",
+  "rationale": "AW要求の提示。両initiatorのAW競合を作る刺激。未実行・独立レビュー前。",
+  "scope": [
+    "default"
+  ],
+  "origin": "manual"
+}
