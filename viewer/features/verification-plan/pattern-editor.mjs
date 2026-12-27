@@ -2,6 +2,7 @@
 import {createEditorSession,registerPatternEditorCommands,buildReviewModel,renderReview} from './pattern-editor-commands.mjs'
 import {createCommandRegistry} from '../../state/command-registry.mjs'
 import {relatedPatternCandidates} from './pattern-comparison.mjs'
+import {patternHandoff} from './pattern-handoff.mjs'
 const UNKNOWN='未判定'
 
 function text(value){return typeof value==='string'&&value!==''?value:null}
@@ -161,12 +162,14 @@ export function setupPatternWorkbench(button,{records,profileId,onAnchor=()=>{}}
   head.lastChild.onclick=()=>dialog.close()
   const select=el('select'), status=el('p'), toolbar=el('div'), body=el('section'), edit=el('section'), review=el('section')
   const reviewButton=el('button','レビュー'),download=el('button','Draft を出力')
+  const handoff=el('button','実装引継ぎを出力')
+  handoff.disabled=true
   status.setAttribute('role','status')
   const patterns=records.filter(r=>r.kind==='VerificationPattern')
   const obligations=Object.fromEntries(records.filter(r=>r.kind==='VerificationObligation').map(r=>[r.id,r]))
   const traces=records.filter(r=>r.kind==='Trace')
   for(const p of patterns){const o=el('option',p.id+' · '+p.title);o.value=p.id;select.append(o)}
-  dialog.append(head,select,reviewButton,download,status,toolbar,body,edit,review);document.body.append(dialog)
+  dialog.append(head,select,reviewButton,download,handoff,status,toolbar,body,edit,review);document.body.append(dialog)
   let session=null, registry=null, dirty=false, currentId=null
   const commands=['pattern.row.add','pattern.row.duplicate','pattern.row.move-up','pattern.row.move-down','pattern.row.delete']
   function external(){
@@ -199,13 +202,14 @@ export function setupPatternWorkbench(button,{records,profileId,onAnchor=()=>{}}
           if(['observables','obligationRefs'].includes(field)){value=JSON.parse(value);if(!Array.isArray(value)||value.some(v=>typeof v!=='string'))throw Error()}
           if(field==='repeat'){value=Number(value);if(!Number.isSafeInteger(value)||value<1)throw Error()}
           if(field==='stimulusRef'&&!session.draft.stimulus.some(s=>s.id===value))throw Error()
-          row[field]=value;dirty=true;status.textContent='ローカル Draft を変更しました。'
+          row[field]=value;dirty=true;handoff.disabled=true;status.textContent='ローカル Draft を変更しました。'
         }catch{status.textContent='入力形式または参照が無効です。';input.value=Array.isArray(row[field])?JSON.stringify(row[field]):String(row[field]??'')}
       }
       label.append(input);edit.append(label,el('br'))
     }
   }
   function draw(){
+    handoff.disabled=true
     review.replaceChildren();edit.replaceChildren()
     const model=buildPatternEditorModel(session.draft,{profileId})
     const view=renderPatternEditor(body,model,{onSelect:selectRow,onJump:r=>{
@@ -239,6 +243,10 @@ export function setupPatternWorkbench(button,{records,profileId,onAnchor=()=>{}}
   reviewButton.onclick=()=>{
     if(!session)return
     renderReview(review,buildReviewModel(session,{obligations}))
+    const transfer=patternHandoff(session.draft,{profileId,dirty,obligations})
+    handoff.disabled=!transfer.ready
+    review.append(el('p',transfer.ready?'承認済み計画を実装へ引継ぎ可能です。実装と実行は未確認です。':
+      '引継ぎ保留 · '+transfer.issues.join(' / ')))
     const section=el('section'), candidates=relatedPatternCandidates(session.draft,patterns)
     section.append(el('strong','重複候補との比較'))
     section.append(el('p','共通義務を持つ登録済みパタンの先頭20件を比較します。記録上の一致は意味の同等性を保証しません。'))
@@ -262,6 +270,13 @@ export function setupPatternWorkbench(button,{records,profileId,onAnchor=()=>{}}
     if(!session)return
     const url=URL.createObjectURL(new Blob([JSON.stringify({expectedRevision:session.revision,pattern:session.draft},null,2)],{type:'application/json'}))
     const a=el('a');a.href=url;a.download=currentId+'-draft.json';a.click();URL.revokeObjectURL(url)
+  }
+  handoff.onclick=()=>{
+    const transfer=patternHandoff(session?.draft,{profileId,dirty,obligations})
+    if(!transfer.ready){handoff.disabled=true;status.textContent=transfer.issues.join(' / ');return}
+    const url=URL.createObjectURL(new Blob([JSON.stringify(transfer.package,null,2)],{type:'application/json'}))
+    const a=el('a');a.href=url;a.download=currentId+'-handoff.json';a.click()
+    setTimeout(()=>URL.revokeObjectURL(url),1000)
   }
   button.onclick=()=>{if(!session)load();dialog.showModal()}
 }
