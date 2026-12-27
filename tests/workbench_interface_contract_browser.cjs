@@ -8,6 +8,7 @@ const {resolve}=require('node:path')
 const ep=(instance,port,artifactId)=>({instance,port,artifactId,module:'m',order:0})
 const payload={status:'available',module:'top',complete:true,total:2,items:[
   {id:'top:data',net:'data',slice:null,endpoints:[ep('u_a','out','A-a'),ep('u_b','inp','A-b')],
+   context:{snapshot:'S1',profile:'P1'},
    sides:{rtl:'available',spec:'unknown',sva:'unknown'},direction:'unknown',compatibility:'unknown'},
   {id:'top:forged',net:'forged',slice:null,endpoints:[ep('u_a','x',null),ep('u_b','y',null)],
    sides:{rtl:'available',spec:'unknown',sva:'unknown'},direction:'probably-in',compatibility:'ok',
