@@ -1,4 +1,4 @@
-"""REM-019: combination list/detail/aggregate read routes (candidate contract, not canonical OpenAPI)."""
+"""REM-019: combination list/detail/aggregate read routes."""
 import shutil
 import sys
 import tempfile
@@ -75,6 +75,16 @@ class CombinationReadApiTest(unittest.TestCase):
             self.assertIn(state, [c["specificationState"] for c in item["cells"]])
         self.assertIn(first["id"], [x["id"] for x in filtered["data"]["items"]])
 
+    def test_cases_sorted_by_id_pages_match_unpaged(self):
+        path = "decision-tables/DT-FIFO-PREVIEW/cases"
+        whole = self.get(path, sort="id", limit="200")["data"]
+        ids = [x["id"] for x in whole["items"]]
+        self.assertEqual(ids, sorted(ids))
+        if whole["complete"]:
+            self.assertEqual(self.pages(path, lambda d: [x["id"] for x in d["items"]], sort="id"), ids)
+        ordinal_cursor = self.get(path, limit="1")["nextCursor"]
+        self.get(path, 400, sort="id", cursor=ordinal_cursor)
+
     def test_case_detail(self):
         item = self.get("decision-tables/DT-FIFO-PREVIEW/cases", limit="3")["data"]["items"][-1]
         detail = self.get(f"decision-tables/DT-FIFO-PREVIEW/cases/{item['id']}")["data"]
@@ -137,7 +147,7 @@ class CombinationReadApiTest(unittest.TestCase):
         self.get("operations", 400, limit="201")
         self.get("operations", 400, limit="0")
         self.get("operations", 400, extra="1")
-        self.get("decision-tables/DT-FIFO-PREVIEW/cases", 400, sort="id")
+        self.get("decision-tables/DT-FIFO-PREVIEW/cases", 400, sort="bogus")
         self.get("decision-tables/DT-FIFO-PREVIEW/cases", 400, state="bogus")
 
     def test_unindexed_is_503_not_empty(self):
