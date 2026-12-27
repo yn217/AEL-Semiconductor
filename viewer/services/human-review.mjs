@@ -19,6 +19,12 @@ export function confirmedBulkTargets(targets,checked,commonConfirmed){
   return targets.filter(id=>checked.has(id))
 }
 
+// A refreshed queue may reorder rows. Restore only the same versioned target.
+export function refreshedReviewIndex(items,previous){
+  if(!previous||!Array.isArray(items))return -1
+  return items.findIndex(row=>row.target===previous.target&&row.version===previous.version)
+}
+
 export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEvidence}){
   const d=document.createElement('dialog');d.className='decision-preview'
   d.style.cssText='width:min(1250px,94vw);max-width:94vw;max-height:90vh;overflow:auto'
@@ -55,7 +61,7 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
   let composing=false
   const selected=new Map()
   let excerptController=null
-  let queuePage=null
+  let queuePage=null,queueIdentity=null
   let bulkToken=null,bulkSeq=0,bulkBusy=false
   const bulkChecked=new Set()
   let currentExcerpt=null
@@ -207,8 +213,12 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
     for(const c of data.cards)for(const s of c.snapshots)if(s.status==='PUBLISHED')opt(metric,s.snapshotId,c.family+' '+s.axis)
   }
   async function load(selectEdge,supplied=null){
+    const identity=JSON.stringify([snapshot.snapshotId,snapshot.profileId,sc.value,metric.value,offset])
+    const previous=!selectEdge&&identity===queueIdentity&&chosen?{target:chosen.target,version:chosen.version}:null
+    const list=$('[data-list]'),scroll=list.parentElement.scrollTop
+    const focused=previous&&list.contains(document.activeElement)
     const id=++seq;remember();clear();clearExcerpt();selected.clear();chosen=null;chosenKey=null;itemIndex=-1;updateNavigation();$('[data-detail]').textContent='';$('[data-evidence]').replaceChildren();$('[data-list]').replaceChildren()
-    queuePage=null
+    queuePage=null;queueIdentity=null
     $('[data-review-checklist]').replaceChildren()
     status.textContent='取得中…'
     try{
@@ -221,6 +231,7 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
       const data=supplied||await post('page',{metric:metric.value,offset})
       if(id!==seq)return
       queuePage=data
+      queueIdentity=identity
       for(const row of data.items){
         const b=document.createElement('button');b.textContent=row.target+' ';b.append(statusBadge(document,row.state))
         b.style.display='block';b.onclick=()=>selectRow(row,b)
@@ -244,6 +255,13 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
         const buttons=[...$('[data-list]').querySelectorAll('button')]
         const b=selectEdge==='first'?buttons[0]:buttons.at(-1)
         if(b){b.click();b.focus()}
+      }else if(previous){
+        const index=refreshedReviewIndex(data.items,previous)
+        const b=[...list.querySelectorAll('button')][index]
+        if(b){
+          b.click();list.parentElement.scrollTop=scroll
+          if(focused)b.focus({preventScroll:true})
+        }
       }
       status.textContent='Policy '+data.policy+(data.fresh?'':' · STALE')
     }catch(e){if(id===seq)status.textContent=e.message}
