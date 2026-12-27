@@ -5,7 +5,7 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from decision_table import DecisionTablePreview, case_id, gap_kind
+from decision_table import DecisionTablePreview, case_id, gap_kind, verification_state
 
 
 def literal(n):
@@ -327,6 +327,22 @@ class DecisionTableTest(unittest.TestCase):
                 dict(id="R", selector={}, expectations={"o": expectations[right]}, priority=None, priorityAnchorRefs=[])])
             cell = DecisionTablePreview(pair, verified_rule_ids=["L", "R"]).page(0, 1)["rows"][0]["cells"][0]
             self.assertEqual(cell["specificationState"], state, (left, right))
+
+    def test_verification_state_follows_obligation_trace_and_evidence_links(self):
+        def refs(obligation=(), trace=(), evidence=()):
+            return dict(obligationRefs=list(obligation), traceRefs=list(trace), evidenceRefs=list(evidence))
+        self.assertEqual(verification_state(refs()), "unassigned")
+        self.assertEqual(verification_state(refs(obligation=["OBL-1"])), "unlinked")
+        self.assertEqual(verification_state(refs(obligation=["OBL-1"], trace=["RTL-1"])), "not_run")
+        self.assertEqual(verification_state(refs(["OBL-1"], ["RTL-1"], ["EV-1"])), "evidence_recorded")
+        self.assertEqual(verification_state(refs(trace=["RTL-1"], evidence=["EV-1"])), "unassigned")
+
+    def test_each_cell_reports_unassigned_verification_without_links(self):
+        rows = DecisionTablePreview(fifo_table(), verified_rule_ids=[r["id"] for r in fifo_table()["rules"]]).page(0, 3)["rows"]
+        for row in rows:
+            for cell in row["cells"]:
+                self.assertEqual(cell["verificationState"], "unassigned")
+                self.assertEqual((cell["obligationRefs"], cell["traceRefs"], cell["evidenceRefs"]), ([], [], []))
 
     def test_api_contract_names_the_three_gap_states(self):
         api = json.loads((Path(__file__).resolve().parents[2] / "contracts/api/openapi.json").read_text(encoding="utf8"))

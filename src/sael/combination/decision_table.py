@@ -60,6 +60,17 @@ GAP_KINDS = {"undefined": "spec_missing", "unknown": "evidence_unconfirmed",
              "needs_review": "evidence_unconfirmed", "conflict": "conflict", "defined": None}
 
 
+def verification_state(refs):
+    """Classify one output's verification links (DT-03 unassigned, DT-04 unlinked, DT-05 not run)."""
+    if not refs["obligationRefs"]:
+        return "unassigned"
+    if not refs["traceRefs"]:
+        return "unlinked"
+    if not refs["evidenceRefs"]:
+        return "not_run"
+    return "evidence_recorded"
+
+
 def gap_kind(specification_state):
     """Classify a cell state as spec_missing / evidence_unconfirmed / conflict (None if defined)."""
     return GAP_KINDS[specification_state]
@@ -445,10 +456,11 @@ class DecisionTablePreview:
             state, values = _resolve(approved)
             if not approved and candidates:
                 state, values = "needs_review", [value for _, value in candidates]
+            refs = dict(obligationRefs=[], traceRefs=[], evidenceRefs=[])
             cells.append(dict(outputId=output, matchedRuleIds=[rule["id"] for rule, _ in candidates],
                               specificationState=state, gapKind=gap_kind(state), expectationCandidates=values,
                               unverifiedRuleIds=[rule["id"] for rule, _ in candidates if rule["id"] not in self.verified],
-                              obligationRefs=[], traceRefs=[], evidenceRefs=[]))
+                              **refs, verificationState=verification_state(refs)))
         return dict(id=key, selections=selection, applicability="unknown", reachability="unknown",
                     stimulusLegality="unknown", cells=cells)
 
