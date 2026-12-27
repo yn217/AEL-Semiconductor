@@ -375,6 +375,29 @@ def index_size(lines, size):
     return 8 * (1 + (lines - 1) // STRIDE + 3 * (max(0, size - 1) // LIMIT))
 
 
+class Checkpoints:
+    """Compact triples of unsigned 64-bit values, searchable like tuples."""
+    __slots__ = ("values",)
+
+    def __init__(self, values):
+        if len(values) % 3:
+            raise ValueError("Invalid checkpoint data")
+        self.values = values
+
+    def __len__(self):
+        return len(self.values) // 3
+
+    def __getitem__(self, index):
+        if isinstance(index, slice):
+            return tuple(self[i] for i in range(*index.indices(len(self))))
+        if index < 0:
+            index += len(self)
+        if not 0 <= index < len(self):
+            raise IndexError(index)
+        start = index * 3
+        return self.values[start], self.values[start + 1], self.values[start + 2]
+
+
 class Source:
     # Keep the fields present on every indexed file out of the instance
     # dictionary. Optional caches still use __dict__ on first access.
@@ -422,7 +445,7 @@ class Source:
         self.path, self.stamp = path, stamp
         self._init_caches()
         self.offsets = array("Q", [0])
-        checkpoints = []
+        checkpoints = array("Q")
         column, incomplete = 1, b""
         sha = None
         raw_sha = hashlib.sha256()
@@ -493,7 +516,7 @@ class Source:
                         except UnicodeDecodeError:
                             # Still allow byte-based line seeking past malformed input.
                             column, incomplete = INVALID_COLUMN, b""
-                    checkpoints.append((count + 1, column, offset - len(incomplete)))
+                    checkpoints.extend((count + 1, column, offset - len(incomplete)))
             if pending:
                 unsupported_newline = True
             if decoder is not None and not invalid_encoding:
@@ -507,14 +530,13 @@ class Source:
         if unsupported_newline:
             raise UnsupportedNewline(raw_sha.hexdigest())
         self.lines = count + 1
-        self._checkpoints = tuple(checkpoints)
+        self._checkpoints = Checkpoints(checkpoints)
         self.hash = raw_sha.hexdigest()
         self.lf_hash = (sha or raw_sha).hexdigest()
 
     def pack_index(self):
         values = self.offsets[:]
-        for checkpoint in self._checkpoints:
-            values.extend(checkpoint)
+        values.extend(self._checkpoints.values)
         if sys.byteorder != "little":
             values.byteswap()
         return values.tobytes()
@@ -525,8 +547,7 @@ class Source:
             values.byteswap()
         count = 1 + (self.lines - 1) // STRIDE
         self.offsets = values[:count]
-        extra = iter(values[count:])
-        self._checkpoints = tuple(zip(extra, extra, extra, strict=True))
+        self._checkpoints = Checkpoints(values[count:])
 
     def check(self, stream):
         if version(os.fstat(stream.fileno())) != self.stamp or version(self.path.stat()) != self.stamp:
@@ -1648,9 +1669,7 @@ INDEXED_CACHE_COUNT = 32
 def indexed_weight(source):
     """Estimate sparse index storage, excluding separately bounded caches."""
     return (sys.getsizeof(source) + sys.getsizeof(source.offsets)
-            + sys.getsizeof(source._checkpoints)
-            + sum(sys.getsizeof(point) + sum(map(sys.getsizeof, point))
-                  for point in source._checkpoints))
+            + sys.getsizeof(source._checkpoints) + sys.getsizeof(source._checkpoints.values))
 
 
 def indexed(path, stamp):
