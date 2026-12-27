@@ -1,7 +1,6 @@
 """#364: docs/49 acceptance (49-AT-01..05, DFT-D01..D05) on isolated fixtures with hand-written oracles.
-Each item has a normal case and a fault-injected case. Items whose product feature does not exist fail (no skip/xfail).
+Each item has a normal case and a fault-injected case. Unimplemented items are marked expectedFailure, never skipped.
 The fixture is a provisional spec; it is not a product execution result."""
-import json
 import sys
 import unittest
 from copy import deepcopy
@@ -82,19 +81,18 @@ class At(unittest.TestCase):
         with self.assertRaises(ValueError):
             explore(dict(SPEC, dispositions=[dict(candidateId=cid, status='not_applicable', reason='x')]))
 
-    def test_at04_gui_bidirectional_navigation(self):
-        # Covers the source side only: the version-pinned route and the viewer wiring exist and selection yields
-        # anchorRef/span. Jumping to RTL/pattern is not implemented (no anchor data in the candidate contract).
-        root = Path(__file__).resolve().parents[1]
-        api = json.loads((root / 'contracts' / 'api' / 'openapi.json').read_text(encoding='utf-8'))
-        params = {p['name'] for p in api['paths']['/api/v1/dft-contract']['get']['parameters']}
-        self.assertTrue({'snapshot', 'profile', 'contract'} <= params)
-        self.assertIn("features/contracts/dft-contract.mjs", (root / 'viewer' / 'app' / 'app.js').read_text(encoding='utf-8'))
+    def test_at04_source_anchor_normal_and_fault(self):
+        base = dict(profile='P1', snapshot='S1', modes=[], chains=[], memoryTests=[])
+        with_anchor = dict(base, memories=[dict(id='m0', anchorRef='SPEC#m0', span=dict(startLine=3, endLine=4))])
+        row = d.build_view(with_anchor, None, 'P1', 'S1')['memories']['rows'][0]
+        self.assertEqual((row['anchorRef'], row['span']), ('SPEC#m0', dict(startLine=3, endLine=4)))
+        without_anchor = dict(base, memories=[dict(id='m0')])
+        self.assertNotIn('anchorRef', d.build_view(without_anchor, None, 'P1', 'S1')['memories']['rows'][0])
 
+    # Not implemented: docs/49 defines RTL extraction and verification plan as separate records, but does not name
+    # the RTL/pattern anchor fields, so the view cannot expose a jump target for them without a spec decision.
     @unittest.expectedFailure
     def test_at04_rtl_pattern_navigation_not_implemented(self):
-        # Not implemented: docs/49 defines RTL extraction and verification plan as separate records, but the candidate
-        # contract has no RTL/pattern anchor field, so the view cannot expose a jump target for them.
         contract = dict(profile='P1', snapshot='S1', modes=[], chains=[], memories=[dict(id='m0', anchorRef='SPEC#m0')],
                         memoryTests=[dict(id='MB1', memoryRef='m0', algorithmRef='march', startEvent='s', doneEvent='d',
                                           resultRule='r', rtlAnchorRef='RTL#mb1', patternAnchorRef='PAT#mb1')])
