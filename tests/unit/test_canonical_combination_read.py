@@ -1,0 +1,98 @@
+import json
+from pathlib import Path
+from types import SimpleNamespace
+import unittest
+from unittest.mock import patch
+
+from jsonschema import Draft202012Validator
+import combination_read_api as api
+import canonical_combination_read as canonical
+import model_loader
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+class CanonicalCombinationReadTest(unittest.TestCase):
+    def test_gap_codes_keep_absence_basis_and_conflict_distinct(self):
+        def expectation(kind, anchors, value=None):
+            e = dict(kind=kind, sourceAnchorRefs=anchors)
+            if value is not None:
+                e['value'] = value
+            return dict(stepRef='S', phase='sample', observable='ready', expectation=e)
+
+        def codes(*items):
+            return canonical.gap_codes(dict(expectations=items), {'A'})
+
+        self.assertEqual(codes(), ['no_expectation'])
+        self.assertEqual(codes(expectation('literal', ['missing'], 0)), ['basis_unconfirmed'])
+        self.assertEqual(codes(expectation('literal', ['A'], 0), expectation('literal', ['A'], 1)), ['conflict'])
+        self.assertEqual(codes(expectation('unknown', ['A'])), ['unknown'])
+        self.assertEqual(codes(expectation('literal', ['A'], 0)), [])
+
+    def test_snapshot_reuses_compiled_tables_and_rebuilds_for_new_model(self):
+        cases = json.loads((ROOT / "tests/contracts/combination-schema-cases.json").read_text("utf8"))["cases"]
+        table = next(c["record"] for c in cases if c["valid"] and c["record"]["kind"] == "DecisionTable")
+
+        def model():
+            return SimpleNamespace(by_kind={"DecisionTable": [table]}, profile="default", snapshot_id="S",
+                                   reviews={}, resolved=set(), records={}, anchor_spans={})
+
+        view = SimpleNamespace(model=model(), snapshot="S", key=b"test")
+        with patch.object(canonical, "table", wraps=canonical.table) as compile_table:
+            for _ in range(2):
+                api._require_table(view, table["id"])
+            self.assertEqual(compile_table.call_count, 1)
+            view.model = model()
+            api._require_table(view, table["id"])
+            self.assertEqual(compile_table.call_count, 2)
+            for _ in range(2):
+                self.assertIsNone(api._canonical_table(view, "MISSING"))
+            self.assertEqual(compile_table.call_count, 2)
+
+    def test_decision_expectation_anchors_must_resolve_as_anchors(self):
+        cases = json.loads((ROOT / "tests/contracts/combination-schema-cases.json").read_text("utf8"))["cases"]
+        table = next(c["record"] for c in cases if c["valid"] and c["record"]["kind"] == "DecisionTable")
+        table["lifecycle"] = "approved"
+        rule = table["rules"][0]
+        expectation = next(iter(rule["expectations"].values()))
+        expectation["sourceAnchorRefs"] = ["REQ-NOT-ANCHOR"]
+        refs = []
+        loader = SimpleNamespace(profiles={"default": {}}, ref=lambda rid, aid, kind: refs.append((aid, kind)),
+                                 report=lambda *args, **kwargs: None)
+        model_loader.Model.check_decision_table(loader, table)
+        self.assertIn(("REQ-NOT-ANCHOR", "Anchor"), refs)
+        resolved = set(ref for ref, kind in refs if kind == "Anchor") - {"REQ-NOT-ANCHOR"}
+        model = SimpleNamespace(by_kind={"DecisionTable": [table]}, profile="default",
+                                reviews={table["id"]: {"decision": "approved"}}, resolved=resolved)
+        _, preview, _ = canonical.table(model, table["id"])
+        self.assertNotIn(rule["id"], preview.verified)
+
+    def test_canonical_records_and_openapi_responses(self):
+        cases = json.loads((ROOT / "tests/contracts/combination-schema-cases.json").read_text("utf8"))["cases"]
+        kinds = ("DecisionTable", "OperationDefinition", "InteractionCase")
+        groups = {kind: [c["record"] for c in cases if c["valid"] and c["record"]["kind"] == kind]
+                  for kind in kinds}
+        model = SimpleNamespace(by_kind=groups, profile="default", snapshot_id="S", reviews={},
+                                resolved=set(), records={}, anchor_spans={})
+        view = SimpleNamespace(model=model, snapshot="S", key=b"test")
+        spec = json.loads((ROOT / "contracts/api/openapi.json").read_text("utf8"))
+        paths = [
+            ("/api/v1/decision-tables", "/api/v1/decision-tables", {}),
+            ("/api/v1/decision-tables/DT-FIFO/cases", "/api/v1/decision-tables/{id}/cases", {}),
+            ("/api/v1/operations", "/api/v1/operations", {}),
+            ("/api/v1/interaction-cases", "/api/v1/interaction-cases", {}),
+            ("/api/v1/interaction-matrix", "/api/v1/interaction-matrix", {"relationKind": "same_edge"}),
+        ]
+        _, page = api.get(view, paths[1][0], dict(snapshot="S", profile="default", limit="1"))
+        case_id = page["data"]["items"][0]["id"]
+        paths += [(f"/api/v1/decision-tables/DT-FIFO/cases/{case_id}",
+                   "/api/v1/decision-tables/{id}/cases/{caseId}", {}),
+                  ("/api/v1/interaction-cases/IC-FIFO-FULL", "/api/v1/interaction-cases/{id}", {})]
+        for url, path, params in paths:
+            with self.subTest(path=path):
+                status, body = api.get(view, url, dict(snapshot="S", profile="default", **params))
+                self.assertEqual(status, 200, body)
+                schema = spec["paths"][path]["get"]["responses"]["200"]["content"]["application/json"]["schema"]
+                Draft202012Validator(dict(schema, components=spec["components"])).validate(body)
+        status, _ = api.get(view, paths[0][0], dict(snapshot="old", profile="default"))
+        self.assertEqual(status, 409)

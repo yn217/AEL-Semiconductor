@@ -12,8 +12,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import power_contract as pc
 from power_exploration import register
-from test_power_contract_exploration import contract, by_cat
-from test_power_contract_model import bundle
+import sys as _trace_sys
+from pathlib import Path as _TracePath
+_trace_sys.path.insert(0, str(_TracePath(__file__).resolve().parents[0]))
+from unit.test_power_contract_exploration import contract, by_cat
+import sys as _trace_sys
+from pathlib import Path as _TracePath
+_trace_sys.path.insert(0, str(_TracePath(__file__).resolve().parents[0]))
+from unit.test_power_contract_model import bundle
 
 
 def require(module, attr):

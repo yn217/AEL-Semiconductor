@@ -6,7 +6,10 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import performance_comparability as pcmp
-import test_performance_contract_model as m
+import sys as _trace_sys
+from pathlib import Path as _TracePath
+_trace_sys.path.insert(0, str(_TracePath(__file__).resolve().parents[0]))
+from unit import test_performance_contract_model as m
 
 
 def side(unit="GB/s", value="2", **over):

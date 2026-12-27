@@ -57,11 +57,11 @@
     "register_map_exploration.py"
    ],
    "tests": [
-    "tests/test_csr_model.py",
-    "tests/test_register_map.py",
-    "tests/test_register_map_model.py",
-    "tests/test_register_map_view.py",
-    "tests/test_register_map_exploration.py"
+    "tests/unit/test_csr_model.py",
+    "tests/unit/test_register_map.py",
+    "tests/unit/test_register_map_model.py",
+    "tests/unit/test_register_map_view.py",
+    "tests/unit/test_register_map_exploration.py"
    ],
    "productImplementation": {
     "state": "library_only",
@@ -151,9 +151,9 @@
     "datapath_numeric_exploration.py"
    ],
    "tests": [
-    "tests/test_datapath_numeric.py",
-    "tests/test_datapath_numeric_model.py",
-    "tests/test_datapath_numeric_exploration.py"
+    "tests/unit/test_datapath_numeric.py",
+    "tests/unit/test_datapath_numeric_model.py",
+    "tests/unit/test_datapath_numeric_exploration.py"
    ],
    "productImplementation": {
     "state": "library_only",
@@ -234,9 +234,9 @@
     "interface_contract_exploration.py"
    ],
    "tests": [
-    "tests/test_interface_contract.py",
-    "tests/test_interface_contract_model.py",
-    "tests/test_interface_contract_exploration.py"
+    "tests/unit/test_interface_contract.py",
+    "tests/unit/test_interface_contract_model.py",
+    "tests/unit/test_interface_contract_exploration.py"
    ],
    "productImplementation": {
     "state": "library_only",
@@ -323,10 +323,10 @@
    ],
    "tests": [
     "tests/test_clock_reset_domain.py",
-    "tests/test_clock_reset_domain_model.py",
-    "tests/test_clock_reset_domain_matrix.py",
-    "tests/test_clock_reset_domain_exploration.py",
-    "tests/test_domain_model.py"
+    "tests/unit/test_clock_reset_domain_model.py",
+    "tests/unit/test_clock_reset_domain_matrix.py",
+    "tests/unit/test_clock_reset_domain_exploration.py",
+    "tests/unit/test_domain_model.py"
    ],
    "productImplementation": {
     "state": "library_only",
@@ -419,10 +419,10 @@
     "fsm_memory_obligations.py"
    ],
    "tests": [
-    "tests/test_fsm_contract.py",
-    "tests/test_fsm_contract_exploration.py",
-    "tests/test_fsm_editor_model.py",
-    "tests/test_fsm_memory_obligations.py"
+    "tests/unit/test_fsm_contract.py",
+    "tests/unit/test_fsm_contract_exploration.py",
+    "tests/unit/test_fsm_editor_model.py",
+    "tests/unit/test_fsm_memory_obligations.py"
    ],
    "productImplementation": {
     "state": "library_only",
@@ -511,9 +511,9 @@
     "memory_exploration.py"
    ],
    "tests": [
-    "tests/test_memory_contract.py",
-    "tests/test_memory_contract_model.py",
-    "tests/test_memory_contract_exploration.py"
+    "tests/unit/test_memory_contract.py",
+    "tests/unit/test_memory_contract_model.py",
+    "tests/unit/test_memory_contract_exploration.py"
    ],
    "productImplementation": {
     "state": "library_only",
@@ -596,9 +596,9 @@
     "arbitration_exploration.py"
    ],
    "tests": [
-    "tests/test_arbitration_contract.py",
+    "tests/unit/test_arbitration_contract.py",
     "tests/test_arbitration_contract_model.py",
-    "tests/test_arbitration_contract_exploration.py"
+    "tests/unit/test_arbitration_contract_exploration.py"
    ],
    "productImplementation": {
     "state": "library_only",
@@ -677,9 +677,9 @@
     "configuration_exploration.py"
    ],
    "tests": [
-    "tests/test_configuration_contract.py",
-    "tests/test_configuration_contract_model.py",
-    "tests/test_configuration_contract_exploration.py"
+    "tests/unit/test_configuration_contract.py",
+    "tests/unit/test_configuration_contract_model.py",
+    "tests/unit/test_configuration_contract_exploration.py"
    ],
    "productImplementation": {
     "state": "library_only",
@@ -764,9 +764,9 @@
     "interrupt_exploration.py"
    ],
    "tests": [
-    "tests/test_interrupt_contract.py",
-    "tests/test_interrupt_contract_model.py",
-    "tests/test_interrupt_contract_exploration.py"
+    "tests/unit/test_interrupt_contract.py",
+    "tests/unit/test_interrupt_contract_model.py",
+    "tests/unit/test_interrupt_contract_exploration.py"
    ],
    "productImplementation": {
     "state": "library_only",
@@ -850,9 +850,9 @@
     "ras_exploration.py"
    ],
    "tests": [
-    "tests/test_ras_contract.py",
-    "tests/test_ras_contract_model.py",
-    "tests/test_ras_contract_exploration.py"
+    "tests/unit/test_ras_contract.py",
+    "tests/unit/test_ras_contract_model.py",
+    "tests/unit/test_ras_contract_exploration.py"
    ],
    "productImplementation": {
     "state": "library_only",
@@ -936,8 +936,8 @@
     "power_exploration.py"
    ],
    "tests": [
-    "tests/test_power_contract_model.py",
-    "tests/test_power_contract_exploration.py"
+    "tests/unit/test_power_contract_model.py",
+    "tests/unit/test_power_contract_exploration.py"
    ],
    "productImplementation": {
     "state": "library_only",
@@ -1016,10 +1016,10 @@
     "performance_view.py"
    ],
    "tests": [
-    "tests/test_performance_contract_model.py",
-    "tests/test_performance_contract_exploration.py",
-    "tests/test_performance_contract_view.py",
-    "tests/test_performance_summary.py"
+    "tests/unit/test_performance_contract_model.py",
+    "tests/unit/test_performance_contract_exploration.py",
+    "tests/unit/test_performance_contract_view.py",
+    "tests/unit/test_performance_summary.py"
    ],
    "productImplementation": {
     "state": "library_only",
@@ -1108,8 +1108,8 @@
     "dft_contract_exploration.py"
    ],
    "tests": [
-    "tests/test_dft_contract.py",
-    "tests/test_dft_contract_exploration.py"
+    "tests/unit/test_dft_contract.py",
+    "tests/unit/test_dft_contract_exploration.py"
    ],
    "productImplementation": {
     "state": "library_only",
@@ -1186,8 +1186,8 @@
     "address_space_exploration.py"
    ],
    "tests": [
-    "tests/test_address_space.py",
-    "tests/test_address_space_exploration.py"
+    "tests/unit/test_address_space.py",
+    "tests/unit/test_address_space_exploration.py"
    ],
    "productImplementation": {
     "state": "library_only",
@@ -1265,8 +1265,8 @@
     "transaction_ordering.py"
    ],
    "tests": [
-    "tests/test_transaction_ordering.py",
-    "tests/test_transaction_timeline_model.py"
+    "tests/unit/test_transaction_ordering.py",
+    "tests/unit/test_transaction_timeline_model.py"
    ],
    "productImplementation": {
     "state": "library_only",
@@ -1345,9 +1345,9 @@
     "coherency_view.py"
    ],
    "tests": [
-    "tests/test_coherency_contract.py",
-    "tests/test_coherency_contract_exploration.py",
-    "tests/test_coherency_contract_view.py"
+    "tests/unit/test_coherency_contract.py",
+    "tests/unit/test_coherency_contract_exploration.py",
+    "tests/unit/test_coherency_contract_view.py"
    ],
    "productImplementation": {
     "state": "library_only",
@@ -1428,8 +1428,8 @@
     "chiplet_exploration.py"
    ],
    "tests": [
-    "tests/test_chiplet_contract.py",
-    "tests/test_chiplet_contract_exploration.py"
+    "tests/unit/test_chiplet_contract.py",
+    "tests/unit/test_chiplet_contract_exploration.py"
    ],
    "productImplementation": {
     "state": "library_only",
@@ -1505,8 +1505,8 @@
     "soc_exploration.py"
    ],
    "tests": [
-    "tests/test_soc_consistency.py",
-    "tests/test_soc_consistency_exploration.py"
+    "tests/unit/test_soc_consistency.py",
+    "tests/unit/test_soc_consistency_exploration.py"
    ],
    "productImplementation": {
     "state": "library_only",

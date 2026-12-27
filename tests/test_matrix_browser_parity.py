@@ -16,7 +16,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import evidence
 import model_loader
 import serve
-from test_matrix_coverage_http import matrix_server
+import sys as _trace_sys
+from pathlib import Path as _TracePath
+_trace_sys.path.insert(0, str(_TracePath(__file__).resolve().parents[0]))
+from integration.test_matrix_coverage_http import matrix_server
 from test_matrix_mixed_states_http import build as build_mixed, NOTRUN_OB, FAIL_OB, PASS_OB, NA_OB, UNDECIDED_OB
 
 MATRIX_DATA = (ROOT / "viewer" / "features" / "trace-graph" / "matrix-data.js").as_uri()
