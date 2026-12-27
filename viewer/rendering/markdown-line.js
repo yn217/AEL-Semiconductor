@@ -121,17 +121,31 @@ function codeRunEnds(chars){
 // Identify tables from their delimiter row, including GFM tables without outer pipes.
 export function markdownTableRows(rows,first,fenced=new Set(),previous=new Set(),nextRow='',context=null){
   const result=new Set()
-  const firstCells=tableCells(rows[0]), firstChars=Array.from(rows[0]||'')
+  // Adjacent rows serve as both the current row and the look-ahead. Parse
+  // each once, and allocate code-point arrays only for actual table rows.
+  const parsed=new Map(), delimiters=new Map()
+  const textAt=i=>i<rows.length?rows[i]:nextRow
+  function cellsAt(i){
+    if(!parsed.has(i))parsed.set(i,tableCells(textAt(i)))
+    return parsed.get(i)
+  }
+  function isDelimiter(i){
+    if(!delimiters.has(i)){
+      const cells=cellsAt(i)
+      const chars=cells.length?Array.from(textAt(i)||''):[]
+      delimiters.set(i,!!cells.length&&cells.every(([a,b])=>/^\s*:?-{3,}:?\s*$/.test(chars.slice(a,b).join(''))))
+    }
+    return delimiters.get(i)
+  }
+  const firstCells=cellsAt(0)
   const startsDelimiter=context?.previousCells===firstCells.length&&firstCells.length>0&&
-    firstCells.every(([a,b])=>/^\s*:?-{3,}:?\s*$/.test(firstChars.slice(a,b).join('')))
+    isDelimiter(0)
   let active=context?!!context.table||startsDelimiter:previous.has(first-1)||previous.has(first)
   for(let i=0;i<rows.length;i++){
-    const n=first+i, cells=tableCells(rows[i])
+    const n=first+i, cells=cellsAt(i)
     if(fenced.has(n)||!cells.length){active=false;continue}
-    const following=i+1<rows.length?rows[i+1]:nextRow
-    const next=!fenced.has(n+1)?tableCells(following):[]
-    const chars=Array.from(following||'')
-    if(next.length===cells.length&&next.every(([a,b])=>/^\s*:?-{3,}:?\s*$/.test(chars.slice(a,b).join(''))))active=true
+    const next=!fenced.has(n+1)?cellsAt(i+1):[]
+    if(next.length===cells.length&&isDelimiter(i+1))active=true
     if(active)result.add(n)
   }
   return result
