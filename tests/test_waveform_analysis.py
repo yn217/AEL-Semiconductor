@@ -92,6 +92,12 @@ class IndexTests(unittest.TestCase):
             self.assertIsNone(w["initial"])
             self.assertEqual(w["changes"], [])
 
+    def test_string_value_is_kept_raw(self):
+        with TemporaryDirectory() as tmp:
+            db = build(tmp, HEADER + "$dumpvars\n0!\n$end\n#3\nsIDLE \"\n#5\n1!\n")
+            w = waveform.query(db, signals=[2], start=0, end=5)["signals"][0]
+            self.assertEqual(w["changes"], [(3, "s:IDLE")])
+
     def test_dump_off_is_gap_and_marker_is_reported(self):
         with TemporaryDirectory() as tmp:
             db = build(tmp, HEADER + BODY + "#12\n$dumpoff\nx!\n$end\n#20\n$dumpon\n$end\n#25\n")
@@ -215,30 +221,69 @@ class Correspond(unittest.TestCase):
         self.assertIsNone(wa.convert_tick(1, "1ps", "1ns"))
         self.assertEqual(wa.correspond(1, "1ps", "1ns")["status"], "unknown")
 
+    SRC = {"artifactRef": "clk", "runId": "r1", "sourceDigest": "sha256:1", "profile": "p1", "snapshot": "s1"}
+    TGT = {**SRC, "artifactRef": "data"}
+
+    def link(self, to, frm=1, **kw):
+        base = {"from": frm, "to": to, "evidence": "ref", "fromArtifact": "clk", "toArtifact": "data",
+                "version": {k: self.SRC[k] for k in wa.VERSION_KEYS}}
+        return {**base, **kw}
+
+    def corr(self, links, tick=1, unit_a="1ps", unit_b="1ns"):
+        return wa.correspond(tick, unit_a, unit_b, causal_links=links, source=self.SRC, target=self.TGT)
+
     def test_causal_link(self):
-        link = {"from": 1, "to": 7, "evidence": "ref"}
-        r = wa.correspond(1, "1ps", "1ns", causal_links=[link])
+        r = self.corr([self.link(7)])
         self.assertEqual((r["tick"], r["basis"]), (7, "causal-link"))
-        r = wa.correspond(1, "1ps", "1ns", causal_links=[{"from": 1, "to": 7}])
+
+    def test_causal_links_need_artifacts(self):
+        with self.assertRaises(ValueError):
+            wa.correspond(1, "1ps", "1ns", causal_links=[self.link(7)])
+
+    def test_link_without_domain_or_version_is_unknown(self):
+        bad_links = (
+            {"from": 1, "to": 7, "evidence": "x"},
+            self.link(7, fromArtifact=None),
+            self.link(7, toArtifact=None),
+            self.link(7, version=None),
+            self.link(-1), self.link(True), self.link("7"), self.link(7, evidence=""),
+        )
+        for bad in bad_links:
+            with self.subTest(bad=bad):
+                self.assertEqual(self.corr([bad])["reason"], "invalid-causal-link")
+
+    def test_link_of_other_domain_is_not_applied(self):
+        r = self.corr([self.link(9, frm=1000, toArtifact="other")], tick=1000)
+        self.assertEqual((r["tick"], r["basis"]), (1, "absolute-time"))
+        r = self.corr([self.link(9, fromArtifact="other")])
         self.assertEqual(r["status"], "unknown")
+        self.assertEqual(r["reason"], "not-aligned-to-target-tick")
+
+    def test_link_with_other_version_is_unknown(self):
+        for key, val in (("runId", "r2"), ("sourceDigest", "sha256:2"), ("profile", "p2"), ("snapshot", "s2")):
+            version = {**self.link(7)["version"], key: val}
+            with self.subTest(key=key):
+                self.assertEqual(self.corr([self.link(7, version=version)])["reason"], "causal-link-version-mismatch")
 
     def test_conflicting_causal_links_unknown_in_any_order(self):
-        a = {"from": 1, "to": 7, "evidence": "x"}
-        b = {"from": 1, "to": 9, "evidence": "y"}
+        a, b = self.link(7), self.link(9)
         for links in ([a, b], [b, a]):
-            self.assertEqual(wa.correspond(1, "1ps", "1ns", causal_links=links)["reason"], "conflicting-causal-links")
+            self.assertEqual(self.corr(links)["reason"], "conflicting-causal-links")
 
-    def test_invalid_causal_link_is_unknown(self):
-        for bad in ({"from": 1, "to": -1, "evidence": "x"}, {"from": 1, "to": True, "evidence": "x"},
-                    {"from": 1, "to": "7", "evidence": "x"}, {"from": 1, "to": 7, "evidence": ""}):
-            with self.subTest(bad=bad):
-                self.assertEqual(wa.correspond(1, "1ps", "1ns", causal_links=[bad])["reason"], "invalid-causal-link")
+    def test_conflicting_links_of_other_domain_are_ignored(self):
+        r = self.corr([self.link(7), self.link(9, toArtifact="other")])
+        self.assertEqual((r["tick"], r["basis"]), (7, "causal-link"))
 
     def test_causal_link_conflicting_with_absolute_time_is_unknown(self):
-        r = wa.correspond(1, "1ns", "1ps", causal_links=[{"from": 1, "to": 7, "evidence": "x"}])
+        r = self.corr([self.link(7)], tick=1, unit_a="1ns", unit_b="1ps")
         self.assertEqual(r["reason"], "conflicting-correspondence")
-        r = wa.correspond(1, "1ns", "1ps", causal_links=[{"from": 1, "to": 1000, "evidence": "x"}])
+        r = self.corr([self.link(1000)], tick=1, unit_a="1ns", unit_b="1ps")
         self.assertEqual((r["tick"], r["basis"]), (1000, "causal-link"))
+
+    def test_unknown_tick_unit_is_unknown(self):
+        self.assertEqual(wa.correspond(1, "unknown", "1ns")["reason"], "tick-unit-unknown")
+        self.assertEqual(wa.correspond(1, "1ns", "unknown")["reason"], "tick-unit-unknown")
+        self.assertEqual(self.corr([self.link(7)], unit_a="unknown")["reason"], "tick-unit-unknown")
 
     def test_invalid_inputs(self):
         for bad in ("0ns", "ns", "1 km"):
@@ -303,9 +348,48 @@ class Edge(unittest.TestCase):
         for r in (self.edge(10), self.edge(60)):
             self.assertIsNone(r["value"])
 
+    def test_unknown_tick_unit_at_edge_is_unknown(self):
+        r = self.edge(40, a={**self.A, "tickUnit": "unknown"})
+        self.assertEqual((r["status"], r["reason"]), ("unknown", "tick-unit-unknown"))
+
+    def test_causal_link_scope_at_edge(self):
+        a = {**self.A, "artifactRef": "clk"}
+        b = {**self.A, "artifactRef": "data", "tickUnit": "1ps"}
+        version = {"runId": "r1", "sourceDigest": "s", "profile": None, "snapshot": None}
+        link = {"from": 1, "to": 1000, "evidence": "ref", "fromArtifact": "clk", "toArtifact": "data",
+                "version": version}
+        cov = [(0, 5000)]
+        r = self.edge(1, a=a, b=b, causal_links=[link], covered_ranges=cov)
+        self.assertEqual((r["status"], r["correspondence"], r["value"]), ("known", "causal-link", "1"))
+        other = {**link, "fromArtifact": "other"}
+        r = self.edge(1, a=a, b=b, causal_links=[other], covered_ranges=cov)
+        self.assertEqual(r["correspondence"], "absolute-time")
+        stale = {**link, "version": {**version, "profile": "p2"}}
+        r = self.edge(1, a=a, b=b, causal_links=[stale], covered_ranges=cov)
+        self.assertEqual((r["status"], r["reason"]), ("unknown", "causal-link-version-mismatch"))
+
     def test_invalid_edge(self):
         with self.assertRaises(ValueError):
             self.edge(1, "both")
+
+
+class Integrity(unittest.TestCase):
+    def test_malformed_ranges_rejected(self):
+        for bad in ([(5, 5)], [(0, 10), (5, 20)], [(-1, 3)], [(0.5, 3)], [(20, 30), (0, 10)]):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                wa.evaluate(EV, "d", 1, mode="post", covered_ranges=bad)
+
+    def test_malformed_events_rejected(self):
+        bad_events = (
+            [{"signalId": "d", "tick": -1, "value": "0"}],
+            [{"signalId": "d", "tick": 1}],
+            [{"signalId": 3, "tick": 1, "value": "0"}],
+            [{"signalId": "d", "tick": True, "value": "0"}],
+            ["d"],
+        )
+        for bad in bad_events:
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                wa.evaluate(bad, "d", 1, mode="post", covered_ranges=COV)
 
 
 if __name__ == "__main__":

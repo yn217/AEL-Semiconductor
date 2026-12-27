@@ -112,7 +112,7 @@ def build(source, destination, cancel=None):
                     raise ValueError("Invalid VCD header")
             else:
                 raise ValueError("Missing VCD enddefinitions")
-            time, batch, skipped, epoch, enabled = 0, [], 0, 0, True
+            time, batch, epoch, enabled = 0, [], 0, True
             for token in it:
                 if token.startswith("#"):
                     if not re.fullmatch(r"#[0-9]{1,19}", token):
@@ -144,9 +144,8 @@ def build(source, destination, cancel=None):
                         # Preserve the exact source representation for display.
                         value = "r:" + number
                     elif token[0] in "sS":
-                        next(it, "")
-                        skipped += 1
-                        continue
+                        # Preserve the raw string value; it is not a logic value and is shown as unknown.
+                        value, code = "s:" + token[1:], next(it, "")
                     else:
                         raise ValueError("Unsupported VCD value")
                     if code not in codes:
@@ -177,7 +176,7 @@ def build(source, destination, cancel=None):
                 db.execute("INSERT INTO signal_search(signal_search) VALUES('rebuild')")
                 search_index = True
             db.executemany("INSERT INTO meta VALUES(?,?)",
-                           [("hash", source.hash), ("scale", scale), ("end", str(time)), ("skipped", str(skipped)),
+                           [("hash", source.hash), ("scale", scale), ("end", str(time)),
                             ("signalSearchIndex", "trigram" if search_index else "like")])
             source.check(stream)
             if cancel and cancel.is_set():
