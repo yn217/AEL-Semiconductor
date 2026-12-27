@@ -161,6 +161,8 @@ def _solve(request):
     c = Compiler(request["types"])
     s = z3.Solver()
     s.set(timeout=request.get("timeoutMs", 1000), random_seed=0)
+    if request.get("resourceLimit") is not None:
+        s.set(rlimit=request["resourceLimit"])
     env = c.env()
     kind = request["kind"]
     if kind != "bmc":
@@ -299,6 +301,9 @@ def solve(request):
     timeout = request.get("timeoutMs", 1000)
     if type(timeout) is not int or not 1 <= timeout <= 30000:
         return dict(result="BLOCKED", reason="timeoutMs must be 1..30000")
+    limit = request.get("resourceLimit")
+    if limit is not None and (type(limit) is not int or not 1 <= limit <= 2**31-1):
+        return dict(result="BLOCKED", reason="resourceLimit must be 1..2147483647")
     ctx = multiprocessing.get_context("spawn")
     parent, child = ctx.Pipe(duplex=False)
     p = ctx.Process(target=_worker, args=(child, request), daemon=True)
