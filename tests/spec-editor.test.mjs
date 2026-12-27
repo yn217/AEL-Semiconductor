@@ -74,3 +74,13 @@ test('diff view reports unknown impact; digest change => no auto merge',()=>{
   store.remove(scope)
   assert.equal(store.has(scope),false)
 }
+
+{
+  const {createResponseGate}=await import('../viewer/features/spec-rtl/spec-editor.mjs')
+  const gate=createResponseGate('A'), old=gate.request()
+  gate.setVersion('B');gate.setVersion('A')
+  assert.equal(gate.accept(old).accepted,false)
+  const current=gate.request()
+  gate.setVersion('A')
+  assert.equal(gate.accept(current).accepted,true)
+}

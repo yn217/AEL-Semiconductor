@@ -473,7 +473,7 @@ export function createResponseGate(initialSnapshotId){
   let current=initialSnapshotId,seq=0
   return {
     get snapshotId(){return current},
-    setVersion(id){current=id},
+    setVersion(id){if(current!==id){current=id;seq++}},
     request(){return {snapshotId:current,seq:++seq}},
     accept(ticket){
       if(!ticket||ticket.snapshotId!==current)return {accepted:false,reason:'stale_version'}
