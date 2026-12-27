@@ -791,6 +791,13 @@ if(files.some(f=>['rtl','uvm','test','sva'].includes(f.artifactKind))){
   failureButton.textContent='FAIL原因解析'
   failureButton.id='failure-analysis-open'
   diagnosticsButton.before(failureButton)
+  const specReviewButton=document.createElement('button')
+  specReviewButton.textContent='仕様レビュー'
+  diagnosticsButton.before(specReviewButton)
+  bindLazyButton(specReviewButton,async()=>{
+    const {setupSpecReview}=await import('../features/spec-rtl/spec-review-workbench.mjs')
+    setupSpecReview(specReviewButton,{request:fetch,snapshot,getRequirement:()=>current?.id})
+  },error=>{$('notice').textContent=error.message})
   const semanticButton=document.createElement('button')
   semanticButton.textContent='RTL 意味レビュー'
   semanticButton.id='rtl-semantic-review-open'
