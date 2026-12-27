@@ -220,6 +220,18 @@
   {"old_path": "uvm_environment_view.py", "new_path": "src/sael/verification/uvm_environment_view.py", "old_path_now": "compat-wrapper", "subpackage": "verification"},
   {"old_path": "waveform.py", "new_path": "src/sael/verification/waveform.py", "old_path_now": "compat-wrapper", "subpackage": "verification"},
   {"old_path": "waveform_analysis.py", "new_path": "src/sael/verification/waveform_analysis.py", "old_path_now": "compat-wrapper", "subpackage": "verification"}
+,
+  {"old_path": "performance_comparability.py", "new_path": "src/sael/analysis/performance_comparability.py", "old_path_now": "compat-wrapper", "subpackage": "analysis"},
+  {"old_path": "performance_exploration.py", "new_path": "src/sael/analysis/performance_exploration.py", "old_path_now": "compat-wrapper", "subpackage": "analysis"},
+  {"old_path": "performance_scale.py", "new_path": "src/sael/analysis/performance_scale.py", "old_path_now": "compat-wrapper", "subpackage": "analysis"},
+  {"old_path": "performance_view.py", "new_path": "src/sael/analysis/performance_view.py", "old_path_now": "compat-wrapper", "subpackage": "analysis"},
+  {"old_path": "transaction_lifecycle.py", "new_path": "src/sael/analysis/transaction_lifecycle.py", "old_path_now": "compat-wrapper", "subpackage": "analysis"},
+  {"old_path": "transaction_ordering.py", "new_path": "src/sael/analysis/transaction_ordering.py", "old_path_now": "compat-wrapper", "subpackage": "analysis"},
+  {"old_path": "transaction_timeline.py", "new_path": "src/sael/analysis/transaction_timeline.py", "old_path_now": "compat-wrapper", "subpackage": "analysis"},
+  {"old_path": "sequence_exploration.py", "new_path": "src/sael/analysis/sequence_exploration.py", "old_path_now": "compat-wrapper", "subpackage": "analysis"},
+  {"old_path": "operation_flow.py", "new_path": "src/sael/analysis/operation_flow.py", "old_path_now": "compat-wrapper", "subpackage": "analysis"},
+  {"old_path": "operation_history.py", "new_path": "src/sael/analysis/operation_history.py", "old_path_now": "compat-wrapper", "subpackage": "analysis"},
+  {"old_path": "counterexample_minimization.py", "new_path": "src/sael/analysis/counterexample_minimization.py", "old_path_now": "compat-wrapper", "subpackage": "analysis"}
  ],
  "not_moved": "All other root-level modules remain in place and are shipped via py-modules in pyproject.toml. Which subpackage each belongs to is not specified, so no assignment is guessed."
 }
