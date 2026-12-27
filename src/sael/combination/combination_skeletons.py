@@ -62,9 +62,14 @@ def work_run(model, conn, run_id, request_id, action, params, now=None):
     if action not in ("acquire", "commit", "finalize") or not isinstance(params, dict):
         raise ValueError("Invalid work action")
     now = now or datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-    run = conn.execute("SELECT project_id FROM exploration_run WHERE run_id=?", (run_id,)).fetchone()
+    run = conn.execute("SELECT project_id,snapshot_id,profile_id,state FROM exploration_run WHERE run_id=?", (run_id,)).fetchone()
     if not run or run["project_id"] != model.config["projectId"]:
         raise queue.QueueError("Unknown run for this project")
+    if (run['snapshot_id'], run['profile_id']) != (model.snapshot_id, model.profile):
+        queue.mark_stale(conn, run_id, digest([model.snapshot_id, model.profile]), now)
+        raise queue.QueueError("Run snapshot or profile changed; use a new run ID")
+    if run['state'] in ('stale', 'canceled'):
+        raise queue.QueueError("Run is no longer active")
 
     def respond():
         if action == "acquire":
@@ -73,15 +78,20 @@ def work_run(model, conn, run_id, request_id, action, params, now=None):
                 raise queue.QueueError("leaseSeconds must be 1..86400")
             until = (datetime.strptime(now, "%Y-%m-%dT%H:%M:%SZ") + timedelta(seconds=seconds)).strftime("%Y-%m-%dT%H:%M:%SZ")
             held = conn.execute("SELECT target_key, ordinal, attempts FROM exploration_item WHERE run_id=? AND lease_token=? "
-                                "AND status='running'", (run_id, params.get("token"))).fetchone()
+                                "AND status='running' AND lease_until>=?", (run_id, params.get("token"), now)).fetchone()
             if held:   # the acquire took effect but its receipt was lost: hand back the same lease
                 return dict(action=action, item=dict(targetKey=held["target_key"], ordinal=held["ordinal"],
                                                      attempt=held["attempts"], leaseToken=params["token"]))
             return dict(action=action, item=queue.acquire(conn, run_id, params.get("token"), now, until))
         if action == "commit":
-            done = conn.execute("SELECT 1 FROM exploration_attempt WHERE run_id=? AND target_key=? AND lease_token=? AND result=?",
-                                (run_id, params.get("targetKey"), params.get("token"), params.get("status"))).fetchone()
+            done = conn.execute("SELECT i.output_json FROM exploration_attempt a JOIN exploration_item i "
+                                "ON i.run_id=a.run_id AND i.target_key=a.target_key "
+                                "WHERE a.run_id=? AND a.target_key=? AND a.lease_token=? AND a.result=? AND i.status=?",
+                                (run_id, params.get("targetKey"), params.get("token"), params.get("status"),
+                                 params.get("status"))).fetchone()
             if done:   # already committed with this result, receipt lost
+                if done['output_json'] != params.get('output'):
+                    raise queue.QueueError('Committed output differs from retry')
                 return dict(action=action, targetKey=params["targetKey"], status=params["status"])
             queue.commit_item(conn, run_id, params.get("targetKey"), params.get("token"), params.get("status"),
                               now, params.get("output"))
