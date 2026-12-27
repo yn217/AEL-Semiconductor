@@ -1230,6 +1230,9 @@ class Model:
 
     def ignored(self, path):
         rel = path.relative_to(self.root).as_posix()
+        # Local reviewer grants are operator policy, not project AEL records.
+        if rel == ".sael/human-review-policy.json":
+            return True
         # Workbench ledgers and manifests are derived local state. They have
         # independent versions and must never become AEL entity inputs.
         workbench = (Path(self.config["roots"]["sidecar"]) / "coverage").as_posix()

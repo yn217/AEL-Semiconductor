@@ -23,6 +23,7 @@ import gap_drafts
 import model_loader
 import reviews
 import serve
+from gap_policy_fixture import install_gap_policy
 from test_gap_draft_canonical_http import ANCHOR, CASE, EXPECTATION, canonical_digest
 
 
@@ -46,6 +47,7 @@ class GapReviewHttp(unittest.TestCase):
         self.addCleanup(self.temp.cleanup)
         self.project = Path(self.temp.name) / 'sync_fifo'
         shutil.copytree(ROOT / 'examples' / 'sync_fifo', self.project)
+        install_gap_policy(self.project)
         self.state = serve.State(SimpleNamespace(project=self.project, profile=None, server_port=8765,
                                                  task_providers=(), task_adapters={}, external_send_enabled=False))
         self.state.publish(model_loader.load(self.project))
@@ -108,6 +110,13 @@ class GapReviewHttp(unittest.TestCase):
         if action in ('recheck', 'resolve'):
             body['expectedCurrentDigest'] = view['currentDigest']
         return self.call('/api/v1/gap-review', dict(body, **changes))
+
+    def test_missing_local_policy_refuses_review_without_writing(self):
+        gap_id = self.candidate_gap()
+        (self.project / '.sael/human-review-policy.json').unlink()
+        before = workspace_dump(self.project)
+        self.assertEqual(self.review(self.view(gap_id), gap_id, 'confirm', 'A')[0], 403)
+        self.assertEqual(workspace_dump(self.project), before)
 
     def test_a_candidate_cannot_go_straight_to_resolved(self):
         gap_id = self.candidate_gap()
