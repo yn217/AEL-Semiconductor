@@ -54,6 +54,46 @@ def mac_required_width(a_width, a_signed, b_width, b_signed, terms):
             "sumSigned": sw[1]}
 
 
+def integer_sum_ranges(operand_pairs, initial_range=(0, 0), reduction_order=None):
+    """Analyze heterogeneous integer products without imposing a bit-precision policy.
+
+    Each pair contains two explicit {width, signed} formats. Prefix bounds are
+    reported only for a supplied sequential reduction order. No intermediate
+    truncation, rounding or overflow behavior is inferred.
+    """
+    if not isinstance(operand_pairs, (list, tuple)) or not operand_pairs:
+        return {"status": UNKNOWN, "reason": "operand pairs not specified"}
+    if (not isinstance(initial_range, (list, tuple)) or len(initial_range) != 2
+            or not all(_is_int(v) for v in initial_range) or initial_range[0] > initial_range[1]):
+        return {"status": UNKNOWN, "reason": "initial range not specified"}
+    products = []
+    for pair in operand_pairs:
+        if not isinstance(pair, (list, tuple)) or len(pair) != 2 or not all(isinstance(f, dict) for f in pair):
+            return {"status": UNKNOWN, "reason": "operand formats not specified"}
+        ranges = [range_of(f.get("width"), f.get("signed")) for f in pair]
+        if any(r is None for r in ranges):
+            return {"status": UNKNOWN, "reason": "operand width or signedness not specified"}
+        products.append(product_range(*ranges))
+    if reduction_order is not None and (not isinstance(reduction_order, (list, tuple))
+            or not all(_is_int(i) for i in reduction_order)
+            or sorted(reduction_order) != list(range(len(products)))):
+        return {"status": UNKNOWN, "reason": "reduction order must be a permutation of product indices"}
+
+    def bound(lo, hi):
+        width, signed = required_width(lo, hi)
+        return dict(range=(lo, hi), width=width, signed=signed)
+
+    lo, hi = initial_range
+    prefixes = []
+    for index in reduction_order if reduction_order is not None else range(len(products)):
+        plo, phi = products[index]
+        lo, hi = lo + plo, hi + phi
+        if reduction_order is not None:
+            prefixes.append(dict(productIndex=index, **bound(lo, hi)))
+    return dict(status="ok", products=[bound(*p) for p in products], total=bound(lo, hi),
+                prefixes=prefixes if reduction_order is not None else None)
+
+
 def divide_nearest_even(value, divisor):
     """Round value/divisor to nearest integer, ties to even, on |value|."""
     if not _is_int(value) or not _is_int(divisor) or divisor <= 0:
@@ -202,6 +242,9 @@ def check_sum_of_products(operand_width, terms, accumulator_width, values, signe
     if (type(signed) is not bool or type(accumulator_signed) is not bool or operand_width is None
             or accumulator_width is None or terms is None):
         return {"status": UNKNOWN, "reason": "operand or accumulator signedness, widths or terms not specified"}
+    if (not _is_int(operand_width) or operand_width < 1 or not _is_int(accumulator_width)
+            or accumulator_width < 1 or not _is_int(terms) or terms < 1):
+        raise ValueError("operand and accumulator widths and terms must be positive integers")
     needed = sum_of_products_width(operand_width, terms, signed)
     lo_operand, hi_operand = signed_range(operand_width, signed)
     if (not isinstance(values, (list, tuple)) or len(values) != terms or
@@ -255,7 +298,7 @@ def float_condition(fmt, supported):
                                 "rounding": fmt.get("rounding")}, supported)
 
 
-def numeric_view(snapshot_id, profile_id, formats, operations, stages):
+def numeric_view(snapshot_id, profile_id, formats, operations, stages, reference_vectors=()):
     """GUI payload: stage table, operand widths, expression/RTL/reference model.
 
     Records of another snapshot/profile are excluded and counted, never merged.
@@ -270,6 +313,8 @@ def numeric_view(snapshot_id, profile_id, formats, operations, stages):
     if not (fmts or ops or stgs):
         return dict(base, status=UNKNOWN, reason="no numeric records for this snapshot/profile",
                     stages=[], operations=[])
+    vectors, _ = pick(reference_vectors)
+    vector_by_id = {v["id"]: v for v in vectors if isinstance(v.get("id"), str)}
     by_id = {f["id"]: f for f in fmts}
     width_of = lambda ref: by_id[ref].get("width", UNKNOWN) if ref in by_id else UNKNOWN
     op_rows = []
@@ -277,6 +322,10 @@ def numeric_view(snapshot_id, profile_id, formats, operations, stages):
         refs = o.get("operandRefs") if isinstance(o.get("operandRefs"), list) else []
         operand_types = {r: data_type(r, by_id) for r in refs}
         result_type = data_type(o.get("resultRef"), by_id)
+        intermediate = o.get("intermediateFormats")
+        intermediate = intermediate if isinstance(intermediate, list) else []
+        vector_ref = o.get("referenceModelRef")
+        vector = vector_by_id.get(vector_ref) if isinstance(vector_ref, str) else None
         op_rows.append({"id": o.get("id"),
                         "operandWidths": {r: width_of(r) for r in refs},
                         "resultWidth": width_of(o.get("resultRef")),
@@ -284,6 +333,10 @@ def numeric_view(snapshot_id, profile_id, formats, operations, stages):
                         "resultDataType": result_type,
                         "expression": o.get("mathDefinition", UNKNOWN),
                         "referenceModelRef": o.get("referenceModelRef", UNKNOWN),
+                        "referenceModel": ({k: vector.get(k, UNKNOWN) for k in
+                                            ("id", "modelVersion", "dependency", "precision", "seed", "inputDigest")}
+                                           if vector else None),
+                        "intermediateDataTypes": {r: data_type(r, by_id) for r in intermediate if isinstance(r, str)},
                         "anchor": o.get("anchor"), "instance": o.get("instance"),
                         "reviewState": o.get("reviewState", UNKNOWN),
                         "floatScope": float_scope(list(operand_types.values()) + [result_type]),
