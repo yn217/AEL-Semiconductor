@@ -325,7 +325,7 @@ def _interaction_case(view, case_id):
 
 
 def _matrix(view, params):
-    from interaction_preview import _gap_index, GAP_GROUPS
+    from interaction_preview import _gap_index, GAP_GROUPS, case_status
     data, cases, pairs, digest, indexes = _interaction(view)
     kind = params.get("relationKind")
     if kind not in RELATIONS:
@@ -347,14 +347,16 @@ def _matrix(view, params):
     for left, right in keys:
         ids = pairs[(kind, left, right)]
         groups = [{GAP_GROUPS.get(code, code) for code in gaps[case]} for case in ids]
+        unplanned = "0" if data.get("canonical") else str(
+            sum(case_status(view.model, cases[case])["plan"]["state"] != "planned" for case in ids))
         page.append(dict(operationA=left, operationB=right, caseCount=str(len(ids)),
                          undefinedCount=str(sum("undefined" in g for g in groups)),
                          conflictCount=str(sum("conflict" in g for g in groups)),
                          unknownCount=str(sum("unknown" in g for g in groups)) if data.get("canonical") else "0",
-                         unplannedCount="0"))
-    diagnostics = [dict(ruleId="COMB-MATRIX-UNDERIVED", severity="info", blocking=False,
-                        message=("Unplanned count is not assessed" if data.get("canonical") else
-                                 "unknownCount and unplannedCount are not derived by the preview and stay 0"))]
+                         unplannedCount=unplanned))
+    note = ("Unplanned count is not assessed for canonical records" if data.get("canonical") else
+            "unknownCount is not derived by the preview and stays 0")
+    diagnostics = [dict(ruleId="COMB-MATRIX-UNDERIVED", severity="info", blocking=False, message=note)]
     return dict(operationIds=indexes.operations, cells=page, uniqueCaseCount=str(len(unique)),
                 totalCells=str(len(cells)), complete=token is None), token, diagnostics
 
