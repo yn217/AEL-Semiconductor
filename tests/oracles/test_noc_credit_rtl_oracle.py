@@ -47,6 +47,11 @@ FAULTS = {
         "noc_vc_arbiter.sv", "if (packet_done) rr <= done_src + 2'd1;",
         "if (packet_done) rr <= 2'd0;"),
     "send_charged_to_both_vcs": ("noc_credit.sv", ".sent(accept && out_vc == 1'(v))", ".sent(accept)"),
+    "return_charged_to_other_vc": (
+        "noc_credit.sv", ".returned(credit_return[v])", ".returned(credit_return[1-v])"),
+    "tail_released_on_other_vc_return": (
+        "noc_credit.sv", ".clk, .rst_n, .accept, .accept_type",
+        ".clk, .rst_n, .accept(accept || (out_valid && out_type == 2'd2 && credit_return[out_vc ^ 1'b1])), .accept_type"),
     "return_at_full_credit_not_flagged": (
         "noc_credit_counter.sv", "assign violation = rst_n && (underflow || overflow);",
         "assign violation = rst_n && underflow;"),
@@ -110,7 +115,10 @@ def classify(result, kind):
     """normal: PASS only if neither the oracle nor the SVA complains. fault: DETECTED if either does."""
     flagged = result["oracle_errors"] > 0 or result["sva_failed"]
     if kind == "normal":
-        return "FAIL" if flagged or result.get("packet_env_violations", 0) or result["accepted"] == 0 else "PASS"
+        incomplete = (result.get("sim_returncode", 0) != 0
+                      or ("done" in result and result["done"] is None))
+        return "FAIL" if (flagged or incomplete or result.get("env_violations", 0)
+                          or result.get("packet_env_violations", 0) or result["accepted"] == 0) else "PASS"
     return "DETECTED" if flagged else "MISSED"
 
 
@@ -128,7 +136,8 @@ def write_logs(log_dir, normal, faults):
 
 
 def stand_in(fault=None, seed=1):
-    return format_trace(orc.random_trace(seed, fault=fault, ret_prob=0.15, resets=(200,)))
+    trace = orc.random_trace(seed, fault=fault, ret_prob=0.15, resets=(200,))
+    return format_trace(trace) + f"DONE cycles={len(trace)} bad_returns=0\n"
 
 
 class TraceParserAndLogTest(unittest.TestCase):
@@ -168,7 +177,7 @@ class TraceParserAndLogTest(unittest.TestCase):
             self.assertEqual(fault["entries"]["none"]["verdict"], "MISSED")
 
 
-def run_bench(workdir, fault=None, sva=False, packet_negative=False):
+def run_bench(workdir, fault=None, sva=False, packet_negative=False, bad_return=False, directed_tail=False):
     workdir = Path(workdir)
     sources = []
     for name in MODULES:
@@ -184,6 +193,8 @@ def run_bench(workdir, fault=None, sva=False, packet_negative=False):
             "-o", "sim"]
     if sva:
         args += ["--assert", "+define+NOC_SVA", str(SVA)]
+        if bad_return:
+            args += ["+define+NOC_ALLOW_INVALID_RETURN"]
     build = subprocess.run(args + sources + [str(TB)], capture_output=True, text=True, cwd=workdir)
     if build.returncode:
         raise AssertionError("Verilator build failed:\n" + build.stdout + build.stderr)
@@ -192,6 +203,10 @@ def run_bench(workdir, fault=None, sva=False, packet_negative=False):
     args = [str(workdir / "obj_dir/sim"), "+verilator+error+limit+1000"]
     if packet_negative:
         args.append("+PACKET_NEGATIVE=1")
+    if bad_return:
+        args.append("+BAD_RETURN=1")
+    if directed_tail:
+        args.append("+DIRECTED_TAIL=1")
     run = subprocess.run(args,
                          capture_output=True, text=True, cwd=workdir, timeout=300)
     return run.returncode, run.stdout + run.stderr
@@ -211,14 +226,14 @@ def split_sva_failures(text):
     return [line for line in lines if line not in env], env
 
 
-def control(fault=None):
+def control(fault=None, directed_tail=False):
     """Run the bench twice: once for the oracle on the trace, once with the SVA instantiated."""
     with tempfile.TemporaryDirectory() as plain, tempfile.TemporaryDirectory() as with_sva:
-        code, text = run_bench(plain, fault)
+        code, text = run_bench(plain, fault, directed_tail=directed_tail)
         result = judge_trace(text)
         result["sim_returncode"] = code
         result['traceLogSha256'] = hashlib.sha256(text.encode('utf8')).hexdigest()
-        sva_code, sva_text = run_bench(with_sva, fault, sva=True)
+        sva_code, sva_text = run_bench(with_sva, fault, sva=True, directed_tail=directed_tail)
         failed, env = split_sva_failures(sva_text)
         result["sva_failed"] = bool(failed) or sva_code != 0
         result["sva_first_failure"] = failed[0] if failed else None
@@ -231,6 +246,26 @@ def control(fault=None):
 
 @unittest.skipUnless(shutil.which("verilator"), "Verilator is required for the RTL run")
 class NocCreditRtlOracleTest(unittest.TestCase):
+    def test_stalled_tail_with_other_vc_return(self):
+        with tempfile.TemporaryDirectory() as workdir:
+            code, text = run_bench(workdir, directed_tail=True)
+        self.assertEqual(code, 0, text[-2000:])
+        trace, done = parse_trace(text)
+        self.assertEqual(done["cycles"], "20")
+        self.assertTrue(any(r["rst_n"] and r["out_valid"] and not r["out_ready"]
+                            and r["out_type"] == orc.TAIL and r["out_vc"] == 0
+                            and r["credit_return"] == [0, 1] for r in trace))
+        accepted = [(r["out_vc"], r["out_type"], r["out_data"]) for r in trace
+                    if r["rst_n"] and r["out_valid"] and r["out_ready"]]
+        self.assertEqual(accepted, [(1, orc.SINGLE, 10), (0, orc.HEAD, 20),
+                                    (0, orc.TAIL, 21), (1, orc.SINGLE, 30)])
+        self.assertEqual(orc.check(trace).errors, [])
+        normal = control(directed_tail=True)
+        fault = control(FAULTS["tail_released_on_other_vc_return"], directed_tail=True)
+        self.assertEqual(classify(normal, "normal"), "PASS", normal)
+        self.assertEqual(classify(fault, "fault"), "DETECTED", fault)
+        self.assertGreater(fault["oracle_errors"], 0, fault)
+
     def test_credit_gate_and_vc_accounting_control(self):
         normal = control()
         fault = control(FAULTS['send_charged_to_both_vcs'])
@@ -240,6 +275,22 @@ class NocCreditRtlOracleTest(unittest.TestCase):
             self.assertNotEqual(normal_path, fault_path)
             self.assertEqual(classify(normal, 'normal'), 'PASS', normal)
             self.assertEqual(classify(fault, 'fault'), 'DETECTED', fault)
+
+    def test_invalid_return_environment_control(self):
+        # This separate negative run disables only the return assumptions. DUT
+        # assertions remain active and the oracle must report the violation.
+        with tempfile.TemporaryDirectory() as plain, tempfile.TemporaryDirectory() as with_sva:
+            code, text = run_bench(plain, bad_return=True)
+            result = judge_trace(text)
+            sva_code, sva_text = run_bench(with_sva, sva=True, bad_return=True)
+        self.assertEqual(code, 0, text[-2000:])
+        self.assertEqual(result["env_violations"], 1, result)
+        self.assertEqual(result["oracle_errors"], 0, result)
+        self.assertEqual(result["done"]["bad_returns"], "1")
+        self.assertEqual(classify(dict(result, sva_failed=False), "normal"), "FAIL")
+        failed, env = split_sva_failures(sva_text)
+        self.assertEqual(sva_code, 0, sva_text[-2000:])
+        self.assertEqual(failed + env, [])
 
     def test_orphan_packet_environment_control(self):
         with tempfile.TemporaryDirectory() as workdir:
@@ -261,9 +312,9 @@ class NocCreditRtlOracleTest(unittest.TestCase):
         print("logs:", normal_log, fault_log)
         self.assertEqual(classify(normal, "normal"), "PASS", normal)
         self.assertEqual(normal["sim_returncode"], 0)
-        self.assertEqual(normal["done"]["bad_returns"], "1")
-        self.assertEqual(normal["env_violations"], 1)
-        self.assertEqual(normal["sva_env_violations"], 1, normal)
+        self.assertEqual(normal["done"]["bad_returns"], "0")
+        self.assertEqual(normal["env_violations"], 0)
+        self.assertEqual(normal["sva_env_violations"], 0, normal)
         self.assertGreater(normal["accepted"], 400)
         for name, result in faults.items():
             with self.subTest(name):

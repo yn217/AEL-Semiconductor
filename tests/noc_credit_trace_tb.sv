@@ -30,6 +30,8 @@ module noc_credit_trace_tb;
   bit gen_enable = 1;
   bit bad_return;
   int bad_returns = 0;
+  int enable_bad_return = 0;
+  int directed_tail = 0;
   int packet_negative = 0;
   int plan_len [2][2], plan_idx [2][2];
   bit pend_valid [2];
@@ -50,11 +52,36 @@ module noc_credit_trace_tb;
   initial begin
     clear_env();
     void'($value$plusargs("PACKET_NEGATIVE=%d", packet_negative));
+    void'($value$plusargs("BAD_RETURN=%d", enable_bad_return));
+    void'($value$plusargs("DIRECTED_TAIL=%d", directed_tail));
   end
 
   always @(negedge clk) begin
     cyc++;
-    if (packet_negative != 0) begin
+    if (directed_tail != 0) begin
+      rst_n = cyc >= 3;
+      in_valid = '0; in_vc = '0; in_type = '0; in_data = '0;
+      credit_return = '0; out_ready = 1;
+      case (cyc)
+        3: begin
+          in_valid[1] = 1; in_vc[1] = 1; in_type[1] = 2'd3; in_data[1] = 64'd10;
+        end
+        5: begin
+          in_valid[0] = 1; in_type[0] = 2'd0; in_data[0] = 64'd20;
+        end
+        6: begin
+          in_valid[0] = 1; in_type[0] = 2'd2; in_data[0] = 64'd21;
+        end
+        7: begin
+          in_valid[1] = 1; in_vc[1] = 1; in_type[1] = 2'd3; in_data[1] = 64'd30;
+          out_ready = 0; credit_return[1] = 1;
+        end
+        8: out_ready = 0;
+        11: credit_return[0] = 1;
+        12: credit_return = 2'b11;
+        default: ;
+      endcase
+    end else if (packet_negative != 0) begin
       rst_n = !(cyc < 3 || cyc == 7 || cyc == 12);
       in_valid = '0; credit_return = '0; out_ready = 1;
       // Each malformed packet is isolated by a coordinated reset. No
@@ -110,7 +137,7 @@ module noc_credit_trace_tb;
       for (int v = 0; v < 2; v++)
         credit_return[v] = outstanding[v] > 0 && $urandom_range(0, 9) < 4;
       // One illegal return at full credit after the traffic has drained (VP-NOC-11).
-      bad_return = cyc == BAD_RETURN_AT && outstanding[0] == 0;
+      bad_return = enable_bad_return != 0 && cyc == BAD_RETURN_AT && outstanding[0] == 0;
       if (bad_return) begin
         credit_return = 2'b01;
         bad_returns++;
@@ -120,7 +147,7 @@ module noc_credit_trace_tb;
   end
 
   always @(negedge clk) begin
-    if (cyc == (packet_negative != 0 ? 25 : END_AT)) begin
+    if (cyc == (directed_tail != 0 ? 20 : packet_negative != 0 ? 25 : END_AT)) begin
       $display("DONE cycles=%0d bad_returns=%0d", cyc, bad_returns);
       $finish;
     end

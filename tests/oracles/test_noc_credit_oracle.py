@@ -152,6 +152,40 @@ class OracleTest(unittest.TestCase):
         o.step(rec(out_valid=1, out_ready=1, out_vc=0, out_type=orc.SINGLE, out_data=3))
         self.assertTrue(any(e[1] == "REQ-NOC-004" for e in o.errors), o.errors)
 
+    def test_other_vc_return_does_not_release_stalled_tail(self):
+        o = orc.Oracle()
+        # Create an outstanding VC1 credit before starting a VC0 packet.
+        o.step(rec(**push(1, 1, orc.SINGLE, 10)))
+        o.step(rec(out_valid=1, out_ready=1, out_vc=1, out_type=orc.SINGLE, out_data=10))
+        o.step(rec(**push(0, 0, orc.HEAD, 20)))
+        o.step(rec(**push(0, 0, orc.TAIL, 21)))
+        o.step(rec(**push(1, 1, orc.SINGLE, 30)))
+        o.step(rec(out_valid=1, out_ready=1, out_vc=0, out_type=orc.HEAD, out_data=20))
+        o.step(rec(out_valid=1, out_ready=0, out_vc=0, out_type=orc.TAIL, out_data=21,
+                   credit_return=[0, 1]))
+        self.assertEqual(o.owner, 0)
+        self.assertEqual(o.credit, [3, 4])
+        self.assertEqual(o.errors, [])
+        # A switch after the unrelated return is both a hold violation and
+        # interleaving while the tail has not been accepted.
+        o.step(rec(out_valid=1, out_ready=1, out_vc=1, out_type=orc.SINGLE, out_data=30))
+        self.assertTrue(any(e[1] == "REQ-NOC-004" for e in o.errors), o.errors)
+
+    def test_other_vc_return_then_tail_accept_allows_next_packet(self):
+        o = orc.Oracle()
+        o.step(rec(**push(1, 1, orc.SINGLE, 10)))
+        o.step(rec(out_valid=1, out_ready=1, out_vc=1, out_type=orc.SINGLE, out_data=10))
+        o.step(rec(**push(0, 0, orc.HEAD, 20)))
+        o.step(rec(**push(0, 0, orc.TAIL, 21)))
+        o.step(rec(**push(1, 1, orc.SINGLE, 30)))
+        o.step(rec(out_valid=1, out_ready=1, out_vc=0, out_type=orc.HEAD, out_data=20))
+        o.step(rec(out_valid=1, out_ready=0, out_vc=0, out_type=orc.TAIL, out_data=21,
+                   credit_return=[0, 1]))
+        o.step(rec(out_valid=1, out_ready=1, out_vc=0, out_type=orc.TAIL, out_data=21))
+        self.assertIsNone(o.owner)
+        o.step(rec(out_valid=1, out_ready=1, out_vc=1, out_type=orc.SINGLE, out_data=30))
+        self.assertEqual(o.errors, [])
+
 
 if __name__ == "__main__":
     unittest.main()
