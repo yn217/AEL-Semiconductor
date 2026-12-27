@@ -2036,6 +2036,7 @@ function storeScroll(){
   if(pos<0)return
   const view=visits[pos]
   view.scroll=panes.map(id=>[$(id).scrollLeft,$(id).scrollTop])
+  for(const id of panes)selectionContext.paneView(id,{scrollLeft:$(id).scrollLeft,scrollTop:$(id).scrollTop})
   view.sourcePositions=Object.create(null)
   for(const id of panes){
     const source=mounted.get(id),pane=$(id)
