@@ -133,14 +133,29 @@ def _receipt(path):
 
 
 def _offline(path):
-    for suffix in ("-wal", "-journal"):
+    for suffix in ("-wal", "-journal", "-shm"):
         sidecar = Path(str(path) + suffix)
-        if sidecar.exists() and sidecar.stat().st_size:
+        if sidecar.exists() or sidecar.is_symlink():
             raise MigrationRejected("database_not_offline")
+
+
+def _unused(path):
+    """Reserve only a fresh database namespace, including SQLite sidecars."""
+    for candidate in (path, _receipt(path), *(Path(str(path) + s) for s in ("-wal", "-journal", "-shm"))):
+        if candidate.exists() or candidate.is_symlink():
+            return False
+    return True
+
+
+def _regular_image(path):
+    if path.is_symlink() or not path.is_file():
+        raise MigrationRejected("unsafe_database_path")
 
 
 def _read_receipt(path):
     try:
+        if _receipt(path).is_symlink():
+            raise ValueError()
         data = json.loads(_receipt(path).read_text(encoding="utf8"))
         if set(data) != {"sourceSha256", "stageSha256"}:
             raise ValueError()
@@ -154,6 +169,8 @@ def activate(live, stage):
     live, stage = Path(live), Path(stage)
     if not live.exists() or not stage.exists():
         raise MigrationRejected("missing_file")
+    _regular_image(live)
+    _regular_image(stage)
     if classify(stage) != "m2_typed":
         raise MigrationRejected("stage_not_typed")
     if classify(live) not in ("v1", "m2_old"):
@@ -165,6 +182,8 @@ def activate(live, stage):
     prev = _prev(live)
     if prev.exists():
         raise MigrationRejected("prev_exists")
+    if not _unused(prev):
+        raise MigrationRejected("prev_namespace_exists")
     if _receipt(live).exists():
         raise MigrationRejected("receipt_exists")
     receipt = _read_receipt(stage)
@@ -195,10 +214,14 @@ def rollback(live):
         raise MigrationRejected("no_prev")
     if kept.exists():
         raise MigrationRejected("rolledback_exists")
+    if not _unused(kept):
+        raise MigrationRejected("rolledback_namespace_exists")
     if classify(prev) not in ("v1", "m2_old"):
         raise MigrationRejected("prev_not_old")
     if not live.exists() or classify(live) != "m2_typed":
         raise MigrationRejected("live_not_typed")
+    _regular_image(live)
+    _regular_image(prev)
     _offline(live)
     _offline(prev)
     receipt = _read_receipt(live)
@@ -228,8 +251,10 @@ def migrate_index(source, stage, cancel=None, _interrupt_after=None):
     or of unknown layout, is rejected.
     """
     source, stage = Path(source), Path(stage)
-    if stage.exists() or _receipt(stage).exists():
+    if not _unused(stage):
         raise MigrationRejected("destination_exists")
+    if not source.is_file():
+        raise MigrationRejected("missing_file")
     _offline(source)
     variant = classify(source)
     if variant == "m2_typed":
