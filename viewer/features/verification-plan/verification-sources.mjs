@@ -241,17 +241,18 @@ export function setupVerificationSources(button,{request,snapshot,getSelection=(
       const confirmation=node('label','');confirmation.append(confirm,' 対象版と原文を確認した')
       const undo=node('button','元に戻す'), redo=node('button','やり直す')
       let history=null
+      let jBase=null
       let judgmentKey=null
       const draftKey=()=>JSON.stringify([ctx.snapshotId,ctx.profileId,ctx.traceId,ctx.traceDigest,aspect.value,data.judgments[aspect.value].version])
       function remember(record=true){
         if(record)history?.record({state:state.value,reason:reason.value})
         undo.disabled=!history?.canUndo;redo.disabled=!history?.canRedo
-        drafts.set(draftKey(),{state:state.value,reason:reason.value})
+        drafts.set(draftKey(),{state:state.value,reason:reason.value,base:{state:jBase.state,reason:jBase.reason||''}})
         judgmentKey=null;confirm.checked=false;discardArmed=false
         discard.textContent='この項目の下書きを破棄';discard.disabled=false;updateDraftStatus()
       }
       function display(){
-        const j=data.judgments[aspect.value]
+        const j=data.judgments[aspect.value];jBase=j
         const remaining=ctx.aspects.filter(pending).length
         progress.textContent='未判断・失効 '+remaining+' / '+ctx.aspects.length+' 項目'
         unresolved.disabled=remaining===0
@@ -279,7 +280,13 @@ export function setupVerificationSources(button,{request,snapshot,getSelection=(
         if(recoveryKey){
           const old=drafts.get(recoveryKey)
           recovery.append(node('p','旧判断版 '+JSON.parse(recoveryKey).at(-1)+' の下書き · '+old.state),
-            node('pre',old.reason),recover)
+            node('pre',old.reason))
+          const comparison=node('details','')
+          comparison.append(node('summary','基準・下書き・現行の比較'),
+            node('p','基準 '+(old.base?.state||'未記録')+' · '+(old.base?.reason||'')),
+            node('p','下書き '+old.state+' · '+old.reason),
+            node('p','現行 '+j.state+' · '+(j.reason||'')))
+          recovery.append(comparison,recover)
         }
         const draft=drafts.get(currentKey)
         state.value=draft?.state??j.state;reason.value=draft?.reason??'';judgmentKey=null;confirm.checked=false
