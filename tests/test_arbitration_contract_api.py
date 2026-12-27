@@ -71,7 +71,7 @@ class ArbitrationContractApi(unittest.TestCase):
         self.assertEqual(status, 200)
         validator().validate(body)
         data = body['data']
-        self.assertEqual(data['contract']['pointerUpdate']['formula'], 'pointerPost = (owner + 1) mod N')
+        self.assertEqual(data['contract']['pointerUpdate']['formula'], 'pointerPost = owner + 1')
         self.assertEqual(data['requesterTable']['selected'], 'unknown')
         self.assertEqual(data['fairnessJudgment']['status'], 'unknown')
         self.assertIn('lock rule', data['contract']['unknowns'])

@@ -269,17 +269,19 @@ def build_contract(spec_text, snapshot, profile):
     unknowns = []
     if count is None:
         unknowns.append("requester count")
-    # Lock, owner-gone handling and an explicit RR start point are not stated.
-    unknowns += ["lock rule", "owner vanish handling", "round robin start point on simultaneous request"]
-    fairness = {"bound": UNKNOWN, "unit": UNKNOWN, "scope": "assumption-bound"}
+    # Lock, owner-gone handling, the RR start point and the wrap-around after the last requester are not stated.
+    unknowns += ["lock rule", "owner vanish handling", "round robin start point on simultaneous request",
+                 "pointer wrap-around after last requester"]
+    fairness = {"bound": UNKNOWN, "unit": UNKNOWN, "scope": UNKNOWN}
     if fair and "規定しない" in fair:
         fairness["bound"] = "none-specified"
     return {
         "snapshot": snapshot, "profile": profile, "requesters": requesters,
         "eligibility": None if arb is None else {
-            "rule": "request and state==IDLE", "anchor": "REQ-AWA-001", "text": arb.splitlines()[0]},
+            "rule": UNKNOWN, "anchor": "REQ-AWA-001", "text": arb.splitlines()[0]},
         "pointerUpdate": None if fair is None else {
-            "event": "transaction-complete", "formula": "pointerPost = (owner + 1) mod N",
+            "event": "transaction-complete" if "transaction完了時" in fair else UNKNOWN,
+            "formula": "pointerPost = owner + 1" if "完了ownerの次" in fair else UNKNOWN,
             "anchor": "REQ-AWA-006"},
         "pointerReset": 0 if reset and "pointer=0" in reset else UNKNOWN,
         "fairness": fairness, "unknowns": unknowns,

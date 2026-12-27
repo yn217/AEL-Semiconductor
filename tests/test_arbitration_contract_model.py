@@ -93,8 +93,15 @@ class ArbitrationContract(unittest.TestCase):
     def test_duplicate_id_and_non_object_input(self):
         records = fixture()
         records.append(copy.deepcopy(records[1]))
-        self.assertEqual(codes(check(records)), ["DUPLICATE_ID"])
+        self.assertEqual(codes(check(records)), ["DUPLICATE_ID", "FAIRNESS_REF_MISSING"])
         self.assertEqual(codes(check(["x"])), ["SCHEMA"])
+
+    def test_duplicate_id_records_are_removed_from_accepted(self):
+        records = fixture()
+        records.append(copy.deepcopy(records[1]))
+        result = check(records)
+        self.assertEqual(result["accepted"], ["ARB-AWA-AW", "GR-AWA-001"])
+        self.assertNotIn("FAIR-AWA-001", {u["id"] for u in result["unresolved"]})
 
     def test_empty_requester_list_is_rejected(self):
         records = fixture()

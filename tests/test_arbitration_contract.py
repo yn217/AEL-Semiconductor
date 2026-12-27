@@ -106,6 +106,16 @@ class ArbitrationContractTest(unittest.TestCase):
         self.assertEqual(self.c["fairness"]["bound"], "none-specified")
         self.assertIn("lock rule", self.c["unknowns"])
 
+    def test_rules_not_stated_in_the_spec_body_stay_unknown(self):
+        spec = ("### REQ-AWA-001 AW arbitration\nfixed priority only.\n\n"
+                "### REQ-AWA-006 Fairness\npointer never moves.\n")
+        c = ac.build_contract(spec, "s", "p")
+        self.assertEqual(c["eligibility"]["rule"], ac.UNKNOWN)
+        self.assertEqual(c["pointerUpdate"]["formula"], ac.UNKNOWN)
+        self.assertEqual(c["pointerUpdate"]["event"], ac.UNKNOWN)
+        self.assertEqual(c["fairness"]["scope"], ac.UNKNOWN)
+        self.assertIn("pointer wrap-around after last requester", c["unknowns"])
+
     def test_missing_sections_are_unknown(self):
         c = ac.build_contract("# empty", "s", "p")
         self.assertIsNone(c["pointerUpdate"])

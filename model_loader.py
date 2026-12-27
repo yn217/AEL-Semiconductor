@@ -818,9 +818,11 @@ def check_arbitration_contract(records, *, snapshot_id, profile, anchor_ids=None
         if instance_paths is None:
             unresolved.append(dict(id=record["id"], field="instancePath", state="unjudged"))
     ids = Counter(r["id"] for r in valid)
-    for name, count in ids.items():
-        if count > 1:
-            finding("DUPLICATE_ID", {"id": name})
+    duplicates = {name for name, count in ids.items() if count > 1}
+    for name in duplicates:
+        finding("DUPLICATE_ID", {"id": name})
+    valid = [r for r in valid if r["id"] not in duplicates]
+    unresolved = [u for u in unresolved if u["id"] not in duplicates]
     arbiters = {r["id"]: r for r in valid if r["kind"] == "Arbiter"}
     fairness = {r["id"]: r for r in valid if r["kind"] == "Fairness"}
     requesters = {}
