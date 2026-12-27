@@ -44,6 +44,9 @@ def propose(*, axis, lower, upper, comparisons, boundaries, context):
     for boundary in boundaries:
         value = integer(boundary)
         cuts.update((value, value + 1))
+    for endpoint in (lo, lo + 1, hi - 1, hi):
+        if lo <= endpoint <= hi:
+            cuts.update((endpoint, endpoint + 1))
     cuts = sorted(c for c in cuts if lo <= c <= hi + 1)
     scope = digest(dict(version=VERSION, axis=axis, lower=lower, upper=upper,
                         comparisons=comparisons, boundaries=boundaries, context=context))
@@ -58,6 +61,30 @@ def propose(*, axis, lower, upper, comparisons, boundaries, context):
     return dict(version=VERSION, scopeDigest=scope, axis=axis, lower=lower, upper=upper,
                 partitions=parts, domainSize=str(hi - lo + 1), status="draft",
                 intervalCoverage="complete_for_declared_integer_domain")
+
+
+def diagnose(lower, upper, partitions):
+    lo, hi = integer(lower), integer(upper)
+    found = []
+    spans = []
+    for part in partitions:
+        a, b = integer(part["lower"]), integer(part["upper"])
+        if a > b:
+            found.append(dict(kind="empty", lower=part["lower"], upper=part["upper"]))
+        elif a < lo or b > hi:
+            found.append(dict(kind="outside", lower=part["lower"], upper=part["upper"]))
+        else:
+            spans.append((a, b))
+    cursor = lo
+    for a, b in sorted(spans):
+        if a < cursor:
+            found.append(dict(kind="overlap", lower=str(a), upper=str(min(b, cursor - 1))))
+        elif a > cursor:
+            found.append(dict(kind="gap", lower=str(cursor), upper=str(a - 1)))
+        cursor = max(cursor, b + 1)
+    if cursor <= hi:
+        found.append(dict(kind="gap", lower=str(cursor), upper=str(hi)))
+    return found
 
 
 def preview(model, body):
