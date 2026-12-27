@@ -1,4 +1,5 @@
-:root{color-scheme:dark;--bg:#090f18;--panel:#101925;--bar:#172433;--line:#29394b;--text:#e1ebf5;--dim:#9bafc3;--a:#5cdeeb;--b:#bba6ff;--c:#6be2b0;--warn:#ffc671;--diff-added:#1c382f;--diff-removed:#3a242e}
+:root{color-scheme:dark;--surface-canvas:#090F18;--surface-panel:#101925;--surface-subtle:#172433;--text-primary:#E1EBF5;--text-secondary:#9BAFC3;--border-default:#29394B;--border-strong:#70859A;--selection-bg:#203B59;--selection-fg:#80B5FF;--status-pass:#6BE2B0;--status-warning:#FFC671;--status-fail:#F18D98;--status-unknown:#9BAFC3;--status-ai:#BBA6FF;--diff-added:#1c382f;--diff-removed:#3a242e}
+:root,.light{--bg:var(--surface-canvas);--panel:var(--surface-panel);--bar:var(--surface-subtle);--line:var(--border-default);--text:var(--text-primary);--dim:var(--text-secondary);--a:var(--selection-fg);--b:var(--status-ai);--c:var(--status-pass);--warn:var(--status-warning);--focus:var(--selection-fg);--space-1:4px;--space-2:8px;--space-3:12px;--space-4:16px;--radius-sm:4px;--radius-md:6px;--control-height:32px;--row-height:32px;--focus-width:2px}
 #ai-review-dock{background:var(--panel);border-top:1px solid var(--line);min-height:0;overflow:auto;flex:0 0 min(var(--ai-dock-size,240px),45vh);padding:6px 12px}
 #ai-review-dock[hidden]{display:none}
 #ai-review-dock[data-placement=right]:not(.maximized){flex:0 0 max(240px,var(--ai-dock-size,280px));border-left:1px solid var(--line);border-top:0;max-width:480px}
@@ -35,7 +36,7 @@
 #context-inspector [aria-current=true]{border-color:var(--a);color:var(--a)}
 #context-inspector nav{margin:8px 0;padding:4px;flex-wrap:wrap;background:var(--bar)}
 @media(max-width:1499px){#context-inspector{position:fixed;z-index:8;right:8px;top:110px;bottom:38px;width:min(280px,85vw);border:1px solid var(--line);border-radius:6px;box-shadow:0 8px 28px #0005}}
-.light{color-scheme:light;--bg:#edf2f6;--panel:#ffffff;--bar:#f5f8fb;--line:#cad6e0;--text:#182738;--dim:#506379;--a:#007488;--b:#6543b2;--c:#08744d;--warn:#945600;--diff-added:#e4f4eb;--diff-removed:#fbe8e8}
+.light{color-scheme:light;--surface-canvas:#EDF2F6;--surface-panel:#FFFFFF;--surface-subtle:#F5F8FB;--text-primary:#182738;--text-secondary:#506379;--border-default:#CAD6E0;--border-strong:#68798C;--selection-bg:#E8F1FF;--selection-fg:#245C9C;--status-pass:#166534;--status-warning:#854D0E;--status-fail:#B42318;--status-unknown:#506379;--status-ai:#6543B2;--diff-added:#e4f4eb;--diff-removed:#fbe8e8}
 *{box-sizing:border-box}
 .link-overlay{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:4;overflow:hidden}
 .link-overlay path{fill:none;stroke:var(--a);stroke-width:1.5;opacity:.7}
@@ -91,7 +92,8 @@ body>nav.compact #summary{display:none}
 #summary button+button:before{content:"→";position:absolute;left:-21px;color:var(--dim)}
 #summary button:first-child,mark{color:var(--a)}
 #summary button:nth-child(2),.kw,#fixed{color:var(--b)}
-#summary button:nth-child(3),.cp{color:var(--c)}
+#summary button:nth-child(3){color:var(--a)}
+.cp{color:var(--text)}
 main{flex:1;min-height:0;display:grid;grid-template-columns:var(--left,45%) 28px minmax(0,1fr);padding:0 14px 12px}
 #work-area{display:flex;flex:1;min-height:0;min-width:0}
 #trace-dock{flex:0 0 auto;margin:0 14px 8px;background:var(--panel);border:1px solid var(--line);
@@ -803,3 +805,30 @@ dialog[aria-label="RTL 設計単位"] [data-units] button{text-align:left;overfl
 .verification-semantic-actions{position:sticky;bottom:0;background:var(--panel);border-top:1px solid var(--line);padding:8px;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
 .verification-semantic-actions textarea{min-height:42px;flex:1 1 200px}
 @media(max-width:700px){.verification-semantic-compare[data-split=horizontal]{grid-template-columns:minmax(0,1fr)}}
+
+
+/* Shared controls, selection and density in the workbench. */
+body{font-family:"Yu Gothic UI","Meiryo",system-ui,sans-serif}
+button,select,.command-menu>summary,#work-overflow>summary{border-radius:var(--radius-sm)}
+button,select{min-height:var(--control-height)}
+button:not(:disabled):hover,select:not(:disabled):hover{border-color:var(--focus)}
+button:disabled,select:disabled{cursor:not-allowed}
+button[aria-pressed=true],button[aria-selected=true]{background-color:var(--selection-bg);color:var(--selection-fg);border-color:var(--selection-fg)}
+:is(button,select,input,textarea,summary,[tabindex]):focus-visible{outline:var(--focus-width) solid var(--focus);outline-offset:2px}
+:is(button,select,input,textarea,summary,[tabindex]):focus-visible:disabled{outline:none}
+#work-mode [role=tab]:focus-visible,#workspace>input[role=separator]:focus-visible{outline-offset:-2px}
+#work-mode [role=tab][aria-selected=true]{background:transparent}
+#work-mode [role=tab]{min-height:28px}
+#work-navigator .navigator-row,#trace-dock tbody tr,.pattern-index tr{min-height:var(--row-height)}
+body[data-density=compact]{--control-height:24px;--row-height:28px}
+body[data-density=comfortable]{--control-height:40px;--row-height:40px}
+body[data-density=comfortable] :is(.navigator-row,#trace-dock th,#trace-dock td,.pattern-index td){padding-block:8px}
+body[data-density=comfortable] :is(button,select){min-height:var(--control-height)}
+.status-badge{border-radius:var(--radius-sm);font-weight:600}
+.status-badge.status-approved{color:var(--selection-fg)}
+.status-badge.status-pass{color:var(--status-pass)}
+.status-badge.status-failed{color:var(--status-fail)}
+.status-badge.status-warning{color:var(--status-warning)}
+.status-badge.status-candidate{color:var(--status-ai)}
+.status-badge.status-pending{color:var(--status-unknown)}
+.code{font-family:Consolas,"Yu Gothic UI",Meiryo,monospace}

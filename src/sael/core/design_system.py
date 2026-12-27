@@ -1,7 +1,6 @@
 """GUI-027 design token and shared component ledger with contract validation.
 
-Values are the initial candidates from the issue; they are validated here
-(contrast, completeness) but not yet applied to viewer/style.css.
+Light and dark palettes are shared with the viewer CSS and checked for contrast.
 """
 import re
 
@@ -22,6 +21,50 @@ SEMANTIC = {
     "status.pass": "green.800", "status.warning": "amber.800", "status.fail": "red.700",
     "status.unknown": "slate.600", "status.ai": "purple.800",
 }
+
+# Viewer palettes use the same semantic roles in both themes.
+PALETTES = {
+    "dark": {
+        "surface.canvas": "#090F18", "surface.panel": "#101925", "surface.subtle": "#172433",
+        "text.primary": "#E1EBF5", "text.secondary": "#9BAFC3",
+        "border.default": "#29394B", "border.strong": "#70859A",
+        "selection.bg": "#203B59", "selection.fg": "#80B5FF",
+        "status.pass": "#6BE2B0", "status.warning": "#FFC671", "status.fail": "#F18D98",
+        "status.unknown": "#9BAFC3", "status.ai": "#BBA6FF",
+    },
+    "light": {
+        "surface.canvas": "#EDF2F6", "surface.panel": "#FFFFFF", "surface.subtle": "#F5F8FB",
+        "text.primary": "#182738", "text.secondary": "#506379",
+        "border.default": "#CAD6E0", "border.strong": "#68798C",
+        "selection.bg": "#E8F1FF", "selection.fg": "#245C9C",
+        "status.pass": "#166534", "status.warning": "#854D0E", "status.fail": "#B42318",
+        "status.unknown": "#506379", "status.ai": "#6543B2",
+    },
+}
+
+
+def css_palette(theme):
+    """Return CSS custom properties for the selected semantic palette."""
+    return {"--" + key.replace(".", "-"): value for key, value in PALETTES[theme].items()}
+
+
+def validate_palettes():
+    errors = []
+    for theme, palette in PALETTES.items():
+        for token, value in palette.items():
+            if not re.fullmatch(r"#[0-9A-F]{6}", value):
+                errors.append(f"{theme}: {token} invalid color")
+        for fg in TEXT_TOKENS:
+            for bg in TEXT_SURFACES:
+                if contrast(palette[fg], palette[bg]) < 4.5:
+                    errors.append(f"{theme}: {fg} on {bg}")
+        for fg in TEXT_ON_SELECTION:
+            if contrast(palette[fg], palette["selection.bg"]) < 4.5:
+                errors.append(f"{theme}: {fg} on selection.bg")
+        if contrast(palette["border.strong"], palette["surface.panel"]) < 3:
+            errors.append(f"{theme}: border.strong")
+    return errors
+
 
 SCALES = {
     "space": [4, 8, 12, 16, 24, 32],
