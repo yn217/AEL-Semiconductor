@@ -66,10 +66,10 @@ def build(nodes):
 class GraphIsolationTest(unittest.TestCase):
     def test_duplicate_definition_isolates_instances_transitively(self):
         result = ir.validate_graph([unit("U"), unit("U"), inst("I"), inst("J", parent="I")])
-        self.assertNotIn("U", result["valid"])
-        self.assertNotIn("I", result["valid"])
-        self.assertNotIn("J", result["valid"])
-        self.assertIn("J", result["isolated"])
+        self.assertNotIn(("elaborated", "U"), result["valid"])
+        self.assertNotIn(("elaborated", "I"), result["valid"])
+        self.assertNotIn(("elaborated", "J"), result["valid"])
+        self.assertIn(("elaborated", "J"), result["isolated"])
 
 
 def codes(snap, nid=None):

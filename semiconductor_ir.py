@@ -50,7 +50,7 @@ SPECS = {
     "Instance": (("pathSegments", "parentRef", "parameterBindings"), ("parentRef", "definitionRef")),
     "Port": (("ownerRef", "name", "direction", "typeRef", "domainRefs"), ("ownerRef", "typeRef", "domainRefs")),
     "Signal": (("ownerRef", "name", "typeRef", "storageKind"), ("ownerRef", "typeRef")),
-    "Type": (("typeKind", "widthState", "signedness", "logicStates", "dimensions"), ()),
+    "Type": (("typeKind", "widthState", "signedness", "logicStates", "dimensions", "unit", "domain"), ()),
     "Endpoint": (("instanceRef", "portOrSignalRef", "selection"), ("instanceRef", "portOrSignalRef")),
     "Connection": (("sourceEndpoints", "targetEndpoints", "bitMapping", "conversion", "sourceSpans"),
                    ("sourceEndpoints", "targetEndpoints")),
@@ -68,6 +68,10 @@ OPTIONAL = {
 }
 # Dependency uses "kind" for the node kind; its dependency kind is carried in "dependencyKind".
 SPECS["Dependency"] = (("fromRef", "toRef", "dependencyKind", "certainty", "guardRefs"), ("fromRef", "toRef"))
+
+
+DIGEST_PATTERN = re.compile(r"(?:[a-f0-9]{64}|sha256:[a-f0-9]+)\Z")
+SPAN_KEYS = ("artifactId", "start", "end")
 
 
 def _is_id(value):
@@ -89,6 +93,9 @@ def _id_list(value):
 def _type_errors(node, err):
     if node["typeKind"] not in TYPE_KINDS:
         err("typeKind", "unknown typeKind %r" % (node["typeKind"],))
+    for field in ("unit", "domain"):
+        if node[field] is not None and not _nonempty(node[field]):
+            err(field, "must be null (unknown) or a non-empty string")
     for field in ("widthState", "signedness", "logicStates"):
         if node[field] not in ENUMS[field]:
             err(field, "must be one of %s" % ", ".join(ENUMS[field]))
@@ -185,19 +192,44 @@ def _connection_errors(node, err):
         err("sourceSpans", "must be a list")
 
 
+def _span_errors(spans, err):
+    if not isinstance(spans, list):
+        err("origin.sourceSpans", "must be a list")
+        return
+    for i, span in enumerate(spans):
+        path = "origin.sourceSpans[%d]" % i
+        if not isinstance(span, dict) or set(span) != set(SPAN_KEYS):
+            err(path, "needs exactly artifactId, start and end")
+        elif not _nonempty(span["artifactId"]) or not _is_int(span["start"]) or not _is_int(span["end"]) \
+                or span["start"] < 0 or span["end"] <= span["start"]:
+            err(path, "needs a non-empty artifactId and integers with 0 <= start < end")
+
+
 def _origin_errors(node, err):
     origin = node.get("origin")
-    keys = {"adapter", "version", "inputDigest", "sourceSpans", "reason"}
+    keys = {"adapter", "version", "inputDigest", "sourceSpans", "reason", "generatedReason"}
     if not isinstance(origin, dict) or not keys >= set(origin) or not {"adapter", "version", "inputDigest", "sourceSpans"} <= set(origin):
         err("origin", "needs adapter, version, inputDigest, sourceSpans (reason optional)")
         return
-    for f in ("adapter", "version", "inputDigest"):
+    for f in ("adapter", "version"):
         if not _nonempty(origin[f]):
             err("origin." + f, "must be a non-empty string")
-    if not isinstance(origin["sourceSpans"], list):
-        err("origin.sourceSpans", "must be a list")
-    elif not origin["sourceSpans"] and not _nonempty(origin.get("reason")):
+    if not isinstance(origin["inputDigest"], str) or DIGEST_PATTERN.fullmatch(origin["inputDigest"]) is None:
+        err("origin.inputDigest", "must be a sha256 digest")
+    _span_errors(origin["sourceSpans"], err)
+    if isinstance(origin["sourceSpans"], list) and not origin["sourceSpans"] \
+            and not (_nonempty(origin.get("reason")) or _nonempty(origin.get("generatedReason"))):
         err("origin.reason", "a node without source spans must state why it was generated")
+
+
+def _evidence_problems(node):
+    if not isinstance(node, dict) or node.get("layer") != "evidence":
+        return []
+    obs = node.get("observation")
+    if not isinstance(obs, dict) or set(obs) != {"command", "input", "result"}:
+        return ["observation needs exactly command, input and result"]
+    return ["observation.%s must be a non-empty string" % k for k in ("command", "input", "result")
+            if not _nonempty(obs[k])]
 
 
 def validate_node(node):
@@ -214,11 +246,15 @@ def validate_node(node):
         return [("kind", "unknown node kind %r" % (kind,))]
     required, _ = SPECS[kind]
     allowed = set(COMMON) | set(required) | set(OPTIONAL.get(kind, ()))
+    if node.get("layer") == "evidence":
+        allowed.add("observation")
     for field in sorted(set(node) - allowed):
         err(field, "unknown field (parser output never carries approval flags)")
     for field in COMMON + required:
         if field not in node and not (field in ("snapshotId", "profileId") and node.get("layer") == "intent")                 and field != "diagnosticRefs":
             err(field, "required field is missing")
+    for message in _evidence_problems(node):
+        err("observation", message)
     if errors:
         return errors
     if not _is_id(node["id"]):
@@ -317,16 +353,17 @@ def validate_graph(nodes):
     Returns {"valid": [ids], "isolated": {id: [(path, message)]}}. Invalid nodes are isolated,
     never repaired. Dependency and connection cycles are legal and are not checked.
     """
-    isolated, by_id = {}, {}
+    isolated, by_key = {}, {}
     for index, node in enumerate(nodes):
         errors = validate_node(node)
-        key = node.get("id") if isinstance(node, dict) and _is_id(node.get("id")) else "#%d" % index
-        if key in by_id or key in isolated:
-            errors = errors + [("id", "duplicate ID")]
+        key = (node["layer"], node["id"]) if isinstance(node, dict) and _is_id(node.get("id")) \
+            and node.get("layer") in LAYERS else ("#", index)
+        if key in by_key or key in isolated:
+            errors = errors + [("id", "duplicate ID in layer")]
         if errors:
             isolated.setdefault(key, []).extend(errors)
         else:
-            by_id[key] = node
+            by_key[key] = node
 
     def refs_of(node):
         for field in SPECS[node["kind"]][1]:
@@ -341,31 +378,33 @@ def validate_graph(nodes):
 
     from collections import defaultdict, deque
     dependents = defaultdict(list)
-    for key, node in list(by_id.items()):
+    for key, node in list(by_key.items()):
         problems = []
         for field, ref in refs_of(node):
-            dependents[ref].append((key, field))
-            target = by_id.get(ref)
+            target_key = (node["layer"], ref)
+            dependents[target_key].append((key, field))
+            target = by_key.get(target_key)
             if target is None:
-                problems.append((field, "reference %s does not resolve to a valid node" % ref))
-            elif target["layer"] != "intent" and node["layer"] != "intent" and \
+                problems.append((field, "reference %s does not resolve to a valid node in layer %s" % (ref, node["layer"])))
+            elif node["layer"] in ANALYSIS_LAYERS and \
                     (target["snapshotId"], target["profileId"]) != (node["snapshotId"], node["profileId"]):
                 problems.append((field, "reference %s crosses snapshot/profile" % ref))
         if problems:
             isolated.setdefault(key, []).extend(problems)
 
-    for key, node in by_id.items():
+    for key, node in by_key.items():
         if node["kind"] != "Instance" or key in isolated:
             continue
         seen, current = {key}, node
         while current is not None and current["kind"] == "Instance" and current["parentRef"] is not None:
-            parent = by_id.get(current["parentRef"])
+            parent_key = (current["layer"], current["parentRef"])
+            parent = by_key.get(parent_key)
             if parent is None:
                 break
-            if parent["id"] in seen:
+            if parent_key in seen:
                 isolated.setdefault(key, []).append(("parentRef", "instance hierarchy cycle"))
                 break
-            seen.add(parent["id"])
+            seen.add(parent_key)
             current = parent
     # A reference to a structurally invalid, duplicate or cyclic node cannot
     # make its dependents valid. Propagate isolation without rescanning the graph.
@@ -374,9 +413,9 @@ def validate_graph(nodes):
         invalid = pending.popleft()
         for key, field in dependents[invalid]:
             if key not in isolated:
-                isolated[key] = [(field, "reference %s is isolated" % invalid)]
+                isolated[key] = [(field, "reference %s/%s is isolated" % invalid)]
                 pending.append(key)
-    valid = [k for k in by_id if k not in isolated]
+    valid = [k for k in by_key if k not in isolated]
     return {"valid": valid, "isolated": isolated}
 
 
@@ -391,7 +430,7 @@ def candidate_schema():
                    "properties": {"adapter": {"type": "string", "minLength": 1}, "version": {"type": "string", "minLength": 1},
                                   "inputDigest": {"type": "string", "pattern": "^([a-f0-9]{64}|sha256:[a-f0-9]+)$"},
                                   "sourceSpans": {"type": "array", "items": {
-                                      "type": "object", "required": ["artifactId"], "additionalProperties": False,
+                                      "type": "object", "required": list(SPAN_KEYS), "additionalProperties": False,
                                       "properties": {"artifactId": {"type": "string", "minLength": 1},
                                                      "start": {"type": "integer", "minimum": 0},
                                                      "end": {"type": "integer", "minimum": 1}}}},
@@ -476,28 +515,45 @@ def validate_store_node(node):
     layer = node.get("layer")
     if layer not in LAYERS:
         raise IRError(f"layer 不正: {layer!r}")
-    if node.get("quality", "complete") not in QUALITIES:
-        raise IRError("quality 不正")
+    if layer == "intent" and kind in SPECS:
+        _text(node, "specVersion")
+        _text(node, "basis")
+        missing = [f for f in SPECS[kind][0] if f not in node]
+        if missing:
+            raise IRError(f"intent の {kind} は必須項目が不足: {missing}")
     if layer in ANALYSIS_LAYERS:
         _text(node, "snapshotId")
         _text(node, "profileId")
+        if node.get("quality") not in QUALITIES:
+            raise IRError("解析レイヤは quality が必須（未指定は未判定として扱わない）")
         origin = node.get("origin")
         if not isinstance(origin, dict):
             raise IRError("解析レイヤは origin が必須")
-        for k in ("adapter", "inputDigest"):
-            _text(origin, k)
+        _text(origin, "adapter")
+        if not isinstance(origin.get("inputDigest"), str) or DIGEST_PATTERN.fullmatch(origin["inputDigest"]) is None:
+            raise IRError("origin.inputDigest は sha256 digest が必要")
+        spans, errors = origin.get("sourceSpans"), []
+        _span_errors(spans, lambda path, message: errors.append(f"{path}: {message}"))
+        if errors:
+            raise IRError("IR-SPAN", errors[0])
+        if not spans and not (_nonempty(origin.get("reason")) or _nonempty(origin.get("generatedReason"))):
+            raise IRError("IR-SPAN", "原文位置の無いノードには生成理由が必要")
         for f in APPROVAL_FIELDS:
             if f in node:
                 raise IRError("解析出力に承認フラグを付けない")
-        if node.get("quality", "complete") != "complete" and not node.get("diagnosticRefs"):
+        if node["quality"] != "complete" and not node.get("diagnosticRefs"):
             raise IRError("品質低下には diagnosticRefs が必要")
+        problems = _evidence_problems(node)
+        if problems:
+            raise IRError("IR-EVIDENCE", problems[0])
     return node
 
 
 class IRStore:
-    def __init__(self):
+    def __init__(self, traces=()):
         self._nodes = {}
         self._mappings = {}
+        self._traces = frozenset(traces)
 
     def add(self, node):
         validate_store_node(node)
@@ -537,7 +593,8 @@ class IRStore:
         if mapping.get("basis") not in MAPPING_BASES:
             raise IRError("basis 不正")
         if mapping.get("basis") == "trace":
-            _text(mapping, "traceRef")
+            if _text(mapping, "traceRef") not in self._traces:
+                raise IRError(f"traceRef は既存の Trace を指さない: {mapping['traceRef']}")
         fm = mapping.get("functionalMatch", "unknown")
         if fm not in FUNCTIONAL_STATES:
             raise IRError("構造一致を機能一致として確定できない")
@@ -574,10 +631,10 @@ def make_node(kind,sourceSpans=None, reason=None, layer="syntax", snapshotId=Non
     spans = list(sourceSpans or [])
     if not spans and not reason:
         raise IRError("IR-SPAN", "原文位置の無いノードには生成理由が必要")
-    origin = {"adapter": adapter, "inputDigest": "none", "sourceSpans": spans}
+    digest = sha256(json.dumps([kind, layer, snapshotId, profileId, spans, reason], sort_keys=True).encode()).hexdigest()
+    origin = {"adapter": adapter, "inputDigest": digest, "sourceSpans": spans}
     if reason:
         origin["generatedReason"] = reason
-    digest = sha256(json.dumps([kind, layer, snapshotId, profileId, spans, reason], sort_keys=True).encode()).hexdigest()
     node = {"id": "N-" + digest[:12], "kind": kind, "layer": layer, "origin": origin}
     if snapshotId is not None:
         node["snapshotId"] = snapshotId
@@ -620,6 +677,8 @@ def load_manual_cases(path):
         node = {"id": case["id"], "kind": "OperationCombinationCase", "layer": "intent",
                 "operations": list(ops), "relation": case.get("relation", "unknown"),
                 "requirements": list(case.get("requirements", [])), "expected": case.get("expected"),
+                "initial": case.get("initial"), "source": case.get("source", data.get("source")),
+                "profile": case.get("profile", data.get("profile")),
                 "specificationState": case.get("specificationState", "unknown"),
                 "verificationState": case.get("verificationState", "unknown"),
                 "executionState": case.get("executionState", "unknown")}
@@ -645,6 +704,7 @@ def validate_record(record):
                 problems.append(("IR-SNAPSHOT", field + " is required for analysis results"))
     for field in sorted(set(APPROVAL_FIELDS) & record.keys()):
         problems.append(("IR-APPROVAL", "common IR records carry no approval flag: " + field))
+    problems.extend(("IR-EVIDENCE", message) for message in _evidence_problems(record))
     origin = record["origin"]
     for span in origin["sourceSpans"]:
         if "start" in span and "end" in span and span["start"] >= span["end"]:
@@ -897,7 +957,7 @@ def connect(source_endpoint, target_endpoint, source_width, target_width, conver
         mapping = [bit_segment(source_endpoint, target_endpoint, 0, 0, min(source_width, target_width))]
     digest = sha256(json.dumps([source_endpoint, target_endpoint, kind, source_width, target_width,
                                 snapshot_id, profile_id], sort_keys=True).encode()).hexdigest()
-    origin = {"adapter": "ir", "version": "1", "inputDigest": "none", "sourceSpans": spans}
+    origin = {"adapter": "ir", "version": "1", "inputDigest": digest, "sourceSpans": spans}
     if reason:
         origin["reason"] = reason
     node = {"id": "CONN-" + digest[:12], "kind": "Connection", "layer": "elaborated",

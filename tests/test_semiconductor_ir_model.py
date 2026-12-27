@@ -16,13 +16,15 @@ from semiconductor_ir import IRStore, IRError, validate_record, validate_records
 
 def syn(i="u1", **kw):
     n = {"id": i, "kind": "DesignUnit", "layer": "syntax", "snapshotId": "s1", "profileId": "p1",
-         "origin": {"adapter": "x", "inputDigest": "d"}}
+         "origin": {"adapter": "x", "inputDigest": "a" * 64, "sourceSpans": [{"artifactId": "A", "start": 0, "end": 4}]},
+         "quality": "complete", "diagnosticRefs": []}
     n.update(kw)
     return n
 
 
 def intent(i="u1"):
-    return {"id": i, "kind": "DesignUnit", "layer": "intent"}
+    return {"id": i, "kind": "DesignUnit", "layer": "intent", "specVersion": "1", "basis": "docs/89 8.1",
+            "name": "u", "unitKind": "module", "declarationRefs": [], "parameterRefs": [], "portRefs": []}
 
 
 def ref(l, i):
@@ -133,8 +135,9 @@ class CommonRecordTest(unittest.TestCase):
     def test_all_kinds_layers_qualities(self):
         for kind in ("DesignUnit", "Dependency", "Resource"):
             self.assertEqual(validate_record(variant(kind=kind)), [])
-        for layer in ("intent", "elaborated", "evidence"):
+        for layer in ("intent", "elaborated"):
             self.assertEqual(validate_record(variant(layer=layer)), [])
+        self.assertEqual(validate_record(variant(layer="evidence", observation=dict(command="c", input="i", result="r"))), [])
         for quality in ("partial", "unsupported", "unresolved"):
             self.assertEqual(validate_record(variant(quality=quality, diagnosticRefs=["d1"])), [])
 
@@ -187,7 +190,8 @@ class CommonRecordTest(unittest.TestCase):
 
 
 
-ORIGIN = {"adapter": "fixture", "version": "1", "inputDigest": "sha256:0", "sourceSpans": [{"artifactId": "a"}]}
+ORIGIN = {"adapter": "fixture", "version": "1", "inputDigest": "sha256:0",
+          "sourceSpans": [{"artifactId": "a", "start": 0, "end": 1}]}
 
 
 def node(kind, id, **fields):
@@ -200,7 +204,8 @@ def node(kind, id, **fields):
 def bits(id, left=7, right=0, **extra):
     width = str(abs(left - right) + 1)
     return node("Type", id, typeKind="Bits", widthState="known", width=width, signedness="unsigned",
-                logicStates="4-state", dimensions={"packed": [{"left": left, "right": right}], "unpacked": []}, **extra)
+                logicStates="4-state", dimensions={"packed": [{"left": left, "right": right}], "unpacked": []},
+                unit=None, domain=None, **extra)
 
 
 SAMPLES = [
@@ -217,7 +222,7 @@ SAMPLES = [
     node("Process", "pr1", ownerRef="u1", processKind="ff", eventRefs=[], assignmentRefs=["a1"]),
     node("Assignment", "a1", targetRef="sg1", exprRef="x", guardRefs=[], updatePhase="nba", processRef="pr1"),
     node("Domain", "d1", domainKind="clock", signalRef="sg1", edge="posedge", relationRefs=[]),
-    node("Operation", "o1", layer="intent", phaseRefs=[], resourceRefs=["r1"], guardRefs=[], effectRefs=[]),
+    node("Operation", "o1", layer="intent", phaseRefs=[], resourceRefs=[], guardRefs=[], effectRefs=[]),
     node("Resource", "r1", ownerRef="u1", resourceKind="queue", identityKeys=["entry"]),
     node("Dependency", "dp1", fromRef="sg1", toRef="e1", dependencyKind="data", certainty="definite", guardRefs=[]),
 ]
@@ -262,6 +267,13 @@ class NodeTypeTest(unittest.TestCase):
         self.assertIn("origin.reason", paths(n))
         n["origin"]["reason"] = "generated wrapper"
         self.assertEqual(ir.validate_node(n), [])
+
+    def test_generated_reason_field_and_real_digest_are_checked(self):
+        n = copy.deepcopy(SAMPLES[0])
+        n["origin"]["sourceSpans"] = []
+        n["origin"]["generatedReason"] = "implicit net"
+        self.assertEqual(ir.validate_node(n), [])
+        self.assertIn("origin.inputDigest", paths({**SAMPLES[0], "origin": {**ORIGIN, "inputDigest": "none"}}))
 
     def test_instance_definition_or_unresolved_exactly_one(self):
         inst = SAMPLES[1]
@@ -417,16 +429,16 @@ class GraphTest(unittest.TestCase):
         nodes[3]["typeRef"] = "missing"
         nodes[2]["snapshotId"] = "s2"
         result = ir.validate_graph(nodes)
-        self.assertIn("sg1", result["isolated"])
-        self.assertIn("p1x", result["isolated"])
-        self.assertIn("u1", result["valid"] + list(result["isolated"]))
+        self.assertIn(("elaborated", "sg1"), result["isolated"])
+        self.assertIn(("elaborated", "p1x"), result["isolated"])
+        self.assertIn(("elaborated", "u1"), result["valid"] + list(result["isolated"]))
 
     def test_parent_cycle_rejected_but_dependency_cycle_kept(self):
         a = node("Instance", "ia", definitionRef="u1", parentRef="ib", pathSegments=["a"], parameterBindings={})
         b = node("Instance", "ib", definitionRef="u1", parentRef="ia", pathSegments=["b"], parameterBindings={})
         result = ir.validate_graph(copy.deepcopy(SAMPLES) + [a, b])
-        self.assertIn("ia", result["isolated"])
-        self.assertIn("ib", result["isolated"])
+        self.assertIn(("elaborated", "ia"), result["isolated"])
+        self.assertIn(("elaborated", "ib"), result["isolated"])
         d1 = node("Dependency", "x1", fromRef="sg1", toRef="e1", dependencyKind="data", certainty="definite", guardRefs=[])
         d2 = node("Dependency", "x2", fromRef="e1", toRef="sg1", dependencyKind="data", certainty="definite", guardRefs=[])
         result = ir.validate_graph(copy.deepcopy(SAMPLES) + [d1, d2])
@@ -434,7 +446,23 @@ class GraphTest(unittest.TestCase):
 
     def test_duplicate_id_isolated(self):
         result = ir.validate_graph([SAMPLES[0], copy.deepcopy(SAMPLES[0])])
-        self.assertIn("u1", result["isolated"])
+        self.assertIn(("elaborated", "u1"), result["isolated"])
+
+    def test_same_id_in_two_layers_is_kept_for_each_layer(self):
+        syntax_x = node("DesignUnit", "X", layer="syntax", name="x", unitKind="module", declarationRefs=[],
+                        parameterRefs=[], portRefs=[], quality="complete", diagnosticRefs=[])
+        elab_x = dict(syntax_x, layer="elaborated")
+        result = ir.validate_graph([syntax_x, elab_x])
+        self.assertEqual(result["isolated"], {})
+        self.assertEqual(sorted(result["valid"]), [("elaborated", "X"), ("syntax", "X")])
+
+    def test_reference_resolves_only_within_its_layer(self):
+        elab = dict(SAMPLES[0], id="pu", portRefs=[])
+        intent_unit = dict(SAMPLES[0], id="iu", layer="intent", portRefs=["pu"], specVersion="1", basis="1")
+        del intent_unit["snapshotId"], intent_unit["profileId"]
+        result = ir.validate_graph([elab, intent_unit])
+        self.assertIn(("intent", "iu"), result["isolated"])
+        self.assertIn(("elaborated", "pu"), result["valid"])
 
 
 class SchemaTest(unittest.TestCase):
@@ -500,7 +528,7 @@ class ManualCaseReuseTest(unittest.TestCase):
 
 class InsufficientEvidenceTest(unittest.TestCase):
     def _store(self):
-        s = IRStore(); s.add(intent()); s.add(syn()); return s
+        s = IRStore(traces={"T1"}); s.add(intent()); s.add(syn()); return s
 
     def test_structural_mapping_defaults_to_unknown(self):
         s = self._store()
@@ -574,6 +602,133 @@ class IdScopeAnchorApprovalTest(unittest.TestCase):
         self.assertEqual(rules({}), {"IR-FORM"})
         self.assertEqual(rules(variant(quality="unresolved")), {"IR-QUALITY"})
         self.assertEqual(ir.validate_records([variant(snapshotId="s1")], {"d": ("s1", "p1")}), [])
+
+
+class IntentSpecTest(unittest.TestCase):
+    def test_typed_intent_needs_fields_version_and_basis(self):
+        empty = {"id": "x", "kind": "DesignUnit", "layer": "intent"}
+        with self.assertRaises(IRError):
+            IRStore().add(empty)
+        with self.assertRaises(IRError):
+            IRStore().add(dict(intent(), basis=None))
+        with self.assertRaises(IRError):
+            IRStore().add({k: v for k, v in intent().items() if k != "portRefs"})
+        with self.assertRaises(IRError):
+            IRStore().add({k: v for k, v in intent().items() if k != "specVersion"})
+        s = IRStore()
+        s.add(intent())
+        self.assertEqual(s.get("intent", "u1")["basis"], "docs/89 8.1")
+
+    def test_unknown_kind_intent_rejected(self):
+        with self.assertRaises(IRError):
+            IRStore().add({"id": "x", "kind": "Anything", "layer": "intent"})
+
+
+class SyntaxProvenanceTest(unittest.TestCase):
+    def test_syntax_without_spans_needs_generated_reason(self):
+        n = syn()
+        n["origin"]["sourceSpans"] = []
+        with self.assertRaises(IRError):
+            IRStore().add(n)
+        n["origin"]["generatedReason"] = "implicit net"
+        IRStore().add(n)
+
+    def test_span_needs_artifact_start_and_end(self):
+        for span in ({"artifactId": "A"}, {"artifactId": "A", "start": 0}, {"artifactId": "A", "start": 4, "end": 4},
+                     {"artifactId": "", "start": 0, "end": 1}):
+            n = syn()
+            n["origin"]["sourceSpans"] = [span]
+            with self.assertRaises(IRError):
+                IRStore().add(n)
+            self.assertIn("origin.sourceSpans[0]", paths({**copy.deepcopy(SAMPLES[0]), "origin": {**ORIGIN, "sourceSpans": [span]}}))
+
+    def test_span_missing_start_or_end_is_rejected_by_record_check(self):
+        record = variant(origin={**GOOD["origin"], "sourceSpans": [{"artifactId": "A"}]})
+        self.assertEqual(rules(record), {"IR-FORM"})
+
+    def test_analysis_quality_is_required(self):
+        n = syn()
+        del n["quality"]
+        with self.assertRaises(IRError):
+            IRStore().add(n)
+
+
+class EvidenceTest(unittest.TestCase):
+    OBS = {"command": "vsim -c tb", "input": "sha256:abc", "result": "pass"}
+
+    def test_evidence_needs_command_input_and_result(self):
+        with self.assertRaises(IRError):
+            IRStore().add(syn("e1", layer="evidence"))
+        for key in ("command", "input", "result"):
+            obs = dict(self.OBS, **{key: ""})
+            with self.assertRaises(IRError):
+                IRStore().add(syn("e1", layer="evidence", observation=obs))
+        s = IRStore()
+        s.add(syn("e1", layer="evidence", observation=dict(self.OBS)))
+        self.assertEqual(s.get("evidence", "e1")["observation"], self.OBS)
+
+    def test_validate_node_and_record_check_observation(self):
+        node = dict(copy.deepcopy(SAMPLES[0]), layer="evidence")
+        self.assertIn("observation", paths(node))
+        self.assertEqual(ir.validate_node(dict(node, observation=dict(self.OBS))), [])
+        self.assertIn("observation", paths(dict(SAMPLES[0], observation=dict(self.OBS))))
+        self.assertEqual(rules(variant(layer="evidence")), {"IR-EVIDENCE"})
+        self.assertEqual(rules(variant(layer="evidence", observation=dict(self.OBS))), set())
+
+
+class TraceRefTest(unittest.TestCase):
+    def test_trace_basis_must_name_existing_trace(self):
+        s = IRStore(traces={"T1"})
+        s.add(intent())
+        s.add(syn())
+        s.add_mapping({"id": "m1", "fromRef": ref("intent", "u1"), "toRef": ref("syntax", "u1"),
+                       "basis": "trace", "traceRef": "T1"})
+        with self.assertRaises(IRError):
+            s.add_mapping({"id": "m2", "fromRef": ref("intent", "u1"), "toRef": ref("syntax", "u1"),
+                           "basis": "trace", "traceRef": "NO-SUCH-TRACE"})
+        no_trace = IRStore()
+        no_trace.add(intent())
+        no_trace.add(syn())
+        with self.assertRaises(IRError):
+            no_trace.add_mapping({"id": "m3", "fromRef": ref("intent", "u1"), "toRef": ref("syntax", "u1"),
+                                  "basis": "trace", "traceRef": "T1"})
+
+
+class DigestTest(unittest.TestCase):
+    def test_placeholder_digest_rejected(self):
+        for digest in ("none", "d", "ABC", ""):
+            n = syn()
+            n["origin"]["inputDigest"] = digest
+            with self.assertRaises(IRError):
+                IRStore().add(n)
+
+    def test_generated_and_connected_nodes_carry_real_digest(self):
+        out = ir.connect("a", "b", 8, 8, snapshot_id="S1", profile_id="P1", reason="t")["connection"]
+        self.assertRegex(out["origin"]["inputDigest"], r"^[a-f0-9]{64}$")
+        IRStore().add(out)
+        gen = ir.make_node("Signal", [], "gen", snapshotId="s", profileId="p")
+        self.assertRegex(gen["origin"]["inputDigest"], r"^[a-f0-9]{64}$")
+        IRStore().add(dict(gen, quality="complete", diagnosticRefs=[]))
+
+
+class TypeUnitDomainTest(unittest.TestCase):
+    def test_unit_and_domain_are_explicit(self):
+        self.assertEqual(ir.validate_node(bits("a")), [])
+        self.assertEqual(ir.validate_node({**bits("a"), "unit": "ns", "domain": "clk"}), [])
+        self.assertIn("unit", paths({**bits("a"), "unit": ""}))
+        self.assertIn("domain", paths({**bits("a"), "domain": "  "}))
+        self.assertIn("domain", paths({k: v for k, v in bits("a").items() if k != "domain"}))
+
+
+class ManualCaseCarryTest(unittest.TestCase):
+    def test_initial_source_and_profile_are_kept(self):
+        data = json.loads(CASES.read_text(encoding="utf8"))
+        nodes = ir.load_manual_cases(CASES)
+        for raw, n in zip(data["cases"], nodes):
+            self.assertEqual(n["initial"], raw.get("initial"))
+            self.assertEqual(n["source"], data["source"])
+            self.assertEqual(n["profile"], data["profile"])
+        self.assertEqual(nodes[0]["initial"], "Full (8)")
 
 
 if __name__ == "__main__":
