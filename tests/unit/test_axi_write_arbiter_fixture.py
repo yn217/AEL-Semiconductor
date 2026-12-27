@@ -14,7 +14,6 @@ def records(folder):
 
 
 class AxiWriteArbiterFixtureTest(unittest.TestCase):
-    @unittest.expectedFailure
     def test_draft_fixture_resolves_without_claiming_approval(self):
         result = subprocess.run([sys.executable, 'sael.py', '--project', 'examples/axi_write_arbiter',
                                  '--format', 'json', 'check'], cwd=ROOT,
