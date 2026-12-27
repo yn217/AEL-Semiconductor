@@ -40,6 +40,7 @@ import {setupArtifactTabs} from '../components/artifact-tabs.js'
 import {syncMarkdownCellTabStops} from '../components/markdown-cell-navigation.mjs'
 import {paneFocusShortcut,focusSourcePane} from '../features/spec-rtl/source-window.mjs'
 import {createCommandRegistry} from '../state/command-registry.mjs'
+import {PALETTE_SCOPES,paletteCommands,paletteTarget,samePaletteTarget} from '../state/palette-scope.mjs'
 import {setupLinkOverlay} from '../rendering/link-overlay.js'
 import {setupAnchorScrollSync,createScrollAnchorResolver} from '../rendering/anchor-scroll-sync.mjs'
 import {traceEndpointGroups,candidateRanges,visibleLineWindow,visibleSpanElements,sourceRangePoint,createSourceRowCache,createRowGeometry,createTracePageCache,createTraceSourceIndex} from '../rendering/trace-edges.mjs'
@@ -5676,25 +5677,74 @@ window.addEventListener('sael:source-jump',async event=>{
 let relatedNavigation=null
 const quickOpen=document.createElement('dialog')
 quickOpen.id='quick-open'
-quickOpen.setAttribute('aria-label','ファイル・要求・パタンを開く')
-quickOpen.innerHTML='<header><strong>ファイル・要求・パタンを開く</strong><button data-close>閉じる</button></header>'+
-  '<input type="search" aria-label="ID・名前で検索" placeholder="ID・名前で検索"><p role="status"></p><div data-results></div>'
+quickOpen.setAttribute('aria-label','検索と操作')
+quickOpen.innerHTML='<header><strong>検索と操作</strong><button data-close>閉じる</button></header>'+
+  '<p data-context></p><label>検索範囲 <select data-scope></select></label>'+
+  '<input type="search" aria-label="ID・名前・操作で検索" placeholder="ID・名前・操作で検索"><p role="status"></p><div data-results></div>'+
+  '<footer><button data-prev>前の100件</button> <button data-next>次の100件</button></footer>'
 document.body.append(quickOpen)
 const quickInput=quickOpen.querySelector('input'), quickResults=quickOpen.querySelector('[data-results]')
-let quickTicket=0, quickTimer
+const quickScope=quickOpen.querySelector('[data-scope]')
+for(const [value,label] of PALETTE_SCOPES)quickScope.add(new Option(label,value))
+let quickTicket=0, quickTimer,quickOffset=0,quickTotal=0
+function quickContext(){
+  const owner=rightKind==='rtl'?(pinned||current):current
+  return {relatedTarget:owner?owner.id+' · '+rightKind:null}
+}
+function openQuick(scope='all'){
+  quickOffset=0;quickScope.value=scope
+  quickOpen.showModal();quickInput.focus();quickInput.select();searchQuick()
+}
+function quickButtons(){
+  quickOpen.querySelector('[data-prev]').disabled=quickOffset===0
+  quickOpen.querySelector('[data-next]').disabled=quickOffset+100>=quickTotal
+}
+function appendQuickCommands(){
+  const context=quickContext()
+  const rows=paletteCommands(paneCommands,context,quickInput.value)
+  for(const command of rows){
+    const button=document.createElement('button')
+    button.textContent=command.label+' · '+command.scope+' · '+paletteTarget(command,context)+
+      (command.binding?' · '+command.binding:'')+(command.reason?' · '+command.reason:'')
+    button.disabled=command.status!=='enabled'
+    button.onclick=async()=>{
+      const now=quickContext()
+      if(!samePaletteTarget(command,context,now)){
+        searchQuick();setStatus(quickOpen.querySelector('[role=status]'),'対象が変わりました。操作を選び直してください。');return
+      }
+      if(paneCommands.describe(command.id,now).status!=='enabled'){searchQuick();return}
+      quickOpen.close()
+      await paneCommands.run(command.id,now)
+    }
+    quickResults.append(button)
+  }
+  return rows.length
+}
 function searchQuick(){
-  const ticket=++quickTicket, term=quickInput.value
+  const ticket=++quickTicket, term=quickInput.value,scope=quickScope.value
+  const context=quickContext()
+  quickOpen.querySelector('[data-context]').textContent=snapshot.projectId+' / '+snapshot.profileId+' / '+snapshot.snapshotId+
+    ' · '+(context.relatedTarget||'対象なし')+' · 登録済みの要求・検証パタン・比較ファイル'
   setStatus(quickOpen.querySelector('[role=status]'),'',{loading:true})
   quickResults.replaceChildren()
+  const commands=['all','commands'].includes(scope)&&quickOffset===0?appendQuickCommands():0
+  quickTotal=0;quickButtons()
   clearTimeout(quickTimer)
-  quickTimer=setTimeout(()=>worker.postMessage({type:'palette-search',ticket,term}),80)
+  if(scope==='commands'){
+    setStatus(quickOpen.querySelector('[role=status]'),commands+' 件の操作');return
+  }
+  quickTimer=setTimeout(()=>worker.postMessage({type:'palette-search',ticket,term,scope,offset:quickOffset}),80)
 }
-quickInput.oninput=searchQuick
+quickInput.oninput=quickScope.onchange=()=>{quickOffset=0;searchQuick()}
+quickOpen.querySelector('[data-prev]').onclick=()=>{quickOffset=Math.max(0,quickOffset-100);searchQuick()}
+quickOpen.querySelector('[data-next]').onclick=()=>{if(quickOffset+100<quickTotal){quickOffset+=100;searchQuick()}}
 quickInput.onkeydown=e=>{
-  if(e.key==='Enter'){e.preventDefault();quickResults.querySelector('button')?.click()}
-  if(e.key==='ArrowDown'){e.preventDefault();quickResults.querySelector('button')?.focus()}
+  if(e.isComposing||e.keyCode===229)return
+  if(e.key==='Enter'){e.preventDefault();quickResults.querySelector('button:not(:disabled)')?.click()}
+  if(e.key==='ArrowDown'){e.preventDefault();quickResults.querySelector('button:not(:disabled)')?.focus()}
 }
 quickOpen.querySelector('[data-close]').onclick=()=>quickOpen.close()
+quickOpen.addEventListener('close',()=>{clearTimeout(quickTimer);quickTicket++})
 async function openCatalogItem(id,impact=null){
       const controller=quickIntents.begin()
       const item=db.get(id)||known.get(id)||(impact?{id,kind:'VerificationPattern'}:null)
@@ -5767,12 +5817,14 @@ async function openCatalogItem(id,impact=null){
 
 worker.addEventListener('message',({data})=>{
   if(data?.type!=='palette-search'||data.ticket!==quickTicket||!quickOpen.open)return
-  setStatus(quickOpen.querySelector('[role=status]'),data.total+' 件（先頭100件）')
+  quickTotal=data.total;quickButtons()
+  setStatus(quickOpen.querySelector('[role=status]'),'検索結果 '+data.total+' 件'+
+    (data.total?' · '+(data.offset+1)+'–'+Math.min(data.offset+100,data.total)+' 件を表示':' · 現在の範囲に一致する登録はありません。'))
   for(const id of data.ids){
     const item=db.get(id)||known.get(id)
     if(!item)continue
     const button=document.createElement('button')
-    button.textContent=[item.kind==='Artifact'?item.artifactKind:item.kind,id,item.path||item.title].join(' · ')
+    button.textContent=['開く',item.kind==='Artifact'?item.artifactKind:item.kind,id,item.path||item.title].join(' · ')
     button.onclick=()=>openCatalogItem(id)
     quickResults.append(button)
   }
@@ -5933,7 +5985,7 @@ document.onkeydown=e=>{
   }
   if((e.ctrlKey||e.metaKey)&&!e.shiftKey&&e.key.toLowerCase()==='p'){
     e.preventDefault()
-    quickOpen.showModal();quickInput.focus();quickInput.select();searchQuick()
+    quickOffset=0;openQuick()
     return
   }
   if(e.altKey&&(e.key==='ArrowLeft'||e.key==='ArrowRight')){
@@ -5982,9 +6034,7 @@ try{shortcutStorage=localStorage}catch{}
 const paneCommands=createCommandRegistry({storage:shortcutStorage})
 installDialogFocusRestoration(document)
 for(const [id,label,binding,enabled,execute] of [
-  ['search.global','全体検索','Ctrl+Shift+F',()=>!quickOpen.open,()=>{
-    quickOpen.showModal();quickInput.focus();quickInput.select();searchQuick()
-  }],
+  ['search.global','全体検索','Ctrl+Shift+F',()=>!quickOpen.open,()=>{quickOffset=0;openQuick()}],
   ['related.next','次の関連','F8',()=>['rtl','sva','test'].includes(rightKind),()=>stepRelated(1)],
   ['related.previous','前の関連','Shift+F8',()=>['rtl','sva','test'].includes(rightKind),()=>stepRelated(-1)],
   ['popup.close','ポップアップを閉じる','Escape',()=>!!document.querySelector('details[open].command-menu'),()=>{
@@ -5992,11 +6042,19 @@ for(const [id,label,binding,enabled,execute] of [
     if(menu){menu.open=false;menu.querySelector('summary')?.focus()}
   }]
 ])paneCommands.register({id,label,scope:'workbench',ariaLabel:label,defaultBinding:binding,
-  enabledPredicate:enabled,execute})
+  palette:id.startsWith('related.'),target:id.startsWith('related.')?'related':null,
+  disabledReason:'RTL・SVA・テストコードの比較時に利用できます。',enabledPredicate:enabled,execute})
 for(const [side,label,binding] of [['spec','仕様へ','Ctrl+Alt+1'],['right','比較へ','Ctrl+Alt+2']]){
   paneCommands.register({id:'pane.'+side,label,scope:'workbench',ariaLabel:label,
-    defaultBinding:binding,enabledPredicate:()=>true,execute:()=>goToSourcePane(side)})
+    defaultBinding:binding,palette:true,target:side,enabledPredicate:()=>true,execute:()=>goToSourcePane(side)})
   $('focus-'+side).onclick=()=>void paneCommands.run('pane.'+side)
+}
+paneCommands.register({id:'search.commands',label:'コマンドパレット',scope:'workbench',ariaLabel:'コマンドパレット',
+  defaultBinding:'Ctrl+K',enabledPredicate:()=>!quickOpen.open,execute:()=>openQuick('commands')})
+for(const [label,scope] of [['検索を開く','all'],['コマンドパレット','commands']]){
+  const button=document.createElement('button')
+  button.textContent=label;button.onclick=()=>openQuick(scope)
+  $('ai-open').before(button)
 }
 const shortcutSettings=document.createElement('fieldset')
 shortcutSettings.className='pane-shortcut-settings'

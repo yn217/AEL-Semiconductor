@@ -67,6 +67,17 @@ export function createCommandRegistry({storage=null,reserved=[]}={}){
     try{enabled=command.enabledPredicate(context)}catch{return 'unknown'}
     return enabled===true?'enabled':enabled===false?'disabled':'unknown'
   }
+  function describe(id,context={}){
+    const command=commands.get(id),status=availability(id,context)
+    if(!command)return {id,status,reason:'操作が登録されていません。'}
+    let reason=''
+    if(status!=='enabled'){
+      try{reason=typeof command.disabledReason==='function'?command.disabledReason(context):command.disabledReason||''}catch{}
+      if(!reason)reason=status==='unknown'?'操作の利用可否を確認できません。':'現在の作業では実行できません。'
+    }
+    return {id,label:command.label,scope:command.scope,status,reason,binding:binding(id),
+      palette:command.palette===true,target:command.target||null}
+  }
   async function execute(id,context){
     return {status:'executed',id,result:await commands.get(id).execute(context)}
   }
@@ -124,7 +135,7 @@ export function createCommandRegistry({storage=null,reserved=[]}={}){
     overrides=rest
     return {ok:true}
   }
-  return {register,run,handleKey,setBinding,resetBinding,binding,
+  return {register,run,handleKey,setBinding,resetBinding,binding,describe,
     get:id=>commands.get(id),list:()=>[...commands.values()],
     defaultConflicts:()=>[...commands.keys()].filter(id=>binding(id)&&conflicts(id,binding(id)).length)}
 }

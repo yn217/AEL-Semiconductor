@@ -60,6 +60,7 @@ MOVED = {
     "code-minimap.mjs": "rendering/code-minimap.mjs",
     "combination-navigation.mjs": "state/combination-navigation.mjs",
     "command-registry.mjs": "state/command-registry.mjs",
+    "palette-scope.mjs": "state/palette-scope.mjs",
     "compare-presets.mjs": "features/spec-rtl/compare-presets.mjs",
     "configuration-contract.mjs": "features/contracts/configuration-contract.mjs",
     "connection.mjs": "services/connection.mjs",
