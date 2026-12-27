@@ -372,6 +372,24 @@
   {"old_path": "residual_transaction.py", "new_path": "src/sael/review/residual_transaction.py", "old_path_now": "compat-wrapper", "subpackage": "review"},
   {"old_path": "run_ledger.py", "new_path": "src/sael/verification/run_ledger.py", "old_path_now": "compat-wrapper", "subpackage": "verification"},
   {"old_path": "run_workbench.py", "new_path": "src/sael/verification/run_workbench.py", "old_path_now": "compat-wrapper", "subpackage": "verification"}
+,
+  {"old_path": "context_staleness.py", "new_path": "src/sael/core/context_staleness.py", "old_path_now": "compat-wrapper", "subpackage": "core"},
+  {"old_path": "eda_capability.py", "new_path": "src/sael/core/eda_capability.py", "old_path_now": "compat-wrapper", "subpackage": "core"},
+  {"old_path": "plugin_candidate.py", "new_path": "src/sael/core/plugin_candidate.py", "old_path_now": "compat-wrapper", "subpackage": "core"},
+  {"old_path": "plugin_manifest.py", "new_path": "src/sael/core/plugin_manifest.py", "old_path_now": "compat-wrapper", "subpackage": "core"},
+  {"old_path": "sec032_metric_cards.py", "new_path": "src/sael/core/sec032_metric_cards.py", "old_path_now": "compat-wrapper", "subpackage": "core"},
+  {"old_path": "subscription_status.py", "new_path": "src/sael/core/subscription_status.py", "old_path_now": "compat-wrapper", "subpackage": "core"},
+  {"old_path": "token_budget.py", "new_path": "src/sael/core/token_budget.py", "old_path_now": "compat-wrapper", "subpackage": "core"},
+  {"old_path": "usability_eval.py", "new_path": "src/sael/core/usability_eval.py", "old_path_now": "compat-wrapper", "subpackage": "core"},
+  {"old_path": "visual_cognition.py", "new_path": "src/sael/core/visual_cognition.py", "old_path_now": "compat-wrapper", "subpackage": "core"},
+  {"old_path": "impact_evidence_reuse.py", "new_path": "src/sael/analysis/impact_evidence_reuse.py", "old_path_now": "compat-wrapper", "subpackage": "analysis"},
+  {"old_path": "structured_mutation.py", "new_path": "src/sael/analysis/structured_mutation.py", "old_path_now": "compat-wrapper", "subpackage": "analysis"},
+  {"old_path": "source_index.py", "new_path": "src/sael/source/source_index.py", "old_path_now": "compat-wrapper", "subpackage": "source"},
+  {"old_path": "snapshot_projection.py", "new_path": "src/sael/source/snapshot_projection.py", "old_path_now": "compat-wrapper", "subpackage": "source"},
+  {"old_path": "eda_adapter.py", "new_path": "src/sael/integration/eda_adapter.py", "old_path_now": "compat-wrapper", "subpackage": "integration"},
+  {"old_path": "elaboration_adapter.py", "new_path": "src/sael/integration/elaboration_adapter.py", "old_path_now": "compat-wrapper", "subpackage": "integration"},
+  {"old_path": "external_integration.py", "new_path": "src/sael/integration/external_integration.py", "old_path_now": "compat-wrapper", "subpackage": "integration"},
+  {"old_path": "evidence.py", "new_path": "src/sael/verification/evidence.py", "old_path_now": "compat-wrapper", "subpackage": "verification"}
  ],
  "not_moved": "All other root-level modules remain in place and are shipped via py-modules in pyproject.toml. Which subpackage each belongs to is not specified, so no assignment is guessed."
 }
