@@ -70,16 +70,37 @@ export function setupVerificationSources(button,{request,snapshot,getSelection=(
           if(result.stale)throw Error('原文が失効しています。')
           syntax.replaceChildren(node('small','構文候補 · 実行時接続・動作・PASS は未確認'+
             (result.conditional?' · 条件付き構文あり':'')+(result.parseDiagnostics?' · 構文診断あり':'')))
+          const jumpTo=span=>{
+            dialog.close()
+            window.dispatchEvent(new CustomEvent('sael:source-jump',{detail:{artifact:ctx.artifactId,
+              span,search:true,relatedIds:[ctx.patternId]}}))
+          }
           for(const row of result.items){
-            const parts=kind==='sva'?Object.entries(row.components||{}).filter(([key])=>key!=='temporal')
-              .map(([key,value])=>key+'='+String(value?.text??value??'未解決')):[row.role||row.category||'']
-            const jump=node('button',[row.kind,...parts,row.name||'',row.scope||'', 'L'+row.span.startLine].filter(Boolean).join(' · '))
-            jump.onclick=()=>{
-              dialog.close()
-              window.dispatchEvent(new CustomEvent('sael:source-jump',{detail:{artifact:ctx.artifactId,
-                span:row.span,search:true,relatedIds:[ctx.patternId]}}))
+            const item=node('details',''), caption=node('summary',
+              [row.kind,row.role||row.category||'',row.name||'',row.scope||'', 'L'+row.span.startLine].filter(Boolean).join(' · '))
+            const jump=node('button','構文へ移動');jump.onclick=()=>jumpTo(row.span)
+            item.append(caption,jump)
+            if(kind==='sva'){
+              for(const [key,value] of Object.entries(row.components||{})){
+                if(key==='temporal'){
+                  for(const part of value||[]){
+                    const link=node('button',part.kind+' · '+part.text)
+                    link.onclick=()=>jumpTo(part.span);item.append(link)
+                  }
+                }else if(value?.span){
+                  const link=node('button',key+' · '+value.text+(value.truncated?' …':''))
+                  link.onclick=()=>jumpTo(value.span);item.append(link)
+                }else if(typeof value==='string')item.append(node('p',key+' · '+value))
+              }
+              if(row.reference){
+                const ref=row.reference
+                if(ref.span){
+                  const link=node('button','宣言候補 · '+ref.name)
+                  link.onclick=()=>jumpTo(ref.span);item.append(link)
+                }else item.append(node('p','宣言参照未解決 · '+ref.name))
+              }
             }
-            syntax.append(jump)
+            syntax.append(item)
           }
           if(result.truncated)syntax.append(node('p','表示上限に達しました。'))
           if(!result.total)syntax.append(node('p','この範囲の構文候補はありません。'))
