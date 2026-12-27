@@ -239,7 +239,7 @@ export function setupSpecReview(button, {request, snapshot, getRequirement}) {
   for (const name of ['state', 'priority', 'order']) el(name).onchange = () => { queueId = null; load() }
   el('prev').onclick = () => load(Math.max(0, offset - 50))
   el('next').onclick = () => { if (next !== null) load(next) }
-  dialog.addEventListener('close', () => { previewController?.abort(); previewGeneration++ })
+  dialog.addEventListener('close', () => { previewController?.abort(); previewGeneration++; generation++ })
   el('close').onclick = () => dialog.close()
   el('restart').onclick = () => { queueId = null; load() }
   el('return').onclick = () => {
@@ -321,6 +321,7 @@ export function setupSpecReview(button, {request, snapshot, getRequirement}) {
         approvedScope:action === 'approve' ? [ob.reviewKind] : null,
         key:draft.key, confirmed:true}})
       drafts.delete(ob.id); history.remove(ob.id); sessionDrafts.remove(ob)
+      if (!dialog.open) return
       const recordedIndex = page?.items.findIndex(entry => entry.obligation.id === ob.id) ?? -1
       if (recordedIndex >= 0) page.items[recordedIndex] = {...page.items[recordedIndex], obligation:recorded}
       if (advance) {
