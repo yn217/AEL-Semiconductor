@@ -215,12 +215,12 @@
       "stage": "M2",
       "target": "DEV-019",
       "scope": "full",
-      "verification": "not_run",
-      "targetCommit": "c1dd32c3",
+      "verification": "partial",
+      "targetVersion": "f0cf024e + 作業ツリー（未コミット）",
       "environment": "Windows 10 Home 10.0.19045 / Git Bash / Python 3.10.9 / 実ブラウザなし",
-      "reproduction": "python -m unittest discover -s tests -p test_combination_skeletons.py",
-      "executionResult": "関連試験 7 tests OK（中断・再開と完了3段階の製品経路を含む）",
-      "unmetReason": "lease切れ・停止再起動の全条件を正式に判定していない。独立レビュー未実施"
+      "reproduction": "python -m unittest discover -s tests -p test_exploration_work_cli.py ; python -m unittest discover -s tests -p test_combination_skeletons.py ; python -m unittest discover -s tests -p test_exploration_queue.py ; python -m unittest discover -s tests -p test_exploration_resume.py ; python -m unittest discover -s tests -p test_operation_enumeration_recovery.py",
+      "executionEvidence": "test_exploration_work_cli.py 15 OK（sleepを使う既存試験を含む）、test_combination_skeletons.py 8 OK、test_exploration_queue.py 29 OK、test_exploration_resume.py 3 OK、test_operation_enumeration_recovery.py 1 OK",
+      "unmetReason": "予算切れ後の再開は未実装（計画のmaxCasesは固定。再開には新しいplan版が必要）。作業結果の受理とreceiptの同一transaction化は未実装（#26）。製品APIとWorkbenchの通し確認なし。独立レビュー未実施"
     },
     {
       "id": "EXP-AT-05",
@@ -229,11 +229,12 @@
       "target": "DEV-019",
       "scope": "full",
       "verification": "not_run",
-      "targetCommit": "c1dd32c3",
+      "targetVersion": "f0cf024e + 作業ツリー（未コミット）",
       "environment": "Windows 10 Home 10.0.19045 / Git Bash / Python 3.10.9 / 実ブラウザなし",
       "reproduction": "新plan版の作成とCLI/APIでの差分再評価は未実装のため再現手順なし",
+      "executionEvidence": "入力版変更の拒否とstale化のみ確認（test_exploration_work_cli.py）。差分再評価の実行証拠なし",
       "executionResult": "未実行",
-      "unmetReason": "plan revisionは1固定（combination_skeletons.py）。reevaluation_diffは製品経路から呼ばれない"
+      "unmetReason": "plan revisionは1固定（combination_skeletons.py）。reevaluation_diffは製品経路から呼ばれない。仕様判断（新plan版の作成手順）が必要"
     },
     {
       "id": "EXP-AT-06",
@@ -286,12 +287,13 @@
       "stage": "M2",
       "target": "DEV-019",
       "scope": "manual_only",
-      "verification": "not_run",
-      "targetCommit": "c1dd32c3",
+      "verification": "partial",
+      "targetVersion": "f0cf024e + 作業ツリー（未コミット）",
       "environment": "Windows 10 Home 10.0.19045 / Git Bash / Python 3.10.9 / 実ブラウザなし",
-      "reproduction": "予算切れ・blocked・failedの独立継続を確認する試験は本作業で未実行",
-      "executionResult": "未実行",
-      "unmetReason": "完了偽装なしの3段階表示はCLI/JSONのみ。Workbenchと独立試験が未実施"
+      "reproduction": "python -m unittest discover -s tests -p test_exploration_work_cli.py",
+      "executionEvidence": "test_exploration_work_cli.py 15 OK（予算切れpartial、blocked/failedの後も次項目を取得、明示retryでqueuedへ、pause/resume）",
+      "executionResult": "CLI経路で確認。予算切れ後の再開は未確認",
+      "unmetReason": "予算切れ後の再開（新plan版）が未実装。Workbenchの表示と独立試験が未実施"
     },
     {
       "id": "GREV-AT-01",

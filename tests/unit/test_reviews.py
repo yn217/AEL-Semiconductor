@@ -295,6 +295,25 @@ class ReviewTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.write(self.body)
 
+    def _requirement_body(self, model):
+        state = reviews.describe(model, model.records["REQ-FIFO-001"])
+        return dict(profileId=model.profile, expectedSnapshotId=model.snapshot_id, targetId="REQ-FIFO-001",
+                    targetDigest=state["targetDigest"], decision="approved", reason="Matches the specification text")
+
+    def test_requirement_approves_against_specification_anchor(self):
+        self.assertTrue(reviews.describe(self.model, self.model.records["REQ-FIFO-001"])["canApprove"])
+        self.write(self._requirement_body(self.model))
+
+    def test_rtl_only_requirement_cannot_be_approved(self):
+        path = self.project / ".sael" / "requirements" / "REQ-FIFO-001.json"
+        requirement = json.loads(path.read_text(encoding="utf8"))
+        requirement["sourceAnchors"] = ["ANC-RTL-WR-GUARD"]
+        path.write_text(json.dumps(requirement), encoding="utf8")
+        self.reload()
+        self.assertFalse(reviews.describe(self.model, self.model.records["REQ-FIFO-001"])["canApprove"])
+        with self.assertRaises(ValueError):
+            self.write(self._requirement_body(self.model))
+
     def test_changed_spec_source_invalidates_trace_approval(self):
         review_id = self.write(self.body)
         self.reload()

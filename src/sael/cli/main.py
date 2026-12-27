@@ -111,7 +111,9 @@ def parse(argv):
     skeletons.add_argument("--start", help="decimal ordinal for --inspect")
     skeletons.add_argument("--compare-current", action="store_true", help="with --inspect, compare frozen and current inputs")
     skeletons.add_argument("--size", type=int, default=100)
-    skeletons.add_argument("--work", choices=["acquire", "commit", "finalize"], help="work step on --run-id (needs --request-id)")
+    skeletons.add_argument("--max-cases", help="decimal run budget (maxCases) fixed at creation; not the denominator")
+    skeletons.add_argument("--work", choices=["acquire", "commit", "finalize", "retry", "pause", "resume"],
+                           help="work step on --run-id (needs --request-id)")
     skeletons.add_argument("--request-id", help="idempotency ID for --work; resend it after a lost response")
     skeletons.add_argument("--at-ordinal", help="expected enumeration cursor; retry the same ordinal and size after a lost response")
     skeletons.add_argument("--token", help="lease token for acquire/commit (unique per attempt)")
@@ -471,6 +473,8 @@ def execute(args):
             raise ValueError("--work requires --run-id and --request-id and not --inspect")
         if args.at_ordinal is not None and (not args.run_id or args.inspect or args.work):
             raise ValueError("--at-ordinal requires --run-id and cannot be used with --inspect or --work")
+        if args.max_cases is not None and (not args.run_id or args.inspect or args.work):
+            raise ValueError("--max-cases requires --run-id and cannot be used with --inspect or --work")
         if args.run_id is not None:
             from contextlib import closing
             from sael.combination.combination_skeletons import compare_run, inspect_run, register_page, work_run
@@ -492,17 +496,22 @@ def execute(args):
                 elif args.work:
                     if not path.is_file():
                         raise ValueError("No local operation queue")
-                    params = dict(token=args.token, leaseSeconds=args.lease_seconds) if args.work == "acquire" else \
-                        dict(targetKey=args.target_key, token=args.token, status=args.result, output=args.work_output) \
-                        if args.work == "commit" else dict(budgetStopped=args.budget_stopped)
+                    if args.work == "acquire":
+                        params = dict(token=args.token, leaseSeconds=args.lease_seconds)
+                    elif args.work == "commit":
+                        params = dict(targetKey=args.target_key, token=args.token, status=args.result, output=args.work_output)
+                    elif args.work == "retry":
+                        params = dict(targetKey=args.target_key)
+                    else:
+                        params = dict(budgetStopped=args.budget_stopped)
                     with closing(queue.open_queue(path)) as conn:
-                        data = work_run(m, conn, args.run_id, args.request_id, args.work, params)
+                        data = work_run(m, entries, args.kind, operations, conn, args.run_id, args.request_id, args.work, params)
                 else:
                     path.parent.mkdir(exist_ok=True)
                     loader.safe_path(m.root, ".sael-workbench/operation-exploration.sqlite")
                     with closing(queue.open_queue(path)) as conn:
                         data = register_page(m, entries, args.kind, operations, conn, args.run_id, args.size,
-                                             at_ordinal=args.at_ordinal)
+                                             at_ordinal=args.at_ordinal, budget=args.max_cases)
             except queue.QueueError as exc:
                 raise ValueError(str(exc)) from exc
         else:

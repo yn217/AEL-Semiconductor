@@ -13,6 +13,7 @@ from pathlib import Path
 
 import model_loader as loader
 import security_confidentiality
+import source_completeness
 import verification_pattern_detail as vpd
 
 
@@ -158,6 +159,11 @@ def _parent_exists(model, item):
     return not parent or parent in model.records
 
 
+def _lacks_specification_basis(model, item):
+    return item.get("kind") == "Requirement" and not source_completeness.anchor_basis(
+        model, item.get("sourceAnchors", []))["approvable"]
+
+
 _TRACE_REVIEW_FIELDS = ("from", "to", "relation", "role", "rationale", "anchors", "scope")
 
 
@@ -198,7 +204,8 @@ def describe(model, trace, *, include_digest=True):
                    and model.profile in loader.profiles(trace)
                    and trace.get("lifecycle") != "deprecated"
                    and set(trace.get("sourceAnchors", [])) <= model.resolved)
-    allowed = allowed and model.review_sources_resolved(key) and _parent_exists(model, trace)
+    allowed = (allowed and model.review_sources_resolved(key) and _parent_exists(model, trace)
+               and not _lacks_specification_basis(model, trace))
     state = "proposed"
     try:
         previous = _history(model, key)
@@ -273,6 +280,8 @@ def _review(model, body):
             raise ValueError("Trace is invalid or its anchors are unresolved")
         if item["lifecycle"] == "deprecated" or not model.review_sources_resolved(key) or not _parent_exists(model, item):
             raise ValueError("Inactive or unresolved target")
+        if _lacks_specification_basis(model, item):
+            raise ValueError("Requirement needs specification evidence; RTL anchors alone cannot approve it")
         if item["kind"] == "VerificationPattern" and any(vpd.is_tbd(c.get("expected")) for c in item.get("expected", [])):
             raise ValueError("Pattern has TBD expected values and cannot be approved")
     reviewer = getpass.getuser()

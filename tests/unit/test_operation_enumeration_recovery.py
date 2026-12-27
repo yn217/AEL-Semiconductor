@@ -34,19 +34,19 @@ class OperationRecoveryTest(unittest.TestCase):
             with closing(queue.open_queue(path)) as db:
                 page = register_page(model, entries, 'ordered_pair', ops, db, 'R', 2, at_ordinal='0')
                 self.assertEqual(page['progress']['enumerated'], '2')
-                old = work_run(model, db, 'R', 'acquire-old', 'acquire', dict(token='old', leaseSeconds=1),
+                old = work_run(model, entries, 'ordered_pair', ops, db, 'R', 'acquire-old', 'acquire', dict(token='old', leaseSeconds=1),
                                '2026-01-01T00:00:00Z')['response']['item']
             with closing(queue.open_queue(path)) as db:
-                new = work_run(model, db, 'R', 'acquire-new', 'acquire', dict(token='new', leaseSeconds=30),
+                new = work_run(model, entries, 'ordered_pair', ops, db, 'R', 'acquire-new', 'acquire', dict(token='new', leaseSeconds=30),
                                '2026-01-01T00:00:02Z')['response']['item']
                 self.assertEqual(old['targetKey'], new['targetKey'])
                 self.assertEqual(new['attempt'], 2)
                 commit = dict(targetKey=new['targetKey'], token='new', status='proposed', output='{"x":1}')
                 with self.assertRaises(queue.QueueError):
-                    work_run(model, db, 'R', 'late', 'commit', dict(commit, token='old'), '2026-01-01T00:00:02Z')
-                first = work_run(model, db, 'R', 'commit', 'commit', commit, '2026-01-01T00:00:03Z')
+                    work_run(model, entries, 'ordered_pair', ops, db, 'R', 'late', 'commit', dict(commit, token='old'), '2026-01-01T00:00:02Z')
+                first = work_run(model, entries, 'ordered_pair', ops, db, 'R', 'commit', 'commit', commit, '2026-01-01T00:00:03Z')
             with closing(queue.open_queue(path)) as db:
-                retry = work_run(model, db, 'R', 'commit', 'commit', commit, '2026-01-01T00:00:04Z')
+                retry = work_run(model, entries, 'ordered_pair', ops, db, 'R', 'commit', 'commit', commit, '2026-01-01T00:00:04Z')
                 self.assertEqual(first['response'], retry['response'])
                 self.assertEqual(queue.progress(db, 'R')['enumerated'], '2')
                 self.assertEqual(db.execute("SELECT COUNT(*) FROM exploration_item WHERE status='proposed'").fetchone()[0], 1)

@@ -188,8 +188,65 @@ class ResumeThroughCliTests(unittest.TestCase):
         self.assertEqual(self.p.rows("SELECT COUNT(*) FROM exploration_item WHERE status='stale'"), [(4,)])
         self.assertEqual(self.p.rows("SELECT COUNT(*) FROM exploration_attempt WHERE result='stale'"), [(1,)])
         late = self.p.work("c-old", "commit", "--token", "t1", "--target-key", held["targetKey"], "--result", "proposed", ok=False)
-        self.assertIn("Lease is not held", late.stderr + late.stdout)
+        self.assertIn("Run is no longer active", late.stderr + late.stdout)
         self.assertEqual(self.p.work("f1", "finalize")["response"]["state"], "stale")
+
+    def test_catalog_change_without_reregistration_stales_the_run_at_the_next_work_step(self):
+        self.p.run(["--size", "4"])
+        held = self.p.work("a1", "acquire", "--token", "t1")["response"]["item"]
+        catalog = self.p.dir / "analysis/catalog-test.json"
+        data = json.loads(catalog.read_text(encoding="utf8"))
+        data["catalog"][0]["title"] += " revised"
+        catalog.write_text(json.dumps(data), encoding="utf8")
+        refused = self.p.work("a2", "acquire", "--token", "t2", ok=False)
+        self.assertIn("Run input changed", refused.stderr + refused.stdout)
+        self.assertEqual(self.p.rows("SELECT state FROM exploration_run WHERE run_id='R'"), [("stale",)])
+        self.assertEqual(self.p.rows("SELECT COUNT(*) FROM exploration_item WHERE status='stale'"), [(4,)])
+        late = self.p.work("c-old", "commit", "--token", "t1", "--target-key", held["targetKey"], "--result", "proposed", ok=False)
+        self.assertIn("Run is no longer active", late.stderr + late.stdout)
+        self.assertEqual(self.p.rows("SELECT COUNT(*) FROM exploration_attempt WHERE result='proposed'"), [(0,)])
+
+
+class OperatorControlCliTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.p = Project(self.temp.name)
+        self.p.assertion = self
+        self.p.run(["--size", "4"])
+
+    def test_pause_waits_for_the_live_lease_and_resume_hands_out_work_again(self):
+        self.p.work("r0", "resume", ok=False)
+        held = self.p.work("a1", "acquire", "--token", "t1")["response"]["item"]
+        self.assertEqual(self.p.work("p1", "pause")["response"]["state"], "pausing")
+        refused = self.p.work("a2", "acquire", "--token", "t2", ok=False)
+        self.assertIn("does not accept new work", refused.stderr + refused.stdout)
+        self.p.work("c1", "commit", "--token", "t1", "--target-key", held["targetKey"], "--result", "proposed")
+        self.assertEqual(self.p.rows("SELECT state FROM exploration_run"), [("paused",)])
+        self.assertEqual(self.p.work("r1", "resume")["response"]["state"], "running")
+        self.assertIsNotNone(self.p.work("a3", "acquire", "--token", "t3")["response"]["item"])
+
+    def test_retry_requeues_only_a_failed_or_blocked_item(self):
+        failed = self.p.work("a1", "acquire", "--token", "t1")["response"]["item"]
+        self.p.work("c1", "commit", "--token", "t1", "--target-key", failed["targetKey"], "--result", "failed")
+        proposed = self.p.work("a2", "acquire", "--token", "t2")["response"]["item"]
+        self.p.work("c2", "commit", "--token", "t2", "--target-key", proposed["targetKey"], "--result", "proposed")
+        self.p.work("r1", "retry", "--target-key", failed["targetKey"])
+        self.assertEqual(self.p.rows("SELECT status FROM exploration_item WHERE target_key='%s'" % failed["targetKey"]),
+                         [("queued",)])
+        refused = self.p.work("r2", "retry", "--target-key", proposed["targetKey"], ok=False)
+        self.assertIn("Only a blocked, failed or canceled item", refused.stderr + refused.stdout)
+        self.assertEqual(self.p.rows("SELECT status FROM exploration_item WHERE target_key='%s'" % proposed["targetKey"]),
+                         [("proposed",)])
+
+    def test_max_cases_is_set_at_creation_and_an_existing_run_refuses_another_budget(self):
+        with TemporaryDirectory() as temp:
+            p = Project(temp)
+            p.assertion = self
+            self.assertEqual(p.run(["--size", "4", "--max-cases", "2"])["progress"]["budget"], "2")
+            refused = p.run(["--size", "4", "--max-cases", "3"], ok=False)
+            self.assertIn("Run budget is fixed", refused.stderr + refused.stdout)
+            self.assertEqual(p.rows("SELECT budget FROM exploration_run"), [("2",)])
 
 
 class BudgetThroughCliTests(unittest.TestCase):

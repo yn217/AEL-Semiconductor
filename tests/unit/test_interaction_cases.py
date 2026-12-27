@@ -275,6 +275,13 @@ class InteractionTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "two occurrences"):
             validate_interaction(one, self.ops)
 
+    def test_reversed_before_offset_window_is_rejected(self):
+        """OPC-D04: minOffset above maxOffset is refused even when the real edge distance is 1."""
+        case = deepcopy(self.case)
+        case["relations"][0].update(minOffset=2, maxOffset=1)
+        with self.assertRaisesRegex(ValueError, "before offset"):
+            validate_interaction(case, self.ops)
+
     def test_duplicate_expectation_ids_are_rejected(self):
         self.case['expectations'].append(dict(self.case['expectations'][0]))
         with self.assertRaises(ValueError):

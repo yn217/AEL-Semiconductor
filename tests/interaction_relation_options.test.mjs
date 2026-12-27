@@ -1,7 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
-import {relationOptions,isSelectedRelationPair} from '../viewer/features/operation-combination/interaction-preview.mjs'
+import {relationOptions,isSelectedRelationPair,matrixCellLabel,cellBreakdownLabel,opcDiagnosticLines}
+  from '../viewer/features/operation-combination/interaction-preview.mjs'
 
 test('relation kinds are shown as a tab group, not a select',()=>{
   const source=readFileSync(new URL('../viewer/features/operation-combination/interaction-preview.mjs',import.meta.url),'utf8')
@@ -18,6 +19,20 @@ test('every relation kind stays selectable in a fixed order',()=>{
 test('unregistered duplicate and interruption kinds are labelled as unregistered',()=>{
   const options=relationOptions(['same_edge','before'])
   assert.deepEqual(options.filter(o=>!o.registered).map(o=>o.label),['実行中 · 未登録','重複 · 未登録','中断 · 未登録'])
+})
+
+test('empty matrix cells read as unregistered and every gap axis is shown apart',()=>{
+  assert.equal(matrixCellLabel(0),'未登録')
+  assert.equal(matrixCellLabel(3),'3')
+  assert.equal(cellBreakdownLabel({undefined:2,basisUnconfirmed:1,conflict:0,unassigned:3}),
+    '未定義 2 · 根拠未確認 1 · 競合 0 · 未割当 3')
+})
+
+test('OPC candidates show their phase, operation and observation basis and name the underived ones',()=>{
+  const lines=opcDiagnosticLines([{code:'OPC-03',phaseIds:['request','request'],occurrenceIds:['R','W'],stepRef:'S1',
+    expectationIds:[],reviewState:'candidate'}],['OPC-02','OPC-08','OPC-10'])
+  assert.equal(lines[0],'OPC-03 · 実行中の重複 · 段階 request, request · 動作 R, W · 観測点 S1 · 候補（未承認）')
+  assert.equal(lines[1],'未導出: OPC-02, OPC-08, OPC-10（仕様規則が未定義のため候補を作りません）')
 })
 
 test('registered duplicate and interruption kinds drop the unregistered label',()=>{
