@@ -94,6 +94,37 @@ class FakeBackend:
 
 
 class D(unittest.TestCase):
+    def test_lost_success_requires_receipt_before_any_resend(self):
+        class LostReply(FakeBackend):
+            def write_idempotent(self, target, fields, base, key):
+                self.receipt = {"state": "COMMITTED", "digest": super().write(target, fields, base)}
+                raise IOError("response lost")
+
+            def commit_status(self, key):
+                return self.receipt
+
+        backend = LostReply()
+        self.s.edit("dr", "t", "mine")
+        self.assertEqual(self.s.commit("dr", "k", backend)["state"], "ERROR")
+        self.assertEqual(self.s.commit("dr", "other", backend)["commitKey"], "k")
+        self.s.edit("dr", "t", "new edit")
+        self.assertEqual(self.s.recover_commit("k", backend)["state"], "COMMITTED")
+        self.assertEqual(backend.writes, 1)
+        self.assertTrue(self.s.drafts["dr"]["dirty"])
+        self.assertEqual(self.s.drafts["dr"]["base"], {"t": "mine"})
+
+    def test_unknown_receipt_blocks_retry_until_terminal_status(self):
+        self.s.edit("dr", "t", "mine")
+        self.b.fail = True
+        self.s.commit("dr", "k", self.b)
+        self.assertEqual(self.s.recover_commit("k", self.b)["state"], "UNKNOWN")
+        self.b.fail = False
+        self.assertEqual(self.s.commit("dr", "k", self.b)["state"], "ERROR")
+        self.b.commit_status = lambda key: {"state": "NOT_COMMITTED"}
+        self.assertEqual(self.s.recover_commit("k", self.b)["state"], "NOT_COMMITTED")
+        self.assertEqual(self.s.commit("dr", "k", self.b)["state"], "COMMITTED")
+        self.assertEqual(self.b.writes, 1)
+
     def test_idempotency_key_cannot_be_reused_for_other_payload(self):
         self.s.edit("dr", "t", "x")
         self.s.commit("dr", "k", self.b)
