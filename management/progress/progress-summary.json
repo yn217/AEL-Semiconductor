@@ -136,5 +136,9 @@
       "unclassified": []
     }
   },
-  "totalUniqueIds": 219
+  "totalUniqueIds": 219,
+  "designCoverage": {
+    "linkedIds": 12,
+    "note": "Scenario design references only; execution is tracked separately."
+  }
 }

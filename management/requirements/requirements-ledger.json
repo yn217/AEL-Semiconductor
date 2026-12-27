@@ -10,6 +10,8 @@
         "line": 23
       },
       "scope": "MVP",
+      "specificationPath": "specifications/product/01-product-requirements.md",
+      "designEvidence": [],
       "sourceScope": "MVP",
       "stage": null,
       "state": "部分",
@@ -76,6 +78,8 @@
         "line": 24
       },
       "scope": "MVP",
+      "specificationPath": "specifications/product/01-product-requirements.md",
+      "designEvidence": [],
       "sourceScope": "MVP",
       "stage": null,
       "state": "部分",
@@ -154,6 +158,8 @@
         "line": 25
       },
       "scope": "MVP",
+      "specificationPath": "specifications/product/01-product-requirements.md",
+      "designEvidence": [],
       "sourceScope": "MVP",
       "stage": null,
       "state": "部分",
@@ -264,6 +270,8 @@
         "line": 26
       },
       "scope": "MVP",
+      "specificationPath": "specifications/product/01-product-requirements.md",
+      "designEvidence": [],
       "sourceScope": "MVP",
       "stage": null,
       "state": "部分",
@@ -350,6 +358,8 @@
         "line": 27
       },
       "scope": "MVP",
+      "specificationPath": "specifications/product/01-product-requirements.md",
+      "designEvidence": [],
       "sourceScope": "MVP",
       "stage": null,
       "state": "部分",
@@ -403,6 +413,8 @@
         "line": 28
       },
       "scope": "MVP",
+      "specificationPath": "specifications/product/01-product-requirements.md",
+      "designEvidence": [],
       "sourceScope": "MVP",
       "stage": null,
       "state": "部分",
@@ -464,6 +476,8 @@
         "line": 29
       },
       "scope": "MVP",
+      "specificationPath": "specifications/product/01-product-requirements.md",
+      "designEvidence": [],
       "sourceScope": "MVP",
       "stage": null,
       "state": "部分",
@@ -533,6 +547,8 @@
         "line": 30
       },
       "scope": "MVP",
+      "specificationPath": "specifications/product/01-product-requirements.md",
+      "designEvidence": [],
       "sourceScope": "MVP",
       "stage": null,
       "state": "部分",
@@ -627,6 +643,8 @@
         "line": 31
       },
       "scope": "MVP",
+      "specificationPath": "specifications/product/01-product-requirements.md",
+      "designEvidence": [],
       "sourceScope": "MVP",
       "stage": null,
       "state": "部分",
@@ -711,6 +729,8 @@
         "line": 32
       },
       "scope": "MVP",
+      "specificationPath": "specifications/product/01-product-requirements.md",
+      "designEvidence": [],
       "sourceScope": "MVP",
       "stage": null,
       "state": "部分",
@@ -779,6 +799,8 @@
         "line": 33
       },
       "scope": "MVP",
+      "specificationPath": "specifications/product/01-product-requirements.md",
+      "designEvidence": [],
       "sourceScope": "MVP",
       "stage": null,
       "state": "部分",
@@ -850,6 +872,8 @@
         "line": 34
       },
       "scope": "MVP",
+      "specificationPath": "specifications/product/01-product-requirements.md",
+      "designEvidence": [],
       "sourceScope": "MVP",
       "stage": null,
       "state": "部分",
@@ -927,6 +951,8 @@
         "line": 35
       },
       "scope": "MVP",
+      "specificationPath": "specifications/product/01-product-requirements.md",
+      "designEvidence": [],
       "sourceScope": "MVP",
       "stage": null,
       "state": "部分",
@@ -1006,6 +1032,8 @@
         "line": 36
       },
       "scope": "MVP",
+      "specificationPath": "specifications/product/01-product-requirements.md",
+      "designEvidence": [],
       "sourceScope": "MVP",
       "stage": null,
       "state": "部分",
@@ -1077,6 +1105,8 @@
         "line": 37
       },
       "scope": "MVP",
+      "specificationPath": "specifications/product/01-product-requirements.md",
+      "designEvidence": [],
       "sourceScope": "MVP",
       "stage": null,
       "state": "部分",
@@ -1139,6 +1169,8 @@
         "line": 38
       },
       "scope": "LATER",
+      "specificationPath": "specifications/product/01-product-requirements.md",
+      "designEvidence": [],
       "sourceScope": "LATER",
       "stage": null,
       "state": "部分",
@@ -1172,6 +1204,8 @@
         "line": 39
       },
       "scope": "LATER",
+      "specificationPath": "specifications/product/01-product-requirements.md",
+      "designEvidence": [],
       "sourceScope": "LATER",
       "stage": null,
       "state": "部分",
@@ -1214,6 +1248,8 @@
         "line": 40
       },
       "scope": "LATER",
+      "specificationPath": "specifications/product/01-product-requirements.md",
+      "designEvidence": [],
       "sourceScope": "LATER",
       "stage": null,
       "state": "部分",
@@ -1274,6 +1310,8 @@
         "line": 41
       },
       "scope": "MVP_PARTIAL",
+      "specificationPath": "specifications/product/01-product-requirements.md",
+      "designEvidence": [],
       "sourceScope": "MVP_PARTIAL",
       "stage": null,
       "state": "部分",
@@ -1351,6 +1389,8 @@
         "line": 42
       },
       "scope": "LATER",
+      "specificationPath": "specifications/product/01-product-requirements.md",
+      "designEvidence": [],
       "sourceScope": "LATER",
       "stage": null,
       "state": "部分",
@@ -1408,6 +1448,8 @@
         "line": 43
       },
       "scope": "MVP_PARTIAL",
+      "specificationPath": "specifications/product/01-product-requirements.md",
+      "designEvidence": [],
       "sourceScope": "MVP_PARTIAL",
       "stage": null,
       "state": "部分",
@@ -1474,6 +1516,8 @@
         "line": 44
       },
       "scope": "LATER",
+      "specificationPath": "specifications/product/01-product-requirements.md",
+      "designEvidence": [],
       "sourceScope": "LATER",
       "stage": null,
       "state": "部分",
@@ -1507,6 +1551,8 @@
         "line": 45
       },
       "scope": "MVP_PARTIAL",
+      "specificationPath": "specifications/product/01-product-requirements.md",
+      "designEvidence": [],
       "sourceScope": "MVP_PARTIAL",
       "stage": null,
       "state": "部分",
@@ -1556,6 +1602,8 @@
         "line": 46
       },
       "scope": "MVP",
+      "specificationPath": "specifications/product/01-product-requirements.md",
+      "designEvidence": [],
       "sourceScope": "MVP",
       "stage": null,
       "state": "部分",
@@ -1630,6 +1678,8 @@
         "line": 6
       },
       "scope": "MVP_PARTIAL",
+      "specificationPath": "specifications/workbench/03-workbench.md",
+      "designEvidence": [],
       "sourceScope": "MVP_PARTIAL",
       "stage": null,
       "state": "未着手",
@@ -1723,6 +1773,8 @@
         "line": 7
       },
       "scope": "MVP",
+      "specificationPath": "specifications/workbench/03-workbench.md",
+      "designEvidence": [],
       "sourceScope": "MVP",
       "stage": null,
       "state": "未着手",
@@ -1804,6 +1856,8 @@
         "line": 8
       },
       "scope": "MVP",
+      "specificationPath": "specifications/workbench/03-workbench.md",
+      "designEvidence": [],
       "sourceScope": "MVP",
       "stage": null,
       "state": "未着手",
@@ -1846,6 +1900,8 @@
         "line": 9
       },
       "scope": "MVP",
+      "specificationPath": "specifications/workbench/03-workbench.md",
+      "designEvidence": [],
       "sourceScope": "MVP",
       "stage": null,
       "state": "未着手",
@@ -1897,6 +1953,8 @@
         "line": 10
       },
       "scope": "MVP",
+      "specificationPath": "specifications/workbench/03-workbench.md",
+      "designEvidence": [],
       "sourceScope": "MVP",
       "stage": null,
       "state": "未着手",
@@ -1956,6 +2014,8 @@
         "line": 11
       },
       "scope": "UNCLASSIFIED",
+      "specificationPath": "specifications/workbench/03-workbench.md",
+      "designEvidence": [],
       "sourceScope": "SCOPE_UNDECIDED",
       "stage": null,
       "state": "未着手",
@@ -1998,6 +2058,8 @@
         "line": 33
       },
       "scope": "MVP",
+      "specificationPath": "specifications/workbench/03-workbench.md",
+      "designEvidence": [],
       "sourceScope": "MVP",
       "stage": null,
       "state": "未着手",
@@ -2074,6 +2136,8 @@
         "line": 34
       },
       "scope": "MVP",
+      "specificationPath": "specifications/workbench/03-workbench.md",
+      "designEvidence": [],
       "sourceScope": "MVP",
       "stage": null,
       "state": "未着手",
@@ -2133,6 +2197,8 @@
         "line": 35
       },
       "scope": "MVP",
+      "specificationPath": "specifications/workbench/03-workbench.md",
+      "designEvidence": [],
       "sourceScope": "MVP",
       "stage": null,
       "state": "未着手",
@@ -2192,6 +2258,8 @@
         "line": 36
       },
       "scope": "MVP",
+      "specificationPath": "specifications/workbench/03-workbench.md",
+      "designEvidence": [],
       "sourceScope": "MVP",
       "stage": null,
       "state": "未着手",
@@ -2273,6 +2341,8 @@
         "line": 37
       },
       "scope": "MVP",
+      "specificationPath": "specifications/workbench/03-workbench.md",
+      "designEvidence": [],
       "sourceScope": "MVP",
       "stage": null,
       "state": "未着手",
@@ -2332,6 +2402,8 @@
         "line": 38
       },
       "scope": "MVP",
+      "specificationPath": "specifications/workbench/03-workbench.md",
+      "designEvidence": [],
       "sourceScope": "MVP",
       "stage": null,
       "state": "未着手",
@@ -2383,6 +2455,8 @@
         "line": 39
       },
       "scope": "MVP",
+      "specificationPath": "specifications/workbench/03-workbench.md",
+      "designEvidence": [],
       "sourceScope": "MVP",
       "stage": null,
       "state": "未着手",
@@ -2459,6 +2533,8 @@
         "line": 40
       },
       "scope": "MVP",
+      "specificationPath": "specifications/workbench/03-workbench.md",
+      "designEvidence": [],
       "sourceScope": "MVP",
       "stage": null,
       "state": "未着手",
@@ -2535,6 +2611,8 @@
         "line": 41
       },
       "scope": "MVP",
+      "specificationPath": "specifications/workbench/03-workbench.md",
+      "designEvidence": [],
       "sourceScope": "MVP",
       "stage": null,
       "state": "未着手",
@@ -2619,6 +2697,8 @@
         "line": 42
       },
       "scope": "MVP",
+      "specificationPath": "specifications/workbench/03-workbench.md",
+      "designEvidence": [],
       "sourceScope": "MVP",
       "stage": null,
       "state": "未着手",
@@ -2680,6 +2760,8 @@
         "line": 30
       },
       "scope": "MVP",
+      "specificationPath": "examples/sync_fifo/specs/fifo.md",
+      "designEvidence": [],
       "sourceScope": "MVP",
       "stage": null,
       "state": "未着手",
@@ -2739,6 +2821,8 @@
         "line": 34
       },
       "scope": "MVP",
+      "specificationPath": "examples/sync_fifo/specs/fifo.md",
+      "designEvidence": [],
       "sourceScope": "MVP",
       "stage": null,
       "state": "未着手",
@@ -2797,6 +2881,8 @@
         "line": 38
       },
       "scope": "MVP",
+      "specificationPath": "examples/sync_fifo/specs/fifo.md",
+      "designEvidence": [],
       "sourceScope": "MVP",
       "stage": null,
       "state": "未着手",
@@ -2856,6 +2942,8 @@
         "line": 42
       },
       "scope": "MVP",
+      "specificationPath": "examples/sync_fifo/specs/fifo.md",
+      "designEvidence": [],
       "sourceScope": "MVP",
       "stage": null,
       "state": "未着手",
@@ -2914,6 +3002,8 @@
         "line": 46
       },
       "scope": "MVP",
+      "specificationPath": "examples/sync_fifo/specs/fifo.md",
+      "designEvidence": [],
       "sourceScope": "MVP",
       "stage": null,
       "state": "未着手",
@@ -2974,6 +3064,8 @@
         "line": 64
       },
       "scope": "MVP",
+      "specificationPath": "examples/sync_fifo/specs/fifo.md",
+      "designEvidence": [],
       "sourceScope": "MVP",
       "stage": null,
       "state": "未着手",
@@ -3031,6 +3123,8 @@
         "line": 68
       },
       "scope": "MVP",
+      "specificationPath": "examples/sync_fifo/specs/fifo.md",
+      "designEvidence": [],
       "sourceScope": "MVP",
       "stage": null,
       "state": "未着手",
@@ -3089,6 +3183,8 @@
         "line": 74
       },
       "scope": "MVP",
+      "specificationPath": "examples/sync_fifo/specs/fifo.md",
+      "designEvidence": [],
       "sourceScope": "MVP",
       "stage": null,
       "state": "未着手",
@@ -3148,6 +3244,19 @@
         "line": 35
       },
       "scope": "MVP",
+      "specificationPath": "specifications/acceptance/05-acceptance.md",
+      "designEvidence": [
+        {
+          "path": "tests/contracts/workbench-scenarios.json",
+          "scenarioId": "E2E-CMP-01",
+          "state": "design_only"
+        },
+        {
+          "path": "tests/contracts/workbench-scenarios.json",
+          "scenarioId": "E2E-CMP-09",
+          "state": "design_only"
+        }
+      ],
       "sourceScope": "MVP",
       "stage": null,
       "state": "部分",
@@ -3201,6 +3310,14 @@
         "line": 36
       },
       "scope": "MVP",
+      "specificationPath": "specifications/acceptance/05-acceptance.md",
+      "designEvidence": [
+        {
+          "path": "tests/contracts/workbench-scenarios.json",
+          "scenarioId": "E2E-CMP-03",
+          "state": "design_only"
+        }
+      ],
       "sourceScope": "MVP",
       "stage": null,
       "state": "部分",
@@ -3254,6 +3371,14 @@
         "line": 37
       },
       "scope": "MVP",
+      "specificationPath": "specifications/acceptance/05-acceptance.md",
+      "designEvidence": [
+        {
+          "path": "tests/contracts/workbench-scenarios.json",
+          "scenarioId": "E2E-CMP-02",
+          "state": "design_only"
+        }
+      ],
       "sourceScope": "MVP",
       "stage": null,
       "state": "部分",
@@ -3307,6 +3432,14 @@
         "line": 38
       },
       "scope": "MVP",
+      "specificationPath": "specifications/acceptance/05-acceptance.md",
+      "designEvidence": [
+        {
+          "path": "tests/contracts/workbench-scenarios.json",
+          "scenarioId": "E2E-CMP-04",
+          "state": "design_only"
+        }
+      ],
       "sourceScope": "MVP",
       "stage": null,
       "state": "部分",
@@ -3360,6 +3493,14 @@
         "line": 39
       },
       "scope": "MVP",
+      "specificationPath": "specifications/acceptance/05-acceptance.md",
+      "designEvidence": [
+        {
+          "path": "tests/contracts/workbench-scenarios.json",
+          "scenarioId": "E2E-CMP-04",
+          "state": "design_only"
+        }
+      ],
       "sourceScope": "MVP",
       "stage": null,
       "state": "部分",
@@ -3413,6 +3554,14 @@
         "line": 40
       },
       "scope": "MVP",
+      "specificationPath": "specifications/acceptance/05-acceptance.md",
+      "designEvidence": [
+        {
+          "path": "tests/contracts/workbench-scenarios.json",
+          "scenarioId": "E2E-CMP-06",
+          "state": "design_only"
+        }
+      ],
       "sourceScope": "MVP",
       "stage": null,
       "state": "部分",
@@ -3466,6 +3615,14 @@
         "line": 41
       },
       "scope": "MVP",
+      "specificationPath": "specifications/acceptance/05-acceptance.md",
+      "designEvidence": [
+        {
+          "path": "tests/contracts/workbench-scenarios.json",
+          "scenarioId": "E2E-CMP-07",
+          "state": "design_only"
+        }
+      ],
       "sourceScope": "MVP",
       "stage": null,
       "state": "部分",
@@ -3519,6 +3676,8 @@
         "line": 42
       },
       "scope": "MVP",
+      "specificationPath": "specifications/acceptance/05-acceptance.md",
+      "designEvidence": [],
       "sourceScope": "MVP",
       "stage": null,
       "state": "部分",
@@ -3572,6 +3731,8 @@
         "line": 43
       },
       "scope": "MVP",
+      "specificationPath": "specifications/acceptance/05-acceptance.md",
+      "designEvidence": [],
       "sourceScope": "MVP",
       "stage": null,
       "state": "部分",
@@ -3625,6 +3786,8 @@
         "line": 44
       },
       "scope": "MVP",
+      "specificationPath": "specifications/acceptance/05-acceptance.md",
+      "designEvidence": [],
       "sourceScope": "MVP",
       "stage": null,
       "state": "部分",
@@ -3678,6 +3841,8 @@
         "line": 45
       },
       "scope": "MVP",
+      "specificationPath": "specifications/acceptance/05-acceptance.md",
+      "designEvidence": [],
       "sourceScope": "MVP",
       "stage": null,
       "state": "部分",
@@ -3741,6 +3906,19 @@
         "line": 46
       },
       "scope": "MVP",
+      "specificationPath": "specifications/acceptance/05-acceptance.md",
+      "designEvidence": [
+        {
+          "path": "tests/contracts/workbench-scenarios.json",
+          "scenarioId": "E2E-CMP-01",
+          "state": "design_only"
+        },
+        {
+          "path": "tests/contracts/workbench-scenarios.json",
+          "scenarioId": "E2E-CMP-08",
+          "state": "design_only"
+        }
+      ],
       "sourceScope": "MVP",
       "stage": null,
       "state": "部分",
@@ -3794,6 +3972,8 @@
         "line": 47
       },
       "scope": "MVP",
+      "specificationPath": "specifications/acceptance/05-acceptance.md",
+      "designEvidence": [],
       "sourceScope": "MVP",
       "stage": null,
       "state": "部分",
@@ -3838,6 +4018,14 @@
         "line": 48
       },
       "scope": "MVP",
+      "specificationPath": "specifications/acceptance/05-acceptance.md",
+      "designEvidence": [
+        {
+          "path": "tests/contracts/workbench-scenarios.json",
+          "scenarioId": "E2E-CMP-05",
+          "state": "design_only"
+        }
+      ],
       "sourceScope": "MVP",
       "stage": null,
       "state": "部分",
@@ -3890,6 +4078,8 @@
         "line": 49
       },
       "scope": "MVP",
+      "specificationPath": "specifications/acceptance/05-acceptance.md",
+      "designEvidence": [],
       "sourceScope": "MVP",
       "stage": null,
       "state": "部分",
@@ -3934,6 +4124,8 @@
         "line": 50
       },
       "scope": "MVP",
+      "specificationPath": "specifications/acceptance/05-acceptance.md",
+      "designEvidence": [],
       "sourceScope": "MVP",
       "stage": null,
       "state": "部分",
@@ -3978,6 +4170,8 @@
         "line": 51
       },
       "scope": "MVP",
+      "specificationPath": "specifications/acceptance/05-acceptance.md",
+      "designEvidence": [],
       "sourceScope": "MVP",
       "stage": null,
       "state": "部分",
@@ -4031,6 +4225,14 @@
         "line": 52
       },
       "scope": "MVP",
+      "specificationPath": "specifications/acceptance/05-acceptance.md",
+      "designEvidence": [
+        {
+          "path": "tests/contracts/workbench-scenarios.json",
+          "scenarioId": "E2E-CMP-10",
+          "state": "design_only"
+        }
+      ],
       "sourceScope": "MVP",
       "stage": null,
       "state": "部分",
@@ -4084,6 +4286,14 @@
         "line": 53
       },
       "scope": "MVP",
+      "specificationPath": "specifications/acceptance/05-acceptance.md",
+      "designEvidence": [
+        {
+          "path": "tests/contracts/workbench-scenarios.json",
+          "scenarioId": "E2E-CMP-06",
+          "state": "design_only"
+        }
+      ],
       "sourceScope": "MVP",
       "stage": null,
       "state": "部分",
@@ -4137,6 +4347,8 @@
         "line": 54
       },
       "scope": "MVP",
+      "specificationPath": "specifications/acceptance/05-acceptance.md",
+      "designEvidence": [],
       "sourceScope": "MVP",
       "stage": null,
       "state": "部分",
@@ -4172,6 +4384,8 @@
         "line": 55
       },
       "scope": "MVP",
+      "specificationPath": "specifications/acceptance/05-acceptance.md",
+      "designEvidence": [],
       "sourceScope": "MVP",
       "stage": null,
       "state": "部分",
@@ -4230,6 +4444,8 @@
         "line": 56
       },
       "scope": "MVP",
+      "specificationPath": "specifications/acceptance/05-acceptance.md",
+      "designEvidence": [],
       "sourceScope": "MVP",
       "stage": null,
       "state": "部分",
@@ -4274,6 +4490,8 @@
         "line": 57
       },
       "scope": "MVP",
+      "specificationPath": "specifications/acceptance/05-acceptance.md",
+      "designEvidence": [],
       "sourceScope": "MVP",
       "stage": null,
       "state": "部分",
@@ -4318,6 +4536,8 @@
         "line": 58
       },
       "scope": "MVP",
+      "specificationPath": "specifications/acceptance/05-acceptance.md",
+      "designEvidence": [],
       "sourceScope": "MVP",
       "stage": null,
       "state": "部分",
@@ -4371,6 +4591,8 @@
         "line": 59
       },
       "scope": "MVP",
+      "specificationPath": "specifications/acceptance/05-acceptance.md",
+      "designEvidence": [],
       "sourceScope": "MVP",
       "stage": null,
       "state": "部分",
@@ -4415,6 +4637,8 @@
         "line": 60
       },
       "scope": "MVP",
+      "specificationPath": "specifications/acceptance/05-acceptance.md",
+      "designEvidence": [],
       "sourceScope": "MVP",
       "stage": null,
       "state": "部分",
@@ -4459,6 +4683,8 @@
         "line": 61
       },
       "scope": "MVP",
+      "specificationPath": "specifications/acceptance/05-acceptance.md",
+      "designEvidence": [],
       "sourceScope": "MVP",
       "stage": null,
       "state": "部分",
@@ -4512,6 +4738,8 @@
         "line": 62
       },
       "scope": "LATER",
+      "specificationPath": "specifications/acceptance/05-acceptance.md",
+      "designEvidence": [],
       "sourceScope": "LATER",
       "stage": null,
       "state": "部分",
@@ -4563,6 +4791,8 @@
         "line": 63
       },
       "scope": "LATER",
+      "specificationPath": "specifications/acceptance/05-acceptance.md",
+      "designEvidence": [],
       "sourceScope": "LATER",
       "stage": null,
       "state": "部分",
@@ -4596,6 +4826,14 @@
         "line": 64
       },
       "scope": "MVP",
+      "specificationPath": "specifications/acceptance/05-acceptance.md",
+      "designEvidence": [
+        {
+          "path": "tests/contracts/workbench-scenarios.json",
+          "scenarioId": "E2E-CMP-05",
+          "state": "design_only"
+        }
+      ],
       "sourceScope": "MVP",
       "stage": null,
       "state": "部分",
@@ -4640,6 +4878,8 @@
         "line": 48
       },
       "scope": "MVP",
+      "specificationPath": "specifications/combination-analysis/33-decision-table-workbench.md",
+      "designEvidence": [],
       "sourceScope": "MVP",
       "stage": null,
       "state": "未着手",
@@ -4687,6 +4927,8 @@
         "line": 49
       },
       "scope": "MVP",
+      "specificationPath": "specifications/combination-analysis/33-decision-table-workbench.md",
+      "designEvidence": [],
       "sourceScope": "MVP",
       "stage": null,
       "state": "未着手",
@@ -4729,6 +4971,8 @@
         "line": 50
       },
       "scope": "MVP",
+      "specificationPath": "specifications/combination-analysis/33-decision-table-workbench.md",
+      "designEvidence": [],
       "sourceScope": "MVP",
       "stage": null,
       "state": "未着手",
@@ -4772,6 +5016,8 @@
         "line": 51
       },
       "scope": "MVP",
+      "specificationPath": "specifications/combination-analysis/33-decision-table-workbench.md",
+      "designEvidence": [],
       "sourceScope": "MVP",
       "stage": null,
       "state": "未着手",
@@ -4815,6 +5061,8 @@
         "line": 52
       },
       "scope": "MVP",
+      "specificationPath": "specifications/combination-analysis/33-decision-table-workbench.md",
+      "designEvidence": [],
       "sourceScope": "MVP",
       "stage": null,
       "state": "未着手",
@@ -4858,6 +5106,8 @@
         "line": 53
       },
       "scope": "MVP",
+      "specificationPath": "specifications/combination-analysis/33-decision-table-workbench.md",
+      "designEvidence": [],
       "sourceScope": "MVP",
       "stage": null,
       "state": "未着手",
@@ -4901,6 +5151,8 @@
         "line": 54
       },
       "scope": "MVP",
+      "specificationPath": "specifications/combination-analysis/33-decision-table-workbench.md",
+      "designEvidence": [],
       "sourceScope": "MVP",
       "stage": null,
       "state": "未着手",
@@ -4943,6 +5195,8 @@
         "line": 55
       },
       "scope": "MVP",
+      "specificationPath": "specifications/combination-analysis/33-decision-table-workbench.md",
+      "designEvidence": [],
       "sourceScope": "MVP",
       "stage": null,
       "state": "未着手",
@@ -4985,6 +5239,8 @@
         "line": 72
       },
       "scope": "MVP",
+      "specificationPath": "specifications/combination-analysis/33-decision-table-workbench.md",
+      "designEvidence": [],
       "sourceScope": "MVP",
       "stage": null,
       "state": "未着手",
@@ -5027,6 +5283,8 @@
         "line": 72
       },
       "scope": "MVP",
+      "specificationPath": "specifications/combination-analysis/33-decision-table-workbench.md",
+      "designEvidence": [],
       "sourceScope": "MVP",
       "stage": null,
       "state": "未着手",
@@ -5070,6 +5328,8 @@
         "line": 72
       },
       "scope": "MVP",
+      "specificationPath": "specifications/combination-analysis/33-decision-table-workbench.md",
+      "designEvidence": [],
       "sourceScope": "MVP",
       "stage": null,
       "state": "未着手",
@@ -5112,6 +5372,8 @@
         "line": 72
       },
       "scope": "MVP",
+      "specificationPath": "specifications/combination-analysis/33-decision-table-workbench.md",
+      "designEvidence": [],
       "sourceScope": "MVP",
       "stage": null,
       "state": "未着手",
@@ -5155,6 +5417,8 @@
         "line": 72
       },
       "scope": "MVP",
+      "specificationPath": "specifications/combination-analysis/33-decision-table-workbench.md",
+      "designEvidence": [],
       "sourceScope": "MVP",
       "stage": null,
       "state": "未着手",
@@ -5198,6 +5462,8 @@
         "line": 72
       },
       "scope": "MVP",
+      "specificationPath": "specifications/combination-analysis/33-decision-table-workbench.md",
+      "designEvidence": [],
       "sourceScope": "MVP",
       "stage": null,
       "state": "未着手",
@@ -5245,6 +5511,8 @@
         "line": 72
       },
       "scope": "MVP",
+      "specificationPath": "specifications/combination-analysis/33-decision-table-workbench.md",
+      "designEvidence": [],
       "sourceScope": "MVP",
       "stage": null,
       "state": "未着手",
@@ -5288,6 +5556,8 @@
         "line": 72
       },
       "scope": "MVP",
+      "specificationPath": "specifications/combination-analysis/33-decision-table-workbench.md",
+      "designEvidence": [],
       "sourceScope": "MVP",
       "stage": null,
       "state": "未着手",
@@ -5330,6 +5600,8 @@
         "line": 133
       },
       "scope": "MVP",
+      "specificationPath": "specifications/combination-analysis/34-operation-combination-workbench.md",
+      "designEvidence": [],
       "sourceScope": "MVP",
       "stage": null,
       "state": "未着手",
@@ -5373,6 +5645,8 @@
         "line": 134
       },
       "scope": "MVP",
+      "specificationPath": "specifications/combination-analysis/34-operation-combination-workbench.md",
+      "designEvidence": [],
       "sourceScope": "MVP",
       "stage": null,
       "state": "未着手",
@@ -5416,6 +5690,8 @@
         "line": 135
       },
       "scope": "LATER",
+      "specificationPath": "specifications/combination-analysis/34-operation-combination-workbench.md",
+      "designEvidence": [],
       "sourceScope": "LATER",
       "stage": null,
       "state": "未着手",
@@ -5447,6 +5723,8 @@
         "line": 136
       },
       "scope": "LATER",
+      "specificationPath": "specifications/combination-analysis/34-operation-combination-workbench.md",
+      "designEvidence": [],
       "sourceScope": "LATER",
       "stage": null,
       "state": "未着手",
@@ -5486,6 +5764,8 @@
         "line": 137
       },
       "scope": "MVP",
+      "specificationPath": "specifications/combination-analysis/34-operation-combination-workbench.md",
+      "designEvidence": [],
       "sourceScope": "MVP",
       "stage": null,
       "state": "未着手",
@@ -5528,6 +5808,8 @@
         "line": 138
       },
       "scope": "MVP",
+      "specificationPath": "specifications/combination-analysis/34-operation-combination-workbench.md",
+      "designEvidence": [],
       "sourceScope": "MVP",
       "stage": null,
       "state": "未着手",
@@ -5571,6 +5853,8 @@
         "line": 139
       },
       "scope": "MVP",
+      "specificationPath": "specifications/combination-analysis/34-operation-combination-workbench.md",
+      "designEvidence": [],
       "sourceScope": "MVP",
       "stage": null,
       "state": "未着手",
@@ -5615,6 +5899,8 @@
         "line": 140
       },
       "scope": "MVP_PARTIAL",
+      "specificationPath": "specifications/combination-analysis/34-operation-combination-workbench.md",
+      "designEvidence": [],
       "sourceScope": "MVP_PARTIAL",
       "stage": null,
       "state": "未着手",
@@ -5658,6 +5944,8 @@
         "line": 141
       },
       "scope": "LATER",
+      "specificationPath": "specifications/combination-analysis/34-operation-combination-workbench.md",
+      "designEvidence": [],
       "sourceScope": "LATER",
       "stage": null,
       "state": "未着手",
@@ -5695,6 +5983,8 @@
         "line": 142
       },
       "scope": "MVP",
+      "specificationPath": "specifications/combination-analysis/34-operation-combination-workbench.md",
+      "designEvidence": [],
       "sourceScope": "MVP",
       "stage": null,
       "state": "未着手",
@@ -5739,6 +6029,8 @@
         "line": 143
       },
       "scope": "MVP",
+      "specificationPath": "specifications/combination-analysis/34-operation-combination-workbench.md",
+      "designEvidence": [],
       "sourceScope": "MVP",
       "stage": null,
       "state": "未着手",
@@ -5782,6 +6074,8 @@
         "line": 154
       },
       "scope": "MVP",
+      "specificationPath": "specifications/combination-analysis/34-operation-combination-workbench.md",
+      "designEvidence": [],
       "sourceScope": "MVP",
       "stage": null,
       "state": "未着手",
@@ -5825,6 +6119,8 @@
         "line": 154
       },
       "scope": "MVP",
+      "specificationPath": "specifications/combination-analysis/34-operation-combination-workbench.md",
+      "designEvidence": [],
       "sourceScope": "MVP",
       "stage": null,
       "state": "未着手",
@@ -5868,6 +6164,8 @@
         "line": 154
       },
       "scope": "MVP_PARTIAL",
+      "specificationPath": "specifications/combination-analysis/34-operation-combination-workbench.md",
+      "designEvidence": [],
       "sourceScope": "MVP_PARTIAL",
       "stage": null,
       "state": "未着手",
@@ -5911,6 +6209,8 @@
         "line": 154
       },
       "scope": "MVP",
+      "specificationPath": "specifications/combination-analysis/34-operation-combination-workbench.md",
+      "designEvidence": [],
       "sourceScope": "MVP",
       "stage": null,
       "state": "未着手",
@@ -5954,6 +6254,8 @@
         "line": 154
       },
       "scope": "MVP",
+      "specificationPath": "specifications/combination-analysis/34-operation-combination-workbench.md",
+      "designEvidence": [],
       "sourceScope": "MVP",
       "stage": null,
       "state": "未着手",
@@ -5997,6 +6299,8 @@
         "line": 154
       },
       "scope": "MVP_PARTIAL",
+      "specificationPath": "specifications/combination-analysis/34-operation-combination-workbench.md",
+      "designEvidence": [],
       "sourceScope": "MVP_PARTIAL",
       "stage": null,
       "state": "未着手",
@@ -6040,6 +6344,8 @@
         "line": 154
       },
       "scope": "MVP",
+      "specificationPath": "specifications/combination-analysis/34-operation-combination-workbench.md",
+      "designEvidence": [],
       "sourceScope": "MVP",
       "stage": null,
       "state": "未着手",
@@ -6083,6 +6389,8 @@
         "line": 154
       },
       "scope": "MVP",
+      "specificationPath": "specifications/combination-analysis/34-operation-combination-workbench.md",
+      "designEvidence": [],
       "sourceScope": "MVP",
       "stage": null,
       "state": "未着手",
@@ -6126,6 +6434,8 @@
         "line": 46
       },
       "scope": "LATER",
+      "specificationPath": "specifications/combination-analysis/35-operation-extraction-and-exploration.md",
+      "designEvidence": [],
       "sourceScope": "LATER",
       "stage": null,
       "state": "未着手",
@@ -6157,6 +6467,8 @@
         "line": 47
       },
       "scope": "LATER",
+      "specificationPath": "specifications/combination-analysis/35-operation-extraction-and-exploration.md",
+      "designEvidence": [],
       "sourceScope": "LATER",
       "stage": null,
       "state": "未着手",
@@ -6188,6 +6500,8 @@
         "line": 48
       },
       "scope": "MVP_PARTIAL",
+      "specificationPath": "specifications/combination-analysis/35-operation-extraction-and-exploration.md",
+      "designEvidence": [],
       "sourceScope": "MVP_PARTIAL",
       "stage": null,
       "state": "未着手",
@@ -6231,6 +6545,8 @@
         "line": 49
       },
       "scope": "MVP_PARTIAL",
+      "specificationPath": "specifications/combination-analysis/35-operation-extraction-and-exploration.md",
+      "designEvidence": [],
       "sourceScope": "MVP_PARTIAL",
       "stage": null,
       "state": "未着手",
@@ -6273,6 +6589,8 @@
         "line": 50
       },
       "scope": "MVP_PARTIAL",
+      "specificationPath": "specifications/combination-analysis/35-operation-extraction-and-exploration.md",
+      "designEvidence": [],
       "sourceScope": "MVP_PARTIAL",
       "stage": null,
       "state": "未着手",
@@ -6316,6 +6634,8 @@
         "line": 51
       },
       "scope": "LATER",
+      "specificationPath": "specifications/combination-analysis/35-operation-extraction-and-exploration.md",
+      "designEvidence": [],
       "sourceScope": "LATER",
       "stage": null,
       "state": "未着手",
@@ -6347,6 +6667,8 @@
         "line": 52
       },
       "scope": "LATER",
+      "specificationPath": "specifications/combination-analysis/35-operation-extraction-and-exploration.md",
+      "designEvidence": [],
       "sourceScope": "LATER",
       "stage": null,
       "state": "未着手",
@@ -6378,6 +6700,8 @@
         "line": 53
       },
       "scope": "MVP_PARTIAL",
+      "specificationPath": "specifications/combination-analysis/35-operation-extraction-and-exploration.md",
+      "designEvidence": [],
       "sourceScope": "MVP_PARTIAL",
       "stage": null,
       "state": "未着手",
@@ -6420,6 +6744,8 @@
         "line": 54
       },
       "scope": "MVP_PARTIAL",
+      "specificationPath": "specifications/combination-analysis/35-operation-extraction-and-exploration.md",
+      "designEvidence": [],
       "sourceScope": "MVP_PARTIAL",
       "stage": null,
       "state": "未着手",
@@ -6462,6 +6788,8 @@
         "line": 55
       },
       "scope": "MVP_PARTIAL",
+      "specificationPath": "specifications/combination-analysis/35-operation-extraction-and-exploration.md",
+      "designEvidence": [],
       "sourceScope": "MVP_PARTIAL",
       "stage": null,
       "state": "未着手",
@@ -6504,6 +6832,8 @@
         "line": 62
       },
       "scope": "LATER",
+      "specificationPath": "specifications/combination-analysis/35-operation-extraction-and-exploration.md",
+      "designEvidence": [],
       "sourceScope": "LATER",
       "stage": null,
       "state": "未着手",
@@ -6535,6 +6865,8 @@
         "line": 62
       },
       "scope": "MVP_PARTIAL",
+      "specificationPath": "specifications/combination-analysis/35-operation-extraction-and-exploration.md",
+      "designEvidence": [],
       "sourceScope": "MVP_PARTIAL",
       "stage": null,
       "state": "未着手",
@@ -6577,6 +6909,8 @@
         "line": 62
       },
       "scope": "MVP_PARTIAL",
+      "specificationPath": "specifications/combination-analysis/35-operation-extraction-and-exploration.md",
+      "designEvidence": [],
       "sourceScope": "MVP_PARTIAL",
       "stage": null,
       "state": "未着手",
@@ -6619,6 +6953,8 @@
         "line": 62
       },
       "scope": "MVP_PARTIAL",
+      "specificationPath": "specifications/combination-analysis/35-operation-extraction-and-exploration.md",
+      "designEvidence": [],
       "sourceScope": "MVP_PARTIAL",
       "stage": null,
       "state": "未着手",
@@ -6661,6 +6997,8 @@
         "line": 62
       },
       "scope": "MVP_PARTIAL",
+      "specificationPath": "specifications/combination-analysis/35-operation-extraction-and-exploration.md",
+      "designEvidence": [],
       "sourceScope": "MVP_PARTIAL",
       "stage": null,
       "state": "未着手",
@@ -6703,6 +7041,8 @@
         "line": 62
       },
       "scope": "MVP_PARTIAL",
+      "specificationPath": "specifications/combination-analysis/35-operation-extraction-and-exploration.md",
+      "designEvidence": [],
       "sourceScope": "MVP_PARTIAL",
       "stage": null,
       "state": "未着手",
@@ -6746,6 +7086,8 @@
         "line": 62
       },
       "scope": "MVP_PARTIAL",
+      "specificationPath": "specifications/combination-analysis/35-operation-extraction-and-exploration.md",
+      "designEvidence": [],
       "sourceScope": "MVP_PARTIAL",
       "stage": null,
       "state": "未着手",
@@ -6788,6 +7130,8 @@
         "line": 34
       },
       "scope": "MVP",
+      "specificationPath": "specifications/specification-authoring/36-specification-gap-review-workbench.md",
+      "designEvidence": [],
       "sourceScope": "MVP",
       "stage": null,
       "state": "未着手",
@@ -6831,6 +7175,8 @@
         "line": 35
       },
       "scope": "MVP",
+      "specificationPath": "specifications/specification-authoring/36-specification-gap-review-workbench.md",
+      "designEvidence": [],
       "sourceScope": "MVP",
       "stage": null,
       "state": "未着手",
@@ -6874,6 +7220,8 @@
         "line": 36
       },
       "scope": "MVP",
+      "specificationPath": "specifications/specification-authoring/36-specification-gap-review-workbench.md",
+      "designEvidence": [],
       "sourceScope": "MVP",
       "stage": null,
       "state": "未着手",
@@ -6916,6 +7264,8 @@
         "line": 37
       },
       "scope": "MVP",
+      "specificationPath": "specifications/specification-authoring/36-specification-gap-review-workbench.md",
+      "designEvidence": [],
       "sourceScope": "MVP",
       "stage": null,
       "state": "未着手",
@@ -6959,6 +7309,8 @@
         "line": 38
       },
       "scope": "MVP",
+      "specificationPath": "specifications/specification-authoring/36-specification-gap-review-workbench.md",
+      "designEvidence": [],
       "sourceScope": "MVP",
       "stage": null,
       "state": "未着手",
@@ -7002,6 +7354,8 @@
         "line": 39
       },
       "scope": "MVP",
+      "specificationPath": "specifications/specification-authoring/36-specification-gap-review-workbench.md",
+      "designEvidence": [],
       "sourceScope": "MVP",
       "stage": null,
       "state": "未着手",
@@ -7045,6 +7399,8 @@
         "line": 40
       },
       "scope": "MVP",
+      "specificationPath": "specifications/specification-authoring/36-specification-gap-review-workbench.md",
+      "designEvidence": [],
       "sourceScope": "MVP",
       "stage": null,
       "state": "未着手",
@@ -7087,6 +7443,8 @@
         "line": 46
       },
       "scope": "MVP",
+      "specificationPath": "specifications/specification-authoring/36-specification-gap-review-workbench.md",
+      "designEvidence": [],
       "sourceScope": "MVP",
       "stage": null,
       "state": "未着手",
@@ -7130,6 +7488,8 @@
         "line": 46
       },
       "scope": "MVP",
+      "specificationPath": "specifications/specification-authoring/36-specification-gap-review-workbench.md",
+      "designEvidence": [],
       "sourceScope": "MVP",
       "stage": null,
       "state": "未着手",
@@ -7173,6 +7533,8 @@
         "line": 46
       },
       "scope": "MVP",
+      "specificationPath": "specifications/specification-authoring/36-specification-gap-review-workbench.md",
+      "designEvidence": [],
       "sourceScope": "MVP",
       "stage": null,
       "state": "未着手",
@@ -7216,6 +7578,8 @@
         "line": 46
       },
       "scope": "MVP",
+      "specificationPath": "specifications/specification-authoring/36-specification-gap-review-workbench.md",
+      "designEvidence": [],
       "sourceScope": "MVP",
       "stage": null,
       "state": "未着手",
@@ -7259,6 +7623,8 @@
         "line": 46
       },
       "scope": "MVP",
+      "specificationPath": "specifications/specification-authoring/36-specification-gap-review-workbench.md",
+      "designEvidence": [],
       "sourceScope": "MVP",
       "stage": null,
       "state": "未着手",
@@ -7302,6 +7668,8 @@
         "line": 46
       },
       "scope": "MVP",
+      "specificationPath": "specifications/specification-authoring/36-specification-gap-review-workbench.md",
+      "designEvidence": [],
       "sourceScope": "MVP",
       "stage": null,
       "state": "未着手",
@@ -7345,6 +7713,8 @@
         "line": 46
       },
       "scope": "MVP",
+      "specificationPath": "specifications/specification-authoring/36-specification-gap-review-workbench.md",
+      "designEvidence": [],
       "sourceScope": "MVP",
       "stage": null,
       "state": "未着手",
@@ -7387,6 +7757,8 @@
         "line": 9
       },
       "scope": "N/A",
+      "specificationPath": "specifications/acceptance/11-mvp-implementation-plan.md",
+      "designEvidence": [],
       "sourceScope": null,
       "stage": null,
       "state": "未着手",
@@ -7413,6 +7785,8 @@
         "line": 10
       },
       "scope": "N/A",
+      "specificationPath": "specifications/acceptance/11-mvp-implementation-plan.md",
+      "designEvidence": [],
       "sourceScope": null,
       "stage": null,
       "state": "未着手",
@@ -7456,6 +7830,8 @@
         "line": 11
       },
       "scope": "N/A",
+      "specificationPath": "specifications/acceptance/11-mvp-implementation-plan.md",
+      "designEvidence": [],
       "sourceScope": null,
       "stage": null,
       "state": "未着手",
@@ -7489,6 +7865,8 @@
         "line": 12
       },
       "scope": "N/A",
+      "specificationPath": "specifications/acceptance/11-mvp-implementation-plan.md",
+      "designEvidence": [],
       "sourceScope": null,
       "stage": null,
       "state": "未着手",
@@ -7540,6 +7918,8 @@
         "line": 13
       },
       "scope": "N/A",
+      "specificationPath": "specifications/acceptance/11-mvp-implementation-plan.md",
+      "designEvidence": [],
       "sourceScope": null,
       "stage": null,
       "state": "未着手",
@@ -7599,6 +7979,8 @@
         "line": 14
       },
       "scope": "N/A",
+      "specificationPath": "specifications/acceptance/11-mvp-implementation-plan.md",
+      "designEvidence": [],
       "sourceScope": null,
       "stage": null,
       "state": "未着手",
@@ -7642,6 +8024,8 @@
         "line": 15
       },
       "scope": "N/A",
+      "specificationPath": "specifications/acceptance/11-mvp-implementation-plan.md",
+      "designEvidence": [],
       "sourceScope": null,
       "stage": null,
       "state": "部分",
@@ -7677,6 +8061,8 @@
         "line": 16
       },
       "scope": "N/A",
+      "specificationPath": "specifications/acceptance/11-mvp-implementation-plan.md",
+      "designEvidence": [],
       "sourceScope": null,
       "stage": null,
       "state": "未着手",
@@ -7717,6 +8103,8 @@
         "line": 17
       },
       "scope": "N/A",
+      "specificationPath": "specifications/acceptance/11-mvp-implementation-plan.md",
+      "designEvidence": [],
       "sourceScope": null,
       "stage": null,
       "state": "未着手",
@@ -7768,6 +8156,8 @@
         "line": 18
       },
       "scope": "N/A",
+      "specificationPath": "specifications/acceptance/11-mvp-implementation-plan.md",
+      "designEvidence": [],
       "sourceScope": null,
       "stage": null,
       "state": "部分",
@@ -7844,6 +8234,8 @@
         "line": 19
       },
       "scope": "N/A",
+      "specificationPath": "specifications/acceptance/11-mvp-implementation-plan.md",
+      "designEvidence": [],
       "sourceScope": null,
       "stage": null,
       "state": "部分",
@@ -7903,6 +8295,8 @@
         "line": 20
       },
       "scope": "N/A",
+      "specificationPath": "specifications/acceptance/11-mvp-implementation-plan.md",
+      "designEvidence": [],
       "sourceScope": null,
       "stage": null,
       "state": "部分",
@@ -7946,6 +8340,8 @@
         "line": 21
       },
       "scope": "N/A",
+      "specificationPath": "specifications/acceptance/11-mvp-implementation-plan.md",
+      "designEvidence": [],
       "sourceScope": null,
       "stage": null,
       "state": "未着手",
@@ -8037,6 +8433,8 @@
         "line": 22
       },
       "scope": "N/A",
+      "specificationPath": "specifications/acceptance/11-mvp-implementation-plan.md",
+      "designEvidence": [],
       "sourceScope": null,
       "stage": null,
       "state": "部分",
@@ -8096,6 +8494,8 @@
         "line": 23
       },
       "scope": "N/A",
+      "specificationPath": "specifications/acceptance/11-mvp-implementation-plan.md",
+      "designEvidence": [],
       "sourceScope": null,
       "stage": null,
       "state": "未着手",
@@ -8148,6 +8548,8 @@
         "line": 24
       },
       "scope": "N/A",
+      "specificationPath": "specifications/acceptance/11-mvp-implementation-plan.md",
+      "designEvidence": [],
       "sourceScope": null,
       "stage": null,
       "state": "未着手",
@@ -8207,6 +8609,8 @@
         "line": 25
       },
       "scope": "N/A",
+      "specificationPath": "specifications/acceptance/11-mvp-implementation-plan.md",
+      "designEvidence": [],
       "sourceScope": null,
       "stage": null,
       "state": "未着手",
@@ -8516,6 +8920,8 @@
         "line": 26
       },
       "scope": "N/A",
+      "specificationPath": "specifications/acceptance/11-mvp-implementation-plan.md",
+      "designEvidence": [],
       "sourceScope": null,
       "stage": null,
       "state": "未着手",
@@ -8541,6 +8947,8 @@
         "line": 27
       },
       "scope": "N/A",
+      "specificationPath": "specifications/acceptance/11-mvp-implementation-plan.md",
+      "designEvidence": [],
       "sourceScope": null,
       "stage": null,
       "state": "未着手",
@@ -8607,6 +9015,8 @@
         "line": 28
       },
       "scope": "N/A",
+      "specificationPath": "specifications/acceptance/11-mvp-implementation-plan.md",
+      "designEvidence": [],
       "sourceScope": null,
       "stage": null,
       "state": "未着手",
@@ -8667,6 +9077,8 @@
         "pointer": "/items/0"
       },
       "scope": "N/A",
+      "specificationPath": "tests/contracts/remaining-work.json",
+      "designEvidence": [],
       "sourceScope": null,
       "stage": "M0",
       "state": "未着手",
@@ -8698,6 +9110,8 @@
         "pointer": "/items/1"
       },
       "scope": "N/A",
+      "specificationPath": "tests/contracts/remaining-work.json",
+      "designEvidence": [],
       "sourceScope": null,
       "stage": "M0",
       "state": "未着手",
@@ -8729,6 +9143,8 @@
         "pointer": "/items/2"
       },
       "scope": "N/A",
+      "specificationPath": "tests/contracts/remaining-work.json",
+      "designEvidence": [],
       "sourceScope": null,
       "stage": "M0",
       "state": "未着手",
@@ -8760,6 +9176,8 @@
         "pointer": "/items/3"
       },
       "scope": "N/A",
+      "specificationPath": "tests/contracts/remaining-work.json",
+      "designEvidence": [],
       "sourceScope": null,
       "stage": "M0",
       "state": "未着手",
@@ -8791,6 +9209,8 @@
         "pointer": "/items/4"
       },
       "scope": "N/A",
+      "specificationPath": "tests/contracts/remaining-work.json",
+      "designEvidence": [],
       "sourceScope": null,
       "stage": "M0",
       "state": "未着手",
@@ -8822,6 +9242,8 @@
         "pointer": "/items/5"
       },
       "scope": "N/A",
+      "specificationPath": "tests/contracts/remaining-work.json",
+      "designEvidence": [],
       "sourceScope": null,
       "stage": "M0",
       "state": "未着手",
@@ -8853,6 +9275,8 @@
         "pointer": "/items/6"
       },
       "scope": "N/A",
+      "specificationPath": "tests/contracts/remaining-work.json",
+      "designEvidence": [],
       "sourceScope": null,
       "stage": "M0",
       "state": "未着手",
@@ -8884,6 +9308,8 @@
         "pointer": "/items/7"
       },
       "scope": "N/A",
+      "specificationPath": "tests/contracts/remaining-work.json",
+      "designEvidence": [],
       "sourceScope": null,
       "stage": "M1",
       "state": "未着手",
@@ -8915,6 +9341,8 @@
         "pointer": "/items/8"
       },
       "scope": "N/A",
+      "specificationPath": "tests/contracts/remaining-work.json",
+      "designEvidence": [],
       "sourceScope": null,
       "stage": "M1",
       "state": "試験合格",
@@ -8946,6 +9374,8 @@
         "pointer": "/items/9"
       },
       "scope": "N/A",
+      "specificationPath": "tests/contracts/remaining-work.json",
+      "designEvidence": [],
       "sourceScope": null,
       "stage": "M1",
       "state": "未着手",
@@ -8977,6 +9407,8 @@
         "pointer": "/items/10"
       },
       "scope": "N/A",
+      "specificationPath": "tests/contracts/remaining-work.json",
+      "designEvidence": [],
       "sourceScope": null,
       "stage": "M1",
       "state": "未着手",
@@ -9008,6 +9440,8 @@
         "pointer": "/items/11"
       },
       "scope": "N/A",
+      "specificationPath": "tests/contracts/remaining-work.json",
+      "designEvidence": [],
       "sourceScope": null,
       "stage": "M1",
       "state": "未着手",
@@ -9039,6 +9473,8 @@
         "pointer": "/items/12"
       },
       "scope": "N/A",
+      "specificationPath": "tests/contracts/remaining-work.json",
+      "designEvidence": [],
       "sourceScope": null,
       "stage": "M1",
       "state": "未着手",
@@ -9070,6 +9506,8 @@
         "pointer": "/items/13"
       },
       "scope": "N/A",
+      "specificationPath": "tests/contracts/remaining-work.json",
+      "designEvidence": [],
       "sourceScope": null,
       "stage": "M1",
       "state": "未着手",
@@ -9101,6 +9539,8 @@
         "pointer": "/items/14"
       },
       "scope": "N/A",
+      "specificationPath": "tests/contracts/remaining-work.json",
+      "designEvidence": [],
       "sourceScope": null,
       "stage": "M1",
       "state": "未着手",
@@ -9132,6 +9572,8 @@
         "pointer": "/items/15"
       },
       "scope": "N/A",
+      "specificationPath": "tests/contracts/remaining-work.json",
+      "designEvidence": [],
       "sourceScope": null,
       "stage": "M2",
       "state": "未着手",
@@ -9163,6 +9605,8 @@
         "pointer": "/items/16"
       },
       "scope": "N/A",
+      "specificationPath": "tests/contracts/remaining-work.json",
+      "designEvidence": [],
       "sourceScope": null,
       "stage": "M2",
       "state": "未着手",
@@ -9194,6 +9638,8 @@
         "pointer": "/items/17"
       },
       "scope": "N/A",
+      "specificationPath": "tests/contracts/remaining-work.json",
+      "designEvidence": [],
       "sourceScope": null,
       "stage": "M2",
       "state": "未着手",
@@ -9225,6 +9671,8 @@
         "pointer": "/items/18"
       },
       "scope": "N/A",
+      "specificationPath": "tests/contracts/remaining-work.json",
+      "designEvidence": [],
       "sourceScope": null,
       "stage": "M2",
       "state": "未着手",
@@ -9256,6 +9704,8 @@
         "pointer": "/items/19"
       },
       "scope": "N/A",
+      "specificationPath": "tests/contracts/remaining-work.json",
+      "designEvidence": [],
       "sourceScope": null,
       "stage": "M2",
       "state": "未着手",
@@ -9287,6 +9737,8 @@
         "pointer": "/items/20"
       },
       "scope": "N/A",
+      "specificationPath": "tests/contracts/remaining-work.json",
+      "designEvidence": [],
       "sourceScope": null,
       "stage": "M2",
       "state": "実装",
@@ -9326,6 +9778,8 @@
         "pointer": "/items/21"
       },
       "scope": "N/A",
+      "specificationPath": "tests/contracts/remaining-work.json",
+      "designEvidence": [],
       "sourceScope": null,
       "stage": "M2",
       "state": "未着手",
@@ -9357,6 +9811,8 @@
         "pointer": "/items/22"
       },
       "scope": "N/A",
+      "specificationPath": "tests/contracts/remaining-work.json",
+      "designEvidence": [],
       "sourceScope": null,
       "stage": "M2",
       "state": "未着手",
@@ -9388,6 +9844,8 @@
         "pointer": "/items/23"
       },
       "scope": "N/A",
+      "specificationPath": "tests/contracts/remaining-work.json",
+      "designEvidence": [],
       "sourceScope": null,
       "stage": "M2",
       "state": "未着手",
@@ -9419,6 +9877,8 @@
         "pointer": "/items/24"
       },
       "scope": "N/A",
+      "specificationPath": "tests/contracts/remaining-work.json",
+      "designEvidence": [],
       "sourceScope": null,
       "stage": "M2",
       "state": "未着手",
@@ -9450,6 +9910,8 @@
         "pointer": "/items/25"
       },
       "scope": "N/A",
+      "specificationPath": "tests/contracts/remaining-work.json",
+      "designEvidence": [],
       "sourceScope": null,
       "stage": "M2",
       "state": "未着手",
@@ -9481,6 +9943,8 @@
         "pointer": "/items/26"
       },
       "scope": "N/A",
+      "specificationPath": "tests/contracts/remaining-work.json",
+      "designEvidence": [],
       "sourceScope": null,
       "stage": "M2",
       "state": "未着手",
@@ -9520,6 +9984,8 @@
         "pointer": "/items/27"
       },
       "scope": "N/A",
+      "specificationPath": "tests/contracts/remaining-work.json",
+      "designEvidence": [],
       "sourceScope": null,
       "stage": "M2",
       "state": "未着手",
@@ -9559,6 +10025,8 @@
         "pointer": "/items/28"
       },
       "scope": "N/A",
+      "specificationPath": "tests/contracts/remaining-work.json",
+      "designEvidence": [],
       "sourceScope": null,
       "stage": "M2",
       "state": "未着手",
@@ -9590,6 +10058,8 @@
         "pointer": "/items/29"
       },
       "scope": "N/A",
+      "specificationPath": "tests/contracts/remaining-work.json",
+      "designEvidence": [],
       "sourceScope": null,
       "stage": "M2",
       "state": "未着手",
@@ -9621,6 +10091,8 @@
         "pointer": "/items/30"
       },
       "scope": "N/A",
+      "specificationPath": "tests/contracts/remaining-work.json",
+      "designEvidence": [],
       "sourceScope": null,
       "stage": "M2",
       "state": "未着手",
@@ -9660,6 +10132,8 @@
         "pointer": "/items/31"
       },
       "scope": "N/A",
+      "specificationPath": "tests/contracts/remaining-work.json",
+      "designEvidence": [],
       "sourceScope": null,
       "stage": "M3",
       "state": "部分",
@@ -9683,6 +10157,8 @@
         "pointer": "/items/32"
       },
       "scope": "N/A",
+      "specificationPath": "tests/contracts/remaining-work.json",
+      "designEvidence": [],
       "sourceScope": null,
       "stage": "M3",
       "state": "部分",
@@ -9706,6 +10182,8 @@
         "pointer": "/items/33"
       },
       "scope": "N/A",
+      "specificationPath": "tests/contracts/remaining-work.json",
+      "designEvidence": [],
       "sourceScope": null,
       "stage": "M3",
       "state": "未着手",
@@ -9729,6 +10207,8 @@
         "pointer": "/items/34"
       },
       "scope": "N/A",
+      "specificationPath": "tests/contracts/remaining-work.json",
+      "designEvidence": [],
       "sourceScope": null,
       "stage": "M3",
       "state": "部分",
@@ -9752,6 +10232,8 @@
         "pointer": "/items/35"
       },
       "scope": "N/A",
+      "specificationPath": "tests/contracts/remaining-work.json",
+      "designEvidence": [],
       "sourceScope": null,
       "stage": "M3",
       "state": "部分",
@@ -9773,6 +10255,8 @@
         "pointer": "/items/36"
       },
       "scope": "N/A",
+      "specificationPath": "tests/contracts/remaining-work.json",
+      "designEvidence": [],
       "sourceScope": null,
       "stage": "M3",
       "state": "未着手",
@@ -9796,6 +10280,8 @@
         "pointer": "/items/37"
       },
       "scope": "N/A",
+      "specificationPath": "tests/contracts/remaining-work.json",
+      "designEvidence": [],
       "sourceScope": null,
       "stage": "M3",
       "state": "部分",
@@ -9819,6 +10305,8 @@
         "pointer": "/items/38"
       },
       "scope": "N/A",
+      "specificationPath": "tests/contracts/remaining-work.json",
+      "designEvidence": [],
       "sourceScope": null,
       "stage": "M3",
       "state": "部分",
@@ -9842,6 +10330,8 @@
         "pointer": "/items/39"
       },
       "scope": "N/A",
+      "specificationPath": "tests/contracts/remaining-work.json",
+      "designEvidence": [],
       "sourceScope": null,
       "stage": "M3",
       "state": "部分",
@@ -9865,6 +10355,8 @@
         "pointer": "/items/40"
       },
       "scope": "N/A",
+      "specificationPath": "tests/contracts/remaining-work.json",
+      "designEvidence": [],
       "sourceScope": null,
       "stage": "M4",
       "state": "部分",
@@ -9888,6 +10380,8 @@
         "pointer": "/items/41"
       },
       "scope": "N/A",
+      "specificationPath": "tests/contracts/remaining-work.json",
+      "designEvidence": [],
       "sourceScope": null,
       "stage": "M4",
       "state": "未着手",
@@ -9911,6 +10405,8 @@
         "pointer": "/items/42"
       },
       "scope": "N/A",
+      "specificationPath": "tests/contracts/remaining-work.json",
+      "designEvidence": [],
       "sourceScope": null,
       "stage": "M4",
       "state": "部分",
@@ -9934,6 +10430,8 @@
         "pointer": "/items/43"
       },
       "scope": "N/A",
+      "specificationPath": "tests/contracts/remaining-work.json",
+      "designEvidence": [],
       "sourceScope": null,
       "stage": "M4",
       "state": "部分",
@@ -9957,6 +10455,8 @@
         "pointer": "/items/44"
       },
       "scope": "N/A",
+      "specificationPath": "tests/contracts/remaining-work.json",
+      "designEvidence": [],
       "sourceScope": null,
       "stage": "M4",
       "state": "未着手",
@@ -9980,6 +10480,8 @@
         "pointer": "/items/45"
       },
       "scope": "N/A",
+      "specificationPath": "tests/contracts/remaining-work.json",
+      "designEvidence": [],
       "sourceScope": null,
       "stage": "M4",
       "state": "部分",
@@ -10004,6 +10506,8 @@
         "pointer": "/items/46"
       },
       "scope": "N/A",
+      "specificationPath": "tests/contracts/remaining-work.json",
+      "designEvidence": [],
       "sourceScope": null,
       "stage": "M4",
       "state": "部分",
@@ -10027,6 +10531,8 @@
         "pointer": "/items/47"
       },
       "scope": "N/A",
+      "specificationPath": "tests/contracts/remaining-work.json",
+      "designEvidence": [],
       "sourceScope": null,
       "stage": "M4",
       "state": "部分",
@@ -10050,6 +10556,8 @@
         "pointer": "/items/48"
       },
       "scope": "N/A",
+      "specificationPath": "tests/contracts/remaining-work.json",
+      "designEvidence": [],
       "sourceScope": null,
       "stage": "M5",
       "state": "未着手",
@@ -10073,6 +10581,8 @@
         "pointer": "/items/49"
       },
       "scope": "N/A",
+      "specificationPath": "tests/contracts/remaining-work.json",
+      "designEvidence": [],
       "sourceScope": null,
       "stage": "M5",
       "state": "部分",
@@ -10096,6 +10606,8 @@
         "pointer": "/items/50"
       },
       "scope": "N/A",
+      "specificationPath": "tests/contracts/remaining-work.json",
+      "designEvidence": [],
       "sourceScope": null,
       "stage": "M5",
       "state": "未着手",
@@ -10119,6 +10631,8 @@
         "pointer": "/items/51"
       },
       "scope": "N/A",
+      "specificationPath": "tests/contracts/remaining-work.json",
+      "designEvidence": [],
       "sourceScope": null,
       "stage": "M5",
       "state": "未着手",
@@ -10142,6 +10656,8 @@
         "pointer": "/items/52"
       },
       "scope": "N/A",
+      "specificationPath": "tests/contracts/remaining-work.json",
+      "designEvidence": [],
       "sourceScope": null,
       "stage": "M5",
       "state": "部分",
@@ -10165,6 +10681,8 @@
         "pointer": "/items/53"
       },
       "scope": "N/A",
+      "specificationPath": "tests/contracts/remaining-work.json",
+      "designEvidence": [],
       "sourceScope": null,
       "stage": "M5",
       "state": "未着手",
@@ -10188,6 +10706,8 @@
         "pointer": "/items/54"
       },
       "scope": "N/A",
+      "specificationPath": "tests/contracts/remaining-work.json",
+      "designEvidence": [],
       "sourceScope": null,
       "stage": "M5",
       "state": "部分",

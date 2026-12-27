@@ -125,6 +125,18 @@ class ProgressLedgerTests(unittest.TestCase):
             self.assertIn('DEV-005', [r['id'] for r in row['relatedEvidence']])
             self.assertEqual(row['state'], '未着手')
 
+    def test_scenario_design_is_not_execution_evidence(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = sandbox(d)
+            path = root / 'tests/contracts/workbench-scenarios.json'
+            path.parent.mkdir(parents=True)
+            path.write_text(json.dumps({'scenarios': [{'id': 'SC-1', 'covers': ['AT-001', 'UNKNOWN']}]}) , encoding='utf8')
+            out, _, _ = build(root)
+            row = next(r for r in out['ledger']['rows'] if r['id'] == 'AT-001')
+            self.assertEqual(row['state'], '未着手')
+            self.assertEqual(row['designEvidence'][0]['state'], 'design_only')
+            self.assertEqual(out['audit']['unmatchedDesignRefs'], [{'id': 'UNKNOWN', 'scenarios': ['SC-1']}])
+
     def test_duplicates_and_dangling_are_reported_not_double_counted(self):
         def mutate(m):
             m['requirements'].append(copy.deepcopy(m['requirements'][0]))
