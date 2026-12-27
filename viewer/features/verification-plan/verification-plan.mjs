@@ -90,11 +90,12 @@ export function setupVerificationPlan(button,{request,snapshot,openRequirement,o
               basis.textContent='要求の原文参照 · '+(ob.requirementSourceAnchors?.join(' / ')||'未記録')+
                 ' · 義務の期待値は仕様から確認してください'
               detail.append(basis)
+              const source=document.createElement('button');source.type='button'
+              source.textContent='要求原文を確認 · '+row.requirementId
+              source.onclick=()=>{dialog.close();openRequirement(row.requirementId)}
+              detail.append(source)
               const links=ob.patternLinks
               if(ob.applicability==='applicable'&&!links?.count){
-                const open=document.createElement('button');open.type='button';open.textContent='要求原文と検証計画を開く'
-                open.onclick=()=>{dialog.close();openRequirement(row.requirementId)}
-                detail.append(open)
                 const draft=document.createElement('button');draft.type='button';draft.textContent='パタン下書き候補を出力'
                 draft.onclick=()=>{
                   // A sidecar proposal preserves unknowns for the editor/reviewer.
