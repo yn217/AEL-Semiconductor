@@ -28,14 +28,30 @@ def _exclusions(contract):
     return result
 
 
+def _known(value):
+    """A fact recorded as {"status": "unknown"} is treated as absent."""
+    if isinstance(value, dict) and value.get("status") == "unknown":
+        return None
+    return value
+
+
 def _operand(domain, name):
     """Return (values, problem). Absent is undefined; an empty list is not a basis."""
     ops = domain.get("operations", {})
-    if name not in ops:
+    if name not in ops or _known(ops[name]) is None:
         return None, f"undefined:{name}"
     if not ops[name]:
         return None, f"empty:{name}"
     return list(ops[name]), None
+
+
+def _no_refs(domain_id, category, refs, name, exclusions):
+    if refs is not None and (domain_id, category) in exclusions:
+        exc = exclusions[(domain_id, category)]
+        return _candidate(domain_id, category, "all", [], "not_applicable",
+                          reason=exc["reason"], anchorRefs=exc["anchorRefs"])
+    return _candidate(domain_id, category, "all", [], "unknown",
+                      missing=[("empty:" if refs is not None else "undefined:") + name])
 
 
 def _pairs(domain_id, category, left, right, exclusions):
@@ -60,17 +76,21 @@ def enumerate_candidates(contract):
     retentions = _unique(contract.get("retentions", []), "retention")
     exclusions = _exclusions(contract)
     for state in states.values():
-        if state.get("kind") is not None and state["kind"] not in STATE_KINDS:
+        kind = _known(state.get("kind"))
+        if kind is not None and kind not in STATE_KINDS:
             raise ValueError("Unknown power state kind")
     for tr in transitions.values():
         if tr["from"] not in states or tr["to"] not in states:
             raise ValueError("Transition references an unknown state")
     out = []
     for did, domain in sorted(domains.items()):
-        for ref in domain.get("stateRefs", []):
+        state_refs = domain.get("stateRefs")
+        if not state_refs:
+            out.append(_no_refs(did, "state", state_refs, "stateRefs", exclusions))
+        for ref in state_refs or []:
             if ref not in states:
                 raise ValueError("Domain references an unknown state")
-            kind = states[ref].get("kind")
+            kind = _known(states[ref].get("kind"))
             if kind is None:
                 out.append(_candidate(did, "state", ref, [ref], "unknown", missing=["undefined:kind"]))
             else:
@@ -91,15 +111,22 @@ def enumerate_candidates(contract):
         for category, event, operand in (("save_x_write", "saveEvent", "write"),
                                          ("restore_x_accept", "restoreEvent", "accept")):
             right = _operand(domain, operand)
-            events = [r for r in owned if r.get(event)]
-            if not events:
+            if not owned:
                 out += _pairs(did, category, (None, "undefined:" + event), right, exclusions)
                 continue
-            for r in events:
-                for cand in _pairs(did, category, ([r[event]], None), right, exclusions):
+            for r in owned:
+                value = _known(r.get(event))
+                if value is None:
+                    out.append(_candidate(did, category, r["id"], [r["id"]], "unknown",
+                                          missing=[f"undefined:{event}"]))
+                    continue
+                for cand in _pairs(did, category, ([value], None), right, exclusions):
                     out.append(dict(cand, id=cand["id"].replace(f":{category}:", f":{category}:{r['id']}:", 1),
                                     refs=[r["id"]] + cand["refs"]))
-        for iid in domain.get("isolationRefs", []):
+        isolation_refs = domain.get("isolationRefs")
+        if not isolation_refs:
+            out.append(_no_refs(did, "isolation_x_boundary_output", isolation_refs, "isolationRefs", exclusions))
+        for iid in isolation_refs or []:
             if iid not in isolations:
                 raise ValueError("Domain references an unknown isolation")
             outputs = isolations[iid].get("outputRefs")
@@ -109,9 +136,6 @@ def enumerate_candidates(contract):
             else:
                 out.append(_candidate(did, "isolation_x_boundary_output", iid, [iid], "unknown",
                                       missing=["undefined:outputRefs"]))
-        if not domain.get("isolationRefs"):
-            out.append(_candidate(did, "isolation_x_boundary_output", "all", [], "unknown",
-                                  missing=["undefined:isolationRefs"]))
         if len(out) > MAX_CANDIDATES:
             raise ValueError("Candidate limit exceeded; narrow the exploration scope")
     return out

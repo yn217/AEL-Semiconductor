@@ -104,6 +104,36 @@ class PowerExplorationTest(unittest.TestCase):
         c["domains"][0]["transitionRefs"] = []
         self.assertEqual(by_cat(register(c))["request_x_power_down"][0]["status"], "unknown")
 
+    def test_empty_state_and_isolation_refs_unknown_unless_anchored_exclusion(self):
+        c = contract()
+        c["domains"][0].update(stateRefs=[], transitionRefs=[], isolationRefs=[])
+        cats = by_cat(register(c))
+        self.assertEqual([(x["status"], x["missing"]) for x in cats["state"]], [("unknown", ["empty:stateRefs"])])
+        self.assertEqual(cats["isolation_x_boundary_output"][0]["status"], "unknown")
+        c["exclusions"] = [dict(domainId="PD1", category="state", reason="no states", anchorRefs=["A1"]),
+                           dict(domainId="PD1", category="isolation_x_boundary_output",
+                                reason="no isolation", anchorRefs=["A1"])]
+        cats = by_cat(register(c))
+        self.assertEqual(cats["state"][0]["status"], "not_applicable")
+        self.assertEqual(cats["isolation_x_boundary_output"][0]["status"], "not_applicable")
+
+    def test_retention_missing_event_is_unknown_not_dropped(self):
+        c = contract()
+        c["retentions"].append(dict(id="R2", saveEvent="save2"))
+        c["domains"][0]["retentionRefs"] = ["R1", "R2"]
+        restore = by_cat(register(c))["restore_x_accept"]
+        unknown = [x for x in restore if x["status"] == "unknown"]
+        self.assertEqual([(x["refs"], x["missing"]) for x in unknown], [(["R2"], ["undefined:restoreEvent"])])
+        self.assertTrue(any("R1" in x["refs"] and x["status"] == "unexplored" for x in restore))
+
+    def test_fact_status_unknown_is_treated_as_undefined(self):
+        c = contract()
+        c["domains"][0]["operations"]["reset"] = {"status": "unknown"}
+        c["states"][0]["kind"] = {"status": "unknown"}
+        cats = by_cat(register(c))
+        self.assertEqual([(x["status"], x["missing"]) for x in cats["wake_x_reset"]], [("unknown", ["undefined:reset"])])
+        self.assertIn(("unknown", ["undefined:kind"]), [(x["status"], x.get("missing")) for x in cats["state"]])
+
 
 class RegistrationTest(unittest.TestCase):
     def test_registers_unexplored_and_stale_and_maps_obligations(self):
