@@ -3,6 +3,8 @@ them. CANDIDATE contract (docs/53 9 is unadopted). Missing evidence is 'unknown'
 import json
 from pathlib import Path
 
+import chiplet_contract
+
 UNKNOWN = "unknown"
 CONTRACT_FIELDS = ("width", "payloadFormat", "creditUnit", "clockRelation")
 
@@ -87,11 +89,21 @@ def compare_logs(left, right):
     return rows
 
 
+def judge_link(link, rules):
+    """docs/53 9.2 Core judgement (chiplet_contract.evaluate_link) on the fixture's fields; absent facts stay unknown."""
+    state = link_state(link, rules)
+    ends = [dict(width=e.get("width"), creditUnit=e.get("creditUnit"), format=e.get("payloadFormat"))
+            if isinstance(e, dict) else e for e in link.get("endpoints") or []]
+    return chiplet_contract.evaluate_link(dict(endpoints=ends, training=rules, recovery=link.get("recovery"),
+                                               linkActive=link.get("active"), acceptAllowed=state["acceptAllowed"]))
+
+
 def build_view(data, snapshot, profile):
     if not snapshot or not profile:
         raise ValueError("snapshot and profile are required")
     rules = data.get("trainingRules") or []
     links = [dict(id=l.get("id"), contract=compare_endpoints(l), state=link_state(l, rules), lanes=lane_table(l),
+                  judgement=judge_link(l, rules),
                   sourceAnchorRefs=l.get("sourceAnchorRefs") or [], rtlAnchorRefs=l.get("rtlAnchorRefs") or [])
              for l in data.get("links") or []]
     logs = data.get("logs") or {}

@@ -771,7 +771,7 @@ class View:
             import chiplet_view
             from pathlib import Path
             data = chiplet_view.view_for(RESOURCE_ROOT / "examples" / "chiplet_contract",
-                                         p.get("targetProfile"), p.get("targetSnapshot"))
+                                         p.get("targetProfile", m.profile), p.get("targetSnapshot", self.snapshot))
             require(data is not None, 404, "Chiplet contract fixture unavailable")
         elif route == "failure-analysis":
             # docs/62 9.3: Core builds the three-column view; the viewer only draws it.
