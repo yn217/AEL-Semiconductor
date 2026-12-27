@@ -167,7 +167,7 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
     e.preventDefault();moveDraft(key==='y'||e.shiftKey?1:-1)
   })
   function selectRow(row,button){
-    remember();chosen=row;chosenKey=[sc.value,metric.value,row.target].join('|');clear()
+    remember();chosen=row;chosenKey=JSON.stringify([snapshot.snapshotId,snapshot.profileId,sc.value,metric.value,row.target,row.version]);clear()
     clearExcerpt()
     itemIndex=[...$('[data-list]').querySelectorAll('button')].indexOf(button)
     updateNavigation()
