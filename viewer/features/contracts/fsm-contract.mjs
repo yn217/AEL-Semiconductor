@@ -5,6 +5,10 @@ import {edgeViews, stateViews, selectionSync, diagnosticsView, applyLayout, sema
 const text = v => v == null || v === 'unknown' ? '未判定' : String(v)
 const STATE_TEXT = {ok: '問題なし', issue: '要確認', unknown: '未判定'}
 
+export function selectionFor(selected, fsmId) {
+  return selected?.fsmId === fsmId ? selected : null
+}
+
 export function acceptResponse(result, snapshot, profile) {
   if (!result || typeof result !== 'object') return {ok: false, reason: 'invalid'}
   if (result.snapshotId !== snapshot) return {ok: false, reason: 'snapshot-mismatch'}
@@ -47,7 +51,8 @@ function diagram(fsm, layout, selected, onSelect, onLayout) {
     const group=make('g',{transform:`translate(${vp.x} ${vp.y}) scale(${vp.zoom})`});svg.append(group)
     for(const e of graphEdges(fsm,positions)){
       const g=make('g',{'data-edge':e.id,tabindex:0,role:'button','aria-label':e.label})
-      g.append(make('path',{d:e.path,fill:'none',stroke:selected===e.id?'#2583d9':'currentColor','stroke-width':selected===e.id?3:1.5,'marker-end':'url(#fsm-arrow)'}))
+      const active=selected?.kind==='edge'&&selected.id===e.id
+      g.append(make('path',{d:e.path,fill:'none',stroke:active?'#2583d9':'currentColor','stroke-width':active?3:1.5,'marker-end':'url(#fsm-arrow)'}))
       g.append(make('path',{d:e.path,fill:'none',stroke:'transparent','stroke-width':14}))
       g.append(make('text',{x:e.labelX,y:e.labelY,'text-anchor':'middle',fill:'currentColor','font-size':12},e.label+(e.ordinal?' #'+e.ordinal:'')))
       g.onkeydown=ev=>{if(ev.key==='Enter'||ev.key===' '){ev.preventDefault();onSelect({kind:'edge',id:e.id})}}
@@ -55,7 +60,7 @@ function diagram(fsm, layout, selected, onSelect, onLayout) {
     }
     for(const s of stateViews(fsm)){
       const p=positions[s.id],g=make('g',{'data-state':s.id,tabindex:0,role:'button','aria-label':s.label})
-      g.append(make('rect',{x:p.x-38,y:p.y-25,width:76,height:50,rx:12,fill:selected===s.id?'#bddcff':'var(--fsm-node-bg, #dce9f4)',stroke:'#42617b','stroke-width':s.initial?3:1.5}))
+      g.append(make('rect',{x:p.x-38,y:p.y-25,width:76,height:50,rx:12,fill:selected?.kind==='state'&&selected.id===s.id?'#bddcff':'var(--fsm-node-bg, #dce9f4)',stroke:'#42617b','stroke-width':s.initial?3:1.5}))
       g.append(make('text',{x:p.x,y:p.y+4,'text-anchor':'middle',fill:'#172b3d','font-size':13},s.label))
       g.onkeydown=ev=>{if(ev.key==='Enter'||ev.key===' '){ev.preventDefault();onSelect({kind:'state',id:s.id})}}
       group.append(g)
@@ -129,11 +134,12 @@ export function setupFsmContract(button, {request, snapshot, currentSnapshot = (
         if(drafts.has(entry.id))drafts.delete(entry.id);else drafts.set(entry.id,structuredClone(entry.fsm));render()
       })
       section.append(toolbar)
+      const localSelection=selectionFor(selected,entry.id)
       const selectItem=selection=>{
-        selected=selection.id;render()
+        selected={...selection,fsmId:entry.id};render()
         dialog.dispatchEvent(new CustomEvent('sael:fsm-select',{detail:selectionSync(entry.fsm,selection).event?.detail}))
       }
-      if(mode==='diagram')section.append(diagram(entry.fsm,layout,selected,selectItem,l=>saveLayout(entry.id,l)))
+      if(mode==='diagram')section.append(diagram(entry.fsm,layout,localSelection,selectItem,l=>saveLayout(entry.id,l)))
       const states = document.createElement('table')
       for (const s of view.states) {
         const tr = document.createElement('tr')
@@ -150,7 +156,7 @@ export function setupFsmContract(button, {request, snapshot, currentSnapshot = (
       for (const e of view.edges) {
         const tr = document.createElement('tr')
         tr.dataset.fsmEdge = e.id
-        tr.setAttribute('aria-selected', String(selected === e.id))
+        tr.setAttribute('aria-selected', String(localSelection?.kind==='edge'&&localSelection.id===e.id))
         cell(tr, e.id); cell(tr, e.from + '→' + e.to); cell(tr, e.guardText); cell(tr, '優先順位: ' + e.priorityText)
         tr.onclick = () => selectItem({kind:'edge',id:e.id})
         edges.append(tr)
@@ -170,8 +176,8 @@ export function setupFsmContract(button, {request, snapshot, currentSnapshot = (
         choices.forEach((s,i)=>{const option=document.createElement('option');option.value=String(i);option.textContent=s.kind+' '+s.id;picker.append(option)})
         picker.onchange=()=>{if(picker.value!=='')selectItem(choices[Number(picker.value)])};section.append(picker)
       }
-      const selection=entry.fsm.transitions.some(t=>t.id===selected)?{kind:'edge',id:selected}:{kind:'state',id:selected}
-      const detail=tableRow(entry.fsm,selection)
+      const selection=localSelection
+      const detail=selection?tableRow(entry.fsm,selection):null
       if(detail){
         const panel=document.createElement('section'),pre=document.createElement('pre');pre.textContent=JSON.stringify(detail,null,2);panel.append(pre)
         for(const anchor of detail.anchors){const link=document.createElement('button');link.textContent='原文 '+anchor
