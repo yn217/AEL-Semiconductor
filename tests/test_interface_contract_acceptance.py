@@ -78,6 +78,27 @@ class InterfaceContractAcceptance(unittest.TestCase):
         self.assertEqual(result['basis'], 'domain_unknown')
         self.assertNotEqual(m.compatibility(guarantee, dict(assumption, domain='clk_b'))['verdict'], 'compatible')
 
+    def test_valid_only_completion_is_a_race_candidate(self):
+        m = ic()
+        valid_only = dict(RV, completion='valid')
+        found = m.valid_only_completion_candidates(valid_only, tx((1, 1, 5), (1, 0, 6), (0, 0, 7), (1, 0, 8)))
+        self.assertEqual([f['cycle'] for f in found], [1, 3])
+        self.assertEqual({f['code'] for f in found}, {'valid_only_completion_race'})
+        self.assertEqual(found[0]['anchorRef'], 'ANC-RV')
+
+    def test_valid_and_ready_completion_has_no_race_candidate(self):
+        m = ic()
+        self.assertEqual(m.valid_only_completion_candidates(dict(RV, completion='valid&&ready'),
+                                                            tx((1, 0, 6), (1, 1, 6))), [])
+        self.assertEqual(m.valid_only_completion_candidates(dict(RV, completion='valid'), tx((1, 1, 5))), [])
+
+    def test_unknown_completion_rule_is_rejected(self):
+        m = ic()
+        with self.assertRaises(ValueError):
+            m.valid_only_completion_candidates(dict(RV, completion='ready'), tx((1, 1, 5)))
+        with self.assertRaises(ValueError):
+            m.valid_only_completion_candidates(RV, tx((1, 1, 5)))
+
     def test_at01_same_instance_name_resolves_per_hierarchy_path(self):
         m = ic()
         model = dict(instances=[dict(id='I1', path='top.a.u', module='m'), dict(id='I2', path='top.b.u', module='m')],

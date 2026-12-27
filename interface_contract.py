@@ -379,6 +379,17 @@ def check_stability(channel, rows):
     return out
 
 
+def valid_only_completion_candidates(channel, rows):
+    """Cycles where a producer declared to complete on valid alone presents valid without ready (docs/39 §5)."""
+    if channel.get("completion") not in ("valid", "valid&&ready"):
+        raise ValueError("unsupported completion rule: %r" % channel.get("completion"))
+    if channel["completion"] != "valid":
+        return []
+    return [{"code": "valid_only_completion_race", "cycle": i, "kind": "race_candidate",
+             "anchorRef": channel.get("anchorRef"), "channelRef": channel.get("id")}
+            for i, r in enumerate(rows) if r["valid"] and not r["ready"]]
+
+
 def _resolve(model):
     """Longest-instance-path match per connection side; same path on two instances is ambiguous."""
     by_path = {}
