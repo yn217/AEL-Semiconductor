@@ -1,0 +1,256 @@
+{
+  "snapshotId": "a023dbe8596813c96ab05686f10d97a4c64940693c6e0a7d2812cbdf7939e288",
+  "browser": "159.0.4402.55",
+  "channel": "msedge",
+  "scaleWindowProbe": null,
+  "sourceFingerprint": "7415328275311cb27233f3b6c329b570a3d9b0f8cdc35216df6e32151a3d92b0",
+  "sourceUnchanged": true,
+  "implementationBaseCommit": "b5d71a1e7219d185a3632ca1c162eeca248ab9d9",
+  "interactiveReadyMs": 2192.5,
+  "startupBenchmark": null,
+  "os": "Windows-10-10.0.19045-SP0",
+  "viewport": [
+    1920,
+    1080
+  ],
+  "selectionToSpecPaint": {
+    "samples": 30,
+    "p50Ms": 87.79999995231628,
+    "p95Ms": 129.5,
+    "maxMs": 188.39999985694885,
+    "assessment": {
+      "samples": 30,
+      "requiredSamples": 30,
+      "counts": {
+        "success": 0,
+        "failed": 0,
+        "timeout": 0,
+        "interrupted": 0,
+        "unverified": 30
+      },
+      "p50Ms": null,
+      "p95Ms": null,
+      "p99Ms": null,
+      "maxMs": null,
+      "verdict": "incomplete"
+    }
+  },
+  "explicitCandidateToRTLPaint": {
+    "samples": 30,
+    "p50Ms": 122.29999995231628,
+    "p95Ms": 240.79999995231628,
+    "maxMs": 313.5,
+    "assessment": {
+      "samples": 30,
+      "requiredSamples": 30,
+      "counts": {
+        "success": 0,
+        "failed": 0,
+        "timeout": 0,
+        "interrupted": 0,
+        "unverified": 30
+      },
+      "p50Ms": null,
+      "p95Ms": null,
+      "p99Ms": null,
+      "maxMs": null,
+      "verdict": "incomplete"
+    }
+  },
+  "selectionAndExplicitCandidateToPaint": {
+    "samples": 30,
+    "p50Ms": 209.40000009536743,
+    "p95Ms": 329,
+    "maxMs": 502,
+    "assessment": {
+      "samples": 30,
+      "requiredSamples": 30,
+      "counts": {
+        "success": 0,
+        "failed": 0,
+        "timeout": 0,
+        "interrupted": 0,
+        "unverified": 30
+      },
+      "p50Ms": null,
+      "p95Ms": null,
+      "p99Ms": null,
+      "maxMs": null,
+      "verdict": "incomplete"
+    }
+  },
+  "approvedFollowBreakdown": null,
+  "firstPass": null,
+  "selectionScope": "First selectable scale IDs after three warmups",
+  "scope": "Explicit implementation link click; two animation frames after DOM commit; local HTTP included",
+  "scrollWindowToPaint": null,
+  "rawMs": {
+    "selection": {
+      "spec": [
+        99.90000009536743,
+        129.5,
+        105.5,
+        100.39999985694885,
+        99.70000004768372,
+        100.10000014305115,
+        81.70000004768372,
+        96.39999985694885,
+        91.29999995231628,
+        124.19999980926514,
+        60.700000047683716,
+        116.89999985694885,
+        100.89999985694885,
+        105.59999990463257,
+        96.29999995231628,
+        120.5,
+        66.59999990463257,
+        87.79999995231628,
+        63.700000047683716,
+        77.79999995231628,
+        65,
+        50.40000009536743,
+        48.09999990463257,
+        54.5,
+        72.29999995231628,
+        68.19999980926514,
+        43.59999990463257,
+        68.29999995231628,
+        188.39999985694885,
+        82.09999990463257
+      ],
+      "candidate": [
+        119.40000009536743,
+        174.10000014305115,
+        103.60000014305115,
+        152.40000009536743,
+        115.5,
+        109.29999995231628,
+        102.90000009536743,
+        142,
+        97.60000014305115,
+        31.299999952316284,
+        147.29999995231628,
+        201.5,
+        117.30000019073486,
+        223.40000009536743,
+        98.40000009536743,
+        138.29999995231628,
+        88.90000009536743,
+        164.39999985694885,
+        87.90000009536743,
+        166.5,
+        100.20000004768372,
+        90.59999990463257,
+        130.20000004768372,
+        240.79999995231628,
+        190.59999990463257,
+        132.5,
+        122.29999995231628,
+        162.70000004768372,
+        313.5,
+        46.09999990463257
+      ],
+      "total": [
+        219.5,
+        303.7000000476837,
+        209.20000004768372,
+        252.79999995231628,
+        215.29999995231628,
+        209.40000009536743,
+        184.70000004768372,
+        238.5,
+        189,
+        155.59999990463257,
+        208.09999990463257,
+        318.5,
+        218.20000004768372,
+        329,
+        194.70000004768372,
+        258.90000009536743,
+        155.5,
+        252.29999995231628,
+        151.60000014305115,
+        244.29999995231628,
+        165.20000004768372,
+        141,
+        178.29999995231628,
+        295.40000009536743,
+        262.89999985694885,
+        200.69999980926514,
+        165.89999985694885,
+        231.09999990463257,
+        502,
+        128.19999980926514
+      ]
+    },
+    "scrollWindow": []
+  },
+  "jsHeapBefore": {
+    "usedSize": 11614816,
+    "totalSize": 19763200,
+    "embedderHeapUsedSize": 9600280,
+    "backingStorageSize": 1134778
+  },
+  "jsHeapAfter": {
+    "usedSize": 12432816,
+    "totalSize": 22192128,
+    "embedderHeapUsedSize": 12513904,
+    "backingStorageSize": 1143884
+  },
+  "domCounters": {
+    "documents": 2,
+    "nodes": 7641,
+    "jsEventListeners": 1047
+  },
+  "paneGeometry": {
+    "#rtl": {
+      "height": 589.796875,
+      "clientHeight": 590,
+      "scrollHeight": 1481
+    },
+    "#links": {
+      "height": 41,
+      "clientHeight": 40,
+      "scrollHeight": 40
+    },
+    "#workspace": {
+      "height": 793.125,
+      "clientHeight": 793,
+      "scrollHeight": 793
+    },
+    "#trace-dock": {
+      "height": 36,
+      "clientHeight": 34,
+      "scrollHeight": 34
+    },
+    "#work-area": {
+      "height": 793.125,
+      "clientHeight": 793,
+      "scrollHeight": 793
+    },
+    "body>header": {
+      "height": 44,
+      "clientHeight": 43,
+      "scrollHeight": 43
+    },
+    "#work-guide": {
+      "height": 43.4375,
+      "clientHeight": 41,
+      "scrollHeight": 41
+    },
+    "#work-commands": {
+      "height": 36,
+      "clientHeight": 35,
+      "scrollHeight": 35
+    },
+    "body>footer": {
+      "height": 26,
+      "clientHeight": 26,
+      "scrollHeight": 28
+    }
+  },
+  "longTasks": {
+    "count": 22,
+    "maxMs": 237
+  }
+}
