@@ -7,7 +7,10 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from source_identity import SourceLedger, manifest_digest
 import source_identity_view as view
-from test_source_identity import doc
+import sys as _trace_sys
+from pathlib import Path as _TracePath
+_trace_sys.path.insert(0, str(_TracePath(__file__).resolve().parents[1]))
+from unit.test_source_identity import doc
 
 
 class SourceIdentityViewTest(unittest.TestCase):

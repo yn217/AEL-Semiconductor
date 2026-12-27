@@ -12,7 +12,10 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / 'tests'))
 import ai_spec_authoring as a
-from test_ai_spec_authoring_model import plan, candidate, decision, draft
+import sys as _trace_sys
+from pathlib import Path as _TracePath
+_trace_sys.path.insert(0, str(_TracePath(__file__).resolve().parents[1]))
+from unit.test_ai_spec_authoring_model import plan, candidate, decision, draft
 
 CHAPTERS = ('scope', 'interface', 'configuration', 'normal', 'state_resource',
             'interaction', 'reset_error', 'timing_performance', 'verification')

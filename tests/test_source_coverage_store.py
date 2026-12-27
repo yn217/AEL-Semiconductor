@@ -10,7 +10,10 @@ sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parent))
 from source_coverage_ledger import aggregate
 from source_coverage_store import Conflict, SourceCoverageStore
-from test_source_coverage_ledger import entry, scope, unit
+import sys as _trace_sys
+from pathlib import Path as _TracePath
+_trace_sys.path.insert(0, str(_TracePath(__file__).resolve().parents[0]))
+from unit.test_source_coverage_ledger import entry, scope, unit
 
 
 def base_scope(**kw):

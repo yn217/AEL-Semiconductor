@@ -14,7 +14,10 @@ from gap_journal import GapJournal
 from gap_record import approval_entry_issues, gap_record_issues, gap_state, operation_ref, status
 from gap_review import GapConflict
 from model_loader import digest as record_digest
-from test_gap_record import ACTION, DIGEST, GAP, model
+import sys as _trace_sys
+from pathlib import Path as _TracePath
+_trace_sys.path.insert(0, str(_TracePath(__file__).resolve().parents[1]))
+from unit.test_gap_record import ACTION, DIGEST, GAP, model
 
 ALLOW = lambda actor, action: actor == "reviewer"  # noqa: E731
 KW = dict(actor_id="reviewer", limited_scope_acknowledged=True, authorize=ALLOW, references={},

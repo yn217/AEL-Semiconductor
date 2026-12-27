@@ -117,7 +117,10 @@ class AI8701ExternalOff(unittest.TestCase):
 
 class AI8702Resume(unittest.TestCase):
     def run_existing(self, name):
-        import test_task_execution as mod
+        import sys as _trace_sys
+        from pathlib import Path as _TracePath
+        _trace_sys.path.insert(0, str(_TracePath(__file__).resolve().parents[1]))
+        from unit import test_task_execution as mod
         result = unittest.TestResult()
         unittest.defaultTestLoader.loadTestsFromName(
             "TaskExecutionTests." + name, mod).run(result)

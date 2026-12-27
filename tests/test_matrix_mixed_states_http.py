@@ -16,7 +16,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import evidence
 import model_loader
 import reviews
-from test_matrix_coverage_http import matrix_server
+import sys as _trace_sys
+from pathlib import Path as _TracePath
+_trace_sys.path.insert(0, str(_TracePath(__file__).resolve().parents[0]))
+from integration.test_matrix_coverage_http import matrix_server
 
 PASS_OB, FAIL_OB, NOTRUN_OB = "OB-003-01-01", "OB-003-01-02", "OB-003-01-03"      # CP-01/02/03 of VP-FIFO-003-01
 NA_OB, UNDECIDED_OB = "OB-003-02-01", "OB-003-02-02"

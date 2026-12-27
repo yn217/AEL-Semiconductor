@@ -11,7 +11,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from combination_catalog import CombinationCatalog, check_bundle
 from decision_catalog import candidate_page, validate_table
 from decision_table import DecisionTablePreview
-from test_combination_catalog import fixture
+import sys as _trace_sys
+from pathlib import Path as _TracePath
+_trace_sys.path.insert(0, str(_TracePath(__file__).resolve().parents[0]))
+from unit.test_combination_catalog import fixture
 
 
 def table_fixture():

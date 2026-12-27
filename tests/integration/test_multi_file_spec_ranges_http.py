@@ -13,7 +13,10 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tests"))
 import model_loader
-from test_matrix_coverage_http import matrix_server
+import sys as _trace_sys
+from pathlib import Path as _TracePath
+_trace_sys.path.insert(0, str(_TracePath(__file__).resolve().parents[1]))
+from integration.test_matrix_coverage_http import matrix_server
 
 REQ = "REQ-FIFO-001"
 EXTRA = 120

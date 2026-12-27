@@ -24,7 +24,10 @@ import model_loader
 import reviews
 import serve
 from gap_policy_fixture import install_gap_policy
-from test_gap_draft_canonical_http import ANCHOR, CASE, EXPECTATION, canonical_digest
+import sys as _trace_sys
+from pathlib import Path as _TracePath
+_trace_sys.path.insert(0, str(_TracePath(__file__).resolve().parents[1]))
+from integration.test_gap_draft_canonical_http import ANCHOR, CASE, EXPECTATION, canonical_digest
 
 
 def workspace_dump(project):
