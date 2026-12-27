@@ -35,6 +35,11 @@ export function createSelectionContext(project){
   function identity(){
     return JSON.stringify(['project','profile','revisionId','snapshotId','instance','domain'].map(k=>base[k]??null))
   }
+  function comparisonEndpoint(endpoint){
+    const fields=['snapshotId','profileId','instanceId','domain']
+    if(!endpoint||fields.some(key=>typeof endpoint[key]!=='string'||!endpoint[key].trim()||endpoint[key].length>256))return null
+    return Object.freeze(Object.fromEntries(fields.map(key=>[key,endpoint[key]])))
+  }
   return {
     value,
     // A checkpoint contains positions and identifiers only. Responses and
@@ -63,10 +68,9 @@ export function createSelectionContext(project){
       }
       let compare=null
       if(saved.comparison){
-        const endpoint=e=>e&&['snapshotId','profileId','instanceId','domain']
-          .every(k=>typeof e[k]==='string'&&e[k].length>0&&e[k].length<=256)
-        if(!endpoint(saved.comparison.left)||!endpoint(saved.comparison.right))return false
-        compare=structuredClone(saved.comparison)
+        const left=comparisonEndpoint(saved.comparison.left),right=comparisonEndpoint(saved.comparison.right)
+        if(!left||!right)return false
+        compare=Object.freeze({left,right})
       }
       const restoredViews={}
       for(const name of paneNames){
@@ -79,13 +83,9 @@ export function createSelectionContext(project){
       return true
     },
     compare(left,right){
-      const endpoint=e=>{
-        const fields=['snapshotId','profileId','instanceId','domain']
-        if(!e||fields.some(k=>typeof e[k]!=='string'||!e[k].trim()))
-          throw Error('Complete comparison endpoint required')
-        return Object.freeze(Object.fromEntries(fields.map(k=>[k,e[k]])))
-      }
-      const next=Object.freeze({left:endpoint(left),right:endpoint(right)})
+      const leftEndpoint=comparisonEndpoint(left),rightEndpoint=comparisonEndpoint(right)
+      if(!leftEndpoint||!rightEndpoint)throw Error('Complete comparison endpoint required')
+      const next=Object.freeze({left:leftEndpoint,right:rightEndpoint})
       if(JSON.stringify(next)!==JSON.stringify(comparison)){comparison=next;revision++;reset();cache.clear()}
       return value()
     },

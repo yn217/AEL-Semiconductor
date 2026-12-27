@@ -42,3 +42,15 @@ test('pane scrolling updates the current visit without adding history',()=>{
   assert.equal(history.back(),false)
 })
 
+test('comparison restoration validates and projects both endpoints',()=>{
+  const context=createSelectionContext({project:'P',profile:'F',revisionId:'S'})
+  const endpoint={snapshotId:'S',profileId:'F',instanceId:'top',domain:'clk'}
+  context.compare(endpoint,endpoint)
+  const saved=context.checkpoint()
+  saved.comparison.left.extra='untrusted'
+  assert.equal(context.restore(saved),true)
+  assert.equal(context.value().comparison.left.extra,undefined)
+  saved.comparison.right.domain=' '
+  assert.equal(context.restore(saved),false)
+  assert.throws(()=>context.compare(endpoint,{...endpoint,domain:'x'.repeat(257)}))
+})
