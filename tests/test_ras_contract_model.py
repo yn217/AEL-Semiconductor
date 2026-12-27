@@ -76,7 +76,9 @@ class RasContract(unittest.TestCase):
         self.assertEqual(codes([PROT, PROT]), ["RAS-DUPLICATE-ID"])
 
     def test_snapshot_and_profile_mismatch_is_stale_and_not_resolved(self):
-        self.assertEqual(codes([mod(PROT, snapshotId="OLD"), FAULT]), ["RAS-STALE", "RAS-REF"])
+        self.assertEqual(codes([mod(PROT, snapshotId="OLD"), FAULT]), ["RAS-STALE", "RAS-STALE"])
+        self.assertEqual(codes([mod(PROT, snapshotId="OLD"), mod(FAULT, targetRef="PROT-X")]), ["RAS-STALE", "RAS-REF"])
+        self.assertEqual(codes([PROT, FAULT]), [])
         self.assertEqual(codes([PROT], profile="other"), ["RAS-STALE"])
 
     def test_source_anchor_resolution_when_anchor_set_is_given(self):

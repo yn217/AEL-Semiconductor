@@ -2557,7 +2557,7 @@ def check_ras_records(records, snapshot_id, profile_id, anchor_ids=None):
     def add(code, record, message):
         findings.append({"code": code, "id": record.get("id") if isinstance(record, dict) else None, "message": message})
 
-    valid, seen = [], set()
+    valid, seen, stale_ids = [], set(), set()
     for record in records:
         errors = sorted(ras_validator().iter_errors(record), key=lambda e: list(e.path))
         if errors:
@@ -2569,6 +2569,7 @@ def check_ras_records(records, snapshot_id, profile_id, anchor_ids=None):
         seen.add(record["id"])
         if record["snapshotId"] != snapshot_id or record["profileId"] != profile_id:
             add("RAS-STALE", record, "snapshot or profile differs from the current one")
+            stale_ids.add(record["id"])
             continue
         valid.append(record)
     by_id = {r["id"]: r for r in valid}
@@ -2586,7 +2587,9 @@ def check_ras_records(records, snapshot_id, profile_id, anchor_ids=None):
                 add("RAS-GUARANTEE-ORDER", r, "guaranteedCorrection exceeds guaranteedDetection")
         elif r["kind"] == "FaultInjection":
             target = by_id.get(r["targetRef"])
-            if target is None:
+            if target is None and r["targetRef"] in stale_ids:
+                add("RAS-STALE", r, "targetRef belongs to a record of another snapshot or profile")
+            elif target is None:
                 add("RAS-REF", r, "targetRef not found among current-snapshot records")
             elif target["kind"] != "Protection":
                 add("RAS-REF-KIND", r, "targetRef is not a Protection")
