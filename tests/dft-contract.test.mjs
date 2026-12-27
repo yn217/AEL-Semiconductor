@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {dftTables,selectDftRow} from '../viewer/features/contracts/dft-contract.mjs'
+import {dftTables,selectDftRow,findingTarget} from '../viewer/features/contracts/dft-contract.mjs'
 
 const A=n=>({anchorRef:'ANC-'+n,span:{startLine:1,endLine:2}})
 const view={profile:'p1',snapshot:'s1',
@@ -34,4 +34,11 @@ test('row selection returns id and source anchor; unknown id returns null',()=>{
   assert.equal(selectDftRow(t,'memories','NOPE'),null)
   assert.equal(selectDftRow(t,'nosuch','X'),null)
   assert.throws(()=>dftTables(null))
+})
+test('finding links to the row it concerns; unknown target gives no link',()=>{
+  const t=dftTables(view)
+  assert.deepEqual(findingTarget(view.memories.findings[0],t),{section:'memories',id:'MEM-B'})
+  assert.deepEqual(findingTarget({code:'REPORT_STALE',testRef:'T-A'},t),{section:'report',id:'T-A'})
+  assert.equal(findingTarget({code:'REPORT_TEST_UNPLANNED',testRef:'T-Z'},t),null)
+  assert.equal(findingTarget({code:'MODE_EXCLUSIVITY_UNKNOWN'},t),null)
 })

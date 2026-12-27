@@ -103,6 +103,34 @@ class DftExplorationTests(unittest.TestCase):
         self.assertEqual(r['counts']['unknown'], 1)
         self.assertFalse(r['complete'])
 
+    def test_profile_null_is_unknown_not_stale(self):
+        cid = explore(SPEC)['candidates'][0]['id']
+        spec = dict(deepcopy(SPEC), dispositions=[dict(candidateId=cid, status='explored', evidenceRefs=['R'], profile=None,
+                                                       snapshot='S1')])
+        r = explore(spec)
+        self.assertEqual(r['candidates'][0]['status'], 'unknown')
+        self.assertEqual(r['counts']['stale'], 0)
+
+    def test_reachability_and_expectation_are_independent_axes(self):
+        cid = explore(SPEC)['candidates'][0]['id']
+        base = dict(candidateId=cid, status='explored', evidenceRefs=['R'], profile='P1', snapshot='S1')
+        axes = explore(dict(SPEC, dispositions=[dict(base, reachability='reachable', expectation='pass after shift')]))
+        self.assertEqual(axes['candidates'][0]['axes'],
+                         dict(applicability='applicable', reachability='reachable', expectation='defined',
+                              obligation='unmapped', evidence='recorded'))
+        blank = explore(dict(SPEC, dispositions=[dict(base, expectation='  ')]))['candidates'][0]['axes']
+        self.assertEqual((blank['reachability'], blank['expectation']), ('unknown', 'unknown'))
+
+    def test_reachability_exclusion_needs_source_and_valid_value(self):
+        cid = explore(SPEC)['candidates'][0]['id']
+        base = dict(candidateId=cid, status='explored', evidenceRefs=['R'], profile='P1', snapshot='S1')
+        with self.assertRaises(ValueError):
+            explore(dict(SPEC, dispositions=[dict(base, reachability='unreachable')]))
+        with self.assertRaises(ValueError):
+            explore(dict(SPEC, dispositions=[dict(base, reachability='maybe')]))
+        ok = explore(dict(SPEC, dispositions=[dict(base, reachability='unreachable', sourceAnchorRefs=['A9'])]))
+        self.assertEqual(ok['candidates'][0]['axes']['reachability'], 'unreachable')
+
     def test_invalid_input_rejected(self):
         cid = explore(SPEC)['candidates'][0]['id']
         good = dict(candidateId=cid, status='explored', evidenceRefs=['R'])
