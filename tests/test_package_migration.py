@@ -41,10 +41,20 @@ def import_graph():
     return nodes
 
 
+def import_time_nodes(tree):
+    """Walk executable module/class bodies, excluding deferred function bodies."""
+    stack = [tree]
+    while stack:
+        node = stack.pop()
+        yield node
+        if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)):
+            stack.extend(ast.iter_child_nodes(node))
+
+
 def imports_of(path, name, flat, packaged):
     found = set()
     is_package = path.name == "__init__.py"
-    for node in ast.walk(ast.parse(path.read_text(encoding="utf8"), filename=str(path))):
+    for node in import_time_nodes(ast.parse(path.read_text(encoding="utf8"), filename=str(path))):
         targets = []
         if isinstance(node, ast.Import):
             targets = [a.name for a in node.names]
@@ -117,6 +127,11 @@ class CycleCheckTest(unittest.TestCase):
         found = cyclic_components({"a": {"b"}, "b": {"c"}, "c": {"a"}, "d": {"a"}})
         self.assertEqual(found, [["a", "b", "c"]])
         self.assertEqual(cyclic_components({"a": {"b"}, "b": set()}), [])
+
+    def test_deferred_imports_do_not_create_import_time_cycles(self):
+        tree = ast.parse("import eager\ndef f():\n import deferred\nclass C:\n import class_time")
+        imports = {node.names[0].name for node in import_time_nodes(tree) if isinstance(node, ast.Import)}
+        self.assertEqual(imports, {"eager", "class_time"})
 
     def test_no_import_cycle_through_the_package(self):
         graph = import_graph()
