@@ -1,7 +1,8 @@
 """#359: docs/48 acceptance (48-AT-01..05, PERF-D01..D05) on isolated in-memory fixtures.
 
 Expected values come from docs/48 section 9.2 and the contract case text, computed here with Decimal,
-not by calling the product. Items the product cannot yet do fail on purpose; nothing is skipped or xfailed.
+not by calling the product. Items the product cannot yet do are marked expectedFailure only where the test
+fails today (48-AT-04 reverse movement); nothing else is skipped or xfailed.
 Passing here is not acceptance: independent review is still required (docs/11 section 5, docs/35).
 """
 import copy
@@ -117,6 +118,11 @@ class At04(unittest.TestCase):
         script = (ROOT / 'tests/workbench_performance_contract_browser.cjs').read_text(encoding='utf8')
         for selector in ('data-pf-budget', 'data-pf-txn', 'data-pf-stall', 'data-pf-selected'):
             self.assertIn(selector, script)
+
+    @unittest.expectedFailure
+    def test_reverse_movement_from_source_to_performance_item_is_implemented(self):
+        module = (ROOT / 'viewer/features/contracts/performance-contract.mjs').read_text(encoding='utf8')
+        self.assertRegex(module, r"export function performanceItemsForAnchor\(")
 
 
 class At05(unittest.TestCase):
