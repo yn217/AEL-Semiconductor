@@ -20,6 +20,7 @@ import ai_quality_regression as q
 import ai_candidate_quality as acq
 
 REPRO = 'python tools/measure_ai_candidates.py --gold %s --candidates %s --source %s --out %s'
+RUN_FIELDS = ('id', 'targetVersion', 'modelVersion', 'promptVersion', 'unsupportedScope', 'artifactKind')
 
 
 def _digest(obj):
@@ -97,9 +98,11 @@ def main(argv=None):
         if leak['leaked']:
             measured['verdict'] = 'FAIL'
     repro = REPRO % (args.gold, args.candidates, args.source, args.out)
+    run_meta = candidates.get('run') or {}
     report = dict(
         goldVersion=gold.get('goldVersion'),
         evidenceClass=evidence,
+        run={k: run_meta.get(k, 'not_recorded') for k in RUN_FIELDS},
         goldDigest=_digest(raw_gold),
         disagreements=disagreements or 'not_recorded',
         candidatesDigest=_digest(candidates),

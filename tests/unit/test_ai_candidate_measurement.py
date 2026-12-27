@@ -244,6 +244,20 @@ class MeasureCandidatesCliTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, proc.stderr)
         self.assertEqual(rep['disagreements'], 'not_recorded')
 
+    def test_report_records_run_provenance_from_candidates(self):
+        proc, rep, _ = self.run_cli(load('gold.json'), load('candidates_normal.json'))
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(rep['run']['modelVersion'], 'fixture-model')
+        self.assertEqual(rep['run']['promptVersion'], 'fixture-prompt')
+
+    def test_report_marks_missing_run_provenance_as_not_recorded(self):
+        cands = load('candidates_normal.json')
+        del cands['run']
+        proc, rep, _ = self.run_cli(load('gold.json'), cands)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(rep['run']['targetVersion'], 'not_recorded')
+        self.assertEqual(rep['verdict'], 'NOT_RUN')
+
 
 if __name__ == '__main__':
     unittest.main()
