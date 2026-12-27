@@ -39,12 +39,15 @@ class SpecImportTest(unittest.TestCase):
         self.assertEqual(again["entries"][0]["state"], "unchanged")
 
     def test_preview_apply_and_repeat(self):
-        before = self.path.read_bytes()
-        report, records = spec_import.plan(self.model, self.names)
-        self.assertEqual(report["entries"][0]["state"], "new")
-        self.assertEqual(len(records), 3)
-        spec_import.apply(self.model, self.names, self.model.snapshot_id, report["planDigest"])
-        self.assertEqual(self.path.read_bytes(), before)
+        from unittest.mock import patch
+        sources = {p: p.read_bytes() for p in self.root.rglob("*")
+                   if p.is_file() and p.suffix.lower() in (".md", ".sv", ".svh")}
+        with patch("socket.socket.connect", side_effect=AssertionError("Unexpected network access")):
+            report, records = spec_import.plan(self.model, self.names)
+            self.assertEqual(report["entries"][0]["state"], "new")
+            self.assertEqual(len(records), 3)
+            spec_import.apply(self.model, self.names, self.model.snapshot_id, report["planDigest"])
+        self.assertEqual({p: p.read_bytes() for p in sources}, sources)
         current = model_loader.load(self.root)
         self.assertIn("REQ-EXTRA-001", current.records)
         again, records = spec_import.plan(current, self.names)
