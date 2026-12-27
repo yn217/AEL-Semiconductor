@@ -104,6 +104,19 @@
   {"old_path": "ai_session_exchange.py", "new_path": "src/sael/ai/ai_session_exchange.py", "old_path_now": "compat-wrapper", "subpackage": "ai"},
   {"old_path": "ai_task_planner.py", "new_path": "src/sael/ai/ai_task_planner.py", "old_path_now": "compat-wrapper", "subpackage": "ai"},
   {"old_path": "ai_verification_generation_model.py", "new_path": "src/sael/ai/ai_verification_generation_model.py", "old_path_now": "compat-wrapper", "subpackage": "ai"}
+,
+  {"old_path": "rtl_candidate_ranking.py", "new_path": "src/sael/analysis/rtl_candidate_ranking.py", "old_path_now": "compat-wrapper", "subpackage": "analysis"},
+  {"old_path": "rtl_candidate_search.py", "new_path": "src/sael/analysis/rtl_candidate_search.py", "old_path_now": "compat-wrapper", "subpackage": "analysis"},
+  {"old_path": "rtl_diff.py", "new_path": "src/sael/analysis/rtl_diff.py", "old_path_now": "compat-wrapper", "subpackage": "analysis"},
+  {"old_path": "rtl_intent_workbench.py", "new_path": "src/sael/analysis/rtl_intent_workbench.py", "old_path_now": "compat-wrapper", "subpackage": "analysis"},
+  {"old_path": "rtl_result_store.py", "new_path": "src/sael/analysis/rtl_result_store.py", "old_path_now": "compat-wrapper", "subpackage": "analysis"},
+  {"old_path": "rtl_reverse_inventory.py", "new_path": "src/sael/analysis/rtl_reverse_inventory.py", "old_path_now": "compat-wrapper", "subpackage": "analysis"},
+  {"old_path": "rtl_semantic_review.py", "new_path": "src/sael/analysis/rtl_semantic_review.py", "old_path_now": "compat-wrapper", "subpackage": "analysis"},
+  {"old_path": "rtl_semantic_store.py", "new_path": "src/sael/analysis/rtl_semantic_store.py", "old_path_now": "compat-wrapper", "subpackage": "analysis"},
+  {"old_path": "rtl_signal_catalog.py", "new_path": "src/sael/analysis/rtl_signal_catalog.py", "old_path_now": "compat-wrapper", "subpackage": "analysis"},
+  {"old_path": "semantic_trace_bundles.py", "new_path": "src/sael/traceability/semantic_trace_bundles.py", "old_path_now": "compat-wrapper", "subpackage": "traceability"},
+  {"old_path": "semantic_trace_metrics.py", "new_path": "src/sael/traceability/semantic_trace_metrics.py", "old_path_now": "compat-wrapper", "subpackage": "traceability"},
+  {"old_path": "semantic_trace_pipeline.py", "new_path": "src/sael/traceability/semantic_trace_pipeline.py", "old_path_now": "compat-wrapper", "subpackage": "traceability"}
  ],
  "not_moved": "All other root-level modules remain in place and are shipped via py-modules in pyproject.toml. Which subpackage each belongs to is not specified, so no assignment is guessed."
 }
