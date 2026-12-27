@@ -5852,6 +5852,7 @@ class Handler(BaseHTTPRequestHandler):
                     status="available", items=items, total=len(items)))))
             if url.path == "/api/v1/interrupt-contract/analysis":
                 import interrupt_contract
+                import interrupt_model
                 if set(params) != {"snapshot"}:
                     return self.error(400, "snapshot is required")
                 model = next((m for m in versions if m.snapshot_id == params["snapshot"]), None)
@@ -5862,15 +5863,24 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send(encode(dict(snapshotId=model.snapshot_id, data=dict(
                         status="unknown", items=[], total=0, reason="no reviewed interrupt contract data"))))
                 try:
-                    items = [interrupt_contract.source_payload(
-                        c["id"], c["spec"], model.snapshot_id, c.get("profile"),
-                        **{k: c[k] for k in ("csr_register", "destination_domain", "crossing", "clocks", "relations") if k in c})
-                        for c in cases]
+                    profiles = {c.get("profile") for c in cases}
+                    if len(profiles) != 1:
+                        raise ValueError("profile differs among reviewed cases")
+                    items = []
+                    for c in cases:
+                        item = interrupt_contract.source_payload(
+                            c["id"], c["spec"], model.snapshot_id, c.get("profile"),
+                            **{k: c[k] for k in ("csr_register", "destination_domain", "crossing", "clocks", "relations") if k in c})
+                        source = dict(id=c["id"], anchorRef=(item["sourceAnchorRefs"] or [None])[0])
+                        item["routes"] = interrupt_model.route_view(
+                            [source], c.get("routes", []), c.get("csr_fields", ()), c.get("destinations", ()))
+                        item["trace"] = interrupt_contract.trace_view(c["spec"], c.get("trace", []), item["sourceAnchorRefs"])
+                        items.append(item)
                 except (ValueError, KeyError, TypeError) as error:
                     return self.send(encode(dict(snapshotId=model.snapshot_id, data=dict(
                         status="unknown", items=[], total=0, reason="interrupt contract data is invalid: %s" % error))))
                 return self.send(encode(dict(snapshotId=model.snapshot_id, data=dict(
-                    status="available", items=items, total=len(items)))))
+                    status="available", profile=profiles.pop(), items=items, total=len(items)))))
             if url.path == "/api/v1/power-contract/view":
                 import power_contract
                 if set(params) != {"snapshot"}:

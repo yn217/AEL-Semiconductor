@@ -312,7 +312,7 @@ export function setupHierarchy(panel,snapshotId,session,openSource){
             if(!response.ok)throw Error('割込み契約を取得できません。')
             const body=await response.json()
             const {renderInterruptContract}=await import('/interrupt-contract.mjs')
-            renderInterruptContract(result,body.data,{snapshot:body.snapshotId,profile:null},selection=>{result.dataset.selected=JSON.stringify(selection);jumpToAnchor(selection.anchors[0])})
+            renderInterruptContract(result,body.data,{snapshot:body.snapshotId,profile:body.data.profile??null},selection=>{result.dataset.selected=JSON.stringify(selection);jumpToAnchor(selection.anchors[0])})
           }catch(error){result.textContent=error.message}
         }
         container.append(button,result)
