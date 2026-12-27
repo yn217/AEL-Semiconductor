@@ -223,7 +223,7 @@ def commit_item(conn, run_id, target_key, token, status, now, output_json=None):
             raise QueueError('Lease is not held')  # lost, replaced or expired: late commits change nothing
         conn.execute('UPDATE exploration_item SET status=?, lease_token=NULL, lease_until=NULL, output_json=?, '
                      'evaluation_status=? WHERE run_id=? AND target_key=?',
-                     (status, output_json, 'failed' if status == 'failed' else 'unknown' if status == 'blocked' else 'not_evaluated',
+                     (status, output_json, 'failed' if status == 'failed' else 'unknown' if status == 'blocked' else 'valid',
                       run_id, target_key))
         conn.execute('UPDATE exploration_attempt SET ended_at=?, result=? WHERE run_id=? AND lease_token=?',
                      (now, status, run_id, token))
@@ -486,6 +486,31 @@ def approve(conn, run_id, target_key, now):
             raise QueueError('Only a proposed or needs_review item of a live run can be approved')
         conn.execute("UPDATE exploration_item SET status='reviewed', revision=revision+1 WHERE run_id=? AND target_key=?",
                      (run_id, target_key))
+        conn.execute('UPDATE exploration_run SET run_revision=run_revision+1, updated_at=? WHERE run_id=?', (now, run_id))
+        conn.execute('COMMIT')
+    except BaseException:
+        conn.execute('ROLLBACK')
+        raise
+
+
+def cancel(conn, run_id, target_key, now):
+    """Cancel a running item: its lease ends and its open attempt is closed as canceled. Queued items are refused."""
+    _utc(now, 'now')
+    conn.execute('BEGIN IMMEDIATE')
+    try:
+        run = conn.execute('SELECT state FROM exploration_run WHERE run_id=?', (run_id,)).fetchone()
+        row = conn.execute('SELECT status FROM exploration_item WHERE run_id=? AND target_key=?', (run_id, target_key)).fetchone()
+        if run is None or row is None:
+            raise QueueError('Unknown run or target')
+        if run['state'] in ('stale', 'canceled') or row['status'] != 'running':
+            raise QueueError('Only a running item of a live run can be canceled')
+        conn.execute("UPDATE exploration_attempt SET ended_at=?, result='canceled' WHERE run_id=? AND target_key=? "
+                     "AND ended_at IS NULL", (now, run_id, target_key))
+        conn.execute("UPDATE exploration_item SET status='canceled', lease_token=NULL, lease_until=NULL, revision=revision+1 "
+                     'WHERE run_id=? AND target_key=?', (run_id, target_key))
+        _propagate_blocks(conn, run_id)
+        conn.execute("UPDATE exploration_run SET state='paused', updated_at=? WHERE run_id=? AND state='pausing' "
+                     "AND NOT EXISTS (SELECT 1 FROM exploration_item WHERE run_id=? AND status='running')", (now, run_id, run_id))
         conn.execute('UPDATE exploration_run SET run_revision=run_revision+1, updated_at=? WHERE run_id=?', (now, run_id))
         conn.execute('COMMIT')
     except BaseException:

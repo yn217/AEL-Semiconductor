@@ -253,3 +253,66 @@ class CombinationSkeletonTests(unittest.TestCase):
             state = queue.progress(conn, "R")
             self.assertEqual((state["items"], state["enumerated"]), ({"stale": 2}, "2"))
             self.assertEqual(conn.execute("SELECT state FROM exploration_run WHERE run_id='R'").fetchone()[0], "stale")
+
+    def test_plan_fields_and_budget_are_frozen_with_the_run(self):
+        model, entries, _, _ = fixture()
+        model.config = {'projectId': 'P'}
+        ops = ['OP-RD', 'OP-WR']
+        with closing(queue.open_queue(':memory:')) as conn:
+            plan = register_page(model, entries, 'ordered_pair', ops, conn, 'R', 2, budget='5')['scope']['plan']
+        self.assertEqual((plan['revision'], plan['snapshotId'], plan['profileId'], plan['orderedAxes'],
+                          plan['relationKinds'], plan['maxArity'], plan['maxCases'], plan['inputDigest']),
+                         (1, model.snapshot_id, model.profile, ops, ['ordered_pair'], 3, '5', plan['id']))
+
+    def test_empty_catalog_has_zero_total_and_no_rate(self):
+        model, _, _, _ = fixture()
+        model.config = {'projectId': 'P'}
+        with closing(queue.open_queue(':memory:')) as conn:
+            result = register_page(model, [], 'ordered_pair', [], conn, 'E', 2)
+        self.assertEqual((result['progress']['total'], result['progress']['exhausted'], result['progress']['rate']),
+                         ('0', True, None))
+
+    def test_evaluation_counts_only_valid_results(self):
+        model, entries, _, _ = fixture()
+        model.config = {'projectId': 'P'}
+        ops = ['OP-RD', 'OP-WR']
+        t0, t1, later = '2026-01-01T00:00:00Z', '2026-01-01T00:00:01Z', '2026-01-01T01:00:00Z'
+        with closing(queue.open_queue(':memory:')) as conn:
+            register_page(model, entries, 'ordered_pair', ops, conn, 'R', 4)
+            lease = queue.acquire(conn, 'R', 'w1', t0, later)
+            queue.commit_item(conn, 'R', lease['targetKey'], 'w1', 'proposed', t1, '{}')
+            self.assertEqual(inspect_run(model, entries, 'ordered_pair', ops, conn, 'R')['progress']['completion']['evaluated'], 1)
+            conn.execute("UPDATE exploration_item SET evaluation_status='not_evaluated' WHERE run_id='R' AND target_key=?",
+                         (lease['targetKey'],))
+            forged = inspect_run(model, entries, 'ordered_pair', ops, conn, 'R')['progress']['completion']
+            self.assertEqual((forged['evaluated'], forged['unknown']), (0, 1))
+
+    def test_approve_and_cancel_follow_the_work_states(self):
+        model, entries, _, _ = fixture()
+        model.config = {'projectId': 'P'}
+        ops = ['OP-RD', 'OP-WR']
+        t0, t1, later = '2026-01-01T00:00:00Z', '2026-01-01T00:00:01Z', '2026-01-01T01:00:00Z'
+
+        def status(conn, key):
+            return conn.execute("SELECT status FROM exploration_item WHERE run_id='R' AND target_key=?", (key,)).fetchone()[0]
+
+        def work(conn, request, action, key):
+            return work_run(model, entries, 'ordered_pair', ops, conn, 'R', request, action, dict(targetKey=key), t1)
+
+        with closing(queue.open_queue(':memory:')) as conn:
+            register_page(model, entries, 'ordered_pair', ops, conn, 'R', 4)
+            queued = conn.execute("SELECT target_key FROM exploration_item WHERE run_id='R' AND ordinal='1'").fetchone()[0]
+            with self.assertRaises(queue.QueueError):
+                work(conn, 'x0', 'cancel', queued)
+            lease = queue.acquire(conn, 'R', 'w1', t0, later)
+            work(conn, 'x1', 'cancel', lease['targetKey'])
+            self.assertEqual(status(conn, lease['targetKey']), 'canceled')
+            work(conn, 'x2', 'retry', lease['targetKey'])
+            self.assertEqual(status(conn, lease['targetKey']), 'queued')
+            acquired = queue.acquire(conn, 'R', 'w2', t0, later)
+            queue.commit_item(conn, 'R', acquired['targetKey'], 'w2', 'proposed', t1, '{}')
+            work(conn, 'x3', 'approve', acquired['targetKey'])
+            self.assertEqual(status(conn, acquired['targetKey']), 'reviewed')
+            with self.assertRaises(queue.QueueError):
+                work(conn, 'x4', 'approve', queued)
+            self.assertEqual(queue.progress(conn, 'R')['items'], {'reviewed': 1, 'queued': 3})

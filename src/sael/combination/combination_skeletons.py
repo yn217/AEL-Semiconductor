@@ -1,6 +1,6 @@
 """Paged manual operation skeletons from a snapshot-bound candidate catalog."""
 from combination_catalog import CombinationCatalog
-from exploration_plan import KINDS, new_cursor, page, scope_statement, skeleton_at, skeleton_count
+from exploration_plan import KINDS, new_cursor, page, progress as completion_rate, scope_statement, skeleton_at, skeleton_count
 from exploration_status import completion
 from integer_partitions import digest
 import exploration_queue as queue
@@ -11,17 +11,23 @@ import re
 
 def _progress(conn, run_id):
     state = queue.progress(conn, run_id)
-    statuses = {row["target_key"]: row["status"] for row in conn.execute(
-        "SELECT target_key, status FROM exploration_item WHERE run_id=?", (run_id,))}
+    rows = conn.execute("SELECT target_key, status, evaluation_status FROM exploration_item WHERE run_id=?", (run_id,)).fetchall()
+    statuses = {row["target_key"]: row["status"] if row["status"] not in queue.DONE or row["evaluation_status"] == "valid"
+                else "unknown" for row in rows}
     total = None if state["total"] is None else int(state["total"])
-    stages = completion(total, int(state["enumerated"]), state["exhausted"], statuses,
-                        budget_stopped=state["budgetExhausted"])
-    return dict(state, completion=dict(stages, cursor=state["enumerated"]))
+    enumerated = int(state["enumerated"])
+    stages = completion(total, enumerated, state["exhausted"], statuses, budget_stopped=state["budgetExhausted"])
+    return dict(state, completion=dict(stages, cursor=state["enumerated"]),
+                rate=completion_rate(total, enumerated)["rate"])
 
 
-def _frozen_scope(entries, kind, first):
+def _frozen_scope(model, entries, kind, first, budget):
+    plan = first["plan"]
     return dict(kind=kind, operations=first["operations"], unselectedOperations=first["unselectedOperations"],
-                notEnumerated=first["scope"]["notEnumerated"], catalogDigest=digest([entries]))
+                notEnumerated=first["scope"]["notEnumerated"], catalogDigest=digest([entries]),
+                plan=dict(id=plan["id"], revision=plan["revision"], snapshotId=model.snapshot_id, profileId=model.profile,
+                          inputDigest=plan["id"], orderedAxes=first["operations"], relationKinds=[kind],
+                          maxArity=first["scope"]["maxArity"], maxCases=budget))
 
 
 def _stored_scope(conn, run_id):
@@ -65,12 +71,11 @@ def register_page(model, entries, kind, operations, conn, run_id, size=100, *, a
         try:
             run_spec = dict(runId=run_id, projectId=model.config["projectId"],
                 snapshotId=model.snapshot_id, profileId=model.profile, planId=run_id,
-                planRevision=1, inputDigest=plan["id"], total=first["total"])
-            if budget is not None:
-                run_spec["budget"] = budget
+                planRevision=1, inputDigest=plan["id"], total=first["total"],
+                budget='1000000' if budget is None else budget)
             queue.create_run(conn, run_spec, now)
             conn.execute("UPDATE exploration_run SET frozen_input_json=? WHERE run_id=?",
-                         (json.dumps(_frozen_scope(entries, kind, first), sort_keys=True), run_id))
+                         (json.dumps(_frozen_scope(model, entries, kind, first, run_spec["budget"]), sort_keys=True), run_id))
             conn.execute("COMMIT")
         except BaseException:
             conn.execute("ROLLBACK")
@@ -118,7 +123,7 @@ def work_run(model, entries, kind, operations, conn, run_id, request_id, action,
     response can be recovered by resending. Same id with other content is a conflict. Any input change
     (snapshot, profile, catalog, selection or kind) stales the run before the step is refused.
     """
-    if action not in ("acquire", "commit", "finalize", "retry", "pause", "resume") or not isinstance(params, dict):
+    if action not in ("acquire", "commit", "finalize", "retry", "pause", "resume", "approve", "cancel") or not isinstance(params, dict):
         raise ValueError("Invalid work action")
     now = now or datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     run = conn.execute("SELECT project_id,snapshot_id,profile_id,input_digest,state FROM exploration_run WHERE run_id=?",
@@ -139,6 +144,12 @@ def work_run(model, entries, kind, operations, conn, run_id, request_id, action,
     def respond():
         if action == "retry":
             queue.retry(conn, run_id, params.get("targetKey"), now)
+            return dict(action=action, targetKey=params["targetKey"])
+        if action == "approve":
+            queue.approve(conn, run_id, params.get("targetKey"), now)
+            return dict(action=action, targetKey=params["targetKey"])
+        if action == "cancel":
+            queue.cancel(conn, run_id, params.get("targetKey"), now)
             return dict(action=action, targetKey=params["targetKey"])
         if action == "pause":
             return dict(action=action, state=queue.pause(conn, run_id, now))
@@ -251,12 +262,12 @@ def explore(model, entries, kind, operation_ids, cursor=None, size=100):
     catalog = CombinationCatalog(model, entries)
     if catalog.errors:
         raise ValueError("Catalog contains invalid entries")
-    if (not isinstance(operation_ids, list) or not operation_ids
-            or any(not isinstance(key, str) or not catalog.get(key, "OperationDefinition")
-                   for key in operation_ids) or len(set(operation_ids)) != len(operation_ids)):
+    catalog_ids = sorted(key for key in catalog.records if catalog.get(key, "OperationDefinition"))
+    if (not isinstance(operation_ids, list) or any(not isinstance(key, str) or not catalog.get(key, "OperationDefinition")
+                                                   for key in operation_ids)
+            or len(set(operation_ids)) != len(operation_ids) or (not operation_ids and catalog_ids)):
         raise ValueError("Select distinct valid operation IDs")
     operations = sorted(operation_ids)
-    catalog_ids = sorted(key for key in catalog.records if catalog.get(key, "OperationDefinition"))
     # Bind cursors to the full catalog, snapshot, profile, selection and relation.
     plan = dict(id=digest([model.snapshot_id, model.profile, entries, operations, kind]), revision=1)
     if cursor is None:
