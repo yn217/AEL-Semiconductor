@@ -1,6 +1,15 @@
 import assert from 'node:assert/strict'
 import {markdownLine,markdownFenceRows,markdownTableRows,diagramReference,projectReference,createMarkdownRenderCache,markdownRenderKey,tableCells} from '../viewer/rendering/markdown-line.js'
 
+for(const text of ['| a | b |',' a | b ','| 日本語 | 値 |',' | | ','a|b|c','|']){
+  const chars=Array.from(text), pipes=[]
+  for(let i=0;i<chars.length;i++)if(chars[i]==='|')pipes.push(i)
+  const start=chars.slice(0,pipes[0]).every(c=>/\s/.test(c))?pipes[0]:-1
+  const end=chars.slice(pipes.at(-1)+1).every(c=>/\s/.test(c))?pipes.at(-1):chars.length
+  const bounds=[start,...pipes.filter(p=>p>start&&p<end),end]
+  assert.deepEqual(tableCells(text),bounds.slice(0,-1).map((a,i)=>[a+1,bounds[i+1]]))
+}
+
 // Repeated generated rows share the rendered HTML only in the same context.
 {
   const cache=createMarkdownRenderCache(), text='| **signal** | value |'

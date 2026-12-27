@@ -43,6 +43,14 @@ export function markdownFenceRows(rows,first,initial=null,truncated=null){
   fenced.mathStarts=new Set()
   for(let i=0;i<rows.length;i++){
     const text=rows[i], n=first+i
+    if(!state&&!comment&&!math){
+      // Ordinary source rows cannot start a fence, comment or math block.
+      // Avoid running three regular expressions on each line of a large spec.
+      let pos=0
+      while(pos<3&&text.charCodeAt(pos)===32)pos++
+      const c=text.charCodeAt(pos)
+      if(c!==36&&c!==60&&c!==96&&c!==126)continue
+    }
     const mathMarker=!truncated?.has(n)&&/^ {0,3}\$\$[ \t]*$/.test(text)
     if(!state&&!comment&&(math||mathMarker)){
       fenced.add(n)
@@ -90,6 +98,17 @@ export function diagramReference(specPath,target,files){
 
 export function tableCells(text){
   if(!text?.includes('|'))return []
+  // Most generated tables contain plain BMP text. Their UTF-16 offsets
+  // already equal source columns, so no character or delimiter arrays are
+  // needed to recognize code spans and escapes.
+  if(!text.includes(String.fromCharCode(96))&&!text.includes('\\')&&!/[\uD800-\uDBFF]/.test(text)){
+    const pipes=[]
+    for(let at=text.indexOf('|');at>=0;at=text.indexOf('|',at+1))pipes.push(at)
+    const start=!text.slice(0,pipes[0]).trim()?pipes[0]:-1
+    const end=!text.slice(pipes.at(-1)+1).trim()?pipes.at(-1):text.length
+    const bounds=[start,...pipes.filter(p=>p>start&&p<end),end]
+    return bounds.length>129?[]:bounds.slice(0,-1).map((a,i)=>[a+1,bounds[i+1]])
+  }
   const chars=Array.from(text), pipes=[]
   const following=codeRunEnds(chars)
   for(let i=0;i<chars.length;){
