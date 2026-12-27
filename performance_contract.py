@@ -175,10 +175,19 @@ def latency_summary(samples, percentiles=(), method=None):
 INCOMPLETE_POLICY = {"include": True, "exclude": False}
 
 
+def _warmup_undefined(warmup):
+    if warmup is None:
+        return False
+    if isinstance(warmup, dict):
+        warmup = warmup.get("value") if warmup.get("state") == "known" else None
+    n = _num(warmup)
+    return n is None or n != 0
+
+
 def window_transactions(transactions, window):
-    """transactions: [{start, end|None, bits, accepted}]; window: {start, end, includeIncomplete}.
-    Only accepted transactions count. A counted transaction that starts before the window has no
-    rule in docs/48 9.2, so it yields unknown."""
+    """transactions: [{start, end|None, bits, accepted, clockRef?}]; window: {start, end, includeIncomplete,
+    warmup?, clockRef?}. Only accepted transactions count. Rules docs/48 9.2 does not define (straddling the
+    window edge, nonzero warmup, clock mismatch) yield unknown."""
     window = window or {}
     policy = window.get("includeIncomplete")
     inc = INCOMPLETE_POLICY.get(policy) if isinstance(policy, str) else policy
@@ -187,6 +196,9 @@ def window_transactions(transactions, window):
         return unknown("measurement-window-undefined")
     if not isinstance(inc, bool):
         return unknown("incomplete-policy-required")
+    if _warmup_undefined(window.get("warmup")):
+        return unknown("warmup-rule-undefined")
+    clock = window.get("clockRef")
     done, open_ = [], []
     for t in transactions:
         if not isinstance(t, dict):
@@ -198,14 +210,18 @@ def window_transactions(transactions, window):
             return unknown("acceptance-unknown")
         if not t["accepted"]:
             continue
-        if end is not None and s <= end <= e:
-            if start < s:
-                return unknown("window-boundary-rule-undefined")
-            done.append(t)
-        elif end is None and start <= e:
+        if clock is not None and t.get("clockRef") != clock:
+            return unknown("clock-mismatch")
+        if start > e or (end is not None and end < s):
+            continue
+        if end is None:
             if start < s and inc:
                 return unknown("window-boundary-rule-undefined")
             open_.append(t)
+        elif end > e or start < s:
+            return unknown("window-boundary-rule-undefined")
+        else:
+            done.append(t)
     used = done + (open_ if inc else [])
     bits = sum((_num(t["bits"]) for t in used), Decimal(0))
     return dict(bandwidth(bits, e - s), includeIncomplete=inc, incompleteCount=len(open_), counted=len(used))

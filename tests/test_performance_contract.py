@@ -72,9 +72,10 @@ class PerformanceContractTest(unittest.TestCase):
         self.assertEqual(pc.percentile([], 50, "linear")["status"], "unknown")
 
     def test_window_policy(self):  # PERF-D04
-        tx = [dict(start=0, end=2, bits=100, accepted=True), dict(start=3, end=None, bits=100, accepted=True),
-              dict(start=0, end=20, bits=100, accepted=True)]
+        tx = [dict(start=0, end=2, bits=100, accepted=True), dict(start=3, end=None, bits=100, accepted=True)]
         w = dict(start=0, end=10, includeIncomplete=False)
+        self.assertEqual(pc.window_transactions(tx + [dict(start=0, end=20, bits=100, accepted=True)], w)["reasons"],
+                         ["window-boundary-rule-undefined"])
         r = pc.window_transactions(tx, w)
         self.assertEqual((r["counted"], r["incompleteCount"], r["bitsPerSecond"]), (1, 1, "10"))
         self.assertEqual(pc.window_transactions(tx, dict(w, includeIncomplete=True))["counted"], 2)
@@ -93,6 +94,21 @@ class PerformanceContractTest(unittest.TestCase):
         self.assertEqual(pc.cycles_to_seconds(10, "c", clocks)["reasons"], ["missing-clock"])
         self.assertEqual(pc.cycles_to_seconds(-1, "b", clocks)["reasons"], ["invalid-input"])
         self.assertEqual(D(pc.add_cycles([(2, "a"), (3, "a")], clocks)["seconds"]), D("5e-9"))
+
+    def test_window_edge_warmup_and_clock_rules(self):
+        window = dict(start=0, end=10, includeIncomplete=True)
+        straddle_end = dict(start=1, end=20, bits=8, accepted=True)
+        self.assertEqual(pc.window_transactions([straddle_end], window)["reasons"], ["window-boundary-rule-undefined"])
+        self.assertEqual(pc.window_transactions([dict(start=11, end=20, bits=8, accepted=True)], window)["counted"], 0)
+        warm = dict(window, warmup={"state": "known", "value": "5"})
+        self.assertEqual(pc.window_transactions([], warm)["reasons"], ["warmup-rule-undefined"])
+        self.assertEqual(pc.window_transactions([], dict(window, warmup={"state": "unknown"}))["status"], "unknown")
+        self.assertEqual(pc.window_transactions([], dict(window, warmup={"state": "known", "value": "0"}))["status"], "ok")
+        clocked = dict(window, clockRef="CLK_A")
+        self.assertEqual(pc.window_transactions([dict(start=0, end=2, bits=8, accepted=True, clockRef="CLK_B")],
+                                                clocked)["reasons"], ["clock-mismatch"])
+        self.assertEqual(pc.window_transactions([dict(start=0, end=2, bits=8, accepted=True, clockRef="CLK_A")],
+                                                clocked)["counted"], 1)
 
 
 if __name__ == "__main__":

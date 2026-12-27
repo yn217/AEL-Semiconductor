@@ -32,6 +32,21 @@ class ViewTests(unittest.TestCase):
         self.assertEqual(pv.budget_vs_measured([B], [], "s1", "p")[0]["reason"], "measurement_missing")
         self.assertEqual(pv.budget_vs_measured([dict(B, limit=None)], [M], "s1", "p")[0]["reason"], "budget_undefined")
 
+    def test_percentile_and_latency_basis_must_be_declared(self):
+        p99 = dict(B, aggregation="p99", percentileMethod="nearest-rank")
+        self.assertEqual(pv.budget_vs_measured([dict(B, aggregation="p99")], [dict(M, aggregation="p99")], "s1", "p")[0]["reason"],
+                         "percentile-method-required")
+        self.assertEqual(pv.budget_vs_measured([p99], [dict(M, aggregation="p99", percentileMethod="linear")], "s1", "p")[0]["reason"],
+                         "percentile-method-required")
+        ok = pv.budget_vs_measured([p99], [dict(M, aggregation="p99", percentileMethod="nearest-rank")], "s1", "p")[0]
+        self.assertEqual(ok["status"], "pass")
+        lat = dict(B, unit="ns", aggregation="max", limit=100, comparison="<=")
+        m_lat = dict(M, unit="ns", aggregation="max", value=90)
+        self.assertEqual(pv.budget_vs_measured([lat], [m_lat], "s1", "p")[0]["reason"], "latency-basis-required")
+        ok = pv.budget_vs_measured([dict(lat, latencyBasis="request-accept")],
+                                   [dict(m_lat, latencyBasis="request-accept")], "s1", "p")[0]
+        self.assertEqual(ok["status"], "pass")
+
     def test_zero_is_not_missing(self):
         self.assertEqual(self.rows(value=0)[0]["status"], "fail")
 
