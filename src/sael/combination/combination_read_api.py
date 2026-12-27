@@ -304,7 +304,9 @@ def _matrix(view, params):
     query = _Query(view, "matrix", dict(kind=kind), params, digest)
     if data.get("canonical"):
         from canonical_combination_read import gap_codes
-        gaps = {key: gap_codes(case, view.model.resolved) for key, case in cases.items()}
+        from canonical_combination_read import specification_anchors
+        spec_anchors = specification_anchors(view.model)
+        gaps = {key: gap_codes(case, spec_anchors) for key, case in cases.items()}
     else:
         gaps = _gap_index(view.model, cases, pairs, digest)[0]
     cells = sorted((left, right) for k, left, right in pairs if k == kind)
