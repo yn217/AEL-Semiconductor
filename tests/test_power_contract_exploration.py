@@ -194,6 +194,24 @@ class UnresolvedAndAxesTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 enumerate_candidates(c)
 
+    def test_fact_unknown_retention_and_transition_refs_are_unknown_not_errors(self):
+        c = contract()
+        c["domains"][0].update(retentionRefs={"status": "unknown"}, transitionRefs={"status": "unknown"})
+        cats = by_cat(register(c))
+        self.assertIn(("unknown", ["undefined:transitionRefs"]),
+                      [(x["status"], x["missing"]) for x in cats["state"] if x["id"].endswith(":transitions")])
+        self.assertEqual([x["status"] for x in cats["save_x_write"]], ["unknown"])
+        self.assertEqual(cats["request_x_power_down"][0]["status"], "unknown")
+
+    def test_transition_refs_undefined_reported_but_empty_list_adds_none(self):
+        c = contract()
+        del c["domains"][0]["transitionRefs"]
+        state = [x for x in by_cat(register(c))["state"] if x["id"].endswith(":transitions")]
+        self.assertEqual([(x["status"], x["missing"]) for x in state], [("unknown", ["undefined:transitionRefs"])])
+        c = contract()
+        c["domains"][0]["transitionRefs"] = []
+        self.assertFalse([x for x in by_cat(register(c))["state"] if x["id"].endswith(":transitions")])
+
     def test_axes_are_judged_separately(self):
         c = contract()
         c["domains"][0]["operations"]["write"] = []

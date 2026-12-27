@@ -119,8 +119,12 @@ def enumerate_candidates(contract):
                 out.append(_candidate(did, "state", ref, [ref], "unknown", missing=["undefined:kind"]))
             else:
                 out.append(_candidate(did, "state", ref, [ref], "unexplored", kind=kind))
+        transition_refs = _known(domain.get("transitionRefs"))
         down, unresolved = [], []
-        for tid in domain.get("transitionRefs") or []:
+        if transition_refs is None:
+            out.append(_candidate(did, "state", "transitions", [], "unknown", kind="transition",
+                                  missing=["undefined:transitionRefs"]))
+        for tid in transition_refs or []:
             if tid not in transitions:
                 raise ValueError("Domain references an unknown transition")
             tr = transitions[tid]
@@ -144,7 +148,7 @@ def enumerate_candidates(contract):
             down_operand = (None, "undefined:power_down_transition")
         out += _pairs(did, "request_x_power_down", _operand(domain, "requests"), down_operand, exclusions)
         out += _pairs(did, "wake_x_reset", _operand(domain, "wake"), _operand(domain, "reset"), exclusions)
-        retention_refs = domain.get("retentionRefs") or []
+        retention_refs = _known(domain.get("retentionRefs")) or []
         if any(r not in retentions for r in retention_refs):
             raise ValueError("Domain references an unknown retention")
         owned = [retentions[r] for r in retention_refs]
