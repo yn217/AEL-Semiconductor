@@ -112,6 +112,7 @@ MOVED = {
     "lazy-source-search.mjs": "components/lazy-source-search.mjs",
     "link-availability.mjs": "features/spec-rtl/link-availability.mjs",
     "link-overlay.js": "rendering/link-overlay.js",
+    "local-trace-directions.mjs": "rendering/local-trace-directions.mjs",
     "manual-requirement.mjs": "features/gap-review/manual-requirement.mjs",
     "markdown-cell-navigation.mjs": "components/markdown-cell-navigation.mjs",
     "markdown-line.js": "rendering/markdown-line.js",

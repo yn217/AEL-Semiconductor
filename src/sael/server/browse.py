@@ -1808,11 +1808,12 @@ class BrowseIndex:
 
     def trace_edge_window(self, rid, artifact, first, last, state,
                           source_artifact=None, source_first=None, source_last=None, grouped=False, direct_only=False,
-                          excluded_sources=(), excluded_destinations=(), only_anchor=None):
+                          excluded_sources=(), excluded_destinations=(), only_anchor=None, _direction_only=False):
         """Return direct, exact trace endpoints intersecting a source window."""
         if rid not in self.records or self.records[rid]["kind"] != "Requirement":
             raise KeyError(rid)
-        if state not in ("approved", "proposed") or not 1 <= first <= last or last - first >= 192:
+        allowed_states = ("approved", "proposed", "stale") if _direction_only else ("approved", "proposed")
+        if state not in allowed_states or not 1 <= first <= last or last - first >= 192:
             raise ValueError("Invalid trace edge window")
         excluded_sources, excluded_destinations = set(excluded_sources), set(excluded_destinations)
         if len(excluded_sources) > 32 or len(excluded_destinations) > 32:
@@ -1910,15 +1911,31 @@ class BrowseIndex:
                     for row in edge_index.rows:
                         begin, end, anchor, trace, owner = row
                         if owner not in owners:
-                            owners[owner] = any(
-                                self.anchors.get(aid, {}).get("valid") and
-                                self.anchors[aid]["artifact"] == source_artifact
-                                for aid in self.records.get(owner, {}).get("sourceAnchors", ()))
+                            owners[owner] = []
+                            seen = set()
+                            for aid in self.records.get(owner, {}).get("sourceAnchors", ()):
+                                source = self.anchors.get(aid)
+                                if (aid not in seen and source and source.get("valid") and
+                                        source["artifact"] == source_artifact):
+                                    owners[owner].append(source)
+                                    seen.add(aid)
                         if owners[owner]:
                             starts.append(begin)
                             rows.append(row)
                     end_rows = sorted(rows, key=lambda row: row[1])
-                    summary = starts, rows, [row[1] for row in end_rows], end_rows
+                    # Source counts are distinct ranges per owner, independent
+                    # of the number of destination references on the trace.
+                    source_rows = []
+                    for owner, anchors in owners.items():
+                        for anchor in anchors:
+                            span = anchor["snapshot"]["span"]
+                            source_rows.append(((span["startLine"], span["startColumn"]),
+                                                (span["endLine"], span["endColumn"]), anchor, None, owner))
+                    source_rows.sort(key=lambda row: row[0])
+                    source_ends = sorted(source_rows, key=lambda row: row[1])
+                    summary = (starts, rows, [row[1] for row in end_rows], end_rows,
+                               [row[0] for row in source_rows], source_rows,
+                               [row[1] for row in source_ends], source_ends)
                 except BaseException as exc:
                     with impact["_rangeLock"]:
                         builds.pop(summary_key, None)
@@ -1932,15 +1949,29 @@ class BrowseIndex:
                     future.set_result(summary)
             elif summary is None:
                 summary = future.result()
-            starts, rows, ends, end_rows = summary
-            above = bisect_right(ends, (first, 1))
-            below_start = bisect_left(starts, (last + 1, 1))
+            starts, rows, ends, end_rows, source_starts, source_rows, source_ends, source_end_rows = summary
             def jump_target(row):
                 anchor, owner = row[2], row[4]
                 return dict(artifact=anchor["artifact"], span=anchor["snapshot"]["span"], owner=owner)
-            offscreen = dict(above=above, below=len(starts) - below_start, state=state, artifact=artifact,
-                             aboveTarget=jump_target(end_rows[above - 1]) if above else None,
-                             belowTarget=jump_target(rows[below_start]) if below_start < len(rows) else None)
+            def directions(starts, rows, ends, end_rows, first, last, artifact):
+                above = bisect_right(ends, (first, 1))
+                below_start = bisect_left(starts, (last + 1, 1))
+                return dict(above=above, below=len(starts) - below_start, state=state, artifact=artifact,
+                            aboveTarget=jump_target(end_rows[above - 1]) if above else None,
+                            belowTarget=jump_target(rows[below_start]) if below_start < len(rows) else None)
+            offscreen = directions(starts, rows, ends, end_rows, first, last, artifact)
+            offscreen["source"] = directions(source_starts, source_rows, source_ends, source_end_rows,
+                                             source_first, source_last, source_artifact)
+        if _direction_only:
+            return offscreen
+        if offscreen is not None:
+            states = {state: dict(offscreen)}
+            for other_state in ("approved", "proposed", "stale"):
+                if other_state != state:
+                    states[other_state] = self.trace_edge_window(
+                        rid, artifact, first, last, other_state, source_artifact, source_first, source_last,
+                        grouped=True, direct_only=direct_only, only_anchor=only_anchor, _direction_only=True)
+            offscreen["states"] = states
         def grouped_result(groups, overflow):
             result = dict(groups=list(groups.values()), overflow=overflow)
             if offscreen is not None:

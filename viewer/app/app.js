@@ -41,6 +41,7 @@ import {createCommandRegistry} from '../state/command-registry.mjs'
 import {setupLinkOverlay} from '../rendering/link-overlay.js'
 import {setupAnchorScrollSync,createScrollAnchorResolver} from '../rendering/anchor-scroll-sync.mjs'
 import {traceEndpointGroups,candidateRanges,visibleLineWindow,visibleSpanElements,sourceRangePoint,createSourceRowCache,createRowGeometry,createTracePageCache,createTraceSourceIndex} from '../rendering/trace-edges.mjs'
+import {localTraceDirectionStates} from '../rendering/local-trace-directions.mjs'
 import {setupProjectSettings} from '../services/project-settings.js'
 import {setupAntecedentCoverage} from '../features/gap-review/antecedent-coverage.mjs'
 import {createWorkspace,tabKey,resolveLayout} from '../components/multi-pane.mjs'
@@ -85,10 +86,10 @@ let remoteEdgeContext=null,remoteEdgeRequest=null,remoteEdgeTimer=0,remoteEdgeKe
 const edgeWindowRows=createSourceRowCache()
 const tracePageCache=createTracePageCache()
 let activeTraceIndex=null
-function emitEdges(rtl,edges,resolve=null,pattern=null,index=null){
+function emitEdges(rtl,edges,resolve=null,pattern=null,index=null,directions=null){
   if(activeTraceIndex!==index)activeTraceIndex?.dispose()
   activeTraceIndex=index
-  window.dispatchEvent(new CustomEvent('sael:trace-edges',{detail:{rtl,edges,resolve,pattern,indexState:index?.state()}}))
+  window.dispatchEvent(new CustomEvent('sael:trace-edges',{detail:{rtl,edges,resolve,pattern,directions,indexState:index?.state()}}))
 }
 function queueRemoteEdges(){
   remoteEdgeDirty=true
@@ -1361,7 +1362,7 @@ function implementation(r){
           }
         }
         let group=groups.get(ref.anchorId)
-        if(!group){group={anchor:db.get(ref.anchorId),refs:[],renderRefs:[],count:0,allApproved:true,anyApproved:false,anyProposed:false,anyDirect:false,anyIndirect:false,anyActive:false,anyStale:false};groups.set(ref.anchorId,group)}
+        if(!group){group={anchor:db.get(ref.anchorId),refs:[],renderRefs:[],staleRefs:[],count:0,allApproved:true,anyApproved:false,anyProposed:false,anyDirect:false,anyIndirect:false,anyActive:false,anyStale:false};groups.set(ref.anchorId,group)}
         group.count++
         group.allApproved&&=t.reviewState==='approved'
         group.anyApproved||=t.reviewState==='approved'
@@ -1373,6 +1374,7 @@ function implementation(r){
         const entry={ref,t,node}
         if(group.refs.length<20)group.refs.push(entry)
         if(t.reviewState==='approved'||t.reviewState==='proposed')group.renderRefs.push(entry)
+        else if(t.reviewState==='stale'&&owner===r.id)group.staleRefs.push(entry)
       }
     }
   }
@@ -1396,7 +1398,7 @@ function implementation(r){
                components:[...components.values()],
                active:targets.filter(x=>x.anyActive).map(x=>x.anchor).filter(a=>a?.valid)}
   // Keep a weighted LRU and at most one oversized result.
-  const weight=Math.max(1,components.size+targets.reduce((sum,target)=>sum+1+target.refs.length+target.renderRefs.length,0))
+  const weight=Math.max(1,components.size+targets.reduce((sum,target)=>sum+1+target.refs.length+target.renderRefs.length+target.staleRefs.length,0))
   if(weight<=impactCacheBudget){
     const previous=impactCache.get(r.id)
     if(previous)impactCacheWeight-=previous.weight
@@ -5001,7 +5003,9 @@ function render(jump){
       }
       return r.sourceAnchors?.length?sourceIndex(r,artifact,window):patternEdge.sources
     }
-    emitEdges(rightKind==='rtl',[],hasEdges?visible=>traceEndpointGroups(impact,r,lookup,{...options,...visible,sourceIndex}):null,patternEdge,sourceIndex)
+    const directions=hasEdges?visible=>localTraceDirectionStates(impact,r,lookup,{...options,...visible,
+      state:previewMode.candidateShown||explicitCandidate?'proposed':'approved'}):null
+    emitEdges(rightKind==='rtl',[],hasEdges?visible=>traceEndpointGroups(impact,r,lookup,{...options,...visible,sourceIndex}):null,patternEdge,sourceIndex,directions)
   }
   persistWorkspace()
 }
