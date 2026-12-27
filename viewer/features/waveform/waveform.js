@@ -237,6 +237,17 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
     if(select.value)request(search?{search,after:0}:{},'signals')
     else $('status').textContent='プロファイルに登録済みの VCD がありません。'
   }
+  let tableWave=null,tableRadix=null
+  function renderSignalTable(){
+    const body=$('wave-table-body'),radix=$('radix').value
+    if(!wave){body.replaceChildren();tableWave=null;return}
+    if(tableWave===wave&&tableRadix===radix)return
+    const start=BigInt(wave.start),end=BigInt(wave.end)
+    body.replaceChildren(buildSignalTable(wave.signals.map(signal=>({
+      name:signal.name,width:signal.width,...signalEventPreview(signal,start,end,20)
+    })),(value,width)=>formatWaveValue(value,width,radix)))
+    tableWave=wave;tableRadix=radix
+  }
   function draw(){
     $('cursor').setAttribute('aria-live','polite')
     canvas.onclick=null
@@ -264,8 +275,7 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
     ctx.fillStyle='#111b25';ctx.fillRect(0,0,width,height)
     if(!wave){$('wave-table-body').replaceChildren();return}
     const start=BigInt(wave.start), end=BigInt(wave.end), span=end-start||1n
-    if($('wave-table').open)$('wave-table-body').replaceChildren(buildSignalTable(wave.signals.map(sig=>({
-      name:sig.name,width:sig.width,...signalEventPreview(sig,start,end,20)})),(v,w)=>formatWaveValue(v,w,$('radix').value)))
+    if($('wave-table').open)renderSignalTable()
     const px=t=>label+Number((BigInt(t)-start)*1000000n/span)/1000000*(width-label-12)
     ctx.font='12px monospace'
     for(let i=0;i<=5;i++){
@@ -531,7 +541,7 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
   $('window').onsubmit=e=>{e.preventDefault();loadWave(true)}
   $('radix').onchange=draw
   $('cursor-signal').onchange=()=>setCursorSignal($('cursor-signal').value===''?null:Number($('cursor-signal').value))
-  $('wave-table').ontoggle=draw
+  $('wave-table').ontoggle=()=>{if($('wave-table').open)renderSignalTable()}
   $('cursor-form').onsubmit=e=>{
     e.preventDefault()
     const text=$('tick').value
