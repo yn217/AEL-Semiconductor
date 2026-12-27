@@ -262,7 +262,9 @@ def downstream(model, gap, index=None):
                     if len(targets) < 50:
                         targets.append(dict(traceId=rid, anchorId=aid, artifact=records[aid]['artifact'],
                                             span=spans[aid], decision=decisions[rid] or 'proposed'))
-        return dict(status='approved' if approved else 'candidate_only' if live else 'no_link',
+        complete = bool(by_requirement) and all(state == 'approved' for state in by_requirement.values())
+        status = 'approved' if complete else 'partial' if approved else 'candidate_only' if live else 'no_link'
+        return dict(status=status,
                     approvedLinks=sorted(approved), candidateLinks=sorted(set(live) - set(approved)),
                     rejectedLinks=sorted(set(links) - set(live)), byRequirement=by_requirement,
                     targets=targets, targetCount=target_count)
