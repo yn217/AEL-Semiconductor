@@ -69,6 +69,28 @@ def main():
                     panel = page.locator("#rtl").locator("..").locator(".linked-column-panel")
                     expect(panel).to_be_visible(timeout=15000)
                     expect(panel.locator("mark")).to_have_text(statement)
+                    # A real rendered UTF-16 selection must map to the same
+                    # code-point columns as the reindexed CRLF source.
+                    row = page.locator('#rtl [data-source-line="50"]')
+                    expect(row).to_be_attached()
+                    selected = row.evaluate("""async row => {
+                      const {sourceSelectionPoint}=await import('/features/spec-rtl/pointer-source-range.mjs')
+                      const walker=document.createTreeWalker(row,NodeFilter.SHOW_TEXT)
+                      let node
+                      while((node=walker.nextNode()) && !node.data.includes('信号🙂')) {}
+                      if(!node)throw Error('Unicode source node missing')
+                      const start=node.data.indexOf('🙂'), range=document.createRange()
+                      range.setStart(node,start);range.setEnd(node,start+2)
+                      const left=sourceSelectionPoint(range.startContainer,range.startOffset)
+                      const right=sourceSelectionPoint(range.endContainer,range.endOffset,'end')
+                      const split=sourceSelectionPoint(node,start+1)
+                      return {text:range.toString(),start:left?.column,end:right?.column,split}
+                    }""")
+                    first = len("        /*信号") + 1
+                    assert selected == dict(text="🙂", start=first, end=first + 1, split=None), selected
+                    assert source.range_text(50, first, 50, first + 1) == "🙂"
+                    offset = source.byte_offset(50, first)
+                    assert content[offset:offset + 4] == "🙂".encode("utf8")
                     page.locator("#swap").click()
                     page.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
                     expect(panel.locator("mark")).to_have_text(statement)
