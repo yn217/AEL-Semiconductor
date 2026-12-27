@@ -120,8 +120,8 @@
       "scope": "full",
       "verification": "partial",
       "targetVersion": "0.92",
-      "evidence": "tests/test_opc_acceptance_at_06_11.py",
-      "executionEvidence": "python -m unittest discover -s tests -p test_opc_acceptance_at_06_11.py: 7 tests OK",
+      "evidence": "tests/acceptance/test_opc_acceptance_at_06_11.py",
+      "executionEvidence": "python -m unittest discover -s tests/acceptance -p test_opc_acceptance_at_06_11.py: 7 tests OK（2026-12-28）",
       "unmetReason": "independent review and formal acceptance of the current version not done"
     },
     {
@@ -132,8 +132,8 @@
       "scope": "full",
       "verification": "partial",
       "targetVersion": "0.92",
-      "evidence": "tests/test_opc_acceptance_at_06_11.py",
-      "executionEvidence": "python -m unittest discover -s tests -p test_opc_acceptance_at_06_11.py: 7 tests OK",
+      "evidence": "tests/acceptance/test_opc_acceptance_at_06_11.py",
+      "executionEvidence": "python -m unittest discover -s tests/acceptance -p test_opc_acceptance_at_06_11.py: 7 tests OK（2026-12-28）",
       "unmetReason": "SVA and RTL jumps are checked only as anchor artifact and span data; no browser run, and no independent review"
     },
     {
@@ -160,9 +160,9 @@
       "scope": "full",
       "verification": "partial",
       "targetVersion": "0.92",
-      "evidence": "tests/test_opc_acceptance_at_06_11.py",
-      "executionEvidence": "python -m unittest discover -s tests -p test_opc_acceptance_at_06_11.py: 7 tests OK",
-      "unmetReason": "CSV/JSON output and keyboard operation are not verified here; no browser run"
+      "evidence": "tests/acceptance/test_opc_acceptance_at_06_11.py",
+      "executionEvidence": "python -m unittest discover -s tests/acceptance -p test_opc_acceptance_at_06_11.py: 7 tests OK（2026-12-28）",
+      "unmetReason": "CSV/JSON の状態列と出力フィルタは node 試験で確認。ブラウザでのファイル出力とキー操作は未確認"
     },
     {
       "id": "OPC-AT-11",
@@ -172,8 +172,8 @@
       "scope": "full",
       "verification": "not_run",
       "targetVersion": "0.92",
-      "executionEvidence": null,
-      "unmetReason": "pair and sequence listing, keyboard use and CSV/JSON output need a real browser, which was not available in this session"
+      "executionEvidence": "python -m unittest discover -s tests/acceptance -p test_opc_acceptance_at_06_11.py: 7 tests OK（fixture の by_kind 不足による 2 ERROR を修正後）; node --test tests/interaction_execution_filter.test.mjs: 2 pass; node --test tests/interaction_stream.test.mjs: 3 pass; node --test tests/interaction_export.test.mjs: 5 pass",
+      "unmetReason": "pair and sequence listing, keyboard use and CSV/JSON file output need a real browser, which was not available in this session"
     },
     {
       "id": "EXP-AT-01",
