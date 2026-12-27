@@ -13,8 +13,9 @@ import sys
 from itertools import combinations
 
 from gap_refutation import ENGINE_VERSION as REFUTATION_ENGINE_VERSION, refute
-from pattern_reduction import (build_merge_proposal, classify_stimulus, compare_pattern_signatures, greedy_reduce, reduction_diff,
-                               reduction_gate, valid_covers)
+from pattern_reduction import (COMBINE_GUARD_FIELDS, build_merge_proposal, classify_stimulus, compare_pattern_signatures,
+                               greedy_reduce, reduction_diff, reduction_gate, scope_mismatch, unresolved_refutation_keys,
+                               valid_covers)
 
 RUN_SCHEMA = "pattern-reduction-run-0.1"
 PATTERN_REDUCTION_VERSION = "pattern-reduction-0.1"
@@ -92,6 +93,13 @@ def evaluate(job):
     reasons = list(gate["reasons"])
     if mutation is None:
         reasons.append("mutation evidence not provided")
+    reasons += ["refutation unresolved: " + k for k in sorted(unresolved_refutation_keys(refutations))]
+    comparison = job.get("comparisonScope")
+    if comparison is not None:
+        reasons += ["scope differs: %s (%s)" % (p["id"], ", ".join(mismatch))
+                    for p in patterns if (mismatch := scope_mismatch(comparison, p))]
+    reasons += ["%s unresolved: %s" % (p["id"], ", ".join(f for f in COMBINE_GUARD_FIELDS if not p.get(f)))
+                for p in patterns if any(not p.get(f) for f in COMBINE_GUARD_FIELDS)]
     diff = reduction_diff(universe, ids, selected, patterns, mandatory)
     if diff["unsatisfiedAfter"]:
         reasons.append("obligations unsatisfied after reduction: " + ", ".join(diff["unsatisfiedAfter"]))
