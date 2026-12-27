@@ -121,6 +121,12 @@ class TimingBindingHttp(unittest.TestCase):
                          (200, "ok", "S-DATA", 2, True))
         _, off = self.call(reverse=dict(waveSignalId=ids[0], tick="25", domainId="core"))
         self.assertEqual((off["cycle"], off["exact"]), (2, False))
+        versioned = dict(waveSignalId=ids[0], tick="20", domainId="core", timingId="T1",
+                         revision="r2", contentHash="c2")
+        self.assertTrue(self.call(reverse=versioned)[1]['chartVersionChecked'])
+        self.assertEqual(self.call(reverse=dict(versioned, revision='old'))[1]['status'], 'versionMismatch')
+        stale = dict(snapshotId='old', artifactId='ART-WAVE', binding=self.binding, reverse=versioned)
+        self.assertEqual(self.post(stale)[1]['reason'], 'snapshot')
 
     def test_stale_and_unmappable_selections_are_refused(self):
         for change, expected in ((dict(revision="r1"), "versionMismatch"), (dict(contentHash="x"), "versionMismatch"),

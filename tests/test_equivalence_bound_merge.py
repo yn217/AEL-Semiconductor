@@ -13,6 +13,32 @@ def signature(a, b):
 
 
 class BoundMergeTests(unittest.TestCase):
+    def test_independent_counterexample_replay_is_not_equivalence(self):
+        a, b = signature('a', 'b'), signature('x', 'y')
+        replay = ve.replay_counterexample(a, b, {'input': 1}, 's1', lambda sig, w: sig is a)
+        self.assertEqual(replay['status'], 'refuted')
+        self.assertEqual(replay['leftDigest'], ve.signature_hash(a))
+        self.assertEqual(ve.replay_counterexample(a, b, {}, 's1', lambda *_: None)['status'], 'unknown')
+        self.assertEqual(ve.replay_counterexample(a, b, {}, 's1', lambda *_: True)['status'], 'not_refuted')
+
+    def test_refutation_and_wrong_checkpoint_block_bound_merge(self):
+        sigs = {'A': signature('a', 'b'), 'B': signature('x', 'y')}
+        sigs['A']['expectedChecks'].append(dict(id='other', stepRef='a', text='other'))
+        p = ve.create_merge_proposal('M', 'A', ['B'],
+            [dict(sourceId='B', sourceObligation='O', survivorExpectation='other')],
+            profile_id='P', semantic_version='v1')
+        bound = ve.bind_merge(p, 's1', sigs)
+        self.assertTrue(any('expectation' in x['reason'] for x in bound['unresolved']))
+        sigs['A']['expectedChecks'].pop()
+        p['obligationMap'][0]['survivorExpectation'] = 'check'
+        ref = dict(sourceId='B', snapshotId='s1', profileId='P', signatureDigest='old',
+                   witnessRef='counterexample-1', status='cleared')
+        bound = ve.bind_merge(p, 's1', sigs, [ref])
+        self.assertTrue(any('refutation' in x['reason'] for x in bound['unresolved']))
+        with self.assertRaises(ValueError):
+            ve.approve(bound, ve.new_catalog(['A', 'B']), dict(kind='human', id='R'), 'P', 'v1',
+                       current_snapshot_id='s1', current_signatures=sigs)
+
     def test_canonical_classification_and_incomplete_signature(self):
         left, right = signature("a", "b"), signature("x", "y")
         right["temporalRelations"][0].update({"from": "y", "to": "x"})

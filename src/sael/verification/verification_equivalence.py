@@ -291,6 +291,26 @@ def classify_pair(left, right, solver=None, snapshot_id=None):
     return classify(left, right, results, snapshot_id)
 
 
+def replay_counterexample(left, right, witness, snapshot_id, evaluator):
+    """Replay a proposed witness independently; never infer equivalence from no witness.
+
+    The caller supplies an independent evaluator returning an explicit boolean
+    for each signature under the same witness. Results are candidate evidence.
+    """
+    if not snapshot_id or not callable(evaluator) or left.get('profileId') != right.get('profileId'):
+        return dict(status='unknown', reason='scope or independent evaluator unavailable')
+    try:
+        ld, rd = signature_hash(left), signature_hash(right)
+        a, b = evaluator(left, copy.deepcopy(witness)), evaluator(right, copy.deepcopy(witness))
+    except (ValueError, TypeError, KeyError):
+        return dict(status='unknown', reason='witness could not be evaluated')
+    if type(a) is not bool or type(b) is not bool:
+        return dict(status='unknown', reason='independent evaluation undecided')
+    return dict(status='refuted' if a != b else 'not_refuted', snapshotId=snapshot_id,
+                profileId=left['profileId'], leftDigest=ld, rightDigest=rd,
+                witness=copy.deepcopy(witness), evaluations=[a, b])
+
+
 REVIEWABLE = ('exact', 'equivalence_candidate', 'left_included', 'right_included')
 
 
@@ -450,7 +470,7 @@ def new_catalog(pattern_ids):
                 aliases={}, replacements=[], history=[], legacyEvidence=[])
 
 
-def bind_merge(proposal, snapshot_id, signatures):
+def bind_merge(proposal, snapshot_id, signatures, refutations=()):
     """Bind a proposal to the exact source versions and complete obligation inventory."""
     if not isinstance(snapshot_id, str) or not snapshot_id or not isinstance(signatures, dict):
         raise ValueError("Snapshot and signatures are required")
@@ -471,13 +491,32 @@ def bind_merge(proposal, snapshot_id, signatures):
                for m in proposal["obligationMap"]
                if m["sourceObligation"] not in signatures[m["sourceId"]]["obligationRefs"]
                or m["survivorExpectation"] not in checks]
+    for pid in proposal['sourceIds']:
+        source = signatures[pid]
+        matched, _, _ = _signature_checks(survivor, source, _normal(survivor), _normal(source))
+        matched_survivor = {pair[0] for pair in matched}
+        invalid.extend(dict(sourceId=pid, reason='survivor expectation not equivalent to source')
+                       for m in proposal['obligationMap'] if m['sourceId'] == pid
+                       and m['survivorExpectation'] in checks and m['survivorExpectation'] not in matched_survivor)
     incompatible = [dict(sourceId=pid, reason="equivalence not established")
                     for pid in proposal["sourceIds"]
                     if classify(survivor, signatures[pid])["classification"] not in ("exact", "equivalence_candidate")]
+    refutation_blockers = []
+    for refutation in refutations:
+        if not isinstance(refutation, dict) or refutation.get('sourceId') not in proposal['sourceIds']:
+            raise ValueError('Invalid refutation source')
+        pid = refutation['sourceId']
+        current = (refutation.get('snapshotId') == snapshot_id and refutation.get('profileId') == proposal['profileId']
+                   and refutation.get('signatureDigest') == digests[pid])
+        # A supplied status is not an independent verification of a witness.
+        # Preserve the evidence and require a new reviewed proposal to clear it.
+        refutation_blockers.append(dict(sourceId=pid, reason='refutation requires independent resolution'
+                                        if current else 'refutation basis is stale'))
     return dict(proposal, snapshotId=snapshot_id, inputDigests=digests,
+                refutations=copy.deepcopy(list(refutations)),
                 unresolved=[*proposal["unresolved"],
                             *[dict(sourceId=p, obligationRef=r, reason="unmapped obligation") for p, r in missing],
-                            *invalid, *incompatible])
+                            *invalid, *incompatible, *refutation_blockers])
 
 
 def approve(proposal, catalog, approver, catalog_profile_id=None,
@@ -493,7 +532,7 @@ def approve(proposal, catalog, approver, catalog_profile_id=None,
             or catalog_semantic_version != proposal["semanticVersion"]):
         raise ValueError("Profile or semantic version mismatch")
     if "inputDigests" in proposal:
-        rebound = bind_merge(proposal, current_snapshot_id, current_signatures)
+        rebound = bind_merge(proposal, current_snapshot_id, current_signatures, proposal.get('refutations', ()))
         if current_snapshot_id != proposal["snapshotId"] or rebound["inputDigests"] != proposal["inputDigests"]:
             raise ValueError("Snapshot or input digest changed")
         if rebound["unresolved"]:

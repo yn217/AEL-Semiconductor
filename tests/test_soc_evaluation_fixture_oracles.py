@@ -1,5 +1,6 @@
 """Real examples/soc_eval oracles and manifest run through soc_evaluation_fixture (docs/99 8.2, #560)."""
 import copy, json, sys, unittest
+from unittest.mock import patch
 from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]; sys.path.insert(0, str(ROOT))
 import soc_evaluation_fixture as fx
@@ -11,6 +12,18 @@ BRIDGE = (FIX / "specs" / "bridge-contract.md").read_text(encoding="utf-8")
 
 
 class RealManifest(unittest.TestCase):
+    def test_oracle_reference_binding_and_independent_sources(self):
+        manifest = copy.deepcopy(MANIFEST)
+        manifest["oracleRefs"][0]["kind"] = "trace_span"
+        manifest["oracleRefs"][0]["targetRefs"] = ["wrong_target"]
+        codes = {f["code"] for f in fx.check_manifest(manifest, ORACLES)}
+        self.assertTrue({"ORACLE_REF_KIND_MISMATCH", "ORACLE_REF_TARGET_MISMATCH"} <= codes)
+        oracles = copy.deepcopy(ORACLES)
+        oracles["functional"][0]["sourceAnchors"][0]["file"] = "examples/axi_write_arbiter/rtl/axi_write_arbiter.sv"
+        with patch.object(fx, "load_oracles", return_value=oracles):
+            codes = {f["code"] for f in fx.audit_fixture(FIX, ROOT)["findings"]}
+        self.assertIn("ORACLE_SOURCE_NOT_PINNED_SPEC", codes)
+
     def test_manifest_resolves_oracle_refs_and_separates_kinds(self):
         self.assertEqual(fx.check_manifest(MANIFEST, ORACLES), [])
         self.assertEqual({o["id"] for o in ORACLES["functional"]},

@@ -4076,7 +4076,8 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send(encode(dict(stale=False, items=items)))
                 return self.send(encode(dict(svg=svg, mapped=mapped if not stale else [], missingElementIds=missing,
                     stale=stale,
-                    viewId=view.get("viewId"), revision=record["revision"], hash=source.hash)))
+                    diagramId=drawing[2], snapshotId=model.snapshot_id, profileId=model.profile,
+                    contractVersion="diagram-selection-1", viewId=view.get("viewId"), revision=record["revision"], hash=source.hash)))
             except (ValueError, ET.ParseError):
                 return self.error(422, "Unsupported or invalid SVG diagram")
         wave = re.fullmatch(r"/api/v1/waveform/([a-f0-9]{64})/([A-Z][A-Z0-9_-]*)", request_url.path)
@@ -6058,7 +6059,7 @@ class Handler(BaseHTTPRequestHandler):
                              "/api/v1/tasks/reviews/execute", "/api/v1/rtl-semantic-review",
                              "/api/v1/verification-semantic-review", "/api/v1/coverage-resolution",
                              "/api/v1/formal-workbench", "/api/v1/signoff-preview", "/api/v1/impact-evidence-review", "/api/v1/source-identity-review", "/api/v1/review-threads") and not re.fullmatch(
-                                 r"(?:/api/v1/elaboration/jobs/[A-Z][A-Z0-9_-]*/cancel|/api/v1/tasks/(?:(?:rtl|patterns)/jobs/[A-Z][A-Z0-9_-]*/(?:cancel|resume)|(?:rtl|requirements|patterns)/plan-jobs/[A-Z][A-Z0-9_-]*/cancel))", self.path):
+                                 r"(?:/api/v1/diagram/selection-resolve|/api/v1/elaboration/jobs/[A-Z][A-Z0-9_-]*/cancel|/api/v1/tasks/(?:(?:rtl|patterns)/jobs/[A-Z][A-Z0-9_-]*/(?:cancel|resume)|(?:rtl|requirements|patterns)/plan-jobs/[A-Z][A-Z0-9_-]*/cancel))", self.path):
             return self.error(404,"Unknown route")
         if self.headers.get("X-SAEL-Confirm") != "yes":
             return self.error(403,"Explicit confirmation required")
@@ -6779,6 +6780,22 @@ class Handler(BaseHTTPRequestHandler):
                     return self.error(404, "Registered VCD not found")
                 waveform.jobs.cancel(source, source_index.cache_dir(model.root))
                 return self.send(encode(dict(canceling=True)))
+            if self.path == '/api/v1/diagram/selection-resolve':
+                import sael.source.diagram as diagram
+                if (not isinstance(body, dict) or set(body) != {'snapshotId', 'profileId', 'diagramId', 'targets'}
+                        or not all(isinstance(body[k], str) for k in ('snapshotId', 'profileId', 'diagramId'))
+                        or not isinstance(body['targets'], list) or not 1 <= len(body['targets']) <= 128
+                        or not all(isinstance(t, dict) for t in body['targets'])):
+                    return self.error(400, 'Invalid diagram selection')
+                model = next((m for m in self.state.versions if m.snapshot_id == body['snapshotId']
+                              and m.profile == body['profileId']), None)
+                if not model:
+                    return self.error(409, 'Diagram snapshot or profile unavailable; reload')
+                artifact = body['diagramId']
+                record = model.records.get(artifact, {})
+                if record.get('artifactKind') != 'diagram' or not record.get('diagramView') or artifact not in model.sources:
+                    return self.error(404, 'Registered diagram unavailable')
+                return self.send(encode(diagram.resolve_targets(model, artifact, body['targets'])))
             if self.path == "/api/v1/waveform/timing-binding":
                 import sael.analysis.timing_binding as timing_binding
                 import sael.verification.waveform as waveform
@@ -6788,7 +6805,9 @@ class Handler(BaseHTTPRequestHandler):
                         or not isinstance(body["binding"], dict)
                         or not isinstance(body.get("request", body.get("reverse")), dict)):
                     return self.error(400, "Invalid timing binding request")
-                model = next((m for m in self.state.versions if m.snapshot_id == body["snapshotId"]), None)
+                model = self.state.versions[0] if self.state.versions else None
+                if model is None or model.snapshot_id != body['snapshotId']:
+                    return self.send(encode(dict(state='ready', status='versionMismatch', reason='snapshot')))
                 source = model.sources.get(body["artifactId"]) if model else None
                 if not source or source.path.suffix.lower() != ".vcd":
                     return self.error(404, "Registered VCD not found")
@@ -6806,12 +6825,17 @@ class Handler(BaseHTTPRequestHandler):
                     else:
                         rev = body["reverse"]
                         tick = rev.get("tick")
-                        if (set(rev) != {"waveSignalId", "tick", "domainId"} or type(rev["waveSignalId"]) is not int
+                        base_fields = {"waveSignalId", "tick", "domainId"}
+                        version_fields = {'timingId', 'revision', 'contentHash'}
+                        if (set(rev) not in (base_fields, base_fields | version_fields)
+                                or any(not isinstance(rev[k], str) or not rev[k] for k in set(rev) & version_fields)
+                                or type(rev["waveSignalId"]) is not int
                                 or not isinstance(tick, str) or not re.fullmatch(r"[0-9]{1,19}", tick)
                                 or not isinstance(rev["domainId"], str)):
                             return self.error(400, "Invalid timing binding request")
                         result = timing_binding.reverse(body["binding"], meta, wave_signals,
-                                                        rev["waveSignalId"], int(tick), rev["domainId"])
+                                                        rev["waveSignalId"], int(tick), rev["domainId"],
+                                                        {k: rev[k] for k in version_fields} if version_fields <= set(rev) else None)
                 except (sqlite3.Error, AttributeError, TypeError):
                     return self.error(400, "Invalid timing binding request")
                 return self.send(encode(dict(state="ready", **result)))

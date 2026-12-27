@@ -1,5 +1,8 @@
 import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
 import exploration_queue as q
 from ai_generation_queue import start_run, process_reviewed_batch, counts
@@ -12,6 +15,49 @@ from test_ai_generation_queue import RUN, T
 
 
 class GenerationIntegrationTest(unittest.TestCase):
+    def test_reviewed_generation_restarts_after_partial_registration_and_50_targets(self):
+        keys = [target_key('OB-%s' % i, 'P1', 'v1') for i in range(120)]
+        anchors = {key: {'A1'} for key in keys}
+        options = dict(snapshot_id='S1', profile_id='P1', input_digest='d1', generator_id='gen',
+                       reviewer_id='review', find_duplicates=lambda c: [],
+                       review=lambda c: dict(sideEffect=True, retention=True, conditionInversion=True),
+                       clock=lambda: T(2))
+        respond = lambda ks: {key: [cand(key)] for key in ks}
+        with TemporaryDirectory() as temp:
+            path = str(Path(temp) / 'queue.sqlite')
+            conn = q.open_queue(path)
+            save_page = q.save_page
+            def interrupt(*args, **kwargs):
+                if args[2] == '25':
+                    raise RuntimeError('stop')
+                return save_page(*args, **kwargs)
+            with patch.object(q, 'save_page', side_effect=interrupt), self.assertRaises(RuntimeError):
+                start_run(conn, RUN, keys, T(0), page_size=25)
+            conn.close()
+            conn = q.open_queue(path)
+            start_run(conn, RUN, keys, T(0), page_size=25)
+            for i in range(10):
+                process_reviewed_batch(conn, 'G', 'first%d' % i, T(1), T(30), respond, anchors, **options)
+            self.assertEqual(counts(conn, 'G')['targetsProcessed'], 50)
+            conn.close()
+            conn = q.open_queue(path)
+            try:
+                with self.assertRaises(q.QueueError):
+                    start_run(conn, RUN, list(reversed(keys)), T(3))
+                start_run(conn, RUN, keys, T(3))
+                options['clock'] = lambda: T(4)
+                i = 0
+                while process_reviewed_batch(conn, 'G', 'rest%d' % i, T(3), T(30), respond, anchors, **options):
+                    i += 1
+                self.assertEqual((counts(conn, 'G')['targetsProcessed'], counts(conn, 'G')['humanApproved']), (120, 0))
+                self.assertEqual(conn.execute('SELECT MAX(attempts) FROM exploration_item').fetchone()[0], 1)
+                q.mark_stale(conn, 'G', 'new-digest', T(5))
+                with self.assertRaises(q.QueueError):
+                    start_run(conn, RUN, keys, T(5))
+                self.assertEqual(counts(conn, 'G')['targetsProcessed'], 0)
+            finally:
+                conn.close()
+
     def test_partial_reviewed_batch_and_stale_context(self):
         conn = q.open_queue()
         self.addCleanup(conn.close)

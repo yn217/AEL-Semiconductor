@@ -120,7 +120,8 @@ def target(model, artifact, element_id):
     """Version-pinned selection target (candidate contract, not an adopted protocol)."""
     view = model.records[artifact]["diagramView"]
     return dict(diagramId=artifact, viewId=view.get("viewId"), elementId=element_id,
-                revision=model.records[artifact]["revision"], contentHash=model.sources[artifact].hash)
+                revision=model.records[artifact]["revision"], contentHash=model.sources[artifact].hash,
+                snapshotId=model.snapshot_id, profileId=model.profile, contractVersion="diagram-selection-1")
 
 
 def resolve_targets(model, artifact, targets):
@@ -133,7 +134,8 @@ def resolve_targets(model, artifact, targets):
         pin = (item.get("diagramId"), item.get("viewId"))
         if pin != (current["diagramId"], current["viewId"]):
             out["foreignDiagram"].append(item)
-        elif out["stale"] or (item.get("revision"), item.get("contentHash")) != (current["revision"], current["contentHash"]):
+        elif out["stale"] or any(item.get(k) != current[k] for k in
+                                 ("revision", "contentHash", "snapshotId", "profileId", "contractVersion")):
             out["versionMismatch"].append(item)
         elif item.get("elementId") not in known:
             out["missing"].append(item)

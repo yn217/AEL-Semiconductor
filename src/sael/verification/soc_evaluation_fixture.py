@@ -90,20 +90,36 @@ def check_manifest(manifest, oracles=None):
         findings.append(_f("UNKNOWN_EXECUTION_STATUS", value=manifest["executionStatus"]))
     if oracles is not None:
         ids = {}
+        objects = {}
         for kind, items in oracles.items():
             if kind not in ORACLE_KINDS:
                 findings.append(_f("UNKNOWN_ORACLE_KIND", kind=kind))
                 continue
             for o in items:
                 ids.setdefault(o.get("id"), []).append(kind)
+                objects[o.get("id")] = o
         for oid, kinds in ids.items():
             if len(kinds) > 1:
                 findings.append(_f("ORACLE_KIND_MIXED", oracleId=oid))
+            if kinds.count(kinds[0]) > 1:
+                findings.append(_f("DUPLICATE_ORACLE_ID", oracleId=oid))
         refs = manifest.get("oracleRefs")
-        for ref in refs if isinstance(refs, list) else []:
-            ref = ref.get("id") if isinstance(ref, dict) else ref
+        seen_refs = set()
+        for entry in refs if isinstance(refs, list) else []:
+            ref = entry.get("id") if isinstance(entry, dict) else entry
+            if not isinstance(ref, str):
+                findings.append(_f("BAD_ORACLE_REF"))
+                continue
+            if ref in seen_refs:
+                findings.append(_f("DUPLICATE_ORACLE_REF", oracleId=ref))
+            seen_refs.add(ref)
             if ref not in ids:
                 findings.append(_f("UNRESOLVED_ORACLE_REF", ref=ref))
+            elif isinstance(entry, dict):
+                if "kind" in entry and entry["kind"] not in ids[ref]:
+                    findings.append(_f("ORACLE_REF_KIND_MISMATCH", oracleId=ref))
+                if "targetRefs" in entry and entry["targetRefs"] != objects[ref].get("targetRefs"):
+                    findings.append(_f("ORACLE_REF_TARGET_MISMATCH", oracleId=ref))
     return findings
 
 
@@ -118,6 +134,12 @@ def check_oracle(oracle):
         if k in oracle and not _nonempty_list(oracle[k]):
             findings.append(_f("EMPTY_FIELD", field=k))
     if "reviewRefs" in oracle and not isinstance(oracle["reviewRefs"], list):
+        findings.append(_f("BAD_FIELD", field="reviewRefs"))
+    if isinstance(oracle.get("sourceAnchors"), list):
+        for anchor in oracle["sourceAnchors"]:
+            if not isinstance(anchor, dict) or not all(isinstance(anchor.get(k), str) and anchor[k].strip() for k in ("file", "anchor")):
+                findings.append(_f("BAD_SOURCE_ANCHOR"))
+    if isinstance(oracle.get("reviewRefs"), list) and any(not isinstance(ref, str) or not ref.strip() for ref in oracle["reviewRefs"]):
         findings.append(_f("BAD_FIELD", field="reviewRefs"))
     if findings:
         return dict(findings=findings, readiness="unknown")
@@ -171,6 +193,12 @@ def audit_fixture(root, repository_root):
         for kind, items in oracles.items():
             for oracle in items:
                 findings.extend(dict(f, oracleId=oracle.get("id")) for f in check_oracle(oracle)["findings"])
+                for anchor in oracle.get("sourceAnchors", []):
+                    if not isinstance(anchor, dict) or not isinstance(anchor.get("file"), str):
+                        continue
+                    source = anchor["file"]
+                    if not source.endswith(".md") or source not in manifest.get("artifactDigests", {}):
+                        findings.append(_f("ORACLE_SOURCE_NOT_PINNED_SPEC", oracleId=oracle.get("id"), ref=source))
         mutations, patches = load_mutations(root)
         artifacts = load_artifacts(root)
         baseline = freeze_baseline(artifacts)

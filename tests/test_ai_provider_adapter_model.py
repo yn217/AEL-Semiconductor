@@ -205,6 +205,18 @@ class AdapterRunTest(unittest.TestCase):
         with unittest.mock.patch.object(providers, "_open_provider", opener):
             return (ad or adapter()).run(req or self.req)
 
+    def test_provider_limits_cap_request_timeout_and_output(self):
+        seen = {}
+        def opener(http, timeout):
+            seen['timeout'] = timeout
+            seen['tokens'] = json.loads(http.data)['max_output_tokens']
+            return FakeResponse(envelope(good_text('T1')))
+        req = providers.ModelRequest.from_dict({**REQ, 'allowedTargetKeys': ['T1'],
+                                                'timeoutMs': 5000, 'maxOutputTokens': 100})
+        result = self.run_with(opener, adapter(timeout_seconds=2, max_output_tokens=20), req)
+        self.assertEqual(result.status, 'success')
+        self.assertEqual(seen, {'timeout': 2, 'tokens': 20})
+
     def test_capabilities(self):
         c = adapter().capabilities()
         self.assertEqual((c.providerId, c.modelId, c.locality, c.cancelSupported, c.structuredOutput),
