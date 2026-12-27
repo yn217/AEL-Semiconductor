@@ -9,7 +9,8 @@ import hashlib
 import json
 import re
 
-UNDETERMINED = {"unbounded_domain", "default_undefined", "dependent_value_not_evaluated", "predicate_not_evaluated"}
+UNDETERMINED = {"unbounded_domain", "default_undefined", "dependent_value_not_evaluated", "predicate_not_evaluated",
+                "instance_bindings_undefined"}
 
 
 def _int(value):
@@ -208,14 +209,21 @@ def explore(parameters, constraints=(), instances=(), obligations=(), evaluated=
             add("forbidden_combination", "%s.%d" % (c["id"], index), dict(item), "illegal", scope=c)
     by_definition = {}
     for inst in instances:
+        if not isinstance(inst, dict) or not isinstance(inst.get("id"), str) or not isinstance(inst.get("definitionRef"), str):
+            raise ValueError("Instance id and definitionRef are required")
+        if inst.get("bindings") is not None and not isinstance(inst["bindings"], dict):
+            raise ValueError("Instance bindings must be an object or absent")
         by_definition.setdefault(inst["definitionRef"], []).append(inst)
     for definition, group in by_definition.items():
-        distinct = {tuple(sorted(i.get("bindings", {}).items())) for i in group}
+        distinct = {json.dumps(i.get("bindings") or {}, sort_keys=True) for i in group}
         refs = dict(instanceRefs=[i["id"] for i in group])
         scope = dict(instanceScope=[i.get("instanceScope") for i in group],
                      sourceAnchor=[i.get("sourceAnchor") for i in group])
         if len(group) < 2:
             add("same_definition_instances", definition, {}, "unknown", "single_instance", scope=scope, **refs)
+        elif any(not i.get("bindings") for i in group):
+            add("same_definition_instances", definition, {}, "unknown", "instance_bindings_undefined", scope=scope,
+                **refs, instanceBindings={i["id"]: dict(i.get("bindings") or {}) for i in group})
         elif len(distinct) < 2:
             add("same_definition_instances", definition, dict(group[0].get("bindings", {})),
                 "unknown", "identical_bindings", scope=scope, **refs)
