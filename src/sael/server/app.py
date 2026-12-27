@@ -20,26 +20,26 @@ import threading
 import time
 import uuid
 from datetime import datetime, timezone
-from source_index import version
-import security_confidentiality
+from sael.source.source_index import version
+import sael.integration.security_confidentiality as security_confidentiality
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qsl, urlsplit
 
-import model_loader
-from project_write_lock import publication_lock
-from task_dispatch_budget import TaskBudgetExhausted
-import reviews
-import task_router
-import source_index
-from browse import (BrowseIndex, EAGER_LIMIT, IMPLEMENTATION_REF_WINDOW_LIMIT,
+import sael.source.model_loader as model_loader
+from sael.project.project_write_lock import publication_lock
+from sael.ai.task_dispatch_budget import TaskBudgetExhausted
+import sael.review.reviews as reviews
+import sael.ai.task_router as task_router
+import sael.source.source_index as source_index
+from sael.server.browse import (BrowseIndex, EAGER_LIMIT, IMPLEMENTATION_REF_WINDOW_LIMIT,
                     PATTERN_LINK_DEFER, TRACE_WIRE_LIMIT, TRACE_WINDOW_REF_BUDGET,
                     VERIFIED_WINDOW_LIMIT, SelectionBuildError)
-from matrix_index import MatrixBusy, MatrixCancelled, MatrixSearches
-from pattern_checkpoint import PatternCheckpoints
-from rtl_result_store import RtlResultStore
-from assignment_progress import AssignmentProgress
-from source_index import Changed, PAGE
+from sael.combination.matrix_index import MatrixBusy, MatrixCancelled, MatrixSearches
+from sael.verification.pattern_checkpoint import PatternCheckpoints
+from sael.analysis.rtl_result_store import RtlResultStore
+from sael.ai.assignment_progress import AssignmentProgress
+from sael.source.source_index import Changed, PAGE
 
 
 @contextmanager
@@ -81,7 +81,7 @@ def source_range_reader(sources, limit=8):
 _repository_root = Path(__file__).resolve().parents[3]
 ROOT = (_repository_root if (_repository_root / "viewer" / "app" / "index.html").is_file()
         else Path(__file__).resolve().parents[2])
-from viewer_paths import resolve_static, CANONICAL_URLS, LEGACY_URLS
+from sael.server.viewer_paths import resolve_static, CANONICAL_URLS, LEGACY_URLS
 PROJECT = ROOT / "examples/sync_fifo"
 STATIC = {"/"} | CANONICAL_URLS | LEGACY_URLS
 INIT = threading.Lock()
@@ -757,12 +757,12 @@ class SnapshotTaskAdapter:
 
 class State:
     def __init__(self, server):
-        from wire_cache import WireCache
+        from sael.server.wire_cache import WireCache
         self.project = server.project
         self.source_wire_cache = WireCache(max_bytes=16 * 1024**2, max_entries=256)
         self.relocation_slots = threading.BoundedSemaphore(2)
         self.task_wire_cache = WireCache(max_bytes=8 * 1024**2, max_entries=16)
-        from source_archive import SourceArchive
+        from sael.source.source_archive import SourceArchive
         self.archive = SourceArchive(self.project)
         self.profile = getattr(server, "profile", None)
         self.token = secrets.token_urlsafe(32)
@@ -810,9 +810,9 @@ class State:
         self.search_slots = threading.BoundedSemaphore(4)
         self.source_searches = MatrixSearches()
         self.definition_slots = threading.BoundedSemaphore(2)
-        from definition_jobs import DefinitionJobs
+        from sael.ai.definition_jobs import DefinitionJobs
         self.definition_jobs = DefinitionJobs()
-        from elaboration_jobs import ElaborationJobs
+        from sael.ai.elaboration_jobs import ElaborationJobs
         self.elaboration_jobs = ElaborationJobs(ELABORATION_SLOT)
         self.task_plans = OrderedDict()
         self._attached_task_model = None
@@ -824,7 +824,7 @@ class State:
                            source_index.cache_dir(self.project) / "task-jobs-v1.sqlite")
         self.task_cache.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         import os
-        from task_dispatch_budget import TaskDispatchBudget
+        from sael.ai.task_dispatch_budget import TaskDispatchBudget
         request_limit = os.environ.get("SAEL_MAX_TASK_REQUESTS")
         output_limit = os.environ.get("SAEL_MAX_TASK_OUTPUT_TOKENS")
         self.task_dispatch_budget = TaskDispatchBudget(
@@ -944,7 +944,7 @@ class State:
 
     def impact_report(self, baseline, current):
         """Share one deterministic graph comparison across page requests."""
-        import change_impact
+        import sael.analysis.change_impact as change_impact
         key = (baseline.root, baseline.profile, baseline.snapshot_id, current.root,
                current.profile, current.snapshot_id)
         with self.impact_report_lock:
@@ -1892,7 +1892,7 @@ class State:
                 raise Changed("snapshot changed; no further provider calls are permitted")
 
     def _snapshot_task_adapter(self, provider_id, snapshot_id):
-        import providers
+        import sael.ai.providers as providers
         adapter = self.task_adapters[provider_id]
         if self.ai_work_policy is not None and isinstance(adapter, providers.ResponsesAdapter):
             adapter = replace(adapter, ai_policy=self.ai_work_policy,
@@ -3295,7 +3295,7 @@ class Handler(BaseHTTPRequestHandler):
     def respond(self):
         static_path = urlsplit(self.path).path
         if static_path == "/api/v1/ai-generation-view":
-            import ai_generation_view
+            import sael.ai.ai_generation_view as ai_generation_view
             pairs = parse_qsl(urlsplit(self.path).query, keep_blank_values=True, max_num_fields=3)
             params = dict(pairs)
             model = self.state.versions[0] if self.state.versions else None
@@ -3309,7 +3309,7 @@ class Handler(BaseHTTPRequestHandler):
             data = ai_generation_view.page(model, params["requirement"], int(offset))
             return self.send(encode(dict(snapshotId=model.snapshot_id, profileId=model.profile, data=data)))
         if static_path == "/api/v1/review-threads":
-            import review_comment_store
+            import sael.review.review_comment_store as review_comment_store
             pairs = parse_qsl(urlsplit(self.path).query, keep_blank_values=True, max_num_fields=3)
             params = dict(pairs)
             current = self.state.versions[0] if self.state.versions else None
@@ -3323,7 +3323,7 @@ class Handler(BaseHTTPRequestHandler):
             if (set(params) - {"snapshot", "task", "package"} or not self.state.versions or
                     params.get("snapshot") != self.state.versions[0].snapshot_id or not params.get("task")):
                 return self.error(409, "Reload the snapshot")
-            import run_workbench
+            import sael.verification.run_workbench as run_workbench
             try:
                 fn = run_workbench.package if params.get("package") == "1" else run_workbench.page
                 data = fn(self.state.project, params["snapshot"], self.state.versions[0].profile, params["task"])
@@ -3337,7 +3337,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.error(400, "Invalid planner query")
             if not self.state.versions or params.get("snapshot") != self.state.versions[0].snapshot_id:
                 return self.error(409, "Reload the snapshot")
-            import planner_workbench
+            import sael.core.planner_workbench as planner_workbench
             try:
                 data = planner_workbench.workbench_page(self.state.project, params["snapshot"], self.state.versions[0].profile,
                     int(params.get("offset", "0")), int(params.get("limit", "50")), params.get("task"), params.get("status"))
@@ -3353,7 +3353,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.error(400, "Invalid origin query")
             if not self.state.versions or params.get("snapshot") != self.state.versions[0].snapshot_id:
                 return self.error(409, "Reload the snapshot")
-            import origin_workbench
+            import sael.core.origin_workbench as origin_workbench
             try:
                 data = origin_workbench.page(self.state.project, params["snapshot"], self.state.versions[0].profile,
                     params.get("scope"), params.get("record"), int(params.get("offset", "0")),
@@ -3370,7 +3370,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.error(400, "Invalid atomic query")
             if not self.state.versions or params.get("snapshot") != self.state.versions[0].snapshot_id:
                 return self.error(409, "Reload the snapshot")
-            import atomic_workbench
+            import sael.core.atomic_workbench as atomic_workbench
             try:
                 data = atomic_workbench.workbench_page(self.state.project, params["snapshot"],
                     self.state.versions[0].profile, int(params["run"]) if "run" in params else None, params.get("scope"))
@@ -3386,7 +3386,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.error(400, "Invalid IP perspective query")
             if not self.state.versions or params.get("snapshot") != self.state.versions[0].snapshot_id:
                 return self.error(409, "Reload the snapshot")
-            import ip_perspective_view
+            import sael.core.ip_perspective_view as ip_perspective_view
             try:
                 data = ip_perspective_view.workbench_page(self.state.project, params["snapshot"],
                     self.state.versions[0].profile, params.get("scope"), params.get("ipScope"),
@@ -3404,7 +3404,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.error(400, "Invalid perspective query")
             if not self.state.versions or params.get("snapshot") != self.state.versions[0].snapshot_id:
                 return self.error(409, "Reload the snapshot")
-            import perspective_workbench
+            import sael.core.perspective_workbench as perspective_workbench
             try:
                 data = perspective_workbench.workbench_page(self.state.project, params["snapshot"],
                     self.state.versions[0].profile, params.get("scope"), int(params.get("offset", "0")),
@@ -3422,8 +3422,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.error(400, "Invalid source map query")
             if not self.state.versions or params.get("snapshot") != self.state.versions[0].snapshot_id:
                 return self.error(409, "Reload the snapshot")
-            import readonly_scope_cache
-            import source_map_projection
+            import sael.source.readonly_scope_cache as readonly_scope_cache
+            import sael.source.source_map_projection as source_map_projection
             try:
                 if static_path.endswith("-pdf") and (set(params) != {"snapshot", "scope", "map", "entry"}):
                     return self.error(400, "Invalid source PDF query")
@@ -3456,8 +3456,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.error(400, "Invalid dashboard query")
             if not self.state.versions or params.get("snapshot") != self.state.versions[0].snapshot_id:
                 return self.error(409, "Reload the snapshot")
-            import readonly_scope_cache
-            import coverage_dashboard
+            import sael.source.readonly_scope_cache as readonly_scope_cache
+            import sael.verification.coverage_dashboard as coverage_dashboard
             try:
                 scopes, scope = readonly_scope_cache.current_scope(self.state.project, params["snapshot"],
                     self.state.versions[0].profile, params.get("scope"))
@@ -3492,8 +3492,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.error(400, "Invalid source group query")
             if not self.state.versions or params["snapshot"] != self.state.versions[0].snapshot_id:
                 return self.error(409, "Reload the snapshot")
-            import source_identity_view
-            from source_identity import Conflict
+            import sael.source.source_identity_view as source_identity_view
+            from sael.source.source_identity import Conflict
             try:
                 data = source_identity_view.group_page(self.state.project, params["document"],
                     (params["revision"], params["manifest"]), params["occurrence"])
@@ -3513,7 +3513,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.error(400, "Both source revisions are required")
             if any(not re.fullmatch(r"[0-9a-f]{64}", params[k]) for k in ("oldManifest", "newManifest") if k in params):
                 return self.error(400, "Invalid manifest digest")
-            import source_identity_view
+            import sael.source.source_identity_view as source_identity_view
             try:
                 data = source_identity_view.page(self.state.project, params.get("document"),
                     (params["oldRevision"], params["oldManifest"]) if "document" in params else None,
@@ -3533,7 +3533,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.error(400, "Invalid coverage query")
             if not self.state.versions or params.get("snapshot") != self.state.versions[0].snapshot_id:
                 return self.error(409, "Reload the snapshot")
-            import source_coverage_store
+            import sael.core.source_coverage_store as source_coverage_store
             try:
                 data = source_coverage_store.workbench_page(self.state.project, params["snapshot"],
                     self.state.versions[0].profile, params.get("scope"),
@@ -3548,7 +3548,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.error(400, "Invalid original query")
             if not self.state.versions or params["snapshot"] != self.state.versions[0].snapshot_id:
                 return self.error(409, "Reload the snapshot")
-            import spec_inventory
+            import sael.core.spec_inventory as spec_inventory
             try:
                 data = spec_inventory.original_pdf(self.state.project, params["document"])
             except (KeyError, FileNotFoundError):
@@ -3563,7 +3563,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.error(400, "Invalid inventory job query")
             if not self.state.versions or params.get("snapshot") != self.state.versions[0].snapshot_id:
                 return self.error(409, "Reload the snapshot")
-            import spec_inventory
+            import sael.core.spec_inventory as spec_inventory
             jobs = spec_inventory.INVENTORY_JOBS
             jid = params.get("job") or jobs.active(self.state.project, params["snapshot"])
             try:
@@ -3579,7 +3579,7 @@ class Handler(BaseHTTPRequestHandler):
             if not self.state.versions or params.get("snapshot") != self.state.versions[0].snapshot_id:
                 return self.error(409, "Reload the snapshot")
             try:
-                import spec_inventory
+                import sael.core.spec_inventory as spec_inventory
                 data = spec_inventory.inventory_page(self.state.project, params.get("document"),
                                                      int(params.get("offset", "0")), int(params.get("limit", "100")))
             except KeyError:
@@ -3599,7 +3599,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(encode(dict(data=self.state.rtl_plan_job(plan_job[2], pairs[0][1], kind=plan_job[1]))))
         static_file = resolve_static(static_path)
         if static_file:
-            from static_assets import assets, matches_etag
+            from sael.server.static_assets import assets, matches_etag
             name = static_file
             mime = {".html":"text/html",".css":"text/css",".js":"text/javascript",".mjs":"text/javascript"}[Path(name).suffix]
             asset = assets.get(ROOT / "viewer" / name)
@@ -3632,7 +3632,7 @@ class Handler(BaseHTTPRequestHandler):
                 indexProgress=(self.state.index_jobs.get(self.state.index_job_id) or {}).get("progress"))))
         preview_url = urlsplit(self.path)
         if preview_url.path in {"/api/preview/specs", "/api/preview/spec", "/api/preview/rtls", "/api/preview/rtl"}:
-            import source_preview
+            import sael.source.source_preview as source_preview
             kind = "rtl" if preview_url.path.endswith(("/rtl", "/rtls")) else "spec"
             if preview_url.path in {"/api/preview/specs", "/api/preview/rtls"}:
                 pairs = parse_qsl(preview_url.query, keep_blank_values=True, max_num_fields=2)
@@ -3659,7 +3659,7 @@ class Handler(BaseHTTPRequestHandler):
         versions = self.state.versions
         request_url = urlsplit(self.path)
         if request_url.path == "/api/v1/preview-position":
-            import source_preview
+            import sael.source.source_preview as source_preview
             pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=4)
             params = dict(pairs)
             if (len(params) != len(pairs) or set(params) != {"snapshot", "artifact", "offset", "version"}
@@ -3678,7 +3678,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.error(400, "Invalid preview offset")
             return self.send(encode(dict(line=line, column=column)))
         if request_url.path == "/api/v1/manual-submission-receipt":
-            import manual_submission_receipt as receipt
+            import sael.ai.manual_submission_receipt as receipt
             pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=3)
             params = dict(pairs)
             model = self.state.versions[0] if self.state.versions else None
@@ -3692,8 +3692,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.error(409, str(exc))
             return self.send(encode(dict(snapshotId=model.snapshot_id, data=result)))
         if request_url.path == "/api/v1/coverage-resolution-export":
-            import coverage_resolution as resolution
-            import readonly_scope_cache
+            import sael.verification.coverage_resolution as resolution
+            import sael.source.readonly_scope_cache as readonly_scope_cache
             from contextlib import closing
             pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=5)
             params = dict(pairs)
@@ -3725,7 +3725,7 @@ class Handler(BaseHTTPRequestHandler):
                     return
                 return self.error(409, str(exc))
         if request_url.path == "/api/v1/registered-coverage":
-            import registered_coverage as coverage
+            import sael.verification.registered_coverage as coverage
             pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=3)
             params = dict(pairs)
             offset = params.get("offset", "0")
@@ -3747,7 +3747,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(encode(dict(snapshotId=model.snapshot_id, profileId=model.profile,
                 data=coverage.page(index, int(offset), params.get("gaps") == "1"))))
         if request_url.path == "/api/v1/verification-source-inventory":
-            import verification_source_inventory as inventory
+            import sael.verification.verification_source_inventory as inventory
             pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=3)
             params = dict(pairs)
             offset = params.get("offset", "0")
@@ -3771,7 +3771,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.error(400, str(error))
             return self.send(encode(dict(snapshotId=model.snapshot_id, data=data)))
         if request_url.path == "/api/v1/impact-evidence-review":
-            import impact_evidence_reuse as reuse
+            import sael.analysis.impact_evidence_reuse as reuse
             pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=3)
             params = dict(pairs)
             if (len(params) != len(pairs) or set(params) != {"snapshot", "baseline", "run"}
@@ -3801,7 +3801,7 @@ class Handler(BaseHTTPRequestHandler):
             if current is None or baseline is None:
                 return self.error(409, "Two retained snapshots are required")
             rows = self.state.impact_report(baseline, current)
-            import change_impact
+            import sael.analysis.change_impact as change_impact
             if params.get("view") == "retest":
                 rows = rows.retest(current)
             offset = int(start)
@@ -3812,7 +3812,7 @@ class Handler(BaseHTTPRequestHandler):
                 next=offset+100 if offset+100 < len(rows) else None)))
         sva = re.fullmatch(r"/api/v1/sva/([a-f0-9]{64})/([A-Z][A-Z0-9_-]*)", request_url.path)
         if sva:
-            import sva_adapter
+            import sael.verification.sva_adapter as sva_adapter
             model = next((m for m in versions if m.snapshot_id == sva[1]), None)
             source = model.sources.get(sva[2]) if model else None
             if not source or source.path.suffix.lower() not in {".sv", ".svh"}:
@@ -3841,7 +3841,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.error(400, "Invalid SVA page")
         uvm = re.fullmatch(r"/api/v1/uvm/([a-f0-9]{64})/([A-Z][A-Z0-9_-]*)", request_url.path)
         if uvm:
-            import uvm_adapter
+            import sael.core.uvm_adapter as uvm_adapter
             model = next((m for m in versions if m.snapshot_id == uvm[1]), None)
             source = model.sources.get(uvm[2]) if model else None
             if (not source or source.path.suffix.lower() not in {".sv", ".svh"}
@@ -3869,8 +3869,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.error(400, "Invalid UVM page")
         uvm_env = re.fullmatch(r"/api/uvm-environment/([a-f0-9]{64})/([A-Z][A-Z0-9_-]*)", request_url.path)
         if uvm_env:
-            import uvm_adapter
-            import uvm_environment_view
+            import sael.core.uvm_adapter as uvm_adapter
+            import sael.verification.uvm_environment_view as uvm_environment_view
             model = next((m for m in versions if m.snapshot_id == uvm_env[1]), None)
             if model is None:
                 return self.error(409, "Reload the snapshot")
@@ -3893,7 +3893,7 @@ class Handler(BaseHTTPRequestHandler):
                                                  entry["result"]["items"], params.get("run") or None))))
         code_view = re.fullmatch(r"/api/code-viewer/([a-f0-9]{64})/([A-Z][A-Z0-9_-]*)", request_url.path)
         if code_view:
-            import code_viewer_view
+            import sael.server.code_viewer_view as code_viewer_view
             model = next((m for m in versions if m.snapshot_id == code_view[1]), None)
             if model is None:
                 return self.error(409, "Reload the snapshot")
@@ -3926,7 +3926,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(encode(dict(state="ready", stale=code_view[2] in model.stale, **view)))
         code_cov = re.fullmatch(r"/api/code-coverage/([a-f0-9]{64})", request_url.path)
         if code_cov:
-            import code_coverage_view
+            import sael.verification.code_coverage_view as code_coverage_view
             model = next((m for m in versions if m.snapshot_id == code_cov[1]), None)
             if model is None:
                 return self.error(409, "Reload the snapshot")
@@ -3938,8 +3938,8 @@ class Handler(BaseHTTPRequestHandler):
                 **code_coverage_view.read_view(model.snapshot_id, model.profile, counts))))
         spec_editor = re.fullmatch(r"/api/spec-editor/([a-f0-9]{64})/([A-Z][A-Z0-9_-]*)", request_url.path)
         if spec_editor:
-            import spec_editor_payload
-            from source_index import Changed
+            import sael.source.spec_editor_payload as spec_editor_payload
+            from sael.source.source_index import Changed
             model = next((m for m in versions if m.snapshot_id == spec_editor[1]), None)
             if model is None or request_url.query:
                 return self.error(409, "Reload the snapshot")
@@ -3950,7 +3950,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(encode(payload))
         formal_view = re.fullmatch(r"/api/formal-verification/([a-f0-9]{64})", request_url.path)
         if formal_view:
-            import formal_verification_view
+            import sael.verification.formal_verification_view as formal_verification_view
             model = next((m for m in versions if m.snapshot_id == formal_view[1]), None)
             if model is None:
                 return self.error(409, "Reload the snapshot")
@@ -3960,7 +3960,7 @@ class Handler(BaseHTTPRequestHandler):
                 **formal_verification_view.read_view(model.snapshot_id, model.profile))))
         waiver_view = re.fullmatch(r"/api/verification-waivers/([a-f0-9]{64})", request_url.path)
         if waiver_view:
-            import verification_waiver_view
+            import sael.verification.verification_waiver_view as verification_waiver_view
             model = next((m for m in versions if m.snapshot_id == waiver_view[1]), None)
             if model is None:
                 return self.error(409, "Reload the snapshot")
@@ -3969,7 +3969,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(encode(dict(state="ready", **verification_waiver_view.read_view(model))))
         diag = re.fullmatch(r"/api/v1/eda-diagnostics/([a-f0-9]{64})", request_url.path)
         if diag:
-            import eda_report
+            import sael.core.eda_report as eda_report
             model = next((m for m in versions if m.snapshot_id == diag[1]), None)
             if model is None:
                 return self.error(409, "Reload the snapshot")
@@ -3985,7 +3985,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.error(400, "Invalid diagnostic page")
         sdc = re.fullmatch(r"/api/v1/sdc/([a-f0-9]{64})/([A-Z][A-Z0-9_-]*)", request_url.path)
         if sdc:
-            import sdc_inspect
+            import sael.core.sdc_inspect as sdc_inspect
             model = next((m for m in versions if m.snapshot_id == sdc[1]), None)
             source = model.sources.get(sdc[2]) if model else None
             if not source or source.path.suffix.lower() != ".sdc":
@@ -4008,7 +4008,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.error(400, "Invalid SDC page")
         eda = re.fullmatch(r"/api/v1/eda/([a-f0-9]{64})", request_url.path)
         if eda:
-            import eda_report
+            import sael.core.eda_report as eda_report
             model = next((m for m in versions if m.snapshot_id == eda[1]), None)
             if model is None:
                 return self.error(409, "Reload the snapshot")
@@ -4026,7 +4026,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.error(400, "Invalid EDA page")
         drawing = re.fullmatch(r"/api/v1/diagram/([a-f0-9]{64})/([A-Z][A-Z0-9_-]*)", request_url.path)
         if drawing:
-            import diagram
+            import sael.source.diagram as diagram
             import xml.etree.ElementTree as ET
             model = next((m for m in versions if m.snapshot_id == drawing[1]), None)
             record = model.records.get(drawing[2], {}) if model else {}
@@ -4081,7 +4081,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.error(422, "Unsupported or invalid SVG diagram")
         wave = re.fullmatch(r"/api/v1/waveform/([a-f0-9]{64})/([A-Z][A-Z0-9_-]*)", request_url.path)
         if wave:
-            import waveform
+            import sael.verification.waveform as waveform
             model = next((m for m in versions if m.snapshot_id == wave[1]), None)
             source = model.sources.get(wave[2]) if model else None
             if not source or source.path.suffix.lower() != ".vcd":
@@ -4194,7 +4194,7 @@ class Handler(BaseHTTPRequestHandler):
                 unselectedTruncated=bool(result.get("unselectedTruncated")))))
         numeric = re.fullmatch(r"/api/datapath-numeric/([a-f0-9]{64})", request_url.path)
         if numeric:
-            import datapath_numeric
+            import sael.core.datapath_numeric as datapath_numeric
             model = next((m for m in versions if m.snapshot_id == numeric[1]), None)
             if model is None:
                 return self.error(409, "Reload the snapshot")
@@ -4205,7 +4205,7 @@ class Handler(BaseHTTPRequestHandler):
                 model.by_kind.get("NumericOperation", []), model.by_kind.get("PipelineStage", []))))
         fsm_route = re.fullmatch(r"/api/fsm/([a-f0-9]{64})", request_url.path)
         if fsm_route:
-            import fsm_view_model
+            import sael.analysis.fsm_view_model as fsm_view_model
             model = next((m for m in versions if m.snapshot_id == fsm_route[1]), None)
             if model is None:
                 return self.error(409, "Reload the snapshot")
@@ -4216,7 +4216,7 @@ class Handler(BaseHTTPRequestHandler):
                 [r for kind in ("Fsm", "State", "Transition") for r in model.by_kind.get(kind, [])])))
         ras_route = re.fullmatch(r"/api/ras/([a-f0-9]{64})", request_url.path)
         if ras_route:
-            import ras_view_model
+            import sael.core.ras_view_model as ras_view_model
             model = next((m for m in versions if m.snapshot_id == ras_route[1]), None)
             if model is None:
                 return self.error(409, "Reload the snapshot")
@@ -4227,7 +4227,7 @@ class Handler(BaseHTTPRequestHandler):
                 [r for kind in ("Protection", "FaultInjection") for r in model.by_kind.get(kind, [])])))
         space_route = re.fullmatch(r"/api/address-space/([a-f0-9]{64})", request_url.path)
         if space_route:
-            import address_space_view
+            import sael.core.address_space_view as address_space_view
             model = next((m for m in versions if m.snapshot_id == space_route[1]), None)
             if model is None:
                 return self.error(409, "Reload the snapshot")
@@ -4238,7 +4238,7 @@ class Handler(BaseHTTPRequestHandler):
                 [r for kind in address_space_view.KINDS for r in model.by_kind.get(kind, [])])))
         domain_route = re.fullmatch(r"/api/clock-reset-domain/([a-f0-9]{64})", request_url.path)
         if domain_route:
-            import clock_reset_view
+            import sael.core.clock_reset_view as clock_reset_view
             model = next((m for m in versions if m.snapshot_id == domain_route[1]), None)
             if model is None:
                 return self.error(409, "Reload the snapshot")
@@ -4249,7 +4249,7 @@ class Handler(BaseHTTPRequestHandler):
                 [r for kind in clock_reset_view.KINDS for r in model.by_kind.get(kind, [])])))
         coherency_route = re.fullmatch(r"/api/coherency/([a-f0-9]{64})", request_url.path)
         if coherency_route:
-            import coherency_view
+            import sael.core.coherency_view as coherency_view
             model = next((m for m in versions if m.snapshot_id == coherency_route[1]), None)
             if model is None:
                 return self.error(409, "Reload the snapshot")
@@ -4260,7 +4260,7 @@ class Handler(BaseHTTPRequestHandler):
                 [r for kind in coherency_view.KINDS for r in model.by_kind.get(kind, [])])))
         timeline_route = re.fullmatch(r"/api/transaction-timeline/([a-f0-9]{64})", request_url.path)
         if timeline_route:
-            import transaction_timeline
+            import sael.analysis.transaction_timeline as transaction_timeline
             model = next((m for m in versions if m.snapshot_id == timeline_route[1]), None)
             if model is None:
                 return self.error(409, "Reload the snapshot")
@@ -4276,7 +4276,7 @@ class Handler(BaseHTTPRequestHandler):
                 query["axis"], int(query["from"]), int(query["to"]))))
         config_diff = re.fullmatch(r"/api/configuration-diff/([a-f0-9]{64})/([a-f0-9]{64})", request_url.path)
         if config_diff:
-            import configuration_contract
+            import sael.core.configuration_contract as configuration_contract
             sides = [next((m for m in versions if m.snapshot_id == sid), None) for sid in config_diff.groups()]
             if None in sides:
                 return self.error(409, "Reload the snapshot")
@@ -4317,7 +4317,7 @@ class Handler(BaseHTTPRequestHandler):
                                          stale=document[2] in model.stale)))
         checkpoint = re.fullmatch(r"/api/browse/([a-f0-9]{64})/checkpoint-evidence/([A-Z][A-Z0-9_-]*)", request_url.path)
         if checkpoint:
-            from checkpoint_evidence import CheckpointEvidence
+            from sael.verification.checkpoint_evidence import CheckpointEvidence
             model = next((m for m in versions if m.snapshot_id == checkpoint[1]), None)
             if model is None:
                 return self.error(409, "Reload the snapshot")
@@ -4342,7 +4342,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.error(400, "Invalid evidence page")
         coverage_view = re.fullmatch(r"/api/browse/([a-f0-9]{64})/functional-coverage/view", request_url.path)
         if coverage_view:
-            import functional_coverage_api
+            import sael.verification.functional_coverage_api as functional_coverage_api
             model = next((m for m in versions if m.snapshot_id == coverage_view[1]), None)
             if model is None:
                 return self.error(409, "Reload the snapshot")
@@ -4350,7 +4350,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(encode(body), status)
         measured = re.fullmatch(r"/api/browse/([a-f0-9]{64})/functional-coverage", request_url.path)
         if measured:
-            from coverage_report import measurements
+            from sael.verification.coverage_report import measurements
             model = next((m for m in versions if m.snapshot_id == measured[1]), None)
             if model is None:
                 return self.error(409, "Reload the snapshot")
@@ -4378,7 +4378,7 @@ class Handler(BaseHTTPRequestHandler):
                 params = dict(pairs)
                 if len(params) != len(pairs) or set(params) - {"metric", "digest", "run"} or not params.get("digest"):
                     raise ValueError("Invalid coverage arguments")
-                from coverage_drilldown import metric_members, export_csv, scope_digest
+                from sael.verification.coverage_drilldown import metric_members, export_csv, scope_digest
                 run = params.get("run") or None
                 with model.matrix_coverage_lock:
                     data = metric_members(model, params.get("metric"), run, expected_digest=params["digest"])
@@ -4389,7 +4389,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.error(409 if "scopeDigest mismatch" in str(error) else 400, str(error))
         board = re.fullmatch(r"/api/browse/([a-f0-9]{64})/coverage-dashboard", request_url.path)
         if board:
-            from coverage_report import dashboard
+            from sael.verification.coverage_report import dashboard
             model = next((m for m in versions if m.snapshot_id == board[1]), None)
             if model is None:
                 return self.error(409, "Reload the snapshot")
@@ -4412,7 +4412,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.error(409, "Reload the snapshot")
             with model.matrix_coverage_lock:
                 if model.matrix_coverage_summary is None:
-                    from coverage_report import summary
+                    from sael.verification.coverage_report import summary
                     model.matrix_coverage_summary = summary(model)
             return self.send(encode(dict(snapshotId=revision, profileId=model.profile,
                                          summary=model.matrix_coverage_summary)))
@@ -4524,7 +4524,7 @@ class Handler(BaseHTTPRequestHandler):
                         baseline = relocation_baseline(key, anchors[0][1], current)
                         if baseline is None:
                             return self.error(404, "Baseline source unavailable")
-                        from resolver import relocate_batch_from_baseline
+                        from sael.core.resolver import relocate_batch_from_baseline
                         data = relocate_batch_from_baseline(current, anchors, baseline)
                         if not self.state.versions or self.state.versions[0].snapshot_id != revision:
                             return self.error(409, "Reload the snapshot")
@@ -4563,7 +4563,7 @@ class Handler(BaseHTTPRequestHandler):
                         baseline = current
                     if baseline is None:
                         return self.error(404, "Baseline source unavailable")
-                    from resolver import relocate_from_baseline
+                    from sael.core.resolver import relocate_from_baseline
                     data = relocate_from_baseline(current, anchor, baseline)
                     if not self.state.versions or self.state.versions[0].snapshot_id != revision:
                         return self.error(409, "Reload the snapshot")
@@ -4691,8 +4691,8 @@ class Handler(BaseHTTPRequestHandler):
                             or params.get('scope', 'profile') not in {'profile', 'all'}
                             or not start.isdecimal() or len(start) > 10):
                         raise ValueError('Invalid catalog query')
-                    from checkpoint_evidence import CheckpointEvidence
-                    from pattern_catalog_evidence import summarize
+                    from sael.verification.checkpoint_evidence import CheckpointEvidence
+                    from sael.verification.pattern_catalog_evidence import summarize
                     with model.checkpoint_evidence_lock:
                         if model.checkpoint_evidence_index is None:
                             model.checkpoint_evidence_index = CheckpointEvidence(model)
@@ -4943,7 +4943,7 @@ class Handler(BaseHTTPRequestHandler):
                         if fmt == "f64le":
                             return ranges
                         if fmt == "span4":
-                            from browse import pack_display_spans
+                            from sael.server.browse import pack_display_spans
                             ranges = pack_display_spans(ranges)
                         return encode(ranges)
                     # The index belongs to one immutable snapshot. Share the
@@ -5181,7 +5181,7 @@ class Handler(BaseHTTPRequestHandler):
                 if not self.state.search_slots.acquire(blocking=False):
                     return self.error(429, "RTL search is busy")
                 try:
-                    from rtl_candidate_search import RtlCandidateIndex, acceptance_bundles, candidate_acceptance_page
+                    from sael.analysis.rtl_candidate_search import RtlCandidateIndex, acceptance_bundles, candidate_acceptance_page
                     module = params["module"]
                     index = model.rtl_candidate_indexes.get_or_build((art, module), lambda:
                         RtlCandidateIndex(model.sv_module_index(art, module), art, model.snapshot_id, model.profile, module))
@@ -5194,13 +5194,13 @@ class Handler(BaseHTTPRequestHandler):
                                 or model.profile not in requirement["applicability"]["profiles"]):
                             return self.error(409, "Requirement unavailable in profile")
                         acceptance = requirement.get("acceptance", [])
-                        from spec_expression import describe_acceptance, acceptance_references, acceptance_search_limits
+                        from sael.core.spec_expression import describe_acceptance, acceptance_references, acceptance_search_limits
                         if set(params) in (candidate_check, check_page):
                             signal = params["checkSignal"]
                             candidate = index.write_candidate(signal, module, int(params["checkStart"]), int(params["checkEnd"]))
                             if candidate is None:
                                 return self.error(409, "Indexed write candidate unavailable")
-                            from boolean_trace_check import assignment_source, check_assignment, check_four_state
+                            from sael.analysis.boolean_trace_check import assignment_source, check_assignment, check_four_state
                             span = candidate["span"]
                             quote = model.sources[art].range_text(span["startLine"], span["startColumn"],
                                 span["endLine"], span["endColumn"], 4096)
@@ -5226,7 +5226,7 @@ class Handler(BaseHTTPRequestHandler):
                             if len(symbols) > 32:
                                 return self.error(409, "Condition exceeds signal search budget")
                             pages = [index.related_conditions(symbols, mode, module) for mode in ("read", "control")] if symbols else []
-                            from boolean_trace_check import check_hypothetical_assignment
+                            from sael.analysis.boolean_trace_check import check_hypothetical_assignment
                             checked = four_checked = 0
                             for page in pages:
                                 for candidate in page["candidates"]:
@@ -5273,7 +5273,7 @@ class Handler(BaseHTTPRequestHandler):
                             span = model.anchor_spans.get(anchor_id)
                             if anchor and span and anchor_id in model.resolved:
                                 sources.append(dict(anchorId=anchor_id, artifact=anchor["artifact"], span=span))
-                        from boolean_trace_check import assignment_source, check_assignment, check_four_state
+                        from sael.analysis.boolean_trace_check import assignment_source, check_assignment, check_four_state
                         checks = four_checks = 0
                         for group in (() if set(params) == deferred else groups):
                             if group["mode"] != "write":
@@ -5339,9 +5339,9 @@ class Handler(BaseHTTPRequestHandler):
                 if model is None:
                     return self.error(409, "Snapshot unavailable")
                 try:
-                    from interaction_preview import gap_candidates
+                    from sael.combination.interaction_preview import gap_candidates
                     all_records = gap_candidates(model)
-                    import gap_workbench
+                    import sael.analysis.gap_workbench as gap_workbench
                     all_records += gap_workbench.archived_gaps(model, all_records)
                     records = [g for g in all_records if not params.get("group") or g["group"] == params["group"]]
                     review_counts = gap_workbench.review_counts(model, all_records)
@@ -5361,7 +5361,7 @@ class Handler(BaseHTTPRequestHandler):
                 model = next((m for m in versions if m.snapshot_id == params["snapshot"]), None)
                 if model is None:
                     return self.error(409, "Snapshot unavailable")
-                import gap_workbench
+                import sael.analysis.gap_workbench as gap_workbench
                 try:
                     return self.send(encode(gap_workbench.view(model, params["gap"])))
                 except (KeyError, ValueError, OSError, sqlite3.Error):
@@ -5383,7 +5383,7 @@ class Handler(BaseHTTPRequestHandler):
                 model = next((m for m in versions if m.snapshot_id == params["snapshot"]), None)
                 if model is None:
                     return self.error(409, "Snapshot unavailable")
-                import gap_drafts
+                import sael.analysis.gap_drafts as gap_drafts
                 try:
                     if "export" in params:
                         if not versions or model is not versions[0]:
@@ -5437,8 +5437,8 @@ class Handler(BaseHTTPRequestHandler):
                 if model is None:
                     return self.error(409, "Snapshot unavailable")
                 try:
-                    from interaction_preview import interaction_page
-                    from interaction_drafts import InteractionDraftConflict
+                    from sael.combination.interaction_preview import interaction_page
+                    from sael.combination.interaction_drafts import InteractionDraftConflict
                     result = interaction_page(model, start=int(params.get("start", "0")),
                         size=int(params.get("size", "50")), case_id=params.get("case"),
                         matrix=(int(params["row"]), int(params["col"]), params["relation"]) if "row" in params else None,
@@ -5461,7 +5461,7 @@ class Handler(BaseHTTPRequestHandler):
                 model = next((m for m in versions if m.snapshot_id == params["snapshot"]), None)
                 if model is None:
                     return self.error(409, "Snapshot unavailable")
-                import interaction_drafts
+                import sael.combination.interaction_drafts as interaction_drafts
                 try:
                     return self.send(encode(interaction_drafts.load(model)))
                 except FileNotFoundError:
@@ -5475,7 +5475,7 @@ class Handler(BaseHTTPRequestHandler):
                 model = next((m for m in versions if m.snapshot_id == params["snapshot"]), None)
                 if model is None:
                     return self.error(409, "Snapshot unavailable")
-                import decision_rule_review
+                import sael.review.decision_rule_review as decision_rule_review
                 try:
                     return self.send(encode(decision_rule_review.view(model, int(params.get("draft", 0)), params["rule"], excerpts=True)))
                 except decision_rule_review.RuleReviewConflict as exc:
@@ -5490,7 +5490,7 @@ class Handler(BaseHTTPRequestHandler):
                 model = next((m for m in versions if m.snapshot_id == params["snapshot"]), None)
                 if model is None:
                     return self.error(409, "Snapshot unavailable")
-                import decision_drafts
+                import sael.core.decision_drafts as decision_drafts
                 try:
                     if "diff" in params:
                         return self.send(encode(decision_drafts.diff(model, int(params["diff"]))))
@@ -5514,8 +5514,8 @@ class Handler(BaseHTTPRequestHandler):
                 if model is None:
                     return self.error(409, "Snapshot unavailable")
                 try:
-                    from combination_preview import decision_page
-                    from decision_drafts import DecisionDraftConflict
+                    from sael.combination.combination_preview import decision_page
+                    from sael.core.decision_drafts import DecisionDraftConflict
                     filters = json.loads(params["filter"], object_pairs_hook=model_loader.unique) if "filter" in params else None
                     result = decision_page(model, int(params["start"]), int(params["size"]), filters,
                                            params.get("gaps") == "1", int(params["draft"]) if "draft" in params else False,
@@ -5583,7 +5583,7 @@ class Handler(BaseHTTPRequestHandler):
                 if src is None or not artifact or artifact.get("artifactKind") != "rtl":
                     return self.error(409, "RTL snapshot unavailable")
                 if "deferred" in params:
-                    from sv_adapter import definition_in_profile
+                    from sael.parsers.sv_adapter import definition_in_profile
                     try:
                         with self.open_source(src) as stream:
                             src.check(stream)
@@ -5600,7 +5600,7 @@ class Handler(BaseHTTPRequestHandler):
                 if not self.state.definition_slots.acquire(blocking=False):
                     return self.error(429, "Definition lookup is busy")
                 try:
-                    from sv_adapter import definition_in_profile
+                    from sael.parsers.sv_adapter import definition_in_profile
                     result = definition_in_profile(model, params["artifact"], int(params["line"]), int(params["column"]))
                 finally:
                     self.state.definition_slots.release()
@@ -5708,7 +5708,7 @@ class Handler(BaseHTTPRequestHandler):
                     result = src.columns(int(numbers["line"]), int(numbers["column"]))
                 return self.send(encode(result))
             if url.path == "/api/v1/source-diff-columns":
-                import source_diff
+                import sael.source.source_diff as source_diff
                 required = {"snapshot", "artifact", "revision", "side", "line", "column"}
                 if set(params) != required or not all(params.get(key) for key in required):
                     return self.error(400, "Source column parameters are required")
@@ -5722,7 +5722,7 @@ class Handler(BaseHTTPRequestHandler):
                     params["revision"], params["side"], int(params["line"]), int(params["column"]))
                 return self.send(encode(dict(snapshotId=model.snapshot_id, data=result)))
             if url.path == "/api/v1/source-diff":
-                import source_diff
+                import sael.source.source_diff as source_diff
                 if set(params) - {"snapshot", "artifact", "revision", "first"} or not all(
                         params.get(key) for key in ("snapshot", "artifact", "revision")):
                     return self.error(400, "snapshot, artifact and revision are required")
@@ -5736,7 +5736,7 @@ class Handler(BaseHTTPRequestHandler):
                                              params["revision"], int(first))
                 return self.send(encode(dict(snapshotId=model.snapshot_id, data=result)))
             if url.path == "/api/v1/requirement-source-check":
-                import requirement_source_check
+                import sael.traceability.requirement_source_check as requirement_source_check
                 if set(params) != {"snapshot", "requirement"} or not all(params.values()):
                     return self.error(400, "Snapshot and requirement are required")
                 model = next((m for m in versions if m.snapshot_id == params["snapshot"]), None)
@@ -5745,7 +5745,7 @@ class Handler(BaseHTTPRequestHandler):
                 result = requirement_source_check.compare(model, params["requirement"])
                 return self.send(encode(dict(snapshotId=model.snapshot_id, data=result)))
             if url.path == "/api/v1/trace-diff":
-                import trace_diff
+                import sael.traceability.trace_diff as trace_diff
                 if set(params) - {"snapshot", "trace", "revision", "start", "oldPath"} or not all(
                         params.get(key) for key in ("snapshot", "trace", "revision")):
                     return self.error(400, "Snapshot, trace and revision are required")
@@ -5759,7 +5759,7 @@ class Handler(BaseHTTPRequestHandler):
                                             params["revision"], int(start), old_path=params.get("oldPath"))
                 return self.send(encode(dict(snapshotId=model.snapshot_id, data=result)))
             if url.path == "/api/v1/pattern-diff":
-                import pattern_diff
+                import sael.verification.pattern_diff as pattern_diff
                 if set(params) - {"snapshot", "pattern", "revision", "start"} or not all(
                         params.get(key) for key in ("snapshot", "pattern", "revision")):
                     return self.error(400, "Snapshot, pattern and revision are required")
@@ -5773,7 +5773,7 @@ class Handler(BaseHTTPRequestHandler):
                                               params["revision"], int(start))
                 return self.send(encode(dict(snapshotId=model.snapshot_id, data=result)))
             if url.path == "/api/v1/rtl-structure-diff":
-                import rtl_diff
+                import sael.analysis.rtl_diff as rtl_diff
                 if set(params) - {"snapshot", "artifact", "revision", "start", "searchId"} or not all(
                         params.get(key) for key in ("snapshot", "artifact", "revision")):
                     return self.error(400, "Snapshot, artifact and revision are required")
@@ -5800,7 +5800,7 @@ class Handler(BaseHTTPRequestHandler):
                         self.state.source_searches.finish(params["searchId"])
                 return self.send(encode(dict(snapshotId=model.snapshot_id, data=result)))
             if url.path == "/api/v1/spec-section-diff":
-                import spec_diff
+                import sael.analysis.spec_diff as spec_diff
                 if set(params) - {"snapshot", "artifact", "revision", "start", "searchId"} or not all(
                         params.get(key) for key in ("snapshot", "artifact", "revision")):
                     return self.error(400, "Snapshot, artifact and revision are required")
@@ -5827,7 +5827,7 @@ class Handler(BaseHTTPRequestHandler):
                         self.state.source_searches.finish(params["searchId"])
                 return self.send(encode(dict(snapshotId=model.snapshot_id, data=result)))
             if url.path == "/api/v1/memory-contract/comparison":
-                import memory_contract
+                import sael.core.memory_contract as memory_contract
                 if set(params) != {"snapshot"}:
                     return self.error(400, "snapshot is required")
                 model = next((m for m in versions if m.snapshot_id == params["snapshot"]), None)
@@ -5847,7 +5847,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(encode(dict(snapshotId=model.snapshot_id, data=dict(
                     status="available", items=items, total=len(items)))))
             if url.path == "/api/v1/interrupt-contract/analysis":
-                import interrupt_contract
+                import sael.core.interrupt_contract as interrupt_contract
                 if set(params) != {"snapshot"}:
                     return self.error(400, "snapshot is required")
                 model = next((m for m in versions if m.snapshot_id == params["snapshot"]), None)
@@ -5868,7 +5868,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(encode(dict(snapshotId=model.snapshot_id, data=dict(
                     status="available", items=items, total=len(items)))))
             if url.path == "/api/v1/power-contract/view":
-                import power_contract
+                import sael.core.power_contract as power_contract
                 if set(params) != {"snapshot"}:
                     return self.error(400, "snapshot is required")
                 model = next((m for m in versions if m.snapshot_id == params["snapshot"]), None)
@@ -5887,7 +5887,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(encode(dict(snapshotId=model.snapshot_id, data=dict(
                     status="available", items=items, total=len(items)))))
             if url.path == "/api/v1/soc-consistency/view":
-                import soc_consistency
+                import sael.core.soc_consistency as soc_consistency
                 if set(params) != {"snapshot"}:
                     return self.error(400, "snapshot is required")
                 model = next((m for m in versions if m.snapshot_id == params["snapshot"]), None)
@@ -5915,7 +5915,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(encode(dict(snapshotId=model.snapshot_id, data=dict(
                     status="available", items=items, total=len(items)))))
             if url.path == "/api/v1/transaction-ordering/view":
-                import transaction_ordering
+                import sael.analysis.transaction_ordering as transaction_ordering
                 if set(params) != {"snapshot"}:
                     return self.error(400, "snapshot is required")
                 model = next((m for m in versions if m.snapshot_id == params["snapshot"]), None)
@@ -5959,7 +5959,7 @@ class Handler(BaseHTTPRequestHandler):
                 if not self.state.search_slots.acquire(blocking=False):
                     return self.error(429, "RTL index busy")
                 try:
-                    from rtl_signal_catalog import signal_page
+                    from sael.analysis.rtl_signal_catalog import signal_page
                     with model.sources[artifact].path.open("rb") as stream:
                         model.sources[artifact].check(stream)
                     index = model.sv_module_index(artifact, q["module"])
@@ -5971,7 +5971,7 @@ class Handler(BaseHTTPRequestHandler):
                 finally:
                     self.state.search_slots.release()
             if url.path in {"/api/v1/hierarchy", "/api/v1/hierarchy/net", "/api/v1/interface-contract/connections"}:
-                import hierarchy
+                import sael.parsers.hierarchy as hierarchy
                 allowed = {"snapshot", "module", "start", "size"}
                 if url.path.endswith("/net"):
                     allowed.add("signal")
@@ -5990,14 +5990,14 @@ class Handler(BaseHTTPRequestHandler):
                     return self.error(400, "Invalid hierarchy page")
                 result = hierarchy.children(model, module, int(start), int(size), params.get("signal"))
                 if url.path.startswith("/api/v1/interface-contract/"):
-                    import interface_contract
+                    import sael.core.interface_contract as interface_contract
                     result = interface_contract.connections(result)
                 return self.send(encode(dict(snapshotId=model.snapshot_id, profileId=model.profile, data=result)))
             model = next((m for m in versions if m.snapshot_id == params.get("snapshot")),versions[0])
             with self.state.view_lock if not hasattr(model,"view") else nullcontext():
                 if not hasattr(model,"view"):
                     model.view = View(model)
-            import combination_read_api
+            import sael.combination.combination_read_api as combination_read_api
             if combination_read_api.matches(url.path):
                 status, result = combination_read_api.get(model.view, url.path, params)
             else:
@@ -6044,8 +6044,8 @@ class Handler(BaseHTTPRequestHandler):
             if not isinstance(body,dict):
                 return self.error(400,"Expected object")
             if self.path == "/api/v1/review-threads":
-                import review_comment_store
-                from reviews import Conflict
+                import sael.review.review_comment_store as review_comment_store
+                from sael.review.reviews import Conflict
                 with self.state.lock:
                     current = self.state.versions[0] if self.state.versions else None
                     if not current:
@@ -6060,7 +6060,7 @@ class Handler(BaseHTTPRequestHandler):
                         return self.error(400, str(exc))
                 return self.send(encode(dict(thread=thread)))
             if self.path == "/api/v1/signoff-preview":
-                import verification_signoff as signoff
+                import sael.verification.verification_signoff as signoff
                 model = self.state.versions[0] if self.state.versions else None
                 if not model or set(body) != {"snapshot", "document"} or body["snapshot"] != model.snapshot_id:
                     return self.error(409, "Reload the snapshot")
@@ -6085,7 +6085,7 @@ class Handler(BaseHTTPRequestHandler):
                     current = self.state.versions[0] if self.state.versions else None
                     if set(body) != fields or current is None or body["snapshot"] != current.snapshot_id:
                         return self.error(409, "Reload the snapshot")
-                    import perspective_workbench
+                    import sael.core.perspective_workbench as perspective_workbench
                     try:
                         data = perspective_workbench.request_requeue(self.state.project, current.snapshot_id,
                             current.profile, body["scope"], body["generation"], body["occurrence"],
@@ -6094,8 +6094,8 @@ class Handler(BaseHTTPRequestHandler):
                         return self.error(409, "Requeue request invalid: " + str(exc))
                 return self.send(encode(dict(snapshotId=current.snapshot_id, data=data)))
             if self.path == "/api/v1/source-identity-review":
-                import source_identity_view
-                from source_identity import Conflict
+                import sael.source.source_identity_view as source_identity_view
+                from sael.source.source_identity import Conflict
                 snapshot = body.pop("snapshot", None)
                 with self.state.lock:
                     current = self.state.versions[0] if self.state.versions else None
@@ -6109,7 +6109,7 @@ class Handler(BaseHTTPRequestHandler):
                         return self.error(400, "Invalid source review")
                 return self.send(encode(dict(snapshotId=snapshot, data=data)))
             if self.path == "/api/v1/impact-evidence-review":
-                import impact_evidence_reuse as reuse
+                import sael.analysis.impact_evidence_reuse as reuse
                 fields = {"snapshot", "baseline", "run", "expectedDigest", "expectedVersion", "requestId", "actor",
                           "decision", "reason", "basis", "inputChangeBasis", "dependencyComplete", "unresolvedScope", "frontier"}
                 if (set(body) != fields or not isinstance(body["run"], str)
@@ -6137,7 +6137,7 @@ class Handler(BaseHTTPRequestHandler):
                         return self.error(409, str(exc))
                 return self.send(encode(dict(snapshotId=current.snapshot_id, data=review)))
             if self.path == "/api/v1/formal-workbench":
-                import formal_workbench_gateway as formal
+                import sael.verification.formal_workbench_gateway as formal
                 model = self.state.versions[0] if self.state.versions else None
                 if not model or set(body) != {"snapshot", "operation", "payload", "actor", "reason"} or body["snapshot"] != model.snapshot_id:
                     return self.error(409, "Snapshot changed or invalid formal request")
@@ -6156,8 +6156,8 @@ class Handler(BaseHTTPRequestHandler):
                     return self.error(409, str(exc))
                 return self.send(encode(dict(snapshotId=model.snapshot_id, data=data)))
             if self.path == "/api/v1/coverage-resolution":
-                import coverage_resolution as resolution
-                import readonly_scope_cache
+                import sael.verification.coverage_resolution as resolution
+                import sael.source.readonly_scope_cache as readonly_scope_cache
                 if (set(body) != {"snapshot", "scope", "operation", "payload"}
                         or not self.state.versions or body["snapshot"] != self.state.versions[0].snapshot_id):
                     return self.error(409, "Snapshot changed")
@@ -6186,7 +6186,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(encode(dict(snapshotId=body["snapshot"], data=data)))
             if self.path == "/api/v1/verification-semantic-review":
                 import getpass
-                import verification_semantic_store as semantic
+                import sael.verification.verification_semantic_store as semantic
                 if body.get("operation") == "read" and set(body) == {"operation", "snapshotId", "profileId", "traceId"}:
                     model = self.state.versions[0] if self.state.versions else None
                     if not model or (body["snapshotId"], body["profileId"]) != (model.snapshot_id, model.profile):
@@ -6212,7 +6212,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(encode(result))
             if self.path == "/api/v1/rtl-semantic-review":
                 import getpass
-                import rtl_semantic_store as semantic
+                import sael.analysis.rtl_semantic_store as semantic
                 operation = body.get("operation")
                 if operation == "read":
                     if set(body) != {"operation", "snapshotId", "profileId", "traceId", "instance"}:
@@ -6222,7 +6222,7 @@ class Handler(BaseHTTPRequestHandler):
                         return self.error(409, "Snapshot changed")
                     result = semantic.read(model, body["traceId"], body["instance"])
                 elif operation in ("reverse", "signal"):
-                    import rtl_reverse_inventory as reverse
+                    import sael.analysis.rtl_reverse_inventory as reverse
                     required = {"operation", "snapshotId", "profileId", "artifactId", "module", "offset"}
                     if operation == "signal":
                         required.add("symbol")
@@ -6268,7 +6268,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self.error(400, "Invalid semantic review operation")
                 return self.send(encode(dict(data=result)))
             if self.path == "/api/v1/workflow-progress":
-                import workflow_progress
+                import sael.core.workflow_progress as workflow_progress
                 versions = self.state.versions
                 if (not versions or body.get("snapshot") != versions[0].snapshot_id
                     or body.get("profile") != versions[0].profile):
@@ -6289,8 +6289,8 @@ class Handler(BaseHTTPRequestHandler):
                     body["snapshot"] != self.state.versions[0].snapshot_id or not isinstance(body["payload"], dict)
                     or not isinstance(body["scope"], str) or not body["scope"]):
                     return self.error(400, "Invalid human review request")
-                import origin_workbench
-                import human_review_store
+                import sael.core.origin_workbench as origin_workbench
+                import sael.review.human_review_store as human_review_store
                 try:
                     _, scope = origin_workbench.current_scope(self.state.project, body["snapshot"],
                         self.state.versions[0].profile, body["scope"])
@@ -6323,8 +6323,8 @@ class Handler(BaseHTTPRequestHandler):
                     not self.state.versions or body["snapshot"] != self.state.versions[0].snapshot_id or
                     not all(isinstance(body[k], str) for k in ("task", "operation", "actor", "reason", "shardDigest"))):
                     return self.error(400, "Invalid run action")
-                import run_workbench
-                from run_ledger import LedgerError
+                import sael.verification.run_workbench as run_workbench
+                from sael.verification.run_ledger import LedgerError
                 try:
                     result = run_workbench.action(self.state.project, body["snapshot"], self.state.versions[0].profile,
                         body["task"], body["operation"], body["actor"], body["reason"], body["shardDigest"], body["payload"])
@@ -6337,7 +6337,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self.error(409, "Reload the snapshot")
                 if not isinstance(body["task"], str) or not isinstance(body["options"], dict):
                     return self.error(400, "Invalid budget preview")
-                import planner_workbench
+                import sael.core.planner_workbench as planner_workbench
                 try:
                     result = planner_workbench.budget_preview(self.state.project, body["snapshot"],
                         self.state.versions[0].profile, body["task"], body["options"])
@@ -6355,7 +6355,7 @@ class Handler(BaseHTTPRequestHandler):
                     type(body["commit"]) is not bool or
                     not (body["previewDigest"] is None or isinstance(body["previewDigest"], str))):
                     return self.error(400, "Invalid plan edit")
-                import planner_workbench
+                import sael.core.planner_workbench as planner_workbench
                 try:
                     result = planner_workbench.revise(self.state.project, body["snapshot"], self.state.versions[0].profile,
                         body["tasks"], body["operation"], body["splitReason"], body["actor"], body["reason"],
@@ -6370,7 +6370,7 @@ class Handler(BaseHTTPRequestHandler):
                 if (not all(isinstance(body[k], str) for k in ("scope", "action", "actor", "reason")) or
                     not isinstance(body["payload"], dict)):
                     return self.error(400, "Invalid origin action")
-                import origin_workbench
+                import sael.core.origin_workbench as origin_workbench
                 p, profile = body["payload"], self.state.versions[0].profile
                 try:
                     if body["action"] == "submit":
@@ -6393,7 +6393,7 @@ class Handler(BaseHTTPRequestHandler):
                     not isinstance(body["actor"], str) or
                     not (body["previewDigest"] is None or isinstance(body["previewDigest"], str))):
                     return self.error(400, "Invalid revision")
-                import atomic_workbench
+                import sael.core.atomic_workbench as atomic_workbench
                 try:
                     result = atomic_workbench.revise_bound(self.state.project, body["snapshot"],
                         self.state.versions[0].profile, body["run"], body["changes"], body["actor"], body["previewDigest"])
@@ -6409,7 +6409,7 @@ class Handler(BaseHTTPRequestHandler):
                 if (type(body["run"]) is not int or not all(isinstance(body[k], str) for k in
                     ("draft", "decision", "actor", "note"))):
                     return self.error(400, "Invalid review")
-                import atomic_workbench
+                import sael.core.atomic_workbench as atomic_workbench
                 try:
                     atomic_workbench.decide_bound(self.state.project, body["snapshot"], self.state.versions[0].profile,
                         body["run"], body["draft"], body["decision"], body["actor"], body["note"])
@@ -6419,7 +6419,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self.error(409, str(exc))
                 return self.send(encode(dict(snapshotId=body["snapshot"], saved=True)))
             if self.path == "/api/v1/specification-inventory":
-                import spec_inventory
+                import sael.core.spec_inventory as spec_inventory
                 if not self.state.versions or body.get("snapshot") != self.state.versions[0].snapshot_id:
                     return self.error(409, "Reload the snapshot")
                 snapshot = body["snapshot"]
@@ -6453,8 +6453,8 @@ class Handler(BaseHTTPRequestHandler):
                     return self.error(422, "Unknown project action")
                 return self.send(encode(dict(data=result)))
             if self.path == "/api/v1/partition-target-assessment":
-                import partition_frontier
-                from plan_assessments import Conflict
+                import sael.combination.partition_frontier as partition_frontier
+                from sael.core.plan_assessments import Conflict
                 with self.state.lock, publication_lock(self.state.project):
                     previous = self.state.versions[0] if self.state.versions else None
                     model = model_loader.load(self.state.project, self.state.profile, previous=previous, verify=True)
@@ -6468,8 +6468,8 @@ class Handler(BaseHTTPRequestHandler):
                         return self.error(409, str(exc))
                 return self.send(encode(dict(data=result)))
             if self.path == "/api/v1/partition-frontier":
-                import partition_frontier
-                from plan_assessments import Conflict
+                import sael.combination.partition_frontier as partition_frontier
+                from sael.core.plan_assessments import Conflict
                 with self.state.lock, publication_lock(self.state.project):
                     previous = self.state.versions[0] if self.state.versions else None
                     model = model_loader.load(self.state.project, self.state.profile, previous=previous, verify=True)
@@ -6483,7 +6483,7 @@ class Handler(BaseHTTPRequestHandler):
                         return self.error(409, str(exc))
                 return self.send(encode(dict(data=result)))
             if self.path == "/api/v1/partition-explore":
-                import partition_space
+                import sael.combination.partition_space as partition_space
                 with self.state.lock:
                     model = self.state.versions[0] if self.state.versions else None
                     if model is None or body.get("snapshotId") != model.snapshot_id:
@@ -6491,8 +6491,8 @@ class Handler(BaseHTTPRequestHandler):
                     result = partition_space.page(model, body)
                 return self.send(encode(dict(data=result)))
             if self.path in ("/api/v1/partition-drafts", "/api/v1/partition-review"):
-                import partition_drafts
-                import plan_assessments
+                import sael.combination.partition_drafts as partition_drafts
+                import sael.core.plan_assessments as plan_assessments
                 with self.state.lock, publication_lock(self.state.project):
                     previous = self.state.versions[0] if self.state.versions else None
                     model = model_loader.load(self.state.project, self.state.profile, previous=previous, verify=True)
@@ -6511,7 +6511,7 @@ class Handler(BaseHTTPRequestHandler):
                         return self.error(409, str(exc))
                 return self.send(encode(dict(data=result)))
             if self.path == "/api/v1/integer-partition-preview":
-                import integer_partitions
+                import sael.combination.integer_partitions as integer_partitions
                 with self.state.lock:
                     model = self.state.versions[0] if self.state.versions else None
                     if model is None or body.get("snapshotId") != model.snapshot_id:
@@ -6519,7 +6519,7 @@ class Handler(BaseHTTPRequestHandler):
                     result = integer_partitions.preview(model, body)
                 return self.send(encode(dict(data=result)))
             if self.path == "/api/v1/plan-assessment":
-                import plan_assessments
+                import sael.core.plan_assessments as plan_assessments
                 with self.state.lock, publication_lock(self.state.project):
                     previous = self.state.versions[0] if self.state.versions else None
                     model = model_loader.load(self.state.project, self.state.profile, previous=previous, verify=True)
@@ -6533,7 +6533,7 @@ class Handler(BaseHTTPRequestHandler):
                         return self.error(409, str(exc))
                 return self.send(encode(result))
             if self.path == "/api/v1/artifact-refresh":
-                import artifact_refresh
+                import sael.source.artifact_refresh as artifact_refresh
                 required = {"snapshotId", "artifactId", "reason"}
                 if (set(body) not in (required, required | {"planDigest"})
                         or not all(isinstance(v, str) for v in body.values())):
@@ -6556,8 +6556,8 @@ class Handler(BaseHTTPRequestHandler):
                         data = artifact_refresh.plan(current, body["artifactId"], body["reason"])[0]
                 return self.send(encode(dict(data=data)))
             if self.path in ("/api/v1/ai-question-preview", "/api/v1/ai-answer-preview"):
-                from ai_answer_preview import question_bundle
-                from ai_answer_preview import preview_answer
+                from sael.ai.ai_answer_preview import question_bundle
+                from sael.ai.ai_answer_preview import preview_answer
                 with self.state.lock:
                     model = self.state.versions[0] if self.state.versions else None
                     if model is None or body.get("snapshotId") != model.snapshot_id:
@@ -6570,7 +6570,7 @@ class Handler(BaseHTTPRequestHandler):
                         return self.error(409, "Answer snapshot is no longer current.")
                 return self.send(encode(result))
             if self.path == "/api/v1/ai-review-view":
-                import ai_review_view
+                import sael.ai.ai_review_view as ai_review_view
                 with self.state.lock:
                     model = self.state.versions[0] if self.state.versions else None
                     if model is None or body.get("snapshotId") != model.snapshot_id:
@@ -6578,8 +6578,8 @@ class Handler(BaseHTTPRequestHandler):
                 result = ai_review_view.build(model, body, self.state.external_send_enabled)
                 return self.send(encode(result))
             if self.path == "/api/v1/gap-review":
-                import gap_workbench
-                from gap_review import GapConflict
+                import sael.analysis.gap_workbench as gap_workbench
+                from sael.analysis.gap_review import GapConflict
                 with self.state.lock, publication_lock(self.state.project):
                     previous = self.state.versions[0] if self.state.versions else None
                     model = model_loader.load(self.state.project, self.state.profile, previous=previous, verify=True)
@@ -6593,7 +6593,7 @@ class Handler(BaseHTTPRequestHandler):
                         return self.error(409, str(exc))
                 return self.send(encode(result))
             if self.path == "/api/v1/interaction-draft":
-                import interaction_drafts
+                import sael.combination.interaction_drafts as interaction_drafts
                 required = {"snapshotId", "baseDigest", "revision", "table", "reason"}
                 if set(body) not in (required, required | {"rebase"}):
                     return self.error(400, "Invalid interaction draft request")
@@ -6612,8 +6612,8 @@ class Handler(BaseHTTPRequestHandler):
                         return self.error(409, str(exc))
                 return self.send(encode(result))
             if self.path == "/api/v1/decision-case-review":
-                import decision_case_review
-                from decision_drafts import DecisionDraftConflict
+                import sael.review.decision_case_review as decision_case_review
+                from sael.core.decision_drafts import DecisionDraftConflict
                 with self.state.lock, publication_lock(self.state.project):
                     previous = self.state.versions[0] if self.state.versions else None
                     model = model_loader.load(self.state.project, self.state.profile, previous=previous, verify=True)
@@ -6627,7 +6627,7 @@ class Handler(BaseHTTPRequestHandler):
                         return self.error(409, str(exc))
                 return self.send(encode(result))
             if self.path == "/api/v1/decision-rule-review":
-                import decision_rule_review
+                import sael.review.decision_rule_review as decision_rule_review
                 with self.state.lock, publication_lock(self.state.project):
                     previous = self.state.versions[0] if self.state.versions else None
                     model = model_loader.load(self.state.project, self.state.profile, previous=previous, verify=True)
@@ -6641,7 +6641,7 @@ class Handler(BaseHTTPRequestHandler):
                         return self.error(409, str(exc))
                 return self.send(encode(result))
             if self.path == "/api/v1/decision-draft":
-                import decision_drafts
+                import sael.core.decision_drafts as decision_drafts
                 required = {"snapshotId", "baseDigest", "revision", "table", "reason"}
                 if set(body) not in (required, required | {"rebase"}):
                     return self.error(400, "Invalid decision draft request")
@@ -6660,7 +6660,7 @@ class Handler(BaseHTTPRequestHandler):
                         return self.error(409, str(exc))
                 return self.send(encode(result))
             if self.path == "/api/v1/gap-draft-bundle":
-                import gap_drafts
+                import sael.analysis.gap_drafts as gap_drafts
                 if set(body) != {"snapshotId", "profileId", "entries"}:
                     raise ValueError("Invalid review bundle")
                 with self.state.lock:
@@ -6674,7 +6674,7 @@ class Handler(BaseHTTPRequestHandler):
                         return self.error(409, str(exc))
                 return self.send(redacted_export(result, self.state.token))
             if self.path == "/api/v1/gap-draft-rechecks":
-                import gap_drafts
+                import sael.analysis.gap_drafts as gap_drafts
                 fields = {"caseId", "expectationId", "draftId", "revision", "requestId", "reason"}
                 if (set(body) != fields or any(not isinstance(body[k], str) for k in fields - {"revision"})
                         or type(body["revision"]) is not int or body["revision"] < 1
@@ -6697,7 +6697,7 @@ class Handler(BaseHTTPRequestHandler):
                         return self.error(409, "Recheck unavailable")
                 return self.send(encode(result))
             if self.path == "/api/v1/gap-drafts":
-                import gap_drafts
+                import sael.analysis.gap_drafts as gap_drafts
                 with self.state.lock, publication_lock(self.state.project):
                     previous = self.state.versions[0] if self.state.versions else None
                     model = model_loader.load(self.state.project, self.state.profile, previous=previous, verify=True)
@@ -6742,7 +6742,7 @@ class Handler(BaseHTTPRequestHandler):
                     raise ValueError("snapshotId is required")
                 return self.send(encode(dict(data=self.state.rtl_plan_job(plan_cancel[2], body["snapshotId"], cancel=True, kind=plan_cancel[1]))))
             if self.path == "/api/v1/waveform/cancel":
-                import waveform
+                import sael.verification.waveform as waveform
                 if set(body) != {"snapshotId", "artifactId"} or not all(isinstance(v, str) for v in body.values()):
                     return self.error(400, "Invalid waveform cancellation")
                 model = next((m for m in self.state.versions if m.snapshot_id == body["snapshotId"]), None)
@@ -6752,8 +6752,8 @@ class Handler(BaseHTTPRequestHandler):
                 waveform.jobs.cancel(source, source_index.cache_dir(model.root))
                 return self.send(encode(dict(canceling=True)))
             if self.path == "/api/v1/waveform/timing-binding":
-                import timing_binding
-                import waveform
+                import sael.analysis.timing_binding as timing_binding
+                import sael.verification.waveform as waveform
                 head = {"snapshotId", "artifactId", "binding"}
                 if (set(body) not in (head | {"request"}, head | {"reverse"})
                         or not isinstance(body["snapshotId"], str) or not isinstance(body["artifactId"], str)
@@ -6788,7 +6788,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self.error(400, "Invalid timing binding request")
                 return self.send(encode(dict(state="ready", **result)))
             if self.path == "/api/v1/review-export":
-                import review_export
+                import sael.review.review_export as review_export
                 if (set(body) not in ({"snapshotId", "requirements", "kind"},
                                       {"snapshotId", "requirements", "kind", "runId"})
                         or not isinstance(body["snapshotId"], str)
@@ -6805,7 +6805,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(redacted_export(dict(data=dict(text=review_export.render(data, body["kind"]),
                                                        snapshotId=model.snapshot_id)), self.state.token))
             if self.path == "/api/v1/spec-import":
-                import spec_import
+                import sael.source.spec_import as spec_import
                 if (set(body) not in ({"snapshotId", "files"}, {"snapshotId", "files", "planDigest"})
                         or not isinstance(body["snapshotId"], str)
                         or not isinstance(body["files"], list) or not 1 <= len(body["files"]) <= 32
@@ -7003,7 +7003,7 @@ def run(project=PROJECT,port=8765,profile=None,*,task_providers=(),task_adapters
     if ai_work_policy is None and os.environ.get('SAEL_AI_WORK_POLICY'):
         ai_work_policy = json.loads(Path(os.environ['SAEL_AI_WORK_POLICY']).read_text(encoding='utf-8'))
     if provider_config is not None:
-        import providers
+        import sael.ai.providers as providers
         configured_specs, configured_adapters = providers.load_provider_config(provider_config)
         task_providers = (*configured_specs, *task_providers)
         task_adapters = {**configured_adapters, **dict(task_adapters or {})}
@@ -7014,7 +7014,7 @@ def run(project=PROJECT,port=8765,profile=None,*,task_providers=(),task_adapters
         server.ai_work_policy = ai_work_policy
         server.external_send_enabled = bool(external_send_enabled)
         server.state = State(server)
-        from project_sessions import ProjectSessions
+        from sael.project.project_sessions import ProjectSessions
         def create_project_server(root, sessions, selected_profile):
             child = WorkbenchHTTPServer(("127.0.0.1", 0), Handler)
             try:

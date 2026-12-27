@@ -7,8 +7,8 @@ import sqlite3
 import sys
 from pathlib import Path
 
-import model_loader as loader
-from source_index import Changed
+import sael.source.model_loader as loader
+from sael.source.source_index import Changed
 
 
 def parse(argv):
@@ -274,10 +274,10 @@ def execute(args):
     if args.command == "index" and args.dry_run and (args.combination_db or args.snapshot_db):
         raise ValueError("--dry-run cannot write an index")
     if args.command == "init":
-        from project_init import initialize
+        from sael.project.project_init import initialize
         return initialize(args), 0
     if args.command == "eval-condition":
-        import expr_eval
+        import sael.core.expr_eval as expr_eval
         bindings = {}
         for item in args.bind:
             name, separator, literal = item.partition("=")
@@ -290,11 +290,11 @@ def execute(args):
         return result, 0 if result["status"] == "value" else 3        # only a defined value is a success
     project = project_dir(args.project)
     if args.command == "gate-check":
-        import ai_change_gate
+        import sael.core.ai_change_gate as ai_change_gate
         result = ai_change_gate.gate_candidate(project, json.loads(args.manifest.read_text(encoding="utf8")))
         return result, 0 if result["status"] == "needs_review" else 1
     if args.command == "cache-recover":
-        from source_index import recover_offset_index
+        from sael.source.source_index import recover_offset_index
         return recover_offset_index(project, args.apply), 0
     if args.command == "serve":
         from sael.server import app as serve
@@ -316,18 +316,18 @@ def execute(args):
     if m.fatal:
         return result, 2
     if args.command == "release-assess":
-        import product_release_workflow
+        import sael.core.product_release_workflow as product_release_workflow
         assessment = product_release_workflow.assess(m, args.manifest, args.reviews, args.history, args.record)
         return assessment, 0 if assessment["decision"]["decision"] == "ready_for_review" else 1
     if args.command == "import-spec":
-        import spec_import
+        import sael.source.spec_import as spec_import
         data = (spec_import.apply(m, args.file, m.snapshot_id, args.apply) if args.apply
                 else spec_import.plan(m, args.file)[0])
         return data, 1 if data["problems"] else 0
     if args.command == "combination-explore":
-        from combination_catalog import CombinationCatalog
-        from combination_skeletons import explore
-        from preview_file import read_preview
+        from sael.core.combination_catalog import CombinationCatalog
+        from sael.combination.combination_skeletons import explore
+        from sael.source.preview_file import read_preview
         raw, input_digest = read_preview(loader.safe_path(m.root, args.input))
         bundle = json.loads(raw)
         if not isinstance(bundle, dict) or not isinstance(bundle.get("catalog"), list):
@@ -344,8 +344,8 @@ def execute(args):
             raise ValueError("--work requires --run-id and --request-id and not --inspect")
         if args.run_id is not None:
             from contextlib import closing
-            from combination_skeletons import inspect_run, register_page, work_run
-            import exploration_queue as queue
+            from sael.combination.combination_skeletons import inspect_run, register_page, work_run
+            import sael.core.exploration_queue as queue
             suffixes = ("", "-journal", "-wal", "-shm")
             for suffix in suffixes:
                 loader.safe_path(m.root, ".sael-workbench/operation-exploration.sqlite" + suffix)
@@ -380,9 +380,9 @@ def execute(args):
         result["data"] = dict(data, inputDigest=input_digest)
         return result, 0
     if args.command == "combination-check":
-        from combination_catalog import check_bundle
-        from preview_file import read_preview
-        from decision_catalog import candidate_page
+        from sael.core.combination_catalog import check_bundle
+        from sael.source.preview_file import read_preview
+        from sael.core.decision_catalog import candidate_page
         import re
         raw, digest = read_preview(loader.safe_path(m.root, args.input))
         bundle = json.loads(raw)
@@ -408,10 +408,10 @@ def execute(args):
         result.update(records=len(m.records), files=len(m.sources), anchors=len(m.resolved),
                       links=len(m.valid_traces))
         if args.snapshot_db:
-            from snapshot_projection import build
+            from sael.source.snapshot_projection import build
             result["snapshotIndex"] = build(m, args.snapshot_db)
         if args.combination_db:
-            from combination_index_cli import build
+            from sael.combination.combination_index_cli import build
             result["derivedIndex"] = build(m, args.combination_db)
     elif args.command == "check":
         return result, int(result["summary"]["blocking"] > 0 or (args.strict and not m.complete))
@@ -420,8 +420,8 @@ def execute(args):
     elif args.command == "trace":
         result["data"] = at_source(m, *location(args.location))
     elif args.command == "relocate-anchor":
-        from resolver import relocate_from_baseline
-        from source_index import open_source
+        from sael.core.resolver import relocate_from_baseline
+        from sael.source.source_index import open_source
         anchor = m.records.get(args.anchor)
         if not anchor or anchor["kind"] != "Anchor" or anchor["artifact"] not in m.sources:
             raise ValueError("Unknown anchor or source")
@@ -429,8 +429,8 @@ def execute(args):
         result["data"] = dict(anchorId=args.anchor, artifactId=anchor["artifact"], **data)
         return result, 0 if data["status"] == "candidate" else 1
     elif args.command == "relocate-anchors":
-        from resolver import relocate_batch_from_baseline
-        from source_index import open_source
+        from sael.core.resolver import relocate_batch_from_baseline
+        from sael.source.source_index import open_source
         if args.artifact not in m.sources:
             raise ValueError("Unknown artifact source")
         anchors = []
@@ -443,16 +443,16 @@ def execute(args):
         result["data"] = dict(artifactId=args.artifact, anchors=data)
         return result, 0 if all(item["status"] == "candidate" for item in data.values()) else 1
     elif args.command == "refresh-artifact":
-        import artifact_refresh
+        import sael.source.artifact_refresh as artifact_refresh
         result["data"] = (artifact_refresh.apply(m, args.artifact, args.reason, args.apply)
                           if args.apply else artifact_refresh.plan(m, args.artifact, args.reason)[0])
     elif args.command == "contract":
         result["data"] = contract(m, at_source(m, args.path, args.line))
     elif args.command == "coverage":
-        from coverage_report import report as coverage_report
+        from sael.verification.coverage_report import report as coverage_report
         result["data"] = coverage_report(m, args.by, args.run)
     elif args.command == "export-review":
-        import review_export
+        import sael.review.review_export as review_export
         sidecar = loader.safe_path(m.root, m.config["roots"]["sidecar"])
         if args.output.resolve().is_relative_to(sidecar):
             raise ValueError("Review exports must be outside the sidecar")
@@ -460,7 +460,7 @@ def execute(args):
         review_export.write(args.output, data, args.kind)
         return dict(output=str(args.output), snapshotId=m.snapshot_id, requirements=len(data["requirements"])), 0
     elif args.command == "evidence":
-        import evidence
+        import sael.verification.evidence as evidence
         if args.action == "inputs":
             return dict(inputs=evidence.input_digests(m), requiredFromRunner=["commandDigest"]), 0
         return evidence.import_manifest(m, args.manifest, args.dry_run, command_artifact=args.command_artifact), 0
