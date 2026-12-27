@@ -28,6 +28,15 @@ class CheckStageOrderTest(unittest.TestCase):
         self.assertEqual(check_domain_track.check_stage_order(rows),
                          ["CFG: stage number missing", "stage numbers must be unique and run 1..N"])
 
+    def test_missing_result_test_file_is_reported(self):
+        row_data = {"evidence": {"results": [{"command": "PYTHONPATH=. python tests/unit/test_absent_xyz.py"}]}}
+        errors = check_domain_track.check_result_commands("CSR", row_data)
+        self.assertEqual(errors, ["CSR: result test file not found tests/unit/test_absent_xyz.py"])
+
+    def test_existing_result_test_file_passes(self):
+        row_data = {"evidence": {"results": [{"command": "PYTHONPATH=. python tests/unit/test_csr_model.py"}]}}
+        self.assertEqual(check_domain_track.check_result_commands("CSR", row_data), [])
+
     def test_committed_map_passes_full_check(self):
         self.assertEqual(check_domain_track.check(), [])
 

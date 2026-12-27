@@ -73,27 +73,27 @@
     "headAtRun": "HEAD",
     "results": [
      {
-      "command": "PYTHONPATH=. python tests/test_csr_model.py",
+      "command": "PYTHONPATH=. python tests/unit/test_csr_model.py",
       "exit": 0,
       "summary": "OK"
      },
      {
-      "command": "PYTHONPATH=. python tests/test_register_map.py",
+      "command": "PYTHONPATH=. python tests/unit/test_register_map.py",
       "exit": 0,
       "summary": "OK"
      },
      {
-      "command": "PYTHONPATH=. python tests/test_register_map_model.py",
+      "command": "PYTHONPATH=. python tests/unit/test_register_map_model.py",
       "exit": 0,
       "summary": "OK"
      },
      {
-      "command": "PYTHONPATH=. python tests/test_register_map_view.py",
+      "command": "PYTHONPATH=. python tests/unit/test_register_map_view.py",
       "exit": 0,
       "summary": "OK"
      },
      {
-      "command": "PYTHONPATH=. python tests/test_register_map_exploration.py",
+      "command": "PYTHONPATH=. python tests/unit/test_register_map_exploration.py",
       "exit": 0,
       "summary": "OK"
      }
@@ -165,17 +165,17 @@
     "headAtRun": "HEAD",
     "results": [
      {
-      "command": "PYTHONPATH=. python tests/test_datapath_numeric.py",
+      "command": "PYTHONPATH=. python tests/unit/test_datapath_numeric.py",
       "exit": 0,
       "summary": "OK"
      },
      {
-      "command": "PYTHONPATH=. python tests/test_datapath_numeric_model.py",
+      "command": "PYTHONPATH=. python tests/unit/test_datapath_numeric_model.py",
       "exit": 0,
       "summary": "OK"
      },
      {
-      "command": "PYTHONPATH=. python tests/test_datapath_numeric_exploration.py",
+      "command": "PYTHONPATH=. python tests/unit/test_datapath_numeric_exploration.py",
       "exit": 0,
       "summary": "OK"
      }
@@ -248,17 +248,17 @@
     "headAtRun": "HEAD",
     "results": [
      {
-      "command": "PYTHONPATH=. python tests/test_interface_contract.py",
+      "command": "PYTHONPATH=. python tests/unit/test_interface_contract.py",
       "exit": 0,
       "summary": "OK"
      },
      {
-      "command": "PYTHONPATH=. python tests/test_interface_contract_model.py",
+      "command": "PYTHONPATH=. python tests/unit/test_interface_contract_model.py",
       "exit": 0,
       "summary": "OK"
      },
      {
-      "command": "PYTHONPATH=. python tests/test_interface_contract_exploration.py",
+      "command": "PYTHONPATH=. python tests/unit/test_interface_contract_exploration.py",
       "exit": 0,
       "summary": "OK"
      }
@@ -338,27 +338,27 @@
     "headAtRun": "HEAD",
     "results": [
      {
-      "command": "PYTHONPATH=. python tests/test_clock_reset_domain.py",
+      "command": "PYTHONPATH=. python tests/unit/test_clock_reset_domain.py",
       "exit": 0,
       "summary": "OK"
      },
      {
-      "command": "PYTHONPATH=. python tests/test_clock_reset_domain_model.py",
+      "command": "PYTHONPATH=. python tests/unit/test_clock_reset_domain_model.py",
       "exit": 0,
       "summary": "OK"
      },
      {
-      "command": "PYTHONPATH=. python tests/test_clock_reset_domain_matrix.py",
+      "command": "PYTHONPATH=. python tests/unit/test_clock_reset_domain_matrix.py",
       "exit": 0,
       "summary": "OK"
      },
      {
-      "command": "PYTHONPATH=. python tests/test_clock_reset_domain_exploration.py",
+      "command": "PYTHONPATH=. python tests/unit/test_clock_reset_domain_exploration.py",
       "exit": 0,
       "summary": "OK"
      },
      {
-      "command": "PYTHONPATH=. python tests/test_domain_model.py",
+      "command": "PYTHONPATH=. python tests/unit/test_domain_model.py",
       "exit": 0,
       "summary": "OK"
      }
@@ -434,22 +434,22 @@
     "headAtRun": "HEAD",
     "results": [
      {
-      "command": "PYTHONPATH=. python tests/test_fsm_contract.py",
+      "command": "PYTHONPATH=. python tests/unit/test_fsm_contract.py",
       "exit": 0,
       "summary": "OK"
      },
      {
-      "command": "PYTHONPATH=. python tests/test_fsm_contract_exploration.py",
+      "command": "PYTHONPATH=. python tests/unit/test_fsm_contract_exploration.py",
       "exit": 0,
       "summary": "OK"
      },
      {
-      "command": "PYTHONPATH=. python tests/test_fsm_editor_model.py",
+      "command": "PYTHONPATH=. python tests/unit/test_fsm_editor_model.py",
       "exit": 0,
       "summary": "OK"
      },
      {
-      "command": "PYTHONPATH=. python tests/test_fsm_memory_obligations.py",
+      "command": "PYTHONPATH=. python tests/unit/test_fsm_memory_obligations.py",
       "exit": 0,
       "summary": "OK"
      }
@@ -525,17 +525,17 @@
     "headAtRun": "HEAD",
     "results": [
      {
-      "command": "PYTHONPATH=. python tests/test_memory_contract.py",
+      "command": "PYTHONPATH=. python tests/unit/test_memory_contract.py",
       "exit": 0,
       "summary": "OK"
      },
      {
-      "command": "PYTHONPATH=. python tests/test_memory_contract_model.py",
+      "command": "PYTHONPATH=. python tests/unit/test_memory_contract_model.py",
       "exit": 0,
       "summary": "OK"
      },
      {
-      "command": "PYTHONPATH=. python tests/test_memory_contract_exploration.py",
+      "command": "PYTHONPATH=. python tests/unit/test_memory_contract_exploration.py",
       "exit": 0,
       "summary": "OK"
      }
@@ -610,17 +610,17 @@
     "headAtRun": "HEAD",
     "results": [
      {
-      "command": "PYTHONPATH=. python tests/test_arbitration_contract.py",
+      "command": "PYTHONPATH=. python tests/unit/test_arbitration_contract.py",
       "exit": 0,
       "summary": "OK"
      },
      {
-      "command": "PYTHONPATH=. python tests/test_arbitration_contract_model.py",
+      "command": "PYTHONPATH=. python tests/unit/test_arbitration_contract_model.py",
       "exit": 0,
       "summary": "OK"
      },
      {
-      "command": "PYTHONPATH=. python tests/test_arbitration_contract_exploration.py",
+      "command": "PYTHONPATH=. python tests/unit/test_arbitration_contract_exploration.py",
       "exit": 0,
       "summary": "OK"
      }
@@ -691,17 +691,17 @@
     "headAtRun": "HEAD",
     "results": [
      {
-      "command": "PYTHONPATH=. python tests/test_configuration_contract.py",
+      "command": "PYTHONPATH=. python tests/unit/test_configuration_contract.py",
       "exit": 0,
       "summary": "OK"
      },
      {
-      "command": "PYTHONPATH=. python tests/test_configuration_contract_model.py",
+      "command": "PYTHONPATH=. python tests/unit/test_configuration_contract_model.py",
       "exit": 0,
       "summary": "OK"
      },
      {
-      "command": "PYTHONPATH=. python tests/test_configuration_contract_exploration.py",
+      "command": "PYTHONPATH=. python tests/unit/test_configuration_contract_exploration.py",
       "exit": 0,
       "summary": "OK"
      }
@@ -778,17 +778,17 @@
     "headAtRun": "HEAD",
     "results": [
      {
-      "command": "PYTHONPATH=. python tests/test_interrupt_contract.py",
+      "command": "PYTHONPATH=. python tests/unit/test_interrupt_contract.py",
       "exit": 0,
       "summary": "OK"
      },
      {
-      "command": "PYTHONPATH=. python tests/test_interrupt_contract_model.py",
+      "command": "PYTHONPATH=. python tests/unit/test_interrupt_contract_model.py",
       "exit": 0,
       "summary": "OK"
      },
      {
-      "command": "PYTHONPATH=. python tests/test_interrupt_contract_exploration.py",
+      "command": "PYTHONPATH=. python tests/unit/test_interrupt_contract_exploration.py",
       "exit": 0,
       "summary": "OK"
      }
@@ -864,17 +864,17 @@
     "headAtRun": "HEAD",
     "results": [
      {
-      "command": "PYTHONPATH=. python tests/test_ras_contract.py",
+      "command": "PYTHONPATH=. python tests/unit/test_ras_contract.py",
       "exit": 0,
       "summary": "OK"
      },
      {
-      "command": "PYTHONPATH=. python tests/test_ras_contract_model.py",
+      "command": "PYTHONPATH=. python tests/unit/test_ras_contract_model.py",
       "exit": 0,
       "summary": "OK"
      },
      {
-      "command": "PYTHONPATH=. python tests/test_ras_contract_exploration.py",
+      "command": "PYTHONPATH=. python tests/unit/test_ras_contract_exploration.py",
       "exit": 0,
       "summary": "OK"
      }
@@ -949,12 +949,12 @@
     "headAtRun": "HEAD",
     "results": [
      {
-      "command": "PYTHONPATH=. python tests/test_power_contract_model.py",
+      "command": "PYTHONPATH=. python tests/unit/test_power_contract_model.py",
       "exit": 0,
       "summary": "OK"
      },
      {
-      "command": "PYTHONPATH=. python tests/test_power_contract_exploration.py",
+      "command": "PYTHONPATH=. python tests/unit/test_power_contract_exploration.py",
       "exit": 0,
       "summary": "OK"
      }
@@ -1031,22 +1031,22 @@
     "headAtRun": "HEAD",
     "results": [
      {
-      "command": "PYTHONPATH=. python tests/test_performance_contract_model.py",
+      "command": "PYTHONPATH=. python tests/unit/test_performance_contract_model.py",
       "exit": 0,
       "summary": "OK"
      },
      {
-      "command": "PYTHONPATH=. python tests/test_performance_contract_exploration.py",
+      "command": "PYTHONPATH=. python tests/unit/test_performance_contract_exploration.py",
       "exit": 0,
       "summary": "OK"
      },
      {
-      "command": "PYTHONPATH=. python tests/test_performance_contract_view.py",
+      "command": "PYTHONPATH=. python tests/unit/test_performance_contract_view.py",
       "exit": 0,
       "summary": "OK"
      },
      {
-      "command": "PYTHONPATH=. python tests/test_performance_summary.py",
+      "command": "PYTHONPATH=. python tests/unit/test_performance_summary.py",
       "exit": 0,
       "summary": "OK"
      }
@@ -1121,12 +1121,12 @@
     "headAtRun": "HEAD",
     "results": [
      {
-      "command": "PYTHONPATH=. python tests/test_dft_contract.py",
+      "command": "PYTHONPATH=. python tests/unit/test_dft_contract.py",
       "exit": 0,
       "summary": "OK"
      },
      {
-      "command": "PYTHONPATH=. python tests/test_dft_contract_exploration.py",
+      "command": "PYTHONPATH=. python tests/unit/test_dft_contract_exploration.py",
       "exit": 0,
       "summary": "OK"
      }
@@ -1199,12 +1199,12 @@
     "headAtRun": "HEAD",
     "results": [
      {
-      "command": "PYTHONPATH=. python tests/test_address_space.py",
+      "command": "PYTHONPATH=. python tests/unit/test_address_space.py",
       "exit": 0,
       "summary": "OK"
      },
      {
-      "command": "PYTHONPATH=. python tests/test_address_space_exploration.py",
+      "command": "PYTHONPATH=. python tests/unit/test_address_space_exploration.py",
       "exit": 0,
       "summary": "OK"
      }
@@ -1278,12 +1278,12 @@
     "headAtRun": "HEAD",
     "results": [
      {
-      "command": "PYTHONPATH=. python tests/test_transaction_ordering.py",
+      "command": "PYTHONPATH=. python tests/unit/test_transaction_ordering.py",
       "exit": 0,
       "summary": "OK"
      },
      {
-      "command": "PYTHONPATH=. python tests/test_transaction_timeline_model.py",
+      "command": "PYTHONPATH=. python tests/unit/test_transaction_timeline_model.py",
       "exit": 0,
       "summary": "OK"
      }
@@ -1359,17 +1359,17 @@
     "headAtRun": "HEAD",
     "results": [
      {
-      "command": "PYTHONPATH=. python tests/test_coherency_contract.py",
+      "command": "PYTHONPATH=. python tests/unit/test_coherency_contract.py",
       "exit": 0,
       "summary": "OK"
      },
      {
-      "command": "PYTHONPATH=. python tests/test_coherency_contract_exploration.py",
+      "command": "PYTHONPATH=. python tests/unit/test_coherency_contract_exploration.py",
       "exit": 0,
       "summary": "OK"
      },
      {
-      "command": "PYTHONPATH=. python tests/test_coherency_contract_view.py",
+      "command": "PYTHONPATH=. python tests/unit/test_coherency_contract_view.py",
       "exit": 0,
       "summary": "OK"
      }
@@ -1441,12 +1441,12 @@
     "headAtRun": "HEAD",
     "results": [
      {
-      "command": "PYTHONPATH=. python tests/test_chiplet_contract.py",
+      "command": "PYTHONPATH=. python tests/unit/test_chiplet_contract.py",
       "exit": 0,
       "summary": "OK"
      },
      {
-      "command": "PYTHONPATH=. python tests/test_chiplet_contract_exploration.py",
+      "command": "PYTHONPATH=. python tests/unit/test_chiplet_contract_exploration.py",
       "exit": 0,
       "summary": "OK"
      }
@@ -1518,12 +1518,12 @@
     "headAtRun": "HEAD",
     "results": [
      {
-      "command": "PYTHONPATH=. python tests/test_soc_consistency.py",
+      "command": "PYTHONPATH=. python tests/unit/test_soc_consistency.py",
       "exit": 0,
       "summary": "OK"
      },
      {
-      "command": "PYTHONPATH=. python tests/test_soc_consistency_exploration.py",
+      "command": "PYTHONPATH=. python tests/unit/test_soc_consistency_exploration.py",
       "exit": 0,
       "summary": "OK"
      }

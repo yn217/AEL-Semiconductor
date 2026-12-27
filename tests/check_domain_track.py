@@ -12,6 +12,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FIELDS = ("doc", "domain", "prefix", "constraints", "counterexamples", "fixture", "judgement", "dependsOn", "stage",
           "requirements", "modules", "tests", "productImplementation", "evidence", "independentAcceptance")
 STAGE_RE = re.compile(r"依存順 (\d+)/18")
+RESULT_TEST_RE = re.compile(r"python (tests/\S+\.py)")
 
 
 def load(*parts):
@@ -35,6 +36,17 @@ def check_stage_order(rows):
             if row["prefix"] in stages and dep in stages and stages[dep] >= stages[row["prefix"]]:
                 errors.append(f"{row['prefix']}: stage {stages[row['prefix']]} is not after dependency {dep} "
                               f"({stages[dep]})")
+    return errors
+
+
+def check_result_commands(name, row, root=ROOT):
+    errors = []
+    for result in row.get("evidence", {}).get("results", []):
+        match = RESULT_TEST_RE.search(result.get("command", ""))
+        if not match:
+            errors.append(f"{name}: result command has no test file {result.get('command')}")
+        elif not os.path.exists(os.path.join(root, match.group(1))):
+            errors.append(f"{name}: result test file not found {match.group(1)}")
     return errors
 
 
@@ -75,6 +87,7 @@ def check():
         for dep in row.get("dependsOn", []):
             if dep not in prefixes:
                 errors.append(f"{name}: unknown dependency {dep}")
+        errors.extend(check_result_commands(name, row))
     if len(mp["domains"]) != 18 or len(prefixes) != 18:
         errors.append(f"expected 18 domains, got {len(mp['domains'])}")
     if mp.get("blanketPass") is not False:
