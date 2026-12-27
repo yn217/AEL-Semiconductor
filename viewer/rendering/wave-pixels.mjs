@@ -37,7 +37,7 @@ export function wavePixels(events,start,end,width){
 
 function aggregatePixels(initial,transitions,start,end,width){
   if(end<=start||width<1)return []
-  const pixels=Math.floor(width), span=end-start, buckets=[]
+  const pixels=Math.floor(width), pixelScale=BigInt(pixels), span=end-start, buckets=[]
   let previous=initial
   const less=(a,b)=>a.length!==b.length?a.length<b.length:a<b
   function include(bucket,value){
@@ -53,7 +53,7 @@ function aggregatePixels(initial,transitions,start,end,width){
     if(tick<start){previous=value;continue}
     if(tick>end)break
     if(value===previous)continue
-    const x=Math.min(pixels-1,Number((tick-start)*BigInt(pixels)/span))
+    const x=Math.min(pixels-1,Number((tick-start)*pixelScale/span))
     let bucket=buckets[buckets.length-1]
     if(!bucket||bucket.x!==x){
       bucket={x,count:0,first:previous,last:previous,min:null,max:null,unknown:false}
