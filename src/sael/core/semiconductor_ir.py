@@ -434,6 +434,8 @@ def validate_node(node):
             err("pathSegments", "must be a non-empty list of strings")
         if not isinstance(node["parameterBindings"], dict):
             err("parameterBindings", "must be an object")
+        elif not all(_nonempty(name) for name in node["parameterBindings"]):
+            err("parameterBindings", "parameter names must be non-empty strings")
         if node["layer"] == "intent":
             err("layer", "Instance is an elaborated result and cannot be intent")
     elif kind in ("Port", "Signal"):
@@ -1493,11 +1495,15 @@ def check_format(node, snapshot_id, profile_id):
     if kind == "Instance":
         if ("definitionRef" in node) == ("unresolvedReason" in node):
             errors.append("Instance needs exactly one of definitionRef or unresolvedReason")
+        if "unresolvedReason" in node and not _nonempty(node["unresolvedReason"]):
+            errors.append("unresolvedReason must be a non-empty string")
         if not isinstance(node["pathSegments"], list) or not node["pathSegments"] \
                 or not all(_nonempty(x) for x in node["pathSegments"]):
             errors.append("pathSegments must be a non-empty list of non-empty strings")
         if not isinstance(node["parameterBindings"], dict):
             errors.append("parameterBindings must be an object")
+        elif not all(_nonempty(name) for name in node["parameterBindings"]):
+            errors.append("parameterBindings names must be non-empty strings")
     elif kind == "Port":
         if not _one_of(node["direction"], DIRECTIONS | {"unsupported"}):
             errors.append("invalid port direction")
@@ -1551,23 +1557,9 @@ def _check_type(node):
 
 
 def _check_selection(sel):
-    if not isinstance(sel, dict) or not _one_of(sel.get("kind"), SELECTIONS):
-        return ["selection.kind must be whole/packed_slice/unpacked_index/dynamic"]
-    kind = sel["kind"]
-    if kind == "packed_slice" and not (_isint(sel.get("left")) and _isint(sel.get("right"))):
-        return ["packed_slice needs integer left/right"]
-    if kind == "unpacked_index" and not _isint(sel.get("index")):
-        return ["unpacked_index needs integer index"]
-    if kind == "dynamic":
-        if not _one_of(sel.get("certainty"), CERTAINTY):
-            return ["dynamic selection needs certainty conservative/unknown"]
-        if ("low" in sel) != ("high" in sel) or any(k in sel and not _isint(sel[k]) for k in ("low", "high")):
-            return ["dynamic candidate range needs integer low and high"]
-        if sel["certainty"] == "conservative" and "low" not in sel:
-            return ["conservative dynamic selection needs a candidate range"]
-        if "low" in sel and (sel["low"] < 0 or sel["low"] > sel["high"]):
-            return ["dynamic candidate range is negative or inverted"]
-    return []
+    errors = []
+    _selection_errors(sel, lambda path, message: errors.append("%s: %s" % (path, message)))
+    return errors
 
 
 # ---- stage 2: hierarchy ----------------------------------------------------
