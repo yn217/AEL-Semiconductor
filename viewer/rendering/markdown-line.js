@@ -190,7 +190,10 @@ export function markdownLine(text,intervals=[],fenced=false,resolveDiagram=null,
     !/^\s*(?:[#>+\-]|\d{1,9}[.)])/.test(text)){
     return {className:'',html:text?'<span data-source-start="0">'+escape(text)+'</span>':''}
   }
-  const chars=Array.from(text), length=chars.length
+  // BMP source already has one UTF-16 unit per source column. Keep the
+  // string directly; allocate code points only for supplementary text.
+  const chars=/[\uD800-\uDBFF]/.test(text)?Array.from(text):text, length=chars.length
+  const sliceChars=(a,b)=>typeof chars==='string'?chars.slice(a,b):chars.slice(a,b).join('')
   // Many trace anchors can overlap the same line. Paint their union once.
   const sorted=intervals.map(([a,b])=>[Math.max(0,a),Math.min(length,b)])
     .filter(([a,b])=>a<b).sort((a,b)=>a[0]-b[0]||a[1]-b[1])
@@ -229,7 +232,7 @@ export function markdownLine(text,intervals=[],fenced=false,resolveDiagram=null,
     if(close<=i+1||delimiters.openings[i+1]<close||close-i-1>256||close+1>=end||chars[close+1]!=='(')return null
     const finish=delimiters.parentheses[close+2]
     if(finish>=end||finish<=close+2||finish-close-2>1024)return null
-    const target=chars.slice(close+2,finish).join('')
+    const target=sliceChars(close+2,finish)
     if(/[()\s]/u.test(target))return null
     return {labelEnd:close,linkEnd:finish+1,target}
   }
@@ -237,7 +240,7 @@ export function markdownLine(text,intervals=[],fenced=false,resolveDiagram=null,
     let result='',pos=start
     function segment(a,b,paint){
       if(a>=b)return
-      const content=escape(chars.slice(a,b).join(''))
+      const content=escape(sliceChars(a,b))
       const painted=paint?'<mark>'+content+'</mark>':content
       result+='<span data-source-start="'+a+'">'+painted+'</span>'
     }
@@ -329,14 +332,14 @@ export function markdownLine(text,intervals=[],fenced=false,resolveDiagram=null,
     if(table){
       const cells=tableCells(text)
       if(cells.length){
-        const separator=cells.every(([a,b])=>/^\s*:?-{3,}:?\s*$/.test(chars.slice(a,b).join('')))
+        const separator=cells.every(([a,b])=>/^\s*:?-{3,}:?\s*$/.test(sliceChars(a,b)))
         return {className:'md-table'+(separator?' md-divider':''),columns:cells.length,
           html:'<span class="md-grid">'+cells.map(([a,b])=>cell(a,b,!separator)).join('')+'</span>'}
       }
     }
     const cells=tableCells(text)
     if(cells.length){
-      const separator=cells.every(([a,b])=>/^\s*:?-{3,}:?\s*$/.test(chars.slice(a,b).join('')))
+      const separator=cells.every(([a,b])=>/^\s*:?-{3,}:?\s*$/.test(sliceChars(a,b)))
       return {className:'md-table'+(separator?' md-divider':''),columns:cells.length,
         html:'<span class="md-grid">'+cells.map(([a,b])=>cell(a,b,!separator)).join('')+'</span>'}
     }
