@@ -371,7 +371,7 @@ class ResponsesAdapter:
         if len(body.encode("utf-8")) > self.max_input_bytes:
             return done("blocked", ["serialized provider input exceeds configured maxInputBytes"])
         payload = {"model": self.model_id, "instructions": prompt["instructions"], "input": body,
-                   "store": False, "max_output_tokens": request.maxOutputTokens,
+                   "store": False, "max_output_tokens": min(request.maxOutputTokens, self.max_output_tokens),
                    "text": {"format": {"type": "json_schema", "name": "sael_adapter_results",
                                         "strict": True, "schema": prompt["outputSchema"]}}}
         if self.reasoning_effort is not None:
@@ -384,7 +384,8 @@ class ResponsesAdapter:
             _endpoint(self.base_url), data=json.dumps(payload).encode("utf-8"),
             headers={"Authorization": "Bearer " + key, "Content-Type": "application/json"}, method="POST")
         try:
-            with _open_with_retry(http, request.timeoutMs / 1000, self.max_retries, self.budget.acquire) as response:
+            timeout = min(request.timeoutMs / 1000, self.timeout_seconds)
+            with _open_with_retry(http, timeout, self.max_retries, self.budget.acquire) as response:
                 raw = response.read(MAX_OUTPUT_BYTES + 1)
         except urllib.error.HTTPError as exc:
             if exc.code == 429:
