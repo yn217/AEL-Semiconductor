@@ -294,7 +294,7 @@ export function setupVerificationSources(button,{request,snapshot,getSelection=(
         history=histories.get(currentKey)??createDraftHistory({state:state.value,reason:reason.value})
         histories.set(currentKey,history);undo.disabled=!history.canUndo;redo.disabled=!history.canRedo
         status.textContent=connectionStale?'接続状態を確認し、現行版を再取得してください。':externallyChanged?'別タブで更新されました。下書きを保持して再取得してください。':'関連レビュー '+ctx.reviewState+' · '+j.freshness+' · version '+j.version
-        save.disabled=externallyChanged||connectionStale||connectionStale||!ctx.eligible||ctx.reviewState!=='approved'
+        save.disabled=externallyChanged||connectionStale||!ctx.eligible||ctx.reviewState!=='approved'
       }
       let externallyChanged=false
       let connectionStale=!navigator.onLine
