@@ -21,6 +21,18 @@ B4 = dict(BIND, result=[{"signal": "rd_accept", "value": 1}])
 
 
 class PatternToSvaTests(unittest.TestCase):
+    def test_typed_terms_offsets_and_reference_lists_are_strict(self):
+        for binding in (dict(B1, result=[dict(signal="wr_accept", value=1.0)]),
+                        dict(B1, offset=0.0), dict(B1, offset=[]),
+                        dict(B1, clock="always_ff"),
+                        dict(B1, antecedent=[dict(signal="full", value=1), dict(signal="full", value=0)]),
+                        dict(B1, preconditionRefs="PRE-01"), dict(B1, sourceAnchorRefs="A-FIFO-003"),
+                        "invalid binding"):
+            with self.subTest(binding=binding):
+                result = conv.convert(PATTERN, {"CP-01": binding})
+                self.assertEqual(result["artifacts"], [])
+                self.assertIn("CP-01", result["unmappedCheckpointRefs"])
+
     def test_missing_precondition_binding_is_not_a_draft(self):
         r = conv.convert(PATTERN, {"CP-01": dict(B1, preconditionRefs=[])})
         self.assertEqual(r['artifacts'], [])

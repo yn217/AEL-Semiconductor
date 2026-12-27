@@ -380,6 +380,16 @@ class View:
                 following = cursor(offset + limit)
             data = dict({k: v for k, v in built.items() if k != "pages"}, snapshotId=self.snapshot, profileId=m.profile, contentHash=source.hash,
                         complete=built["complete"] and not unavailable, unavailableArtifacts=unavailable, units=units)
+        elif route == "engineering-preview":
+            from sael.analysis.engineering_preview import evaluate_preview
+            raw = p.get("records", "{}")
+            require(len(raw) <= 16000, 400, "Preview input exceeds limit")
+            try:
+                record = json.loads(raw)
+                require(isinstance(record, dict), 422, "Expected preview input")
+                data = evaluate_preview(record.get("kind"), record, self.snapshot, m.profile)
+            except (ValueError, TypeError, KeyError, AttributeError) as exc:
+                raise RequestError(422, "Invalid engineering preview: " + str(exc)) from exc
         elif route == "defect-regression":
             from sael.review.defect_regression_view import build_regression_review
             raw = p.get("records", "{}")

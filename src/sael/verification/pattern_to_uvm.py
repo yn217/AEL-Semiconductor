@@ -6,7 +6,7 @@ run, never compiled. The driver is always a non-executable stub (driver protocol
 """
 import re
 
-from pattern_to_sva import POST_MARK, _ident, precondition_text_entries
+from pattern_to_sva import POST_MARK, _ident, precondition_text_entries, reference_list
 
 MAX_REPEAT = 1024
 
@@ -19,11 +19,14 @@ def _name(prefix, raw):
 def _assignments(items):
     if not isinstance(items, list) or not items:
         return None
-    out = []
+    out, signals = [], set()
     for a in items:
         if not isinstance(a, dict) or not _ident(a.get("signal")) or type(a.get("value")) is not int \
                 or a.get("value") not in (0, 1):
             return None
+        if a["signal"] in signals:
+            return None
+        signals.add(a["signal"])
         out.append((a["signal"], a["value"]))
     return out
 
@@ -31,18 +34,22 @@ def _assignments(items):
 def convert(pattern, bindings):
     """bindings: {itemType, vifType, stimulus:{stimId:{assignments:[{signal,value}]}},
     checkpoints:{cpId:{preconditionRefs?, sourceAnchorRefs?}}}. Returns a GenerationResult-like dict."""
-    bindings = bindings or {}
+    bindings = bindings if isinstance(bindings, dict) else {}
     artifacts, unsupported, needs_input, unconverted, seen = [], [], [], [], set()
     pre_ids = [p.get("id") for p in pattern.get("preconditions", [])]
     stimuli = pattern.get("stimulus", [])
     stim_ids = {s.get("id") for s in stimuli}
     item_type, vif_type = bindings.get("itemType"), bindings.get("vifType")
-    cp_bind = bindings.get("checkpoints") or {}
-    stim_bind = bindings.get("stimulus") or {}
+    cp_bind = bindings.get("checkpoints") if isinstance(bindings.get("checkpoints"), dict) else {}
+    stim_bind = bindings.get("stimulus") if isinstance(bindings.get("stimulus"), dict) else {}
 
     def cp_refs(cp):
         b = cp_bind.get(cp.get("id")) or {}
-        return list(b.get("preconditionRefs", [])), list(b.get("sourceAnchorRefs", []))
+        if not isinstance(b, dict):
+            return [], [], False
+        pre, anchors = b.get("preconditionRefs", []), b.get("sourceAnchorRefs", [])
+        valid = reference_list(pre) and reference_list(anchors)
+        return (pre if valid else []), (anchors if valid else []), valid
 
     def add(art_id, role, text, status, **sm):
         if art_id is None or art_id in seen:
@@ -60,7 +67,8 @@ def convert(pattern, bindings):
             unconverted.append(dict(stimulusRef=sid, text=st.get("action")))
             action_text_sids.add(sid)
             continue
-        asg = _assignments((stim_bind.get(sid) or {}).get("assignments"))
+        stimulus_binding = stim_bind.get(sid) or {}
+        asg = _assignments(stimulus_binding.get("assignments") if isinstance(stimulus_binding, dict) else None)
         rep = st.get("repeat")
         if asg is None:
             needs_input.append(dict(stimulusRef=sid, reason="typed assignments missing; action text is not converted"))
@@ -95,7 +103,7 @@ def convert(pattern, bindings):
 
     for cp in pattern.get("expected", []):
         cid = cp.get("id")
-        pre, anchors = cp_refs(cp)
+        pre, anchors, refs_valid = cp_refs(cp)
         obs = list(cp.get("observables", []))
 
         def reject(bucket, reason):
@@ -103,6 +111,9 @@ def convert(pattern, bindings):
                                preconditionRefs=pre_ids, checkpointPreconditionRefs=pre, reason=reason))
         if cid not in cp_bind:
             reject(needs_input, "no binding supplied; natural-language expectation is not converted")
+            continue
+        if not refs_valid:
+            reject(unsupported, "preconditionRefs/sourceAnchorRefs must be lists of distinct references")
             continue
         if POST_MARK in str(cp.get("timing", "")):
             reject(unsupported, "post/next-sample observation needs an approved observation adapter")
@@ -116,6 +127,9 @@ def convert(pattern, bindings):
         bad_pre = [p for p in pre if p not in pre_ids]
         if bad_pre:
             reject(unsupported, "preconditionRefs do not resolve: " + ",".join(map(str, bad_pre)))
+            continue
+        if "preconditionRefs" in cp and not reference_list(cp["preconditionRefs"]):
+            reject(unsupported, "checkpoint preconditionRefs must be a list of distinct references")
             continue
         if not set(cp.get('preconditionRefs', pre_ids)) <= set(pre):
             reject(needs_input, "precondition binding is incomplete")

@@ -20,6 +20,18 @@ def roles(r):
 
 
 class PatternToUvmTests(unittest.TestCase):
+    def test_malformed_reference_lists_and_duplicate_assignments_are_not_generated(self):
+        for refs in ("PRE-01", None, ["PRE-01", "PRE-01"], [1]):
+            with self.subTest(refs=refs):
+                b = copy.deepcopy(B)
+                b["checkpoints"]["CP-01"]["preconditionRefs"] = refs
+                result = uvm.convert(PATTERN, b)
+                self.assertNotIn("mon_CP_01", roles(result))
+                self.assertTrue(any(x.get("checkpointRef") == "CP-01" for x in result["unsupported"]))
+        b = copy.deepcopy(B)
+        b["stimulus"]["ST-01"]["assignments"] += [dict(signal="wr_en", value=0)]
+        self.assertNotIn("seq_ST_01", roles(uvm.convert(PATTERN, b)))
+
     def test_missing_precondition_binding_is_explicit(self):
         b = copy.deepcopy(B)
         b['checkpoints']['CP-01']['preconditionRefs'] = []
