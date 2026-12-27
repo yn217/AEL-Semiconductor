@@ -71,7 +71,12 @@ def check_bundle(records, snapshot_id, profile_id, anchors=None, instances=None)
             findings.append(dict(code="PROFILE_MISMATCH", id=rid, expected=profile_id, actual=rec.get("profileId")))
     for rid in duplicates:
         by_id.pop(rid, None)
+    # A stale record is reported above but cannot satisfy a current reference.
+    by_id = {rid: rec for rid, rec in by_id.items()
+             if rec.get("snapshotId") == snapshot_id and rec.get("profileId") == profile_id}
     for rec in valid:
+        if rec.get("snapshotId") != snapshot_id or rec.get("profileId") != profile_id:
+            continue
         kind = rec.get("kind")
         for ref in _ids(rec.get("sourceAnchorRefs")):
             if anchors is None or ref not in anchors:
