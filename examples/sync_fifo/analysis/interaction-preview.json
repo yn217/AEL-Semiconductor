@@ -18,7 +18,8 @@
         {"id": "E1", "stepRef": "S0", "phase": "sample", "observable": "rd_accept", "value": "1", "sourceAnchorRefs": ["ANC-SPEC-007"]},
         {"id": "E2", "stepRef": "S0", "phase": "post", "observable": "occupancy", "value": "7", "sourceAnchorRefs": ["ANC-SPEC-007"]},
         {"id": "E3", "stepRef": "S0", "phase": "pre", "observable": "occupancy", "value": "8", "sourceAnchorRefs": ["ANC-SPEC-007"]},
-        {"id": "E4", "stepRef": "S0", "phase": "post", "observable": "write pointer", "value": "保持", "sourceAnchorRefs": ["ANC-SPEC-003-B"]}
+        {"id": "E4", "stepRef": "S0", "phase": "post", "observable": "write pointer", "value": "保持", "sourceAnchorRefs": ["ANC-SPEC-003-B"]},
+        {"id": "E5", "stepRef": "S0", "phase": "post", "observable": "rd_valid", "value": "1", "sourceAnchorRefs": ["ANC-SPEC-008"]}
       ]
     },
     {

@@ -1,0 +1,29 @@
+{
+  "profile": "default",
+  "source": "docs/34-operation-combination-workbench.md section 6; REQ-FIFO-003/004/007/008",
+  "status": "spec-derived-independent-review-pending",
+  "depth": 8,
+  "cases": [
+    {
+      "id": "OPC-FIFO-01",
+      "relation": "same_edge",
+      "steps": [
+        {"id": "S0", "input": {"rst_n": 1, "wr_en": 1, "rd_en": 1},
+         "pre": {"occupancy": 8}, "sample": {"wr_accept": 0, "rd_accept": 1},
+         "post": {"occupancy": 7, "rd_valid": 1, "write_pointer_changed": 0}}
+      ]
+    },
+    {
+      "id": "OPC-FIFO-02",
+      "relation": "before",
+      "steps": [
+        {"id": "S0", "input": {"rst_n": 1, "wr_en": 1, "rd_en": 1},
+         "pre": {"occupancy": 8}, "sample": {"wr_accept": 0, "rd_accept": 1},
+         "post": {"occupancy": 7, "rd_valid": 1}},
+        {"id": "S1", "input": {"rst_n": 1, "wr_en": 1, "rd_en": 0},
+         "pre": {"occupancy": 7}, "sample": {"wr_accept": 1, "rd_accept": 0},
+         "post": {"occupancy": 8, "rd_valid": 0}}
+      ]
+    }
+  ]
+}
