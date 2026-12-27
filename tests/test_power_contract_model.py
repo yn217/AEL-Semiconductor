@@ -8,7 +8,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import power_contract as pc
 
 COMMON = dict(schemaVersion=1, snapshotId="SNAP1", profileId="PROF1", instanceScope=["top.u_core"],
-              anchorRefs=["ANC-PWR-1"], lifecycle="draft")
+              anchorRefs=["ANC-PWR-1"], lifecycle="draft", layer="spec_intent")
+ANCHORS = {"ANC-PWR-1"}
+INSTANCES = {"U_CORE"}
 
 
 def fact(value=None, status="specified"):
@@ -41,12 +43,54 @@ def codes(findings):
 class PowerContract(unittest.TestCase):
     def test_valid_bundle_has_no_findings_apart_from_dangling_external_refs(self):
         # BND-OUT / REG-CTX are external boundary/target IDs, so only PD-CORE-local kinds are cross-checked.
-        self.assertEqual(pc.check_bundle(bundle(), "SNAP1", "PROF1"), [])
+        self.assertEqual(pc.check_bundle(bundle(), "SNAP1", "PROF1", ANCHORS, INSTANCES), [])
+
+    def test_anchor_and_instance_refs_must_resolve_against_catalogs(self):
+        rec = bundle()
+        rec[0]["instanceRefs"] = ["U_CORE"]
+        self.assertEqual(pc.check_bundle(rec, "SNAP1", "PROF1", ANCHORS, INSTANCES), [])
+        rec[0]["instanceRefs"] = ["NO-SUCH"]
+        rec[1]["anchorRefs"] = ["NO-ANCHOR"]
+        found = pc.check_bundle(rec, "SNAP1", "PROF1", ANCHORS, INSTANCES)
+        self.assertEqual(sorted(codes(found)), ["UNRESOLVED_ANCHOR", "UNRESOLVED_INSTANCE"])
+        self.assertEqual(codes(pc.check_bundle(bundle(), "SNAP1", "PROF1")).count("UNRESOLVED_ANCHOR"), 6)
 
     def test_unknown_and_not_applicable_are_kept_distinct_from_values(self):
         off = bundle()[2]
         self.assertEqual(pc.unknown_facts(off), [("clockPolicy", "unknown"), ("resetPolicy", "not_applicable")])
         self.assertEqual(pc.unknown_facts(bundle()[3]), [("guards[0]", "unknown"), ("timeoutPolicy", "unknown")])
+
+    def test_unknown_step_action_is_listed(self):
+        rec = bundle()[3]
+        rec["steps"][1]["action"] = fact(status="unknown")
+        self.assertIn(("steps[1].action", "unknown"), pc.unknown_facts(rec))
+
+    def test_undefined_ref_array_is_distinct_from_empty_array(self):
+        rec = bundle()[0]
+        rec["isolationRefs"] = dict(status="unknown")
+        self.assertEqual(pc.validate_record(rec), [])
+        self.assertIn(("isolationRefs", "unknown"), pc.unknown_facts(rec))
+        self.assertEqual(pc.check_bundle(bundle(), "SNAP1", "PROF1", ANCHORS, INSTANCES), [])
+        rec["isolationRefs"] = dict(status="specified")
+        self.assertTrue(pc.validate_record(rec))
+
+    def test_layer_is_required_and_closed(self):
+        rec = bundle()[0]
+        del rec["layer"]
+        self.assertTrue(pc.validate_record(rec))
+        rec = bundle()[0]
+        rec["layer"] = "rtl_extraction+spec"
+        self.assertTrue(pc.validate_record(rec))
+
+    def test_duplicate_and_cyclic_steps_are_reported(self):
+        records = bundle()
+        records[3]["steps"].append(dict(stepId="ST-ISO", action=fact("again"), after=[]))
+        records[3]["steps"][0]["after"] = ["ST-OFF"]
+        found = pc.check_bundle(records, "SNAP1", "PROF1", ANCHORS, INSTANCES)
+        self.assertEqual(sorted(codes(found)), ["DUPLICATE_STEP", "STEP_CYCLE"])
+        records = bundle()
+        records[3]["steps"][0]["after"] = ["ST-ISO"]
+        self.assertEqual(codes(pc.check_bundle(records, "SNAP1", "PROF1", ANCHORS, INSTANCES)), ["STEP_CYCLE"])
 
     def test_fact_value_rules(self):
         rec = bundle()[4]
@@ -124,13 +168,14 @@ class PowerContract(unittest.TestCase):
         records[0]["stateRefs"] = ["PS-ON", "PS-MISSING", "ISO-OUT"]
         records[3]["steps"][1]["after"] = ["ST-NOPE"]
         records.append(copy.deepcopy(records[1]))
-        found = pc.check_bundle(records, "SNAP1", "PROF1")
-        self.assertEqual(sorted(codes(found)), ["DANGLING_REF", "DANGLING_STEP", "DUPLICATE_ID", "KIND_MISMATCH"])
+        found = pc.check_bundle(records, "SNAP1", "PROF1", ANCHORS, INSTANCES)
+        self.assertEqual(sorted(codes(found)), ["DANGLING_REF", "DANGLING_REF", "DANGLING_REF", "DANGLING_STEP",
+                                                "DUPLICATE_ID", "KIND_MISMATCH"])
 
     def test_transition_must_reference_power_states(self):
         records = bundle()
         records[3]["to"] = "RET-CTX"
-        self.assertEqual(codes(pc.check_bundle(records, "SNAP1", "PROF1")), ["KIND_MISMATCH"])
+        self.assertEqual(codes(pc.check_bundle(records, "SNAP1", "PROF1", ANCHORS, INSTANCES)), ["KIND_MISMATCH"])
 
 
 if __name__ == "__main__":

@@ -36,11 +36,21 @@ def unknown_facts(record):
             out.append((name, value["status"]))
         elif name == "guards" and isinstance(value, list):
             out += [("guards[%d]" % i, g["status"]) for i, g in enumerate(value) if g.get("status") != "specified"]
+        elif name == "steps" and isinstance(value, list):
+            out += [("steps[%d].action" % i, s["action"]["status"]) for i, s in enumerate(value)
+                    if s.get("action", {}).get("status") != "specified"]
     return out
 
 
-def check_bundle(records, snapshot_id, profile_id):
-    """Cross-record findings: schema, duplicate IDs, snapshot/profile mismatch, dangling or kind-mismatched refs."""
+def _ids(value):
+    return value if isinstance(value, list) else []
+
+
+def check_bundle(records, snapshot_id, profile_id, anchors=None, instances=None):
+    """Cross-record findings: schema, duplicate IDs, snapshot/profile mismatch, dangling or kind-mismatched refs.
+
+    anchors/instances are the known anchor and instance IDs; without them, anchorRefs/instanceRefs cannot resolve.
+    """
     records = list(records)
     findings, by_id, valid, duplicates = [], {}, [], set()
     for rec in records:
@@ -62,12 +72,24 @@ def check_bundle(records, snapshot_id, profile_id):
         by_id.pop(rid, None)
     for rec in valid:
         kind = rec.get("kind")
+        for ref in _ids(rec.get("anchorRefs")):
+            if anchors is None or ref not in anchors:
+                findings.append(dict(code="UNRESOLVED_ANCHOR", id=rec.get("id"), ref=ref))
+        for ref in _ids(rec.get("instanceRefs")):
+            if instances is None or ref not in instances:
+                findings.append(dict(code="UNRESOLVED_INSTANCE", id=rec.get("id"), ref=ref))
         refs = [(f, rec.get(f), want) for f, want in LIST_REFS.get(kind, {}).items()]
         if kind == "PowerTransition":
             refs += [(f, rec.get(f), "PowerState") for f in ("from", "to")]
             steps = [s.get("stepId") for s in rec.get("steps", []) if isinstance(s, dict)]
+            for sid in {i for i in steps if steps.count(i) > 1}:
+                findings.append(dict(code="DUPLICATE_STEP", id=rec.get("id"), stepId=sid))
+            edges = [dict(before=dep, after=s["stepId"]) for s in rec.get("steps", []) if isinstance(s, dict)
+                     for dep in _ids(s.get("after"))]
+            for cycle in find_cycles(edges):
+                findings.append(dict(code="STEP_CYCLE", id=rec.get("id"), cycle=cycle))
             for s in rec.get("steps", []):
-                for dep in s.get("after", []) if isinstance(s, dict) else []:
+                for dep in _ids(s.get("after")) if isinstance(s, dict) else []:
                     if dep not in steps:
                         findings.append(dict(code="DANGLING_STEP", id=rec.get("id"), field="steps.after", ref=dep))
         for field, value, want in refs:
