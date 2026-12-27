@@ -86,9 +86,11 @@ def parse_contract(obj, width):
                 or not 0 <= r[1] <= r[0] < width):
             raise ContractError(f"bitRange {r} outside elaborated width {width}")
         parsed.append((r[0], r[1]))
-    bits = [b for m, l in parsed for b in range(l, m + 1)]
-    if len(bits) != len(set(bits)):
+    # Validate intervals without allocating one object per elaborated bit.
+    ordered = sorted(parsed, key=lambda r: r[1])
+    if any(right[1] <= left[0] for left, right in zip(ordered, ordered[1:])):
         raise ContractError("bitRanges overlap")
+    bit_count = sum(m - l + 1 for m, l in parsed)
     if type(obj["revision"]) is not int or obj["revision"] < 1:
         raise ContractError("revision must be a positive integer")
     if not isinstance(obj["obligations"], list):
@@ -102,7 +104,7 @@ def parse_contract(obj, width):
         if not isinstance(exp, dict) or exp.get("kind") not in EXPECTATIONS:
             raise ContractError(f"expectation.kind must be one of {EXPECTATIONS}")
         if exp["kind"] == "literal" and (not isinstance(exp.get("value"), str) or set(exp["value"]) - set("01")
-                                         or len(exp["value"]) != len(bits)):
+                                         or len(exp["value"]) != bit_count):
             raise ContractError("literal value must be a 0/1 string matching compared bit count")
         obls.append(Obligation(_text(o["id"], "obligation.id"), o["kind"],
                                _predicate(o["guard"], "guard", True), dict(exp),

@@ -44,7 +44,7 @@ def _with_refs(finding, hw, fw):
         refs = (item or {}).get("sourceRefs", [])
         if not isinstance(refs, list) or any(not isinstance(ref, str) for ref in refs):
             raise ValueError("Source references must be strings")
-        finding[key] = refs
+        finding[key] = list(refs)
     return finding
 
 

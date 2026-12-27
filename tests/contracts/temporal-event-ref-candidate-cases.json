@@ -1,0 +1,30 @@
+{
+  "contract": "EXT-111",
+  "version": "0.46",
+  "steps": [
+    {"id": "S3", "domainRef": "clk", "edge": 3},
+    {"id": "S4", "domainRef": "clk", "edge": 4},
+    {"id": "T3", "domainRef": "other_clk", "edge": 3},
+    {"id": "BAD", "domainRef": "clk", "edge": true},
+    {"id": "BAD_TICK", "domainRef": "clk", "edge": 5}
+  ],
+  "expectations": [
+    {"id": "PRE", "stepRef": "S3", "phase": "pre_sample", "absoluteTick": "900719925474099312345", "sourceAnchorRefs": ["spec#L1"]},
+    {"id": "SAMPLE", "stepRef": "S3", "phase": "sampled", "sourceAnchorRefs": ["spec#L2"]},
+    {"id": "POST", "stepRef": "S3", "phase": "post_update", "sourceAnchorRefs": ["spec#L3"]},
+    {"id": "NEXT", "stepRef": "S4", "phase": "pre_sample"},
+    {"id": "OTHER", "stepRef": "T3", "phase": "sampled"},
+    {"id": "NO_PHASE", "stepRef": "S3"},
+    {"id": "BAD_EDGE", "stepRef": "BAD", "phase": "sampled"},
+    {"id": "BAD_TICK", "stepRef": "BAD_TICK", "phase": "sampled", "absoluteTick": "03"}
+  ],
+  "orders": [
+    {"left": "PRE", "right": "SAMPLE", "order": "before", "sameEdge": true},
+    {"left": "SAMPLE", "right": "POST", "order": "before", "sameEdge": true},
+    {"left": "POST", "right": "NEXT", "order": "before", "sameEdge": false},
+    {"left": "NEXT", "right": "POST", "order": "after", "sameEdge": false},
+    {"left": "SAMPLE", "right": "SAMPLE", "order": "same", "sameEdge": true},
+    {"left": "SAMPLE", "right": "OTHER", "order": "unknown"},
+    {"left": "NO_PHASE", "right": "NEXT", "order": "unknown"}
+  ]
+}

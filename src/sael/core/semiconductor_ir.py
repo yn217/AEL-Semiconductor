@@ -7,6 +7,7 @@ Separate from the MVP schema v1.
 """
 import copy
 import threading
+import tempfile
 from hashlib import sha256
 from types import MappingProxyType
 import json
@@ -50,6 +51,8 @@ TARGET_KINDS = {"typeRef": ("Type",), "definitionRef": ("DesignUnit",), "parentR
                 "processRef": ("Process",), "portRefs": ("Port",), "domainRefs": ("Domain",),
                 "assignmentRefs": ("Assignment",), "parameterRefs": ("Signal",), "connectionRef": ("Connection",),
                 "sourceEndpoints": ("Endpoint",), "targetEndpoints": ("Endpoint",)}
+TARGET_KINDS.update({"fieldTypeRef": ("Type",), "sourceEndpointId": ("Endpoint",),
+                     "targetEndpointId": ("Endpoint",)})
 OWNER_KINDS = {"Port": ("DesignUnit",), "Signal": ("DesignUnit",), "Process": ("DesignUnit",)}
 
 # kind -> (required fields, fields that hold references to other nodes)
@@ -1578,11 +1581,21 @@ def hierarchy_cycles(nodes):
 # ---- stages 2-4,6: per node reference-dependent checks ---------------------
 def _refs(node):
     for field in sorted(SINGLE_REFS):
-        if node.get(field) is not None:
+        if _is_id(node.get(field)):
             yield field, node[field]
     for field in sorted(LIST_REFS):
-        for ref in node.get(field) or ():
-            yield field, ref
+        values = node.get(field)
+        for ref in values if isinstance(values, (list, tuple)) else ():
+            if _is_id(ref):
+                yield field, ref
+    if node.get("kind") == "Type" and node.get("typeKind") == "Record":
+        for field in node.get("fields", ()) if isinstance(node.get("fields"), (list, tuple)) else ():
+            if isinstance(field, dict) and _is_id(field.get("typeRef")):
+                yield "fieldTypeRef", field["typeRef"]
+    if node.get("kind") == "Conversion":
+        for field in ("sourceEndpointId", "targetEndpointId"):
+            if _is_id(node.get(field)):
+                yield field, node[field]
 
 
 def check_node(node, nodes, artifacts):
@@ -2110,11 +2123,16 @@ def build_snapshot(nodes, snapshot_id, profile_id, artifacts=None):
 def update_snapshot(old, upsert=(), remove=(), verify=True):
     """Re-analyse the dependency closure of changed ids; verify against a full analysis."""
     upsert = copy.deepcopy(list(upsert))
-    changed = {n.get("id") for n in upsert if isinstance(n, dict)} | set(remove)
-    raw = [n for n in old._raw if n.get("id") not in changed] + upsert
+    remove = list(remove)
+    if not all(_is_id(nid) for nid in remove):
+        raise IRError("IR-ID", "removed nodes must have valid IDs")
+    remove = set(remove)
+    changed = {n["id"] for n in upsert if isinstance(n, dict) and _is_id(n.get("id"))} | remove
+    raw = [n for n in old._raw if not isinstance(n, dict) or not isinstance(n.get("id"), str)
+           or n["id"] not in changed] + upsert
     both = {n["id"]: n for n in old._raw + raw if isinstance(n, dict) and isinstance(n.get("id"), str)
             and not isinstance(n.get("kind"), type(None))}
-    dirty = _reverse_closure({k: v for k, v in both.items() if v.get("kind") in KINDS}, changed)
+    dirty = _reverse_closure({k: v for k, v in both.items() if isinstance(v.get("kind"), str) and v["kind"] in KINDS}, changed)
     body, cache = _analyse(raw, old["snapshotId"], old["profileId"], old._artifacts, old._cache, dirty)
     new = Snapshot(body, raw, old._artifacts, cache)
     if verify and build_snapshot(raw, old["snapshotId"], old["profileId"], old._artifacts).digest != new.digest:
@@ -2174,29 +2192,38 @@ def analyze_incremental(previous, spec, force_wrong=False):
     return {"files": copy.deepcopy(files)}
 
 
+_publication_lock = threading.Lock()
+
+
 def publish_snapshot(path, data, fail=False, cancel_event=None):
     """Write data to path via a temp file and os.replace.
 
     Failed, cancelled or unserializable publications report their status and leave the existing file untouched.
     """
     path = Path(path)
-    tmp = path.with_name(path.name + ".tmp")
     try:
-        text = json.dumps(data, sort_keys=True)
+        text = json.dumps(_plain(data.data if isinstance(data, Snapshot) else data), sort_keys=True)
     except (TypeError, ValueError) as exc:
         return {"status": "unsupported", "reason": str(exc)}
+    tmp = None
     try:
-        tmp.write_text(text, encoding="utf8")
+        with tempfile.NamedTemporaryFile(mode="w", encoding="utf8", dir=path.parent,
+                                         prefix=path.name + ".", suffix=".tmp", delete=False) as f:
+            tmp = Path(f.name)
+            f.write(text)
         if fail:
             raise OSError("publication failed before replace")
         if cancel_event is not None and cancel_event.is_set():
-            tmp.unlink()
             return {"status": "cancelled", "reason": "publication cancelled before replace"}
-        os.replace(tmp, path)
+        with _publication_lock:
+            if cancel_event is not None and cancel_event.is_set():
+                return {"status": "cancelled", "reason": "publication cancelled before replace"}
+            os.replace(tmp, path)
     except OSError as exc:
-        if tmp.exists():
-            tmp.unlink()
         return {"status": "failed", "reason": str(exc)}
+    finally:
+        if tmp is not None:
+            tmp.unlink(missing_ok=True)
     return {"status": "published"}
 
 

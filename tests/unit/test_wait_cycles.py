@@ -64,3 +64,11 @@ class WaitCycleTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+class IncompleteCycleTest(unittest.TestCase):
+    def test_cycle_with_missing_premise_does_not_claim_closed(self):
+        result = analyze(dict(nodes=[res('A'), res('B')],
+                              clauses=[clause('a', 'A', [['B']]), clause('b', 'B', [['A']]),
+                                       clause('missing', 'A', None)]))
+        self.assertEqual(result['classification'], 'cycle_candidate')
+        self.assertIsNone(result['findings'][0]['closed'])

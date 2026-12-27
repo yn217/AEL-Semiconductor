@@ -138,7 +138,7 @@ def analyze(model):
         escapes = sorted(escapes_by_component.get(group, ()))
         candidates.append(dict(
             kind='wait_cycle', status='candidate', members=component, waitClauseRefs=refs,
-            escapeCandidateClauseRefs=escapes, closed=not escapes,
+            escapeCandidateClauseRefs=escapes, closed=None if premise_gaps else not escapes,
             limitations=list(LIMITATIONS)))
     if candidates:
         classification = 'cycle_candidate'

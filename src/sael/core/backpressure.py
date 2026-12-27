@@ -86,33 +86,52 @@ def trace_pressure(edges, source, stalled, domains=None, max_nodes=1000):
     stalled=True reports the hold condition per edge kind; stalled=False reports reach only, with no hold.
     Edges that cross a domain (kind cdc or differing domains) are listed but not expanded.
     """
-    if type(stalled) is not bool or not source:
+    if type(stalled) is not bool or not source or type(max_nodes) is not int or max_nodes < 1:
         raise ValueError("invalid trace request")
     domains = domains or {}
     out = {}
     for e in map(_edge, edges):
         out.setdefault(e["from"], []).append(e)
     seen, queue, reached, boundary, status = {source}, deque([source]), [], [], "complete"
+    confidence = {source: "exact"}
+    traversed = []
     while queue:
         node = queue.popleft()
         for e in sorted(out.get(node, ()), key=lambda x: (x["to"], x["kind"])):
             target = e["to"]
-            crossing = e["kind"] == "cdc" or (domains.get(node) != domains.get(target)
-                                               and (node in domains or target in domains))
+            crossing = e["kind"] == "cdc" or (bool(domains) and (
+                not domains.get(node) or not domains.get(target) or domains[node] != domains[target]))
             if crossing:
                 boundary.append({"from": node, "to": target, "kind": e["kind"], "reason": "domain_boundary"})
+                status = "partial"
                 continue
+            certainty = e.get("certainty", "exact")
+            path_certainty = ("unknown" if "unknown" in (confidence[node], certainty) else
+                              "conservative" if "conservative" in (confidence[node], certainty) else "exact")
+            if path_certainty == "unknown":
+                reached.append({"from": node, "to": target, "kind": e["kind"], "certainty": certainty,
+                                "pathCertainty": path_certainty, "hold": None, "status": "unknown",
+                                "guardRef": e.get("guardRef"), "eventRelationRef": e.get("eventRelationRef"),
+                                "holdCondition": None})
+                boundary.append({"from": node, "to": target, "kind": e["kind"], "reason": "unknown_dependency"})
+                status = "partial"
+                continue
+            traversed.append({"from": node, "to": target, "kind": "comb"})
             if target in seen:
                 continue
             if len(seen) >= max_nodes:
                 status = "partial"
                 continue
             seen.add(target)
+            confidence[target] = path_certainty
             queue.append(target)
-            certainty = e.get("certainty", "exact")
             reached.append({"from": node, "to": target, "kind": e["kind"], "certainty": certainty,
+                            "pathCertainty": path_certainty,
                             "hold": HOLD[e["kind"]] if stalled else None,
-                            "status": "unknown" if certainty == "unknown" else
-                            "possible" if certainty == "conservative" or not stalled else "propagates"})
+                            "holdCondition": e.get("holdCondition") if stalled else None,
+                            "guardRef": e.get("guardRef"), "eventRelationRef": e.get("eventRelationRef"),
+                            "status": "possible" if path_certainty == "conservative" or not stalled else "propagates"})
     return {"source": source, "stalled": stalled, "status": status, "reached": reached,
-            "boundary": boundary, "note": "structural path only; not a proof of stall or deadlock"}
+            "boundary": boundary, "cycles": comb_loops(traversed, limit=len(traversed))["loops"],
+            "endpoints": sorted(n for n in seen if not out.get(n)),
+            "note": "structural path only; not a proof of stall or deadlock"}
