@@ -1,6 +1,6 @@
 import sys, unittest
 from pathlib import Path
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 import change_impact_review_model as m
 
 CERT = dict(runId="R", oldDigest="a", newDigest="b", scope="s", profile="p", dependencySet=["x"],

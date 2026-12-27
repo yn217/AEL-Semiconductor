@@ -4,7 +4,7 @@ import sys
 import unittest
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 import model_loader
 
 COMMON = dict(schemaVersion=1, revision=1, lifecycle="draft", owner="yn217", profileId="P1",

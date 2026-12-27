@@ -3,7 +3,7 @@ from pathlib import Path
 import sys
 import unittest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from rtl_intent_extraction import check_candidate, check_target, select_input
 
 SCOPE = {"blackbox": "absent", "encrypted": "absent", "unexpandedGenerate": "absent", "dynamicCall": "absent"}

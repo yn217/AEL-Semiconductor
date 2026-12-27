@@ -4,7 +4,7 @@ import sys
 import unittest
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 import model_loader as ml
 
 D = 'sha256:' + 'a' * 64
@@ -99,7 +99,7 @@ class Gaps(unittest.TestCase):
         self.assertEqual(ml.compare_experiments([exp(), exp(baselineKind='E')]), 'unknown')
 
     def test_baseline_definitions_match_docs_26(self):
-        text = (Path(__file__).resolve().parents[1] / 'docs' / '26-evaluation-and-authoring-review.md').read_text('utf8')
+        text = (Path(__file__).resolve().parents[2] / 'docs' / '26-evaluation-and-authoring-review.md').read_text('utf8')
         for kind, label in ml.BASELINE_DEFINITIONS.items():
             self.assertIn(f'{kind}: {label}', text)
         self.assertEqual(set(ml.BASELINE_DEFINITIONS), {'A', 'B', 'C', 'D'})

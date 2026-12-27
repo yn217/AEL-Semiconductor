@@ -3,7 +3,7 @@ import sys
 import unittest
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 import product_integration_review as pir
 from model_loader import check_release_scope, is_mvp_must, STAGE_NAMES, M2_SPEC_TO_DEV_TASK
 
