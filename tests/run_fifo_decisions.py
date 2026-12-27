@@ -280,11 +280,13 @@ def run(verilator, make, make_args=(), sva=False, mutations=False, mutation_ids=
 ANALYSIS_MODULE = 'unit.test_fifo_analysis_mutations'
 ANALYSIS_TESTS = (
     ('baseline', 'AnalysisMutationTest.test_unmodified_fixture_control_is_not_stale_and_anchors_resolve'),
+    ('MUT-01', 'AnalysisMutationTest.test_mut01_accept_condition_change_is_stale_not_functional_fail'),
     ('MUT-09', 'AnalysisMutationTest.test_mut09_sva_antecedent_change_is_stale_not_functional_fail'),
     ('MUT-10', 'AnalysisMutationTest.test_mut10_leading_comments_move_the_range_only'),
     ('MUT-11', 'AnalysisMutationTest.test_mut11_duplicate_is_ambiguous_and_deleted_is_missing'),
     ('MUT-11', 'AnalysisMutationTest.test_mut11_deleted_range_is_not_relocated'),
     ('MUT-12', 'EvidenceMutationTest.test_mut12_changed_version_is_stale_and_not_counted'),
+    ('MUT-12', 'EvidenceMutationTest.test_mut12_deleted_log_file_is_missing_not_current_success'),
     ('MUT-12', 'EvidenceMutationTest.test_mut12_removed_evidence_is_not_current_success'),
 )
 
