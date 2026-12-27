@@ -30,7 +30,7 @@ export function createRetestDraftState({maxItems=5000,maxBytes=8*1024*1024}={}){
           // response itself remains bounded by the server's page size.
           const cost=JSON.stringify(item).length*2+256
           if(items.size>=maxItems||bytes+cost>maxBytes){limited=true;break}
-          items.set(id,{item,include:true,reason:'',variants:[]});bytes+=cost
+          items.set(id,{item,include:true,reason:'',variants:[],priority:'unassigned',priorityReason:''});bytes+=cost
         }
         accepted++
       }
@@ -45,6 +45,13 @@ export function createRetestDraftState({maxItems=5000,maxBytes=8*1024*1024}={}){
       return true
     },
     get(key){return items.get(key)},
+    setPriority(key,priority,reason){
+      const entry=items.get(key)
+      if(!entry?.item.obligationId||!['unassigned','high','normal','low'].includes(priority))return false
+      const next=String(reason).slice(0,4000), delta=(next.length-entry.priorityReason.length)*2
+      if(bytes+delta>maxBytes){limited=true;return false}
+      bytes+=delta;entry.priority=priority;entry.priorityReason=next;return true
+    },
     setVariants(key,values){
       const entry=items.get(key)
       if(!entry?.item.obligationId||!Array.isArray(values)||values.length>8)return false
@@ -78,9 +85,10 @@ export function createRetestDraftState({maxItems=5000,maxBytes=8*1024*1024}={}){
       if(!identity)throw Error('比較結果がありません。')
       const [baselineSnapshotId,snapshotId]=identity.split('/')
       const included=[],excluded=[],unresolved=[],plans=[]
-      for(const {item,include,reason,variants} of items.values()){
+      for(const {item,include,reason,variants,priority,priorityReason} of items.values()){
         if(!item.obligationId){unresolved.push(item);continue}
         if(include){
+          if(priority!=='unassigned'&&!priorityReason.trim())throw Error(item.obligationId+' の優先度の理由が必要です。')
           included.push(item)
           const seen=new Set()
           for(const variant of variants.length?variants:[{}]){
@@ -90,7 +98,8 @@ export function createRetestDraftState({maxItems=5000,maxBytes=8*1024*1024}={}){
             if(variants.length&&!configuration)throw Error(item.obligationId+' の構成を指定してください。')
             if(variants.length&&seen.has(configuration))throw Error(item.obligationId+' の構成が重複しています。')
             seen.add(configuration)
-            plans.push({obligationId:item.obligationId,profileId:item.profileId,conditions})
+            plans.push({obligationId:item.obligationId,profileId:item.profileId,conditions,
+              priority,priorityReason:priorityReason.trim()})
           }
         }
         else{
@@ -173,7 +182,7 @@ export function createRetestDraftPanel({snapshot,request}){
     check.onchange=save;reason.oninput=save
     box.append(label,reason)
     const details=document.createElement('details'), summary=document.createElement('summary')
-    summary.textContent='構成別の再現条件'
+    summary.textContent='優先度・構成別の再現条件'
     details.append(summary)
     let initialized=false
     details.ontoggle=()=>{
@@ -181,6 +190,21 @@ export function createRetestDraftPanel({snapshot,request}){
       initialized=true
       const note=document.createElement('p'), list=document.createElement('div')
       note.textContent='構成別候補を追加すると共通条件の候補を置き換えます。空欄は共通条件を使用します。'
+      const priorityLabel=document.createElement('label'), priority=document.createElement('select')
+      const whyLabel=document.createElement('label'), why=document.createElement('input')
+      for(const [value,text] of [['unassigned','未指定'],['high','高'],['normal','通常'],['low','低']])
+        priority.add(new Option(text,value))
+      priority.value=entry.priority;why.value=entry.priorityReason;why.maxLength=4000
+      priorityLabel.append(document.createTextNode('優先度 '),priority)
+      whyLabel.append(document.createTextNode('優先度の理由 '),why)
+      const savePriority=()=>{
+        if(!state.setPriority(key,priority.value,why.value)){
+          priority.value=entry.priority;why.value=entry.priorityReason
+          $('message').textContent='下書きの保持上限に到達しました。'
+        }
+        update()
+      }
+      priority.onchange=savePriority;why.oninput=savePriority
       const add=document.createElement('button')
       add.type='button';add.textContent='構成別候補を追加'
       const drawVariants=()=>{
@@ -216,7 +240,7 @@ export function createRetestDraftPanel({snapshot,request}){
         else $('message').textContent='下書きの保持上限に到達しました。'
         update()
       }
-      details.append(note,list,add);drawVariants()
+      details.append(priorityLabel,whyLabel,note,list,add);drawVariants()
     }
     box.append(details)
     return box
