@@ -2,6 +2,7 @@ import {request as fetch} from '../../services/connection.mjs'
 import {createRangeReader,mapConcurrent,readRangePreview} from '../../services/range-reader.mjs'
 import {reconcileRanges} from './review-ranges.mjs'
 import {traceCandidateDiff} from './trace-candidate-diff.mjs'
+import {bindResultListNavigation} from '../../components/result-list-navigation.mjs'
 // The server checks the snapshot and target digest again under its write lock.
 const states = {proposed:'候補', approved:'承認済み', rejected:'却下', stale:'要再確認', invalid:'欠損'}
 const endpoint = e => [e.id, e.fieldId].filter(Boolean).join('/')
@@ -222,6 +223,11 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
       else button.removeAttribute('aria-current')
     }
   }
+  // Search remains editable; arrow keys move through the visible review queue.
+  // Moving focus never selects a trace or records a decision.
+  bindResultListNavigation(el('global-query'),el('global-items'),{
+    enabled:()=>dialog.open&&!el('global-list').hidden&&!writing&&!frozen
+  })
   let globalTicket=0, globalTimer, globalOffset=0
   let selectionTicket=0, selectionController=null
   const selectTrace=async(id,label,sourceId=null)=>{
