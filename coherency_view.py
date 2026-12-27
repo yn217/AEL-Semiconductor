@@ -105,19 +105,29 @@ def litmus_results(litmus, observed, snapshot, profile):
 KINDS = ("LineState", "CoherenceOperation", "Litmus", "LitmusObservation")
 
 
-def read_view(snapshot_id, profile_id, records):
+def _analysis(model, line_states, operations):
+    if model is None:
+        return dict(status="unknown", reason="model not stated")
+    return coherency_contract.analyze(model, line_states, operations)
+
+
+def read_view(snapshot_id, profile_id, records, model=None):
     """Snapshot-pinned read view (CANDIDATE, not a formal type). Records of other snapshot/profile stay unknown rows."""
     records = [r for r in records or [] if isinstance(r, dict) and r.get("kind") in KINDS]
     if not records:
         return dict(snapshotId=snapshot_id, profileId=profile_id, status="unknown",
-                    reason="coherency records are not stated", lines=[], timeline=[], litmus=[])
+                    reason="coherency records are not stated", lines=[], timeline=[], litmus=[],
+                    analysis=dict(status="unknown", reason="coherency records are not stated"))
     of = lambda kind: [r for r in records if r["kind"] == kind]
     litmus = []
     for lit in of("Litmus"):
         mine = [o for o in of("LitmusObservation") if o.get("litmusRef") == lit.get("id")]
         litmus.append(dict(litmusId=lit.get("id"), **_provenance(lit),
+                           allowedOutcomes=_field(lit, "allowedOutcomes"),
+                           forbiddenOutcomes=_field(lit, "forbiddenOutcomes"),
                            results=litmus_results(lit, mine, snapshot_id, profile_id)))
+    operations = [dict(r, kind=r.get("operationKind", r.get("operationKindRef"))) for r in of("CoherenceOperation")]
     return dict(snapshotId=snapshot_id, profileId=profile_id, status="ok", reason=None,
                 lines=line_state_table(of("LineState"), snapshot_id, profile_id),
-                timeline=agent_timeline([dict(r, kind=r.get("operationKind", r.get("operationKindRef"))) for r in of("CoherenceOperation")],
-                                        snapshot_id, profile_id), litmus=litmus)
+                timeline=agent_timeline(operations, snapshot_id, profile_id), litmus=litmus,
+                analysis=_analysis(model, of("LineState"), operations))
