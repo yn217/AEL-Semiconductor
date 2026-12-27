@@ -450,6 +450,19 @@
   {"old_path": "spec_inventory.py", "new_path": "src/sael/core/spec_inventory.py", "old_path_now": "compat-wrapper", "subpackage": "core"},
   {"old_path": "sta_cdc_text.py", "new_path": "src/sael/core/sta_cdc_text.py", "old_path_now": "compat-wrapper", "subpackage": "core"},
   {"old_path": "uvm_adapter.py", "new_path": "src/sael/core/uvm_adapter.py", "old_path_now": "compat-wrapper", "subpackage": "core"}
+,
+  {"old_path": "ai_spec_authoring.py", "new_path": "src/sael/ai/ai_spec_authoring.py", "old_path_now": "compat-wrapper", "subpackage": "ai"},
+  {"old_path": "ai_structured_output.py", "new_path": "src/sael/ai/ai_structured_output.py", "old_path_now": "compat-wrapper", "subpackage": "ai"},
+  {"old_path": "output_completeness.py", "new_path": "src/sael/ai/output_completeness.py", "old_path_now": "compat-wrapper", "subpackage": "ai"},
+  {"old_path": "providers.py", "new_path": "src/sael/ai/providers.py", "old_path_now": "compat-wrapper", "subpackage": "ai"},
+  {"old_path": "checker_assessment.py", "new_path": "src/sael/analysis/checker_assessment.py", "old_path_now": "compat-wrapper", "subpackage": "analysis"},
+  {"old_path": "consistency_audit_ledger.py", "new_path": "src/sael/analysis/consistency_audit_ledger.py", "old_path_now": "compat-wrapper", "subpackage": "analysis"},
+  {"old_path": "high_order_exploration.py", "new_path": "src/sael/analysis/high_order_exploration.py", "old_path_now": "compat-wrapper", "subpackage": "analysis"},
+  {"old_path": "elaborated_design.py", "new_path": "src/sael/core/elaborated_design.py", "old_path_now": "compat-wrapper", "subpackage": "core"},
+  {"old_path": "onboarding_dryrun.py", "new_path": "src/sael/core/onboarding_dryrun.py", "old_path_now": "compat-wrapper", "subpackage": "core"},
+  {"old_path": "schema_migration.py", "new_path": "src/sael/core/schema_migration.py", "old_path_now": "compat-wrapper", "subpackage": "core"},
+  {"old_path": "sec036_benchmark.py", "new_path": "src/sael/core/sec036_benchmark.py", "old_path_now": "compat-wrapper", "subpackage": "core"},
+  {"old_path": "combination_index_cli.py", "new_path": "src/sael/combination/combination_index_cli.py", "old_path_now": "compat-wrapper", "subpackage": "combination"}
  ],
  "not_moved": "All other root-level modules remain in place and are shipped via py-modules in pyproject.toml. Which subpackage each belongs to is not specified, so no assignment is guessed."
 }
