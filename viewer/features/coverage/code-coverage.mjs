@@ -125,6 +125,16 @@ export function renderCodeCoverage(doc,view,{onJump,onExclusion}={}){
       add(doc,tr,'td',c.total?(c.percent==null?'不明':c.percent+'%')+` (${c.hit}/${c.hit+c.hit0}`+(c.unmeasured?`, 未計測${c.unmeasured}`:'')+(c.unknown?`, 不明${c.unknown}`:'')+(c.excluded?`, 除外${c.excluded}`:'')+')':'—',
         {metric:k,percent:c.percent==null?'unknown':String(c.percent)})
     }
+    const jumpCell=add(doc,tr,'td','',{rowJump:row.path}),seenJumps=new Set()
+    for(const it of view.items){
+      const inst=it.instance??'(instance unknown)'
+      if(!it.jump||!(inst===row.path||inst.startsWith(row.path+'.')))continue
+      const key=it.jump.artifactRef+':'+it.jump.line
+      if(seenJumps.has(key))continue
+      seenJumps.add(key)
+      const b=add(doc,jumpCell,'button',`${it.jump.artifactRef} L${it.jump.line}`,{jump:'source'});b.type='button'
+      b.onclick=()=>onJump?.(it.jump)
+    }
   }
   const breakdown=add(doc,root,'div','',{cc:'breakdown'})
   for(const [metric,details] of Object.entries(view.breakdown))for(const [detail,b] of Object.entries(details)){
