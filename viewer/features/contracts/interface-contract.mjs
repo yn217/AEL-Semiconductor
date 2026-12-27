@@ -5,6 +5,8 @@ const SIDES = ['spec', 'rtl', 'sva']
 const LABEL = {ok: '適合', compatible: '適合', mismatch: '不適合', incompatible: '不適合', stale: '版違い', unknown: '未判定'}
 
 export function judgmentState(value, itemContext, context) {
+  if (CONFIRMED.has(value) && (!itemContext?.snapshot || !itemContext?.profile ||
+      !context?.snapshot || !context?.profile)) return 'unknown'
   if (itemContext && (itemContext.snapshot !== context.snapshot || itemContext.profile !== context.profile)) return 'stale'
   return CONFIRMED.has(value) ? value : 'unknown'
 }
@@ -20,11 +22,15 @@ export function unresolvedRows(payload) {
   return rows
 }
 
-export function comparisonPaths(item) {
+export function comparisonPaths(item, context) {
   const side = item.sides || {}
   const hasRtl = (item.endpoints || []).some(e => e.artifactId)
+  const current = !context || (item.context?.snapshot === context.snapshot &&
+    item.context?.profile === context.profile && !!context.snapshot && !!context.profile)
   return SIDES.map(role => {
-    const available = role === 'rtl' ? side.rtl === 'available' && hasRtl : side[role] === 'available'
+    const refs = Array.isArray(item.sources?.[role]) ? item.sources[role].filter(r=>
+      typeof r?.anchorRef === 'string' && r.anchorRef.length > 0) : []
+    const available = current && side[role] === 'available' && (role === 'rtl' ? hasRtl : refs.length > 0)
     return {role, missing: !available}
   })
 }
@@ -56,14 +62,27 @@ export function renderInterfaceContract(root, payload, context, onSelect, log = 
       const state = judgmentState(item[key], item.context, context)
       row.append(el(doc, 'span', {'data-field': key, 'data-state': state}, `${key}: ${LABEL[state]}`))
     }
-    for (const p of comparisonPaths(item)) {
+    for (const p of comparisonPaths(item, context)) {
       const b = el(doc, 'button', {type: 'button', 'data-role': p.role}, p.role)
       if (p.missing) { b.disabled = true; b.dataset.missing = '1'; b.title = '根拠なし' }
       else b.onclick = () => {
+        const sources = (item.sources?.[p.role] || []).filter(s=>typeof s?.anchorRef === 'string' && s.anchorRef)
         const selection = {connectionId: item.id, role: p.role, snapshot: context.snapshot, profile: context.profile,
-          endpoints: item.endpoints.map(e => ({instance: e.instance, port: e.port, artifactId: e.artifactId}))}
+          endpoints: item.endpoints.map(e => ({instance: e.instance, port: e.port, artifactId: e.artifactId,
+            ...(Array.isArray(e.sourceAnchors)&&e.sourceAnchors.length ? {sourceAnchors:e.sourceAnchors} : {})}))}
+        if (p.role !== 'rtl' && sources.length === 1) selection.source = sources[0]
         log.push(selection)
         onSelect(selection)
+        if (p.role !== 'rtl' && sources.length > 1) {
+          row.querySelector('[data-sources]')?.remove()
+          const list = el(doc, 'div', {'data-sources': p.role})
+          for (const source of sources) {
+            const open = el(doc, 'button', {type:'button'}, source.label || source.anchorRef)
+            open.onclick = () => {const chosen = {...selection, source}; log.push(chosen); onSelect(chosen)}
+            list.append(open)
+          }
+          row.append(list)
+        }
         if (p.role === 'rtl' && selection.endpoints.length > 1) {
           row.querySelector('[data-endpoints]')?.remove()
           const endpoints = el(doc, 'div', {'data-endpoints': '1', 'aria-label': '接続両端の RTL'})

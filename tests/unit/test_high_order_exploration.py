@@ -68,4 +68,12 @@ assert rec["separateFromM2"] and rec["outOfScope"][0]["count"] is None
 assert rec["inputDigest"] == h.build_record("snap", ["a", "c", "b"], "simultaneous_k", 4, 6, {"o1": [0, 1]},
                                             ["wclk", "rclk"])["inputDigest"]
 assert raises(h.build_record, "s", ["a", "a"], "ordered_k", 4, 6)
+
+# maxEdges / maxInFlight outside is explicit with unknown (null) count and absent when not given
+limited = h.build_record("snap", ["a", "b"], "ordered_k", 3, 6, max_edges=2, max_in_flight=1)
+assert [x["count"] for x in limited["outOfScope"]] == [None, None, None]
+assert limited["inputs"]["maxEdges"] == 2 and limited["inputs"]["maxInFlight"] == 1
+assert len(rec["outOfScope"]) == 1
+assert raises(lambda: h.build_record("s", ["a"], "ordered_k", 3, 6, max_edges=-1))
+assert raises(lambda: h.build_record("s", ["a"], "ordered_k", 3, 6, max_in_flight="2"))
 print("high-order exploration tests passed")

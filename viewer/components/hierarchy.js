@@ -328,11 +328,14 @@ export function setupHierarchy(panel,snapshotId,session,openSource,profileId=nul
             const response=await fetch('/api/v1/interface-contract/connections?'+query,{headers})
             if(!response.ok)throw Error('接続一覧を取得できません。')
             const body=await response.json()
+            if(body.snapshotId!==snapshotId||body.profileId!==profileId)throw Error('接続一覧の版が一致しません。')
             const {renderInterfaceContract}=await import('/interface-contract.mjs')
             renderInterfaceContract(result,body.data,{snapshot:body.snapshotId,profile:body.profileId},selection=>{
+              if(selection.source?.anchorRef){jumpToAnchor(selection.source.anchorRef);return}
               if(selection.role==='rtl'){
                 const hit=selection.endpoint || (selection.endpoints.length===1 ? selection.endpoints[0] : null)
-                if(hit?.artifactId)openSource(hit.artifactId,1)
+                if(hit?.sourceAnchors?.length)jumpToAnchor(hit.sourceAnchors[0])
+                else if(hit?.artifactId)openSource(hit.artifactId,1)
               }
             })
           }catch(error){result.textContent=error.message}

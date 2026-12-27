@@ -5,6 +5,7 @@ then classifies an independently obtained diff. It never reports approval or eli
 """
 import hashlib
 import json
+import stat
 import posixpath
 from pathlib import Path
 
@@ -30,11 +31,16 @@ def file_version(root, path):
     cur = root
     for part in Path(rel).parts:
         cur = cur / part
-        if cur.is_symlink():
+        if cur.is_symlink() or (cur.exists() and
+                getattr(cur.lstat(), "st_file_attributes", 0) & getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x400)):
             raise ValueError(f"symlink not allowed: {rel}")
     if not full.is_file():
         raise ValueError(f"not a regular file: {rel}")
-    return hashlib.sha256(full.read_bytes()).hexdigest()
+    digest = hashlib.sha256()
+    with full.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
 
 
 def _under(path, entries):

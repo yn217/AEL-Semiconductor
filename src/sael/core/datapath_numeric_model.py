@@ -181,11 +181,11 @@ def check_references(records):
 
 
 def admit(records, snapshot_id, profile_id):
-    """Split records into kept and rejected; records without a version scope are rejected, not treated as current."""
+    """Reject malformed/current-invalid records; retain foreign versions for stale display."""
     kept, rejected = [], []
     for r in records:
         if not isinstance(r, dict):
-            kept.append(r)
+            rejected.append({'id': None, 'errors': ['record must be an object']})
             continue
         scope_known = isinstance(r.get('snapshotId'), str) and isinstance(r.get('profileId'), str)
         if not scope_known or (r.get('snapshotId'), r.get('profileId')) == (snapshot_id, profile_id):

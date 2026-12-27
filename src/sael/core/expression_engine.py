@@ -58,7 +58,7 @@ def _later_kind(tree, text):
     return None
 
 
-def evaluate_spec_expression(text, bindings=None, language=GRAMMAR, scope=None):
+def evaluate_spec_expression(text, bindings=None, language=GRAMMAR, scope=None, *, stage_log=None):
     """Evaluate a specification expression under the sael-expr-v1 profile only."""
     if language != GRAMMAR:
         return dict(status='unsupported', diagnostics=[dict(
@@ -66,6 +66,8 @@ def evaluate_spec_expression(text, bindings=None, language=GRAMMAR, scope=None):
     if not isinstance(text, str):
         return dict(status='error', diagnostics=[dict(
             code='INVALID_SOURCE', message='Specification expression must be text')])
+    if stage_log is not None:
+        stage_log.extend(('lex', 'parse'))
     tree = _parse(text)
     if tree.get('budget'):
         return dict(status='limit', diagnostics=[dict(
@@ -77,7 +79,7 @@ def evaluate_spec_expression(text, bindings=None, language=GRAMMAR, scope=None):
     if tree['kind'] == 'unknown' and any(op in text for op in _ARITHMETIC):
         return dict(status='unsupported', diagnostics=[dict(
             code='BITS_ARITHMETIC', message='arithmetic needs explicit cast/width contracts; unsupported')])
-    result = analyze(tree, bindings, scope)
+    result = analyze(tree, bindings, scope, stage_log=stage_log)
     if result['status'] == 'unknown' and any(item['kind'] in expr_eval._ARITHMETIC for item, _ in _walk(tree)):
         # untyped operands cannot be told apart from Bits, whose arithmetic is unsupported
         return dict(status='unsupported', diagnostics=[dict(
@@ -249,7 +251,7 @@ def _parse(text):
     return parse_condition(text, max_chars=None, max_tokens=2 * MAX_NODES, max_depth=MAX_DEPTH, arithmetic=True)
 
 
-def analyze(source, bindings=None, scope=None, cancelled=None):
+def analyze(source, bindings=None, scope=None, cancelled=None, *, stage_log=None):
     """source: condition text or an AST from spec_expression. scope: optional {name: type tuple or None}
     of declared symbols; without it any name resolves as an observable that may be unobserved."""
     bindings = bindings or {}
@@ -269,15 +271,25 @@ def analyze(source, bindings=None, scope=None, cancelled=None):
     for item, _ in _walk(tree):
         if item['kind'] == 'unknown':
             return _fail('unsupported', 'UNSUPPORTED_SYNTAX', item.get('reason', 'unsupported expression'), 'parse')
+    # Names are collected for scope resolution; publish dependencies only after
+    # the entire tree passes static type and supported-operation checks.
     refs = sorted({item['text'] for item, _ in _walk(tree) if item['kind'] == 'ref'})
+    if stage_log is not None:
+        stage_log.append('scope')
     if scope is not None:
         missing = [name for name in refs if name not in scope and name not in bindings]
         if missing:
             return _fail('error', 'UNRESOLVED_SYMBOL', f'symbol not in scope: {", ".join(missing)}', 'scope')
+    if stage_log is not None:
+        stage_log.append('typecheck')
     failure = _typecheck(tree, bindings, scope)
     if failure:
         return failure
+    if stage_log is not None:
+        stage_log.extend(('operations', 'dependencies', 'evaluate'))
     result = expr_eval.evaluate(tree, bindings, cancelled=cancelled)
+    if stage_log is not None:
+        stage_log.append('diagnostics')
     result.update(stage='evaluate', dependencies=refs)
     return result
 

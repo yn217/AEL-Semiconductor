@@ -377,3 +377,38 @@ def stage_table(stages, formats):
                      "dataTypes": {r: data_type(r, formats) for r in refs},
                      "status": "resolved" if listed and UNKNOWN not in widths.values() else UNKNOWN})
     return rows
+
+def bidirectional_compare(operation_id, snapshot_id, profile_id, records):
+    """Compare explicitly mapped integer observations for one sample and format.
+
+    This is a value comparison, not an RTL equivalence proof. References are
+    returned in both directions for navigation. Missing provenance stays unknown.
+    """
+    from collections import defaultdict
+    roles = ("spec", "rtl", "vector")
+    scoped = [r for r in records if isinstance(r, dict) and
+              (r.get("operationId"), r.get("snapshotId"), r.get("profileId")) ==
+              (operation_id, snapshot_id, profile_id)]
+    by_role = {role: [r for r in scoped if r.get("role") == role] for role in roles}
+    links = defaultdict(list)
+    for r in scoped:
+        if isinstance(r.get("sourceRef"), str) and r.get("sourceRef"):
+            links[r["sourceRef"]].append(r.get("id"))
+    base = dict(operationId=operation_id, snapshotId=snapshot_id, profileId=profile_id,
+                reverseLinks=dict(links), forwardLinks=[r.get("sourceRef") for r in scoped],
+                excluded=len(records)-len(scoped))
+    if not operation_id or not snapshot_id or not profile_id or any(len(by_role[k]) != 1 for k in roles):
+        return dict(base, status="unknown", reason="one current record per role required")
+    rows = [by_role[k][0] for k in roles]
+    if (any(not isinstance(r.get('id'), str) or not r['id'] for r in rows) or
+            len({r['id'] for r in rows}) != len(rows)):
+        return dict(base, status="unknown", reason="unique observation IDs required")
+    keys = ("sampleId", "formatRef", "inputDigest")
+    if any(not isinstance(r.get(k), str) or not r[k] for r in rows for k in (*keys, "sourceRef", "sourceDigest")):
+        return dict(base, status="unknown", reason="incomplete provenance")
+    if any(len({r[k] for r in rows}) != 1 for k in keys):
+        return dict(base, status="unknown", reason="incomparable sample or format")
+    if any(type(r.get("value")) is not int for r in rows):
+        return dict(base, status="unknown", reason="integer observations required")
+    values = {r["role"]: r["value"] for r in rows}
+    return dict(base, status="match" if len(set(values.values())) == 1 else "mismatch", values=values)

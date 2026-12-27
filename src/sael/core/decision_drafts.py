@@ -106,6 +106,36 @@ def load(model):
                 currentBaseDigest=digest, currentSnapshotId=model.snapshot_id)
 
 
+def _digest(table):
+    return sha256(_json(table).encode()).hexdigest()
+
+
+def _approval_impact(before, after, approved):
+    import decision_diff
+    old_rules = {rule['id']: rule for rule in before['rules']}
+    new_rules = {rule['id']: rule for rule in after['rules']}
+    affected = [key for key in approved if old_rules.get(key) != new_rules.get(key)]
+    old_domain = {a['id']: {x['id'] for x in a['partitions']} for a in before['axes']}
+    new_domain = {a['id']: {x['id'] for x in a['partitions']} for a in after['axes']}
+    moved = {a for a in old_domain.keys() | new_domain.keys() if old_domain.get(a) != new_domain.get(a)}
+    # An unchanged rule that leaves an edited axis unspecified now matches a different set of rows.
+    widened = [key for key in approved if key in new_rules and new_rules[key] == old_rules.get(key)
+               and any(a not in new_rules[key]['selector'] for a in moved)]
+    overlap = decision_diff.overlapping_approval_impact(before, after, approved)
+    old_outputs = {o['id']: o for o in before['outputs']}
+    new_outputs = {o['id']: o for o in after['outputs']}
+    changed_outputs = {key for key in old_outputs.keys() | new_outputs.keys()
+                       if old_outputs.get(key) != new_outputs.get(key)}
+    output_affected = [key for key in approved if key in old_rules
+                       and changed_outputs.intersection(old_rules[key]['expectations'])]
+    return dict(changedRulesCount=len(affected), changedRules=affected[:100],
+                coverageChangedRulesCount=len(widened), coverageChangedRules=widened[:100],
+                overlappingRulesCount=len(overlap['ruleIds']),
+                overlappingRules=overlap['ruleIds'][:100], overlapAnalysisComplete=overlap['complete'],
+                outputChangedRulesCount=len(output_affected), outputChangedRules=output_affected[:100],
+                domainOrOutputsChanged=old_domain != new_domain or old_outputs != new_outputs)
+
+
 def diff(model, revision):
     import decision_diff
     import decision_rule_review
@@ -114,8 +144,12 @@ def diff(model, revision):
     if not revision or candidate['revision'] != revision or candidate.get('stale'):
         raise DecisionDraftConflict('Decision draft changed')
     result = decision_diff.compare(original, candidate['table'])
-    # Keep the base approval impact separate from the change since the prior
-    # saved candidate. A previous draft has no inherited approvals.
+    reviews = decision_rule_review.current(model, (model.profile, model.snapshot_id, original['id'], digest))
+    approved = sorted(key for key, value in reviews.items() if value['decision'] == 'approved')
+    result.update(revision=revision, baseDigest=digest,
+                  baseApprovals=dict(count=len(approved), ids=approved[:100]),
+                  approvalImpact=_approval_impact(original, candidate['table'], approved),
+                  approvalNote='保存候補は別の版として再レビューが必要です。')
     if revision > 1:
         path = _path(model.root)
         with closing(sqlite3.connect(path.as_uri() + '?mode=ro', uri=True)) as db:
@@ -124,37 +158,14 @@ def diff(model, revision):
         if not row:
             raise DecisionDraftConflict('Previous decision draft is unavailable')
         previous = json.loads(row[0])
+        previous_reviews = decision_rule_review.current(
+            model, (model.profile, previous['snapshotId'], original['id'], _digest(previous['table'])))
+        previous_approved = sorted(key for key, value in previous_reviews.items() if value['decision'] == 'approved')
         result['previousVersion'] = dict(fromRevision=revision - 1, toRevision=revision,
-                                         **decision_diff.compare(previous['table'], candidate['table']))
-    reviews = decision_rule_review.current(model, (model.profile, model.snapshot_id, original['id'], digest))
-    approved = sorted(key for key, value in reviews.items() if value['decision'] == 'approved')
-    old_rules = {rule['id']: rule for rule in original['rules']}
-    new_rules = {rule['id']: rule for rule in candidate['table']['rules']}
-    affected = [key for key in approved if old_rules.get(key) != new_rules.get(key)]
-    old_domain = {a['id']: {x['id'] for x in a['partitions']} for a in original['axes']}
-    new_domain = {a['id']: {x['id'] for x in a['partitions']} for a in candidate['table']['axes']}
-    moved = {a for a in old_domain.keys() | new_domain.keys() if old_domain.get(a) != new_domain.get(a)}
-    # An unchanged rule that leaves an edited axis unspecified now matches a different set of rows.
-    widened = [key for key in approved if key in new_rules and new_rules[key] == old_rules.get(key)
-               and any(a not in new_rules[key]['selector'] for a in moved)]
-    domain_changed = bool(result['newCoordinates']['count'] != '0' or result['removedCoordinates']['count'] != '0'
-                          or original['outputs'] != candidate['table']['outputs'])
-    overlap = decision_diff.overlapping_approval_impact(original, candidate['table'], approved)
-    old_outputs = {o['id']: o for o in original['outputs']}
-    new_outputs = {o['id']: o for o in candidate['table']['outputs']}
-    changed_outputs = {key for key in old_outputs.keys() | new_outputs.keys()
-                       if old_outputs.get(key) != new_outputs.get(key)}
-    output_affected = [key for key in approved if key in old_rules
-                       and changed_outputs.intersection(old_rules[key]['expectations'])]
-    result.update(revision=revision, baseDigest=digest,
-                  baseApprovals=dict(count=len(approved), ids=approved[:100]),
-                  approvalImpact=dict(changedRulesCount=len(affected), changedRules=affected[:100],
-                                      coverageChangedRulesCount=len(widened), coverageChangedRules=widened[:100],
-                                      overlappingRulesCount=len(overlap['ruleIds']),
-                                      overlappingRules=overlap['ruleIds'][:100], overlapAnalysisComplete=overlap['complete'],
-                                      outputChangedRulesCount=len(output_affected), outputChangedRules=output_affected[:100],
-                                      domainOrOutputsChanged=domain_changed),
-                  approvalNote='保存候補は別の版として再レビューが必要です。')
+                                         **decision_diff.compare(previous['table'], candidate['table']),
+                                         approvals=dict(count=len(previous_approved), ids=previous_approved[:100]),
+                                         approvalImpact=_approval_impact(previous['table'], candidate['table'],
+                                                                         previous_approved))
     return result
 
 

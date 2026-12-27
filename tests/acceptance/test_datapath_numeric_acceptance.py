@@ -2,7 +2,7 @@
 
 Expected values come from docs/38 s6/s8.5 and hand arithmetic, not from product output.
 NUM-AT-01 and NUM-AT-05 run against numeric_contract; the rest against datapath_numeric.
-NUM-AT-07 is not implemented: its test is expected to fail and is listed in the PR, not skipped.
+NUM-AT-07 compares explicitly mapped observations within the same sample and format.
 """
 from pathlib import Path
 import json
@@ -235,11 +235,17 @@ class NumAt08ReferenceModelStale(unittest.TestCase):
 
 
 class NumAt07BidirectionalCompare(unittest.TestCase):
-    """Not implemented: docs/38 does not state the comparison rule between spec formula, RTL and vectors."""
-
-    @unittest.expectedFailure
-    def test_bidirectional_compare_is_implemented(self):
-        self.assertTrue(hasattr(dn(), 'bidirectional_compare'))
+    def test_bidirectional_scoped_observations(self):
+        rows = [dict(id=role, role=role, operationId='OP', snapshotId='S', profileId='P',
+                     sampleId='T', formatRef='F', inputDigest='I', sourceRef='SRC-'+role,
+                     sourceDigest='a'*64, value=3) for role in ('spec', 'rtl', 'vector')]
+        result = dn().bidirectional_compare('OP', 'S', 'P', rows)
+        self.assertEqual(result['status'], 'match')
+        self.assertEqual(result['reverseLinks']['SRC-rtl'], ['rtl'])
+        rows[1]['value'] = 4
+        self.assertEqual(dn().bidirectional_compare('OP', 'S', 'P', rows)['status'], 'mismatch')
+        rows[1]['profileId'] = 'other'
+        self.assertEqual(dn().bidirectional_compare('OP', 'S', 'P', rows)['status'], 'unknown')
 
 
 if __name__ == '__main__':
