@@ -76,6 +76,23 @@ export function signalEvents(signal,start,end){
   return events
 }
 
+// The accessible table displays a bounded prefix. Count the rest using the
+// window's binary-search bounds without copying every transition.
+export function signalEventPreview(signal,start,end,limit=20){
+  if(!Number.isSafeInteger(limit)||limit<0)throw RangeError('Invalid preview limit')
+  const window=signalEventWindow(signal,start,end), eventCount=window.count+2
+  const events=[]
+  if(limit>0)events.push([String(start),window.initial])
+  if(events.length<limit){
+    for(const change of window.transitions()){
+      events.push(change)
+      if(events.length>=limit)break
+    }
+  }
+  if(events.length<limit)events.push([String(end),null])
+  return {events,eventCount}
+}
+
 // Find an observed change strictly before or after the cursor.
 export function adjacentChange(signals,tick,direction,start,end){
   let best=null

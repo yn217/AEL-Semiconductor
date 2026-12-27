@@ -1,5 +1,5 @@
 import {request as fetch} from '../../services/connection.mjs'
-import {createWaveCursorReader,signalEvents} from './waveform-values.mjs'
+import {createWaveCursorReader,signalEventPreview} from './waveform-values.mjs'
 import {moveWindow,zoomWindow,waveTickAt,waveLaneAt} from './wave-window.mjs'
 import {formatWaveValue} from './wave-radix.mjs'
 import {createWaveRenderCache} from '../../rendering/wave-pixels.mjs'
@@ -253,7 +253,8 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
     ctx.fillStyle='#111b25';ctx.fillRect(0,0,width,height)
     if(!wave){$('wave-table-body').replaceChildren();return}
     const start=BigInt(wave.start), end=BigInt(wave.end), span=end-start||1n
-    if($('wave-table').open)$('wave-table-body').replaceChildren(buildSignalTable(wave.signals.map(sig=>({name:sig.name,width:sig.width,events:signalEvents(sig,start,end)})),(v,w)=>formatWaveValue(v,w,$('radix').value)))
+    if($('wave-table').open)$('wave-table-body').replaceChildren(buildSignalTable(wave.signals.map(sig=>({
+      name:sig.name,width:sig.width,...signalEventPreview(sig,start,end,20)})),(v,w)=>formatWaveValue(v,w,$('radix').value)))
     const px=t=>label+Number((BigInt(t)-start)*1000000n/span)/1000000*(width-label-12)
     ctx.font='12px monospace'
     for(let i=0;i<=5;i++){
