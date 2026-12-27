@@ -95,6 +95,23 @@ class AT02FaultInjection(unittest.TestCase):
         hit = [i for i in res["items"] if i["ops"] == ["evict", "snoop"] and i["relation"] == "same_line"]
         self.assertTrue(hit and all(i["expectationConflict"] and i["expected"] == "unknown" for i in hit))
 
+    def test_single_expectation_not_flagged_as_conflict(self):
+        a = dict(match=dict(ops=["evict", "snoop"], relation="same_line"), outcome="A", anchors=["x"])
+        res = exp.explore(dict(profile="p1", snapshot="s1", operations=list(exp.OPERATIONS), expectations=[a]))
+        hit = [i for i in res["items"] if i["ops"] == ["evict", "snoop"] and i["relation"] == "same_line"]
+        self.assertTrue(hit and all(not i["expectationConflict"] for i in hit))
+
+    def test_read_view_shows_detection_with_evidence(self):
+        def ls(agent, state):
+            return dict(kind="LineState", id=agent, lineRef="L0", agentRef=agent, stateRef=state, **S)
+        bad = view.read_view("s1", "p1", [ls("a0", "W"), ls("a1", "W")], model())
+        inv = bad["analysis"]["lineCoherence"]["invariants"][0]
+        self.assertEqual((inv["status"], inv["invariant"], inv["lineRef"], inv["agents"]),
+                         ("violation", "INV-W", "L0", ["a0", "a1"]))
+        good = view.read_view("s1", "p1", [ls("a0", "W"), ls("a1", "R")], model())
+        self.assertEqual(good["analysis"]["lineCoherence"]["invariants"][0]["status"], "pass")
+        self.assertEqual(view.read_view("s1", "p1", [ls("a0", "W")])["analysis"]["status"], "unknown")
+
 
 class AT03NoConfusion(unittest.TestCase):
     def test_unknown_undefined_out_of_scope_distinct(self):
@@ -135,6 +152,10 @@ class AT04BidirectionalNavigation(unittest.TestCase):
         self.assertTrue(hits, "no Workbench UI for coherency: spec <-> RTL/pattern navigation not implemented")
         panel = (ROOT / "viewer" / "features" / "contracts" / "coherency-contract.mjs").read_text(encoding="utf-8")
         self.assertIn("row.sourceAnchorRefs", panel)
+
+    def test_reverse_navigation_rtl_pattern_to_spec(self):
+        panel = (ROOT / "viewer" / "features" / "contracts" / "coherency-contract.mjs").read_text(encoding="utf-8")
+        self.assertRegex(panel, r"jump\([^)]*'(rtl|pattern)'", "52-AT-04 not implemented: RTL/pattern -> spec jump missing")
 
 
 class AT05Staleness(unittest.TestCase):

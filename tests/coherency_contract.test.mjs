@@ -76,4 +76,25 @@ renderCoherency(doc, provHost, { ...view, timeline: [], litmus: [], lines: [{ li
   { recordId: 'q', agentRef: 'A1', status: 'unknown', reason: 'ref_missing', sourceAnchorRefs: [] }] }] }, { current: 's1' })
 assert.match(provHost.all(e => e.dataset.id === 'p')[0].textContent, /\[承認=approved instance=top\.u0\]/)
 assert.match(provHost.all(e => e.dataset.id === 'q')[0].textContent, /\[承認=未判定 instance=未判定\]/)
+// analysis: detected violations show invariant, line, agents and code; passing items show as pass; absent analysis is 未判定
+const analysisView = { ...view, analysis: { lineCoherence: {
+  model: [{ code: 'PROTOCOL_UNKNOWN' }],
+  invariants: [{ invariant: 'INV-W', kind: 'single_writer', status: 'violation', lineRef: 'L0', agents: ['A0', 'A1'] },
+    { invariant: 'O', kind: 'single_owner', status: 'pass', lineRef: 'L1' }],
+  operations: [{ code: 'TRANSITION_UNDEFINED', status: 'undefined', kind: 'evict', lineRef: 'L0', phase: 'req' }],
+  conflicts: { conflicts: [[0, 1]] }, declarations: [] },
+  memoryOrdering: { status: 'unknown', barriers: [], outcomes: [] } } }
+const aHost = new El('div')
+renderCoherency(doc, aHost, analysisView, { current: 's1' })
+const findings = aHost.all(e => e.dataset.row === 'finding')
+assert.match(findings.find(e => e.dataset.status === 'violation').textContent, /不変条件 INV-W: violation invariant=INV-W line=L0 agents=A0,A1/)
+assert.match(findings.find(e => e.dataset.status === 'pass').textContent, /line=L1/)
+assert.equal(findings.find(e => e.dataset.code === 'TRANSITION_UNDEFINED').dataset.status, 'undefined')
+assert.match(findings.find(e => e.dataset.code === 'TRANSITION_UNDEFINED').textContent, /kind=evict phase=req/)
+assert.match(aHost.all(e => e.dataset.status === 'conflict')[0].textContent, /操作#0 と #1/)
+assert.match(findings.find(e => e.dataset.code === 'PROTOCOL_UNKNOWN').textContent, /モデル: 未判定/)
+assert.equal(findings.find(e => e.dataset.code === 'PROTOCOL_UNKNOWN').dataset.status, 'unknown')
+const noAnalysis = new El('div')
+renderCoherency(doc, noAnalysis, { ...view, analysis: { status: 'unknown', reason: 'model not stated' } }, { current: 's1' })
+assert.equal(noAnalysis.all(e => e.dataset.analysisStatus === 'unknown')[0].textContent, '未判定: model not stated')
 console.log('ok')

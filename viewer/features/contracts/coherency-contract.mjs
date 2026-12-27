@@ -83,6 +83,55 @@ export function renderCoherency(doc, host, view, { current, jump = () => {} }) {
     }
     host.append(sec)
   }
+  if (view && view.analysis !== undefined) renderAnalysis(doc, host, view.analysis)
+}
+
+const evidence = (f) => [
+  f.code && `code=${f.code}`, f.invariant && `invariant=${f.invariant}`,
+  f.lineRef !== undefined && `line=${shown(f.lineRef)}`, f.agents && `agents=${shown(f.agents)}`,
+  f.agentRef && `agent=${f.agentRef}`, f.kind && `kind=${f.kind}`, f.phase && `phase=${f.phase}`,
+  f.reason && `reason=${f.reason}`].filter(Boolean).join(' ')
+
+function findingRow(doc, parent, label, f) {
+  const el = doc.createElement('div')
+  el.dataset.row = 'finding'
+  el.dataset.status = f.status ?? 'unknown'
+  if (f.code) el.dataset.code = f.code
+  el.textContent = `${label}: ${shown(f.status)} ${evidence(f)}`.trimEnd()
+  parent.append(el)
+}
+
+function renderAnalysis(doc, host, analysis) {
+  const sec = doc.createElement('section')
+  sec.dataset.analysis = 'coherency'
+  const h = doc.createElement('h3')
+  h.textContent = '検出結果'
+  sec.append(h)
+  const line = analysis && analysis.lineCoherence
+  if (!line) {
+    const p = doc.createElement('p')
+    p.dataset.analysisStatus = 'unknown'
+    p.textContent = `${UNDECIDED}: ${shown(analysis && analysis.reason)}`
+    sec.append(p)
+  } else {
+    for (const f of line.model || []) findingRow(doc, sec, 'モデル', f)
+    for (const f of line.invariants || []) findingRow(doc, sec, `不変条件 ${shown(f.invariant)}`, f)
+    for (const f of line.operations || []) findingRow(doc, sec, '操作', f)
+    for (const f of line.declarations || []) findingRow(doc, sec, '宣言', f)
+    for (const [i, j] of (line.conflicts && line.conflicts.conflicts) || []) {
+      const el = doc.createElement('div')
+      el.dataset.row = 'finding'
+      el.dataset.status = 'conflict'
+      el.textContent = `同一line競合: 操作#${i} と #${j}`
+      sec.append(el)
+    }
+  }
+  const ordering = analysis && analysis.memoryOrdering
+  if (ordering) {
+    findingRow(doc, sec, 'メモリ順序', { status: ordering.status, reason: ordering.reason })
+    for (const f of ordering.barriers || []) findingRow(doc, sec, 'バリア', f)
+  }
+  host.append(sec)
 }
 
 export function setupCoherency(button, { request, snapshot, currentSnapshot = () => snapshot.snapshotId, jump }) {
