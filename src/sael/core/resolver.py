@@ -140,7 +140,7 @@ def _windows(source, count):
         source.check(stream)
 
 
-def resolve(source, anchor, search=True):
+def resolve(source, anchor, search=True, *, verify_span=False):
     """Return an internal status. 'changed' never authorizes an automatic jump."""
     if anchor["locator"]["type"] != "range":
         return _result("unsupported")
@@ -151,7 +151,9 @@ def resolve(source, anchor, search=True):
     count = span["endLine"] - first + 1
     if count < 1 or count > PAGE or first < 1:
         return _result("unsupported")
-    if snapshot["contentHash"] in (source.hash, source.lf_hash):
+    # A changed document can still contain the exact reviewed range. This
+    # opt-in checks the range hash without changing the stored snapshot.
+    if verify_span or snapshot["contentHash"] in (source.hash, source.lf_hash):
         if span["endLine"] > source.lines:
             return _result("missing")
         try:

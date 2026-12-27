@@ -1874,8 +1874,12 @@ class Model:
             relocate = (art in self.stale and self.records[art].get("artifactKind") == "rtl"
                         and source.stamp[2] <= 1024 * 1024
                         and self.range_anchor_counts.get(art, 0) <= 256)
-            result = resolve(source, r, search=relocate)
-            if result["status"] != "resolved" or (art in self.stale and not relocate):
+            # An unchanged specification range remains valid at its original
+            # coordinates even when another section of the file was edited.
+            # Never relocate specification text implicitly.
+            verify_span = art in self.stale and self.records[art].get("artifactKind") == "spec"
+            result = resolve(source, r, search=relocate, verify_span=verify_span)
+            if result["status"] != "resolved" or (art in self.stale and not (relocate or verify_span)):
                 if result["status"] == "ambiguous":
                     self.ambiguous_anchors.add(rid)
                 status = result["status"]
@@ -1955,7 +1959,7 @@ class Model:
                         self.sv_checked.add(aid)
 
     def resolve_range_batches(self, cancel_event=None):
-        """Validate unchanged range anchors with one scoped reader per artifact.
+        """Validate exact range anchors with one scoped reader per artifact.
 
         Unresolved or unsupported entries still go through check_anchor for
         the normal diagnostics. No source handle survives this pass.
@@ -1966,9 +1970,10 @@ class Model:
             art = r["artifact"]
             if (r["id"] not in self.resolved and r["anchorKind"] == "range"
                     and r["locator"]["type"] == "range" and art in self.sources
-                    and art not in self.stale and self.records[art]["kind"] == "Artifact"
-                    and r["snapshot"]["contentHash"] in
-                    (self.sources[art].hash, self.sources[art].lf_hash)):
+                    and self.records[art]["kind"] == "Artifact"
+                    and ((art in self.stale and self.records[art].get("artifactKind") == "spec")
+                         or (art not in self.stale and r["snapshot"]["contentHash"] in
+                             (self.sources[art].hash, self.sources[art].lf_hash)))):
                 groups[art].append(r)
         for art, anchors in groups.items():
             # Validation results are keyed by anchor ID. Visit source blocks
@@ -1985,7 +1990,7 @@ class Model:
                             (span["endLine"], span["endColumn"])):
                         continue
                     try:
-                        result = resolve(reader, anchor, search=False)
+                        result = resolve(reader, anchor, search=False, verify_span=art in self.stale)
                     except ValueError:
                         continue
                     if result["status"] == "resolved":
