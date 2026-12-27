@@ -170,6 +170,8 @@ def export_review(model, case_id, expectation_id, draft_id, revision, *, impact_
             obligationWork={oid: obligation_states[oid] for oid in obligations.get(rid, [])[:50]
                             if oid in obligation_states},
             obligationCount=len(obligations.get(rid, [])), execution='not_assessed'))
+    impact['linkBasis'] = dict(gaps='direct_anchor', requirements='direct_anchor', obligations='via_requirement',
+                               patterns='via_requirement', rtl='via_requirement', verification='via_requirement')
     impact['remainingWork'] = dict(total=len(standing['requirements']), items=remaining,
                                    truncated=len(standing['requirements']) > len(remaining), status='candidate')
     return dict(format='sael-gap-review-v1', status='draft', diffScope='anchor-snippet',

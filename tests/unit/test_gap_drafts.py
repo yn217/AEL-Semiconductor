@@ -98,6 +98,8 @@ class GapDraftTest(unittest.TestCase):
         self.assertEqual(impact['requirements'], dict(ids=['R1', 'R2'], total=2))
         self.assertEqual(impact['obligations'], dict(ids=['OB1', 'OB2'], total=2))
         self.assertEqual(impact['patterns'], dict(ids=['VP1', 'VP2'], total=2))
+        self.assertEqual(impact['linkBasis']['requirements'], 'direct_anchor')
+        self.assertEqual(impact['linkBasis']['obligations'], 'via_requirement')
         self.assertEqual((impact['rtl']['status'], impact['verification']['status']), ('no_link', 'no_link'))
         self.assertEqual(impact['executed'], 'not_assessed')
 
