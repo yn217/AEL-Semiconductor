@@ -117,7 +117,12 @@ export function setupWorkGuide(context,actions){
       unavailable:'前回の作業情報を読み込めません。ブラウザの保存設定を確認してください。'}
     resumeNotice.textContent=messages[state]||'';resumeNotice.hidden=!messages[state]
   }
-  let started=false, leaving=false, saved=null, savedPanes={}, pending={}, lastQuery=null, timer=0
+  let started=false, leaving=false, revoked=false, saved=null, savedPanes={}, pending={}, lastQuery=null, timer=0
+  globalThis.addEventListener?.('sael:permission-revoked',()=>{
+    revoked=true;clearTimeout(timer);pending={};saved=null;savedPanes={};lastQuery=null
+    try{localStorage.removeItem(key)}catch{}
+    try{sessionStorage.removeItem(key+'.tab');sessionStorage.removeItem(key+'.resume')}catch{}
+  },{once:true})
   try{
     const result=sessions.inspectLatest(), entry=result.session, current=sessions.current()
     showResumeStatus(result.state)
@@ -157,12 +162,12 @@ export function setupWorkGuide(context,actions){
     leaving(){return leaving},
     discard(){pending={}},
     save(query){
-      if(!started)return
+      if(revoked||!started)return
       const safe=resumeQuery(query,context.project,context.profile,context.revision)
       if(safe){lastQuery=safe;this.capture()}
     },
     capture(){
-      if(!started||!lastQuery)return
+      if(revoked||!started||!lastQuery)return
       clearTimeout(timer)
       timer=setTimeout(()=>{
         try{sessions.write(lastQuery,{...actions.positions(),...pending})}catch{}
@@ -170,7 +175,7 @@ export function setupWorkGuide(context,actions){
     },
     flush(){
       clearTimeout(timer)
-      if(started&&lastQuery)try{sessions.write(lastQuery,{...actions.positions(),...pending})}catch{}
+      if(!revoked&&started&&lastQuery)try{sessions.write(lastQuery,{...actions.positions(),...pending})}catch{}
     },
     peek(id,art,hash){
       const pane=pending[id]

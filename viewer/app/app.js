@@ -60,7 +60,11 @@ import {keepSelectionVisible} from '../state/keep-selection.mjs'
 import {dirtyRowRuns,restoreSourceJump,validSourceJumpSpan,changedHighlightRows,rtlPreviewMode,preferRtlEndpoint,comparisonSourceFile,verificationPreviewMode,candidatePreviewOwner,createSvContextCache,createDetachedWindowCache,slidingSourceFirst,renderSourceMetadataFailure,withPrimaryRange,includePrimaryPaint,createDefaultArtifactLookup,initialRequirement} from '../features/spec-rtl/source-window.mjs'
 window.dispatchEvent(new Event('sael:modules-ready'))
 const $ = id => document.getElementById(id)
+let accessRevoked=false
 window.addEventListener('sael:permission-revoked',()=>{
+  accessRevoked=true
+  try{sessionStorage.removeItem('sael.source-reload')}catch{}
+  window.history.replaceState(null,'',location.pathname+location.search)
   const panel=document.createElement('main');panel.className='permission-revoked'
   const heading=document.createElement('h1');heading.textContent='アクセス権限が失効しました'
   const message=document.createElement('p');message.textContent='表示中の内容を閉じました。再読み込みして接続を確認してください。'
@@ -1946,7 +1950,7 @@ for(const event of ['pointerdown','keydown','wheel','touchstart']){
 const historySession=crypto.randomUUID()
 let historySerial=0
 function bookmark(push=false, key=null){
-  if(!snapshot.snapshotId||pendingMissingRequirement)return
+  if(accessRevoked||!snapshot.snapshotId||pendingMissingRequirement)return
   const url=new URLSearchParams({project:snapshot.projectId,profile:snapshot.profileId,
     req:current.id,rev:snapshot.snapshotId})
   if(follow)url.set('follow','1')
@@ -1989,6 +1993,7 @@ function storeScroll(){
   }
 }
 function recordView(jump){
+  if(accessRevoked)return
   lastJump=jump
   if(!restoring){
     const prev=visits[pos]
@@ -2072,7 +2077,7 @@ async function restore(index){
   scheduleRender(view.tabId||view.specTabId?undefined:view.jump)
 }
 window.addEventListener('pagehide',()=>{
-  if(workGuide.leaving())return
+  if(accessRevoked||workGuide.leaving())return
   bookmark();workGuide.flush();storeScroll()
   const positions={}
   for(const [id,p] of Object.entries(visits[pos]?.sourcePositions||{})){
@@ -2084,6 +2089,7 @@ window.addEventListener('pagehide',()=>{
   }catch{}
 })
 window.addEventListener('popstate',event=>{
+  if(accessRevoked){window.history.replaceState(null,'',location.pathname+location.search);return}
   const index=visits.findIndex(view=>view.key===event.state?.saelView)
   if(index>=0){if(index!==pos)restore(index)}
   else location.reload() // Recover from the URL when the in-memory history expired.
