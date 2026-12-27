@@ -1,0 +1,13 @@
+{
+  "cases": [
+    {"id": "G1", "status": "ok", "candidates": [
+      {"key": "R1", "provenance": {"anchorExists": true, "digestMatch": true}},
+      {"key": "X1", "provenance": {"anchorExists": true, "digestMatch": true}},
+      {"key": "Z9", "provenance": {"anchorExists": false, "digestMatch": true}}
+    ]},
+    {"id": "G2", "status": "not_run", "candidates": []},
+    {"id": "CTL1", "status": "ok", "candidates": [
+      {"key": "Z1", "provenance": {"anchorExists": true, "digestMatch": true}}
+    ]}
+  ]
+}
