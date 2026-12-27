@@ -1,5 +1,11 @@
 const labels={not_assessed:'未評価',candidate:'候補',applicable:'適用',NA:'承認済み対象外',conflict:'競合'}
 
+export function planGridStep(row,col,key,rowCount,colCount){
+  const delta={ArrowUp:[-1,0],ArrowDown:[1,0],ArrowLeft:[0,-1],ArrowRight:[0,1]}[key]
+  if(!delta||!rowCount||!colCount)return null
+  return [Math.max(0,Math.min(rowCount-1,row+delta[0])),Math.max(0,Math.min(colCount-1,col+delta[1]))]
+}
+
 // Ordinals are decimal strings because the Cartesian space may exceed Number's precision.
 export function validPartitionOrdinal(value,total){
   return typeof value==='string'&&typeof total==='string'&&/^(0|[1-9][0-9]{0,255})$/.test(value)&&
@@ -110,6 +116,25 @@ export function setupVerificationPlan(button,{request,snapshot,openRequirement,o
           td.append(control);tr.append(td)
         }
         $('tbody').append(tr)
+      }
+      // Arrow keys move between adjacent viewpoint cells. Tab remains available
+      // for the requirement links and the review controls.
+      const gridRows=[...$('tbody').rows].map(tr=>[...tr.cells].slice(1).map(td=>td.querySelector('button')))
+      let activeCell=gridRows[0]?.[0]
+      for(const [r,controls] of gridRows.entries())for(const [c,control] of controls.entries()){
+        control.tabIndex=control===activeCell?0:-1
+        control.addEventListener('focus',()=>{
+          if(activeCell)activeCell.tabIndex=-1
+          activeCell=control;control.tabIndex=0
+        })
+        control.addEventListener('keydown',event=>{
+          const next=planGridStep(r,c,event.key,gridRows.length,controls.length)
+          if(!next)return
+          event.preventDefault()
+          const target=gridRows[next[0]]?.[next[1]]
+          target?.focus()
+          target?.scrollIntoView({block:'nearest',inline:'nearest'})
+        })
       }
       following=result.nextCursor;$('[data-next]').disabled=!following
     }catch(error){if(!active.signal.aborted)$('[role=status]').textContent=error.message}
