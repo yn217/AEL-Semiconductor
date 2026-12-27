@@ -760,7 +760,7 @@ def check_configuration_records(records):
     errors, by_id = [], {}
     for index, record in enumerate(records):
         kind = record.get("kind") if isinstance(record, dict) else None
-        validator = configuration_validators().get(kind)
+        validator = configuration_validators().get(kind) if isinstance(kind, str) else None
         if validator is None:
             errors.append(dict(index=index, rule="unknown-kind", message="unknown configuration record kind"))
             continue
