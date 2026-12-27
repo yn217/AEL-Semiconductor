@@ -15,7 +15,7 @@ RESULTS = {"NOT_RUN", "RUNNING", "PASS", "FAIL", "BLOCKED", "ERROR", "TIMEOUT",
 MANIFEST_FIELDS = ("runId", "commitSha", "specRevision", "fixtureDigest", "environment", "browser",
                    "testVersion", "seed", "startedAt", "finishedAt", "commands", "obligationIds", "result")
 SEVERITIES = {"critical", "major", "minor"}
-BLOCKING = {"FAIL", "UNKNOWN", "STALE", "BLOCKED", "NOT_RUN", "ERROR", "TIMEOUT", "RUNNING"}
+BLOCKING = {"FAIL", "FLAKY", "UNKNOWN", "STALE", "BLOCKED", "NOT_RUN", "ERROR", "TIMEOUT", "RUNNING"}
 DIGEST = re.compile(r"[a-f0-9]{64}")
 RANGE_ONLY = re.compile(r"^\s*[A-Za-z-]*\d+\s*[-〜~]\s*[A-Za-z-]*\d+\s*$")
 
@@ -61,9 +61,23 @@ def validate_manifest(run):
         problems.append("PASS without evidence digest")
     if result in {"FAIL", "ERROR", "TIMEOUT", "BLOCKED"} and _blank(run.get("failureReason")):
         problems.append("failure reason required")
-    attempts = run.get("attempts") or []
-    if result == "PASS" and any(a.get("result") != "PASS" for a in attempts) and run.get("flaky") is not True:
+    attempts = run.get("attempts", [])
+    if not isinstance(attempts, list) or any(not isinstance(a, dict) for a in attempts):
+        problems.append("invalid attempt history")
+        attempts = []
+    if attempts:
+        terminal = {"PASS", "FAIL", "ERROR", "TIMEOUT", "BLOCKED"}
+        if any(a.get("result") not in terminal for a in attempts):
+            problems.append("invalid attempt result")
+        if any(a.get("result") != "PASS" and _blank(a.get("failureReason")) for a in attempts):
+            problems.append("attempt failure reason required")
+        if result in terminal and attempts[-1].get("result") != result:
+            problems.append("final attempt does not match result")
+    had_failure = any(a.get("result") != "PASS" for a in attempts)
+    if result == "PASS" and had_failure and run.get("flaky") is not True:
         problems.append("retry success must be marked flaky and keep first failure")
+    if result == "PASS" and run.get("flaky") is True and not (len(attempts) >= 2 and had_failure):
+        problems.append("flaky PASS requires failure history")
     return problems
 
 
@@ -76,6 +90,8 @@ def effective_result(obligation, run):
     result = run.get("result", "NOT_RUN")
     if run.get("specRevision") != obligation.get("specRevision"):
         return "STALE"
+    if result == "PASS" and run.get("flaky") is True:
+        return "FLAKY"
     return result
 
 
@@ -96,8 +112,10 @@ def coverage(obligations, runs, approvals=(), provisional=False):
             continue
         run, valid = latest[oid]
         status = run.get("result", "NOT_RUN") if valid else "UNKNOWN"
+        if status == "PASS" and run.get("flaky") is True:
+            status = "FLAKY"
         results[oid] = "STALE" if valid and run.get("specRevision") != o.get("specRevision") else status
-    executed = {i for i, r in results.items() if r in {"PASS", "FAIL", "STALE", "ERROR", "TIMEOUT"}}
+    executed = {i for i, r in results.items() if r in {"PASS", "FLAKY", "FAIL", "STALE", "ERROR", "TIMEOUT"}}
     passed = {i for i, r in results.items() if r == "PASS"}
     from release_gate import identified_human_approval
     revisions = {o["obligationId"]: o.get("specRevision") for o in obligations}

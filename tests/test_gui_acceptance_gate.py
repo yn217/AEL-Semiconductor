@@ -84,9 +84,16 @@ class GateTest(unittest.TestCase):
         self.assertIn("PASS without evidence digest", gate.validate_manifest(run(["O1"], logDigest=None)))
         self.assertIn("failure reason required", gate.validate_manifest(run(["O1"], "FAIL")))
         self.assertIn("invalid result", gate.validate_manifest(run(["O1"], "OK")))
-        retry = run(["O1"], attempts=[{"result": "FAIL"}, {"result": "PASS"}])
+        retry = run(["O1"], attempts=[{"result": "FAIL", "failureReason": "assertion"}, {"result": "PASS"}])
         self.assertTrue(gate.validate_manifest(retry))
         self.assertEqual(gate.validate_manifest({**retry, "flaky": True}), [])
+        flaky = {**retry, "flaky": True}
+        self.assertEqual(gate.coverage([ob("O1")], [flaky])["results"]["O1"], "FLAKY")
+        self.assertFalse(gate.coverage([ob("O1")], [flaky])["closable"])
+        self.assertIn("flaky PASS requires failure history", gate.validate_manifest(run(["O1"], flaky=True)))
+        self.assertIn("invalid attempt history", gate.validate_manifest(run(["O1"], attempts=["PASS"])))
+        self.assertIn("final attempt does not match result", gate.validate_manifest(
+            run(["O1"], attempts=[{"result": "FAIL", "failureReason": "timeout"}])))
 
     def test_coverage_separates_sets_and_stale(self):
         obs = [ob("O1"), ob("O2"), ob("O3"), ob("O4")]
