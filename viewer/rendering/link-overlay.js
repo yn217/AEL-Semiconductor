@@ -1,4 +1,5 @@
 import {visibleSpanElements,sourceRangePoint,invalidateSourceRange,visibleSourceLines,sourceViewportBounds,createRowGeometry,createTextGeometry,createTraceResolutionCache,groupTraceEndpoints,groupSourceRows,traceGutterGeometry} from './trace-edges.mjs'
+import {clipTraceViewport} from './trace-viewport.mjs'
 export function traceFrameKey(epoch,stacked,height,rects,panes){
   return [epoch,stacked,height,...rects.flatMap(r=>[r.left,r.top,r.width,r.height]),
     ...panes.flatMap(p=>[p.scrollLeft,p.scrollTop,p.scrollWidth,p.scrollHeight])].join('/')
@@ -168,7 +169,23 @@ export function setupLinkOverlay(){
   document.body.append(svg)
   let enabled=true, frame=0, lastGeometry='', compareVisible=false, compareGeometry='', indexPending=0, indexError=false
   let geometryEpoch=0,lastTraceFrame=''
-  let hasOverflow=false
+  let hasOverflow=false,overflowGeometry=''
+  function display(element,value){
+    if(element.style.display!==value)element.style.display=value
+  }
+  function drawOverflow(value,a,b,stacked,side){
+    setOverflow(value)
+    display(overflow,value?'':'none')
+    if(!value)return
+    const x=stacked?Math.min(a.right,b.right)-14:(side?a.right+b.left:a.left+b.right)/2
+    const y=stacked?(a.bottom+b.top)/2:Math.max(a.top,b.top)+14
+    const anchor=stacked?'end':'middle',key=[x,y,anchor].join('/')
+    if(key===overflowGeometry)return
+    overflowGeometry=key
+    overflow.textContent='…'
+    overflow.setAttribute('x',x);overflow.setAttribute('y',y)
+    overflow.setAttribute('text-anchor',anchor)
+  }
   function setOverflow(value){
     if(hasOverflow===value)return
     hasOverflow=value
@@ -180,14 +197,16 @@ export function setupLinkOverlay(){
   const traceResolution=createTraceResolutionCache()
   const patternResolution=createTraceResolutionCache(16)
   function clearResolutions(){traceResolution.clear();patternResolution.clear()}
-  function hide(){
+  function hide(overflowed=false){
     lastTraceFrame=''
-    setOverflow(false)
-    path.style.display='none'
-    overflow.style.display='none'
-    button.title=indexPending?'関連線の索引を準備中':indexError?'関連線の索引を取得できませんでした':'表示中の関連範囲を線で結びます'
-    for(const dot of dots)dot.style.display='none'
-    svg.style.display=compareVisible?'':'none'
+    setOverflow(overflowed)
+    display(path,'none')
+    display(overflow,'none')
+    const title=overflowed?'関連線の一部を省略しました。関連箇所一覧で確認できます。':
+      indexPending?'関連線の索引を準備中':indexError?'関連線の索引を取得できませんでした':'表示中の関連範囲を線で結びます'
+    if(button.title!==title)button.title=title
+    for(const dot of dots)display(dot,'none')
+    display(svg,compareVisible?'':'none')
     lastGeometry=''
   }
   function drawCompare(){
@@ -229,16 +248,20 @@ export function setupLinkOverlay(){
     drawCompare()
     if(!enabled){updateDirections();hide();return}
     const left=panes[0], right=panes[1].hidden?panes[2]:panes[1]
-    const a=left.getBoundingClientRect(), b=right.getBoundingClientRect()
+    const viewport={left:0,top:0,right:innerWidth,bottom:innerHeight}
+    const leftRect=left.getBoundingClientRect(), rightRect=right.getBoundingClientRect()
+    const a=clipTraceViewport(leftRect,viewport), b=clipTraceViewport(rightRect,viewport)
     if(traceState?.rtl||traceState?.pattern){
       // Resize/scroll observers may schedule several frames for the same
       // mounted rows. Reuse the rendered connectors until geometry changes.
       const target=traceState.rtl?right:panes[2]
-      const bounds=target===right?b:target.getBoundingClientRect()
-      const key=(traceState.rtl?'rtl/':'pattern/')+traceFrameKey(geometryEpoch,
-        workspace.classList.contains('stacked'),innerHeight,[a,bounds],[left,target])
+      const targetRect=target===right?rightRect:target.getBoundingClientRect()
+      const bounds=target===right?b:clipTraceViewport(targetRect,viewport)
+      const key=(traceState.rtl?'rtl/':'pattern/')+innerWidth+'/'+traceFrameKey(geometryEpoch,
+        workspace.classList.contains('stacked'),innerHeight,[leftRect,targetRect],[left,target])
       if(key===lastTraceFrame)return
       lastTraceFrame=key
+      if(!a.width||!a.height||!bounds.width||!bounds.height){updateDirections(null);hide();return}
       if(traceState.rtl)drawTraces(left,right,a,bounds)
       else drawPattern(left,target,a,bounds)
     }
@@ -293,14 +316,7 @@ export function setupLinkOverlay(){
     const target={x:stacked?Math.min(rect.right,b.right):side?b.left:b.right,y:(top+bottom)/2}
     const paths=patternConnectorPaths(sources,target,a,b,stacked,side)
     if(!paths.length){hide();return}
-    setOverflow(overflowed)
-    overflow.style.display=overflowed?'':'none'
-    if(overflowed){
-      overflow.textContent='…'
-      overflow.setAttribute('x',stacked?Math.min(a.right,b.right)-14:(side?a.right+b.left:a.left+b.right)/2)
-      overflow.setAttribute('y',stacked?(a.bottom+b.top)/2:Math.max(a.top,b.top)+14)
-      overflow.setAttribute('text-anchor',stacked?'end':'middle')
-    }
+    drawOverflow(overflowed,a,b,stacked,side)
     const geometry=JSON.stringify([paths,sources,target,overflowed,reference.id,reference.state])
     if(geometry===lastGeometry)return
     lastGeometry=geometry
@@ -395,21 +411,10 @@ export function setupLinkOverlay(){
       }
     }
     if(!paths.length){
-      hide()
-      if(overflowed){
-        setOverflow(true)
-        button.title='関連線の一部を省略しました。関連箇所一覧で確認できます。'
-      }
+      hide(overflowed)
       return
     }
-    setOverflow(overflowed)
-    overflow.style.display=overflowed?'':'none'
-    if(overflowed){
-      overflow.textContent='…'
-      overflow.setAttribute('x',stacked?Math.min(a.right,b.right)-14:(side?a.right+b.left:a.left+b.right)/2)
-      overflow.setAttribute('y',stacked?(a.bottom+b.top)/2:Math.max(a.top,b.top)+14)
-      overflow.setAttribute('text-anchor',stacked?'end':'middle')
-    }
+    drawOverflow(overflowed,a,b,stacked,side)
     button.title=indexPending?'関連線の索引を準備中':indexError?'関連線の索引を取得できませんでした':
       '要求とRTLのTrace単位の関連。個別範囲の一対一対応は示しません。'+(overflowed?' 一部省略。関連箇所一覧で確認できます。':'')
     const geometry=JSON.stringify([paths,endpoints])
