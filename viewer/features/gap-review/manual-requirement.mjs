@@ -631,6 +631,23 @@ export async function openManualRequirement(snapshot,file,range,store){
       title.textContent=label;content.textContent=value;content.style.whiteSpace='pre-wrap';section.append(title,content);panes.append(section)
     }
     summary.replaceChildren(panes)
+    const provenance=document.createElement('p')
+    provenance.textContent='原文 '+file.path+' · '+startLine+':'+startColumn+'–'+endLine+':'+endColumn+
+      ' · snapshot '+snapshot.snapshotId+' · profile '+snapshot.profileId
+    summary.append(provenance)
+    const reviewNotes=document.createElement('section'), noteTitle=document.createElement('strong')
+    noteTitle.textContent='確認事項'
+    reviewNotes.append(noteTitle)
+    const notes=[]
+    if(!body.condition)notes.push('適用条件は未記録です。原文に条件があるか確認してください。')
+    for(const item of body.acceptance){
+      if(!item.timing)notes.push(item.id+' · 観測時点が未記録')
+      if(!item.observables.length)notes.push(item.id+' · 観測対象が未記録')
+      if(!item.exceptions.length)notes.push(item.id+' · 例外の記載なし。対象外か未確認かを確認してください。')
+    }
+    notes.push('要求文と受入条件が原文から支持されるか確認してください。RTLから期待値を補完しません。')
+    for(const message of notes){const p=document.createElement('p');p.textContent=message;reviewNotes.append(p)}
+    summary.append(reviewNotes)
     if(body.revises){
       const prior=store?.get(body.revises)
       if(prior?.kind!=='Requirement'){
