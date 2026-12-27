@@ -36,6 +36,10 @@ class ConflictHold:
         self._ledgers[target] = TargetLedger(target, input_version)
 
     def submit(self, cand):
+        if not isinstance(cand, Candidate) or any(
+                not isinstance(v, str) or not v.strip()
+                for v in (cand.candidate_id, cand.target, cand.input_version, cand.result_digest, cand.agent)):
+            raise ValueError("candidate identity, version, digest and agent are required")
         ledger = self._ledgers.get(cand.target)
         if ledger is None:
             raise ValueError("unknown target")
