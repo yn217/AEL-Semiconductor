@@ -9,10 +9,13 @@ PVT = dict(process="tt", voltage="0.8", temperature="85")
 CLK = dict(clockRef="CLK", frequency="1000")
 
 
+MEASUREMENT = dict(warmup="10us", start="0", end="100us", includeIncomplete=False)
+
+
 def win(wid="W1", env="soc", **kw):
     a = dict(snapshot_id="S1", profile_id="P1", pvt=PVT, clock=CLK, load="sat", environment=env)
     a.update(kw)
-    return ew.make_window(wid, **a)
+    return ew.bind_measurement(ew.make_window(wid, **a), MEASUREMENT)
 
 
 class EvaluationWindowTest(unittest.TestCase):

@@ -11,14 +11,17 @@ PVT = dict(process="tt", voltage="0.8", temperature="85")
 CLK = dict(clockRef="CLK", frequency="1000")
 
 
+MEASUREMENT = dict(warmup="10us", start="0", end="100us", includeIncomplete=False)
+
+
 def win(env="soc", **kw):
     a = dict(snapshot_id="S1", profile_id="P1", pvt=PVT, clock=CLK, load="sat", environment=env)
     a.update(kw)
-    return ew.make_window("W", **a)
+    return ew.bind_measurement(ew.make_window("W", **a), MEASUREMENT)
 
 
 def perf_data(window, **meas):
-    m = dict(id="M1", metricRef="bw", aggregation="mean", unit="MB/s", value="30", sampleCount=5,
+    m = dict(id="M1", kind="measured", metricRef="bw", aggregation="mean", unit="MB/s", value="30", sampleCount=5,
              snapshot="S1", profile="P1", windowKey=window["key"], environment=window["environment"])
     m.update(meas)
     return dict(budgets=[dict(id="B1", metricRef="bw", limit="20", comparison=">=", aggregation="mean", unit="MB/s")],

@@ -71,6 +71,45 @@ class AxiWriteArbiterFixtureTest(unittest.TestCase):
         self.assertEqual(records('patterns')['VP-AWA-02']['requirements'], ['REQ-AWA-002'])
         self.assertEqual(records('patterns')['VP-AWA-05']['requirements'], ['REQ-AWA-004'])
 
+    def test_fx04_hold_patterns_link_stimulus_and_checkpoint_to_test_source(self):
+        self.assert_linked({
+            ('VP-AWA-02', 'ST-01'): ('stimulus', 'm_awready'),
+            ('VP-AWA-02', 'CP-01'): ('check', 'AWVALID or payload changed before AWREADY'),
+            ('VP-AWA-05', 'ST-01'): ('stimulus', 'm_wready'),
+            ('VP-AWA-05', 'CP-01'): ('check', 'WVALID, data or WLAST changed before WREADY'),
+        })
+
+    def test_fx03_patterns_link_stimulus_and_checkpoint_to_test_source(self):
+        self.assert_linked({
+            ('VP-AWA-01', 'ST-01'): ('stimulus', 's_awvalid[i]'),
+            ('VP-AWA-01', 'CP-01'): ('check', 'round robin expects'),
+            ('VP-AWA-04', 'ST-01'): ('stimulus', 's_wvalid[i]'),
+            ('VP-AWA-04', 'CP-01'): ('check', 'outside its W phase'),
+            ('VP-AWA-06', 'ST-01'): ('stimulus', 's_wlast[i]'),
+            ('VP-AWA-06', 'CP-01'): ('check', 'WLAST does not match AWLEN'),
+            ('VP-AWA-07', 'ST-01'): ('stimulus', 's_bready[i]'),
+            ('VP-AWA-07', 'CP-01'): ('check', 'BVALID to initiator'),
+        })
+
+    def assert_linked(self, expected):
+        anchors = records('anchors')
+        lines = (BASE / 'verif/axi_write_arbiter_smoke_tb.sv').read_text('utf8').split('\n')
+        linked = {}
+        for trace in records('traces').values():
+            if trace['relation'] in ('realized_by', 'observed_by') and trace['to']['id'] == 'ART-TEST':
+                key = (trace['from']['id'], trace['from'].get('fieldId'))
+                if key in expected:
+                    linked[key] = trace
+        self.assertEqual(set(linked), set(expected))
+        for key, (role, needle) in expected.items():
+            trace = linked[key]
+            self.assertEqual(trace['role'], role, key)
+            self.assertEqual(len(trace['anchors']), 1, key)
+            span = anchors[trace['anchors'][0]['anchorId']]['snapshot']['span']
+            self.assertEqual(span['startLine'], span['endLine'], key)
+            text = lines[span['startLine'] - 1][span['startColumn'] - 1:span['endColumn'] - 1]
+            self.assertIn(needle, text, key)
+
 
 class AxiWriteArbiterVersionedEvidence(unittest.TestCase):
     """REQ-AWA-002 / VP-AWA-02 / CP-01 in an isolated copy; the committed fixture stays evidence-free."""
@@ -166,6 +205,16 @@ class AxiWriteArbiterVersionedEvidence(unittest.TestCase):
         report = json.loads(result.stdout)
         self.assertFalse(report['complete'])
         self.assertTrue(any('Source hash changed' in d['message'] for d in report['diagnostics']), result.stdout[:1500])
+
+    def test_edited_stimulus_source_makes_fx04_links_stale(self):
+        tb = self.root / 'verif/axi_write_arbiter_smoke_tb.sv'
+        tb.write_text('// shifted\n' + tb.read_text('utf8'), encoding='utf8', newline='\n')
+        result = subprocess.run([sys.executable, 'sael.py', '--project', str(self.root), '--format', 'json',
+                                 'check'], cwd=ROOT, capture_output=True, text=True, encoding='utf8', timeout=60)
+        report = json.loads(result.stdout)
+        self.assertFalse(report['complete'])
+        changed = [d for d in report['diagnostics'] if 'Source hash changed' in d['message']]
+        self.assertTrue(any(d['entityId'] == 'ART-TEST' for d in changed), result.stdout[:1500])
 
     def test_committed_fixture_has_no_runs_or_evidence(self):
         self.assertFalse((BASE / '.sael/runs').exists())

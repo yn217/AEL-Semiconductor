@@ -125,7 +125,9 @@ class PowerContract(unittest.TestCase):
         records[3]["steps"][1]["after"] = ["ST-NOPE"]
         records.append(copy.deepcopy(records[1]))
         found = pc.check_bundle(records, "SNAP1", "PROF1")
-        self.assertEqual(sorted(codes(found)), ["DANGLING_REF", "DANGLING_STEP", "DUPLICATE_ID", "KIND_MISMATCH"])
+        self.assertEqual(sorted(codes(found)), ["DANGLING_REF"] * 3 + ["DANGLING_STEP", "DUPLICATE_ID", "KIND_MISMATCH"])
+        refs = sorted(f["ref"] for f in found if f["code"] == "DANGLING_REF")
+        self.assertEqual(refs, ["PS-MISSING", "PS-ON", "PS-ON"])
 
     def test_transition_must_reference_power_states(self):
         records = bundle()

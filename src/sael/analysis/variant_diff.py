@@ -85,19 +85,23 @@ def split_evidence(profile, result, evidence):
 
 
 def reuse_proposals(evidence, target_profile, target_result, obligations):
-    """One proposal per (evidence, obligation). Same profile + same digest is a redisplay; any other profile is
-    'unverified' unless a proof or review ref and assumption mappings are given for that obligation."""
+    """One proposal per (evidence, obligation). Same profile + same digest is a redisplay; an unknown dependency
+    identity on either side is 'dependency_unknown'; any other profile is 'unverified' unless a proof or review ref
+    and assumption mappings are given for that obligation."""
     out = []
     for item in evidence:
         for ob in obligations:
+            ex = (item.get("reuse") or {}).get(ob) or {}
             same = item.get("profile") == target_profile and item.get("configDigest") == target_result.get("configDigest") \
                 and target_result.get("configDigest") is not None
             if same:
                 status = "same_input_redisplay"
+            elif item.get("configDigest") is None or target_result.get("configDigest") is None:
+                status = "dependency_unknown"
             else:
-                ex = (item.get("reuse") or {}).get(ob) or {}
                 proven = (ex.get("proofRef") or ex.get("reviewRef")) and ex.get("assumptionMappingRefs")
                 status = "derived_reviewed" if proven else "unverified"
             out.append(dict(sourceEvidenceRef=item["id"], targetProfileRef=target_profile, obligationRef=ob,
-                            status=status, sourceProfile=item.get("profile")))
+                            status=status, sourceProfile=item.get("profile"),
+                            dependencyClosureDigest=ex.get("dependencyClosureDigest")))
     return out

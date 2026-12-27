@@ -73,7 +73,7 @@ class ViewerWiring(unittest.TestCase):
         self.assertIn("features/contracts/performance-contract.mjs", app)
         self.assertIn("setupPerformanceContract", app)
         self.assertTrue((ROOT / "viewer" / "features" / "contracts" / "performance-contract.mjs").exists())
-        self.assertIn("performance-contract.mjs", (ROOT / "viewer_paths.py").read_text(encoding="utf-8"))
+        self.assertIn("performance-contract.mjs", (ROOT / "src" / "sael" / "server" / "viewer_paths.py").read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":

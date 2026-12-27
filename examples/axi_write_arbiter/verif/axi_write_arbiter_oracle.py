@@ -28,6 +28,7 @@ class Oracle:
         self.violations = []
         self.phase, self.owner, self.payload = "IDLE", None, None
         self.beats, self.ptr, self.stopped = 0, 0, False
+        self.w_stall, self.b_stall = None, None
 
     def _chk(self, cyc, cp, refs, expected, actual):
         self.results.append({"checkpointId": cp, "requirementRefs": refs, "cycle": cyc,
@@ -52,6 +53,7 @@ class Oracle:
                "s_bvalid": [0, 0], "m_bready": 0}, {k: e[k] for k in keys})
             self.phase, self.owner, self.payload = "IDLE", None, None
             self.beats, self.ptr, self.stopped = 0, 0, False
+            self.w_stall, self.b_stall = None, None
             return
         if self.stopped:
             return
@@ -82,6 +84,10 @@ class Oracle:
                 self.phase, self.beats = "W", 0
         elif self.phase == "W":
             o = self.owner
+            if self.w_stall is not None and e["s_wvalid"][o] and e["s_w"][o] == self.w_stall:
+                c(cyc, "w-stall-hold", ["REQ-AWA-004"], {"m_wvalid": 1, "m_w": self.w_stall},
+                  {"m_wvalid": e["m_wvalid"], "m_w": e["m_w"]})
+            self.w_stall = e["s_w"][o] if e["s_wvalid"][o] and not e["m_wready"] else None
             exp_ready = [0, 0]
             exp_ready[o] = e["m_wready"]
             c(cyc, "w-ready-owner-only", ["REQ-AWA-003"], exp_ready, e["s_wready"])
@@ -101,6 +107,12 @@ class Oracle:
                     self.phase = "B"
         elif self.phase == "B":
             o = self.owner
+            if self.b_stall is not None:
+                hold = [0, 0]
+                hold[o] = 1
+                c(cyc, "b-stall-hold", ["REQ-AWA-005"], {"s_bvalid": hold, "m_bid": self.b_stall},
+                  {"s_bvalid": e["s_bvalid"], "m_bid": e["m_bid"]})
+            self.b_stall = e["m_bid"] if e["m_bvalid"] and not e["s_bready"][o] else None
             exp_bv = [0, 0]
             exp_bv[o] = e["m_bvalid"]
             c(cyc, "b-routed-to-owner", ["REQ-AWA-005"],

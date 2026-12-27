@@ -100,6 +100,19 @@ class VariantDiffTests(unittest.TestCase):
         self.assertEqual([x["status"] for x in got], ["derived_reviewed", "unverified"])
         self.assertEqual(ev[0]["profile"], "w8")
 
+    def test_reuse_without_dependency_identity_is_not_reusable(self):
+        no_source_digest = [dict(id="E1", profile="w8")]
+        self.assertEqual(variant_diff.reuse_proposals(no_source_digest, "w16", dict(configDigest="d2"), ["O1"])[0]["status"],
+                         "dependency_unknown")
+        ev = [dict(id="E1", profile="w8", configDigest="d1")]
+        self.assertEqual(variant_diff.reuse_proposals(ev, "w16", dict(), ["O1"])[0]["status"], "dependency_unknown")
+
+    def test_reuse_proposal_carries_dependency_closure_digest(self):
+        ev = [dict(id="E1", profile="w8", configDigest="d1",
+                   reuse={"O1": dict(reviewRef="REV1", assumptionMappingRefs=["M1"], dependencyClosureDigest="c1")})]
+        got = variant_diff.reuse_proposals(ev, "w16", dict(configDigest="d2"), ["O1"])[0]
+        self.assertEqual((got["status"], got["dependencyClosureDigest"]), ("derived_reviewed", "c1"))
+
     def test_parameter_diagnostics(self):
         codes = lambda b: [d["code"] for d in variant_diff.parameter_diagnostics([b])]
         self.assertEqual(codes(dict(instance="top", parameter="W", value="0", widthOf="a")), ["zero_width"])

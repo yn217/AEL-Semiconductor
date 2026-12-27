@@ -16,6 +16,15 @@ def check():
     return json.loads(result.stdout)
 
 
+def span_text(data, span):
+    lines = data.decode('utf8').replace('\r\n', '\n').split('\n')
+    first, last = span['startLine'] - 1, span['endLine'] - 1
+    if first == last:
+        return lines[first][span['startColumn'] - 1:span['endColumn'] - 1]
+    return '\n'.join([lines[first][span['startColumn'] - 1:]] + lines[first + 1:last]
+                     + [lines[last][:span['endColumn'] - 1]])
+
+
 class NocCreditFixtureTest(unittest.TestCase):
     def test_draft_records_resolve_without_claiming_approval(self):
         report = check()
@@ -53,6 +62,22 @@ class NocCreditFixtureTest(unittest.TestCase):
                 text = '\n'.join([lines[first][span['startColumn'] - 1:]] + lines[first + 1:last]
                                  + [lines[last][:span['endColumn'] - 1]])
             self.assertEqual(sha256(text.encode()).hexdigest(), anchor['locator']['textHash'], anchor['id'])
+
+    def test_sva_artifact_is_traced_to_requirements_at_checked_assertions(self):
+        import model_loader
+        model = model_loader.load(PROJECT)
+        data = (PROJECT / 'verif/noc_credit_sva.sv').read_bytes()
+        expected = {'REQ-NOC-002': 'a_send_needs_ledger_credit:', 'REQ-NOC-004': 'a_owner_keep:',
+                    'REQ-NOC-005': 'a_release:'}
+        found = {}
+        for trace in model.by_kind['Trace']:
+            if trace['relation'] == 'verified_by' and trace['to']['id'] == 'ART-SVA-NOC':
+                anchor_id = trace['anchors'][0]['anchorId']
+                anchor = json.loads((PROJECT / '.sael/anchors' / (anchor_id + '.json')).read_text(encoding='utf8'))
+                found[trace['from']['id']] = span_text(data, anchor['snapshot']['span'])
+        self.assertEqual(set(found), set(expected))
+        for req, label in expected.items():
+            self.assertIn(label, found[req], req)
 
 
 class NocCreditVersionedEvidence(unittest.TestCase):
@@ -173,6 +198,25 @@ class NocCreditVersionedEvidence(unittest.TestCase):
         report = json.loads(result.stdout)
         self.assertFalse(report['complete'])
         self.assertTrue(any('Source hash changed' in d['message'] for d in report['diagnostics']), result.stdout[:1500])
+
+    def test_edited_sva_marks_sva_artifact_stale(self):
+        sva = self.root / 'verif/noc_credit_sva.sv'
+        sva.write_text('// edited\n' + sva.read_text('utf8'), encoding='utf8', newline='\n')
+        result = subprocess.run([sys.executable, 'sael.py', '--project', str(self.root), '--format', 'json',
+                                 'check'], cwd=ROOT, capture_output=True, text=True, encoding='utf8', timeout=120)
+        report = json.loads(result.stdout)
+        self.assertFalse(report['complete'])
+        self.assertTrue(any('Source hash changed' in d['message'] and 'ART-SVA-NOC' in json.dumps(d)
+                            for d in report['diagnostics']), result.stdout[:1500])
+
+    def test_progress_assumption_is_not_implied_by_fx08(self):
+        req, patterns, _ = self.CASES['FX-08']
+        self.place(self.run_record(patterns, 'CUR8'))
+        model = self.load()
+        self.assertEqual(model.execution[req], 'pass')
+        self.assertNotEqual(model.execution.get('REQ-NOC-007', 'not_run'), 'pass')
+        linked = {t['to']['id'] for t in model.by_kind['Trace'] if t['from']['id'] == 'REQ-NOC-007'}
+        self.assertFalse(linked & set(patterns))
 
     def test_committed_fixture_has_no_execution_evidence(self):
         self.assertFalse((PROJECT / '.sael/evidence').exists())

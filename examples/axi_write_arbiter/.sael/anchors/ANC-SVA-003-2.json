@@ -13,11 +13,11 @@
     "textHash": "0f885fcd3fe5f4216f1e60ff39f15c31d542edc16401bd57a9b77af598679423"
   },
   "snapshot": {
-    "contentHash": "9e4cd99e6949a3b80e18d5baf2cd7db0de779c16876270ac84d7a4967ff83285",
+    "contentHash": "15ef6443d48502b8d4314f773189d0e855f4515fc6b531048025f28d6a49c023",
     "span": {
-      "startLine": 59,
+      "startLine": 60,
       "startColumn": 3,
-      "endLine": 59,
+      "endLine": 60,
       "endColumn": 113
     }
   }
