@@ -9,6 +9,8 @@ module never reports 'explored'. Candidates carry the 33-35 combination operands
 from hashlib import sha256
 import json
 
+from datapath_numeric import shift_right_nearest_even
+
 CHANNELS = ('value', 'valid', 'tag', 'hold', 'exception')
 
 
@@ -22,15 +24,8 @@ def _is_int(v):
 
 
 def round_shift_nearest_even(value, shift):
-    """Right shift with nearest-even: |q| and remainder r, tie when 2r == divisor, bump if q odd, restore sign."""
     _need(_is_int(value) and _is_int(shift) and shift >= 0, 'value and shift must be integers, shift >= 0')
-    if shift == 0:
-        return value
-    divisor = 1 << shift
-    q, r = divmod(abs(value), divisor)
-    if 2 * r > divisor or (2 * r == divisor and q % 2 == 1):
-        q += 1
-    return -q if value < 0 else q
+    return shift_right_nearest_even(value, shift)
 
 
 def _range(fmt):

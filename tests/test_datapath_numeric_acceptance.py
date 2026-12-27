@@ -106,14 +106,16 @@ class NumD04StallHold(unittest.TestCase):
 
 
 class NumD05UndefinedNaN(unittest.TestCase):
-    def test_undefined_nan_convention_is_unknown(self):
-        r = dn().float_condition(dict(format='fp16', nan=None, rounding='rne'))
-        self.assertEqual(r['status'], 'unknown')
-        self.assertEqual(r['missing'], ['nan'])
+    SCOPE = {'special_values': ('quiet_propagate',), 'ftz': ('off',), 'rounding': ('rne',)}
 
-    def test_defined_convention_is_not_unknown(self):
-        r = dn().float_condition(dict(format='fp16', nan='quiet_propagate', rounding='rne'))
-        self.assertNotEqual(r['status'], 'unknown')
+    def test_undefined_nan_convention_is_unknown(self):
+        r = dn().float_condition(dict(format='fp16', nan=None, ftz='off', rounding='rne'), self.SCOPE)
+        self.assertEqual(r['status'], 'unknown')
+        self.assertIn('special_values', r['reason'])
+
+    def test_defined_convention_inside_scope_is_ok(self):
+        r = dn().float_condition(dict(format='fp16', nan='quiet_propagate', ftz='off', rounding='rne'), self.SCOPE)
+        self.assertEqual(r['status'], 'ok')
 
 
 if __name__ == '__main__':

@@ -5,7 +5,6 @@ Pure functions. Insufficient evidence returns UNKNOWN, never a guessed value.
 UNKNOWN = "unknown"
 UNEVALUATED = "unevaluated"
 
-SUPPORTED_BITS_OPS = frozenset({"add", "sub", "mul", "shl", "shr", "neg"})
 FLOAT_FEATURES = ("special_values", "ftz", "rounding")
 
 
@@ -97,7 +96,7 @@ def check_float_profile(requested, supported):
     """Float special values/FTZ/rounding only within the adopted scope."""
     if not supported:
         return {"status": UNKNOWN, "reason": "no adopted float scope"}
-    missing = [f for f in FLOAT_FEATURES if f not in requested]
+    missing = [f for f in FLOAT_FEATURES if requested.get(f) in (None, UNKNOWN)]
     if missing:
         return {"status": UNKNOWN, "reason": "unspecified: " + ",".join(missing)}
     bad = [f for f in FLOAT_FEATURES if requested[f] not in supported.get(f, ())]
@@ -107,9 +106,7 @@ def check_float_profile(requested, supported):
 
 
 def bits_operation_status(op, oracle=None):
-    """Unsupported Bits arithmetic: external oracle or unevaluated."""
-    if op in SUPPORTED_BITS_OPS:
-        return {"status": "ok"}
+    """All Bits arithmetic is unsupported (docs/90): external oracle or unevaluated."""
     if oracle:
         return {"status": "external-oracle", "oracle": oracle}
     return {"status": UNEVALUATED, "reason": "unsupported Bits arithmetic: %s" % op}
@@ -137,6 +134,7 @@ def signed_range(width, signed=True):
 
 
 def sum_of_products_width(operand_width, terms, signed):
+    """Signed container width for a sum of `terms` products (mac_required_width sumWidth + 1 when unsigned)."""
     if not _is_int(terms) or terms < 1:
         raise ValueError("terms must be a positive integer")
     lo, hi = signed_range(operand_width, signed)
@@ -154,12 +152,13 @@ def round_shift_nearest_even(value, shift):
 
 
 def check_sum_of_products(operand_width, terms, accumulator_width, values):
-    """Compare an accumulator width and mathematical sum for a vector."""
+    """Compare an accumulator width and mathematical sum for a vector; inconsistent vectors are unknown."""
     needed = sum_of_products_width(operand_width, terms, True)
     lo_operand, hi_operand = signed_range(operand_width)
-    if (len(values) != terms or any(not isinstance(pair, (tuple, list)) or len(pair) != 2 or
-            any(not _is_int(v) or not lo_operand <= v <= hi_operand for v in pair) for pair in values)):
-        raise ValueError("values must contain exactly terms signed operand pairs within width")
+    if (not isinstance(values, (list, tuple)) or len(values) != terms or
+            any(not isinstance(pair, (tuple, list)) or len(pair) != 2 or
+                any(not _is_int(v) or not lo_operand <= v <= hi_operand for v in pair) for pair in values)):
+        return {"status": UNKNOWN, "reason": "values do not match terms or operand width"}
     total = sum(a * b for a, b in values)
     lo, hi = signed_range(accumulator_width)
     return {"status": "pass" if lo <= total <= hi and accumulator_width >= needed else "fail",
@@ -167,10 +166,11 @@ def check_sum_of_products(operand_width, terms, accumulator_width, values):
             "overflow": not lo <= total <= hi}
 
 
-def float_condition(fmt):
-    """Float formats need explicit NaN/rounding rules; absent ones are unknown."""
-    missing = [k for k in ("nan", "rounding") if not (fmt or {}).get(k)]
-    return {"status": UNKNOWN if missing else "defined", "missing": missing}
+def float_condition(fmt, supported):
+    """Float format rules are checked against the adopted scope, including FTZ."""
+    fmt = fmt if isinstance(fmt, dict) else {}
+    return check_float_profile({"special_values": fmt.get("nan"), "ftz": fmt.get("ftz"),
+                                "rounding": fmt.get("rounding")}, supported)
 
 
 def numeric_view(snapshot_id, profile_id, formats, operations, stages):
