@@ -17,9 +17,14 @@ ID_RE = re.compile(r'^[A-Z][A-Z0-9_-]*$')
 PROFILE_RE = re.compile(r'^[A-Za-z0-9_.-]+$')
 HASH_RE = re.compile(r'^[a-f0-9]{64}$')
 ANCHOR_KINDS = {'md_block', 'sv_ast', 'range', 'pattern_field'}
-REF_LISTS ={'operandRefs', 'intermediateFormats', 'inputRefs', 'outputRefs'}
+REF_LISTS = {'operandRefs', 'intermediateFormats', 'inputRefs', 'outputRefs'}
+REF_SCALARS = {'resultRef', 'referenceModelRef'}
+REF_TYPES = {'operandRefs': 'DataFormat', 'intermediateFormats': 'DataFormat', 'inputRefs': 'DataFormat',
+             'outputRefs': 'DataFormat', 'resultRef': 'DataFormat'}
+ERROR_METRICS = {'abs', 'rel', 'ulp', 'bit_exact'}
 NONNEG_INTS = {'fractionBits', 'latency', 'ii'}
 POSITIVE_INTS = {'width', 'laneCount'}
+SPAN_KEYS = ('startLine', 'startColumn', 'endLine', 'endColumn')
 
 
 def _is_int(v):
@@ -38,7 +43,13 @@ def _check_field(name, value, errors):
     elif name in REF_LISTS:
         if not isinstance(value, list) or not value or not all(isinstance(x, str) and x for x in value):
             errors.append(f'{name}: non-empty list of strings or "unknown" required')
-    elif name not in POSITIVE_INTS | NONNEG_INTS | {'signed'} | REF_LISTS:
+    elif name in REF_SCALARS:
+        if not (isinstance(value, str) and value):
+            errors.append(f'{name}: reference string or "unknown" required')
+    elif name == 'metric':
+        if not (isinstance(value, str) and value in ERROR_METRICS):
+            errors.append(f'metric: one of {sorted(ERROR_METRICS)} or "unknown" required')
+    elif name not in POSITIVE_INTS | NONNEG_INTS | {'signed'} | REF_LISTS | REF_SCALARS | {'metric'}:
         if (isinstance(value, bool) or not isinstance(value, (str, int, float)) or value == ''
                 or isinstance(value, float) and not math.isfinite(value)):
             errors.append(f'{name}: non-empty scalar or "unknown" required')
@@ -63,6 +74,22 @@ def _check_anchor(anchor, errors):
     elif isinstance(locator, dict) and not (
             isinstance(locator.get('fingerprint'), str) and HASH_RE.match(locator['fingerprint'])):
         errors.append('anchor.locator.fingerprint: 64 lowercase hex required')
+    if 'snapshot' not in anchor:
+        errors.append('anchor.snapshot: required (contentHash and span)')
+        return
+    snapshot = anchor['snapshot']
+    if not (isinstance(snapshot, dict) and isinstance(snapshot.get('contentHash'), str)
+            and HASH_RE.match(snapshot['contentHash'])):
+        errors.append('anchor.snapshot.contentHash: 64 lowercase hex required')
+    if not (isinstance(snapshot, dict) and _valid_span(snapshot.get('span'))):
+        errors.append('anchor.snapshot.span: startLine, startColumn, endLine, endColumn with start before end required')
+
+
+def _valid_span(span):
+    if not (isinstance(span, dict) and set(span) == set(SPAN_KEYS) and all(_is_int(span[k]) and span[k] >= 1
+                                                                       for k in SPAN_KEYS)):
+        return False
+    return (span['startLine'], span['startColumn']) < (span['endLine'], span['endColumn'])
 
 
 def validate_record(record, expected_snapshot=None, expected_profile=None):
@@ -126,14 +153,29 @@ def check_references(records):
         if key(r) is not None:
             counts[key(r)] = counts.get(key(r), 0) + 1
     errors += [f'{k[2]}: duplicate id in {k[0]}/{k[1]}' for k, n in counts.items() if n > 1]
-    ids = set(counts)
-    for r in records:
-        if not isinstance(r, dict):
-            continue
-        for name in REF_LISTS | {'resultRef'}:
+    types = {key(r): r.get('type') for r in dicts if key(r) is not None}
+    for r in dicts:
+        for name in REF_LISTS | REF_SCALARS:
             v = r.get(name)
             for ref in ([v] if isinstance(v, str) else v if isinstance(v, list) else []):
+                if ref == UNKNOWN:
+                    continue
                 target = (r.get('snapshotId'), r.get('profileId'), ref)
-                if ref != UNKNOWN and (not all(isinstance(x, str) for x in target) or target not in ids):
+                if not all(isinstance(x, str) for x in target) or target not in types:
                     errors.append(f'{r.get("id")}.{name}: unresolved reference {ref}')
+                elif name in REF_TYPES and types[target] != REF_TYPES[name]:
+                    errors.append(f'{r.get("id")}.{name}: {ref} is {types[target]}, expected {REF_TYPES[name]}')
     return errors
+
+
+def admit(records, snapshot_id, profile_id):
+    """Split records into kept and rejected; only records of the pinned snapshot/profile are validated here."""
+    kept, rejected = [], []
+    for r in records:
+        if isinstance(r, dict) and (r.get('snapshotId'), r.get('profileId')) == (snapshot_id, profile_id):
+            errors = validate_record(r, snapshot_id, profile_id)
+            if errors:
+                rejected.append({'id': r.get('id'), 'errors': errors})
+                continue
+        kept.append(r)
+    return kept, rejected

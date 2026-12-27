@@ -136,7 +136,7 @@ def signed_range(width, signed=True):
     return range_of(width, signed)
 
 
-def sum_of_products_width(operand_width, terms, signed=True):
+def sum_of_products_width(operand_width, terms, signed):
     if not _is_int(terms) or terms < 1:
         raise ValueError("terms must be a positive integer")
     lo, hi = signed_range(operand_width, signed)
@@ -155,7 +155,7 @@ def round_shift_nearest_even(value, shift):
 
 def check_sum_of_products(operand_width, terms, accumulator_width, values):
     """Compare an accumulator width and mathematical sum for a vector."""
-    needed = sum_of_products_width(operand_width, terms)
+    needed = sum_of_products_width(operand_width, terms, True)
     lo_operand, hi_operand = signed_range(operand_width)
     if (len(values) != terms or any(not isinstance(pair, (tuple, list)) or len(pair) != 2 or
             any(not _is_int(v) or not lo_operand <= v <= hi_operand for v in pair) for pair in values)):
@@ -198,7 +198,9 @@ def numeric_view(snapshot_id, profile_id, formats, operations, stages):
                 "anchor": o.get("anchor"), "instance": o.get("instance"),
                 "rounding": o.get("rounding", UNKNOWN),
                 "overflowPolicy": o.get("overflowPolicy", UNKNOWN),
-                "unresolved": [k for k in ("mathDefinition", "rounding", "overflowPolicy", "referenceModelRef")
+                "rules": [{"name": k, "value": o.get(k, UNKNOWN)} for k in ("rounding", "overflowPolicy")],
+                "unresolved": [k for k in ("mathDefinition", "intermediateFormats", "rounding", "overflowPolicy",
+                                           "exceptionPolicy", "referenceModelRef")
                                if o.get(k, UNKNOWN) == UNKNOWN]}
                for o in ops]
     return dict(base, status="ok", stages=stage_table(stgs, by_id), operations=op_rows)
@@ -208,9 +210,11 @@ def stage_table(stages, formats):
     """Stage rows with operand widths; unresolved format refs are unknown, not guessed."""
     rows = []
     for s in stages:
-        refs = list(s.get("inputRefs", [])) + list(s.get("outputRefs", []))
+        listed = isinstance(s.get("inputRefs"), list) and isinstance(s.get("outputRefs"), list)
+        refs = (s.get("inputRefs") if isinstance(s.get("inputRefs"), list) else []) + \
+               (s.get("outputRefs") if isinstance(s.get("outputRefs"), list) else [])
         widths = {r: (formats[r]["width"] if r in formats and _is_int(formats[r].get("width")) else UNKNOWN)
                   for r in refs}
         rows.append({"id": s.get("id"), "operation": s.get("operation"), "widths": widths,
-                     "status": UNKNOWN if UNKNOWN in widths.values() else "resolved"})
+                     "status": "resolved" if listed and UNKNOWN not in widths.values() else UNKNOWN})
     return rows

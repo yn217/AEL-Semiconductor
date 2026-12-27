@@ -68,6 +68,30 @@ class NumericExplorationTest(unittest.TestCase):
         c = pick(numeric_candidates(spec), 'overflow', name='above_max')[0]
         self.assertEqual(c['expectations']['value']['state'], 'unknown')
 
+    def test_sign_combinations_cover_all_extreme_pairs(self):  # NUM-D02 sign pairs
+        items = pick(numeric_candidates(SPEC), 'sign_combination')
+        got = {(c['scope']['a'], c['scope']['b']): c['expectations']['value']['value'] for c in items}
+        self.assertEqual(got, {(-128, -128): 16384, (-128, 127): -16256, (127, -128): -16256, (127, 127): 16129})
+
+    def test_carry_marks_addends_outside_operand_as_out_of_scope(self):
+        unsigned = pick(numeric_candidates(dict(SPEC, operand=dict(width=8, signed=False))), 'carry')
+        neg = [c for c in unsigned if c['scope']['b'] == -1]
+        self.assertTrue(neg and all(c['explorationState'] == 'out_of_scope' and c['reason'] for c in neg))
+        fits = {c['scope']['a'] + c['scope']['b']: c['expectations']['value']['value']['fitsResult']
+                for c in pick(numeric_candidates(SPEC), 'carry')}
+        self.assertEqual(fits[127 + 127], True)
+        self.assertEqual(fits[-128 + -128], True)
+
+    def test_continuous_input_and_lane_order_are_enumerated_without_guessed_values(self):
+        items = numeric_candidates(SPEC)
+        self.assertEqual({c['scope']['pattern'] for c in pick(items, 'continuous_input', length=4)},
+                         {'all_max', 'all_min'})
+        self.assertEqual(pick(items, 'continuous_input', length=4, pattern='all_max')[0]['expectations']['value']['value'],
+                         4 * 127 * 127)
+        lanes = pick(items, 'lane_order')
+        self.assertEqual(sorted(c['scope']['lane'] for c in lanes), [0, 1])
+        self.assertTrue(all(c['expectations']['value']['state'] == 'unknown' for c in lanes))
+
     def test_mask_lane(self):
         masks = {c['scope']['mask'] for c in pick(numeric_candidates(SPEC), 'mask_lane')}
         self.assertEqual(masks, {0, 1, 2, 3})
@@ -178,7 +202,9 @@ class ProfileVersionTest(unittest.TestCase):
         self.assertTrue(all(by_kind[i] == 'boundary_value' or by_kind[i] == 'rounding_tie' for i in res['mapped']))
         self.assertEqual({by_kind[i] for i in res['danglingRefs']}, {'rounding_tie', 'overflow'})
         self.assertEqual({by_kind[i] for i in res['unmapped']} - {'accumulate_length', 'accept_stall',
-                                                                    'valid_flush', 'reset_output'}, {'overflow'})
+                                                                    'valid_flush', 'reset_output', 'continuous_input',
+                                                                    'sign_combination', 'carry', 'lane_order'},
+                         {'overflow'})
         self.assertTrue(all(by_kind[i] == 'mask_lane' for i in res['outOfScope']))
         self.assertFalse(set(res['outOfScope']) & set(res['unmapped']))
         self.assertEqual(res['obligationsWithoutCandidate'], ['OB-3'])

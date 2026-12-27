@@ -28,7 +28,8 @@ class NumericViewTests(unittest.TestCase):
         op = v["operations"][0]
         self.assertEqual((op["operandWidths"], op["resultWidth"], op["expression"]), ({"FA": 8}, 18, "sum(a*b)"))
         self.assertEqual(op["referenceModelRef"], "unknown")
-        self.assertEqual(op["unresolved"], ["rounding", "overflowPolicy", "referenceModelRef"])
+        self.assertEqual(op["unresolved"], ["intermediateFormats", "rounding", "overflowPolicy", "exceptionPolicy",
+                                            "referenceModelRef"])
         self.assertEqual((op["rounding"], op["overflowPolicy"]), ("unknown", "unknown"))
 
     def test_unresolved_ref_and_unknown_width_stay_unknown(self):
@@ -56,10 +57,18 @@ class NumericViewTests(unittest.TestCase):
         v = dn.numeric_view(S, P, [fmt("FA", 8)],
                             [dict(id="OP1", snapshotId=S, profileId=P, operandRefs=["FA"], resultRef="FA",
                                   mathDefinition="a", rounding="nearest-even", overflowPolicy="saturate",
-                                  referenceModelRef="RM1")], [])
+                                  exceptionPolicy="none", intermediateFormats=["FA"], referenceModelRef="RM1")], [])
         op = v["operations"][0]
         self.assertEqual((op["rounding"], op["overflowPolicy"]), ("nearest-even", "saturate"))
+        self.assertEqual(op["rules"], [{"name": "rounding", "value": "nearest-even"},
+                                       {"name": "overflowPolicy", "value": "saturate"}])
         self.assertEqual(op["unresolved"], [])
+
+    def test_unlisted_stage_refs_are_unknown_not_split(self):
+        v = dn.numeric_view(S, P, [fmt("FA", 8)], [],
+                            [dict(id="ST1", snapshotId=S, profileId=P, inputRefs="FA", outputRefs=["FA"])])
+        self.assertEqual(v["stages"][0]["widths"], {"FA": 8})
+        self.assertEqual(v["stages"][0]["status"], "unknown")
 
     def test_only_other_profile_is_unknown(self):
         v = dn.numeric_view(S, P, [fmt("FA", 8, profile="gate")], [], [])

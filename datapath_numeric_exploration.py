@@ -133,6 +133,20 @@ def _numeric_candidates(spec):
                 expect['value'] = dict(worstCaseMagnitude=max(abs(low), abs(high)),
                                        fitsResult=result_low <= low and high <= result_high)
             add('accumulate_length', dict(length=n), ['operand', 'result'], expect)
+            add('continuous_input', dict(length=n, pattern='all_max'), ['operand'], {'value': n * hi * hi})
+            add('continuous_input', dict(length=n, pattern='all_min'), ['operand'], {'value': n * lo * lo})
+        for a, b in ((x, y) for x in (lo, hi) for y in (lo, hi)):
+            add('sign_combination', dict(a=a, b=b), ['operand'], {'value': a * b})
+        result_range = _range(result) if result is not None else None
+        for a, b in ((hi, 1), (hi, hi), (lo, -1), (lo, lo)):
+            if not lo <= b <= hi:
+                out.append(_cand('carry', dict(a=a, b=b), ['operand'], {}, obligations, anchors, 'out_of_scope',
+                                 'addend is not representable in the operand format'))
+                continue
+            expect = {}
+            if result_range is not None:
+                expect['value'] = dict(sum=a + b, fitsResult=result_range[0] <= a + b <= result_range[1])
+            add('carry', dict(a=a, b=b), ['operand'], expect)
 
     rounding = spec.get('rounding')
     if rounding is not None:
@@ -161,6 +175,8 @@ def _numeric_candidates(spec):
         _need(_is_int(lanes) and lanes >= 1, 'lanes must be a positive integer')
         for m in sorted({0, (1 << lanes) - 1} | {1 << i for i in range(lanes)}):
             add('mask_lane', dict(mask=m, lanes=lanes), ['mask', 'lane'], {})
+        for i in range(lanes):
+            add('lane_order', dict(lane=i, lanes=lanes), ['lane'], {})
 
     pipe = spec.get('pipeline')
     if pipe is not None:

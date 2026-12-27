@@ -72,7 +72,7 @@ class NumericTests(unittest.TestCase):
 
 class DatapathNumeric(unittest.TestCase):
     def test_d01_int8_sum_needs_18_bits(self):
-        self.assertEqual(d.sum_of_products_width(8, 4), 18)
+        self.assertEqual(d.sum_of_products_width(8, 4, True), 18)
         v = [(-128, -128)] * 4
         self.assertEqual(d.check_sum_of_products(8, 4, 18, v)["mathValue"], 65536)
         r = d.check_sum_of_products(8, 4, 16, v)
@@ -101,7 +101,7 @@ class DatapathNumeric(unittest.TestCase):
 
     def test_invalid_inputs(self):
         for f in (lambda: d.signed_range(0), lambda: d.round_shift_nearest_even(1, 0),
-                  lambda: d.sum_of_products_width(8, 0)):
+                  lambda: d.sum_of_products_width(8, 0, True)):
             with self.assertRaises(ValueError):
                 f()
 

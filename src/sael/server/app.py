@@ -4186,14 +4186,27 @@ class Handler(BaseHTTPRequestHandler):
         numeric = re.fullmatch(r"/api/datapath-numeric/([a-f0-9]{64})", request_url.path)
         if numeric:
             import datapath_numeric
+            import datapath_numeric_model
             model = next((m for m in versions if m.snapshot_id == numeric[1]), None)
             if model is None:
                 return self.error(409, "Reload the snapshot")
             if request_url.query:
                 return self.error(400, "Unexpected query")
-            return self.send(encode(datapath_numeric.numeric_view(
-                model.snapshot_id, model.profile, model.by_kind.get("DataFormat", []),
-                model.by_kind.get("NumericOperation", []), model.by_kind.get("PipelineStage", []))))
+            kinds = ("DataFormat", "NumericOperation", "PipelineStage", "ErrorBudget")
+            admitted, rejected = {}, []
+            for kind in kinds:
+                admitted[kind], found = datapath_numeric_model.admit(
+                    model.by_kind.get(kind, []), model.snapshot_id, model.profile)
+                rejected += found
+            scoped = [r for kind in kinds for r in admitted[kind] if isinstance(r, dict)
+                      and (r.get("snapshotId"), r.get("profileId")) == (model.snapshot_id, model.profile)]
+            reference_errors = datapath_numeric_model.check_references(scoped)
+            view = datapath_numeric.numeric_view(model.snapshot_id, model.profile, admitted["DataFormat"],
+                                                 admitted["NumericOperation"], admitted["PipelineStage"])
+            if rejected or reference_errors:
+                view = dict(view, status="unknown", reason="records rejected or references unresolved",
+                            stages=[], operations=[], rejected=rejected, referenceErrors=reference_errors)
+            return self.send(encode(view))
         fsm_route = re.fullmatch(r"/api/fsm/([a-f0-9]{64})", request_url.path)
         if fsm_route:
             import fsm_view_model

@@ -36,6 +36,13 @@ class NumAt01WidthSignedness(unittest.TestCase):
         self.assertIn('width_mismatch', m.check_operand_formats(dict(width=8, signed=True), dict(width=16, signed=True)))
         self.assertIn('signedness_mismatch', m.check_operand_formats(dict(width=8, signed=True), dict(width=8, signed=False)))
 
+    def test_unknown_width_or_sign_is_not_compared_as_a_value(self):
+        m = nc()
+        self.assertEqual(m.check_operand_formats(dict(width='unknown', signed=True), dict(width=8, signed=True)),
+                         ['width_unknown'])
+        self.assertEqual(m.check_operand_formats(dict(width=8, signed='unknown'), dict(width=8, signed=True)),
+                         ['signedness_unknown'])
+
 
 def dn():
     import datapath_numeric
@@ -47,7 +54,7 @@ class NumD01MultiplyAccumulate(unittest.TestCase):
 
     def test_int18_accumulator_holds_65536(self):
         m = dn()
-        self.assertEqual(m.sum_of_products_width(8, 4), 18)
+        self.assertEqual(m.sum_of_products_width(8, 4, True), 18)
         r = m.check_sum_of_products(8, 4, 18, self.V)
         self.assertEqual(r['mathValue'], 65536)
         self.assertFalse(r['overflow'])

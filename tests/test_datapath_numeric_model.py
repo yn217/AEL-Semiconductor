@@ -7,8 +7,9 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 import datapath_numeric_model as m
 
+SNAPSHOT = {'contentHash': 'b' * 64, 'span': {'startLine': 1, 'startColumn': 1, 'endLine': 2, 'endColumn': 1}}
 ANCHOR = {'id': 'ANC-1', 'artifact': 'ART-1', 'anchorKind': 'md_block',
-          'locator': {'type': 'md_block', 'fingerprint': 'a' * 64}}
+          'locator': {'type': 'md_block', 'fingerprint': 'a' * 64}, 'snapshot': SNAPSHOT}
 COMMON = {'snapshotId': 'snap1', 'profileId': 'default', 'anchor': ANCHOR}
 
 
@@ -82,12 +83,21 @@ class DatapathNumericTest(unittest.TestCase):
         self.assertTrue(m.validate_record(fmt(anchor={})))
 
     def test_anchor_follows_doc19_fields(self):
-        good = {'id': 'ANC-1', 'artifact': 'ART-1', 'anchorKind': 'md_block',
-                'locator': {'type': 'md_block', 'fingerprint': 'a' * 64}}
+        good = dict(ANCHOR)
         self.assertEqual(m.validate_record(fmt(anchor=good)), [])
         for bad in ({**good, 'id': 'anc 1'}, {**good, 'artifact': 'art'}, {**good, 'anchorKind': 'file'},
                     {**good, 'locator': 'x'}, {**good, 'locator': {'fingerprint': 'A' * 64}},
                     {**good, 'locator': {'fingerprint': 'a' * 63}}, 'ANC-1', []):
+            self.assertTrue(m.validate_record(fmt(anchor=bad)), bad)
+
+    def test_anchor_snapshot_hash_and_span_are_required(self):
+        for bad in ({k: v for k, v in ANCHOR.items() if k != 'snapshot'},
+                    {**ANCHOR, 'snapshot': {'span': SNAPSHOT['span']}},
+                    {**ANCHOR, 'snapshot': {'contentHash': 'B' * 64, 'span': SNAPSHOT['span']}},
+                    {**ANCHOR, 'snapshot': {'contentHash': 'b' * 64}},
+                    {**ANCHOR, 'snapshot': {**SNAPSHOT, 'span': {**SNAPSHOT['span'], 'endLine': 1, 'endColumn': 1}}},
+                    {**ANCHOR, 'snapshot': {**SNAPSHOT, 'span': {**SNAPSHOT['span'], 'startLine': 0}}},
+                    {**ANCHOR, 'snapshot': {**SNAPSHOT, 'span': {**SNAPSHOT['span'], 'extra': 1}}}):
             self.assertTrue(m.validate_record(fmt(anchor=bad)), bad)
 
     def test_snapshot_id_must_be_nonempty_string(self):
@@ -121,11 +131,41 @@ class DatapathNumericTest(unittest.TestCase):
         del missing['anchor']
         self.assertTrue(m.validate_record(missing))
 
+    def test_reference_targets_must_have_the_stated_type(self):
+        eb = budget(id='EB-2')
+        self.assertTrue(m.check_references([fmt(), eb, op(operandRefs=['EB-2'])]))
+        self.assertTrue(m.check_references([fmt(), eb, op(resultRef='EB-2')]))
+        self.assertTrue(m.check_references([fmt(), eb, op(intermediateFormats=['EB-2'])]))
+        self.assertTrue(m.check_references([fmt(), eb, stage(inputRefs=['EB-2'])]))
+        self.assertEqual(m.check_references([fmt(), eb, op(referenceModelRef='EB-2')]), [])
+
+    def test_reference_model_ref_must_resolve(self):
+        errs = m.check_references([fmt(), op(referenceModelRef='NOPE')])
+        self.assertEqual(len(errs), 1)
+        self.assertIn('NOPE', errs[0])
+
+    def test_result_ref_must_be_a_reference_string(self):
+        self.assertTrue(m.validate_record(op(resultRef=5)))
+        self.assertTrue(m.validate_record(op(referenceModelRef='')))
+        self.assertEqual(m.validate_record(op(resultRef='unknown')), [])
+
+    def test_error_metric_is_limited_to_stated_kinds(self):
+        for good in ('abs', 'rel', 'ulp', 'bit_exact', m.UNKNOWN):
+            self.assertEqual(m.validate_record(budget(metric=good)), [])
+        for bad in ('mean', 'ABS', '', ['abs']):
+            self.assertTrue(m.validate_record(budget(metric=bad)), bad)
+
+    def test_admit_rejects_invalid_records_of_pinned_scope_only(self):
+        records = [fmt(), op(resultRef=5), fmt(snapshotId='other'), fmt(profileId='gate', anchor={})]
+        kept, rejected = m.admit(records, 'snap1', 'default')
+        self.assertEqual([r['id'] for r in rejected], ['OP-1'])
+        self.assertEqual(len(kept), 3)
+
     def test_schema_matches_field_lists(self):
         schema = json.loads((ROOT / 'contracts/schemas/datapath-numeric-candidate.schema.json').read_text(encoding='utf-8'))
         for kind, names in m.FIELDS.items():
             d = schema['$defs'][kind]
-            self.assertEqual(set(d['required']), set(m.COMMON) | set(names))
+            self.assertEqual(set(d['required']), set(m.COMMON) | set(names) | {'anchor'})
             self.assertEqual(set(d['properties']), set(m.COMMON) | set(names) | {'instance', 'anchor'})
 
 

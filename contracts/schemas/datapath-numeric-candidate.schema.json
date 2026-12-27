@@ -14,17 +14,50 @@
     "nonNegInt": {"oneOf": [{"type": "integer", "minimum": 0}, {"$ref": "#/$defs/unknown"}]},
     "scalar": {"oneOf": [{"type": ["string", "number"], "minLength": 1}, {"$ref": "#/$defs/unknown"}]},
     "refs": {"oneOf": [{"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}}, {"$ref": "#/$defs/unknown"}]},
+    "refScalar": {"oneOf": [{"type": "string", "minLength": 1}, {"$ref": "#/$defs/unknown"}]},
+    "errorMetric": {"oneOf": [{"enum": ["abs", "rel", "ulp", "bit_exact"]}, {"$ref": "#/$defs/unknown"}]},
     "common": {
       "id": {"type": "string", "pattern": "^[A-Z][A-Z0-9_-]*$"},
       "snapshotId": {"type": "string", "minLength": 1},
       "profileId": {"type": "string", "pattern": "^[A-Za-z0-9_.-]+$"},
       "instance": {"type": "string", "minLength": 1},
-      "anchor": {"type": "object", "minProperties": 1}
+      "anchor": {
+        "type": "object",
+        "required": ["id", "artifact", "anchorKind", "locator", "snapshot"],
+        "properties": {
+          "id": {"type": "string", "pattern": "^[A-Z][A-Z0-9_-]*$"},
+          "artifact": {"type": "string", "pattern": "^[A-Z][A-Z0-9_-]*$"},
+          "anchorKind": {"enum": ["md_block", "sv_ast", "range", "pattern_field"]},
+          "locator": {
+            "type": "object",
+            "required": ["type", "fingerprint"],
+            "properties": {"fingerprint": {"type": "string", "pattern": "^[a-f0-9]{64}$"}}
+          },
+          "snapshot": {
+            "type": "object",
+            "required": ["contentHash", "span"],
+            "properties": {
+              "contentHash": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+              "span": {
+                "type": "object",
+                "required": ["startLine", "startColumn", "endLine", "endColumn"],
+                "properties": {
+                  "startLine": {"type": "integer", "minimum": 1},
+                  "startColumn": {"type": "integer", "minimum": 1},
+                  "endLine": {"type": "integer", "minimum": 1},
+                  "endColumn": {"type": "integer", "minimum": 1}
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
     },
     "DataFormat": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["id", "type", "snapshotId", "profileId", "width", "signed", "encoding", "fractionBits", "scale", "zeroPoint", "laneCount", "laneOrder"],
+      "required": ["id", "type", "snapshotId", "profileId", "anchor", "width", "signed", "encoding", "fractionBits", "scale", "zeroPoint", "laneCount", "laneOrder"],
       "properties": {
         "id": {"$ref": "#/$defs/common/id"},
         "type": {"const": "DataFormat"},
@@ -45,7 +78,7 @@
     "NumericOperation": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["id", "type", "snapshotId", "profileId", "operandRefs", "resultRef", "mathDefinition", "intermediateFormats", "rounding", "overflowPolicy", "exceptionPolicy", "referenceModelRef"],
+      "required": ["id", "type", "snapshotId", "profileId", "anchor", "operandRefs", "resultRef", "mathDefinition", "intermediateFormats", "rounding", "overflowPolicy", "exceptionPolicy", "referenceModelRef"],
       "properties": {
         "id": {"$ref": "#/$defs/common/id"},
         "type": {"const": "NumericOperation"},
@@ -54,19 +87,19 @@
         "instance": {"$ref": "#/$defs/common/instance"},
         "anchor": {"$ref": "#/$defs/common/anchor"},
         "operandRefs": {"$ref": "#/$defs/refs"},
-        "resultRef": {"$ref": "#/$defs/scalar"},
+        "resultRef": {"$ref": "#/$defs/refScalar"},
         "mathDefinition": {"$ref": "#/$defs/scalar"},
         "intermediateFormats": {"$ref": "#/$defs/refs"},
         "rounding": {"$ref": "#/$defs/scalar"},
         "overflowPolicy": {"$ref": "#/$defs/scalar"},
         "exceptionPolicy": {"$ref": "#/$defs/scalar"},
-        "referenceModelRef": {"$ref": "#/$defs/scalar"}
+        "referenceModelRef": {"$ref": "#/$defs/refScalar"}
       }
     },
     "PipelineStage": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["id", "type", "snapshotId", "profileId", "inputRefs", "outputRefs", "acceptEvent", "produceEvent", "stallRule", "flushRule", "latency", "ii"],
+      "required": ["id", "type", "snapshotId", "profileId", "anchor", "inputRefs", "outputRefs", "acceptEvent", "produceEvent", "stallRule", "flushRule", "latency", "ii"],
       "properties": {
         "id": {"$ref": "#/$defs/common/id"},
         "type": {"const": "PipelineStage"},
@@ -87,7 +120,7 @@
     "ErrorBudget": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["id", "type", "snapshotId", "profileId", "metric", "limit", "domain", "zeroReferencePolicy"],
+      "required": ["id", "type", "snapshotId", "profileId", "anchor", "metric", "limit", "domain", "zeroReferencePolicy"],
       "properties": {
         "id": {"$ref": "#/$defs/common/id"},
         "type": {"const": "ErrorBudget"},
@@ -95,7 +128,7 @@
         "profileId": {"$ref": "#/$defs/common/profileId"},
         "instance": {"$ref": "#/$defs/common/instance"},
         "anchor": {"$ref": "#/$defs/common/anchor"},
-        "metric": {"$ref": "#/$defs/scalar"},
+        "metric": {"$ref": "#/$defs/errorMetric"},
         "limit": {"$ref": "#/$defs/scalar"},
         "domain": {"$ref": "#/$defs/scalar"},
         "zeroReferencePolicy": {"$ref": "#/$defs/scalar"}

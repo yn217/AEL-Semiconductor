@@ -34,6 +34,9 @@ export function numericRows(result,radix='signed'){
   for(const o of result.operations||[]){
     rows.push({kind:'operation',id:o.id,cells:[o.id,text(o.expression),widths(o.operandWidths)+' → '+(Number.isInteger(o.resultWidth)?o.resultWidth+'bit':'未判定'),
       '参照モデル: '+text(o.referenceModelRef)+(o.anchor&&o.anchor.id?' / RTL: '+o.anchor.id:' / RTL: 未判定')]})
+    const pending=Array.isArray(o.unresolved)?o.unresolved.join(', ')||'なし':'未判定'
+    const rules=(o.rules||[]).map(r=>r.name+': '+text(r.value)).join(' / ')||'未判定'
+    rows.push({kind:'rule',id:o.id+'-rule',cells:[o.id+' 規則',rules,'未判定項目: '+pending,'']})
   }
   ;(result.traceRows||[]).forEach((r,i)=>{
     const t=traceRow(r,radix)
