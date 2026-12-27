@@ -752,6 +752,58 @@ class TypeUnitDomainTest(unittest.TestCase):
         self.assertIn("domain", paths({k: v for k, v in bits("a").items() if k != "domain"}))
 
 
+class TypeParameterTest(unittest.TestCase):
+    def test_ref_needs_a_known_target_kind(self):
+        t = {**bits("a"), "typeKind": "Ref", "refKind": "Port"}
+        self.assertEqual(ir.validate_node(t), [])
+        self.assertIn("refKind", paths({**t, "refKind": "Nope"}))
+        self.assertIn("refKind", paths({k: v for k, v in t.items() if k != "refKind"}))
+        self.assertIn("refKind", paths({**bits("a"), "refKind": "Port"}))
+
+    def test_record_fields_are_typed_and_distinguish_required(self):
+        fields = [{"name": "en", "typeRef": "t1", "required": True}, {"name": "data", "typeRef": "t2", "required": False}]
+        r = {**bits("a"), "typeKind": "Record", "fields": fields}
+        self.assertEqual(ir.validate_node(r), [])
+        self.assertIn("fields", paths({**r, "fields": "en"}))
+        self.assertIn("fields", paths({**r, "fields": [{"name": "", "typeRef": "t1", "required": True}]}))
+        self.assertIn("fields", paths({**r, "fields": [{"name": "x", "typeRef": "bad id!", "required": True}]}))
+        self.assertIn("fields", paths({**r, "fields": [{"name": "x", "typeRef": "t1", "required": "yes"}]}))
+        self.assertIn("fields", paths({**r, "fields": fields + [{"name": "en", "typeRef": "t1", "required": True}]}))
+        self.assertIn("fields", paths({**bits("a"), "fields": fields}))
+
+    def test_quantity_unit_follows_the_listed_units_and_prefixes(self):
+        q = {**bits("a"), "typeKind": "Quantity"}
+        for unit in ("Hz", "kHz", "ms", "ns", "bit", "Mbyte", "mm2", "cycle", None):
+            self.assertEqual(ir.validate_node({**q, "unit": unit}), [], unit)
+        for unit in ("furlong", "", "kmm2", "kcycle", "nHz2"):
+            self.assertIn("unit", paths({**q, "unit": unit}), unit)
+        self.assertEqual(ir.validate_node({**bits("a"), "unit": "ns"}), [])
+
+
+class AssignmentExprTest(unittest.TestCase):
+    def assignment(self, **kw):
+        n = syn("a1", kind="Assignment", targetRef="sg1", exprRef="x", guardRefs=[], updatePhase="nba",
+                processRef="pr1")
+        n.update(kw)
+        return n
+
+    def test_expr_ref_must_be_an_id_in_both_checkers(self):
+        self.assertEqual(ir.validate_node(self.assignment()), [])
+        for bad in (None, 123, ""):
+            self.assertIn("exprRef", paths(self.assignment(exprRef=bad)), repr(bad))
+            self.assertTrue(ir.check_format(self.assignment(exprRef=bad), "s1", "p1"), repr(bad))
+        self.assertEqual(ir.check_format(self.assignment(), "s1", "p1"), [])
+
+
+class DesignUnitRefTest(unittest.TestCase):
+    def test_declaration_refs_elements_must_be_ids(self):
+        du = syn("u1", kind="DesignUnit", name="m", unitKind="module", declarationRefs=[123, None],
+                 parameterRefs=[], portRefs=[])
+        self.assertIn("declarationRefs", paths(du))
+        self.assertTrue(ir.check_format(du, "s1", "p1"))
+        self.assertEqual(ir.validate_node({**du, "declarationRefs": ["d1"]}), [])
+
+
 class ManualCaseCarryTest(unittest.TestCase):
     def test_initial_source_and_profile_are_kept(self):
         data = json.loads(CASES.read_text(encoding="utf8"))
@@ -786,6 +838,19 @@ class PipelineFormatTest(unittest.TestCase):
         self.assertTrue(self.check(pipeline_type(width="0")))
         self.assertTrue(self.check(pipeline_type(width="4")))
         self.assertEqual(self.check(pipeline_type(width="8")), [])
+
+    def test_known_width_without_packed_dimensions_is_rejected_by_both_checkers(self):
+        scalar = pipeline_type(dimensions={"packed": [], "unpacked": []})
+        self.assertTrue(self.check(scalar))
+        self.assertIn("width", paths(scalar))
+
+    def test_format_and_validate_node_agree_on_type_parameters(self):
+        for node in (pipeline_type(typeKind="Quantity", unit="furlong"),
+                     pipeline_type(typeKind="Ref"),
+                     pipeline_type(typeKind="Record", fields=[{"name": "a", "typeRef": "t1", "required": True},
+                                                              {"name": "a", "typeRef": "t1", "required": True}])):
+            self.assertTrue(self.check(node))
+            self.assertTrue(ir.validate_node(node))
 
     def test_signedness_is_an_enum(self):
         self.assertTrue(self.check(pipeline_type(signedness="maybe")))
