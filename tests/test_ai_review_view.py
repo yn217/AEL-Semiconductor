@@ -28,6 +28,7 @@ class AiReviewViewHttp(unittest.TestCase):
                                   ignore=shutil.ignore_patterns('.sael-cache'))
         self.state = serve.State(SimpleNamespace(project=project, profile=None, server_port=8765,
                                                  task_providers=(), task_adapters={}))
+        self.project = project
         self.model = self.state.publish(model_loader.load(project))
 
         class Handler(serve.Handler):
@@ -93,17 +94,51 @@ class AiReviewViewHttp(unittest.TestCase):
         self.assertEqual(body['items'][0]['axes']['approval'], 'none')
         self.assertEqual(body['modelIdentity'], 'self-declared')
 
-    def test_invalid_stale_and_misquoted_answers_are_rejected_not_fatal(self):
-        stale = dict(self.answer, snapshotId='SNAP-OLD')
+    def test_misquoted_and_malformed_answers_are_rejected_not_fatal(self):
         bad_quote = copy.deepcopy(self.answer)
         bad_quote['findings'][0]['quote'] += 'x'
-        status, body = self.view([dict(answer=stale), dict(answer=bad_quote), dict(answer={'x': 1}),
-                                  dict(answer=self.answer)])
+        status, body = self.view([dict(answer=bad_quote), dict(answer={'x': 1}), dict(answer=self.answer)])
         self.assertEqual(status, 200, body)
-        self.assertEqual([i['state'] for i in body['items']], ['rejected', 'rejected', 'rejected', 'candidate'])
-        self.assertIn('snapshot', body['items'][0]['error'])
-        self.assertIn('Quote differs', body['items'][1]['error'])
+        self.assertEqual([i['state'] for i in body['items']], ['rejected', 'rejected', 'candidate'])
+        self.assertIn('Quote differs', body['items'][0]['error'])
         self.assertIsNone(body['items'][0]['axes']['aiJudgment']['verdict'])
+
+    def test_previous_version_answer_is_kept_and_marked_stale_after_real_rtl_change(self):
+        artifact = self.model.records[self.anchor]['artifact']
+        old_digest = self.model.sources[artifact].hash
+        rtl = self.project / 'rtl' / 'sync_fifo.sv'
+        rtl.write_text(rtl.read_text(encoding='utf8') + '\n// audit: input version changed\n', encoding='utf8')
+        new_model = self.state.publish(model_loader.load(self.project))
+        self.assertNotEqual(new_model.snapshot_id, self.model.snapshot_id)
+        self.assertNotEqual(new_model.sources[artifact].hash, old_digest)
+        status, body = self.post(dict(snapshotId=new_model.snapshot_id,
+                                      items=[dict(answer=self.answer, dependencies={'rtl': old_digest})],
+                                      currentDigests={'rtl': new_model.sources[artifact].hash}))
+        self.assertEqual(status, 200, body)
+        item = body['items'][0]
+        self.assertEqual(item['state'], 'stale-version')
+        self.assertEqual(item['summary'], 'ok')
+        self.assertEqual(item['freshness']['state'], 'stale')
+        self.assertEqual(item['freshness']['changed'], ['rtl'])
+        self.assertEqual(item['reask']['originalSnapshot'], self.model.snapshot_id)
+        self.assertEqual((item['reask']['sent'], item['reask']['approved']), (False, False))
+        self.assertEqual(item['citations']['counts'], {'stale_version': 1})
+        self.assertEqual(item['axes']['approval'], 'none')
+        self.assertEqual(body['comparison'], dict(available=False, reason='blind lanes are not merged'))
+
+    def test_previous_version_with_unchanged_or_unrecorded_dependencies_is_not_stale(self):
+        artifact = self.model.records[self.anchor]['artifact']
+        rtl = self.project / 'rtl' / 'sync_fifo.sv'
+        rtl.write_text(rtl.read_text(encoding='utf8') + '\n// audit: input version changed\n', encoding='utf8')
+        new_model = self.state.publish(model_loader.load(self.project))
+        status, body = self.post(dict(snapshotId=new_model.snapshot_id, items=[
+            dict(answer=self.answer, dependencies={'spec': 'same'}),
+            dict(answer=self.answer)], currentDigests={'spec': 'same', 'rtl': new_model.sources[artifact].hash}))
+        self.assertEqual(status, 200, body)
+        self.assertEqual([i['freshness']['state'] for i in body['items']], ['fresh', 'unknown'])
+        self.assertIsNone(body['items'][0]['reask'])
+        self.assertIsNotNone(body['items'][1]['reask'])
+        self.assertEqual([i['state'] for i in body['items']], ['stale-version', 'stale-version'])
 
     def test_disagreement_is_shown_after_merge_without_majority_approval(self):
         items = [dict(answer=self.other(l, v), lane=l) for l, v in (('A', 'supported'), ('B', 'supported'),
