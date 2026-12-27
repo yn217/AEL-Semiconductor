@@ -16,6 +16,7 @@ def state(page):
         "profile": page.evaluate("new URLSearchParams(location.hash.slice(1)).get('profile')"),
         "specTab": page.locator("#spec-tabs button.on").all_text_contents(),
         "artifactTab": page.locator("#artifact-tabs button.on").all_text_contents(),
+        "follow": page.locator("#follow").get_attribute("aria-pressed"),
     }
 
 
@@ -46,20 +47,29 @@ def main():
                 files.get_by_role("button", name="specs/fifo.md · spec").click()
                 expect(page.locator("#spec-tabs button.on")).to_contain_text("specs/fifo.md")
                 page.wait_for_function("new URLSearchParams(location.hash.slice(1)).get('req')==='REQ-FIFO-002'")
-                before = state(page)
-                assert before["profile"] == server.profile, before
-                assert any("specs/fifo.md" in tab for tab in before["specTab"]), before
                 if not page.locator('#follow').is_visible():
                     page.locator('#work-overflow summary').click()
                 if page.locator('#follow').get_attribute('aria-pressed') == 'true':
                     page.locator('#follow').click()
+                expect(page.locator('#follow')).to_have_attribute('aria-pressed', 'false')
+                page.locator('#spec').evaluate('(el) => { el.scrollTop = 80 }')
+                spec_position = page.locator('#spec').evaluate('(el) => el.scrollTop')
+                assert spec_position > 0, spec_position
                 page.locator('#rtl').evaluate('(el) => { el.scrollTop = 120 }')
                 position = page.locator('#rtl').evaluate('(el) => [el.scrollTop, el.scrollLeft]')
                 assert position[0] > 0, position
+                assert page.locator('#spec').evaluate('(el) => el.scrollTop') == spec_position
                 page.locator('#follow').click()
                 expect(page.locator('#follow')).to_have_attribute('aria-pressed', 'true')
                 page.evaluate('() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))')
                 assert page.locator('#rtl').evaluate('(el) => [el.scrollTop, el.scrollLeft]') == position
+                page.go_back()
+                expect(page.locator('#follow')).to_have_attribute('aria-pressed', 'false')
+                page.go_forward()
+                expect(page.locator('#follow')).to_have_attribute('aria-pressed', 'true')
+                before = state(page)
+                assert before["profile"] == server.profile, before
+                assert any("specs/fifo.md" in tab for tab in before["specTab"]), before
                 page.locator("details").filter(has=page.locator("#evidence-commands")).locator("summary").click()
                 page.locator("#matrix-open").click()
                 matrix = page.locator("#matrix")
@@ -90,7 +100,7 @@ def main():
                 assert state(page) == resumed, (state(page), resumed)
                 assert not errors, errors
                 browser.close()
-                print("AT-019: search → matrix → comparison → back → forward")
+                print("AT-006 / AT-019: Follow, tabs, search → matrix → comparison → history")
         finally:
             server.shutdown()
             thread.join()

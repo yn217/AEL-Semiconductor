@@ -6296,6 +6296,9 @@ $('follow').onclick=()=>{
     render();return
   }
   // Resume on the next selection without moving either pane.
+  selectionContext.paneView('rtl',{follow:true,pinned:!!pinned})
+  selectionContext.paneView('verification',{follow:true,pinned:false})
+  recordView(lastJump)
   $('follow').classList.add('on');$('follow').textContent='承認リンク追従 ON'
   $('follow').setAttribute('aria-pressed','true')
 }
