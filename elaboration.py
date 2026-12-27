@@ -547,11 +547,16 @@ def _driver_summary(found):
 
 def require_same_profile(*profiles):
     """Reject combining results elaborated under different profiles; names the parts that differ."""
-    first = profiles[0]
-    for other in profiles[1:]:
-        if config_digest(first) != config_digest(other):
-            parts, now = config_parts(first), config_parts(other)
-            raise ValueError("Profile mismatch: " + ",".join(sorted(k for k in now if parts[k] != now[k]) or ["parser"]))
+    return require_same_record(*(dict(configDigest=config_digest(p), configParts=config_parts(p)) for p in profiles))
+
+
+def require_same_record(*records):
+    """Same check as require_same_profile, over stored results that carry configDigest and configParts."""
+    first = records[0]
+    for other in records[1:]:
+        if first.get("configDigest") != other.get("configDigest"):
+            parts, now = first.get("configParts") or {}, other.get("configParts") or {}
+            raise ValueError("Profile mismatch: " + ",".join(sorted(k for k in now if parts.get(k) != now[k]) or ["parser"]))
     return True
 
 

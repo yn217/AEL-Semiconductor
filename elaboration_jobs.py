@@ -43,9 +43,11 @@ class ElaborationJobs:
                     if event.is_set():
                         job['state'] = 'canceled'
                     else:
+                        previous = baseline.elaboration_result if baseline is not None else None
+                        if previous is not None:
+                            elaboration.require_same_record(previous, result)
                         if baseline is not None and '_impact' in result:
                             result['_baselineSnapshotId'] = baseline.snapshot_id
-                        previous = baseline.elaboration_result if baseline is not None else None
                         outcome = elaborated_design.publish(previous, result)[1]
                         model.elaboration_publication = outcome
                         if outcome['published']:
