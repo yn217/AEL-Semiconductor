@@ -40,7 +40,7 @@ export function numericRows(result,radix='signed'){
   if(!result||result.status!=='ok')return [{kind:'status',id:'status',cells:['未判定',(result&&result.reason)||'取得できません','','']}]
   const rows=[]
   for(const s of result.stages||[]){
-    rows.push({kind:'stage',id:s.id,cells:[s.id,text(s.operation),widths(s.widths),s.status==='resolved'?'確定':'未判定']})
+    rows.push({kind:'stage',id:s.id,cells:[s.id,text(s.operation),widths(s.widths),'幅 '+(s.status==='resolved'?'解決':'未判定')+' / 審査 '+text(s.reviewState)]})
     const [latency,handshake,hazards,ids]=timing(s.timing)
     rows.push({kind:'timing',id:s.id+'-timing',cells:[s.id+' 時間',latency,handshake,hazards+' / '+ids]})
   }

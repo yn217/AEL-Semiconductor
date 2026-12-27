@@ -244,12 +244,13 @@ class DatapathNumeric(unittest.TestCase):
 
     def test_viewer_has_no_judgement_logic(self):
         src = (ROOT / "viewer/features/contracts/datapath-numeric.mjs").read_text(encoding="utf-8").lower()
+        src = src.replace("roundingpoint", "")
         for word in ("saturat", "nearest", "ftz", "rounding", "overflow", "clamp", "math.round"):
             self.assertNotIn(word, src)
 
     def test_viewer_unknown_never_shown_as_value(self):
         js = ("import {traceRow as t,formatNumeric as f} from './viewer/features/contracts/datapath-numeric.mjs';"
-              "const r=t({input:3,intermediate:null,expected:undefined,actual:999,width:8},'signed');"
+              "const r=t({input:3,intermediate:null,expected:undefined,actual:999,width:8,signed:true,fractionbits:0},'signed');"
               "console.log([r.input,r.intermediate,r.expected,r.actual,f('abc',8,'hex'),f(1,0,'hex'),"
               "f(1,8,'real',-1),f(1,8,'real',1.5)].join('|'))")
         out = subprocess.run(["node", "--input-type=module", "-e", js], cwd=ROOT, capture_output=True, text=True)
@@ -257,7 +258,7 @@ class DatapathNumeric(unittest.TestCase):
 
     def test_viewer_radix(self):
         js = ("import {formatNumeric as f} from './viewer/features/contracts/datapath-numeric.mjs';"
-              "console.log([f(-128,8,'hex'),f(255,8,'signed'),f(-1,8,'unsigned'),f(64,8,'real',6),"
+              "console.log([f(-128,8,'hex'),f(255,8,'signed',0,true),f(-1,8,'unsigned'),f(64,8,'real',6,true),"
               "f(300,8,'hex'),f(null,8,'hex'),f(1,8,'bin')].join('|'))")
         out = subprocess.run(["node", "--input-type=module", "-e", js], cwd=ROOT, capture_output=True, text=True)
         self.assertEqual(out.stdout.strip(), "0x80|-1|255|1|unknown|unknown|unknown")

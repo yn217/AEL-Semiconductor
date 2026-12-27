@@ -39,8 +39,8 @@ const ok={status:'ok',snapshotId:'s',profileId:'p',excluded:2,
   traceRows:[{id:'T1',width:8,signed:true,input:-128,intermediate:null,expected:300,actual:-128}]}
 const by=r=>Object.fromEntries(numericRows(ok,r).map(x=>[x.id,x.cells]))
 let m=by('signed')
-assert.deepEqual(m.ST1,['ST1','MAC','A:8bit, Y:18bit','確定'])
-assert.deepEqual(m.ST2,['ST2','未判定','Z:未判定','未判定'])
+assert.deepEqual(m.ST1,['ST1','MAC','A:8bit, Y:18bit','幅 解決 / 審査 未判定'])
+assert.deepEqual(m.ST2,['ST2','未判定','Z:未判定','幅 未判定 / 審査 未判定'])
 assert.equal(m.OP1[2],'A:8bit → 18bit')
 assert.equal(m.OP1[3],'参照モデル: REF1 / RTL: AN1')
 assert.equal(m.OP2[1],'未判定')
