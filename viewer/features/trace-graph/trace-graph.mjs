@@ -54,43 +54,43 @@ export function exploreTraceGraph(graph,query){
   const {known,out,incoming}=preparedGraphs.get(graph)||buildIndex(graph)
   const kinds=query.relationKinds?new Set(query.relationKinds):null
   const states=query.reviewStates?new Set(query.reviewStates):null
-  const adjacent=new Map()
-  const neighbors=k=>{
-    if(!adjacent.has(k)){
-      const outgoing=query.direction==='in'?[]:out.get(k)||[]
-      const entering=query.direction==='out'?[]:incoming.get(k)||[]
-      if(!kinds&&!states&&(!outgoing.length||!entering.length)){
-        adjacent.set(k,outgoing.length?outgoing:entering)
-        return adjacent.get(k)
-      }
-      const edges=[]
-      let outIndex=0,inIndex=0
-      // Both indexes are already ordered by trace ID at construction.
-      while(outIndex<outgoing.length||inIndex<entering.length){
-        let edge
-        if(inIndex===entering.length||(outIndex<outgoing.length&&
-          byText(String(outgoing[outIndex].traceId),String(entering[inIndex].traceId))<=0)){
-          edge=outgoing[outIndex++]
-        }else edge=entering[inIndex++]
-        if((!kinds||kinds.has(edge.relation))&&(!states||states.has(edge.reviewState)))edges.push(edge)
-      }
-      adjacent.set(k,edges)
+  // Merge the immutable adjacency indexes lazily. A budgeted query must not
+  // materialize or filter an entire high-fan-out adjacency list first.
+  function* neighbors(k){
+    const outgoing=query.direction==='in'?[]:out.get(k)||[]
+    const entering=query.direction==='out'?[]:incoming.get(k)||[]
+    let oi=0,ii=0
+    while(oi<outgoing.length||ii<entering.length){
+      let edge
+      if(ii===entering.length||(oi<outgoing.length&&
+        byText(String(outgoing[oi].traceId),String(entering[ii].traceId))<=0))edge=outgoing[oi++]
+      else edge=entering[ii++]
+      yield {edge,remaining:outgoing.length-oi+entering.length-ii}
     }
-    return adjacent.get(k)
   }
+  const matches=e=>(!kinds||kinds.has(e.relation))&&(!states||states.has(e.reviewState))
 
   const visited=new Set(),edges=new Map(),order=[]
   const omittedNodes=new Set(),omittedEdges=new Set()
   const take=k=>{if(visited.has(k))return true;if(visited.size>=budget)return false;visited.add(k);order.push(k);return true}
   let frontier=[]
   for(const r of [...new Set(roots)].sort(byText)){if(take(r))frontier.push(r);else omittedNodes.add(r)}
-  let scanned=0,edgeLimited=false,depthLimited=false
-  for(let depth=0;depth<maxDepth&&frontier.length;depth++){
+  let scanned=0,edgeLimited=false,depthLimited=false,unscanned=0,remainingExact=true
+  const scannedIds=new Set()
+  traversal: for(let depth=0;depth<maxDepth&&frontier.length;depth++){
     const next=[]
-    for(const k of frontier)for(const e of neighbors(k)){
-      if(edges.has(e.traceId))continue
-      if(scanned>=edgeBudget){edgeLimited=true;omittedEdges.add(e.traceId);continue}
-      scanned++
+    for(const k of frontier)for(const {edge:e,remaining} of neighbors(k)){
+      if(scannedIds.has(e.traceId))continue
+      if(scanned>=edgeBudget){
+        edgeLimited=true
+        // Exact for a single unfiltered one-direction adjacency at the
+        // final depth. Otherwise report the known pending edge only.
+        remainingExact=!kinds&&!states&&query.direction!=='both'&&frontier.length===1&&depth===maxDepth-1
+        unscanned=remainingExact?remaining+1:1
+        break traversal
+      }
+      scanned++;scannedIds.add(e.traceId)
+      if(!matches(e))continue
       const other=nodeKey(e.from)===k?nodeKey(e.to):nodeKey(e.from)
       const wasVisited=visited.has(other)
       if(!take(other)){omittedNodes.add(other);omittedEdges.add(e.traceId);continue}
@@ -99,7 +99,14 @@ export function exploreTraceGraph(graph,query){
     }
     frontier=next
   }
-  for(const k of frontier){if(neighbors(k).some(e=>!edges.has(e.traceId))){depthLimited=true;break}}
+  let probe=0
+  if(!edgeLimited)for(const k of frontier){
+    for(const {edge:e} of neighbors(k)){
+      // A depth-boundary probe is conservative when its budget is exhausted.
+      if(probe++>=edgeBudget||(matches(e)&&!edges.has(e.traceId))){depthLimited=true;break}
+    }
+    if(depthLimited)break
+  }
   for(const k of [...omittedNodes])if(visited.has(k))omittedNodes.delete(k)
   for(const id of [...omittedEdges])if(edges.has(id))omittedEdges.delete(id)
 
@@ -107,12 +114,13 @@ export function exploreTraceGraph(graph,query){
     const n=known.get(k)
     return n?{key:k,...n,lane:laneOf(n.kind)}:{key:k,entityRef:k,kind:'unknown',label:k,quality:'unknown',lane:'unknown'}
   })
-  const partial=omittedNodes.size>0||omittedEdges.size>0
+  const partial=omittedNodes.size>0||omittedEdges.size>0||edgeLimited
   const stopReasons=[...(omittedNodes.size?['node_budget']:[]),...(edgeLimited?['edge_budget']:[])]
   const result={state:partial?'partial':'ready',nodes:layoutLanes(nodes),
     edges:[...edges.values()].sort((a,b)=>byText(String(a.traceId),String(b.traceId))),
-    partial,remaining:{nodes:omittedNodes.size,edges:omittedEdges.size},nodeBudget:budget,maxDepth,
-    edgeBudget:edgeBudget===Infinity?null:edgeBudget,scannedEdges:scanned,stopReasons,depthLimited}
+    partial,remaining:{nodes:omittedNodes.size,edges:omittedEdges.size+unscanned},nodeBudget:budget,maxDepth,
+    edgeBudget:edgeBudget===Infinity?null:edgeBudget,scannedEdges:scanned,stopReasons,depthLimited,
+    ...(!remainingExact?{remainingExact:false}:{})}
   return preparedGraphs.has(graph)?structuredClone(result):result
 }
 

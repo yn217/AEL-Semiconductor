@@ -87,6 +87,17 @@ assert.equal(r.edges.length,10);assert.equal(r.scannedEdges,10);assert.equal(r.r
 assert.deepEqual(r.edges.map(x=>x.traceId),hub.slice(0,10).map(x=>x.traceId))
 assert.equal(exploreTraceGraph(hg,{...hq,edgeBudget:0}).reason,'invalid_limit')
 assert.equal(exploreTraceGraph(hg,{...hq,edgeBudget:500,nodeBudget:1000}).state,'ready')
+// Rejected edges consume traversal budget too, so a selective filter cannot
+// force an unbounded scan of a high-fan-out adjacency.
+r=exploreTraceGraph(prepareTraceGraph(hg),{...hq,edgeBudget:10,relationKinds:['absent']})
+assert.equal(r.state,'partial');assert.equal(r.scannedEdges,10)
+assert.equal(r.edges.length,0);assert.equal(r.remainingExact,false)
+assert.deepEqual(r.stopReasons,['edge_budget'])
+assert.deepEqual(exploreTraceGraph({...hg,edges:[...hub].reverse()},
+  {...hq,edgeBudget:10,relationKinds:['absent']}),r)
+// A self-loop appears in both adjacency indexes but costs one edge scan.
+r=exploreTraceGraph(graph,q({edgeBudget:5,maxDepth:2}))
+assert.equal(r.scannedEdges,5);assert.equal(r.state,'ready')
 // docs/71 §6.2: the lane layout must not be applied to the schematic (diagram) view
 import {readFileSync} from 'node:fs'
 import {laneOf,layoutLanes,LANES} from '../viewer/features/trace-graph/trace-graph.mjs'
