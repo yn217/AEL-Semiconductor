@@ -9,6 +9,7 @@ obligation ID or approval is invented here.
 """
 from hashlib import sha256
 import json
+from sael.core.address_space import classify_overlap
 
 UNEXPLORED = 'unexplored'
 NOT_APPLICABLE = 'notApplicable'
@@ -63,6 +64,11 @@ def _validate(space):
     for width in space.get('accessWidths', []):
         _need(_int(width) and width > 0, 'accessWidths must be positive integers')
     return bits, regions
+
+
+def _verdict_region(r):
+    return {'id': r['id'], 'aliasRef': r.get('aliasRef'), 'translationRef': r.get('translationRef'),
+            'anchor': (r.get('sourceAnchors') or [None])[0], 'priority': r.get('priority')}
 
 
 def _owners(regions, address):
@@ -142,6 +148,7 @@ def explore(space):
                              anchors, policy, unknown=not policy))
 
     # overlaps: explicit alias vs unexplained
+    trs = {t['id']: {'kind': t['kind']} for t in space.get('translations', [])}
     for i, a in enumerate(ordered):
         for b in ordered[i + 1:]:
             if max(a['base'], b['base']) < min(a['base'] + a['size'], b['base'] + b['size']):
@@ -149,10 +156,10 @@ def explore(space):
                 explicit = a.get('aliasRef') == b['id'] or b.get('aliasRef') == a['id']
                 anchors = set(a.get('sourceAnchors') or []) | set(b.get('sourceAnchors') or [])
                 if explicit:
-                    same_target = (bool(a.get('targetRef')) and a.get('targetRef') == b.get('targetRef')
-                                   and bool(a.get('sourceAnchors')) and bool(b.get('sourceAnchors'))
-                                   and _int(a.get('priority')) and _int(b.get('priority'))
-                                   and a['priority'] != b['priority'])
+                    verdict = classify_overlap(_verdict_region(a), _verdict_region(b), trs)
+                    same_target = (verdict['class'] == 'explicit_alias' and bool(a.get('targetRef'))
+                                   and a.get('targetRef') == b.get('targetRef')
+                                   and bool(a.get('sourceAnchors')) and bool(b.get('sourceAnchors')))
                     out.append(_item('addr_alias', scope, 'alias target and decode priority require evidence', anchors,
                                      'same_target' if same_target else None, unknown=not same_target))
                 else:

@@ -27,7 +27,8 @@ def _space_input(space, records):
                             anchor=region["sourceAnchorRefs"][0] if region["sourceAnchorRefs"] else None))
     translations = {t["id"]: dict(id=t["id"], kind=t["translationKind"])
                     for t in records.values() if t["kind"] == "Translation"}
-    return dict(unit=space["unit"], addressBits=space["addressBits"], regions=regions, translations=translations)
+    return dict(unit=space["unit"], addressBits=space["addressBits"], regions=regions, translations=translations,
+                errorSpec=space.get("errorSpec"))
 
 
 def _unknown(snapshot_id, profile_id, reason, findings=()):
@@ -59,13 +60,14 @@ def read_view(snapshot_id, profile_id, records):
         for access in accesses:
             if len(spaces) != 1:
                 result = dict(result="unknown", reason="Access has no space reference and several spaces exist",
-                              regions=[])
+                              regions=[], events=[])
             else:
                 result = address_space.check_access(analysis, dict(
                     address=access["address"], lengthBytes=access["lengthBytes"], operation=access["operation"],
                     burstKind="undetermined" if isinstance(access["burstKind"], dict) else access["burstKind"]))
             checked.append(dict(id=access["id"], result=result["result"], reason=result["reason"],
-                                regions=result["regions"], snapshot=snapshot_id, profile=profile_id,
+                                events=result["events"], regions=result["regions"],
+                                snapshot=snapshot_id, profile=profile_id,
                                 sourceAnchorRefs=[a for rid in result["regions"] for a in anchors.get(rid, [])]))
         out.append(dict(id=space["id"], status=analysis["status"], reason=analysis["reason"],
                         regions=analysis["regions"], overlaps=analysis["overlaps"], accesses=checked))

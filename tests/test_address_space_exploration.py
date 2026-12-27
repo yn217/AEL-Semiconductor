@@ -70,6 +70,19 @@ class ExploreTests(unittest.TestCase):
         self.assertEqual([c['scope']['regions'] for c in find(r, 'addr_alias')], [['A', 'C']])
         self.assertEqual([c['scope']['regions'] for c in find(r, 'addr_overlap_undefined')], [['B', 'C']])
 
+    def test_alias_same_target_needs_priority_and_resolved_translation(self):
+        s = deepcopy(SPACE)
+        s['regions'][0].update(priority=2)
+        s['regions'].append(dict(id='C', base=0x1080, size=0x100, targetRef='T-A', aliasRef='A', priority=1,
+                                 translationRef='R1', sourceAnchors=['S-C']))
+        s['translations'] = [dict(id='R1', kind='remap', regionRef='B', offset=0x10)]
+        self.assertEqual(find(explore(s), 'addr_alias')[0]['expected'], 'same_target')
+        s['regions'][3]['translationRef'] = 'missing'
+        self.assertIsNone(find(explore(s), 'addr_alias')[0]['expected'])
+        s['regions'][3]['translationRef'] = 'R1'
+        s['regions'][3]['priority'] = 2
+        self.assertIsNone(find(explore(s), 'addr_alias')[0]['expected'])
+
     def test_remap_and_reset_need_sourced_values(self):
         s = deepcopy(SPACE)
         s['translations'] = [dict(id='R1', kind='remap', regionRef='A', offset=0x4000)]
