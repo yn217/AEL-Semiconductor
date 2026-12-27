@@ -236,7 +236,7 @@ export function decisionRowDisplay(row,axes){
   }
 }
 export function buildDecisionCsv(axes,outputs,rows,{header=true}={}){
-  const columns=['caseId',...axes,'rowState',...outputs.flatMap(id=>[id+':state',id+':expectation']),'hasGap']
+  const columns=['caseId',...axes,'rowState',...outputs.flatMap(id=>[id+':state',id+':gap',id+':expectation']),'hasGap']
   const lines=header?[columns.map(formatDecisionCsvCell).join(',')]:[]
   for(const row of rows){
     const byOutput=new Map(row.cells.map(cell=>[cell.outputId,cell]))
@@ -244,6 +244,7 @@ export function buildDecisionCsv(axes,outputs,rows,{header=true}={}){
     for(const output of outputs){
       const cell=byOutput.get(output)
       values.push(cell?.specificationState??'unknown')
+      values.push(cell?gapLabel(cell)??'':'')
       values.push(cell?.expectationCandidates?.map(valueLabel).join(' / ')||'')
     }
     values.push(rowHasGap(row)?'true':'false')

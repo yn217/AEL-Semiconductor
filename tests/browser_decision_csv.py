@@ -175,6 +175,9 @@ class DecisionCsvBrowserTest(unittest.TestCase):
                 if expectation[:1] == "'" and expectation[1:2] in ("=", "+", "-", "@", "\t", "\r"):
                     expectation = expectation[1:]
                 self.assertTrue(text.endswith(expectation or "根拠なし"), (row[0], output, text, expectation))
+                gap = row[header.index(output + ":gap")]
+                if gap:
+                    self.assertTrue(text.startswith(gap + " · "), (row[0], output, text, gap))
 
     def test_download_matches_multiple_displayed_pages(self):
         page, dialog = self.open_dialog(NO_SAVE_API)

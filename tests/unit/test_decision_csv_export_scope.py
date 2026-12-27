@@ -150,6 +150,7 @@ class DecisionCsvExportScopeTest(unittest.TestCase):
             for out, cell in zip(outputs, disp["cells"]):
                 self.assertEqual(cell["outputId"], out)
                 self.assertEqual(rec[out + ":state"], cell["state"])
+                self.assertEqual(rec[out + ":gap"], cell["gapLabel"] or "")
                 exp = rec[out + ":expectation"]
                 exp = exp.removeprefix("'") if exp[:1] == "'" else exp
                 self.assertEqual(exp, cell["expectation"])
