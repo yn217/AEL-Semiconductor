@@ -6,7 +6,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import test_link_reconciliation as fixtures
 from sael.server.app import display_records
 from sael.server.browse import BrowseIndex
-from sael.traceability.artifact_reverse import reverse_target_page
+from sael.traceability.artifact_reverse import reverse_target_page, forward_target_page
 
 
 class ArtifactReverseTest(unittest.TestCase):
@@ -32,6 +32,18 @@ class ArtifactReverseTest(unittest.TestCase):
             reverse_target_page(index, 'MISSING')
         with self.assertRaises(ValueError):
             reverse_target_page(index, 'ART-RTL', size=101)
+        for req in report['requirements']:
+            expected = {link['target'] for link in report['links'] if link['requirement'] == req}
+            first = forward_target_page(index, req, 0, 20)
+            rows = list(first['items'])
+            for start in range(20, first['total'], 20):
+                rows.extend(forward_target_page(index, req, start, 20)['items'])
+            self.assertEqual({row['target'] for row in rows}, expected, req)
+            self.assertEqual(first['targetCount'], len(expected))
+        links = forward_target_page(index, 'REQ-FIFO-003-A', size=100)['items']
+        self.assertTrue(any(row['category'] == 'coverage' and row['result']['covered'] == 3 for row in links))
+        self.assertTrue(any(row['category'] == 'result' and row['result'].get('status') == 'pass' for row in links))
+        self.assertTrue(any(row['anchor'] and row['role'] for row in links))
 
 
 if __name__ == '__main__':

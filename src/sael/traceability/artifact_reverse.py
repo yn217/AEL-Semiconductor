@@ -5,26 +5,26 @@ from concurrent.futures import Future
 
 def _index(records, anchors):
     incoming, sources, coverage = defaultdict(list), defaultdict(list), defaultdict(list)
+    outgoing, results, requirement_coverage = defaultdict(list), defaultdict(list), defaultdict(list)
     for row in records.values():
         if row.get('kind') == 'Trace':
             incoming[row['to']['id']].append(row)
+            outgoing[row['from']['id']].append(row)
         elif row.get('kind') == 'Requirement':
             for aid in row.get('sourceAnchors', ()):
                 anchor = anchors.get(aid)
                 if anchor:
                     sources[anchor['artifact']].append((row['id'], aid))
         elif row.get('kind') == 'EvidenceRun':
+            for result in row.get('results', ()):
+                results[result['patternId']].append((row, result))
             for measurement in row.get('coverageMeasurements', ()):
                 coverage[measurement['artifactId']].append((row, measurement))
-    return incoming, sources, coverage
+                requirement_coverage[measurement['requirementId']].append((row, measurement))
+    return incoming, sources, coverage, outgoing, results, requirement_coverage
 
 
-def reverse_target_page(index, target, start=0, size=20):
-    if not 0 <= start <= 10**9 or not 1 <= size <= 100:
-        raise ValueError('Invalid reverse target page')
-    record = index.records.get(target)
-    if not record or record.get('kind') not in ('Artifact', 'VerificationPattern', 'EvidenceRun'):
-        raise KeyError(target)
+def _get_index(index):
     # Build the reverse index once per snapshot, sharing concurrent readers.
     with index.impact_lock:
         future = getattr(index, '_artifact_reverse_future', None)
@@ -39,7 +39,16 @@ def reverse_target_page(index, target, start=0, size=20):
                 index._artifact_reverse_future = None
                 future.set_exception(exc)
             raise
-    incoming, sources, coverage = future.result()
+    return future.result()
+
+
+def reverse_target_page(index, target, start=0, size=20):
+    if not 0 <= start <= 10**9 or not 1 <= size <= 100:
+        raise ValueError('Invalid reverse target page')
+    record = index.records.get(target)
+    if not record or record.get('kind') not in ('Artifact', 'VerificationPattern', 'EvidenceRun'):
+        raise KeyError(target)
+    incoming, sources, coverage, _, _, _ = _get_index(index)
     def requirements_for(pattern):
         return [t for t in incoming.get(pattern, ()) if t['relation'] == 'verified_by'
                 and index.records.get(t['from']['id'], {}).get('kind') == 'Requirement']
@@ -74,3 +83,66 @@ def reverse_target_page(index, target, start=0, size=20):
     return dict(target=target, revision=record.get('revision'), contentHash=record.get('contentHash'),
                 total=len(ordered), requirementCount=len({row['requirement'] for row in ordered}),
                 start=start, items=ordered[start:start + size])
+
+
+def forward_target_page(index, requirement, start=0, size=20):
+    """List each linked range and recorded result without collapsing its provenance."""
+    if not 0 <= start <= 10**9 or not 1 <= size <= 100:
+        raise ValueError('Invalid forward target page')
+    req = index.records.get(requirement)
+    if not req or req.get('kind') != 'Requirement':
+        raise KeyError(requirement)
+    _, _, _, outgoing, results, coverage = _get_index(index)
+    rows = {}
+    def add(target, category, via, state, anchor_id=None, rationale=None, result=None, version_matches=True, role=None):
+        record = index.records.get(target, {})
+        anchor = index.anchors.get(anchor_id, {}) if anchor_id else {}
+        key = (category, target, via, anchor_id or '')
+        rows[key] = dict(target=target, category=category, via=via, state=state,
+            revision=record.get('revision'), contentHash=record.get('contentHash'),
+            anchor=anchor_id, span=anchor.get('snapshot', {}).get('span'),
+            anchorValid=anchor.get('valid') if anchor_id else None, role=role, rationale=rationale,
+            result=result, versionMatches=version_matches)
+    def artifact(target, via, state, anchors, rationale=None):
+        record = index.records.get(target, {})
+        category = record.get('artifactKind') or ('pattern' if record.get('kind') == 'VerificationPattern' else 'unknown')
+        for anchor in anchors or [None]:
+            aid = anchor.get('anchorId') if isinstance(anchor, dict) else anchor
+            role = anchor.get('role') if isinstance(anchor, dict) else None
+            add(target, category, via, state, aid, rationale, role=role)
+    for aid in req.get('sourceAnchors', ()):
+        anchor = index.anchors.get(aid)
+        if anchor:
+            artifact(anchor['artifact'], 'sourceAnchors', 'source', [aid])
+    for trace in outgoing.get(requirement, ()):
+        if trace['relation'] not in ('implemented_by', 'verified_by'):
+            continue
+        target, state = trace['to']['id'], trace['reviewState']
+        refs = trace.get('anchors', ())
+        artifact(target, trace['id'], state, refs, trace.get('rationale'))
+        if index.records.get(target, {}).get('kind') != 'VerificationPattern' or trace['relation'] != 'verified_by':
+            continue
+        def combined(other):
+            return next((s for s in ('rejected', 'stale', 'proposed')
+                         if s in (state, other)), 'approved')
+        for check in outgoing.get(target, ()):
+            if check['relation'] in ('observed_by', 'realized_by'):
+                artifact(check['to']['id'], trace['id'] + '/' + check['id'], combined(check['reviewState']),
+                         check.get('anchors', ()), check.get('rationale'))
+            elif check['relation'] == 'evidenced_by':
+                run = index.records.get(check['to']['id'], {})
+                add(check['to']['id'], 'result', trace['id'] + '/' + check['id'], combined(check['reviewState']),
+                    rationale=check.get('rationale'), result={'freshness': run.get('freshness', 'unknown')})
+        for run, result in results.get(target, ()):
+            add(run['id'], 'result', trace['id'] + '/' + target + '/' + result['checkpointId'], state,
+                result=dict(status=result.get('status'), freshness=run.get('freshness', 'unknown'),
+                            checkpoint=result['checkpointId']))
+    for run, measurement in coverage.get(requirement, ()):
+        target = measurement['artifactId']
+        add(target, 'coverage', run['id'] + '/' + measurement['id'], 'recorded',
+            result=dict(covered=measurement.get('covered'), total=measurement.get('total'),
+                        metric=measurement.get('metric'), freshness=run.get('freshness', 'unknown')),
+            version_matches=index.records.get(target, {}).get('contentHash') == measurement.get('contentHash'))
+    ordered = [rows[key] for key in sorted(rows)]
+    return dict(requirement=requirement, total=len(ordered), start=start,
+                targetCount=len({row['target'] for row in ordered}), items=ordered[start:start + size])

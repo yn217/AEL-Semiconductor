@@ -31,7 +31,7 @@ import {rightSearchPane} from '../features/spec-rtl/source-search-target.mjs'
 import {createArtifactCatalog} from '../services/artifact-catalog.mjs'
 import {rtlAvailability} from '../features/spec-rtl/link-availability.mjs'
 import {setupTraceDock} from '../features/trace-graph/trace-dock.mjs'
-import {setupReverseTarget} from '../features/trace-graph/reverse-target.mjs'
+import {setupReverseTarget,setupForwardTarget} from '../features/trace-graph/reverse-target.mjs'
 import {RecordStore} from '../state/record-store.mjs'
 import {firstRowAfter,reusableWindowRow,mappedFocusIndex,mappedRows,mappedRowIndex,invalidateMappedRows,syncMappedTabStop,sourcePageForViewport,sourceWindowStep,sourceWindowFirst,sourceWindowKey,createSourceRowLoader,createSourcePageCache,createPrefetchSlots,createPaneCenterQueue,createSelectionLookup,sourceColumnLength,sourceColumns,focusHorizontalDelta,linkedColumnPage,spanTouchesLine,latestSourceScroll} from '../features/spec-rtl/source-window.mjs'
 import {unpackDisplaySpans,readDisplaySpans,createDisplaySpanCache,createDisplayWindowCache,displayWindowKey} from '../rendering/span-wire.mjs'
@@ -881,6 +881,19 @@ setupReverseTarget({button:reverseTargetButton,currentTarget:()=>mounted.get('rt
     if(!response.ok)throw Error('関連要求を取得できません。IDと対象版を確認してください。')
     return response.json()
   },openRequirement:id=>openCatalogItem(id)})
+const forwardTargetButton=document.createElement('button')
+forwardTargetButton.textContent='要求の関連成果物'
+reverseTargetButton.before(forwardTargetButton)
+setupForwardTarget({button:forwardTargetButton,currentRequirement:()=>current.id,
+  request:async(id,start,signal)=>{
+    const response=await fetch(browse+'forward-target/'+id+'?start='+start+'&size=20',{signal})
+    if(!response.ok)throw Error('要求の関連成果物を取得できません。')
+    return response.json()
+  },openTarget:(row,id)=>{
+    if(row.anchor&&row.span)window.dispatchEvent(new CustomEvent('sael:source-jump',{detail:{
+      artifact:row.target,span:row.span,hash:row.contentHash,search:true,relatedIds:[id]}}))
+    else openCatalogItem(row.target)
+  }})
 const traceDock=setupTraceDock({
   loadSources:async(id,start,signal)=>{
     const response=await fetch(browse+'trace-dock-sources/'+id+'?'+new URLSearchParams({start:String(start)}),{signal})
