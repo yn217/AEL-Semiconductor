@@ -162,6 +162,11 @@ class View:
         for record in records.values():
             if record.get("kind") != "Requirement":
                 continue
+            # A generated draft is a candidate. Its evidence must not clear
+            # the source inventory's unprocessed queue before adoption.
+            proposal = (record.get("extensions") or {}).get("aiProposal")
+            if record.get("lifecycle") == "draft" and isinstance(proposal, dict) and proposal.get("status") == "candidate":
+                continue
             for aid in record.get("sourceAnchors", []):
                 anchor = records.get(aid)
                 span = ((anchor or {}).get("snapshot") or {}).get("span")
