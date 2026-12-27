@@ -137,13 +137,21 @@ class AT04Navigation(unittest.TestCase):
                 self.assertIn(ref, anchors)
         self.assertIn('42-AT-04', scenario['covers'])
 
-    @unittest.expectedFailure
+    def missing_anchor_ids(self, source):
+        return [a['id'] for a in self.anchors()['anchors'] if a['id'] not in source]
+
+    def test_anchor_check_passes_when_source_names_every_anchor(self):
+        source = ' '.join(a['id'] for a in self.anchors()['anchors'])
+        self.assertEqual(self.missing_anchor_ids(source), [])
+
+    def test_anchor_check_reports_anchor_absent_from_source(self):
+        self.assertEqual(self.missing_anchor_ids(''), [a['id'] for a in self.anchors()['anchors']])
+
     def test_viewer_source_handles_every_memory_anchor(self):
-        # Static check only: the viewer has no browser run here. Fails until the GUI handles the anchors.
+        # Static check only: no browser run here. Fails until the GUI handles the anchors (42-AT-04 unmet).
         source = '\n'.join(p.read_text(encoding='utf-8') for p in (ROOT / 'viewer').rglob('*')
                            if p.suffix in ('.js', '.mjs'))
-        missing = [a['id'] for a in self.anchors()['anchors'] if a['id'] not in source]
-        self.assertEqual(missing, [])
+        self.assertEqual(self.missing_anchor_ids(source), [])
 
 
 class AT05Staleness(unittest.TestCase):
