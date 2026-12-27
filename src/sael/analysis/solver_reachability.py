@@ -490,6 +490,17 @@ class ReachabilityCache(SolverCache):
     def put(self, task, result, input_digest=None, resolved=None):
         if result['status'] not in ('sat', 'unsat') or result.get('solverVersion') != SOLVER_VERSION:
             return False
+        # A direct bounded task has a reproducible digest. Never store a
+        # result under another task's key, even if its status is decided.
+        if _is_solver_task(task):
+            expected = (_digest(dict(task=task, **resolved)) if resolved is not None else input_digest)
+            if not expected or result.get('inputDigest') != expected or result.get('taskId') != task.get('id'):
+                return False
+        else:
+            if result.get('inputDigest') != _digest(task) or result.get('taskId') != task.get('id'):
+                return False
+            if result['status'] == 'sat' and validate_witness(task, result)['status'] != 'sat':
+                return False
         if len(self._items) >= self.max_entries:
             self._items.pop(next(iter(self._items)))
         self._items[cache_key(task, input_digest=input_digest, resolved=resolved)] = deepcopy(result)

@@ -45,11 +45,12 @@ class EvalResultTests(unittest.TestCase):
                          ('unknown', ['UNOBSERVED:b'], ['b']))
         self.assertNotIn('value', result)
 
-    def test_four_state_result_is_unknown_not_value(self):
+    def test_observed_four_state_result_remains_value(self):
         result = m.eval_result(expr_eval.evaluate_condition('a', dict(a=bits('1x'))))
         self.assertContractOk(result)
-        self.assertEqual(result['status'], 'unknown')
-        self.assertNotIn('value', result)
+        self.assertEqual(result['status'], 'value')
+        self.assertEqual(result['value'], dict(type='Bits', width=2, signed=False,
+                                                digits='1x', logicStates=True))
 
     def test_limit_status_is_kept_with_diagnostic(self):
         result = m.eval_result(expr_eval.evaluate_condition("9999999'h1"))

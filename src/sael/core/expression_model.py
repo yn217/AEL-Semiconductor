@@ -336,10 +336,8 @@ def eval_result(raw):
     if status == 'cancelled':
         raise ValueError('cancelled is not an EvalResult status')
     diagnostics = raw.get('diagnostics', [])
-    # The evaluator keeps x/z Bits as a value; an EvalResult reports them as not determined.
-    if status == 'value' and raw['value']['type'] == 'Bits' and set(raw['value']['bits']) & set('xz'):
-        status = 'unknown'
-        diagnostics = diagnostics + [dict(code='FOUR_STATE')]
+    # A captured four-state value is distinct from an unobserved result.
+    # Operators that cannot determine a result already return unknown.
     result = dict(status=status,
                   diagnosticRefs=[d['code'] + (f":{d['ref']}" if 'ref' in d else '') for d in diagnostics],
                   dependencyRefs=[d['ref'] for d in diagnostics if d['code'] == 'UNOBSERVED'],

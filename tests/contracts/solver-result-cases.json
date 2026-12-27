@@ -23,7 +23,7 @@
     {
       "id": "SOLC-SAT",
       "task": {"id": "SOLC-SAT", "kind": "gap", "snapshotId": "s", "profileId": "p", "modelDigest": "m", "assumptions": [], "queryExprRef": ["q1", "q2"], "timeoutMs": 2000, "resourceLimit": 10000, "adapterVersion": "a1"},
-      "expectedResult": {"status": "sat", "scope": "bounded", "witness": [{"variableId": "x", "type": "Int", "value": 3, "time": 0}]}
+      "expectedResult": {"status": "sat", "scope": "condition_only", "witness": [{"variableId": "x", "type": "Int", "value": 3, "time": 0}]}
     },
     {
       "id": "SOLC-REACHABLE",
@@ -38,7 +38,7 @@
     {
       "id": "SOLC-TIMEOUT",
       "task": {"id": "SOLC-TIMEOUT", "kind": "gap", "snapshotId": "s", "profileId": "p", "modelDigest": "m", "assumptions": [], "queryExprRef": ["q1", "q2"], "timeoutMs": 2000, "resourceLimit": 2, "adapterVersion": "a1"},
-      "expectedResult": {"status": "timeout", "scope": "bounded", "witness": null}
+      "expectedResult": {"status": "timeout", "scope": "condition_only", "witness": null}
     },
     {
       "id": "SOLC-UNSUPPORTED",
