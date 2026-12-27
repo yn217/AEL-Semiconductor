@@ -264,6 +264,10 @@ class OperationCombinationContractTest(unittest.TestCase):
         page = interaction_page(self.model, start=0, size=2)
         self.assertEqual(page['total'], 9)
         self.assertEqual(page['next'], 2)
+        multi = interaction_page(self.model, multi_ops=['WRITE', 'READ', 'RESET'], size=50)
+        self.assertIsNone(multi['coverage']['searchBound'])
+        self.assertEqual(multi['coverage']['unexpandedRange'], 'not_enumerated')
+        self.assertNotIn('complete', multi['coverage'])
 
     def test_fifo_02_cycle_values_match_the_preview_expectations(self):
         self.assertEqual(cycle_mismatches(self.data, 'OPC-FIFO-02'), [])
