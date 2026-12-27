@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {comparisonModel,comparisonShortcut,buildComparisonContext} from '../viewer/features/workflow/comparison-focus.mjs'
+import {comparisonModel,comparisonShortcut,buildComparisonContext,warningPageModel} from '../viewer/features/workflow/comparison-focus.mjs'
 
 const model=comparisonModel({pairs:[{id:'a'},{id:'b'},{id:'b'}],
   warnings:[{severity:'info',message:'later'},{severity:'critical',message:'first'}],
@@ -20,3 +20,9 @@ assert.equal(buildComparisonContext(context).pairs.length,1)
 assert.equal(buildComparisonContext(context).warnings[0].severity,'warning')
 assert.equal(buildComparisonContext({...context,profileId:'other'}).pairs.length,0)
 assert.equal(buildComparisonContext({...context,specAnchors:[{id:'S'},{id:'S2'}]}).pairs.length,0)
+const denseWarnings=[{rank:0,message:'critical'},...Array.from({length:65},(_,i)=>({rank:2,message:String(i)}))]
+const warningPage=warningPageModel(denseWarnings,2)
+assert.equal(warningPage.pinned,denseWarnings[0])
+assert.equal(warningPage.importantCount,1)
+assert.equal(warningPage.items.length,5)
+assert.equal(warningPage.pages,3)
