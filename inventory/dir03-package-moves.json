@@ -132,6 +132,21 @@
   {"old_path": "extraction_review.py", "new_path": "src/sael/review/extraction_review.py", "old_path_now": "compat-wrapper", "subpackage": "review"},
   {"old_path": "review_workbench.py", "new_path": "src/sael/review/review_workbench.py", "old_path_now": "compat-wrapper", "subpackage": "review"},
   {"old_path": "requirement_origin.py", "new_path": "src/sael/traceability/requirement_origin.py", "old_path_now": "compat-wrapper", "subpackage": "traceability"}
+,
+  {"old_path": "chiplet_contract.py", "new_path": "src/sael/core/chiplet_contract.py", "old_path_now": "compat-wrapper", "subpackage": "core"},
+  {"old_path": "coherency_contract.py", "new_path": "src/sael/core/coherency_contract.py", "old_path_now": "compat-wrapper", "subpackage": "core"},
+  {"old_path": "configuration_contract.py", "new_path": "src/sael/core/configuration_contract.py", "old_path_now": "compat-wrapper", "subpackage": "core"},
+  {"old_path": "arbitration_contract.py", "new_path": "src/sael/core/arbitration_contract.py", "old_path_now": "compat-wrapper", "subpackage": "core"},
+  {"old_path": "interrupt_contract.py", "new_path": "src/sael/core/interrupt_contract.py", "old_path_now": "compat-wrapper", "subpackage": "core"},
+  {"old_path": "memory_contract.py", "new_path": "src/sael/core/memory_contract.py", "old_path_now": "compat-wrapper", "subpackage": "core"},
+  {"old_path": "chiplet_view.py", "new_path": "src/sael/core/chiplet_view.py", "old_path_now": "compat-wrapper", "subpackage": "core"},
+  {"old_path": "coherency_view.py", "new_path": "src/sael/core/coherency_view.py", "old_path_now": "compat-wrapper", "subpackage": "core"},
+  {"old_path": "chiplet_exploration.py", "new_path": "src/sael/analysis/chiplet_exploration.py", "old_path_now": "compat-wrapper", "subpackage": "analysis"},
+  {"old_path": "coherency_exploration.py", "new_path": "src/sael/analysis/coherency_exploration.py", "old_path_now": "compat-wrapper", "subpackage": "analysis"},
+  {"old_path": "configuration_exploration.py", "new_path": "src/sael/analysis/configuration_exploration.py", "old_path_now": "compat-wrapper", "subpackage": "analysis"},
+  {"old_path": "arbitration_exploration.py", "new_path": "src/sael/analysis/arbitration_exploration.py", "old_path_now": "compat-wrapper", "subpackage": "analysis"},
+  {"old_path": "interrupt_exploration.py", "new_path": "src/sael/analysis/interrupt_exploration.py", "old_path_now": "compat-wrapper", "subpackage": "analysis"},
+  {"old_path": "memory_exploration.py", "new_path": "src/sael/analysis/memory_exploration.py", "old_path_now": "compat-wrapper", "subpackage": "analysis"}
  ],
  "not_moved": "All other root-level modules remain in place and are shipped via py-modules in pyproject.toml. Which subpackage each belongs to is not specified, so no assignment is guessed."
 }
