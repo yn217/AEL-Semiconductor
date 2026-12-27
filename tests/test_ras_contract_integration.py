@@ -75,10 +75,13 @@ class Registration(unittest.TestCase):
         with self.assertRaises(ValueError):
             register_ras_candidates(cands, mapping + mapping[:1], "p")
 
-    def test_plan_pages_only_unexplored_candidates_and_keeps_cursor(self):
+    def test_plan_pages_unexplored_and_unknown_candidates_and_keeps_cursor(self):
         cands, mapping = build()
         expected = {r["id"] for r in register_ras_candidates(cands, mapping, "p", "v1")["registered"]
-                    if r["explorationState"] == "not_explored"}
+                    if r["explorationState"] in ("not_explored", "unknown")}
+        self.assertIn("RAS-scrub_write-same-line", expected)
+        self.assertIn("RAS-weight-3+-data-read", expected)
+        self.assertNotIn("RAS-weight-1-data-read", expected)
         plan = plan_ras_candidates("T", "p", "v1", cands, mapping, page_size=2)
         seen, cursor = [], plan["cursor"]
         seen.extend(item["value"]["candidateId"] for item in plan["queue"])
@@ -112,6 +115,15 @@ class ObligationMapping(unittest.TestCase):
         self.assertIn("RAS-weight-3+-data-read", res["unknown"])
         self.assertNotIn("RAS-weight-3+-data-read", res["unmapped"])
         self.assertEqual(res["obligationsWithoutCandidate"], ["OB9"])
+
+    def test_unknown_candidate_keeps_explicit_obligation_ref(self):
+        res = map_ras_candidates(self.model([dict(id="OB1", profileId="p"), dict(id="OB2", profileId="p")]), self.reg())
+        self.assertEqual(res["mapped"]["RAS-weight-2-data-write"], ["OB2"])
+        self.assertIn("RAS-weight-2-data-write", res["unknown"])
+        self.assertNotIn("RAS-weight-2-data-write", res["unmapped"])
+        res = map_ras_candidates(self.model([dict(id="OB1", profileId="p")]), self.reg())
+        self.assertEqual(res["danglingRefs"]["RAS-weight-2-data-write"], ["OB2"])
+        self.assertIn("RAS-weight-2-data-write", res["unknown"])
 
     def test_dangling_for_missing_deprecated_or_other_profile_obligation(self):
         for records in ([], [dict(id="OB1", profileId="x"), dict(id="OB2", profileId="p", lifecycle="deprecated")]):

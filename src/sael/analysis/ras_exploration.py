@@ -121,6 +121,8 @@ def map_to_obligations(candidates, obligations, exclusions=()):
             state, extra = "not_applicable", dict(reason=excluded[ref]["reason"], anchorRef=excluded[ref]["anchorRef"])
         elif cand["definition"] == "unknown":
             state, extra = "unknown", dict(reason=cand.get("reason"))
+            if ref in covered:
+                extra["obligationRefs"] = covered[ref]
         elif ref in covered:
             state, extra = "explored", dict(obligationRefs=covered[ref])
         else:

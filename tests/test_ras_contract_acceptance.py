@@ -147,7 +147,8 @@ class Acceptance(unittest.TestCase):
     def test_at05_old_snapshot_or_profile_is_stale_not_current(self):
         common = dict(snapshotId="S1", profileId="p", instancePath=["top"], sourceAnchorRefs=["A"], approval="draft")
         prot = dict(common, id="PROT-1", kind="Protection", protectedRefs=["SIG"], codeKind="SECDED", dataBits=4,
-                    checkBits=4, guaranteedDetection=2, guaranteedCorrection=1, layoutRef="unknown")
+                    checkBits=4, guaranteedDetection=2, guaranteedCorrection=1, layoutRef="unknown",
+                    undetectableRange={"state": "unknown"}, scrub={"state": "unknown"})
         fault = dict(common, id="FI-1", kind="FaultInjection", targetRef="PROT-1", bitPositions=[1], eventRef="E",
                      injectionKind="flip", seed=1)
 

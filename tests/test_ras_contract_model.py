@@ -11,7 +11,8 @@ import model_loader as ml
 COMMON = dict(snapshotId="SNAP1", profileId="default", instancePath=["top", "mem"],
               sourceAnchorRefs=["ANC-RAS-1"], approval="draft")
 PROT = dict(COMMON, id="PROT-1", kind="Protection", protectedRefs=["SIG-DATA"], codeKind="SECDED",
-            dataBits=64, checkBits=8, guaranteedDetection=2, guaranteedCorrection=1, layoutRef="unknown")
+            dataBits=64, checkBits=8, guaranteedDetection=2, guaranteedCorrection=1, layoutRef="unknown",
+            undetectableRange={"state": "unknown"}, scrub={"state": "unknown"})
 FAULT = dict(COMMON, id="FI-1", kind="FaultInjection", targetRef="PROT-1", bitPositions=[3],
              eventRef="EV-1", injectionKind="flip", seed=7)
 RULE = {"state": "unknown"}
@@ -92,6 +93,10 @@ class RasContract(unittest.TestCase):
         self.assertEqual(codes([mod(PROT, instancePath=[])]), ["RAS-SCHEMA"])
         self.assertEqual(codes([mod(PROT, approval="auto")]), ["RAS-SCHEMA"])
         self.assertEqual(codes([mod(PROT, kind="Recovery")]), ["RAS-SCHEMA"])
+
+    def test_detection_gap_and_scrub_must_be_explicit(self):
+        self.assertEqual(codes([mod(PROT, scrub={"state": "defined", "text": "scrub on read"})]), [])
+        self.assertEqual(codes([{k: v for k, v in PROT.items() if k != "undetectableRange"}]), ["RAS-SCHEMA"])
 
 
 class CommonFieldsAlignWithRecordSchema(unittest.TestCase):

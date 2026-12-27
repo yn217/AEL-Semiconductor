@@ -303,20 +303,20 @@ def configuration_candidate_rows(table_id, profile_id, candidates):
 
 
 def ras_candidate_rows(table_id, profile_id, registered):
-    """Register docs/46 s9.3 RAS candidates that are not yet explored as unverified rows.
+    """Register docs/46 s9.3 RAS candidates that are not yet explored, or whose expectation is unknown, as unverified rows.
 
-    Explored, unknown and not_applicable candidates are skipped. Returns (rows, registrations) with candidate id -> row id.
+    Explored and not_applicable candidates are skipped. Returns (rows, registrations) with candidate id -> row id.
     """
     out, registrations = [], {}
     for item in registered:
-        if item["explorationState"] != "not_explored":
+        if item["explorationState"] not in ("not_explored", "unknown"):
             continue
         selections = {"rasAxis": item["kind"], "rasCandidate": item["id"]}
         row_id = case_id(table_id, profile_id, selections)
         out.append(dict(id=row_id, selections=selections, candidateId=item["id"],
                         specificationState="unknown", gapKind=gap_kind("unknown"),
                         candidateValue=None, verified=False,
-                        obligationRefs=[], traceRefs=[], evidenceRefs=[]))
+                        obligationRefs=list(item.get("obligationRefs", [])), traceRefs=[], evidenceRefs=[]))
         registrations[item["id"]] = row_id
     return out, registrations
 
