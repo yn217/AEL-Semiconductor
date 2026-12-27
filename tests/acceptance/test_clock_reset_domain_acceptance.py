@@ -65,6 +65,13 @@ class ClockResetDomainAcceptance(unittest.TestCase):
         self.assertNotIn('edges', stopped[0])
         self.assertEqual(codes(dm.check_reset_release(reset, CLOCKS, destination_clock_running=None)), ['RELEASE_UNKNOWN'])
 
+    def test_at04_release_order_declared_is_accepted_and_undeclared_is_unknown(self):
+        declared = [dict(id='RST1', destClock='B', releaseOrder=1), dict(id='RST2', destClock='B', releaseOrder=2)]
+        self.assertEqual(dm.check_release_order(declared), [])
+        undeclared = [dict(id='RST1', destClock='B', releaseOrder=1), dict(id='RST2', destClock='B')]
+        self.assertEqual(codes(dm.check_release_order(undeclared)), ['RELEASE_ORDER_UNKNOWN'])
+        self.assertEqual(dm.check_release_order(undeclared)[0]['ids'], ['RST1', 'RST2'])
+
     def test_d05_waiver_valid_then_each_mismatch_is_reported(self):
         w = dict(id='W1', anchorRef='ANC-W', snapshotId='S1', mode='func', expires='2027-01-01')
         ok = dm.check_evidence(w, snapshot='S1', mode='func', today='2026-12-22')
