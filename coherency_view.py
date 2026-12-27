@@ -86,7 +86,10 @@ def litmus_results(litmus, observed, snapshot, profile):
         verdict = coherency_contract.judge_outcome(
             dict(allowedOutcomes=sorted(allowed) if isinstance(allowed_values, list) else "unknown",
                  forbiddenOutcomes=sorted(forbidden) if isinstance(forbidden_values, list) else "unknown"), k)
-        if verdict["status"] == coherency_contract.UNDEFINED:
+        if verdict["status"] == coherency_contract.PASS and any(
+                coherency_contract.check_barrier(b) for b in litmus.get("barriers", [])):
+            rows.append(dict(base, **_unknown("barrier_observation_incomplete")))
+        elif verdict["status"] == coherency_contract.UNDEFINED:
             rows.append(dict(base, **_unknown("spec_conflict")))
         elif verdict["status"] == coherency_contract.VIOLATION:
             rows.append(dict(base, status="fail", reason="forbidden_outcome_observed"))

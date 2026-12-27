@@ -19,17 +19,21 @@ def _present(value):
     return value is not None and value != ""
 
 
+def _known(value):
+    return _present(value) and value != "unknown"
+
+
 def check_model(model):
     """Structural findings. A state without a declared permission is unknown, never inferred from its name."""
     findings = []
-    if not _present(model.get("protocolRef")):
+    if not _known(model.get("protocolRef")):
         findings.append(dict(code="PROTOCOL_UNKNOWN"))
     lb = model.get("lineBytes")
     if lb in (None, "unknown"):
         findings.append(dict(code="LINE_BYTES_UNKNOWN", status=UNKNOWN))
     elif type(lb) is not int or lb <= 0:
         findings.append(dict(code="BAD_LINE_BYTES", lineBytes=lb))
-    if not _present(model.get("orderingModelRef")):
+    if not _known(model.get("orderingModelRef")):
         findings.append(dict(code="ORDERING_MODEL_UNKNOWN"))
     seen = set()
     for state in model.get("stateRefs", []):
@@ -76,7 +80,7 @@ def check_invariants(model, line_states):
     mixed = len(scopes) > 1 or (bool(scopes) and model.get("snapshotId") is not None
                                 and scopes != {_scope(model)})
     for inv in model.get("invariants", []):
-        if not inv.get("adopted"):
+        if inv.get("adopted") is not True:
             results.append(_one(inv, UNKNOWN, reason="not adopted"))
         elif inv.get("kind") not in INVARIANT_KINDS:
             results.append(_one(inv, UNKNOWN, reason="unsupported kind"))
@@ -86,7 +90,10 @@ def check_invariants(model, line_states):
             results.append(_one(inv, UNKNOWN, reason="snapshot/profile mixed or differs from model"))
         else:
             for line, rows in sorted(lines.items(), key=lambda kv: str(kv[0])):
-                results.append(_check_line(model, inv, line, rows))
+                if not _known(line):
+                    results.append(_one(inv, UNKNOWN, lineRef=line, reason="lineRef missing"))
+                else:
+                    results.append(_check_line(model, inv, line, rows))
     return results
 
 
@@ -189,12 +196,16 @@ def same_line_conflicts(ops):
     """Line coherence scope: only operations naming the same lineRef conflict; different lines never do."""
     conflicts, unknown, unknown_requester = [], [], []
     for i, a in enumerate(ops):
-        if not _present(a.get("lineRef")):
+        if not _known(a.get("lineRef")):
             unknown.append(i)
             continue
         for j in range(i + 1, len(ops)):
             b = ops[j]
-            if a["lineRef"] != b.get("lineRef") or "write" not in (a.get("kind"), b.get("kind")):
+            if not _known(b.get("lineRef")):
+                if "write" in (a.get("kind"), b.get("kind")):
+                    unknown.append(j)
+                continue
+            if a["lineRef"] != b["lineRef"] or "write" not in (a.get("kind"), b.get("kind")):
                 continue
             if not _present(a.get("requesterRef")) or not _present(b.get("requesterRef")):
                 unknown_requester.append((i, j))
