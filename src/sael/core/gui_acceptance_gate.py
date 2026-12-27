@@ -163,6 +163,8 @@ def evaluate_gui_gates(obligations, runs, approvals, specs, baseline, human_revi
         missing = [i for i in ids if i not in by_id or i in remaining]
         if missing:
             reasons.append("OBLIGATIONS_REMAIN")
+        if any(validate_obligation(by_id[i]) for i in ids if i in by_id):
+            reasons.append("INVALID_OBLIGATION")
         if any(by_id[i]["specRevision"] != baseline["specRevision"] for i in ids if i in by_id):
             reasons.append("SPEC_REVISION_MISMATCH")
         if gid in ("G7", "G8"):

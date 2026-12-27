@@ -21,6 +21,15 @@ def run(ids, result="PASS", rev="r1", **extra):
 
 
 class GateTest(unittest.TestCase):
+    def test_invalid_obligation_blocks_even_with_pass(self):
+        baseline = dict(commitSha="a"*40, specRevision="r1", fixtureDigest="b"*64)
+        specs = {g: dict(dependsOn=[], obligationIds=["O1"]) for g in gate.GUI_GATES}
+        invalid = ob("O1")
+        del invalid["sourceAnchor"]
+        report = gate.evaluate_gui_gates([invalid], [run(["O1"], **baseline)], [], specs, baseline)
+        self.assertIn("INVALID_OBLIGATION", report["gates"]["G0"]["reasons"])
+        self.assertEqual(report["status"], "BLOCKED")
+
     def test_gui_gate_dependencies_and_human_evidence(self):
         baseline = dict(commitSha="a"*40, specRevision="r1", fixtureDigest="b"*64,
                         implementationAuthorIds=["author"])
