@@ -14,7 +14,7 @@ module noc_credit_counter #(
   output logic [CR_W-1:0] credit,
   output logic            violation
 );
-  wire underflow = sent && !returned && credit == '0;
+  wire underflow = sent && credit == '0;
   wire overflow = returned && !sent && credit == CR_W'(C);
   assign violation = rst_n && (underflow || overflow);
   always_ff @(posedge clk) begin

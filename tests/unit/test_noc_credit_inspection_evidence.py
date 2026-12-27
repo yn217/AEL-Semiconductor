@@ -1,0 +1,45 @@
+import hashlib
+import json
+from pathlib import Path
+import shutil
+import sys
+import tempfile
+import unittest
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT))
+import evidence
+import model_loader
+from sael.verification.noc_credit_workbench import inspect_noc, receipt_bytes, evidence_manifest
+
+
+class NocInspectionEvidenceTests(unittest.TestCase):
+    def test_receipt_import_and_stale_rejection(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            project = shutil.copytree(ROOT / "examples/noc_credit", Path(tmp) / "noc")
+            model = model_loader.load(project)
+            receipt = inspect_noc(model)
+            self.assertEqual([r["status"] for r in receipt["rows"]], ["pass", "pass"])
+            raw = receipt_bytes(receipt)
+            (project / "verif/inspection.log").write_bytes(raw)
+            log = dict(schemaVersion=1, kind="Artifact", id="ART-INSPECTION", title="Inspection receipt",
+                       revision=1, lifecycle="draft", owner="fixture", artifactKind="log",
+                       path="verif/inspection.log", contentHash=hashlib.sha256(raw).hexdigest(), profiles=["default"])
+            (project / ".sael/artifacts/ART-INSPECTION.json").write_text(json.dumps(log), encoding="utf8")
+            model = model_loader.load(project)
+            run = evidence_manifest(model, receipt, "ART-INSPECTION", "STRUCT-01",
+                                    "2026-01-01T00:00:00Z", "2026-01-01T00:00:01Z")
+            self.assertTrue(all(r["status"] == "inconclusive" for r in run["results"]))
+            manifest = Path(tmp) / "run.json"
+            manifest.write_text(json.dumps(run), encoding="utf8")
+            evidence.import_manifest(model, manifest, False)
+            loaded = model_loader.load(project)
+            self.assertEqual(loaded.runs["EV-STRUCT-01"], "current")
+            self.assertNotEqual(loaded.execution.get("REQ-NOC-002"), "pass")
+            with self.assertRaises(ValueError):
+                evidence_manifest(loaded, dict(receipt, inputIdentity="bad"), "ART-INSPECTION", "STRUCT-02",
+                                  run["startedAt"], run["endedAt"])
+
+
+if __name__ == "__main__":
+    unittest.main()
