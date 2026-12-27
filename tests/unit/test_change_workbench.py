@@ -45,6 +45,10 @@ class ChangeWorkbenchTests(unittest.TestCase):
                 rows = call("change-impact-page", planId=pid)["items"]
                 classes = {r["targetRef"]: r["classification"] for r in rows}
                 self.assertEqual(classes, {"a2": "DIRECT_CHANGED", "b2": "POTENTIAL_IMPACT"})
+                filtered = call("change-impact-page", planId=pid, classification="POTENTIAL_IMPACT", state="PENDING")
+                self.assertEqual([r["targetRef"] for r in filtered["items"]], ["b2"])
+                with self.assertRaises(ValueError):
+                    call("change-impact-page", planId=pid, classification="NO_SUCH_CLASS")
                 with self.assertRaises(ValueError):
                     call("change-review-preview", planId=pid)
                 preview = call("change-review-preview", "reviewer", planId=pid)
@@ -52,6 +56,19 @@ class ChangeWorkbenchTests(unittest.TestCase):
                 preview = call("change-apply-preview", planId=pid)
                 call("change-apply", planId=pid, previewDigest=preview["previewDigest"])
                 self.assertEqual(change.completion_blockers(root, new)[0]["pending"], 2)
+                evidence = dict(id="EV-1", occurrenceId="a2", start=0, quote="Reset", contentHash="new")
+                with patch("combination_workbench.bound_evidence", side_effect=lambda root, scope, items: {e["id"]: e for e in items}):
+                    p = call("change-resolution-preview", planId=pid, targetRef="a2", decision="REANALYZED", evidence=[evidence])
+                    saved = call("change-resolution-save", planId=pid, targetRef="a2", decision="REANALYZED",
+                                 evidence=[evidence], previewDigest=p["previewDigest"])
+                    listed = call("change-resolution-page", planId=pid, targetRef="a2")["items"]
+                    self.assertEqual(listed[0]["resolution"]["evidenceDetails"], [evidence])
+                    with self.assertRaises(ValueError):
+                        call("change-resolution-review-preview", planId=pid, targetRef="a2", resolutionId=saved["resolutionId"])
+                    p = call("change-resolution-review-preview", "reviewer", planId=pid, targetRef="a2", resolutionId=saved["resolutionId"])
+                    call("change-resolution-review", "reviewer", planId=pid, targetRef="a2", resolutionId=saved["resolutionId"],
+                         previewDigest=p["previewDigest"])
+                self.assertEqual(change.completion_blockers(root, new)[0]["pending"], 1)
 
 
 if __name__ == "__main__":
