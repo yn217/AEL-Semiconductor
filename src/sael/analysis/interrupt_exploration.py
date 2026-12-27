@@ -4,7 +4,9 @@ Candidates are enumerated only from explicitly declared sources. No priority,
 clear-vs-set or mask rule is inferred: an expectation without a source anchor,
 or a trigger/mask/clear declaration that is missing, stays "unknown".
 """
-from itertools import combinations
+from itertools import combinations, product
+from hashlib import sha256
+import json
 import re
 
 FAMILIES = ("event_mask", "event_clear", "unmask_pending", "multi_source", "level_continuation", "reset_event")
@@ -69,6 +71,31 @@ def enumerate_candidates(sources):
                            sourceRefs=[left, right], applicability="unknown" if undeclared else "applicable",
                            reason="triggerKind undeclared" if undeclared else None))
     return sorted(result, key=lambda c: c["id"])
+
+
+def event_interaction_vectors(source, *, profile, snapshot):
+    """Expand simultaneous event/mask/clear/reset and prior-pending stimuli.
+
+    These are proposed input combinations. No pending, IRQ, cause or retention
+    outcome is inferred from the trigger or mask stage.
+    """
+    if not isinstance(source, dict):
+        raise ValueError("Source must be an object")
+    sid = _require_id(source.get("id"), "source id")
+    _require_id(profile, "profile")
+    _require_id(snapshot, "snapshot")
+    if source.get("profileId") != profile or source.get("snapshotId") != snapshot:
+        raise ValueError("Source profile or snapshot differs from the plan")
+    rows = []
+    for event, mask_before, masked, clear, reset, pending in product((False, True), repeat=6):
+        stimulus = dict(event=event, maskBefore=mask_before, masked=masked, clear=clear, reset=reset,
+                        pendingBefore=pending)
+        identity = json.dumps([sid, profile, snapshot, stimulus], sort_keys=True, separators=(",", ":"))
+        rows.append(dict(id="IRQV-" + sha256(identity.encode()).hexdigest()[:20].upper(),
+                         sourceRefs=[sid], profile=profile, snapshot=snapshot, stimulus=stimulus,
+                         explorationState="unexplored", reachability="unknown", behaviorVerified=False,
+                         expectations={slot: dict(state="unknown", value=None) for slot in SLOTS}))
+    return rows
 
 
 def _evidence_current(proof, profile, snapshot):
