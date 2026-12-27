@@ -124,3 +124,11 @@ class VariantDiffTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+class AmbiguousVariantPathTest(unittest.TestCase):
+    def test_duplicate_instance_paths_do_not_become_changes(self):
+        a = dict(profile="a", result=fake(paths=("top", "top")))
+        b = dict(profile="b", result=fake(paths=("top",)))
+        result = variant_diff.diff_profiles(a, b)
+        self.assertEqual(result["changes"], [])
+        self.assertEqual(result["unresolvedRefs"][0]["path"], "top")
