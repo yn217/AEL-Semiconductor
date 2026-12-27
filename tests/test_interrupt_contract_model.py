@@ -37,7 +37,7 @@ def codes(findings):
 class Types(unittest.TestCase):
     def test_malformed_and_duplicate_records_cannot_resolve_routes(self):
         findings = im.check_set([{'kind': [] , 'id': []}, source(), source(), route()],
-                                snapshot_id='S1', profile_id='P1')
+                                snapshot_id='S1', profile_id='P1', anchor_ids={'ANC-1'})
         self.assertIn('UNKNOWN_KIND', codes(findings))
         self.assertIn('DUPLICATE_ID', codes(findings))
         self.assertIn('SOURCE_REF_UNRESOLVED', codes(findings))
@@ -58,6 +58,8 @@ class Types(unittest.TestCase):
         self.assertEqual(codes(im.check_record(exc(priority=0))), ["BAD_FIELD"])        # 0 is not 'undefined'
         self.assertEqual(codes(im.check_record(route(destinationRef={"state": "none"}))), ["BAD_FIELD"])
         self.assertEqual(codes(im.check_record(source(extra=1))), ["BAD_FIELD"])
+        self.assertEqual(codes(im.check_record(source(routeRefs={"state": "none"}))), ["BAD_FIELD"])
+        self.assertEqual(im.check_record(source(routeRefs={"state": "unknown"})), [])
         self.assertEqual(im.check_record({"kind": "Pending"})[0]["code"], "UNKNOWN_KIND")
         self.assertEqual(im.check_record(None)[0]["code"], "UNKNOWN_KIND")
 
@@ -109,8 +111,8 @@ class CommonFields(unittest.TestCase):
 
 
 class Sets(unittest.TestCase):
-    def check(self, records, snapshot="S1", profile="P1"):
-        return im.check_set(records, snapshot_id=snapshot, profile_id=profile)
+    def check(self, records, snapshot="S1", profile="P1", anchors=frozenset({"ANC-1"})):
+        return im.check_set(records, snapshot_id=snapshot, profile_id=profile, anchor_ids=anchors)
 
     def test_consistent_set(self):
         self.assertEqual(self.check([source(), route(), exc()]), [])
@@ -130,6 +132,14 @@ class Sets(unittest.TestCase):
 
     def test_duplicate_id(self):
         self.assertIn("DUPLICATE_ID", codes(self.check([exc(), exc()])))
+
+    def test_unresolved_source_anchor_is_reported(self):
+        self.assertEqual(codes(self.check([dict(source(), sourceAnchorRefs=["ANC-9"]), route()])), ["REF_UNRESOLVED"])
+        self.assertEqual(self.check([source(), route()], anchors=frozenset({"ANC-1"})), [])
+
+    def test_unknown_route_refs_does_not_prove_missing_back_reference(self):
+        self.assertEqual(self.check([source(routeRefs=U), route()]), [])
+        self.assertIn("routeRefs", im.undetermined(source(routeRefs=U))["unknown"])
 
 
 SRC = dict(id="S1", triggerKind="edge", maskStage="notify", anchorRef="ANC-S1", span=dict(startLine=3, endLine=4))
@@ -165,6 +175,11 @@ class Semantics(unittest.TestCase):
     def test_unknown_mask_stage_is_not_guessed(self):
         r = im.observe({k: v for k, v in SRC.items() if k != "maskStage"}, False, True, True)
         self.assertEqual((r["status"], r["pending"], r["irq"]), ("unknown", None, None))
+
+    def test_unknown_pending_mask_or_event_is_not_a_verdict(self):
+        for args in ((None, False, False), (True, None, False), (False, True, None)):
+            r = im.observe(SRC, *args)
+            self.assertEqual((r["status"], r["pending"], r["irq"]), ("unknown", None, None), args)
 
     def test_route_view_resolved_and_dangling(self):
         dest = dict(id="D1", anchorRef="ANC-D1")

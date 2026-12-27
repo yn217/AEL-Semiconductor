@@ -18,7 +18,7 @@ import csr_model
 SCHEMA = json.loads((Path(__file__).resolve().parent / "contracts/schemas/interrupt-contract-candidate.schema.json").read_text(encoding="utf8"))
 KINDS = {"InterruptSource": "interruptSource", "Route": "route", "ExceptionRule": "exceptionRule"}
 FIELDS = {
-    "InterruptSource": ("triggerKind", "polarity", "domainRef", "pendingRule", "maskStage", "clearRule", "priorityRef"),
+    "InterruptSource": ("triggerKind", "polarity", "domainRef", "pendingRule", "maskStage", "clearRule", "priorityRef", "routeRefs"),
     "Route": ("destinationRef", "aggregationRule", "domainCrossingRef"),
     "ExceptionRule": ("cause", "reportingEvent", "recoveryAction", "sideEffects", "priority"),
 }
@@ -53,9 +53,15 @@ def undetermined(record):
     return out
 
 
-def check_set(records, *, snapshot_id, profile_id):
+def _route_refs(record):
+    refs = record.get("routeRefs")
+    return refs if isinstance(refs, list) else None
+
+
+def check_set(records, *, snapshot_id, profile_id, anchor_ids):
     """Findings for a record set against one snapshot/profile: well-formedness, duplicate ids, foreign snapshot/profile,
-    dangling references and route back-reference mismatches. Records of another snapshot/profile are never reused."""
+    unresolved sourceAnchorRefs, dangling references and route back-reference mismatches. Records of another
+    snapshot/profile are never reused. An unknown routeRefs state cannot prove a missing back-reference."""
     findings, by_id, duplicates = [], {}, set()
     for record in records:
         errors = check_record(record)
@@ -76,9 +82,12 @@ def check_set(records, *, snapshot_id, profile_id):
             findings.append(dict(code="SNAPSHOT_MISMATCH", found=record.get("snapshotId"), expected=snapshot_id, **label))
         if record.get("profileId") != profile_id:
             findings.append(dict(code="PROFILE_MISMATCH", found=record.get("profileId"), expected=profile_id, **label))
+        for anchor in record["sourceAnchorRefs"]:
+            if anchor not in anchor_ids:
+                findings.append(dict(code="REF_UNRESOLVED", field="sourceAnchorRefs", ref=anchor, **label))
         kind = record.get("kind")
         if kind == "InterruptSource":
-            for ref in record.get("routeRefs") or ():
+            for ref in _route_refs(record) or ():
                 target = by_id.get(ref)
                 if target is None or target.get("kind") != "Route":
                     findings.append(dict(code="ROUTE_REF_UNRESOLVED", ref=ref, **label))
@@ -89,7 +98,7 @@ def check_set(records, *, snapshot_id, profile_id):
             source = by_id.get(record.get("sourceRef"))
             if source is None or source.get("kind") != "InterruptSource":
                 findings.append(dict(code="SOURCE_REF_UNRESOLVED", ref=record.get("sourceRef"), **label))
-            elif record["id"] not in (source.get("routeRefs") or ()):
+            elif _route_refs(source) is not None and record["id"] not in _route_refs(source):
                 findings.append(dict(code="ROUTE_NOT_LISTED_BY_SOURCE", ref=record["sourceRef"], **label))
             names = ("destinationRef", "domainCrossingRef")
         else:
@@ -187,7 +196,10 @@ def observe(source, pending, mask, event, clear=False):
     stage = source.get("maskStage")
     if stage not in MASK_STAGES:
         return dict(status="unknown", reason="maskStage", raw=bool(event), pending=None, mask=mask, irq=None)
-    raw = bool(event)
+    for name, value in (("pending", pending), ("mask", mask), ("event", event)):
+        if not isinstance(value, bool):
+            return dict(status="unknown", reason=name, raw=None, pending=None, mask=None, irq=None)
+    raw = event
     gen = raw and not (mask and stage == "pending")
     if clear and gen:
         race = csr_model.sw_hw_race(int(pending), True, True, source.get("priority"))

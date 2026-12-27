@@ -160,11 +160,11 @@ class At05StaleEvidence(unittest.TestCase):
                     maskStage="after_pending", clearRule="w1c", priorityRef={"state": "unknown"}, routeRefs=[])
 
     def test_current_snapshot_and_profile_pass(self):
-        self.assertEqual(im.check_set([self.record("S1", "P1")], snapshot_id="S1", profile_id="P1"), [])
+        self.assertEqual(im.check_set([self.record("S1", "P1")], snapshot_id="S1", profile_id="P1", anchor_ids={"A"}), [])
 
     def test_old_snapshot_or_profile_is_not_current(self):
-        self.assertIn("SNAPSHOT_MISMATCH", codes(im.check_set([self.record("S0", "P1")], snapshot_id="S1", profile_id="P1")))
-        self.assertIn("PROFILE_MISMATCH", codes(im.check_set([self.record("S1", "P0")], snapshot_id="S1", profile_id="P1")))
+        self.assertIn("SNAPSHOT_MISMATCH", codes(im.check_set([self.record("S0", "P1")], snapshot_id="S1", profile_id="P1", anchor_ids={"A"})))
+        self.assertIn("PROFILE_MISMATCH", codes(im.check_set([self.record("S1", "P0")], snapshot_id="S1", profile_id="P1", anchor_ids={"A"})))
 
     def test_old_exploration_evidence_is_not_counted_explored_after_snapshot_change(self):
         sources = [dict(id="A", triggerKind="edge")]

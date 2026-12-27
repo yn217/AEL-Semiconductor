@@ -122,7 +122,7 @@ class VersionAndProfile(unittest.TestCase):
                    instancePath=['top'], sourceAnchorRefs=['A'], lifecycle='draft', triggerKind='edge',
                    polarity='active_high', domainRef={'state': 'unknown'}, pendingRule='set_on_event',
                    maskStage='after_pending', clearRule='w1c', priorityRef={'state': 'unknown'}, routeRefs=[])
-        self.assertEqual({f['code'] for f in im.check_set([rec], snapshot_id='S1', profile_id='P1')},
+        self.assertEqual({f['code'] for f in im.check_set([rec], snapshot_id='S1', profile_id='P1', anchor_ids={'A'})},
                          {'SNAPSHOT_MISMATCH', 'PROFILE_MISMATCH'})
 
 
