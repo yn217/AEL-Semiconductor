@@ -84,6 +84,12 @@ export function setupSpecReview(button, {request, snapshot, getRequirement}) {
   }
   function choose(item) {
     selected = item
+    for (const row of el('queue').querySelectorAll('button[data-obligation]')) {
+      const active = row.dataset.obligation === item.obligation.id
+      row.tabIndex = active ? 0 : -1
+      if (active) row.setAttribute('aria-current', 'true')
+      else row.removeAttribute('aria-current')
+    }
     correctionOf = null
     el('reason').placeholder = ''
     previewGeneration++
@@ -186,6 +192,8 @@ export function setupSpecReview(button, {request, snapshot, getRequirement}) {
         const row = document.createElement('button')
         row.textContent = item.obligation.priority + (item.prioritySource === 'default' ? '（既定）' : '') + ' · ' +
           item.obligation.targetId + ' · ' + item.title + ' · ' + item.obligation.state
+        row.dataset.obligation = item.obligation.id
+        row.tabIndex = -1
         row.onclick = () => choose(item)
         el('queue').append(row)
       }
@@ -198,6 +206,31 @@ export function setupSpecReview(button, {request, snapshot, getRequirement}) {
       if (ticket === generation) el('status').textContent = error.message
     }
   }
+  el('queue').setAttribute('aria-label', '仕様レビュー対象一覧')
+  el('queue').addEventListener('keydown', async event => {
+    const row = event.target.closest('button[data-obligation]')
+    if (!row || !page || !['ArrowUp','ArrowDown','Home','End','PageUp','PageDown'].includes(event.key)) return
+    event.preventDefault()
+    const index = page.items.findIndex(item => item.obligation.id === row.dataset.obligation)
+    if (index < 0) return
+    let destination = index
+    if (event.key === 'Home') destination = 0
+    if (event.key === 'End') destination = page.items.length - 1
+    if (event.key === 'ArrowUp') destination--
+    if (event.key === 'ArrowDown') destination++
+    const backwards = event.key === 'PageUp' || (event.key === 'ArrowUp' && destination < 0)
+    const forwards = event.key === 'PageDown' || (event.key === 'ArrowDown' && destination >= page.items.length)
+    if (backwards || forwards) {
+      const start = backwards ? Math.max(0, offset - 50) : next
+      if (start === null || start === offset) return
+      await load(start)
+      if (accessLost || offset !== start || !page?.items.length) return
+      destination = backwards ? page.items.length - 1 : 0
+    }
+    if (!page?.items[destination]) return
+    choose(page.items[destination])
+    el('queue').querySelector('[aria-current="true"]')?.focus()
+  })
   el('kind').onchange = () => { queueId = null; load() }
   for (const name of ['state', 'priority', 'order']) el(name).onchange = () => { queueId = null; load() }
   el('prev').onclick = () => load(Math.max(0, offset - 50))
