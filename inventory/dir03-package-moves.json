@@ -404,6 +404,26 @@
   {"old_path": "static_assets.py", "new_path": "src/sael/server/static_assets.py", "old_path_now": "compat-wrapper", "subpackage": "server"},
   {"old_path": "wire_cache.py", "new_path": "src/sael/server/wire_cache.py", "old_path_now": "compat-wrapper", "subpackage": "server"},
   {"old_path": "security_confidentiality.py", "new_path": "src/sael/integration/security_confidentiality.py", "old_path_now": "compat-wrapper", "subpackage": "integration"}
+,
+  {"old_path": "ai_spec_review.py", "new_path": "src/sael/ai/ai_spec_review.py", "old_path_now": "compat-wrapper", "subpackage": "ai"},
+  {"old_path": "ai_structured_output_store.py", "new_path": "src/sael/ai/ai_structured_output_store.py", "old_path_now": "compat-wrapper", "subpackage": "ai"},
+  {"old_path": "ai_verification_generation.py", "new_path": "src/sael/ai/ai_verification_generation.py", "old_path_now": "compat-wrapper", "subpackage": "ai"},
+  {"old_path": "ai_quality_regression.py", "new_path": "src/sael/ai/ai_quality_regression.py", "old_path_now": "compat-wrapper", "subpackage": "ai"},
+  {"old_path": "backup_recovery_model.py", "new_path": "src/sael/core/backup_recovery_model.py", "old_path_now": "compat-wrapper", "subpackage": "core"},
+  {"old_path": "clock_reset_model.py", "new_path": "src/sael/core/clock_reset_model.py", "old_path_now": "compat-wrapper", "subpackage": "core"},
+  {"old_path": "combination_catalog.py", "new_path": "src/sael/core/combination_catalog.py", "old_path_now": "compat-wrapper", "subpackage": "core"},
+  {"old_path": "decision_catalog.py", "new_path": "src/sael/core/decision_catalog.py", "old_path_now": "compat-wrapper", "subpackage": "core"},
+  {"old_path": "decision_drafts.py", "new_path": "src/sael/core/decision_drafts.py", "old_path_now": "compat-wrapper", "subpackage": "core"},
+  {"old_path": "performance_contract.py", "new_path": "src/sael/core/performance_contract.py", "old_path_now": "compat-wrapper", "subpackage": "core"},
+  {"old_path": "power_contract.py", "new_path": "src/sael/core/power_contract.py", "old_path_now": "compat-wrapper", "subpackage": "core"},
+  {"old_path": "coverage_report.py", "new_path": "src/sael/verification/coverage_report.py", "old_path_now": "compat-wrapper", "subpackage": "verification"},
+  {"old_path": "uvm_environment_model.py", "new_path": "src/sael/verification/uvm_environment_model.py", "old_path_now": "compat-wrapper", "subpackage": "verification"},
+  {"old_path": "verification_waiver.py", "new_path": "src/sael/verification/verification_waiver.py", "old_path_now": "compat-wrapper", "subpackage": "verification"},
+  {"old_path": "wave_model.py", "new_path": "src/sael/verification/wave_model.py", "old_path_now": "compat-wrapper", "subpackage": "verification"},
+  {"old_path": "golden_workbench.py", "new_path": "src/sael/verification/golden_workbench.py", "old_path_now": "compat-wrapper", "subpackage": "verification"},
+  {"old_path": "api_read.py", "new_path": "src/sael/server/api_read.py", "old_path_now": "compat-wrapper", "subpackage": "server"},
+  {"old_path": "contract_runner_plan.py", "new_path": "src/sael/analysis/contract_runner_plan.py", "old_path_now": "compat-wrapper", "subpackage": "analysis"},
+  {"old_path": "gap_record.py", "new_path": "src/sael/combination/gap_record.py", "old_path_now": "compat-wrapper", "subpackage": "combination"}
  ],
  "not_moved": "All other root-level modules remain in place and are shipped via py-modules in pyproject.toml. Which subpackage each belongs to is not specified, so no assignment is guessed."
 }
