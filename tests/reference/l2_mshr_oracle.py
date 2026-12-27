@@ -21,9 +21,12 @@ class Oracle:
     def __init__(self):
         self.entries = {}
         self.results = []
+        self.held = {"mem": None, "resp": None}
+        self.after_reset = False
 
     def reset(self):
         self.entries = {}
+        self.held = {"mem": None, "resp": None}
 
     def _res(self, cycle, checkpoint, refs, expected, actual, env=False):
         status = "pass" if expected == actual else "fail"
@@ -31,12 +34,27 @@ class Oracle:
                              "expected": expected, "actual": actual, "status": status,
                              "environmentViolation": env})
 
+    def _outputs(self, cycle, ev):
+        """Optional mem_out (entry, line, ready) and resp_out (id, tag, ready) of the sample."""
+        mem, resp = ev["mem_out"], ev["resp_out"]
+        if self.after_reset:
+            self._res(cycle, "reset_quiet", ["REQ-MSHR-007"], True, mem is None and resp is None)
+        self.after_reset = False
+        for key, checkpoint, refs, out in (("mem", "mem_hold", ["REQ-MSHR-004"], mem),
+                                           ("resp", "resp_hold", ["REQ-MSHR-005"], resp)):
+            if self.held[key] is not None:
+                self._res(cycle, checkpoint, refs, self.held[key], out[:2] if out else None)
+            self.held[key] = out[:2] if out and not out[2] else None
+
     def step(self, cycle, ev):
         """ev: rst_n, req (id, addr)|None, req_ready, mem_hs line|None, refill line|None,
-        refill_violation, resp_hs (id, line)|None."""
+        refill_violation, resp_hs (id, line)|None, and optionally mem_out / resp_out (see _outputs)."""
         if not ev["rst_n"]:
             self.reset()
+            self.after_reset = True
             return
+        if "mem_out" in ev:
+            self._outputs(cycle, ev)
         pre = {k: dict(v, waiters=list(v["waiters"])) for k, v in self.entries.items()}
         action = None
         if ev.get("req"):
