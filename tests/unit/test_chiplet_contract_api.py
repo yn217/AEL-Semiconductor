@@ -116,15 +116,23 @@ class ReadApi(unittest.TestCase):
     def test_route_ok_and_pinning(self):
         view = make_view()
         code, body = view.get(URL, dict(snapshot="S1", profile="P1"))
-        self.assertEqual((code, body["snapshotId"], body["profileId"], body["data"]["status"]), (200, "S1", "P1", "ok"))
+        self.assertEqual((code, body["snapshotId"], body["profileId"], body["data"]["status"]), (200, "S1", "P1", "profile_mismatch"))
         self.assertEqual(view.get(URL, dict(snapshot="OLD", profile="P1"))[0], 409)
         self.assertEqual(view.get(URL, dict(snapshot="S1", profile="P2"))[0], 409)
         self.assertEqual(view.get(URL, dict(snapshot="S1"))[0], 400)
 
+    def test_route_loaded_profile_and_snapshot_are_judged(self):
+        view = make_view()
+        view.model.profile = "P-CHIPLET-DEMO"
+        view.snapshot = "SNAP-CHIPLET-DEMO"
+        code, body = view.get(URL, dict(snapshot="SNAP-CHIPLET-DEMO", profile="P-CHIPLET-DEMO"))
+        self.assertEqual((code, body["data"]["status"]), (200, "ok"))
+
     def test_route_target_profile_and_snapshot(self):
         view = make_view()
         self.assertEqual(view.get(URL, dict(snapshot="S1", profile="P1", targetProfile="X"))[1]["data"]["status"], "profile_mismatch")
-        self.assertEqual(view.get(URL, dict(snapshot="S1", profile="P1", targetSnapshot="X"))[1]["data"]["status"], "snapshot_mismatch")
+        self.assertEqual(view.get(URL, dict(snapshot="S1", profile="P1", targetProfile="P-CHIPLET-DEMO",
+                                            targetSnapshot="X"))[1]["data"]["status"], "snapshot_mismatch")
 
 
 class ViewerWiring(unittest.TestCase):

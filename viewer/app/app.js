@@ -862,7 +862,12 @@ if(files.some(f=>['rtl','uvm','test','sva'].includes(f.artifactKind))){
   },error=>{$('notice').textContent=error.message})
   bindLazyButton(chipletButton,async()=>{
     const {setupChipletContract}=await import('../features/contracts/chiplet-contract.mjs')
-    setupChipletContract(chipletButton,{request:fetch,snapshot,profileId:snapshot.profileId})
+    setupChipletContract(chipletButton,{request:fetch,snapshot,profileId:snapshot.profileId,jump:(anchorId)=>{
+      const anchor=byKind('Anchor').find(a=>a.id===anchorId&&a.valid)
+      if(!anchor){$('notice').textContent='根拠anchorを解決できません: '+anchorId;return}
+      window.dispatchEvent(new CustomEvent('sael:source-jump',{
+        detail:{artifact:anchor.artifact,span:anchor.snapshot.span,search:true,relatedIds:[anchorId]}}))
+    }})
   },error=>{$('notice').textContent=error.message})
 }
 const diagramPaths=new Map(files.filter(f=>f.artifactKind==='diagram').map(f=>[f.path,f]))

@@ -46,12 +46,12 @@ export function buildChipletView(payload,pin){
   return {pin:pinCheck(payload,pin),dies:buildDieTree(payload?.dies),links,logs:payload?.logs||[]}
 }
 
-export function setupChipletContract(button,{request,snapshot,profileId}){
+export function setupChipletContract(button,{request,snapshot,profileId,jump}){
   const dialog=document.createElement('dialog')
   dialog.id='chiplet-contract-view';dialog.className='decision-preview';dialog.setAttribute('aria-label','Chiplet契約')
   dialog.innerHTML='<header><strong>Chiplet契約 (候補)</strong><button data-close>閉じる</button></header>'+
     '<label>対象profile <input data-cc-target-profile></label> <label>対象版 <input data-cc-target-snapshot></label> <button data-cc-load>読込</button>'+
-    '<p role="status" data-cc-status></p><div data-cc-dies></div><div data-cc-links></div><div data-cc-logs></div><p data-cc-selected></p>'
+    '<p role="status" data-cc-status></p><div data-cc-dies></div><div data-cc-links></div><div data-cc-logs></div><p data-cc-selected></p><div data-cc-anchors></div>'
   document.body.append(dialog)
   const q=s=>dialog.querySelector(s)
   const status=q('[data-cc-status]')
@@ -77,6 +77,12 @@ export function setupChipletContract(button,{request,snapshot,profileId}){
         l.contract.rows.map(r=>`${r.field}:${r.result}`).join(' ')
       b.addEventListener('click',()=>{
         const id='link:'+l.id;dialog.dataset.ccSelected=id;q('[data-cc-selected]').textContent=id+' source '+[].concat(l.sourceAnchorRefs).join(',')+' rtl '+[].concat(l.rtlAnchorRefs).join(',')
+        const box=q('[data-cc-anchors]');box.replaceChildren()
+        for(const [side,refs] of [['原文',l.sourceAnchorRefs],['RTL/検証',l.rtlAnchorRefs]])for(const ref of [].concat(refs||[])){
+          const a=document.createElement('button');a.dataset.ccAnchor=ref;a.textContent=side+' '+ref
+          a.addEventListener('click',()=>{dialog.dataset.ccJump=ref;record({jump:ref});jump?.(ref)})
+          box.append(a)
+        }
         record({select:'link',id:l.id,sourceAnchorRefs:l.sourceAnchorRefs,rtlAnchorRefs:l.rtlAnchorRefs})
       })
       q('[data-cc-links]').append(b)
