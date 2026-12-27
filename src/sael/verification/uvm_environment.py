@@ -396,8 +396,8 @@ def _entry(row, how):
                 span=row.get("span"), basis=how)
 
 
-def _run_facts(run, profile):
-    """Return (facts, diagnostics). Runs for another profile are never mixed in."""
+def _run_facts(run, profile, snapshot=None):
+    """Return (facts, diagnostics). Runs for another profile or snapshot are never mixed in."""
     if run is None:
         return None, []
     if profile is None or run.get("profile") != profile:
@@ -407,10 +407,13 @@ def _run_facts(run, profile):
         return None, [dict(code="run_without_id")]
     if run.get("status") == "not_run" or run.get("demo") is True:
         return None, [dict(code="run_not_executed", runId=run["runId"])]
+    if snapshot is not None and run.get("snapshotId") != snapshot:
+        return None, [dict(code="snapshot_mismatch", runId=run["runId"],
+                           expected=snapshot, actual=run.get("snapshotId"))]
     return run, []
 
 
-def build_traces(items, profile=None, run=None):
+def build_traces(items, profile=None, run=None, snapshot=None):
     roles = _class_role(items)
     traces = {r: [] for r in ROLES}
     for row in items:
@@ -421,7 +424,9 @@ def build_traces(items, profile=None, run=None):
         short = name.split(".")[-1].split("::")[-1]
         if kind in ("covergroup", "coverpoint"):
             traces["cover"].append(_entry(row, "syntax"))
-        elif cat == "config" or cat == "factory" or (cat == "phase" and short in ("build_phase", "connect_phase")):
+        elif cat in ("config", "factory") and role != "uvm_sequence":
+            traces["setup"].append(_entry(row, "syntax"))
+        elif cat == "phase" and short in ("build_phase", "connect_phase"):
             traces["setup"].append(_entry(row, "syntax"))
         elif kind in ("task", "function") and short in ("build_phase", "connect_phase"):
             traces["setup"].append(_entry(row, "syntax"))
@@ -431,7 +436,7 @@ def build_traces(items, profile=None, run=None):
             traces["observe"].append(_entry(row, "syntax"))
         elif role == "uvm_scoreboard" and kind in ("task", "function") and short != "new":
             traces["check"].append(_entry(row, "syntax"))
-    facts, diags = _run_facts(run, profile)
+    facts, diags = _run_facts(run, profile, snapshot)
     return dict(traces=traces, run=facts and facts["runId"], profile=profile, diagnostics=diags)
 
 
@@ -439,10 +444,10 @@ def _unknown(reason):
     return dict(status="unknown", reason=reason)
 
 
-def build_checkpoints(items, profile=None, run=None):
+def build_checkpoints(items, profile=None, run=None, snapshot=None):
     """Individual checkpoints: driver handshake, monitor sample time, scoreboard compare/expected."""
     roles = _class_role(items)
-    facts, diags = _run_facts(run, profile)
+    facts, diags = _run_facts(run, profile, snapshot)
     out = []
     for qn, role in sorted(roles.items()):
         if role == "uvm_driver":
@@ -450,16 +455,16 @@ def build_checkpoints(items, profile=None, run=None):
                      if r["kind"] == "call" and r.get("category") == "sequence"
                      and _owner(r["scope"], roles)[0] == qn}
             static = [n for n in ("get_next_item", "item_done") if n in calls]
-            seen = [h for h in (facts or {}).get("handshakes", []) if h.get("driver") == qn]
+            seen = [h for h in (facts or {}).get("handshakes", []) if h.get("driver") == qn and h.get("cycles")]
             out.append(dict(checkpoint="driver_handshake", component=qn,
                             staticCalls=static,
                             status="observed" if seen else "unverified",
                             observed=seen or None,
                             reason=None if seen else "static calls do not prove an actual handshake; no run evidence"))
         elif role == "uvm_monitor":
-            samples = [s for s in (facts or {}).get("samples", []) if s.get("monitor") == qn]
+            samples = [s for s in (facts or {}).get("samples", []) if s.get("monitor") == qn and s.get("sampleEvent")]
             out.append(dict(checkpoint="monitor_sample", component=qn,
-                            sampleTime=samples[0].get("sampleEvent") if samples else None,
+                            sampleTime=samples[0]["sampleEvent"] if samples else None,
                             **(dict(status="observed") if samples else _unknown("sample time not in source or run"))))
         elif role == "uvm_scoreboard":
             funcs = [r for r in items if r["kind"] in ("task", "function") and _owner(r["scope"], roles)[0] == qn
@@ -479,9 +484,9 @@ def build_checkpoints(items, profile=None, run=None):
     return dict(checkpoints=out, diagnostics=diags)
 
 
-def configuration(profile=None, run=None):
+def configuration(profile=None, run=None, snapshot=None):
     """active/passive and factory override depend on profile/run; otherwise unknown."""
-    facts, diags = _run_facts(run, profile)
+    facts, diags = _run_facts(run, profile, snapshot)
     if facts is None:
         return dict(activeMode=_unknown("requires a run on the selected profile"),
                     factoryOverrides=_unknown("requires a run on the selected profile"), diagnostics=diags)

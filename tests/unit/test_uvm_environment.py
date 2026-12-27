@@ -6,6 +6,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 import uvm_adapter as uvm
 import uvm_environment as env
+import uvm_environment_view as view
 from source_index import open_source
 
 PATH = ROOT / "tests/fixtures/uvm_env_example.sv"
@@ -163,6 +164,39 @@ class UvmRoleTraceTests(unittest.TestCase):
     def test_empty(self):
         self.assertEqual(env.build_checkpoints([], "A")["checkpoints"], [])
 
+    def test_real_adapter_output_roles(self):
+        items = uvm.inspect(open_source(ROOT / "tests/fixtures/uvm_role_example.sv"))["items"]
+        t = env.build_traces(items, "A")["traces"]
+        self.assertEqual({r["scope"] for r in t["setup"]}, {"role_env", "role_env.build_phase"})
+        self.assertIn("role_seq.body", {r["scope"] for r in t["stimulus"]})
+        self.assertEqual([r["scope"] for r in t["observe"]], ["role_mon.run_phase"])
+        self.assertEqual([r["scope"] for r in t["check"]], ["role_sb"])
+
+    def test_handshake_without_cycles_and_sample_without_time_are_not_observed(self):
+        run = dict(RUN, handshakes=[dict(driver="p.drv")], samples=[dict(monitor="p.mon")])
+        cps = {c["checkpoint"]: c for c in env.build_checkpoints(ITEMS, "A", run)["checkpoints"]}
+        self.assertEqual(cps["driver_handshake"]["status"], "unverified")
+        self.assertEqual(cps["monitor_sample"]["status"], "unknown")
+        self.assertIsNone(cps["monitor_sample"]["sampleTime"])
+
+    def test_same_role_components_are_linked_per_component(self):
+        items = ITEMS + [dict(kind="class", name="drv2", scope="p", role="uvm_driver", span=S(20))]
+        cps = env.build_checkpoints(items, "A", RUN)["checkpoints"]
+        pattern = dict(requiredCheckpoints=["driver_handshake"])
+        self.assertEqual(env.link_pattern(pattern, cps)["status"], "unknown")
+        self.assertEqual(env.link_pattern(dict(pattern, component="p.drv"), cps)["status"], "observed")
+        self.assertEqual(env.link_pattern(dict(pattern, component="p.drv2"), cps)["status"], "unverified")
+
+    def test_run_of_other_snapshot_not_run_or_demo_is_excluded(self):
+        self.assertEqual(env.configuration("A", dict(RUN, snapshotId="SNAP"), "SNAP")["runId"], "r1")
+        for run, code in ((dict(RUN, snapshotId="OTHER"), "snapshot_mismatch"),
+                          (dict(RUN, status="not_run"), "run_not_executed"),
+                          (dict(RUN, demo=True), "run_not_executed")):
+            res = env.build_checkpoints(ITEMS, "A", run, snapshot="SNAP")
+            self.assertEqual(res["diagnostics"][0]["code"], code)
+            self.assertTrue(all(c["status"] != "observed" for c in res["checkpoints"]))
+            self.assertEqual(env.configuration("A", run, "SNAP")["activeMode"]["status"], "unknown")
+
 
 import uvm_adapter
 import uvm_environment as env
@@ -260,6 +294,15 @@ class UvmEnvironmentViewTests(unittest.TestCase):
         self.assertEqual(sb["connectionState"], "observed")
         not_observed = self.runtime(connectionsObserved=False)
         self.assertEqual(env.component_detail(self.static, not_observed, "uvm_test_top.env.lone")["connectionState"], env.UNKNOWN)
+
+    def test_view_exposes_static_role_evidence(self):
+        items = uvm.inspect(open_source(ROOT / "tests/fixtures/uvm_role_example.sv"))["items"]
+        v = view.read_view(SNAP, PROF, "src", items)
+        self.assertEqual(set(v["roleTraces"]), set(env.ROLES))
+        self.assertTrue(v["roleTraces"]["stimulus"])
+        self.assertTrue(all(c["status"] != "observed" for c in v["staticCheckpoints"]))
+        empty = view.read_view(SNAP, PROF, "src", [])
+        self.assertTrue(all(t == [] for t in empty["roleTraces"].values()))
 
     def test_checkpoints_are_links_only(self):
         rt = self.runtime(checkpoints=[dict(path="uvm_test_top.env.sb", checkpointId="CP-1"),

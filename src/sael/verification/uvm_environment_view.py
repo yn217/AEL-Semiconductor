@@ -71,16 +71,23 @@ def _runtime(static, snapshot_id, profile_id, run_id, manifest):
     return result
 
 
+def _static_evidence(items, profile_id):
+    rows = items or []
+    return dict(roleTraces=env.build_traces(rows, profile_id)["traces"],
+                staticCheckpoints=env.build_checkpoints(rows, profile_id)["checkpoints"])
+
+
 def read_view(snapshot_id, profile_id, source_id, items, run_id=None, manifest=None, model=None):
     static = env.build_static(items or [])
     classes = list(static["classes"].values())
+    evidence = _static_evidence(items, profile_id)
     if not classes:
         return dict(snapshotId=snapshot_id, profileId=profile_id, sourceId=source_id, status="unknown",
                     reason="no UVM class in this source", static=dict(tree=[], classes=[], connections=[], constructions=[]),
                     registeredRun=registered_run(model, run_id),
-                    runtime=_runtime(static, snapshot_id, profile_id, run_id, manifest))
+                    runtime=_runtime(static, snapshot_id, profile_id, run_id, manifest), **evidence)
     return dict(snapshotId=snapshot_id, profileId=profile_id, sourceId=source_id, status="ok", reason=None,
                 static=dict(tree=env.static_tree(static), classes=classes, connections=static["connections"],
                             constructions=static["constructions"]),
                 registeredRun=registered_run(model, run_id),
-                runtime=_runtime(static, snapshot_id, profile_id, run_id, manifest))
+                runtime=_runtime(static, snapshot_id, profile_id, run_id, manifest), **evidence)
