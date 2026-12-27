@@ -60,6 +60,11 @@ module noc_credit_trace_tb;
         if (!pend_valid[i] && $urandom_range(0, 9) < 7) begin
           int v, n;
           v = $urandom_range(0, 1);
+          // REQ-NOC-007 assumes the owner's flits arrive in finite time. An input that switched
+          // to its other VC in the middle of a packet could stall behind a full FIFO of that VC
+          // and never present the owner's next flit, so finish the started packet first.
+          for (int w = 0; w < 2; w++)
+            if (plan_idx[i][w] > 0 && plan_idx[i][w] < plan_len[i][w]) v = w;
           if (plan_idx[i][v] == plan_len[i][v] && gen_enable) begin
             case ($urandom_range(0, 4))
               0, 1: n = 1;
@@ -104,7 +109,19 @@ module noc_credit_trace_tb;
     end
   end
 
-  always @(posedge clk) begin
+  // Sample 1 ns before every rising edge (edges at 5, 15, 25 ns), when the negedge stimulus and
+  // the combinational outputs have settled. Reading the ports inside an @(posedge clk) block
+  // races with the DUT's flip-flops on the same edge, and a post-edge out_valid miscounted the
+  // outstanding credits, so the environment returned credits it did not owe.
+  initial begin
+    #4;
+    forever begin
+      sample_edge();
+      #10;
+    end
+  end
+
+  task automatic sample_edge();
     $display("TR %0d %0d %0d %0d %0d %0d %0d %0d %0d %h %h %0d %0d %0d %0d %h %0d %0d %0d %0d",
              rst_n, in_valid[0], in_valid[1], in_ready[0], in_ready[1], in_vc[0], in_vc[1],
              in_type[0], in_type[1], in_data[0], in_data[1], out_valid, out_ready, out_vc,
@@ -115,5 +132,5 @@ module noc_credit_trace_tb;
       for (int v = 0; v < 2; v++) if (credit_return[v] && outstanding[v] > 0) outstanding[v]--;
       if (out_valid && out_ready) outstanding[out_vc]++;
     end
-  end
+  endtask
 endmodule

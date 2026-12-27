@@ -28,7 +28,7 @@
 | DEV-011 | CLI・rule engine | [#21](https://github.com/yn217/AEL--Semiconductor/issues/21) | 製品CLIあり | [sael.py](../sael.py) | 同一入力の2回比較とオフラインログ |
 | DEV-012 | snapshot API | [#20](https://github.com/yn217/AEL--Semiconductor/issues/20) | 製品APIあり | [browse.py](../browse.py) | 取消・版公開・競合を実APIで受入 |
 | DEV-013 | Workbench実API接続 | [#16](https://github.com/yn217/AEL--Semiconductor/issues/16) | 製品API接続・限定試験 | PR #9/#12 | 各比較経路を同じ対象版で再実行 |
-| DEV-014 | matrix・検証計画 | [#23](https://github.com/yn217/AEL--Semiconductor/issues/23) | 製品マトリクスあり | [viewer/matrix.js](../viewer/matrix.js) | 不足・NA・未決・空分母の混在 |
+| DEV-014 | matrix・検証計画 | [#23](https://github.com/yn217/AEL--Semiconductor/issues/23) | 製品マトリクスあり | [viewer/matrix.js](../viewer/features/trace-graph/matrix.js) | 不足・NA・未決・空分母の混在 |
 | DEV-015 | レビュー・リンク提案 | [#25](https://github.com/yn217/AEL--Semiconductor/issues/25) | 製品レビュー・画面証拠 | [レビュー取得](../evidence/browser/review-capture.json) | 承認・拒否・競合をHTTPとUIで照合 |
 | DEV-016 | 証跡manifest取り込み | [#24](https://github.com/yn217/AEL--Semiconductor/issues/24) | 製品取り込み・実行記録 | [実RTL/SVA](36-fifo-simulation.md)、[証跡画面](../evidence/browser/evidence-pane-probe.json) | DEMO/旧版/実FAIL/未実行を混在させる |
 | DEV-017 | 安全・性能・UI回帰 | [#30](https://github.com/yn217/AEL--Semiconductor/issues/30) | 限定UI・性能測定 | [性能記録](../evidence/browser/README.md)、PR #3/#7/#12 | 実ズーム、初見、承認リンク経路の性能 |
