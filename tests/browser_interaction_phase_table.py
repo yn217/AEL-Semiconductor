@@ -87,39 +87,48 @@ def main():
                             cell.click()
                             expect(dialog.locator('[data-detail]')).to_contain_text(
                                 e['observable'] + ' · ' + e['phase'] + ' · ' + str(e['value']))
-                        for target in ('spec', 'rtl', 'evidence'):
-                            if target != 'spec':
-                                dialog, data = open_case()
-                            e = next(e for e in data['case']['expectations'] if e['id'] == 'E1')
-                            dialog.locator('.timing-grid [data-expectation="E1"]').first.click()
-                            panel = dialog.locator('[data-detail]')
-                            ref = e['sourceAnchorRefs'][0]
-                            if target == 'spec':
-                                details = panel.locator('details').filter(has_text=ref)
-                                details.locator('summary').click()
-                                button = details.get_by_role('button', name='原文へ移動')
-                                expected = data['anchors'][ref]
-                            elif target == 'rtl':
-                                link = next(l for l in data['relatedLinks'][ref]['items'] if l['artifactKind'] == 'rtl')
-                                button = panel.get_by_role('button', name=link['requirementId'] + ' · rtl', exact=False).first
-                                expected = link
-                            else:
-                                item = next(i for i in data['relatedEvidence'][ref] if i['runId'] == 'phase-fixture')
-                                button = panel.get_by_role('button', name='関連要求の証跡 · phase-fixture', exact=False)
-                                expected = item['jump']
-                            page.evaluate('window.jumps.length=0')
-                            button.click()
-                            jumps = page.evaluate('window.jumps')
-                            assert len(jumps) == 1, jumps
-                            assert (jumps[0]['artifact'], jumps[0]['span']) == (expected['artifact'], expected['span'])
-                            if target == 'spec':
-                                expect(page.locator('#spec')).to_contain_text('full', timeout=15000)
-                            elif target == 'rtl':
-                                expect(page.locator('#right-kind')).to_have_value('rtl')
-                                expect(page.locator('#rtl')).to_be_visible()
-                            else:
-                                expect(page.locator('#right-kind')).to_have_value('log')
-                                expect(page.locator('#verification')).to_contain_text('FIFO synthetic', timeout=15000)
+                        sources = [('.timing-grid [data-expectation="E1"]', '期待'),
+                                   ('.timing-grid [data-cell="input"]', '入力刺激'),
+                                   ('.timing-grid [data-cell="operation"]', '動作')]
+                        first = True
+                        for locator, kind in sources:
+                            for target in ('spec', 'rtl', 'evidence'):
+                                if not first:
+                                    dialog, data = open_case()
+                                first = False
+                                dialog.locator(locator).first.click()
+                                if kind != '期待':
+                                    expect(dialog.locator('[data-detail]')).to_contain_text(
+                                        '表示中の期待の根拠を開きます')
+                                e = next(e for e in data['case']['expectations'] if e['id'] == 'E1')
+                                panel = dialog.locator('[data-detail]')
+                                ref = e['sourceAnchorRefs'][0]
+                                if target == 'spec':
+                                    details = panel.locator('details').filter(has_text=ref)
+                                    details.locator('summary').click()
+                                    button = details.get_by_role('button', name='原文へ移動')
+                                    expected = data['anchors'][ref]
+                                elif target == 'rtl':
+                                    link = next(l for l in data['relatedLinks'][ref]['items'] if l['artifactKind'] == 'rtl')
+                                    button = panel.get_by_role('button', name=link['requirementId'] + ' · rtl', exact=False).first
+                                    expected = link
+                                else:
+                                    item = next(i for i in data['relatedEvidence'][ref] if i['runId'] == 'phase-fixture')
+                                    button = panel.get_by_role('button', name='関連要求の証跡 · phase-fixture', exact=False)
+                                    expected = item['jump']
+                                page.evaluate('window.jumps.length=0')
+                                button.click()
+                                jumps = page.evaluate('window.jumps')
+                                assert len(jumps) == 1, jumps
+                                assert (jumps[0]['artifact'], jumps[0]['span']) == (expected['artifact'], expected['span'])
+                                if target == 'spec':
+                                    expect(page.locator('#spec')).to_contain_text('full', timeout=15000)
+                                elif target == 'rtl':
+                                    expect(page.locator('#right-kind')).to_have_value('rtl')
+                                    expect(page.locator('#rtl')).to_be_visible()
+                                else:
+                                    expect(page.locator('#right-kind')).to_have_value('log')
+                                    expect(page.locator('#verification')).to_contain_text('FIFO synthetic', timeout=15000)
                         print('FIFO phase cells and spec/RTL/evidence jumps: PASS')
                     finally:
                         browser.close()
