@@ -380,6 +380,45 @@ class View:
                 following = cursor(offset + limit)
             data = dict({k: v for k, v in built.items() if k != "pages"}, snapshotId=self.snapshot, profileId=m.profile, contentHash=source.hash,
                         complete=built["complete"] and not unavailable, unavailableArtifacts=unavailable, units=units)
+        elif route == "signal-validity":
+            # Read-only candidate evaluation. Source references must be registered anchors.
+            import signal_validity as sv
+            raw = p.get("records", "{}")
+            require(len(raw) <= 16000, 400, "Validity input exceeds limit")
+            try:
+                record = json.loads(raw)
+                require(isinstance(record, dict), 400, "Expected validity input")
+                width = record.get("width")
+                require(type(width) is int and 1 <= width <= 1000000, 422, "Invalid width")
+                contract = sv.parse_contract(record.get("contract"), width)
+                require(contract.profileId == m.profile, 409, "Validity profile conflict")
+                samples = record.get("samples")
+                require(isinstance(samples, list) and len(samples) <= 100, 422, "Invalid samples")
+                lines = []
+                for ref in contract.sourceAnchorRefs:
+                    anchor = self.records.get(ref, {})
+                    span = m.anchor_spans.get(ref)
+                    if anchor.get("kind") != "Anchor" or not span or ref in self.denied:
+                        continue
+                    source = self._source(anchor["artifact"])
+                    first, last = span["startLine"], span["endLine"]
+                    require(last - first < 200, 422, "Validity anchor exceeds line limit")
+                    word = re.compile(r"(?<![A-Za-z0-9_$])" + re.escape(contract.validPredicate["signal"]) + r"(?![A-Za-z0-9_$])")
+                    for n, line in enumerate((line for start in range(first, last + 1, PAGE)
+                                              for line in source.read(start, min(PAGE, last - start + 1))), first):
+                        if word.search(line.split("//", 1)[0]):
+                            lines.append(dict(path=anchor["artifact"], line=n, anchorRef=ref))
+                rows = []
+                require(len(contract.obligations) * len(samples) <= 500, 422, "Too many evaluations")
+                for sample in samples:
+                    require(isinstance(sample, dict) and isinstance(sample.get("eventRef"), str)
+                            and isinstance(sample.get("signals"), dict), 422, "Invalid sample")
+                    for obligation in contract.obligations:
+                        rows.append(dict(sv.evaluate(contract, obligation, sample, self.snapshot),
+                                         validLines=lines))
+                data = dict(rows=rows[:500], truncated=len(rows) > 500, candidateOnly=True)
+            except (sv.ContractError, TypeError, ValueError, KeyError) as exc:
+                raise RequestError(422, "Invalid validity input: " + str(exc)) from exc
         elif route == "design-decisions":
             # Explicit candidate input only. This endpoint never writes requirements or grants approval.
             from sael.core.design_decision import read_records

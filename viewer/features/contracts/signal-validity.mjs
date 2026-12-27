@@ -50,3 +50,42 @@ export function renderValidityEvaluations(doc, result, onJump) {
   }
   return root;
 }
+
+export function setupSignalValidity(button, { request, snapshot, jump }) {
+  const dialog = document.createElement('dialog');
+  dialog.className = 'decision-preview design-decision-preview';
+  dialog.setAttribute('aria-label', '信号有効条件');
+  dialog.innerHTML = '<header><strong>信号有効条件</strong><button data-close>閉じる</button></header>' +
+    '<p>登録済み Anchor ID を sourceAnchorRefs に指定してください。読み取り専用の候補評価です。</p>' +
+    '<label>契約・観測 JSON<textarea data-input rows="10" cols="65"></textarea></label>' +
+    '<button data-load>評価</button><p data-status role="status"></p><div data-host></div>';
+  document.body.append(dialog);
+  const $ = s => dialog.querySelector(s);
+  const refs = ['ANCHOR-ID'];
+  $('[data-input]').value = JSON.stringify({width:8, contract:{id:'SV-1', revision:1, profileId:snapshot.profileId,
+    observableRef:'rd_data', domainRef:'clk', phase:'post', bitRanges:[[7,0]],
+    validPredicate:{signal:'rd_valid', equals:'1'}, sourceAnchorRefs:refs,
+    obligations:[{id:'value',kind:'value',guard:null,expectation:{kind:'literal',value:'00000000'},sourceAnchorRefs:refs}]},
+    samples:[{eventRef:'sample-1',signals:{rd_valid:'1'}}]}, null, 2);
+  let active;
+  $('[data-load]').onclick = async () => {
+    active?.abort(); const controller = new AbortController(); active = controller;
+    const q = new URLSearchParams({profile:snapshot.profileId, snapshot:snapshot.snapshotId, records:$('[data-input]').value});
+    $('[data-status]').textContent = '評価中…';
+    try {
+      const response = await request('/api/v1/signal-validity?' + q, {signal:controller.signal, headers:{'X-SAEL-Session':snapshot.session || ''}});
+      const result = await response.json();
+      if (!response.ok) throw Error(result.message || '評価できませんでした');
+      if (controller.signal.aborted) return;
+      if (result.snapshotId !== snapshot.snapshotId || result.profileId !== snapshot.profileId) throw Error('版が変更されました');
+      $('[data-host]').replaceChildren(renderValidityEvaluations(document, result.data, jump));
+      $('[data-status]').textContent = result.data.truncated ? '表示上限に達しました。' : '候補評価結果';
+    } catch (error) {
+      if (!controller.signal.aborted) { $('[data-status]').textContent = error.message; $('[data-host]').replaceChildren(); }
+    }
+  };
+  $('[data-input]').oninput = () => { active?.abort(); $('[data-host]').replaceChildren(); $('[data-status]').textContent = '再評価してください。'; };
+  $('[data-close]').onclick = () => dialog.close();
+  dialog.onclose = () => active?.abort();
+  button.onclick = () => dialog.showModal();
+}

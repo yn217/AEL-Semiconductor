@@ -2549,9 +2549,19 @@ bindLazyButton(designDecisionsButton,async()=>{
   const {setupDesignDecisions}=await import('../features/contracts/design-decision.mjs')
   setupDesignDecisions(designDecisionsButton,{request:fetch,snapshot,jump:openAnalysisAnchor,files})
 },error=>{$('notice').textContent=error.message})
+const validityButton=document.createElement('button')
+validityButton.textContent='信号有効条件'
+designDecisionsButton.after(validityButton)
+bindLazyButton(validityButton,async()=>{
+  const {setupSignalValidity}=await import('../features/contracts/signal-validity.mjs')
+  setupSignalValidity(validityButton,{request:fetch,snapshot,jump:(artifact,line)=>{
+    window.dispatchEvent(new CustomEvent('sael:source-jump',{detail:{artifact,
+      span:{startLine:line,endLine:line,startColumn:1,endColumn:1},search:true,relatedIds:[]}}))
+  }})
+})
 const dftButton=document.createElement('button')
 dftButton.textContent='DFT契約'
-designDecisionsButton.after(dftButton)
+validityButton.after(dftButton)
 bindLazyButton(dftButton,async()=>{
   const {setupDftContract}=await import('../features/contracts/dft-contract.mjs')
   setupDftContract(dftButton,{request:fetch,snapshot})
