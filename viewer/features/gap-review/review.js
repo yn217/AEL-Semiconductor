@@ -48,7 +48,8 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
       <label>要求・ID・担当・理由 <input id="review-global-query" type="search"></label>
       <label>状態 <select id="review-global-state"><option value="proposed">候補</option>
         <option value="stale">要再確認</option><option value="all">すべて</option></select></label>
-      <div id="review-global-items"></div>
+      <button id="review-global-refresh">候補一覧を更新</button>
+      <div id="review-global-items" tabindex="-1" aria-label="レビュー候補一覧"></div>
       <button id="review-global-prev">前へ</button><small id="review-global-count"></small>
       <button id="review-global-next">次へ</button>
     </section>
@@ -238,12 +239,17 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
   async function loadGlobal(start=0){
     const ticket=++globalTicket, query=el('global-query').value.trim().slice(0,128)
     const state=el('global-state').value, list=el('global-items')
-    list.textContent='取得中…'
+    el('global-count').textContent='候補を取得中…'
     try{
       let page
       if(snapshot.windowed){
         const params=new URLSearchParams({q:query,state,start:String(start),size:'20'})
         const response=await fetch('/api/browse/'+snapshotId+'/review-traces?'+params,{signal:readController.signal})
+        if(ticket!==globalTicket)return
+        if([401,403,409].includes(response.status)){
+          list.replaceChildren()
+          throw Error('認可または版が変わりました。最新版を読み込んでください。')
+        }
         if(!response.ok)throw Error('候補を取得できません。')
         page=await response.json()
       } else {
@@ -254,16 +260,31 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
       }
       if(ticket!==globalTicket)return
       globalOffset=start
-      list.replaceChildren()
+      // Reuse rows by stable ID so a refresh does not displace keyboard focus
+      // or reset the queue's scroll position.
+      const old=new Map([...list.querySelectorAll('button[data-trace-id]')].map(b=>[b.dataset.traceId,b]))
+      const focused=list.contains(document.activeElement)?document.activeElement:null
+      const scroll=list.scrollTop
+      let cursor=list.firstElementChild
       for(const row of page.items){
-        const button=add(list,'button',[row.id,row.from.id+' → '+row.to.id,row.relation,
-          row.owner||'担当未設定','v'+row.revision,row.rationale||''].join(' · '))
+        const button=old.get(row.id)||document.createElement('button')
+        old.delete(row.id)
+        button.dataset.traceId=row.id
+        const caption=[row.id,row.from.id+' → '+row.to.id,row.relation,
+          row.owner||'担当未設定','v'+row.revision,row.rationale||''].join(' · ')
+        if(button.textContent!==caption)button.textContent=caption
         button.onclick=()=>selectTrace(row.id,row.id+' → '+endpoint(row.to),row.from.id)
+        if(button!==cursor)list.insertBefore(button,cursor)
+        cursor=button.nextElementSibling
       }
+      for(const button of old.values())button.remove()
+      if(focused&&focused!==list&&!list.contains(focused))list.focus({preventScroll:true})
+      else if(focused&&document.activeElement!==focused)focused.focus({preventScroll:true})
+      list.scrollTop=scroll
       el('global-count').textContent=page.total ? (start+1)+'–'+(start+page.items.length)+' / '+page.total : '0 件'
       el('global-prev').disabled=start===0
       el('global-next').disabled=start+20>=page.total
-    }catch(error){if(ticket===globalTicket)list.textContent=error.message}
+    }catch(error){if(ticket===globalTicket)el('global-count').textContent=error.message}
   }
   el('global').onclick=()=>{
     const section=el('global-list')
@@ -272,6 +293,7 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
   }
   el('global-query').oninput=()=>{globalTicket++;clearTimeout(globalTimer);globalTimer=setTimeout(()=>loadGlobal(),250)}
   el('global-state').onchange=()=>loadGlobal()
+  el('global-refresh').onclick=()=>loadGlobal(globalOffset)
   el('global-prev').onclick=()=>loadGlobal(Math.max(0,globalOffset-20))
   el('global-next').onclick=()=>loadGlobal(globalOffset+20)
   const filterTarget=()=>{
