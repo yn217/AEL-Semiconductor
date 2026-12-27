@@ -1,13 +1,13 @@
 """Command-line access to the same local SAEL model as the Workbench."""
 import argparse
 from collections import deque
+import errno
 import json
 import re
 import sqlite3
 import sys
 from pathlib import Path
 
-import sael.source.model_loader as loader
 from sael.source.source_index import Changed
 
 
@@ -17,6 +17,7 @@ def parse(argv):
     parser.add_argument("--profile")
     parser.add_argument("--format", choices=["text", "json"], default="text")
     commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("doctor", help="check local Python dependencies without opening a project")
     init = commands.add_parser("init", help="create a starter project or register an existing spec/RTL pair")
     init.add_argument("--root", type=Path)
     init.add_argument("--dry-run", action="store_true")
@@ -165,6 +166,7 @@ CHECK_ENGINE = dict(id="sael-check", version="1", determinismClass="pure_determi
 
 
 def report(m, rules=None):
+    import sael.source.model_loader as loader
     ds = sorted(m.diagnostics, key=loader.diagnostic_sort_key)
     if rules:
         allowed = {"SCH-001", "ID-001", "REF-001", "TRC-001", "TRC-002", "ANC-001", "ANC-002", "ANC-003",
@@ -239,6 +241,7 @@ def contract(m, selection):
 
 
 def inspect(m, entity, field, depth, limit):
+    import sael.source.model_loader as loader
     from sael.server.api_read import View
     if not (0 <= depth <= 32 and 1 <= limit <= 500):
         raise ValueError("expected depth 0..32, limit 1..500")
@@ -283,6 +286,10 @@ def inspect(m, entity, field, depth, limit):
 
 
 def execute(args):
+    if args.command == "doctor":
+        from sael.cli.runtime_diagnostics import diagnose
+        result = diagnose()
+        return result, 0 if result["available"] else 1
     if args.command == "index" and args.dry_run and (args.combination_db or args.snapshot_db):
         raise ValueError("--dry-run cannot write an index")
     if args.command == "init":
@@ -316,13 +323,24 @@ def execute(args):
         from sael.source.source_index import recover_offset_index
         return recover_offset_index(project, args.apply), 0
     if args.command == "serve":
-        from sael.server import app as serve
-        if not 1 <= args.port <= 65535:
+        if not 0 <= args.port <= 65535:
             raise ValueError("invalid port")
-        serve.run(project, args.port, args.profile, provider_config=args.provider_config,
-                  external_send_enabled=args.allow_external_send, open_browser=not args.no_open,
-                  project_roots=args.project_to_open)
+        from sael.cli.runtime_diagnostics import diagnose
+        runtime = diagnose(check_imports=False)
+        missing = [d["distribution"] for d in runtime["dependencies"] if d["state"] == "unavailable"]
+        if missing:
+            print("Unavailable dependencies: " + ", ".join(missing) + ". Run sael doctor for details.", file=sys.stderr)
+        from sael.server import app as serve
+        try:
+            serve.run(project, args.port, args.profile, provider_config=args.provider_config,
+                      external_send_enabled=args.allow_external_send, open_browser=not args.no_open,
+                      project_roots=args.project_to_open)
+        except OSError as exc:
+            if exc.errno == errno.EADDRINUSE or getattr(exc, "winerror", None) == 10048:
+                raise ValueError(f"Port {args.port} is already in use. Choose another --port or --port 0.") from exc
+            raise
         return {}, 0
+    import sael.source.model_loader as loader
     dry = args.command == "index" and args.dry_run
     m = loader.load(project, args.profile, getattr(args, "strict", False), dry_run=dry,
                     full=getattr(args, "full", False) or

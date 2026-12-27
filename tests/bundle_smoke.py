@@ -23,7 +23,7 @@ def main():
         port = sock.getsockname()[1]
     # Resolving a venv's python symlink selects the base interpreter on Linux.
     command = [str(args.python.absolute()), "-B", str(bundle / "sael.py"), "--project",
-               str(bundle / "examples/sync_fifo"), "serve", "--port", str(port)]
+               str(bundle / "examples/sync_fifo"), "serve", "--no-open", "--port", str(port)]
     flags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
     log = TemporaryFile()
     process = subprocess.Popen(command, stdout=log, stderr=log,
