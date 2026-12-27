@@ -278,6 +278,26 @@ def soc_candidate_rows(table_id, profile_id, rows):
     return out, registrations
 
 
+def numeric_candidate_rows(table_id, profile_id, registered):
+    """Register register_numeric_candidates()["registered"] entries as unverified rows.
+
+    Only unexplored candidates are registered; out_of_scope ones are skipped. Returns (rows, registrations)
+    with candidate id -> row id."""
+    out, registrations = [], {}
+    for item in registered:
+        if item["explorationState"] != "unexplored":
+            continue
+        selections = {"numericKind": item["kind"], "numericCandidate": item["id"]}
+        row_id = case_id(table_id, profile_id, selections)
+        out.append(dict(id=row_id, selections=selections, candidateId=item["id"],
+                        operands=list(item["operands"]), unknownChannels=list(item["unknownChannels"]),
+                        specificationState="unknown", gapKind=gap_kind("unknown"),
+                        candidateValue=None, verified=False,
+                        obligationRefs=[], traceRefs=[], evidenceRefs=[]))
+        registrations[item["id"]] = row_id
+    return out, registrations
+
+
 class DecisionTablePreview:
     """Enumerate a finite table by ordinal without materializing its product."""
     def __init__(self, table, *, verified_rule_ids=()):

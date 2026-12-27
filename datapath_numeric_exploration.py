@@ -119,18 +119,21 @@ def _numeric_candidates(spec):
                 # The overflow target is the stated result format; a mismatch with a wider one is judged by the caller.
                 expect['value'] = _apply_overflow(v, result, policy)
             add('overflow', dict(name=name, mathematicalValue=v, policy=policy), ['operand', 'result'], expect)
+        stated_sum = spec.get('operation') == 'sum_of_products'
         for n in spec.get('accumulateLengths', []):
             _need(_is_int(n) and n >= 1, 'accumulateLengths must be positive integers')
             expect = {}
-            if result is not None:
+            if result is not None and stated_sum:
                 products = (lo * lo, lo * hi, hi * hi)
                 low, high = n * min(products), n * max(products)
                 result_low, result_high = _range(result)
                 expect['value'] = dict(worstCaseMagnitude=max(abs(low), abs(high)),
                                        fitsResult=result_low <= low and high <= result_high)
             add('accumulate_length', dict(length=n), ['operand', 'result'], expect)
-            add('continuous_input', dict(length=n, pattern='all_max'), ['operand'], {'value': n * hi * hi})
-            add('continuous_input', dict(length=n, pattern='all_min'), ['operand'], {'value': n * lo * lo})
+            high_expect = {'value': n * hi * hi} if stated_sum else {}
+            low_expect = {'value': n * lo * lo} if stated_sum else {}
+            add('continuous_input', dict(length=n, pattern='all_max'), ['operand'], high_expect)
+            add('continuous_input', dict(length=n, pattern='all_min'), ['operand'], low_expect)
         for a, b in ((x, y) for x in (lo, hi) for y in (lo, hi)):
             add('sign_combination', dict(a=a, b=b), ['operand'], {'value': a * b})
         result_range = _range(result) if result is not None else None
@@ -200,6 +203,8 @@ def _numeric_candidates(spec):
         add('error_metric', dict(metric=budget['metric']), ['result'], {})
         if budget['metric'] == 'rel':
             add('zero_reference', dict(reference=0, policy=budget.get('zeroReferencePolicy')), ['result'], {})
+    if not out:
+        out.append(_cand('unclassified', dict(reason='spec states no numeric section'), [], {}, obligations, anchors))
     return sorted(out, key=lambda r: (r['kind'], json.dumps(r['scope'], sort_keys=True)))
 
 

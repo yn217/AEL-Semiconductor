@@ -5,10 +5,12 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from types import SimpleNamespace
 from datapath_numeric_exploration import numeric_candidates, round_shift_nearest_even, coverage_summary
-from interaction_cases import register_numeric_candidates
+from interaction_cases import register_numeric_candidates, numeric_interaction_candidates
 from coverage_report import map_numeric_candidates
+from datapath_numeric import round_shift_nearest_even as shift_each_product
 
 SPEC = dict(operand=dict(width=8, signed=True), result=dict(width=16, signed=True), accumulateLengths=[1, 4, 5],
+            operation='sum_of_products',
             rounding=dict(shift=1, mode='nearest_even'), lanes=2, overflowPolicy='saturate',
             sourceAnchors=['A-1'], obligationMap={'boundary_value': ['OB-1'], 'rounding_tie': ['OB-2']},
             pipeline=dict(stallRule=dict(hold=True, tag='held', valid='held')))
@@ -20,7 +22,8 @@ def pick(items, kind, **scope):
 
 class NumericExplorationTest(unittest.TestCase):
     def test_accumulation_must_fit_negative_and_positive_bounds(self):
-        spec = dict(operand=dict(width=8, signed=True), result=dict(width=17, signed=False), accumulateLengths=[4])
+        spec = dict(operand=dict(width=8, signed=True), result=dict(width=17, signed=False), accumulateLengths=[4],
+                    operation='sum_of_products')
         value = pick(numeric_candidates(spec), 'accumulate_length', length=4)[0]['expectations']['value']['value']
         self.assertEqual(value['worstCaseMagnitude'], 65536)
         self.assertFalse(value['fitsResult'])
@@ -245,6 +248,45 @@ class ProfileVersionTest(unittest.TestCase):
         inputs = [c['scope']['input'] for c in pick(items, 'rounding_tie')]
         self.assertTrue(inputs)
         self.assertTrue(all(v >= 0 for v in inputs))
+
+    def test_missing_operation_leaves_sum_values_unknown(self):
+        spec = {k: v for k, v in SPEC.items() if k != 'operation'}
+        items = numeric_candidates(spec)
+        for c in pick(items, 'accumulate_length') + pick(items, 'continuous_input'):
+            self.assertEqual(c['expectations']['value']['state'], 'unknown')
+            self.assertIsNone(c['expectations']['value']['value'])
+        self.assertEqual({c['explorationState'] for c in pick(items, 'accumulate_length')}, {'unexplored'})
+
+    def test_empty_spec_yields_unclassified_unknown(self):
+        items = numeric_candidates({})
+        self.assertEqual([c['kind'] for c in items], ['unclassified'])
+        self.assertEqual(items[0]['explorationState'], 'unexplored')
+        self.assertTrue(all(v['state'] == 'unknown' for v in items[0]['expectations'].values()))
+
+
+class ShiftPlacementTest(unittest.TestCase):
+    def test_per_product_quantization_differs_from_final_quantization(self):  # §6 truncation vs final
+        pairs = [(1, 1)] * 4
+        per_product = sum(shift_each_product(a * b, 1) for a, b in pairs)
+        final = shift_each_product(sum(a * b for a, b in pairs), 1)
+        self.assertEqual((per_product, final), (0, 2))
+
+
+class NumericDecisionRowsTest(unittest.TestCase):
+    TABLE = 'NUM-TABLE'
+
+    def test_numeric_candidates_reach_decision_rows_without_out_of_scope(self):
+        spec = dict(PROFILE_SPEC, outOfScope=[dict(kind='mask_lane', reason='n/a')])
+        rows, registrations = numeric_interaction_candidates(self.TABLE, numeric_candidates(spec, 'p'), 'p', 'v1')
+        self.assertTrue(rows)
+        self.assertEqual(len({r['id'] for r in rows}), len(rows))
+        self.assertTrue(all(r['verified'] is False and r['specificationState'] == 'unknown' for r in rows))
+        self.assertFalse({r['candidateId'] for r in rows} & {c['id'] for c in pick(numeric_candidates(spec, 'p'), 'mask_lane')})
+        self.assertEqual(set(registrations), {r['candidateId'] for r in rows})
+
+    def test_candidates_of_undefined_profile_are_not_registered(self):
+        rows, registrations = numeric_interaction_candidates(self.TABLE, numeric_candidates(PROFILE_SPEC, 'zzz'), 'zzz')
+        self.assertEqual((rows, registrations), ([], {}))
 
 
 if __name__ == '__main__':
