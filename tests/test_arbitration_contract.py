@@ -162,6 +162,25 @@ class ArbitrationContractTest(unittest.TestCase):
         self.assertEqual(ac.timeline(self.c, [], profile="p2")["status"], "stale")
         self.assertEqual(ac.timeline(self.c, [], "s1", "p1")["status"], "current")
 
+    def test_unstated_eligibility_rule_gives_unknown_not_idle_selection(self):
+        spec = ("2 initiator\n### REQ-AWA-001 AW arbitration\nfixed priority only.\n\n"
+                "### REQ-AWA-006 Fairness\npointer never moves.\n")
+        c = ac.build_contract(spec, "s", "p")
+        table = ac.requester_table(c, [1, 0], "IDLE")
+        self.assertIsNone(table["rows"][0]["eligible"])
+        self.assertEqual(table["selected"], ac.UNKNOWN)
+
+    def test_unstated_pointer_update_rule_gives_unknown_pointer(self):
+        spec = ("### REQ-AWA-001 AW arbitration\nfixed priority only.\n\n"
+                "### REQ-AWA-006 Fairness\npointer never moves.\n")
+        c = ac.build_contract(spec, "s", "p")
+        ev = [{"cycle": 1, "kind": "grant_present", "requester": 0},
+              {"cycle": 2, "kind": "accept", "requester": 0},
+              {"cycle": 5, "kind": "complete", "requester": 0}]
+        t = ac.timeline(c, ev)
+        self.assertEqual(t["events"][-1]["pointerPost"], ac.UNKNOWN)
+        self.assertEqual(t["issues"], [])
+
 
 if __name__ == "__main__":
     unittest.main()

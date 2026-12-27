@@ -133,6 +133,24 @@ class ArbitrationContract(unittest.TestCase):
         self.assertEqual(codes(result), ["INSTANCE_UNRESOLVED"])
         self.assertEqual(result["accepted"], ["ARB-AWA-AW", "FAIR-AWA-001"])
 
+    def test_file_loader_runs_the_same_check(self):
+        path = ROOT / "examples/axi_write_arbiter/arbitration-contract.fixture.json"
+        result = model_loader.load_arbitration_contract(path, snapshot_id="SNAP-PROVISIONAL", profile="default")
+        self.assertEqual(result["findings"], [])
+        self.assertEqual(result["accepted"], ["ARB-AWA-AW", "FAIR-AWA-001", "GR-AWA-001"])
+
+    def test_file_loader_rejects_duplicate_keys_and_non_array(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            dup = Path(tmp) / "dup.json"
+            dup.write_text('[{"id": "A", "id": "B"}]', encoding="utf-8")
+            with self.assertRaises(ValueError):
+                model_loader.load_arbitration_contract(dup, snapshot_id="S", profile="default")
+            obj = Path(tmp) / "obj.json"
+            obj.write_text('{"id": "A"}', encoding="utf-8")
+            with self.assertRaises(ValueError):
+                model_loader.load_arbitration_contract(obj, snapshot_id="S", profile="default")
+
     def test_anchor_and_instance_are_unjudged_when_no_reference_data_is_given(self):
         pairs = {(u["id"], u["field"], u["state"]) for u in check(fixture())["unresolved"]}
         self.assertIn(("ARB-AWA-AW", "anchorRef", "unjudged"), pairs)

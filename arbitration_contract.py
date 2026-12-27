@@ -251,6 +251,7 @@ def locate_from_anchor(anchor):
 # --- Arbitration contract view (docs/43 9.4): requester table, grant/accept timeline, pointer update.
 # Derived from spec text; unstated rules are returned as "unknown".
 UNKNOWN = "unknown"
+IDLE_RULE = "request and state==IDLE"
 
 
 def _req_body(spec, req_id):
@@ -278,7 +279,7 @@ def build_contract(spec_text, snapshot, profile):
     return {
         "snapshot": snapshot, "profile": profile, "requesters": requesters,
         "eligibility": None if arb is None else {
-            "rule": UNKNOWN, "anchor": "REQ-AWA-001", "text": arb.splitlines()[0]},
+            "rule": IDLE_RULE if "IDLE時のみ" in arb else UNKNOWN, "anchor": "REQ-AWA-001", "text": arb.splitlines()[0]},
         "pointerUpdate": None if fair is None else {
             "event": "transaction-complete" if "transaction完了時" in fair else UNKNOWN,
             "formula": "pointerPost = owner + 1" if "完了ownerの次" in fair else UNKNOWN,
@@ -293,10 +294,14 @@ def requester_table(contract, requests, state):
     n = len(contract["requesters"])
     if len(requests) != n:
         raise ValueError("request vector length %d != requester count %d" % (len(requests), n))
+    rule = (contract["eligibility"] or {}).get("rule", UNKNOWN)
+
     def elig(q):
         if not q:
             return False
-        return None if state is None else state == "IDLE"
+        if state is None or rule != IDLE_RULE:
+            return None
+        return state == "IDLE"
 
     rows = [{"requester": r["id"], "request": bool(q), "eligible": elig(q)}
             for r, q in zip(contract["requesters"], requests)]
@@ -310,6 +315,13 @@ def requester_table(contract, requests, state):
     else:
         sel = UNKNOWN
     return {"rows": rows, "selected": sel}
+
+
+def _pointer_after_complete(contract, owner, n):
+    rule = contract["pointerUpdate"]
+    if rule is None or UNKNOWN in (rule["event"], rule["formula"]) or not n:
+        return UNKNOWN
+    return (owner + 1) % n
 
 
 def timeline(contract, events, snapshot=None, profile=None):
@@ -338,8 +350,8 @@ def timeline(contract, events, snapshot=None, profile=None):
         elif kind == "complete":
             if owner is None or owner != req:
                 issues.append({"cycle": cyc, "issue": "complete by non-owner"})
-            elif contract["pointerUpdate"] and pointer != UNKNOWN and n:
-                pointer = (owner + 1) % n
+            else:
+                pointer = _pointer_after_complete(contract, owner, n)
                 owner = None
         else:
             issues.append({"cycle": cyc, "issue": "unknown event kind %r" % kind})
