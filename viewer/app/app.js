@@ -5545,6 +5545,12 @@ window.addEventListener('sael:source-trace',async event=>{
 })
 
 window.addEventListener('sael:source-jump',async event=>{
+  const sourceContext=event.detail?.sourceContext
+  if(sourceContext&&(sourceContext.snapshotId!==snapshot.snapshotId||sourceContext.profileId!==snapshot.profileId||
+      (sourceContext.projectId&&sourceContext.projectId!==snapshot.projectId))){
+    $('notice').textContent='参照元の版・profile・プロジェクトが変わりました。決定表を再読込してください。'
+    return
+  }
   const pane=event.detail?.pane, view=mounted.get(pane)
   if(event.detail?.search&&view?.archiveFile&&view.art===event.detail.artifact&&view.hash===event.detail.hash){
     if(!validSourceJumpSpan(event.detail.span,view.file.lines))return

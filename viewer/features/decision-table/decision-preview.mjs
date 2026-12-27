@@ -641,7 +641,8 @@ export function setupDecisionPreview(button,{request,snapshot}){
       if(evidenceJumpBlock(lastData,snapshot))return
       button.dataset.resumeCombination='1'
       dialog.close()
-      window.dispatchEvent(new CustomEvent('sael:source-jump',{detail:target}))
+      window.dispatchEvent(new CustomEvent('sael:source-jump',{detail:{...target,
+        sourceContext:{snapshotId:lastData.snapshotId,profileId:lastData.profileId,projectId:snapshot.projectId}}}))
     }
     if(row){
       const caseDigest=digest,caseDraftRevision=draftView.checked?(draftRevision||0):0
