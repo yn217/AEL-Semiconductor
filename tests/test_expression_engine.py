@@ -472,5 +472,39 @@ class PublicPathStagingTests(unittest.TestCase):
         self.assertNotEqual(with_scope['inputDigest'], without_scope['inputDigest'])
 
 
+class ConditionOperationSemanticsTests(unittest.TestCase):
+    def test_function_results_compare_with_uint_bindings(self):
+        x = {'a': U(9), 'b': U(4), 'c': U(3), 'd': U(0)}
+        self.assertTrue(evaluate_condition('ceil_div(a, b) == c', x)['value']['value'])
+        self.assertTrue(evaluate_condition('clog2(a) == b', x)['value']['value'])
+        self.assertFalse(evaluate_condition('wrap_inc(d, b) == c', x)['value']['value'])
+        self.assertTrue(evaluate_condition('wrap_inc(c, b) == d', x)['value']['value'])
+
+    def test_function_domain_errors_are_reported(self):
+        x = {'a': U(9), 'b': U(0)}
+        self.assertEqual(evaluate_condition('ceil_div(a, b) == a', x)['diagnostics'][-1]['code'], 'DOMAIN')
+        self.assertEqual(evaluate_condition('clog2(b) == a', x)['diagnostics'][-1]['code'], 'DOMAIN')
+        self.assertEqual(evaluate_condition('wrap_inc(a, b) == a', x)['diagnostics'][-1]['code'], 'DOMAIN')
+
+    def test_missing_input_of_function_is_unknown(self):
+        self.assertEqual(evaluate_condition('clog2(a) == b', {'b': U(3)})['status'], 'unknown')
+        self.assertEqual(evaluate_condition('ceil_div(a, b) == c', {'a': U(9), 'c': U(3)})['status'], 'unknown')
+
+    def test_min_and_max_require_matching_domains(self):
+        x = {'a': dict(type='Int', value=1, domain='clk'), 'b': dict(type='Int', value=2, domain='clk2'),
+             'c': dict(type='Int', value=1, domain='clk')}
+        self.assertEqual(evaluate_condition('min(a, b) == c', x)['diagnostics'][-1]['code'], 'DOMAIN_MISMATCH')
+        self.assertEqual(evaluate_condition('max(a, b) == c', x)['diagnostics'][-1]['code'], 'DOMAIN_MISMATCH')
+        self.assertEqual(evaluate_condition('min(a, a) == c', x)['status'], 'value')
+
+    def test_cycle_quantities_need_the_same_domain(self):
+        x = {'a': Q(1, 'cycle', 'clk'), 'b': Q(1, 'cycle', 'clk2'), 'c': Q(1, 'cycle', 'clk')}
+        self.assertEqual(evaluate_condition('a == b', x)['diagnostics'][-1]['code'], 'DOMAIN_MISMATCH')
+        self.assertTrue(evaluate_condition('a == c', x)['value']['value'])
+
+    def test_bitwise_not_is_not_executed_in_conditions(self):
+        self.assertEqual(evaluate_condition('~a === a', {'a': bits('01')})['status'], 'unsupported')
+
+
 if __name__ == '__main__':
     unittest.main()

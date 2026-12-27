@@ -200,6 +200,16 @@ def solve(task, cancel=None):
     return finish('unknown' if undecided else 'unsat', 'consistent', scanned=scanned)
 
 
+def _path_witness(names, in_names, states_path, inputs_path):
+    steps = []
+    for t, state in enumerate(states_path):
+        step = dict(zip(names, state))
+        if t < len(inputs_path):
+            step.update(zip(in_names, inputs_path[t]))
+        steps.append(step)
+    return steps
+
+
 def reach(model, cancel=None):
     """Bounded reachability by layers (docs/91 §8.4): each length j in 0..k is examined, so a path
     that reaches the target earlier than k is found. unsat means no state satisfying the target is
@@ -238,9 +248,21 @@ def reach(model, cancel=None):
         if key in model:
             base[key] = model[key]
 
+    assumption_status = 'unknown'
+
     def finish(status, **extra):
-        return dict(base, status=status, diagnostics=diagnostics, reproduction=_reproduction('reach', model, digest),
-                    **extra)
+        if status == 'unsat' and assumption_status != 'consistent':
+            status = 'unknown'  # an empty search under contradictory assumptions decides nothing
+            diagnostics.append(dict(code='ASSUMPTION_NOT_CONSISTENT', status=assumption_status))
+        return dict(base, status=status, assumptionStatus=assumption_status, diagnostics=diagnostics,
+                    reproduction=_reproduction('reach', model, digest), **extra)
+
+    known = {a.get('id'): a.get('reviewState') for a in model.get('assumptions', [])}
+    unresolved = [r for r in model.get('assumptionRefs') or [] if known.get(r) != 'approved']
+    if unresolved:
+        diagnostics += [dict(code='UNRESOLVED_REF' if r not in known else 'ASSUMPTION_NOT_APPROVED', ref=r)
+                        for r in unresolved]
+        return finish('unknown', witness=None, started=False)
 
     # Undefined parts are never completed (no "all states initial", no self-loop): the search does not start.
     initial = model.get('initial')
@@ -269,6 +291,28 @@ def reach(model, cancel=None):
     def bind(values, extra=None):
         return dict(zip(names, values), **(extra or {}))
 
+    def consistent_assumptions():
+        if not approved:
+            return 'consistent'
+        if state_count * state_count * input_count > limit:
+            diagnostics.append(dict(code='ASSUMPTION_SEARCH_LIMIT', limit=limit))
+            return 'unknown'
+        pending = False
+        for s in _combinations(state_domains):
+            for i in _combinations(input_domains):
+                for n in _combinations(state_domains):
+                    if (cancel is not None and cancel()) or time.monotonic() > deadline:
+                        return 'unknown'
+                    env = {**dict(zip(names, s)), **dict(zip(in_names, i)),
+                           **{'next_' + m: v for m, v in zip(names, n)}}
+                    decisions = [_truth(a['expr'], env, diagnostics) for a in approved]
+                    if all(d is True for d in decisions):
+                        return 'consistent'
+                    pending = pending or any(d is None for d in decisions)
+        return 'unknown' if pending else 'inconsistent'
+
+    assumption_status = consistent_assumptions()
+
     layer = {}
     for combo in _combinations(state_domains):
         if cancel is not None and cancel():
@@ -281,13 +325,14 @@ def reach(model, cancel=None):
         if any(d is None for d in decisions):
             undecided = True
         elif all(decisions):
-            layer[tuple(_show(v) for v in combo)] = [tuple(_show(v) for v in combo)]
+            key = tuple(_show(v) for v in combo)
+            layer[key] = ((key,), ())
     def state_values(key):
         return tuple(_from_shown(states[name], value) for name, value in zip(names, key))
 
     seen = set(layer)
     for step in range(bound + 1):
-        for key, path in layer.items():
+        for key, (states_path, inputs_path) in layer.items():
             if cancel is not None and cancel():
                 diagnostics.append(dict(code='CANCELED', step=step))
                 return finish('canceled', witness=None, exploredThrough=step - 1)
@@ -298,11 +343,14 @@ def reach(model, cancel=None):
             if hit is None:
                 undecided = True
             elif hit:
-                return finish('sat', witness=[dict(zip(names, s)) for s in path], length=step)
+                if assumption_status != 'consistent':
+                    diagnostics.append(dict(code='ASSUMPTION_NOT_CONSISTENT', status=assumption_status))
+                    return finish('unknown', witness=None)
+                return finish('sat', witness=_path_witness(names, in_names, states_path, inputs_path), length=step)
         if step == bound:
             break
         following = {}
-        for key, path in layer.items():
+        for key, (states_path, inputs_path) in layer.items():
             for in_combo in _combinations(input_domains):
                 for next_combo in _combinations(state_domains):
                     if cancel is not None and cancel():
@@ -321,7 +369,8 @@ def reach(model, cancel=None):
                     if any(d is None for d in decisions):
                         undecided = True
                     elif all(decisions):
-                        following.setdefault(nxt, path + [nxt])
+                        move = tuple(_show(v) for v in in_combo)
+                        following.setdefault(nxt, (states_path + (nxt,), inputs_path + (move,)))
         seen |= set(following)
         layer = following
         if not layer:
@@ -332,17 +381,47 @@ def reach(model, cancel=None):
 def save_run(directory, result):
     """Persist a result with its reproduction steps; the same format for solve and reach results.
     Every status is saved (a failed or undecided run is evidence too); nothing is saved as verified."""
-    if not isinstance(result, dict) or result.get('status') not in STATUSES or 'reproduction' not in result:
+    if (not isinstance(result, dict) or result.get('status') not in STATUSES or 'reproduction' not in result
+            or 'solverVersion' not in result):
         raise ValueError('Not a solver result')
     folder = Path(directory)
     folder.mkdir(parents=True, exist_ok=True)
-    target = folder / f"run-{result['inputDigest'][:16]}-{result['status']}.json"
-    record = dict(recordVersion=RUN_RECORD_VERSION, savedAt=datetime.now(timezone.utc).isoformat(),
-                  result=result)
+    target = folder / f"run-{result['inputDigest'][:16]}-{result['solverVersion']}-{result['status']}.json"
+    _write_record(target, dict(recordVersion=RUN_RECORD_VERSION, savedAt=datetime.now(timezone.utc).isoformat(),
+                               result=result))
+    return target
+
+
+def _write_record(target, record):
     scratch = target.with_suffix('.tmp')
     scratch.write_text(json.dumps(record, ensure_ascii=False, indent=2, sort_keys=True), encoding='utf-8')
     scratch.replace(target)  # no half-written record is ever visible
-    return target
+
+
+def mark_stale_runs(directory, solver_version, snapshot_id=None, profile_id=None):
+    """Flag saved runs made by another solver version, or for another snapshot/profile, as stale.
+    Their result and history are kept unchanged. A snapshot/profile is compared only when the run recorded one."""
+    folder = Path(directory)
+    if not folder.is_dir():
+        return 0
+    marked = 0
+    for path in sorted(folder.glob('run-*.json')):
+        record = load_run(path)
+        result = record['result']
+        if record.get('stale'):
+            continue
+        if result.get('solverVersion') != solver_version:
+            reason = 'SOLVER_VERSION_CHANGED'
+        elif snapshot_id is not None and result.get('snapshotId') not in (None, snapshot_id):
+            reason = 'SNAPSHOT_CHANGED'
+        elif profile_id is not None and result.get('profileId') not in (None, profile_id):
+            reason = 'PROFILE_CHANGED'
+        else:
+            continue
+        record.update(stale=True, staleReason=reason, currentSolverVersion=solver_version)
+        _write_record(path, record)
+        marked += 1
+    return marked
 
 
 def load_run(path):
@@ -358,7 +437,10 @@ def replay(record):
     repro = stored['reproduction']
     if repro.get('solverVersion') != SOLVER_VERSION:
         return dict(reproduced=False, reason='SOLVER_VERSION_DIFFERS')
-    again = {'solve': solve, 'reach': reach}[repro['entry']](deepcopy(repro['task']))
+    runner = {'solve': solve, 'reach': reach}.get(repro['entry'])
+    if runner is None:
+        return dict(reproduced=False, reason='ENTRY_NOT_REPLAYABLE')
+    again = runner(deepcopy(repro['task']))
     same = all(again.get(k) == stored.get(k) for k in ('status', 'witness', 'inputDigest'))
     return dict(reproduced=same, reason=None if same else 'RESULT_DIFFERS', result=again)
 

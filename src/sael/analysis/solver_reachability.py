@@ -61,10 +61,15 @@ def validate_task(task):
     for key in ('timeoutMs', 'resourceLimit'):
         if key in task and (type(task[key]) is not int or task[key] <= 0):
             problems.append(f'{key} must be a positive integer')
+    ref = task.get('transitionModelRef')
+    if ref is not None and not (isinstance(ref, str) and ref.strip()):
+        problems.append('transitionModelRef must be a non-empty string')
+    if 'bound' in task and (type(task['bound']) is not int or task['bound'] < 0):
+        problems.append('bound must be a non-negative integer')
     if task.get('kind') in ('reachability', 'invariant_bounded'):
-        if not task.get('transitionModelRef'):
+        if not ref:
             problems.append('transitionModelRef required')
-        if type(task.get('bound')) is not int or task['bound'] < 0:
+        if 'bound' not in task:
             problems.append('bound required')
     return problems
 
@@ -108,7 +113,10 @@ def _result(task, status, scope='bounded', assumption_status='unknown', witness=
     task_id = task.get('id') if isinstance(task, dict) else None
     elapsed = int((time.monotonic() - started) * 1000) if started else 0
     return dict(taskId=task_id, kind=task.get('kind') if isinstance(task, dict) else None,
-                bound=task.get('bound') if isinstance(task, dict) else None, status=status, scope=scope, assumptionStatus=assumption_status,
+                bound=task.get('bound') if isinstance(task, dict) else None,
+                snapshotId=task.get('snapshotId') if isinstance(task, dict) else None,
+                profileId=task.get('profileId') if isinstance(task, dict) else None,
+                status=status, scope=scope, assumptionStatus=assumption_status,
                 witness=witness, proofArtifactRef=None, diagnostics=diagnostics or [], elapsedMs=elapsed,
                 inputDigest=digest or '', solverVersion=version or bounded_solver.SOLVER_VERSION,
                 independentlyChecked=False,  # solver report only: no proof artifact was checked
@@ -120,15 +128,62 @@ def _witness(raw, variables):
             for n, v in sorted(raw.items())]
 
 
+def _resolved(task, exprs, models):
+    """What the task's references resolve to; unresolved parts are None."""
+    refs = task['queryExprRef'] if isinstance(task['queryExprRef'], list) else [task['queryExprRef']]
+    model_key = task['transitionModelRef'] if task['kind'] == 'reachability' else task['modelDigest']
+    model = models.get(model_key)
+    if task['kind'] == 'reachability' and isinstance(model, dict):
+        model = normalize_transition_model(model)[0]
+    approved = [dict(id=a['id'], expr=exprs.get(a['exprRef']), reviewState=a['reviewState'])
+                for a in task['assumptions'] if a['reviewState'] == 'approved']
+    return dict(model=model, queries=[exprs.get(r) for r in refs], assumptions=approved)
+
+
+def _input_digest(task, exprs, models):
+    return bounded_solver._digest(dict(task=task, **_resolved(task, exprs, models)))
+
+
+VARIABLE_TYPES = ('Bool', 'Int', 'Bits')
+
+
+def _model_gaps(task, model):
+    """Reasons the model cannot back a decision; each one makes the result unknown instead of sat/unsat."""
+    gaps = [dict(code='MODEL_SCOPE_MISMATCH', key=k) for k in ('snapshotId', 'profileId')
+            if k in model and model[k] != task[k]]
+    if task['kind'] == 'reachability':
+        declared = {**(model.get('states') or {}), **(model.get('inputs') or {})}
+        if 'domainRef' not in model:
+            gaps.append(dict(code='DOMAIN_UNDEFINED'))
+        # initial/transition are reported by the engine as their own undefined codes, so they are not repeated here
+        gaps += [dict(code='MODEL_FIELD_MISSING', field=k) for k in ('inputs', 'assumptionRefs', 'sourceLayer')
+                 if k not in model]
+    else:
+        if 'domain' not in model:
+            gaps.append(dict(code='LEGAL_DOMAIN_UNDEFINED'))
+        declared = model.get('variables') or {}
+    gaps += [dict(code='UNSUPPORTED_VARIABLE_TYPE', variable=n) for n, d in declared.items()
+             if isinstance(d, dict) and d.get('type') not in VARIABLE_TYPES]
+    return gaps
+
+
 def run_task(task, exprs, models, cancel=None):
     """exprs: {exprRef: expression text}; models: {key: dict(variables, domain?)} looked up by modelDigest,
     or a reachability model (states, inputs?, initial, transition) by transitionModelRef.
-    An unresolved ref yields unknown, never a guess."""
+    An unresolved ref yields unknown, never a guess. Every result carries the resolved inputs as reproduction."""
+    result = _run_task(task, exprs, models, cancel)
+    resolved = _resolved(task, exprs, models) if not validate_task(task) else None
+    return dict(result, reproduction=dict(entry='run_task', solverVersion=result['solverVersion'],
+                                          inputDigest=result['inputDigest'], task=deepcopy(task),
+                                          resolved=deepcopy(resolved)))
+
+
+def _run_task(task, exprs, models, cancel=None):
     started = time.monotonic()
     problems = validate_task(task)
     if problems:
         return _result(task, 'error', started=started, diagnostics=[dict(code='INVALID_TASK', detail=problems)])
-    digest = bounded_solver._digest(task)
+    digest = _input_digest(task, exprs, models)
     if cancel is not None and cancel():
         return _result(task, 'canceled', started=started, digest=digest)
     kind = task['kind']
@@ -152,34 +207,48 @@ def run_task(task, exprs, models, cancel=None):
         if model_problems:
             return _result(task, 'error', started=started, digest=digest,
                            diagnostics=diagnostics + [dict(code='INVALID_TRANSITION_MODEL', detail=model_problems)])
+    if kind == 'reachability' and len(refs) != 1:
+        return _result(task, 'unknown', started=started, digest=digest,
+                       diagnostics=diagnostics + [dict(code='MULTIPLE_QUERIES_UNSUPPORTED', refs=refs)])
+    by_id = {a['id']: a for a in task['assumptions']}
+    model_refs = list(model.get('assumptionRefs') or []) if kind == 'reachability' and model else []
     missing = [r for r in refs if r not in exprs] + ([] if model else [model_key])
+    missing += [r for r in model_refs if r not in by_id]
     if missing:
         return _result(task, 'unknown', started=started, digest=digest,
                        diagnostics=diagnostics + [dict(code='UNRESOLVED_REF', ref=m) for m in missing])
-    # References can resolve to different content in separate local inventories.
-    # Bind the result to the actual resolved inputs as well as the task identity.
-    digest = bounded_solver._digest(dict(task=task, model=model,
-                                         queries=[exprs[r] for r in refs], assumptions=approved))
+    unapproved = [r for r in model_refs if by_id[r]['reviewState'] != 'approved']
+    if unapproved:
+        return _result(task, 'unknown', started=started, digest=digest,
+                       diagnostics=diagnostics + [dict(code='ASSUMPTION_NOT_APPROVED', ref=r) for r in unapproved])
+    if kind == 'reachability':
+        diagnostics += [dict(code='ASSUMPTION_NOT_IN_MODEL', assumption=a['id']) for a in approved
+                        if a['id'] not in model_refs]
+        approved = [a for a in approved if a['id'] in model_refs]
+    gaps = _model_gaps(task, model) if model else []
+    if gaps:
+        return _result(task, 'unknown', started=started, digest=digest, diagnostics=diagnostics + gaps)
     limits = dict(timeoutMs=task['timeoutMs'], maxAssignments=task['resourceLimit'])
     try:
         if kind == 'reachability':
             payload = dict(model, id=task['id'], bound=task['bound'], target=exprs[refs[0]],
                            assumptions=approved, **limits)
-            raw = bounded_solver.reach(payload)
+            raw = bounded_solver.reach(payload, cancel=cancel)
         else:
             payload = dict(id=task['id'], kind=kind, variables=model['variables'],
                            domain=model.get('domain', []), assumptions=approved,
                            queries=[exprs[r] for r in refs], **limits)
-            raw = bounded_solver.solve(payload)
+            raw = bounded_solver.solve(payload, cancel=cancel)
         if raw.get('status') == 'sat':
             checked = validate_witness(payload, dict(raw, kind=kind))
             if checked['status'] != 'sat':
                 return _result(task, 'error', started=started, digest=digest,
                                diagnostics=diagnostics + checked['diagnostics'])
         if kind == 'reachability':
+            declared = {**(model.get('inputs') or {}), **model['states']}
             path = raw.get('witness')
-            witness = [dict(variableId=n, type=(model['states'].get(n) or {}).get('type'), value=v, time=t)
-                       for t, state in enumerate(path or []) for n, v in sorted(state.items())] or None
+            witness = [dict(variableId=n, type=(declared.get(n) or {}).get('type'), value=v, time=t)
+                       for t, step in enumerate(path or []) for n, v in sorted(step.items())] or None
         else:
             witness = _witness(raw['witness'], model['variables']) if raw.get('witness') else None
     except (ValueError, KeyError) as error:
@@ -284,26 +353,31 @@ def _check_path(model, path):
     states, inputs = model.get('states') or {}, model.get('inputs') or {}
     if not path or len(path) > model['bound'] + 1:
         return ['path length outside bound']
-    steps = [_bind(states, s) for s in path]
+    for entry in path:
+        if not isinstance(entry, dict):
+            raise ValueError('step must be an object')
+        extra = sorted(set(entry) - set(states) - set(inputs))
+        if extra:
+            raise ValueError('undeclared ' + ', '.join(map(str, extra)))
+    steps = [_bind(states, {n: e[n] for n in states if n in e}) for e in path]
+    moves = [_bind(inputs, {n: e[n] for n in inputs if n in e}) for e in path[:-1]]
     if not all(_holds(t, steps[0]) is True for t in model.get('initial', [])):
         return ['initial predicate violated']
     approved = [a['expr'] for a in model.get('assumptions', []) if a.get('reviewState') == 'approved']
     rules = list(model.get('transition', [])) + approved
-    names = sorted(inputs)
     for i in range(len(steps) - 1):
-        for combo in _combinations([inputs[n] for n in names]):
-            env = dict(steps[i], **dict(zip(names, combo)), **{'next_' + n: v for n, v in steps[i + 1].items()})
-            if all(_holds(t, env) is True for t in rules):
-                break
-        else:
+        env = {**steps[i], **moves[i], **{'next_' + n: v for n, v in steps[i + 1].items()}}
+        if not all(_holds(t, env) is True for t in rules):
             return ['transition %d not allowed' % i]
     if _holds(model['target'], steps[-1]) is not True:
         return ['target not met']
     return []
 
 
-def cache_key(task, solver_version=SOLVER_VERSION):
-    """snapshot / profile / model / assumption / query / bound / solver version / whole-input digest."""
+def cache_key(task, solver_version=SOLVER_VERSION, input_digest=None):
+    """snapshot / profile / model / assumption / query / bound / solver version / whole-input digest.
+    input_digest is the resolved-input digest (inputDigest of run_task); without it, model and query
+    content behind references is not part of the key."""
     snapshot, profile = task.get('snapshotId'), task.get('profileId')
     if not snapshot or not profile:
         raise ValueError('Task needs snapshotId and profileId to be cached')
@@ -311,8 +385,9 @@ def cache_key(task, solver_version=SOLVER_VERSION):
                       if a.get('reviewState') == 'approved')
     model = {k: task.get(k) for k in ('variables', 'domain', 'states', 'inputs', 'initial', 'transition')}
     query = task.get('queries') if 'queries' in task else task.get('target')
+    whole = _digest(task) if input_digest is None else _hash([_digest(task), input_digest])
     return (snapshot, profile, task.get('modelDigest') or _hash(model), _hash(approved), _hash(query),
-            task.get('bound'), solver_version, _digest(task))
+            task.get('bound'), solver_version, whole)
 
 
 class ReachabilityCache(SolverCache):
@@ -321,27 +396,38 @@ class ReachabilityCache(SolverCache):
     def __init__(self, max_entries=256):
         super().__init__(max_entries)
         self.partials = {}
+        self.history = []
 
-    def get(self, task):
-        found = self._items.get(cache_key(task))
+    def get(self, task, input_digest=None):
+        found = self._items.get(cache_key(task, input_digest=input_digest))
         return deepcopy(found) if found is not None else None
 
-    def put(self, task, result):
+    def retire_stale(self, solver_version):
+        """Move results produced by another solver version out of the cache, keeping them in history as stale."""
+        stale = [k for k in self._items if k[6] != solver_version]
+        for key in stale:
+            record = self._items.pop(key)
+            self.history.append(dict(record, stale=True, staleReason='SOLVER_VERSION_CHANGED',
+                                     currentSolverVersion=solver_version))
+        return len(stale)
+
+    def put(self, task, result, input_digest=None):
         if result['status'] not in ('sat', 'unsat') or result.get('solverVersion') != SOLVER_VERSION:
             return False
         if len(self._items) >= self.max_entries:
             self._items.pop(next(iter(self._items)))
-        self._items[cache_key(task)] = deepcopy(result)
+        self._items[cache_key(task, input_digest=input_digest)] = deepcopy(result)
         return True
 
     def invalidate(self, snapshot_id=None, profile_id=None):
         stale = [k for k in self._items if (snapshot_id is None or k[0] == snapshot_id)
                  and (profile_id is None or k[1] == profile_id)]
         for key in stale:
-            del self._items[key]
+            record = self._items.pop(key)
+            self.history.append(dict(record, stale=True, staleReason='INVALIDATED'))
         for key in list(self.partials):
             if (snapshot_id is None or key[0] == snapshot_id) and (profile_id is None or key[1] == profile_id):
-                del self.partials[key]
+                self.history.append(dict(self.partials.pop(key), stale=True, staleReason='INVALIDATED'))
         return len(stale)
 
     def save_partial(self, task, partial):
@@ -375,6 +461,12 @@ def run_cancellable(kind, payload, cancel=None, hard_timeout_s=30.0, cache=None)
     """Run in a separate process; cancel() -> True (or the hard timeout) terminates it and stores a partial record."""
     if kind not in ('solve', 'reach'):
         raise ValueError('kind must be solve or reach')
+    if kind == 'reach':
+        gaps = _model_gaps(dict(payload, kind='reachability'), payload)
+        if gaps:
+            return dict(taskId=payload.get('id'), kind='reachability', status='unknown', scope='bounded',
+                        solverVersion=SOLVER_VERSION, inputDigest=_digest(payload), witness=None,
+                        assumptionStatus='unknown', diagnostics=gaps)
     context = multiprocessing.get_context('spawn')
     queue = context.Queue()
     proc = context.Process(target=_worker, args=(kind, payload, queue), daemon=True)
@@ -451,7 +543,8 @@ def run_reachability(task, exprs, models, cancel=None):
     if not bound_refs:
         limitations.append('bound has no source anchor; its basis in the source text is unattributed')
     return dict(taskRef=raw['taskId'], status=status, assumptionStatus=raw['assumptionStatus'],
-                transitionModelRef=task.get('transitionModelRef'), queryExprRef=task.get('queryExprRef'),
+                reproduction=raw['reproduction'],
+                transitionModelRef=task.get('transitionModelRef'),queryExprRef=task.get('queryExprRef'),
                 bound=task.get('bound'), boundSourceAnchorRefs=bound_refs,
                 boundAttribution='anchored' if bound_refs else 'unattributed',
                 exploredDepth=explored, closureComplete=False,

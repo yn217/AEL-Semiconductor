@@ -251,6 +251,24 @@ def binding_from_text(text):
         raise ValueError(str(exc)) from None
 
 
+def _tag_error(context, bindings):
+    expected = {} if context is None else {key: context.get(key) for key in ('snapshotId', 'profileId')}
+    for name, value in sorted((bindings or {}).items()):
+        if not isinstance(value, dict):
+            return dict(status='error', diagnostics=[dict(
+                code='BAD_BINDING', message=f'binding {name} is not a typed value')])
+        for key in ('snapshotId', 'profileId'):
+            if key not in value:
+                continue
+            if key not in expected:
+                expected[key] = value[key]
+            elif value[key] != expected[key]:
+                return dict(status='error', diagnostics=[dict(
+                    code='CONTEXT_MISMATCH', message=f'binding {name} has {key} {value[key]!r}, '
+                    f'expected {expected[key]!r}')])
+    return None
+
+
 def evaluate_condition(text, bindings=None, *, cancelled=None, context=None, scope=None):
     try:
         payload = json.dumps(dict(text=text, bindings=bindings or {}, context=context, scope=scope),
@@ -258,6 +276,9 @@ def evaluate_condition(text, bindings=None, *, cancelled=None, context=None, sco
         digest = hashlib.sha256(payload.encode('utf-8')).hexdigest()
     except (TypeError, ValueError):
         return dict(status='error', diagnostics=[dict(code='BAD_INPUT', message='input must be JSON serializable')])
+    mismatch = _tag_error(context, bindings)
+    if mismatch:
+        return dict(mismatch, inputDigest=digest)
     tree = parse_condition(text, max_chars=None, max_tokens=2 * MAX_NODES, max_depth=MAX_DEPTH, arithmetic=True)
     if tree.get('budget'):
         result = dict(status='limit', diagnostics=[dict(
@@ -281,12 +302,22 @@ def resolve_updates(writes):
 
 
 def evaluate_in_context(text, context, bindings=None):
-    """Evaluate under an EvalContext (docs/90 §2): a binding tagged with another snapshotId or
-    profileId than the context is rejected, never mixed. Untagged bindings are not checked."""
-    for name, value in sorted((bindings or {}).items()):
-        for key in ('snapshotId', 'profileId'):
-            if key in value and value[key] != (context or {}).get(key):
-                return dict(status='error', diagnostics=[dict(
-                    code='CONTEXT_MISMATCH', message=f'binding {name} has {key} {value[key]!r}, '
-                    f'context has {(context or {}).get(key)!r}')])
-    return evaluate_condition(text, bindings, context=context)
+    """Evaluate under an EvalContext (docs/90 §2); see evaluate_condition for the snapshot/profile check."""
+    return evaluate_condition(text, bindings, context=context or {})
+
+
+def oracle_verdict(case, result):
+    """A fixed oracle case passes only when it was executed (inputDigest present) and matches."""
+    if result is None or not result.get('inputDigest'):
+        return 'not_run'
+    expected = case['expected']
+    if result['status'] != expected['status']:
+        return 'fail'
+    if 'value' in expected:
+        actual = None
+        if result['status'] == 'value':
+            value = result['value']
+            actual = value['value'] if value['type'] in ('Bool', 'Int', 'UInt') else value
+        if str(actual).lower() != str(expected['value']).lower():
+            return 'fail'
+    return 'pass'
