@@ -246,6 +246,11 @@ export function setupHierarchy(panel,snapshotId,session,openSource){
       }
       for(const item of data.items){
         const row=element('details'), title=element('summary',item.path+' · '+item.module)
+        const parameters=Object.entries(item.parameters||{})
+        if(parameters.length){
+          const values=parameters.slice(0,8).map(([key,value])=>key+' = '+String(value).slice(0,80)).join(' · ')
+          title.append(element('small',' · '+values+(parameters.length>8?' · …':'')))
+        }
         row.append(title)
         let shown=false
         row.ontoggle=()=>{

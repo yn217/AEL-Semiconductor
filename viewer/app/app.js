@@ -557,6 +557,26 @@ setupHierarchy($('topology'),snapshot.snapshotId,snapshot.session,(artifact,line
   rightKind='rtl';follow=false;assertions=false
   render();load('rtl',artifact,[],line)
 })
+const profileHierarchy=document.createElement('button')
+profileHierarchy.textContent='プロファイル階層'
+profileHierarchy.hidden=!(snapshot.profile?.topModules||[]).length
+$('aux-toggle').after(profileHierarchy)
+profileHierarchy.onclick=()=>{
+  const dialog=document.createElement('dialog'), panel=document.createElement('div')
+  dialog.setAttribute('aria-label','プロファイル階層')
+  const close=document.createElement('button');close.textContent='閉じる';close.onclick=()=>dialog.close()
+  const explorer=document.createElement('div');explorer.className='hierarchy-explorer'
+  panel.append(explorer);dialog.append(close,panel);document.body.append(dialog)
+  setupHierarchy(panel,snapshot.snapshotId,snapshot.session,(artifact,line)=>{
+    dialog.close();rightKind='rtl';follow=false;assertions=false;render();load('rtl',artifact,[],line)
+  })
+  dialog.onclose=()=>dialog.remove();dialog.showModal()
+  // Each configured top is independently selectable even without Component records.
+  for(const top of snapshot.profile.topModules){
+    const button=document.createElement('button');button.dataset.exploreModule=top
+    button.textContent=top+' の周辺階層';panel.insertBefore(button,explorer)
+  }
+}
 const files=records.filter(r=>r.kind==='Artifact')
 const diagnosticsButton=document.createElement('button')
 diagnosticsButton.textContent='索引・契約診断'
