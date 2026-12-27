@@ -1,5 +1,6 @@
 from pathlib import Path
 import copy
+import hashlib
 import json
 import subprocess
 import sys
@@ -13,38 +14,63 @@ import measure_ai_candidates as m
 
 FIX = Path(__file__).parent / 'fixtures' / 'ai_candidate_quality'
 TOOL = ROOT / 'tools' / 'measure_ai_candidates.py'
+FIXTURE_SOURCE = (FIX / 'source.txt').read_bytes()
 
 
 def load(name):
     return json.loads((FIX / name).read_text(encoding='utf-8'))
 
 
+def bind(cands, source_raw):
+    digest = hashlib.sha256(source_raw).hexdigest()
+    cands = copy.deepcopy(cands)
+    for case in cands['cases']:
+        for c in case.get('candidates', []):
+            if c.get('sourceDigest') == '@SOURCE':
+                c['sourceDigest'] = digest
+    return cands
+
+
 class MeasureCandidatesCliTest(unittest.TestCase):
-    def run_cli(self, gold, cands):
+    def run_cli(self, gold, cands, source_raw=FIXTURE_SOURCE, manifest=False):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        g, c, o = Path(tmp.name, 'gold.json'), Path(tmp.name, 'cands.json'), Path(tmp.name, 'out.json')
+        g, c, s = Path(tmp.name, 'gold.json'), Path(tmp.name, 'cands.json'), Path(tmp.name, 'source.txt')
+        o, mf = Path(tmp.name, 'out.json'), Path(tmp.name, 'manifest.json')
         g.write_text(json.dumps(gold), encoding='utf-8')
-        c.write_text(json.dumps(cands), encoding='utf-8')
-        proc = subprocess.run([sys.executable, str(TOOL), '--gold', str(g), '--candidates', str(c), '--out', str(o)],
-                              capture_output=True, text=True, cwd=str(ROOT), encoding='utf-8')
-        return proc, (json.loads(o.read_text(encoding='utf-8')) if o.exists() else None)
+        c.write_text(json.dumps(bind(cands, source_raw)), encoding='utf-8')
+        s.write_bytes(source_raw)
+        args = [sys.executable, str(TOOL), '--gold', str(g), '--candidates', str(c), '--source', str(s), '--out', str(o)]
+        if manifest:
+            args += ['--manifest', str(mf)]
+        proc = subprocess.run(args, capture_output=True, text=True, cwd=str(ROOT), encoding='utf-8')
+        report = json.loads(o.read_text(encoding='utf-8')) if o.exists() else None
+        saved = json.loads(mf.read_text(encoding='utf-8')) if mf.exists() else None
+        return proc, report, saved
 
-    def test_normal_control_gives_pass_with_full_precision_and_recall(self):
-        proc, rep = self.run_cli(load('gold.json'), load('candidates_normal.json'))
+    def test_synthetic_fixture_measures_precision_recall_but_is_never_pass(self):
+        proc, rep, _ = self.run_cli(load('gold.json'), load('candidates_normal.json'))
         self.assertEqual(proc.returncode, 0, proc.stderr)
-        self.assertIn('PASS', proc.stdout)
+        self.assertNotIn('PASS', proc.stdout)
         s = rep['summary']
-        self.assertEqual(rep['verdict'], 'PASS')
+        self.assertEqual(rep['verdict'], 'NOT_RUN')
         self.assertEqual((s['total'], s['undetermined'], s['misses'], s['falsePositives']), (3, 0, 0, 0))
         self.assertEqual(s['precision'], 1.0)
         self.assertEqual(s['recall'], 1.0)
         self.assertEqual(s['controlFalseAlarmRate'], 0.0)
         self.assertEqual(rep['evidenceClass'], 'synthetic_fixture')
         self.assertEqual(len(rep['goldDigest']), 64)
+        self.assertEqual(len(rep['sourceDigest']), 64)
+
+    def test_measured_gold_with_normal_candidates_gives_pass(self):
+        gold = load('gold.json')
+        gold['evidenceClass'] = 'independent_gold'
+        proc, rep, _ = self.run_cli(gold, load('candidates_normal.json'))
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(rep['verdict'], 'PASS')
 
     def test_fault_fixture_separates_miss_false_positive_forbidden_and_provenance(self):
-        proc, rep = self.run_cli(load('gold.json'), load('candidates_fault.json'))
+        proc, rep, _ = self.run_cli(load('gold.json'), load('candidates_fault.json'))
         self.assertEqual(proc.returncode, 0, proc.stderr)
         s = rep['summary']
         self.assertEqual(s['misses'], 1)
@@ -55,10 +81,28 @@ class MeasureCandidatesCliTest(unittest.TestCase):
         self.assertEqual(s['controlFalseAlarmRate'], 1.0)
         self.assertEqual(rep['verdict'], 'NOT_RUN')
 
+    def test_self_reported_provenance_cannot_rescue_a_missing_anchor(self):
+        cands = load('candidates_normal.json')
+        cands['cases'][0]['candidates'][1]['anchor'] = 'not-in-source'
+        cands['cases'][0]['candidates'][1]['provenance'] = dict(anchorExists=True, digestMatch=True)
+        _, rep, _ = self.run_cli(load('gold.json'), cands)
+        self.assertEqual(rep['summary']['provenanceFailures'], 1)
+        self.assertEqual(rep['summary']['misses'], 1)
+
+    def test_wrong_source_digest_is_provenance_failure_not_hit(self):
+        cands = load('candidates_normal.json')
+        cands['cases'][1]['candidates'][0]['sourceDigest'] = 'deadbeef'
+        _, rep, _ = self.run_cli(load('gold.json'), cands)
+        self.assertEqual(rep['summary']['provenanceFailures'], 1)
+        self.assertEqual(rep['summary']['misses'], 1)
+        self.assertEqual(rep['summary']['falsePositives'], 0)
+
     def test_failure_without_undetermined_gives_fail_not_pass(self):
         cands = load('candidates_fault.json')
         cands['cases'][1]['status'] = 'ok'
-        proc, rep = self.run_cli(load('gold.json'), cands)
+        gold = load('gold.json')
+        gold['evidenceClass'] = 'independent_gold'
+        proc, rep, _ = self.run_cli(gold, cands)
         self.assertEqual(proc.returncode, 0, proc.stderr)
         self.assertEqual(rep['summary']['undetermined'], 0)
         self.assertEqual(rep['verdict'], 'FAIL')
@@ -66,28 +110,63 @@ class MeasureCandidatesCliTest(unittest.TestCase):
     def test_gold_case_without_candidate_result_is_undetermined_not_dropped(self):
         cands = load('candidates_normal.json')
         cands['cases'] = [c for c in cands['cases'] if c['id'] != 'G2']
-        proc, rep = self.run_cli(load('gold.json'), cands)
+        _, rep, _ = self.run_cli(load('gold.json'), cands)
         self.assertEqual(rep['summary']['total'], 3)
         self.assertEqual(rep['summary']['undetermined'], 1)
+        self.assertEqual(rep['verdict'], 'NOT_RUN')
+
+    def test_stopped_at_fifty_keeps_unprocessed_obligations_apart_from_misses(self):
+        keys = [f'K{i:02d}' for i in range(50)]
+        source = ' '.join(f'anchor-{k}' for k in keys).encode('utf-8')
+        gold = dict(goldVersion='stop-50', evidenceClass='independent_gold',
+                    cases=[dict(id='S1', required=keys)])
+        cands = dict(run=load('candidates_normal.json')['run'],
+                     cases=[dict(id='S1', status='ok', unprocessed=keys[30:],
+                                 candidates=[dict(key=k, anchor=f'anchor-{k}', sourceDigest='@SOURCE')
+                                             for k in keys[:30]])])
+        proc, rep, _ = self.run_cli(gold, cands, source_raw=source)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        s = rep['summary']
+        self.assertEqual((s['misses'], s['unprocessedObligations'], s['falsePositives']), (0, 20, 0))
+        self.assertEqual(s['recall'], 0.6)
         self.assertEqual(rep['verdict'], 'NOT_RUN')
 
     def test_candidate_result_for_unknown_gold_case_is_rejected(self):
         cands = load('candidates_normal.json')
         cands['cases'].append({'id': 'NOPE', 'status': 'ok', 'candidates': []})
         with self.assertRaisesRegex(ValueError, 'unknown gold case'):
-            m.merge(load('gold.json'), cands)
+            m.merge(load('gold.json'), cands, '', '')
 
     def test_duplicate_gold_case_id_is_rejected(self):
         gold = load('gold.json')
         gold['cases'].append(copy.deepcopy(gold['cases'][0]))
         with self.assertRaisesRegex(ValueError, 'duplicate gold case id'):
-            m.merge(gold, load('candidates_normal.json'))
+            m.merge(gold, load('candidates_normal.json'), '', '')
+
+    def test_manifest_is_written_for_measured_gold(self):
+        gold = load('gold.json')
+        gold['evidenceClass'] = 'independent_gold'
+        cands = load('candidates_normal.json')
+        proc, _, saved = self.run_cli(gold, cands, manifest=True)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual(len(saved['runs']), 1)
+        run = saved['runs'][0]
+        self.assertEqual((run['modelVersion'], run['promptVersion']), ('fixture-model', 'fixture-prompt'))
+        self.assertEqual(len(run['inputDigest']), 64)
+        self.assertEqual(run['metrics']['verdict'], 'PASS')
+
+    def test_manifest_refuses_synthetic_gold(self):
+        proc, _, saved = self.run_cli(load('gold.json'), load('candidates_normal.json'), manifest=True)
+        self.assertEqual(proc.returncode, 2)
+        self.assertIn('manifest not written', proc.stderr)
+        self.assertIsNone(saved)
 
     def test_missing_gold_file_exits_nonzero(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         proc = subprocess.run([sys.executable, str(TOOL), '--gold', str(Path(tmp.name, 'none.json')),
                                '--candidates', str(FIX / 'candidates_normal.json'),
+                               '--source', str(FIX / 'source.txt'),
                                '--out', str(Path(tmp.name, 'o.json'))],
                               capture_output=True, text=True, cwd=str(ROOT), encoding='utf-8')
         self.assertNotEqual(proc.returncode, 0)
