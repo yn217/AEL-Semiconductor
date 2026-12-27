@@ -2601,9 +2601,23 @@ bindLazyButton(physicalButton,async()=>{
   const {setupPhysical}=await import('../features/contracts/physical-consistency.mjs')
   setupPhysical(physicalButton,{request:fetch,snapshot})
 })
+const ecoButton=document.createElement('button')
+ecoButton.textContent='ECO再検証'
+physicalButton.after(ecoButton)
+bindLazyButton(ecoButton,async()=>{
+  const {setupEcoReview}=await import('../features/contracts/eco-review.mjs')
+  setupEcoReview(ecoButton,{request:fetch,snapshot})
+})
+const perfCompareButton=document.createElement('button')
+perfCompareButton.textContent='性能比較'
+ecoButton.after(perfCompareButton)
+bindLazyButton(perfCompareButton,async()=>{
+  const {setupPerformanceCompare}=await import('../features/contracts/performance-compare.mjs')
+  setupPerformanceCompare(perfCompareButton,{request:fetch,snapshot})
+})
 const dftButton=document.createElement('button')
 dftButton.textContent='DFT契約'
-physicalButton.after(dftButton)
+perfCompareButton.after(dftButton)
 bindLazyButton(dftButton,async()=>{
   const {setupDftContract}=await import('../features/contracts/dft-contract.mjs')
   setupDftContract(dftButton,{request:fetch,snapshot})

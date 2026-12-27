@@ -380,6 +380,19 @@ class View:
                 following = cursor(offset + limit)
             data = dict({k: v for k, v in built.items() if k != "pages"}, snapshotId=self.snapshot, profileId=m.profile, contentHash=source.hash,
                         complete=built["complete"] and not unavailable, unavailableArtifacts=unavailable, units=units)
+        elif route == "performance-compare":
+            from sael.analysis.performance_comparison_preview import compare_pinned
+            raw = p.get("records", "{}")
+            require(len(raw) <= 16000, 400, "Performance comparison input exceeds limit")
+            try:
+                record = json.loads(raw)
+                require(isinstance(record, dict) and record.get("scopeB") == [self.snapshot, m.profile],
+                        409, "Target performance scope conflict")
+                data = compare_pinned(record.get("a"), record.get("b"), record.get("scopeA"),
+                                      record["scopeB"], record.get("bases"), record.get("cycleDomains"))
+                data["candidateOnly"] = True
+            except (ValueError, TypeError, KeyError) as exc:
+                raise RequestError(422, "Invalid performance comparison: " + str(exc)) from exc
         elif route == "physical-consistency":
             from sael.core.physical_consistency import compare_measurement, power_reduction
             raw = p.get("records", "{}")
