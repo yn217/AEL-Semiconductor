@@ -781,6 +781,7 @@ class State:
         self.impact_build_slots = threading.BoundedSemaphore(2)
         self.global_catalog_lock = threading.Lock()
         self.versions = ()
+        self.retired_snapshot_ids = []
         self.busy = False
         self.problem = False
         self.checked = 0
@@ -1308,6 +1309,8 @@ class State:
         self._attach_task_models(model)
         self.stamp = stamp
         self.suppressed_signature = None
+        kept = {v.snapshot_id for v in versions}
+        self.retired_snapshot_ids = (self.retired_snapshot_ids + [v.snapshot_id for v in self.versions if v.snapshot_id not in kept])[-256:]
         self.versions = versions
         return model
 
@@ -3939,7 +3942,6 @@ class Handler(BaseHTTPRequestHandler):
         spec_editor = re.fullmatch(r"/api/spec-editor/([a-f0-9]{64})/([A-Z][A-Z0-9_-]*)", request_url.path)
         if spec_editor:
             import sael.source.spec_editor_payload as spec_editor_payload
-            from sael.source.source_index import Changed
             model = next((m for m in versions if m.snapshot_id == spec_editor[1]), None)
             if model is None or request_url.query:
                 return self.error(409, "Reload the snapshot")
@@ -6022,7 +6024,10 @@ class Handler(BaseHTTPRequestHandler):
                     import sael.core.interface_contract as interface_contract
                     result = interface_contract.connections(result)
                 return self.send(encode(dict(snapshotId=model.snapshot_id, profileId=model.profile, data=result)))
-            model = next((m for m in versions if m.snapshot_id == params.get("snapshot")),versions[0])
+            requested = params.get("snapshot")
+            if url.path.startswith("/api/v1/") and requested in self.state.retired_snapshot_ids:
+                return self.error(404, "Snapshot is no longer retained; reindex the project")
+            model = next((m for m in versions if m.snapshot_id == requested),versions[0])
             with self.state.view_lock if not hasattr(model,"view") else nullcontext():
                 if not hasattr(model,"view"):
                     model.view = View(model)
@@ -6031,6 +6036,8 @@ class Handler(BaseHTTPRequestHandler):
                 status, result = combination_read_api.get(model.view, url.path, params)
             else:
                 status, result = model.view.get(url.path,params)
+            if url.path == "/api/v1/snapshots/current" and status == 200 and self.state.problem:
+                result["data"]["indexState"] = "failed"
             return self.send(encode(result),status)
         self.error(404,"Unknown route")
 
