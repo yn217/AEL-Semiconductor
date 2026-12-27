@@ -13,6 +13,7 @@ export function setupVerificationSources(button,{request,snapshot,getSelection=(
   const node=(tag,text)=>{const e=document.createElement(tag);e.textContent=text;return e}
   let controller=null,reviewController=null,offset=0,following=null,pattern=''
   const drafts=new Map()
+  const channel=typeof BroadcastChannel==='function'?new BroadcastChannel('sael-verification-judgments'):null
   const draftStatus=document.createElement('p')
   draftStatus.setAttribute('role','status')
   dialog.querySelector('header').after(draftStatus)
@@ -277,8 +278,16 @@ export function setupVerificationSources(button,{request,snapshot,getSelection=(
         }
         const draft=drafts.get(currentKey)
         state.value=draft?.state??j.state;reason.value=draft?.reason??j.reason??'';judgmentKey=null;confirm.checked=false
-        status.textContent='関連レビュー '+ctx.reviewState+' · '+j.freshness+' · version '+j.version
-        save.disabled=!ctx.eligible||ctx.reviewState!=='approved'
+        status.textContent=externallyChanged?'別タブで更新されました。下書きを保持して再取得してください。':'関連レビュー '+ctx.reviewState+' · '+j.freshness+' · version '+j.version
+        save.disabled=externallyChanged||!ctx.eligible||ctx.reviewState!=='approved'
+      }
+      let externallyChanged=false
+      if(channel)channel.onmessage=({data:notice})=>{
+        if(notice?.snapshotId!==ctx.snapshotId||notice?.profileId!==ctx.profileId||notice?.traceId!==traceId)return
+        if(!ctx.aspects.includes(notice.aspect)||notice.version<=data.judgments[notice.aspect].version)return
+        externallyChanged=true
+        status.textContent='別タブで判断が更新されました。下書きを保持して再取得してください。'
+        save.disabled=true
       }
       aspect.onchange=display
       state.onchange=reason.oninput=remember
@@ -310,7 +319,7 @@ export function setupVerificationSources(button,{request,snapshot,getSelection=(
           const result=await semantic('write',{judgment:payload},signal)
           timing('commit','success')
           if(signal.aborted)return
-          drafts.delete(savedDraftKey);updateDraftStatus();data.judgments[payload.aspect]=result;display();status.textContent='保存しました · version '+result.version
+          drafts.delete(savedDraftKey);updateDraftStatus();data.judgments[payload.aspect]=result;display();status.textContent='保存しました · version '+result.version;channel?.postMessage({snapshotId:ctx.snapshotId,profileId:ctx.profileId,traceId,aspect:payload.aspect,version:result.version})
         }catch(error){timing('commit',signal.aborted?'interrupted':'failed');if(!signal.aborted){status.textContent=error.message+' · 入力は保持しています。';save.disabled=false}}
         finally{
           aspect.disabled=state.disabled=reason.disabled=reload.disabled=false
