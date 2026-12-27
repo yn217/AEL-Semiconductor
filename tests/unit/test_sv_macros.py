@@ -41,6 +41,21 @@ class MacroNavigationTest(unittest.TestCase):
             for line, col in ((1, 5), (2, 14), (3, 5)):
                 self.assertIsNone(sv_macros.definition(model, 'ART-1', line, col)[1])
 
+    def test_compiler_origins_are_unique_and_all_sources_must_be_current(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            model = self.model(root, ['`define W 1\n', '`W\n', '2\n'])
+            call = dict(artifactId="ART-1", startLine=1, startColumn=1)
+            a = dict(artifactId="ART-0", startLine=1, startColumn=11, endLine=1, endColumn=12)
+            b = dict(artifactId="ART-2", startLine=1, startColumn=1, endLine=1, endColumn=2)
+            model.elaboration_result = dict(macroProvenance=dict(tokens=[
+                dict(name="W", invocation=call, origin=o) for o in (a, a, b)]))
+            _, target = sv_macros.definition(model, "ART-1", 1, 2)
+            self.assertEqual(target["origins"], [a, b])
+            (root / "2.sv").write_text("changed\n", encoding="utf8")
+            with self.assertRaises(source_index.Changed):
+                sv_macros.definition(model, "ART-1", 1, 2)
+
     def test_conditional_duplicate_undefined_and_later_definitions_are_not_resolved(self):
         for texts, line in [
             (['`ifdef X\n`define W 1\n`endif\n`W\n'], 4),
