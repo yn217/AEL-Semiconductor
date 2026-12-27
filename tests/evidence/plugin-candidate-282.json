@@ -1,0 +1,118 @@
+{
+  "issue": 282,
+  "item": "EXT-150-C",
+  "command": "python -m unittest discover -s tests -p test_plugin_candidate_host.py",
+  "python": "3.10.9",
+  "os": "Windows 10",
+  "fixture": {
+    "id": "ael.fixture.fake",
+    "version": "1.0.0",
+    "entry": "tests/fixtures/fake_plugin/fake_candidate_plugin.py",
+    "sha256": "24895abd81a7d9e966629b6a20081dc88183622a5bc9a6b328b2cc0a01e7b9d6"
+  },
+  "target": {
+    "snapshotId": "SNAPSHOT-FIXTURE-1"
+  },
+  "referenceIndex": {
+    "rtl": [
+      "SIG-1"
+    ]
+  },
+  "capability": "fake.analyze",
+  "runs": [
+    {
+      "mode": "ok",
+      "outcome": "candidate",
+      "hostStatus": "ok",
+      "executionState": "Completed",
+      "referenceCheck": "performed",
+      "inputDigest": "sha256-4f1e174bb23b3e810954cd99c19930c40e550fcc6870590bdd9a11f74d7c27c9",
+      "code": null,
+      "rawDigest": "sha256-401b644cb012c4c2727a0938357114b769979516da7df76cc83f00deab134b02"
+    },
+    {
+      "mode": "wrong_version",
+      "outcome": "rejected",
+      "hostStatus": "ok",
+      "executionState": "Completed",
+      "referenceCheck": "performed",
+      "inputDigest": "sha256-d6b3f148e7606e7c7b9d9e36d422c70eef30193df2896ca38391d7755ba4e566",
+      "code": "VERSION_MISMATCH",
+      "rawDigest": null
+    },
+    {
+      "mode": "wrong_snapshot",
+      "outcome": "rejected",
+      "hostStatus": "ok",
+      "executionState": "Completed",
+      "referenceCheck": "performed",
+      "inputDigest": "sha256-84fdf525d56758f4fb86a9b6c896c5903592c82849818c70b5048f0cdd03cd2b",
+      "code": "SNAPSHOT_MISMATCH",
+      "rawDigest": null
+    },
+    {
+      "mode": "bad_severity",
+      "outcome": "rejected",
+      "hostStatus": "ok",
+      "executionState": "Completed",
+      "referenceCheck": "performed",
+      "inputDigest": "sha256-7d68325862eca786e3d0e99276478679fb43446f46ff6d84949e9fed484f1705",
+      "code": "INVALID_VALUE",
+      "rawDigest": null
+    },
+    {
+      "mode": "direct_write",
+      "outcome": "rejected",
+      "hostStatus": "ok",
+      "executionState": "Completed",
+      "referenceCheck": "performed",
+      "inputDigest": "sha256-47b0cdd86176e3c4ebd2049cd84a00654284988e97574a3784decf146042ffcd",
+      "code": "UNKNOWN_FIELD",
+      "rawDigest": null
+    },
+    {
+      "mode": "other_capability",
+      "outcome": "rejected",
+      "hostStatus": "ok",
+      "executionState": "Completed",
+      "referenceCheck": "performed",
+      "inputDigest": "sha256-e5f11d902fae6e76184febbf9aa6552241796bddd09e21763547e46b3c201fc2",
+      "code": "UNDECLARED_CAPABILITY",
+      "rawDigest": null
+    },
+    {
+      "mode": "lone_surrogate",
+      "outcome": "rejected",
+      "hostStatus": "ok",
+      "executionState": "Completed",
+      "referenceCheck": "performed",
+      "inputDigest": "sha256-76c643c642ccf6ed884b817266aebc404755c5b1fcbcd99f1e2004d9c9f9c86f",
+      "code": "INVALID_TEXT",
+      "rawDigest": null
+    },
+    {
+      "mode": "missing_reference",
+      "outcome": "rejected",
+      "hostStatus": "ok",
+      "executionState": "Completed",
+      "referenceCheck": "performed",
+      "inputDigest": "sha256-be199b71b938fe9b08f3873deefe497fc6565bbf696061864b11fe308272bac2",
+      "code": "UNKNOWN_REFERENCE",
+      "rawDigest": null
+    }
+  ],
+  "duplicateSubmission": "DUPLICATE_SUBMISSION",
+  "results": {
+    "ok": "candidate",
+    "rejected": 7,
+    "total": 8
+  },
+  "outcome": "PASS",
+  "scope": "bundled fake plugin fixture only; no production or external plugin was run; not approved",
+  "notRun": [
+    "commercial plugin",
+    "independent review",
+    "other OS",
+    "external EDA tools"
+  ]
+}

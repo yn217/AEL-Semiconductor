@@ -1,5 +1,6 @@
 """EXT-150-C: plugin output validated as unapproved candidate."""
 import copy
+import hashlib
 import json
 import sys
 import unittest
@@ -20,14 +21,14 @@ def run(mut=None):
     r = copy.deepcopy(RESP)
     if mut:
         mut(r)
-    return pc.validate(json.dumps(r, ensure_ascii=False), REG, TARGET)
+    return pc.validate(json.dumps(r, ensure_ascii=False), REG, TARGET, "cdc.detect")
 
 
 class T(unittest.TestCase):
     def test_ambiguous_json_and_blank_fields_rejected(self):
         for raw in ('{"snapshotId":"old","snapshotId":"new"}', '{"x":NaN}', None):
             with self.assertRaises(pc.Rejected):
-                pc.validate(raw, REG, TARGET)
+                pc.validate(raw, REG, TARGET, "cdc.detect")
         self.rej(lambda r: r["results"][0].update(message="  "), "INVALID_TYPE")
 
     def rej(self, mut, code):
@@ -52,7 +53,7 @@ class T(unittest.TestCase):
         self.rej(lambda r: r["results"][0].update(evidence=[]), "INVALID_TYPE")
         self.rej(lambda r: r["results"].append(copy.deepcopy(RESULT)), "DUPLICATE_RESULT")
         with self.assertRaises(pc.Rejected):
-            pc.validate("{bad", REG, TARGET)
+            pc.validate("{bad", REG, TARGET, "cdc.detect")
 
     def test_version_and_snapshot_mismatch(self):
         self.rej(lambda r: r.update(pluginVersion="2.0.0"), "VERSION_MISMATCH")
@@ -76,6 +77,45 @@ class T(unittest.TestCase):
         self.assertEqual(d["decision"], "approved")
         with self.assertRaises(pc.Rejected):
             pc.approve(c, "")
+
+    def test_lone_surrogate_text_rejected(self):
+        self.rej(lambda r: r["results"][0].update(message="\ud800"), "INVALID_TEXT")
+        bad = json.dumps(dict(RESP, results=[dict(RESULT, message="\ud800")]))
+        with self.assertRaises(pc.Rejected) as c:
+            pc.validate(bad, REG, TARGET, "cdc.detect")
+        self.assertEqual(c.exception.code, "INVALID_TEXT")
+
+    def test_requested_capability_must_match_response(self):
+        reg = dict(REG, capabilities=["cdc.detect", "rtl.analyze"])
+        with self.assertRaises(pc.Rejected) as c:
+            pc.validate(json.dumps(RESP), reg, TARGET, "rtl.analyze")
+        self.assertEqual(c.exception.code, "CAPABILITY_MISMATCH")
+        self.assertEqual(pc.validate(json.dumps(RESP), reg, TARGET, "cdc.detect")["capability"], "cdc.detect")
+
+    def test_raw_response_bytes_kept_exactly(self):
+        raw = '{ "pluginId" : "ael.analyzer.cdc",\n "pluginVersion":"1.0.0", "snapshotId":"SNAPSHOT-00231", ' \
+              '"capability":"cdc.detect","results":[ ' + json.dumps(RESULT) + ' ] }'
+        c = pc.validate(raw.encode("utf-8"), REG, TARGET, "cdc.detect")
+        self.assertEqual(c["rawResponse"], raw)
+        self.assertEqual(c["rawDigest"], "sha256-" + hashlib.sha256(raw.encode("utf-8")).hexdigest())
+
+    def test_references_must_exist_in_snapshot_index(self):
+        index = {"rtl": {"SIG-1"}}
+        self.assertEqual(pc.validate(json.dumps(RESP), REG, TARGET, "cdc.detect", index)["state"], "candidate")
+        bad = dict(RESP, results=[dict(RESULT, references=[{"type": "rtl", "entityId": "SIG-9"}])])
+        with self.assertRaises(pc.Rejected) as c:
+            pc.validate(json.dumps(bad), REG, TARGET, "cdc.detect", index)
+        self.assertEqual(c.exception.code, "UNKNOWN_REFERENCE")
+        self.assertEqual(c.exception.pointer, "/results/0/references/0")
+
+    def test_repeated_submission_is_rejected(self):
+        ledger = set()
+        c = run()
+        pc.admit(ledger, c)
+        with self.assertRaises(pc.Rejected) as e:
+            pc.admit(ledger, dict(c))
+        self.assertEqual(e.exception.code, "DUPLICATE_SUBMISSION")
+        self.assertEqual(len(ledger), 1)
 
 
 if __name__ == "__main__":

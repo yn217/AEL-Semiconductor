@@ -3,12 +3,14 @@
 Never writes approved links, EvidenceRun or canonical data. Approval is a separate human record."""
 import hashlib
 import json
+import uuid
 
 SEVERITIES = ("info", "warning", "error")
 REF_TYPES = ("rtl", "requirement", "verification")
 TOP_REQUIRED = ("pluginId", "pluginVersion", "snapshotId", "capability", "results")
 RESULT_REQUIRED = ("resultId", "ruleId", "severity", "message", "references")
 RESULT_OPTIONAL = ("evidence",)
+HOST_TOOL = {"name": "plugin_host", "version": "EXT-150-B"}
 
 
 class Rejected(Exception):
@@ -32,6 +34,20 @@ def _unique_object(pairs):
 
 def _invalid_constant(_value):
     raise ValueError("non-finite JSON value")
+
+
+def _well_formed(v):
+    if isinstance(v, str):
+        try:
+            v.encode("utf-8")
+        except UnicodeEncodeError:
+            return False
+        return True
+    if isinstance(v, list):
+        return all(_well_formed(x) for x in v)
+    if isinstance(v, dict):
+        return all(_well_formed(k) and _well_formed(x) for k, x in v.items())
+    return True
 
 
 def _check_result(r, i):
@@ -59,10 +75,14 @@ def _check_result(r, i):
         raise Rejected("INVALID_TYPE", f"{p}/evidence")
 
 
-def validate(raw_text, registration, target):
+def validate(raw_text, registration, target, capability, entity_index=None):
     """registration: {pluginId, version, capabilities}. target: {snapshotId}.
+    entity_index: {type: ids} of the target snapshot; when given, references must exist in it.
     Returns a candidate record or raises Rejected."""
-    raw = raw_text.encode("utf-8") if isinstance(raw_text, str) else raw_text
+    try:
+        raw = raw_text.encode("utf-8") if isinstance(raw_text, str) else raw_text
+    except UnicodeEncodeError:
+        raise Rejected("INVALID_TEXT", "")
     if not isinstance(raw, bytes):
         raise Rejected("INVALID_TYPE", "")
     try:
@@ -71,6 +91,8 @@ def validate(raw_text, registration, target):
         raise Rejected("INVALID_JSON")
     if not isinstance(resp, dict):
         raise Rejected("INVALID_TYPE", "")
+    if not _well_formed(resp):
+        raise Rejected("INVALID_TEXT", "")
     for k in TOP_REQUIRED:
         if k not in resp:
             raise Rejected("MISSING_FIELD", "/" + k)
@@ -90,12 +112,18 @@ def validate(raw_text, registration, target):
         raise Rejected("SNAPSHOT_MISMATCH", "/snapshotId")
     if resp["capability"] not in registration["capabilities"]:
         raise Rejected("UNDECLARED_CAPABILITY", "/capability")
+    if resp["capability"] != capability:
+        raise Rejected("CAPABILITY_MISMATCH", "/capability")
     seen = set()
     for i, r in enumerate(resp["results"]):
         _check_result(r, i)
         if r["resultId"] in seen:
             raise Rejected("DUPLICATE_RESULT", f"/results/{i}/resultId")
         seen.add(r["resultId"])
+        if entity_index is not None:
+            for j, ref in enumerate(r["references"]):
+                if ref["entityId"] not in entity_index.get(ref["type"], ()):
+                    raise Rejected("UNKNOWN_REFERENCE", f"/results/{i}/references/{j}")
     digest = "sha256-" + hashlib.sha256(raw).hexdigest()
     return {"kind": "plugin-candidate", "state": "candidate", "approval": None,
             "pluginId": resp["pluginId"], "pluginVersion": resp["pluginVersion"],
@@ -104,29 +132,46 @@ def validate(raw_text, registration, target):
             "results": resp["results"]}
 
 
-def run_fixture_and_record(manifest, trusted_root, capability, target, params=None):
+def admit(ledger, candidate):
+    """ledger: set of idempotency keys already admitted; a repeated submission is rejected."""
+    key = (candidate["pluginId"], candidate["snapshotId"], candidate["rawDigest"])
+    if key in ledger:
+        raise Rejected("DUPLICATE_SUBMISSION")
+    ledger.add(key)
+    return candidate
+
+
+def run_fixture_and_record(manifest, trusted_root, capability, target, params=None, entity_index=None):
     """Run one isolated-host request (plugin_host; trusted fixture root only) and validate the response.
     Returns a run record: fixture, target version, command, host status and candidate or rejection.
     Never approves, and never writes links, EvidenceRun or canonical data."""
     import plugin_host
     host = plugin_host.run_plugin(manifest, trusted_root, capability, params)
     entry = manifest.get("entry") if isinstance(manifest, dict) else None
-    rec = {"kind": "plugin-candidate-run",
+    config = dict(params or {})
+    input_digest = "sha256-" + hashlib.sha256(
+        json.dumps({"method": capability, "params": config}, sort_keys=True).encode("utf-8")).hexdigest()
+    rec = {"kind": "plugin-candidate-run", "runId": uuid.uuid4().hex,
            "fixture": {"id": manifest.get("id") if isinstance(manifest, dict) else None,
                        "entry": entry, "sha256": manifest.get("digest") if isinstance(manifest, dict) else None},
            "targetVersion": manifest.get("version") if isinstance(manifest, dict) else None,
            "target": dict(target),
            "command": {"runner": "plugin_host.run_plugin", "method": capability, "interpreter": "python -I <fixture entry>"},
-           "hostStatus": host["status"], "candidate": None, "rejection": None,
+           "tool": dict(HOST_TOOL), "inputDigest": input_digest, "config": config,
+           "hostStatus": host["status"],
+           "executionState": "Completed" if host["status"] == "ok" else "TimedOut" if host["status"] == "timeout" else "Failed",
+           "evidenceRef": None, "referenceCheck": "performed" if entity_index is not None else "not_performed",
+           "candidate": None, "rejection": None,
            "scope": "isolated trusted fixture only; no production or external plugin was run"}
     if host["status"] != "ok":
         rec["outcome"] = "host_" + host["status"]
         rec["rejection"] = {"code": "HOST_" + host["status"].upper(), "pointer": "", "detail": host["detail"]}
         return rec
+    rec["evidenceRef"] = {"rawDigest": "sha256-" + hashlib.sha256(host["raw"]).hexdigest()}
     registration = {"pluginId": manifest["id"], "version": manifest["version"],
                     "capabilities": manifest["capabilities"]}
     try:
-        rec["candidate"] = validate(json.dumps(host["result"], ensure_ascii=False), registration, target)
+        rec["candidate"] = validate(host["raw"], registration, target, capability, entity_index)
         rec["outcome"] = "candidate"
     except Rejected as e:
         rec["outcome"] = "rejected"

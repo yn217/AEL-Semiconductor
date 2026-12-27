@@ -1,5 +1,6 @@
 """EXT-150-C: isolated host response (EXT-150-B) -> candidate validation -> run record."""
 import hashlib
+import json
 import sys
 import unittest
 from pathlib import Path
@@ -65,6 +66,64 @@ class T(unittest.TestCase):
         r = go()
         self.assertIsNone(r["candidate"]["approval"])
         self.assertNotIn("approvedLinks", r)
+
+    def test_host_passes_result_member_bytes_to_candidate(self):
+        host = h.run_plugin(M, FIX, CAP, {"mode": "ok"})
+        self.assertEqual(host["status"], "ok")
+        expected = json.dumps(host["result"])
+        self.assertEqual(host["raw"], expected.encode("utf-8"))
+        c = go()["candidate"]
+        self.assertEqual(c["rawResponse"], expected)
+        self.assertEqual(c["rawDigest"], "sha256-" + hashlib.sha256(expected.encode("utf-8")).hexdigest())
+
+    def test_lone_surrogate_from_host_is_rejected_not_crashed(self):
+        r = go("lone_surrogate")
+        self.assertEqual((r["outcome"], r["rejection"]["code"]), ("rejected", "INVALID_TEXT"))
+        self.assertIsNone(r["candidate"])
+
+    def test_reference_checked_against_snapshot_index(self):
+        index = {"rtl": {"SIG-1"}}
+        r = pc.run_fixture_and_record(M, FIX, CAP, TARGET, {"mode": "ok"}, index)
+        self.assertEqual((r["outcome"], r["referenceCheck"]), ("candidate", "performed"))
+        r = pc.run_fixture_and_record(M, FIX, CAP, TARGET, {"mode": "missing_reference"}, index)
+        self.assertEqual((r["outcome"], r["rejection"]["code"]), ("rejected", "UNKNOWN_REFERENCE"))
+        self.assertEqual(go("missing_reference")["referenceCheck"], "not_performed")
+
+    def test_run_record_has_host_fields(self):
+        r = go()
+        self.assertEqual(len(r["runId"]), 32)
+        self.assertEqual(r["tool"]["name"], "plugin_host")
+        self.assertEqual(r["config"], {"mode": "ok"})
+        self.assertTrue(r["inputDigest"].startswith("sha256-"))
+        self.assertEqual(r["executionState"], "Completed")
+        self.assertEqual(r["evidenceRef"]["rawDigest"], r["candidate"]["rawDigest"])
+        self.assertNotEqual(go()["runId"], r["runId"])
+        bad = go("wrong_version")
+        self.assertEqual(bad["executionState"], "Completed")
+        self.assertIsNotNone(bad["evidenceRef"])
+        h_fail = go(manifest=dict(M, digest="0" * 64))
+        self.assertEqual((h_fail["executionState"], h_fail["evidenceRef"]), ("Failed", None))
+
+    def test_committed_evidence_matches_rerun(self):
+        rec = json.loads((ROOT / "tests/evidence/plugin-candidate-282.json").read_text(encoding="utf-8"))
+        self.assertEqual(rec["fixture"]["sha256"], hashlib.sha256(ENTRY.read_bytes()).hexdigest())
+        self.assertEqual(rec["outcome"], "PASS")
+        index = {"rtl": {"SIG-1"}}
+        for run in rec["runs"]:
+            r = pc.run_fixture_and_record(M, FIX, CAP, TARGET, {"mode": run["mode"]}, index)
+            got = {"outcome": r["outcome"], "hostStatus": r["hostStatus"], "executionState": r["executionState"],
+                   "referenceCheck": r["referenceCheck"], "inputDigest": r["inputDigest"],
+                   "code": r["rejection"]["code"] if r["rejection"] else None,
+                   "rawDigest": r["candidate"]["rawDigest"] if r["candidate"] else None}
+            self.assertEqual(got, {k: v for k, v in run.items() if k != "mode"}, run["mode"])
+        self.assertEqual(rec["duplicateSubmission"], "DUPLICATE_SUBMISSION")
+
+    def test_same_host_submission_repeated_is_rejected(self):
+        ledger = set()
+        pc.admit(ledger, go()["candidate"])
+        with self.assertRaises(pc.Rejected) as e:
+            pc.admit(ledger, go()["candidate"])
+        self.assertEqual(e.exception.code, "DUPLICATE_SUBMISSION")
 
 
 if __name__ == "__main__":
