@@ -17,6 +17,7 @@
 DIR-01 台帳の `python-module` の `src/ael/...` と `test-python` の `tests/python/...` は候補のままで、実際の配置とは異なる。実際の配置は上表の記録が正本。`tools/dir08_path_map.py check` が、台帳の全ファイルが旧パスまたは記録された新パスに存在することを検査する。
 
 ## 使い方
+- 契約内の `docs/NN` 引用は `inventory/dir02-contract-refs.json` で機能別仕様へ対応付ける。`python tools/dir02_contract_refs.py` で照合する。同番号の文書は契約名・操作名の根拠を確認する。契約ファイル本体と DIR-05 のハッシュは維持する。
 - [機能別仕様索引](../specifications/INDEX.md) から移設済み仕様を参照する。仕様の変更は `specifications/` で行い、`python tools/dir02_specs.py --sync-legacy` で旧 `docs/` の互換コピーを更新する。`python tools/dir02_specs.py` で内容・リンク・索引を確認する。追加時は台帳を更新して `--import-legacy`、`--write-index` を実行する。未分類の仕様と利用ガイドは `docs/` に残る。
 - DIR-06 追補の収集 ID・skip・内容ハッシュを確認する場合は `python -m tools.dir06_followup_check` を実行する。パッケージ探索時の `unit.` 接頭辞は旧モジュール名に正規化して比較する。検査は試験を実行しない。
 - 移設した試験だけを実行する場合は `python -m unittest discover -s tests/unit -p test_ai_result_validator.py` と `python -m unittest discover -s tests/unit -p test_extraction_compare.py` を使用する。通常の `tests` 探索でも `unit` パッケージから収集できる。

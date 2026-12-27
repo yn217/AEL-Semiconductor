@@ -1,7 +1,7 @@
 {
  "schema": "contracts-ledger/v1",
  "moved_from_commit": "b18a2ecafe9e5539804d40043c2e00bb5ad332ad",
- "note": "DIR-05: schemas/, api/, db/ の直下ファイルを contracts/<area>/ へ内容不変で移設した。sha256 は移設前コミットの blob の値で、現在のファイルと一致しなければならない。status は正式契約(official)と candidate の区別で、ファイル名の 'candidate' で決める（既存の命名規則。ディレクトリでは分けない）。docs/ の仕様正本は変更していないため、docs 内の旧パスへの相対リンクは legacy_path から本台帳で新パスへ解決する。",
+ "note": "DIR-05: schemas/, api/, db/ の直下ファイルを contracts/<area>/ へ内容不変で移設した。sha256 は移設前コミットの blob の値で、現在のファイルと一致しなければならない。status は正式契約(official)と candidate の区別で、ファイル名の 'candidate' で決める（既存の命名規則。ディレクトリでは分けない）。仕様の機能別配置は inventory/dir02-spec-moves.json を参照。docs/ は互換コピーとして維持し、契約の旧パスは legacy_path から本台帳で解決する。契約ファイルの内容と sha256 は DIR-05 の記録を維持する。",
  "summary": {
   "files": 74,
   "official": 8,

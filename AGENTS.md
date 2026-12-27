@@ -4,6 +4,7 @@
 docs/11 のMVPを実装する。最優先は仕様書とRTL・検証パタンの左右比較を実データで使える状態にすること。要求管理ダッシュボードやチャットUIだけを完成としない。ビューワーは標準ブラウザで動くWeb UIとする。Electron/WPF等の専用GUIを必須にしない。docs/27に従いローカルCore/APIから配信し、実ブラウザE2Eで検証する。
 
 ## 参照順
+- specifications/INDEX.md と inventory/dir02-spec-moves.json: 機能別仕様と旧 docs パスの対応。承認状態と規範優先順位は維持する。
 - README.md: 仕様索引、段階
 - docs/01, 05, 11: 要求・受入・タスク
 - docs/03, 07, 21: Workbenchの画面/操作/コンポーネント
