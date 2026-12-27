@@ -1,6 +1,6 @@
 import unittest
 
-from browse import BrowseIndex
+from browse import BrowseIndex, IMPACT_PAGE
 
 
 def anchor(key, artifact="ART-RTL", line=1, valid=True):
@@ -70,6 +70,35 @@ class FollowAnchorTests(unittest.TestCase):
         spans = index.impact_ranges("REQ-A", "ART-RTL", 1, 30)
         self.assertEqual([a["id"] for a in spans], ["ANC-B", "ANC-A"])
         self.assertEqual(index.impact_ranges("REQ-A", "ART-RTL", 5, 10), [])
+
+    def test_multi_file_ranges_step_across_page_boundary(self):
+        rows = [dict(id="REQ-A", kind="Requirement", sourceAnchors=[]),
+                dict(id="ART-RTL", kind="Artifact", artifactKind="rtl", path="a.sv"),
+                dict(id="ART-OTHER", kind="Artifact", artifactKind="rtl", path="b.sv")]
+        size = IMPACT_PAGE + 3
+        refs = []
+        for i in range(size):
+            aid = f"ANC-{i}"
+            rows.append(anchor(aid, line=2 * i + 1))
+            refs.append(dict(anchorId=aid, role="state_update", order=i))
+        first = trace("TR-M", "REQ-A", "ANC-0")
+        first["anchors"] = refs
+        second = trace("TR-O", "REQ-A", "ANC-OTHER")
+        second["to"] = {"id": "ART-OTHER"}
+        rows.extend([anchor("ANC-OTHER", artifact="ART-OTHER", line=4), first, second])
+        index = BrowseIndex(rows)
+        page = index.impact_page("REQ-A", include_ranges=False)
+        self.assertEqual(page["targetCount"], size + 1)
+        tail = index.impact_page("REQ-A", start=IMPACT_PAGE, include_ranges=False)
+        self.assertEqual(len(tail["targets"]), 4)
+        cursor = f"ANC-{IMPACT_PAGE - 1}"
+        for expected in (f"ANC-{IMPACT_PAGE}", f"ANC-{IMPACT_PAGE + 1}",
+                         f"ANC-{IMPACT_PAGE + 2}", "ANC-OTHER"):
+            step = index.impact_step("REQ-A", 1, cursor)
+            self.assertEqual((step["anchor"]["id"], step["offset"]), (expected, IMPACT_PAGE))
+            self.assertEqual(index.impact_step("REQ-A", -1, expected)["anchor"]["id"], cursor)
+            cursor = expected
+        self.assertIsNone(index.impact_step("REQ-A", 1, cursor))
 
     def test_approved_child_is_available_without_automatic_follow(self):
         page = self.index([trace("TR-A", "REQ-A", "ANC-A", "draft"),
