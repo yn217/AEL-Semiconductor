@@ -67,6 +67,22 @@ class PipelineTests(unittest.TestCase):
         self.assertEqual(out["attempts"][0]["verdict"], "fail")
         self.assertEqual(out["attempts"][0]["caseVerdicts"], {"c1": "fail"})
 
+    def test_nonzero_exit_is_never_pass_even_if_cases_match(self):
+        blobs = self.write({"run_a.py": "import sys; print('1'); sys.exit(3)", "run_b.py": "print('2')"})
+        plan = self.plan([self.runner("run_a.py", blobs["run_a.py"]), self.runner("run_b.py", blobs["run_b.py"])])
+        exp = {"run_a.py": (["c1"], {"c1": "1"})}
+        out = self.execute(plan, blobs, expectations=exp, observe=observe_stdout)
+        self.assertEqual(out["attempts"][0]["caseVerdicts"], {"c1": "pass"})
+        self.assertEqual(out["attempts"][0]["verdict"], "fail")
+        self.assertEqual(out["attempts"][0]["manifestErrors"], [])
+
+    def test_executed_attempt_records_started_at(self):
+        blobs = self.write({"run_a.py": "print('1')", "run_b.py": "print('2')"})
+        plan = self.plan([self.runner("run_a.py", blobs["run_a.py"]), self.runner("run_b.py", blobs["run_b.py"])])
+        self.execute(plan, blobs)
+        stored = self.store.attempts("run1")
+        self.assertTrue(all(a["startedAt"] for a in stored))
+
     def test_no_case_output_is_unknown_but_still_sealed(self):
         blobs = self.write({"run_a.py": "print('1')", "run_b.py": "print('2')"})
         plan = self.plan([self.runner("run_a.py", blobs["run_a.py"]), self.runner("run_b.py", blobs["run_b.py"])])

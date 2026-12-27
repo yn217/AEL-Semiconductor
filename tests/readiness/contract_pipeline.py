@@ -50,18 +50,22 @@ def execute_plan(plan, *, run_id, store, checkout, baseline_commit, baseline_blo
         planned, expected = expectations.get(path, ([], {}))
         argv = list(runner["argv"])
         blocked = blocked_all or any(outcome.get(d) != "pass" for d in runner["dependsOnRunners"])
+        started_at = None
         if blocked:
             result = {"terminationReason": "blocked", "executionStatus": "blocked", "exitCode": None,
                       "truncated": False, "stdout": b"", "stderr": b"", "durationMs": 0}
             verdict, per = "blocked", {}
         else:
             argv = resolve_argv(argv)
+            started_at = _now()
             result = run_attempt(argv, checkout, runner["timeoutMs"], max_output_bytes, work_root)
             if result["executionStatus"] == "blocked":
                 verdict, per = "blocked", {}
             else:
                 observed = observe(path, result) if observe else None
                 verdict, per = evaluate_cases(planned, expected, observed)
+                if result["terminationReason"] != "normal_exit":
+                    verdict = "fail" if result["terminationReason"] == "nonzero_exit" else "error"
         outcome[path] = verdict
 
         attempt_id = f"{run_id}-{index:03d}"
@@ -70,7 +74,7 @@ def execute_plan(plan, *, run_id, store, checkout, baseline_commit, baseline_blo
             "baselineCommit": baseline_commit, "runnerBlob": runner["blob"], "planDigest": plan_digest,
             "inputManifestDigest": _input_digest(runner), "environmentDigest": env_digest,
             "oracleDigest": None, "isolationProfileId": None, "argv": argv, "cwd": ".",
-            "timeoutMs": runner["timeoutMs"], "seed": None, "startedAt": None, "endedAt": _now(),
+            "timeoutMs": runner["timeoutMs"], "seed": None, "startedAt": started_at, "endedAt": _now(),
             "durationMs": result["durationMs"], "terminationReason": result["terminationReason"],
             "exitCode": result["exitCode"], "truncated": result["truncated"],
             "executionStatus": result["executionStatus"], "evidenceClass": "L1",
