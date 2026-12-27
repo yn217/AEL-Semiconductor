@@ -6,6 +6,7 @@ manifest does not establish is reported as "unknown", never as a definite absenc
 Also holds the UVM environment view model (docs/55 9.4): build_static/static_tree/build_runtime/component_detail.
 Its run manifest shape is interim and unreviewed; the formal schema is pending contract review (docs/55 section 8).
 """
+import hashlib
 import re
 
 import uvm_adapter
@@ -16,6 +17,7 @@ PORT_DECL = re.compile(r"\b(uvm_analysis_(?:port|export|imp)|uvm_(?:blocking_)?(
 FIELD_DECL = re.compile(r"(?:^|(?<=;))\s*(?:(?:rand|randc|local|protected|static|const|var|virtual)\s+)*"
                         r"(?P<type>[A-Za-z_][\w:]*(?:\s*#\s*\([^;]*?\))?)\s+(?P<names>[A-Za-z_]\w*[^;()]*);")
 NOT_A_TYPE = {"return", "import", "typedef", "class", "extends", "package", "module", "endclass", "end", "else", "begin", "export"}
+VIRTUAL_DECL = re.compile(r"(?<![\w.])virtual\s+(?:interface\s+)?(?P<type>[A-Za-z_]\w*)\s+(?P<name>[A-Za-z_]\w*)\s*(?:\[[^\]]*\])?\s*[;,=]")
 OVERRIDE_CALL =re.compile(r"set_(type|inst)_override(_by_type)?\s*\(")
 STRING = re.compile(r'"((?:\\.|[^"\\])*)"')
 CREATE = re.compile(r"([A-Za-z_]\w*)\s*(?:#\s*\([^)]*\))?\s*::\s*type_id\s*::\s*create\s*\(")
@@ -89,8 +91,9 @@ def _first_param(params):
 
 
 def analyze(inventory, source_text, manifest=None, run_id=None, required_monitors=(), checkers=(),
-            snapshot_id=None, profile=None):
+            snapshot_id=None, profile=None, source=None, approval=None):
     """Index and check one adapter inventory. `source_text` must be the text `inventory` was built from.
+    source/approval describe where the text came from and whether it is approved; unknown when not given.
 
     manifest: optional dict {runId, snapshotId, profile, status, demo, components[{path,declaredClass,
     actualClass}], connections[{from,to,transactionType}], observedMonitors[], reachedCheckers[],
@@ -198,6 +201,20 @@ def analyze(inventory, source_text, manifest=None, run_id=None, required_monitor
             row = dict(fromExpr=name[:-len(".connect")], toExpr=args[0], span=r["span"], class_=owner_cls)
             connects.append(row)
             spans["connect"].append(row)
+
+    virtual_ifs = []
+    for line_no, line in enumerate(clean, 1):
+        for m in VIRTUAL_DECL.finditer(line):
+            span = dict(startLine=line_no, startColumn=m.start() + 1, endLine=line_no, endColumn=m.end() + 1)
+            if inside(span, routines) or not inside(span, class_spans):
+                continue
+            virtual_ifs.append(dict(name=m.group("name"), type=m.group("type"), class_=owner(span), span=span,
+                                    basis="declaration"))
+    for s in sets:
+        if s["fieldName"] and s["valueType"] and s["valueType"].startswith("virtual "):
+            virtual_ifs.append(dict(name=s["fieldName"], type=s["valueType"][len("virtual "):].strip(), class_=s["class_"],
+                                    span=s["span"], basis="config_db_set"))
+    index["virtualInterfaces"] = virtual_ifs
 
     candidates = dict(factory=[], config=[])
     for c in creates:
@@ -308,7 +325,9 @@ def analyze(inventory, source_text, manifest=None, run_id=None, required_monitor
     stimulus_links = [dict(sequence=s["name"], span=s["span"], quality="static_candidate",
                            driver=UNKNOWN, reason="sequence-to-driver binding is a run-time fact")
                       for s in index["sequences"]]
-    return dict(level="syntax_only", index=index, spans=spans, candidates=candidates,
+    artifact = dict(digest="sha256:" + hashlib.sha256(source_text.encode("utf8")).hexdigest(),
+                    source=source or UNKNOWN, approval=approval or UNKNOWN)
+    return dict(level="syntax_only", artifact=artifact, index=index, spans=spans, candidates=candidates,
                 checkerLinks=checker_links, stimulusLinks=stimulus_links,
                 connections=connection_rows, runtime=dict(used=manifest_used, components=actual, connections=m_connections,
                                                reconciliation=_reconcile(connects, m_connections, complete_conn) if manifest_used else []),

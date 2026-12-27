@@ -96,6 +96,23 @@ class UvmEnvironmentTests(unittest.TestCase):
         r = run(manifest=manifest, run_id="r1")
         self.assertTrue(any(d.get("source") == "manifest" for d in kinds(r, "connection_type_mismatch")))
 
+    def test_virtual_interface_index_separates_declaration_and_config(self):
+        vif_path = ROOT / "tests/fixtures/uvm_virtual_if_example.sv"
+        r = env.analyze(uvm.inspect(open_source(vif_path)), vif_path.read_text(encoding="utf8"))
+        found = {(v["name"], v["type"], v["basis"]) for v in r["index"]["virtualInterfaces"]}
+        self.assertEqual(found, {("vif", "my_if", "declaration"), ("oif", "other_if", "declaration"),
+                                 ("vif", "my_if", "config_db_set")})
+        self.assertNotIn("helper", {v["name"] for v in r["index"]["virtualInterfaces"]})
+        self.assertEqual(run()["index"]["virtualInterfaces"], [])
+
+    def test_artifact_digest_with_unknown_source_and_approval(self):
+        import hashlib
+        r = run()
+        self.assertEqual(r["artifact"], dict(digest="sha256:" + hashlib.sha256(TEXT.encode("utf8")).hexdigest(),
+                                             source="unknown", approval="unknown"))
+        self.assertEqual(run(source="uvm_env_example.sv", approval="approved")["artifact"]["source"], "uvm_env_example.sv")
+        self.assertEqual(env.analyze(dict(items=[]), "")["artifact"]["approval"], "unknown")
+
 
 S = lambda n: dict(startLine=n, startColumn=1, endLine=n, endColumn=2)
 ITEMS = [
