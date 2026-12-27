@@ -362,6 +362,7 @@ LEGACY_URLS = frozenset({
     "/timing-source.mjs",
     "/timing-view.js",
     "/topology.js",
+    "/trace-candidate-diff.mjs",
     "/trace-dock.mjs",
     "/trace-edges.mjs",
     "/trace-graph.mjs",

@@ -3,7 +3,7 @@ import {createRangeReader,mapConcurrent,readRangePreview} from '../../services/r
 import {reconcileRanges} from './review-ranges.mjs'
 import {traceCandidateDiff} from './trace-candidate-diff.mjs'
 // The server checks the snapshot and target digest again under its write lock.
-const states = {proposed:'候補', approved:'承認済み', rejected:'却下', stale:'要再確認'}
+const states = {proposed:'候補', approved:'承認済み', rejected:'却下', stale:'要再確認', invalid:'欠損'}
 const endpoint = e => [e.id, e.fieldId].filter(Boolean).join('/')
 const uid = prefix => prefix + '-' + crypto.randomUUID().toUpperCase()
 
