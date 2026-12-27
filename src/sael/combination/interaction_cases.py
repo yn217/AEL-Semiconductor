@@ -748,6 +748,52 @@ def interaction_diagnostics(expectations, resolved_anchors):
     return findings
 
 
+def transaction_label(occurrence):
+    return occurrence.get("transactionLabel", occurrence.get("transactionRef"))
+
+
+OPC_NOT_DERIVED = ("OPC-02", "OPC-08", "OPC-10")
+OPC_BOUNDARY_KINDS = ("complete", "abort")
+
+
+def opc_diagnostics(case, operations):
+    """Review candidates for OPC-01/03-07 from the registered structure only.
+
+    OPC-02, OPC-08 and OPC-10 need specification rules that are not in the contract,
+    so they are listed as not derived rather than inferred.
+    """
+    occurrences = {o["id"]: o for o in case["occurrences"]}
+    stated = {e["stepRef"] for e in case["expectations"]}
+    kinds = {(op, p["id"]): p.get("kind") for op, spec in operations.items() for p in spec["phases"]}
+    findings = []
+
+    def add(code, ids, step_ref):
+        findings.append(dict(code=code, caseId=case["id"], reviewState="candidate",
+                             occurrenceIds=list(ids), phaseIds=[occurrences[i]["phaseId"] for i in ids],
+                             stepRef=step_ref))
+
+    for occurrence in case["occurrences"]:
+        if (kinds.get((occurrence["operationId"], occurrence["phaseId"])) in OPC_BOUNDARY_KINDS
+                and occurrence["stepRef"] not in stated):
+            add("OPC-04", [occurrence["id"]], occurrence["stepRef"])
+    for relation in case["relations"]:
+        left, right = occurrences[relation["from"]], occurrences[relation["to"]]
+        ids, kind = (relation["from"], relation["to"]), relation["kind"]
+        if right["stepRef"] not in stated:
+            if kind == "same_edge":
+                add("OPC-01", ids, right["stepRef"])
+            elif kind in ("overlap", "during"):
+                add("OPC-03", ids, right["stepRef"])
+            elif kind == "interrupted_by":
+                add("OPC-07", ids, right["stepRef"])
+            lt, rt = transaction_label(left), transaction_label(right)
+            if lt is not None and rt is not None and lt != rt:
+                add("OPC-06", ids, right["stepRef"])
+        if not occurrence_labels(left) or not occurrence_labels(right):
+            add("OPC-05", ids, right["stepRef"])
+    return findings
+
+
 def event_order(left, right):
     """Order two {domainRef, edge, phase} events without inferring cross-domain timing.
 

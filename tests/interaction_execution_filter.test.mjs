@@ -51,7 +51,8 @@ test('execution filter is sent with the pair query, combined with gaps, and stat
       const data=q.has('left')?{...common,total:1,next:null,
           cases:[{id:'C',title:'case',gaps:['missing_value'],status:{execution:'stale',plan:'planned',specification:'gap'}}]}:
         {...common,title:'preview',rows:['READ'],columns:['WRITE'],relationKinds:['same_edge'],
-          total:1,cells:[{left:'READ',right:'WRITE',count:1}]}
+          total:1,cells:[{left:'READ',right:'WRITE',count:1,
+            breakdown:{undefined:0,basisUnconfirmed:0,conflict:0,unassigned:1}}]}
       return {ok:true,json:async()=>data}
     }
     setupInteractionPreview(button,{request,snapshot:{snapshotId:'S'}})
