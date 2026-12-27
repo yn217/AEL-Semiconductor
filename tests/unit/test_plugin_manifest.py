@@ -72,6 +72,14 @@ class Manifest(unittest.TestCase):
         m["runtime"]["protocol"] = "grpc"
         self.assertEqual(p.check_manifest(m, HOST)["status"], "Incompatible")
 
+    def test_host_version_must_be_valid_and_prerelease_is_below_release(self):
+        for host in (None, "", "0.83.0\n", "0.83.0-rc.1"):
+            with self.subTest(host=host):
+                self.assertEqual(p.check_manifest(FAKE, host)["status"], "Incompatible")
+        self.assertEqual(p.check_manifest(FAKE, "0.83.0+build")["status"], "Ready")
+        self.assertEqual(p.check_manifest(FAKE, "0.84.0-rc.1")["status"], "Ready")
+        self.assertEqual(p.check_manifest(mut(id="ael.plugin\n"), HOST)["status"], "Invalid")
+
     def test_registry(self):
         reg = p.Registry(HOST)
         self.assertEqual(reg.register(FAKE)["status"], "Ready")
