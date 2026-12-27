@@ -130,10 +130,12 @@ def scrub_write_priority(priority):
     return dict(status="undefined", winner=None) if priority is None else dict(status="defined", winner=priority)
 
 
-def evaluate_case(protection, injection, error_classes=(), expectations=None, observed=None, observe_point=None, layout=None):
+def evaluate_case(protection, injection, error_classes=(), expectations=None, observed=None, observe_point=None, layout=None,
+                  snapshot=None, profile=None):
     """One fault-injection case. Each aspect (correction, detection, notification, dataReturn, scrubWriteback, retry,
     poison, irq) is judged separately: expected value from `expectations`, compared with `observed` when supplied.
-    Absent expectation -> unknown; observation compared only against a stated expectation."""
+    Absent expectation -> unknown; observation compared only against a stated expectation. When snapshot/profile are
+    given, the injection and the observed evidence must both carry them; otherwise the evidence is stale and unknown."""
     expectations, observed = expectations or {}, observed or {}
     findings = check_protection(protection)
     inj_findings, weight, kinds = check_injection_case(protection, injection, layout)
@@ -141,10 +143,17 @@ def evaluate_case(protection, injection, error_classes=(), expectations=None, ob
     if observe_point is not None and injection.get("point") in POINTS and observe_point != injection["point"]:
         findings.append(dict(code="INJECTION_OBSERVATION_MISMATCH", injected=injection["point"], observed=observe_point))
     findings += check_error_classes(protection, list(error_classes), weight)
+    stale = any(want is not None and got != want for got, want in (
+        (injection.get("snapshotId"), snapshot), (injection.get("profileId"), profile),
+        (observed.get("snapshotId"), snapshot), (observed.get("profileId"), profile)))
+    if stale:
+        findings.append(dict(code="EVIDENCE_STALE", **_label(injection)))
     guarantee = guarantee_for_weight(protection, weight) if weight is not None else "unknown"
     aspects = {}
     for name in ASPECTS:
-        if expectations.get(name) is None:
+        if stale:
+            aspects[name] = dict(status="unknown", reason="evidence is not from the current snapshot and profile")
+        elif expectations.get(name) is None:
             aspects[name] = dict(status="unknown", reason="no expectation stated")
         elif name not in observed:
             aspects[name] = dict(status="unchecked", expected=expectations[name])
@@ -251,6 +260,7 @@ def compare_run(protection, injection, expected, observed, *, snapshot=None, pro
     for key in ("anchorRef", "span"):
         if key in injection:
             out[key] = injection[key]
+    out["findings"] = [dict(f, **_label(injection)) for f in findings]
     return out
 
 

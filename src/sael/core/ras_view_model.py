@@ -14,6 +14,16 @@ def _usable(record):
     return isinstance(record, dict) and isinstance(record.get("id"), str)
 
 
+def _where(fault):
+    where = dict(id=fault["id"])
+    refs = fault.get("sourceAnchorRefs")
+    if refs:
+        where["anchorRef"] = refs[0]
+    if "span" in fault:
+        where["span"] = fault["span"]
+    return where
+
+
 def read_view(snapshot_id, profile_id, records):
     records = [r for r in records if _usable(r)]
     protections, ambiguous = {}, set()
@@ -28,22 +38,20 @@ def read_view(snapshot_id, profile_id, records):
                     reason="Protection/FaultInjection records are not stated", controls=[], injections=[])
     controls, injections = [], []
     for fault in faults:
+        where = _where(fault)
         if fault.get("targetRef") in ambiguous:
-            injections.append(dict(id=fault["id"], run="injection", targetRef=fault.get("targetRef"), weight=None,
+            injections.append(dict(where, run="injection", targetRef=fault.get("targetRef"), weight=None,
                                    expectedClass="unknown", stale=False, rows=[],
-                                   findings=[dict(code="TARGET_PROTECTION_AMBIGUOUS")]))
+                                   findings=[dict(code="TARGET_PROTECTION_AMBIGUOUS", **where)]))
             continue
         protection = protections.get(fault.get("targetRef"))
         if protection is None:
-            injections.append(dict(id=fault["id"], run="injection", targetRef=fault.get("targetRef"), weight=None,
+            injections.append(dict(where, run="injection", targetRef=fault.get("targetRef"), weight=None,
                                    expectedClass="unknown", stale=False, rows=[],
-                                   findings=[dict(code="TARGET_PROTECTION_MISSING")]))
+                                   findings=[dict(code="TARGET_PROTECTION_MISSING", **where)]))
             continue
-        injection = dict(targetRef=fault["targetRef"], bitPositions=fault.get("bitPositions"),
+        injection = dict(where, targetRef=fault["targetRef"], bitPositions=fault.get("bitPositions"),
                          snapshot=fault.get("snapshotId"), profile=fault.get("profileId"))
-        anchors = fault.get("sourceAnchorRefs")
-        if anchors:
-            injection["anchorRef"] = anchors[0]
         item = ras_contract.compare_run(_protection(protection), injection, None, None,
                                         snapshot=snapshot_id, profile=profile_id)
         item["id"] = fault["id"]

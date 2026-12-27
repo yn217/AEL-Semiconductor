@@ -76,6 +76,13 @@ class ReadView(unittest.TestCase):
             self.assertTrue(v["injections"][0]["stale"])
             self.assertEqual(set(statuses(v["injections"][0]).values()), {"unknown"})
 
+    def test_finding_evidence_names_the_source_anchor_of_the_injection(self):
+        located = fault(span={"start": 1, "end": 4})
+        self.assertEqual(rv.read_view(S, P, [prot(), located])["injections"][0]["findings"], [])
+        item = rv.read_view(S, P, [located])["injections"][0]
+        self.assertEqual(item["findings"], [dict(code="TARGET_PROTECTION_MISSING", id="FI-1", anchorRef="ANC-1",
+                                                 span={"start": 1, "end": 4})])
+
     def test_missing_protection_target_and_empty_records(self):
         v = rv.read_view(S, P, [fault()])
         self.assertEqual([f["code"] for f in v["injections"][0]["findings"]], ["TARGET_PROTECTION_MISSING"])

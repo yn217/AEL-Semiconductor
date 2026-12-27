@@ -18,7 +18,7 @@
 | コマンド | 結果 |
 |---|---|
 | `python tests/test_dft_contract_acceptance.py` | 10 tests OK (expected failures=1: 49-AT-04) |
-| `python tests/test_ras_contract_acceptance.py` | 11 tests OK (expected failures=1: 46-AT-04) |
+| `python -m unittest discover -s tests -p test_ras_contract_acceptance.py` | 16 tests OK (expected failures=1: 46-AT-04) |
 | `python tests/test_dft_contract.py` | 18 tests OK |
 | `python tests/test_ras_contract.py` | 21 tests OK |
 | `python tests/test_dft_contract_exploration.py` | 7 tests OK |
