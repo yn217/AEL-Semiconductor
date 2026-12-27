@@ -160,6 +160,15 @@ def _permission(perms, op):
     return None
 
 
+def _undecided_reason(field, value):
+    if value is None:
+        return f"{field} not specified"
+    state = value.get("state") if isinstance(value, dict) else value
+    if state == "notApplicable":
+        return f"{field} notApplicable"
+    return f"{field} undetermined"
+
+
 def _may_cover(region, start, end):
     if region["end"] is None:
         return True
@@ -201,7 +210,7 @@ def _judge(regions, start, end, access, error_spec, blockers):
         if op in _OPS:
             perm = _permission(r.get("permissions"), op)
             if perm is None:
-                perm_reasons.append("permissions not specified")
+                perm_reasons.append(_undecided_reason("permissions", r.get("permissions")))
             elif perm is False:
                 denied = True
     events = []
@@ -343,8 +352,9 @@ def _check_analyzed_access(analysis, access):
     if addr is None or length is None or addr < 0 or length <= 0:
         res.update(result="invalid", reasons=["address/lengthBytes must be integer, address>=0, length>0"])
         return res
-    if access.get("burstKind") not in (None, "single", "incr"):
-        res["reasons"] = ["burst address sequence is not specified"]
+    burst = access.get("burstKind")
+    if burst not in (None, "single", "incr"):
+        res["reasons"] = [_undecided_reason("burst address sequence", burst)]
         return res
     scale = analysis.get("unitBytes", 1)
     start = addr * scale

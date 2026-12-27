@@ -184,6 +184,21 @@ class At02(unittest.TestCase):
         ok = A.check_access(space(), regs, {"address": 0x1000, "lengthBytes": 1, "operation": "read"})
         self.assertEqual((ok["status"], ok["events"]), ("ok", []))
 
+    def test_alias_with_evidence_reports_range_without_reason(self):
+        a = reg("a", 0x1000, 0x100, priority=2)
+        alias = reg("b", 0x1080, 0x100, aliasRef="a", translationRef="t", anchor="spec#1")
+        o = A.analyze_space(dict(space(), regions=[a, alias], translations={"t": {"id": "t", "kind": "remap"}}))["overlaps"][0]
+        self.assertEqual((o["start"], o["end"]), (0x1080, 0x1100))
+        self.assertEqual((o["aliasVerdict"], o["aliasReasons"]), ("explicit_alias", []))
+
+    def test_fault_alias_without_anchor_reports_range_and_reason(self):
+        a = reg("a", 0x1000, 0x100, priority=2)
+        alias = reg("b", 0x1080, 0x100, aliasRef="a", translationRef="t")
+        o = A.analyze_space(dict(space(), regions=[a, alias], translations={"t": {"id": "t", "kind": "remap"}}))["overlaps"][0]
+        self.assertEqual((o["start"], o["end"]), (0x1080, 0x1100))
+        self.assertEqual(o["aliasVerdict"], "unknown")
+        self.assertIn("alias evidence (anchor) missing", o["aliasReasons"])
+
 
 class At03(unittest.TestCase):
     acc = {"address": 0x1000, "lengthBytes": 4, "operation": "read"}
@@ -202,6 +217,21 @@ class At03(unittest.TestCase):
         regs = [reg("a", 0x1000, 0x100)]
         self.assertEqual(A.check_access(space(), regs, dict(self.acc, burstKind="wrap"))["status"], "unknown")
         self.assertEqual(A.check_access(space(), regs, dict(self.acc, burstKind="incr"))["status"], "ok")
+
+    def test_not_applicable_permission_is_unknown_and_never_hit(self):
+        regs = [reg("a", 0x1000, 0x100, permissions={"state": "notApplicable"})]
+        r = A.check_access(A.analyze_space(space(regions=regs)), self.acc)
+        self.assertEqual(r["result"], "unknown")
+        self.assertIn("permissions notApplicable", r["reason"])
+
+    def test_undetermined_and_not_applicable_burst_have_distinct_reasons(self):
+        regs = [reg("a", 0x1000, 0x100)]
+        analysis = A.analyze_space(space(regions=regs))
+        unknown = A.check_access(analysis, dict(self.acc, burstKind="unknown"))
+        not_applicable = A.check_access(analysis, dict(self.acc, burstKind="notApplicable"))
+        self.assertEqual((unknown["result"], not_applicable["result"]), ("unknown", "unknown"))
+        self.assertIn("undetermined", unknown["reason"])
+        self.assertIn("notApplicable", not_applicable["reason"])
 
     def test_unevaluated_decode_condition_is_unknown(self):
         regs = [reg("a", 0x1000, 0x100, decodeCondition="mode==1")]
