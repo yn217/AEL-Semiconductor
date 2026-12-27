@@ -352,7 +352,7 @@
       "area": "解析・複雑IP",
       "task": "CSR/FSM/メモリ/割込み契約実装",
       "status": "open",
-      "evidence": "対象版: 親コミット 683a0d5。入出力: fsm_memory_obligations.py（FSM/メモリ仕様記述→候補）、viewer 割込み規則の根拠ボタン→sael:anchor-jump→sael:source-jump。再現: python -m unittest discover -s tests -p test_fsm_contract_acceptance.py (13件OK)、-p test_memory_contract_acceptance.py (25件OK)、-p test_interrupt_contract_acceptance.py (29件OK、expectedFailure 0)、node --check viewer/app/app.js と viewer/components/hierarchy.js (構文OK)。未達: 実ブラウザ操作・スクリーンショット、独立レビュー、別OS確認、CSR契約の個別確認は未実施。状態は独立受入がないため open のまま"
+      "evidence": "対象版: 親コミット 683a0d5 で記録し、本記録で再実行。入出力: CSR=csr_model.py（入力は版固定のfield範囲・reset・access・アドレス範囲と配列定義、出力は診断と次値）、csr_interrupt_trace.py（CSR→割込みの小規模fixture）、hardware_verification_trace.py（義務→パタン→実行証跡、snapshot/profile照合）。FSM/メモリ/割込み=fsm_memory_obligations.py・各契約モジュール、viewer 割込み規則の根拠ボタン→sael:anchor-jump→sael:source-jump。再現（すべて python -m unittest discover -s tests -p <file>）: test_register_map_acceptance.py 19件OK（CSR-AT-01, CSR-D01〜D05）、test_csr_model.py 21件OK、test_csr_array_rules.py 4件OK（profile別base・alias）、test_csr_interrupt_trace.py 10件OK、test_hardware_verification_trace.py 2件OK、test_pattern_obligation_coverage.py 5件OK（試験の偽提案に一意idを付与、製品と同じ形へ）、test_fsm_contract_acceptance.py 20件OK、test_memory_contract_acceptance.py 28件OK（expectedFailure 1: 42-AT-04 viewer対応未実装）、test_interrupt_contract_acceptance.py 30件OK。node --check viewer/app/app.js と viewer/components/hierarchy.js は前回記録の構文OK。未達: CSR-AT-05の実ブラウザ双方向移動、CSR-AT-07（SystemRDL/IP-XACT/CSV importer 未実装。形式とadapterは仕様判断待ち）、CSR契約の対象版入力への接続（api_read.py register-map は固定 examples/register_map を読む。仕様入力形式は未決）、FSM/メモリ/割込みの製品入力からの義務・ケース生成、AT-05の旧証跡失効の実証跡確認、実ブラウザ操作・スクリーンショット、独立レビュー、別OS確認。独立受入がないため open のまま"
     },
     {
       "id": "REM-040",
