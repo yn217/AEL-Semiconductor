@@ -56,7 +56,8 @@ class GateTest(unittest.TestCase):
             manifests[0]["logDigest"] = hashlib.sha256(evidence.read_bytes()).hexdigest()
             manifests[0]["evidenceFiles"] = {"logDigest": "run.log"}
             self.assertEqual(gate.evaluate_gui_gates([ob("O1")], manifests, [], specs, baseline, reviews,
-                provisional=False, evidence_root=directory)["status"], "PASS")
+                provisional=False, evidence_root=directory,
+                test_inventory={"before": {"T1": {}}, "after": {"T1": {}}})["status"], "PASS")
             evidence.write_bytes(b"changed evidence")
             blocked = gate.evaluate_gui_gates([ob("O1")], manifests, [], specs, baseline, reviews,
                 provisional=False, evidence_root=directory)
@@ -155,6 +156,9 @@ class GateTest(unittest.TestCase):
         before = {"a": {}, "b": {}}
         after = {"a": {"skip": True}}
         self.assertEqual(gate.detect_test_relaxation(before, after), ["removed b", "skip added to a"])
+        self.assertEqual(gate.detect_test_relaxation(
+            {"a": {"expectedDigest": "old"}}, {"a": {"expectedDigest": "new"}}),
+            ["expectedDigest changed for a"])
 
 
 if __name__ == "__main__":

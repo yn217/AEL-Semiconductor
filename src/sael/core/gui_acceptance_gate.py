@@ -169,7 +169,7 @@ def obligation_set_digest(obligations):
     return digest.hexdigest()
 
 
-def evaluate_gui_gates(obligations, runs, approvals, specs, baseline, human_reviews=(), *, provisional=True, evidence_root=None):
+def evaluate_gui_gates(obligations, runs, approvals, specs, baseline, human_reviews=(), *, provisional=True, evidence_root=None, test_inventory=None):
     """Evaluate an explicit GUI gate policy against current manifests and human evidence.
 
     Gate definitions and their obligation sets must be supplied by the caller.
@@ -219,10 +219,18 @@ def evaluate_gui_gates(obligations, runs, approvals, specs, baseline, human_revi
     unassigned = sorted(set(by_id) - assigned)
     cov = coverage(obligations, current_runs, current_approvals)
     remaining = set(cov["remaining"])
+    inventory_valid = (isinstance(test_inventory, dict) and
+                       all(isinstance(test_inventory.get(k), dict) and test_inventory[k]
+                           for k in ("before", "after")))
+    test_changes = detect_test_relaxation(test_inventory["before"], test_inventory["after"]) if inventory_valid else []
     results = {}
     for gid in order:
         ids = specs[gid].get("obligationIds")
         reasons = []
+        if gid == "G6" and not inventory_valid:
+            reasons.append("TEST_INVENTORY_REQUIRED")
+        if gid == "G6" and test_changes:
+            reasons.append("TEST_RELAXATION_REVIEW_REQUIRED")
         if gid == "G1" and any(evidence_problems.values()):
             reasons.append("EVIDENCE_FILES_UNVERIFIED")
         if gid == 'G0' and unassigned:
@@ -253,7 +261,7 @@ def evaluate_gui_gates(obligations, runs, approvals, specs, baseline, human_revi
             reasons.append("DEPENDENCY_BLOCKED")
         results[gid] = dict(status="BLOCKED" if reasons else "PASS", reasons=reasons,
                             remaining=missing, blockedBy=blocked)
-    return dict(gates=results, evidenceReport=evidence_report, unassignedObligations=unassigned, evidenceProblems={k: v for k, v in evidence_problems.items() if v}, status="PASS" if all(r["status"] == "PASS" for r in results.values())
+    return dict(gates=results, testInventoryChanges=test_changes, evidenceReport=evidence_report, unassignedObligations=unassigned, evidenceProblems={k: v for k, v in evidence_problems.items() if v}, status="PASS" if all(r["status"] == "PASS" for r in results.values())
                 else "BLOCKED")
 
 
@@ -264,4 +272,7 @@ def detect_test_relaxation(before, after):
         for flag in ("skip", "expectedFailure"):
             if after[t].get(flag) and not before[t].get(flag):
                 issues.append(f"{flag} added to {t}")
+        for field in ("assertionDigest", "expectedDigest", "fixtureDigest"):
+            if field in before[t] and before[t][field] != after[t].get(field):
+                issues.append(f"{field} changed for {t}")
     return issues
