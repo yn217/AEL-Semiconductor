@@ -266,6 +266,19 @@ class ConfigurationContract(unittest.TestCase):
         self.assertEqual(got["O1"], "runPresent")
         self.assertEqual(got["O2"], "notExecuted")
 
+    def test_result_checkpoint_run_marks_only_its_obligation_in_product_shape(self):
+        patterns = {"P": dict(profiles=["a", "b"], expected=[dict(id="C1", obligationRefs=["O1"]),
+                                                        dict(id="C2", obligationRefs=["O2"])])}
+        run_a = dict(id="R", profileId="a", results=[dict(patternId="P", checkpointId="C1", status="pass")])
+        run_b = dict(id="S", profileId="b", results=[dict(patternId="P", checkpointId="C2", status="pass")])
+        base = side("a", 3, [ob("O1", "a"), ob("O2", "a")],
+                    [dict(id="R", profileId="a", freshness="current", obligationRefs=cc.run_obligation_refs(run_a, patterns))])
+        target = side("b", 3, [ob("O1", "b"), ob("O2", "b")],
+                      [dict(id="S", profileId="b", freshness="current", obligationRefs=cc.run_obligation_refs(run_b, patterns))])
+        got = {o["id"]: (o["base"], o["target"]) for o in cc.diff(base, target)["obligations"]}
+        self.assertEqual(got["O1"], ("runPresent", "notExecuted"))
+        self.assertEqual(got["O2"], ("notExecuted", "runPresent"))
+
     def test_rtl_change_makes_profile_evidence_stale(self):
         text = "module leaf #(parameter int W=8)(input logic [W-1:0] a); endmodule\nmodule top; leaf u(.a('0)); endmodule\n"
 
