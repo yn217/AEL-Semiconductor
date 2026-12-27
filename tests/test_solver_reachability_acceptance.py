@@ -305,6 +305,52 @@ class SolverAcceptance(unittest.TestCase):
                 self.assertNotIn('written', got)
         self.assertEqual((witness['lane'], witness['evidence']), ('solver_witness', False))
 
+    def test_sys_91_03_saved_run_is_not_overwritten_by_other_result(self):
+        import tempfile
+        t = dict(task('gap', ['x < 3', 'x > 3']), snapshotId='S', profileId='P')
+        calls = iter([False, False, True])
+        partial = solve(t, cancel=lambda: next(calls))
+        immediate = solve(t, cancel=lambda: True)
+        self.assertEqual((partial['status'], immediate['status']), ('canceled', 'canceled'))
+        self.assertNotEqual(partial['scanned'], immediate['scanned'])
+        with tempfile.TemporaryDirectory() as folder:
+            kept_path = bounded_solver.save_run(folder, partial)
+            kept = kept_path.read_bytes()
+            with self.assertRaises(FileExistsError):
+                bounded_solver.save_run(folder, immediate)
+            self.assertEqual(kept_path.read_bytes(), kept)
+            self.assertEqual(bounded_solver.save_run(folder, partial), kept_path)
+            self.assertEqual(bounded_solver.load_run(kept_path)['result']['scanned'], 2)
+
+    def test_sys_91_04_run_task_record_replays_and_refuses_altered_witness(self):
+        import tempfile
+        exprs = {'q': 'x < 3'}
+        models = {'m': dict(variables={'x': X}, domain=[], snapshotId='S1', profileId='P1')}
+        got = solver_contract.run_task(solver_task(), exprs, models)
+        self.assertEqual(got['status'], 'sat')
+        with tempfile.TemporaryDirectory() as folder:
+            record = bounded_solver.load_run(bounded_solver.save_run(folder, got))
+            self.assertTrue(bounded_solver.replay(record)['reproduced'])
+            altered = dict(got, witness=[dict(variableId='x', type='Int', value=5, time=0)])
+            with self.assertRaises(ValueError):
+                bounded_solver.save_run(folder, altered)
+            self.assertEqual(len(list(Path(folder).glob('run-*.json'))), 1)
+
+    def test_sys_91_04_independent_oracle_is_stored_with_run(self):
+        import tempfile
+        got = solve(task('gap', ['x < 3', 'x > 3']))
+        oracle = dict(method='brute force over x in 0..7', status='sat', witness=dict(x=3))
+        with tempfile.TemporaryDirectory() as folder:
+            record = bounded_solver.load_run(bounded_solver.save_run(folder, got, oracle=oracle))
+            self.assertEqual((record['oracle'], record['oracleAgrees']), (oracle, True))
+            with self.assertRaises(FileExistsError):
+                bounded_solver.save_run(folder, got, oracle=dict(oracle, status='unsat'))
+            with self.assertRaises(ValueError):
+                bounded_solver.save_run(folder, got, oracle=dict(method='no status'))
+        with tempfile.TemporaryDirectory() as folder:
+            record = bounded_solver.load_run(bounded_solver.save_run(folder, got, oracle=dict(oracle, status='unsat')))
+            self.assertFalse(record['oracleAgrees'])
+
 
 if __name__ == '__main__':
     unittest.main()

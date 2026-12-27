@@ -644,13 +644,13 @@ class AssumptionRefAndStaleTests(unittest.TestCase):
             self.assertEqual(mark_stale_runs(folder, SOLVER_VERSION, profile_id='p2'), 1)
             self.assertEqual(load_run(path)['staleReason'], 'PROFILE_CHANGED')
 
-    def test_run_task_record_is_not_replayed_by_bounded_solver(self):
+    def test_run_task_record_is_replayed_to_same_result(self):
         import tempfile
         from bounded_solver import load_run, replay, save_run
         r = run_task(reach_task(), EXPRS, dict(tm=TM_SPEC))
         with tempfile.TemporaryDirectory() as folder:
             record = load_run(save_run(folder, r))
-        self.assertEqual(replay(record), dict(reproduced=False, reason='ENTRY_NOT_REPLAYABLE'))
+        self.assertEqual(replay(record)['reproduced'], True)
 
     def test_partial_invalidation_keeps_partial_in_history(self):
         cache, t = sr.ReachabilityCache(), keyed(bs_task('gap', ['x < 3']))
