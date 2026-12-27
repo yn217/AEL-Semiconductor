@@ -219,10 +219,11 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
   const queue = []
   const holds=createReviewHolds({
     getItem:key=>sessionStorage.getItem(key),setItem:(key,value)=>sessionStorage.setItem(key,value),
+    get length(){return sessionStorage.length},key:i=>sessionStorage.key(i),
     removeItem:key=>sessionStorage.removeItem(key)
   },snapshot)
   const held=new Map(holds.list().map(([id,entry])=>[id,{label:id,...entry,snapshotId}]))
-  window.addEventListener('sael:permission-revoked',()=>{holds.clear();held.clear()},{once:true})
+  window.addEventListener('sael:permission-revoked',()=>{holds.revoke();held.clear()},{once:true})
   function syncQueueSelection(){
     for(const button of el('global-items').querySelectorAll('[data-trace-id]')){
       if(button.dataset.traceId===target.value&&!proposalMode)button.setAttribute('aria-current','true')
@@ -323,7 +324,7 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
   }
   el('filter').oninput=filterTarget
   el('hold').onclick=()=>{
-    if(!target.value||proposal()||!reason.value.trim()||writing||frozen){
+    if(!target.value||!pending||proposal()||!reason.value.trim()||writing||frozen){
       if(!reason.value.trim())status.textContent='理由欄に保留理由を入力してください。'
       return
     }
