@@ -7,6 +7,7 @@ from interrupt_exploration import FAMILIES, SLOTS, build_plan, enumerate_candida
 
 DECLARED = dict(maskStage="pending", clearRule="declared", profileId="P1", snapshotId="S1")
 SOURCES = [dict(id="B", triggerKind="level", **DECLARED), dict(id="A", triggerKind="edge", **DECLARED)]
+APPROVAL = dict(reason="out of scope", sourceAnchorRefs=["SCOPE-1"], approvedBy="reviewer")
 
 
 class InterruptExplorationTest(unittest.TestCase):
@@ -57,7 +58,7 @@ class InterruptExplorationTest(unittest.TestCase):
             build_plan(SOURCES, expectations=[dup, dup])
 
     def test_unexplored_excluded_not_applicable_are_distinct(self):
-        rows = self.rows(explored=["event_clear:A"], excluded={"event_clear:B": "out of profile"})
+        rows = self.rows(explored=["event_clear:A"], excluded={"event_clear:B": APPROVAL})
         self.assertEqual(rows["event_clear:A"]["explorationState"], "explored")
         self.assertEqual(rows["event_clear:B"]["explorationState"], "excluded")
         self.assertEqual(rows["event_mask:A"]["explorationState"], "unexplored")
@@ -65,9 +66,15 @@ class InterruptExplorationTest(unittest.TestCase):
 
     def test_exclusion_errors(self):
         with self.assertRaises(ValueError):
-            build_plan(SOURCES, excluded={"event_mask:A": " "})
+            build_plan(SOURCES, excluded={"event_mask:A": dict(APPROVAL, reason=" ")})
         with self.assertRaises(ValueError):
-            build_plan(SOURCES, excluded={"event_mask:A": "x"}, explored=["event_mask:A"])
+            build_plan(SOURCES, excluded={"event_mask:A": "out of scope"})
+        with self.assertRaises(ValueError):
+            build_plan(SOURCES, excluded={"event_mask:A": dict(APPROVAL, sourceAnchorRefs=[])})
+        with self.assertRaises(ValueError):
+            build_plan(SOURCES, excluded={"event_mask:A": dict(APPROVAL, approvedBy="")})
+        with self.assertRaises(ValueError):
+            build_plan(SOURCES, excluded={"event_mask:A": APPROVAL}, explored=["event_mask:A"])
         with self.assertRaises(ValueError):
             build_plan(SOURCES, explored=["ghost"])
 
@@ -96,6 +103,11 @@ class InterruptExplorationTest(unittest.TestCase):
         self.assertEqual(rows["event_mask:A"]["explorationState"], "unknown")
         self.assertEqual(rows["event_clear:A"]["explorationState"], "unexplored")
         self.assertEqual(rows["reset_event:A"]["explorationState"], "unexplored")
+
+    def test_blank_clear_rule_is_undeclared(self):
+        rows = {r["id"]: r for r in build_plan([dict(id="A", triggerKind="edge", maskStage="pending", clearRule="  ")])}
+        self.assertEqual(rows["event_clear:A"]["explorationState"], "unknown")
+        self.assertEqual(rows["event_mask:A"]["explorationState"], "unexplored")
 
     def test_multi_source_needs_both_triggers_declared(self):
         rows = {r["id"]: r for r in build_plan(SOURCES + [dict(id="C", **DECLARED)])}
@@ -147,7 +159,7 @@ class EvidenceBindingAndRegistrationTest(unittest.TestCase):
         from coverage_report import map_interrupt_candidates_to_obligations
         plan = build_plan(SOURCES, explored={"event_mask:A": dict(snapshot="S0", profile="P1"),
                                              "event_mask:B": dict(snapshot="S1", profile="P1")},
-                          excluded={"event_clear:A": "out of scope"}, snapshot="S1", profile="P1")
+                          excluded={"event_clear:A": APPROVAL}, snapshot="S1", profile="P1")
         rows, regs = interrupt_candidate_rows("T1", "P1", plan)
         self.assertIn("event_mask:A", regs)
         self.assertNotIn("event_mask:B", regs)

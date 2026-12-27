@@ -34,7 +34,8 @@ def _single_applicability(family, source):
         return "unknown", "triggerKind undeclared"
     if family in MASK_FAMILIES and source.get("maskStage") not in MASK_STAGES:
         return "unknown", "maskStage undeclared"
-    if family == "event_clear" and not isinstance(source.get("clearRule"), str):
+    rule = source.get("clearRule")
+    if family == "event_clear" and not (isinstance(rule, str) and rule.strip()):
         return "unknown", "clearRule undeclared"
     return "applicable", None
 
@@ -84,7 +85,7 @@ def build_plan(sources, expectations=(), explored=(), excluded=None, obligation_
     explored: candidate ids with executed exploration evidence, or {id: {snapshot, profile}} naming what produced it.
     When the plan names a snapshot/profile, evidence without a matching binding is "stale_evidence", not "explored".
     A source declared under another snapshot/profile is never "unexplored": "unknown", or "stale_evidence" with evidence.
-    excluded: {candidateId: reason} approved out-of-scope decisions.
+    excluded: {candidateId: {reason, sourceAnchorRefs, approvedBy}} approved out-of-scope decisions.
     obligation_map: {candidateId: obligationId} against known_obligations (docs/09).
     reachability: {candidateId: reachable|unreachable|unknown}, kept apart from applicability and exploration state.
     """
@@ -111,9 +112,14 @@ def build_plan(sources, expectations=(), explored=(), excluded=None, obligation_
     explored, excluded = set(explored), dict(excluded or {})
     if not explored <= set(candidates) or not set(excluded) <= set(candidates):
         raise ValueError("Unknown candidate in exploration state")
-    for key, reason in excluded.items():
-        if not isinstance(reason, str) or not reason.strip():
+    for key, approval in excluded.items():
+        if not isinstance(approval, dict) or not isinstance(approval.get("reason"), str) or not approval["reason"].strip():
             raise ValueError("Exclusion needs a reason: " + key)
+        refs = approval.get("sourceAnchorRefs")
+        if not isinstance(refs, (list, tuple)) or not refs or any(not isinstance(r, str) or not ID.fullmatch(r) for r in refs):
+            raise ValueError("Exclusion needs a source anchor: " + key)
+        if not isinstance(approval.get("approvedBy"), str) or not approval["approvedBy"].strip():
+            raise ValueError("Exclusion needs an approver: " + key)
         if key in explored:
             raise ValueError("Candidate is both explored and excluded: " + key)
     reach = dict(reachability or {})
@@ -139,7 +145,10 @@ def build_plan(sources, expectations=(), explored=(), excluded=None, obligation_
             state = "unexplored"
         obligation = obligation_map.get(key)
         link = "unmapped" if obligation is None else "mapped" if obligation in known else "dangling"
-        rows.append(dict(cand, explorationState=state, exclusionReason=excluded.get(key, cand["reason"]),
+        approval = excluded.get(key)
+        rows.append(dict(cand, explorationState=state,
+                         exclusionReason=approval["reason"] if approval else cand["reason"],
+                         exclusionApproval=approval,
                          expectations=slots[key], obligationId=obligation if link == "mapped" else None,
                          obligationLink=link, registry="33-35", profile=profile, snapshot=snapshot,
                          sourceBinding=bound, reachability=reach.get(key, "unknown"), behaviorVerified=False))

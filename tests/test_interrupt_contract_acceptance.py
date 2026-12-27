@@ -127,7 +127,7 @@ class At03UndefinedNotMixed(unittest.TestCase):
 
     def test_unknown_not_applicable_and_unexplored_stay_distinct(self):
         rows = {r["id"]: r for r in ie.build_plan(
-            [dict(id="E", triggerKind="edge", maskStage="notify_gate", clearRule="declared"), dict(id="X")], excluded={"event_mask:E": "out of scope"})}
+            [dict(id="E", triggerKind="edge", maskStage="notify_gate", clearRule="declared"), dict(id="X")], excluded={"event_mask:E": dict(reason="out of scope", sourceAnchorRefs=["SCOPE-1"], approvedBy="reviewer")})}
         self.assertEqual(rows["level_continuation:E"]["explorationState"], "not_applicable")
         self.assertEqual(rows["level_continuation:X"]["explorationState"], "unknown")
         self.assertEqual(rows["event_mask:E"]["explorationState"], "excluded")
