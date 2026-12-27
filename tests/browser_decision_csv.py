@@ -138,8 +138,7 @@ class DecisionCsvBrowserTest(unittest.TestCase):
             self.assertEqual(scanned, total)
             expect(status).to_contain_text("CSV を出力しました")
 
-    def test_download_matches_multiple_displayed_pages(self):
-        page, dialog = self.open_dialog(NO_SAVE_API)
+    def collect_displayed(self, dialog):
         axes = dialog.locator("[data-axis] option").evaluate_all("options => options.map(o => o.value)")
         displayed, pages = {}, 0
         while True:
@@ -156,7 +155,9 @@ class DecisionCsvBrowserTest(unittest.TestCase):
             nxt.click()
             expect(dialog.locator("tbody tr[data-case-id]").first).not_to_have_attribute("data-case-id", previous)
             self.assertLess(pages, 100)
-        self.assertGreater(pages, 1)
+        return axes, displayed, pages
+
+    def assert_download_matches(self, page, dialog, axes, displayed):
         with page.expect_download(timeout=60000) as download:
             dialog.locator("[data-export-csv]").click()
         records = parse_csv(Path(download.value.path()).read_text(encoding="utf-8"))
@@ -164,6 +165,33 @@ class DecisionCsvBrowserTest(unittest.TestCase):
         exported = {row[0]: [row[header.index(axis)] for axis in axes] for row in records[1:]}
         self.assertEqual(len(records) - 1, len(displayed))
         self.assertEqual(exported, displayed)
+
+    def test_download_matches_multiple_displayed_pages(self):
+        page, dialog = self.open_dialog(NO_SAVE_API)
+        axes, displayed, pages = self.collect_displayed(dialog)
+        self.assertGreater(pages, 1)
+        self.assert_download_matches(page, dialog, axes, displayed)
+
+    def test_download_matches_displayed_rows_with_search_and_gaps(self):
+        page, dialog = self.open_dialog(NO_SAVE_API)
+        term = dialog.locator("tbody tr[data-case-id]").first.locator("td").nth(2).inner_text()
+        dialog.locator("[data-search]").fill(term)
+        dialog.locator("[data-search-form] button[type=submit]").click()
+        dialog.locator("[data-gaps-only]").check()
+        expect(dialog.locator("[role=status]")).to_contain_text("走査", timeout=30000)
+        axes, displayed, _ = self.collect_displayed(dialog)
+        self.assertTrue(displayed)
+        self.assert_download_matches(page, dialog, axes, displayed)
+
+    def test_fetch_failure_discards_output_without_closing(self):
+        page, dialog = self.open_dialog(SAVE_STUB)
+        page.route("**/api/v1/decision-preview*", lambda route: route.fulfill(status=500, body="{}"))
+        dialog.locator("[data-export-csv]").click()
+        expect(dialog.locator("[role=status]")).to_contain_text("CSV 出力用の候補を取得できません", timeout=60000)
+        self.assertTrue(page.evaluate("window.__csv.aborted"))
+        self.assertFalse(page.evaluate("window.__csv.closed"))
+        self.assertEqual(page.evaluate("window.__csv.chunks.length"), 0)
+        expect(dialog.locator("[data-export-csv]")).to_be_enabled()
 
 
 if __name__ == "__main__":
