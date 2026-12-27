@@ -287,6 +287,19 @@
   {"old_path": "evidence_adapters.py", "new_path": "src/sael/verification/evidence_adapters.py", "old_path_now": "compat-wrapper", "subpackage": "verification"},
   {"old_path": "evidence_workbench.py", "new_path": "src/sael/verification/evidence_workbench.py", "old_path_now": "compat-wrapper", "subpackage": "verification"},
   {"old_path": "evidence_audit_record.py", "new_path": "src/sael/verification/evidence_audit_record.py", "old_path_now": "compat-wrapper", "subpackage": "verification"}
+,
+  {"old_path": "agent_orchestration.py", "new_path": "src/sael/ai/agent_orchestration.py", "old_path_now": "compat-wrapper", "subpackage": "ai"},
+  {"old_path": "agent_orchestration_model.py", "new_path": "src/sael/ai/agent_orchestration_model.py", "old_path_now": "compat-wrapper", "subpackage": "ai"},
+  {"old_path": "agent_scheduler.py", "new_path": "src/sael/ai/agent_scheduler.py", "old_path_now": "compat-wrapper", "subpackage": "ai"},
+  {"old_path": "assignment_progress.py", "new_path": "src/sael/ai/assignment_progress.py", "old_path_now": "compat-wrapper", "subpackage": "ai"},
+  {"old_path": "requeue_scheduler.py", "new_path": "src/sael/ai/requeue_scheduler.py", "old_path_now": "compat-wrapper", "subpackage": "ai"},
+  {"old_path": "retry_workbench.py", "new_path": "src/sael/ai/retry_workbench.py", "old_path_now": "compat-wrapper", "subpackage": "ai"},
+  {"old_path": "definition_jobs.py", "new_path": "src/sael/ai/definition_jobs.py", "old_path_now": "compat-wrapper", "subpackage": "ai"},
+  {"old_path": "elaboration_jobs.py", "new_path": "src/sael/ai/elaboration_jobs.py", "old_path_now": "compat-wrapper", "subpackage": "ai"},
+  {"old_path": "task_dispatch_budget.py", "new_path": "src/sael/ai/task_dispatch_budget.py", "old_path_now": "compat-wrapper", "subpackage": "ai"},
+  {"old_path": "task_router.py", "new_path": "src/sael/ai/task_router.py", "old_path_now": "compat-wrapper", "subpackage": "ai"},
+  {"old_path": "output_completeness_store.py", "new_path": "src/sael/ai/output_completeness_store.py", "old_path_now": "compat-wrapper", "subpackage": "ai"},
+  {"old_path": "manual_submission_receipt.py", "new_path": "src/sael/ai/manual_submission_receipt.py", "old_path_now": "compat-wrapper", "subpackage": "ai"}
  ],
  "not_moved": "All other root-level modules remain in place and are shipped via py-modules in pyproject.toml. Which subpackage each belongs to is not specified, so no assignment is guessed."
 }

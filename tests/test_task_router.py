@@ -22,6 +22,17 @@ from task_router import (prepare_rtl_task, rtl_context_slices, source_context_sl
 from task_router import _span_excerpt, _existing_rtl_anchors, _slice_identity_bytes
 from model_loader import load
 
+# Explicit test-only approval for the in-memory adapter. Production dispatch
+# still requires its own approved policy.
+from ai_policy_gate import policy_digest
+
+def approved_test_policy():
+    policy = dict(approved=True, approvedBy="test-fixture", requiredObligationIds=["R1"],
+                  obligations=[dict(id="R1", applicability="applies")])
+    policy["policyDigest"] = policy_digest(policy)
+    return policy
+
+
 
 def part(name, size, *, artifact="ART-RTL", offset=0, digest="a"):
     return ContextSlice(artifact, name, offset, offset + size, digest * 64)
@@ -635,6 +646,7 @@ class RouterTests(unittest.TestCase):
                     "generatedAt": "2026-12-16T09:00:00+09:00", "proposals": [proposal],
                     "unresolved": [], "searchedArtifactIds": [artifact_id]}
         class FakeAdapter:
+            ai_policy = approved_test_policy()
             provider_id = assignment.provider_id
             model_id = assignment.model_id
             is_local = assignment.is_local
@@ -808,6 +820,7 @@ class RouterTests(unittest.TestCase):
                     "unresolved": []}
 
         class FakeAdapter:
+            ai_policy = approved_test_policy()
             provider_id = assignment.provider_id
             model_id = assignment.model_id
             is_local = assignment.is_local
@@ -851,6 +864,7 @@ class RouterTests(unittest.TestCase):
                 "quote": quote, "role": "assertion", "rationale": "Assertion observes FIFO order.",
                 "limitations": ["No formal run performed."]}]}
         class FakeAdapter:
+            ai_policy = approved_test_policy()
             provider_id = assignment.provider_id; model_id = assignment.model_id; is_local = assignment.is_local
             def generate(self, task, materialized): return response
         def read_range(item):
