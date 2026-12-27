@@ -614,7 +614,7 @@ class AssumptionRefAndStaleTests(unittest.TestCase):
         import tempfile
         from bounded_solver import load_run, mark_stale_runs, save_run
         current = run_task(reach_task(), EXPRS, dict(tm=TM_SPEC))
-        older = dict(current, solverVersion='enum-0')
+        older = dict(current, solverVersion='enum-0', reproduction=dict(current['reproduction'], solverVersion='enum-0'))
         with tempfile.TemporaryDirectory() as folder:
             current_path = save_run(folder, current)
             older_path = save_run(folder, older)

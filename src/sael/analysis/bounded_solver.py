@@ -378,12 +378,19 @@ def reach(model, cancel=None):
     return finish('unknown' if undecided else 'unsat', witness=None)
 
 
+def _is_executed(result):
+    repro = result.get('reproduction')
+    return (isinstance(repro, dict) and repro.get('entry') in ('solve', 'reach', 'run_task') and 'task' in repro
+            and repro.get('inputDigest') == result.get('inputDigest')
+            and repro.get('solverVersion') == result.get('solverVersion'))
+
+
 def save_run(directory, result):
     """Persist a result with its reproduction steps; the same format for solve and reach results.
-    Every status is saved (a failed or undecided run is evidence too); nothing is saved as verified."""
-    if (not isinstance(result, dict) or result.get('status') not in STATUSES or 'reproduction' not in result
-            or 'solverVersion' not in result):
-        raise ValueError('Not a solver result')
+    Every status is saved (a failed or undecided run is evidence too); nothing is saved as verified.
+    A result whose reproduction does not match its own digest and version is refused as not executed."""
+    if not isinstance(result, dict) or result.get('status') not in STATUSES or not _is_executed(result):
+        raise ValueError('Not an executed solver result')
     folder = Path(directory)
     folder.mkdir(parents=True, exist_ok=True)
     target = folder / f"run-{result['inputDigest'][:16]}-{result['solverVersion']}-{result['status']}.json"
