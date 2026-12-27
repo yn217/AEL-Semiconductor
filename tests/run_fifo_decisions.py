@@ -164,6 +164,11 @@ def review_packet(report):
                       for row in oracle['rows']])
 
 
+def missing_tools(verilator, make):
+    """Check executables before creating a simulation workspace."""
+    return [name for name in (verilator, make) if not shutil.which(name)]
+
+
 def run(verilator, make, make_args=(), sva=False, mutations=False, mutation_ids=None, sva_control=False):
     sva = sva or sva_control
     inputs = input_digests(sva)
@@ -303,6 +308,17 @@ def main():
     args = parser.parse_args()
     if args.analysis_only and (args.compare or args.review_packet):
         parser.error('--compare and --review-packet need a simulator run')
+    if not args.analysis_only:
+        missing = missing_tools(args.verilator, args.make)
+        if missing:
+            report = dict(status="BLOCKED", passed=False, missingTools=missing, results=[],
+                          message="Install the required simulator/build tools or provide their executable paths.")
+            payload = json.dumps(report, ensure_ascii=False, indent=2) + "\n"
+            if args.report:
+                args.report.parent.mkdir(parents=True, exist_ok=True)
+                args.report.write_text(payload, encoding="utf8")
+            print(payload, end="")
+            return 2
     if args.analysis_only:
         report = dict(tool=None, results=[], passed=True)
     else:
