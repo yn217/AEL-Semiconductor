@@ -30,6 +30,13 @@ export function reviewFollowupText(followup){
   return (followup.overdue?'期限超過 · ':'保留 · ')+followup.due+' · 担当 '+followup.owner
 }
 
+export function reviewSummaryText(s){
+  if(!s||s.denominatorState!=='FIXED')return '期待集合が未確定、または失効しています。'
+  const rate=n=>typeof n==='number'?(n*100).toFixed(1)+'%':'算出不可'
+  return '期待 '+s.expected+' · 有効判断 '+s.valid+' · 承認 '+s.approved+' · 承認済み除外 '+s.excluded+
+    ' · 残件 '+s.remaining+' · 処理率 '+rate(s.processedRate)+' · 承認率 '+rate(s.approvalRate)
+}
+
 export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEvidence}){
   const d=document.createElement('dialog');d.className='decision-preview'
   d.style.cssText='width:min(1250px,94vw);max-width:94vw;max-height:90vh;overflow:auto'
@@ -37,7 +44,8 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
   d.innerHTML='<header><strong>人間レビュー</strong> <button data-close>閉じる</button></header>'+
     '<p>ローカルポリシーに登録された担当者による判断を記録します。閲覧だけでは承認されません。</p>'+
     '<label>範囲 <select data-scope></select></label> <label>指標 <select data-metric></select></label> '+
-    '<button data-load>取得</button><p role="status" data-status></p>'+
+    '<button data-load>取得</button> <button data-summary-read>全義務の集計</button>'+
+    '<p data-summary role="status"></p><p role="status" data-status></p>'+
     '<div style="display:grid;grid-template-columns:1fr 1fr;gap:1rem"><section style="max-height:50vh;overflow:auto">'+
     '<p>一覧内の上下キーで対象を移動できます。</p><div data-list></div><button data-prev>前のページ</button> <button data-next>次のページ</button></section>'+
     '<section><nav aria-label="レビュー対象の移動"><button data-item-prev>前の対象</button> <button data-item-next>次の対象</button></nav>'+
@@ -232,6 +240,7 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
     for(const c of data.cards)for(const s of c.snapshots)if(s.status==='PUBLISHED')opt(metric,s.snapshotId,c.family+' '+s.axis)
   }
   async function load(selectEdge,supplied=null){
+    $('[data-summary]').textContent=''
     const identity=JSON.stringify([snapshot.snapshotId,snapshot.profileId,sc.value,metric.value,offset])
     const previous=!selectEdge&&identity===queueIdentity&&chosen?{target:chosen.target,version:chosen.version}:null
     const list=$('[data-list]'),scroll=list.parentElement.scrollTop
@@ -321,6 +330,8 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
       if(scope!==sc.value||m!==metric.value||page!==queuePage)throw Error('対象範囲が変更されました。')
       const result=await post('commit',p)
       committed=true
+      $('[data-summary]').textContent=''
+      summarySeq++
       chosen.version=result.version;chosen.state=result.state
       const currentButton=[...$('[data-list]').querySelectorAll('button')][itemIndex]
       if(currentButton){currentButton.replaceChildren(document.createTextNode(chosen.target+' '),statusBadge(document,result.state))}
@@ -388,6 +399,20 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
         expected:r.expected?.length,approved:r.approved?.length,expectedSetDigest:r.expectedSetDigest,
         evidenceRefs:r.evidenceRefs},null,2)
     }catch(e){status.textContent=e.message}
+  }
+  let summarySeq=0
+  $('[data-summary-read]').onclick=async()=>{
+    const m=metric.value,s=sc.value,id=++summarySeq,loadId=seq
+    const out=$('[data-summary]')
+    if(!m||!s){out.textContent='範囲と指標を選択してください。';return}
+    out.textContent='集計中…'
+    try{
+      const r=await post('summary',{metric:m})
+      if(id===summarySeq&&loadId===seq&&m===metric.value&&s===sc.value){
+        const states=Object.entries(r.states||{}).map(([k,v])=>k+' '+v).join(' · ')
+        out.textContent=reviewSummaryText(r)+(states?' · '+states:'')
+      }
+    }catch(e){if(id===summarySeq&&loadId===seq)out.textContent=e.message}
   }
   $('[data-actor]').oninput=()=>{clear();remember()}
   for(const s of ['[data-reason]','[data-decision]','[data-due]','[data-owner]'])$(s).oninput=()=>{updateDefer();recordDraft()}

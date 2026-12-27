@@ -66,6 +66,10 @@ class HumanReviewStoreTest(unittest.TestCase):
                 result = reviews.bulk_approve(root, scope, "m", members, "alice", "checked", "batch",
                                               p["previewDigest"], True, ["T", "U"], True)
                 self.assertTrue(result["applied"])
+                summary = reviews.review_summary(root, scope, "m")
+                self.assertEqual((summary["expected"], summary["valid"], summary["approved"],
+                                  summary["excluded"], summary["remaining"]), (2, 2, 2, 0, 0))
+                self.assertEqual(summary["approvalRate"], 1)
                 self.assertEqual([r["version"] for r in reviews.read_page(root, scope, "m")["items"]], [1, 1])
                 self.assertTrue(all(not r["bulk"]["eligible"] for r in reviews.read_page(root, scope, "m")["items"]))
                 gate = reviews.gate_input(root, scope, "m", "GATE-014")
@@ -91,7 +95,7 @@ class HumanReviewStoreTest(unittest.TestCase):
             db.execute("INSERT INTO members VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                        (binding, "m", "T", 0, 1, 1, 0, 0, 0, 0, '["ref"]', "{}", 0, 0))
             db.close()
-            with patch.object(reviews.dashboard, "selected", return_value=(dict(status="PUBLISHED", family="COV-004"), True)):
+            with patch.object(reviews.dashboard, "selected", return_value=(dict(status="PUBLISHED", state="FIXED", family="COV-004"), True)):
                 with self.assertRaises(ValueError):
                     reviews.decide(root, scope, "m", "T", "alice", "DEFER", "waiting", 0, "defer")
                 defer = reviews.decide(root, scope, "m", "T", "alice", "DEFER", "waiting", 0, "defer",
@@ -114,5 +118,9 @@ class HumanReviewStoreTest(unittest.TestCase):
                                    due="2020-01-01", owner="bob")
                 reviews.decide(root, scope, "m", "T", "alice", "DEFER", "waiting", 3, "defer",
                                p["previewDigest"], True, due="2020-01-01", owner="bob")
+                summary = reviews.review_summary(root, scope, "m")
+                self.assertEqual((summary["expected"], summary["valid"], summary["approved"],
+                                  summary["remaining"]), (1, 1, 0, 1))
+                self.assertEqual(summary["states"], {"DEFERRED": 1})
                 followup = reviews.read_page(root, scope, "m")["items"][0]["followup"]
                 self.assertEqual(followup, dict(due="2020-01-01", owner="bob", overdue=True))

@@ -6391,6 +6391,8 @@ class Handler(BaseHTTPRequestHandler):
                     if body["operation"] == "page":
                         result = human_review_store.read_page(self.state.project, scope, p["metric"],
                             p.get("offset", 0), p.get("limit", 50))
+                    elif body["operation"] == "summary":
+                        result = human_review_store.review_summary(self.state.project, scope, p["metric"])
                     elif body["operation"] in ("preview", "commit"):
                         result = human_review_store.decide(self.state.project, scope, p["metric"], p["target"],
                             p["actor"], p["decision"], p["reason"], p["version"], p["key"],
