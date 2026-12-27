@@ -115,6 +115,8 @@ def check_memory_assignment(target_memories, assignments):
                 unknowns.append(dict(code="UNASSIGNED_UNDETERMINED", memoryRef=ref))
             else:
                 findings.append(dict(code="UNASSIGNED_MEMORY", memoryRef=ref))
+        elif _marker(assigned[ref].get("algorithmRef")):
+            unknowns.append(dict(code="ALGORITHM_UNKNOWN", memoryRef=ref))
         elif not assigned[ref].get("algorithmRef"):
             findings.append(dict(code="NO_ALGORITHM", memoryRef=ref))
     for ref in assigned:

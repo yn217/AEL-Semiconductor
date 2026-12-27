@@ -196,6 +196,8 @@ class DftUndeterminedMarkers(unittest.TestCase):
         self.assertEqual(d.memory_result(started=self.MARK, done=True, fail=False), d.UNKNOWN)
         self.assertEqual(d.check_memory_assignment(self.MARK, [])["status"], d.UNKNOWN)
         self.assertEqual(d.check_memory_assignment(["MEM-1"], [dict(memoryRef=self.MARK)])["status"], d.UNKNOWN)
+        r = d.check_memory_assignment(["MEM-1"], [dict(memoryRef="MEM-1", algorithmRef=self.MARK)])
+        self.assertEqual((r["status"], r["unknowns"][0]["code"]), (d.UNKNOWN, "ALGORITHM_UNKNOWN"))
 
     def test_marker_expectation_is_not_an_expectation(self):
         expectations = {event: f"exp-{event}" for event in d.MEMORY_EVENTS}
