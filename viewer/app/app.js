@@ -2542,9 +2542,16 @@ bindLazyButton(arbitrationButton,async()=>{
   const {setupArbitrationContract}=await import('../features/contracts/arbitration-contract.mjs')
   setupArbitrationContract(arbitrationButton,{request:fetch,snapshot,files})
 })
+const designDecisionsButton=document.createElement('button')
+designDecisionsButton.textContent='設計判断'
+arbitrationButton.after(designDecisionsButton)
+bindLazyButton(designDecisionsButton,async()=>{
+  const {setupDesignDecisions}=await import('../features/contracts/design-decision.mjs')
+  setupDesignDecisions(designDecisionsButton,{request:fetch,snapshot,jump:openAnalysisAnchor,files})
+},error=>{$('notice').textContent=error.message})
 const dftButton=document.createElement('button')
 dftButton.textContent='DFT契約'
-arbitrationButton.after(dftButton)
+designDecisionsButton.after(dftButton)
 bindLazyButton(dftButton,async()=>{
   const {setupDftContract}=await import('../features/contracts/dft-contract.mjs')
   setupDftContract(dftButton,{request:fetch,snapshot})

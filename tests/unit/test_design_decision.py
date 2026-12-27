@@ -2,6 +2,9 @@
 import copy
 import sys
 import unittest
+import json
+import tempfile
+from types import SimpleNamespace
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
@@ -74,6 +77,55 @@ class DesignDecision(unittest.TestCase):
     def test_empty_requirement_inventory_is_not_an_unchecked_inventory(self):
         row = dd.read_records([make()], iter(()))['rows'][0]
         self.assertEqual(row['unresolvedRequirementRefs'], ['REQ-FIFO-1'])
+
+    def test_reference_resolution_and_alternatives_are_exposed(self):
+        row = dd.read_records([make()], [{'id': 'REQ-FIFO-1'}], [])['rows'][0]
+        self.assertEqual(row['unresolvedSourceAnchorRefs'], ['ANC-1'])
+        self.assertEqual(row['question'], 'Write when full?')
+        self.assertEqual(row['alternatives'][1]['disposition'], 'rejected')
+        self.assertEqual(row['approval'], 'not_evaluated')
+        self.assertFalse(row['rationaleConfirmed'])
+        self.assertTrue(row['rationaleKnown'])
+
+    def test_cross_id_supersedes_marks_target_old(self):
+        newer = make(id='DD-NEW', supersedesRef={'id': 'DD-FIFO-FULL', 'revision': 1})
+        rows = dd.read_records([make(), newer])['rows']
+        self.assertEqual({r['id']: r['version'] for r in rows},
+                         {'DD-FIFO-FULL': 'superseded', 'DD-NEW': 'current'})
+
+    def test_cross_id_cycle_and_component_mismatch_are_not_displayed(self):
+        first = make(supersedesRef={'id': 'DD-OTHER', 'revision': 1})
+        second = make(id='DD-OTHER', supersedesRef={'id': 'DD-FIFO-FULL', 'revision': 1})
+        result = dd.read_records([first, second])
+        self.assertEqual(result['rows'], [])
+        self.assertEqual(len(result['diagnostics']), 2)
+        second = make(id='DD-OTHER', componentRef='OTHER')
+        result = dd.read_records([first, second])
+        self.assertEqual([r['id'] for r in result['rows']], ['DD-OTHER'])
+
+    def test_read_endpoint_checks_snapshot_and_resolves_project_records(self):
+        from sael.server.api_read import View
+        view = View.__new__(View)
+        view.snapshot, view.key = 'snap', b'key'
+        view.model = SimpleNamespace(profile='RTL', diagnostics=[], anchor_spans={'ANC-1': {}})
+        view.records = {'REQ-FIFO-1': {'kind': 'Requirement', 'id': 'REQ-FIFO-1'},
+                        'ANC-1': {'kind': 'Anchor', 'id': 'ANC-1'}}
+        query = dict(profile='RTL', snapshot='snap', records=json.dumps([make()]))
+        status, result = view.get('/api/v1/design-decisions', query)
+        self.assertEqual(status, 200)
+        self.assertEqual(result['data']['rows'][0]['unresolvedSourceAnchorRefs'], [])
+        self.assertTrue(result['data']['candidateOnly'])
+        self.assertEqual(view.get('/api/v1/design-decisions', dict(query, snapshot='old'))[0], 409)
+        self.assertEqual(view.get('/api/v1/design-decisions', dict(query, records='{'))[0], 400)
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'decisions.json'
+            path.write_text(json.dumps(make()), encoding='utf8')
+            view._source = lambda _: SimpleNamespace(path=path, lines=1, read=lambda *_: [path.read_text(encoding='utf8')])
+            status, result = view.get('/api/v1/design-decisions', dict(profile='RTL', snapshot='snap', artifact='ART-DD'))
+            self.assertEqual(status, 200)
+            self.assertEqual(result['data']['artifactId'], 'ART-DD')
+            self.assertEqual(result['data']['rows'][0]['decision'], 'Reject write')
+            self.assertEqual(view.get('/api/v1/design-decisions', dict(query, artifact='ART-DD'))[0], 400)
 
 
 if __name__ == "__main__":

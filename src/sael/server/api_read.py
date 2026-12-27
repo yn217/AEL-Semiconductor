@@ -380,6 +380,32 @@ class View:
                 following = cursor(offset + limit)
             data = dict({k: v for k, v in built.items() if k != "pages"}, snapshotId=self.snapshot, profileId=m.profile, contentHash=source.hash,
                         complete=built["complete"] and not unavailable, unavailableArtifacts=unavailable, units=units)
+        elif route == "design-decisions":
+            # Explicit candidate input only. This endpoint never writes requirements or grants approval.
+            from sael.core.design_decision import read_records
+            artifact = p.get("artifact")
+            require(not (artifact and "records" in p), 400, "Choose an artifact or inline records")
+            if artifact:
+                source = self._source(artifact)
+                require(source.path.suffix.lower() == ".json" and source.lines <= 2000
+                        and source.path.stat().st_size <= 1024 * 1024, 422, "Expected a bounded JSON artifact")
+                raw = "\n".join(line for first in range(1, source.lines + 1, PAGE)
+                                for line in source.read(first, PAGE))
+            else:
+                raw = p.get("records", "[]")
+                require(len(raw) <= 16000, 400, "Design decision input exceeds limit")
+            try:
+                decisions = json.loads(raw)
+            except ValueError:
+                raise RequestError(400, "Invalid design decision JSON")
+            if artifact and isinstance(decisions, dict):
+                decisions = [decisions]
+            require(isinstance(decisions, list) and len(decisions) <= 100, 400, "Expected up to 100 decisions")
+            data = read_records(decisions,
+                (r for r in self.records.values() if r["kind"] == "Requirement" and r["id"] not in getattr(self, "denied", ())),
+                (r for r in self.records.values() if r["kind"] == "Anchor" and r["id"] in m.anchor_spans
+                 and r["id"] not in getattr(self, "denied", ())))
+            data.update(snapshot=self.snapshot, profile=m.profile, candidateOnly=True, artifactId=artifact)
         elif route == "arbitration-contract":
             # Candidate contract (docs/43 9.4); read-only, judged by the Core.
             import arbitration_contract

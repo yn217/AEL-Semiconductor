@@ -239,6 +239,7 @@ LEGACY_URLS = frozenset({
     "/anchor-scroll-sync.mjs",
     "/antecedent-coverage.mjs",
     "/app.js",
+    "/design-decision.mjs",
     "/arbitration-contract.mjs",
     "/artifact-catalog.mjs",
     "/artifact-tabs.js",
