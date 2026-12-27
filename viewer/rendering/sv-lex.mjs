@@ -90,19 +90,34 @@ export function unpackSvAnalysis({states,offsets,data}){
   return {states,tokens}
 }
 
-export function renderSvSlice(text,tokens,start,end,escape){
+// Reuse the token cursor when a source row is split into ordered trace spans.
+// Random or overlapping slices still seek independently.
+export function createSvSliceRenderer(text,tokens,escape){
   const packed=ArrayBuffer.isView(tokens), count=packed?tokens.length/3:tokens.length
   const tokenEnd=i=>packed?tokens[i*3+1]:tokens[i].end
-  let lo=0,hi=count
-  while(lo<hi){const mid=(lo+hi)>>>1;if(tokenEnd(mid)<=start)lo=mid+1;else hi=mid}
-  let cursor=start, html=''
-  for(let i=lo;i<count;i++){
-    const token=packed?null:tokens[i], begin=packed?tokens[i*3]:token.start
-    if(begin>=end)break
-    const kind=packed?tokenKinds[tokens[i*3+2]]:token.kind
-    const a=Math.max(cursor,begin), b=Math.min(end,tokenEnd(i))
-    html+=escape(text.slice(cursor,a))+'<span class="sv-'+kind+'">'+escape(text.slice(a,b))+'</span>'
-    cursor=b
+  let next=0, previousEnd=Infinity
+  return (start,end)=>{
+    if(start<previousEnd){
+      let lo=0,hi=count
+      while(lo<hi){const mid=(lo+hi)>>>1;if(tokenEnd(mid)<=start)lo=mid+1;else hi=mid}
+      next=lo
+    }
+    while(next<count&&tokenEnd(next)<=start)next++
+    let cursor=start,html=''
+    for(let i=next;i<count;i++){
+      const token=packed?null:tokens[i], begin=packed?tokens[i*3]:token.start
+      if(begin>=end)break
+      const kind=packed?tokenKinds[tokens[i*3+2]]:token.kind
+      const a=Math.max(cursor,begin), b=Math.min(end,tokenEnd(i))
+      html+=escape(text.slice(cursor,a))+'<span class="sv-'+kind+'">'+escape(text.slice(a,b))+'</span>'
+      cursor=b
+      if(tokenEnd(i)<=end)next=i+1
+    }
+    previousEnd=end
+    return html+escape(text.slice(cursor,end))
   }
-  return html+escape(text.slice(cursor,end))
+}
+
+export function renderSvSlice(text,tokens,start,end,escape){
+  return createSvSliceRenderer(text,tokens,escape)(start,end)
 }
