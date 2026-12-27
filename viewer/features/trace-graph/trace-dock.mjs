@@ -53,7 +53,7 @@ export function setupTraceDock({loadPage,loadSources,loadEvidence,jump,review}){
     }
   }
   const label={approved:'承認済み',proposed:'候補',stale:'失効',rejected:'却下'}
-  let owner=null, offset=0, total=0, controller=null, sourceController=null, selected=null, items=[], rowButtons=[], needsPage=true
+  let owner=null, offset=0, total=0, controller=null, sourceController=null, selected=null, items=[], rowButtons=[], needsPage=true, counts=null
   function cancelSources(){sourceController?.abort();sourceController=null}
   const node=(tag,text)=>{const n=document.createElement(tag);n.textContent=text;return n}
   function inspect(item,index){
@@ -122,7 +122,8 @@ export function setupTraceDock({loadPage,loadSources,loadEvidence,jump,review}){
     }
     if(!items.length){const tr=node('tr',''), td=node('td','該当する関連付けはありません。')
       td.colSpan=4;tr.append(td);tbody.append(tr)}
-    dock.querySelector('[data-trace-count]').textContent=(owner?.id||'')+' · '+total+' 範囲'
+    dock.querySelector('[data-trace-count]').textContent=(owner?.id||'')+' · '+total+' 範囲'+
+      (counts?' · '+Object.entries(label).map(([key,name])=>name+' '+counts[key]).join(' / '):'')
     dock.querySelector('[data-trace-page]').textContent=total?(offset+1)+'–'+Math.min(offset+100,total)+' / '+total:'0'
     prev.disabled=offset===0;next.disabled=offset+100>=total
   }
@@ -132,13 +133,13 @@ export function setupTraceDock({loadPage,loadSources,loadEvidence,jump,review}){
     needsPage=false
     controller?.abort();controller=new AbortController()
     const signal=controller.signal
-    items=[];selected=null;renderRows()
+    items=[];selected=null;counts=null;renderRows()
     detail.textContent='関連付けを取得中…'
     prev.disabled=true;next.disabled=true
     try{
       const result=await loadPage(owner.id,start,filter.value,signal,query)
       if(signal.aborted)return
-      offset=start;total=result.total;items=result.items;selected=null
+      offset=start;total=result.total;items=result.items;counts=result.counts||null;selected=null
       detail.textContent='関連付けを選択してください。';renderRows()
     }catch(error){
       if(!signal.aborted){
@@ -170,7 +171,7 @@ export function setupTraceDock({loadPage,loadSources,loadEvidence,jump,review}){
     if(owner?.id===requirement?.id)return
     cancelSources()
     controller?.abort();controller=null
-    owner=requirement;offset=0;total=0;items=[];selected=null;needsPage=true
+    owner=requirement;offset=0;total=0;items=[];selected=null;counts=null;needsPage=true
     detail.textContent='関連付けを選択してください。';renderRows()
     if(!body.hidden&&active===0)page(0)
   }

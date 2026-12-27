@@ -22,6 +22,15 @@ class TraceDockTest(unittest.TestCase):
                              anchors=[dict(anchorId="ANC", role="guard")]))
         self.index = BrowseIndex(rows)
 
+    def test_state_counts_cover_all_matching_ranges(self):
+        page = self.index.trace_dock_page("REQ", 0, "stale")
+        self.assertEqual(page["counts"]["all"], 205)
+        self.assertEqual(page["counts"]["stale"], page["total"])
+        filtered = self.index.trace_dock_page("REQ", 0, "all", "TR-204")
+        self.assertEqual(filtered["counts"]["all"], filtered["total"])
+        self.assertEqual(sum(filtered["counts"][state] for state in
+                             ("approved", "proposed", "stale", "rejected")), filtered["total"])
+
     def test_filter_and_paging_include_inactive_without_affecting_follow(self):
         first = self.index.trace_dock_page("REQ", 0, "stale")
         second = self.index.trace_dock_page("REQ", 100, "stale")

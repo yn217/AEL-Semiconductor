@@ -5052,7 +5052,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(raw, compressed_data=zipped)
             return self.error(409,"Snapshot changed")
         if self.path.startswith("/api/v1/"):
-            from api_read import View
+            from sael.server.api_read import View
             url = urlsplit(self.path)
             generic_job_route = re.fullmatch(r"/api/v1/jobs/([A-Za-z0-9_-]{1,128})", url.path)
             if generic_job_route:

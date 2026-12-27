@@ -1438,7 +1438,7 @@ class BrowseIndex:
                 artifact={k: artifact.get(k) for k in ("id", "path", "revision")} if artifact else None,
                 trace={k: trace.get(k) for k in
                        ("id", "reviewState", "rationale", "relation", "origin", "revision", "scope", "from", "to")}))
-        return dict(items=items, total=total, offset=start)
+        return dict(items=items, total=total, offset=start, counts=dict(index["counts"]))
 
     def _iter_reason_refs(self, rid, anchor):
         queue, visited = [rid], {rid}

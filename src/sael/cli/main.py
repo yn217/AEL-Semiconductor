@@ -227,7 +227,7 @@ def contract(m, selection):
 
 
 def inspect(m, entity, field, depth, limit):
-    from api_read import View
+    from sael.server.api_read import View
     if not (0 <= depth <= 32 and 1 <= limit <= 500):
         raise ValueError("expected depth 0..32, limit 1..500")
     view = View(m)
