@@ -9,7 +9,7 @@ module never reports 'explored'. Candidates carry the 33-35 combination operands
 from hashlib import sha256
 import json
 
-from datapath_numeric import shift_right_nearest_even
+from datapath_numeric import ERROR_METRICS, shift_right_nearest_even
 
 CHANNELS = ('value', 'valid', 'tag', 'hold', 'exception')
 
@@ -149,12 +149,12 @@ def _numeric_candidates(spec):
               'rounding needs integer shift >= 1')
         s = rounding['shift']
         half = 1 << (s - 1)
-        signed = operand['signed'] if operand else True
+        signs = (1, -1) if operand and operand['signed'] else (1,)
         seen = set()
         for q in (0, 1, 2):
             tie = q * (1 << s) + half
             for delta in (-1, 0, 1):
-                for sign in ((1, -1) if signed else (1,)):
+                for sign in signs:
                     v = sign * (tie + delta)
                     if v in seen:
                         continue
@@ -183,6 +183,14 @@ def _numeric_candidates(spec):
             _need(rule is None or isinstance(rule, dict), rule_key + ' must be an object')
             expect = {k: rule[k] for k in CHANNELS if k in rule} if rule else {}
             add(kind, dict(rule=rule_key, stated=bool(expect)), ops, expect)
+
+    budget = spec.get('errorBudget')
+    if budget is not None:
+        _need(isinstance(budget, dict) and budget.get('metric') in ERROR_METRICS,
+              'errorBudget needs metric abs, rel, ulp or bit_exact')
+        add('error_metric', dict(metric=budget['metric']), ['result'], {})
+        if budget['metric'] == 'rel':
+            add('zero_reference', dict(reference=0, policy=budget.get('zeroReferencePolicy')), ['result'], {})
     return sorted(out, key=lambda r: (r['kind'], json.dumps(r['scope'], sort_keys=True)))
 
 

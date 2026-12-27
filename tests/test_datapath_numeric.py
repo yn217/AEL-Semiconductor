@@ -1,6 +1,7 @@
 import subprocess
 import sys
 import unittest
+from fractions import Fraction
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -73,10 +74,10 @@ class DatapathNumeric(unittest.TestCase):
     def test_d01_int8_sum_needs_18_bits(self):
         self.assertEqual(d.sum_of_products_width(8, 4, True), 18)
         v = [(-128, -128)] * 4
-        self.assertEqual(d.check_sum_of_products(8, 4, 18, v)["mathValue"], 65536)
-        r = d.check_sum_of_products(8, 4, 16, v)
+        self.assertEqual(d.check_sum_of_products(8, 4, 18, v, signed=True)["mathValue"], 65536)
+        r = d.check_sum_of_products(8, 4, 16, v, signed=True)
         self.assertEqual((r["status"], r["overflow"]), ("fail", True))
-        self.assertEqual(d.check_sum_of_products(8, 4, 18, v)["status"], "pass")
+        self.assertEqual(d.check_sum_of_products(8, 4, 18, v, signed=True)["status"], "pass")
 
     def test_d02_nearest_even(self):
         self.assertEqual([d.round_shift_nearest_even(x, 1) for x in (3, 5, -3, -5)], [2, 2, -2, -2])
@@ -118,18 +119,65 @@ class DatapathNumeric(unittest.TestCase):
         self.assertEqual((mac["sumWidth"], mac["sumSigned"]), (18, False))
 
     def test_sum_of_products_unknown_when_vector_inconsistent(self):
-        self.assertEqual(d.check_sum_of_products(8, 1, 32, [(1000, 1000), (1, 1)])["status"], "unknown")
-        self.assertEqual(d.check_sum_of_products(8, 2, 32, [(1, 1)])["status"], "unknown")
-        self.assertEqual(d.check_sum_of_products(8, 1, 32, [(1, 1, 1)])["status"], "unknown")
-        self.assertEqual(d.check_sum_of_products(8, 1, 32, [(1, 1)])["status"], "pass")
+        self.assertEqual(d.check_sum_of_products(8, 1, 32, [(1000, 1000), (1, 1)], signed=True)["status"], "unknown")
+        self.assertEqual(d.check_sum_of_products(8, 2, 32, [(1, 1)], signed=True)["status"], "unknown")
+        self.assertEqual(d.check_sum_of_products(8, 1, 32, [(1, 1, 1)], signed=True)["status"], "unknown")
+        self.assertEqual(d.check_sum_of_products(8, 1, 32, [(1, 1)], signed=True)["status"], "pass")
+
+    def test_sum_of_products_unknown_when_signedness_or_width_missing(self):
+        v = [(1, 1)]
+        for signed in (None, "yes", 1):
+            self.assertEqual(d.check_sum_of_products(8, 1, 32, v, signed=signed)["status"], "unknown", signed)
+        self.assertEqual(d.check_sum_of_products(8, 1, 32, v)["status"], "unknown")
+        self.assertEqual(d.check_sum_of_products(None, 1, 32, v, signed=True)["status"], "unknown")
+        self.assertEqual(d.check_sum_of_products(8, 1, None, v, signed=True)["status"], "unknown")
+        self.assertEqual(d.check_sum_of_products(8, None, 32, v, signed=True)["status"], "unknown")
+
+    def test_sum_of_products_unsigned_operands(self):
+        v = [(200, 200)] * 4
+        self.assertEqual(d.check_sum_of_products(8, 4, 19, v, signed=False)["status"], "pass")
+        r = d.check_sum_of_products(8, 4, 18, v, signed=False)
+        self.assertEqual((r["status"], r["requiredWidth"], r["overflow"]), ("fail", 19, True))
+        self.assertEqual(d.check_sum_of_products(8, 4, 19, [(256, 1)], signed=False)["status"], "unknown")
+        self.assertEqual(d.check_sum_of_products(8, 4, 19, [(-1, 1)] * 4, signed=False)["status"], "unknown")
 
     def test_sum_of_products_rejects_invalid_structure(self):
         with self.assertRaises(ValueError):
-            d.check_sum_of_products(8, 0, 32, [])
+            d.check_sum_of_products(8, 0, 32, [], signed=True)
         with self.assertRaises(ValueError):
-            d.check_sum_of_products(0, 1, 32, [(1, 1)])
+            d.check_sum_of_products(0, 1, 32, [(1, 1)], signed=True)
         with self.assertRaises(ValueError):
-            d.check_sum_of_products(8, 1, 0, [(1, 1)])
+            d.check_sum_of_products(8, 1, 0, [(1, 1)], signed=True)
+
+    def test_error_metrics_judge_maximum_not_mean(self):
+        pairs = [(0, 0)] * 9 + [(10, 0)]
+        self.assertEqual(d.check_error("abs", pairs, 5)["status"], "fail")
+        self.assertEqual(d.check_error("abs", pairs, 10)["status"], "pass")
+        self.assertEqual(d.check_error("abs", [(3, 3)], 0)["status"], "pass")
+        self.assertEqual(d.check_error("abs", [(4, 3)], 0)["status"], "fail")
+
+    def test_relative_error_with_zero_reference_is_unknown(self):
+        self.assertEqual(d.check_error("rel", [(101, 100)], Fraction(1, 50))["status"], "pass")
+        self.assertEqual(d.check_error("rel", [(102, 100)], Fraction(1, 50))["status"], "pass")
+        self.assertEqual(d.check_error("rel", [(103, 100)], Fraction(1, 50))["status"], "fail")
+        self.assertEqual(d.check_error("rel", [(1, 0)], 1)["status"], "unknown")
+        self.assertEqual(d.check_error("rel", [(-99, -100)], Fraction(1, 50))["maxError"], Fraction(1, 100))
+
+    def test_ulp_and_bit_exact(self):
+        self.assertEqual(d.check_error("ulp", [(5, 3)], 1, ulp=2)["status"], "pass")
+        self.assertEqual(d.check_error("ulp", [(6, 3)], 1, ulp=2)["status"], "fail")
+        self.assertEqual(d.check_error("ulp", [(6, 3)], 1)["status"], "unknown")
+        self.assertEqual(d.check_error("bit_exact", [(7, 7)], None)["status"], "pass")
+        self.assertEqual(d.check_error("bit_exact", [(7, 6)], None)["status"], "fail")
+        self.assertEqual(d.check_error("bit_exact", [(7, 7)], 0)["status"], "unknown")
+
+    def test_error_inputs_outside_definition_are_unknown(self):
+        self.assertEqual(d.check_error("mean", [(1, 1)], 1)["status"], "unknown")
+        self.assertEqual(d.check_error("abs", [], 1)["status"], "unknown")
+        self.assertEqual(d.check_error("abs", [(1.5, 1)], 1)["status"], "unknown")
+        self.assertEqual(d.check_error("abs", [(1, 1)], -1)["status"], "unknown")
+        self.assertEqual(d.check_error("abs", [(1, 1)], True)["status"], "unknown")
+        self.assertEqual(d.check_error("abs", [(1, 1)], None)["status"], "unknown")
 
     def test_stage_table_unknown_width(self):
         rows = d.stage_table([{"id": "s1", "inputRefs": ["a", "b"], "outputRefs": []}], {"a": {"width": 8}})

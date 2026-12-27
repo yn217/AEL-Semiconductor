@@ -2,6 +2,8 @@
 
 Pure functions. Insufficient evidence returns UNKNOWN, never a guessed value.
 """
+from fractions import Fraction
+
 UNKNOWN = "unknown"
 UNEVALUATED = "unevaluated"
 
@@ -151,10 +153,15 @@ def round_shift_nearest_even(value, shift):
 
 
 
-def check_sum_of_products(operand_width, terms, accumulator_width, values):
-    """Compare an accumulator width and mathematical sum for a vector; inconsistent vectors are unknown."""
-    needed = sum_of_products_width(operand_width, terms, True)
-    lo_operand, hi_operand = signed_range(operand_width)
+def check_sum_of_products(operand_width, terms, accumulator_width, values, signed=None):
+    """Compare an accumulator width and mathematical sum for a vector.
+
+    Operand signedness and widths must be given; missing or inconsistent evidence is unknown.
+    """
+    if (type(signed) is not bool or operand_width is None or accumulator_width is None or terms is None):
+        return {"status": UNKNOWN, "reason": "operand signedness, widths or terms not specified"}
+    needed = sum_of_products_width(operand_width, terms, signed)
+    lo_operand, hi_operand = signed_range(operand_width, signed)
     if (not isinstance(values, (list, tuple)) or len(values) != terms or
             any(not isinstance(pair, (tuple, list)) or len(pair) != 2 or
                 any(not _is_int(v) or not lo_operand <= v <= hi_operand for v in pair) for pair in values)):
@@ -164,6 +171,39 @@ def check_sum_of_products(operand_width, terms, accumulator_width, values):
     return {"status": "pass" if lo <= total <= hi and accumulator_width >= needed else "fail",
             "requiredWidth": needed, "mathValue": total, "accumulatorWidth": accumulator_width,
             "overflow": not lo <= total <= hi}
+
+
+ERROR_METRICS = ("abs", "rel", "ulp", "bit_exact")
+
+
+def check_error(metric, pairs, limit, ulp=None):
+    """Judge the maximum error over integer (actual, reference) pairs; a mean is never used.
+
+    A relative error against a zero reference has no adopted rule, so it is unknown.
+    """
+    if metric not in ERROR_METRICS or not isinstance(pairs, (list, tuple)) or not pairs:
+        return {"status": UNKNOWN, "reason": "metric or pairs not specified"}
+    if any(not isinstance(p, (tuple, list)) or len(p) != 2 or not all(_is_int(v) for v in p) for p in pairs):
+        return {"status": UNKNOWN, "reason": "pairs must be integer (actual, reference)"}
+    if metric == "bit_exact":
+        if limit is not None:
+            return {"status": UNKNOWN, "reason": "bit_exact takes no limit"}
+        return {"status": "pass" if all(a == r for a, r in pairs) else "fail", "metric": metric,
+                "maxError": max(abs(a - r) for a, r in pairs)}
+    if not (_is_int(limit) or isinstance(limit, Fraction)) or limit < 0:
+        return {"status": UNKNOWN, "reason": "limit must be a non-negative number"}
+    if metric == "abs":
+        scaled = [abs(a - r) for a, r in pairs]
+    elif metric == "ulp":
+        if not _is_int(ulp) or ulp <= 0:
+            return {"status": UNKNOWN, "reason": "ulp size not specified"}
+        scaled = [Fraction(abs(a - r), ulp) for a, r in pairs]
+    else:
+        if any(r == 0 for _, r in pairs):
+            return {"status": UNKNOWN, "reason": "relative error with zero reference: rule not adopted"}
+        scaled = [Fraction(abs(a - r), abs(r)) for a, r in pairs]
+    worst = max(scaled)
+    return {"status": "pass" if worst <= limit else "fail", "metric": metric, "maxError": worst}
 
 
 def float_condition(fmt, supported):

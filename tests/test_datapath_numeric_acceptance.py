@@ -55,14 +55,14 @@ class NumD01MultiplyAccumulate(unittest.TestCase):
     def test_int18_accumulator_holds_65536(self):
         m = dn()
         self.assertEqual(m.sum_of_products_width(8, 4, True), 18)
-        r = m.check_sum_of_products(8, 4, 18, self.V)
+        r = m.check_sum_of_products(8, 4, 18, self.V, signed=True)
         self.assertEqual(r['mathValue'], 65536)
         self.assertFalse(r['overflow'])
         self.assertEqual(r['status'], 'pass')
 
     def test_int16_accumulator_fault_is_detected(self):
         m = dn()
-        r = m.check_sum_of_products(8, 4, 16, self.V)
+        r = m.check_sum_of_products(8, 4, 16, self.V, signed=True)
         self.assertTrue(r['overflow'])
         self.assertEqual(r['status'], 'fail')
         self.assertNotEqual(m.wrap(r['mathValue'], 16, True), 65536)

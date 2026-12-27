@@ -217,6 +217,26 @@ class ProfileVersionTest(unittest.TestCase):
             dict(id='OB-1', profileId='x', requirementId='R', acceptanceId='A')]})
         self.assertEqual(map_numeric_candidates(other, reg)['mapped'], {})
 
+    def test_error_metric_and_zero_reference_are_enumerated(self):
+        rel = numeric_candidates(dict(SPEC, errorBudget=dict(metric='rel', limit=1, zeroReferencePolicy='unknown')))
+        self.assertEqual(len(pick(rel, 'error_metric', metric='rel')), 1)
+        zero = pick(rel, 'zero_reference')
+        self.assertEqual(len(zero), 1)
+        self.assertTrue(all(c['expectations']['value']['state'] == 'unknown' for c in zero))
+        abs_only = numeric_candidates(dict(SPEC, errorBudget=dict(metric='abs', limit=1)))
+        self.assertEqual(pick(abs_only, 'zero_reference'), [])
+
+    def test_invalid_error_budget_is_rejected(self):
+        for bad in (dict(metric='mean'), dict(metric=None), 'abs'):
+            with self.assertRaises(ValueError):
+                numeric_candidates(dict(SPEC, errorBudget=bad))
+
+    def test_rounding_without_operand_enumerates_no_negative_inputs(self):
+        items = numeric_candidates(dict(rounding=dict(shift=1, mode='nearest_even'), sourceAnchors=['A-1']))
+        inputs = [c['scope']['input'] for c in pick(items, 'rounding_tie')]
+        self.assertTrue(inputs)
+        self.assertTrue(all(v >= 0 for v in inputs))
+
 
 if __name__ == '__main__':
     unittest.main()
