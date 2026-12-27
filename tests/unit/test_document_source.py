@@ -45,6 +45,19 @@ class DocumentTests(unittest.TestCase):
                 with self.assertRaises(source_index.Changed):
                     docs.extract(path)
 
+    def test_docx_moved_from_text_is_not_current_requirement(self):
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'tracked.docx'
+            with zipfile.ZipFile(path, 'w') as archive:
+                archive.writestr('word/document.xml',
+                    '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+                    '<w:body><w:p><w:moveFrom><w:r><w:t>OLD TEXT</w:t></w:r></w:moveFrom></w:p>'
+                    '<w:p><w:moveTo><w:r><w:t>NEW TEXT</w:t></w:r></w:moveTo></w:p></w:body></w:document>')
+            text, provenance = docs.extract(path)
+            self.assertNotIn(b'OLD TEXT', text)
+            self.assertIn(b'NEW TEXT', text)
+            self.assertEqual(len(provenance['locations']), 2)
+
     def test_verified_hashes_deduplicate_and_handle_missing(self):
         with TemporaryDirectory() as tmp:
             path = Path(tmp) / "source.pdf"
