@@ -591,7 +591,11 @@ def candidate_schema():
         branches.append({"if": {"properties": {"kind": {"const": kind}}},
                          "then": {"required": list(required), "properties": kind_props}})
     ref = {"type": "object", "required": ["layer", "id"], "additionalProperties": False,
-           "properties": {"layer": {"enum": list(LAYERS)}, "id": {"type": "string", "minLength": 1}}}
+           "dependentRequired": {"snapshotId": ["profileId"], "profileId": ["snapshotId"]},
+           "properties": {"layer": {"enum": list(LAYERS)}, "id": id_ref,
+                          "snapshotId": id_ref, "profileId": id_ref},
+           "allOf": [{"if": {"properties": {"layer": {"const": "intent"}}},
+                      "then": {"not": {"required": ["snapshotId"]}}}]}
     defs = {
         "ref": ref,
         "node": {"type": "object", "required": ["id", "kind", "layer"],
@@ -715,8 +719,25 @@ class IRStore:
         self._nodes[key] = copy.deepcopy(node)
         return key
 
-    def get(self, layer, node_id):
-        key = self._single(layer, node_id)
+    def _resolve_ref(self, ref):
+        if not isinstance(ref, dict) or not set(ref) <= {"layer", "id", "snapshotId", "profileId"}:
+            raise IRError("参照は layer と id を持つ object が必要")
+        layer, node_id = ref.get("layer"), ref.get("id")
+        if layer not in LAYERS or not _is_id(node_id):
+            raise IRError("参照の layer/id が不正")
+        scoped = "snapshotId" in ref or "profileId" in ref
+        if scoped:
+            if layer == "intent" or not _is_id(ref.get("snapshotId")) or not _is_id(ref.get("profileId")):
+                raise IRError("解析参照には snapshotId と profileId の両方が必要")
+            key = (layer, ref["snapshotId"], ref["profileId"], node_id)
+            return key if key in self._nodes else None
+        return self._single(layer, node_id)
+
+    def get(self, layer, node_id, snapshot_id=None, profile_id=None):
+        ref = {"layer": layer, "id": node_id}
+        if snapshot_id is not None or profile_id is not None:
+            ref.update(snapshotId=snapshot_id, profileId=profile_id)
+        key = self._resolve_ref(ref)
         return copy.deepcopy(self._nodes[key]) if key else None
 
     def same_id(self, node_id):
@@ -738,7 +759,7 @@ class IRStore:
         refs = []
         for k in ("fromRef", "toRef"):
             r = mapping.get(k)
-            key = self._single(r.get("layer"), r.get("id")) if isinstance(r, dict) else None
+            key = self._resolve_ref(r)
             if key is None:
                 raise IRError(f"{k} が存在しないノードを指す")
             refs.append(self._nodes[key])
@@ -759,12 +780,22 @@ class IRStore:
             raise IRError("構造一致を機能一致として確定できない")
         if any(f in mapping for f in APPROVAL_FIELDS):
             raise IRError("MappingCandidate に承認フラグを付けない")
-        self._mappings[mid] = copy.deepcopy(dict(mapping, kind="MappingCandidate", functionalMatch=fm))
+        stored = copy.deepcopy(dict(mapping, kind="MappingCandidate", functionalMatch=fm))
+        for field, node in zip(("fromRef", "toRef"), refs):
+            if node["layer"] in ANALYSIS_LAYERS:
+                stored[field].update(snapshotId=node["snapshotId"], profileId=node["profileId"])
+        self._mappings[mid] = stored
         return mid
 
-    def mappings_for(self, layer, node_id):
+    def mappings_for(self, layer, node_id, snapshot_id=None, profile_id=None):
+        ref = {"layer": layer, "id": node_id}
+        if snapshot_id is not None or profile_id is not None:
+            ref.update(snapshotId=snapshot_id, profileId=profile_id)
+        key = self._resolve_ref(ref)
+        if key is None:
+            return []
         return [copy.deepcopy(m) for m in self._mappings.values()
-                if any((m[k]["layer"], m[k]["id"]) == (layer, node_id) for k in ("fromRef", "toRef"))]
+                if any(self._resolve_ref(m[k]) == key for k in ("fromRef", "toRef"))]
 
 
 def id_scope(layer):

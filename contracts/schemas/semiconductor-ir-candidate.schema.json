@@ -134,6 +134,14 @@
         "id"
       ],
       "additionalProperties": false,
+      "dependentRequired": {
+        "snapshotId": [
+          "profileId"
+        ],
+        "profileId": [
+          "snapshotId"
+        ]
+      },
       "properties": {
         "layer": {
           "enum": [
@@ -145,9 +153,35 @@
         },
         "id": {
           "type": "string",
-          "minLength": 1
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+        },
+        "snapshotId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+        },
+        "profileId": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
         }
-      }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "layer": {
+                "const": "intent"
+              }
+            }
+          },
+          "then": {
+            "not": {
+              "required": [
+                "snapshotId"
+              ]
+            }
+          }
+        }
+      ]
     },
     "node": {
       "type": "object",
