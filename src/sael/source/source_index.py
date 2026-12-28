@@ -1660,6 +1660,9 @@ def _global_source_page(catalog, sources, term, index=0, line=1, column=1, cance
 
 _indexed_lock = threading.Lock()
 _indexed_builds = {}
+# Large files require a full validation scan. Bound distinct simultaneous scans
+# while retaining per-file single-flight sharing.
+_indexed_build_slots = threading.BoundedSemaphore(4)
 _indexed_sources = OrderedDict()
 _indexed_bytes = 0
 INDEXED_CACHE_BYTES = 64 * LIMIT
@@ -1688,8 +1691,9 @@ def indexed(path, stamp):
     if not owner:
         return future.result()
     try:
-        result = Source(path, stamp)
-        weight = indexed_weight(result)
+        with _indexed_build_slots:
+            result = Source(path, stamp)
+            weight = indexed_weight(result)
     except BaseException as error:
         with _indexed_lock:
             _indexed_builds.pop(key, None)
