@@ -29,7 +29,14 @@ def f1(recall, precision):
     r, p = recall['value'], precision['value']
     if r is None or p is None:
         return {'value': None, 'state': 'NA', 'reason': 'recall or precision is NA'}
-    return {'value': 0.0 if r + p == 0 else 2 * r * p / (r + p), 'state': 'VALIDATED'}
+    def harmonic(a, b):
+        return 0.0 if a + b == 0 else 2 * a * b / (a + b)
+    result = {'value': harmonic(r, p), 'state': 'VALIDATED'}
+    if recall['state'] == 'UNRESOLVED' or precision['state'] == 'UNRESOLVED':
+        result.update(state='UNRESOLVED',
+                      lower=harmonic(recall.get('lower', r), precision.get('lower', p)),
+                      upper=harmonic(recall.get('upper', r), precision.get('upper', p)))
+    return result
 
 
 def evaluate(gold, extracted, matches, run_id='EVR', dataset='GOLD'):
@@ -44,6 +51,8 @@ def evaluate(gold, extracted, matches, run_id='EVR', dataset='GOLD'):
     ext_ok, ambiguous_gold, ambiguous_ext = {}, set(), set()
     linked = set()
     for m in matches:
+        if m.get('state', 'MATCHED') not in ('MATCHED', 'AMBIGUOUS'):
+            raise EvalError('unknown match state')
         e = m['extracted']
         if e not in ext_by:
             raise EvalError(f'unknown extracted {e}')
@@ -156,10 +165,12 @@ def gate(quality, baseline=None, min_f1=None, budget=None, cost=None):
     """Independent gates; thresholds are unapproved, so absent ones are UNDECIDED rather than PASS."""
     f = quality['metrics']['EVAL-003']['value']
     base = baseline['metrics']['EVAL-003']['value'] if baseline else None
+    uncertain = quality['metrics']['EVAL-003']['state'] != 'VALIDATED'
+    base_uncertain = baseline and baseline['metrics']['EVAL-003']['state'] != 'VALIDATED'
     return {
         'blocker': 'FAIL' if quality['blockers'] else 'PASS',
-        'minimum': 'UNDECIDED' if min_f1 is None else ('PASS' if f is not None and f >= min_f1 else 'FAIL'),
-        'regression': 'UNDECIDED' if base is None else ('PASS' if f is not None and f >= base else 'FAIL'),
+        'minimum': 'UNDECIDED' if min_f1 is None or uncertain else ('PASS' if f >= min_f1 else 'FAIL'),
+        'regression': 'UNDECIDED' if base is None or uncertain or base_uncertain else ('PASS' if f >= base else 'FAIL'),
         'budget': 'UNDECIDED' if budget is None or cost is None else ('PASS' if cost <= budget else 'FAIL'),
     }
 
