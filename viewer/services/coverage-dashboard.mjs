@@ -291,11 +291,17 @@ export function setupCoverageDashboard(button,{request,snapshot,openRequirement=
         content.append(el('p','分母状態 '+data.state+' · 元の分母 '+(data.denominator??'不明')+
           ' · 完了残件 '+(data.remaining??'不明')+' · 表示対象 '+(data.filteredCount??'—')+
           (state.document?' · 文書 '+state.document:'')+(state.group?' · グループ '+state.group:'')))
+        if(data.stateCounts){
+          const labels={processing:'処理',semantic:'仕様定義',review:'レビュー',reachability:'到達性',execution:'実行'}
+          content.append(table(['区分','状態別件数'],Object.entries(data.stateCounts).map(([key,counts])=>
+            [labels[key]||key,Object.entries(counts).map(([value,n])=>value+' '+n).join(' · ')])))
+        }
         content.append(action('残件解消・版比較',()=>navigate({mode:'resolution',sid:state.sid})))
         const select=el('select')
         select.setAttribute('aria-label','義務の表示条件')
         for(const [v,label] of Object.entries({remaining:'完了残件',denominator:'元の分母全体',
-          numerator:'指標達成',unmet:'指標未達',unprocessed:'未処理',excluded:'承認済み除外',unapproved:'未承認'})){
+          numerator:'指標達成',unmet:'指標未達',unprocessed:'未処理',excluded:'承認済み除外',unapproved:'未承認',
+          failed:'実行 FAIL',notRun:'未実行',semanticUnknown:'仕様定義不明'})){
           const o=el('option',label);o.value=v;select.append(o)
         }
         select.value=state.view||'remaining';select.onchange=()=>{state.view=select.value;state.offset=0;load()}

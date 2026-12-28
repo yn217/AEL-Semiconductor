@@ -1,4 +1,5 @@
 import tempfile
+import json
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -24,6 +25,10 @@ class DashboardTest(unittest.TestCase):
                 db.execute("INSERT INTO members VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                            (binding, "metric", str(i), i, processed, 0, approved, 0, 0, excluded, "[]", "{}", 0, 0))
                 db.execute("INSERT INTO groups VALUES (?,?,?,?)", (binding, "metric", "doc", str(i)))
+                db.execute("UPDATE members SET states=? WHERE binding=? AND snapshot=? AND id=?",
+                           (json.dumps({"execution": ["PASS", "FAIL", "NOT_RUN", "NOT_RUN"][i],
+                                        "semantic": "UNKNOWN" if i == 3 else "DEFINED"}),
+                            binding, "metric", str(i)))
             db.close()
             with patch.object(dashboard, "describe", return_value=({"token": "token"}, None)):
                 remaining = dashboard.page(root, scope, "metric", "remaining", document="doc")
@@ -32,6 +37,10 @@ class DashboardTest(unittest.TestCase):
                 self.assertEqual([r["id"] for r in dashboard.page(root, scope, "metric", "unmet")["items"]], ["2", "3"])
                 self.assertEqual([r["id"] for r in dashboard.page(root, scope, "metric", "unprocessed")["items"]], ["2", "3"])
                 self.assertEqual(dashboard.page(root, scope, "metric", "denominator")["filteredCount"], 4)
+                self.assertEqual(remaining["stateCounts"]["execution"], {"FAIL": 1, "NOT_RUN": 2, "PASS": 1, "unrecorded": 0})
+                self.assertEqual(remaining["stateCounts"]["review"]["unrecorded"], 4)
+                self.assertEqual([r["id"] for r in dashboard.page(root, scope, "metric", "failed")["items"]], ["1"])
+                self.assertEqual(dashboard.page(root, scope, "metric", "notRun")["filteredCount"], 2)
                 with self.assertRaises(ValueError):
                     dashboard.page(root, scope, "metric", "invalid")
 

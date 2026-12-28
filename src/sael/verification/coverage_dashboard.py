@@ -93,6 +93,9 @@ def page(root, scope, sid, view="remaining", offset=0, limit=50, group=None, doc
         clause = {"remaining": "m.approved=0 AND m.excluded=0", "denominator": "1=1",
                   "numerator": f"m.{field}=1", "unmet": f"m.{field}=0",
                   "unprocessed": "m.processed=0", "excluded": "m.excluded=1",
+                  "failed": "json_extract(m.states,'$.execution')='FAIL'",
+                  "notRun": "json_extract(m.states,'$.execution')='NOT_RUN'",
+                  "semanticUnknown": "json_extract(m.states,'$.semantic')='UNKNOWN'",
                   "unapproved": "m.approved=0"}.get(view)
         if clause is None: raise ValueError("invalid view")
         view_clause = clause
@@ -114,6 +117,17 @@ def page(root, scope, sid, view="remaining", offset=0, limit=50, group=None, doc
           COALESCE(SUM(m.excluded),0),COALESCE(SUM(m.approved*m.excluded),0),
           COALESCE(SUM(m.{field}),0),COALESCE(SUM(CASE WHEN {view_clause} THEN 1 ELSE 0 END),0)
           FROM members m WHERE {base}""", base_args).fetchone()
+        # Dimensions overlap. Report each independently against the original
+        # member set instead of adding their counts into a single denominator.
+        state_counts = {}
+        for dimension, value, n in db.execute(f"""SELECT j.key,j.value,COUNT(*)
+          FROM members m JOIN json_each(m.states) j WHERE {base}
+            AND j.key IN ('processing','semantic','review','reachability','execution') AND j.type='text'
+          GROUP BY j.key,j.value ORDER BY j.key,j.value""", base_args):
+            state_counts.setdefault(dimension, {})[value] = n
+        for dimension in ("processing", "semantic", "review", "reachability", "execution"):
+            counts = state_counts.setdefault(dimension, {})
+            counts["unrecorded"] = den - sum(counts.values())
         rows = db.execute(f"""SELECT m.id,m.states,m.refs,m.processed,m.defined,m.approved,m.passed,m.excluded
           FROM members m WHERE m.binding=? AND m.snapshot=? AND {clause} ORDER BY m.ordinal LIMIT ? OFFSET ?""",
           [*args, limit+1, offset]).fetchall()
@@ -123,6 +137,7 @@ def page(root, scope, sid, view="remaining", offset=0, limit=50, group=None, doc
                     nextOffset=offset+limit if len(rows)>limit else None, fresh=fresh, state=snap["state"], axis=snap["axis"],
                     denominator=den if known else None, knownMembers=den, numerator=numerator if known else None,
                     processed=processed, approved=approved, excluded=excluded,
+                    stateCounts=state_counts,
                     remaining=den-approved-excluded+overlap if known else None, filteredCount=count)
     finally:
         db.close()
