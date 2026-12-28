@@ -321,7 +321,9 @@ class ValidationReader:
             raise ValueError("Invalid source coordinate")
         block = self._line_block(line)
         if block is None:
-            return self.source.byte_offset(line, column)
+            # Oversized blocks cannot be cached as lines. Keep using this
+            # lease's checked stream instead of opening a file per coordinate.
+            return self.source._byte_offset(self.stream, line, column)
         lines, row, start = block
         text, offsets = self._text_line(line, lines[row])
         if column > len(text) + 1:
@@ -366,7 +368,15 @@ class ValidationReader:
             raise ValueError("Invalid source coordinate")
         block = self._line_block(first)
         if block is None:
-            return self.source.range_text(first, column, last, end_column, max_bytes)
+            start = self.byte_offset(first, column)
+            end = self.byte_offset(last, end_column)
+            if not 0 < end - start <= max_bytes:
+                raise ValueError("Source range exceeds preview limit")
+            self.stream.seek(start)
+            raw = self.stream.read(end - start)
+            if len(raw) != end - start:
+                raise Changed("source range is incomplete")
+            return raw.decode("utf8").replace("\r\n", "\n").replace("\r", "\n")
         lines, row, _ = block
         text, _ = self._text_line(first, lines[row])
         if not 1 <= column < end_column <= len(text) + 1:
