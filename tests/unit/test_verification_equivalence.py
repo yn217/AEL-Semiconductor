@@ -18,6 +18,19 @@ def base():
 
 
 class EquivalenceTest(unittest.TestCase):
+    def test_candidate_search_accepts_single_pass_pool_and_duplicate_ids(self):
+        from sael.verification.verification_equivalence import find_candidates
+        target = dict(base(), id="target")
+        same = dict(base(), id="other")
+        different = dict(base(), id="other", semanticVersion="2")
+        result = find_candidates(target, iter([same, different]))
+        self.assertEqual(result["candidates"][0]["stage"], "hash")
+        self.assertEqual(result["excluded"], [])
+        self.assertEqual(result["candidates"][1]["classification"], "unknown")
+
+    def test_missing_signature_is_unknown(self):
+        self.assertEqual(classify(None, base())["classification"], "unknown")
+
     def test_external_obligation_id_is_not_a_local_node(self):
         a = base()
         a["obligationRefs"] = ["S0"]

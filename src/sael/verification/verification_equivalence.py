@@ -212,8 +212,10 @@ def classify(left, right, solver_results=None, snapshot_id=None):
     'rightInLeft': SolverResult of Q and not P}; unsat means that direction holds on the condition domain."""
     solver_results = solver_results or {}
     refs = [r['taskId'] for r in solver_results.values() if isinstance(r, dict) and r.get('taskId')]
-    scope = _canon([left.get('scopeRef'), right.get('scopeRef')])
-    out = dict(leftId=left.get('id'), rightId=right.get('id'), scopeDigest=hashlib.sha256(scope.encode()).hexdigest(),
+    left_meta = left if isinstance(left, dict) else {}
+    right_meta = right if isinstance(right, dict) else {}
+    scope = _canon([left_meta.get('scopeRef'), right_meta.get('scopeRef')])
+    out = dict(leftId=left_meta.get('id'), rightId=right_meta.get('id'), scopeDigest=hashlib.sha256(scope.encode()).hexdigest(),
                matchedCheckpointPairs=[], unmatchedLeft=[], unmatchedRight=[], solverResultRefs=refs,
                direction=None)
 
@@ -360,15 +362,16 @@ def find_candidates(target, pool, solver_results=None, snapshot_id=None, observa
     solver_results: {pool id: {'leftInRight': .., 'rightInLeft': ..}}. Every hit that could be merged starts as
     review.state 'pending_review'; nothing here confirms it."""
     solver_results = solver_results or {}
-    index = build_hash_index(pool)
     target_ok = _normal(target) is not None
-    exact_ids = set(index.get(signature_hash(target), [])) if target_ok else set()
+    target_hash = signature_hash(target) if target_ok else None
     candidates, excluded = [], []
     for other in pool:
+        if not isinstance(other, dict):
+            continue
         oid = other.get('id')
         if oid is not None and oid == target.get('id'):
             continue
-        if oid in exact_ids:
+        if target_hash and _normal(other) is not None and signature_hash(other) == target_hash:
             result = dict(classify(target, other), stage='hash')
         else:
             reason = _exclusion(target, other, observation_refs, times)
