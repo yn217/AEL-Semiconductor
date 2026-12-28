@@ -1342,8 +1342,13 @@ class BrowseIndex:
             raise ValueError("Invalid trace dock search")
         query = query.strip().casefold()
         if not isinstance(start, int) or not 0 <= start <= 10**9 or state not in {
-                "all", "approved", "proposed", "reproposed", "deferred", "stale", "rejected"}:
+                "all", "approved", "proposed", "reproposed", "deferred", "stale", "rejected", "invalid"}:
             raise ValueError("Invalid trace dock page")
+
+        def dock_refs(trace):
+            # An unbound trace still needs an inspectable row. This placeholder
+            # belongs to the view and never changes the registered trace.
+            return trace["anchors"] or ({"anchorId": None, "role": trace.get("role"), "missing": True},)
 
         def count():
             queue, seen = [rid], {rid}
@@ -1352,20 +1357,22 @@ class BrowseIndex:
                     if child not in seen:
                         seen.add(child)
                         queue.append(child)
-            counts = dict.fromkeys(("all", "approved", "proposed", "reproposed", "deferred", "stale", "rejected"), 0)
+            counts = dict.fromkeys(("all", "approved", "proposed", "reproposed", "deferred", "stale", "rejected", "invalid"), 0)
             points = {name: [] for name in counts}
             matches = {} if query else None
             for owner_index, owner in enumerate(queue):
                 for trace_index, trace in enumerate(self.implementation_review_links.get(owner, ())):
+                    refs = dock_refs(trace)
                     if query:
-                        trace_fields = (owner, trace["id"], trace.get("rationale"), trace.get("relation"))
+                        trace_fields = (owner, trace["id"], trace.get("rationale"), trace.get("relation"),
+                                        trace.get("to", {}).get("id"))
                         if any(query in str(field).casefold() for field in trace_fields if field is not None):
                             # A whole-trace match needs no per-anchor index array.
                             matches[owner_index, trace_index] = None
-                            size = len(trace["anchors"])
+                            size = len(refs)
                         else:
                             selected_refs = array("Q")
-                            for ref_index, ref in enumerate(trace["anchors"]):
+                            for ref_index, ref in enumerate(refs):
                                 anchor = self.anchors.get(ref["anchorId"], {})
                                 artifact = self.records.get(anchor.get("artifact"), {})
                                 fields = (ref.get("role"), ref["anchorId"], artifact.get("id"), artifact.get("path"))
@@ -1375,7 +1382,7 @@ class BrowseIndex:
                                 matches[owner_index, trace_index] = selected_refs
                             size = len(selected_refs)
                     else:
-                        size = len(trace["anchors"])
+                        size = len(refs)
                     for selected in ("all", trace["reviewState"]):
                         ordinal = counts[selected]
                         first = (-ordinal) % DOCK_CHECKPOINT_STRIDE
@@ -1401,9 +1408,9 @@ class BrowseIndex:
                     ref_start = first_ref if (owner_index, trace_index) == (first_owner, first_trace) else 0
                     refs = index["matches"].get((owner_index, trace_index), ()) if query else None
                     if refs is None:
-                        refs = range(len(trace["anchors"]))
+                        refs = range(len(dock_refs(trace)))
                     for ref_position in range(ref_start, len(refs)):
-                        yield owner, trace, trace["anchors"][refs[ref_position]]
+                        yield owner, trace, dock_refs(trace)[refs[ref_position]]
 
         from itertools import islice
         key = (rid, state, query) if query else (rid, state)

@@ -77,6 +77,8 @@ class ModelLoaderAbnormalTest(unittest.TestCase):
 
     def test_dangling_trace_is_not_a_navigable_candidate(self):
         import reviews
+        from sael.server.app import display_records
+        from sael.server.browse import BrowseIndex
         self.edit("traces/TR-RTL-002.json", lambda d: d["to"].update(id="ART-MISSING"))
         model, diags = self.diagnostics()
         self.assertIn(("REF-001", "TR-RTL-002", "error"), diags)
@@ -84,6 +86,11 @@ class ModelLoaderAbnormalTest(unittest.TestCase):
         state = reviews.describe(model, model.records["TR-RTL-002"])
         self.assertEqual(state["reviewState"], "invalid")
         self.assertFalse(state["canApprove"])
+        index = BrowseIndex(display_records(model))
+        page = index.trace_dock_page(model.records["TR-RTL-002"]["from"]["id"],
+                                     state="invalid", query="ART-MISSING")
+        self.assertGreater(page["total"], 0)
+        self.assertTrue(all(item["trace"]["id"] == "TR-RTL-002" for item in page["items"]))
 
     def test_inclusion_cycle(self):
         self.edit("requirements/REQ-FIFO-001.json", lambda d: d.update(parent="REQ-FIFO-002"))

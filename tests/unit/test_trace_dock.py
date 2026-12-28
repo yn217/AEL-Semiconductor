@@ -68,6 +68,29 @@ class TraceDockTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.index.trace_dock_page("REQ", query="x" * 129)
 
+    def test_invalid_dangling_trace_remains_inspectable(self):
+        rows = [dict(id='REQ', kind='Requirement', sourceAnchors=[]),
+                dict(id='TR-BROKEN', kind='Trace', relation='implemented_by', reviewState='invalid',
+                     **{'from': {'id': 'REQ'}, 'to': {'id': 'ART-MISSING'}},
+                     anchors=[dict(anchorId='ANC-MISSING', role='guard')])]
+        index = BrowseIndex(rows)
+        page = index.trace_dock_page('REQ')
+        self.assertEqual((page['total'], page['counts']['invalid']), (1, 1))
+        self.assertIsNone(page['items'][0]['anchor'])
+        self.assertEqual(index.trace_dock_page('REQ', state='invalid', query='ART-MISSING')['total'], 1)
+        self.assertEqual(index.trace_dock_page('REQ', state='approved')['total'], 0)
+
+    def test_anchorless_trace_is_listed_as_unresolved_without_mutating_source(self):
+        trace = dict(id='TR-EMPTY', kind='Trace', relation='implemented_by', reviewState='proposed',
+                     **{'from': {'id': 'REQ'}, 'to': {'id': 'ART'}}, anchors=[])
+        index = BrowseIndex([dict(id='REQ', kind='Requirement', sourceAnchors=[]), trace])
+        page = index.trace_dock_page('REQ', state='proposed', query='TR-EMPTY')
+        self.assertEqual((page['total'], page['counts']['proposed']), (1, 1))
+        self.assertIsNone(page['items'][0]['anchor'])
+        self.assertIsNone(page['items'][0]['ref']['anchorId'])
+        self.assertEqual(trace['anchors'], [])
+        self.assertEqual(index.trace_dock_page('REQ', state='approved')['total'], 0)
+
     def test_reason_search_and_empty_page_keep_state_counts(self):
         rows = list(self.index.records.values())
         rows = [dict(row, rationale='Unique acceptance justification') if row['id'] == 'TR-204' else row

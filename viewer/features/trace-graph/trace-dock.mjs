@@ -52,7 +52,7 @@ export function setupTraceDock({loadPage,loadSources,loadEvidence,jump,review}){
       event.preventDefault();changeTab(next,true)
     }
   }
-  const label={approved:'承認済み',proposed:'候補',reproposed:'再候補',deferred:'保留',stale:'失効',rejected:'却下'}
+  const label={approved:'承認済み',proposed:'候補',reproposed:'再候補',deferred:'保留',stale:'失効',rejected:'却下',invalid:'無効'}
   // Counts cover the complete matching result, including rows outside the current page.
   const statusLinks=document.createElement('div')
   statusLinks.className='trace-status-links'
@@ -131,13 +131,13 @@ export function setupTraceDock({loadPage,loadSources,loadEvidence,jump,review}){
       select.onclick=()=>inspect(item,index);name.append(select)
       const loc=node('td',''), go=node('button',item.anchor?.valid?'L'+item.anchor.snapshot.span.startLine:'未解決')
       go.disabled=!item.anchor?.valid;go.onclick=()=>jump(item.anchor,{id:item.owner});loc.append(go)
-      tr.append(name,loc,node('td',item.ref.role),node('td',label[item.trace.reviewState]||item.trace.reviewState))
+      tr.append(name,loc,node('td',item.ref.role||'未登録'),node('td',label[item.trace.reviewState]||item.trace.reviewState))
       tbody.append(tr)
     }
     if(!items.length){const tr=node('tr',''), td=node('td','該当する関連付けはありません。')
       td.colSpan=4;tr.append(td);tbody.append(tr)}
-    dock.querySelector('[data-trace-count]').textContent=(owner?.id||'')+' · '+total+' 範囲'+
-      (counts?' · '+Object.entries(label).map(([key,name])=>name+' '+counts[key]).join(' / '):'')
+    dock.querySelector('[data-trace-count]').textContent=(owner?.id||'')+' · '+total+' 項目'+
+      (counts?' · '+Object.entries(label).map(([key,name])=>name+' '+(counts[key]??0)).join(' / '):'')
     statusLinks.hidden=!counts
     for(const [key,button] of statusButtons){
       button.textContent=label[key]+' '+(counts?.[key]??0)

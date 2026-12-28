@@ -7,6 +7,7 @@ class Element {
   append(...nodes){this.children.push(...nodes)}
   replaceChildren(...nodes){this.children=nodes}
   setAttribute(key,value){this.attributes[key]=value}
+  closest(key){return this.querySelector(key)}
   querySelector(key){return this.elements[key]??=(new Element())}
   querySelectorAll(){return []}
 }
@@ -62,4 +63,22 @@ test('failed relationship page can be retried without changing selection',async(
   const retry=get('[data-trace-detail]').children.find(child=>child.textContent==='関連付けを再取得')
   assert.ok(retry);await retry.onclick()
   assert.deepEqual(calls,[['REQ-2',0],['REQ-2',0]])
+})
+
+test('invalid links have a separate status filter',async()=>{
+  const dock=new Element()
+  globalThis.document={getElementById:()=>dock,createElement:()=>new Element()}
+  const get=key=>dock.querySelector(key), calls=[]
+  get('[data-trace-body]').hidden=true
+  const render=setupTraceDock({loadPage:async(id,start,state)=>{
+    calls.push(state)
+    return {items:[],total:0,counts:{invalid:2}}
+  }})
+  render({id:'REQ'});get('[data-trace-toggle]').onclick()
+  await Promise.resolve()
+  const toolbar=get('[data-trace-count]').closest('.trace-toolbar')
+  const invalid=toolbar.children[0].children.find(button=>button.textContent==='無効 2')
+  assert.ok(invalid)
+  invalid.onclick();await Promise.resolve()
+  assert.deepEqual(calls,['all','invalid'])
 })
