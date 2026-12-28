@@ -424,6 +424,7 @@ LEGACY_URLS = frozenset({
 })
 
 CANONICAL_URLS = frozenset("/" + path for path in MOVED.values()) | {
+    "/features/external-integration-views.mjs",
     "/state/navigation-intents.mjs",
     "/state/gui-migration-mode.mjs",
     "/features/gap-review/review-holds.mjs",

@@ -4,11 +4,18 @@ import {createSourcePinQueue} from '../state/source-pin-queue.mjs'
 import {isComparableArtifact} from '../features/spec-rtl/file-search.mjs'
 import {applyTablist} from './accessibility.mjs'
 import {bindResultListNavigation} from './result-list-navigation.mjs'
+import {createOpenMeasurement} from '../rendering/open-measurement.mjs'
 const archiveQueue=createSourcePinQueue(2)
 // Manual tabs keep immutable artifact identity. Only the follow view may be
 // replaced by selection changes. The file picker renders a bounded result page.
 export function setupArtifactTabs({files,snapshot,onChange,firstLine,cancel,searchWorker,onPreview,side='right'}) {
   const left=side==='left'
+  const openMeasurement=createOpenMeasurement({
+    enabled:()=>document.documentElement.hasAttribute('data-render-metrics'),
+    now:()=>performance.now(),frame:callback=>requestAnimationFrame(callback),
+    emit:(name,detail)=>window.dispatchEvent(new CustomEvent(name,{detail}))
+  })
+  window.addEventListener('sael:metrics-stopped',()=>openMeasurement.stop())
   const bar=document.getElementById(left?'spec-tabs':'artifact-tabs')
   const dialog=document.createElement('dialog')
   dialog.setAttribute('aria-label',left?'左ペインのファイルを開く':'比較ファイルを開く')
@@ -93,6 +100,7 @@ export function setupArtifactTabs({files,snapshot,onChange,firstLine,cancel,sear
       closed.delete(id)
     }
     const t=tabs.get(id)
+    openMeasurement.start(document.getElementById(paneFor(t)),t.file.id,t.requestedLine||t.line||1,t.file.lines)
     if(!t.archived&&t.archiveState!=='pending')archive(t)
     select(id);dialog.close()
   }
@@ -189,6 +197,7 @@ export function setupArtifactTabs({files,snapshot,onChange,firstLine,cancel,sear
         if(tab){tab.line=line;tab.requestedLine=line;tab.scroll=null;tab.jumpAnchor=jumpAnchor}
         else closed.set(tabId,{id:tabId,file,kind:kind(file),line,requestedLine:line,scroll:null,jumpAnchor})
         if(active===tabId){
+          openMeasurement.start(document.getElementById(paneFor(tab)),file.id,line,file.lines)
           this.invalidate();onChange(tabs.get(tabId));return
         }
       }

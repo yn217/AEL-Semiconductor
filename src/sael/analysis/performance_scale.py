@@ -36,7 +36,7 @@ def build_measurement(metric, mode, trials, *, warmup_count, cache_clear_method,
         raise ValueError('cache_clear_method must be recorded')
     trials = list(trials)
     for trial in trials:
-        if trial.get('mode', mode) != mode:
+        if trial.get('mode', mode) != mode or trial.get('cacheMode', mode) != mode:
             raise ValueError('cold and warm trials must not be mixed')
         if trial.get('metric', metric) != metric:
             raise ValueError('trials of different metrics must not be mixed')

@@ -1993,6 +1993,20 @@ bindLazyButton(contextButton,async()=>{
   })
   contextButton.onclick=()=>{controller.update(contextForSelection());dialog.showModal()}
 },error=>{$('notice').textContent=error.message})
+const externalViewsButton=document.createElement('button')
+externalViewsButton.type='button';externalViewsButton.textContent='図・波形・MCP'
+contextButton.after(externalViewsButton)
+bindLazyButton(externalViewsButton,async()=>{
+  const {mountExternalViews}=await import('../features/external-integration-views.mjs')
+  const dialog=document.createElement('dialog'),host=document.createElement('div')
+  dialog.setAttribute('aria-label','図・波形・MCP')
+  dialog.style.cssText='width:min(900px,94vw);max-height:88vh;overflow:auto'
+  const close=document.createElement('button');close.textContent='閉じる';close.onclick=()=>dialog.close()
+  dialog.append(host,close);document.body.append(dialog)
+  mountExternalViews(host,{request:fetch,getContext:()=>({snapshotId:snapshot.snapshotId,
+    profileId:snapshot.profileId,session:snapshot.session})})
+  externalViewsButton.onclick=()=>dialog.showModal()
+},error=>{$('notice').textContent=error.message})
 const focusButton=document.createElement('button')
 focusButton.type='button';focusButton.textContent='比較根拠'
 contextButton.after(focusButton)
@@ -2360,13 +2374,6 @@ function cycle(){
   pendingJump=null
   const started=renderMetrics?performance.now():0
   render(jump)
-  if(renderMetrics){
-    const epoch=metricSelectionEpoch, id=current?.id
-    requestAnimationFrame(()=>requestAnimationFrame(()=>{
-      if(renderMetrics&&epoch===metricSelectionEpoch&&id===current?.id)
-        window.dispatchEvent(new CustomEvent('sael:selection-painted',{detail:{id,epoch}}))
-    }))
-  }
   if(renderMetrics)window.dispatchEvent(new CustomEvent('sael:render-phase',{
     detail:{phase:'render',ms:performance.now()-started}}))
 }
@@ -2960,17 +2967,22 @@ async function loadSource(id,art,active,requested,preserveScroll=false,windowMov
   const page=currentSourcePage()
   const started=renderMetrics?performance.now():0
   const metricSelection=renderMetrics?current?.id:null
+  const metricEpoch=metricSelectionEpoch
   const metricHydrated=renderMetrics&&(!snapshot.windowed||loaded.has(metricSelection))
   const loadTicket=(sourceLoadTickets.get(id)||0)+1
   sourceLoadTickets.set(id,loadTicket)
   rangeArtifactGroups.supersede(id,active)
   const notifyRendered=(first,linked)=>{
     if(renderMetrics)requestAnimationFrame(()=>requestAnimationFrame(()=>{
-      if(current?.id===metricSelection&&sourceLoadTickets.get(id)===loadTicket)
+      if(current?.id===metricSelection&&sourceLoadTickets.get(id)===loadTicket){
+        const painted=id==='rtl'&&linked&&hasVisibleSourcePaint(pane)
         window.dispatchEvent(new CustomEvent('sael:pane-rendered',{detail:{
           requirementId:metricSelection,pane:id,artifact:art,first,windowMove:!!windowMove,
-          linked,hydrated:metricHydrated,painted:id==='rtl'&&linked&&hasVisibleSourcePaint(pane)
+          linked,hydrated:metricHydrated,painted
         }}))
+        if(renderMetrics&&painted&&metricHydrated&&metricEpoch===metricSelectionEpoch)
+          window.dispatchEvent(new CustomEvent('sael:selection-painted',{detail:{id:metricSelection,epoch:metricEpoch}}))
+      }
     }))
   }
   const running=highlightJobs.get(id)
