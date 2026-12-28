@@ -11,6 +11,14 @@ from sael.integration.eda_workbench_view import workbench_page
 
 
 class EdaWorkbenchTest(unittest.TestCase):
+    def test_run_summary_is_bounded_with_exact_omitted_count(self):
+        runs = [dict(id=f"R{i}", runId=f"RUN{i}", profileId="P", tool={}, edaMeasurements=[])
+                for i in range(125)]
+        model = SimpleNamespace(profile="P", records={}, by_kind={"Requirement": [], "EvidenceRun": runs})
+        view = workbench_page(model)["adapterView"]
+        self.assertEqual(len(view["runs"]), 100)
+        self.assertEqual(view["omittedRuns"], 25)
+
     def test_metrics_scope_and_tool_are_scoped_and_pass_does_not_approve(self):
         context = dict(scope="top", mode="normal", corner="ss", domain="clk", conditionsDigest="C")
         def constraint(metric, profiles):
