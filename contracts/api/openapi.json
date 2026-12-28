@@ -21,6 +21,1346 @@
     }
   ],
   "paths": {
+      "/api/v1/ai-spec-review": {
+        "get": {
+          "operationId": "getAiSpecReview",
+          "description": "Read-only AI specification review. Target requires a plan; stale plans are returned without source text.",
+          "parameters": [
+            {
+              "name": "snapshot",
+              "in": "query",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{64}$"
+              }
+            },
+            {
+              "name": "profile",
+              "in": "query",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            {
+              "name": "plan",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            {
+              "name": "target",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            {
+              "name": "offset",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "pattern": "^(0|[1-9][0-9]{0,8})$"
+              }
+            }
+          ],
+          "responses": {
+            "200": {
+              "description": "Read-only result",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "required": [
+                      "plans"
+                    ],
+                    "properties": {
+                      "plans": {
+                        "type": "array",
+                        "items": {
+                          "type": "object"
+                        }
+                      },
+                      "selected": {
+                        "type": "object"
+                      },
+                      "state": {
+                        "type": "string"
+                      },
+                      "queue": {
+                        "type": "object"
+                      },
+                      "detail": {
+                        "type": "object"
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "400": {
+              "description": "Invalid query or document"
+            },
+            "403": {
+              "description": "Local session required"
+            },
+            "409": {
+              "description": "Snapshot changed or review unavailable"
+            }
+          }
+        }
+      },
+      "/api/v1/scoped-interface-compare": {
+        "get": {
+          "operationId": "compareScopedInterfaces",
+          "description": "Compare two local endpoint documents as unapproved candidates. Producer and consumer are project-relative JSON paths.",
+          "parameters": [
+            {
+              "name": "snapshot",
+              "in": "query",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{64}$"
+              }
+            },
+            {
+              "name": "producer",
+              "in": "query",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            {
+              "name": "consumer",
+              "in": "query",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          ],
+          "responses": {
+            "200": {
+              "description": "Read-only result",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "required": [
+                      "snapshotId",
+                      "data"
+                    ],
+                    "properties": {
+                      "snapshotId": {
+                        "type": "string",
+                        "pattern": "^[a-f0-9]{64}$"
+                      },
+                      "data": {
+                        "type": "object",
+                        "required": [
+                          "producer",
+                          "consumer",
+                          "findings",
+                          "status",
+                          "authority",
+                          "approved"
+                        ],
+                        "properties": {
+                          "producer": {
+                            "type": "object"
+                          },
+                          "consumer": {
+                            "type": "object"
+                          },
+                          "findings": {
+                            "type": "array",
+                            "items": {
+                              "type": "object"
+                            }
+                          },
+                          "status": {
+                            "enum": [
+                              "ok",
+                              "mismatch",
+                              "unknown"
+                            ]
+                          },
+                          "authority": {
+                            "const": "unreviewed-local-documents"
+                          },
+                          "approved": {
+                            "const": false
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "400": {
+              "description": "Invalid query or document"
+            },
+            "403": {
+              "description": "Local session required"
+            },
+            "409": {
+              "description": "Snapshot changed or review unavailable"
+            }
+          }
+        }
+      },
+      "/api/v1/gui-release-workbench": {
+        "post": {
+          "operationId": "guiReleaseWorkbench",
+          "description": "Local GUI gate review, backup and isolated restore preparation. No canonical data is changed.",
+          "parameters": [
+            {
+              "name": "X-SAEL-Confirm",
+              "in": "header",
+              "required": true,
+              "schema": {
+                "const": "yes"
+              }
+            }
+          ],
+          "requestBody": {
+            "required": true,
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "snapshot": {
+                          "type": "string",
+                          "pattern": "^[a-f0-9]{64}$"
+                        },
+                        "profile": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "operation": {
+                          "const": "history"
+                        },
+                        "payload": {
+                          "type": "object",
+                          "properties": {},
+                          "required": [],
+                          "additionalProperties": false
+                        },
+                        "reason": {
+                          "type": "string",
+                          "description": "Required and nonblank for gate, backup and restore operations."
+                        }
+                      },
+                      "required": [
+                        "snapshot",
+                        "profile",
+                        "operation",
+                        "payload",
+                        "reason"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "snapshot": {
+                          "type": "string",
+                          "pattern": "^[a-f0-9]{64}$"
+                        },
+                        "profile": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "operation": {
+                          "const": "report"
+                        },
+                        "payload": {
+                          "type": "object",
+                          "properties": {
+                            "reportId": {
+                              "type": "string",
+                              "pattern": "^[a-f0-9]{64}$"
+                            }
+                          },
+                          "required": [
+                            "reportId"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "reason": {
+                          "type": "string",
+                          "description": "Required and nonblank for gate, backup and restore operations."
+                        }
+                      },
+                      "required": [
+                        "snapshot",
+                        "profile",
+                        "operation",
+                        "payload",
+                        "reason"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "snapshot": {
+                          "type": "string",
+                          "pattern": "^[a-f0-9]{64}$"
+                        },
+                        "profile": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "operation": {
+                          "const": "usability-report"
+                        },
+                        "payload": {
+                          "type": "object",
+                          "properties": {
+                            "studyPath": {
+                              "type": "string",
+                              "minLength": 1
+                            }
+                          },
+                          "required": [
+                            "studyPath"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "reason": {
+                          "type": "string",
+                          "description": "Required and nonblank for gate, backup and restore operations."
+                        }
+                      },
+                      "required": [
+                        "snapshot",
+                        "profile",
+                        "operation",
+                        "payload",
+                        "reason"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "snapshot": {
+                          "type": "string",
+                          "pattern": "^[a-f0-9]{64}$"
+                        },
+                        "profile": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "operation": {
+                          "const": "acceptance-candidates"
+                        },
+                        "payload": {
+                          "type": "object",
+                          "properties": {},
+                          "required": [],
+                          "additionalProperties": false
+                        },
+                        "reason": {
+                          "type": "string",
+                          "description": "Required and nonblank for gate, backup and restore operations."
+                        }
+                      },
+                      "required": [
+                        "snapshot",
+                        "profile",
+                        "operation",
+                        "payload",
+                        "reason"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "snapshot": {
+                          "type": "string",
+                          "pattern": "^[a-f0-9]{64}$"
+                        },
+                        "profile": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "operation": {
+                          "const": "gate-preview"
+                        },
+                        "payload": {
+                          "type": "object",
+                          "properties": {
+                            "manifestPath": {
+                              "type": "string",
+                              "minLength": 1
+                            }
+                          },
+                          "required": [
+                            "manifestPath"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "reason": {
+                          "type": "string",
+                          "description": "Required and nonblank for gate, backup and restore operations."
+                        }
+                      },
+                      "required": [
+                        "snapshot",
+                        "profile",
+                        "operation",
+                        "payload",
+                        "reason"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "snapshot": {
+                          "type": "string",
+                          "pattern": "^[a-f0-9]{64}$"
+                        },
+                        "profile": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "operation": {
+                          "const": "gate-save"
+                        },
+                        "payload": {
+                          "type": "object",
+                          "properties": {
+                            "manifestPath": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "previewDigest": {
+                              "type": "string",
+                              "pattern": "^[a-f0-9]{64}$"
+                            }
+                          },
+                          "required": [
+                            "manifestPath",
+                            "previewDigest"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "reason": {
+                          "type": "string",
+                          "description": "Required and nonblank for gate, backup and restore operations."
+                        }
+                      },
+                      "required": [
+                        "snapshot",
+                        "profile",
+                        "operation",
+                        "payload",
+                        "reason"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "snapshot": {
+                          "type": "string",
+                          "pattern": "^[a-f0-9]{64}$"
+                        },
+                        "profile": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "operation": {
+                          "const": "backup-preview"
+                        },
+                        "payload": {
+                          "type": "object",
+                          "properties": {
+                            "paths": {
+                              "type": "array",
+                              "minItems": 1,
+                              "maxItems": 64,
+                              "uniqueItems": true,
+                              "items": {
+                                "type": "string",
+                                "minLength": 1
+                              }
+                            }
+                          },
+                          "required": [
+                            "paths"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "reason": {
+                          "type": "string",
+                          "description": "Required and nonblank for gate, backup and restore operations."
+                        }
+                      },
+                      "required": [
+                        "snapshot",
+                        "profile",
+                        "operation",
+                        "payload",
+                        "reason"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "snapshot": {
+                          "type": "string",
+                          "pattern": "^[a-f0-9]{64}$"
+                        },
+                        "profile": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "operation": {
+                          "const": "backup-create"
+                        },
+                        "payload": {
+                          "type": "object",
+                          "properties": {
+                            "paths": {
+                              "type": "array",
+                              "minItems": 1,
+                              "maxItems": 64,
+                              "uniqueItems": true,
+                              "items": {
+                                "type": "string",
+                                "minLength": 1
+                              }
+                            },
+                            "previewDigest": {
+                              "type": "string",
+                              "pattern": "^[a-f0-9]{64}$"
+                            }
+                          },
+                          "required": [
+                            "paths",
+                            "previewDigest"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "reason": {
+                          "type": "string",
+                          "description": "Required and nonblank for gate, backup and restore operations."
+                        }
+                      },
+                      "required": [
+                        "snapshot",
+                        "profile",
+                        "operation",
+                        "payload",
+                        "reason"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "snapshot": {
+                          "type": "string",
+                          "pattern": "^[a-f0-9]{64}$"
+                        },
+                        "profile": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "operation": {
+                          "const": "restore-preview"
+                        },
+                        "payload": {
+                          "type": "object",
+                          "properties": {
+                            "backupId": {
+                              "type": "string",
+                              "format": "uuid"
+                            }
+                          },
+                          "required": [
+                            "backupId"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "reason": {
+                          "type": "string",
+                          "description": "Required and nonblank for gate, backup and restore operations."
+                        }
+                      },
+                      "required": [
+                        "snapshot",
+                        "profile",
+                        "operation",
+                        "payload",
+                        "reason"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "snapshot": {
+                          "type": "string",
+                          "pattern": "^[a-f0-9]{64}$"
+                        },
+                        "profile": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "operation": {
+                          "const": "restore-stage"
+                        },
+                        "payload": {
+                          "type": "object",
+                          "properties": {
+                            "backupId": {
+                              "type": "string",
+                              "format": "uuid"
+                            },
+                            "previewDigest": {
+                              "type": "string",
+                              "pattern": "^[a-f0-9]{64}$"
+                            }
+                          },
+                          "required": [
+                            "backupId",
+                            "previewDigest"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "reason": {
+                          "type": "string",
+                          "description": "Required and nonblank for gate, backup and restore operations."
+                        }
+                      },
+                      "required": [
+                        "snapshot",
+                        "profile",
+                        "operation",
+                        "payload",
+                        "reason"
+                      ],
+                      "additionalProperties": false
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "responses": {
+            "200": {
+              "description": "Operation-specific result",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object"
+                  }
+                }
+              }
+            },
+            "400": {
+              "description": "Invalid request or operation"
+            },
+            "403": {
+              "description": "Local session or confirmation required"
+            },
+            "409": {
+              "description": "Snapshot or stored revision changed"
+            }
+          }
+        }
+      },
+      "/api/v1/pattern-editor/draft": {
+        "post": {
+          "operationId": "patternEditorDraft",
+          "description": "Load, preview, save or rebase a local pattern draft. Canonical patterns remain unchanged.",
+          "parameters": [
+            {
+              "name": "X-SAEL-Confirm",
+              "in": "header",
+              "required": true,
+              "schema": {
+                "const": "yes"
+              }
+            }
+          ],
+          "requestBody": {
+            "required": true,
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "snapshotId": {
+                          "type": "string",
+                          "pattern": "^[a-f0-9]{64}$"
+                        },
+                        "profileId": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "patternId": {
+                          "type": "string",
+                          "pattern": "^[A-Z][A-Z0-9_-]*$"
+                        },
+                        "expectedRevision": {
+                          "type": "integer",
+                          "minimum": 1
+                        },
+                        "action": {
+                          "const": "load"
+                        }
+                      },
+                      "required": [
+                        "snapshotId",
+                        "profileId",
+                        "patternId",
+                        "expectedRevision",
+                        "action"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "snapshotId": {
+                          "type": "string",
+                          "pattern": "^[a-f0-9]{64}$"
+                        },
+                        "profileId": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "patternId": {
+                          "type": "string",
+                          "pattern": "^[A-Z][A-Z0-9_-]*$"
+                        },
+                        "expectedRevision": {
+                          "type": "integer",
+                          "minimum": 1
+                        },
+                        "action": {
+                          "enum": [
+                            "preview",
+                            "save",
+                            "rebase"
+                          ]
+                        },
+                        "storeRevision": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "pattern": {
+                          "type": "object",
+                          "description": "VerificationPattern with only stimulus and expected rows editable."
+                        },
+                        "origin": {
+                          "type": [
+                            "object",
+                            "null"
+                          ],
+                          "properties": {
+                            "caseId": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "expectationId": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "sourceRefs": {
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "pattern": "^[A-Z][A-Z0-9_-]*$"
+                              }
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "tbd": {
+                          "type": "object",
+                          "additionalProperties": {
+                            "type": "array",
+                            "items": {
+                              "const": "expected"
+                            },
+                            "minItems": 1,
+                            "maxItems": 1
+                          }
+                        },
+                        "typedFields": {
+                          "type": "object",
+                          "propertyNames": {
+                            "enum": [
+                              "reset",
+                              "domain",
+                              "sample",
+                              "post"
+                            ]
+                          },
+                          "additionalProperties": {
+                            "oneOf": [
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "mode": {
+                                    "const": "free"
+                                  },
+                                  "value": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "mode",
+                                  "value"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "mode": {
+                                    "const": "typed"
+                                  },
+                                  "value": {
+                                    "type": "object"
+                                  }
+                                },
+                                "required": [
+                                  "mode",
+                                  "value"
+                                ],
+                                "additionalProperties": false
+                              }
+                            ]
+                          }
+                        }
+                      },
+                      "required": [
+                        "snapshotId",
+                        "profileId",
+                        "patternId",
+                        "expectedRevision",
+                        "action",
+                        "storeRevision",
+                        "pattern",
+                        "origin",
+                        "tbd",
+                        "typedFields"
+                      ],
+                      "additionalProperties": false
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "responses": {
+            "200": {
+              "description": "Draft status and revision; load may also return the saved pattern and annotations.",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object",
+                    "required": [
+                      "snapshotId",
+                      "profileId",
+                      "revision",
+                      "status"
+                    ],
+                    "properties": {
+                      "snapshotId": {
+                        "type": "string",
+                        "pattern": "^[a-f0-9]{64}$"
+                      },
+                      "profileId": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "revision": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "status": {
+                        "const": "draft"
+                      },
+                      "stale": {
+                        "type": "boolean"
+                      },
+                      "diagnostics": {
+                        "type": "array",
+                        "items": {
+                          "type": "object"
+                        }
+                      }
+                    },
+                    "additionalProperties": true
+                  }
+                }
+              }
+            },
+            "400": {
+              "description": "Invalid request or operation"
+            },
+            "403": {
+              "description": "Local session or confirmation required"
+            },
+            "409": {
+              "description": "Snapshot or stored revision changed"
+            }
+          }
+        }
+      },
+      "/api/v1/sta-slack-candidate": {
+        "post": {
+          "operationId": "previewStaSlackCandidate",
+          "description": "Rebuild a draft STA candidate from explicitly bound, pinned report paths. No publication or execution.",
+          "parameters": [
+            {
+              "name": "X-SAEL-Confirm",
+              "in": "header",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "const": "yes"
+              }
+            }
+          ],
+          "requestBody": {
+            "required": true,
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "snapshotId": {
+                      "type": "string",
+                      "pattern": "^[a-f0-9]{64}$"
+                    },
+                    "profileId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128
+                    },
+                    "artifactId": {
+                      "type": "string",
+                      "pattern": "^[A-Z][A-Z0-9_-]*$"
+                    },
+                    "template": {
+                      "type": "object",
+                      "description": "Draft EvidenceRun or provenance object. The server validates the complete contents."
+                    },
+                    "request": {
+                      "type": "object",
+                      "description": "Draft EvidenceRun or provenance object. The server validates the complete contents."
+                    }
+                  },
+                  "required": [
+                    "snapshotId",
+                    "profileId",
+                    "artifactId",
+                    "template",
+                    "request"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "responses": {
+            "200": {
+              "description": "Validated local result",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object"
+                  }
+                }
+              }
+            },
+            "400": {
+              "description": "Invalid or mismatched candidate"
+            },
+            "403": {
+              "description": "Local session or confirmation required"
+            },
+            "409": {
+              "description": "Snapshot or source changed"
+            }
+          }
+        }
+      },
+      "/api/v1/cdc-rule-candidate": {
+        "post": {
+          "operationId": "previewCdcRuleCandidate",
+          "description": "Rebuild a draft CDC candidate with explicit crossing and requirement bindings. Reported waivers are unapproved.",
+          "parameters": [
+            {
+              "name": "X-SAEL-Confirm",
+              "in": "header",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "const": "yes"
+              }
+            }
+          ],
+          "requestBody": {
+            "required": true,
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "snapshotId": {
+                      "type": "string",
+                      "pattern": "^[a-f0-9]{64}$"
+                    },
+                    "profileId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128
+                    },
+                    "artifactId": {
+                      "type": "string",
+                      "pattern": "^[A-Z][A-Z0-9_-]*$"
+                    },
+                    "template": {
+                      "type": "object",
+                      "description": "Draft EvidenceRun or provenance object. The server validates the complete contents."
+                    },
+                    "request": {
+                      "type": "object",
+                      "description": "Draft EvidenceRun or provenance object. The server validates the complete contents."
+                    }
+                  },
+                  "required": [
+                    "snapshotId",
+                    "profileId",
+                    "artifactId",
+                    "template",
+                    "request"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "responses": {
+            "200": {
+              "description": "Validated local result",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object"
+                  }
+                }
+              }
+            },
+            "400": {
+              "description": "Invalid or mismatched candidate"
+            },
+            "403": {
+              "description": "Local session or confirmation required"
+            },
+            "409": {
+              "description": "Snapshot or source changed"
+            }
+          }
+        }
+      },
+      "/api/v1/eda-candidate-import": {
+        "post": {
+          "operationId": "reviewOrPublishEdaCandidate",
+          "description": "Review replays the pinned report. Publish requires the review digest, reason and explicit confirmation, and stores a draft with provenance.",
+          "parameters": [
+            {
+              "name": "X-SAEL-Confirm",
+              "in": "header",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "const": "yes"
+              }
+            }
+          ],
+          "requestBody": {
+            "required": true,
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "snapshotId": {
+                          "type": "string",
+                          "pattern": "^[a-f0-9]{64}$"
+                        },
+                        "profileId": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 128
+                        },
+                        "candidate": {
+                          "type": "object",
+                          "description": "Draft EvidenceRun or provenance object. The server validates the complete contents."
+                        },
+                        "summary": {
+                          "type": "object",
+                          "description": "Draft EvidenceRun or provenance object. The server validates the complete contents."
+                        },
+                        "action": {
+                          "const": "review"
+                        }
+                      },
+                      "required": [
+                        "snapshotId",
+                        "profileId",
+                        "candidate",
+                        "summary",
+                        "action"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "snapshotId": {
+                          "type": "string",
+                          "pattern": "^[a-f0-9]{64}$"
+                        },
+                        "profileId": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 128
+                        },
+                        "candidate": {
+                          "type": "object",
+                          "description": "Draft EvidenceRun or provenance object. The server validates the complete contents."
+                        },
+                        "summary": {
+                          "type": "object",
+                          "description": "Draft EvidenceRun or provenance object. The server validates the complete contents."
+                        },
+                        "action": {
+                          "const": "publish"
+                        },
+                        "reviewDigest": {
+                          "type": "string",
+                          "pattern": "^[a-f0-9]{64}$"
+                        },
+                        "reason": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 1000
+                        },
+                        "confirmed": {
+                          "const": true
+                        }
+                      },
+                      "required": [
+                        "snapshotId",
+                        "profileId",
+                        "candidate",
+                        "summary",
+                        "action",
+                        "reviewDigest",
+                        "reason",
+                        "confirmed"
+                      ],
+                      "additionalProperties": false
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "responses": {
+            "200": {
+              "description": "Validated local result",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object"
+                  }
+                }
+              }
+            },
+            "400": {
+              "description": "Invalid or mismatched candidate"
+            },
+            "403": {
+              "description": "Local session or confirmation required"
+            },
+            "409": {
+              "description": "Snapshot or source changed"
+            }
+          }
+        }
+      },
+      "/api/v1/sta-cdc-preview/{snapshotId}/{artifactId}": {
+        "get": {
+          "operationId": "previewRegisteredStaCdc",
+          "description": "Read-only preview of a registered fixed-subset report. Tool identity and conditions are supplied by the operator; execution is unverified.",
+          "parameters": [
+            {
+              "name": "snapshotId",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{64}$"
+              }
+            },
+            {
+              "name": "artifactId",
+              "in": "path",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "pattern": "^[A-Z][A-Z0-9_-]*$"
+              }
+            },
+            {
+              "name": "format",
+              "in": "query",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "enum": [
+                  "primetime-slack-subset",
+                  "cdc-rule-subset"
+                ]
+              }
+            },
+            {
+              "name": "tool",
+              "in": "query",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              }
+            },
+            {
+              "name": "toolVersion",
+              "in": "query",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              }
+            },
+            {
+              "name": "conditionsDigest",
+              "in": "query",
+              "required": true,
+              "schema": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{64}$"
+              }
+            },
+            {
+              "name": "timeUnit",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "enum": [
+                  "s",
+                  "ms",
+                  "us",
+                  "ns",
+                  "ps",
+                  "fs"
+                ]
+              }
+            },
+            {
+              "name": "mode",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              }
+            },
+            {
+              "name": "corner",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              }
+            },
+            {
+              "name": "offset",
+              "in": "query",
+              "required": false,
+              "schema": {
+                "type": "string",
+                "pattern": "^[0-9]{1,5}$"
+              }
+            }
+          ],
+          "responses": {
+            "200": {
+              "description": "Validated local result",
+              "content": {
+                "application/json": {
+                  "schema": {
+                    "type": "object"
+                  }
+                }
+              }
+            },
+            "400": {
+              "description": "Invalid or mismatched candidate"
+            },
+            "403": {
+              "description": "Local session or confirmation required"
+            },
+            "404": {
+              "description": "Registered report not found"
+            },
+            "409": {
+              "description": "Snapshot or source changed"
+            }
+          }
+        }
+      },
       "/api/v1/review-thread-reanchor": {
         "get": {
           "operationId": "reviewThreadReanchor",
@@ -16145,7 +17485,7 @@
     "/api/code-viewer/{snapshot}/{artifact}": {
       "get": {
         "operationId": "readCodeViewerWindow",
-        "description": "Returns a read-only, snapshot-pinned line window of one registered RTL, UVM or SVA source for the shared code viewer (docs/69 6.1). version is the source content hash. scope, level and anchors are not registered in the Core and are returned as null/unknown, never guessed. Optional query: first (1-based line, default 1) and size (1-192, default 192). Focus mode reads a range of the same original file through first/size.",
+        "description": "Returns a read-only, snapshot-pinned line window of one registered RTL, UVM or SVA source. Long lines return bounded prefixes with truncated line numbers. Anchor results are limited to 256 per page; anchorNext continues the same window. Scope and level remain unknown when unregistered.",
         "parameters": [
           {
             "name": "snapshot",
@@ -16181,6 +17521,13 @@
               "minimum": 1,
               "maximum": 192
             }
+          },
+          {
+            "name": "anchorCursor",
+            "in": "query",
+            "required": false,
+            "schema": {"type": "integer", "minimum": 0},
+            "description": "Snapshot-bound index cursor returned as anchorNext for the same line window."
           }
         ],
         "responses": {
@@ -16232,6 +17579,8 @@
                     "totalLines": {
                       "type": "integer"
                     },
+                    "truncated": {"type": "array", "items": {"type": "integer"}},
+                    "anchorNext": {"type": ["integer", "null"]},
                     "readOnly": {
                       "const": true
                     },
@@ -16678,7 +18027,11 @@
         "description": "Read-only mode-specific analysis of snapshot-pinned clock/reset specification candidates. RTL and execution evidence are not supplied; safety is not proven.",
         "parameters": [
           {"name": "snapshot", "in": "path", "required": true, "schema": {"type": "string"}},
-          {"name": "mode", "in": "query", "required": true, "schema": {"type": "string", "minLength": 1, "maxLength": 128}}
+          {"name": "mode", "in": "query", "required": true, "schema": {"type": "string", "minLength": 1, "maxLength": 128}},
+          {"name": "reset", "in": "query", "schema": {"type": "string", "maxLength": 256}},
+          {"name": "target", "in": "query", "schema": {"type": "string", "maxLength": 256}},
+          {"name": "state", "in": "query", "schema": {"enum": ["stopped", "running", "unknown"]}},
+          {"name": "edges", "in": "query", "description": "Hypothetical qualifying edges since release. Reset, target and state must be provided together.", "schema": {"type": "integer", "minimum": 0, "maximum": 1000000000}}
         ],
         "responses": {
           "200": {
@@ -16693,6 +18046,7 @@
                 "mode": {"type": "string"},
                 "inputLayer": {"const": "specification_candidates"},
                 "rtlEvidenceSupplied": {"const": false},
+                "scenario": {"type": "object", "description": "Optional hypothetical selected-target reset-release evaluation."},
                 "safety": {"const": "not_proven"}
               }
             }}}
