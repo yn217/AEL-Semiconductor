@@ -44,6 +44,9 @@ class Step:
     reversible: bool = False
     version: str = "1"
     validate: callable = None   # optional target-record validator, returns True on success
+    target_kind: str = "*"      # * applies to every record
+    pre_invariants: tuple = ("record_object", "stable_id")
+    post_invariants: tuple = ("record_object", "stable_id", "approval_history_preserved")
 
 
 def _sha(data):
@@ -66,7 +69,24 @@ def _function_fingerprint(fn):
 def _step_fingerprint(step):
     return {"source": step.source, "target": step.target, "version": step.version,
             "transform": _function_fingerprint(step.transform), "semantic": _function_fingerprint(step.semantic),
-            "validate": _function_fingerprint(step.validate), "reversible": step.reversible}
+            "validate": _function_fingerprint(step.validate), "reversible": step.reversible,
+            "targetKind": step.target_kind, "preInvariants": list(step.pre_invariants),
+            "postInvariants": list(step.post_invariants)}
+
+
+_STEP_INVARIANTS = frozenset({"record_object", "stable_id", "approval_history_preserved"})
+
+
+def _check_step_record(before, after, invariants):
+    if set(invariants) - _STEP_INVARIANTS:
+        raise MigrationRefused("unsupported step invariant")
+    if "record_object" in invariants and not isinstance(after, dict):
+        raise MigrationRefused("record object required")
+    if "stable_id" in invariants and (not isinstance(after, dict) or not isinstance(after.get("id"), str)
+                                      or not after["id"] or after.get("id") != before.get("id")):
+        raise MigrationRefused("record ID changed or missing")
+    if "approval_history_preserved" in invariants and "decision" in before and before != after:
+        raise MigrationRefused("approval history changed")
 
 
 def _dump(value):
@@ -146,7 +166,7 @@ def open_current(root):
     return Path(root) / "generations" / current_generation(root)
 
 
-def _convert(data, steps, target):
+def _convert(data, steps, target, trace=None):
     """Return (converted file value, changed record ids, incompatibility or None)."""
     if (not isinstance(data, dict) or set(data) != {"schemaVersion", "records"}
             or type(data["schemaVersion"]) is not int or not isinstance(data["records"], list)):
@@ -160,6 +180,12 @@ def _convert(data, steps, target):
     if version not in known or target not in known:
         return None, [], f"unknown schemaVersion {version} or target {target}"
     chain = []
+    if any(type(s.source) is not int or type(s.target) is not int or s.source < 1 or s.target <= s.source or
+           not isinstance(s.target_kind, str) or not s.target_kind or
+           not isinstance(s.version, str) or not s.version or
+           not s.pre_invariants or not s.post_invariants or
+           (set(s.pre_invariants) | set(s.post_invariants)) - _STEP_INVARIANTS for s in steps):
+        return None, [], "unsupported step metadata or invariant"
     by_source = {s.source: s for s in steps}
     if len(by_source) != len(steps):
         return None, [], "ambiguous migration steps"
@@ -172,10 +198,26 @@ def _convert(data, steps, target):
     records, changed = data["records"], set()
     try:
         for step in chain:
-            records = [step.transform(json.loads(json.dumps(r))) for r in records]
-            if any(not isinstance(r, dict) or (step.validate is not None and step.validate(r) is not True)
-                   for r in records):
-                return None, [], f"target validation failed for schemaVersion {step.target}"
+            input_hash = digest(records)
+            transformed = []
+            for record in records:
+                if not isinstance(record, dict):
+                    return None, [], "record object required"
+                if step.target_kind != "*" and record.get("kind") != step.target_kind:
+                    transformed.append(record)
+                    continue
+                _check_step_record(record, record, step.pre_invariants)
+                changed_record = step.transform(json.loads(json.dumps(record)))
+                _check_step_record(record, changed_record, step.post_invariants)
+                if step.validate is not None and step.validate(changed_record) is not True:
+                    return None, [], f"target validation failed for schemaVersion {step.target}"
+                transformed.append(changed_record)
+            records = transformed
+            if trace is not None:
+                trace.append(dict(source=step.source, target=step.target, version=step.version,
+                                  inputHash=input_hash, outputHash=digest(records)))
+    except MigrationRefused as exc:
+        return None, [], str(exc)
     except Exception as exc:
         return None, [], f"transform failed: {type(exc).__name__}"
     for before, after in zip(data["records"], records):
@@ -186,21 +228,24 @@ def _convert(data, steps, target):
 
 def plan(root, steps, target, *, reference_fields=("target", "refs"), expected_context=None):
     """Dry-run: reads only, writes nothing. Incompatibilities are reported, never repaired."""
+    steps = list(steps)
     root = Path(root)
     gen = open_current(root)
     source = manifest(gen)
     files, incompatible, diagnostics, total_new = {}, [], [], 0
-    converted_all, source_files, review_required = {}, {}, []
+    converted_all, source_files, review_required, conversion_trace = {}, {}, [], {}
     for name in source:
         try:
             data = json.loads((gen / name).read_text("utf-8"))
         except (ValueError, UnicodeDecodeError):
             data = None
-        converted, changed, problem = _convert(data, steps, target)
+        trace = []
+        converted, changed, problem = _convert(data, steps, target, trace)
         if problem:
             incompatible.append({"file": name, "reason": problem})
             continue
         converted_all[name] = converted
+        conversion_trace[name] = trace
         source_files[name] = data
         total_new += len(_dump(converted))
         files[name] = {"fromVersion": data["schemaVersion"], "records": len(data["records"]),
@@ -225,6 +270,7 @@ def plan(root, steps, target, *, reference_fields=("target", "refs"), expected_c
             "estimatedBytes": needed,
             "stepVersions": [[s.source, s.target] for s in steps],
             "stepFingerprints": [_step_fingerprint(s) for s in steps],
+            "conversionTrace": conversion_trace,
             "referenceFields": list(reference_fields), "expectedContext": expected_context,
             "reviewRequired": review_required,
             "targetManifestDigest": digest({n: _sha(_dump(v)) for n, v in converted_all.items()}),
@@ -232,6 +278,71 @@ def plan(root, steps, target, *, reference_fields=("target", "refs"), expected_c
             "incompatibilities": incompatible, "diagnostics": diagnostics}
     body["planDigest"] = digest(body)
     return body
+
+
+def describe_plan(execution_plan, *, plan_id, source_versions, target_versions, compatibility="unknown"):
+    """Project a dry-run into the separate docs/94 candidate contract.
+
+    Version axes and compatibility classification must be supplied explicitly.
+    This is a review document; the execution plan digest remains the execution token.
+    """
+    from model_loader import validate_migration_candidate
+
+    files = execution_plan.get("files", {})
+    if not files or any(f["fromVersion"] != source_versions.get("recordSchemaVersion") for f in files.values()):
+        raise MigrationRefused("record source version does not match the dry-run")
+    if target_versions.get("recordSchemaVersion") != execution_plan.get("targetVersion"):
+        raise MigrationRefused("record target version does not match the dry-run")
+    if execution_plan.get("compatibility") == "incompatible":
+        compatibility = "unknown"
+    diagnostics = [str(x.get("reason", "incompatible")) for x in execution_plan.get("incompatibilities", [])]
+    other_axes = set(source_versions) - {"recordSchemaVersion"}
+    if any(source_versions[k] != target_versions.get(k) for k in other_axes):
+        compatibility = "unknown"
+        diagnostics.append("non-record version changes require separate migration evidence")
+    steps = [dict(id=f"step-{i + 1}", transformVersion=s["version"], targetKind=s["targetKind"],
+                  preInvariants=s["preInvariants"], postInvariants=s["postInvariants"], reversible=s["reversible"])
+             for i, s in enumerate(execution_plan["stepFingerprints"])]
+    candidate = dict(type="MigrationPlan", id=plan_id, sourceVersions=source_versions, targetVersions=target_versions,
+                     sourceManifestDigest=execution_plan["sourceManifestDigest"], steps=steps,
+                     affectedRecords=execution_plan["affectedRecords"], estimatedBytes=execution_plan["estimatedBytes"],
+                     compatibility=compatibility, diagnostics=diagnostics)
+    validate_migration_candidate(candidate)
+    return candidate
+
+
+def describe_journal(journal, candidate_plan):
+    """Project recorded execution evidence into the candidate journal contract.
+
+    A journal without recorded backup/staging locations cannot be represented
+    by this candidate schema and is refused.
+    """
+    from model_loader import validate_migration_candidate
+
+    if not isinstance(candidate_plan, dict) or candidate_plan.get("type") != "MigrationPlan":
+        raise MigrationRefused("migration plan candidate required")
+    validate_migration_candidate(candidate_plan)
+    fingerprints = journal.get("stepFingerprints", [])
+    expected = [dict(id=f"step-{i + 1}", transformVersion=s["version"], targetKind=s["targetKind"],
+                     preInvariants=s["preInvariants"], postInvariants=s["postInvariants"], reversible=s["reversible"])
+                for i, s in enumerate(fingerprints)]
+    if (candidate_plan["sourceManifestDigest"] != journal.get("preDigest") or
+            candidate_plan["targetVersions"]["recordSchemaVersion"] != journal.get("targetVersion") or
+            candidate_plan["steps"] != expected or not journal.get("stagingRoot") or not journal.get("backupRef")):
+        raise MigrationRefused("journal does not match the candidate plan or lacks recorded locations")
+    staged = any(s.get("id") == "staged" for s in journal.get("completedSteps", []))
+    trace = journal.get("conversionTrace", {})
+    if staged and (not trace or digest(trace) != journal.get("conversionTraceDigest")):
+        raise MigrationRefused("conversion evidence is unavailable or changed")
+    completed = { (e["source"], e["target"], e["version"]) for entries in trace.values() for e in entries } if staged else set()
+    result = dict(type="MigrationJournal", id=journal["id"], planDigest=digest(candidate_plan), state=journal["state"],
+                  completedSteps=[f"step-{i + 1}" for i, s in enumerate(fingerprints)
+                                  if (s["source"], s["target"], s["version"]) in completed],
+                  stagingRoot=journal["stagingRoot"], backupRef=journal["backupRef"], preDigest=journal["preDigest"])
+    if journal.get("postDigest"):
+        result["postDigest"] = journal["postDigest"]
+    validate_migration_candidate(result, candidate_plan)
+    return result
 
 
 def check_store_context(files, expected):
@@ -304,6 +415,7 @@ def migrate(root, plan_digest, steps, target, *, confirmed_by, reference_fields=
             expected_context=None, fault=None):
     """Run a confirmed plan. ``fault(point)`` is a test hook that may raise to simulate a stop."""
     root = Path(root)
+    steps = list(steps)
     fault = fault or (lambda point: None)
     if not confirmed_by:
         raise MigrationRefused("explicit human confirmation is required")
@@ -368,11 +480,16 @@ def migrate(root, plan_digest, steps, target, *, confirmed_by, reference_fields=
             stage.mkdir(parents=True)
             if stage.stat().st_dev != (root / "generations").stat().st_dev:
                 raise MigrationRefused("staging is not on the same filesystem as generations")
-            staged = {}
+            staged, conversion_trace = {}, {}
             for name in source:
-                staged[name], _, problem = _convert(source_files[name], steps, target)
+                conversion_trace[name] = []
+                staged[name], _, problem = _convert(source_files[name], steps, target, conversion_trace[name])
                 if problem:
                     raise MigrationRefused(problem)
+            if conversion_trace != current["conversionTrace"]:
+                raise MigrationRefused("conversion step hashes differ from confirmed dry-run")
+            journal["conversionTrace"] = conversion_trace
+            journal["conversionTraceDigest"] = digest(conversion_trace)
             if digest({n: _sha(_dump(v)) for n, v in staged.items()}) != current["targetManifestDigest"]:
                 raise MigrationRefused("conversion differs from confirmed dry-run")
             for name, data in staged.items():
@@ -472,6 +589,27 @@ def _verify_publication(root, journal, *, published):
     post = digest(target_manifest)
     if pre != journal.get("preDigest") or post != journal.get("postDigest"):
         raise RecoveryRequired("migration generation digest mismatch")
+    if "conversionTrace" in journal:
+        trace = journal["conversionTrace"]
+        if not isinstance(trace, dict) or digest(trace) != journal.get("conversionTraceDigest"):
+            raise RecoveryRequired("migration conversion trace digest mismatch")
+        if set(trace) != set(manifest(backup)):
+            raise RecoveryRequired("migration conversion trace files differ")
+        try:
+            for name, entries in trace.items():
+                old = json.loads((backup / name).read_text("utf-8"))
+                new = json.loads((target / name).read_text("utf-8"))
+                current_hash, version = digest(old["records"]), old["schemaVersion"]
+                for entry in entries:
+                    step = next(s for s in journal["stepFingerprints"] if s["source"] == version)
+                    if (entry["source"], entry["target"], entry["version"], entry["inputHash"]) != (
+                            version, step["target"], step["version"], current_hash):
+                        raise RecoveryRequired("migration conversion step evidence differs")
+                    current_hash, version = entry["outputHash"], entry["target"]
+                if current_hash != digest(new["records"]) or version != new["schemaVersion"]:
+                    raise RecoveryRequired("migration conversion output differs")
+        except (KeyError, TypeError, ValueError, OSError, StopIteration) as exc:
+            raise RecoveryRequired("invalid migration conversion trace") from exc
     if journal.get("reviewRequired"):
         notice_name = journal.get("reviewNotice", "migration-review-required.json")
         if notice_name not in target_manifest:
@@ -493,6 +631,8 @@ def recover_store(root):
     with publication_lock(root):
         settled = []
         for journal in _journals(root):
+            if journal.get("state") not in STATES:
+                raise RecoveryRequired("unknown migration journal state")
             if journal["state"] in TERMINAL:
                 continue
             new_name = journal["newGeneration"]
@@ -580,15 +720,20 @@ def check_resume(journal, plan_digest, steps):
 
     Every step in journal['completedSteps'] must match on id and both hashes.
     """
-    if journal.get('planDigest') != plan_digest:
+    if not isinstance(plan_digest, str) or not plan_digest or journal.get('planDigest') != plan_digest:
         return Decision('refuse', False, 'planDigest mismatch')
-    by_id = {step.get('id'): step for step in steps}
-    for done in journal.get('completedSteps', ()):
-        step = by_id.get(done.get('id'))
-        if step is None:
-            return Decision('refuse', False, 'completed step missing from plan: %s' % done.get('id'))
+    if (not isinstance(steps, (list, tuple)) or any(not isinstance(s, dict) or
+            not isinstance(s.get('id'), str) or not s['id'] for s in steps)
+            or len({s['id'] for s in steps}) != len(steps)):
+        return Decision('refuse', False, 'invalid or duplicate plan steps')
+    completed = journal.get('completedSteps', [])
+    if not isinstance(completed, (list, tuple)) or len(completed) > len(steps):
+        return Decision('refuse', False, 'invalid completed steps')
+    for done, step in zip(completed, steps):
+        if not isinstance(done, dict) or done.get('id') != step['id']:
+            return Decision('refuse', False, 'completed steps are not a plan prefix')
         for key in ('inputHash', 'outputHash'):
-            if done.get(key) is None or done.get(key) != step.get(key):
+            if not isinstance(done.get(key), str) or not done[key] or done[key] != step.get(key):
                 return Decision('refuse', False, '%s mismatch: %s' % (key, done.get('id')))
     return Decision('resume', False, 'hashes match')
 
@@ -596,8 +741,8 @@ def check_resume(journal, plan_digest, steps):
 def check_downgrade(current_version, target_version):
     """Schema versions are integers (currently 1); forced downgrade is never allowed."""
     for value in (current_version, target_version):
-        if type(value) is not int:
-            return Decision('unknown', False, 'non-integer schemaVersion')
+        if type(value) is not int or value < 1:
+            return Decision('unknown', False, 'invalid schemaVersion')
     if target_version < current_version:
         return Decision('refuse', False, 'downgrade is not allowed')
     return Decision('allow', False, 'not a downgrade')
