@@ -8,6 +8,28 @@ import spec_editor_payload as payload
 
 
 class PayloadTest(unittest.TestCase):
+    def test_impact_is_scoped_to_the_selected_anchor(self):
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / 'spec.md'
+            raw = b'one\ntwo\n'
+            path.write_bytes(raw)
+            source = SimpleNamespace(path=path, stamp=(0, 0, len(raw)), hash=hashlib.sha256(raw).hexdigest(),
+                                     check=lambda stream: None)
+            records = {'A': dict(kind='Artifact', artifactKind='spec'),
+                       'AN1': dict(kind='Anchor', artifact='A'), 'AN2': dict(kind='Anchor', artifact='A'),
+                       'R1': dict(id='R1', kind='Requirement', sourceAnchors=['AN1']),
+                       'R2': dict(id='R2', kind='Requirement', sourceAnchors=['AN2']),
+                       'P2': dict(id='P2', kind='VerificationPattern', sourceAnchors=['AN2'])}
+            spans = {key: dict(startLine=n, startColumn=1, endLine=n, endColumn=4)
+                     for n, key in enumerate(('AN1', 'AN2'), 1)}
+            model = SimpleNamespace(records=records, sources={'A': source}, stale=set(), resolved=set(spans),
+                                    anchor_spans=spans, snapshot_id='S', profile='P')
+            result = payload.read_payload(model, 'A')
+            self.assertEqual(result['elements'][0]['impact'],
+                             dict(requirements=['R1'], anchors=['AN1'], patterns=[]))
+            self.assertEqual(result['elements'][1]['impact'],
+                             dict(requirements=['R2'], anchors=['AN2'], patterns=['P2']))
+
     def test_exact_utf8_crlf_anchors_and_stale_source(self):
         with TemporaryDirectory() as folder:
             path = Path(folder) / 'spec.md'

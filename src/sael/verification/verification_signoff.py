@@ -235,14 +235,16 @@ def digest(value):
 
 def _evidence_state(item, baseline):
     """Classify one evidence item: ok / fail / demo / unexecuted / stale / unknown."""
-    if item.get("demo"):
+    if item.get("demo") or item.get("origin") == "demo":
         return "demo"
+    if not _nonblank(item.get("ref")):
+        return "unknown"
     if item.get("snapshotId") != baseline["snapshotId"] or item.get("profile") not in baseline["profileRefs"]:
         return "stale"
     refs = baseline.get("selectedRunRefs")
     if refs is not None and item.get("runRef") not in refs:
         return "stale"
-    if not item.get("executed"):
+    if item.get("executed") is not True:
         return "unexecuted"
     status = item.get("status")
     if status == "pass":
@@ -325,6 +327,8 @@ def _evaluate_members_gate(gate, baseline):
         status, reason = "incomplete", "分母が空"
     elif not _num(threshold) or not 0 <= threshold <= 1:
         status, reason = "incomplete", "閾値が未定義 (unknown)"
+    elif (gate.get("stage") == "checkpoint" or gate.get("kind") == "checkpoint") and passed != len(approved):
+        status, reason = "incomplete", "必須checkpointの現行証跡が不足"
     elif passed / len(approved) < threshold:
         status, reason = "incomplete", "未評価・古い・欠落の証跡あり"
     else:
@@ -375,8 +379,9 @@ def evaluate_gates(baseline, gates):
     blockers = [r for r in results if r["required"] and r["status"] in ("fail", "incomplete")]
     ids = [r["gateRef"] for r in results]
     duplicate = len(set(ids)) != len(ids)
+    baseline_valid = not validate("SignoffBaseline", baseline)
     overall = ("fail" if any(r["status"] == "fail" for r in blockers)
-               else "incomplete" if duplicate
+               else "incomplete" if duplicate or not baseline_valid
                else "incomplete" if blockers or not any(r["required"] for r in results) else "pass")
     return dict(baselineDigest=digest(baseline), overall=overall, gates=results,
                 gateResultDigest=digest(results))
@@ -416,18 +421,55 @@ def classify_decisions(decisions, evaluation):
     return current, history
 
 
-def export(baseline, gates, decisions, evidence_records):
+def _valid_approval(decision):
+    return (decision.get("decision") == "approve"
+            and _nonblank(decision.get("actorRef"))
+            and _nonblank(decision.get("reason"))
+            and not validate("ReviewDecision", decision))
+
+
+def export(baseline, gates, decisions, evidence_records, scope_approval=None):
     ev = evaluate_gates(baseline, gates)
     current, history = classify_decisions(decisions, ev)
     unresolved = [dict(gateRef=r["gateRef"], status=r["status"], blockingRefs=r["blockingRefs"],
                        unapprovedRefs=r.get("unapprovedRefs", []), reason=r["reason"])
                   for r in ev["gates"] if r["status"] in ("fail", "incomplete")]
-    approved = [d for d in current if d.get("decision") == "approve"]
+    # Classification adds display fields, which are outside the decision contract.
+    approved = [d for d in current if _valid_approval(
+        {k: v for k, v in d.items() if k not in ("current", "supersededBy")})]
     audit = [f for rec in evidence_records for f in validate_evidence(rec)]
-    audited = bool(evidence_records) and not audit
+    used = {ref for r in ev["gates"] if r["required"] and r["status"] != "NA"
+            for ref in r["evidenceRefs"]}
+    by_id = {}
+    for rec in evidence_records:
+        if isinstance(rec, dict):
+            by_id.setdefault(rec.get("evidenceId"), []).append(rec)
+    for ref in sorted(used):
+        records = by_id.get(ref, [])
+        if len(records) != 1:
+            audit.append(_f("EVIDENCE_AUDIT_MISSING_OR_DUPLICATE", "EvidenceAuditRecord", ref))
+            continue
+        rec = records[0]
+        if (rec.get("inputSnapshotId") != baseline.get("snapshotId")
+                or rec.get("origin") != "real_tool" or rec.get("applicability") != "applicable"
+                or rec.get("result") != "pass"):
+            audit.append(_f("EVIDENCE_AUDIT_NOT_CURRENT_PASS", "EvidenceAuditRecord", ref))
+    audited = bool(used) and not audit
+    # A table may be useful with a partial set of gates. Signing off requires
+    # every required stage and approval of this exact baseline's scope.
+    stages = {g.get("stage") for g in gates if g.get("required", True)}
+    missing_stages = [stage for stage in STAGES[:-1] if stage not in stages]
+    unknown_stages = [g.get("id") for g in gates if g.get("stage") not in STAGES[:-1]]
+    scope_current = (isinstance(scope_approval, dict)
+                     and scope_approval.get("baselineDigest") == ev["baselineDigest"]
+                     and _nonblank(scope_approval.get("actorRef"))
+                     and scope_approval.get("decision") == "approve")
+    conflicting = any(d.get("decision") != "approve" for d in current)
     return dict(baselineDigest=ev["baselineDigest"], baseline=baseline,
                 aggregationPolicyRefs=baseline.get("aggregationPolicyRefs", []),
-                overall=ev["overall"], signedOff=ev["overall"] == "pass" and bool(approved) and audited,
+                overall=ev["overall"], signedOff=ev["overall"] == "pass" and bool(approved) and audited
+                and not missing_stages and not unknown_stages and scope_current and not conflicting,
+                missingStages=missing_stages, unknownStageGateRefs=unknown_stages, scopeApprovalCurrent=scope_current,
                 gates=ev["gates"], gateResultDigest=ev["gateResultDigest"],
                 unresolved=unresolved, approvals=current, approvalHistory=history, auditFindings=audit)
 

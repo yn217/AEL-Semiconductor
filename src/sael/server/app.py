@@ -3998,7 +3998,9 @@ class Handler(BaseHTTPRequestHandler):
             view = code_viewer_view.read_view(model.snapshot_id, model.profile, code_view[2], record,
                                               source.hash, source.lines, first, lines)
             anchors = code_viewer_view.anchor_window(model, code_view[2], source.hash, first, first + len(lines) - 1)
-            view.update(anchors=anchors if code_view[2] not in model.stale else None,
+            neighbors = code_viewer_view.anchor_neighbors(model, code_view[2], source.hash, first, first + len(lines) - 1)
+            view.update(anchorNeighbors=neighbors if code_view[2] not in model.stale else None,
+                        anchors=anchors if code_view[2] not in model.stale else None,
                         anchorsStatus="resolved" if code_view[2] not in model.stale else "unknown",
                         reason=None if code_view[2] not in model.stale else "stale_source")
             return self.send(encode(dict(state="ready", stale=code_view[2] in model.stale, **view)))

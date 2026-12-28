@@ -1,7 +1,7 @@
 """docs/65 9.3: snapshot-pinned read payload for the waiver GUI.
 
 The list of all shortfalls is not defined by the spec, so `shortfalls` only covers waiver targets; the GUI
-states that scope. Waiver validity is judged by the Viewer module from this raw data (single rule set).
+states that scope. Core evaluates review, scope and evidence before the Viewer renders the result.
 """
 from datetime import datetime, timezone
 
@@ -11,6 +11,8 @@ import verification_waiver as waiver_rules
 
 def _evaluation(model, waiver, now, review, digests):
     target = model.records.get(waiver["targetId"])
+    if waiver.get("lifecycle") == "deprecated":
+        return "unapproved"
     if waiver.get("profileId") != model.profile:
         return "profile_mismatch"
     if review["reviewState"] != "approved":
@@ -21,6 +23,9 @@ def _evaluation(model, waiver, now, review, digests):
         return "unknown"
     if now >= expires:
         return "expired"
+    from sael.source.model_loader import profiles
+    if target.get("lifecycle") == "deprecated" or (profiles(target) and model.profile not in profiles(target)):
+        return "stale"
     if digests.get(waiver["targetId"]) != waiver.get("targetDigest"):
         return "stale"
     rule = waiver.get("ruleId")
@@ -33,6 +38,10 @@ def _evaluation(model, waiver, now, review, digests):
     refs = risk.get("evidenceRefs")
     if not isinstance(refs, list) or not refs or any(ref not in model.records for ref in refs):
         return "unknown"
+    for ref in refs:
+        evidence = model.records[ref]
+        if evidence.get("lifecycle") == "deprecated" or (profiles(evidence) and model.profile not in profiles(evidence)):
+            return "stale"
     if risk["category"] == "unreachable":
         return "unknown"  # A scoped reachability proof is required by the candidate contract.
     return "effective"
