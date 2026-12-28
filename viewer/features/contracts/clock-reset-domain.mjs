@@ -75,6 +75,16 @@ export function renderClockResetAnalysis(doc,host,result){
   if(result.diagnostics?.length)add('pre',JSON.stringify(result.diagnostics,null,2))
 }
 
+export function renderResetScenario(doc,host,scenario){
+  host.replaceChildren()
+  const p=doc.createElement('p')
+  p.textContent=scenario?.status==='hypothetical' ?
+    `仮定した条件 · ${scenario.target} · 解除 ${shown(scenario.completion)} · qualifying edge ${shown(scenario.qualifyingEdge)} · 選択対象のみ` :
+    '仮定の評価は未判定: '+shown(scenario?.reason)
+  host.append(p)
+  for(const d of scenario?.diagnostics||[]){const n=doc.createElement('p');n.textContent=d.message||d.code;host.append(n)}
+}
+
 export function renderClockResetDomain(doc, host, view, { current, select = () => {}, jump = () => {} } = {}) {
   host.replaceChildren();
   const stale = !view || view.snapshotId !== current;
@@ -158,19 +168,30 @@ export function setupClockResetDomain(button, { request, snapshot, currentSnapsh
   dialog.innerHTML = '<header><strong>クロックドメイン</strong><button data-crd-reload>再読込</button><button data-close>閉じる</button></header>' +
     '<p role="status" data-crd-status></p><div data-crd-body></div>'+
     '<section><h4>モード別 clock/reset 検査</h4><label>mode <select data-crd-mode></select></label> '+
-    '<button data-crd-analyze disabled>仕様候補を検査</button><div data-crd-analysis role="status"></div></section>';
+    '<button data-crd-analyze disabled>仕様候補を検査</button><div data-crd-analysis role="status"></div>'+
+    '<h4>Reset 解除の仮定を検査</h4><p>解除後の対象 clock と qualifying edge 数を仮定します。実測値は変更されません。</p>'+
+    '<label>対象 <select data-crd-target></select></label> <label>解除後の clock <select data-crd-state>'+
+    '<option value="unknown">未判定</option><option value="stopped">停止</option><option value="running">動作</option></select></label> '+
+    '<label>解除後の有効 edge 数 <input data-crd-edges type="number" min="0" max="1000000000" step="1"></label> '+
+    '<button data-crd-scenario disabled>仮定を評価</button><div data-crd-scenario-result role="status"></div></section>';
   document.body.append(dialog);
   const status = dialog.querySelector('[data-crd-status]');
   const body = dialog.querySelector('[data-crd-body]');
   const mode = dialog.querySelector('[data-crd-mode]');
   const analyze = dialog.querySelector('[data-crd-analyze]');
   const analysis = dialog.querySelector('[data-crd-analysis]');
+  const target = dialog.querySelector('[data-crd-target]');
+  const state = dialog.querySelector('[data-crd-state]');
+  const edges = dialog.querySelector('[data-crd-edges]');
+  const scenarioButton = dialog.querySelector('[data-crd-scenario]');
+  const scenarioResult = dialog.querySelector('[data-crd-scenario-result]');
   let active = null;
   const load = async () => {
     active?.abort();
     const controller = active = new AbortController();
     const asked = currentSnapshot();
     mode.replaceChildren();analyze.disabled=true;analysis.replaceChildren();
+    target.replaceChildren();scenarioButton.disabled=true;scenarioResult.replaceChildren();
     status.textContent = '取得中…';
     dialog.dataset.crdStale = 'true';
     try {
@@ -184,6 +205,9 @@ export function setupClockResetDomain(button, { request, snapshot, currentSnapsh
       status.textContent = data.status === 'ok' ? '取得済み (profile ' + data.profileId + ')' : '未判定: ' + (data.reason || '');
       for(const m of data.declaredModes||[])mode.add(new Option(m,m));
       analyze.disabled=!mode.options.length;
+      for(const r of data.resets||[])for(const c of r.targetClockRefs||[])
+        target.add(new Option(r.id+' · '+c,JSON.stringify([r.id,c])));
+      scenarioButton.disabled=!mode.options.length||!target.options.length;
       renderClockResetDomain(document, body, data, {
         current: asked,
         select: (key) => {
@@ -199,7 +223,29 @@ export function setupClockResetDomain(button, { request, snapshot, currentSnapsh
       if (error.name !== 'AbortError') { status.textContent = error.message; body.replaceChildren(); }
     }
   };
-  mode.onchange=()=>{analysis.replaceChildren()};
+  const clearScenario=()=>{scenarioResult.replaceChildren()};
+  mode.onchange=()=>{analysis.replaceChildren();clearScenario()};
+  target.onchange=state.onchange=edges.oninput=clearScenario;
+  scenarioButton.onclick=async()=>{
+    const asked=currentSnapshot(),selected=mode.value,chosen=target.value,clockState=state.value,count=edges.value,controller=active;
+    if(!selected||!chosen||dialog.dataset.crdVersion!==asked||!controller)return;
+    if(count!==''&&(!/^[0-9]+$/.test(count)||Number(count)>1000000000||clockState==='stopped'&&Number(count)!==0)){
+      scenarioResult.textContent='停止中の仮定では edge 数を 0 または未指定にしてください。';return;
+    }
+    const [reset,clock]=JSON.parse(chosen),params=new URLSearchParams({mode:selected,reset,target:clock,state:clockState});
+    if(count!=='')params.set('edges',count);
+    scenarioButton.disabled=true;scenarioResult.textContent='評価中…';
+    try{
+      const response=await request('/api/clock-reset-analysis/'+asked+'?'+params,{signal:controller.signal});
+      if(!response.ok)throw new Error('仮定の評価を取得できません');
+      const data=await response.json();
+      if(controller.signal.aborted||asked!==currentSnapshot()||selected!==mode.value||chosen!==target.value||
+          clockState!==state.value||count!==edges.value)return;
+      if(data.snapshotId!==asked||data.profileId!==snapshot.profileId)throw new Error('版が一致しない応答を破棄しました');
+      renderResetScenario(document,scenarioResult,data.scenario);
+    }catch(error){if(error.name!=='AbortError')scenarioResult.textContent=error.message}
+    finally{if(!controller.signal.aborted)scenarioButton.disabled=!mode.value||!target.value}
+  };
   analyze.onclick=async()=>{
     const asked=currentSnapshot(),selected=mode.value,controller=active;
     if(!selected||dialog.dataset.crdVersion!==asked||!controller)return;
