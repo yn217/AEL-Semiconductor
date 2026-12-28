@@ -5,6 +5,7 @@ level or trace anchors for a file, so those are reported as unknown instead of b
 """
 KINDS = {"rtl": "RTL", "uvm": "UVM", "test": "UVM", "sva": "SVA"}
 from bisect import bisect_left, bisect_right
+from array import array
 
 
 def _end_tree(rows):
@@ -124,23 +125,38 @@ def anchor_point_page(model, artifact, source_hash, line, column, cursor=0, limi
         indexes = model._code_view_point_indexes = {}
     index = indexes.get(artifact)
     if index is None:
-        starts = [(r["span"]["startLine"], r["span"]["startColumn"]) for r in rows]
         size = 1
         while size < len(rows):
             size *= 2
-        tree = [(0, 0)] * (2 * size)
-        for i, row in enumerate(rows):
-            span = row["span"]
-            tree[size + i] = (span["endLine"], span["endColumn"])
+        # Most source coordinates fit in 32 bits. Store the lexicographic
+        # coordinates in compact arrays for dense generated RTL. Retain exact
+        # tuple coordinates for unusually large source positions.
+        bound = (1 << 32) - 1
+        compact = all(all(0 <= r["span"][k] <= bound for k in
+                          ("startLine", "startColumn", "endLine", "endColumn")) for r in rows)
+        if compact:
+            starts = array('Q', ((r["span"]["startLine"] << 32) | r["span"]["startColumn"] for r in rows))
+            tree = array('Q', [0]) * (2 * size)
+            for i, row in enumerate(rows):
+                span = row["span"]
+                tree[size + i] = (span["endLine"] << 32) | span["endColumn"]
+        else:
+            starts = [(r["span"]["startLine"], r["span"]["startColumn"]) for r in rows]
+            tree = [(0, 0)] * (2 * size)
+            for i, row in enumerate(rows):
+                span = row["span"]
+                tree[size + i] = (span["endLine"], span["endColumn"])
         for i in range(size - 1, 0, -1):
             tree[i] = max(tree[2 * i], tree[2 * i + 1])
-        index = indexes[artifact] = starts, tree
-    starts, tree = index
+        index = indexes[artifact] = starts, tree, compact
+    starts, tree, compact = index
     if cursor > len(rows):
         raise ValueError("Invalid anchor cursor")
     point = (line, column)
+    start_key = ((line << 32) | min(column, (1 << 32) - 1)) if compact else point
+    end_key = start_key + 1 if compact else (line, column + 1)
     items = []
-    for i in _overlapping_indices(tree, bisect_right(starts, point), (line, column + 1), cursor):
+    for i in _overlapping_indices(tree, bisect_right(starts, start_key), end_key, cursor):
         row = rows[i]
         span = row["span"]
         if row["version"] != source_hash or (span["endLine"], span["endColumn"]) <= point:

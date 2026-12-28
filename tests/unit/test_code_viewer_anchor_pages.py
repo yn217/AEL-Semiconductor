@@ -28,8 +28,17 @@ class CodeViewerAnchorPagesTest(unittest.TestCase):
         self.assertEqual(cursor, 2)
         self.assertEqual([r['id'] for r in anchor_point_page(other, 'rtl', 'h', 2, 1, cursor)[0]], ['B2', 'B3', 'B4'])
         self.assertEqual(anchor_point_page(other, 'rtl', 'old', 2, 1), ([], None))
+        self.assertEqual(other._code_view_point_indexes['rtl'][0].typecode, 'Q')
         with self.assertRaises(ValueError):
             anchor_point_page(other, 'rtl', 'h', 0, 1)
+
+    def test_point_index_falls_back_for_large_coordinates(self):
+        col = 1 << 32
+        rows = [dict(id='A', startLine=1, endLine=1, version='h',
+                     span=dict(startLine=1, startColumn=col, endLine=1, endColumn=col+2))]
+        model = SimpleNamespace(_code_view_anchor_index={'rtl': (rows, [1], _end_tree(rows))})
+        self.assertEqual(anchor_point_page(model, 'rtl', 'h', 1, col+1)[0], rows)
+        self.assertEqual(anchor_point_page(model, 'rtl', 'h', 1, col+2), ([], None))
 
     def test_dense_overlapping_anchors_are_bounded_and_resumable(self):
         rows = [dict(id=f'A{i}', startLine=1, endLine=100, version='h') for i in range(1000)]
