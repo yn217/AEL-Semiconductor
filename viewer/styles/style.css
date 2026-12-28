@@ -729,6 +729,7 @@ dialog input[type=search]{writing-mode:horizontal-tb;appearance:auto;width:100%;
 .interaction-preview header,.interaction-preview nav{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
 .interaction-preview [data-cases],.interaction-preview [data-detail]{display:flex;gap:5px;flex-wrap:wrap;align-items:center}
 .interaction-preview [data-timeline]{overflow:auto;max-height:40vh}
+.interaction-preview [data-gaplist][hidden]{display:none}
 .interaction-preview .timing-grid{width:max-content;min-width:100%}
 .timing-grid th,.timing-grid td{min-width:76px;white-space:nowrap}
 .timing-grid thead th{position:sticky;top:0;background:var(--bar);z-index:2;height:26px;box-sizing:border-box}

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {createDecisionEditor,renameDecisionPartition,reconcileDecisionPartitions} from '../viewer/features/decision-table/decision-editor.mjs'
+import {createDecisionEditor,renameDecisionPartition,reconcileDecisionPartitions,removeDecisionItem} from '../viewer/features/decision-table/decision-editor.mjs'
 
 class Element {
   constructor(tag){this.tag=tag;this.children=[];this.value='';this.style={};this.parentElement=null}
@@ -31,6 +31,15 @@ assert.deepEqual(reconcileDecisionPartitions(described,described.axes[0],['1','2
   {id:'1',predicateText:'Reset asserted',sourceAnchorRefs:['A-1']},{id:'2'}])
 assert.throws(()=>reconcileDecisionPartitions(described,described.axes[0],['0']),/規則 R/)
 assert.throws(()=>reconcileDecisionPartitions(described,described.axes[0],['1','1']),/重複/)
+const deletion=structuredClone(table)
+deletion.axes.push({id:'occ',partitions:[{id:'empty'}]})
+deletion.outputs.push({id:'count'})
+assert.throws(()=>removeDecisionItem(deletion,'axes',0),/規則 R/)
+assert.throws(()=>removeDecisionItem(deletion,'outputs',0),/規則 R/)
+removeDecisionItem(deletion,'axes',1);removeDecisionItem(deletion,'outputs',1)
+assert.throws(()=>removeDecisionItem(deletion,'axes',0),/1件以上/)
+removeDecisionItem(deletion,'rules',0)
+assert.equal(deletion.rules.length,0)
 editor.load(table)
 const [mode,form]=root.children
 // Locate the ID input in the active axis form.

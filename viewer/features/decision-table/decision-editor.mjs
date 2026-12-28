@@ -25,6 +25,20 @@ export function reconcileDecisionPartitions(table,axis,ids){
   }
   return ids.map(id=>old.get(id)||{id})
 }
+// A removed axis or output must not leave dangling rule references.
+export function removeDecisionItem(table,group,index){
+  const item=table[group]?.[index]
+  if(!item)throw Error('削除する項目を確認してください。')
+  if((group==='axes'||group==='outputs')&&table[group].length<=1)
+    throw Error('条件軸と出力はそれぞれ1件以上必要です。')
+  const property=group==='axes'?'selector':group==='outputs'?'expectations':null
+  if(property){
+    const refs=table.rules.filter(rule=>Object.hasOwn(rule[property],item.id)).map(rule=>rule.id)
+    if(refs.length)throw Error('規則 '+refs.join(', ')+' が '+item.id+
+      ' を参照しています。先に規則の参照を編集してください。')
+  }
+  table[group].splice(index,1)
+}
 
 export function createDecisionEditor(root, raw) {
   const el=(tag,text)=>{const node=document.createElement(tag);if(text!==undefined)node.textContent=text;return node}
@@ -153,7 +167,7 @@ export function createDecisionEditor(root, raw) {
     })
     const remove=button('削除',()=>{
       if(!item||!confirm('この項目を候補から削除しますか。参照が残る場合は保存時に検査されます。'))return
-      try{flush();items.splice(index,1);index=Math.max(0,index-1);draw()}catch(error){alert(error.message)}
+      try{flush();removeDecisionItem(table,group,index);index=Math.max(0,index-1);draw()}catch(error){alert(error.message)}
     })
     remove.disabled=!item
   }

@@ -1,4 +1,4 @@
-import {formatDecisionCsvCell} from '../decision-table/decision-preview.mjs'
+import {formatDecisionCsvCell,createDecisionRequestGate} from '../decision-table/decision-preview.mjs'
 import {createInteractionEditor} from './interaction-editor.mjs'
 import {setupCombinationNavigation,takeCombinationResume} from '../../state/combination-navigation.mjs'
 import {searchArtifactPage} from '../../services/artifact-catalog.mjs'
@@ -371,22 +371,27 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
   const candidateEditor=createInteractionEditor(editor.querySelector('[data-case-form]'),editField)
   const editSave=editor.querySelector('[data-save]'), editRebase=editor.querySelector('[data-rebase]')
   let editContext=null, editId=null, rebasing=false
+  const editRequest=createDecisionRequestGate(), draftRequest=createDecisionRequestGate()
   editor.querySelector('[data-close]').onclick=()=>editor.close()
+  editor.addEventListener('close',()=>{editRequest.cancel();editContext=null;editSave.disabled=true})
   async function editCase(id){
+    const signal=editRequest.begin()
     editContext=null;editId=id;rebasing=false;editSave.disabled=true;editRebase.hidden=true
     editField.value='';editor.querySelector('[data-reason]').value=''
     editStatus.textContent='読み込み中…';editor.showModal()
     try{
       const response=await request('/api/v1/interaction-draft?'+new URLSearchParams({snapshot:snapshot.snapshotId}),{
-        headers:{'X-SAEL-Session':snapshot.session||''}})
+        signal,headers:{'X-SAEL-Session':snapshot.session||''}})
       if(!response.ok)throw Error('候補を取得できません。')
-      editContext=await response.json()
+      const context=await response.json()
+      if(!editRequest.isCurrent(signal)||!editor.open)return
+      editContext=context
       const candidate=editContext.table.cases.find(c=>c.id===id)
       if(!candidate)throw Error('このケースは保存候補にありません。')
       candidateEditor.load(candidate,editContext.table.operations)
       editStatus.textContent=editContext.stale?'元の版が変わっています。':'候補版 '+editContext.revision
       editSave.disabled=!!editContext.stale;editRebase.hidden=!editContext.stale
-    }catch(error){editStatus.textContent=error.message}
+    }catch(error){if(editRequest.isCurrent(signal))editStatus.textContent=error.message}
   }
   editRebase.onclick=()=>{
     if(!editContext?.stale)return
@@ -396,6 +401,7 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
   }
   editSave.onclick=async()=>{
     if(!editContext)return
+    const signal=editRequest.begin()
     editSave.disabled=true
     try{
       const candidate=candidateEditor.read(), reason=editor.querySelector('[data-reason]').value
@@ -403,16 +409,18 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
       const table=structuredClone(editContext.table), index=table.cases.findIndex(c=>c.id===editId)
       if(index<0)throw Error('ケースがありません。')
       table.cases[index]=candidate
-      const response=await request('/api/v1/interaction-draft',{method:'POST',headers:{
+      const response=await request('/api/v1/interaction-draft',{method:'POST',signal,headers:{
         'Content-Type':'application/json','X-SAEL-Session':snapshot.session||'','X-SAEL-Confirm':'yes'},
         body:JSON.stringify({snapshotId:snapshot.snapshotId,baseDigest:editContext.baseDigest,
           revision:editContext.revision,table,reason,rebase:rebasing})})
       if(!response.ok)throw Error(response.status===409?'版が変わりました。開き直してください。':'時間関係と参照を確認してください。')
       const saved=await response.json()
+      if(!editRequest.isCurrent(signal)||!editor.open)return
+      draftRequest.cancel()
       draftRevision=saved.revision;el('draft-view').checked=true;el('gaplist').hidden=true
       digest=null;selectedPair=null;row=col=0;editor.close();matrix()
-    }catch(error){editStatus.textContent=error.message}
-    finally{editSave.disabled=false}
+    }catch(error){if(editRequest.isCurrent(signal))editStatus.textContent=error.message}
+    finally{if(editRequest.isCurrent(signal))editSave.disabled=false}
   }
   function node(tag,text){const n=document.createElement(tag);n.textContent=text;return n}
   function action(text,fn){const b=node('button',text);b.onclick=fn;return b}
@@ -1637,18 +1645,21 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
   el('left').onclick=()=>{col=Math.max(0,col-size);selectedPair=null;matrix()}
   el('right').onclick=()=>{col+=size;selectedPair=null;matrix()}
   el('close').onclick=()=>dialog.close()
-  dialog.addEventListener('close',()=>{controller?.abort();gapController?.abort();exportController?.abort()
+  dialog.addEventListener('close',()=>{controller?.abort();gapController?.abort();exportController?.abort();draftRequest.cancel();editRequest.cancel()
     reportTicket++;reportArea.replaceChildren();reportFile.value=''})
   el('draft-view').onchange=async()=>{
+    const signal=draftRequest.begin()
     if(el('draft-view').checked){
       try{
         const response=await request('/api/v1/interaction-draft?'+new URLSearchParams({snapshot:snapshot.snapshotId}),{
-          headers:{'X-SAEL-Session':snapshot.session||''}})
+          signal,headers:{'X-SAEL-Session':snapshot.session||''}})
         if(!response.ok)throw Error('保存候補を取得できません。')
         const context=await response.json()
+        if(!draftRequest.isCurrent(signal)||!dialog.open)return
         if(!context.revision||context.stale)throw Error('現行版の保存候補がありません。')
         draftRevision=context.revision
-      }catch(error){el('draft-view').checked=false;status.textContent=error.message;return}
+      }catch(error){if(!draftRequest.isCurrent(signal))return
+        el('draft-view').checked=false;status.textContent=error.message;return}
     }
     el('gaplist').hidden=el('draft-view').checked
     digest=null;selectedPair=null;row=col=0;matrix()

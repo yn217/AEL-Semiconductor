@@ -11,8 +11,8 @@ from sael.analysis.gap_impact import obligation_work
 class GapImpactTest(unittest.TestCase):
     def test_scoped_links_do_not_clear_other_obligations(self):
         records = {
-            'O1': dict(kind='VerificationObligation', requirementId='R', acceptanceId='A1'),
-            'O2': dict(kind='VerificationObligation', requirementId='R', acceptanceId='A2'),
+            'O1': dict(kind='VerificationObligation', requirementId='R', acceptanceId='A1', applicability='applicable'),
+            'O2': dict(kind='VerificationObligation', requirementId='R', acceptanceId='A2', applicability='applicable'),
             'P': dict(kind='VerificationPattern', profiles=['p'], expected=[
                 dict(id='C1', obligationRefs=['O1']), dict(id='C2', obligationRefs=['O2'])]),
             'Q': dict(kind='VerificationPattern', profiles=['p'], expected=[
@@ -35,6 +35,22 @@ class GapImpactTest(unittest.TestCase):
         self.assertEqual({r['execution'] for r in result.values()}, {'not_assessed'})
         model.valid_traces.remove('T1')
         self.assertEqual(obligation_work(model, dict(obligations=['O1']))['O1']['verification'], 'no_link')
+
+    def test_applicability_is_not_inferred_from_approved_links(self):
+        records = {
+            'O': dict(kind='VerificationObligation', requirementId='R', acceptanceId='A',
+                      applicability='undecided', reviewId='RV'),
+            'P': dict(kind='VerificationPattern', requirements=['R'], expected=[dict(id='C', obligationRefs=['O'])]),
+            'T': dict(kind='Trace', relation='verified_by', **{'from': dict(id='R'), 'to': dict(id='P')})}
+        model = SimpleNamespace(records=records, profile='p', valid_traces={'T'},
+                                reviews={'T': dict(decision='approved')})
+        work = lambda: obligation_work(model, dict(obligations=['O']))['O']
+        self.assertEqual((work()['verification'], work()['verificationLinks']), ('undetermined', 'approved'))
+        records['O']['applicability'] = 'NA'
+        model.reviews['O'] = dict(id='OLD', decision='approved')
+        self.assertEqual(work()['verification'], 'undetermined')
+        model.reviews['O']['id'] = 'RV'
+        self.assertEqual((work()['verification'], work()['execution']), ('not_applicable', 'not_assessed'))
 
 
 if __name__ == '__main__':

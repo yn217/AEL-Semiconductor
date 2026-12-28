@@ -54,9 +54,16 @@ def obligation_work(model, standing):
             matches = {(pid, cp) for pid, cp in expected
                        if target.get('id') == pid and target.get('fieldId') in (None, cp)}
             (approved if decision == 'approved' else candidates).update(matches)
-        verification = ('approved' if expected and len(approved) == len(expected) else
-                        'partial' if approved else 'candidate_only' if candidates else 'no_link')
+        verification_links = ('approved' if expected and len(approved) == len(expected) else
+                              'partial' if approved else 'candidate_only' if candidates else 'no_link')
+        applicability = ob.get('applicability', 'undecided')
+        review = reviews.get(oid) or {}
+        approved_na = (applicability == 'NA' and review.get('decision') == 'approved'
+                       and ob.get('reviewId') in (None, review.get('id')))
+        verification = ('not_applicable' if approved_na else 'undetermined'
+                        if applicability != 'applicable' else verification_links)
         result[oid] = dict(requirementId=rid, patternIds=sorted({pid for pid, _ in expected}),
                            rtl='approved' if 'approved' in rtl else 'candidate_only' if rtl else 'no_link',
-                           verification=verification, execution='not_assessed')
+                           applicability=applicability, verification=verification,
+                           verificationLinks=verification_links, execution='not_assessed')
     return result
