@@ -12,7 +12,7 @@ KIND = "coverage"
 UNCOUNTED_PROVENANCE = ("demo", "synthetic", "not_run")
 
 
-def _scope(scope, run_id, profile_id):
+def _scope(scope, run_id, profile_id, snapshot_id, countable):
     if not isinstance(scope, dict):
         raise ValueError("scope must be an object")
     digest, instance = scope.get("definitionDigest"), scope.get("instanceRef")
@@ -27,8 +27,10 @@ def _scope(scope, run_id, profile_id):
         raise ValueError("duplicate bin id")
     other_runs = sorted({str(m.get("runId")) for m in measurements if m.get("runId") != run_id})
     kept = [m for m in measurements if m.get("runId") == run_id]
+    if not countable:
+        kept = [dict(m, provenance="synthetic") for m in kept]
     result = aggregate(bins, kept, definition_digest=digest, instance_ref=instance, profile=profile_id,
-                       tool_reported=scope.get("toolReported"))
+                       snapshot_id=snapshot_id, tool_reported=scope.get("toolReported"))
     result["rejectedMeasurements"] += [dict(binRef=m.get("binRef"), runId=m.get("runId"), reason="run_mismatch")
                                        for m in measurements if m.get("runId") != run_id]
     result["otherRuns"] = other_runs
@@ -46,19 +48,19 @@ def normalize_report(report, snapshot_id, profile_id):
         raise ValueError("runId is required")
     if not isinstance(report.get("scopes") or [], list):
         raise ValueError("scopes must be a list")
+    provenance = report.get("provenance")
+    countable = (isinstance(provenance, str) and bool(provenance.strip())
+                 and provenance.strip().lower() not in UNCOUNTED_PROVENANCE)
     scopes, rejected, seen = [], [], set()
     for index, entry in enumerate(report.get("scopes") or []):
         key = (entry.get("definitionDigest"), entry.get("instanceRef")) if isinstance(entry, dict) else None
         try:
             if key in seen:
                 raise ValueError("duplicate scope")
-            scopes.append(_scope(entry, run_id, profile_id))
+            scopes.append(_scope(entry, run_id, profile_id, snapshot_id, countable))
             seen.add(key)
         except ValueError as error:
             rejected.append(dict(index=index, reason=str(error)))
-    provenance = report.get("provenance")
-    countable = (isinstance(provenance, str) and bool(provenance.strip())
-                 and provenance.strip().lower() not in UNCOUNTED_PROVENANCE)
     return dict(kind=KIND, snapshotId=snapshot_id, profileId=profile_id, runId=run_id, tool=report.get("tool"),
                 toolVersion=report.get("toolVersion"), sourceProvenance=provenance, countable=countable,
                 scopes=scopes, rejected=rejected,

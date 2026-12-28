@@ -51,6 +51,7 @@ export function renderFunctionalCoverage(host,{snapshotId,profileId,artifactId,f
   const matrixHost=add(host,'div');matrixHost.dataset.matrixHost=''
   const detail=add(host,'div');detail.dataset.detail=''
   let run=null
+  let selectionEpoch=0, detailEpoch=0
   const ctl={}
 
   async function call(params,signal){
@@ -75,8 +76,10 @@ export function renderFunctionalCoverage(host,{snapshotId,profileId,artifactId,f
   }
 
   async function showDetail(binId,instance){
+    const epoch=selectionEpoch, detailRequest=++detailEpoch
     try{
       const {cell}=await call({op:'cell',bin:binId,instance})
+      if(epoch!==selectionEpoch||detailRequest!==detailEpoch)return
       detail.replaceChildren()
       detail.dataset.bin=cell.binId;detail.dataset.state=cell.state
       add(detail,'strong','選択セル '+cell.binId)
@@ -87,13 +90,16 @@ export function renderFunctionalCoverage(host,{snapshotId,profileId,artifactId,f
       add(detail,'p','run: '+(cell.runId??'なし')).dataset.field='run'
       const src=add(detail,'p',cell.sourceMissing?'原文根拠: なし（未確認）':'原文根拠: '+cell.sourceAnchors.map(a=>typeof a==='string'?a:JSON.stringify(a)).join(', '))
       src.dataset.field='source';src.dataset.missing=String(!!cell.sourceMissing)
-      onSelect?.({binId:cell.binId,instanceRef:instance,state:cell.state,snapshotId,profileId:cell.profileId})
-    }catch(error){fail(error)}
+      onSelect?.({binId:cell.binId,instanceRef:instance,state:cell.state,snapshotId,profileId:cell.profileId,
+        runId:cell.runId,sourceAnchors:cell.sourceAnchors})
+    }catch(error){if(epoch===selectionEpoch&&detailRequest===detailEpoch)fail(error)}
   }
 
   async function showDenominator(group,instance){
+    const epoch=selectionEpoch
     try{
       const {denominator:d}=await call({op:'denominator',group,instance})
+      if(epoch!==selectionEpoch)return
       denom.replaceChildren()
       const btn=add(denom,'button','分母 '+d.denominator+' · 到達 '+d.knownCovered+' · '+rateText(d))
       btn.dataset.denominatorButton=''
@@ -102,14 +108,18 @@ export function renderFunctionalCoverage(host,{snapshotId,profileId,artifactId,f
       if(!d.excluded.length)add(list,'li','除外なし')
       for(const e of d.excluded)add(list,'li',`${e.binId} · ${e.kind==='ignore'?'ignore（分母外）':'illegal（分母外）'} · hit ${e.hitCount??'—'}`).dataset.excluded=e.binId
       if(d.illegalHits.length)add(denom,'p','illegal bin に hit あり: '+d.illegalHits.join(', ')).dataset.illegalHits=d.illegalHits.join()
-    }catch(error){fail(error)}
+    }catch(error){if(epoch===selectionEpoch)fail(error)}
   }
 
   async function showTable(group,instance){
+    const epoch=selectionEpoch
+    let pageRequest=0
     let offset=0
     async function page(start){
+    const request=++pageRequest
     try{
       const {table:t}=await call({op:'bins',group,instance,start,size:100})
+      if(epoch!==selectionEpoch||request!==pageRequest)return
       offset=t.start
       table.replaceChildren()
       add(table,'strong',`bin 表 ${group}/${instance}（${t.total} 件）`)
@@ -124,12 +134,13 @@ export function renderFunctionalCoverage(host,{snapshotId,profileId,artifactId,f
       const nav=add(table,'nav')
       const prev=add(nav,'button','前へ');prev.disabled=offset===0;prev.onclick=()=>page(Math.max(0,offset-100))
       const next=add(nav,'button','次へ');next.disabled=offset+100>=t.total;next.onclick=()=>page(offset+100)
-    }catch(error){fail(error)}
+    }catch(error){if(epoch===selectionEpoch&&request===pageRequest)fail(error)}
     }
     await page(0)
   }
 
   async function showMatrix(cross,instance){
+    const epoch=selectionEpoch
     const box=add(matrixHost,'div');box.dataset.cross=cross
     add(box,'strong','cross '+cross)
     const view=add(box,'div');view.dataset.matrix=cross
@@ -142,6 +153,7 @@ export function renderFunctionalCoverage(host,{snapshotId,profileId,artifactId,f
         Number(inner.dataset.rows||1),Number(inner.dataset.cols||1))
       try{
         const {matrix:m}=await call({op:'matrix',cross,instance,...w},controller.signal)
+        if(epoch!==selectionEpoch)return
         inner.style.width=m.colCount*CELL+'px';inner.style.height=m.rowCount*CELL+'px'
         inner.dataset.rows=m.rowCount;inner.dataset.cols=m.colCount;inner.dataset.total=m.totalCells
         inner.replaceChildren()
@@ -154,19 +166,27 @@ export function renderFunctionalCoverage(host,{snapshotId,profileId,artifactId,f
           b.onclick=()=>showDetail(c.binId,instance)
         }
         if(!m.cells.length&&!m.totalCells)add(box,'small','この cross に bin 定義がありません').dataset.empty=''
-      }catch(error){if(error.name!=='AbortError'){fail(error);view.dataset.error=String(error.status||'')}}
+      }catch(error){if(epoch===selectionEpoch&&error.name!=='AbortError'){fail(error);view.dataset.error=String(error.status||'')}}
     }
     view.addEventListener('scroll',()=>{clearTimeout(timer);timer=setTimeout(load,30)})
     await load()
   }
 
   async function select(group,instance){
+    const epoch=++selectionEpoch
+    detailEpoch++
+    table.replaceChildren();denom.replaceChildren();matrixHost.replaceChildren();detail.replaceChildren()
     await Promise.all([showTable(group.id,instance),showDenominator(group.id,instance)])
+    if(epoch!==selectionEpoch)return
     matrixHost.replaceChildren()
-    for(const cross of group.crossRefs||[])await showMatrix(cross,instance)
+    for(const cross of group.crossRefs||[]){
+      if(epoch!==selectionEpoch)return
+      await showMatrix(cross,instance)
+    }
   }
 
   async function start(){
+    selectionEpoch++;detailEpoch++
     status.textContent='取得中…'
     try{
       const b=await call({op:'groups'})

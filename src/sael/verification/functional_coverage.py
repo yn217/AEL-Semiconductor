@@ -16,6 +16,22 @@ yield "unknown".
 from bisect import bisect_left
 
 KINDS = {"normal", "ignore", "illegal"}
+NON_EVIDENCE = {"demo", "synthetic", "not_run", "not_implemented"}
+
+
+def _scope_mismatch(measurement, profile, snapshot_id=None):
+    for key in ("profileId", "profile"):
+        if key in measurement and measurement[key] != profile:
+            return "profile_mismatch"
+    if snapshot_id is not None and "snapshotId" in measurement and measurement["snapshotId"] != snapshot_id:
+        return "snapshot_mismatch"
+    return None
+
+
+def _non_evidence(measurement):
+    return (measurement.get("demo") is True or any(
+        isinstance(measurement.get(key), str) and measurement[key].lower() in NON_EVIDENCE
+        for key in ("status", "provenance")))
 
 
 def _classify(bin_def, items):
@@ -26,8 +42,8 @@ def _classify(bin_def, items):
         return "unmeasured", "missing"
     item = items[0]
     status = item.get("status")
-    if status == "demo" or item.get("demo") is True:
-        return "unmeasured", "demo"
+    if _non_evidence(item):
+        return "unmeasured", status if status in ("not_run", "not_implemented") else "demo"
     if status == "not_run":
         return "unmeasured", "not_run"
     if status != "measured":
@@ -38,7 +54,7 @@ def _classify(bin_def, items):
     return ("measured", hit)
 
 
-def aggregate(bins, measurements, *, definition_digest, instance_ref, profile, tool_reported=None):
+def aggregate(bins, measurements, *, definition_digest, instance_ref, profile, tool_reported=None, snapshot_id=None):
     """Aggregate one (definition digest, instance, profile) scope.
 
     bins: BinDefinition dicts; cross bins are used as given (parentRef = cross id),
@@ -51,8 +67,9 @@ def aggregate(bins, measurements, *, definition_digest, instance_ref, profile, t
         raise ValueError("duplicate bin definition")
     by_bin, rejected = {}, []
     for m in measurements:
-        if m.get("profile") is not None and m["profile"] != profile:
-            rejected.append({"binRef": m.get("binRef"), "runId": m.get("runId"), "reason": "profile_mismatch"})
+        mismatch = _scope_mismatch(m, profile, snapshot_id)
+        if mismatch:
+            rejected.append({"binRef": m.get("binRef"), "runId": m.get("runId"), "reason": mismatch})
         elif m.get("definitionDigest") != definition_digest or m.get("instanceRef") != instance_ref:
             rejected.append({"binRef": m.get("binRef"), "runId": m.get("runId"), "reason": "scope_mismatch"})
         else:
@@ -113,6 +130,8 @@ def aggregate(bins, measurements, *, definition_digest, instance_ref, profile, t
         "bins": rows,
         "toolReported": tool_reported,
     }
+    if snapshot_id is not None:
+        result["scope"]["snapshotId"] = snapshot_id
     return result
 
 
@@ -145,6 +164,8 @@ def observation(bin_def, measurement):
         return "excluded"
     if measurement is None:
         return "unmeasured"
+    if _non_evidence(measurement):
+        return "unknown"
     status = measurement.get("status")
     if status in {"not_collected", "unsupported"}:
         return status
@@ -154,7 +175,7 @@ def observation(bin_def, measurement):
     at_least = bin_def.get("atLeast", 1)
     if not _is_count(hits) or hits < 0 or not _is_count(at_least) or at_least < 1:
         return "unknown"
-    return "hit" if hits >= at_least else "zero"
+    return "hit" if hits >= at_least else "zero" if hits == 0 else "below_goal"
 
 
 def link_state(link, review, *, profile, definition_digest):
@@ -170,11 +191,11 @@ def link_state(link, review, *, profile, definition_digest):
     return "approved"
 
 
-def map_obligations(links, bins, measurements, reviews, *, profile, definition_digest):
+def map_obligations(links, bins, measurements, reviews, *, profile, definition_digest, snapshot_id=None):
     """Per-obligation result. 'stimulusObserved' is never a verification verdict."""
     bins_by_id = {b["id"]: b for b in bins}
     eligible = [m for m in measurements if m.get("definitionDigest") == definition_digest
-                and m.get("profileId", m.get("profile", profile)) == profile]
+                and not _scope_mismatch(m, profile, snapshot_id)]
     scopes = {(m.get("runId"), m.get("instanceRef")) for m in eligible}
     by_bin = {}
     for m in eligible:
@@ -192,7 +213,7 @@ def map_obligations(links, bins, measurements, reviews, *, profile, definition_d
         row["bins"].append(dict(binRef=link["binRef"], linkState=state, observation=obs))
     for row in out.values():
         counted = [b["observation"] for b in row["bins"] if b["linkState"] == "approved"]
-        if counted and all(o == "hit" for o in counted):
+        if counted and all(o in ("hit", "below_goal") for o in counted):
             row["stimulusObserved"] = "observed"
         elif counted and all(o == "zero" for o in counted):
             row["stimulusObserved"] = "unobserved"
@@ -274,6 +295,8 @@ def _select_run(measurements, run_id):
 def _bin_state(bin_def, meas):
     if meas is None:
         return "not_collected"
+    if _non_evidence(meas):
+        return "unknown"
     status = meas.get("status")
     if status == "measured":
         hits = meas.get("hitCount")
@@ -313,21 +336,28 @@ class CoverageView:
             if any(not isinstance(b.get("coord"), (list, tuple)) or len(b["coord"]) != 2
                    or any(not _is_count(v) or v < 0 for v in b["coord"]) for b in cells):
                 raise CoverageError("cross bin without valid 2-D coord")
+            if len({tuple(b["coord"]) for b in cells}) != len(cells):
+                raise CoverageError("multiple bins occupy the same cross coordinate")
             self.cross_rows[cross] = sorted(cells, key=lambda b: (b["coord"][0], b["coord"][1], b["id"]))
-        self.run_id = _select_run(measurements, run_id)
         self.rejected, self.meas = [], {}
+        eligible = []
         for m in measurements:
-            if m["runId"] != self.run_id:
-                continue
             b = self.bins.get(m["binRef"])
             group = self._group(b["parentRef"]) if b else None
-            if m.get("profileId", m.get("profile", profile)) != profile:
-                self.rejected.append(dict(binRef=m["binRef"], reason="profile_mismatch"))
+            mismatch = _scope_mismatch(m, profile, snapshot_id)
+            if mismatch:
+                self.rejected.append(dict(binRef=m["binRef"], reason=mismatch))
             elif group is None:
                 self.rejected.append(dict(binRef=m["binRef"], reason="undefined_bin"))
             elif m.get("definitionDigest") != group.get("digest"):
                 self.rejected.append(dict(binRef=m["binRef"], reason="definition_digest_mismatch"))
-            elif (m["binRef"], m["instanceRef"]) in self.meas:
+            else:
+                eligible.append(m)
+        self.run_id = _select_run(eligible, run_id)
+        for m in eligible:
+            if m["runId"] != self.run_id:
+                continue
+            if (m["binRef"], m["instanceRef"]) in self.meas:
                 raise CoverageError("duplicate measurement for bin/instance")
             else:
                 self.meas[(m["binRef"], m["instanceRef"])] = m
@@ -353,7 +383,7 @@ class CoverageView:
 
     def _row(self, b, instance):
         m = self.meas.get((b["id"], instance))
-        hit = m.get("hitCount") if m and m.get("status") == "measured" else None
+        hit = m.get("hitCount") if m and m.get("status") == "measured" and not _non_evidence(m) else None
         if not _is_count(hit) or hit < 0:
             hit = None
         return dict(binId=b["id"], parentRef=b["parentRef"], kind=b["kind"], rangeSpec=b.get("rangeSpec"),

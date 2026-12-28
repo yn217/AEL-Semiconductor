@@ -152,7 +152,7 @@ class ObligationMappingTest(unittest.TestCase):
     def test_zero_null_and_at_least(self):
         self.assertEqual(observation(BINS[0], meas("B1", 0)), "zero")
         self.assertEqual(observation(BINS[0], meas("B1", None)), "unknown")
-        self.assertEqual(observation(BINS[1], meas("B2", 1)), "zero")
+        self.assertEqual(observation(BINS[1], meas("B2", 1)), "below_goal")
         self.assertEqual(observation(BINS[1], meas("B2", 2)), "hit")
         self.assertEqual(observation(BINS[0], meas("B1", -1)), "unknown")
         self.assertEqual(observation(BINS[0], meas("B1", True)), "unknown")
