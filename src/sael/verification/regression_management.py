@@ -66,6 +66,8 @@ class Regression:
             raise ValueError("manifest must be an object")
         if manifest.get("snapshotId", self.plan["snapshotId"]) != self.plan["snapshotId"]:
             raise Conflict("manifest snapshot differs from plan")
+        if manifest.get("revision", self.plan["revision"]) != self.plan["revision"]:
+            raise Conflict("manifest revision differs from plan")
         if "profileId" in manifest and "profileRefs" in self.plan and manifest["profileId"] not in self.plan["profileRefs"]:
             raise Conflict("manifest profile differs from plan")
         run_id = manifest.get("runId")

@@ -103,6 +103,12 @@ class VerdictTest(unittest.TestCase):
         self.assertEqual(rm.derive_verdict(attempt(), [self.run_("pass")])["verdict"], "unknown")
         self.assertEqual(rm.derive_verdict(a, [self.run_("pass"), self.run_("pass")])["verdict"], "unknown")
 
+    def test_missing_required_checkpoint_is_incomplete(self):
+        a = attempt(runId="R", executionStatus="completed", exitCode=0)
+        req = ["P/c0", "P/c1"]
+        self.assertEqual(rm.derive_verdict(a, [self.run_("pass", "pass")], required=req)["verdict"], "pass")
+        self.assertEqual(rm.derive_verdict(a, [self.run_("pass")], required=req)["verdict"], "incomplete")
+
     def test_independent_of_execution_status(self):
         for s in ("timeout", "infra_error"):
             a = attempt(runId="R", executionStatus=s)

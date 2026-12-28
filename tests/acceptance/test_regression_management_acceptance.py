@@ -215,6 +215,12 @@ class V63AT04NoCrossSnapshotProfileMixing(unittest.TestCase):
             return
         self.fail("manifest of snapshot s2 imported into plan of s1: %r" % (result,))
 
+    def test_fault_manifest_from_other_revision_is_rejected(self):
+        r = rm.Regression(plan([T()], snapshot="s1"))
+        with self.assertRaises(rm.Conflict):
+            r.import_manifest({"runId": "R9", "snapshotId": "s1", "revision": 2})
+        self.assertEqual(r.manifests, {})
+
 
 class V63AT05NotRunAndDemoExcluded(unittest.TestCase):
     def test_pass_unexecuted_are_never_pass(self):
