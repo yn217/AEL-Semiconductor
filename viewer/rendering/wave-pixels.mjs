@@ -4,6 +4,30 @@ import {signalEventWindow} from '../features/waveform/waveform-values.mjs'
 // of viewports so reversing a pan does not rescan a dense trace.
 export function createWaveRenderCache(){
   const entries=new WeakMap()
+  const blockCaches=new WeakMap(), blockSize=256
+  function* indexedTransitions(signal,window,start,end,width){
+    let cache=blockCaches.get(signal)
+    if(!cache){cache=new Map();blockCaches.set(signal,cache)}
+    const changes=signal.changes, pixels=BigInt(Math.max(1,Math.floor(width))), span=end-start
+    const pixel=t=>Math.min(Number(pixels)-1,Number((BigInt(t)-start)*pixels/span))
+    for(let i=window.firstIndex;i<window.lastIndex;){
+      if(i%blockSize===0&&i+blockSize<=window.lastIndex&&
+          pixel(changes[i][0])===pixel(changes[i+blockSize-1][0])){
+        let summary=cache.get(i)
+        if(!cache.has(i)){
+          const initial=i?changes[i-1][1]:signal.initial
+          function* block(){for(let j=i;j<i+blockSize;j++)yield changes[j]}
+          const first=BigInt(changes[i][0]), last=BigInt(changes[i+blockSize-1][0])
+          summary=aggregatePixels(initial,block(),first,last>first?last:first+1n,1)[0]||null
+          if(cache.size>=8192)cache.delete(cache.keys().next().value)
+          cache.set(i,summary)
+        }
+        if(summary)yield {tick:changes[i][0],summary}
+        i+=blockSize
+      }else yield changes[i++]
+    }
+    if(window.cutoffEvent)yield [String(signal.validBefore),null]
+  }
   return (signal,start,end,width)=>{
     let recent=entries.get(signal)
     if(!recent){recent=[];entries.set(signal,recent)}
@@ -16,7 +40,11 @@ export function createWaveRenderCache(){
     const dense=window.count+2>width+12
     const entry={start,end,width,window,events:dense?(previous?.events.length===1?previous.events:[[String(start),window.initial]]):
       [[String(start),window.initial],...window.transitions(),[String(end),null]],
-      buckets:dense?aggregatePixels(window.initial,window.transitions(),start,end,width):null}
+      buckets:dense?aggregatePixels(window.initial,spanTransitions(),start,end,width):null}
+    function* spanTransitions(){
+      if(end<=start||width<1)return
+      yield* indexedTransitions(signal,window,start,end,width)
+    }
     recent.unshift(entry)
     if(recent.length>3)recent.pop()
     return entry
@@ -52,10 +80,25 @@ function aggregatePixels(initial,transitions,start,end,width){
     if(bucket.min===null||less(bits,bucket.min))bucket.min=bits
     if(bucket.max===null||less(bucket.max,bits))bucket.max=bits
   }
-  for(const [time,value] of transitions){
+  for(const item of transitions){
+    const [time,value]=Array.isArray(item)?item:[item.tick,null]
     const tick=BigInt(time)
     if(tick<start){previous=value;continue}
     if(tick>end)break
+    if(!Array.isArray(item)){
+      const summary=item.summary
+      const x=Math.min(pixels-1,Number((tick-start)*pixelScale/span))
+      let bucket=buckets[buckets.length-1]
+      if(!bucket||bucket.x!==x){
+        bucket={x,count:0,first:summary.first,last:summary.first,min:null,max:null,unknown:false}
+        include(bucket,summary.first);buckets.push(bucket)
+      }
+      bucket.count+=summary.count;bucket.last=summary.last;previous=summary.last
+      if(summary.unknown)bucket.unknown=true
+      if(summary.min!==null)include(bucket,summary.min.toString(2))
+      if(summary.max!==null)include(bucket,summary.max.toString(2))
+      continue
+    }
     if(value===previous)continue
     const x=Math.min(pixels-1,Number((tick-start)*pixelScale/span))
     let bucket=buckets[buckets.length-1]

@@ -74,7 +74,7 @@ export function signalEventWindow(signal,start,end){
   const last=Math.max(first,lo)
   const initial=cutoff!==null&&start>=cutoff?null:first?changes[first-1][1]:signal.initial
   const cutoffEvent=cutoff!==null&&cutoff>start&&cutoff<=end
-  return {initial,count:last-first+Number(cutoffEvent),*transitions(){
+  return {initial,firstIndex:first,lastIndex:last,cutoffEvent,count:last-first+Number(cutoffEvent),*transitions(){
     for(let i=first;i<last;i++)yield changes[i]
     if(cutoffEvent)yield [String(cutoff),null]
   }}

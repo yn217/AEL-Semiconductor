@@ -48,4 +48,11 @@ for(const fixture of [signal,clipped])for(const limit of [0,1,2,20,200]){
   assert.equal(preview.eventCount,all.length)
   assert.deepEqual(preview.events,all.slice(0,limit))
 }
+const denseSignal={initial:'0',validBefore:'4200',changes:Array.from({length:4500},(_,i)=>
+  [String(Math.floor(i/2)),['0','0','1','x','101','001'][i%6]])}
+const indexed=createWaveRenderCache()
+for(const [start,end,width] of [[0n,2300n,2],[10n,2200n,3],[128n,1024n,1],[200n,2100n,4]]){
+  assert.deepEqual(indexed(denseSignal,start,end,width).buckets,
+    wavePixels(signalEvents(denseSignal,start,end),start,end,width))
+}
 console.log('Wave pixel aggregation: PASS')
