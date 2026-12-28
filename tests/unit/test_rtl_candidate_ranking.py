@@ -6,10 +6,31 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from rtl_candidate_ranking import rank, score
-from rtl_candidate_search import acceptance_bundles, candidate_acceptance_page, acceptance_signal_index
+from rtl_candidate_search import (acceptance_bundles, candidate_acceptance_page, acceptance_signal_index,
+                                  RtlCandidateIndex, POSTING_BITS)
 
 
 class RankingTest(unittest.TestCase):
+    def test_high_cardinality_bitmap_merge_matches_keyed_reference(self):
+        entries = [(f's{i}', [((j, j + 1, 'read'), dict(symbol=f'm{j % 3}.q{j}', marker=i))
+                              for j in range(i % 7, 600, 7)]) for i in range(1100)]
+        entries.append(('empty', []))
+        items = {key: item for _, rows in entries for key, item in rows}
+        keys = sorted(items)
+        ordinal = {key: i for i, key in enumerate(keys)}
+        expected = {symbol: {} for symbol, _ in entries}
+        for symbol, rows in entries:
+            for key, _ in rows:
+                block, bit = divmod(ordinal[key], POSTING_BITS)
+                expected[symbol][block] = expected[symbol].get(block, 0) | (1 << bit)
+        ordered, postings, modules = RtlCandidateIndex._build_bitmap_keyed(entries)
+        self.assertEqual((ordered, postings, modules), RtlCandidateIndex._build_bitmap_stream(entries))
+        self.assertEqual(ordered, [items[key] for key in keys])
+        self.assertEqual(postings, expected)
+        for i, item in enumerate(ordered):
+            block, bit = divmod(i, POSTING_BITS)
+            self.assertTrue(modules[item['symbol'].split('.')[0]][block] & (1 << bit))
+
     def test_signal_index_reuses_parsed_acceptance_and_matches_scan(self):
         from spec_expression import parse_expected
         acceptance = [dict(id=f'A{i}', expected='q=1' if i % 2 else 'other=0',

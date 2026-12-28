@@ -6,7 +6,7 @@ semantic equivalence, approval or verification success.
 from collections import OrderedDict, defaultdict, deque
 from bisect import bisect_left
 from concurrent.futures import Future
-from heapq import merge, nlargest
+from heapq import heapify, heappop, heappush, merge, nlargest
 from itertools import groupby, islice
 import re
 from threading import Lock
@@ -17,6 +17,7 @@ from semantic_trace_bundles import role_coverage
 ASSIGNMENTS = frozenset(('ContinuousAssign', 'NonblockingAssignmentExpression', 'AssignmentExpression'))
 POSTING_BITS = 256
 BITMAP_MIN_POSTINGS = 1024
+KEYED_STREAM_MIN_POSTINGS = 250_000
 _acceptance_cache_lock = Lock()
 
 
@@ -325,6 +326,9 @@ class RtlCandidateIndex:
 
     @staticmethod
     def _build_bitmap_keyed(entries_by_symbol):
+        if sum(len(rows) for _, rows in entries_by_symbol) >= KEYED_STREAM_MIN_POSTINGS:
+            return RtlCandidateIndex._build_bitmap_stream(entries_by_symbol)
+        # For smaller unions the keyed sort avoids heap work per posting.
         items = {key: item for _, entries in entries_by_symbol for key, item in entries}
         keys = sorted(items)
         ordered = [items[key] for key in keys]
@@ -341,6 +345,35 @@ class RtlCandidateIndex:
                     mask = modules.setdefault(module, {})
                     mask[block] = mask.get(block, 0) | (1 << bit)
             postings[symbol] = blocks
+        return ordered, postings, modules
+
+    @staticmethod
+    def _build_bitmap_stream(entries_by_symbol):
+        # Merge sorted postings without retaining full key and ordinal maps.
+        heap = [(entries[0][0], i, 0) for i, (_, entries) in enumerate(entries_by_symbol) if entries]
+        heapify(heap)
+        ordered, postings, modules = [], {symbol: {} for symbol, _ in entries_by_symbol}, {}
+        previous = None
+        while heap:
+            key, i, position = heappop(heap)
+            symbol, entries = entries_by_symbol[i]
+            item = entries[position][1]
+            if not ordered or key != previous:
+                ordered.append(item)
+                previous = key
+            else:
+                ordered[-1] = item
+            block, bit = divmod(len(ordered) - 1, POSTING_BITS)
+            blocks = postings.setdefault(symbol, {})
+            blocks[block] = blocks.get(block, 0) | (1 << bit)
+            target = item['symbol']
+            if '.' in target:
+                module = target.split('.', 1)[0]
+                mask = modules.setdefault(module, {})
+                mask[block] = mask.get(block, 0) | (1 << bit)
+            position += 1
+            if position < len(entries):
+                heappush(heap, (entries[position][0], i, position))
         return ordered, postings, modules
 
     def _select_bitmap(self, symbols, mode, scope, limit):
