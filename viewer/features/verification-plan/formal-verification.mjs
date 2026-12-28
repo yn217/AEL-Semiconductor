@@ -28,11 +28,18 @@ export function renderBmcWitness(doc,host,result){
   range.setAttribute('aria-label','形式反例の時点')
   const status=make('p',''),frame=make('pre','');status.setAttribute('role','status')
   function show(i){index=Math.max(0,Math.min(last,i));range.value=String(index)
-    status.textContent='T'+index+' / T'+last+(index===target?' · Solver 検出時点':'')
+    const completed=(result.modelCompletion||[]).filter(x=>x&&x.time===index).map(x=>x.symbol)
+    status.textContent='T'+index+' / T'+last+(index===target?' · Solver 検出時点':'')+
+      (completed.length?' · 任意補完: '+completed.join(', '):'')
     frame.textContent=JSON.stringify(frames[index],null,2);prev.disabled=index===0;next.disabled=index===last}
   prev.onclick=()=>show(index-1);next.onclick=()=>show(index+1);jump.onclick=()=>show(target??0)
   jump.disabled=target===null;range.oninput=()=>show(Number(range.value))
   host.append(prev,range,next,jump,status,frame);show(index);return true
+}
+
+export function witnessReplayLabel(result){
+  return ({CONFIRMED:'独立再評価で確認済み',MISMATCH:'独立再評価で不一致 · 結論は無効',
+    UNKNOWN:'独立再評価は未判定 · 結論は未判定'})[result?.replay]||'独立再評価は未取得'
 }
 
 export function formalLane(result){
@@ -238,12 +245,20 @@ export function setupLocalFormal({request,snapshot}){
     $('result').textContent=pretty({result,diagnostics:d.diagnostics,approximation:d.approximation,timeoutMs:d.timeoutMs,
       scope:d.obligation.mode||'STATIC',bound:d.obligation.bound??null})
     const lane=$('witness');lane.replaceChildren(node('strong','形式反例 / Solver witness'))
+    if(r.witness)lane.append(node('p',witnessReplayLabel(r)))
     if(Array.isArray(r.witness))renderBmcWitness(document,lane,r)
-    else if(r.witness)lane.append(node('pre',pretty(r.witness)))
+    else if(r.witness){
+      const completed=new Set((r.modelCompletion||[]).filter(x=>typeof x==='string'))
+      for(const [symbol,value] of Object.entries(r.witness)){
+        lane.append(node('p',symbol+' · '+JSON.stringify(d.types[symbol]??null)+' = '+JSON.stringify(value)+
+          (completed.has(symbol)?' · 任意補完':'')))
+      }
+    }
     else lane.append(node('p','反例なし、または未取得'))
     lane.append(node('small','シミュレーション波形は別の実行証跡です。'))
     $('diagnose').disabled=!model.approval||!d.result||d.obligation.mode==='BMC'||d.obligation.kind==='REPLAY'
-    $('retry').disabled=!model.approval||!d.result||['SAT','UNSAT'].includes(r.result)
+    $('retry').disabled=!model.approval||!d.result||(['SAT','UNSAT'].includes(r.result)&&
+      !(r.result==='SAT'&&r.replay==='UNKNOWN'))
     $('attempts').disabled=!d.result
     if(model.approval&&d.result&&d.obligation.mode!=='BMC'&&d.obligation.kind!=='REPLAY'){
       for(const a of d.assumptions)$('without').add(new Option(a.id+' · '+a.origin,a.id))

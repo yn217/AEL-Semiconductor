@@ -29,7 +29,8 @@ def audit_plan(spec, binding, model_digest):
 def retry_plan(spec, binding, model_digest, index, result, attempt):
     if type(index) is not int or not 0 <= index < len(spec["obligations"]):
         raise ValueError("invalid obligation index")
-    if not result or result.get("result") in ("SAT", "UNSAT"):
+    if not result or (result.get("result") in ("SAT", "UNSAT") and
+                      not (result.get("result") == "SAT" and result.get("replay") == "UNKNOWN")):
         raise ValueError("only undecided results can be retried")
     return dict(modelDigest=model_digest, index=index, obligation=spec["obligations"][index],
                 previousResult=result.get("result"), assumptions=spec.get("assumptions", []),
@@ -133,6 +134,7 @@ def execute(spec, obligation):
             result["replay"] = replay_trace(request, result["witness"])
         result["interpretation"] = ("MODEL_COUNTEREXAMPLE" if result["result"] == "SAT" else
                                     "NO_COUNTEREXAMPLE_WITHIN_BOUND" if result["result"] == "UNSAT" else "UNDECIDED")
+        reconcile_replay(result)
     else:
         expression = query(o["kind"], o["terms"])
         if o["kind"] == "IMPLICATION":
@@ -148,10 +150,24 @@ def execute(spec, obligation):
         if result["result"] == "SAT":
             result["replay"] = replay(expression, spec["types"], result["witness"])
         result["interpretation"] = interpretation(o["kind"], result["result"])
+        reconcile_replay(result)
     result["approximation"] = spec["approximation"]
     result["modelReview"] = "APPROVED_MAPPING"
     result["certificate"] = "NOT_AVAILABLE"
     return result
+
+
+def reconcile_replay(result):
+    """Keep the solver report, but never interpret an unverified witness as confirmed."""
+    if result.get("result") != "SAT" or result.get("replay") == "CONFIRMED":
+        return
+    result["solverResult"] = "SAT"
+    result["interpretation"] = "UNDECIDED"
+    if result.get("replay") == "MISMATCH":
+        result["result"] = "ERROR"
+        result["reason"] = "solver witness failed independent replay"
+    else:
+        result["reason"] = "solver witness could not be independently replayed"
 
 
 def interpretation(kind, status):
@@ -201,6 +217,7 @@ def execute_static_batch(spec, obligations):
             r["replay"] = replay(queries[idx], spec["types"], r["witness"])
         r.update(interpretation=interpretation(o["kind"], r["result"]), approximation=spec["approximation"],
                  modelReview="APPROVED_MAPPING", certificate="NOT_AVAILABLE")
+        reconcile_replay(r)
         out.append(r)
     return out
 
