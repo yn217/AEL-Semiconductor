@@ -178,9 +178,14 @@ class AuthoringTest(unittest.TestCase):
         self.assertEqual(a.transition_decision(item, "decided", designer)["decisionActor"], designer)
         with self.assertRaises(PermissionError):
             a.transition_decision(item, "decided", {"kind": "ai", "id": "model"})
-        self.assertEqual(a.review_rule_change("reject", "reject", "R1")["kind"], "none")
-        r = a.review_rule_change("reject write when full", "allow write when full", "R1")
+        kw = dict(decision_id="D-FIFO-WRITE", affected_case_refs=["fifo-full-write"])
+        self.assertEqual(a.review_rule_change("reject", "reject", "R1", **kw)["kind"], "none")
+        r = a.review_rule_change("reject write when full", "allow write when full", "R1", **kw)
         self.assertEqual(r["decision"]["status"], "open")
+        self.assertEqual(a.validate_decision(r["decision"]), [])
+        self.assertEqual(r["decision"]["affectedCaseRefs"], ["fifo-full-write"])
+        with self.assertRaises(ValueError):
+            a.review_rule_change("reject", "allow", "R1", decision_id="", affected_case_refs=[])
 
 
 class CrossReferencePinTest(unittest.TestCase):

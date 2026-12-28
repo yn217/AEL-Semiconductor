@@ -143,6 +143,51 @@ class AuthoringModelTests(unittest.TestCase):
         self.assertEqual(result['state'], 'blocked')
         self.assertTrue(any('snapshot/profile mismatch' in e for e in result['diagnostics']))
 
+    def test_contract_candidate_change_is_base_digest_diff(self):
+        approved = {'r1': candidate()}
+        changed = dict(candidate(), statement={'state': 'stated', 'value': 'y'})
+        r = a.regenerate(approved, [changed, dict(candidate(), id='r2')])
+        self.assertEqual(r['approved'], approved)
+        self.assertEqual([c['id'] for c in r['newCandidates']], ['r2'])
+        change = r['changeProposals'][0]
+        self.assertIn('proposedFields', change)
+        designer = {'kind': 'designer', 'id': 'yn217'}
+        with self.assertRaises(ValueError):
+            a.apply_change(approved, dict(change, baseDigest='stale'), designer)
+        self.assertEqual(a.apply_change(approved, change, designer)['r1']['statement']['value'], 'y')
+        with self.assertRaises(ValueError):
+            a.regenerate({'r1': {'id': 'r1', 'text': 'a'}}, [candidate()])
+
+    def test_undefined_value_must_be_unknown_tbd(self):
+        units = [dict(id='u1', fetched=True, digest='h', snapshotId='s', profileId='default')]
+        cand = dict(candidate(), sourceDigests={'u1': 'h'})
+        for key in a.CANDIDATE_FIELDS:
+            cand[key] = {'state': 'stated', 'value': 'valid output'}
+        cand['condition'] = {'state': 'stated', 'value': 'out is X'}
+        drafts = [dict(draft(), id='D-scope', chapterKey='scope', requirementCandidates=[cand], decisions=[])]
+        result = a.evaluate_harness(plan(), units, drafts, snapshot_id='s', profile_id='default')
+        self.assertEqual(result['state'], 'blocked')
+        self.assertTrue(any('undefined X/Z' in e for e in result['diagnostics']))
+        cand['condition'] = {'state': 'unknown'}
+        result = a.evaluate_harness(plan(), units, drafts, snapshot_id='s', profile_id='default')
+        self.assertFalse(any('undefined X/Z' in e for e in result['diagnostics']))
+
+    def test_harness_stops_before_independent_review(self):
+        units = [dict(id='u1', fetched=True, digest='h', snapshotId='s', profileId='default')]
+        drafts = [dict(draft(), id='D-' + key, chapterKey=key, requirementCandidates=[], decisions=[])
+                  for key in a.CHAPTER_TEMPLATE]
+        result = a.evaluate_harness(plan(), units, drafts, snapshot_id='s', profile_id='default')
+        self.assertEqual(result['pipeline'], {'completed': list(a.STAGES[:7]), 'pendingStage': 'independent_review'})
+        self.assertEqual((result['state'], result['published']), ('awaiting_review', False))
+
+    def test_duplicate_chapter_draft_blocks_harness(self):
+        units = [dict(id='u1', fetched=True, digest='h', snapshotId='s', profileId='default')]
+        first = dict(draft(), id='D-scope', chapterKey='scope', requirementCandidates=[], decisions=[])
+        result = a.evaluate_harness(plan(), units, [first, dict(first, id='D-scope-2')],
+                                    snapshot_id='s', profile_id='default')
+        self.assertEqual(result['state'], 'blocked')
+        self.assertIn('unknown or duplicate chapter: scope', result['diagnostics'])
+
     def test_diff_approval_is_bound_to_content_and_base(self):
         diff = dict(id='d', baseDigest='base', changes=['a'])
         approval = dict(diffId='d', baseDigest='base', diffDigest=a.diff_digest(diff),

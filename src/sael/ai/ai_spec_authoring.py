@@ -368,20 +368,40 @@ def run_stages(handlers, completed=()):
     return {"completed": done, "failedStage": None, "error": None}
 
 
+def _is_contract(record):
+    return any(key in record for key in CANDIDATE_FIELDS)
+
+
+def _content(record):
+    if _is_contract(record):
+        return {k: record[k] for k in ('origin', 'sourceRefs', *CANDIDATE_FIELDS) if k in record}
+    return record["text"]
+
+
+def _content_digest(record):
+    return _digest(_content(record)) if _is_contract(record) else digest(_content(record))
+
+
 def regenerate(approved, candidates):
-    """Approved requirement IDs are never replaced; differing text becomes a baseDigest diff."""
+    """Approved requirement IDs are never replaced; differing content becomes a baseDigest diff."""
     new, changes = [], []
     candidates = list(candidates)
     ids = [c.get('id') for c in candidates]
     if any(not _text(i) for i in ids) or len(set(ids)) != len(ids):
         raise ValueError('candidate ids must be unique and non-empty')
     for cand in candidates:
-        rid, text = cand["id"], cand["text"]
+        rid = cand["id"]
         if rid not in approved:
             new.append(cand)
-        elif digest(approved[rid]["text"]) != digest(text):
-            changes.append({"requirementId": rid, "baseDigest": digest(approved[rid]["text"]),
-                            "proposedText": text, "state": "proposed"})
+        elif _is_contract(cand) != _is_contract(approved[rid]):
+            raise ValueError(f"{rid}: candidate form differs from approved record")
+        elif _content_digest(approved[rid]) != _content_digest(cand):
+            change = {"requirementId": rid, "baseDigest": _content_digest(approved[rid]), "state": "proposed"}
+            if _is_contract(cand):
+                change["proposedFields"] = _content(cand)
+            else:
+                change["proposedText"] = cand["text"]
+            changes.append(change)
     return {"approved": dict(approved), "newCandidates": new, "changeProposals": changes}
 
 
@@ -391,11 +411,18 @@ def apply_change(approved, change, approver=None):
         raise ValueError("unknown requirement")
     if not isinstance(approver, dict) or approver.get('kind') != 'designer' or not _text(approver.get('id')):
         raise PermissionError("change requires human approval")
-    if digest(approved[rid]["text"]) != change.get("baseDigest"):
+    if _content_digest(approved[rid]) != change.get("baseDigest"):
         raise ValueError("baseDigest mismatch: stale change")
+    out = dict(approved)
+    if "proposedFields" in change:
+        merged = {**approved[rid], **change["proposedFields"]}
+        errors = validate_requirement_candidate(merged, rid)
+        if errors:
+            raise ValueError("; ".join(errors))
+        out[rid] = merged
+        return out
     if not _text(change.get('proposedText')):
         raise ValueError('proposed text required')
-    out = dict(approved)
     out[rid] = {**approved[rid], "text": change["proposedText"]}
     return out
 
@@ -421,13 +448,17 @@ def classify_x_z(text):
     return "TBD" if _UNDEFINED_VALUE.search(text) else "none"
 
 
-def review_rule_change(existing_rule, alternative, existing_ref):
+def review_rule_change(existing_rule, alternative, existing_ref, *, decision_id, affected_case_refs):
     """An alternative overriding an existing rule becomes an open design decision."""
     if alternative == existing_rule:
         return {"kind": "none"}
-    return {"kind": "decision", "decision": {
-        "question": f"Change existing rule {existing_ref}?", "alternatives": [existing_rule, alternative],
-        "affectedRequirementRefs": [existing_ref], "status": "open"}}
+    decision = {"id": decision_id, "question": f"Change existing rule {existing_ref}?",
+                "alternatives": [existing_rule, alternative], "affectedRequirementRefs": [existing_ref],
+                "affectedCaseRefs": list(affected_case_refs), "status": "open"}
+    errors = validate_decision(decision)
+    if errors:
+        raise ValueError("; ".join(errors))
+    return {"kind": "decision", "decision": decision}
 
 
 def inventory_status(units):
@@ -549,26 +580,66 @@ def evaluate_harness(plan, source_units, drafts, *, snapshot_id, profile_id):
     units, drafts = list(source_units), list(drafts)
     inventory = inventory_status(units)
     source_index = {u['id']: u for u in units}
-    errors = validate_plan(plan) + plan_mismatches(plan, snapshot_id=snapshot_id, profile_id=profile_id)
-    if plan.get('chapterTemplateVersion') != TEMPLATE_VERSION:
-        errors.append(f"plan.chapterTemplateVersion: {plan.get('chapterTemplateVersion')!r} differs from {TEMPLATE_VERSION}")
-    for unit in units:
-        if unit.get('snapshotId') != snapshot_id or unit.get('profileId') != profile_id:
-            errors.append(f"source unit {unit['id']}: snapshot/profile mismatch")
-        if unit.get('fetched') is True and not _text(unit.get('digest')):
-            errors.append(f"source unit {unit['id']}: digest missing")
-    chapters = {}
-    for draft in drafts:
-        key = draft.get('chapterKey')
-        if key not in CHAPTER_TEMPLATE or key in chapters:
-            errors.append(f'unknown or duplicate chapter: {key}')
-            continue
-        chapters[key] = draft
-        errors.extend(validate_chapter_draft(draft))
-        candidates = draft.get('requirementCandidates')
-        for candidate in candidates if isinstance(candidates, list) else []:
-            if isinstance(candidate, dict):
+    errors, chapters = [], {}
+
+    def candidates_of(draft):
+        return [c for c in (draft.get('requirementCandidates') or []) if isinstance(c, dict)]
+
+    def inventory_stage():
+        for unit in units:
+            if unit.get('snapshotId') != snapshot_id or unit.get('profileId') != profile_id:
+                errors.append(f"source unit {unit['id']}: snapshot/profile mismatch")
+            if unit.get('fetched') is True and not _text(unit.get('digest')):
+                errors.append(f"source unit {unit['id']}: digest missing")
+
+    def chapter_assignment_stage():
+        errors.extend(plan_mismatches(plan, snapshot_id=snapshot_id, profile_id=profile_id))
+        if plan.get('chapterTemplateVersion') != TEMPLATE_VERSION:
+            errors.append(f"plan.chapterTemplateVersion: {plan.get('chapterTemplateVersion')!r} differs from {TEMPLATE_VERSION}")
+        for draft in drafts:
+            key = draft.get('chapterKey')
+            if key not in CHAPTER_TEMPLATE or key in chapters:
+                errors.append(f'unknown or duplicate chapter: {key}')
+                continue
+            chapters[key] = draft
+
+    def glossary_stage():
+        errors.extend(validate_plan(plan))
+
+    def requirement_extraction_stage():
+        for draft in chapters.values():
+            for candidate in candidates_of(draft):
                 errors.extend(check_evidence(candidate, source_index, snapshot_id=snapshot_id, profile_id=profile_id))
+
+    def decision_tbd_split_stage():
+        for draft in chapters.values():
+            for candidate in candidates_of(draft):
+                for key in CANDIDATE_FIELDS:
+                    field = candidate.get(key)
+                    if isinstance(field, dict) and field.get('state') in ('stated', 'proposed') \
+                            and classify_x_z(str(field.get('value') or '')) == 'TBD':
+                        errors.append(f"{candidate.get('id')}.{key}: undefined X/Z must stay unknown (TBD)")
+
+    def chapter_generation_stage():
+        for key in CHAPTER_TEMPLATE:
+            if key not in chapters:
+                errors.append(f'missing chapter draft: {key}')
+
+    def reference_type_check_stage():
+        for draft in chapters.values():
+            errors.extend(validate_chapter_draft(draft))
+
+    pipeline = run_stages({
+        'inventory': inventory_stage,
+        'chapter_assignment': chapter_assignment_stage,
+        'glossary': glossary_stage,
+        'requirement_extraction': requirement_extraction_stage,
+        'decision_tbd_split': decision_tbd_split_stage,
+        'chapter_generation': chapter_generation_stage,
+        'reference_type_check': reference_type_check_stage,
+    })
+    if pipeline['error'] not in (None, 'no handler registered'):
+        errors.append(f"{pipeline['failedStage']}: {pipeline['error']}")
     judgements = judge_all_chapters(chapters, set(source_index))
     for chapter in judgements['chapters']:
         if chapter['state'] == INVALID:
@@ -578,7 +649,8 @@ def evaluate_harness(plan, source_units, drafts, *, snapshot_id, profile_id):
     widths = check_interface_widths(chapters.values())
     return dict(state='blocked' if errors or not inventory['complete'] or missing or widths else 'awaiting_review',
                 inventory=inventory, missingChapters=missing, diagnostics=errors, interfaceConflicts=widths,
-                unjudgedChapters=unjudged, published=False)
+                unjudgedChapters=unjudged, published=False,
+                pipeline=dict(completed=pipeline['completed'], pendingStage=next_stage(pipeline['completed'])))
 
 
 if __name__ == '__main__':
