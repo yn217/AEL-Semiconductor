@@ -136,12 +136,21 @@ class Compiler:
     def env(self, suffix=""):
         return {n: self.z.Const(n + suffix, self.sort(t)) for n, t in self.types.items()}
 
-    def values(self, model, env):
+    def values(self, model, env, completed=None):
+        """Export scalar model values, completing unconstrained scalars when needed.
+
+        Completion supplies a valid arbitrary assignment in the solver model.
+        Array values remain unknown until a serializable representation exists.
+        """
         z = self.z
         out = {}
         for n, v in env.items():
-            x = model.eval(v, model_completion=False)
             t = self.types[n]
+            x = model.eval(v, model_completion=False)
+            if t[0] in ('bool', 'int', 'bv', 'enum') and z.eq(x, v):
+                x = model.eval(v, model_completion=True)
+                if completed is not None:
+                    completed.append(n)
             if z.is_true(x) or z.is_false(x):
                 out[n] = z.is_true(x)
             elif z.is_int_value(x):
@@ -243,7 +252,12 @@ def _solve_query(request, deadline=None, started_at=None):
                                 digest=hashlib.sha256(smt.encode("utf-8")).hexdigest()))
             if r == z3.sat:
                 m = s.model()
-                return dict(result="SAT", depth=i, witness=[c.values(m, f) for f in frames[:i+1]],
+                witness, completed = [], []
+                for time_index, frame in enumerate(frames[:i+1]):
+                    names_completed = []
+                    witness.append(c.values(m, frame, names_completed))
+                    completed.extend(dict(time=time_index, symbol=n) for n in names_completed)
+                return dict(result="SAT", depth=i, witness=witness, modelCompletion=completed,
                             solver=z3.get_version_string(), inputDigest=digest(request), smtlib=s.sexpr(),
                             smtQueries=queries, elapsedMs=int((time.monotonic()-started)*1000))
             s.pop()
@@ -280,7 +294,9 @@ def _solve_query(request, deadline=None, started_at=None):
                elapsedMs=int((time.monotonic()-started)*1000), inputDigest=digest(request),
                smtlib=s.sexpr())
     if r == z3.sat:
-        out["witness"] = c.values(s.model(), env)
+        completed = []
+        out["witness"] = c.values(s.model(), env, completed)
+        out["modelCompletion"] = completed
     elif r == z3.unknown:
         out.update(result="TIMEOUT" if "timeout" in s.reason_unknown() else "UNKNOWN", reason=s.reason_unknown())
     return out
@@ -361,7 +377,9 @@ def _solve_many(request):
                           inputDigest=digest([request["types"], request.get("assumptions", []),
                                               q, request.get("timeoutMs", 1000), z3.get_version_string()]))
             if r == z3.sat:
-                result["witness"] = c.values(s.model(), env)
+                completed = []
+                result["witness"] = c.values(s.model(), env, completed)
+                result["modelCompletion"] = completed
             elif r == z3.unknown:
                 result.update(result="TIMEOUT" if "timeout" in s.reason_unknown() else "UNKNOWN",
                               reason=s.reason_unknown())
