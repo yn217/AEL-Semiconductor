@@ -515,8 +515,12 @@ def summary(model, requirement):
     if not req or req["kind"] != "Requirement":
         raise ValueError("Unknown requirement")
     declared = [c for c in req.get("edaConstraints", []) if model.profile in c["profiles"]]
-    rows = list(eda_report.rows(model, requirement))
+    rows = eda_report.rows(model, requirement)
     metrics, acquired = [], set()
+    runs_by_id = {}
+    for run in model.by_kind["EvidenceRun"]:
+        if run["profileId"] == model.profile:
+            runs_by_id.setdefault(run["runId"], run)
     def constraint_key(constraint):
         return json.dumps(constraint, sort_keys=True, separators=(",", ":"))
     for row in rows:
@@ -524,8 +528,7 @@ def summary(model, requirement):
             continue
         if row["status"] in ("pass", "fail") and row.get("runState") == "current":
             acquired.add(constraint_key(row["constraint"]))
-        run = next((r for r in model.by_kind["EvidenceRun"] if r["runId"] == row["runId"]
-                    and r["profileId"] == model.profile), {})
+        run = runs_by_id.get(row["runId"], {})
         m = row["measurement"]
         metrics.append(dict(metric=m["metric"], tool=run.get("tool"), scope=m["scope"], corner=m["corner"],
                             original=dict(value=m["value"], unit=m["unit"]), normalized=row.get("value"),
