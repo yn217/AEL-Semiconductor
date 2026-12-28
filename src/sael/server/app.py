@@ -5585,7 +5585,7 @@ class Handler(BaseHTTPRequestHandler):
                 if not self.state.search_slots.acquire(blocking=False):
                     return self.error(429, "RTL search is busy")
                 try:
-                    from sael.analysis.rtl_candidate_search import RtlCandidateIndex, acceptance_bundles, candidate_acceptance_page
+                    from sael.analysis.rtl_candidate_search import RtlCandidateIndex, acceptance_bundles, acceptance_signal_index
                     module = params["module"]
                     index = model.rtl_candidate_indexes.get_or_build((art, module), lambda:
                         RtlCandidateIndex(model.sv_module_index(art, module), art, model.snapshot_id, model.profile, module))
@@ -5613,7 +5613,7 @@ class Handler(BaseHTTPRequestHandler):
                             offset = int(params.get("checkOffset", "0"))
                             if offset > 1_000_000:
                                 return self.error(400, "Invalid acceptance offset")
-                            selected, next_offset = candidate_acceptance_page(acceptance, signal, offset)
+                            selected, next_offset = acceptance_signal_index(model, requirement['id'], acceptance).page(signal, offset)
                             checks = []
                             for ac in selected:
                                 result = check_assignment(ac["condition"], ac["expected"], quote, signal_widths=widths)

@@ -1,13 +1,28 @@
 from pathlib import Path
 import sys
 import unittest
+from types import SimpleNamespace
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from rtl_candidate_ranking import rank, score
-from rtl_candidate_search import acceptance_bundles, candidate_acceptance_page
+from rtl_candidate_search import acceptance_bundles, candidate_acceptance_page, acceptance_signal_index
 
 
 class RankingTest(unittest.TestCase):
+    def test_signal_index_reuses_parsed_acceptance_and_matches_scan(self):
+        from spec_expression import parse_expected
+        acceptance = [dict(id=f'A{i}', expected='q=1' if i % 2 else 'other=0',
+                           observables=['q'] if i % 3 == 0 else []) for i in range(40)]
+        model = SimpleNamespace()
+        with patch('spec_expression.parse_expected', wraps=parse_expected) as parse:
+            index = acceptance_signal_index(model, 'REQ', acceptance)
+            self.assertIs(index, acceptance_signal_index(model, 'REQ', acceptance))
+            self.assertEqual(parse.call_count, len(acceptance))
+        for signal in ('q', 'other', 'missing'):
+            for offset in (0, 8, 16, 40):
+                self.assertEqual(index.page(signal, offset), candidate_acceptance_page(acceptance, signal, offset))
+
     def test_candidate_acceptance_pages_preserve_order_and_filter(self):
         acceptance = [dict(id=f"AC-{i}", condition="enable", expected="q=1" if i % 2 == 0 else "other=0",
                            observables=["q"] if i % 2 == 0 else ["other"], timing="sample[n]")

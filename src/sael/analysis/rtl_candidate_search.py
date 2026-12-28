@@ -17,6 +17,38 @@ from semantic_trace_bundles import role_coverage
 ASSIGNMENTS = frozenset(('ContinuousAssign', 'NonblockingAssignmentExpression', 'AssignmentExpression'))
 POSTING_BITS = 256
 BITMAP_MIN_POSTINGS = 1024
+_acceptance_cache_lock = Lock()
+
+
+class AcceptanceSignalIndex:
+    """Snapshot-local posting lists for acceptance checks on a signal."""
+    def __init__(self, acceptance):
+        from spec_expression import parse_expected
+        self.nodes = acceptance  # Weight for the bounded snapshot cache.
+        self.by_signal = defaultdict(list)
+        for ac in acceptance:
+            signals = set(ac.get('observables', ()))
+            expected = parse_expected(ac['expected'])
+            if expected['kind'] == 'observed_equality':
+                signals.add(expected['target']['text'])
+            for signal in signals:
+                self.by_signal[signal].append(ac)
+
+    def page(self, signal, offset=0, limit=8):
+        if type(offset) is not int or not 0 <= offset <= 1_000_000 or type(limit) is not int or not 1 <= limit <= 8:
+            raise ValueError('Invalid acceptance page')
+        matches = self.by_signal.get(signal, ())
+        end = offset + limit
+        return list(matches[offset:end]), end if end < len(matches) else None
+
+
+def acceptance_signal_index(model, requirement_id, acceptance):
+    from sael.core.module_index_cache import ModuleIndexCache
+    with _acceptance_cache_lock:
+        cache = getattr(model, '_acceptance_signal_indexes', None)
+        if cache is None:
+            cache = model._acceptance_signal_indexes = ModuleIndexCache(max_entries=16, max_nodes=100_000)
+    return cache.get_or_build(requirement_id, lambda: AcceptanceSignalIndex(acceptance))
 
 
 def candidate_acceptance_page(acceptance, signal, offset=0, limit=8):
