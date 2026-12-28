@@ -2,6 +2,7 @@ import {matchesJudgmentReceipt} from './judgment-receipt.mjs'
 import {createDraftHistory} from '../gap-review/draft-history.mjs'
 import {pollAnalysis} from '../../components/analysis-poll.mjs'
 import {verificationAspectEvidence} from './verification-aspect-evidence.mjs'
+import {mountComparisonLayout} from '../workflow/comparison-layout.mjs'
 export function setupVerificationSources(button,{request,snapshot,getSelection=()=>null}){
   const dialog=document.createElement('dialog');dialog.className='decision-preview'
   dialog.setAttribute('aria-label','検証実装の根拠')
@@ -94,15 +95,8 @@ export function setupVerificationSources(button,{request,snapshot,getSelection=(
       host.append(prior,followingButton)
       const comparison=node('div',''), plan=node('section',''), source=node('section',''), preview=node('pre','')
       comparison.className='verification-semantic-compare'
-      const layout=node('nav',''), leftRight=node('button','左右分割'), topBottom=node('button','上下分割')
-      function arrange(){
-        comparison.dataset.split=split
-        leftRight.setAttribute('aria-pressed',String(split==='horizontal'))
-        topBottom.setAttribute('aria-pressed',String(split==='vertical'))
-      }
-      leftRight.onclick=()=>{split='horizontal';arrange()}
-      topBottom.onclick=()=>{split='vertical';arrange()}
-      layout.append(leftRight,topBottom);arrange();host.append(layout)
+      host.append(comparison)
+      mountComparisonLayout(document,comparison,[plan,source],{initial:split,onChange:value=>{split=value}})
       plan.setAttribute('aria-label','検証計画');source.setAttribute('aria-label','実装原文')
       preview.style.cssText='white-space:pre-wrap;max-height:260px;overflow:auto'
       plan.append(node('strong',ctx.patternId+' · 検証計画'))

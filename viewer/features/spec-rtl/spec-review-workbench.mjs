@@ -2,6 +2,7 @@ import {renderReviewHistory} from './spec-review-history.mjs'
 import {createReviewDraftHistory} from './review-draft-history.mjs'
 import {createReviewSessionDrafts, clearReviewSessionDrafts} from './review-session-drafts.mjs'
 import {restoreDecisionFocus} from '../../components/accessibility.mjs'
+import {mountComparisonLayout,workflowStep} from '../workflow/comparison-layout.mjs'
 
 export function setupSpecReview(button, {request, snapshot, getRequirement}) {
   const dialog = document.createElement('dialog')
@@ -16,6 +17,8 @@ export function setupSpecReview(button, {request, snapshot, getRequirement}) {
     <label>表示順 <select data-order><option value="source">原文順</option><option value="priority">優先度順</option></select></label></div>
     <p data-summary></p>
     <p data-status role="status"></p>
+    <label><input type="checkbox" data-source-first> 原文を先に確認する</label>
+    <button type="button" data-reveal hidden>要求と判断対象を表示</button>
     <button data-return hidden>記録した対象に戻る</button>
     <button data-restart>対象一覧を更新</button>
     <div class="spec-review-workspace">
@@ -42,6 +45,7 @@ export function setupSpecReview(button, {request, snapshot, getRequirement}) {
   const el = name => dialog.querySelector('[data-' + name + ']')
   let offset = 0, next = null, selected = null, page = null, generation = 0, previewGeneration = 0, busy = false
   let savedItem = null, queueId = null, previewController = null
+  let split='horizontal', revealed=false
   const drafts = new Map(), history = createReviewDraftHistory()
   const sessionDrafts = createReviewSessionDrafts(sessionStorage, snapshot)
   window.addEventListener('sael:permission-revoked', () => revokeAccess(), {once:true})
@@ -72,13 +76,14 @@ export function setupSpecReview(button, {request, snapshot, getRequirement}) {
   }
   function update() {
     if (accessLost) return
-    el('save').disabled = busy || !selected || !el('confirm').checked ||
+    el('save').disabled = busy || !selected || (el('source-first').checked&&!revealed) || !el('confirm').checked ||
       ((correctionOf !== null || el('action').value !== 'approve') && !el('reason').value.trim()) ||
       (el('action').value === 'approve' && !selected.anchors.length)
     el('keep').disabled = busy || !selected
     el('restore').hidden = !selected || !sessionDrafts.read(selected.obligation)
     el('restore').disabled = busy
     const reason = busy ? '記録処理中です。' : !selected ? '対象を選択してください。' :
+      el('source-first').checked&&!revealed ? '原文確認後に要求と判断対象を表示してください。' :
       el('action').value === 'approve' && !selected.anchors.length ? '承認には解決済みの原文位置が必要です。' :
       (correctionOf !== null || el('action').value !== 'approve') && !el('reason').value.trim() ? '判断理由を入力してください。' :
       !el('confirm').checked ? '対象版・原文・判断範囲を確認してください。' : ''
@@ -111,7 +116,20 @@ export function setupSpecReview(button, {request, snapshot, getRequirement}) {
     text.textContent = item.statement
     const state = document.createElement('p')
     state.textContent = ob.reviewKind + ' · ' + ob.state + ' · v' + ob.version + ' · ' + ob.targetDigest
-    detail.append(title, text, state)
+    const panes=document.createElement('div'), requirementPane=document.createElement('section'), sourcePane=document.createElement('section')
+    requirementPane.setAttribute('aria-label','要求と判断対象')
+    sourcePane.setAttribute('aria-label','原文根拠')
+    requirementPane.append(title,text,state)
+    panes.append(sourcePane,requirementPane);detail.append(panes)
+    mountComparisonLayout(document,panes,[sourcePane,requirementPane],{initial:split,onChange:value=>{split=value}})
+    revealed=!el('source-first').checked
+    requirementPane.hidden=!revealed
+    el('reveal').hidden=revealed
+    el('reveal').onclick=()=>{revealed=true;requirementPane.hidden=false;el('reveal').hidden=true;update()}
+    el('source-first').onchange=()=>{
+      revealed=!el('source-first').checked;requirementPane.hidden=!revealed;el('reveal').hidden=revealed
+      el('confirm').checked=false;update()
+    }
     const preview = document.createElement('pre')
     preview.setAttribute('aria-label', '原文抜粋')
     async function excerpt(anchor) {
@@ -141,7 +159,7 @@ export function setupSpecReview(button, {request, snapshot, getRequirement}) {
       inspect.textContent = anchor.id + ' を比較'
       inspect.disabled = !anchor.hash
       inspect.onclick = () => excerpt(anchor)
-      detail.append(inspect)
+      sourcePane.append(inspect)
       const jump = document.createElement('button')
       jump.textContent = anchor.id + ' · L' + anchor.span.startLine
       jump.onclick = () => {
@@ -150,9 +168,9 @@ export function setupSpecReview(button, {request, snapshot, getRequirement}) {
           artifact:anchor.artifact, span:anchor.span, search:true, relatedIds:[ob.targetId]
         }}))
       }
-      detail.append(jump)
+      sourcePane.append(jump)
     }
-    detail.append(preview)
+    sourcePane.append(preview)
     renderReviewHistory(detail, ob, {post, snapshot, onCorrect: current => {
       correctionOf = current.version
       el('action').value = current.action || ({approved:'approve', rejected:'reject',
@@ -221,17 +239,14 @@ export function setupSpecReview(button, {request, snapshot, getRequirement}) {
   el('queue').setAttribute('aria-label', '仕様レビュー対象一覧')
   el('queue').addEventListener('keydown', async event => {
     const row = event.target.closest('button[data-obligation]')
-    if (!row || !page || !['ArrowUp','ArrowDown','Home','End','PageUp','PageDown'].includes(event.key)) return
+    if (!row || !page || event.isComposing || event.keyCode===229 || event.ctrlKey || event.metaKey || event.altKey ||
+        !['ArrowUp','ArrowDown','Home','End','PageUp','PageDown'].includes(event.key)) return
     event.preventDefault()
     const index = page.items.findIndex(item => item.obligation.id === row.dataset.obligation)
     if (index < 0) return
-    let destination = index
-    if (event.key === 'Home') destination = 0
-    if (event.key === 'End') destination = page.items.length - 1
-    if (event.key === 'ArrowUp') destination--
-    if (event.key === 'ArrowDown') destination++
-    const backwards = event.key === 'PageUp' || (event.key === 'ArrowUp' && destination < 0)
-    const forwards = event.key === 'PageDown' || (event.key === 'ArrowDown' && destination >= page.items.length)
+    let destination = workflowStep(event,index,page.items.length) ?? index
+    const backwards = event.key === 'PageUp' || (event.key === 'ArrowUp' && index === 0)
+    const forwards = event.key === 'PageDown' || (event.key === 'ArrowDown' && index === page.items.length-1)
     if (backwards || forwards) {
       const start = backwards ? Math.max(0, offset - 50) : next
       if (start === null || start === offset) return

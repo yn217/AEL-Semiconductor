@@ -1,3 +1,5 @@
+import {mountStructuredPreview} from './structured-edit-preview.mjs'
+
 // SpecEditorShell (docs/67 §6.1): a Viewer inside the shared CompareWorkspace.
 // Pure state functions plus a small DOM renderer. No persistent Inspector.
 export const tabs = Object.freeze([
@@ -134,6 +136,13 @@ function renderPanes(doc, root, model, input, handlers){
     field.addEventListener?.('compositionstart',()=>handlers.composition?.(true))
     field.addEventListener?.('compositionend',()=>{handlers.editText?.(field.value);handlers.composition?.(false)})
     label.append(field);right.append(label)
+    if(input.editing.structured){
+      mountStructuredPreview(doc,right,input.editing.structured,rendered=>{
+        if(input.editing.composing)return
+        field.value+=(field.value?'\n\n':'')+rendered
+        handlers.editText?.(field.value)
+      })
+    }
     for(const [caption,fn] of [['Draft に反映',handlers.applyEdit],['取消',handlers.cancelEdit]]){
       const button=doc.createElement('button');button.textContent=caption
       button.addEventListener?.('click',fn);right.append(button)
@@ -384,7 +393,7 @@ export function mountSpecEditor(doc, host, {editor, elements = [], snapshotId, t
         const span=sel.sourceMap.byteSpan
         const original=new TextDecoder('utf-8',{fatal:true}).decode(new TextEncoder().encode(sourceText).slice(span.start,span.end))
         const prior=editor.draft.operations.find(x=>x.targetAnchorRef===sel.sourceMap.anchorRef&&x.kind==='replace_span')
-        editing={element:sel,text:prior?.replacement??original,original}
+        editing={element:sel,text:prior?.replacement??original,original,structured:{kind:'REQ',values:{}}}
       }
       else if(id === 'add' || id === 'delete'){
         if(!sel || !elementEditability(sel, {readOnly: false}).editable) throw Error('編集可能な要素を選択してください')

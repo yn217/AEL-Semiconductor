@@ -1346,6 +1346,9 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
       table.className='timing-grid'
       const grid=timelineGrid(c),phaseLabels={input:'入力刺激',pre:'pre',sample:'sample',post:'post'}
       let selectedExpectation=null
+      const selectionBar=node('p','期待を選択してください。')
+      selectionBar.setAttribute('role','status')
+      selectionBar.style.cssText='position:sticky;top:0;background:Canvas;color:CanvasText;z-index:2;border:1px solid GrayText;padding:.5rem'
       const corner=node('th','信号 / 動作');corner.rowSpan=2;header.append(corner)
       for(const [i,step] of grid.steps.entries()){
         const boundary=grid.boundaries.get(i)
@@ -1384,6 +1387,8 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
         }
         const panel=el('detail')
         const step=grid.steps.find(item=>item.id===e.stepRef)
+        selectionBar.textContent=e.id+' · '+e.observable+' · '+e.phase+' · '+expectationValueLabel(e.value)+
+          ' · '+(step?.domainRef??'clock domain 不明')+' / edge '+(step?.edge??'不明')
         panel.replaceChildren(node('strong',e.observable+' · '+e.phase+' · '+expectationValueLabel(e.value)),
           node('p','観測点 '+e.stepRef+' · edge '+(step?.edge??'不明')+' · clock domain '+(step?.domainRef??'不明')))
         for(const finding of expectationFindings(data.diagnostics,e.id))panel.append(node('p',finding))
@@ -1426,6 +1431,9 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
         }
       }
       function inspectCell(row,label){
+        selectedExpectation=null
+        selectionBar.textContent=row.label+' · '+label+' · 入力刺激または動作'
+        for(const control of out.querySelectorAll('[data-expectation]'))control.setAttribute('aria-pressed','false')
         const panel=el('detail'),refs=Object.keys(data.anchors||{}).sort()
         panel.replaceChildren(node('strong',row.label+' · '+label),
           node('p','入力刺激と動作には仕様根拠が登録されていません。表示中の期待の根拠を開きます。'))
@@ -1591,7 +1599,7 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
       }
       controls.append(search,previous,count,next);out.append(controls,waveBox)
       showRows()
-      out.append(table)
+      out.append(selectionBar,table)
       if(start)out.append(action('前の edge',()=>detail(id,Math.max(0,start-50))))
       if(data.nextStep!==null)out.append(action('次の edge',()=>detail(id,data.nextStep)))
     }catch(error){fail(error,signal)}

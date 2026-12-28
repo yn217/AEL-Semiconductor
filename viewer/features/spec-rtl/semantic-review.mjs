@@ -1,4 +1,5 @@
 import {searchArtifactPage} from '../../services/artifact-catalog.mjs'
+import {mountComparisonLayout} from '../workflow/comparison-layout.mjs'
 
 // Only show explicitly recorded fields. An absent field remains unknown.
 export function aspectRequirementEvidence(requirement,aspect){
@@ -33,7 +34,7 @@ export function setupSemanticReview(button,{request,snapshot,getRequirement,cata
     </details>
     <p data-status role="status"></p>
     <div data-compare hidden style="display:none">
-      <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem">
+      <div data-panes>
         <section><h3>要求</h3><div data-spec></div></section>
         <section><h3>RTL 根拠</h3><div data-rtl></div></section>
       </div>
@@ -50,6 +51,7 @@ export function setupSemanticReview(button,{request,snapshot,getRequirement,cata
     </div>`
   document.body.append(dialog)
   const $=name=>dialog.querySelector('[data-'+name+']')
+  mountComparisonLayout(document,$('panes'),[$('spec').parentElement,$('rtl').parentElement])
   let current=null, offset=0, total=0, ticket=0, searchTicket=0, key=null, busy=false
   const drafts=new Map(), comparisonPositions=new Map()
   let preferredAspect=null

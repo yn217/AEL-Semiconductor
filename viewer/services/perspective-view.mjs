@@ -19,6 +19,7 @@ export function setupPerspectiveView(button,{request,snapshot}){
     '<label>章 <select data-chapter><option value="">すべて</option></select></label> '+
     '<label>IP <select data-ip><option value="">すべて</option></select></label> '+
     '<label>表示 <select data-mode><option value="processing">処理</option><option value="review">レビュー</option></select></label> '+
+    '<label><input type="checkbox" data-source-first> 原文を先に確認する</label> '+
     '<label>状態 <select data-state></select></label>'+
     '<p role="status" data-status></p><div data-summary aria-label="観点別の残件"></div><div class="decision-scroll"><table><thead></thead><tbody></tbody></table></div>'+
     '<nav><button data-prev>前へ</button><span data-page></span><button data-next>次へ</button></nav>'+
@@ -104,10 +105,29 @@ export function setupPerspectiveView(button,{request,snapshot}){
         }
         const cell=rows.get(item.occurrenceId).get(item.perspectiveId)
         const action=document.createElement('button')
-        action.textContent=(item.result?($('[data-mode]').value==='review'?item.result.reviewState:
+        action.textContent=$('[data-source-first]').checked?'原文を確認':(item.result?($('[data-mode]').value==='review'?item.result.reviewState:
           item.result.disposition)+' · '+item.result.reviewState:'未処理')+(item.queued?' · 再投入待ち':'')
         action.onclick=()=>{
           const detail=$('[data-detail]');detail.replaceChildren()
+          const openSource=reference=>{
+            const target=document.getElementById('source-map-open')
+            if(!target||!reference)return
+            target.dataset.mapScope=scope;target.dataset.mapReference=reference
+            dialog.close();target.click()
+          }
+          const source=document.createElement('button')
+          source.textContent='原文マップへ · '+item.occurrenceId
+          source.onclick=()=>openSource(item.occurrenceId)
+          detail.append(source)
+          const results=document.createElement('section')
+          if($('[data-source-first]').checked){
+            const reveal=document.createElement('button')
+            reveal.textContent='抽出結果と根拠を表示'
+            results.hidden=true
+            reveal.onclick=()=>{results.hidden=false;reveal.hidden=true}
+            detail.append(reveal)
+          }
+          detail.append(results)
           for(const [title,value] of [
             ['原文',item.sourceId+' · '+item.occurrenceId+'\n'+JSON.stringify(item.locator??null)],
             ['質問',item.question],
@@ -115,18 +135,12 @@ export function setupPerspectiveView(button,{request,snapshot}){
             ['回答',item.result?JSON.stringify(item.result,null,2):'処理結果未登録']
           ]){
             const heading=document.createElement('h3'), body=document.createElement('pre')
-            heading.textContent=title;body.textContent=value;detail.append(heading,body)
+            heading.textContent=title;body.textContent=value;results.append(heading,body)
           }
           const evidenceHeading=document.createElement('h3')
-          evidenceHeading.textContent='要求の原文根拠';detail.append(evidenceHeading)
+          evidenceHeading.textContent='要求の原文根拠';results.append(evidenceHeading)
           const evidence=extractionEvidenceCards(item)
-          if(!evidence.length){const missing=document.createElement('p');missing.textContent='根拠未登録';detail.append(missing)}
-          const openSource=reference=>{
-            const target=document.getElementById('source-map-open')
-            if(!target||!reference)return
-            target.dataset.mapScope=scope;target.dataset.mapReference=reference
-            dialog.close();target.click()
-          }
+          if(!evidence.length){const missing=document.createElement('p');missing.textContent='根拠未登録';results.append(missing)}
           for(const e of evidence){
             const card=document.createElement('section'), quote=document.createElement('blockquote'), meta=document.createElement('p')
             quote.textContent=e.quote||'引用文未登録'
@@ -137,18 +151,18 @@ export function setupPerspectiveView(button,{request,snapshot}){
               const jump=document.createElement('button');jump.textContent='根拠原文へ · '+e.occurrenceId
               jump.onclick=()=>openSource(e.occurrenceId);card.append(jump)
             }
-            detail.append(card)
+            results.append(card)
           }
           const jump=document.createElement('button');jump.textContent='原文マップへ'
           jump.onclick=()=>openSource(item.occurrenceId)
-          detail.append(jump)
+          results.append(jump)
           const form=document.createElement('form')
           const actor=document.createElement('input'), reason=document.createElement('input')
           actor.placeholder='確認者';actor.required=true;actor.maxLength=500
           reason.placeholder='再投入理由';reason.required=true;reason.maxLength=500
           const submit=document.createElement('button'), status=document.createElement('span')
           submit.type='submit';submit.textContent=item.queued?'再投入待ち':'再投入を登録';submit.disabled=item.queued
-          form.append(actor,reason,submit,status);detail.append(form)
+          form.append(actor,reason,submit,status);results.append(form)
           form.onsubmit=async event=>{
             event.preventDefault();submit.disabled=true
             try{
@@ -184,6 +198,7 @@ export function setupPerspectiveView(button,{request,snapshot}){
   $('[data-mode]').onchange=()=>{
     $('[data-state]').value='';stateOptions();offset=0;load()
   }
+  $('[data-source-first]').onchange=()=>{offset=0;load()}
   $('[data-prev]').onclick=()=>{offset=Math.max(0,offset-60);load()}
   $('[data-next]').onclick=()=>{if(next!=null){offset=next;load()}}
   $('[data-close]').onclick=()=>dialog.close()

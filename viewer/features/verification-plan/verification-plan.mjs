@@ -21,6 +21,7 @@ export function setupVerificationPlan(button,{request,snapshot,openRequirement,o
     '<label>表示範囲 <select data-filter><option value="all">全受入条件</option><option value="unplanned">パタン未参照の適用義務</option></select></label>'+
     '<p role="status"></p><div class="decision-scroll"><table><thead></thead><tbody></tbody></table></div>'+
     '<nav><button data-prev>前へ</button><span data-page></span><button data-next>次へ</button></nav>'+
+    '<button data-next-unplanned type="button" disabled>ページ内の次のパタン未参照義務</button>'+
     '<section data-detail aria-label="選択した観点"></section>'
   document.body.append(dialog)
   const $=selector=>dialog.querySelector(selector)
@@ -31,6 +32,7 @@ export function setupVerificationPlan(button,{request,snapshot,openRequirement,o
     const active=new AbortController()
     controller=active;cursor=token;following=null
     $('tbody').replaceChildren();$('thead').replaceChildren();$('[data-detail]').replaceChildren()
+    $('[data-next-unplanned]').disabled=true
     $('[data-prev]').disabled=!history.length;$('[data-next]').disabled=true
     $('[data-page]').textContent=(history.length+1)+' ページ'
     $('[role=status]').textContent='検証計画を取得中…'
@@ -71,6 +73,7 @@ export function setupVerificationPlan(button,{request,snapshot,openRequirement,o
           if(missing.length){
             control.textContent+=' · 未参照 '+missing.length
             control.classList.add('plan-unplanned')
+            control.dataset.unplanned=''
           }
           control.setAttribute('aria-label',row.requirementId+' '+row.acceptanceId+' '+cell.viewpoint+' '+control.textContent)
           control.onclick=()=>{
@@ -145,6 +148,15 @@ export function setupVerificationPlan(button,{request,snapshot,openRequirement,o
       // Arrow keys move between adjacent viewpoint cells. Tab remains available
       // for the requirement links and the review controls.
       const gridRows=[...$('tbody').rows].map(tr=>[...tr.cells].slice(1).map(td=>td.querySelector('button')))
+      const unplanned=gridRows.flat().filter(control=>control.hasAttribute('data-unplanned'))
+      let chosenUnplanned=-1
+      $('[data-next-unplanned]').disabled=!unplanned.length
+      $('[data-next-unplanned]').onclick=()=>{
+        if(!unplanned.length)return
+        chosenUnplanned=(chosenUnplanned+1)%unplanned.length
+        const target=unplanned[chosenUnplanned]
+        target.focus();target.click();target.scrollIntoView({block:'nearest',inline:'nearest'})
+      }
       let activeCell=gridRows[0]?.[0]
       for(const [r,controls] of gridRows.entries())for(const [c,control] of controls.entries()){
         control.tabIndex=control===activeCell?0:-1

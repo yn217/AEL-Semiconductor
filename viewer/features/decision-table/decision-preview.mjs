@@ -795,6 +795,9 @@ export function setupDecisionPreview(button,{request,snapshot}){
       const caseDigest=digest,caseDraftRevision=draftView.checked?(draftRevision||0):0
       const conditions=document.createElement('dl')
       conditions.setAttribute('aria-label','選択ケースの全条件')
+      conditions.style.cssText='position:sticky;top:0;background:Canvas;color:CanvasText;z-index:2;border:1px solid GrayText;padding:.5rem;max-height:35vh;overflow:auto'
+      const caption=document.createElement('dt');caption.textContent='選択ケース · '+row.id
+      conditions.append(caption)
       for(const [axis,value] of Object.entries(row.selections||{})){
         const name=document.createElement('dt'),condition=document.createElement('dd')
         name.textContent=axis;condition.textContent=String(value)
