@@ -8,11 +8,18 @@ const builtinTypes=new Set(('logic wire reg bit byte shortint int longint intege
 
 // Display-only lexical coloring. Offsets are UTF-16 offsets for DOM slicing.
 // This lexer does not resolve symbols or establish source anchors.
-export function svLineTokens(text,state={block:false}){
+export function svLineTokens(text,state={block:false},maxTokens=Infinity){
   const tokens=[]
+  let suppressed=false
   const lex=/\\[^\s]+|`[A-Za-z_$][A-Za-z0-9_$]*|\/\/|\/\*|"|(?:\b[0-9][0-9_]*)?'[sS]?[bBoOdDhH][0-9a-fA-F_xXzZ?]+|'[01xXzZ]|[A-Za-z_$][A-Za-z0-9_$]*|\b[0-9][0-9_]*/g
   let pos=0
-  function add(start,end,kind){if(end>start)tokens.push({start,end,kind})}
+  function add(start,end,kind){
+    if(end<=start||suppressed)return
+    // Dense generated lines cannot be rendered as thousands of DOM spans.
+    // Keep scanning for comment/string state even after dropping coloring.
+    if(tokens.length>=maxTokens){tokens.length=0;suppressed=true;return}
+    tokens.push({start,end,kind})
+  }
   function stringEnd(start){
     let end=start
     state.string=false
@@ -74,7 +81,7 @@ export function svWindowAnalysis(rows,initial={}){
       state.block=cached.block;state.string=cached.string
       continue
     }
-    const result=svLineTokens(row,state)
+    const result=svLineTokens(row,state,256)
     tokens.push(result)
     if(row.length<=4096&&result.length<=256){
       while(!variants&&(repeated.size>=2048||retainedChars+row.length>1048576)){

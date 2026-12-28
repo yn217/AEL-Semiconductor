@@ -9,7 +9,7 @@ export async function analyzeSvCooperatively(rows,initial,signal,
   for(let i=0;i<rows.length;i++){
     signal?.throwIfAborted()
     states.push({...state})
-    tokens.push(svLineTokens(rows[i],state))
+    tokens.push(svLineTokens(rows[i],state,256))
     size+=rows[i].length
     if(size>=32768||i%128===127){size=0;await yieldControl()}
   }
@@ -137,7 +137,7 @@ export function createSvRowCache(prepareBatch,{maxBytes=4*1024*1024,maxTexts=819
           const incoming=analysis.states[j]
           const next=j+1<end-i?analysis.states[j+1]:analysis.finalState||{...incoming}
           // Older/custom batch implementations may omit the outgoing state.
-          if(j+1===end-i&&!analysis.finalState)svLineTokens(rows[i+j],next)
+          if(j+1===end-i&&!analysis.finalState)svLineTokens(rows[i+j],next,0)
           const value=remember(rows[i+j],stateKey(incoming),analysis.tokens[j],next)
           states.push({...incoming});tokens.push(value.tokens);state=value.next
         }
