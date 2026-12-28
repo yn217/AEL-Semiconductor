@@ -1,7 +1,12 @@
 """Project a validated model into the canonical, rebuildable SQLite index."""
 from datetime import datetime, timezone
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
+import hashlib
+from itertools import islice
 import json
+import os
+from pathlib import Path
 import sqlite3
 
 import model_loader
@@ -112,6 +117,59 @@ def project(model):
     return snapshot, tables
 
 
+def verify_inputs(model):
+    """Verify the published snapshot's input set and raw bytes before publication."""
+    from sael.integration.security_confidentiality import open_checked
+
+    roots = model.config.get("roots", {})
+    if "sidecar" in roots:
+        sidecar = model_loader.safe_path(model.root, roots["sidecar"])
+        discovered = set()
+
+        def fail(error):
+            raise error
+
+        for directory, dirs, files in os.walk(sidecar, onerror=fail):
+            base = Path(directory)
+            dirs[:] = sorted(d for d in dirs if not model.ignored(base / d))
+            for name in dirs:
+                model_loader.safe_path(base, name)
+            for name in files:
+                path = base / name
+                if path.suffix.lower() in {".json", ".yaml", ".yml"} and not model.ignored(path):
+                    discovered.add(model_loader.safe_child_file(base, name))
+        if discovered != set(model.inputs):
+            raise ValueError("Project input set changed during indexing")
+
+    def verify_file(job):
+        path, expected, source = job
+        digest = hashlib.sha256()
+        with open_checked(model.root, path.relative_to(model.root).as_posix()) as stream:
+            before = version(os.fstat(stream.fileno()))
+            if source:
+                source.check(stream)
+            while chunk := stream.read(1024 * 1024):
+                digest.update(chunk)
+            if source:
+                source.check(stream)
+            elif version(os.fstat(stream.fileno())) != before or version(path.stat()) != before:
+                raise ValueError("Project input changed during indexing")
+        if digest.hexdigest() != expected:
+            raise ValueError(("Source" if source else "Project input") + " content changed during indexing")
+
+    def jobs():
+        for path, expected in getattr(model, "manifest", {}).items():
+            yield path, expected, None
+        for source in model.sources.values():
+            yield source.path, source.hash, source
+
+    # Bound outstanding tasks even for very large sidecar collections.
+    pending = jobs()
+    with ThreadPoolExecutor(max_workers=4) as workers:
+        while batch := list(islice(pending, 128)):
+            list(workers.map(verify_file, batch))
+
+
 def build(model, relative):
     destination = model_loader.safe_path(model.root, relative)
     if destination.exists():
@@ -126,13 +184,5 @@ def build(model, relative):
     destination.parent.mkdir(parents=True, exist_ok=True)
     snapshot, tables = project(model)
 
-    def verify():
-        for path, entry in model.inputs.items():
-            if version(path.stat()) != entry[0]:
-                raise ValueError("Project input changed during indexing")
-        for source in model.sources.values():
-            with source.path.open("rb") as stream:
-                source.check(stream)
-
-    snapshot_index.build_index(destination, snapshot, tables, before_publish=verify)
+    snapshot_index.build_index(destination, snapshot, tables, before_publish=lambda: verify_inputs(model))
     return dict(path=relative, snapshotId=model.snapshot_id, records=len(tables["record"]))

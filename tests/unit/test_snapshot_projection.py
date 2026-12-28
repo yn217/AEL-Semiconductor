@@ -1,4 +1,6 @@
 import sqlite3
+import os
+import shutil
 from contextlib import closing
 import sys
 import tempfile
@@ -8,9 +10,32 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 import snapshot_projection
+import model_loader
 
 
 class ProjectionTest(unittest.TestCase):
+    def test_publish_verification_checks_bytes_and_new_sidecars(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder) / "fifo"
+            shutil.copytree(Path(__file__).resolve().parents[2] / "examples/sync_fifo", root)
+            model = model_loader.load(root)
+            snapshot_projection.verify_inputs(model)
+            sidecar = next(p for p in model.manifest if p.name == "REQ-FIFO-002.json")
+            source = next(iter(model.sources.values())).path
+            for path in (sidecar, source):
+                original, stamp = path.read_bytes(), path.stat()
+                try:
+                    path.write_bytes(bytes([original[0] ^ 1]) + original[1:])
+                    os.utime(path, ns=(stamp.st_atime_ns, stamp.st_mtime_ns))
+                    with self.assertRaisesRegex(ValueError, "content changed"):
+                        snapshot_projection.verify_inputs(model)
+                finally:
+                    path.write_bytes(original)
+                    os.utime(path, ns=(stamp.st_atime_ns, stamp.st_mtime_ns))
+            (root / ".sael/requirements/NEW.json").write_text("{}", encoding="utf8")
+            with self.assertRaisesRegex(ValueError, "input set changed"):
+                snapshot_projection.verify_inputs(model)
+
     def test_rebuild_projects_evidence_and_preserves_nonindex_files(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
