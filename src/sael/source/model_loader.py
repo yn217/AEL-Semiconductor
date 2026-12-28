@@ -2968,7 +2968,8 @@ def load_memory_candidate(records, *, snapshot, profile):
     for index, record in enumerate(records):
         ok = isinstance(record, dict)
         where = record.get("id") if ok and isinstance(record.get("id"), str) else "#%d" % index
-        if ok and (record.get("snapshotId") != snapshot or profile not in (record.get("profiles") or [])):
+        profiles = record.get("profiles") if ok else None
+        if ok and (record.get("snapshotId") != snapshot or (isinstance(profiles, list) and profile not in profiles)):
             problems.append({"id": where, "code": "stale", "detail": "snapshot/profile mismatch"})
         else:
             fresh.append(record)

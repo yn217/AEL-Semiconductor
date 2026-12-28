@@ -42,7 +42,8 @@ class PayloadTest(unittest.TestCase):
 
     def test_sourced_rule_gives_value_and_mismatch_is_reported(self):
         mem = dict(MEM, collisionRules=[dict(portPair=['r0', 'w0'], addressRelation='same_address',
-                                             readResult='old', sourceAnchors=['A-MEM'])])
+                                             operationPair=['read', 'write'], timingRelation='same_cycle',
+                                             maskRelation='not_applicable', readResult='old', sourceAnchors=['A-MEM'])])
         p = payload(mem, {'macro': dict(snapshot='S1', profile='P1', reads={'r0': 0x12}, post={3: 0x34}),
                           'rtl': dict(snapshot='S1', profile='P1', reads={'r0': 0x34}, post={3: 0x34})})
         self.assertEqual(p['reads'][0]['value'], 0x12)
@@ -52,7 +53,8 @@ class PayloadTest(unittest.TestCase):
 
     def test_other_snapshot_or_profile_is_stale(self):
         mem = dict(MEM, collisionRules=[dict(portPair=['r0', 'w0'], addressRelation='same_address',
-                                             readResult='old', sourceAnchors=['A-MEM'])])
+                                             operationPair=['read', 'write'], timingRelation='same_cycle',
+                                             maskRelation='not_applicable', readResult='old', sourceAnchors=['A-MEM'])])
         p = payload(mem, {'rtl': dict(snapshot='S0', profile='P1', reads={'r0': 0x12}, post={3: 0x34})})
         self.assertEqual({r['status'] for r in p['rows']}, {'stale'})
 
