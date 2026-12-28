@@ -12,12 +12,19 @@ export function verdict(a){
   const st=executionStatus(a)
   if(st==='unknown')return 'unknown'
   if(st!=='completed')return st
-  if(['demo','synthetic','not_run'].includes(String(a.provenance||'').toLowerCase().trim()))return 'incomplete'
+  if(!['tool','simulation','actual'].includes(String(a.provenance||'').toLowerCase())||!a.runId)return 'incomplete'
+  if(a.compileOk===false)return 'compile_failure'
+  if(a.compileOk!==true)return 'unknown'
   const cps=a.checkpoints
   if(!Array.isArray(cps)||!cps.length)return 'incomplete'
-  if(cps.some(c=>c.status==='fail'))return 'fail'
-  if(cps.some(c=>c.status!=='pass'))return 'incomplete'
-  return 'pass'
+  if(cps.some(c=>c?.status==='fail'))return 'fail'
+  if(cps.some(c=>c?.status!=='pass'||!c.id))return 'incomplete'
+  if(!Array.isArray(a.requiredCheckpointIds)||!a.requiredCheckpointIds.length)return 'incomplete'
+  {
+    const seen=new Set(cps.map(c=>c.id))
+    if(a.requiredCheckpointIds.some(id=>!seen.has(id)))return 'incomplete'
+  }
+  return a.exitCode===0?'pass':'unknown'
 }
 
 export function buildBatchView(batch){
