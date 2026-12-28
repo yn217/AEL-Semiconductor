@@ -160,12 +160,9 @@ def current_view(scope):
     return dict(rows=[v[1] for k, v in sorted(rows.items())], contextOnly=sorted(context), containers=sorted(containers))
 
 
-def aggregate(scope, *, view=None):
-    view = current_view(scope) if view is None else view
+def denominator_summary(scope, view):
+    """Compute the denominator without materializing per-state coverage lists."""
     rows, units, documents = view['rows'], scope.get('units', []), scope.get('documents', [])
-    digest = _digest(dict(id=scope['coverageScopeId'], project=scope['projectId'], snapshot=scope['snapshotId'], profile=scope['profileId'],
-                          inventory=scope['inventoryDigest'], decomposition=scope['decompositionDigest'],
-                          policy=scope['policyVersion'], entries=[r['entryId'] for r in rows]))
     unresolved = sorted(d['sourceId'] for d in documents if d.get('unresolvedReferences'))
     observed = Counter(r['unitRef'] for r in rows)
     unit_counts = Counter(u['sourceId'] for u in units)
@@ -182,6 +179,16 @@ def aggregate(scope, *, view=None):
         and all(d['registration'] == 'REGISTERED' for d in documents) else 'PROVISIONAL'
     if scope.get('denominatorState') == 'SUPERSEDED':
         state = 'SUPERSEDED'
+    return state, unresolved, document_mismatches, observed
+
+
+def aggregate(scope, *, view=None):
+    view = current_view(scope) if view is None else view
+    rows, units, documents = view['rows'], scope.get('units', []), scope.get('documents', [])
+    digest = _digest(dict(id=scope['coverageScopeId'], project=scope['projectId'], snapshot=scope['snapshotId'], profile=scope['profileId'],
+                          inventory=scope['inventoryDigest'], decomposition=scope['decompositionDigest'],
+                          policy=scope['policyVersion'], entries=[r['entryId'] for r in rows]))
+    state, unresolved, document_mismatches, observed = denominator_summary(scope, view)
     registered = sorted(d['sourceId'] for d in documents if d['registration'] == 'REGISTERED')
     by_kind = {}
     for u in units:

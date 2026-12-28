@@ -80,3 +80,17 @@ class SourceMapProjectionTest(unittest.TestCase):
         s["storeVersion"] = 2
         with self.assertRaises(ValueError):
             page(s, first["mapSnapshotId"])
+
+    def test_selected_metadata_reuses_denominator_for_pinned_generation(self):
+        from unittest.mock import patch
+        from sael.source import source_map_projection as projection
+        s = scope([unit("P1")], [entry("E1"), entry("E2")], storeVersion=71, generation=71)
+        s["coverageScopeId"] = "metadata-reuse"
+        with patch.object(projection.ledger, "denominator_summary", wraps=projection.ledger.denominator_summary) as aggregate:
+            token = projection.index(s)[0]
+            first, state = projection._metadata(s, token)
+            second, repeated = projection._metadata(s, token)
+            self.assertIs(first, second)
+            self.assertEqual(state, repeated)
+            self.assertEqual(aggregate.call_count, 1)
+        self.assertIn("E2", first["entries"])

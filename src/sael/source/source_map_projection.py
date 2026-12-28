@@ -1,5 +1,6 @@
 """Read-only source coverage map over the effective source ledger."""
 from collections import OrderedDict
+from concurrent.futures import Future
 import threading
 
 import ai_task_planner as planner
@@ -12,6 +13,7 @@ LAYERS = ("構造解析", "観点処理", "要求抽出", "根拠対応", "否�
           "人間承認", "参照解決", "仕様漏れ候補", "矛盾候補", "変更・STALE", "RTL・検証")
 _cache = OrderedDict()
 _lock = threading.Lock()
+_pending = {}
 
 
 def index(scope):
@@ -21,6 +23,29 @@ def index(scope):
         if token in _cache:
             _cache.move_to_end(token)
             return token, _cache[token][0]
+        future = _pending.get(token)
+        owner = future is None
+        if owner:
+            future = _pending[token] = Future()
+    if not owner:
+        return token, future.result()
+    try:
+        result = _build_index(scope)
+        with _lock:
+            _cache[token] = result
+            while len(_cache) > 2:
+                _cache.popitem(last=False)
+            _pending.pop(token, None)
+            future.set_result(result[0])
+        return token, result[0]
+    except BaseException as exc:
+        with _lock:
+            _pending.pop(token, None)
+            future.set_exception(exc)
+        raise
+
+
+def _build_index(scope):
     view = ledger.current_view(scope)
     units = {u["unitRef"]: u for u in scope["units"]}
     entries = {e["entryId"]: e for e in scope["entries"]}
@@ -72,11 +97,9 @@ def index(scope):
             references.setdefault(ref, []).append(i)
         by_source.setdefault(row["sourceId"], []).append(row)
     positions.update({row["id"]: i for i, row in enumerate(rows)})
-    with _lock:
-        _cache[token] = (rows, {r["id"]: r for r in rows}, positions, by_source, OrderedDict(), references)
-        while len(_cache) > 2:
-            _cache.popitem(last=False)
-    return token, rows
+    metadata = dict(entries=entries, documents={d["sourceId"]: d for d in scope["documents"]},
+                    denominator=ledger.denominator_summary(scope, view)[0])
+    return rows, {r["id"]: r for r in rows}, positions, by_source, OrderedDict(), references, metadata
 
 
 def source_element(scope, token, entry_id):
@@ -88,8 +111,21 @@ def source_element(scope, token, entry_id):
     if cached is None:
         row = next((r for r in rows if r["id"] == entry_id), None)
     if not row: raise KeyError("map element unavailable")
-    doc = next((d for d in scope["documents"] if d["sourceId"] == row["sourceId"]), None)
+    doc = (cached[6]["documents"].get(row["sourceId"]) if cached else
+           next((d for d in scope["documents"] if d["sourceId"] == row["sourceId"]), None))
     return row, doc
+
+
+def _metadata(scope, token):
+    current, _ = index(scope)
+    if current != token:
+        raise ValueError("map snapshot changed")
+    with _lock:
+        cached = _cache.get(current)
+        if cached is None:
+            raise ValueError("map snapshot evicted; retry")
+        metadata = cached[6]
+    return metadata, metadata["denominator"]
 
 
 def obligations(root, scope, token, entry_id):
@@ -98,11 +134,12 @@ def obligations(root, scope, token, entry_id):
     import sqlite3
     import extraction_perspectives as model
     from security_confidentiality import check_relative_path
-    from source_coverage_ledger import aggregate
 
     row, _ = source_element(scope, token, entry_id)
-    entry = next((e for e in scope["entries"] if e["entryId"] == entry_id
-                  and e.get("processingRole") == "PRIMARY"), None)
+    metadata, denominator = _metadata(scope, token)
+    entry = metadata["entries"].get(entry_id)
+    if entry and entry.get("processingRole") != "PRIMARY":
+        entry = None
     if not entry or not entry.get("occurrenceId"):
         return dict(mapSnapshotId=token, entryId=entry_id, available=False, reason="NO_PRIMARY_OCCURRENCE")
     library = model.common_library()
@@ -150,7 +187,7 @@ def obligations(root, scope, token, entry_id):
                    for p in perspectives)
     return dict(mapSnapshotId=token, entryId=row["id"], occurrenceId=entry["occurrenceId"], available=True,
                 perspectiveSnapshotId=planner.digest([token, model.library_digest(library), version]),
-                denominatorState=aggregate(scope)["scope"]["denominatorState"],
+                denominatorState=denominator,
                 expectedCount=len(perspectives), processedCount=processed, approvedCount=approved,
                 perspectives=perspectives)
 
