@@ -17,8 +17,12 @@ def bank_of(line):
     return line & 1
 
 
+UNOBSERVED = object()
+
+
 class Oracle:
-    def __init__(self):
+    def __init__(self, case_id=""):
+        self.case_id = case_id
         self.entries = {}
         self.results = []
         self.held = {"mem": None, "resp": None}
@@ -29,9 +33,14 @@ class Oracle:
         self.held = {"mem": None, "resp": None}
 
     def _res(self, cycle, checkpoint, refs, expected, actual, env=False):
-        status = "pass" if expected == actual else "fail"
-        self.results.append({"cycle": cycle, "checkpoint": checkpoint, "requirementRefs": refs,
-                             "expected": expected, "actual": actual, "status": status,
+        if actual is UNOBSERVED:
+            status, reason, actual = "unknown", "not observed in trace", None
+        else:
+            status = "pass" if expected == actual else "fail"
+            reason = "" if status == "pass" else f"expected {expected!r}, actual {actual!r}"
+        self.results.append({"caseId": self.case_id, "cycle": cycle, "checkpoint": checkpoint,
+                             "requirementRefs": refs, "expected": expected, "actual": actual,
+                             "status": status, "reason": reason, "eventRef": f"trace:{cycle}",
                              "environmentViolation": env})
 
     def _outputs(self, cycle, ev):
@@ -55,6 +64,11 @@ class Oracle:
             return
         if "mem_out" in ev:
             self._outputs(cycle, ev)
+        else:
+            for key, checkpoint, refs in (("mem", "mem_hold", ["REQ-MSHR-004"]),
+                                          ("resp", "resp_hold", ["REQ-MSHR-005"])):
+                if self.held[key] is not None:
+                    self._res(cycle, checkpoint, refs, self.held[key], UNOBSERVED)
         pre = {k: dict(v, waiters=list(v["waiters"])) for k, v in self.entries.items()}
         action = None
         if ev.get("req"):

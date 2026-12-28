@@ -13,6 +13,7 @@ normal_control.log and fault_control.log in L2_MSHR_LOG_DIR (default: a temp dir
 Parser and log tests run without a simulator; the RTL runs need Verilator and are skipped without it.
 """
 from pathlib import Path
+import hashlib
 import json
 import os
 import re
@@ -25,7 +26,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tests"))
 sys.path.insert(0, str(ROOT / "tests/reference"))
-from l2_mshr_oracle import Oracle  # noqa: E402
+from l2_mshr_oracle import Oracle, bank_of  # noqa: E402
 import sys as _trace_sys
 from pathlib import Path as _TracePath
 _trace_sys.path.insert(0, str(_TracePath(__file__).resolve().parents[1]))
@@ -56,6 +57,39 @@ BOUNDARY_FAULTS = {
                              "wire can_merge = free_any && hit &&"), {"req_ready"}),
     "allocate when waiter full": ((FAULTS["allocate a second entry when waiters are full"][:3]), {"req_ready"}),
 }
+
+
+INTENDED = {
+    "bank taken as line match": {"req_ready"},
+    "merge into RESPOND": {"req_ready"},
+    "allocate a second entry when waiters are full": {"req_ready"},
+    "merge lost on the refill edge": {"resp_fifo"},
+    "command sent again": {"mem_cmd_once"},
+    "command selection not held": {"mem_hold"},
+    "unknown refill not flagged": {"refill_violation"},
+    "entry released with a waiter left": {"resp_fifo"},
+    "response selection not held": {"resp_hold"},
+    "entry state kept across reset": {"resp_fifo", "reset_quiet"},
+}
+BASELINE_SHA256 = "0dc137e55c988a1a6f12810b72e16c97f07c6815992f6bdfe354be0dab411b96"
+
+
+def source_digest(fault=None):
+    digest = hashlib.sha256()
+    for name in MODULES:
+        text = (RTL_DIR / name).read_text(encoding="utf8")
+        if fault and fault[0] == name:
+            text = text.replace(fault[1], fault[2])
+        digest.update(name.encode() + b"\0" + text.encode("utf8") + b"\0")
+    return digest.hexdigest()
+
+
+def mutation_record(name, fault):
+    path, old, new = fault[:3]
+    text = (RTL_DIR / path).read_text(encoding="utf8")
+    return dict(name=name, file=path, line=text[:text.index(old)].count("\n") + 1,
+                baseline_sha256=source_digest(), mutated_sha256=source_digest(fault),
+                intended_checkpoints=sorted(INTENDED[name]))
 
 
 def parse_trace(text):
@@ -94,17 +128,26 @@ def parse_trace(text):
     return events
 
 
-def judge(text):
-    oracle = Oracle()
+def judge(text, case_id=""):
+    oracle = Oracle(case_id)
     events = parse_trace(text)
     merges = 0
+    banks = {b: dict(requests=0, merges=0, commands=0, responses=0) for b in (0, 1)}
     for cycle, ev in enumerate(events):
-        if ev.get("req") and ev["req_ready"] and (ev["req"][1] >> 6) in oracle.entries:
-            merges += 1
+        if ev.get("req") and ev["req_ready"]:
+            bank = bank_of(ev["req"][1] >> 6)
+            banks[bank]["requests"] += 1
+            if (ev["req"][1] >> 6) in oracle.entries:
+                merges += 1
+                banks[bank]["merges"] += 1
+        if ev.get("mem_hs") is not None:
+            banks[bank_of(ev["mem_hs"])]["commands"] += 1
+        if ev.get("resp_hs"):
+            banks[bank_of(ev["resp_hs"][1])]["responses"] += 1
         oracle.step(cycle, ev)
     failures = oracle.failures()
     env = [r for r in oracle.results if r["environmentViolation"]]
-    return dict(edges=len(events), checks=len(oracle.results),
+    return dict(edges=len(events), checks=len(oracle.results), banks=banks,
                 holds=sum(r["checkpoint"] in ("mem_hold", "resp_hold", "reset_quiet") for r in oracle.results),
                 requests=sum(1 for ev in events if ev.get("req") and ev["req_ready"]),
                 responses=sum(1 for ev in events if ev.get("resp_hs")), merges=merges,
@@ -146,7 +189,7 @@ def control(fault=None, scenarios=SCENARIOS, seeds=SEEDS):
                 key = f"{scn}/{seed}"
                 run = subprocess.run([str(sim), f"+SCN={scn}", f"+SEED={seed}"], capture_output=True,
                                      text=True, timeout=300)
-                verdict = judge(run.stdout + run.stderr)
+                verdict = judge(run.stdout + run.stderr, key)
                 sva = subprocess.run([str(sva_sim), f"+SCN={scn}", f"+SEED={seed}",
                                       "+verilator+error+limit+1000"],
                                      capture_output=True, text=True, timeout=300)
@@ -263,6 +306,35 @@ class TraceParserAndLogTest(unittest.TestCase):
             self.assertEqual({k: v["verdict"] for k, v in fault["entries"].items()},
                              {"a": "DETECTED", "b": "MISSED"})
 
+    def test_unobserved_checkpoint_is_unknown_not_failure(self):
+        oracle = Oracle("case")
+        oracle.step(0, dict(rst_n=1, req=(3, 0x100 << 6), req_ready=True, mem_hs=None, refill=None,
+                            resp_hs=None, mem_out=(2, 0x100, False), resp_out=None))
+        oracle.step(1, dict(rst_n=1, req=None, req_ready=False, mem_hs=None, refill=None, resp_hs=None))
+        unknown = [r for r in oracle.results if r["status"] == "unknown"]
+        self.assertEqual([(r["checkpoint"], r["caseId"], r["eventRef"]) for r in unknown],
+                         [("mem_hold", "case", "trace:1")])
+        self.assertEqual(oracle.failures(), [])
+
+    def test_bank_counts_separate_each_bank(self):
+        text = "\n".join([tr(req=(3, 0x100 << 6), ready=1), tr(req=(4, 0x101 << 6), ready=1),
+                          tr(req=(5, 0x100 << 6), ready=1), tr(mem=(2, 0x100)), tr(mem=(3, 0x101)),
+                          tr(refill=2), tr(refill=3), tr(resp=(3, 0x100)), tr(resp=(5, 0x100)),
+                          tr(resp=(4, 0x101)), "END"])
+        result = judge(text, "banks")
+        self.assertEqual(result["banks"], {0: dict(requests=2, merges=1, commands=1, responses=2),
+                                           1: dict(requests=1, merges=0, commands=1, responses=1)})
+        self.assertEqual(result["oracle_errors"], 0, result)
+
+    def test_baseline_rtl_and_mutations_are_pinned(self):
+        self.assertEqual(source_digest(), BASELINE_SHA256)
+        for name, (path, old, new, _message) in FAULTS.items():
+            with self.subTest(name):
+                record = mutation_record(name, (path, old, new))
+                self.assertGreater(record["line"], 0)
+                self.assertNotEqual(record["mutated_sha256"], record["baseline_sha256"])
+                self.assertTrue(record["intended_checkpoints"])
+
 
 @unittest.skipUnless(shutil.which("verilator"), "Verilator is required for the RTL run")
 class L2MshrRtlOracleTest(unittest.TestCase):
@@ -288,6 +360,8 @@ class L2MshrRtlOracleTest(unittest.TestCase):
         log_dir = os.environ.get("L2_MSHR_LOG_DIR") or tempfile.mkdtemp(prefix="l2_mshr_logs_")
         normal = control()
         faults = {name: control((path, old, new)) for name, (path, old, new, _msg) in FAULTS.items()}
+        for name, (path, old, new, _msg) in FAULTS.items():
+            faults[name]["mutation"] = mutation_record(name, (path, old, new))
         normal_log, fault_log = write_logs(log_dir, normal, faults)
         print("logs:", normal_log, fault_log)
         self.assertEqual(classify(normal, "normal"), "PASS", json.dumps(normal, indent=1, default=str)[:4000])
@@ -306,6 +380,8 @@ class L2MshrRtlOracleTest(unittest.TestCase):
             with self.subTest(name):
                 self.assertEqual(classify(result, "fault"), "DETECTED",
                                  json.dumps(result, indent=1, default=str)[:3000])
+                checkpoints = {cp for run in result["runs"].values() for cp in run["failed_checkpoints"]}
+                self.assertTrue(checkpoints & INTENDED[name], checkpoints)
 
 
 if __name__ == "__main__":
