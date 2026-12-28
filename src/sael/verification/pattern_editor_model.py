@@ -193,7 +193,13 @@ def observation_status(draft, checkpoint_id, existing_observables=None, approved
         present = bool(cp.get("observables")) and all(o in known for o in cp["observables"])
     links = [t for t in traces if t.get("relation") == "observed_by"
              and _endpoint_hits(t, draft["patternId"], checkpoint_id)]
-    if approved_trace_ids is None:
+    original = next((c for c in draft["base"].get("expected", []) if c["id"] == checkpoint_id), None)
+    step_id = cp.get("stimulusRef")
+    old_step = next((s for s in draft["base"].get("stimulus", []) if s["id"] == step_id), None)
+    new_step = next((s for s in draft["working"].get("stimulus", []) if s["id"] == step_id), None)
+    if cp != original or new_step != old_step:
+        link = "stale"
+    elif approved_trace_ids is None:
         link = "unknown"
     elif not links:
         link = "none"
@@ -210,7 +216,8 @@ def check(draft):
     for cp in working.get("expected", []):
         cid = cp["id"]
         text = cp.get("expected")
-        if cid in draft["tbd"] or not isinstance(text, str) or text.strip() in ("", "TBD"):
+        if (cid in draft["tbd"] or not isinstance(text, str)
+                or text.strip().casefold() in ("", "tbd", "tbc", "todo", "未定", "未確定")):
             problems.append(dict(id=cid, code="expected-tbd"))
         if cp.get("stimulusRef") not in steps:
             problems.append(dict(id=cid, code="stimulus-ref-missing"))
@@ -230,3 +237,19 @@ def check_save(draft, current_revision):
         raise DraftError("revision conflict: expected %r, found %r"
                          % (draft["expectedRevision"], current_revision))
     return check(draft)
+
+
+def check_review(draft, current_revision, profile_id, obligations, requirements):
+    """Check the draft against the current catalogs before a review or handoff."""
+    import pattern_drafts
+    if type(current_revision) is not int or current_revision != draft["expectedRevision"]:
+        raise DraftError("revision conflict")
+    if not profile_id or profile_id not in draft["working"].get("profiles", []):
+        return [dict(ruleId="PROFILE-001", message="Current profile is unknown or not applicable")]
+    if obligations is None or requirements is None:
+        return [dict(ruleId="REF-UNKNOWN", message="Reference catalogs are unavailable")]
+    projection = dict(pattern=draft["working"], expectedRevision=draft["expectedRevision"])
+    problems = pattern_drafts.validate(projection, current_revision, obligations, requirements)
+    problems += [dict(ruleId="EXPECTED-TBD", message=p["id"]) for p in check(draft)
+                 if p["code"] == "expected-tbd"]
+    return problems

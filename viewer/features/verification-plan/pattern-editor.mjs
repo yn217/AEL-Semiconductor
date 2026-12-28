@@ -76,7 +76,7 @@ export function patternFieldTargets(records,patternId,rowId,target){
         const artifact=byId.get(anchor.artifact)
         if(!anchor.valid||!artifact)continue
         if(target==='sva'&&artifact.artifactKind!=='sva')continue
-        if(target==='source'&&artifact.artifactKind==='sva')continue
+        if(target==='source'&&artifact.artifactKind!=='spec')continue
         found.set(anchor.id,{id:anchor.id,path:artifact.path,span:anchor.snapshot?.span,
           reviewState:trace.reviewState||UNKNOWN,scope:record.kind==='Artifact'?'artifact':'anchor'})
       }
@@ -177,7 +177,16 @@ export function renderPatternEditor(root,model,{onJump=()=>{},onSelect=()=>{}}={
   return {select}
 }
 
-export function setupPatternWorkbench(button,{records,profileId,sessionId='',snapshotId='',onAnchor=()=>{},onCase=()=>{}}){
+export function setupPatternWorkbench(button,{records,profileId,sessionId='',snapshotId='',
+  currentContext=()=>({snapshotId,profileId}),onAnchor=()=>{},onCase=()=>{}}){
+  const context={snapshotId,profileId}
+  const isCurrent=()=>{
+    const active=currentContext()
+    return !!snapshotId&&!!profileId&&active?.snapshotId===snapshotId&&active?.profileId===profileId
+  }
+  const requireCurrent=()=>{
+    if(!isCurrent())throw Error('版または profile が変わりました。パタンを再読込してください。')
+  }
   const dialog=el('dialog');dialog.className='decision-preview';dialog.id='pattern-workbench'
   dialog.style.cssText='width:min(1200px,94vw);max-width:94vw;max-height:90vh;overflow:auto'
   const head=el('header');head.append(el('strong','検証パタン作成'),el('button','閉じる'))
@@ -246,6 +255,7 @@ export function setupPatternWorkbench(button,{records,profileId,sessionId='',sna
     return links
   }
   async function showSource(link){
+    if(!isCurrent()){sourceRequest?.abort();status.textContent='版または profile が変わりました。';return}
     sourceRequest?.abort()
     activeSource=link
     const controller=new AbortController();sourceRequest=controller
@@ -261,7 +271,8 @@ export function setupPatternWorkbench(button,{records,profileId,sessionId='',sna
       const response=await fetch('/api/v1/source-preview?'+query,{signal:controller.signal,headers:{'X-SAEL-Session':sessionId}})
       if(!response.ok)throw Error(response.status===409?'原文の版が変わりました。':'原文を取得できません。')
       const data=await response.json()
-      if(!controller.signal.aborted)content.textContent=(data.rows||[]).join('\n')
+      if(!controller.signal.aborted&&isCurrent())content.textContent=(data.rows||[]).join('\n')
+      else if(!controller.signal.aborted)content.textContent='版または profile が変わりました。'
     }catch(error){if(!controller.signal.aborted)content.textContent=error.message}
   }
   function drawSource(){
@@ -291,11 +302,12 @@ export function setupPatternWorkbench(button,{records,profileId,sessionId='',sna
       value.value=prior?(prior.mode==='free'?prior.value:JSON.stringify(prior.value)):''
       save.onclick=()=>{
         try{
+          requireCurrent()
           if(mode.value==='typed')setEditorTypedField(session,name,{typed:JSON.parse(value.value)})
           else if(mode.value==='free')setEditorTypedField(session,name,{freeText:value.value})
           else setEditorTypedField(session,name)
           dirty=true;handoff.disabled=true;status.textContent='Draft の補足欄を変更しました。'
-        }catch{status.textContent='型付き値には JSON オブジェクトを指定してください。'}
+        }catch(error){status.textContent=error.message||'型付き値には JSON オブジェクトを指定してください。'}
       }
       row.append(el('span',name+' '),mode,value,save);typed.append(row)
     }
@@ -312,7 +324,9 @@ export function setupPatternWorkbench(button,{records,profileId,sessionId='',sna
     toolbar.replaceChildren()
     for(const id of commands){
       const c=registry.get(id),b=el('button',c.label);b.disabled=!c.enabledPredicate({})
-      b.onclick=async()=>{const r=await registry.run(id)
+      b.onclick=async()=>{
+        if(!isCurrent()){handoff.disabled=true;status.textContent='版または profile が変わりました。';return}
+        const r=await registry.run(id)
         if(id==='pattern.row.obligations'&&r.result?.ok){
           edit.replaceChildren(el('strong','関連義務'))
           for(const o of r.result.obligations)edit.append(el('p',`${o.checkpoint} · ${o.obligation} · ${o.requirementId??UNKNOWN}`))
@@ -323,6 +337,7 @@ export function setupPatternWorkbench(button,{records,profileId,sessionId='',sna
     }
   }
   function selectRow(sel){
+    if(!isCurrent()){status.textContent='版または profile が変わりました。再読込してください。';return}
     session.selected=sel;edit.replaceChildren();drawToolbar()
     rememberNavigation()
     const row=session.draft[sel.kind==='step'?'stimulus':'expected'].find(r=>r.id===sel.id)
@@ -333,6 +348,7 @@ export function setupPatternWorkbench(button,{records,profileId,sessionId='',sna
       input.value=Array.isArray(row[field])?JSON.stringify(row[field]):String(row[field]??'')
       input.onchange=()=>{
         try{
+          requireCurrent()
           let value=input.value
           if(['observables','obligationRefs'].includes(field)){value=JSON.parse(value);if(!Array.isArray(value)||value.some(v=>typeof v!=='string'))throw Error()}
           if(field==='repeat'){value=Number(value);if(!Number.isSafeInteger(value)||value<1)throw Error()}
@@ -362,12 +378,21 @@ export function setupPatternWorkbench(button,{records,profileId,sessionId='',sna
     review.replaceChildren();edit.replaceChildren()
     const model=buildPatternEditorModel(session.draft,{profileId,...editorReviewMetadata(session,traces)})
     view=renderPatternEditor(body,model,{onSelect:selectRow,onJump:r=>{
+      const explicit=patternFieldTargets(records,currentId,r.rowId,r.target)
       if(r.target==='source'){
         const cps=r.kind==='checkpoint'?[r.rowId]:session.draft.expected.filter(c=>c.stimulusRef===r.rowId).map(c=>c.id)
-        const links=sourceLinks().filter(l=>l.cps.some(c=>cps.includes(c.id)))
-        if(links.length){showSource(links[0]);rememberNavigation();status.textContent='関連要件の原文を表示しました。';return}
+        const links=explicit.length?[]:sourceLinks().filter(l=>l.cps.some(c=>cps.includes(c.id)))
+        if(links.length===1){showSource(links[0]);rememberNavigation();status.textContent='関連要件の原文を表示しました。';return}
+        if(links.length>1){
+          status.replaceChildren(document.createTextNode('関連要件の原文を選択してください。'))
+          for(const link of links){
+            const b=el('button',link.anchor.id+' · '+link.artifact.path)
+            b.type='button';b.onclick=()=>{showSource(link);rememberNavigation()};status.append(b)
+          }
+          return
+        }
       }
-      const links=patternFieldTargets(records,currentId,r.rowId,r.target)
+      const links=explicit
       status.replaceChildren()
       if(!links.length){status.textContent='このフィールドの関連先または原文位置は未解決です。';return}
       status.append(document.createTextNode('登録された原文位置を選択してください。'))
@@ -391,7 +416,8 @@ export function setupPatternWorkbench(button,{records,profileId,sessionId='',sna
     currentId=p.id;dirty=!!origin;caseContext=origin
     history=[];historyIndex=-1;activeSource=null;back.disabled=true;forward.disabled=true
     const sourceRefs=[...new Set((p.requirements||[]).flatMap(id=>byId.get(id)?.sourceAnchors||[]))]
-    session=origin?createEditorFromCase(p,{revision:p.revision,...origin}):createEditorSession(p,{revision:p.revision,origin:{sourceRefs}})
+    session=origin?createEditorFromCase(p,{revision:p.revision,...origin,context}):
+      createEditorSession(p,{revision:p.revision,origin:{sourceRefs},context})
     originPanel.replaceChildren()
     if(origin){
       originPanel.append(el('strong','組合せからの Draft · '+origin.caseId+' / '+origin.expectationId),
@@ -403,11 +429,13 @@ export function setupPatternWorkbench(button,{records,profileId,sessionId='',sna
     registry=createCommandRegistry()
     const active=session
     async function issueCoreId(kind,issued){
+      requireCurrent()
       const response=await fetch('/api/v1/pattern-editor/issue-id',{method:'POST',headers:{
         'Content-Type':'application/json','X-SAEL-Session':sessionId,'X-SAEL-Confirm':'yes'},
         body:JSON.stringify({snapshotId,patternId:p.id,revision:p.revision,kind,issued})})
       if(!response.ok)throw Error(response.status===409?'版が変わりました。再読み込みしてください。':'ID を発行できません。')
       const result=await response.json()
+      requireCurrent()
       if(active!==session||result.snapshotId!==snapshotId||result.revision!==p.revision)throw Error('応答の版が一致しません。')
       return result.id
     }
@@ -421,8 +449,9 @@ export function setupPatternWorkbench(button,{records,profileId,sessionId='',sna
   }
   reviewButton.onclick=()=>{
     if(!session)return
+    if(!isCurrent()){handoff.disabled=true;status.textContent='版または profile が変わりました。再読込してください。';return}
     renderReview(review,buildReviewModel(session,{obligations}))
-    const diagnostics=validateEditorSession(session,{revision:session.revision,obligations,
+    const diagnostics=validateEditorSession(session,{revision:session.revision,obligations,context,
       requirements:new Set(records.filter(r=>r.kind==='Requirement').map(r=>r.id))})
     review.append(el('p',diagnostics.length?'検査結果 · '+diagnostics.map(d=>d.ruleId+' '+d.id).join(' / '):'参照検査に問題はありません。'))
     const transfer=patternHandoff(session.draft,{profileId,dirty,obligations})
@@ -450,10 +479,12 @@ export function setupPatternWorkbench(button,{records,profileId,sessionId='',sna
   }
   download.onclick=()=>{
     if(!session)return
-    const url=URL.createObjectURL(new Blob([JSON.stringify({expectedRevision:session.revision,pattern:session.draft,origin:session.origin,tbd:session.tbd,typedFields:session.typedFields,changes:buildReviewModel(session).diff},null,2)],{type:'application/json'}))
+    if(!isCurrent()){status.textContent='版または profile が変わりました。再読込してください。';return}
+    const url=URL.createObjectURL(new Blob([JSON.stringify({context:session.context,expectedRevision:session.revision,pattern:session.draft,origin:session.origin,tbd:session.tbd,typedFields:session.typedFields,changes:buildReviewModel(session).diff},null,2)],{type:'application/json'}))
     const a=el('a');a.href=url;a.download=currentId+'-draft.json';a.click();URL.revokeObjectURL(url)
   }
   handoff.onclick=()=>{
+    if(!isCurrent()){handoff.disabled=true;status.textContent='版または profile が変わりました。再読込してください。';return}
     const transfer=patternHandoff(session?.draft,{profileId,dirty,obligations})
     if(!transfer.ready){handoff.disabled=true;status.textContent=transfer.issues.join(' / ');return}
     const url=URL.createObjectURL(new Blob([JSON.stringify(transfer.package,null,2)],{type:'application/json'}))

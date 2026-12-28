@@ -4,7 +4,7 @@ import {createSpecEditor,mountSpecEditor} from '../viewer/features/spec-rtl/spec
 import {patternFieldTargets} from '../viewer/features/verification-plan/pattern-editor.mjs'
 
 class Element {
-  constructor(tag){this.tag=tag;this.children=[];this.dataset={};this.attrs={};this.events={};this.textContent=''}
+  constructor(tag){this.tag=tag;this.children=[];this.dataset={};this.attrs={};this.events={};this.style={};this.textContent=''}
   append(...nodes){this.children.push(...nodes)}
   replaceChildren(...nodes){this.children=nodes}
   setAttribute(k,v){this.attrs[k]=v}

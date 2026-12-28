@@ -20,12 +20,13 @@ function issueId(session,list){
   return id
 }
 
-export function createEditorSession(pattern,{revision=null,origin=null}={}){
+export function createEditorSession(pattern,{revision=null,origin=null,context=null}={}){
   if(!pattern||pattern.kind!=='VerificationPattern')throw Error('検証パタンではありません。')
   const canonical=clone(pattern)
   for(const key of ['reviewState','canApprove','previousReviewId','reviewReason','reviewDecision','reviewChanges',
     'reproposalOf','reproposalOrigin','reproposalBasis','targetDigest'])delete canonical[key]
-  return {base:canonical,draft:clone(canonical),reviewState:pattern.reviewState??null,revision,origin,selected:null,log:[],typedFields:{},tbd:{},
+  return {base:canonical,draft:clone(canonical),reviewState:pattern.reviewState??null,revision,origin,
+    context:context?clone(context):null,selected:null,log:[],typedFields:{},tbd:{},
     issued:[...pattern.stimulus,...pattern.expected].map(r=>r.id)}
 }
 
@@ -39,11 +40,11 @@ export function setEditorTypedField(session,name,{freeText=null,typed=null}={}){
 
 // Create from an explicitly selected combination expectation. The origin is kept
 // outside the canonical pattern so it cannot silently become a specification fact.
-export function createEditorFromCase(pattern,{revision=pattern?.revision,caseId,expectationId,sourceRefs}={}){
+export function createEditorFromCase(pattern,{revision=pattern?.revision,caseId,expectationId,sourceRefs,context=null}={}){
   if(![caseId,expectationId].every(v=>typeof v==='string'&&v.trim())||
     !Array.isArray(sourceRefs)||!sourceRefs.length||sourceRefs.some(v=>typeof v!=='string'||!v.trim()))
     throw Error('組合せ、期待、原文参照が必要です。')
-  return createEditorSession(pattern,{revision,origin:{caseId,expectationId,sourceRefs:[...sourceRefs]}})
+  return createEditorSession(pattern,{revision,context,origin:{caseId,expectationId,sourceRefs:[...sourceRefs]}})
 }
 
 function locate(session,sel=session.selected){
@@ -167,8 +168,14 @@ export function registerPatternEditorCommands(registry,session,{obligations={},e
 
 // Local draft validation follows the canonical VP-001/002 reference rules.
 // Missing catalogs remain unknown and cannot establish that a draft is valid.
-export function validateEditorSession(session,{revision,obligations=null,requirements=null}={}){
+export function validateEditorSession(session,{revision,obligations=null,requirements=null,context=null}={}){
   const p=session.draft,issues=[],emit=(ruleId,id)=>issues.push({ruleId,id})
+  if(context){
+    if(!context.snapshotId||!context.profileId||!session.context)emit('CONTEXT-UNKNOWN',p.id)
+    else if(context.snapshotId!==session.context.snapshotId||context.profileId!==session.context.profileId)
+      emit('CONTEXT-001',p.id)
+    if(context.profileId&&!p.profiles?.includes(context.profileId))emit('PROFILE-001',p.id)
+  }
   if(revision===undefined||revision===null)emit('REV-UNKNOWN',p.id)
   else if(revision!==session.revision)emit('REV-001',p.id)
   const steps=new Set(p.stimulus.map(s=>s.id)),ids=[...p.stimulus,...p.expected].map(r=>r.id)
