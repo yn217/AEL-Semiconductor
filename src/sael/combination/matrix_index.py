@@ -66,6 +66,8 @@ def scoped_links(fields, owner, field):
 
 
 def resolved_link(trace, entities):
+    if trace.get("relation") == "implemented_by" and not trace.get("anchors"):
+        return False
     return all(entities.get(anchor["anchorId"], {}).get("valid") is True
                for anchor in trace.get("anchors", ()))
 

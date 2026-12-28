@@ -2,6 +2,9 @@
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
 from threading import Event
+import json
+import shutil
+import subprocess
 import sys
 import unittest
 from unittest.mock import patch
@@ -108,6 +111,30 @@ class MatrixIndexTest(unittest.TestCase):
         records.remove(trace)
         self.assertIn('RTL 不足', flags())
         self.assertNotIn('RTL 候補のみ', flags())
+
+    def test_approved_implementation_without_source_range_is_unresolved(self):
+        profile, records = fixture(1, 1)
+        trace = next(r for r in records if r['kind'] == 'Trace')
+        trace.update(reviewState='approved', anchors=[])
+        row = MatrixIndex(records, profile).page(size=1)['items'][0]
+        self.assertFalse(row['counts'].get('rtl'))
+        self.assertIn('RTL 不足', row['flags'])
+        self.assertIn('範囲未解決', row['flags'])
+        self.assertEqual(row['implementation'][0]['state'], 'unresolved')
+        if shutil.which('node'):
+            script = """const chunks=[];for await(const c of process.stdin)chunks.push(c);
+              const {records,profile}=JSON.parse(Buffer.concat(chunks));
+              const {matrixQuery}=await import(process.argv[1]);
+              const row=matrixQuery(records,profile)({term:'',start:0,size:1,ticket:1}).items[0];
+              console.log(JSON.stringify({flags:[...row.flags],implementation:row.implementation,counts:[...row.counts]}));"""
+            module = (ROOT / 'viewer/features/trace-graph/matrix-data.js').as_uri()
+            result = subprocess.run(['node', '--input-type=module', '-e', script, module],
+                input=json.dumps(dict(records=records, profile=profile)), text=True, encoding='utf8',
+                capture_output=True, check=True, timeout=30)
+            browser = json.loads(result.stdout)
+            self.assertEqual(set(browser['flags']), set(row['flags']))
+            self.assertEqual(browser['implementation'], row['implementation'])
+            self.assertFalse(dict(browser['counts']).get('rtl'))
 
     def test_approved_but_unresolved_verification_links_do_not_cover(self):
         profile, records = fixture(1, 0)

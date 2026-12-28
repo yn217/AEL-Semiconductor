@@ -10,6 +10,7 @@ export function checkpointState(runs) {
 
 export function implementationState(links) {
   if (links.some(link => link.state === 'confirmed')) return '関連承認済み'
+  if (links.some(link => link.state === 'unresolved')) return '範囲未解決'
   if (links.length) return '未確認'
   return '未リンク'
 }
