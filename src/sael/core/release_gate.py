@@ -392,7 +392,8 @@ def evaluate(scope, gates, evidence, root, requirement_gates=None, findings=None
                 "requirementGates": requirement_gates, "findings": findings}
     digest = hashlib.sha256(json.dumps(reviewed, sort_keys=True, separators=(",", ":"),
                                        ensure_ascii=False).encode("utf8")).hexdigest()
-    return {"decision": decision, "blockers": blockers, "evidenceDigest": digest}
+    return {"decision": decision, "blockers": blockers, "evidenceDigest": digest,
+            "scopeDigest": scope_digest(scope)}
 
 
 def collect_report(scope, gates, evidence, requirement_gates, blockers):

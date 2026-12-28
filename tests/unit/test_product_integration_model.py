@@ -72,6 +72,7 @@ def evidence_bundle(reviews):
         for ref in review["verification"].get("artifactRefs", []):
             records[ref] = dict(reviewId=review["reviewId"], targetDigests=review["targetDigests"],
                                 provenance="execution", result="pass", command=review["verification"]["command"],
+                                testId="review-check", environment="local", expected=True, actual=True,
                                 artifactDigest="b" * 64)
             digests[ref] = "b" * 64
     return records, digests
@@ -109,7 +110,9 @@ class ProductIntegrationTest(unittest.TestCase):
         altered["findingIds"].append("F-2")
         self.assertEqual(pir.review_status(altered, CUR, list(CUR), records, digests), "unknown")
         for field, value in (("provenance", "DEMO"), ("result", "not_run"),
-                             ("targetDigests", {}), ("reviewId", "REV-02"), ("synthetic", True)):
+                             ("targetDigests", {}), ("reviewId", "REV-02"), ("synthetic", True),
+                             ("synthetic", "false"), ("freshness", "unknown"), ("actual", False),
+                             ("environment", "")):
             with self.subTest(field=field):
                 changed = copy.deepcopy(records)
                 changed["log-REV-01"][field] = value

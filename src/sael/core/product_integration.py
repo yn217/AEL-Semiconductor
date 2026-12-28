@@ -160,6 +160,7 @@ def gate_digest(gate_result):
                    for b in gate_result["blockers"])):
         raise ValueError("Invalid gate blockers")
     payload = {"decision": gate_result.get("decision"), "evidenceDigest": gate_result.get("evidenceDigest"),
+               "scopeDigest": gate_result.get("scopeDigest"),
                "blockers": sorted((str(b.get("code")), str(b.get("target"))) for b in gate_result.get("blockers", []))}
     return hashlib.sha256(json.dumps(payload, separators=(",", ":"), ensure_ascii=False).encode("utf8")).hexdigest()
 
@@ -196,8 +197,12 @@ def compute_decision(scope, gate_result, decided_at, risk_refs=_UNSET):
     if gate_result["decision"] == "ready_for_review" and blockers:
         raise ValueError("Inconsistent gate result")
     unresolved = sorted({f"{b.get('code')}:{b.get('target')}" for b in blockers})
+    decision = gate_result["decision"]
+    if gate_result.get("scopeDigest") != scope_digest(scope):
+        decision = "not_ready"
+        unresolved = sorted(set(unresolved) | {"GATE_SCOPE_MISMATCH:scope"})
     return {"scopeDigest": scope_digest(scope), "gateDigest": gate_digest(gate_result),
-            "decision": gate_result["decision"], "reviewerRefs": [],
+            "decision": decision, "reviewerRefs": [],
             "unresolvedRefs": unresolved, "riskRefs": _refs([] if risk_refs is _UNSET else risk_refs, "riskRefs"),
             "decidedAt": _time(decided_at)}
 

@@ -1,6 +1,7 @@
 """Cross-review end criteria for docs/100 section 8.4 (candidate contract)."""
 
 from sael.project.resources import RESOURCE_ROOT
+from .release_gate import reproducible_execution
 import json
 import hashlib
 import os
@@ -137,7 +138,9 @@ def review_status(review, current_digests=None, expected_documents=None, evidenc
             if (not isinstance(record, dict) or record.get("reviewId") != review["reviewId"]
                     or record.get("targetDigests") != review["targetDigests"]
                     or record.get("provenance") != "execution" or record.get("result") != "pass"
-                    or record.get("freshness") == "stale" or record.get("synthetic") is True
+                    or record.get("freshness") not in (None, "current")
+                    or ("synthetic" in record and record["synthetic"] is not False)
+                    or not reproducible_execution(record)
                     or record.get("command") != verification["command"]
                     or not isinstance(record.get("artifactDigest"), str)
                     or not SHA256.fullmatch(record["artifactDigest"])

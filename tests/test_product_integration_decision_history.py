@@ -12,7 +12,7 @@ from sael.core.release_gate import scope_digest
 
 
 SCOPE = dict(stage='M2', baselineCommit='a' * 40, snapshotId='S', profileId='P', fixtureDigest='F')
-READY = dict(decision='ready_for_review', blockers=[], evidenceDigest='evidence-1')
+READY = dict(decision='ready_for_review', blockers=[], evidenceDigest='evidence-1', scopeDigest=scope_digest(SCOPE))
 TIME = '2026-12-22T00:00:00Z'
 
 
@@ -43,7 +43,8 @@ class DecisionHistoryTests(unittest.TestCase):
         for scope, gate in ((dict(SCOPE, profileId='P2'), READY), (SCOPE, dict(READY, evidenceDigest='evidence-2'))):
             changed = decision.recompute(history, scope, gate, TIME)
             self.assertEqual(changed[:len(history)], history)
-            self.assertEqual(decision.current(changed)['decision'], 'ready_for_review')
+            self.assertEqual(decision.current(changed)['decision'],
+                             'ready_for_review' if scope == SCOPE else 'not_ready')
             with self.assertRaises(ValueError):
                 decision.record_human_decision(changed, scope, gate, 'approved', review(), TIME)
 

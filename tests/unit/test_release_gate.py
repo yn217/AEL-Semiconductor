@@ -12,6 +12,10 @@ from release_gate import REQUIRED_GATES, M2_ACCEPTANCE, M2_REQUIREMENTS, M2_DEV_
 
 
 class ReleaseGateTest(unittest.TestCase):
+    def test_result_is_bound_to_evaluated_scope(self):
+        result = self.run_gate()
+        self.assertEqual(result["scopeDigest"], scope_digest(self.scope))
+
     def setUp(self):
         # Small reviewed policy for generic gate behavior. Policy tests below
         # restore the production constants before checking the real scope.

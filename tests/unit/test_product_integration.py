@@ -105,8 +105,8 @@ class ProductIntegrationTest(unittest.TestCase):
 
 
 SCOPE = dict(baselineCommit="c", snapshotId="s", profileId="p", fixtureDigest="f", stage="M2")
-READY = {"decision": "ready_for_review", "blockers": []}
-NOT = {"decision": "not_ready", "blockers": [{"code": "GATE_FAIL", "target": "must"}]}
+READY = {"decision": "ready_for_review", "blockers": [], "scopeDigest": scope_digest(SCOPE)}
+NOT = {"decision": "not_ready", "blockers": [{"code": "GATE_FAIL", "target": "must"}], "scopeDigest": scope_digest(SCOPE)}
 T = "2026-12-22T00:00:00Z"
 
 
@@ -116,6 +116,19 @@ def human(result="approved", scope=SCOPE, gate=READY, rid="alice"):
 
 
 class ReleaseDecisionTest(unittest.TestCase):
+    def test_unbound_or_stale_gate_cannot_approve(self):
+        other = dict(SCOPE, snapshotId="new")
+        for gate in (READY, dict(READY, scopeDigest=None)):
+            with self.subTest(gate=gate):
+                decision = compute_decision(other, gate, T)
+                self.assertEqual(decision["decision"], "not_ready")
+                self.assertIn("GATE_SCOPE_MISMATCH:scope", decision["unresolvedRefs"])
+                with self.assertRaises(ValueError):
+                    record_human_decision([], other, gate, "approved", human(scope=other, gate=gate), T)
+        fresh = dict(READY, scopeDigest=scope_digest(other))
+        self.assertNotEqual(gate_digest(READY), gate_digest(fresh))
+        self.assertEqual(compute_decision(other, fresh, T)["decision"], "ready_for_review")
+
     def test_core_never_approves(self):
         d = compute_decision(SCOPE, READY, T)
         self.assertEqual(d["decision"], "ready_for_review")
@@ -132,7 +145,7 @@ class ReleaseDecisionTest(unittest.TestCase):
             compute_decision(SCOPE, READY, "yesterday")
 
     def test_unknown_gate_result_is_kept_and_cannot_be_approved(self):
-        unknown = {"decision": "unknown", "blockers": [{"code": "FINDINGS_UNKNOWN", "target": "findings"}]}
+        unknown = {"decision": "unknown", "blockers": [{"code": "FINDINGS_UNKNOWN", "target": "findings"}], "scopeDigest": scope_digest(SCOPE)}
         d = compute_decision(SCOPE, unknown, T)
         self.assertEqual((d["decision"], d["unresolvedRefs"]), ("unknown", ["FINDINGS_UNKNOWN:findings"]))
         with self.assertRaises(ValueError):
@@ -169,7 +182,7 @@ class ReleaseDecisionTest(unittest.TestCase):
         new_scope = dict(SCOPE, snapshotId="s2")
         h2 = recompute(h, new_scope, READY, "2026-12-23T00:00:00Z")
         self.assertEqual(h2[:len(h)], h)
-        self.assertEqual(current(h2)["decision"], "ready_for_review")
+        self.assertEqual(current(h2)["decision"], "not_ready")
         self.assertEqual(h2[len(h) - 1]["decision"], "approved")
         h3 = recompute(h2, new_scope, NOT, "2026-12-24T00:00:00Z")
         self.assertEqual(current(h3)["decision"], "not_ready")
@@ -191,7 +204,7 @@ class ReleaseDecisionTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             record_human_decision([], other, READY, "approved", human(), T)
         h2 = recompute(h, other, READY, "2026-12-23T00:00:00Z")
-        self.assertEqual((len(h2), current(h2)["decision"]), (len(h) + 1, "ready_for_review"))
+        self.assertEqual((len(h2), current(h2)["decision"]), (len(h) + 1, "not_ready"))
         self.assertEqual(h2[:len(h)], h)
 
     def test_decided_at_offset_and_validity_boundaries(self):

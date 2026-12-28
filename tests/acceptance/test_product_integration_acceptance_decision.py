@@ -14,7 +14,7 @@ from release_gate import scope_digest
 
 SCOPE = dict(stage='M2', baselineCommit='commit-1', snapshotId='snapshot-1',
              profileId='profile-1', fixtureDigest='fixture-1')
-READY = dict(decision='ready_for_review', blockers=[])
+READY = dict(decision='ready_for_review', blockers=[], scopeDigest=scope_digest(SCOPE))
 TIME = '2026-12-22T00:00:00Z'
 
 
@@ -58,7 +58,7 @@ class ProductAcceptancePairs(unittest.TestCase):
             record_human_decision([], changed, READY, 'approved', approval(), TIME)
         revised = recompute(history, changed, READY, TIME)
         self.assertEqual(revised[:len(history)], history)
-        self.assertEqual(current(revised)['decision'], 'ready_for_review')
+        self.assertEqual(current(revised)['decision'], 'not_ready')
 
     def test_sys_100_03_failed_evidence_is_read_only(self):
         data = {'run-1': evidence(result='fail')}
