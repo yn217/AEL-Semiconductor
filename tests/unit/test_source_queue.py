@@ -1,6 +1,8 @@
 """EXP-AT-02 / EXP-D02: the unprocessed SourceUnit queue survives a stop at 50 and a stale cursor is refused."""
 import sys
 import unittest
+import hashlib
+from unittest.mock import patch
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -21,6 +23,17 @@ def ok(item):
 
 
 class Queue(unittest.TestCase):
+    def test_streamed_queue_preserves_cursor_digest_without_materializing(self):
+        inv = inventory(120)
+        items = sq._items(inv['units'], ['Z'])
+        expected = hashlib.sha256((inv['inventoryDigest'] + '\n' + '\n'.join(
+            item['id'] + ':' + item['disposition'] for item in items)).encode()).hexdigest()
+        with patch.object(sq, '_items', side_effect=AssertionError('materialized queue')):
+            first = sq.run(inv, ok, unavailable=['Z'])
+            second = sq.run(inv, ok, cursor=first['nextCursor'], unavailable=['Z'])
+        self.assertEqual(first['queueDigest'], expected)
+        self.assertEqual(second['start'], 50)
+
     def test_120_units_stop_at_50_and_70_remain_then_resume(self):
         inv = inventory(120)
         first = sq.run(inv, ok)

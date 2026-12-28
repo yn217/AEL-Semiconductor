@@ -5,6 +5,7 @@ fully covers (partial and unprocessed) plus unavailable specification artifacts 
 `budget` items and returns the position it stopped at, so a stop at 50 of 120 leaves 70 queued instead of dropping them.
 """
 import hashlib
+from itertools import islice
 
 DEFAULT_BUDGET = 50
 HANDLED = ("proposed", "needs_review", "blocked", "failed")
@@ -15,16 +16,26 @@ class StaleCursor(ValueError):
     pass
 
 
+def _iter_items(rows, unavailable):
+    for row in rows:
+        if row["disposition"] != "extracted":
+            yield dict(id=row["id"], kind="unit", disposition=row["disposition"])
+    for artifact in sorted(unavailable):
+        yield dict(id=str(artifact), kind="artifact", disposition="unavailable")
+
+
 def _items(rows, unavailable):
-    items = [dict(id=row["id"], kind="unit", disposition=row["disposition"]) for row in rows
-             if row["disposition"] != "extracted"]
-    items += [dict(id=str(artifact), kind="artifact", disposition="unavailable") for artifact in sorted(unavailable)]
-    return items
+    return list(_iter_items(rows, unavailable))
 
 
 def queue_digest(inventory_digest, items):
-    ids = "\n".join(item["id"] + ":" + item["disposition"] for item in items)
-    return hashlib.sha256((inventory_digest + "\n" + ids).encode("utf-8")).hexdigest()
+    digest = hashlib.sha256((inventory_digest + "\n").encode("utf-8"))
+    separator = b""
+    for item in items:
+        digest.update(separator)
+        digest.update((item["id"] + ":" + item["disposition"]).encode("utf-8"))
+        separator = b"\n"
+    return digest.hexdigest()
 
 
 def make_cursor(digest, position):
@@ -53,11 +64,12 @@ def run(inventory, handler, *, cursor=None, budget=DEFAULT_BUDGET, unavailable=(
     """
     if not isinstance(budget, int) or isinstance(budget, bool) or budget < 1:
         raise ValueError("budget must be a positive integer")
-    items = _items(inventory["units"], unavailable)
-    digest = queue_digest(inventory["inventoryDigest"], items)
-    start = _position(cursor, digest, len(items))
+    unavailable = tuple(unavailable)
+    total = sum(row["disposition"] != "extracted" for row in inventory["units"]) + len(unavailable)
+    digest = queue_digest(inventory["inventoryDigest"], _iter_items(inventory["units"], unavailable))
+    start = _position(cursor, digest, total)
     results = []
-    for item in items[start:start + budget]:
+    for item in islice(_iter_items(inventory["units"], unavailable), start, start + budget):
         try:
             outcome = handler(item)
             status, reason = outcome if isinstance(outcome, tuple) else (outcome, None)
@@ -67,9 +79,9 @@ def run(inventory, handler, *, cursor=None, budget=DEFAULT_BUDGET, unavailable=(
             status, reason = "failed", type(error).__name__
         results.append(dict(id=item["id"], kind=item["kind"], status=status, reason=reason))
     stop = start + len(results)
-    return dict(queueDigest=digest, total=len(items), start=start, results=results, remaining=len(items) - stop,
-                nextCursor=make_cursor(digest, stop) if stop < len(items) else None,
-                enumerationComplete=stop >= len(items))
+    return dict(queueDigest=digest, total=total, start=start, results=results, remaining=total - stop,
+                nextCursor=make_cursor(digest, stop) if stop < total else None,
+                enumerationComplete=stop >= total)
 
 
 def completion(inventory, results, *, unavailable=()):
