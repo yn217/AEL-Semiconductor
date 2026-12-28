@@ -31,8 +31,8 @@ class Plan(unittest.TestCase):
         r = p.finish_attempt(a.id, a.fence, 0, OK(["OB-0", "OB-1", "OB-1", "OB-9"]))
         self.assertEqual((r["missing"], r["duplicate"], r["unexpected"]), (["OB-2", "OB-3", "OB-4"], ["OB-1"], ["OB-9"]))
         self.assertEqual(p.tasks["T1"].state, "RETRY_REQUIRED")
-        self.assertEqual(set(p.valid), {"OB-0", "OB-1"})
-        self.assertEqual(p.remaining_for_retry("T1"), {"OB-2", "OB-3", "OB-4"})
+        self.assertEqual(set(p.valid), {"OB-0"})
+        self.assertEqual(p.remaining_for_retry("T1"), {"OB-1", "OB-2", "OB-3", "OB-4"})
         b = p.start_attempt("T2", "cli")
         p.finish_attempt(b.id, b.fence, 0, {"ids": E[5:], "schema_ok": True, "trailer_ok": False, "snapshot": "S"})
         self.assertEqual(p.tasks["T2"].state, "RETRY_REQUIRED")
@@ -62,6 +62,16 @@ class Plan(unittest.TestCase):
         self.assertEqual(r["reason"], "stale_lease")
         self.assertEqual(p.valid, {})
         self.assertGreater(b.fence, a.fence)
+
+    def test_wrong_fence_does_not_revoke_live_attempt(self):
+        p = plan()
+        a = p.start_attempt("T1", "cli")
+        self.assertFalse(p.finish_attempt(a.id, a.fence + 1, 0, OK(E[:5]))["accepted"])
+        self.assertEqual(p.attempts[a.id].state, "RUNNING")
+        self.assertTrue(p.finish_attempt(a.id, a.fence, 0, OK(E[:5]))["accepted"])
+        finished = p.attempts[a.id]
+        self.assertFalse(p.finish_attempt(a.id, a.fence, 0, OK(E[:5]))["accepted"])
+        self.assertEqual(p.attempts[a.id], finished)
 
     def test_split_union_and_token_budget(self):  # T27 T28
         p = plan(token_limit=2000)

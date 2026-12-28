@@ -119,7 +119,8 @@ class ExecutionPlan:
         att = self.attempts[attempt_id]
         task = self.tasks[att.task_id]
         if att.state != "RUNNING" or att.fence != fence or fence != self._fence[att.task_id]:
-            self.attempts[attempt_id] = replace(att, state="REJECTED_STALE")
+            # Reject the incoming result without changing the authoritative attempt.
+            # A wrong fence must not revoke a legitimate worker's live lease.
             self.quarantine.append((attempt_id, "stale_lease"))
             return {"accepted": False, "reason": "stale_lease"}
         done = replace(att, state="FINISHED", exit_status=exit_status)
@@ -139,8 +140,8 @@ class ExecutionPlan:
         for i in ids:
             (dup if i in seen else seen).add(i)
         unexpected = seen - task.obligations
-        good = (seen & task.obligations)
-        missing = task.obligations - good
+        good = (seen & task.obligations) - dup
+        missing = task.obligations - seen
         for i in good:
             self.valid.setdefault(i, att.id)
         diag = {"valid": sorted(good), "missing": sorted(missing), "duplicate": sorted(dup),
