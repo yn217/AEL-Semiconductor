@@ -55,6 +55,8 @@ def _validate_target_candidate(cand, target, anchors):
         bad.append('limitations missing')
     if not isinstance(cand.get('detectionRationale'), str) or not cand.get('detectionRationale'):
         bad.append('detectionRationale missing')
+    if isinstance(cand.get('observables'), list) and any(not isinstance(o, str) or not o for o in cand['observables']):
+        bad.append('observables contain an empty or non-text item')
     origin = cand.get('expectedOrigin')
     if origin not in ORIGINS:
         bad.append('expectedOrigin invalid')
@@ -68,6 +70,7 @@ def _validate_target_candidate(cand, target, anchors):
         seen = {}
         for item in expected:
             if not isinstance(item, dict):
+                bad.append('expected item is not an object')
                 continue
             cp = item.get('checkpoint')
             if not isinstance(cp, str) or not cp:

@@ -18,7 +18,8 @@ def keys(n):
 
 
 def cand(key, **kw):
-    c = {'preconditions': ['reset done'], 'stimulus': ['write while full'], 'expected': ['wr_ptr unchanged'],
+    c = {'preconditions': ['reset done'], 'stimulus': ['write while full'],
+         'expected': [{'checkpoint': 'cp1', 'check': 'wr_ptr unchanged'}],
          'observables': ['wr_ptr'], 'obligationRefs': [json.loads(key)[0]], 'profiles': ['P1'], 'method': 'sim',
          'limitations': [], 'sourceAnchorRefs': ['A1'], 'expectedOrigin': 'approved_spec',
          'detectionRationale': 'pointer advanced on rejected write'}
@@ -194,6 +195,16 @@ class GenD(unittest.TestCase):
         for item in ({'check': 'wr_ptr unchanged'}, {'checkpoint': '', 'check': 'x'}, {'checkpoint': 3, 'check': 'x'}):
             self.assertTrue(validate_candidate(cand(k, expected=[item]), k, {'A1'}))
         self.assertEqual(validate_candidate(cand(k, expected=[{'checkpoint': 'cp1', 'check': 'x'}]), k, {'A1'}), [])
+
+    def test_d06_expected_item_must_be_object_with_checkpoint(self):
+        k = keys(1)[0]
+        self.assertTrue(validate_candidate(cand(k, expected=['no checkpoint']), k, {'A1'}))
+        self.assertTrue(validate_candidate(cand(k, expected=[{'checkpoint': 'cp1', 'check': 'x'}, 'no checkpoint']), k, {'A1'}))
+
+    def test_observables_must_be_non_empty_text(self):
+        k = keys(1)[0]
+        self.assertTrue(validate_candidate(cand(k, observables=[None]), k, {'A1'}))
+        self.assertEqual(validate_candidate(cand(k, observables=['wr_ptr']), k, {'A1'}), [])
 
     def test_d06_pointer_hold_and_occupancy_in_separate_checkpoints(self):
         k = keys(1)[0]

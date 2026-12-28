@@ -23,7 +23,7 @@ class GenerationIntegrationTest(unittest.TestCase):
         options = dict(snapshot_id='S1', profile_id='P1', input_digest='d1', generator_id='gen',
                        reviewer_id='review', find_duplicates=lambda c: [],
                        review=lambda c: dict(sideEffect=True, retention=True, conditionInversion=True),
-                       clock=lambda: T(2))
+                       clock=lambda: T(2), model_version='m1', prompt_version='p1')
         respond = lambda ks: {key: [cand(key)] for key in ks}
         with TemporaryDirectory() as temp:
             path = str(Path(temp) / 'queue.sqlite')
@@ -68,7 +68,7 @@ class GenerationIntegrationTest(unittest.TestCase):
         options = dict(snapshot_id='S1', profile_id='P1', input_digest='d1', generator_id='gen',
                        reviewer_id='review', find_duplicates=lambda c: ['existing'],
                        review=lambda c: dict(sideEffect=True, retention=True, conditionInversion=True),
-                       clock=lambda: T(2))
+                       clock=lambda: T(2), model_version='m1', prompt_version='p1')
         respond = lambda ks: {k: [cand(k)] for k in ks[:3]}
         with self.assertRaises(q.QueueError):
             process_reviewed_batch(conn, 'G', 'bad', T(1), T(30), respond, {}, **(options | {'snapshot_id': 'S2'}))

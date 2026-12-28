@@ -106,17 +106,27 @@ def process_batch(conn, run_id, token, now, lease_until, respond, anchors, max_a
 
 def counts(conn, run_id):
     p = q.progress(conn, run_id)
-    done = p['items'].get('needs_review', 0)
+    items = p['items']
+    done = items.get('needs_review', 0) + items.get('reviewed', 0)
     total = p['total']
-    return dict(targetsRegistered=sum(p['items'].values()), enumerationComplete=p['exhausted'], targetsProcessed=done,
-                unprocessed=None if total is None else int(total) - done, byState=p['items'], humanApproved=0,
+    generated = sum(json.loads(d).get('candidatesGenerated', 0) for (d,) in conn.execute(
+        'SELECT detail_json FROM exploration_attempt WHERE run_id=? AND detail_json IS NOT NULL', (run_id,)))
+    valid = 0
+    for (output,) in conn.execute("SELECT output_json FROM exploration_item WHERE run_id=? "
+                                  "AND status IN ('needs_review','reviewed')", (run_id,)):
+        data = json.loads(output)
+        valid += len(data['records'] if isinstance(data, dict) else data)
+    return dict(targetsRegistered=sum(items.values()), enumerationComplete=p['exhausted'], targetsProcessed=done,
+                unprocessed=None if total is None else int(total) - done, byState=items,
+                candidatesGenerated=generated, candidatesValid=valid, humanApproved=items.get('reviewed', 0),
                 obligationsSatisfied=None, partial=total is None or int(total) - done > 0)
 
 
 def process_reviewed_batch(conn, run_id, token, now, lease_until, respond, anchors, *,
                            snapshot_id, profile_id, input_digest, generator_id, reviewer_id,
-                           find_duplicates, review, clock, limit=BATCH_LIMIT, max_attempts=MAX_ATTEMPTS):
-    """Strict generation path. Store candidate and independent evidence together under the live lease."""
+                           find_duplicates, review, clock, model_version, prompt_version,
+                           limit=BATCH_LIMIT, max_attempts=MAX_ATTEMPTS):
+    """Strict generation path. Store candidate, independent evidence and attempt diagnostics under the live lease."""
     if not generator_id or not reviewer_id or generator_id == reviewer_id:
         raise ValueError('distinct generator and reviewer identities required')
     if type(limit) is not int or not 1 <= limit <= BATCH_LIMIT or type(max_attempts) is not int or max_attempts < 1:
@@ -140,32 +150,53 @@ def process_reviewed_batch(conn, run_id, token, now, lease_until, respond, ancho
     except Exception:
         responses = {}
     for item in leased:
-        key, records, reason = item['targetKey'], [], 'missing or invalid response'
+        key, records, rejections = item['targetKey'], [], []
         response = responses.get(key)
-        for candidate in response if isinstance(response, list) else ():
-            if validate_candidate(candidate, key, anchors.get(key, set())) or candidate.get('expectedOrigin') == 'TBD':
+        reason = 'missing or invalid response'
+        if isinstance(response, dict) and ('refused' in response or 'error' in response):
+            reason = 'refused: %s' % response['refused'] if 'refused' in response else 'failed: %s' % response['error']
+        elif isinstance(response, list) and not response:
+            reason = 'empty response'
+        elif isinstance(response, list):
+            reason = 'no valid candidate'
+        for index, candidate in enumerate(response if isinstance(response, list) else ()):
+            errs = validate_candidate(candidate, key, anchors.get(key, set()))
+            if errs:
+                rejections.append({'index': index, 'reasons': errs})
+                continue
+            if candidate.get('expectedOrigin') == 'TBD':
+                rejections.append({'index': index, 'reasons': ['TBD expectation is not executable']})
                 continue
             try:
                 duplicates = list(find_duplicates(candidate))
                 checks = review({k: v for k, v in candidate.items() if k != 'selfEvaluation'})
-                if not isinstance(checks, dict) or not all(checks.get(k) is True for k in (
-                        'sideEffect', 'retention', 'conditionInversion')):
-                    reason = 'independent review incomplete or rejected'
-                    continue
-                records.append({'candidate': candidate, 'duplicates': duplicates,
-                                'independent': {'reviewer': reviewer_id, 'generator': generator_id,
-                                                'checks': {k: checks[k] for k in (
-                                                    'sideEffect', 'retention', 'conditionInversion')}}})
             except Exception:
-                reason = 'duplicate or independent review failed'
+                rejections.append({'index': index, 'reasons': ['duplicate or independent review failed']})
+                continue
+            if not isinstance(checks, dict) or not all(checks.get(k) is True for k in (
+                    'sideEffect', 'retention', 'conditionInversion')):
+                rejections.append({'index': index, 'reasons': ['independent review incomplete or rejected']})
+                continue
+            records.append({'candidate': candidate, 'duplicates': duplicates,
+                            'independent': {'reviewer': reviewer_id, 'generator': generator_id,
+                                            'checks': {k: checks[k] for k in (
+                                                'sideEffect', 'retention', 'conditionInversion')}}})
+        detail = json.dumps({'modelVersion': model_version, 'promptVersion': prompt_version,
+                             'inputDigest': input_digest,
+                             'outputRef': sha256(json.dumps(response, sort_keys=True, ensure_ascii=False,
+                                                            default=str).encode()).hexdigest(),
+                             'candidatesGenerated': len(response) if isinstance(response, list) else 0,
+                             'reason': None if records else reason, 'rejections': rejections}, sort_keys=True)
         try:
             if records:
                 q.commit_item(conn, run_id, key, item['leaseToken'], 'needs_review', clock(),
                               json.dumps({'records': records, 'inputDigest': input_digest,
-                                          'snapshotId': snapshot_id, 'profileId': profile_id}, sort_keys=True))
+                                          'snapshotId': snapshot_id, 'profileId': profile_id}, sort_keys=True),
+                              detail)
             else:
                 ended = clock()
-                q.commit_item(conn, run_id, key, item['leaseToken'], 'failed', ended, json.dumps({'reason': reason}))
+                q.commit_item(conn, run_id, key, item['leaseToken'], 'failed', ended,
+                              json.dumps({'reason': reason}), detail)
                 if item['attempt'] < max_attempts:
                     q.retry(conn, run_id, key, ended)
         except QueueError:
