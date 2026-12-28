@@ -2,7 +2,7 @@
 import json
 
 from ai_task_planner import digest
-from security_confidentiality import check_relative_path
+from security_confidentiality import check_relative_path, open_checked
 
 CAPABILITIES = ("interactive", "nonInteractive", "fileRead", "fileWrite", "structuredOutput", "resume",
                 "cancel", "parallelism", "contextBudget", "outputBudget", "usageVisibility", "networkPolicy")
@@ -44,11 +44,14 @@ def export(root, package):
 def read_result(root, identity, current_package):
     if current_package.get("packageDigest") != identity:
         raise ValueError("exchange package is stale")
+    body = dict(current_package)
+    if body.pop("packageDigest", None) != digest(body):
+        raise ValueError("exchange package digest invalid")
     path = path_for(root, identity, ".result.jsonl")
     if not path.exists(): raise ValueError("result file unavailable")
     from ai_structured_output import Policy
     maximum = Policy().max_total_bytes
-    with path.open("rb") as f: raw = f.read(maximum + 1)
+    with open_checked(root, ".sael/exchange/" + path.name) as f: raw = f.read(maximum + 1)
     if len(raw) > maximum: raise ValueError("result exceeds contract limit")
     return dict(attempt=current_package["attempt"], generation=current_package["generation"],
-                raw=raw.decode("utf-8-sig"), format="jsonl")
+                raw=raw.decode("utf-8"), format="jsonl")
