@@ -183,13 +183,19 @@ def resolve(source, anchor, search=True, *, verify_span=False):
         if not label and first == n and row.strip():
             changed = True
         if old and count == 1:
-            pos = row.find(old)
+            # Search original text so quoted literals and comments inside an
+            # anchor remain intact. The first non-space token must be code,
+            # which excludes copies inside comments or strings.
+            original = rows[0]
+            token = len(old) - len(old.lstrip())
+            pos = original.find(old)
             while pos >= 0:
-                if rows[0][pos:pos+len(old)] == old:
+                if (not sv or (token < len(old) and
+                        row[pos + token:pos + token + 1] == old[token:token + 1])):
                     matches.append(_span(n, pos+1, n, pos+1+len(old)))
                 if len(matches) == 2:
                     break
-                pos = row.find(old, pos + 1)
+                pos = original.find(old, pos + 1)
         elif old and count > 1:
             parts = old.split("\n")
             if len(parts) == count and rows[0].endswith(parts[0]) and rows[-1].startswith(parts[-1]):
