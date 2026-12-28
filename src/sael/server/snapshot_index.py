@@ -6,6 +6,7 @@ from contextlib import closing
 import hashlib
 import hmac
 import json
+from itertools import zip_longest
 import os
 import shutil
 from itertools import islice
@@ -186,7 +187,7 @@ def build_index(db_path, snapshot, tables, cancel=None, before_publish=None, *, 
                 with closing(_open_ro(retained)) as db:
                     row = db.execute("SELECT snapshot_id FROM snapshot").fetchone()
                 if row and row[0] == snapshot["snapshot_id"]:
-                    if logical_dump(staging) != logical_dump(retained):
+                    if not same_logical_content(staging, retained):
                         raise IndexBuildError("snapshot ID already identifies different content")
                     current_matches = retained == db_path
                     break
@@ -228,6 +229,26 @@ def logical_dump(db_path):
         return out
     finally:
         db.close()
+
+
+def same_logical_content(left, right):
+    """Compare retained snapshots without materializing every row in Python."""
+    with closing(_open_ro(left)) as a, closing(_open_ro(right)) as b:
+        if a.execute("PRAGMA user_version").fetchone() != b.execute("PRAGMA user_version").fetchone():
+            return False
+        missing = object()
+        for table in TABLES + ("search_fts",):
+            columns = [c[0] for c in a.execute(f"SELECT * FROM {table} LIMIT 0").description]
+            other = [c[0] for c in b.execute(f"SELECT * FROM {table} LIMIT 0").description]
+            if columns != other:
+                return False
+            selected = [c for c in columns if table != "snapshot" or c != "created_at"]
+            quoted = ", ".join('"' + c.replace('"', '""') + '"' for c in selected)
+            query = f"SELECT {quoted} FROM {table} ORDER BY {quoted}"
+            for x, y in zip_longest(a.execute(query), b.execute(query), fillvalue=missing):
+                if x is missing or y is missing or any(type(v) is not type(w) or v != w for v, w in zip(x, y)):
+                    return False
+        return True
 
 
 def _open_ro(path):
