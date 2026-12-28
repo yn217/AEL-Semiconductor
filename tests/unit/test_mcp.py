@@ -109,6 +109,27 @@ class McpTests(unittest.TestCase):
         for r in results:
             self.assertEqual(set(r), {"messageId", "state", "reason", "versionVerified"})
 
+    def test_contract_fields_accepted_and_artifact_profile_checked(self):
+        boot = run_session([tool(1, "project_info"),
+                            tool(2, "read_source", artifactId="ART-RTL", first=1, count=1)])
+        snap, digest = payload(boot[1]), payload(boot[2])["hash"]
+        contract = dict(messageId="c1", correlationToken="k1", originClientId="viewer-1", originPaneId="pane-a",
+                        snapshotId=snap["snapshotId"], profileId=snap["profileId"], selectionKind="signal_slice",
+                        selectionPayload=dict(signal="clk", unit="ns", start=0, end=4), cause="user",
+                        artifactRef=dict(artifactId="ART-RTL", revisionDigest=digest, toolId="sim",
+                                         profileId=snap["profileId"], kind="source"))
+        replies = run_session([
+            tool(10, "verify_selection", **contract),
+            tool(11, "verify_selection", **dict(contract, messageId="c2", correlationToken="k2",
+                 artifactRef=dict(contract["artifactRef"], profileId="other"))),
+            tool(12, "verify_selection", **dict(contract, messageId="c3", correlationToken="k3", originClientId=[])),
+        ])
+        self.assertEqual(payload(replies[10])["state"], "unsupported")
+        self.assertTrue(payload(replies[10])["versionVerified"])
+        self.assertEqual(payload(replies[11])["state"], "stale")
+        self.assertFalse(payload(replies[11])["versionVerified"])
+        self.assertTrue(replies[12]["result"]["isError"])
+
     def test_rejected_selection_keeps_local_reads(self):
         replies = run_session([
             tool(1, "verify_selection", messageId="a", correlationToken="s", snapshotId="old",
