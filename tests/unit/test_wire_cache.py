@@ -44,3 +44,29 @@ class WireCacheTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             cache.get("broken", fail)
         self.assertEqual(cache.get("broken", lambda: b"ok")[0], b"ok")
+
+class WireBuildBudgetTest(unittest.TestCase):
+    def test_distinct_builds_share_concurrency_budget(self):
+        import threading
+        import time
+        from concurrent.futures import ThreadPoolExecutor
+        lock = threading.Lock()
+        active = peak = 0
+        cache = WireCache(max_builds=2)
+
+        def build():
+            nonlocal active, peak
+            with lock:
+                active += 1
+                peak = max(peak, active)
+            time.sleep(.02)
+            with lock:
+                active -= 1
+            return b"response"
+
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            values = list(pool.map(lambda key: cache.get(key, build), range(12)))
+        self.assertEqual(len(values), 12)
+        self.assertLessEqual(peak, 2)
+        with self.assertRaises(ValueError):
+            WireCache(max_builds=0)
