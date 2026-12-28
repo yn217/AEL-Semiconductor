@@ -6,6 +6,7 @@ import getpass
 import json
 import sqlite3
 import time
+from collections import Counter
 from pathlib import Path
 
 from ai_task_planner import canonical, digest
@@ -126,6 +127,40 @@ def annotation_diff(body, annotation):
     return sorted(differences)
 
 
+def difference_items(body, annotation):
+    """Identify individual additions and removals, including repeated statements."""
+    annotation_diff(body, annotation)
+    items = []
+    for case in body["cases"]:
+        cid = case["caseId"]
+        candidate = Counter(o["statement"] for o in case["objects"] if o["kind"] == "ATOMIC_REQUIREMENT")
+        independent = Counter(annotation[cid])
+        for side, delta in (("CANDIDATE_ONLY", candidate - independent),
+                            ("ANNOTATION_ONLY", independent - candidate)):
+            for statement, count in sorted(delta.items()):
+                for occurrence in range(count):
+                    ident = digest([cid, side, statement, occurrence])
+                    items.append(dict(id=ident, caseId=cid, side=side, statement=statement))
+    return items
+
+
+def reconciled_objects(case, items, decisions):
+    """Apply independently reviewed differences without modifying the draft."""
+    objects = [dict(o) for o in case["objects"]]
+    for item in items:
+        if item["caseId"] != case["caseId"] or decisions.get(item["id"], {}).get("decision") != "ACCEPT_ANNOTATION":
+            continue
+        if item["side"] == "CANDIDATE_ONLY":
+            idx = next(i for i, o in enumerate(objects) if o["kind"] == "ATOMIC_REQUIREMENT"
+                       and o.get("statement") == item["statement"])
+            objects.pop(idx)
+        else:
+            evidence = decisions[item["id"]]["evidence"]
+            objects.append(dict(id=case["caseId"] + "-ADJ-" + item["id"], kind="ATOMIC_REQUIREMENT",
+                                statement=item["statement"], evidence=evidence))
+    return objects
+
+
 def authorize(root, body):
     if not any(c["partition"] == "HOLDOUT" for c in body["cases"]):
         return
@@ -236,19 +271,23 @@ def action(root, operation, actor, reason, payload):
             db.execute("UPDATE drafts SET annotator=?,annotation=? WHERE id=? AND annotator IS NULL",
                        (actor, canonical(annotation), ident))
             event(db, ident, "ANNOTATED", actor, reason)
-            return dict(state="REVIEW_PENDING", differences=differences)
+            return dict(state="REVIEW_PENDING", differences=differences,
+                        differenceItems=difference_items(body, annotation))
         if operation in ("golden-review-preview", "golden-review"):
             if not draft["annotator"] or actor in (draft["author"], draft["annotator"]) or draft["reviewer"]:
                 raise ValueError("independent final adjudicator required")
             diffs = annotation_diff(body, draft["annotation"])
+            items = difference_items(body, draft["annotation"])
             decisions = payload.get("decisions") or {}
-            if set(decisions) != set(diffs) or any(not isinstance(d, dict) or
-                    d.get("decision") not in ("ACCEPT_CANDIDATE", "UNRESOLVED") or not d.get("evidence")
+            if operation.endswith("preview") and "decisions" not in payload:
+                return dict(differences=diffs, differenceItems=items, reviewRequired=True)
+            if not isinstance(decisions, dict) or set(decisions) != {i["id"] for i in items} or any(not isinstance(d, dict) or
+                    d.get("decision") not in ("ACCEPT_CANDIDATE", "ACCEPT_ANNOTATION", "UNRESOLVED") or not d.get("evidence")
                     for d in decisions.values()):
                 raise ValueError("each disagreement needs an evidence-backed decision")
             token = digest([ident, draft["annotation"], decisions, actor, reason, "ADJUDICATE"])
             if operation.endswith("preview"):
-                return dict(previewDigest=token, differences=diffs)
+                return dict(previewDigest=token, differences=diffs, differenceItems=items)
             if payload.get("previewDigest") != token:
                 raise ValueError("adjudication preview changed")
             state = "UNRESOLVED" if any(d["decision"] == "UNRESOLVED" for d in decisions.values()) else "APPROVED"
@@ -260,9 +299,11 @@ def action(root, operation, actor, reason, payload):
             if not draft["decision"] or draft["decision"]["state"] != "APPROVED":
                 raise ValueError("approved gold required")
             docs, atoms = [], []
+            items = difference_items(body, draft["annotation"])
+            decisions = draft["decision"]["decisions"]
             for c in body["cases"]:
                 docs.append(dict(id=c["caseId"], seriesId=c["seriesId"], **c["source"]))
-                for obj in c["objects"]:
+                for obj in reconciled_objects(c, items, decisions):
                     if obj["kind"] == "ATOMIC_REQUIREMENT":
                         atoms.append(dict(id=obj["id"], documentId=c["caseId"], evidence=obj["evidence"],
                             features=dict(statement=obj["statement"]), ip=c["ip"], difficulty=c["difficulty"][0]))

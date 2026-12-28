@@ -44,6 +44,8 @@ def source(root, draft_id, case_id):
         case = next((c for c in draft["body"]["cases"] if c["caseId"] == case_id), None)
         if not case:
             raise ValueError("golden case unavailable")
+        items = golden.difference_items(draft["body"], draft["annotation"])
+        case = dict(case, objects=golden.reconciled_objects(case, items, draft["decision"]["decisions"]))
         path = check_relative_path(root, case["source"]["path"])
         if path.stat().st_size > 4*1024*1024:
             raise ValueError("use a bounded source span artifact")
@@ -131,6 +133,8 @@ def action(root, operation, actor, reason, p):
             if not isinstance(chains, list) or any(not isinstance(c, list) or not 2 <= len(c) <= 4 or
                     any(o not in base.REGISTRY for o in c) for c in chains):
                 raise ValueError("invalid higher-order operator chains")
+            if len({tuple(c) for c in chains}) != len(chains):
+                raise ValueError("duplicate higher-order operator chains")
             seed, count = p.get("seed", 1), p.get("count", len(ops))
             mode = p.get("mode", "BLIND_REVIEW")
             if type(seed) is not int or type(count) is not int or not 1 <= count <= 10000 or mode not in base.MODES:

@@ -59,6 +59,7 @@ def dataset_body(root, data):
     docs = data.get("documents") or []
     if not docs:
         raise ValueError("source documents required")
+    authorize_dataset(root, data)
     doc_ids = set()
     import hashlib
     for d in docs:
@@ -215,14 +216,32 @@ def put(db, kind, body, actor, reason):
 
 def check_partition(db, body):
     series = {d["seriesId"] for d in body["documents"]}
+    hashes = {d["sha256"] for d in body["documents"]}
     for raw, in db.execute("SELECT body FROM objects WHERE kind='dataset' AND reviewer IS NOT NULL"):
         other = json.loads(raw)
-        if other["partition"] != body["partition"] and series & {d["seriesId"] for d in other["documents"]}:
-            raise ValueError("document series crosses dataset partitions")
+        if other["partition"] != body["partition"] and (series & {d["seriesId"] for d in other["documents"]}
+                or hashes & {d["sha256"] for d in other["documents"]}):
+            raise ValueError("document series or source crosses dataset partitions")
+
+
+def authorize_dataset(root, body):
+    if body.get("partition") != "HOLDOUT":
+        return
+    from golden_workbench import authorize
+    authorize(root, dict(cases=[dict(partition="HOLDOUT", source=d) for d in body["documents"]]))
+
+
+def authorize_object(root, db, kind, body):
+    if kind == "dataset":
+        authorize_dataset(root, body)
+    elif kind in ("run", "alignment", "report"):
+        gold, _ = load(db, "dataset", body["datasetId"], approved=False)
+        authorize_dataset(root, gold)
 
 
 def run_body(root, db, p):
     gold, _ = load(db, "dataset", p.get("datasetId"))
+    authorize_dataset(root, gold)
     dataset_body(root, gold)
     config = p.get("configuration") or {}
     required = ("variant", "modelProfile", "promptRevision", "skillRevision", "segmentation",
@@ -390,6 +409,7 @@ def action(root, scope, operation, actor, reason, payload):
                 body = run_body(root, db, p)
             else:
                 gold, _ = load(db, "dataset", p.get("datasetId"))
+                authorize_dataset(root, gold)
                 run, _ = load(db, "run", p.get("runId"))
                 if run["datasetId"] != p["datasetId"]:
                     raise ValueError("alignment dataset mismatch")
@@ -483,6 +503,7 @@ def action(root, scope, operation, actor, reason, payload):
         if operation in ("eval-detail", "eval-candidates"):
             if operation == "eval-detail":
                 body = load(db, payload.get("kind"), payload.get("id"), approved=False)[0]
+                authorize_object(root, db, payload.get("kind"), body)
                 offset = payload.get("offset", 0)
                 if type(offset) is not int or offset < 0:
                     raise ValueError("invalid offset")
@@ -499,6 +520,7 @@ def action(root, scope, operation, actor, reason, payload):
                 rows = body.get(field, [])
                 return dict(field=field, total=len(rows), items=rows[offset:offset+100])
             gold, _ = load(db, "dataset", payload.get("datasetId"))
+            authorize_dataset(root, gold)
             run, _ = load(db, "run", payload.get("runId"))
             if run["datasetId"] != payload["datasetId"]:
                 raise ValueError("dataset mismatch")
