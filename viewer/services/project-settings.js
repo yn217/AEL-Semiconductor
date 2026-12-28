@@ -50,8 +50,8 @@ export function setupProjectSettings(snapshot,migration){
     dialog.close()
     openSpecImport(snapshot)
   }
-  async function projectRequest(body){
-    const response=await fetch('/api/v1/projects',{method:'POST',headers:{
+  async function projectRequest(body,signal){
+    const response=await fetch('/api/v1/projects',{method:'POST',signal,headers:{
       'Content-Type':'application/json','X-SAEL-Session':snapshot.session||'','X-SAEL-Confirm':'yes'
     },body:JSON.stringify(body)})
     const data=await response.json()
@@ -60,7 +60,10 @@ export function setupProjectSettings(snapshot,migration){
   }
   const projects=find('[data-projects]'), profile=find('[data-project-profile]')
   const open=find('[data-open-project]'), projectStatus=find('[data-project-status]')
-  let catalog=new Map()
+  let catalog=new Map(), dialogRequest=null
+  dialog.addEventListener('close',()=>{
+    if(!dialog.open){dialogRequest?.abort();dialogRequest=null}
+  })
   projects.onchange=()=>{
     const item=catalog.get(projects.value)
     profile.replaceChildren()
@@ -73,38 +76,48 @@ export function setupProjectSettings(snapshot,migration){
   let currentProjectId=null
   open.onclick=async()=>{
     if(!projects.value)return
+    const request=dialogRequest
+    const live=()=>dialog.open&&dialogRequest===request&&!request.signal.aborted
     open.disabled=true;projectStatus.textContent='プロジェクトを準備中…'
     try{
-      const {url}=await projectRequest({action:'open',projectId:projects.value,profileId:profile.value})
+      const {url}=await projectRequest({action:'open',projectId:projects.value,profileId:profile.value},request.signal)
+      if(!live())return
       const target=new URL(url)
       if(target.protocol!=='http:'||target.hostname!=='127.0.0.1'||target.pathname!=='/'||target.search||target.hash)
         throw Error('接続先を確認できません。')
       location.assign(target.href)
-    }catch(error){projectStatus.textContent=error.message;open.disabled=false}
+    }catch(error){if(live()){projectStatus.textContent=error.message;open.disabled=false}}
   }
   document.getElementById('project-open').onclick=async()=>{
+    dialogRequest?.abort()
+    const request=dialogRequest=new AbortController()
+    const live=()=>dialog.open&&dialogRequest===request&&!request.signal.aborted
     width.value=splitter.value
     find('[data-status]').textContent='確認中…'
     dialog.showModal()
     projects.replaceChildren(new Option('選択してください',''))
+    projects.disabled=true;catalog.clear();currentProjectId=null
     profile.replaceChildren();profile.disabled=true;open.disabled=true
     projectStatus.textContent='登録を確認中…'
-    projectRequest({action:'list'}).then(data=>{
+    projectRequest({action:'list'},request.signal).then(data=>{
+      if(!live())return
       catalog=new Map(data.projects.map(item=>[item.id,item]))
       currentProjectId=data.currentProjectId
       for(const item of data.projects){
         const option=new Option(item.path+(item.available?'':' · 利用不可'),item.id)
         option.disabled=!item.available;projects.add(option)
       }
+      projects.disabled=false
       projectStatus.textContent=''
-    }).catch(error=>{projectStatus.textContent=error.message})
+    }).catch(error=>{if(live())projectStatus.textContent=error.message})
     try{
-      const response=await fetch('/api/status')
+      const response=await fetch('/api/status',{signal:request.signal})
       if(!response.ok)throw Error('status')
       const state=await response.json()
+      if(!live())return
       find('[data-status]').textContent=state.problem?'更新失敗 · 現行版を保持':state.indexing?'索引更新中':
         state.snapshotId===snapshot.snapshotId?'現行版':'新版あり'
-    }catch{find('[data-status]').textContent='接続できません'}
+    }catch{if(live())find('[data-status]').textContent='接続できません'}
   }
 }
 
