@@ -199,9 +199,10 @@ function columnBounds(index){
   // Dense generated source can have millions of anchors. Use 32-bit arrays
   // for ordinary coordinates and retain exact floating-point integers for
   // exceptional large positions. Reserve the maximum value for empty nodes.
+  const fits=v=>Number.isSafeInteger(v)&&v>=0&&v<0xffffffff
   const compact=index.items.every(a=>{
     const s=a.snapshot.span
-    return [s.startColumn,s.endColumn,s.endLine].every(v=>Number.isSafeInteger(v)&&v>=0&&v<0xffffffff)
+    return fits(s.startColumn)&&fits(s.endColumn)&&fits(s.endLine)
   })
   const Numbers=compact?Uint32Array:Float64Array
   const n=index.base*2, minStart=new Numbers(n), maxStart=new Numbers(n),

@@ -76,3 +76,11 @@ for(let i=0;i<150;i++){
   assert.equal(actual.total,expected.length)
   assert.deepEqual(actual.items,expected.slice(start,start+13))
 }
+
+// Coordinates beyond uint32 retain exact selection behavior in the fallback.
+const largeColumn=2**32+10
+const large=Array.from({length:200},(_,i)=>anchor('L'+i,7,largeColumn+i*2,7,largeColumn+i*2+2))
+const largeIndex=buildSpanIndexes(large).get('SPEC')
+const largePage=selectionAnchorPage(largeIndex,7,largeColumn+100,7,largeColumn+110)
+assert.equal(largePage.total,5)
+assert.deepEqual(largePage.items.map(a=>a.id),['L50','L51','L52','L53','L54'])
