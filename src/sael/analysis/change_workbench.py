@@ -53,6 +53,7 @@ def db_open(root):
       CREATE TABLE IF NOT EXISTS progress(plan TEXT PRIMARY KEY,cursor INTEGER,impactDigest TEXT);
       CREATE TABLE IF NOT EXISTS resolutions(plan TEXT,id TEXT,body TEXT,author TEXT,reviewer TEXT,
         PRIMARY KEY(plan,id));
+      CREATE TABLE IF NOT EXISTS requeue_cache(plan TEXT PRIMARY KEY,body TEXT NOT NULL);
     """)
     return db
 
@@ -96,8 +97,31 @@ def identity_rows(root, scope):
 
 
 def stamp(scope):
-    return digest([scope.get(k) for k in ("coverageScopeId", "snapshotId", "profileId", "generation",
-        "inventoryDigest", "decompositionDigest", "policyVersion", "denominatorState")])
+    # Bind input expectations while allowing result/review state to advance.
+    inputs = hashlib.sha256()
+    for entry in sorted(scope.get("entries", []), key=lambda e: e["entryId"]):
+        inputs.update(canonical([entry.get(k) for k in ("entryId", "occurrenceId", "processingRole",
+            "inputDigest", "contextDigest", "dependencyProof")]).encode("utf8"))
+    return digest([[scope.get(k) for k in ("coverageScopeId", "snapshotId", "profileId", "generation",
+        "inventoryDigest", "decompositionDigest", "policyVersion", "denominatorState")], inputs.hexdigest()])
+
+
+def reusable_input(previous, current, policy):
+    """Require a complete, matching dependency proof bound to the old result.
+
+    Matching source text and input hashes alone cannot establish that shared
+    constraints, evaluator behavior, or RTL/test artifacts stayed unchanged.
+    """
+    old = previous.get("dependencyProof") or {}
+    new = current.get("dependencyProof") or {}
+    recorded = previous.get("resultDependencyProof") or {}
+    fields = ("dependencyDigest", "artifactDigests", "evaluator", "policy")
+    return bool(policy and old.get("complete") is True and new.get("complete") is True and
+        recorded == old and all(old.get(k) and old.get(k) == new.get(k) for k in fields) and
+        old["policy"] == policy and previous.get("inputDigest") and
+        previous.get("inputDigest") == current.get("inputDigest") == previous.get("resultInputDigest") and
+        previous.get("contextDigest") and previous.get("contextDigest") == current.get("contextDigest") ==
+        previous.get("resultContextDigest"))
 
 
 def classify(a, b):
@@ -126,6 +150,8 @@ def correspond(root, old, new):
             row["contextDigest"] = entry.get("contextDigest")
             row["resultInputDigest"] = entry.get("resultInputDigest")
             row["resultContextDigest"] = entry.get("resultContextDigest")
+            row["dependencyProof"] = entry.get("dependencyProof")
+            row["resultDependencyProof"] = entry.get("resultDependencyProof")
             sid = row.get("sourceId") or "unresolved:" + row["entryId"]
             target.setdefault(sid, []).append(row)
     result = []
@@ -250,6 +276,7 @@ def build(root, scope, db, generation, actor, reason):
     body = dict(version="SEC028-1", oldGeneration=generation, oldSnapshot=old["snapshotId"],
                 newSnapshot=scope["snapshotId"], oldStamp=stamp(old), newStamp=stamp(scope),
                 oldGraph=old_graph, newGraph=new_graph, policy="CONSERVATIVE-1",
+                policyVersion=scope.get("policyVersion"),
                 samePolicy=old.get("policyVersion") == scope.get("policyVersion") and bool(scope.get("policyVersion")),
                 changedCount=sum(c["state"] != "UNCHANGED" for c in changes))
     pid = digest(body)
@@ -319,6 +346,63 @@ def summary(db, pid):
                 fallback="ALL_CURRENT_OBLIGATIONS_IF_CHANGED")
 
 
+def requeue_manifest(db, pid, scope, body, offset=0, limit=50):
+    db.execute("BEGIN IMMEDIATE")
+    try:
+        result = _requeue_manifest(db, pid, scope, body, offset, limit)
+        db.commit()
+        return result
+    except BaseException:
+        db.rollback()
+        raise
+
+
+def _requeue_manifest(db, pid, scope, body, offset, limit):
+    """Export current primary targets separately from dependency-review work.
+
+    Entry IDs are source-coverage targets. SEC-027 must bind them to its
+    current task/Pass obligations before execution.
+    """
+    if type(offset) is not int or offset < 0 or type(limit) is not int or not 1 <= limit <= 200:
+        raise ValueError("invalid requeue page")
+    entries = {e["entryId"]: e for e in scope["entries"] if e.get("processingRole", "PRIMARY") == "PRIMARY"}
+    def item_for(ident, raw):
+        impact = json.loads(raw)
+        entry = entries.get(ident)
+        if entry:
+            action = "VERIFY_REUSE" if impact["classification"] == "UNCHANGED_PROVEN" else "REANALYZE"
+            return dict(targetRef=ident, kind="PRIMARY", action=action, classification=impact["classification"],
+                occurrenceId=entry.get("occurrenceId"), inputDigest=entry.get("inputDigest"),
+                contextDigest=entry.get("contextDigest"), dependencyProof=entry.get("dependencyProof"))
+        kind = "DEPENDENCY_REVIEW" if ident.startswith("GRAPH:") else "UNRESOLVED"
+        return dict(targetRef=ident, kind=kind, action="REVIEW_DEPENDENCY", classification=impact["classification"])
+
+    cached = db.execute("SELECT body FROM requeue_cache WHERE plan=?", (pid,)).fetchone()
+    if cached:
+        meta = json.loads(cached[0])
+    else:
+        h = hashlib.sha256(canonical([pid, body["newStamp"], body["policy"]]).encode("utf8"))
+        counts = dict(reanalyze=0, verifyReuse=0, dependencyReview=0, superseded=0, unresolved=0)
+        for ident, raw, state in db.execute("SELECT id,body,state FROM impacts WHERE plan=? ORDER BY id", (pid,)):
+            if state == "SUPERSEDED":
+                counts["superseded"] += 1
+            if state != "PENDING":
+                continue
+            item = item_for(ident, raw)
+            category = ("verifyReuse" if item["action"] == "VERIFY_REUSE" else "reanalyze") if item["kind"] == "PRIMARY" \
+                else "dependencyReview" if item["kind"] == "DEPENDENCY_REVIEW" else "unresolved"
+            counts[category] += 1
+            h.update(canonical(item).encode("utf8"))
+        meta = dict(manifestDigest=h.hexdigest(), counts=counts,
+                    total=sum(counts[k] for k in ("reanalyze", "verifyReuse", "dependencyReview", "unresolved")))
+        db.execute("INSERT OR REPLACE INTO requeue_cache VALUES (?,?)", (pid, canonical(meta)))
+    rows = db.execute("SELECT id,body FROM impacts WHERE plan=? AND state='PENDING' ORDER BY id LIMIT ? OFFSET ?",
+                      (pid, limit, offset)).fetchall()
+    return dict(planId=pid, **meta, items=[item_for(i, raw) for i, raw in rows],
+                nextOffset=offset+limit if offset+limit < meta["total"] else None, executionReady=False,
+                requiredBinding="SEC-027 current task and Pass obligations")
+
+
 def finalize(db, pid, body, limit):
     if type(limit) is not int or not 1 <= limit <= 1000:
         raise ValueError("invalid batch")
@@ -343,9 +427,7 @@ def finalize(db, pid, body, limit):
                                      (pid, eid)).fetchone()
                 direct = change["state"] != "UNCHANGED"
                 previous = change["before"][0] if len(change["before"]) == 1 else {}
-                same_input = bool(previous.get("inputDigest")) and previous.get("inputDigest") == item.get("inputDigest") \
-                    and previous.get("resultInputDigest") == previous.get("inputDigest") and \
-                    previous.get("contextDigest") == item.get("contextDigest") == previous.get("resultContextDigest")
+                same_input = reusable_input(previous, item, body.get("policyVersion"))
                 classification = ("DIRECT_CHANGED" if direct else "INDIRECT_IMPACT" if reached else
                                   "UNCHANGED_PROVEN" if unchanged_scope and same_input else "POTENTIAL_IMPACT")
                 impact = dict(targetRef=eid, sourceId=sid, classification=classification,
@@ -444,14 +526,12 @@ def action(root, scope, operation, actor, reason, payload):
                 raise ValueError("invalid offset")
             if operation == "change-requeue" and state != "APPLIED":
                 raise ValueError("approved applied plan required")
+            if operation == "change-requeue":
+                return requeue_manifest(db, pid, scope, body, offset, payload.get("limit", 50))
             if operation == "change-page":
                 rows = db.execute("SELECT id,body FROM changes WHERE plan=? ORDER BY id LIMIT 51 OFFSET ?", (pid, offset)).fetchall()
                 return dict(items=[dict(id=i, **json.loads(r)) for i, r in rows[:50]],
                             nextOffset=offset+50 if len(rows)>50 else None)
-            rows = db.execute("SELECT id,body,state FROM impacts WHERE plan=? AND state='PENDING' ORDER BY id LIMIT 51 OFFSET ?",
-                              (pid, offset)).fetchall()
-            return dict(planId=pid, items=[dict(id=i, **json.loads(r)) for i, r, _ in rows[:50]],
-                        nextOffset=offset+50 if len(rows)>50 else None)
         if operation in ("change-review-preview", "change-review", "change-apply-preview", "change-apply"):
             p = db.execute("SELECT impactDigest FROM progress WHERE plan=?", (pid,)).fetchone()
             if not p or not p[0]:
@@ -519,8 +599,18 @@ def action(root, scope, operation, actor, reason, payload):
                 not entry.get("attemptRefs") or \
                 (entry.get("contextDigest") and entry.get("resultContextDigest") != entry["contextDigest"]):
                 raise ValueError("current independently approved entry required")
-            event(db, pid, "RESOLVED:" + target, actor, reason)
-            db.execute("UPDATE impacts SET state='RESOLVED' WHERE plan=? AND id=?", (pid, target))
+            db.execute("BEGIN IMMEDIATE")
+            try:
+                updated = db.execute("UPDATE impacts SET state='RESOLVED' WHERE plan=? AND id=? AND state='PENDING'",
+                                     (pid, target)).rowcount
+                if updated != 1:
+                    raise ValueError("impact changed")
+                db.execute("DELETE FROM requeue_cache WHERE plan=?", (pid,))
+                event(db, pid, "RESOLVED:" + target, actor, reason)
+                db.commit()
+            except BaseException:
+                db.rollback()
+                raise
             return dict(targetRef=target, state="RESOLVED")
         if operation in ("change-resolution-preview", "change-resolution-save", "change-resolution-review-preview",
                          "change-resolution-review"):
@@ -568,8 +658,13 @@ def action(root, scope, operation, actor, reason, payload):
                 raise ValueError("resolution review changed")
             db.execute("BEGIN IMMEDIATE")
             try:
-                db.execute("UPDATE resolutions SET reviewer=? WHERE plan=? AND id=?", (actor, pid, rid))
-                db.execute("UPDATE impacts SET state='RESOLVED' WHERE plan=? AND id=? AND state='PENDING'", (pid, target))
+                reviewed = db.execute("UPDATE resolutions SET reviewer=? WHERE plan=? AND id=? AND reviewer IS NULL",
+                                      (actor, pid, rid)).rowcount
+                resolved = db.execute("UPDATE impacts SET state='RESOLVED' WHERE plan=? AND id=? AND state='PENDING'",
+                                      (pid, target)).rowcount
+                if reviewed != 1 or resolved != 1:
+                    raise ValueError("impact or resolution changed")
+                db.execute("DELETE FROM requeue_cache WHERE plan=?", (pid,))
                 event(db, pid, "RESOLUTION_APPROVED", actor, reason)
                 db.commit()
             except BaseException:

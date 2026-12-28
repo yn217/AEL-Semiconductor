@@ -9,6 +9,7 @@ export function mountChangeImpactPanel(container,request){
     <p data-status role="status"></p><div data-progress></div>
     <button data-step disabled>依存探索を進める</button> <button data-finalize disabled>影響を集計</button>
     <button data-mode-changes>原文差分</button> <button data-mode-impact>影響一覧</button>
+    <button data-mode-requeue disabled>再投入 manifest</button>
     <fieldset data-filters hidden><legend>影響フィルタ</legend>
       <label>分類 <select data-classification><option value="">すべて</option><option>DIRECT_CHANGED</option>
         <option>INDIRECT_IMPACT</option><option>POTENTIAL_IMPACT</option><option>UNCHANGED_PROVEN</option><option>UNRESOLVED</option></select></label>
@@ -39,12 +40,13 @@ export function mountChangeImpactPanel(container,request){
   const message=s=>{el('status').textContent=s}
   function invalidate(){preview=null;el('confirm').disabled=true;el('preview').textContent=''}
   function clearSelection(){selected=null;resOffset=0;resNext=null;el('res-list').replaceChildren();el('res-id').value='';el('evidence').value='';el('resolution').disabled=true}
-  function selectPlan(id){plan=id;state='';offset=0;items=[];nextOffset=null;clearSelection();invalidate();el('detail').textContent='';el('rows').replaceChildren()}
+  function selectPlan(id){plan=id;state='';mode='changes';offset=0;items=[];nextOffset=null;clearSelection();invalidate();el('detail').textContent='';el('rows').replaceChildren()}
   function controls(){
     el('step').disabled=busy||state!=='IMPACT_ANALYSIS'
     el('finalize').disabled=busy||state!=='FINALIZING'
     el('review').disabled=busy||state!=='REVIEW_PENDING'
     el('apply').disabled=busy||state!=='APPROVED'
+    el('mode-requeue').disabled=busy||state!=='APPLIED'
     el('prev').disabled=busy||offset===0
     el('next').disabled=busy||nextOffset==null
     el('confirm').disabled=busy||!preview
@@ -67,11 +69,14 @@ export function mountChangeImpactPanel(container,request){
       ' · 依存graphの完全性は未証明'
     el('filters').hidden=mode!=='impact'
     const filters=mode==='impact'?{classification:el('classification').value||null,state:el('impact-state').value||null}:{}
-    const page=await call(mode==='changes'?'page':'impact-page',{offset,...filters});items=page.items;nextOffset=page.nextOffset
+    const page=await call(mode==='changes'?'page':mode==='requeue'?'requeue':'impact-page',{offset,...filters});items=page.items;nextOffset=page.nextOffset
+    if(mode==='requeue')el('progress').textContent+=' · 再投入 '+page.counts.reanalyze+' · 継承確認 '+page.counts.verifyReuse+
+      ' · 依存レビュー '+page.counts.dependencyReview+' · 未解決 '+page.counts.unresolved+' · SEC-027 の Pass 割当が必要'
     el('position').textContent=items.length?`${offset+1}–${offset+items.length}`:'対象なし'
     const rows=el('rows');rows.replaceChildren()
     for(const item of items){
-      const b=document.createElement('button');b.textContent=mode==='changes'?[item.sourceId,item.state].join(' · '):
+      const b=document.createElement('button');b.textContent=mode==='changes'?[item.sourceId,item.state].join(' · '):mode==='requeue'?
+        [item.targetRef,item.kind,item.action].join(' · '):
         [item.targetRef,item.classification,item.action,item.state].join(' · ')
       b.onclick=()=>run(async()=>{
         clearSelection();invalidate()
@@ -117,7 +122,7 @@ export function mountChangeImpactPanel(container,request){
     selectPlan('');const r=await call('build',{oldGeneration});selectPlan(r.planId);await show()
   })
   el('open').onclick=()=>run(async()=>{if(!el('plans').value)throw Error('計画を選択してください。');selectPlan(el('plans').value);await show()})
-  for(const [key,value] of [['mode-changes','changes'],['mode-impact','impact']])el(key).onclick=()=>run(async()=>{
+  for(const [key,value] of [['mode-changes','changes'],['mode-impact','impact'],['mode-requeue','requeue']])el(key).onclick=()=>run(async()=>{
     if(!plan)throw Error('計画を開いてください。')
     mode=value;offset=0;el('before').textContent=el('after').textContent=el('detail').textContent='';await show()
   })

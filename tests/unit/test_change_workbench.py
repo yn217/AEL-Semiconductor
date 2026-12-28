@@ -8,6 +8,17 @@ import change_workbench as change
 
 
 class ChangeWorkbenchTests(unittest.TestCase):
+    def test_reuse_requires_bound_dependency_and_artifact_proofs(self):
+        proof = dict(complete=True, dependencyDigest="dep", artifactDigests={"rtl": "r1"},
+                     evaluator="eval-1", policy="p1")
+        old = dict(inputDigest="i", contextDigest="c", resultInputDigest="i", resultContextDigest="c",
+                   dependencyProof=proof, resultDependencyProof=proof)
+        new = dict(inputDigest="i", contextDigest="c", dependencyProof=proof)
+        self.assertTrue(change.reusable_input(old, new, "p1"))
+        self.assertFalse(change.reusable_input(dict(old, resultDependencyProof=None), new, "p1"))
+        self.assertFalse(change.reusable_input(old, dict(new, dependencyProof=dict(proof, artifactDigests={"rtl": "r2"})), "p1"))
+        self.assertFalse(change.reusable_input(old, new, "p2"))
+
     def test_conservative_impact_and_approval(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -56,6 +67,14 @@ class ChangeWorkbenchTests(unittest.TestCase):
                 preview = call("change-apply-preview", planId=pid)
                 call("change-apply", planId=pid, previewDigest=preview["previewDigest"])
                 self.assertEqual(change.completion_blockers(root, new)[0]["pending"], 2)
+                manifest = call("change-requeue", planId=pid, limit=1)
+                self.assertEqual(manifest["counts"]["reanalyze"], 2)
+                self.assertFalse(manifest["executionReady"])
+                self.assertEqual(manifest["items"][0]["kind"], "PRIMARY")
+                self.assertEqual(manifest["nextOffset"], 1)
+                second = call("change-requeue", planId=pid, offset=1, limit=1)
+                self.assertEqual(second["manifestDigest"], manifest["manifestDigest"])
+                self.assertNotEqual(second["items"][0]["targetRef"], manifest["items"][0]["targetRef"])
                 evidence = dict(id="EV-1", occurrenceId="a2", start=0, quote="Reset", contentHash="new")
                 with patch("combination_workbench.bound_evidence", side_effect=lambda root, scope, items: {e["id"]: e for e in items}):
                     p = call("change-resolution-preview", planId=pid, targetRef="a2", decision="REANALYZED", evidence=[evidence])
@@ -69,6 +88,7 @@ class ChangeWorkbenchTests(unittest.TestCase):
                     call("change-resolution-review", "reviewer", planId=pid, targetRef="a2", resolutionId=saved["resolutionId"],
                          previewDigest=p["previewDigest"])
                 self.assertEqual(change.completion_blockers(root, new)[0]["pending"], 1)
+                self.assertNotEqual(call("change-requeue", planId=pid)["manifestDigest"], manifest["manifestDigest"])
 
 
 if __name__ == "__main__":
