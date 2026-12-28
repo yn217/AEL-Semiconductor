@@ -37,6 +37,12 @@ MUTATIONS = (
 
 DATA_ORDER = ('data-order-mutant', 'rd_data <= mem[rd_ptr];',
               'rd_data <= mem[next_ptr(rd_ptr)];', 'CP-01 data order')
+DATA_CONTROLS = {
+    'DATA-HOLD': ('data-hold-mutant', "rd_valid <= rd_accept;\n      if (rd_accept)",
+                  "rd_valid <= rd_accept;\n      if (!rd_accept) rd_data <= '0;\n      if (rd_accept)",
+                  'CP-02 data hold', 7),
+    'DATA-RESET': ('data-reset-mutant', "rd_data <= '0;", "rd_data <= '1;", 'CP-02 reset data', 0),
+}
 # Comment-only edit: a fixed-width shift of every anchor. Expected to behave exactly like the baseline.
 COMMENT_SHIFT_LINES = '// MUT-10 comment shift\n' * 10
 CONTROL_MODES = ('baseline', 'MUT-10')
@@ -79,6 +85,7 @@ def mutation_cases(raw, *, all_mutations=False, selected=None):
         raise ValueError('Choose all mutations or specific mutations')
     catalog = {name: (name, before, after, expected) for name, before, after, expected in MUTATIONS}
     catalog['DATA-ORDER'] = DATA_ORDER
+    catalog.update({name: values[:4] for name, values in DATA_CONTROLS.items()})
     catalog['MUT-10'] = ('MUT-10', None, None, None)
     names = (['DATA-ORDER', *(name for name, *_ in MUTATIONS), 'MUT-10'] if all_mutations else
              list(dict.fromkeys(selected)) if selected else ['DATA-ORDER'])
@@ -467,7 +474,8 @@ def run(verilator, make, make_args=(), sva=False, mutations=False, mutation_ids=
                 coverage_report = antecedent_coverage(coverage_path)
             output = proc.stdout + proc.stderr
             data_assessment = None
-            if mode in ('baseline', 'MUT-10', 'data-order-mutant'):
+            data_controls = {values[0]: values[4] for values in DATA_CONTROLS.values()}
+            if mode in ('baseline', 'MUT-10', 'data-order-mutant') or mode in data_controls:
                 from fifo_data_order_assessment import assess as assess_data_order
                 data_assessment = assess_data_order(output)
             if control_label:
@@ -485,6 +493,10 @@ def run(verilator, make, make_args=(), sva=False, mutations=False, mutation_ids=
                 if mode == 'data-order-mutant':
                     passed = (passed and data_assessment['status'] == 'violating'
                               and data_assessment.get('signal') == 'rd_data' and data_assessment.get('cycle') == 4)
+                if mode in data_controls:
+                    passed = (passed and data_assessment['status'] == 'violating'
+                              and data_assessment.get('signal') == 'rd_data'
+                              and data_assessment.get('cycle') == data_controls[mode])
             result = dict(mode=mode,
                                 commands=[*build_commands, [str(exe)]],
                                 compiledRtlSha256=sha256(source.encode('utf8')).hexdigest(),
@@ -614,8 +626,8 @@ def main():
     parser.add_argument('--sva-coverage', action='store_true',
                         help='Enable SVA and record separate antecedent hit counters')
     selection = parser.add_mutually_exclusive_group()
-    selection.add_argument('--mutations', action='store_true', help='Run all isolated behavioral mutations')
-    selection.add_argument('--mutation', action='append', choices=[m[0] for m in MUTATIONS] + ['DATA-ORDER', 'MUT-10'],
+    selection.add_argument('--mutations', action='store_true', help='Run the standard historical mutation set')
+    selection.add_argument('--mutation', action='append', choices=[m[0] for m in MUTATIONS] + ['DATA-ORDER', *DATA_CONTROLS, 'MUT-10'],
                            help='Run a specific mutation; repeat to select more')
     parser.add_argument('--analysis', action='store_true',
                         help='Also run MUT-09..12 analysis mutations into the same report')

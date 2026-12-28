@@ -51,6 +51,9 @@ int main(int argc, char** argv) {
     Vsync_fifo dut;
     int data_cycle = 0;
     data_edge(dut, data_cycle++, false, false, false, 0);
+    if (dut.rd_data != 0) {
+        std::cerr << "FAIL VP-FIFO-005-01 CP-02 reset data\n"; return 1;
+    }
     for (uint32_t value : {0x11u, 0x22u, 0x33u}) data_edge(dut, data_cycle++, true, true, false, value);
     for (uint32_t expected : {0x11u, 0x22u, 0x33u}) {
         data_edge(dut, data_cycle++, true, false, true, 0);
@@ -58,6 +61,20 @@ int main(int argc, char** argv) {
         if (dut.rd_data != expected) {
             std::cerr << "FAIL VP-FIFO-001-01 CP-01 data order\n"; return 1;
         }
+    }
+    data_edge(dut, data_cycle++, true, false, false, 0);
+    if (dut.rd_valid || dut.rd_data != 0x33u) {
+        std::cerr << "FAIL VP-FIFO-008-01 CP-02 data hold\n"; return 1;
+    }
+    data_edge(dut, data_cycle++, false, true, true, 0x44u);
+    if (dut.rd_valid || dut.rd_data != 0) {
+        std::cerr << "FAIL VP-FIFO-005-01 CP-02 reset data\n"; return 1;
+    }
+    data_edge(dut, data_cycle++, true, false, false, 0);
+    data_edge(dut, data_cycle++, true, true, false, 0x55u);
+    data_edge(dut, data_cycle++, true, false, true, 0);
+    if (!dut.rd_valid || dut.rd_data != 0x55u) {
+        std::cerr << "FAIL VP-FIFO-005-02 CP-01 reset recovery data\n"; return 1;
     }
     dut.final();
     std::cout << "CP_PASS VP-FIFO-001-01 CP-01\n";

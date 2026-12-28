@@ -4,10 +4,19 @@ from pathlib import Path
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from run_fifo_decisions import MUTATIONS, RTL, input_digests, mutation_cases, run
+from run_fifo_decisions import DATA_CONTROLS, MUTATIONS, RTL, input_digests, mutation_cases, run
 
 
 class MutationSelectionTest(unittest.TestCase):
+    def test_data_controls_are_opt_in_and_change_only_the_selected_source(self):
+        raw = RTL.read_text(encoding='utf8')
+        for name, (mode, before, after, failure, cycle) in DATA_CONTROLS.items():
+            with self.subTest(name=name):
+                self.assertEqual(raw.count(before), 1)
+                cases = mutation_cases(raw, selected=[name])
+                self.assertEqual(cases[1], (mode, raw.replace(before, after), failure))
+                self.assertIn(cycle, (0, 7))
+
     def test_sva_defaults_to_baseline_without_behavioral_mutations(self):
         with patch('run_fifo_sim.prepare_sva'), \
                 patch('run_fifo_decisions.mutation_cases', side_effect=AssertionError('mutation selected')), \
