@@ -48,7 +48,19 @@ def evidence_path_map(root):
                 new = row.get('path') if ledger == 'contracts/LEDGER.json' else row.get('new_path')
                 if old and new:
                     paths[prefix + old] = prefix + new
-    return paths
+    resolved = {}
+    for old in paths:
+        current, seen = old, set()
+        while current in paths and paths[current] != current and current not in resolved:
+            if current in seen:
+                raise ValueError('cyclic evidence relocation: ' + old)
+            seen.add(current)
+            current = paths[current]
+        destination = resolved.get(current, current)
+        for visited in seen:
+            resolved[visited] = destination
+        resolved[old] = destination
+    return resolved
 
 
 def item_state(entry, root, problems, paths=None):

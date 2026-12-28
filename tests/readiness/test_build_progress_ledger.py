@@ -31,6 +31,20 @@ def state_of(out, iid):
 
 
 class ProgressLedgerTests(unittest.TestCase):
+    def test_relocation_chains_and_cycles(self):
+        from tools.build_progress_ledger import evidence_path_map
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            (root / 'inventory').mkdir()
+            ledger = root / 'inventory/dir02-spec-moves.json'
+            entries = [{'old_path': 'a', 'new_path': 'b'}, {'old_path': 'b', 'new_path': 'c'}]
+            ledger.write_text(json.dumps({'entries': entries}), encoding='utf8')
+            self.assertEqual(evidence_path_map(root)['a'], 'c')
+            entries.append({'old_path': 'c', 'new_path': 'a'})
+            ledger.write_text(json.dumps({'entries': entries}), encoding='utf8')
+            with self.assertRaisesRegex(ValueError, 'cyclic'):
+                evidence_path_map(root)
+
     def test_legacy_evidence_resolves_to_moved_implementation_and_test(self):
         from tools.build_progress_ledger import evidence_path_map, item_state
         with tempfile.TemporaryDirectory() as d:
