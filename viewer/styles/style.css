@@ -113,7 +113,7 @@ body>nav.compact #summary{display:none}
 #summary button:nth-child(2),.kw,#fixed{color:var(--b)}
 #summary button:nth-child(3){color:var(--a)}
 .cp{color:var(--text)}
-main{flex:1;min-height:0;display:grid;grid-template-columns:var(--left,45%) 28px minmax(0,1fr);padding:0 14px 12px}
+main{flex:1;min-height:0;display:grid;grid-template-columns:var(--left,45%) 8px minmax(0,1fr);padding:0 14px 12px}
 #work-area{display:flex;flex:1;min-height:0;min-width:0}
 #trace-dock{flex:0 0 auto;margin:0 14px 8px;background:var(--panel);border:1px solid var(--line);
   border-radius:8px;overflow:hidden;min-width:0}
@@ -163,11 +163,11 @@ main{flex:1;min-height:0;display:grid;grid-template-columns:var(--left,45%) 28px
 .navigator-row .navigator-item{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left}
 @media(max-width:1279px){#work-navigator{position:fixed;z-index:8;top:110px;bottom:38px;left:8px;width:240px;margin:0;
   box-shadow:0 12px 40px #0006}}
-#workspace > input[type=range]{writing-mode:vertical-lr;appearance:none;width:28px;height:100%;margin:0;background:transparent;cursor:col-resize;touch-action:none}
+#workspace > input[type=range]{writing-mode:vertical-lr;appearance:none;width:8px;height:100%;margin:0;background:transparent;cursor:col-resize;touch-action:none}
 #workspace > input[type=range]::-webkit-slider-thumb{appearance:none;background:var(--line);width:4px;height:30px;border-radius:4px}
 /* Keep the active pane and divider identifiable during keyboard navigation. */
 #workspace>section:has(:focus-visible)>h2{box-shadow:inset 0 -2px var(--a)}
-#workspace>input[role=separator]{background:linear-gradient(var(--line),var(--line)) center / 2px 100% no-repeat}
+#workspace>input[role=separator]{background:linear-gradient(var(--border-strong),var(--border-strong)) center / 2px 100% no-repeat}
 #workspace.stacked>input[role=separator]{background-size:100% 2px}
 #workspace>input[role=separator]:hover,#workspace>input[role=separator]:focus-visible{
   background-image:linear-gradient(var(--a),var(--a))}
@@ -399,12 +399,12 @@ footer{justify-content:space-between}
 .num{min-width:5em}
 header input[type=search]{appearance:auto;writing-mode:horizontal-tb;width:150px;color:inherit;background:var(--bar);padding:5px;border:1px solid var(--line);cursor:text}
 section{contain:layout paint}#spec article{contain:layout paint}#rtl,.code{overflow-anchor:none}
-main.swapped{grid-template-columns:minmax(0,1fr) 28px var(--left,45%)}
+main.swapped{grid-template-columns:minmax(0,1fr) 8px var(--left,45%)}
 main.swapped>section:first-child{grid-area:1 / 3}
 main.swapped>section:nth-of-type(2){grid-area:1 / 1}
 main.swapped>input:first-of-type{grid-area:1 / 2}
 main.stacked,main.stacked.swapped{grid-template-columns:minmax(0,1fr);
-  grid-template-rows:var(--top,45%) 20px minmax(0,1fr)}
+  grid-template-rows:var(--top,45%) 8px minmax(0,1fr)}
 main.stacked>section:first-child{grid-area:1 / 1}
 main.stacked>section:nth-of-type(2){grid-area:3 / 1}
 main.stacked>input:first-of-type{grid-area:2 / 1;writing-mode:horizontal-tb;width:100%;height:100%;cursor:row-resize}
@@ -460,7 +460,7 @@ section:has(> #compare-patterns:not([hidden])) > #rtl{flex:1 1 0;min-height:0}
 #compare-patterns .compare-sva{border:1px solid var(--line);border-radius:5px;margin:6px 0;padding:5px;min-width:0}
 #compare-patterns .compare-sva-code{overflow:auto;max-height:190px;font:12px/1.55 Consolas,monospace}
 #compare-patterns .compare-check input{appearance:auto;writing-mode:horizontal-tb;width:auto;height:auto;cursor:pointer}
-#compare-splitter{display:none;position:relative;touch-action:none;cursor:col-resize;outline-offset:-2px;background:var(--line)}
+#compare-splitter{display:none;position:relative;touch-action:none;cursor:col-resize;outline-offset:-2px;background:var(--border-strong)}
 #compare-splitter::after{content:"";position:absolute;top:50%;left:2px;width:4px;height:24px;transform:translateY(-50%);border-radius:2px;background:var(--dim);opacity:.7}
 #compare-splitter:focus-visible,#compare-splitter:hover{background:var(--a)}
 #workspace>section:nth-of-type(2)[data-compare-inline="true"]:has(> #compare-patterns:not([hidden])){

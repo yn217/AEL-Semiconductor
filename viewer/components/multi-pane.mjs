@@ -174,8 +174,8 @@ export function acceptResponse(ws,response){
 
 export const PANE_MINIMUM=360
 export const THREE_PANE_WEIGHTS=Object.freeze({spec:40,rtl:35,pattern:25})
-// 28px padding + 28px workspace divider + 8px compare divider + 2px section borders.
-export const THREE_PANE_CHROME=66
+// 28px padding + 8px workspace divider + 8px compare divider + 2px section borders.
+export const THREE_PANE_CHROME=46
 
 export function threePaneMinimumWidth(){return PANE_MINIMUM*3+THREE_PANE_CHROME}
 

@@ -119,7 +119,7 @@ assert.equal(m.acceptResponse(m.replaceActiveTab(ws,'R',t('new')).ws,
   w=m.setPinned(w,'P',m.tabKey(t('pat'))).ws
   const wide=m.applyLayout(w,m.resolveLayout(2066))
   assert.equal(wide.ws.layoutMode,'three')
-  const narrow=m.applyLayout(wide.ws,m.resolveLayout(1145))
+  const narrow=m.applyLayout(wide.ws,m.resolveLayout(1125))
   assert.equal(narrow.ws.layoutMode,'two')
   assert.deepEqual(m.visiblePaneIds(narrow.ws),['L','R'])
   assert.deepEqual(narrow.ws.panes,w.panes)
@@ -134,8 +134,8 @@ assert.equal(m.acceptResponse(m.replaceActiveTab(ws,'R',t('new')).ws,
 assert.equal(m.resolveLayout(2066,4).status,'unknown');assert.equal(m.resolveLayout(2066,4).reason,'four-pane-undecided')
 assert.equal(m.resolveLayout(2066,4).mode,null)
 for(const bad of [NaN,undefined,'1200',Infinity]){const l=m.resolveLayout(bad);assert.equal(l.status,'unknown');assert.equal(l.mode,null)}
-assert.equal(m.resolveLayout(1145).status,'fallback');assert.equal(m.resolveLayout(1145).mode,'two')
-assert.equal(m.resolveLayout(1146).status,'decided')
+assert.equal(m.resolveLayout(1125).status,'fallback');assert.equal(m.resolveLayout(1125).mode,'two')
+assert.equal(m.resolveLayout(1126).status,'decided')
 assert.equal(m.applyLayout(base(),m.resolveLayout(NaN)).error,'layout-unknown')
 assert.equal(m.applyLayout(m.maximize(base(),'R'),m.resolveLayout(2066)).error,'maximized')
 console.log('multi-pane state: ok')
