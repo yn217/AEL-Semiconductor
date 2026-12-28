@@ -37,6 +37,21 @@ def sids(path):
 
 
 class T(unittest.TestCase):
+    def test_cancel_repeated_snapshot_comparison_preserves_live(self):
+        si.build_index(self.p, snap("S1"), tables())
+        canceled = threading.Event()
+        compare = si.same_logical_content
+
+        def cancel_at_comparison(*args, **kwargs):
+            canceled.set()
+            return compare(*args, **kwargs)
+
+        with patch.object(si, "same_logical_content", side_effect=cancel_at_comparison):
+            with self.assertRaisesRegex(si.IndexBuildError, "canceled"):
+                si.build_index(self.p, snap("S1"), tables(), cancel=canceled.is_set)
+        self.assertEqual(sids(self.p), ["S1"])
+        self.assertFalse(si.status(self.p)["latestSucceeded"])
+
     def test_sql_validation_can_cancel_before_publication(self):
         si.build_index(self.p, snap("S1"), tables())
         canceled = threading.Event()

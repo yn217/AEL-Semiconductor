@@ -218,7 +218,7 @@ def build_index(db_path, snapshot, tables, cancel=None, before_publish=None, *, 
                 with closing(_open_ro(retained)) as db:
                     row = db.execute("SELECT snapshot_id FROM snapshot").fetchone()
                 if row and row[0] == snapshot["snapshot_id"]:
-                    if not same_logical_content(staging, retained):
+                    if not same_logical_content(staging, retained, cancel=cancel):
                         raise IndexBuildError("snapshot ID already identifies different content")
                     current_matches = retained == db_path
                     break
@@ -270,31 +270,54 @@ def logical_dump(db_path):
         db.close()
 
 
-def same_logical_content(left, right):
+def same_logical_content(left, right, cancel=None):
     """Compare retained snapshots without materializing every row in Python."""
     with closing(_open_ro(left)) as a, closing(_open_ro(right)) as b:
-        version = a.execute("PRAGMA user_version").fetchone()[0]
-        if version != b.execute("PRAGMA user_version").fetchone()[0]:
+        interrupted = False
+
+        def progress():
+            nonlocal interrupted
+            interrupted = bool(cancel and cancel())
+            return int(interrupted)
+
+        if cancel:
+            a.set_progress_handler(progress, 10000)
+            b.set_progress_handler(progress, 10000)
+        try:
+            return _compare_databases(a, b, cancel)
+        except sqlite3.OperationalError:
+            if interrupted:
+                raise IndexBuildError("canceled") from None
+            raise
+
+
+def _compare_databases(a, b, cancel):
+    version = a.execute("PRAGMA user_version").fetchone()[0]
+    if version != b.execute("PRAGMA user_version").fetchone()[0]:
+        return False
+    missing = object()
+    for table in TABLES + ("search_fts",) + (M2_TABLES if version >= 2 else ()):
+        if cancel and cancel():
+            raise IndexBuildError("canceled")
+        columns = [c[0] for c in a.execute(f"SELECT * FROM {table} LIMIT 0").description]
+        other = [c[0] for c in b.execute(f"SELECT * FROM {table} LIMIT 0").description]
+        if columns != other:
             return False
-        missing = object()
-        for table in TABLES + ("search_fts",) + (M2_TABLES if version >= 2 else ()):
-            columns = [c[0] for c in a.execute(f"SELECT * FROM {table} LIMIT 0").description]
-            other = [c[0] for c in b.execute(f"SELECT * FROM {table} LIMIT 0").description]
-            if columns != other:
+        selected = [c for c in columns if table != "snapshot" or c != "created_at"]
+        quote = lambda c: '"' + c.replace('"', '""') + '"'
+        quoted = ", ".join(map(quote, selected))
+        # Primary keys give a total order without sorting potentially large
+        # JSON payloads. FTS has no key, so retain the full-row ordering.
+        primary = sorted((row[5], row[1]) for row in a.execute(f"PRAGMA table_info({table})")
+                         if row[5] and row[1] in selected)
+        order = ", ".join(quote(name) for _, name in primary) if primary else quoted
+        query = f"SELECT {quoted} FROM {table} ORDER BY {order}"
+        for position, (x, y) in enumerate(zip_longest(a.execute(query), b.execute(query), fillvalue=missing)):
+            if position % 1024 == 0 and cancel and cancel():
+                raise IndexBuildError("canceled")
+            if x is missing or y is missing or any(type(v) is not type(w) or v != w for v, w in zip(x, y)):
                 return False
-            selected = [c for c in columns if table != "snapshot" or c != "created_at"]
-            quote = lambda c: '"' + c.replace('"', '""') + '"'
-            quoted = ", ".join(map(quote, selected))
-            # Primary keys give a total order without sorting potentially large
-            # JSON payloads. FTS has no key, so retain the full-row ordering.
-            primary = sorted((row[5], row[1]) for row in a.execute(f"PRAGMA table_info({table})")
-                             if row[5] and row[1] in selected)
-            order = ", ".join(quote(name) for _, name in primary) if primary else quoted
-            query = f"SELECT {quoted} FROM {table} ORDER BY {order}"
-            for x, y in zip_longest(a.execute(query), b.execute(query), fillvalue=missing):
-                if x is missing or y is missing or any(type(v) is not type(w) or v != w for v, w in zip(x, y)):
-                    return False
-        return True
+    return True
 
 
 def _open_ro(path):
