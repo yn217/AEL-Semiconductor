@@ -92,12 +92,14 @@ def main():
             })""")
             assert all(control["fits"] for control in controls), (width, controls)
 
-        spec_scroll = page.locator("#spec").evaluate("element => element.scrollTop = 80")
+        spec_scroll = page.locator("#spec").evaluate("element => { element.scrollTop = 80; return element.scrollTop }")
+        assert spec_scroll > 0, spec_scroll
         page.locator("#right-kind").select_option("pattern")
         assert page.locator("#verification .pattern-card").count() > 0
         assert page.locator("#spec").evaluate("element => element.scrollTop") == spec_scroll
+        page.locator("#verification .pattern-card").first.click()
         page.locator("#right-kind").select_option("sva")
-        assert page.locator("#verification .row").count() > 0
+        assert "承認済みの観測コードはありません" in page.locator("#verification").inner_text()
         page.locator("#right-kind").select_option("rtl")
         assert not errors, errors
         print("1280/1536/1920/2560 CSS px: panes >=360px, no horizontal overflow")

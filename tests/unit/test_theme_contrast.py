@@ -6,8 +6,25 @@ import unittest
 CSS = (Path(__file__).resolve().parents[2] / "viewer/styles/style.css").read_text("utf8")
 
 
+RULE = re.compile(r"([^{}]+)\{([^{}]*)\}")
+
+
+def declared(selector):
+    found = {}
+    for selectors, body in RULE.findall(CSS):
+        if selector in (part.strip() for part in selectors.split(",")):
+            found.update((name, value.strip()) for name, value in re.findall(r"--([a-z-]+):([^;]+)", body))
+    return found
+
+
 def rgb(value):
     return tuple(int(value[i:i + 2], 16) / 255 for i in (1, 3, 5))
+
+
+def color(name, tokens):
+    value = tokens[name]
+    reference = re.fullmatch(r"var\(--([a-z-]+)\)", value)
+    return color(reference.group(1), tokens) if reference else rgb(value)
 
 
 def luminance(color):
@@ -23,8 +40,11 @@ def contrast(a, b):
 class ThemeContrastTest(unittest.TestCase):
     def test_semantic_text_and_highlight_surfaces(self):
         for theme in (":root", ".light"):
-            block = re.search(re.escape(theme) + r"\{([^}]+)\}", CSS).group(1)
-            tokens = {key: rgb(value) for key, value in re.findall(r"--([a-z-]+):(#[0-9a-fA-F]{6})", block)}
+            declarations = declared(":root")
+            if theme == ".light":
+                declarations.update(declared(".light"))
+            names = ("text", "dim", "a", "b", "c", "warn", "bg", "panel", "bar", "diff-added", "diff-removed")
+            tokens = {name: color(name, declarations) for name in names}
             highlight = tuple(.11 * a + .89 * b for a, b in zip(tokens["a"], tokens["panel"]))
             surfaces = [tokens[k] for k in ("bg", "panel", "bar")] + [highlight]
             for foreground in ("text", "dim", "a", "b", "c", "warn"):
