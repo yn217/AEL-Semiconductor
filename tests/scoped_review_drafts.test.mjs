@@ -7,6 +7,7 @@ test('review drafts survive tab reload and remain scoped to project and target v
   const draft={decision:'DEFER',reason:'check reset',due:'2026-12-20',owner:'reviewer'}
   const store=createScopedReviewDraftStore(storage,'P',2)
   assert.ok(store.set('snapshot/profile/target/v1',draft))
+  store.flush()
   const restored=createScopedReviewDraftStore(storage,'P',2)
   assert.deepEqual(restored.get('snapshot/profile/target/v1'),draft)
   assert.equal(restored.get('snapshot/profile/target/v2'),undefined)

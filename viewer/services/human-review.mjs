@@ -78,7 +78,11 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
   let offset=0,next=null,chosen,chosenKey,token,seq=0,previewSeq=0,metricSeq=0,itemIndex=-1
   let draftStorage=null
   try{draftStorage=window.sessionStorage}catch{}
-  const drafts=createScopedReviewDraftStore(draftStorage,snapshot.projectId)
+  const drafts=createScopedReviewDraftStore(draftStorage,snapshot.projectId,100,()=>{
+    status.textContent='下書きの保存に失敗しました。現在の画面で入力を確認してください。'
+  })
+  const flushDrafts=()=>drafts.flush()
+  window.addEventListener('pagehide',flushDrafts)
   const history=createReviewDraftHistory()
   let composing=false,revoked=false,focusEpoch=0
   d.addEventListener('focusin',()=>focusEpoch++)
@@ -463,9 +467,10 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
   $('[data-next]').onclick=()=>{if(next!=null){offset=next;load()}}
   $('[data-close]').onclick=()=>{if(remember())d.close()}
   d.addEventListener('cancel',e=>{if(!remember())e.preventDefault()})
-  d.addEventListener('close',()=>{remember();seq++;metricSeq++;clearExcerpt();clear()})
+  d.addEventListener('close',()=>{remember();drafts.flush();seq++;metricSeq++;clearExcerpt();clear();})
   window.addEventListener('sael:permission-revoked',()=>{
-    revoked=true;seq++;metricSeq++;summarySeq++;drafts.clear();history.clearAll();selected.clear()
+    revoked=true;seq++;metricSeq++;summarySeq++;window.removeEventListener('pagehide',flushDrafts)
+    drafts.clear();history.clearAll();selected.clear()
     chosen=null;chosenKey=null;queuePage=null;clearExcerpt();clear()
     for(const input of d.querySelectorAll('input,textarea'))input.value=''
     if(d.open)d.close()
