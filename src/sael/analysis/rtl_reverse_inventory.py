@@ -59,6 +59,28 @@ def overlaps(index, span, limit=8, scan_limit=4096):
     return sorted(found), False
 
 
+def search_coverage(level, diagnostics, module_resolved):
+    """Completeness is limited to indexed module syntax, never specification coverage."""
+    reasons = []
+    if level not in ('L1', 'L1-selective'):
+        reasons.append('syntax_index_incomplete')
+    if diagnostics:
+        reasons.append('parser_diagnostics')
+    if not module_resolved:
+        reasons.append('module_missing_or_ambiguous')
+    return dict(status='INCOMPLETE' if reasons else 'COMPLETE_WITHIN_SCOPE', reasons=reasons,
+                scope='selected_module_syntax_writes', specificationSearch='NOT_PERFORMED',
+                elaboration='NOT_PERFORMED')
+
+
+def link_search_state(links, truncated, coverage):
+    if truncated:
+        return 'PARTIAL_LINKS' if links else 'INCOMPLETE'
+    if links:
+        return 'REGISTERED_OVERLAPS'
+    return 'NO_REGISTERED_OVERLAP' if coverage['status'] == 'COMPLETE_WITHIN_SCOPE' else 'INCOMPLETE'
+
+
 class Inventory:
     def __init__(self, model, artifact, module):
         parsed = model.sv_module_index(artifact, module)
@@ -67,6 +89,8 @@ class Inventory:
         self.index = index
         self.level = index.level
         self.diagnostics = index.diagnostics
+        modules = parsed.modules.get(module, ())
+        self.module_resolved = len(modules) == 1 and isinstance(modules[0], dict)
         self.trace_index = trace_spans(model).get(artifact)
         self.by_module = index.by_module
         self.module = module
@@ -88,6 +112,7 @@ class Inventory:
         if type(offset) is not int or not 0 <= offset <= len(entries) or not 1 <= limit <= 50:
             raise ValueError("Invalid signal cursor")
         rows = []
+        coverage = search_coverage(self.level, getattr(self, 'diagnostics', ()), getattr(self, 'module_resolved', False))
         for _, item in entries[offset:offset + limit]:
             keys, truncated = overlaps(self.trace_index, item["span"])
             links = []
@@ -99,14 +124,17 @@ class Inventory:
                                   statement=statement[:4096], statementTruncated=len(statement) > 4096,
                                   reviewState=reviews.describe(
                                       model, trace, include_digest=False)["reviewState"]))
-            rows.append(dict(symbol=item["symbol"], span=item["span"], links=links, linksTruncated=truncated))
+            rows.append(dict(symbol=item["symbol"], span=item["span"], links=links, linksTruncated=truncated,
+                             linkSearchState=link_search_state(links, truncated, coverage)))
         return dict(items=rows, total=len(entries), next=offset + limit if offset + limit < len(entries) else None,
-                    analysisLevel=self.level, scope="module-local syntax writes; no elaboration or semantic proof")
+                    analysisLevel=self.level, searchCoverage=coverage,
+                    scope="module-local syntax writes; no elaboration or semantic proof")
 
     def page(self, model, offset, limit=50):
         if type(offset) is not int or not 0 <= offset <= len(self.nodes) or not 1 <= limit <= 50:
             raise ValueError("Invalid inventory cursor")
         rows, states = [], {}
+        coverage = search_coverage(self.level, self.diagnostics, self.module_resolved)
         for item in self.nodes[offset:offset + limit]:
             keys, truncated = overlaps(self.trace_index, item["span"])
             links = []
@@ -117,7 +145,8 @@ class Inventory:
                                        reviewState=reviews.describe(model, trace, include_digest=False)["reviewState"])
                 links.append(states[key])
             rows.append(dict(symbol=item["symbol"], span=item["span"], kind=item["kind"],
-                             links=links, linksTruncated=truncated))
+                             links=links, linksTruncated=truncated,
+                             linkSearchState=link_search_state(links, truncated, coverage)))
         return dict(items=rows, total=len(self.nodes), next=offset + limit if offset + limit < len(self.nodes) else None,
-                    analysisLevel=self.level, diagnostics=list(self.diagnostics)[:20],
+                    analysisLevel=self.level, diagnostics=list(self.diagnostics)[:20], searchCoverage=coverage,
                     scope="module syntax only; no elaboration or specification completeness proof")

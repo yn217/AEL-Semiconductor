@@ -1,5 +1,6 @@
 import {searchArtifactPage} from '../../services/artifact-catalog.mjs'
 import {mountComparisonLayout} from '../workflow/comparison-layout.mjs'
+import {reverseCoverageLabel,reverseLinkLabel} from './rtl-signal-compare.mjs'
 
 // Only show explicitly recorded fields. An absent field remains unknown.
 export function aspectRequirementEvidence(requirement,aspect){
@@ -95,7 +96,7 @@ export function setupSemanticReview(button,{request,snapshot,getRequirement,cata
       const data=await post({operation:'reverse',snapshotId:snapshot.snapshotId,profileId:snapshot.profileId,...basis,offset})
       if(id!==reverseTicket)return
       reverseNext=data.next
-      $('reverse-status').textContent=data.analysisLevel+' · '+data.total+' 件 · 構文範囲のみ · '+data.scope+
+      $('reverse-status').textContent=data.analysisLevel+' · '+data.total+' 件 · '+reverseCoverageLabel(data.searchCoverage)+' · '+data.scope+
         (data.diagnostics.length?' · 診断 '+data.diagnostics.length+' 件':'')
       for(const row of data.items){
         const line=document.createElement('div'),b=document.createElement('button')
@@ -103,7 +104,7 @@ export function setupSemanticReview(button,{request,snapshot,getRequirement,cata
         b.onclick=()=>{if(close())window.dispatchEvent(new CustomEvent('sael:source-jump',
           {detail:{artifact:basis.artifactId,span:row.span,search:true}}))}
         line.append(b)
-        if(!row.links.length)line.append(document.createTextNode(' · 登録範囲の重なりなし'))
+        line.append(document.createTextNode(' · '+reverseLinkLabel(row)))
         for(const link of row.links){
           const a=document.createElement('button')
           a.textContent=link.requirementId+' · '+link.traceId+' · '+link.reviewState

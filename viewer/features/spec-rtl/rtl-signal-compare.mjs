@@ -2,6 +2,21 @@ export function validSignalName(name) {
   return typeof name === 'string' && /^[A-Za-z_][A-Za-z0-9_$]{0,255}$/.test(name)
 }
 
+export function reverseCoverageLabel(coverage){
+  if(coverage?.status==='COMPLETE_WITHIN_SCOPE')return '選択 module の構文索引内で検索完了 · 仕様全体の探索は未実施'
+  return '検索範囲は未完了 · 仕様全体の探索は未実施'+
+    (coverage?.reasons?.length?' · '+coverage.reasons.join(', '):'')
+}
+
+export function reverseLinkLabel(row){
+  switch(row?.linkSearchState){
+    case 'REGISTERED_OVERLAPS':return '登録関連の範囲重複あり · 意味一致は未判定'
+    case 'NO_REGISTERED_OVERLAP':return '選択 module の構文範囲で登録関連の重複なし · 仕様不存在は未確認'
+    case 'PARTIAL_LINKS':return '登録関連の一部を表示 · 検索未完了'
+    default:return '関連検索は未完了 · 仕様不存在は未確認'
+  }
+}
+
 // A bounded, module-local syntax lookup. Registered links are not semantic matches.
 export function renderSignalCompare(host, {snapshotId,profileId,session,artifactId,module,symbol,openSource}) {
   let generation = 0
@@ -22,13 +37,13 @@ export function renderSignalCompare(host, {snapshotId,profileId,session,artifact
       if(ticket!==generation||!host.isConnected)return
       const data=result.data
       host.replaceChildren(element('strong',module+'.'+symbol+' · RTL代入 '+data.total+' 件'),
-        element('p','モジュール内の構文上の代入と登録済み関連です。instance の意味一致は未判定です。'))
+        element('p',reverseCoverageLabel(data.searchCoverage)))
       for(const row of data.items) {
         const section=element('section')
         const jump=element('button','RTL L'+row.span.startLine+' · '+row.symbol)
         jump.onclick=()=>openSource?.(artifactId,row.span.startLine)
         section.append(jump)
-        if(!row.links.length)section.append(element('p','登録済み関連との範囲重複なし。仕様の不存在は未確認です。'))
+        section.append(element('p',reverseLinkLabel(row)))
         for(const link of row.links) {
           const detail=element('details')
           detail.append(element('summary',link.requirementId+' · '+link.traceId+' · '+link.reviewState),
