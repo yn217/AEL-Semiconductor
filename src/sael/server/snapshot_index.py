@@ -134,9 +134,11 @@ def _write(path, snapshot, tables, cancel, force_m2=False):
             _insert(db, table, (dict(r, snapshot_id=sid) for r in tables.get(table, [])), cancel)
             if cancel and cancel():
                 raise IndexBuildError("canceled")
-        for r in tables.get("search_fts", []):
-            db.execute("INSERT INTO search_fts(snapshot_id,entity_id,title,body,identifiers) VALUES(?,?,?,?,?)",
-                       (sid, r["entity_id"], r["title"], r.get("body", ""), r.get("identifiers", "")))
+        # Search projections can dwarf the structured rows. Batch them and
+        # check cancellation between batches just like the other tables.
+        _insert(db, "search_fts", (dict(snapshot_id=sid, entity_id=r["entity_id"], title=r["title"],
+                body=r.get("body", ""), identifiers=r.get("identifiers", ""))
+                for r in tables.get("search_fts", ())), cancel)
         if m2:
             try:
                 populate(db, sid, cancel)

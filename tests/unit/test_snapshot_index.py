@@ -37,6 +37,22 @@ def sids(path):
 
 
 class T(unittest.TestCase):
+    def test_search_projection_cancellation_stops_before_consuming_all_rows(self):
+        si.build_index(self.p, snap("S1"), tables())
+        consumed = []
+
+        def search_rows():
+            for i in range(5000):
+                consumed.append(i)
+                yield dict(entity_id=f"R{i}", title="search")
+
+        data = tables()
+        data["search_fts"] = search_rows()
+        with self.assertRaisesRegex(si.IndexBuildError, "canceled"):
+            si.build_index(self.p, snap("S2"), data, cancel=lambda: len(consumed) >= 1025)
+        self.assertLess(len(consumed), 5000)
+        self.assertEqual(sids(self.p), ["S1"])
+
     def setUp(self):
         self.d = tempfile.TemporaryDirectory()
         self.p = Path(self.d.name) / "index.db"
