@@ -14,12 +14,21 @@ export function auditEvidence(run = {}) {
 
 function flatten(manifest) {
   const result = new Map()
-  for (const key of ['runId','profileId','seed','startedAt','endedAt','provenance','commandArtifactId'])
+  for (const key of ['runId','profileId','seed','startedAt','endedAt','provenance','commandArtifactId',
+    'snapshotId','instanceId','specDigest','rtlDigest','tbDigest','timebase','clockDomain',
+    'compileConfiguration','elaborationConfiguration','test','exitStatus','artifactDigest','collectionScope',
+    'synthetic'])
     result.set(key, manifest?.[key])
   for (const key of ['name','version']) result.set('tool.' + key, manifest?.tool?.[key])
   for (const key of Object.keys(manifest?.inputs || {}).sort())
     result.set('inputs.' + key, manifest.inputs[key])
   return result
+}
+
+function stable(value){
+  if(Array.isArray(value))return value.map(stable)
+  if(value&&typeof value==='object')return Object.fromEntries(Object.keys(value).sort().map(k=>[k,stable(value[k])]))
+  return value
 }
 
 export function compareEvidenceRuns(a, b) {
@@ -29,7 +38,7 @@ export function compareEvidenceRuns(a, b) {
     const x = left.get(key), y = right.get(key)
     const missing = x == null || y == null
     return {key, left:x, right:y, state:missing ? 'unknown' :
-      JSON.stringify(x) === JSON.stringify(y) ? 'same' : 'changed'}
+      JSON.stringify(stable(x)) === JSON.stringify(stable(y)) ? 'same' : 'changed'}
   })
 }
 

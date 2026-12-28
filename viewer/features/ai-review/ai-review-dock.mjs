@@ -2,6 +2,7 @@ import {renderAiEvidenceComparison} from './ai-judgment-evidence.mjs'
 import {aiDockPlacement,aiDockAvailableWidth,clampAiDockSize} from './ai-dock-placement.mjs'
 import {renderJudgmentList} from './ai-judgment-list.mjs'
 import {createAiReviewSelection} from './ai-review-selection.mjs'
+import {createAiDecisionSession} from './ai-judgment-evidence.mjs'
 // Read-only list of AI judgments and their grounds. No input fields, no network
 // access and no approval path; results stay in this page session.
 export function setupAiReviewDock(toggle,workspace,{snapshot,openEvidence}){
@@ -10,10 +11,16 @@ export function setupAiReviewDock(toggle,workspace,{snapshot,openEvidence}){
   toggle.setAttribute('aria-controls',panel.id);toggle.setAttribute('aria-expanded','false')
   const area=workspace.parentElement, results=new Map()
   const selection=createAiReviewSelection(snapshot,openEvidence)
-  window.addEventListener('sael:permission-revoked',()=>selection.revoke(),{once:true})
+  const decisions=createAiDecisionSession()
+  let revoked=false
+  window.addEventListener('sael:permission-revoked',()=>{
+    revoked=true;selection.revoke();decisions.clear();results.clear();panel.replaceChildren();panel.hidden=true
+    toggle.setAttribute('aria-expanded','false')
+  },{once:true})
   let splitterEl=null
   area.after(panel)
   let requirement=null, pinned=null, follow=true, preferredPlacement='right', placement='bottom', maximized=false, size=240, rightSize=280
+  let sourceFirst=false, revealed=new Set()
   const node=(tag,text)=>{const el=document.createElement(tag);el.textContent=text;return el}
   const button=(text,fn)=>{const el=node('button',text);el.onclick=fn;return el}
   const key=id=>[snapshot.snapshotId,snapshot.profileId,id].join('/')
@@ -61,14 +68,23 @@ export function setupAiReviewDock(toggle,workspace,{snapshot,openEvidence}){
     followButton.setAttribute('aria-pressed',String(follow))
     const task=button('AI実行の範囲を確認',()=>document.getElementById('ai-open')?.click())
     task.title='別の実行画面で送信先と範囲を確認します。ここでは送信しません。'
-    header.append(title,right,bottom,maximize,followButton,task,close)
+    const sourceMode=button(sourceFirst?'原文先行 ON':'原文先行 OFF',()=>{
+      sourceFirst=!sourceFirst;revealed.clear();render()
+    })
+    sourceMode.setAttribute('aria-pressed',String(sourceFirst))
+    header.append(title,right,bottom,maximize,followButton,sourceMode,task,close)
     const content=node('div','');content.className='ai-dock-content'
     const scope=currentKey(), rows=results.get(scope)||[]
     const revision=selection.revision()
     const evidence=(finding,result)=>selection.open(revision,finding,result)
     content.append(node('p',follow?'対象 · '+(requirement?.id||'未選択'):'固定対象 · '+scope.split('/').at(-1)))
-    if(rows.length)content.append(renderAiEvidenceComparison(document,rows,{onEvidence:evidence}))
-    content.append(renderJudgmentList(document,rows,{onEvidence:evidence}))
+    if(sourceFirst&&!revealed.has(scope)&&rows.length){
+      content.append(node('p','主作業領域の原文と根拠を先に確認してください。'))
+      content.append(button('AI判断を表示',()=>{revealed.add(scope);render()}))
+    }else{
+      if(rows.length)content.append(renderAiEvidenceComparison(document,rows,{onEvidence:evidence,session:decisions}))
+      content.append(renderJudgmentList(document,rows,{onEvidence:evidence}))
+    }
     const splitter=node('div','');splitter.className='ai-dock-splitter';splitter.tabIndex=0
     splitter.setAttribute('role','separator');splitter.setAttribute('aria-label','AI判断パネルの寸法')
     splitter.setAttribute('aria-orientation',placement==='right'?'vertical':'horizontal')
@@ -108,8 +124,8 @@ export function setupAiReviewDock(toggle,workspace,{snapshot,openEvidence}){
     if(splitterEl)syncSplitter(splitterEl)
     if(commit)save()
   }
-  function show(){panel.hidden=false;toggle.setAttribute('aria-expanded','true');layout();render()}
-  toggle.onclick=()=>panel.hidden?(show()):(()=>{panel.hidden=true;toggle.setAttribute('aria-expanded','false')})()
+  function show(){if(revoked)return;panel.hidden=false;toggle.setAttribute('aria-expanded','true');layout();render()}
+  toggle.onclick=()=>revoked?null:panel.hidden?(show()):(()=>{panel.hidden=true;toggle.setAttribute('aria-expanded','false')})()
   function refreshLayout(){
     if(panel.hidden)return
     const wasRight=placement==='right'
@@ -124,8 +140,9 @@ export function setupAiReviewDock(toggle,workspace,{snapshot,openEvidence}){
   new MutationObserver(scheduleLayout).observe(workspace,{attributes:true,attributeFilter:['class']})
   window.addEventListener('resize',scheduleLayout)
   window.addEventListener('sael:ai-review',({detail:result})=>{
-    if(!result||result.snapshotId!==snapshot.snapshotId||result.profileId!==snapshot.profileId||!result.requirementId)return
+    if(revoked||!result||result.snapshotId!==snapshot.snapshotId||result.profileId!==snapshot.profileId||!result.requirementId)return
     const scope=key(result.requirementId), rows=results.get(scope)||[]
+    revealed.delete(scope)
     results.delete(scope);results.set(scope,[...rows.filter(r=>r.inputDigest!==result.inputDigest||
       r.taskId!==result.taskId||r.modelId!==result.modelId),result].slice(-20))
     if(results.size>20)results.delete(results.keys().next().value)

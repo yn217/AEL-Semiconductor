@@ -1,3 +1,5 @@
+import {mountComparisonLayout} from '../features/workflow/comparison-layout.mjs'
+
 // Guided SEC-028 inspection. All decisions remain explicit, server-validated actions.
 export function mountChangeImpactPanel(container,request){
   const panel=document.createElement('details')
@@ -17,7 +19,7 @@ export function mountChangeImpactPanel(container,request){
     </fieldset>
     <nav><button data-prev disabled>前</button> <span data-position></span> <button data-next disabled>次</button></nav>
     <div data-rows style="max-height:18rem;overflow:auto"></div>
-    <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.6rem">
+    <div data-compare>
       <section><strong data-old-label>旧版</strong><pre data-before style="white-space:pre-wrap;max-height:20rem;overflow:auto"></pre></section>
       <section><strong data-new-label>新版</strong><pre data-after style="white-space:pre-wrap;max-height:20rem;overflow:auto"></pre></section>
     </div>
@@ -35,6 +37,8 @@ export function mountChangeImpactPanel(container,request){
     <pre data-preview style="white-space:pre-wrap"></pre><button data-confirm disabled>試算内容を確認して記録</button>`
   container.before(panel)
   const el=k=>panel.querySelector('[data-'+k+']')
+  const compare=el('compare')
+  mountComparisonLayout(document,compare,[compare.children[0],compare.children[1]])
   let plan='',state='',offset=0,items=[],nextOffset=null,preview=null,mode='changes',busy=false
   let selected=null,resOffset=0,resNext=null
   const message=s=>{el('status').textContent=s}
@@ -79,6 +83,8 @@ export function mountChangeImpactPanel(container,request){
         [item.targetRef,item.kind,item.action].join(' · '):
         [item.targetRef,item.classification,item.action,item.state].join(' · ')
       b.onclick=()=>run(async()=>{
+        for(const row of rows.querySelectorAll('button'))row.removeAttribute('aria-current')
+        b.setAttribute('aria-current','true')
         clearSelection();invalidate()
         if(mode==='impact'){selected=item;controls()}
         el('detail').textContent=JSON.stringify(item,null,2)

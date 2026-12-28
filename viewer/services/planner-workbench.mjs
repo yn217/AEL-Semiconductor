@@ -45,6 +45,7 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
     '<label>状態 <select data-status-filter><option value="">すべて</option><option>PLANNED</option>'+
     '<option>BLOCKED</option><option>SUPERSEDED</option></select></label><p role="status" data-status></p>'+
     '<div style="display:grid;grid-template-columns:1fr 2fr;gap:1rem"><section>'+
+    '<p data-page-states></p>'+
     '<div class="decision-scroll"><table><thead><tr><th>タスク</th><th>状態</th></tr></thead><tbody></tbody></table></div>'+
     '<nav><button data-prev>前へ</button><span data-page></span><button data-next>次へ</button></nav></section>'+
     '<section><h3>主原文と期待義務</h3><div data-primary></div><h3>補助文脈</h3><div data-context></div>'+
@@ -1412,10 +1413,15 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
       const res=await request('/api/v1/planner-workbench?'+params,{signal:controller.signal,
         headers:{'X-SAEL-Session':snapshot.session||''}})
       const body=await res.json()
+      if(controller.signal.aborted)return
       if(!res.ok)throw Error(body.message||'計画を取得できません')
       const data=body.data
       if(!data.available){$('[data-status]').textContent='計画データベースが未登録です。';return}
       const m=data.meta
+      const counts=new Map()
+      for(const item of data.items)counts.set(item.status,(counts.get(item.status)||0)+1)
+      $('[data-page-states]').textContent='表示ページの計画状態 · '+
+        [...counts].map(([state,n])=>state+' '+n).join(' / ')+' · 実行状態は台帳で確認'
       $('[data-status]').textContent=m.planId+' · 期待義務 '+m.expected+' · shard '+data.storedShards+'/'+m.shardCount+
         ' · タスク '+data.stats.tasks+' · blocked '+data.stats.blocked+
         ' · 推定入力 '+(data.stats.primaryTokens+data.stats.supplementaryTokens)+' · 出力 '+data.stats.outputTokens+
@@ -1432,8 +1438,19 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
         }
         const cell=document.createElement('td');cell.append(choice,item.id);tr.append(cell)
         const state=document.createElement('td');state.textContent=item.status;tr.append(state)
-        tr.tabIndex=0;const choose=()=>{task=item.id;load()}
-        tr.onclick=choose;tr.onkeydown=e=>{if(e.key==='Enter')choose()};$('tbody').append(tr)
+        tr.tabIndex=0;tr.setAttribute('aria-current',String(task===item.id))
+        const choose=()=>{task=item.id;load().then(()=>{
+          const current=$('tbody').querySelector('[aria-current="true"]')
+          current?.focus({preventScroll:true})
+        })}
+        tr.onclick=choose;tr.onkeydown=e=>{
+          if(e.target!==tr||e.isComposing||e.ctrlKey||e.metaKey||e.altKey)return
+          if(e.key==='Enter'){e.preventDefault();choose();return}
+          if(e.key==='ArrowUp'||e.key==='ArrowDown'){
+            const target=e.key==='ArrowUp'?tr.previousElementSibling:tr.nextElementSibling
+            if(target){e.preventDefault();target.focus()}
+          }
+        };$('tbody').append(tr)
       }
       next=data.nextOffset
       $('[data-page]').textContent=data.total?(offset+1)+'–'+Math.min(offset+50,data.total):'0 件'

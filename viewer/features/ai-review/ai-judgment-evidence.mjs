@@ -71,7 +71,8 @@ export function createAiDecisionSession(){
       records.set(key,record);drafts.delete(key)
       return record
     },
-    recorded(key){return records.get(key)}
+    recorded(key){return records.get(key)},
+    clear(){drafts.clear();records.clear();selected=null}
   }
 }
 

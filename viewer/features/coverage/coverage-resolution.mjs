@@ -9,7 +9,7 @@ export function mountCoverageResolution(host,{api,metricId,binding,openTarget=()
   root.append(heading,status,controls,body,actions,detail);host.replaceChildren(root)
   let mode='residual',view='remaining',offset=0,next=null,controller=null,downloadController=null,dead=false
   let choices=[],selected=new Set(),history=[],old=null,group=null,selectedGroups=new Set()
-  let residualReady=false
+  let residualReady=false,residualIndex=-1
   const choose=el('select');choose.setAttribute('aria-label','残件の分類')
   for(const [v,label] of Object.entries({remaining:'承認・除外の残件',unprocessed:'未処理',unmet:'指標未達',
     unapproved:'未承認',excluded:'承認済み除外',all:'元の分母全体'})){
@@ -31,6 +31,13 @@ export function mountCoverageResolution(host,{api,metricId,binding,openTarget=()
   const prev=button('前へ',()=>{offset=Math.max(0,offset-50);load()})
   const following=button('次へ',()=>{if(next!=null){offset=next;load()}})
   const previewButton=button('選択対象の再処理をプレビュー',()=>preview())
+  const nextResidual=button('ページ内の次の残件',()=>{
+    const targets=[...body.querySelectorAll('[data-residual-target]')]
+    if(!targets.length)return
+    residualIndex=(residualIndex+1)%targets.length
+    const target=targets[residualIndex]
+    target.focus();target.scrollIntoView({block:'nearest'})
+  })
   const clear=button('選択を解除',()=>{selected.clear();updateActions();load()})
   const csv=button('表示条件を CSV 出力',async()=>{
     if(!downloadCsv||mode!=='residual')return
@@ -47,12 +54,13 @@ export function mountCoverageResolution(host,{api,metricId,binding,openTarget=()
     finally{if(!signal.aborted)csv.disabled=false}
   })
   csv.hidden=!downloadCsv
-  actions.append(prev,following,previewButton,clear,csv)
+  actions.append(prev,following,nextResidual,previewButton,clear,csv)
   function updateActions(){
     previewButton.disabled=mode!=='residual'||!residualReady||!selected.size
     previewButton.textContent='再処理プレビュー ('+selected.size+'/200)'
     clear.disabled=!selected.size
     csv.hidden=!downloadCsv||mode!=='residual'
+    nextResidual.disabled=mode!=='residual'||!body.querySelector('[data-residual-target]')
   }
   function begin(){controller?.abort();downloadController?.abort();csv.disabled=false
     controller=new AbortController();return controller.signal}
@@ -78,6 +86,7 @@ export function mountCoverageResolution(host,{api,metricId,binding,openTarget=()
   async function load(){
     const signal=begin();status.textContent='取得中…';next=null;prev.disabled=following.disabled=true
     residualReady=false
+    residualIndex=-1
     detail.replaceChildren()
     updateActions()
     try{
@@ -125,9 +134,12 @@ export function mountCoverageResolution(host,{api,metricId,binding,openTarget=()
           check.disabled=x.approved||x.excluded||!data.fresh||['UNKNOWN','SUPERSEDED'].includes(data.denominatorState)
           check.onchange=()=>{if(check.checked&&selected.size>=200){check.checked=false;status.textContent='選択は200件までです。';return}
             if(check.checked)selected.add(x.id);else selected.delete(x.id);updateActions()}
-          cell(r,check);cell(r,button(x.id,()=>openTarget(x.id,x.refs)))
+          const target=button(x.id,()=>openTarget(x.id,x.refs))
+          if(!x.approved&&!x.excluded)target.dataset.residualTarget=''
+          cell(r,check);cell(r,target)
           cell(r,JSON.stringify(x.states));cell(r,x.refs.join(', ')+(x.refCount>x.refs.length?' …':'')||'—');b.append(r)
         }
+        updateActions()
       }
     }catch(error){if(!signal.aborted)status.textContent=error.message+' · 再取得できます。'}
   }

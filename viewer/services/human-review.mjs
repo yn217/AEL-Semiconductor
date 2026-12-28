@@ -2,6 +2,7 @@ import {statusBadge} from '../components/status-badge.mjs'
 import {renderReviewEvidenceChecklist} from './review-evidence-checklist.mjs'
 import {createReviewDraftHistory} from './review-draft-history.mjs'
 import {restoreDecisionFocus} from '../components/accessibility.mjs'
+import {mountComparisonLayout} from '../features/workflow/comparison-layout.mjs'
 
 // Preserve the page's target order across decisions. A following page must be
 // captured before committing at the boundary, while the policy is unchanged.
@@ -47,7 +48,7 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
     '<label>範囲 <select data-scope></select></label> <label>指標 <select data-metric></select></label> '+
     '<button data-load>取得</button> <button data-summary-read>全義務の集計</button>'+
     '<p data-summary role="status"></p><p role="status" data-status></p>'+
-    '<div style="display:grid;grid-template-columns:1fr 1fr;gap:1rem"><section style="max-height:50vh;overflow:auto">'+
+    '<div data-review-layout style="display:grid;grid-template-columns:1fr 1fr;gap:1rem"><section style="max-height:50vh;overflow:auto">'+
     '<p>一覧内の上下キーで対象を移動できます。</p><div data-list></div><button data-prev>前のページ</button> <button data-next>次のページ</button></section>'+
     '<section><nav aria-label="レビュー対象の移動"><button data-item-prev>前の対象</button> <button data-item-next>次の対象</button></nav>'+
     '<p data-followup role="status"></p><details><summary>対象の詳細</summary><pre data-detail style="white-space:pre-wrap;max-height:180px;overflow:auto"></pre></details><div data-evidence></div>'+
@@ -71,6 +72,8 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
     '<button data-gate-read>根拠を確認</button><pre data-gate-detail></pre></section>'
   document.body.append(d)
   const $=s=>d.querySelector(s), status=$('[data-status]'), sc=$('[data-scope]'), metric=$('[data-metric]')
+  const panes=$('[data-review-layout]')
+  mountComparisonLayout(document,panes,[...panes.children])
   let offset=0,next=null,chosen,chosenKey,token,seq=0,previewSeq=0,metricSeq=0,itemIndex=-1
   const drafts=new Map()
   const history=createReviewDraftHistory()

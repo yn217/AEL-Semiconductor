@@ -8,7 +8,7 @@ export function mountComparisonLayout(doc, host, panes, {labels=['左右分割',
     split=value
     host.dataset.split=value
     host.style.display='grid'
-    host.style.gridTemplateColumns=value==='horizontal'?'repeat(2,minmax(0,1fr))':'minmax(0,1fr)'
+    host.style.gridTemplateColumns=value==='horizontal'?'repeat('+panes.length+',minmax(0,1fr))':'minmax(0,1fr)'
     host.style.gap='0.75rem'
     for(const pane of panes){
       pane.style.minWidth='0'

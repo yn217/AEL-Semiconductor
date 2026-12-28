@@ -34,7 +34,12 @@ export function setupSignalDataflow({button,context,request,openSource}){
     pathSelect.value=selected
     mountSignalDataflowView({root:body,doc,diagram:{nodes:[],edges:[]},path,
       selectedDependencyRefs:new Set(selected?[selected]:[]),operationLog:log,
-      snapshotId:context().snapshotId,profileId:context().profileId,onSource:async span=>{
+      snapshotId:context().snapshotId,profileId:context().profileId,onTrace:(ep,selection)=>{
+        const c=context()
+        if(c.snapshotId!==path.snapshotId||c.profileId!==path.profileId)return
+        void load({...query,instanceRef:ep.instanceRef,signalRef:ep.signalRef,selection,
+          direction:direction.value},new Set(),true)
+      },onSource:async span=>{
         try{await openSource(span);log.push('原文へ '+span.artifactId);dialog.close()}
         catch(error){status.textContent=error.message}
       }})

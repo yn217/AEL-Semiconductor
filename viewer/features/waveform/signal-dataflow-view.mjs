@@ -1,10 +1,10 @@
 // DOM view for the signal path overlay (docs/75 §6.3). Renders lists only; it never draws wiring.
-import {overlayPath,editorConnection,endpointKey} from './signal-dataflow.mjs'
+import {overlayPath,editorConnection,endpointKey,endpointTraceSelection} from './signal-dataflow.mjs'
 
 const UNDECIDED='未判定'
 const label=v=>v==='unknown'||!v?UNDECIDED:v
 
-export function mountSignalDataflowView({root,doc,diagram,path,snapshotId,profileId,onSource,operationLog=[],selectedDependencyRefs}){
+export function mountSignalDataflowView({root,doc,diagram,path,snapshotId,profileId,onSource,onTrace,operationLog=[],selectedDependencyRefs}){
   const el=(tag,attrs={},text)=>{
     const n=doc.createElement(tag)
     for(const [k,v] of Object.entries(attrs))n.setAttribute(k,v)
@@ -42,11 +42,16 @@ export function mountSignalDataflowView({root,doc,diagram,path,snapshotId,profil
   const seen=new Set()
   for(const dep of path?.edges||[]){
     for(const ep of [dep.fromEndpoint,dep.toEndpoint]){
-      const key=endpointKey(ep)
-      if(!key||seen.has(key))continue
-      seen.add(key)
+      const key=endpointKey(ep), identity=JSON.stringify([key,ep?.range,ep?.dynamic,ep?.reversed])
+      if(!key||seen.has(identity))continue
+      seen.add(identity)
       const row=el('li',{'data-endpoint-id':key},key)
       if(ep?.range)row.append(el('span',{'data-slice':ep.range.join(':')},' ['+ep.range.join(':')+']'))
+      const selection=endpointTraceSelection(ep)
+      if(onTrace&&selection){
+        const trace=el('button',{},'この信号から追跡')
+        trace.type='button';trace.onclick=()=>onTrace(ep,selection);row.append(trace)
+      }
       endpoints.append(row)
     }
     for(const guard of dep.guardRefs||[])

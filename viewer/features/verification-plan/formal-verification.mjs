@@ -1,3 +1,5 @@
+import {mountComparisonLayout} from '../workflow/comparison-layout.mjs'
+
 // View model for docs/60 §9.3: formal counterexample, assumptions, property and result side by side.
 // Formal (solver) steps and simulated waveform samples are kept in separate lanes and never merged.
 // Interpret only the solver's recorded interpretation, with its model scope.
@@ -145,7 +147,7 @@ export function setupLocalFormal({request,snapshot}){
     '<details><summary>モデルを登録</summary><p>types、evidence、assumptions、obligations、approximation を明示してください。</p>'+
     '<textarea data-spec rows="8" style="width:100%" placeholder="形式モデル JSON"></textarea>'+
     '<button data-evidence>原文根拠を確認</button> <button data-preview>モデルを確認</button> <button data-save disabled>保存</button></details>'+
-    '<div style="display:grid;grid-template-columns:minmax(160px,1fr) minmax(180px,1fr) minmax(260px,2fr);gap:.7rem">'+
+    '<div data-local-compare style="display:grid;grid-template-columns:minmax(160px,1fr) minmax(180px,1fr) minmax(260px,2fr);gap:.7rem">'+
     '<section><h4>モデル</h4><div data-models></div><button data-model-next disabled>次のモデル</button></section>'+
     '<section><h4>検査義務</h4><div data-obligations></div><button data-prev disabled>前へ</button> <button data-next disabled>次へ</button></section>'+
     '<section><h4>原文・形式式</h4><pre data-source style="white-space:pre-wrap;max-height:35vh;overflow:auto"></pre>'+
@@ -171,6 +173,8 @@ export function setupLocalFormal({request,snapshot}){
     '<button data-check-execute>実行する</button> <button data-check-cancel>取り消し</button></section></section></div>'
   document.body.append(dialog)
   const $=k=>dialog.querySelector('[data-'+k+']')
+  const panes=$('local-compare')
+  mountComparisonLayout(document,panes,[...panes.children])
   const node=(tag,text)=>{const n=document.createElement(tag);n.textContent=text;return n}
   const pretty=v=>JSON.stringify(v,null,2)
   let generation=0,editVersion=0,controller=null,model=null,offset=0,modelNext=null,selected=null,preview=null,approval=null

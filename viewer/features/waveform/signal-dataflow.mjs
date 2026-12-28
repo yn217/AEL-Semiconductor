@@ -10,6 +10,16 @@ export function endpointKey(ep){
   return ep?.instanceRef&&signal ? ep.instanceRef+'.'+signal : null
 }
 
+// Reuse only the recorded endpoint identity and selection. Dynamic or unpacked
+// selections cannot be reconstructed as a packed slice.
+export function endpointTraceSelection(ep){
+  if(!ep?.instanceRef||!ep.signalRef||ep.dynamic)return null
+  if(ep.range==null)return {kind:'whole'}
+  if(!Array.isArray(ep.range)||ep.range.length!==2||!ep.range.every(Number.isSafeInteger))return null
+  const [low,high]=ep.range
+  return {kind:'packed_slice',msb:ep.reversed?low:high,lsb:ep.reversed?high:low}
+}
+
 export function overlayPath(diagram,path){
   const nodes=new Set((diagram?.nodes||[]).map(n=>endpointKey(n.endpoint)).filter(Boolean))
   const edgeIndex=new Map()
