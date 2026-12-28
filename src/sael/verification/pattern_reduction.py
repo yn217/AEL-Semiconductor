@@ -219,8 +219,10 @@ def _declared_targets(pattern):
 
 def _checkpoint_conflict(source, survivor, key):
     """Do not replace a known checkpoint with a contradictory or incomplete one."""
-    if 'expectedChecks' not in source or 'expectedChecks' not in survivor:
+    if 'expectedChecks' not in source and 'expectedChecks' not in survivor:
         return False  # legacy exact mappings do not carry a signature
+    if 'expectedChecks' not in source or 'expectedChecks' not in survivor:
+        return True
     if not all(isinstance(p['expectedChecks'], list) and all(isinstance(c, dict) for c in p['expectedChecks'])
                for p in (source, survivor)):
         return True
@@ -239,7 +241,10 @@ def build_merge_proposal(proposal_id, remove_ids, survivor_ids, patterns, scope_
     targets = sorted(set().union(*[_declared_targets(by_id[i]) for i in remove_ids])) if remove_ids else []
     diagnostics = []
     for f in COMBINE_GUARD_FIELDS:
-        if len({repr(by_id[i].get(f)) for i in list(remove_ids) + list(survivor_ids)}) > 1:
+        involved_ids = list(remove_ids) + list(survivor_ids)
+        if any(f not in by_id[i] or by_id[i][f] is None for i in involved_ids):
+            diagnostics.append("%s is missing; unresolved, no silent merge" % f)
+        elif len({repr(by_id[i].get(f)) for i in involved_ids}) > 1:
             diagnostics.append("%s differs or is unresolved; no silent merge" % f)
     involved = list(remove_ids) + list(survivor_ids)
     units = {by_id[i].get("costUnit") for i in involved}
@@ -263,7 +268,10 @@ def build_merge_proposal(proposal_id, remove_ids, survivor_ids, patterns, scope_
         if found:
             survivor_refs = set(_cover_refs(by_id[found], key, ("sourceRefs",)))
             source_refs = {r for i in source_ids for r in _cover_refs(by_id[i], key, ("sourceRefs",))}
-            if survivor_refs and source_refs and survivor_refs != source_refs:
+            if not survivor_refs or not source_refs:
+                diagnostics.append("spec evidence missing for %s; unknown, not merged" % key)
+                found = None
+            elif survivor_refs != source_refs:
                 diagnostics.append("evidence refs differ for %s; not merged" % key)
                 found = None
         if found and source_valid and not diagnostics:

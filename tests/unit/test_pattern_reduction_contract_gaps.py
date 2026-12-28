@@ -62,7 +62,8 @@ class UnjudgedTest(unittest.TestCase):
 class NoSilentMergeTest(unittest.TestCase):
     def _pats(self, field, other):
         base = dict(profileId="p", signatureVersion="1", resetAssumption="r", transactionId="t",
-                    resourceCoordinate="c", terminationCondition="e", cost=1, covers=["o1"])
+                    resourceCoordinate="c", terminationCondition="e", cost=1,
+                    covers=[dict(key="o1", basis="exact", sourceRefs=["spec#1"])])
         return [dict(base, id="OLD"), dict(base, id="NEW", **{field: other})]
 
     def test_mismatches_block(self):
@@ -102,7 +103,10 @@ class RatesTest(unittest.TestCase):
 
 class CasTest(unittest.TestCase):
     def setUp(self):
-        self.pats = [dict(id="OLD", cost=2, covers=["o1"]), dict(id="NEW", cost=1, covers=["o1"])]
+        cover = [dict(key="o1", basis="exact", sourceRefs=["spec#1"])]
+        guard = dict(profileId="p", signatureVersion="1", resetAssumption="r", transactionId="t",
+                     resourceCoordinate="c", terminationCondition="e", costUnit="case")
+        self.pats = [dict(guard, id="OLD", cost=2, covers=cover), dict(guard, id="NEW", cost=1, covers=cover)]
         self.state = dict(version=3, patterns=["OLD", "NEW"], aliases={})
         self.prop = build_merge_proposal("M", ["OLD"], ["NEW"], self.pats, "dg")
 

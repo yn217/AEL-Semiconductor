@@ -56,11 +56,17 @@ class ReductionTest(unittest.TestCase):
             greedy_reduce(["k"], [], mandatory=["nope"])
 
     def test_merge_proposal(self):
-        pats = [dict(id="OLD", profileId="p", cost=3, covers=["o1", "o2"]),
-                dict(id="NEW", profileId="p", cost=2, covers=["o1", dict(key="o2", basis="approved_equivalence")]),
-                dict(id="NEW2", profileId="p", cost=2,
-                     covers=["o1", dict(key="o2", basis="approved_equivalence", approved=True)]),
-                dict(id="OTHER", profileId="q", cost=1, covers=["o1", "o2"])]
+        def ex(k, **kw):
+            return dict(key=k, basis="exact", sourceRefs=["spec#1"], **kw)
+        guard = dict(signatureVersion="1", resetAssumption="r", transactionId="t", resourceCoordinate="c",
+                     terminationCondition="e", costUnit="case")
+        pats = [dict(guard, id="OLD", profileId="p", cost=3, covers=[ex("o1"), ex("o2")]),
+                dict(guard, id="NEW", profileId="p", cost=2,
+                     covers=[ex("o1"), dict(key="o2", basis="approved_equivalence", sourceRefs=["spec#1"])]),
+                dict(guard, id="NEW2", profileId="p", cost=2,
+                     covers=[ex("o1"), dict(key="o2", basis="approved_equivalence", approved=True,
+                                            sourceRefs=["spec#1"])]),
+                dict(guard, id="OTHER", profileId="q", cost=1, covers=[ex("o1"), ex("o2")])]
         m = build_merge_proposal("M1", ["OLD"], ["NEW"], pats, "dg")
         self.assertEqual((m["unmatchedTargets"], m["approvable"]), (["o2"], False))
         m = build_merge_proposal("M2", ["OLD"], ["NEW2"], pats, "dg")

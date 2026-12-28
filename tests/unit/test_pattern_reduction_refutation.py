@@ -17,9 +17,14 @@ def checkpoint(assignments):
 
 
 def patterns():
-    return [dict(id="OLD", profileId="p", cost=3,
-                 covers=[dict(key="o1", basis="exact", sourceRefs=["spec#1"], evidenceRefs=["ev-old"]), "o2"]),
-            dict(id="NEW", profileId="p", cost=2, covers=["o1", "o2"])]
+    guard = dict(profileId="p", signatureVersion="1", resetAssumption="r", transactionId="t",
+                 resourceCoordinate="c", terminationCondition="e", costUnit="case")
+    return [dict(guard, id="OLD", cost=3,
+                 covers=[dict(key="o1", basis="exact", sourceRefs=["spec#1"], evidenceRefs=["ev-old"]),
+                         dict(key="o2", basis="exact", sourceRefs=["spec#1"])]),
+            dict(guard, id="NEW", cost=2,
+                 covers=[dict(key="o1", basis="exact", sourceRefs=["spec#1"]),
+                         dict(key="o2", basis="exact", sourceRefs=["spec#1"])])]
 
 
 class RefutationGateTest(unittest.TestCase):
