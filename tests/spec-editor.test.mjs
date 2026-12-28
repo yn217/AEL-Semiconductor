@@ -54,6 +54,7 @@ test('diff view reports unknown impact; digest change => no auto merge',()=>{
   const d=diffView({oldText:'a',candidate:'b',impact:{requirements:['R1']}})
   assert.deepEqual(d.requirements,['R1']);assert.equal(d.anchors,'unknown')
   assert.equal(threeWay({baseDigest:'x',currentDigest:'x'}).conflict,false)
+  assert.equal(threeWay({}).reason,'digest_unknown')
   const t=threeWay({base:'a',theirs:'b',mine:'c',baseDigest:'x',currentDigest:'y'})
   assert.equal(t.conflict,true);assert.equal(t.autoMerge,false)
 })

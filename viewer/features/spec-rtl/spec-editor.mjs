@@ -604,6 +604,8 @@ export function diffView({oldText,candidate,impact={}}){
 }
 
 export function threeWay({base,theirs,mine,baseDigest,currentDigest}){
+  if(typeof baseDigest!=='string'||!baseDigest||typeof currentDigest!=='string'||!currentDigest)
+    return {conflict:true,autoMerge:false,reason:'digest_unknown',base,theirs,mine}
   if(baseDigest===currentDigest)return {conflict:false}
   return {conflict:true,autoMerge:false,base,theirs,mine}
 }
