@@ -226,8 +226,14 @@ class FailureViewTest(unittest.TestCase):
         base = dict(SC, failureRef="F", reviewState="approved", observedMismatchRefs=["M"])
         cs = [dict(base, id="1"), dict(base, id="2", missingEvidenceRefs=["log"]),
               dict(base, id="3", observedMismatchRefs=[]), dict(base, id="4", reviewState="draft")]
-        got = [c["displayState"] for c in build_view(S, [fail()], [], cs)["causalCandidates"]]
+        got = [c["displayState"] for c in build_view(S, [fail(id="F")], [dict(id="M", runId="RUN-2", eventTime=5, **SC)], cs)["causalCandidates"]]
         self.assertEqual(got, ["confirmed", "insufficient_evidence", "insufficient_evidence", "unreviewed"])
+
+    def test_approved_candidate_with_unresolved_refs_is_unresolved(self):
+        base = dict(SC, reviewState="approved", observedMismatchRefs=["M"], failureRef="F", missingEvidenceRefs=[])
+        cs = [dict(base, id="1", failureRef="NO-SUCH"), dict(base, id="2", observedMismatchRefs=["NO-SUCH"])]
+        got = [c["displayState"] for c in build_view(S, [fail(id="F")], [dict(id="M", runId="RUN-2", eventTime=5, **SC)], cs)["causalCandidates"]]
+        self.assertEqual(got, ["unresolved", "unresolved"])
 
     def test_other_run_and_profile_not_mixed_and_history_kept(self):
         v = build_view(S, [fail("RUN-1"), fail(), fail(profileId="other")],

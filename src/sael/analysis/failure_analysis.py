@@ -342,12 +342,17 @@ def build_view(session, failures, mismatches, candidates, margin=10):
         top = min(m["eventTime"] for m in timed)
         first = dict(state="observed", eventTime=top,
                      mismatchRefs=sorted(m["id"] for m in timed if m["eventTime"] == top))
+    same_ids = {m.get("id") for m in same}
+    reported_refs = {ref for e in reported for ref in (e.get("id"), e["checkpointRef"]) if ref}
     cands = []
     for c in candidates:
         if not in_scope(c) or c.get("runId", run) != run or str(c.get("provenance") or "").lower() in ("demo", "synthetic"):
             excluded.append(c)
             continue
         state = candidate_state(c)
+        resolved = c.get("failureRef") in reported_refs and set(c.get("observedMismatchRefs") or ()) <= same_ids
+        if state == "confirmed" and not resolved:
+            state = "unresolved"
         cands.append(dict(c, displayState=state, displayLabel="確定(承認済)" if state == "confirmed" else "仮説"))
     reported_rows = [_failure_row(e) for e in reported]
     return dict(sessionId=session["id"], snapshotId=session["snapshotId"], profileId=session["profileId"],
