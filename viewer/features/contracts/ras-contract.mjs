@@ -3,6 +3,7 @@ const LABEL = { match: "一致", mismatch: "不一致", unknown: "unknown" };
 
 export function rasRowsModel(result) {
   const section = (items) => items.map((it) => ({
+    id: it.id ?? null, anchorRef: it.anchorRef ?? null, span: it.span ?? null,
     run: it.run, targetRef: it.targetRef, stale: !!it.stale,
     applicability: it.applicability ?? 'unknown', execution: it.execution ?? 'unknown',
     expectedClass: it.expectedClass ?? 'unknown',
@@ -18,14 +19,16 @@ function describeFinding(f) {
   return [f.code, ...where].join(" ");
 }
 
-export function renderRasComparison(doc, host, result, onAnchor = () => {}) {
+export function renderRasComparison(doc, host, result, onAnchor = () => {}, onSelect = () => {}) {
   const model = rasRowsModel(result);
   host.replaceChildren();
+  let selectedTable = null;
   for (const [name, items] of [["control", model.controls], ["injection", model.injections]]) {
     const sec = doc.createElement("section");
     sec.dataset.rasSection = name;
     for (const it of items) {
       const table = doc.createElement("table");
+      table.dataset.id = it.id ?? "";
       table.dataset.targetRef = it.targetRef ?? "";
       table.dataset.run = it.run ?? "";
       table.dataset.applicability = it.applicability;
@@ -34,6 +37,13 @@ export function renderRasComparison(doc, host, result, onAnchor = () => {}) {
       const head = doc.createElement("thead"), summary = doc.createElement("tr"), title = doc.createElement("th");
       title.textContent = `${it.targetRef ?? '対象未判定'} · ${it.run ?? '実行記録なし'} · 適用性: ${it.applicability} · 実行証跡: ${it.execution} · 期待分類: ${it.expectedClass}${it.stale ? ' · 版違い' : ''}`;
       summary.append(title); head.append(summary); table.append(head);
+      summary.onclick = () => {
+        if (selectedTable) selectedTable.dataset.selected = "";
+        selectedTable = table;
+        table.dataset.selected = "true";
+        onSelect({ id: it.id, run: it.run, targetRef: it.targetRef, stale: it.stale,
+          anchorRef: it.stale ? null : it.anchorRef, span: it.stale ? null : it.span });
+      };
       for (const r of it.rows) {
         const tr = doc.createElement("tr");
         tr.dataset.aspect = r.aspect;
@@ -85,6 +95,9 @@ export function setupRasContract(button, { request, snapshot, currentSnapshot = 
     const asked = currentSnapshot();
     status.textContent = "取得中…";
     dialog.dataset.rasStale = "true";
+    dialog.dataset.selectedId = "";
+    dialog.dataset.selectedAnchor = "";
+    dialog.dataset.selectedSpan = "";
     body.replaceChildren();
     try {
       const response = await request("/api/ras/" + asked, { signal: controller.signal });
@@ -98,6 +111,10 @@ export function setupRasContract(button, { request, snapshot, currentSnapshot = 
       renderRasComparison(document, body, data, id => {
         if (asked !== currentSnapshot()) { status.textContent = '版が変わりました。再読込してください'; return; }
         dialog.close(); onAnchor(id);
+      }, sel => {
+        dialog.dataset.selectedId = sel.id ?? "";
+        dialog.dataset.selectedAnchor = sel.anchorRef ?? "";
+        dialog.dataset.selectedSpan = sel.span ? JSON.stringify(sel.span) : "";
       });
     } catch (error) {
       if (error.name !== "AbortError") { status.textContent = error.message; body.replaceChildren(); }
