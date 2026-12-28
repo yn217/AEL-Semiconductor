@@ -284,7 +284,14 @@ class RequeueLedger:
 
     def mark_revision(self, new_revision):
         """A new revision invalidates in-flight work; only fresh plans may commit."""
+        if new_revision == self.revision:
+            return
+        self.log('revision_changed', previous=self.revision, current=new_revision,
+                 invalidated=sorted(self.valid | self.approved | self.na))
         self.revision = new_revision
+        self.valid.clear()
+        self.approved.clear()
+        self.na.clear()
         for t in self.tasks.values():
             if t['state'] not in TERMINAL:
                 t['state'] = 'STALE'
@@ -304,7 +311,8 @@ class RequeueLedger:
         t['state'], t['lease'] = 'CANCELLED', None
 
     def independent_passes(self, perspective_key='passId'):
-        return len({t[perspective_key] for t in self.tasks.values() if t['state'] == 'VALIDATED' and t[perspective_key]})
+        return len({t[perspective_key] for t in self.tasks.values()
+                    if t['state'] == 'VALIDATED' and t['revision'] == self.revision and t[perspective_key]})
 
     def stats(self):
         e, rem = len(self.expected), self.remaining()['processing']
@@ -315,6 +323,6 @@ class RequeueLedger:
                 if o in rem:
                     for c in codes:
                         by_reason[c] = by_reason.get(c, 0) + 1
-        return dict(expected=e, covered=done, coverage=done / e if e else 1.0, remaining=len(rem), attempts=self.spent,
+        return dict(expected=e, covered=done, coverage=done / e if e else None, remaining=len(rem), attempts=self.spent,
                     byReason=by_reason, escalated=sorted(t['taskId'] for t in self.tasks.values() if t['state'] == 'ESCALATED'),
-                    complete=not rem)
+                    complete=bool(e) and not rem)
