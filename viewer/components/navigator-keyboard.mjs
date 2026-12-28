@@ -1,3 +1,13 @@
+// Restore the same logical row after a refresh, or the nearest remaining row
+// when that item was removed (for example, from bookmarks).
+export function navigatorFocusIndex(ids, id, previousIndex, edge=0){
+  if(!ids.length)return -1
+  if(edge)return edge>0?0:ids.length-1
+  if(!id)return -1
+  const found=ids.indexOf(id)
+  return found>=0?found:Math.max(0,Math.min(ids.length-1,previousIndex??0))
+}
+
 export function navigatorKeyAction(key,index,rows,{expanded=false,hasChildren=false,tree=true,pageRows=10,hasPrevious=false,hasNext=false}={}){
   if(index<0||index>=rows.length)return null
   if(key==='ArrowLeft'&&tree&&hasChildren&&expanded)return {action:'toggle'}

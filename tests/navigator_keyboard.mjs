@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {navigatorKeyAction as move} from '../viewer/components/navigator-keyboard.mjs'
+import {navigatorKeyAction as move,navigatorFocusIndex} from '../viewer/components/navigator-keyboard.mjs'
 
 const rows=[{depth:0},{depth:1},{depth:2},{depth:1}]
 assert.deepEqual(move('ArrowRight',0,rows,{hasChildren:true,expanded:false}),{action:'toggle'})
@@ -14,4 +14,10 @@ assert.equal(move('ArrowLeft',0,rows,{tree:false}),null)
 assert.deepEqual(move('ArrowDown',3,rows,{hasNext:true}),{action:'page',direction:1})
 assert.deepEqual(move('ArrowUp',0,rows,{hasPrevious:true}),{action:'page',direction:-1})
 assert.deepEqual(move('PageDown',2,rows,{pageRows:2,hasNext:true}),{action:'page',direction:1})
+assert.equal(navigatorFocusIndex(['a','b','c'],'b',0),1)
+assert.equal(navigatorFocusIndex(['a','c'],'b',1),1)
+assert.equal(navigatorFocusIndex(['a'],'b',9),0)
+assert.equal(navigatorFocusIndex([], 'b', 1),-1)
+assert.equal(navigatorFocusIndex(['a','b'],null,0,-1),1)
+assert.equal(navigatorFocusIndex(['a','b'],null,0),-1)
 console.log('navigator keyboard: ok')

@@ -1,6 +1,6 @@
 import {setStatus} from './accessibility.mjs'
 import {navigatorDefault,navigatorWidth} from '../state/workspace-layout.mjs'
-import {navigatorKeyAction} from './navigator-keyboard.mjs'
+import {navigatorKeyAction,navigatorFocusIndex} from './navigator-keyboard.mjs'
 export function setupWorkNavigator(worker,project,profile,getCurrent,openItem){
   const panel=document.getElementById('work-navigator'), toggle=document.getElementById('navigator-toggle')
   const storage='sael.navigator.'+project+'.'+profile
@@ -10,7 +10,7 @@ export function setupWorkNavigator(worker,project,profile,getCurrent,openItem){
   let open=defaultState==='unknown'?innerWidth>=1600:defaultState==='open'
   try{const saved=localStorage.getItem(storage+'.open');if(saved!==null)open=saved==='1'}catch{}
   if(innerWidth<1280)open=false
-  let tab='spec', selected=null, ticket=0, timer=0, result=null, pendingFocus=null, pendingEdge=0
+  let tab='spec', selected=null, ticket=0, timer=0, result=null, pendingFocus=null, pendingIndex=0, pendingEdge=0
   const states=new Map()
   function state(){
     if(!states.has(tab))states.set(tab,{term:'',start:0,collapsed:new Set()})
@@ -50,7 +50,9 @@ export function setupWorkNavigator(worker,project,profile,getCurrent,openItem){
   function refresh(reveal=null){
     if(!open)return
     const focused=document.activeElement?.closest?.('[data-navigator-id]')
-    if(focused&&list.contains(focused))pendingFocus=focused.dataset.navigatorId
+    if(focused&&list.contains(focused)){
+      pendingFocus=focused.dataset.navigatorId;pendingIndex=Number(focused.dataset.navigatorIndex)
+    }
     else if(document.activeElement!==document.body)pendingFocus=null
     const s=state(), request=++ticket
     for(const button of tabs.children)button.setAttribute('aria-pressed',String(button.dataset.tab===tab))
@@ -86,7 +88,7 @@ export function setupWorkNavigator(worker,project,profile,getCurrent,openItem){
         expand.textContent=s.collapsed.has(row.id)?'▸':'▾'
         expand.setAttribute('aria-label',row.id+' の展開切替')
         expand.setAttribute('aria-expanded',String(!s.collapsed.has(row.id)))
-        expand.onclick=()=>{if(s.collapsed.has(row.id))s.collapsed.delete(row.id);else s.collapsed.add(row.id);s.start=0;refresh()}
+        expand.onclick=()=>{if(s.collapsed.has(row.id))s.collapsed.delete(row.id);else s.collapsed.add(row.id);refresh()}
         line.append(expand)
       }
       const item=document.createElement('button')
@@ -101,7 +103,8 @@ export function setupWorkNavigator(worker,project,profile,getCurrent,openItem){
       star.setAttribute('aria-pressed',String(marked))
       star.onclick=()=>{
         bookmarks=marked?bookmarks.filter(id=>id!==row.id):[...bookmarks,row.id]
-        save();if(tab==='bookmarks'&&state().start>=bookmarks.length)state().start=0
+        save();if(tab==='bookmarks'&&state().start>=bookmarks.length)
+          state().start=Math.max(0,Math.floor((bookmarks.length-1)/60)*60)
         refresh()
       }
       line.append(item,star);fragment.append(line)
@@ -109,8 +112,8 @@ export function setupWorkNavigator(worker,project,profile,getCurrent,openItem){
     list.replaceChildren(fragment);list.scrollTop=0
     list.setAttribute('role',tree?'tree':'list');list.setAttribute('aria-label','ナビゲータの項目')
     if((pendingFocus||pendingEdge)&&document.activeElement===document.body){
-      const target=pendingEdge?(pendingEdge>0?list.firstElementChild:list.lastElementChild):
-        [...list.children].find(line=>line.dataset.navigatorId===pendingFocus)
+      const index=navigatorFocusIndex([...list.children].map(line=>line.dataset.navigatorId),pendingFocus,pendingIndex,pendingEdge)
+      const target=list.children[index]
       if(target){list.firstElementChild.tabIndex=-1;target.tabIndex=0;target.focus()}
     }
     pendingFocus=null;pendingEdge=0
