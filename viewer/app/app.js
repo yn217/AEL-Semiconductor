@@ -1215,7 +1215,7 @@ function appendObserved(item){
     for(const ref of item.anchors)append(approved,item.from.fieldId||'',ref.anchorId)
   }
 }
-const windowReads=createSharedReads(32)
+const windowReads=createSharedReads(32,64)
 window.addEventListener('sael:permission-revoked',()=>windowReads.clear())
 function fetchWindow(id,signal){
   return windowReads.run(id,sharedSignal=>loadWindow(id,sharedSignal),signal)

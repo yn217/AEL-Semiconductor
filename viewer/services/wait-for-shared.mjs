@@ -21,30 +21,42 @@ export function waitForShared(promise,signal){
 
 // Share only in-flight work. Each consumer can cancel independently; the
 // underlying request is cancelled once nobody is waiting for it.
-export function createSharedReads(capacity=32){
-  if(!Number.isSafeInteger(capacity)||capacity<1)throw new RangeError('Invalid capacity')
-  const flights=new Map(),active=new Set()
+export function createSharedReads(capacity=32,maxQueued=0){
+  if(!Number.isSafeInteger(capacity)||capacity<1||!Number.isSafeInteger(maxQueued)||maxQueued<0)
+    throw new RangeError('Invalid capacity')
+  const flights=new Map(),active=new Set(),queue=new Map()
   const aborted=()=>new DOMException('Aborted','AbortError')
   function clear(){
     for(const flight of active)flight.controller.abort()
+    for(const flight of queue.values()){
+      flight.controller.abort();flight.reject(aborted())
+    }
+    queue.clear()
     flights.clear()
+  }
+  function pump(){
+    while(active.size<capacity&&queue.size){
+      const [key,flight]=queue.entries().next().value
+      queue.delete(key);active.add(flight)
+      const finish=()=>{
+        flight.settled=true;active.delete(flight)
+        if(flights.get(key)===flight)flights.delete(key)
+        pump()
+      }
+      Promise.resolve().then(()=>{
+        if(flight.controller.signal.aborted)throw aborted()
+        return flight.load(flight.controller.signal)
+      }).then(value=>{flight.resolve(value);finish()},error=>{flight.reject(error);finish()})
+    }
   }
   function run(key,load,signal){
     if(signal?.aborted)return Promise.reject(signal.reason||aborted())
     let flight=flights.get(key)
     if(!flight){
-      if(active.size>=capacity)return Promise.reject(new Error('Shared read limit reached'))
-      flight={controller:new AbortController(),users:0,settled:false}
-      flights.set(key,flight);active.add(flight)
-      flight.promise=Promise.resolve().then(()=>{
-        if(flight.controller.signal.aborted)throw aborted()
-        return load(flight.controller.signal)
-      })
-      const finish=()=>{
-        flight.settled=true;active.delete(flight)
-        if(flights.get(key)===flight)flights.delete(key)
-      }
-      flight.promise.then(finish,finish)
+      if(active.size>=capacity&&queue.size>=maxQueued)return Promise.reject(new Error('Shared read limit reached'))
+      flight={controller:new AbortController(),users:0,settled:false,load}
+      flight.promise=new Promise((resolve,reject)=>{flight.resolve=resolve;flight.reject=reject})
+      flights.set(key,flight);queue.set(key,flight);pump()
     }
     flight.users++
     const waiting=signal?AbortSignal.any([signal,flight.controller.signal]):flight.controller.signal
@@ -52,6 +64,7 @@ export function createSharedReads(capacity=32){
       if(--flight.users===0&&!flight.settled){
         flight.controller.abort()
         if(flights.get(key)===flight)flights.delete(key)
+        if(queue.get(key)===flight){queue.delete(key);flight.reject(aborted())}
       }
     })
   }
