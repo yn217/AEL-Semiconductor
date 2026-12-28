@@ -18,8 +18,8 @@ def read_view(snapshot_id, profile_id, artifact, record, source_hash, total_line
                 scope=None, level=None, anchors=None, anchorsStatus="unknown", reason="anchors_not_registered")
 
 
-def anchor_window(model, artifact, source_hash, first, last):
-    """Index validated, current anchors once per immutable snapshot, then slice by line."""
+def _anchor_index(model, artifact):
+    """Index validated, current anchors once per immutable snapshot."""
     index = getattr(model, "_code_view_anchor_index", None)
     if index is None:
         roles = {}
@@ -56,6 +56,24 @@ def anchor_window(model, artifact, source_hash, first, last):
                 max_ends.append(high)
             index[art] = rows, starts, max_ends
         model._code_view_anchor_index = index
-    rows, starts, ends = index.get(artifact, ([], [], []))
+    return index.get(artifact, ([], [], []))
+
+
+def anchor_window(model, artifact, source_hash, first, last):
+    rows, starts, ends = _anchor_index(model, artifact)
     lo, hi = bisect_left(ends, first), bisect_right(starts, last)
     return [a for a in rows[lo:hi] if a["version"] == source_hash and a["endLine"] >= first]
+
+
+def anchor_neighbors(model, artifact, source_hash, first, last):
+    """Nearest current anchors outside a window, for cross-page navigation."""
+    rows, starts, _ = _anchor_index(model, artifact)
+    before, after = bisect_left(starts, first) - 1, bisect_right(starts, last)
+    def find(i, step):
+        while 0 <= i < len(rows):
+            row = rows[i]
+            if row["version"] == source_hash:
+                return dict(id=row["id"], line=row["startLine"], column=row["span"]["startColumn"])
+            i += step
+        return None
+    return dict(before=find(before, -1), after=find(after, 1))
