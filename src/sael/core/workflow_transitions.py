@@ -46,6 +46,7 @@ class Workbench:
     _pending: tuple = None
     _saved_keys: dict = field(default_factory=dict)
     _evidence_complete: bool = False
+    retained_drafts: dict = field(default_factory=dict)
 
     def select(self, target, snapshot, focus=None, *, discard=False):
         """TR02: a new request supersedes older ones; the heading changes first and old evidence is not reused."""
@@ -59,7 +60,7 @@ class Workbench:
         if focus is not None:
             self.focus = focus
         if not same or discard:
-            self.draft = None
+            self.draft = self.retained_drafts.pop((snapshot, target), None) if not discard else None
         return self._req
 
     def evidence_loaded(self, request_id, snapshot, target, complete=True):
@@ -103,8 +104,10 @@ class Workbench:
     def next_target(self, target, snapshot, unsaved="cancel"):
         """TR09: with a pending draft the caller must choose discard (or have saved); otherwise it is refused."""
         if self.draft is not None:
-            if unsaved != "discard":
+            if unsaved not in ("discard", "retain"):
                 return None
+            if unsaved == "retain":
+                self.retained_drafts[(self.snapshot, self.target)] = dict(self.draft)
             self.draft = None
         elif self.state == "DECISION_DRAFT":
             return None

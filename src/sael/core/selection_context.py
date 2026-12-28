@@ -4,6 +4,7 @@ Pure model (no I/O, no rendering). Nothing here approves a relation; relations
 stay candidates until a separate review action.
 """
 import json
+from fractions import Fraction
 
 KINDS = ("Document", "SourceOccurrence", "Requirement", "RTLAnchor", "Signal", "ConditionCell",
          "State", "Event", "Sequence", "Pattern", "Checker", "Run", "Failure", "Finding",
@@ -11,7 +12,7 @@ KINDS = ("Document", "SourceOccurrence", "Requirement", "RTLAnchor", "Signal", "
 SELECTION_STATES = ("selected", "null", "unresolved", "not-applicable", "stale", "forbidden")
 SYNC_MODES = ("S01", "S02", "S03", "S04", "S05")
 USER_INTERACTIONS = ("click", "keyboard", "reveal")
-RESTORE_ORDER = ("permission", "project-snapshot", "profile", "layout", "target",
+RESTORE_ORDER = ("permission", "project-snapshot", "profile", "target", "layout",
                  "filter", "anchor-scroll", "focus")
 SCHEMA_VERSION = 1
 SECRET_KEYS = ("credential", "password", "token", "secret", "sourceText", "apiKey")
@@ -130,14 +131,36 @@ class SelectionStore:
             return dict(action="highlight", anchor=relation_anchor)
         return dict(action="none", reason="no-relation" if relation_anchor is None else "mode")
 
-    def sync_time(self, source, target):
+    def sync_time(self, source, target, conversion=None):
         """source/target={runId, domain, timebase, cycle}. cycles of other clocks are not equal."""
         if "S03" not in self.modes:
             return dict(status="off")
         if source["runId"] != target["runId"]:
             return dict(status="unsupported", reason="different-run")
         if source["domain"] != target["domain"] or source["timebase"] != target["timebase"]:
-            return dict(status="unsupported", reason="clock-or-timebase-mismatch")
+            if not conversion:
+                return dict(status="unsupported", reason="clock-or-timebase-mismatch")
+            # A conversion is an explicit reviewed mapping between these exact endpoints.
+            keys = ("domain", "timebase", "phase")
+            if (not isinstance(conversion, dict) or conversion.get("reviewed") is not True
+                    or not conversion.get("evidenceRef")
+                    or any(not source.get(k) or not target.get(k) for k in keys)
+                    or conversion.get("source") != {k: source[k] for k in keys}
+                    or conversion.get("target") != {k: target[k] for k in keys}):
+                return dict(status="unsupported", reason="conversion-basis-mismatch")
+            try:
+                scale, offset = Fraction(conversion["scale"]), Fraction(conversion["offset"])
+                error, tolerance = Fraction(conversion["maxError"]), Fraction(conversion["tolerance"])
+                if (scale <= 0 or error < 0 or tolerance < error or type(source.get("cycle")) is not int
+                        or source["cycle"] < 0):
+                    raise ValueError
+                cycle = source["cycle"] * scale + offset
+                if cycle.denominator != 1 or cycle < 0:
+                    raise ValueError
+            except (KeyError, ValueError, TypeError, ZeroDivisionError):
+                return dict(status="unsupported", reason="conversion-range-or-precision")
+            return dict(status="synced", cycle=int(cycle), phase=target["phase"],
+                        evidenceRef=conversion["evidenceRef"], maxError=str(error))
         return dict(status="synced", cycle=source["cycle"])
 
     def sync_condition(self, assignment, profile_id):
@@ -168,6 +191,8 @@ def edge_summary(endpoints, visible, limit=20):
                below=sum(1 for e in hidden if e["direction"] == "below"),
                shown=[e for e in endpoints if e["id"] in visible][:limit])
     out["hiddenCount"] = len(endpoints) - len(out["shown"])
+    out["hiddenByStatus"] = {status: sum(e.get("status", "candidate") == status for e in hidden)
+                             for status in sorted({e.get("status", "candidate") for e in hidden})}
     return out
 
 
@@ -234,10 +259,7 @@ def restore(text, env):
         return dict(state="not-applicable", steps=steps, reason="profile")
     steps.append("profile")
     store = SelectionStore(m["projectId"], m["snapshotId"], m["profileId"], m.get("workflowId"))
-    store.panes = {k: dict(v) for k, v in m["panes"].items()}
-    store.pins = dict(m["pins"])
     store.set_modes(modes)
-    steps.append("layout")
     primary = m.get("primarySelection")
     result = dict(state="restored", store=store, steps=steps)
     if primary:
@@ -255,7 +277,12 @@ def restore(text, env):
             result["lineageCandidates"] = list(cands)
             result["choices"] = ["open-old-snapshot", "choose-new-target", "cancel"]
             result["autoApproved"] = False
-    steps.extend(["target", "filter", "anchor-scroll", "focus"])
+    steps.append("target")
+    if result["state"] == "restored":
+        store.panes = {k: dict(v) for k, v in m["panes"].items()}
+        store.pins = dict(m["pins"])
+    steps.append("layout")
+    steps.extend(["filter", "anchor-scroll", "focus"])
     return result
 
 

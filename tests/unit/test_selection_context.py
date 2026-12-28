@@ -111,6 +111,20 @@ class Sync(unittest.TestCase):
         self.assertEqual(s.sync_condition({"Full": 1}, "other")["reason"], "profile-mismatch")
         self.assertEqual(s.sync_condition({"Full": 1}, "prof")["status"], "synced")
 
+    def test_cross_domain_requires_exact_reviewed_conversion(self):
+        s = store()
+        s.set_modes(["S03"])
+        source = dict(runId="R", domain="a", timebase="a-cycle", phase="sample", cycle=4)
+        target = dict(runId="R", domain="b", timebase="b-cycle", phase="sample")
+        conversion = dict(reviewed=True, evidenceRef="clock-map", scale="2", offset="1",
+                          maxError="0", tolerance="0",
+                          source={k: source[k] for k in ("domain", "timebase", "phase")},
+                          target={k: target[k] for k in ("domain", "timebase", "phase")})
+        self.assertEqual(s.sync_time(source, target, conversion)["cycle"], 9)
+        self.assertEqual(s.sync_time(source, target, dict(conversion, reviewed=False))["status"], "unsupported")
+        self.assertEqual(s.sync_time(source, target, dict(conversion, maxError="1"))["status"], "unsupported")
+        self.assertEqual(s.sync_time(source, dict(target, phase=None), conversion)["status"], "unsupported")
+
     def test_draft_kept(self):  # T37
         s = store()
         s.save_draft("d", {"cond": "Full=1"})

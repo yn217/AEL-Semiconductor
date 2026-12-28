@@ -218,12 +218,17 @@ def evaluate_gui_gates(obligations, runs, approvals, specs, baseline, human_revi
             evidence_report = dict(status="BLOCKED", error="EVIDENCE_ROOT_UNAVAILABLE", runs=[])
     evidence_rows = evidence_report.get("runs", []) if evidence_report else []
     evidence_problems = {}
+    from .gui_evidence import verify_execution_report
+    execution_problems = {}
     for i, run in enumerate(runs):
         if run.get("result") != "PASS" or not all(run.get(k) == baseline[k] for k in binding):
             continue
         errors = evidence_rows[i]["errors"] if i < len(evidence_rows) else ["EVIDENCE_ROOT_REQUIRED"]
         if errors:
             evidence_problems[str(i) + ":" + str(run.get("runId", ""))] = errors
+        report_errors = verify_execution_report(run, by_id, evidence_root)
+        if report_errors:
+            execution_problems[id(run)] = report_errors
     assigned = {oid for spec in specs.values() if isinstance(spec.get("obligationIds"), list)
                 for oid in spec["obligationIds"] if isinstance(oid, str)}
     unassigned = sorted(set(by_id) - assigned)
@@ -255,6 +260,9 @@ def evaluate_gui_gates(obligations, runs, approvals, specs, baseline, human_revi
     else:
         ordered_runs = current_runs
     cov = coverage(obligations, ordered_runs, current_approvals)
+    latest_by_obligation = {oid: r for r in ordered_runs for oid in r.get("obligationIds", [])}
+    unverified_execution = sorted(oid for oid, status in cov["results"].items()
+        if status == "PASS" and id(latest_by_obligation.get(oid)) in execution_problems)
     remaining = set(cov["remaining"]) | ambiguous_runs
     for oid in ambiguous_runs:
         if oid in cov["results"]:
@@ -273,6 +281,8 @@ def evaluate_gui_gates(obligations, runs, approvals, specs, baseline, human_revi
             reasons.append("TEST_RELAXATION_REVIEW_REQUIRED")
         if gid == "G1" and any(evidence_problems.values()):
             reasons.append("EVIDENCE_FILES_UNVERIFIED")
+        if any(i in unverified_execution for i in ids or []):
+            reasons.append("EXECUTION_ASSERTIONS_UNVERIFIED")
         if gid == 'G0' and unassigned:
             reasons.append('GATE_POLICY_COVERAGE_INCOMPLETE')
         if gid == 'G0' and provisional:
@@ -303,7 +313,7 @@ def evaluate_gui_gates(obligations, runs, approvals, specs, baseline, human_revi
             reasons.append("DEPENDENCY_BLOCKED")
         results[gid] = dict(status="BLOCKED" if reasons else "PASS", reasons=reasons,
                             remaining=missing, blockedBy=blocked)
-    return dict(gates=results, testInventoryChanges=test_changes, evidenceReport=evidence_report, unassignedObligations=unassigned, evidenceProblems={k: v for k, v in evidence_problems.items() if v}, status="PASS" if all(r["status"] == "PASS" for r in results.values())
+    return dict(gates=results, testInventoryChanges=test_changes, evidenceReport=evidence_report, unassignedObligations=unassigned, unverifiedExecution=unverified_execution, evidenceProblems={k: v for k, v in evidence_problems.items() if v}, status="PASS" if all(r["status"] == "PASS" for r in results.values())
                 else "BLOCKED")
 
 

@@ -3,6 +3,7 @@ import sys
 import unittest
 import tempfile
 import hashlib
+import json
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
@@ -55,9 +56,27 @@ class GateTest(unittest.TestCase):
             evidence.write_bytes(b"fixture evidence")
             manifests[0]["logDigest"] = hashlib.sha256(evidence.read_bytes()).hexdigest()
             manifests[0]["evidenceFiles"] = {"logDigest": "run.log"}
+            report = {k: manifests[0][k] for k in
+                      ("runId", "commitSha", "specRevision", "fixtureDigest", "testVersion", "browser")}
+            report["results"] = [dict(obligationId="O1", result="PASS", testId="test-fifo",
+                                      testMethod="x", assertions=[dict(id="reject", result="PASS",
+                                                                      expected=False, actual=False)])]
+            report_path = Path(directory) / "results.json"
+            report_path.write_text(json.dumps(report), encoding="utf8")
+            manifests[0]["executionReportDigest"] = hashlib.sha256(report_path.read_bytes()).hexdigest()
+            manifests[0]["evidenceFiles"]["executionReportDigest"] = "results.json"
             self.assertEqual(gate.evaluate_gui_gates([ob("O1")], manifests, [], specs, baseline, reviews,
                 provisional=False, evidence_root=directory,
                 test_inventory={"before": {"T1": {}}, "after": {"T1": {}}})["status"], "PASS")
+            report["results"][0]["assertions"][0]["actual"] = True
+            report_path.write_text(json.dumps(report), encoding="utf8")
+            manifests[0]["executionReportDigest"] = hashlib.sha256(report_path.read_bytes()).hexdigest()
+            self.assertIn("EXECUTION_ASSERTIONS_UNVERIFIED", gate.evaluate_gui_gates(
+                [ob("O1")], manifests, [], specs, baseline, reviews, provisional=False,
+                evidence_root=directory)["gates"]["G0"]["reasons"])
+            report["results"][0]["assertions"][0]["actual"] = False
+            report_path.write_text(json.dumps(report), encoding="utf8")
+            manifests[0]["executionReportDigest"] = hashlib.sha256(report_path.read_bytes()).hexdigest()
             evidence.write_bytes(b"changed evidence")
             blocked = gate.evaluate_gui_gates([ob("O1")], manifests, [], specs, baseline, reviews,
                 provisional=False, evidence_root=directory)

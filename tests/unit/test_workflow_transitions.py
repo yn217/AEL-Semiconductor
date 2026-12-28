@@ -69,6 +69,18 @@ class T(unittest.TestCase):
         self.assertIsNotNone(wb.next_target("R2", "s1", unsaved="discard"))
         self.assertEqual(wb.target, "R2")
 
+    def test_retained_draft_returns_only_to_its_snapshot_and_target(self):
+        wb = w.Workbench(); ready(wb); wb.edit(note="draft")
+        ticket = wb.next_target("R2", "s1", unsaved="retain")
+        self.assertTrue(wb.evidence_loaded(ticket, "s1", "R2"))
+        self.assertIsNone(wb.draft)
+        ticket = wb.next_target("R1", "s2")
+        self.assertTrue(wb.evidence_loaded(ticket, "s2", "R1"))
+        self.assertIsNone(wb.draft)
+        ticket = wb.next_target("R1", "s1")
+        self.assertTrue(wb.evidence_loaded(ticket, "s1", "R1"))
+        self.assertEqual(wb.draft, {"note": "draft"})
+
     def test_job_done_keeps_selection_and_focus(self):
         wb = w.Workbench(); ready(wb); wb.focus = "decision-input"
         before = (wb.target, wb.state, wb.focus)
