@@ -75,6 +75,20 @@ class PipelineLogicTest(unittest.TestCase):
         self.assertEqual(pipe.canonical(traces), {})
         self.assertNotEqual(pipe.classify_atoms([q('F01', 'acceptance', 'a')], traces)['F01'], 'approved')
 
+    def test_classification_scans_trace_collection_once(self):
+        class CountingTraces(dict):
+            scans = 0
+
+            def values(self):
+                self.scans += 1
+                return super().values()
+
+        traces = CountingTraces()
+        ir = [q(f'F{i}', 'condition', 'a') for i in range(500)]
+        result = pipe.classify_atoms(ir, traces)
+        self.assertEqual(len(result), 500)
+        self.assertEqual(traces.scans, 1)
+
     def test_ai_and_unknown_actors_cannot_approve(self):
         traces = self.traces()
         tid = next(iter(traces))
