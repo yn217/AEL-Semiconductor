@@ -144,7 +144,7 @@ class Targets(unittest.TestCase):
         def model(records):
             return SimpleNamespace(profile="P1", records=records, by_kind={
                 "Requirement": [req], "VerificationObligation": [ob("OB1")], "InteractionCase": cases})
-        linked = {"REQ-1": req, "ANC-1": dict(kind="Anchor")}
+        linked = {"REQ-1": req, "ANC-1": dict(kind="Anchor", artifact="SPEC-1"), "SPEC-1": dict(kind="Artifact", artifactKind="spec")}
         keys = [("OB1", "P1", None, None, 1), ("OB1", "P1", "C1", "E1", 1)]
         r = model_loader.load_generation_targets(model(linked))
         self.assertEqual([t["key"] for t in r["targets"]], keys)
@@ -153,6 +153,9 @@ class Targets(unittest.TestCase):
         self.assertEqual([t["targetKey"]["caseId"] for t in view["targets"]], [None, "C1"])
         unanchored = model_loader.load_generation_targets(model({"REQ-1": req}))
         self.assertEqual({t["state"] for t in unanchored["targets"]}, {"insufficient_material"})
+        rtl_only = {"REQ-1": req, "ANC-1": dict(kind="Anchor", artifact="RTL-1"), "RTL-1": dict(kind="Artifact", artifactKind="rtl")}
+        rtl = model_loader.load_generation_targets(model(rtl_only))
+        self.assertEqual({t["state"] for t in rtl["targets"]}, {"insufficient_material"})
 
     def test_schema_enums_match(self):
         schema = json.loads((ROOT / "contracts/schemas/ai-verification-generation-candidate.schema.json").read_text(encoding="utf-8"))

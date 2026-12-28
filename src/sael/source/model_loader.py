@@ -2855,7 +2855,10 @@ def load_solver_query(task):
 def load_generation_targets(model, cases=None):
     """docs/81 7.1: split targets from loaded leaf Requirement/Obligation records. Candidates only."""
     from ai_verification_generation_model import split_leaf_targets
-    anchors = {r["id"]: [a for a in r.get("sourceAnchors", []) if model.records.get(a, {}).get("kind") == "Anchor"]
+    def spec_anchor(ref):
+        anchor = model.records.get(ref, {})
+        return anchor.get("kind") == "Anchor" and model.records.get(anchor.get("artifact"), {}).get("artifactKind") == "spec"
+    anchors = {r["id"]: [a for a in r.get("sourceAnchors", []) if spec_anchor(a)]
                for r in model.by_kind["Requirement"]}
     obligations = [dict(o, sourceAnchorRefs=anchors.get(o.get("requirementId"), []))
                    for o in model.by_kind["VerificationObligation"] if o.get("lifecycle") != "deprecated"]
