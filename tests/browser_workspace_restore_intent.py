@@ -1,6 +1,7 @@
 """Check pinned workspace restoration and cancellation after newer navigation."""
 from pathlib import Path
 import shutil
+import os
 from tempfile import TemporaryDirectory
 
 from playwright.sync_api import expect, sync_playwright
@@ -39,6 +40,19 @@ def main():
                 page.locator('#jump').select_option('REQ-FIFO-002')
                 page.locator('#pin').click()
                 page.locator('#jump').select_option('REQ-FIFO-003')
+                evidence = os.environ.get('SAEL_UI_EVIDENCE')
+                if evidence:
+                    output = Path(evidence)
+                    output.mkdir(parents=True, exist_ok=True)
+                    page.locator('#spec mark').first.wait_for()
+                    page.screenshot(path=str(output / 'pinned-comparison-dark.png'))
+                    menu = page.locator('details:has(#theme)')
+                    if not menu.evaluate('el => el.open'):
+                        menu.locator('summary').click()
+                    page.locator('#theme').click()
+                    if menu.evaluate('el => el.open'):
+                        menu.locator('summary').click()
+                    page.screenshot(path=str(output / 'pinned-comparison-light.png'))
                 page.wait_for_function("""() => Object.keys(localStorage)
                   .filter(k=>k.startsWith('sael:workspace:v1:'))
                   .some(k=>{const f=JSON.parse(localStorage.getItem(k)).filters
