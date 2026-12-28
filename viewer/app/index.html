@@ -10,6 +10,13 @@
 <div class="global-commands" role="group" aria-label="共通メニュー"><details class="command-menu" data-command-menu><summary>ファイル</summary><div class="command-popup"><button id="project-open">プロジェクト</button></div></details><details class="command-menu" data-command-menu><summary>表示</summary><div class="command-popup"><button id="theme">☼ ライト</button></div></details><details class="command-menu" data-command-menu><summary>検証設計</summary><div id="verification-commands" class="command-popup"></div></details><details class="command-menu" data-command-menu><summary>仕様漏れ探索</summary><div class="command-popup"><button id="decision-preview-open" hidden>決定表</button><button id="interaction-preview-open" hidden>動作組合せ</button></div></details><details class="command-menu" data-command-menu><summary>変更レビュー</summary><div class="command-popup"><button id="diff-open">版を比較・影響を確認</button><button id="export-open">レビュー出力</button></div></details><details class="command-menu" data-command-menu><summary>ツール</summary><div class="command-popup"><button id="ai-open">AI候補を探す</button></div></details><details class="command-menu" data-command-menu><summary>検証資料</summary><div id="evidence-commands" class="command-popup"></div></details></div></header>
 <div id="notice" role="alert"></div>
 <div id="connection-warning" role="alert" hidden><span></span> <button id="connection-retry">接続を確認</button></div>
+<nav id="engineering-categories" aria-label="工程分類">
+  <span>工程</span>
+  <button type="button" id="flow-specification" disabled>仕様</button>
+  <button type="button" id="flow-design" disabled>設計</button>
+  <button type="button" id="flow-verification" disabled>検証</button>
+  <button type="button" id="flow-review" disabled>レビュー</button>
+</nav>
 <div id="work-mode">
   <button type="button" id="workflow-navigator-open" disabled>作業ナビ</button>
   <div role="tablist" aria-label="作業タブ">
