@@ -535,6 +535,8 @@ def evaluate_harness(plan, source_units, drafts, *, snapshot_id, profile_id):
     inventory = inventory_status(units)
     source_index = {u['id']: u for u in units}
     errors = validate_plan(plan) + plan_mismatches(plan, snapshot_id=snapshot_id, profile_id=profile_id)
+    if plan.get('chapterTemplateVersion') != TEMPLATE_VERSION:
+        errors.append(f"plan.chapterTemplateVersion: {plan.get('chapterTemplateVersion')!r} differs from {TEMPLATE_VERSION}")
     for unit in units:
         if unit.get('snapshotId') != snapshot_id or unit.get('profileId') != profile_id:
             errors.append(f"source unit {unit['id']}: snapshot/profile mismatch")

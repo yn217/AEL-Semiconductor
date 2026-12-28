@@ -11,7 +11,7 @@ import model_loader
 
 def plan():
     return {'id': 'p1', 'revision': 1, 'snapshotId': 's', 'profileId': 'default', 'componentRef': 'c',
-            'sourceManifestRef': 'm', 'chapterTemplateVersion': 'v1', 'terminologyDigest': 'd', 'taskRefs': ['t']}
+            'sourceManifestRef': 'm', 'chapterTemplateVersion': a.TEMPLATE_VERSION, 'terminologyDigest': 'd', 'taskRefs': ['t']}
 
 
 def candidate(origin='source_extraction'):
@@ -111,6 +111,14 @@ class AuthoringModelTests(unittest.TestCase):
         self.assertEqual(result['state'], 'blocked')
         self.assertEqual(result['inventory']['pending'], ['u1'])
         self.assertTrue(result['diagnostics'])
+
+    def test_harness_blocks_undefined_chapter_template_version(self):
+        units = [dict(id='u1', fetched=True, digest='h', snapshotId='s', profileId='default')]
+        drafts = [dict(draft(), id='D-scope', chapterKey='scope', requirementCandidates=[], decisions=[])]
+        result = a.evaluate_harness(dict(plan(), chapterTemplateVersion='v1'), units, drafts,
+                                    snapshot_id='s', profile_id='default')
+        self.assertEqual(result['state'], 'blocked')
+        self.assertTrue(any('chapterTemplateVersion' in e for e in result['diagnostics']))
 
     def test_harness_reports_unjudged_and_blocks_invalid_items(self):
         units = [dict(id='u1', fetched=True, digest='h', snapshotId='s', profileId='default')]
