@@ -6126,7 +6126,7 @@ async function openCatalogItem(id,impact=null){
       try{
         if(snapshot.windowed&&item.kind==='Requirement'&&!loaded.has(id))await fetchWindow(id,controller.signal)
       }catch(error){
-        if(!controller.signal.aborted)$('notice').textContent=error.message
+        quickIntents.reportError(controller,error,e=>{$('notice').textContent=e.message})
         return false
       }
       if(controller.signal.aborted)return false
@@ -6185,7 +6185,7 @@ async function openCatalogItem(id,impact=null){
           leftPattern=!impact;follow=true;rightKind=impact?'pattern':'sva';assertions=!impact;scheduleRender()
         }
         return !controller.signal.aborted
-      }catch(error){if(error.name!=='AbortError')$('notice').textContent=error.message;return false}
+      }catch(error){quickIntents.reportError(controller,error,e=>{$('notice').textContent=e.message});return false}
     }
 
 worker.addEventListener('message',({data})=>{

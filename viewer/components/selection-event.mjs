@@ -7,13 +7,14 @@ export const OUTCOME_LABEL=Object.freeze({
 const KIND_LABEL=Object.freeze({direct:'直接',candidate:'候補',indirect:'間接'})
 
 export function createCoordinator(snapshotId,profileId){
-  let seq=0, epoch=0, ctx={snapshotId,profileId}, selection=null, related=[]
+  let seq=0, epoch=0, searchRevision=0, ctx={snapshotId,profileId}, selection=null, related=[]
   const accepts=response=>{
     if(!selection)return {ok:false,reasons:['no-selection']}
     const reasons=[]
     if(response.token!==selection.token)reasons.push('token')
     if(response.contextEpoch!==epoch)reasons.push('contextEpoch')
     if(response.snapshotId!==ctx.snapshotId||response.profileId!==ctx.profileId)reasons.push('snapshot/profile')
+    if(response.searchRevision!=null&&response.searchRevision!==searchRevision)reasons.push('searchRevision')
     return {ok:!reasons.length,reasons}
   }
   return {
@@ -30,8 +31,11 @@ export function createCoordinator(snapshotId,profileId){
     // search implementation ignores cancellation.
     async search(ticket,lookup,panes){
       if(!accepts(ticket).ok)return {status:'discarded',reasons:accepts(ticket).reasons,reveals:[],related}
+      // A selection may be searched again without changing its token. Fence
+      // those requests independently, including their later reveal delivery.
+      const revision=++searchRevision
       const links=await lookup(ticket)
-      return this.resolve({...ticket,links},typeof panes==='function'?panes():panes)
+      return this.resolve({...ticket,links,searchRevision:revision},typeof panes==='function'?panes():panes)
     },
     resolve(response,panes){
       const check=accepts(response)
@@ -54,7 +58,8 @@ export function createCoordinator(snapshotId,profileId){
         else if(direct.length===1){
           if(pane.follow===false)outcomes[paneId]='follow-off'
           else{outcomes[paneId]='reveal';reveals.push({paneId,target:direct[0].target,tabKey:[...pane.tabKey],
-            token:selection.token,contextEpoch:epoch,snapshotId:ctx.snapshotId,profileId:ctx.profileId,programmatic:true})}
+            token:selection.token,contextEpoch:epoch,snapshotId:ctx.snapshotId,profileId:ctx.profileId,
+            ...(response.searchRevision==null?{}:{searchRevision:response.searchRevision}),programmatic:true})}
         }else outcomes[paneId]=known.every(l=>l.kind==='candidate')?'candidate-only':'indirect-only'
       }
       related=all

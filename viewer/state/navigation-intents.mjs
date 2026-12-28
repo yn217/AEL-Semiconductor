@@ -9,6 +9,11 @@ export function createNavigationIntents(){
     },
     cancel(keep=null){
       if(current&&current!==keep){current.abort();current=null}
+    },
+    reportError(intent,error,report){
+      if(intent!==current||intent.signal.aborted||error?.name==='AbortError')return false
+      report(error)
+      return true
     }
   }
 }
