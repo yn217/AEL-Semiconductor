@@ -15,7 +15,8 @@ class InventoryDispositionTests(unittest.TestCase):
         self.assertEqual(report["blocked"], ["U2"])
         self.assertFalse(report["complete"])
         inventory["units"].pop()
-        report = inventory_disposition_report(inventory, dispositions[:1], snapshot_id="S", profile_id="P")
+        report = inventory_disposition_report(inventory, dispositions[:1], snapshot_id="S", profile_id="P",
+                                              verified_review_refs={"review"})
         self.assertTrue(report["complete"])
         dispositions[0]["reviewRef"] = None
         self.assertEqual(inventory_disposition_report(inventory, dispositions[:1], snapshot_id="S",

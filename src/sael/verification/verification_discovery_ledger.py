@@ -100,7 +100,7 @@ def unit_requirement_map(units, dispositions):
             or by[u]['status'] == 'unprocessed']}
 
 
-def inventory_disposition_report(inventory, dispositions, *, snapshot_id, profile_id):
+def inventory_disposition_report(inventory, dispositions, *, snapshot_id, profile_id, verified_review_refs=()):
     """Report inventory processing and review independently for a bound source snapshot."""
     if not snapshot_id or not profile_id or inventory.get('snapshotId') != snapshot_id or \
             inventory.get('profileId') != profile_id:
@@ -117,8 +117,10 @@ def inventory_disposition_report(inventory, dispositions, *, snapshot_id, profil
             blocked.append(unit['id'])
     mapped = unit_requirement_map(ids, dispositions)
     # A disposition cannot make an unavailable source readable.
+    verified = set(verified_review_refs)
     unreviewed = [uid for uid in ids if uid not in mapped['mapped']
-                  or not mapped['mapped'][uid].get('reviewRef')]
+                  or not mapped['mapped'][uid].get('reviewRef')
+                  or mapped['mapped'][uid]['reviewRef'] not in verified]
     return dict(snapshotId=snapshot_id, profileId=profile_id, total=len(ids),
                 mapped=mapped['mapped'], unprocessed=mapped['unprocessed'],
                 blocked=blocked, unreviewed=unreviewed,
