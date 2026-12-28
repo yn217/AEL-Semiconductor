@@ -51,13 +51,29 @@ def evaluate(root, context, *, snapshot_id, profile_id, function_versions=None, 
         return failure('error', *problems)
     if (context['snapshotId'], context['profileId']) != (snapshot_id, profile_id):
         return failure('error', 'CONTEXT_MISMATCH')
+    if function_versions is not None and not isinstance(function_versions, dict):
+        return failure('error', 'INVALID_FUNCTION_REGISTRY')
+    if types is not None and not isinstance(types, dict):
+        return failure('error', 'INVALID_TYPE_REGISTRY')
+    declarations = {}
+    for name, descriptor in (types or {}).items():
+        if not isinstance(name, str) or not isinstance(descriptor, (tuple, list)) or not descriptor:
+            return failure('error', 'INVALID_TYPE_REGISTRY')
+        descriptor = tuple(descriptor)
+        valid = (descriptor in (('Bool',), ('Int',), ('UInt',), ('Quantity',))
+                 or len(descriptor) == 3 and descriptor[0] == 'Bits' and type(descriptor[1]) is int
+                 and 0 < descriptor[1] <= engine.MAX_WIDTH and type(descriptor[2]) is bool
+                 or len(descriptor) == 2 and descriptor[0] == 'Enum' and isinstance(descriptor[1], str)
+                 and bool(descriptor[1]))
+        if not valid:
+            return failure('error', 'INVALID_TYPE_REGISTRY')
+        declarations[name] = descriptor
     versions = model.function_version_problems(root, function_versions or {})
     if versions:
         return failure('unsupported', *versions)
     bindings, scope, symbols, missing = {}, {}, {}, []
     supplied = {(b['symbolRef'], b['at']['phase'], b['at']['cycleOffset']): b['value']
                 for b in context['bindings']}
-    declarations = types or {}
 
     def compile_node(node):
         kind = node['kind']

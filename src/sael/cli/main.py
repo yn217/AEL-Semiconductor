@@ -50,6 +50,13 @@ def parse(argv):
     evaluate.add_argument("condition")
     evaluate.add_argument("--bind", action="append", default=[], metavar="NAME=LITERAL",
                           help="true/false, an integer or a sized literal like 8'b01xx0011 (x/z are four-state)")
+    typed = commands.add_parser("eval-typed-expression", help="evaluate a typed AST in an explicit local context")
+    typed.add_argument("expression", type=Path, help="TypedExpr JSON file")
+    typed.add_argument("context", type=Path, help="EvalContext JSON file")
+    typed.add_argument("--snapshot-id", required=True)
+    typed.add_argument("--profile-id", required=True)
+    typed.add_argument("--types", type=Path, help="JSON map of typeRef to evaluator type tuples")
+    typed.add_argument("--function-versions", type=Path, help="JSON map of function name to supported version")
     solver_task = commands.add_parser("solver-task", help="run one resolved, approved solver task JSON (candidate adapter; reads no project: --project and --profile are ignored)")
     solver_task.add_argument("task", type=Path, help="JSON task file with explicit identity, domain and approved assumptions")
     check = commands.add_parser("check")
@@ -341,6 +348,19 @@ def execute(args):
             bindings[name.strip()] = expr_eval.binding_from_text(literal.strip())
         result = expr_eval.evaluate_condition(args.condition, bindings)
         return result, 0 if result["status"] == "value" else 3        # only a defined value is a success
+    if args.command == "eval-typed-expression":
+        from sael.core.typed_expression_evaluation import evaluate
+        def read_json(path):
+            with path.open("rb") as stream:
+                data = stream.read(8 * 1024 * 1024 + 1)
+            if len(data) > 8 * 1024 * 1024:
+                raise ValueError("typed expression input exceeds 8 MiB")
+            return json.loads(data.decode("utf-8"))
+        result = evaluate(read_json(args.expression), read_json(args.context),
+                          snapshot_id=args.snapshot_id, profile_id=args.profile_id,
+                          types=read_json(args.types) if args.types else None,
+                          function_versions=read_json(args.function_versions) if args.function_versions else None)
+        return result, 0 if result["status"] == "value" else 3
     if args.command == "solver-task":
         import sael.analysis.solver_task_adapter as solver_task_adapter
         task = json.loads(args.task.read_text(encoding="utf8"))

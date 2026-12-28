@@ -1,5 +1,7 @@
 from pathlib import Path
+import json
 import sys
+import tempfile
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
@@ -68,6 +70,21 @@ class TypedEvaluationTests(unittest.TestCase):
         result = run(node('binary', 'div', [a, b], operator='/'))
         self.assertEqual(result['value'], dict(type='Int', value='-2'))
         self.assertEqual(run(a, cancelled=lambda: True)['diagnosticRefs'], ['CANCELLED'])
+
+    def test_cli_reads_explicit_context_and_returns_nonzero_for_unknown(self):
+        from sael.cli.main import parse, execute
+        with tempfile.TemporaryDirectory() as directory:
+            expression = Path(directory) / 'expression.json'
+            ctx = Path(directory) / 'context.json'
+            expression.write_text(json.dumps(ref('r', 'post_update')), encoding='utf8')
+            ctx.write_text(json.dumps(context()), encoding='utf8')
+            args = parse(['eval-typed-expression', str(expression), str(ctx),
+                          '--snapshot-id', 's1', '--profile-id', 'p1'])
+            result, code = execute(args)
+            self.assertEqual((result['status'], code), ('unknown', 3))
+            expression.write_text(json.dumps(ref('r')), encoding='utf8')
+            result, code = execute(args)
+            self.assertEqual((result['value']['digits'], code), ('10xz', 0))
 
 
 if __name__ == '__main__':
