@@ -26,9 +26,9 @@ async function run(){
     await page.goto(url)
     await page.evaluate(async ()=>{
       const m=await import('/verification-pattern-detail.mjs')
-      window.selectLog=[]
+      window.selectLog=[];window.sourceLog=[]
       const cps=[{id:'A',required:true,result:'pass',freshness:'stale',counted:null,mismatch:false},
-        {id:'B',required:true,result:'pass',freshness:'current',counted:'pass',mismatch:false},
+        {id:'B',required:true,result:'pass',freshness:'current',counted:'pass',mismatch:false,sourceAnchorRefs:['ANC-B']},
         {id:'C',required:true,result:'pass',freshness:'none',counted:null,mismatch:true}]
       const v=(s,p,status)=>({snapshotId:s,profileId:p,status,reason:'r',checkpoints:cps})
       for(const [id,data,ctx] of [['cur',v('S1','P1','incomplete'),{snapshot:'S1',profile:'P1'}],
@@ -36,7 +36,7 @@ async function run(){
         ['oldsnap',v('S1','P1','pass'),{snapshot:'S2',profile:'P1'}],
         ['oldprof',v('S1','P1','pass'),{snapshot:'S1',profile:'P2'}],['none',null,{snapshot:'S1',profile:'P1'}]]){
         const host=document.createElement('div');host.id=id;document.body.append(host)
-        m.renderPatternVerdict(host,data,ctx,sel=>window.selectLog.push([id,sel.id]))
+        m.renderPatternVerdict(host,data,ctx,sel=>window.selectLog.push([id,sel.id]),ref=>window.sourceLog.push(ref))
       }
     })
     assert.equal(await page.locator('#cur').getAttribute('data-state'),'current')
@@ -56,6 +56,9 @@ async function run(){
     assert.equal(await page.locator('#cur').getAttribute('data-selected'),'A')
     assert.equal(await page.locator('#cur [aria-selected="true"]').count(),1)
     assert.deepEqual(await page.evaluate(()=>window.selectLog),[['cur','B'],['cur','A']])
+    await page.locator('#cur [data-id="B"] button').click()
+    assert.deepEqual(await page.evaluate(()=>window.sourceLog),['ANC-B'])
+    assert.equal(await page.locator('#oldsnap [data-id="B"] button').count(),0)
     for(const id of ['oldsnap','oldprof']){
       assert.equal(await page.locator('#'+id).getAttribute('data-state'),'stale')
       assert.equal(await page.locator(`#${id} [data-id="B"] [data-field="result"]`).getAttribute('data-state'),'stale')
