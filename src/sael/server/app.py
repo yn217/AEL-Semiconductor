@@ -774,6 +774,8 @@ class State:
         # Snapshot-local API views can be initialized while a new index is
         # being built under the write lock.
         self.view_lock = threading.Lock()
+        self.timeline_index_lock = threading.Lock()
+        self.timeline_indexes = OrderedDict()
         self.impact_report_lock = threading.Lock()
         self.verification_inventory_lock = threading.Lock()
         self.verification_inventories = OrderedDict()
@@ -851,6 +853,18 @@ class State:
                     or getattr(adapter, "model_id", None) != spec.model_id
                     or getattr(adapter, "is_local", None) != spec.is_local):
                 raise ValueError("provider adapter does not match its registered specification")
+
+    def timeline_index(self, model, axis):
+        from sael.analysis.transaction_timeline import KINDS, TimelineIndex
+        key = (model.snapshot_id, model.profile, axis)
+        with self.timeline_index_lock:
+            if key not in self.timeline_indexes:
+                records = (r for kind in KINDS for r in model.by_kind.get(kind, []))
+                self.timeline_indexes[key] = TimelineIndex(model.snapshot_id, model.profile, records, axis)
+                while len(self.timeline_indexes) > 4:
+                    self.timeline_indexes.popitem(last=False)
+            self.timeline_indexes.move_to_end(key)
+            return self.timeline_indexes[key]
 
     def routing_providers(self):
         # Preserve offline planning when no adapters are installed. If execution
@@ -4545,8 +4559,9 @@ class Handler(BaseHTTPRequestHandler):
                         or not re.fullmatch(r"0|[1-9][0-9]{0,8}", query["offset"])):
                     raise ValueError("Invalid timeline search")
                 result = transaction_timeline.search_view(
-                    model.snapshot_id, model.profile, model.by_kind.get("TimelineEvent", []),
-                    query["axis"], query["q"], int(query["offset"]))
+                    model.snapshot_id, model.profile, [],
+                    query["axis"], query["q"], int(query["offset"]),
+                    index=self.state.timeline_index(model, query["axis"]))
             except ValueError:
                 return self.error(400, "Invalid timeline search")
             return self.send(encode(result))
@@ -4563,9 +4578,8 @@ class Handler(BaseHTTPRequestHandler):
                     or int(query["from"]) > int(query["to"])):
                 return self.error(400, "Invalid timeline range")
             return self.send(encode(transaction_timeline.read_view(
-                model.snapshot_id, model.profile,
-                [r for kind in transaction_timeline.KINDS for r in model.by_kind.get(kind, [])],
-                query["axis"], int(query["from"]), int(query["to"]))))
+                model.snapshot_id, model.profile, [], query["axis"], int(query["from"]), int(query["to"]),
+                index=self.state.timeline_index(model, query["axis"]))))
         config_diff = re.fullmatch(r"/api/configuration-diff/([a-f0-9]{64})/([a-f0-9]{64})", request_url.path)
         if config_diff:
             import sael.core.configuration_contract as configuration_contract

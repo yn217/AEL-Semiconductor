@@ -6,6 +6,7 @@ base are never ordered, and no ordering rule between events is assumed. Undecida
 
 EVENT_KINDS = ("request", "accept", "start", "complete", "response", "stall", "retry", "abort", "reset")
 from collections import Counter
+from bisect import bisect_left, bisect_right
 import re
 ORIGINS = ("expected", "observed", "solver_candidate")
 REQUIRED = ("id", "transactionRef", "instanceRef", "domainRef", "eventKind", "origin")
@@ -189,77 +190,112 @@ def _valid_events(records, snapshot_id, profile_id):
     return valid, excluded
 
 
-def read_view(snapshot_id, profile_id, records, axis, start, end):
+class TimelineIndex:
+    """Snapshot-local immutable read index, reused across pan and search requests."""
+
+    def __init__(self, snapshot_id, profile_id, records, axis):
+        if axis not in ("time", "cycle"):
+            raise ValueError("Invalid axis")
+        self.snapshot_id, self.profile_id, self.axis = snapshot_id, profile_id, axis
+        records = [r for r in records if isinstance(r, dict) and r.get("kind") in KINDS]
+        self.present = any(r["kind"] == "TimelineEvent" for r in records)
+        valid, self.excluded = _valid_events(records, snapshot_id, profile_id)
+        self.reason = None
+        if axis == "cycle" and len({e["domainRef"] for e in valid}) > 1:
+            self.reason = "multi_domain_cycle_refused"
+        bases = {(e["absoluteTime"]["unit"], e["absoluteTime"]["base"]) for e in valid if "absoluteTime" in e}
+        if axis == "time" and len(bases) > 1:
+            self.reason = "mixed_time_base"
+        self.time_base = dict(unit=next(iter(bases))[0], base=next(iter(bases))[1]) if axis == "time" and len(bases) == 1 else None
+        self.unplaced, self.groups, self.by_query = [], [], {}
+        grouped = {}
+        for e in valid:
+            pos = _position(e, axis)
+            if pos is None:
+                self.unplaced.append(e["id"])
+            else:
+                key = (e["instanceRef"], e.get("channelRef"), e["transactionRef"], e["origin"], e["domainRef"])
+                grouped.setdefault(key, []).append(e)
+            for key in {e["id"], e["transactionRef"]}:
+                self.by_query.setdefault(key, []).append(e)
+        for group in grouped.values():
+            group.sort(key=lambda e: _display_order(e, axis))
+            positions = [_position(e, axis) for e in group]
+            active_before, active = [], None
+            for i, e in enumerate(group):
+                active_before.append(active)
+                if e["eventKind"] in ("accept", "start"):
+                    active = i
+                elif e["eventKind"] in ("complete", "response", "abort", "reset"):
+                    active = None
+            active_before.append(active)
+            self.groups.append((group, positions, active_before))
+        for matches in self.by_query.values():
+            matches.sort(key=lambda e: (_position(e, axis) is None, _position(e, axis) or 0, e["id"]))
+        self.extent = [min(g[1][0] for g in self.groups), max(g[1][-1] for g in self.groups)] if self.groups else None
+        self.gaps = sorted(_interval_records(records, "TimelineGap", axis, snapshot_id, profile_id), key=lambda r: r["start"])
+        self.coverage = sorted(_interval_records(records, "TimelineCoverage", axis, snapshot_id, profile_id), key=lambda r: r["start"])
+        self.interval_starts = [[r["start"] for r in rows] for rows in (self.gaps, self.coverage)]
+
+    def window(self, start, end):
+        shown = []
+        for group, positions, active_before in self.groups:
+            if positions[-1] < start or positions[0] > end:
+                continue
+            left, right = bisect_left(positions, start), bisect_right(positions, end)
+            context = []
+            if left:
+                active = active_before[left]
+                if active is not None and active != left - 1:
+                    context.append(group[active])
+                context.append(group[left - 1])
+            shown.extend(context)
+            shown.extend(group[left:right])
+            shown.extend(group[right:right + 1])
+        shown.sort(key=lambda e: _display_order(e, self.axis))
+        intervals = []
+        for rows, starts in zip((self.gaps, self.coverage), self.interval_starts):
+            intervals.append([r for r in rows[:bisect_right(starts, end)] if r["end"] >= start])
+        return shown, intervals[0], intervals[1]
+
+
+def read_view(snapshot_id, profile_id, records, axis, start, end, *, index=None):
     """Version-pinned window of the timeline (CANDIDATE API, docs/74 6.2)."""
     if axis not in ("time", "cycle"):
         raise ValueError("Invalid axis")
     if not (_int(start) and _int(end)) or not 0 <= start <= end:
         raise ValueError("Invalid range")
-    records = [r for r in records or [] if isinstance(r, dict) and r.get("kind") in KINDS]
+    index = index or TimelineIndex(snapshot_id, profile_id, records or [], axis)
+    if (index.snapshot_id, index.profile_id, index.axis) != (snapshot_id, profile_id, axis):
+        raise ValueError("Timeline index mismatch")
     base = dict(snapshotId=snapshot_id, profileId=profile_id, axis=axis, range=[start, end], extent=None,
                 events=[], gaps=[], coverage=[], unplaced=[], excluded=[], verdicts={},
                 verdictNote="order verdict source is not specified; shown as unknown")
-    if not any(r["kind"] == "TimelineEvent" for r in records):
+    if not index.present:
         return dict(base, status="unknown", reason="timeline records are not stated")
-    valid, base["excluded"] = _valid_events(records, snapshot_id, profile_id)
-    if axis == "cycle" and len({e["domainRef"] for e in valid}) > 1:
-        return dict(base, status="unknown", reason="multi_domain_cycle_refused")
-    bases = {(e["absoluteTime"]["unit"], e["absoluteTime"]["base"]) for e in valid if "absoluteTime" in e}
-    if axis == "time" and len(bases) > 1:
-        return dict(base, status="unknown", reason="mixed_time_base")
-    placed = [e for e in valid if _position(e, axis) is not None]
-    base["unplaced"] = [e["id"] for e in valid if _position(e, axis) is None]
-    lanes = {}
-    for e in placed:
-        lanes.setdefault((e["instanceRef"], e.get("channelRef"), e["transactionRef"], e["origin"], e["domainRef"]), []).append(e)
-    shown = []
-    for group in lanes.values():
-        low, high = min(_position(e, axis) for e in group), max(_position(e, axis) for e in group)
-        if high >= start and low <= end:
-            # Return visible events and at most one boundary context event per side.
-            # Preserve an active interval's start when it crosses the left boundary.
-            ordered = sorted(group, key=lambda e: _display_order(e, axis))
-            before = [e for e in ordered if _position(e, axis) < start]
-            after = [e for e in ordered if _position(e, axis) > end]
-            visible = [e for e in ordered if start <= _position(e, axis) <= end]
-            left = before[-1:] if before else []
-            active = None
-            for e in before:
-                if e["eventKind"] in ("accept", "start"):
-                    active = e
-                elif e["eventKind"] in ("complete", "response", "abort", "reset"):
-                    active = None
-            if active and active not in left:
-                left.insert(0, active)
-            shown += left + visible + after[:1]
-    shown.sort(key=lambda e: _display_order(e, axis))
-    positions = [_position(e, axis) for e in placed]
-    overlaps = lambda r: r["end"] >= start and r["start"] <= end
-    return dict(base, status="ok", reason=None, events=shown, extent=[min(positions), max(positions)] if positions else None,
-                timeBase=dict(unit=next(iter(bases))[0], base=next(iter(bases))[1]) if axis == "time" and bases else None,
-                gaps=[g for g in _interval_records(records, "TimelineGap", axis, snapshot_id, profile_id) if overlaps(g)],
-                coverage=[c for c in _interval_records(records, "TimelineCoverage", axis, snapshot_id, profile_id)
-                          if overlaps(c)])
+    base.update(excluded=index.excluded)
+    if index.reason:
+        return dict(base, status="unknown", reason=index.reason)
+    shown, gaps, coverage = index.window(start, end)
+    return dict(base, status="ok", reason=None, events=shown, extent=index.extent, timeBase=index.time_base,
+                unplaced=index.unplaced, gaps=gaps, coverage=coverage)
 
 
-def search_view(snapshot_id, profile_id, records, axis, query, offset=0, limit=100):
+def search_view(snapshot_id, profile_id, records, axis, query, offset=0, limit=100, *, index=None):
     """Find exact event/transaction IDs without downloading the whole timeline."""
     if axis not in ("time", "cycle") or not _text(query) or len(query) > 128:
         raise ValueError("Invalid timeline search")
     if not _int(offset) or offset < 0 or not _int(limit) or not 1 <= limit <= 100:
         raise ValueError("Invalid search page")
-    records = [r for r in records or [] if isinstance(r, dict) and r.get("kind") in KINDS]
-    valid, _ = _valid_events(records, snapshot_id, profile_id)
+    index = index or TimelineIndex(snapshot_id, profile_id, records or [], axis)
+    if (index.snapshot_id, index.profile_id, index.axis) != (snapshot_id, profile_id, axis):
+        raise ValueError("Timeline index mismatch")
     base = dict(snapshotId=snapshot_id, profileId=profile_id, axis=axis, items=[], total=0, offset=offset)
-    if not any(r["kind"] == "TimelineEvent" for r in records):
+    if not index.present:
         return dict(base, status="unknown", reason="timeline records are not stated")
-    if axis == "cycle" and len({e["domainRef"] for e in valid}) > 1:
-        return dict(base, status="unknown", reason="multi_domain_cycle_refused")
-    bases = {(e["absoluteTime"]["unit"], e["absoluteTime"]["base"]) for e in valid if "absoluteTime" in e}
-    if axis == "time" and len(bases) > 1:
-        return dict(base, status="unknown", reason="mixed_time_base")
-    matches = [e for e in valid if query in (e["id"], e["transactionRef"])]
-    matches.sort(key=lambda e: (_position(e, axis) is None, _position(e, axis) or 0, e["id"]))
+    if index.reason:
+        return dict(base, status="unknown", reason=index.reason)
+    matches = index.by_query.get(query, [])
     items = [dict(id=e["id"], transactionRef=e["transactionRef"], origin=e["origin"], position=_position(e, axis))
              for e in matches[offset:offset + limit]]
     return dict(base, status="ok", reason=None, items=items, total=len(matches))

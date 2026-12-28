@@ -27,6 +27,18 @@ class Window(unittest.TestCase):
     RECORDS = [rec("a", "accept", 10), rec("d", "complete", 20),
                rec("b", "accept", 500, transactionRef="T2"), rec("e", "complete", 520, transactionRef="T2")]
 
+    def test_reused_index_matches_fresh_windows_and_search(self):
+        index = tt.TimelineIndex("s1", "p", self.RECORDS, "time")
+        for start, end in [(0, 15), (16, 19), (400, 600), (21, 499)]:
+            self.assertEqual(tt.read_view("s1", "p", [], "time", start, end, index=index),
+                             view(self.RECORDS, start=start, end=end))
+        self.assertEqual(tt.search_view("s1", "p", [], "time", "T1", index=index),
+                         tt.search_view("s1", "p", self.RECORDS, "time", "T1"))
+        with self.assertRaises(ValueError):
+            tt.read_view("s2", "p", [], "time", 0, 10, index=index)
+        with self.assertRaises(ValueError):
+            tt.search_view("s1", "p", [], "cycle", "T1", index=index)
+
     def test_only_lanes_overlapping_the_window_are_returned(self):
         v = view(self.RECORDS, end=100)
         self.assertEqual((v["status"], [e["id"] for e in v["events"]]), ("ok", ["a", "d"]))
