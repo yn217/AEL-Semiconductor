@@ -5,9 +5,13 @@ from types import SimpleNamespace
 ROOT=Path(__file__).resolve().parents[2];sys.path.insert(0,str(ROOT))
 import model_loader,serve
 import task_router
+from ai_policy_gate import PolicyNotReady, policy_digest
 from task_router import ProviderSpec
 class Reviewer:
  provider_id='MODEL-B';model_id='Local-Reviewer';is_local=True
+ ai_policy=dict(approved=True,approvedBy='test-reviewer',requiredObligationIds=['R1'],
+                obligations=[dict(id='R1',applicability='applies')])
+ ai_policy['policyDigest']=policy_digest(ai_policy)
  def generate(self,task,assignment):
   assert b'rationale' not in task.preamble and b'confidence' not in task.preamble
   ref,raw=assignment.contexts[0];quote=raw.decode('utf8').splitlines()[0]
@@ -32,6 +36,9 @@ class ConflictReviewTests(unittest.TestCase):
    _,task,route,contexts=state.task_plans[plan['taskId']]
    assignment=route.assignments[0]
    material=task_router.TaskRouter.materialize(task,route,assignment,lambda ref:contexts[ref.range_id])
+   denied=Reviewer();denied.ai_policy=None
+   with self.assertRaises(PolicyNotReady):
+    task_router.execute_conflict_review_assignment(model,task,route,assignment,lambda ref:contexts[ref.range_id],denied)
    forged=adapter.generate(task,material);forged['findings'][0]=dict(forged['findings'][0],quote='fabricated source quote')
    with self.assertRaisesRegex(ValueError,'quote does not match'):
     task_router.validate_conflict_review_response(model,task,route,assignment,material,forged)
@@ -45,6 +52,9 @@ class ConflictReviewTests(unittest.TestCase):
    result=job['data']['reviews'][0];self.assertEqual(result['targetId'],'TR-RTL-001')
    self.assertEqual(result['requirementId'],model.records['TR-RTL-001']['from']['id'])
    self.assertIn(result['findings'][0]['artifactId'],model.sources)
+   self.assertEqual(result['findings'][0]['quoteCheck'],'exact_match')
+   self.assertEqual(result['findings'][0]['semanticSupport'],'not_evaluated')
+   self.assertEqual(result['findings'][0]['humanApproval'],'not_reviewed')
    self.assertIn(result['findings'][0]['rangeId'],[r['rangeId'] for a in plan['assignments'] for r in a['ranges']])
    self.assertFalse(any(x.get('targetId')=='TR-RTL-001' for x in model.by_kind['Review']))
    self.assertFalse(list((project/'.sael/reviews').glob('AI-*')) if (project/'.sael/reviews').exists() else [])

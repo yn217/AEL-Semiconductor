@@ -13,7 +13,8 @@ const scopeLabel={snapshotId:'snapshot',profileId:'profile',requirementId:'要�
 // source locations and the answer summary distinct when presenting them.
 export function evidenceClaims(result){
   if(list(result?.claims).length)return result.claims.filter(c=>c&&text(c.stableId)).map(c=>({
-    id:c.stableId, alignment:'claim:'+c.stableId, statement:text(c.statement),
+    id:c.stableId, alignment:text(c.field)?'field:'+c.field:'claim:'+c.stableId, statement:text(c.statement),
+    field:text(c.field),classification:text(c.classification),
     conditions:list(c.conditions), evidence:list(c.anchors), counterevidence:list(c.counterevidence)
   }))
   const claims=[{id:'summary',alignment:'summary',statement:text(result?.summary),conditions:[],
@@ -23,9 +24,8 @@ export function evidenceClaims(result){
     const location=locationKey(f)
     claims.push({id:'finding:'+index,alignment:location?'source:'+location:'unlocated:'+index,
       statement:[text(f.category),text(f.issue),text(f.impact)].filter(Boolean).join(' · '),conditions:[],
-      evidence:result.verdict==='supported'?[f]:[],
-      counterevidence:result.verdict==='contradicted'?[f]:[],
-      unconfirmed:result.verdict==='insufficient'?[f]:[]})
+    // An answer-level verdict does not establish the role of each citation.
+    evidence:[],counterevidence:[],references:[f]})
   }
   return claims
 }
@@ -103,6 +103,15 @@ export function renderAiEvidenceComparison(doc,results,{session,onEvidence}={}){
       const position=located(item)?item.artifactId+' L'+item.span.startLine+'–'+item.span.endLine:''
       const value=typeof item==='string'?item:[item?.anchorId,position,item?.severity,item?.quote,item?.issue].filter(Boolean).join(' · ')
       card.append(make('p',value||'参照内容不明'))
+      const sameAnchor=list(result.citations?.citations).filter(c=>c?.anchorId&&c.anchorId===item?.anchorId)
+      const quoted=list(result.findings).filter(f=>f?.anchorId===item?.anchorId&&f?.quote===item?.quote)
+      const citation=list(result.findings).includes(item)&&item?.quoteCheck?
+        {status:item.quoteCheck}:sameAnchor.length===1&&quoted.length===1?sameAnchor[0]:null
+      const citationLabels={exact_match:'引用一致',quote_mismatch:'引用不一致',invalid_reference:'参照無効',
+        out_of_scope:'対象範囲外',stale_version:'旧版',source_unavailable:'原文取得不可',
+        source_digest_mismatch:'原文版不一致',malformed:'形式不正'}
+      card.append(make('small','引用確認 · '+(citationLabels[citation?.status]||'未確認')+
+        ' · 意味的支持は未審査 · 人間承認は別判断'))
       if(onEvidence&&located(item)&&result.freshness?.state!=='stale'){
         const jump=make('button','原文へ');jump.type='button'
         jump.onclick=()=>onEvidence({artifactId:item.artifactId,span:item.span},result)
@@ -144,7 +153,8 @@ export function renderAiEvidenceComparison(doc,results,{session,onEvidence}={}){
       if(groups.length>1)body.append(make('p','入力版ごとに分離しています。条件差 · '+(differs.map(f=>scopeLabel[f]).join(' / ')||'不明')))
       for(const [alignment,entries] of group.alignments){
         const section=make('section')
-        section.append(make('strong',alignment==='summary'?'回答の結論':alignment.startsWith('source:')?'同一参照位置の主張':'主張'))
+        section.append(make('strong',alignment==='summary'?'回答の結論':alignment.startsWith('source:')?'同一参照位置の主張':
+          alignment.startsWith('field:')?'対象 field · '+alignment.slice(6)+'（意味の対応は未確認）':'主張'))
         const grid=make('div');grid.className='ai-evidence-grid'
         grid.style.cssText='display:grid;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));gap:8px'
         for(const {answerIndex,claim} of entries){
@@ -153,11 +163,15 @@ export function renderAiEvidenceComparison(doc,results,{session,onEvidence}={}){
             make('p',(verdictLabel[result.verdict]||'未判定')+' · '+(result.status||'回答状態不明')),
             make('small',[result.generatedAt,result.templateVersion].filter(Boolean).join(' · ')),
             make('p',claim.statement||'主張なし'))
+          if(claim.field)card.append(make('small','主張 ID · '+claim.id))
+          if(claim.field||claim.classification)
+            card.append(make('p','対象 field · '+(claim.field||'不明')+' · 分類 '+(claim.classification||'不明')))
           if(claim.conditions.length)card.append(make('p','適用条件 · '+claim.conditions.map(String).join(' / ')))
           if(claim.id==='summary'&&Array.isArray(result.limitations)&&result.limitations.length)
             card.append(make('p','制約 · '+result.limitations.map(String).join(' / ')))
           sourceList(card,'根拠',claim.evidence,result)
           sourceList(card,'反証',claim.counterevidence,result)
+          if(claim.references?.length)sourceList(card,'参照（支持・反証の役割は未判定）',claim.references,result)
           if(claim.unconfirmed?.length)sourceList(card,'未確認参照',claim.unconfirmed,result)
           if(session){
             const key=decisionKey(result,claim), recorded=session.recorded(key)

@@ -9,12 +9,20 @@ const base={snapshotId:'s',profileId:'p',requirementId:'R',targetId:'T',inputDig
 const a={...base,taskId:'a',modelId:'A',verdict:'contradicted',findings:[finding]}
 const b={...base,taskId:'b',modelId:'B',verdict:'supported',findings:[]}
 const claim=evidenceClaims(a)[1]
-assert.equal(claim.counterevidence[0],finding)
+assert.equal(claim.references[0],finding)
+assert.deepEqual(claim.counterevidence,[])
 assert.deepEqual(claim.evidence,[])
 assert.equal(evidenceGroups([a,b]).length,1)
 assert.equal(evidenceGroups([a,{...b,inputDigest:'other'}]).length,2)
 const structured={...a,claims:[{stableId:'C',statement:'主張',anchors:[{anchorId:'A'}],counterevidence:['反例'],conditions:['reset']}]}
 assert.deepEqual(evidenceClaims(structured)[0].counterevidence,['反例'])
+const fieldA={...structured,claims:[{stableId:'A1',field:'reset',statement:'条件'},
+  {stableId:'A2',field:'reset',statement:'効果'}]}
+const fieldB={...structured,modelId:'B',claims:[{stableId:'B1',field:'reset',statement:'条件と効果'}]}
+const fieldGroup=evidenceGroups([fieldA,fieldB])[0].alignments
+assert.equal(fieldGroup.length,1)
+assert.equal(fieldGroup[0][0],'field:reset')
+assert.equal(fieldGroup[0][1].length,3)
 const session=createAiDecisionSession(), key=decisionKey(a,claim)
 assert.throws(()=>session.record(key,a,claim))
 session.edit(key,{decision:'hold',reason:' 原文を確認する '})
@@ -36,6 +44,8 @@ let jumped=null
 const view=renderAiEvidenceComparison(doc,[a,b],{session,onEvidence:ref=>jumped=ref})
 const elements=flatten(view)
 assert.ok(elements.some(e=>e.textContent.includes('反証の提示なし')))
+const verified=flatten(renderAiEvidenceComparison(doc,[{...a,findings:[{...finding,quoteCheck:'exact_match'}]}]))
+assert.ok(verified.some(e=>e.textContent.includes('引用一致')&&e.textContent.includes('意味的支持は未審査')))
 elements.find(e=>e.textContent==='原文へ').onclick()
 assert.equal(jumped.artifactId,'rtl')
 elements.find(e=>e.textContent==='この主張を判断').onclick()

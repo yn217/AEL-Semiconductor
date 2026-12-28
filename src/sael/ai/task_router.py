@@ -3402,7 +3402,9 @@ def validate_conflict_review_response(model, task, plan, assignment, materialize
                 raise ValueError("spec finding quote does not match supplied source evidence")
         signature = (item["sourceKind"], item["rangeId"], item["anchorId"], tuple(span.values()), item["category"])
         if signature in seen: raise ValueError("duplicate independent review finding")
-        seen.add(signature); findings.append(dict(item, artifactId=artifact_id))
+        seen.add(signature)
+        findings.append(dict(item, artifactId=artifact_id, quoteCheck="exact_match",
+                             semanticSupport="not_evaluated", humanApproval="not_reviewed"))
     if response["verdict"] == "supported" and findings:
         raise ValueError("supported verdict cannot include unresolved findings")
     if response["verdict"] == "contradicted" and not findings:
