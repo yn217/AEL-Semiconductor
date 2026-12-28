@@ -481,7 +481,8 @@ export function setupTransactionTimeline(button, {request, snapshot, currentSnap
       dialog.dataset.ttUnplaced = [...state.unplaced].join(',')
       draw()
     } catch (error) {
-      if (controller.signal.aborted || token !== state.token || asked !== currentSnapshot()) return
+      if(syncScope()){draw();return ensure()}
+      if (controller.signal.aborted || token !== state.token || asked !== currentSnapshot() || profile!==currentProfile()) return
       const banner = stateBanner('error', state.cache.events.size > 0)
       q('[data-tt-status]').textContent = error.message + (banner.retry ? ' (直前の表示を維持。再読込できます)' : '')
       dialog.dataset.ttStale = 'true'

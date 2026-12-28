@@ -297,6 +297,8 @@ def make_interval(events, start_ref, end_ref=None):
     order = compare_absolute_time(start, end)
     if order["order"] == "unknown":
         order = compare_local_edge(start, end)
+    if order["order"] == "unknown" and start["domainRef"] != end["domainRef"]:
+        return dict(state="unknown", basis="incomparable_domains", startRef=start_ref, endRef=end_ref)
     if order["order"] == "after":
         return dict(state="invalid", basis="end_before_start", startRef=start_ref, endRef=end_ref)
     return dict(state="closed", startRef=start_ref, endRef=end_ref)

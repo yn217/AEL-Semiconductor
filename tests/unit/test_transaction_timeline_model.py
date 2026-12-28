@@ -100,6 +100,14 @@ class Interval(unittest.TestCase):
         self.assertEqual(tt.make_interval([start, start], 'S')['basis'], 'duplicate_event_id')
         self.assertEqual(tt.make_interval([dict(start, eventKind='bad')], 'S')['basis'], 'invalid_event')
 
+    def test_interval_across_domains_requires_a_common_time_base(self):
+        start = ev(id='S', localEdge=10)
+        end = ev(id='F', domainRef='clkB', localEdge=5, eventKind='complete')
+        self.assertEqual(tt.make_interval([start, end], 'S', 'F')['state'], 'unknown')
+        start['absoluteTime'] = dict(tick=1, unit='ps', base='run')
+        end['absoluteTime'] = dict(tick=2, unit='ps', base='run')
+        self.assertEqual(tt.make_interval([start, end], 'S', 'F')['state'], 'closed')
+
 
 if __name__ == '__main__':
     unittest.main()
