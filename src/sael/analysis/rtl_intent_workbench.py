@@ -7,8 +7,13 @@ import elaboration
 
 
 def _digest(value):
-    return hashlib.sha256(json.dumps(value, sort_keys=True, ensure_ascii=False,
-                                     separators=(",", ":")).encode()).hexdigest()
+    # Preserve the canonical digest while avoiding a second serialized copy of
+    # the entire source tree. JSONEncoder streams container members.
+    encoder = json.JSONEncoder(sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+    digest = hashlib.sha256()
+    for chunk in encoder.iterencode(value):
+        digest.update(chunk.encode("utf-8"))
+    return digest.hexdigest()
 
 
 def _width(port_type):
@@ -34,13 +39,15 @@ def extract_sources(sources, snapshot_id, profile_id, *, spec=None, budget=None,
         raise ValueError("budget must be a nonnegative integer")
     identity = _digest([snapshot_id, profile_id, sources, spec])
     source_digests = {path: _digest(text) for path, text in sources.items()}
-    source_bytes = {path: text.encode("utf-8") for path, text in sources.items()}
+    source_bytes = {}
     if resume is not None and resume.get("digest") != identity:
         raise ValueError("cursor belongs to a different snapshot, profile, source or specification")
     parsed = {}
     for path, text in sorted(sources.items()):
         parsed[path] = rtl._extract_text(text, snapshot_id=snapshot_id, profile_id=profile_id)
     definitions = {}
+    syntax_targets = {}
+    syntax_candidates = {}
     limitations = []
     for path, result in parsed.items():
         for t in result["targets"]:
@@ -48,6 +55,9 @@ def extract_sources(sources, snapshot_id, profile_id, *, spec=None, budget=None,
             if name in definitions:
                 raise ValueError("ambiguous module definition: " + name)
             definitions[name] = path
+            syntax_targets[path, name] = t
+        for candidate in result["candidates"]:
+            syntax_candidates.setdefault((path, candidate["module"]), []).append(candidate)
         limitations.extend(result["diagnostics"])
         for target in result["targets"]:
             limitations.extend(target["limitations"])
@@ -94,8 +104,10 @@ def extract_sources(sources, snapshot_id, profile_id, *, spec=None, budget=None,
             continue
         target["state"] = "done"
         path, module, instance = target["path"], target["module"], target["instanceRef"]
-        syntax_target = next(t for t in parsed[path]["targets"] if t["module"] == module)
-        originals = [c for c in parsed[path]["candidates"] if c["module"] == module]
+        syntax_target = syntax_targets[path, module]
+        originals = syntax_candidates.get((path, module), [])
+        if path not in source_bytes:
+            source_bytes[path] = sources[path].encode("utf-8")
         if instance and item.get("parameters"):
             params = {name: rtl.evaluate(value) for name, value in item["parameters"].items()
                       if isinstance(value, str)}
