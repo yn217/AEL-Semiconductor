@@ -292,13 +292,15 @@ def review_packet(report):
                   or audit['oracleSha256'] != report['oracleSha256']):
         raise ValueError('Oracle or specification changed since the mechanical audit')
     packet = dict(kind='fifo-decision-oracle-review-request', state='awaiting_independent_review',
-                reviewer=None, decision=None, oracle=ORACLE.relative_to(ROOT).as_posix(),
+                reviewer=None, decision=None, independentOfOracleAuthor=None,
+                specSha256=sha256(SPEC.read_bytes()).hexdigest(), oracle=ORACLE.relative_to(ROOT).as_posix(),
                 oracleSha256=report['oracleSha256'], oracleLfSha256=report['oracleLfSha256'],
                 oracleStatus=oracle['status'], oracleNote=oracle['note'],
                 rtlLfSha256=report['rtlLfSha256'], tool=report['tool'],
                 dutResultsAreNotReview=True,
                 rows=[dict(id=row['id'], input=row['input'], expected=row['expected'],
-                           requirementRefs=row.get('requirementRefs', []), reviewState='unreviewed')
+                           requirementRefs=row.get('requirementRefs', []), reviewState='unreviewed',
+                           reviewedExpected=None)
                       for row in oracle['rows']])
     if audit:
         packet['mechanicalAudit'] = {key: audit[key] for key in

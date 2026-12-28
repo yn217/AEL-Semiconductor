@@ -12,17 +12,22 @@ import reconcile_fifo_review as rec
 
 ORACLE = json.loads(rec.ORACLE.read_text(encoding='utf8'))
 SPEC_SHA = sha256(rec.SPEC.read_bytes()).hexdigest()
+ORACLE_SHA = sha256(rec.ORACLE.read_bytes()).hexdigest()
+RTL_SHA = sha256(rec.RTL.read_bytes()).hexdigest()
 
 
 def review():
     return dict(reviewer='synthetic-test-reviewer', independentOfOracleAuthor=True, specSha256=SPEC_SHA,
-                rows=[dict(id=r['id'], **r['expected']) for r in ORACLE['rows']])
+                oracleSha256=ORACLE_SHA,
+                rows=[dict(id=r['id'], reviewState='reviewed', reviewedExpected=dict(r['expected']))
+                      for r in ORACLE['rows']])
 
 
 def report():
     obs = ['ROW_PASS ' + r['id'] for r in ORACLE['rows']]
-    return dict(tool='Verilator test', svaEnabled=False,
-                results=[dict(mode='baseline', passed=True, exitCode=0, observations=obs)])
+    return dict(tool='Verilator test', svaEnabled=False, oracleSha256=ORACLE_SHA, rtlSha256=RTL_SHA,
+                results=[dict(mode='baseline', passed=True, exitCode=0, observations=obs,
+                              compiledRtlSha256=RTL_SHA)])
 
 
 def run(rv, rp):
@@ -37,7 +42,7 @@ class ReconcileTest(unittest.TestCase):
 
     def test_review_differs_from_oracle(self):
         rv = review()
-        rv['rows'][5]['post_occupancy'] += 1
+        rv['rows'][5]['reviewedExpected']['post_occupancy'] += 1
         out = run(rv, report())
         self.assertEqual(out['status'], 'discrepancy')
         self.assertEqual(out['rows'][5]['state'], 'review-differs-from-oracle')
@@ -53,6 +58,47 @@ class ReconcileTest(unittest.TestCase):
         rp = report()
         rp['results'][0]['passed'] = False
         self.assertEqual(run(review(), rp)['counts']['reconciled'], 0)
+        rp['results'][0].update(passed=True, exitCode=1)
+        self.assertEqual(run(review(), rp)['counts']['reconciled'], 0)
+
+    def test_unreviewed_request_cannot_reconcile(self):
+        rv = review()
+        rv['rows'][0]['reviewState'] = 'unreviewed'
+        self.assertEqual(run(rv, report())['rows'][0]['state'], 'not-reviewed')
+
+    def test_generated_request_requires_explicit_row_review(self):
+        from run_fifo_decisions import review_packet
+        rp = report()
+        rp.update(oracleLfSha256=ORACLE_SHA, rtlLfSha256=RTL_SHA)
+        packet = review_packet(rp)
+        self.assertIsNone(packet['reviewer'])
+        self.assertEqual(packet['specSha256'], SPEC_SHA)
+        with self.assertRaises(ValueError):
+            run(packet, rp)
+        packet.update(reviewer='synthetic-test-reviewer', independentOfOracleAuthor=True)
+        self.assertEqual(run(packet, rp)['counts']['reconciled'], 0)
+        for row in packet['rows']:
+            row.update(reviewState='reviewed', reviewedExpected=dict(row['expected']))
+        self.assertEqual(run(packet, rp)['counts']['reconciled'], 24)
+
+    def test_stale_or_duplicate_evidence_rejected(self):
+        for field in ('oracleSha256', 'rtlSha256'):
+            rp = report()
+            rp[field] = '0' * 64
+            with self.assertRaises(ValueError):
+                run(review(), rp)
+        rp = report()
+        rp['results'][0]['compiledRtlSha256'] = '0' * 64
+        with self.assertRaises(ValueError):
+            run(review(), rp)
+        rp = report()
+        rp['results'][0]['observations'].append(rp['results'][0]['observations'][0])
+        with self.assertRaises(ValueError):
+            run(review(), rp)
+        rv = review()
+        rv['oracleSha256'] = '0' * 64
+        with self.assertRaises(ValueError):
+            run(rv, report())
 
     def test_missing_review_row_is_not_reviewed(self):
         rv = review()
