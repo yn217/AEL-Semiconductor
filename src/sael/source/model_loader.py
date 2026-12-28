@@ -101,12 +101,20 @@ def unique(pairs):
     return obj
 
 
-def read_object(path, manifest=None):
-    with path.open("rb") as f:
+def read_object(path, manifest=None, *, root=None):
+    if root is None:
+        stream = path.open("rb")
+    else:
+        from sael.integration.security_confidentiality import open_checked
+        stream = open_checked(root, path.relative_to(Path(root).resolve()).as_posix())
+    with stream as f:
+        before = source_index.version(os.fstat(f.fileno())) if root is not None else None
         # Avoid allocating the full safety limit for every small sidecar.
         data = f.read(16384)
         if len(data) == 16384:
             data += f.read(SIDECAR_LIMIT + 1 - len(data))
+        if root is not None and source_index.version(os.fstat(f.fileno())) != before:
+            raise source_index.Changed
     if len(data) > SIDECAR_LIMIT:
         raise ValueError("sidecar exceeds 4 MiB")
     if manifest is not None:
@@ -1094,21 +1102,19 @@ def load_address_space_candidates(records, snapshot, profile):
 
 
 def safe_path(root, name):
-    win = PureWindowsPath(name)
-    if win.anchor or ".." in win.parts or ":" in name or "\0" in name or win.is_reserved():
+    """Apply the shared project path policy, including every Windows path component."""
+    from sael.integration.security_confidentiality import check_relative_path
+    if not isinstance(name, str) or not name or PureWindowsPath(name).anchor:
         raise ValueError("unsafe relative path")
-    path = root
-    for part in win.parts:
-        path /= part
-        try:
-            st = path.lstat()
-        except FileNotFoundError:
-            continue
-        if stat.S_ISLNK(st.st_mode) or getattr(st, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT:
-            raise ValueError("link or junction forbidden")
-    if not path.resolve().is_relative_to(root):
-        raise ValueError("outside project")
-    return path
+    root = Path(os.path.abspath(root))
+    ancestor = root
+    while not ancestor.exists() and ancestor != ancestor.parent:
+        ancestor = ancestor.parent
+    if ancestor == root:
+        return check_relative_path(root, name)
+    # Some publication paths refer to a directory that has not been created yet.
+    prefix = root.relative_to(ancestor).as_posix()
+    return check_relative_path(ancestor, prefix + "/" + PureWindowsPath(name).as_posix())
 
 
 def safe_child_file(parent, name, *, with_stamp=False):
@@ -1412,7 +1418,7 @@ class Model:
     def __init__(self, project, profile, strict):
         self.root = Path(project).resolve()
         self.manifest = {}
-        self.config = read_object(safe_path(self.root, "sael.project.yaml"), self.manifest)
+        self.config = read_object(safe_path(self.root, "sael.project.yaml"), self.manifest, root=self.root)
         validate(self.config, project=True)
         self.profiles = {p["id"]: p for p in self.config["profiles"]}
         self.profile = profile or self.config["defaultProfile"]
@@ -1534,7 +1540,10 @@ class Model:
                 # Reuse the validated object only after its raw digest matches.
                 digest = hashlib.sha256()
                 size = 0
-                with path.open("rb") as stream:
+                from sael.integration.security_confidentiality import open_checked
+                with open_checked(self.root, path.relative_to(self.root).as_posix()) as stream:
+                    if source_index.version(os.fstat(stream.fileno())) != stamp:
+                        raise source_index.Changed
                     while chunk := stream.read(1024 * 1024):
                         check_cancelled()
                         size += len(chunk)
@@ -1548,7 +1557,7 @@ class Model:
             if old and old[0] == stamp and not verify:
                 return old[1], True, None, None
             local_manifest = {}
-            record = read_object(path, local_manifest)
+            record = read_object(path, local_manifest, root=self.root)
             validation_error = None
             try:
                 if "records" in record and "kind" not in record:

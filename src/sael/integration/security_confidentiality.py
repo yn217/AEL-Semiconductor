@@ -188,6 +188,51 @@ def session_valid(presented, token):
     return bool(token) and secrets.compare_digest((presented or "").encode(), token.encode())
 
 
+def request_content_length(headers, max_bytes):
+    """Accept one unambiguous bounded HTTP body length, without transfer coding."""
+    lengths = headers.get_all("Content-Length", [])
+    types = headers.get_all("Content-Type", [])
+    if (len(lengths) != 1 or len(types) != 1 or headers.get_all("Transfer-Encoding", [])
+            or not re.fullmatch(r"[0-9]{1,10}", lengths[0])):
+        raise ValueError("Invalid request framing")
+    size = int(lengths[0])
+    if not 0 < size <= max_bytes or headers.get_content_type() != "application/json":
+        raise ValueError("Expected bounded JSON")
+    return size
+
+
+def sensitive_url(url, session_token=None):
+    """Reject credentials in URLs, including percent-encoded query names."""
+    from urllib.parse import parse_qsl, unquote, urlsplit
+    try:
+        decoded = unquote(url)
+        if session_token and session_token in decoded:
+            return True
+        query = parse_qsl(urlsplit(url).query, keep_blank_values=True, max_num_fields=1000)
+    except ValueError:
+        return True
+    return any(re.sub(r"[^a-z0-9]", "", key.lower()) in _SECRET_FIELDS | {"key"} for key, _ in query)
+
+
+_SECRET_FIELDS = frozenset(("authorization", "proxyauthorization", "cookie", "setcookie", "apikey",
+                            "accesstoken", "refreshtoken", "session", "sessionid", "sessiontoken",
+                            "xsaelsession", "password", "secret", "credentials", "token", "licenseinfo"))
+
+
+def redact_value(value, secrets=(), depth=0):
+    """Redact structured exports before JSON encoding so escaping stays valid."""
+    if depth > 32:
+        return REDACTED
+    if isinstance(value, dict):
+        return {redact(str(k), secrets): REDACTED if re.sub(r"[^a-z0-9]", "", str(k).lower()) in _SECRET_FIELDS
+                else redact_value(v, secrets, depth + 1) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [redact_value(v, secrets, depth + 1) for v in value]
+    if isinstance(value, str):
+        return redact(value, secrets)
+    return value
+
+
 def redact_token(text, token):
     return text.replace(token, "[redacted]") if token and isinstance(text, str) else text
 

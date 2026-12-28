@@ -365,6 +365,17 @@ class ResponsesAdapter:
     def _guard_send(self, artifact_ids, body, payload, *, required=False, manifest=None):
         """Pre-send enforcement: policy/manifest intersection, forbidden capabilities, log-safe record."""
         sanitized = ai_provider_adapter.sanitize_request(payload)
+        if not self.is_local and self.ai_policy_external_send_enabled is not True:
+            raise security_confidentiality.SendDenied(["external-send-disabled"])
+        if self.is_local:
+            import ipaddress
+            host = urllib.parse.urlsplit(self.base_url).hostname
+            try:
+                loopback = host == "localhost" or ipaddress.ip_address(host).is_loopback
+            except ValueError:
+                loopback = False
+            if not loopback:
+                raise security_confidentiality.SendDenied(["local-provider-endpoint-not-loopback"])
         if not self.enforce_send_policy and not required:
             return sanitized
         sp = self.send_policy

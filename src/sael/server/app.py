@@ -43,7 +43,7 @@ from sael.source.source_index import Changed, PAGE
 
 
 @contextmanager
-def source_range_reader(sources, limit=8):
+def source_range_reader(sources, limit=8, *, root=None):
     """Reuse bounded file handles within one provider assignment.
 
     Readers are assignment-local and must not be shared between workers.
@@ -61,7 +61,8 @@ def source_range_reader(sources, limit=8):
             if len(opened) >= limit:
                 _, oldest = opened.popitem(last=False)
                 oldest.close()
-            stream = source.path.open("rb")
+            stream = (security_confidentiality.open_under([root], source.path)
+                      if root is not None else source.path.open("rb"))
             opened[ref.artifact_id] = stream
         else:
             opened.move_to_end(ref.artifact_id)
@@ -1991,7 +1992,7 @@ class State:
         try:
             def execute_one(assignment):
                 adapter = self._snapshot_task_adapter(assignment.provider_id, task.snapshot_id)
-                with source_range_reader(model.sources) as read_range, self.provider_execution(assignment.provider_id):
+                with source_range_reader(model.sources, root=model.root) as read_range, self.provider_execution(assignment.provider_id):
                     self._require_current_task_snapshot(task.snapshot_id)
                     return task_router.execute_change_impact_assignment(model, task, plan, assignment,
                         read_range, adapter, external_send_enabled=self.external_send_enabled)
@@ -2111,7 +2112,7 @@ class State:
             for index, assignment in enumerate(plan.assignments):
                 try:
                     adapter = self._snapshot_task_adapter(assignment.provider_id, task.snapshot_id)
-                    with source_range_reader({ref.artifact_id: context for ref in assignment.slices}) as read_range, \
+                    with source_range_reader({ref.artifact_id: context for ref in assignment.slices}, root=model.root) as read_range, \
                             self.provider_execution(assignment.provider_id):
                         self._require_current_task_snapshot(task.snapshot_id)
                         result = task_router.execute_checkpoint_link_assignment(model, task, plan, assignment,
@@ -2324,7 +2325,7 @@ class State:
         try:
             def execute_one(assignment):
                 adapter = self._snapshot_task_adapter(assignment.provider_id, task.snapshot_id)
-                with source_range_reader(model.sources) as read_range, self.provider_execution(assignment.provider_id):
+                with source_range_reader(model.sources, root=model.root) as read_range, self.provider_execution(assignment.provider_id):
                     self._require_current_task_snapshot(task.snapshot_id)
                     return task_router.execute_requirement_assignment(model, task, plan, assignment,
                         read_range, adapter, external_send_enabled=self.external_send_enabled)
@@ -2936,7 +2937,7 @@ class State:
                 return current is None or current["_cancelRequested"]
 
         def execute_one(index, assignment):
-            with source_range_reader(model.sources) as read_range:
+            with source_range_reader(model.sources, root=model.root) as read_range:
                 adapter = self._snapshot_task_adapter(assignment.provider_id, task.snapshot_id)
                 with self.provider_execution(assignment.provider_id, cancelled):
                     self._require_current_task_snapshot(task.snapshot_id)
@@ -3202,7 +3203,7 @@ def connect_cache(path):
 
 def redacted_export(payload, token):
     """Serialize an export response with the session token and secret-shaped values removed."""
-    return security_confidentiality.redact(encode(payload).decode(), (token,) if token else ()).encode()
+    return encode(security_confidentiality.redact_value(payload, (token,) if token else ()))
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -3222,6 +3223,10 @@ class Handler(BaseHTTPRequestHandler):
         self.log_message("HTTP %s %s", getattr(self, "command", "?"), code)
 
     def authorize(self, write=False):
+        for name in ("Host", "Origin", "X-SAEL-Session", "X-SAEL-Confirm", "Sec-Fetch-Site"):
+            if len(self.headers.get_all(name, [])) > 1:
+                self.error(400, "Ambiguous request headers")
+                return False
         host = self.headers.get("Host")
         origin = self.headers.get("Origin")
         # Switching registered projects navigates between loopback ports. Allow
@@ -3239,6 +3244,9 @@ class Handler(BaseHTTPRequestHandler):
             if not hasattr(self.server, "state"):
                 self.server.state = State(self.server)
         self.state = self.server.state
+        if security_confidentiality.sensitive_url(self.path, self.state.token):
+            self.error(400, "Credentials are forbidden in URLs")
+            return False
         if self.path.startswith("/api/v1/") and not security_confidentiality.session_valid(
                 self.headers.get("X-SAEL-Session", ""), self.state.token):
             self.error(401, "Invalid session")
@@ -3247,13 +3255,31 @@ class Handler(BaseHTTPRequestHandler):
 
     def error(self, status, message):
         if self.command == "POST" and not getattr(self, "_body_read", False):
-            self._body_read = True
-            try:
-                size = int(self.headers.get("Content-Length", 0))
-            except ValueError:
-                size = 0
-            if 0 < size <= 2**20:
-                self.rfile.read(size)
+            # Drain an already-arriving bounded body briefly. Closing with
+            # unread bytes can reset Windows TCP connections before the
+            # client receives the rejection. Slow clients get a fixed deadline.
+            self.close_connection = True
+            lengths = self.headers.get_all("Content-Length", [])
+            if (len(lengths) == 1 and re.fullmatch(r"[0-9]{1,10}", lengths[0])
+                    and not self.headers.get_all("Transfer-Encoding", [])):
+                remaining = int(lengths[0])
+                if 0 < remaining <= 2**20:
+                    previous_timeout = self.connection.gettimeout()
+                    deadline = time.monotonic() + 0.25
+                    try:
+                        while remaining and time.monotonic() < deadline:
+                            self.connection.settimeout(max(0.001, deadline - time.monotonic()))
+                            chunk = self.rfile.read1(min(remaining, 65536))
+                            if not chunk:
+                                break
+                            remaining -= len(chunk)
+                    except OSError:
+                        pass
+                    finally:
+                        self.connection.settimeout(previous_timeout)
+        state = getattr(self, "state", None)
+        token = getattr(state, "token", None)
+        message = security_confidentiality.redact(message, (token,) if token else ())
         self.send(encode(dict(code=f"HTTP_{status}",message=message,diagnosticId=secrets.token_hex(8),
                               retryable=status == 409,details={})),status)
 
@@ -3317,9 +3343,10 @@ class Handler(BaseHTTPRequestHandler):
 
     def internal_error(self):
         """Last resort: an uncaught bug must reach the client as the documented 500 Error body, not a dropped socket.
-        The traceback goes to stderr only; the body carries a diagnosticId and no internals."""
-        import traceback
-        traceback.print_exc()
+        The log records the exception type only; the body carries a diagnosticId."""
+        # Exception messages and tracebacks can contain source text or credentials.
+        error_type = type(sys.exc_info()[1]).__name__
+        self.log_message("Internal error (%s)", error_type)
         if getattr(self, "_response_started", False):
             self.close_connection = True      # a partial response cannot be amended
             return
@@ -6306,7 +6333,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self.error(429, "RTL index busy")
                 try:
                     from sael.analysis.rtl_signal_catalog import signal_page
-                    with model.sources[artifact].path.open("rb") as stream:
+                    with self.open_source(model.sources[artifact]) as stream:
                         model.sources[artifact].check(stream)
                     index = model.sv_module_index(artifact, q["module"])
                     data = signal_page(index, q["module"], q.get("prefix", ""),
@@ -6387,12 +6414,18 @@ class Handler(BaseHTTPRequestHandler):
         if self.headers.get("X-SAEL-Confirm") != "yes":
             return self.error(403,"Explicit confirmation required")
         try:
-            size = int(self.headers.get("Content-Length", 0))
-            if self.headers.get_content_type() != "application/json" or not 0 < size <= 2**20:
+            try:
+                size = security_confidentiality.request_content_length(self.headers, 2**20)
+            except ValueError:
                 return self.error(400,"Expected bounded JSON")
             raw_body = self.rfile.read(size)
             self._body_read = True
-            body = json.loads(raw_body,object_pairs_hook=model_loader.unique)
+            if len(raw_body) != size:
+                self.close_connection = True
+                return self.error(400, "Incomplete request body")
+            def reject_constant(value):
+                raise ValueError("Non-finite JSON numbers are forbidden")
+            body = json.loads(raw_body,object_pairs_hook=model_loader.unique, parse_constant=reject_constant)
             if not isinstance(body,dict):
                 return self.error(400,"Expected object")
             if self.path == "/api/v1/fsm-draft-preview":
