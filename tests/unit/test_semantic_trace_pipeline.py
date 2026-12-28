@@ -199,6 +199,10 @@ class PipelineLogicTest(unittest.TestCase):
                                   q('Z', 'acceptance', 't')], search, path='p')
         self.assertEqual([runs[k]['status'] for k in 'XYZ'], ['resolved', 'unknown', 'truncated'])
         self.assertEqual(runs['Y']['candidates'], [])
+        partial = pipe.run_searches([q('X', 'acceptance', 'a'), q('X', 'state_update', 'none')], search, path='p')
+        self.assertEqual(partial['X']['status'], 'unknown')
+        self.assertEqual(partial['X']['missingRoles'], ['state_update'])
+        self.assertEqual(len(partial['X']['candidates']), 1)
         with self.assertRaises(pipe.TraceError):
             pipe.run_searches([dict(caseId='X', role='r', symbols=['a'], mode='bogus')], search, path='p')
         with self.assertRaises(pipe.TraceError):
@@ -238,12 +242,14 @@ class FixedFifoIntegrationTest(unittest.TestCase):
             self.assertTrue(cases[cid]['score']['atK'][5]['complete'], cid)
             self.assertEqual(cases[cid]['wrongCandidates'], 0)
         # Block-level gold spans (if/case/function) are not assignment candidates: measured misses.
-        for cid in ('F03', 'F04', 'F05', 'F06', 'F07'):
+        for cid in ('F03', 'F04', 'F05', 'F07'):
             self.assertFalse(cases[cid]['score']['atK'][20]['complete'], cid)
+        self.assertEqual(cases['F06']['status'], 'unknown')
+        self.assertEqual(self.runs['F06']['missingRoles'], ['datapath'])
         self.assertEqual(cases['F08']['status'], 'unknown')
         self.assertEqual(cases['F09']['status'], 'excluded')
         counts = r['summary']['statusCounts']
-        self.assertEqual(counts, dict(resolved=7, unknown=1))
+        self.assertEqual(counts, dict(resolved=6, unknown=2))
         self.assertEqual(r['reviewState'], 'candidate')
         self.assertFalse(r['approved'])
 
@@ -252,7 +258,7 @@ class FixedFifoIntegrationTest(unittest.TestCase):
         r = pipe.measure(FIXTURE, self.runs, traces)
         self.assertEqual(r['canonicalCount'], 0)
         self.assertEqual(r['traceStates']['pending'], len(traces))
-        tid = 'F01:acceptance:833-876'
+        tid = pipe.trace_id('F01', 'acceptance', RTL, 833, 876)
         self.assertIn(tid, traces)
         with self.assertRaises(pipe.TraceError):
             pipe.approve(traces, tid, 'ai', self.sources)
@@ -263,17 +269,19 @@ class FixedFifoIntegrationTest(unittest.TestCase):
 
     def test_changing_acceptance_condition_stales_only_that_fragment(self):
         traces = pipe.build_traces(self.runs, self.sources)
-        for tid in ('F01:acceptance:833-876', 'F02:acceptance:879-923'):
+        first = pipe.trace_id('F01', 'acceptance', RTL, 833, 876)
+        second = pipe.trace_id('F02', 'acceptance', RTL, 879, 923)
+        for tid in (first, second):
             pipe.approve(traces, tid, 'human', self.sources)
         old = b'rst_n && wr_en && !full;'
         self.assertIn(old, self.data)
         changed = {RTL: self.data.replace(old, b'rst_n && wr_en &&  full;')}
         self.assertEqual(len(changed[RTL]), len(self.data))
         stale = pipe.apply_change(traces, changed)
-        self.assertIn('F01:acceptance:833-876', stale)
-        self.assertEqual(traces['F01:acceptance:833-876']['state'], 'stale')
-        self.assertEqual(traces['F02:acceptance:879-923']['state'], 'approved')
-        self.assertEqual(list(pipe.canonical(traces)), ['F02:acceptance:879-923'])
+        self.assertIn(first, stale)
+        self.assertEqual(traces[first]['state'], 'stale')
+        self.assertEqual(traces[second]['state'], 'approved')
+        self.assertEqual(list(pipe.canonical(traces)), [second])
 
 
 if __name__ == '__main__':

@@ -57,6 +57,8 @@ def run_searches(ir, search, *, path):
         seen.add(key)
         result = search(list(symbols), query['mode'])
         run = runs.setdefault(query['caseId'], dict(status='unknown', candidates=[]))
+        if not result['candidates']:
+            run.setdefault('missingRoles', []).append(query['role'])
         for c in result['candidates']:
             run['candidates'].append(dict(role=query['role'], path=path,
                                           byteStart=c['byteStart'], byteEnd=c['byteEnd']))
@@ -65,7 +67,7 @@ def run_searches(ir, search, *, path):
     for run in runs.values():
         if run.pop('truncated', False):
             run['status'] = 'truncated'
-        elif run['candidates']:
+        elif run['candidates'] and not run.get('missingRoles'):
             run['status'] = 'resolved'
     return runs
 
