@@ -55,6 +55,26 @@ export function moveState(layout, id, dx) {
   return applyLayout(layout, {type: 'move', id, x: current.x + dx, y: current.y})
 }
 
+// State x event table. A pair with no transition is 未判定, not a value; a transition without an event is a separate column.
+export function transitionMatrix(fsm) {
+  const events = [...new Set((fsm.transitions || []).map(t => t.event ?? null))]
+  const byPair = new Map()
+  for (const t of fsm.transitions || []) {
+    const key = JSON.stringify([t.from, t.event ?? null])
+    byPair.set(key, [...(byPair.get(key) || []), t.id])
+  }
+  return {
+    events: events.map(event => ({event, label: event ?? '未判定'})),
+    rows: (fsm.states || []).map(s => ({
+      state: s.id, label: s.label ?? s.id,
+      cells: events.map(event => {
+        const ids = byPair.get(JSON.stringify([s.id, event]))
+        return {event, transitions: ids || [], text: ids ? ids.join(', ') : '未判定'}
+      }),
+    })),
+  }
+}
+
 export {selectionSync, STATE_TEXT}
 
 function diagram(fsm, layout, selected, onSelect, onLayout) {
@@ -143,7 +163,7 @@ export function setupFsmContract(button, {request, snapshot, currentSnapshot = (
       const title=document.createElement('h3');title.textContent=entry.id;section.append(title)
       const toolbar=document.createElement('div'),mode=modes.get(entry.id)||'diagram'
       const buttonFor=(label,fn)=>{const b=document.createElement('button');b.textContent=label;b.onclick=fn;toolbar.append(b);return b}
-      for(const [key,label] of [['diagram','遷移図'],['table','遷移表'],['source','原文比較']])
+      for(const [key,label] of [['diagram','遷移図'],['table','遷移表'],['matrix','状態×イベント'],['source','原文比較']])
         buttonFor(label,()=>{modes.set(entry.id,key);render()}).setAttribute('aria-pressed',String(mode===key))
       const update=op=>saveLayout(entry.id,applyLayout({...layout,nodePositions:graphPositions(entry.fsm,layout)},op))
       buttonFor('拡大',()=>update({type:'zoom',zoom:layout.viewport.zoom*1.25}))
@@ -202,7 +222,23 @@ export function setupFsmContract(button, {request, snapshot, currentSnapshot = (
         li.textContent = d.kind + ': ' + STATE_TEXT[d.state] + (d.refs.length ? ' (' + d.refs.join(', ') + ')' : '')
         diag.append(li)
       }
-      if(mode!=='source')section.append(states,edges)
+      if(mode==='matrix'){
+        const matrix=transitionMatrix(entry.fsm),table=document.createElement('table'),head=document.createElement('tr')
+        cell(head,'状態 / イベント');for(const e of matrix.events)cell(head,e.label);table.append(head)
+        for(const row of matrix.rows){
+          const tr=document.createElement('tr');tr.dataset.fsmState=row.state;cell(tr,row.label)
+          for(const c of row.cells){
+            const td=cell(tr,c.text)
+            if(c.transitions.length===1){
+              const pick=document.createElement('button');pick.textContent=c.text;pick.dataset.fsmCell=c.transitions[0]
+              pick.onclick=()=>selectItem({kind:'edge',id:c.transitions[0]});td.textContent='';td.append(pick)
+            }
+          }
+          table.append(tr)
+        }
+        section.append(table)
+      }
+      else if(mode!=='source')section.append(states,edges)
       else {
         const picker=document.createElement('select'),placeholder=document.createElement('option')
         placeholder.textContent='状態・遷移を選択';placeholder.value='';picker.append(placeholder)
