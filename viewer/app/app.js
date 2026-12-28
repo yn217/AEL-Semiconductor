@@ -5782,6 +5782,8 @@ document.onclick=async e=>{
   }
   const linkPage=e.target.closest('[data-link-page]')?.dataset.linkPage
   if(linkPage){
+    const pageButton=e.target.closest('[data-link-page]')
+    const restorePageFocus=e.detail===0&&document.activeElement===pageButton
     const owner=db.get($('links').dataset.owner)
     const result=implementation(owner)
     const offset=Math.max(0,Math.min(Math.ceil((result.targetCount??result.targets.length)/100)-1,Math.floor(linkOffset/100)+Number(linkPage)))*100
@@ -5805,7 +5807,14 @@ document.onclick=async e=>{
       }
     }
     linkOffset=offset
+    const shouldRestoreFocus=restorePageFocus&&document.activeElement===pageButton
     $('links').innerHTML=linkBar(owner,result,linkOffset)
+    if(shouldRestoreFocus){
+      const links=$('links')
+      const next=links.querySelector('[data-link-page="'+linkPage+'"]:not(:disabled)')||
+        links.querySelector('[data-link-page]:not(:disabled)')||links.querySelector('button:not(:disabled)')
+      next?.focus({preventScroll:true})
+    }
     return
   }
   const hit=e.target.closest('[data-hit]')
