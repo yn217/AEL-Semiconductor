@@ -20,6 +20,7 @@ export function applyTablist(bar, label, panel) {
   const tabs = [...bar.querySelectorAll('[data-tab-role="tab"]')]
   const enabled = tabs.filter(t=>!t.disabled&&!t.hidden&&t.getAttribute('aria-disabled')!=='true')
   const selected = enabled.find(t => t.getAttribute('aria-selected') === 'true') || enabled[0]
+  if(panel&&!panel.id)panel.id=nextId('tabpanel')
   for (const tab of tabs) {
     tab.setAttribute('role', 'tab')
     tab.tabIndex = tab === selected ? 0 : -1
@@ -30,14 +31,23 @@ export function applyTablist(bar, label, panel) {
     panel.setAttribute('role', 'tabpanel')
     panel.setAttribute('aria-labelledby', selected.id)
   }
+  const available=()=>[...bar.querySelectorAll('[data-tab-role="tab"]')]
+    .filter(t=>!t.disabled&&!t.hidden&&t.getAttribute('aria-disabled')!=='true')
+  const rove=target=>{
+    if(!available().includes(target))return
+    for(const tab of bar.querySelectorAll('[data-tab-role="tab"]'))tab.tabIndex=tab===target?0:-1
+  }
+  bar.onfocusin=event=>rove(event.target)
   bar.onkeydown = event => {
     if(event.defaultPrevented||event.isComposing||event.keyCode===229||event.altKey||event.ctrlKey||event.metaKey||event.shiftKey)return
-    const index = enabled.indexOf(document.activeElement)
-    const target = tabKeyTarget(event.key, index, enabled.length)
+    const current=available()
+    const index = current.indexOf(bar.ownerDocument.activeElement)
+    const target = tabKeyTarget(event.key, index, current.length)
     if (target === null) return
     event.preventDefault()
-    enabled[target].focus()
-    enabled[target].click()
+    rove(current[target])
+    current[target].focus()
+    current[target].click()
   }
   return tabs
 }

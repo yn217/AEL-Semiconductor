@@ -1,6 +1,23 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {tabKeyTarget, focusIfIdle, restoreDecisionFocus, returnFocus, setStatus, contrastRatio, measureTokens, stateMarker, rangeMarker, findForbiddenDecoration, TOKENS} from '../viewer/components/accessibility.mjs'
+import {tabKeyTarget, applyTablist, focusIfIdle, restoreDecisionFocus, returnFocus, setStatus, contrastRatio, measureTokens, stateMarker, rangeMarker, findForbiddenDecoration, TOKENS} from '../viewer/components/accessibility.mjs'
+
+test('tab focus roves after pointer focus and skips newly disabled tabs',()=>{
+  const doc={activeElement:null}
+  const element=()=>({id:'',attrs:{},setAttribute(k,v){this.attrs[k]=v},getAttribute(k){return this.attrs[k]},
+    focus(){doc.activeElement=this},click(){this.clicked=true}})
+  const tabs=[element(),element(),element()],panel=element()
+  const bar=Object.assign(element(),{ownerDocument:doc,querySelectorAll:()=>tabs})
+  tabs[0].setAttribute('aria-selected','true')
+  applyTablist(bar,'tabs',panel)
+  assert.ok(panel.id)
+  tabs[1].focus();bar.onfocusin({target:tabs[1]})
+  assert.deepEqual(tabs.map(t=>t.tabIndex),[-1,0,-1])
+  tabs[2].disabled=true
+  bar.onkeydown({key:'ArrowRight',preventDefault(){}})
+  assert.equal(doc.activeElement,tabs[0]);assert.ok(tabs[0].clicked)
+  assert.deepEqual(tabs.map(t=>t.tabIndex),[0,-1,-1])
+})
 
 assert.equal(tabKeyTarget('ArrowRight', 2, 3), 0)
 assert.equal(tabKeyTarget('ArrowLeft', 0, 3), 2)
