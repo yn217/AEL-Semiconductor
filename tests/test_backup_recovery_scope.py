@@ -58,6 +58,14 @@ class BackupScopeTests(unittest.TestCase):
         self.assertIn('bad_kind', codes)
         self.assertIn('bad_value', codes)
 
+    def test_empty_snapshot_has_no_restorable_content(self):
+        m = manifest(); m['dirtySources'] = []
+        m['snapshotRefs'] = [dict(kind='snapshot', ref='S', dirty=False)]
+        m['files'] = []
+        result = check_manifest(m)
+        self.assertEqual(result['restorability'], 'unknown')
+        self.assertIn('empty_backup_scope', [f['code'] for f in result['findings']])
+
 
 if __name__ == '__main__':
     unittest.main()
