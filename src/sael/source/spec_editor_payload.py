@@ -4,8 +4,31 @@ Only resolved anchors from the indexed snapshot can authorize byte ranges. Large
 available through the regular source viewer until a windowed editor contract is available.
 """
 import hashlib
+import threading
 
 MAX_BYTES = 1024 * 1024
+_INDEX_LOCK = threading.Lock()
+
+
+def _editor_index(model):
+    """Build once per published model; source text is still checked on every read."""
+    index = getattr(model, "_spec_editor_index", None)
+    if index is not None:
+        return index
+    with _INDEX_LOCK:
+        index = getattr(model, "_spec_editor_index", None)
+        if index is None:
+            anchors, references = {}, {}
+            for aid, record in model.records.items():
+                kind = record.get("kind")
+                if kind == "Anchor" and aid in model.resolved and aid in model.anchor_spans:
+                    anchors.setdefault(record.get("artifact"), []).append((aid, model.anchor_spans[aid]))
+                if kind in ("Requirement", "VerificationPattern", "VerificationObligation"):
+                    for ref in record.get("sourceAnchors", []):
+                        references.setdefault(ref, []).append((record["id"], kind))
+            index = anchors, references
+            model._spec_editor_index = index
+    return index
 
 
 def read_payload(model, artifact_id):
@@ -24,6 +47,8 @@ def read_payload(model, artifact_id):
     if len(raw) > MAX_BYTES or hashlib.sha256(raw).hexdigest() != source.hash:
         raise ValueError("source digest changed")
     text = raw.decode("utf-8")
+    anchors, references = _editor_index(model)
+    artifact_anchors = anchors.get(artifact_id, ())
     lines = text.split("\n")
     line_lengths = [len(line.removesuffix("\r")) for line in lines]
     starts = [0]
@@ -32,9 +57,7 @@ def read_payload(model, artifact_id):
 
     # Encode each portion of a long line once, even when many anchors share that line.
     positions = {}
-    for aid, span in model.anchor_spans.items():
-        if aid not in model.resolved or model.records.get(aid, {}).get("artifact") != artifact_id:
-            continue
+    for aid, span in artifact_anchors:
         for side in ("start", "end"):
             line, column = span.get(side + "Line"), span.get(side + "Column")
             if type(line) is int and type(column) is int and 1 <= line <= len(lines) and 1 <= column <= line_lengths[line - 1] + 1:
@@ -56,25 +79,20 @@ def read_payload(model, artifact_id):
 
     refs, anchor_impact = {}, {}
     impact = dict(requirements=set(), anchors=set(), patterns=set())
-    for record in model.records.values():
-        if record.get("kind") in ("Requirement", "VerificationPattern", "VerificationObligation"):
-            for aid in record.get("sourceAnchors", []):
-                refs.setdefault(aid, []).append(record["id"])
-                if model.records.get(aid, {}).get("artifact") == artifact_id:
-                    local = anchor_impact.setdefault(aid, dict(requirements=set(), anchors={aid}, patterns=set()))
-                    impact["anchors"].add(aid)
-                    if record["kind"] == "Requirement":
-                        impact["requirements"].add(record["id"])
-                        local["requirements"].add(record["id"])
-                    elif record["kind"] == "VerificationPattern":
-                        impact["patterns"].add(record["id"])
-                        local["patterns"].add(record["id"])
+    for aid, _ in artifact_anchors:
+        for rid, kind in references.get(aid, ()):
+            refs.setdefault(aid, []).append(rid)
+            local = anchor_impact.setdefault(aid, dict(requirements=set(), anchors={aid}, patterns=set()))
+            impact["anchors"].add(aid)
+            if kind == "Requirement":
+                impact["requirements"].add(rid)
+                local["requirements"].add(rid)
+            elif kind == "VerificationPattern":
+                impact["patterns"].add(rid)
+                local["patterns"].add(rid)
     elements = []
-    for aid, anchor in model.records.items():
-        if anchor.get("kind") != "Anchor" or anchor.get("artifact") != artifact_id:
-            continue
-        span = model.anchor_spans.get(aid)
-        if aid not in model.resolved or not span:
+    for aid, span in artifact_anchors:
+        if not span:
             continue
         try:
             start = offset(span["startLine"], span["startColumn"])
