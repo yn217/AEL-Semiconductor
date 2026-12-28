@@ -1,5 +1,15 @@
 # SEC-AUDIT-08 照合結果(SEC-029〜031 / #626〜628)
 
+## 現行差分の照合
+
+| 対象 | 実装差分 | 検証と残件 |
+| --- | --- | --- |
+| #626 | `extraction_eval.py` の未確定対応を F1 と判定に反映。37eb6f09 | 対象15件成功。実製品の未知の Recall は未確定。 |
+| #627 | `golden_dataset.py` の重複 case と IP 集合の検査。8f62f62e | 対象10件成功。独立した実仕様の裁定は未確認。 |
+| #628 | `mutation_workbench.py` の判定と gold 対応を拘束。8f5eb29a | 対象22件成功。gold ID と expectedFindingRefs の一致が必要。 |
+
+評価 UI と実データによる独立受入は未確認。関連差分は [実装証拠索引](SEC-IMPLEMENTATION-EVIDENCE.json) を参照。
+
 対象: Issue #641。静的読取のみ。テスト・スクリプトは一切未実行(下記「未実行」参照)。コード変更なし。
 
 ## SEC-029 AI分析性能評価

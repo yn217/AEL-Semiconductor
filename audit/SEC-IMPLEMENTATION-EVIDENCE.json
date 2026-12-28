@@ -1,0 +1,480 @@
+{
+  "schema": "sec-implementation-evidence/v1",
+  "testExecution": "NOT_RUN_BY_INDEX",
+  "note": "Related changes only. Review original acceptance criteria and execution evidence before closure.",
+  "issues": [
+    {
+      "issue": 598,
+      "acceptance": "UNVERIFIED",
+      "commit": "e6d89afc",
+      "subject": "Preserve and verify original revisions during specification inventory",
+      "implementationFiles": [
+        "src/sael/core/spec_inventory.py",
+        "src/sael/core/spec_inventory_sources.py"
+      ],
+      "testFiles": [
+        "tests/unit/test_spec_inventory.py",
+        "tests/unit/test_spec_inventory_preservation.py"
+      ]
+    },
+    {
+      "issue": 599,
+      "acceptance": "UNVERIFIED",
+      "commit": "3933d168",
+      "subject": "Bound Markdown coverage checks to source line ranges",
+      "implementationFiles": [
+        "src/sael/core/document_structure.py"
+      ],
+      "testFiles": [
+        "tests/unit/test_document_coverage_ranges.py"
+      ]
+    },
+    {
+      "issue": 600,
+      "acceptance": "UNVERIFIED",
+      "commit": "eb40f428",
+      "subject": "Bind source identity previews and manifests to reviewed parser inputs",
+      "implementationFiles": [
+        "src/sael/core/planner_workbench.py",
+        "src/sael/core/source_anchor_bridge.py",
+        "src/sael/core/source_coverage_build.py",
+        "src/sael/core/source_identity_import.py",
+        "src/sael/source/source_identity.py"
+      ],
+      "testFiles": [
+        "tests/unit/test_source_identity_integrity.py"
+      ]
+    },
+    {
+      "issue": 601,
+      "acceptance": "UNVERIFIED",
+      "commit": "5ff1bb8b",
+      "subject": "SEC-004: validate source coverage ownership and evidence",
+      "implementationFiles": [
+        "src/sael/source/source_coverage_ledger.py"
+      ],
+      "testFiles": [
+        "tests/unit/test_source_coverage_integrity.py",
+        "tests/unit/test_source_coverage_ledger.py"
+      ]
+    },
+    {
+      "issue": 602,
+      "acceptance": "UNVERIFIED",
+      "commit": "c4d0892c",
+      "subject": "Preserve perspective contract revisions and carry forward valid obligations",
+      "implementationFiles": [
+        "src/sael/analysis/extraction_perspectives.py",
+        "src/sael/core/perspective_workbench.py"
+      ],
+      "testFiles": [
+        "tests/unit/test_perspective_contract_integrity.py"
+      ]
+    },
+    {
+      "issue": 603,
+      "acceptance": "UNVERIFIED",
+      "commit": "638e3d4a",
+      "subject": "SEC-006: detect duplicate packs and inheritance cycles",
+      "implementationFiles": [
+        "src/sael/core/ip_perspective_packs.py"
+      ],
+      "testFiles": [
+        "tests/unit/test_ip_pack_integrity.py"
+      ]
+    },
+    {
+      "issue": 604,
+      "acceptance": "UNVERIFIED",
+      "commit": "2fd59ea0",
+      "subject": "SEC-007: bound guard AST and distinguish timed obligations",
+      "implementationFiles": [
+        "src/sael/traceability/requirement_atoms.py"
+      ],
+      "testFiles": [
+        "tests/unit/test_requirement_atom_guard_integrity.py",
+        "tests/unit/test_requirement_atoms_ext.py"
+      ]
+    },
+    {
+      "issue": 605,
+      "acceptance": "UNVERIFIED",
+      "commit": "b77b5d8d",
+      "subject": "SEC-008: propagate stale origins through bounded graph traversal",
+      "implementationFiles": [
+        "src/sael/traceability/requirement_origin.py"
+      ],
+      "testFiles": [
+        "tests/unit/test_origin_dependency_depth.py"
+      ]
+    },
+    {
+      "issue": 606,
+      "acceptance": "UNVERIFIED",
+      "commit": "d169d20c",
+      "subject": "SEC-009: resolve long continuation chains without recursion",
+      "implementationFiles": [
+        "src/sael/ai/ai_task_planner.py"
+      ],
+      "testFiles": [
+        "tests/unit/test_planner_boundary_depth.py"
+      ]
+    },
+    {
+      "issue": 607,
+      "acceptance": "UNVERIFIED",
+      "commit": "3dac70e5",
+      "subject": "SEC-010: reject invalid budget estimates and correction factors",
+      "implementationFiles": [
+        "src/sael/core/token_budget.py"
+      ],
+      "testFiles": [
+        "tests/unit/test_token_budget_integrity.py"
+      ]
+    },
+    {
+      "issue": 608,
+      "acceptance": "UNVERIFIED",
+      "commit": "016d5ab3",
+      "subject": "SEC-011: fence replay and verify durable recovery",
+      "implementationFiles": [
+        "src/sael/ai/retry_workbench.py",
+        "src/sael/verification/run_ledger.py",
+        "viewer/services/planner-workbench.mjs"
+      ],
+      "testFiles": [
+        "tests/unit/test_retry_workbench.py",
+        "tests/unit/test_run_ledger_recovery_receipts.py"
+      ]
+    },
+    {
+      "issue": 609,
+      "acceptance": "UNVERIFIED",
+      "commit": "088dce64",
+      "subject": "Fence incomplete AI output and expose diagnostic review",
+      "implementationFiles": [
+        "src/sael/ai/output_completeness.py",
+        "src/sael/ai/output_completeness_store.py",
+        "viewer/services/planner-workbench.mjs"
+      ],
+      "testFiles": [
+        "tests/output_diagnostics_view.test.mjs",
+        "tests/unit/test_output_completeness.py"
+      ]
+    },
+    {
+      "issue": 610,
+      "acceptance": "UNVERIFIED",
+      "commit": "91fd3ce8",
+      "subject": "SEC-013: reject out-of-scope unprocessed ranges",
+      "implementationFiles": [
+        "src/sael/ai/ai_structured_output.py"
+      ],
+      "testFiles": [
+        "tests/unit/test_structured_range_integrity.py"
+      ]
+    },
+    {
+      "issue": 611,
+      "acceptance": "UNVERIFIED",
+      "commit": "501c958d",
+      "subject": "Verify evidence scope and preserve independent shard link history",
+      "implementationFiles": [
+        "src/sael/source/source_evidence_links.py",
+        "src/sael/source/source_evidence_store.py",
+        "src/sael/verification/evidence_workbench.py"
+      ],
+      "testFiles": [
+        "tests/unit/test_evidence_workbench.py",
+        "tests/unit/test_source_evidence_integrity.py",
+        "tests/unit/test_source_evidence_links.py"
+      ]
+    },
+    {
+      "issue": 612,
+      "acceptance": "UNVERIFIED",
+      "commit": "bea6dc2e",
+      "subject": "SEC-015: validate negative coverage counts and consume reviews once",
+      "implementationFiles": [
+        "src/sael/analysis/negative_decision.py"
+      ],
+      "testFiles": [
+        "tests/unit/test_negative_coverage_integrity.py"
+      ]
+    },
+    {
+      "issue": 613,
+      "acceptance": "UNVERIFIED",
+      "commit": "3b70bf4a",
+      "subject": "SEC-016: verify blind packages and canonicalize isolation paths",
+      "implementationFiles": [
+        "src/sael/analysis/analysis_pass.py"
+      ],
+      "testFiles": [
+        "tests/unit/test_pass_isolation_integrity.py"
+      ]
+    },
+    {
+      "issue": 614,
+      "acceptance": "UNVERIFIED",
+      "commit": "673deea9",
+      "subject": "Preserve comparison facets and detect partial common source gaps",
+      "implementationFiles": [
+        "src/sael/analysis/compare_workbench.py",
+        "src/sael/analysis/extraction_compare.py"
+      ],
+      "testFiles": [
+        "tests/unit/test_compare_workbench.py",
+        "tests/unit/test_extraction_compare.py"
+      ]
+    },
+    {
+      "issue": 615,
+      "acceptance": "UNVERIFIED",
+      "commit": "545b8ebe",
+      "subject": "SEC-018: quarantine duplicate review results and validate evidence",
+      "implementationFiles": [
+        "src/sael/review/extraction_review.py"
+      ],
+      "testFiles": [
+        "tests/unit/test_extraction_review_integrity.py"
+      ]
+    },
+    {
+      "issue": 616,
+      "acceptance": "UNVERIFIED",
+      "commit": "c50bfad9",
+      "subject": "SEC-019: invalidate references when their source revision changes",
+      "implementationFiles": [
+        "src/sael/traceability/reference_resolution.py"
+      ],
+      "testFiles": [
+        "tests/unit/test_reference_resolution.py",
+        "tests/unit/test_reference_revision_integrity.py"
+      ]
+    },
+    {
+      "issue": 617,
+      "acceptance": "UNVERIFIED",
+      "commit": "eb980794",
+      "subject": "SEC-020: bound semantic condition validation",
+      "implementationFiles": [
+        "src/sael/analysis/semantic_graph.py"
+      ],
+      "testFiles": [
+        "tests/unit/test_semantic_condition_bounds.py"
+      ]
+    },
+    {
+      "issue": 618,
+      "acceptance": "UNVERIFIED",
+      "commit": "4ff6521e",
+      "subject": "SEC-021: validate domains and bound pairwise generation",
+      "implementationFiles": [
+        "src/sael/combination/condition_combination.py"
+      ],
+      "testFiles": [
+        "tests/unit/test_combination_domain_integrity.py"
+      ]
+    },
+    {
+      "issue": 619,
+      "acceptance": "UNVERIFIED",
+      "commit": "0c9e4fdb",
+      "subject": "Preserve temporal sequence ordering and perspective obligations",
+      "implementationFiles": [
+        "src/sael/analysis/sequence_exploration.py",
+        "src/sael/combination/sequence_plan.py",
+        "src/sael/combination/sequence_workbench.py",
+        "viewer/services/planner-workbench.mjs"
+      ],
+      "testFiles": [
+        "tests/unit/test_sequence_exploration.py",
+        "tests/unit/test_sequence_temporal_integrity.py",
+        "tests/unit/test_sequence_workbench.py"
+      ]
+    },
+    {
+      "issue": 620,
+      "acceptance": "UNVERIFIED",
+      "commit": "66062ada",
+      "subject": "SEC-023: verify typed witnesses and bounded query evidence",
+      "implementationFiles": [
+        "src/sael/analysis/formal_solver.py",
+        "src/sael/verification/formal_obligations.py",
+        "src/sael/verification/formal_workbench.py",
+        "src/sael/verification/formal_workbench_gateway.py"
+      ],
+      "testFiles": [
+        "tests/unit/test_formal_evidence_boundaries.py"
+      ]
+    },
+    {
+      "issue": 621,
+      "acceptance": "UNVERIFIED",
+      "commit": "db92183b",
+      "subject": "Fence finding decisions against changed evidence and incomplete searches",
+      "implementationFiles": [
+        "src/sael/analysis/finding_ledger.py",
+        "src/sael/review/finding_workbench.py"
+      ],
+      "testFiles": [
+        "tests/unit/test_finding_ledger.py",
+        "tests/unit/test_finding_workbench.py"
+      ]
+    },
+    {
+      "issue": 622,
+      "acceptance": "UNVERIFIED",
+      "commit": "e9f1ecd1",
+      "subject": "SEC-025: reject invalid exclusions and superseded rollups",
+      "implementationFiles": [
+        "src/sael/verification/coverage_metrics.py"
+      ],
+      "testFiles": [
+        "tests/unit/test_coverage_metric_integrity.py"
+      ]
+    },
+    {
+      "issue": 623,
+      "acceptance": "UNVERIFIED",
+      "commit": "8637966c",
+      "subject": "SEC-026: prevent non-applicability bypass of integrity gates",
+      "implementationFiles": [
+        "src/sael/core/completion_gate.py"
+      ],
+      "testFiles": [
+        "tests/unit/test_completion_gate_integrity.py"
+      ]
+    },
+    {
+      "issue": 624,
+      "acceptance": "UNVERIFIED",
+      "commit": "dc780661",
+      "subject": "SEC-027: invalidate old revision requeue credit",
+      "implementationFiles": [
+        "src/sael/ai/requeue_scheduler.py"
+      ],
+      "testFiles": [
+        "tests/unit/test_requeue_revision_integrity.py"
+      ]
+    },
+    {
+      "issue": 625,
+      "acceptance": "UNVERIFIED",
+      "commit": "25ac7197",
+      "subject": "Bind change reuse proofs and expose paged requeue manifest",
+      "implementationFiles": [
+        "src/sael/analysis/change_workbench.py",
+        "viewer/services/change-impact-panel.mjs"
+      ],
+      "testFiles": [
+        "tests/unit/test_change_workbench.py"
+      ]
+    },
+    {
+      "issue": 626,
+      "acceptance": "UNVERIFIED",
+      "commit": "37eb6f09",
+      "subject": "SEC-029: carry unresolved matching through F1 and quality gates",
+      "implementationFiles": [
+        "src/sael/analysis/extraction_eval.py"
+      ],
+      "testFiles": [
+        "tests/unit/test_extraction_eval_uncertainty.py"
+      ]
+    },
+    {
+      "issue": 627,
+      "acceptance": "UNVERIFIED",
+      "commit": "8f62f62e",
+      "subject": "SEC-030: reject duplicate golden cases and invalid IP sets",
+      "implementationFiles": [
+        "src/sael/verification/golden_dataset.py"
+      ],
+      "testFiles": [
+        "tests/unit/test_golden_manifest_integrity.py"
+      ]
+    },
+    {
+      "issue": 628,
+      "acceptance": "UNVERIFIED",
+      "commit": "8f5eb29a",
+      "subject": "Bind mutation adjudication to target document and approved alignment",
+      "implementationFiles": [
+        "src/sael/analysis/mutation_workbench.py",
+        "src/sael/analysis/spec_mutation.py"
+      ],
+      "testFiles": [
+        "tests/unit/test_mutation_target_alignment.py"
+      ]
+    },
+    {
+      "issue": 629,
+      "acceptance": "UNVERIFIED",
+      "commit": "d7fbf6b4",
+      "subject": "SEC-032: retain distinct coverage selections in dashboard",
+      "implementationFiles": [
+        "src/sael/verification/coverage_dashboard.py"
+      ],
+      "testFiles": [
+        "tests/unit/test_dashboard_selection_integrity.py"
+      ]
+    },
+    {
+      "issue": 630,
+      "acceptance": "UNVERIFIED",
+      "commit": "f0004640",
+      "subject": "Connect source map structural overlays and reverse references",
+      "implementationFiles": [
+        "src/sael/core/source_coverage_build.py",
+        "src/sael/source/source_coverage_map.py",
+        "src/sael/source/source_map_projection.py",
+        "viewer/services/source-map.mjs"
+      ],
+      "testFiles": [
+        "tests/unit/test_source_coverage_build.py",
+        "tests/unit/test_source_map_projection.py"
+      ]
+    },
+    {
+      "issue": 631,
+      "acceptance": "UNVERIFIED",
+      "commit": "8e723eb8",
+      "subject": "SEC-034: enforce transitive human review dependencies",
+      "implementationFiles": [
+        "src/sael/review/human_review_store.py"
+      ],
+      "testFiles": [
+        "tests/unit/test_review_dependency_integrity.py"
+      ]
+    },
+    {
+      "issue": 632,
+      "acceptance": "UNVERIFIED",
+      "commit": "c70408b6",
+      "subject": "Add opt-in isolated subscription worker execution harness",
+      "implementationFiles": [
+        "src/sael/ai/ai_session_exchange.py",
+        "src/sael/ai/subscription_ai_harness.py"
+      ],
+      "testFiles": [
+        "tests/unit/test_subscription_ai_harness.py"
+      ]
+    },
+    {
+      "issue": 633,
+      "acceptance": "UNVERIFIED",
+      "commit": "9eb17659",
+      "subject": "Measure exact incremental index aggregates and checkpoint recovery",
+      "implementationFiles": [
+        "docs/benchmarks/sec-036-index-small.json",
+        "docs/sec-036-index-benchmark.md",
+        "src/sael/core/sec036_benchmark.py"
+      ],
+      "testFiles": [
+        "tests/unit/test_sec036_benchmark.py"
+      ]
+    }
+  ]
+}
