@@ -18,21 +18,46 @@ export function setupIpPerspectiveView(button,{request,snapshot,onComparison=()=
   const $=s=>dialog.querySelector(s)
   $('[data-compare]').onclick=()=>{
     const compare=document.createElement('dialog');compare.className='decision-preview'
+    compare.style.cssText='width:min(960px,94vw);max-height:90vh;overflow:auto'
     compare.innerHTML='<header><strong>両IPの契約候補比較</strong> <button data-close>閉じる</button></header>'+
       '<p>プロジェクト内の JSON 候補を指定します。宣言された版・プロファイル・インスタンス・domain を表示します。比較結果は承認を意味しません。</p>'+
       '<p><label>Producer JSON <input data-producer placeholder="contracts/producer.json"></label></p>'+
       '<p><label>Consumer JSON <input data-consumer placeholder="contracts/consumer.json"></label></p>'+
-      '<button data-run>比較</button><p data-status role="status"></p><pre data-result style="white-space:pre-wrap;overflow-wrap:anywhere"></pre>'
+      '<button data-run>比較</button><p data-status role="status"></p><div data-cards style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:.7rem"></div>'+
+      '<div data-findings></div><details><summary>比較結果 JSON</summary><pre data-result style="white-space:pre-wrap;overflow-wrap:anywhere"></pre></details>'
     document.body.append(compare)
     const q=s=>compare.querySelector('[data-'+s+']')
     let controller=null
+    function resetResult(){q('result').textContent='';q('cards').replaceChildren();q('findings').replaceChildren()}
+    function renderResult(data){
+      resetResult()
+      const node=(tag,text)=>{const el=document.createElement(tag);el.textContent=text;return el}
+      for(const [label,side] of [['Producer',data.producer],['Consumer',data.consumer]]){
+        const card=document.createElement('section');card.className='detail-card'
+        card.append(node('strong',label+' · '+side.endpointId))
+        const list=document.createElement('dl')
+        for(const [key,value] of Object.entries({...side.identity,...side.fields,digest:side.digest})){
+          list.append(node('dt',key),node('dd',typeof value==='string'?value:JSON.stringify(value)))
+        }
+        card.append(list);q('cards').append(card)
+      }
+      const table=document.createElement('table'),head=document.createElement('tr')
+      for(const name of ['検査','結果','根拠'])head.append(node('th',name))
+      table.append(head)
+      for(const finding of data.findings){
+        const row=document.createElement('tr')
+        for(const value of [finding.check,finding.status,finding.reason])row.append(node('td',value))
+        table.append(row)
+      }
+      q('findings').append(table);q('result').textContent=JSON.stringify(data,null,2)
+    }
     q('close').onclick=()=>compare.close()
     compare.onclose=()=>{controller?.abort();clearComparison();compare.remove()}
-    for(const key of ['producer','consumer'])q(key).oninput=()=>{controller?.abort();controller=null;clearComparison();q('result').textContent='';q('status').textContent=''}
+    for(const key of ['producer','consumer'])q(key).oninput=()=>{controller?.abort();controller=null;clearComparison();resetResult();q('status').textContent=''}
     q('run').onclick=async()=>{
       controller?.abort();const active=controller=new AbortController()
       const params=new URLSearchParams({snapshot:snapshot.snapshotId,producer:q('producer').value.trim(),consumer:q('consumer').value.trim()})
-      q('status').textContent='比較中…';q('result').textContent=''
+      q('status').textContent='比較中…';resetResult()
       try{
         const response=await request('/api/v1/scoped-interface-compare?'+params,{signal:active.signal,headers:{'X-SAEL-Session':snapshot.session||''}})
         if(response.status===401||response.status===403){window.dispatchEvent(new Event('sael:permission-revoked'));return}
@@ -40,7 +65,7 @@ export function setupIpPerspectiveView(button,{request,snapshot,onComparison=()=
         if(controller!==active||active.signal.aborted)return
         if(!response.ok)throw Error(body.message||'候補を比較できません')
         onComparison(body.data.producer.identity,body.data.consumer.identity)
-        q('result').textContent=JSON.stringify(body.data,null,2);q('status').textContent='候補比較 · 未承認'
+        renderResult(body.data);q('status').textContent='候補比較 · 未承認'
       }catch(error){if(controller===active&&!active.signal.aborted)q('status').textContent=error.message}
     }
     compare.showModal()

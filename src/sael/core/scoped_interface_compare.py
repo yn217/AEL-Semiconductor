@@ -65,7 +65,11 @@ def compare(root, producer_path, consumer_path):
                 finding.update(status='unknown', reason='cross_scope_domain_unconfirmed')
         states = {finding['status'] for finding in result['findings']}
         result['status'] = 'mismatch' if 'mismatch' in states else 'unknown' if 'unknown' in states else 'ok'
-    return dict(producer=dict(identity=pi, endpointId=producer['id'], digest=ph),
-                consumer=dict(identity=ci, endpointId=consumer['id'], digest=ch),
+    fields = ('direction', 'width', 'selection', 'slice', 'resetPolarity', 'resetKind',
+              'protocolVersion', 'completion', 'accept', 'sourceAnchorRefs')
+    def summary(identity, endpoint, digest):
+        return dict(identity=identity, endpointId=endpoint['id'], digest=digest,
+                    fields={key: endpoint[key] for key in fields if key in endpoint})
+    return dict(producer=summary(pi, producer, ph), consumer=summary(ci, consumer, ch),
                 findings=result['findings'], status=result['status'],
                 authority='unreviewed-local-documents', approved=False)
