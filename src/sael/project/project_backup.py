@@ -14,7 +14,8 @@ from pathlib import Path
 
 FORMAT = 1
 MANIFEST = "backup-manifest.json"
-EXCLUDED_NAMES = {".env", "credentials.json", "provider-config.json", ".git", "__pycache__", ".cache"}
+EXCLUDED_NAMES = {".env", "credentials.json", "provider-config.json", ".git", "__pycache__", ".cache",
+                  ".sael-cache", "node_modules"}
 KINDS = {".sv": "source", ".v": "source", ".md": "source", ".json": "sidecar", ".sql": "config"}
 
 
@@ -33,7 +34,8 @@ def sha256(path):
 
 
 def _excluded(rel):
-    return any(p in EXCLUDED_NAMES or p.endswith((".key", ".pem")) for p in rel.parts)
+    return any(p.lower() in EXCLUDED_NAMES or p.lower().startswith(".env.")
+               or p.lower().endswith((".key", ".pem", ".pfx", ".p12")) for p in rel.parts)
 
 
 def _scan(project):
@@ -50,6 +52,8 @@ def _scan(project):
 def create_backup(project, destination, project_id="project", free_bytes=None):
     """Stage, hash, verify, then rename. An interrupted backup has no manifest and is invalid."""
     project, destination = Path(project).resolve(), Path(destination).resolve()
+    if destination.is_relative_to(project) or project.is_relative_to(destination):
+        raise BackupError("overlapping_paths")
     if destination.exists():
         raise BackupError("destination_exists")
     files = _scan(project)
@@ -59,9 +63,7 @@ def create_backup(project, destination, project_id="project", free_bytes=None):
     if need > free_bytes:
         raise BackupError("insufficient_space")
     before = {n: sha256(p) for n, p in files.items()}
-    stage = destination.with_name(destination.name + ".staging")
-    if stage.exists():
-        shutil.rmtree(stage)
+    stage = Path(tempfile.mkdtemp(prefix=destination.name + ".staging-", dir=destination.parent))
     try:
         for name, p in files.items():
             target = stage / "files" / name
@@ -85,7 +87,7 @@ def create_backup(project, destination, project_id="project", free_bytes=None):
 
 
 def verify_backup(backup):
-    backup = Path(backup)
+    backup = Path(backup).resolve()
     mp = backup / MANIFEST
     if not mp.is_file():
         raise BackupError("manifest_missing")
@@ -98,14 +100,21 @@ def verify_backup(backup):
     listed = set()
     for e in manifest["files"]:
         rel = Path(e["relativePath"])
-        if rel.is_absolute() or ".." in rel.parts:
+        if not rel.parts or rel.is_absolute() or ".." in rel.parts or e["relativePath"] in listed:
             raise BackupError("unsafe_path")
         p = backup / "files" / rel
+        if any(part.is_symlink() for part in (p, *p.parents) if part != backup.parent):
+            raise BackupError("unsafe_path")
+        if not p.resolve().is_relative_to(backup / "files"):
+            raise BackupError("unsafe_path")
         if not p.is_file():
             raise BackupError("file_missing:" + e["relativePath"])
-        if sha256(p) != e["sha256"]:
+        if p.stat().st_size != e["byteLength"] or sha256(p) != e["sha256"]:
             raise BackupError("hash_mismatch:" + e["relativePath"])
         listed.add(e["relativePath"])
+    scope = hashlib.sha256(json.dumps([(e["relativePath"], e["sha256"]) for e in manifest["files"]]).encode()).hexdigest()
+    if manifest.get("scopeDigest") != scope:
+        raise BackupError("scope_digest_mismatch")
     actual = {p.relative_to(backup / "files").as_posix() for p in (backup / "files").rglob("*") if p.is_file()}
     if actual != listed:
         raise BackupError("unlisted_file")
@@ -115,18 +124,21 @@ def verify_backup(backup):
 def restore(backup, target, expected_project_id=None, overwrite_approved=False):
     """Restore into a sibling stage, verify, then switch. The old target is kept on failure."""
     target = Path(target).resolve()
+    backup = Path(backup).resolve()
+    if target.is_relative_to(backup) or backup.is_relative_to(target):
+        raise BackupError("overlapping_paths")
     manifest = verify_backup(backup)
     if expected_project_id and manifest["projectId"] != expected_project_id:
         raise BackupError("project_mismatch")
     if target.exists() and not overwrite_approved:
         raise BackupError("overwrite_not_approved")
-    stage = target.with_name(target.name + ".restore")
     old = target.with_name(target.name + ".prev")
-    for p in (stage, old):
-        if p.exists():
-            shutil.rmtree(p)
+    if old.exists():
+        raise BackupError("previous_generation_exists")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    stage = Path(tempfile.mkdtemp(prefix=target.name + ".restore-", dir=target.parent))
     try:
-        shutil.copytree(Path(backup) / "files", stage)
+        shutil.copytree(backup / "files", stage, dirs_exist_ok=True)
         for e in manifest["files"]:
             if sha256(stage / e["relativePath"]) != e["sha256"]:
                 raise BackupError("hash_mismatch_after_copy")
