@@ -3528,7 +3528,8 @@ class Handler(BaseHTTPRequestHandler):
                 if scope is None:
                     data = dict(scopes=scopes)
                 elif "locate" in params:
-                    data = source_map_projection.locate(scope, params["locate"], int(params.get("limit", "50")))
+                    data = source_map_projection.locate(scope, params["locate"], int(params.get("limit", "50")),
+                                                        int(params.get("offset", "0")), params.get("map"))
                 elif "entry" in params:
                     data = source_map_projection.original_window(self.state.project, scope, params.get("map"), params["entry"])
                 else:
