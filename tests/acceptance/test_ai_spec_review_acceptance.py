@@ -127,18 +127,23 @@ class SrD(unittest.TestCase):
         self.assertEqual(finalize(missing_units=[])["classification"], "no_finding_candidate")
 
     def test_sr_d05_one_sided_finding_kept(self):
-        merge = need(self, "merge_reviewer_findings")
-        f = {"targetKey": "k1", "classification": "missing_candidate"}
-        self.assertEqual(len(merge([f], [])), 1)
-        self.assertEqual(len(merge([], [f])), 1)
-        self.assertEqual(len(merge([f], [f])), 1)
+        f = {"targetKey": "k1", "ruleId": "SR-04", "classification": "missing_candidate",
+             "affectedRefs": ["REQ-1"], "sourceAnchorRefs": [{"line": 2}],
+             "searchScope": {"kind": "provided_specification"}, "missingUnits": [], "rationale": "x"}
+        self.assertEqual([b["reportedBy"] for b in r.integrate([f], [])["bundles"]], [["A"]])
+        self.assertEqual([b["reportedBy"] for b in r.integrate([], [f])["bundles"]], [["B"]])
+        both = r.integrate([f], [f])["bundles"]
+        self.assertEqual(len(both), 1)
+        self.assertEqual(both[0]["agreement"], "both")
 
     def test_sr_d06_b_manifest_excludes_a_conclusion(self):
-        manifest = need(self, "reviewer_manifest")
-        b = manifest("B", a_result={"classification": "missing_candidate", "selfEvaluation": "ok"})
-        self.assertNotIn("a_result", b)
+        payload, b = r.reviewer_input("B", "k1", "SR-04", ["U1"], ["仕様原文"])
+        self.assertFalse(b["peerConclusionIncluded"])
+        self.assertIn("targetKey", payload)
         self.assertNotIn("selfEvaluation", str(b))
-        self.assertIn("targetKey", b)
+        with self.assertRaises(r.ReviewError):
+            r.reviewer_input("B", "k1", "SR-04", ["U1"], ["仕様原文"],
+                             extra={"a_result": {"classification": "missing_candidate"}})
 
 
 if __name__ == "__main__":
