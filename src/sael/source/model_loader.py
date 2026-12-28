@@ -2261,7 +2261,9 @@ class Model:
         field_kinds = fields(r)
         profiles_in_pattern = set(r["profiles"])
         for req in r["requirements"]:
-            self.ref(rid, req, "Requirement")
+            requirement = self.ref(rid, req, "Requirement")
+            if requirement and not profiles_in_pattern.intersection(profiles(requirement)):
+                self.report("VP-001", rid, "Requirement profile mismatch: " + req)
         covered = set()
         for cp in r["expected"]:
             if field_kinds.get(cp["stimulusRef"]) != "stimulus" or not cp["obligationRefs"]:
@@ -2614,7 +2616,11 @@ class Model:
             if r["kind"] == "Anchor" and rid not in self.resolved and rid not in self.sv_checked:
                 self.check_anchor(r)
             for aid in r.get("sourceAnchors", []):
-                self.ref(rid, aid, "Anchor")
+                anchor = self.ref(rid, aid, "Anchor")
+                if anchor and r["kind"] == "Requirement" and r["authority"] == "source_document":
+                    artifact = self.records.get(anchor["artifact"], {})
+                    if artifact.get("kind") == "Artifact" and artifact.get("artifactKind") != "spec":
+                        self.report("REF-001", rid, "Requirement source is not a specification artifact: " + aid)
             if r["kind"] == "DecisionTable":
                 self.check_decision_table(r)
             if r["kind"] in ("DomainDefinition", "ResourceDefinition", "OperationDefinition", "InteractionCase"):
