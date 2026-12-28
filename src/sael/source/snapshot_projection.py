@@ -18,19 +18,25 @@ from source_index import version
 def project(model):
     if model.fatal:
         raise ValueError("Invalid project")
-    records = []
     tables = {name: [] for name in ("record", "artifact", "anchor", "anchor_span", "trace",
                                    "trace_anchor", "pattern_checkpoint", "obligation",
                                    "checkpoint_obligation", "evidence_result", "diagnostic", "search_fts")}
-    for key, record in model.records.items():
-        path = model.paths.get(key)
-        source_path = path.relative_to(model.root).as_posix() if path else "record:" + key
-        title = record.get("title", key)
-        tables["record"].append(dict(entity_id=key, kind=record["kind"], title=title,
-            revision=record.get("revision", 1), content_digest=model_loader.digest(record),
-            source_path=source_path, json=json.dumps(record, ensure_ascii=False, separators=(",", ":"))))
-        body = " ".join(str(record[k]) for k in ("statement", "description", "rationale", "condition") if k in record)
-        tables["search_fts"].append(dict(entity_id=key, title=title, body=body, identifiers=key))
+
+    def records():
+        for key, record in model.records.items():
+            path = model.paths.get(key)
+            source_path = path.relative_to(model.root).as_posix() if path else "record:" + key
+            yield dict(entity_id=key, kind=record["kind"], title=record.get("title", key),
+                revision=record.get("revision", 1), content_digest=model_loader.digest(record),
+                source_path=source_path, json=json.dumps(record, ensure_ascii=False, separators=(",", ":")))
+
+    def search_rows():
+        for key, record in model.records.items():
+            body = " ".join(str(record[k]) for k in ("statement", "description", "rationale", "condition") if k in record)
+            yield dict(entity_id=key, title=record.get("title", key), body=body, identifiers=key)
+
+    tables["record"] = records()
+    tables["search_fts"] = search_rows()
     artifacts = set()
     for key, record in model.records.items():
         if record["kind"] != "Artifact" or key not in model.sources:
@@ -185,4 +191,4 @@ def build(model, relative):
     snapshot, tables = project(model)
 
     snapshot_index.build_index(destination, snapshot, tables, before_publish=lambda: verify_inputs(model))
-    return dict(path=relative, snapshotId=model.snapshot_id, records=len(tables["record"]))
+    return dict(path=relative, snapshotId=model.snapshot_id, records=len(model.records))

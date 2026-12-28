@@ -7,6 +7,7 @@ import tempfile
 from pathlib import Path
 from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 import snapshot_projection
@@ -14,6 +15,18 @@ import model_loader
 
 
 class ProjectionTest(unittest.TestCase):
+    def test_record_and_search_projections_stream_on_demand(self):
+        record = dict(kind="Requirement", title="R", statement="body")
+        model = SimpleNamespace(root=Path.cwd(), fatal=False, records={"R": record}, paths={}, sources={},
+            resolved=set(), ambiguous_anchors=set(), anchor_spans={}, valid_traces=set(), diagnostics=[],
+            config=dict(projectId="P"), profiles={"P": {}}, profile="P", snapshot_id="S")
+        with patch.object(snapshot_projection.model_loader, "digest", wraps=model_loader.digest) as digest:
+            _, tables = snapshot_projection.project(model)
+            self.assertFalse(any(call.args[0] is record for call in digest.call_args_list))
+            self.assertEqual(next(tables["record"])["entity_id"], "R")
+            self.assertTrue(any(call.args[0] is record for call in digest.call_args_list))
+            self.assertEqual(next(tables["search_fts"])["body"], "body")
+
     def test_publish_verification_checks_bytes_and_new_sidecars(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder) / "fifo"
