@@ -92,7 +92,7 @@ export function createScrollAnchorResolver({yieldControl=yieldToEventLoop,onRead
 
 export function setupAnchorScrollSync(button,panes){
   let pair=null,enabled=false,frame=0,driver=null,waiting=null
-  const expected=new Map()
+  const expected=new Map(), mountedRows=new Map()
   function stopWaiting(){
     waiting?.disconnect()
     waiting=null
@@ -111,7 +111,14 @@ export function setupAnchorScrollSync(button,panes){
     if(!anchor?.valid)return null
     const line=anchor.snapshot?.span?.startLine
     if(!Number.isSafeInteger(line)||line<1)return null
-    const candidate=pane.querySelector('[data-source-line="'+line+'"][data-source-artifact="'+CSS.escape(anchor.artifact)+'"]')
+    const selector='[data-source-line="'+line+'"][data-source-artifact="'+CSS.escape(anchor.artifact)+'"]'
+    let candidate=mountedRows.get(pane)
+    // Source windows can replace or recycle rows while a scroll is in flight.
+    // Reuse only a row that still belongs to this pane and matches the anchor.
+    if(!candidate||!pane.contains(candidate)||!candidate.matches(selector)){
+      candidate=pane.querySelector(selector)
+      if(candidate)mountedRows.set(pane,candidate);else mountedRows.delete(pane)
+    }
     return candidate?.getClientRects().length?candidate:null
   }
   function header(pane){
@@ -176,7 +183,7 @@ export function setupAnchorScrollSync(button,panes){
     setEnabled,
     dispose(){
       enabled=false;pair=null
-      stopWaiting();expected.clear()
+      stopWaiting();expected.clear();mountedRows.clear()
       if(frame)cancelAnimationFrame(frame)
       frame=0
       panes.forEach((pane,index)=>pane.removeEventListener('scroll',listeners[index]))
@@ -186,7 +193,7 @@ export function setupAnchorScrollSync(button,panes){
       const next=left?.valid&&right?.valid?[left,right]:null
       if(pair?.[0]===next?.[0]&&pair?.[1]===next?.[1])return
       pair=next
-      stopWaiting();expected.clear()
+      stopWaiting();expected.clear();mountedRows.clear()
       if(!pair)enabled=false
       update()
       if(enabled&&pair){driver=0;schedule(0)}

@@ -8,11 +8,13 @@ let frame
 globalThis.requestAnimationFrame=callback=>{frame=callback;return 1}
 function pane(top,anchorTop){
   const events={}
+  const row={matches:()=>true,getClientRects:()=>[{}],
+    getBoundingClientRect:()=>({top:top+anchorTop-result.scrollTop})}
   const result={scrollTop:0,scrollHeight:1000,clientHeight:200,firstElementChild:null,
     addEventListener:(name,callback)=>events[name]=callback,
     removeEventListener:(name,callback)=>{if(events[name]===callback)delete events[name]},
     getBoundingClientRect:()=>({top}),
-    querySelector:()=>({getClientRects:()=>[{}],getBoundingClientRect:()=>({top:top+anchorTop-result.scrollTop})}),
+    contains:candidate=>candidate===row,querySelector:()=>row,
     scroll:()=>events.scroll?.()}
   return result
 }
@@ -95,6 +97,26 @@ right.scroll()
 sync.setPair(null,null)
 assert.equal(button.disabled,true)
 assert.equal(button['aria-pressed'],'false')
+
+// Repeated scroll frames reuse mounted rows, while a replaced row is found again.
+const cachedLeft=pane(0,50),cachedRight=pane(0,90)
+let queries=0
+for(const p of [cachedLeft,cachedRight]){
+  const original=p.querySelector
+  const row=original()
+  row.matches=()=>true
+  p.contains=candidate=>candidate===row
+  p.querySelector=()=>{queries++;return row}
+}
+const cachedSync=setupAnchorScrollSync({setAttribute(){}},[cachedLeft,cachedRight])
+cachedSync.setPair(anchor('LEFT'),anchor('RIGHT'))
+cachedSync.setEnabled(true)
+for(let i=0;i<100;i++){cachedLeft.scroll();frame()}
+assert.equal(queries,2,'scroll frames reuse the mounted rows')
+cachedLeft.contains=()=>false // The old source window was unmounted.
+cachedLeft.scroll();frame()
+assert.equal(queries,3,'a replaced row is queried again')
+cachedSync.dispose()
 
 // A new selection may render after synchronization was enabled. Retry when
 // its actual rows mount, and disconnect the observer once they are available.
