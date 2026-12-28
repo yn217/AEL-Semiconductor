@@ -250,6 +250,18 @@ class TwoStageTest(unittest.TestCase):
         with self.assertRaises(r.ReviewError):
             r.integrate([ok], [finding(targetKey='nope')], issued_keys=k1)
 
+    def test_integrate_refuses_keys_from_other_rule_set_version(self):
+        revised = copy.deepcopy(r.RULES)
+        revised[0]['title'] = '改版'
+        p1 = r.build_plan('S1', 'P1', ['U1'], ['REQ-1'])
+        p2 = r.build_plan('S1', 'P1', ['U1'], ['REQ-1'], rules=revised)
+        k1 = r.issue_target_keys(p1)
+        k2 = r.issue_target_keys(p2, rules=revised)
+        ok = finding(targetKey=k1[0]['keyId'], ruleId=k1[0]['ruleId'])
+        self.assertEqual(len(r.integrate([ok], [], issued_keys=k1)['bundles']), 1)
+        with self.assertRaises(r.ReviewError):
+            r.integrate([ok], [], issued_keys=k2)
+
     def test_integrate_unknown_applicability_not_asserted(self):
         keys = r.issue_target_keys(r.build_plan('S1', 'P1', ['U1'], ['REQ-1']))
         key = next(k for k in keys if k['ruleId'] == 'SR-01' and k['targetId'] == 'U1')
