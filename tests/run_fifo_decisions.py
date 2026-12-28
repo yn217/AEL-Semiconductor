@@ -109,6 +109,12 @@ def decision_basis():
             for p in (SPEC, UI_TABLE, ORACLE, RTL)}
 
 
+def decision_scoreboard(observed):
+    """Judge measured decision rows through the scoreboard against the oracle expectations."""
+    results, pending = score_decisions({row['id']: row['observed'] for row in observed})
+    return dict(results=results, pending=pending)
+
+
 def decision_observations(rows, output):
     """Keep measured fields separate from the fixed specification expectations."""
     by_id = {row['id']: row for row in rows}
@@ -219,6 +225,7 @@ def run(verilator, make, make_args=(), sva=False, mutations=False, mutation_ids=
     rows = json.loads(ORACLE.read_text(encoding='utf8'))['rows']
     results = []
     decision_rows = []
+    decision_board = None
     with tempfile.TemporaryDirectory(prefix='sael-fifo-decisions-') as tmp:
         base = Path(tmp)
         (base / 'fifo_decision_rows.h').write_text(header(rows), encoding='utf8')
@@ -263,6 +270,7 @@ def run(verilator, make, make_args=(), sva=False, mutations=False, mutation_ids=
                 observed = decision_observations(rows, output)
                 if mode == 'baseline':
                     decision_rows = observed
+                    decision_board = decision_scoreboard(observed)
                 passed = (proc.returncode == 0 and output.count('ROW_PASS ') == len(rows)
                           and len(observed) == len(rows)
                           and all(r['observed'] == r['expected'] for r in observed)
@@ -280,6 +288,7 @@ def run(verilator, make, make_args=(), sva=False, mutations=False, mutation_ids=
         raise ValueError('FIFO inputs changed during execution; discard this run')
     return dict(tool=version, svaEnabled=sva, svaControl=sva_control, inputSha256=inputs,
                 decisionBasis=basis, decisionRows=decision_rows, makeArgs=list(make_args),
+                decisionScoreboard=decision_board,
                 oracleSha256=sha256(ORACLE.read_bytes()).hexdigest(),
                 rtlSha256=sha256(RTL.read_bytes()).hexdigest(),
                 oracleLfSha256=lf_sha256(ORACLE.read_bytes()), rtlLfSha256=lf_sha256(RTL.read_bytes()),

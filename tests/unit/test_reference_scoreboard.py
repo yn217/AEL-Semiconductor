@@ -248,6 +248,26 @@ class ScoreboardGap(unittest.TestCase):
         results, left = rfd.score_decisions(bad)
         self.assertEqual([x["status"] for x in left], ["missing_candidate"])
 
+    def test_fifo_run_output_is_judged_by_scoreboard(self):
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+        import run_fifo_decisions as rfd
+        rows = json.loads(rfd.ORACLE.read_text(encoding="utf8"))["rows"]
+
+        def line(row, values):
+            i, e = row["input"], values
+            return "ROW_OBS %s %d %d %d %d %d %d %d %d" % (row["id"], i["rst_n"], i["pre_occupancy"], i["wr_en"],
+                                                       i["rd_en"], e["wr_accept"], e["rd_accept"],
+                                                       e["post_occupancy"], e["post_rd_valid"])
+        output = "\n".join(line(r, r["expected"]) for r in rows)
+        board = rfd.decision_scoreboard(rfd.decision_observations(rows, output))
+        self.assertEqual({r["classification"] for r in board["results"]}, {"match"})
+        self.assertEqual(board["pending"], [])
+        wrong = dict(rows[0]["expected"], rd_accept=1 - rows[0]["expected"]["rd_accept"])
+        output = "\n".join([line(rows[0], wrong)] + [line(r, r["expected"]) for r in rows[1:]])
+        board = rfd.decision_scoreboard(rfd.decision_observations(rows, output))
+        self.assertEqual([r["classification"] for r in board["results"]].count("value_mismatch"), 1)
+        self.assertEqual(board["pending"], [])
+
 
 MODEL = dict(versionDigest="v2", sharedImplementationDigests=[], derivedFromDut=False, rtlDependencies=[])
 
