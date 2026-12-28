@@ -34,6 +34,53 @@ def inventory(artifacts, *, snapshot_id, profile_id):
                 complete=bool(rows) and not unavailable and all(u["fetched"] for u in rows))
 
 
+def project_inventory(model, artifact_ids=None):
+    """Inventory every registered spec in the profile, including unavailable ones.
+
+    Explicit selections outside the profile are reported unavailable. Source
+    versions are part of the manifest digest and no source files are changed.
+    """
+    from sael.source.model_loader import profiles
+    from sael.source.source_inventory import IndexedLines
+    eligible = {aid for aid, record in model.records.items()
+                if record.get('artifactKind') == 'spec' and model.profile in profiles(record)}
+    if artifact_ids is not None and (not isinstance(artifact_ids, (list, tuple))
+            or not all(isinstance(aid, str) and aid for aid in artifact_ids)):
+        raise ValueError('artifact IDs must be nonempty strings')
+    requested = sorted(eligible if artifact_ids is None else set(artifact_ids))
+    artifacts, versions, unavailable = [], {}, {}
+    for aid in requested:
+        source = model.sources.get(aid) if aid in eligible and aid not in model.stale else None
+        if source is None:
+            unavailable[aid] = 'outside_profile_or_unavailable'
+            artifacts.append(dict(id=aid, lines=None))
+        else:
+            versions[aid] = source.hash
+            artifacts.append(dict(id=aid, lines=IndexedLines(source)))
+    result = inventory(artifacts, snapshot_id=model.snapshot_id, profile_id=model.profile)
+    body = {k: v for k, v in result.items() if k not in ('inventoryDigest', 'complete')}
+    body.update(sourceVersions=versions, unavailableReasons=unavailable)
+    return dict(body, inventoryDigest=review.digest(body), complete=result['complete'])
+
+
+def inventory_page(manifest, offset=0, limit=100):
+    """Return a bounded view without changing the full inventory denominator."""
+    check_inventory(manifest)
+    if type(offset) is not int or offset < 0 or type(limit) is not int or not 1 <= limit <= 200:
+        raise ValueError('invalid inventory page')
+    units = manifest['units']
+    if offset > len(units):
+        raise ValueError('inventory offset outside scope')
+    end = min(offset + limit, len(units))
+    return dict(snapshotId=manifest['snapshotId'], profileId=manifest['profileId'],
+                inventoryDigest=manifest['inventoryDigest'], complete=manifest['complete'],
+                sourceVersions=manifest.get('sourceVersions', {}),
+                unavailableArtifacts=manifest['unavailableArtifacts'],
+                unavailableReasons=manifest.get('unavailableReasons', {}), total=len(units),
+                unfetched=sum(u.get('fetched') is not True for u in units),
+                next=end if end < len(units) else None, units=units[offset:end])
+
+
 CATEGORIES = ("要求", "条件", "期待", "例外", "保持", "時間", "構成")
 
 

@@ -95,6 +95,10 @@ def parse(argv):
     contract.add_argument("path")
     contract.add_argument("--line", type=int)
     coverage = commands.add_parser("coverage", help="report verification completeness by profile")
+    authoring_inventory = commands.add_parser('spec-authoring-inventory', help='page the read-only specification source inventory')
+    authoring_inventory.add_argument('--artifact', action='append', help='registered specification artifact ID; default all in profile')
+    authoring_inventory.add_argument('--offset', type=int, default=0)
+    authoring_inventory.add_argument('--limit', type=int, default=100)
     coverage.add_argument("--by", choices=["requirement", "obligation", "pattern"], default="requirement")
     coverage.add_argument("--run", help="select one current evidence run ID")
     combinations = commands.add_parser("combination-check", help="validate a local M2 catalog and case candidate bundle")
@@ -413,6 +417,10 @@ def execute(args):
             return result, 2
     if m.fatal:
         return result, 2
+    if args.command == 'spec-authoring-inventory':
+        from sael.ai.authoring_inventory import project_inventory, inventory_page
+        manifest = project_inventory(m, args.artifact)
+        return inventory_page(manifest, args.offset, args.limit), 0
     if args.command == 'csr-interrupt-trace':
         import sael.core.csr_interrupt_trace as csr_interrupt_trace
         path = loader.safe_path(m.root, args.candidate)
