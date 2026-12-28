@@ -185,6 +185,9 @@ def inspect_bytes(raw, base_line=1, base_column=1):
         if len(found) == 1:
             row["reference"]["span"] = found[0]["span"]
     rows.sort(key=lambda r: (r["span"]["startLine"], r["span"]["startColumn"]))
+    from sael.parsers.sva_assertion import interpret
+    for row in rows:
+        row["timingAnalysis"] = interpret(row)
     return dict(items=rows, conditional=conditional, unexpandedMacros=len(macros),
                 parseDiagnostics=len(tree.diagnostics), level="syntax_only")
 
