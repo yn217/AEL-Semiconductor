@@ -50,8 +50,10 @@ def validate_profile(p):
         raise ValueError('invalid reasoningAccounting')
     for key in ('contextLimit', 'outputLimit', 'inputLimit'):
         v = p.get(key)
-        if v is not None and (not isinstance(v, int) or v < 1):
+        if v is not None and (type(v) is not int or v < 1):
             raise ValueError('invalid %s' % key)
+    if p['contextLimit'] is None or p['outputLimit'] is None:
+        raise ValueError('context and output limits must be known')
     if p['status'] not in PROFILE_STATUS:
         raise ValueError('invalid status')
     for key in ('provider', 'model', 'version', 'client', 'tokenizerId', 'historyCompression', 'verifiedAt'):
@@ -102,6 +104,17 @@ def build_manifest(profile, task_id, workload, estimated, quality_primary_limit,
     validate_profile(profile)
     if correction is not None and correction.get('approved') is not True:
         raise ValueError('correction candidate is not approved')
+    for key in FIXED + ('primary', 'output', 'reasoning', 'safety'):
+        value = estimated.get(key)
+        if value is not None and (type(value) is not int or value < 0):
+            raise ValueError('invalid estimate: ' + key)
+    if type(quality_primary_limit) is not int or quality_primary_limit < 0 \
+            or type(min_unit) is not int or min_unit < 0:
+        raise ValueError('invalid quality limit or minimum unit')
+    for key in ('input', 'output'):
+        factor = (correction or {}).get(key, 1.0)
+        if type(factor) not in (int, float) or not math.isfinite(factor) or factor < 1:
+            raise ValueError('invalid correction factor: ' + key)
     base = dict(estimated)
     diag, est = [], _scaled(base, correction)
     unknown = [k for k in FIXED + ('output', 'safety') if est.get(k) is None]
