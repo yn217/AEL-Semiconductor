@@ -36,6 +36,16 @@ class CounterexampleTests(unittest.TestCase):
         cx = one(self.base(counterexample=CX))['counterexample']
         self.assertEqual(cx['steps'][1]['signals'][0]['value'], 0)
 
+    def test_conflicting_trace_is_visible_and_not_counted(self):
+        trace = dict(violatedProperty='OTHER', steps=[
+            dict(step=1, domain='clk', signals=[dict(symbol='a', value=0), dict(symbol='a', value=1)]),
+            dict(step=1, domain='clk', signals=[dict(symbol='b', value=0)])])
+        result = one(self.base(counterexample=trace))
+        self.assertFalse(result['countable'])
+        self.assertEqual(result['counterexample']['integrityIssues'],
+                         ['duplicate_signal', 'duplicate_step_domain', 'violated_property_mismatch'])
+        self.assertIn('counterexample_integrity_unconfirmed', result['diagnostics'])
+
     def test_out_of_scope_listed(self):
         got = one(dict(self.base(), toolStatus='bounded_pass', depth=8, blackboxes=['u_mem'], coverReached=False))
         self.assertEqual([i['kind'] for i in got['outOfScope']], ['blackbox', 'beyond_depth', 'antecedent_not_reached'])

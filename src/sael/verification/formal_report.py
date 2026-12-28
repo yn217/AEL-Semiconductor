@@ -48,16 +48,31 @@ def navigation_links(results):
 
 def _counterexample(raw, entry):
     """Keep step/domain/symbol/value, initial state, assumptions and violated property; absent parts are unknown, never guessed."""
-    steps, bad = [], 0
+    steps, bad, issues = [], 0, []
+    seen_steps = set()
     for item in raw.get('steps') if isinstance(raw.get('steps'), list) else []:
         signals = item.get('signals') if isinstance(item, dict) else None
         if not isinstance(signals, list) or type(item.get('step')) is not int or item['step'] < 0:
             bad += 1
             continue
-        steps.append(dict(step=item['step'], domain=item.get('domain'),
-                          signals=[dict(symbol=g.get('symbol'), value=g.get('value')) for g in signals
-                                   if isinstance(g, dict) and isinstance(g.get('symbol'), str)]))
+        key = (item['step'], str(item.get('domain')))
+        if key in seen_steps:
+            issues.append('duplicate_step_domain')
+        seen_steps.add(key)
+        symbols, values = set(), []
+        for signal in signals:
+            if not isinstance(signal, dict) or not isinstance(signal.get('symbol'), str) or not signal['symbol'].strip():
+                issues.append('invalid_signal')
+                continue
+            symbol = signal['symbol']
+            if symbol in symbols:
+                issues.append('duplicate_signal')
+            symbols.add(symbol)
+            values.append(dict(symbol=symbol, value=signal.get('value')))
+        steps.append(dict(step=item['step'], domain=item.get('domain'), signals=values))
     violated = raw.get('violatedProperty', entry.get('propertyRef'))
+    if violated is not None and entry.get('propertyRef') is not None and violated != entry['propertyRef']:
+        issues.append('violated_property_mismatch')
     refs = raw.get('assumptionRefs')
     if refs is None:
         refs = [a.get('id') for a in entry.get('assumptions') or []] or None
@@ -65,6 +80,7 @@ def _counterexample(raw, entry):
                                         ('assumptionRefs', refs), ('violatedProperty', violated)) if value is None]
     return dict(raw, origin='formal', steps=steps, initialState=raw.get('initialState'), assumptionRefs=refs,
                 violatedProperty=violated, unknown=unknown, rejectedSteps=bad,
+                integrityIssues=sorted(set(issues)),
                 domains=sorted({s['domain'] for s in steps if isinstance(s['domain'], str)}),
                 domainMissing=any(not isinstance(s['domain'], str) for s in steps))
 
@@ -153,6 +169,10 @@ def _normalize(entry):
                   anchorRef=_ref(entry.get('anchorRef')), codeRef=_ref(entry.get('codeRef')))
     if entry.get('counterexample') is not None:
         result['counterexample'] = _counterexample(entry['counterexample'], entry)  # FORM-D06: origin stays 'formal'
+        cx = result['counterexample']
+        if cx['integrityIssues'] or cx['rejectedSteps']:
+            result['countable'] = False
+            result['diagnostics'].append('counterexample_integrity_unconfirmed')
     result['outOfScope'] = out_of_scope(result)
     return result
 

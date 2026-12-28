@@ -43,7 +43,7 @@ export function formalLane(result){
       signals:s.signals.map(g=>({symbol:g.symbol,value:g.value==null?'unknown':String(g.value)}))})),
     initialState:cx.initialState==null?'unknown':cx.initialState,
     assumptionRefs:cx.assumptionRefs||[],violatedProperty:cx.violatedProperty==null?'unknown':cx.violatedProperty,
-    unknown:cx.unknown||[]}
+    unknown:cx.unknown||[],integrityIssues:cx.integrityIssues||[],rejectedSteps:cx.rejectedSteps||0}
 }
 export function simLane(samples){
   return {origin:'simulation',available:Array.isArray(samples)&&samples.length>0,samples:Array.isArray(samples)?samples:[]}
@@ -81,6 +81,8 @@ export function renderFormal(doc,report){
     for(const o of model.right.outOfScope)add(doc,oos,'li',`${o.kind}: ${o.ref}`,{kind:o.kind})
     const formal=model.lanes.formal,lane=add(doc,box,'div','',{fvLane:'formal',available:String(formal.available)})
     add(doc,lane,'strong',formal.label||'formal counterexample: unknown')
+    if(formal.integrityIssues?.length||formal.rejectedSteps)add(doc,lane,'p',
+      `反例データ要確認: ${formal.integrityIssues.join(', ')} / 除外step ${formal.rejectedSteps}`,{fvIntegrity:''})
     for(const s of formal.steps)add(doc,lane,'div',`step ${s.step} [${s.domain}] `+s.signals.map(g=>`${g.symbol}=${g.value}`).join(', '),{step:String(s.step)})
     if(formal.available)add(doc,lane,'p',`initial: ${formal.initialState} / violated: ${formal.violatedProperty}`,{fvInitial:''})
     add(doc,box,'div',model.lanes.simulation.available?'simulation waveform':'simulation waveform: なし',{fvLane:'simulation',available:String(model.lanes.simulation.available)})
