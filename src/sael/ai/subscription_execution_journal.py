@@ -1,0 +1,170 @@
+"""Local fenced journal for opt-in subscription worker attempts.
+
+An interrupted dispatch is uncertain. It is never automatically repeated.
+Raw output remains local and is not an approval or a validated result.
+"""
+from contextlib import closing
+from dataclasses import asdict
+import hashlib
+import json
+import sqlite3
+import uuid
+
+from . import subscription_ai_harness as harness
+from .ai_task_planner import digest
+
+
+def _identity(package, profile, policy, manifest):
+    body = dict(package)
+    package_digest = body.pop('packageDigest', None)
+    header = body.get('contractHeader')
+    work = {k: body.get(k) for k in ('taskId', 'inputDigest', 'shardDigest', 'passId')}
+    if isinstance(header, dict):
+        work['scopeDigest'] = header.get('scopeDigest')
+    if (not isinstance(package_digest, str) or digest(body) != package_digest
+            or not isinstance(body.get('attempt'), str) or not body['attempt'].strip()
+            or type(body.get('generation')) is not int or body['generation'] < 1
+            or len(work) != 5 or any(not isinstance(v, str) or not v.strip() for v in work.values())):
+        raise ValueError('valid package identity required')
+    policy_data = {k: sorted(v) if isinstance(v, (set, frozenset)) else v
+                   for k, v in asdict(policy).items()}
+    return dict(attempt=body['attempt'], generation=body['generation'], packageDigest=package_digest,
+                workDigest=digest(work),
+                authorizationDigest=digest([profile, policy_data, manifest]))
+
+
+class SubscriptionJournal:
+    """Persist dispatch boundaries and results in a caller-selected local database."""
+
+    def __init__(self, path):
+        self.path = str(path)
+        with closing(self._connect()) as db, db:
+            db.executescript('''
+                CREATE TABLE IF NOT EXISTS attempts (
+                    id TEXT PRIMARY KEY, identity TEXT NOT NULL, state TEXT NOT NULL,
+                    token TEXT, raw BLOB, metadata TEXT, retry_of TEXT UNIQUE, work_digest TEXT NOT NULL);
+                CREATE INDEX IF NOT EXISTS attempts_work ON attempts(work_digest);
+                CREATE TABLE IF NOT EXISTS events (
+                    sequence INTEGER PRIMARY KEY, attempt TEXT NOT NULL, event TEXT NOT NULL, detail TEXT);
+            ''')
+
+    def _connect(self):
+        return sqlite3.connect(self.path, timeout=10)
+
+    @staticmethod
+    def _event(db, attempt, event, detail=None):
+        db.execute('INSERT INTO events(attempt,event,detail) VALUES (?,?,?)', (attempt, event, detail))
+
+    @staticmethod
+    def _row(db, identity):
+        row = db.execute('SELECT identity,state,token,raw,metadata FROM attempts WHERE id=?',
+                         (identity['attempt'],)).fetchone()
+        if not row or json.loads(row[0]) != identity:
+            raise ValueError('unregistered or changed attempt identity')
+        return row
+
+    def register(self, package, profile, policy, manifest, *, retry_of=None, authorized=False, reason=None):
+        identity = _identity(package, profile, policy, manifest)
+        attempt = identity['attempt']
+        with closing(self._connect()) as db, db:
+            db.execute('BEGIN IMMEDIATE')
+            existing = db.execute('SELECT identity,retry_of FROM attempts WHERE id=?', (attempt,)).fetchone()
+            if existing:
+                if json.loads(existing[0]) != identity or existing[1] != retry_of:
+                    raise ValueError('attempt identity changed')
+                return identity
+            latest = db.execute('SELECT id FROM attempts WHERE work_digest=? ORDER BY rowid DESC LIMIT 1',
+                                (identity['workDigest'],)).fetchone()
+            if latest and retry_of != latest[0]:
+                raise ValueError('existing work requires explicit retry of latest attempt')
+            if retry_of is not None:
+                if authorized is not True or not isinstance(reason, str) or not reason.strip():
+                    raise ValueError('explicit retry authorization and reason required')
+                old = db.execute('SELECT identity,state FROM attempts WHERE id=?', (retry_of,)).fetchone()
+                if not old or old[1] not in ('uncertain', 'failed'):
+                    raise ValueError('previous attempt is not eligible for retry')
+                if identity['generation'] <= json.loads(old[0])['generation']:
+                    raise ValueError('retry requires a newer generation')
+                if identity['workDigest'] != json.loads(old[0])['workDigest']:
+                    raise ValueError('retry must refer to the same work')
+                db.execute("UPDATE attempts SET state='superseded',token=NULL WHERE id=?", (retry_of,))
+                self._event(db, retry_of, 'retry_authorized', digest(reason.strip()))
+            db.execute('INSERT INTO attempts(id,identity,state,retry_of,work_digest) VALUES (?,?,?,?,?)',
+                       (attempt, json.dumps(identity, sort_keys=True), 'pending', retry_of, identity['workDigest']))
+            self._event(db, attempt, 'registered', retry_of)
+        return identity
+
+    def status(self, attempt):
+        with closing(self._connect()) as db:
+            row = db.execute('SELECT state,metadata FROM attempts WHERE id=?', (attempt,)).fetchone()
+        if not row:
+            raise ValueError('unknown attempt')
+        return dict(state=row[0], metadata=json.loads(row[1]) if row[1] else None)
+
+    def raw_result(self, attempt):
+        with closing(self._connect()) as db:
+            row = db.execute('SELECT raw,metadata FROM attempts WHERE id=?', (attempt,)).fetchone()
+        if not row or row[0] is None or not row[1]:
+            raise ValueError('no stored output')
+        metadata = json.loads(row[1])
+        if hashlib.sha256(row[0]).hexdigest() != metadata['rawDigest']:
+            raise ValueError('stored output digest mismatch')
+        return row[0], metadata
+
+    def mark_uncertain(self, attempt, *, authorized=False, reason=None):
+        if authorized is not True or not isinstance(reason, str) or not reason.strip():
+            raise ValueError('explicit recovery authorization and reason required')
+        with closing(self._connect()) as db, db:
+            db.execute('BEGIN IMMEDIATE')
+            changed = db.execute("UPDATE attempts SET state='uncertain',token=NULL WHERE id=? AND state='running'",
+                                 (attempt,)).rowcount
+            if changed != 1:
+                raise ValueError('attempt is not running')
+            self._event(db, attempt, 'recovery_fenced', digest(reason.strip()))
+
+    def run(self, package, profile, policy, manifest, launcher, *, lease_current, **limits):
+        identity = _identity(package, profile, policy, manifest)
+        attempt = identity['attempt']
+        token = uuid.uuid4().hex
+        if not lease_current(package):
+            raise ValueError('current host lease required')
+        with closing(self._connect()) as db, db:
+            db.execute('BEGIN IMMEDIATE')
+            row = self._row(db, identity)
+            if row[1] != 'pending':
+                raise ValueError('attempt is not pending; inspect or explicitly retry')
+            db.execute("UPDATE attempts SET state='running',token=? WHERE id=?", (token, attempt))
+            self._event(db, attempt, 'dispatch_boundary', token)
+
+        def current(_):
+            with closing(self._connect()) as db:
+                row = self._row(db, identity)
+                return row[1:3] == ('running', token) and lease_current(package)
+
+        try:
+            result = harness.execute(package, profile, policy, manifest, launcher, current, **limits)
+            raw = result['raw']
+            if (not isinstance(raw, bytes) or result.get('attempt') != attempt
+                    or result.get('generation') != identity['generation']
+                    or result.get('packageDigest') != identity['packageDigest']
+                    or result.get('rawDigest') != hashlib.sha256(raw).hexdigest()):
+                raise ValueError('worker result identity or digest mismatch')
+            metadata = {k: v for k, v in result.items() if k != 'raw'}
+            state = ('failed' if result.get('failureReason') or type(result.get('exitCode')) is not int
+                     or result['exitCode'] != 0 else 'pending_validation')
+            with closing(self._connect()) as db, db:
+                db.execute('BEGIN IMMEDIATE')
+                if self._row(db, identity)[1:3] != ('running', token) or not lease_current(package):
+                    raise ValueError('stale worker result')
+                db.execute('UPDATE attempts SET state=?,raw=?,metadata=? WHERE id=?',
+                           (state, raw, json.dumps(metadata, sort_keys=True), attempt))
+                self._event(db, attempt, 'output_staged', metadata['rawDigest'])
+            return self.status(attempt)
+        except BaseException:
+            with closing(self._connect()) as db, db:
+                db.execute('BEGIN IMMEDIATE')
+                changed = db.execute("UPDATE attempts SET state='uncertain',token=NULL WHERE id=? AND state='running' AND token=?",
+                                     (attempt, token)).rowcount
+                if changed:
+                    self._event(db, attempt, 'dispatch_uncertain')
+            raise

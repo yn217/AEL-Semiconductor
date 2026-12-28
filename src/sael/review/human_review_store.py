@@ -63,7 +63,7 @@ def replay(base, rows):
     decisions = []
     for r in records:
         record = r["record"]
-        if record["decision"] == "REOPEN":
+        if record["decision"] != "APPROVE":
             decisions = [dict(x, revoked=True) if x["decision"] == "APPROVE" else x for x in decisions]
         decisions.append(record)
     return replace(base, decisions=tuple(decisions), state=last["state"],

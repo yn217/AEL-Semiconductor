@@ -1,0 +1,107 @@
+import hashlib
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from sael.ai.ai_provider_adapter import policy_from_dict
+from sael.ai.ai_task_planner import digest
+from sael.ai.subscription_execution_journal import SubscriptionJournal
+
+
+def package(attempt='A', generation=1, task='T'):
+    p = dict(taskId=task, inputDigest='input', shardDigest='shard', passId='pass',
+             contractHeader=dict(scopeDigest='scope'), attempt=attempt, generation=generation,
+             primary=[dict(occurrenceId='S')], supplementary=[])
+    return dict(p, packageDigest=digest(p))
+
+
+def result(p, failure=None):
+    raw = b'raw response'
+    return dict(attempt=p['attempt'], generation=p['generation'], packageDigest=p['packageDigest'],
+                raw=raw, rawDigest=hashlib.sha256(raw).hexdigest(), exitCode=0,
+                failureReason=failure, semanticReview='PENDING')
+
+
+class JournalTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.path = Path(self.temp.name) / 'journal.sqlite3'
+        self.journal = SubscriptionJournal(self.path)
+        self.profile = dict(providerId='fixture')
+        self.policy = policy_from_dict(dict(id='policy'))
+        self.manifest = [dict(artifactId='S', classification='public')]
+
+    def register(self, p, **kw):
+        return self.journal.register(p, self.profile, self.policy, self.manifest, **kw)
+
+    def run_attempt(self, p):
+        return self.journal.run(p, self.profile, self.policy, self.manifest, None, lease_current=lambda _: True)
+
+    def test_staged_output_survives_restart_and_cannot_redispatch(self):
+        p = package()
+        self.register(p)
+        with patch('sael.ai.subscription_execution_journal.harness.execute', return_value=result(p)) as execute:
+            self.assertEqual(self.run_attempt(p)['state'], 'pending_validation')
+            self.journal = SubscriptionJournal(self.path)
+            self.assertEqual(self.journal.raw_result('A')[0], b'raw response')
+            with self.assertRaisesRegex(ValueError, 'not pending'):
+                self.run_attempt(p)
+            execute.assert_called_once()
+
+    def test_uncertain_retry_requires_authority_new_generation_and_same_work(self):
+        p = package()
+        self.register(p)
+        with patch('sael.ai.subscription_execution_journal.harness.execute', side_effect=RuntimeError()):
+            with self.assertRaises(RuntimeError):
+                self.run_attempt(p)
+        self.assertEqual(self.journal.status('A')['state'], 'uncertain')
+        for new, opts in ((package('B', 2), {}), (package('B', 1), dict(authorized=True, reason='retry')),
+                          (package('B', 2, 'other'), dict(authorized=True, reason='retry'))):
+            with self.assertRaises(ValueError):
+                self.register(new, retry_of='A', **opts)
+        self.register(package('B', 2), retry_of='A', authorized=True, reason='retry')
+        self.assertEqual(self.journal.status('A')['state'], 'superseded')
+        self.assertEqual(self.journal.status('B')['state'], 'pending')
+
+    def test_recovery_fences_inflight_result(self):
+        p = package()
+        self.register(p)
+        def interrupted(*args):
+            self.assertTrue(args[-1](p))
+            self.journal.mark_uncertain('A', authorized=True, reason='worker lost')
+            self.assertFalse(args[-1](p))
+            return result(p)
+        with patch('sael.ai.subscription_execution_journal.harness.execute', side_effect=interrupted):
+            with self.assertRaisesRegex(ValueError, 'stale'):
+                self.run_attempt(p)
+        self.assertEqual(self.journal.status('A')['state'], 'uncertain')
+        with self.assertRaises(ValueError):
+            self.journal.raw_result('A')
+
+    def test_policy_change_and_corrupt_result_rejected(self):
+        p = package()
+        self.register(p)
+        self.profile['providerId'] = 'different'
+        with self.assertRaisesRegex(ValueError, 'identity'):
+            self.run_attempt(p)
+        self.profile['providerId'] = 'fixture'
+        with patch('sael.ai.subscription_execution_journal.harness.execute', return_value=dict(result(p), raw=b'changed')):
+            with self.assertRaisesRegex(ValueError, 'digest'):
+                self.run_attempt(p)
+        self.assertEqual(self.journal.status('A')['state'], 'uncertain')
+
+    def test_unlinked_repeat_and_expired_host_lease_never_dispatch(self):
+        p = package()
+        self.register(p)
+        with self.assertRaisesRegex(ValueError, 'explicit retry'):
+            self.register(package('B', 2))
+        with patch('sael.ai.subscription_execution_journal.harness.execute') as execute:
+            with self.assertRaisesRegex(ValueError, 'host lease'):
+                self.journal.run(p, self.profile, self.policy, self.manifest, None, lease_current=lambda _: False)
+            execute.assert_not_called()
+
+
+if __name__ == '__main__':
+    unittest.main()

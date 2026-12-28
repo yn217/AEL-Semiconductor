@@ -92,7 +92,12 @@ def queue(obligations):
 
 def apply_decision(o, d, *, actor_roles, idempotency_key, expected_version, now=None):
     """Return (new obligation, applied). Same idempotency key replays without effect."""
+    if not isinstance(idempotency_key, str) or not idempotency_key.strip():
+        raise ReviewError('An idempotency key is required')
     if idempotency_key in o.seen_keys:
+        previous = next((r for r in o.decisions if r.get('key') == idempotency_key), None)
+        if previous is None or any(previous.get(k) != v for k, v in d.items()):
+            raise VersionConflict('Idempotency key reused for a different decision')
         return o, False
     if expected_version != o.version:
         raise VersionConflict('Obligation changed; reload (have %s, got %s)' % (o.version, expected_version))
@@ -100,7 +105,7 @@ def apply_decision(o, d, *, actor_roles, idempotency_key, expected_version, now=
     if kind not in DECISIONS:
         raise ReviewError('Unknown decision')
     actor = d.get('actor')
-    if not actor or actor == 'AI' or str(actor).startswith('AI:'):
+    if not isinstance(actor, str) or not actor.strip() or actor != actor.strip() or actor.upper().startswith('AI'):
         raise ReviewError('A human identity is required')
     if o.stale and kind != 'REOPEN':
         raise ReviewError('Obligation is STALE; reopen or re-review')

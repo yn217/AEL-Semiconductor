@@ -1,4 +1,5 @@
 from pathlib import Path
+import json
 import sys
 import unittest
 
@@ -53,6 +54,9 @@ class HumanReviewTest(unittest.TestCase):
         again, applied = approve(o, key='k1')
         self.assertEqual((again, applied), (o, False))
         with self.assertRaises(hr.VersionConflict):
+            hr.apply_decision(o, dict(decision='REJECT', actor='bob', reason='changed'),
+                              actor_roles=('DOMAIN_OWNER',), idempotency_key='k1', expected_version=o.version)
+        with self.assertRaises(hr.VersionConflict):
             hr.apply_decision(o, dict(decision='REJECT', actor='bob', reason='r'), actor_roles=('DOMAIN_OWNER',),
                               idempotency_key='k2', expected_version=0)
 
@@ -89,6 +93,21 @@ class HumanReviewTest(unittest.TestCase):
         with self.assertRaises(hr.ReviewError):
             hr.apply_decision(o, dict(decision='REJECT', actor='carol', reason='incorrect'),
                               actor_roles=('DOMAIN_OWNER',), idempotency_key='r2', expected_version=o.version)
+
+    def test_persisted_replay_does_not_restore_revoked_approvals(self):
+        from sael.review.human_review_store import replay
+        base = ob(expected_decisions=2)
+        current, _ = approve(base, 'bob', 'a')
+        current, _ = hr.apply_decision(current, dict(decision='REJECT', actor='carol', reason='incorrect'),
+            actor_roles=('DOMAIN_OWNER',), idempotency_key='r', expected_version=current.version)
+        current, _ = approve(current, 'dave', 'b')
+        rows = [(i + 1, json.dumps(dict(key=r['key'], record=r,
+                state='REJECTED' if r['decision'] == 'REJECT' else 'DECISION_PROPOSED')))
+                for i, r in enumerate(current.decisions)]
+        restored = replay(base, rows)
+        self.assertEqual(restored.decisions, current.decisions)
+        restored, _ = approve(restored, 'erin', 'c')
+        self.assertEqual(restored.state, 'APPROVED')
 
     def test_stale_and_reopen_keep_history(self):
         o, _ = approve(ob())

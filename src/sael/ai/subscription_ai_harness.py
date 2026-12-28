@@ -140,6 +140,8 @@ def execute(package, profile, policy, manifest, launcher, lease_current,
                 _stop(process)
             stdout.seek(0)
             raw = stdout.read(max_output + 1)
+            if os.fstat(stderr.fileno()).st_size > max_output:
+                failure = failure or "OUTPUT_TRUNCATED"
             stderr.seek(0)
             error = stderr.read(min(max_output, 65536))
             if len(raw) > max_output:
