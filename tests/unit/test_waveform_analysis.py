@@ -107,6 +107,27 @@ class IndexTests(unittest.TestCase):
             edge = waveform.query(db, signals=[1], start=10, end=25)["signals"][0]
             self.assertEqual(edge["changes"], [(10, "0"), (12, None), (20, None)])
 
+    def test_after_record_end_is_unobserved_not_quiet(self):
+        with TemporaryDirectory() as tmp:
+            db = build(tmp, HEADER + BODY)
+            after = waveform.query(db, signals=[1], start=11, end=20)
+            self.assertEqual(after["recordEnd"], 10)
+            w = after["signals"][0]
+            self.assertEqual((w["initial"], w["changes"], w["unobservedFrom"]), (None, [], 11))
+            straddle = waveform.query(db, signals=[1], start=5, end=20)["signals"][0]
+            self.assertEqual((straddle["initial"], straddle["changes"], straddle["unobservedFrom"]),
+                             ("0", [(5, "1"), (10, "0")], 11))
+
+    def test_record_end_boundary_follows_window_rule(self):
+        with TemporaryDirectory() as tmp:
+            db = build(tmp, HEADER + BODY)
+            closed = waveform.query(db, signals=[1], start=0, end=11)["signals"][0]
+            self.assertEqual(closed["unobservedFrom"], 11)
+            half = waveform.query(db, signals=[1], start=0, end=11, half_open=True)["signals"][0]
+            self.assertIsNone(half["unobservedFrom"])
+            observed = waveform.query(db, signals=[1], start=0, end=10)["signals"][0]
+            self.assertIsNone(observed["unobservedFrom"])
+
 
 class LimitTests(unittest.TestCase):
     def test_fsdb_is_not_parsed_directly(self):

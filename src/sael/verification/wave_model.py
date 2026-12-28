@@ -15,6 +15,9 @@ SUPPORTED_FORMATS = {"vcd"}
 ARTIFACT_KEYS = {"artifactRef", "runId", "format", "tickUnit", "sourceDigest", "signalTableRef", "coveredRanges"}
 BINDING_KEYS = {"waveSignalId", "instancePath", "declaredRange", "type", "aliasGroup", "rtlSignalRef", "quality"}
 EVENT_KEYS = {"signalId", "tick", "value", "region", "sequenceWithinTick"}
+MARKER_KEYS = {"markerId", "snapshotId", "profile", "instancePath", "tick", "sourceAnchor", "sourceDigest", "origin", "approval"}
+MARKER_ORIGINS = ("definition", "candidate", "execution")
+MARKER_APPROVALS = ("approved", "unapproved", "unknown")
 
 
 def _tick(value, name):
@@ -121,6 +124,20 @@ def check_binding(obj):
         raise ValueError("type must be logic, real or unknown")
     if obj["quality"] not in ("exact", "inferred", "unknown"):
         raise ValueError("quality must be exact, inferred or unknown")
+    return obj
+
+
+def check_sample_marker(obj):
+    _keys(obj, MARKER_KEYS, MARKER_KEYS, "SampleMarker")
+    for key in ("markerId", "snapshotId", "profile", "instancePath", "sourceAnchor"):
+        _text(obj, key)
+    _tick(obj["tick"], "tick")
+    if not isinstance(obj["sourceDigest"], str) or not re.fullmatch(r"sha256:[a-f0-9]{64}", obj["sourceDigest"]):
+        raise ValueError("sourceDigest must be sha256:<64 hex>")
+    if obj["origin"] not in MARKER_ORIGINS:
+        raise ValueError("origin must be definition, candidate or execution")
+    if obj["approval"] not in MARKER_APPROVALS:
+        raise ValueError("approval must be approved, unapproved or unknown")
     return obj
 
 

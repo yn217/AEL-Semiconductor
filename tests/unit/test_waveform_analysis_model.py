@@ -27,6 +27,13 @@ def event(tick, bits, **kw):
     return {"signalId": "s1", "tick": tick, "value": {"kind": "logic", "bits": bits}, **kw}
 
 
+def marker_record(**kw):
+    base = {"markerId": "M1", "snapshotId": "snap1", "profile": "default", "instancePath": "top.clk", "tick": 5,
+            "sourceAnchor": "docs/61.md#L10", "sourceDigest": DIGEST, "origin": "definition", "approval": "approved"}
+    base.update(kw)
+    return base
+
+
 class WaveModel(unittest.TestCase):
     def rejects(self, check, obj):
         with self.assertRaises(ValueError):
@@ -59,6 +66,16 @@ class WaveModel(unittest.TestCase):
         obj = binding()
         del obj["quality"]
         self.rejects(m.check_binding, obj)
+
+    def test_sample_marker_keeps_identity_and_origin(self):
+        marker = marker_record()
+        self.assertIs(m.check_sample_marker(marker), marker)
+        for bad in ({"origin": "ai"}, {"approval": "approved-by-ai"}, {"tick": -1}, {"sourceDigest": "abc"},
+                    {"profile": ""}, {"extra": 1}):
+            self.rejects(m.check_sample_marker, marker_record(**bad))
+        missing = marker_record()
+        del missing["sourceAnchor"]
+        self.rejects(m.check_sample_marker, missing)
 
     def test_d01_1ns_equals_1000ps(self):
         self.assertEqual(m.ticks_to_femtoseconds(1, "1ns"), m.ticks_to_femtoseconds(1000, "1ps"))
