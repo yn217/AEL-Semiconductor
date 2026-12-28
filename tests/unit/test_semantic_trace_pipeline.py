@@ -54,6 +54,18 @@ class PipelineLogicTest(unittest.TestCase):
         self.assertEqual([t['state'] for t in traces.values()], ['pending'])
         self.assertEqual(pipe.canonical(traces), {})
 
+    def test_equal_offsets_in_different_files_remain_independent(self):
+        sources = dict(self.SRC, **{'other.sv': self.SRC['rtl.sv']})
+        runs = {'F': dict(candidates=[dict(role='condition', path=path, byteStart=0, byteEnd=18)
+                                     for path in sources])}
+        traces = pipe.build_traces(runs, sources)
+        self.assertEqual(len(traces), 2)
+        first = pipe.trace_id('F', 'condition', 'rtl.sv', 0, 18)
+        second = pipe.trace_id('F', 'condition', 'other.sv', 0, 18)
+        pipe.approve(traces, first, 'human', sources)
+        self.assertEqual(traces[second]['state'], 'pending')
+        self.assertEqual(set(pipe.canonical(traces)), {first})
+
     def test_ai_and_unknown_actors_cannot_approve(self):
         traces = self.traces()
         tid = next(iter(traces))
@@ -119,9 +131,9 @@ class PipelineLogicTest(unittest.TestCase):
             dict(role='effect', path='rtl.sv', byteStart=19, byteEnd=32)])}
         traces = pipe.build_traces(runs, self.SRC)
         self.assertEqual(pipe.classify_atoms(ir, traces), {'X': 'candidate_only'})
-        pipe.approve(traces, 'X:condition:0-18', 'human', self.SRC)
+        pipe.approve(traces, pipe.trace_id('X', 'condition', 'rtl.sv', 0, 18), 'human', self.SRC)
         self.assertEqual(pipe.classify_atoms(ir, traces), {'X': 'partial'})
-        pipe.approve(traces, 'X:effect:19-32', 'human', self.SRC)
+        pipe.approve(traces, pipe.trace_id('X', 'effect', 'rtl.sv', 19, 32), 'human', self.SRC)
         self.assertEqual(pipe.classify_atoms(ir, traces), {'X': 'approved'})
 
     def test_atom_classification_stale_ambiguous_unrelated(self):
@@ -132,7 +144,7 @@ class PipelineLogicTest(unittest.TestCase):
                     dict(role='condition', path='rtl.sv', byteStart=0, byteEnd=18),
                     dict(role='condition', path='rtl.sv', byteStart=19, byteEnd=32)])}
         traces = pipe.build_traces(runs, sources)
-        pipe.approve(traces, 'X:condition:0-18', 'human', sources)
+        pipe.approve(traces, pipe.trace_id('X', 'condition', 'x.sv', 0, 18), 'human', sources)
         pipe.apply_change(traces, dict(self.SRC, **{'x.sv': b'assign a = b || c;\n'}))
         self.assertEqual(pipe.classify_atoms(ir, traces),
                          {'X': 'stale', 'Y': 'ambiguous', 'Z': 'unrelated'})

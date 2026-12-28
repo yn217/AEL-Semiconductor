@@ -8,6 +8,7 @@ derive them from specification text. Matching a moved fragment to its new
 position is not implemented (no ratified rule), so any move reads as stale.
 """
 from hashlib import sha256
+import json
 
 from semantic_fixture_eval import evaluate
 
@@ -24,6 +25,13 @@ class TraceError(Exception):
 
 def digest(data):
     return sha256(data).hexdigest()
+
+
+def trace_id(case_id, role, path, start, end):
+    # A byte range is only unique within its source file. Include the path
+    # and structured fields so separate candidates cannot overwrite each other.
+    identity = json.dumps([case_id, role, path, start, end], ensure_ascii=False, separators=(',', ':'))
+    return 'STR-' + digest(identity.encode('utf8'))
 
 
 def run_searches(ir, search, *, path):
@@ -67,7 +75,7 @@ def build_traces(runs, sources):
             a, b = c['byteStart'], c['byteEnd']
             if data is None or not 0 <= a < b <= len(data):
                 raise TraceError('SPAN_OUT_OF_SOURCE', '%s:%s-%s' % (c['path'], a, b))
-            tid = '%s:%s:%d-%d' % (case_id, c['role'], a, b)
+            tid = trace_id(case_id, c['role'], c['path'], a, b)
             traces[tid] = dict(traceId=tid, caseId=case_id, role=c['role'], path=c['path'],
                                byteStart=a, byteEnd=b, fragmentDigest=digest(data[a:b]),
                                state='pending', approval=None, origin='candidate_search')
