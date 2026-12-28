@@ -179,6 +179,14 @@ class AcceptanceTest(unittest.TestCase):
         self.assertEqual(len(view["priorRunFailures"]), 1)
         self.assertNotIn("navigation", view["priorRunFailures"][0])
 
+    # 未実装: 原文・コードのanchor契約が未確定(docs/19/89)のため、FAILから原文・コードへの経路はない
+    @unittest.expectedFailure
+    def test_at03_source_and_code_navigation_not_implemented(self):
+        fail = dict(SB, sourceAnchorRefs=["SRC-1"], codeRefs=["rtl/top.sv:10"])
+        links = fa.navigation_links(fa.restore_failure(fail, "R1"))
+        self.assertEqual({l["kind"] for l in links["forward"]} & {"source", "code"}, {"source", "code"})
+        self.assertEqual({l["kind"] for l in links["backward"]} & {"source", "code"}, {"source", "code"})
+
     # --- V62-AT-05: not_run / DEMO excluded
     def test_at05_synthetic_blocked(self):
         for prov in ("synthetic", "demo"):
