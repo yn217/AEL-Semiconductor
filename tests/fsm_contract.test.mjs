@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {acceptResponse, fsmView, moveState, selectionFor, transitionMatrix} from '../viewer/features/contracts/fsm-contract.mjs'
+import {acceptResponse, fsmView, moveState, resultAfterFailure, selectionFor, transitionMatrix} from '../viewer/features/contracts/fsm-contract.mjs'
 
 const entry = {id: 'FSM-A', status: 'ok',
   fsm: {id: 'FSM-A',
@@ -32,6 +32,12 @@ assert.equal(bad.status, 'invalid'); assert.equal(bad.reason, 'boom')
 assert.ok(bad.diagnostics.every(d => d.state === 'unknown'))
 assert.ok(fsmView({...entry, coreDiagnostics: undefined}, layout).diagnostics.every(d => d.state === 'unknown'))
 assert.equal(fsmView(null, layout).status, 'invalid')
+
+// failed reload: keep the last result for the same snapshot, drop it for another snapshot
+const previous = {snapshotId: 'a', profileId: 'p', status: 'ok', fsms: []}
+assert.equal(resultAfterFailure(previous, 'a'), previous)
+assert.equal(resultAfterFailure(previous, 'b'), null)
+assert.equal(resultAfterFailure(null, 'a'), null)
 
 // version / profile mismatch and late response are rejected
 assert.equal(acceptResponse({snapshotId: 'a', profileId: 'p'}, 'a', 'p').ok, true)
