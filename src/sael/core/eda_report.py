@@ -6,6 +6,7 @@ from decimal import Decimal, InvalidOperation
 import io
 import json
 from pathlib import Path
+import re
 
 import eda_capability
 
@@ -21,6 +22,11 @@ UNITS = {
 CONTEXT = ("scope", "mode", "corner", "domain", "conditionsDigest")
 OPTIONAL_CONTEXT = ("stage", "powerState")
 CSV_FIELDS = ("id", "requirementId", "metric", "value", "unit", *CONTEXT, "method")
+
+
+def is_sta_text_measurement_id(value):
+    """Reserved IDs emitted by the unvalidated fixed STA text importer."""
+    return isinstance(value, str) and re.fullmatch(r'STA-TXT-L[0-9]{6}', value) is not None
 
 
 def number(value):
@@ -86,7 +92,11 @@ def rows(model, requirement=None):
             for run, measurement in matches:
                 state = getattr(model, "runs", {}).get(run["id"], "unknown")
                 result = compare(constraint, measurement)
-                capability = eda_capability.classify(run["tool"]["name"], run["tool"]["version"], "ael-eda-csv", "1")
+                # The raw STA importer reserves this ID namespace. Its fixed
+                # text subset has no independent vendor oracle and must not
+                # be presented as a validated CSV measurement.
+                format_id = "sta-fixed-slack" if is_sta_text_measurement_id(measurement.get("id")) else "ael-eda-csv"
+                capability = eda_capability.classify(run["tool"]["name"], run["tool"]["version"], format_id, "1")
                 if state != "current" or measurement["method"] != "measured":
                     result = dict(status="informational", comparison=result, reason=state if state != "current" else "model")
                 elif capability["status"] == "unsupported":
