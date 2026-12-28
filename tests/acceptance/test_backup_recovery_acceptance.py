@@ -274,6 +274,12 @@ class BackupRecoveryAcceptance(unittest.TestCase):
 
     # SYS-98-04
     def test_sys_98_04_oracle_case_is_independent_and_unexecuted_not_pass(self):
+        independent = json.loads((CONTRACTS / "backup-recovery-oracles.json").read_text("utf-8"))
+        self.assertEqual({c["id"] for c in independent["cases"]}, {f"BKP-D0{i}" for i in range(1, 8)})
+        for case in independent["cases"]:
+            self.assertTrue(case["expected"] and case["tests"])
+            for name in case["tests"]:
+                self.assertTrue(name.startswith("test_") and callable(getattr(type(self), name, None)), name)
         oracles = json.loads((CONTRACTS / "system-integration-oracles.json").read_text("utf-8"))
         case = next(c for c in oracles["cases"] if c["id"] == "BKP-D03")
         self.assertNotEqual(case["input"]["manifestDigest"], case["input"]["observedDigest"])

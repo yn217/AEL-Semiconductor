@@ -1,0 +1,13 @@
+{
+  "document": "docs/98-backup-recovery.md",
+  "section": "8.6",
+  "cases": [
+    {"id":"BKP-D01","expected":"Explicitly record whether dirty sources are included or excluded.","tests":["test_bkp_d01_dirty_source_scope_is_explicit","test_bkp_d01_clean_project_has_no_dirty_sources"]},
+    {"id":"BKP-D02","expected":"An interrupted backup is invalid; a complete backup can be verified.","tests":["test_bkp_d02_interrupted_backup_is_invalid","test_bkp_d02_complete_backup_is_valid"]},
+    {"id":"BKP-D03","expected":"A corrupted file prevents activation; an intact backup can activate.","tests":["test_bkp_d03_hash_corruption_rejects_activation","test_bkp_d03_intact_backup_activates"]},
+    {"id":"BKP-D04","expected":"Insufficient space stops backup or restore and preserves the old project.","tests":["test_bkp_d04_insufficient_space_keeps_old_project","test_bkp_d04_backup_refuses_when_space_short"]},
+    {"id":"BKP-D05","expected":"Exclude secrets by default while retaining ordinary configuration.","tests":["test_bkp_d05_secrets_excluded_by_default","test_bkp_d05_non_secret_config_is_included"]},
+    {"id":"BKP-D06","expected":"Require migration for an older format; refuse it without a migration.","tests":["test_bkp_d06_old_backup_goes_through_migration","test_bkp_d06_old_backup_without_migration_rejected"]},
+    {"id":"BKP-D07","expected":"Rebuilding a derived index from the same sources produces the same result.","tests":["test_bkp_d07_rebuilt_index_matches_original","test_bkp_d07_changed_source_changes_index"]}
+  ]
+}
