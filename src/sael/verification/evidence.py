@@ -246,6 +246,13 @@ def verify_command_artifact(m, run, artifact_id):
 
 def import_manifest(m, path, dry_run, *, command_artifact=None):
     run = loader.read_object(Path(path))
+    declared = run.get('commandArtifactId')
+    if declared and command_artifact is not None and declared != command_artifact:
+        raise ValueError("EV-003: Command artifact differs from manifest")
+    # The explicit import option is part of the published evidence. Preserve it
+    # so a reload can repeat the same digest check rather than losing the link.
+    if command_artifact is not None and not declared:
+        run = dict(run, commandArtifactId=command_artifact)
     loader.validate(run)
     if run["kind"] != "EvidenceRun" or run["profileId"] != m.profile:
         raise ValueError("Expected an EvidenceRun for the selected profile")
@@ -254,13 +261,8 @@ def import_manifest(m, path, dry_run, *, command_artifact=None):
     state, errors = validate_run(m, run, input_digests(m))
     if errors:
         raise ValueError("; ".join(rule + ": " + msg for rule, msg in errors))
-    declared = run.get("commandArtifactId")
-    if declared and command_artifact is not None and declared != command_artifact:
-        raise ValueError("EV-003: Command artifact differs from manifest")
-    if command_artifact is not None and not declared:
-        verify_command_artifact(m, run, command_artifact)
     result = dict(id=run["id"], runId=run["runId"], state=state, dryRun=dry_run,
-                  commandDigestVerified=bool(declared or command_artifact), written=False, existing=False)
+                  commandDigestVerified=bool(run.get('commandArtifactId')), written=False, existing=False)
     for old in m.by_kind["EvidenceRun"]:
         if old["runId"] == run["runId"]:
             if loader.digest(old) != loader.digest(run):

@@ -73,10 +73,16 @@ class EvidenceTests(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertTrue(result['commandDigestVerified'])
         self.assertFalse(evidence.import_manifest(model, self.path, True)['commandDigestVerified'])
+        self.assertTrue(evidence.import_manifest(model, self.path, False, command_artifact='ART-COMMANDS')['written'])
+        reloaded = model_loader.load(self.root)
+        self.assertEqual(reloaded.records['EV-01']['commandArtifactId'], 'ART-COMMANDS')
+        self.assertEqual(reloaded.command_checks['EV-01'], 'matched')
+        self.assertTrue(evidence.import_manifest(reloaded, self.path, False, command_artifact='ART-COMMANDS')['existing'])
+        model = reloaded
         self.run['commandArtifactId'] = 'ART-COMMANDS'
         self.path.write_text(json.dumps(self.run), 'utf8')
         self.assertTrue(evidence.import_manifest(model, self.path, True)['commandDigestVerified'])
-        self.assertTrue(evidence.import_manifest(model, self.path, False)['written'])
+        self.assertTrue(evidence.import_manifest(reloaded, self.path, False)['existing'])
         reloaded = model_loader.load(self.root)
         self.assertEqual(reloaded.runs['EV-01'], 'demo')
         self.assertEqual(reloaded.command_checks['EV-01'], 'matched')
