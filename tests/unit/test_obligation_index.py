@@ -53,3 +53,4 @@ if __name__ == '__main__':
                 packs.iter_obligations(scopes, registry, common)):
             self.assertEqual(index.key(i), (scope, occurrence, (pack, revision, perspective)))
         self.assertEqual(index.count, packs.obligation_count(scopes, registry, common))
+
