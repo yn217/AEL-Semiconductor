@@ -33,6 +33,13 @@ def fifo_table():
 
 
 class DecisionTableTest(unittest.TestCase):
+    def test_fixed_conditions_preserve_full_denominator(self):
+        preview = DecisionTablePreview(fifo_table())
+        for gaps in (False, True):
+            page = preview.page(size=5, filters={"rst": "1", "occ": "full"}, gaps_only=gaps)
+            self.assertEqual((page["totalAll"], page["total"]), ("24", "4"))
+        self.assertEqual(preview.page(size=1)["totalAll"], "24")
+
     def test_search_scans_bounded_pages_and_combines_with_filters(self):
         table = dict(id="DT-SEARCH", profileId="default",
                      axes=[dict(id="axis", partitions=[dict(id=f"v{i:04}") for i in range(1100)])],

@@ -526,9 +526,9 @@ class DecisionTablePreview:
             if not gaps_only or any(cell["specificationState"] != "defined" for cell in row["cells"]):
                 rows.append(row)
         if bounded:
-            return dict(total=str(total), start=str(start), rows=rows, scanned=cursor-start,
+            return dict(totalAll=str(self.total), total=str(total), start=str(start), rows=rows, scanned=cursor-start,
                         next=str(cursor) if cursor < total else None,
                         status="preview", constraintsEvaluated=False)
-        return dict(total=str(total), start=str(start), rows=rows,
+        return dict(totalAll=str(self.total), total=str(total), start=str(start), rows=rows,
                     next=str(start + size) if start + size < total else None,
                     status="preview", constraintsEvaluated=False)

@@ -194,6 +194,18 @@ export function buildTwoAxisMatrix(rows,rowAxis,colAxis,outputId){
   return {rowValues,colValues,cells}
 }
 
+// Transposition changes presentation only. Keep the scanned range and evidence
+// buckets intact so a partial scan can be inspected without starting it again.
+export function transposeDecisionMatrix(matrix){
+  const cells=new Map()
+  for(const [key,bucket] of matrix.cells){
+    const separator=key.indexOf('\0')
+    if(separator<0)throw Error('マトリクスの軸キーが無効です。')
+    cells.set(key.slice(separator+1)+'\0'+key.slice(0,separator),bucket)
+  }
+  return {...matrix,cells,rowValues:matrix.colValues,colValues:matrix.rowValues}
+}
+
 // Aggregate bounded server pages without retaining every row. Keep the first
 // evidence reference per cell so it can still open its original source.
 // stopSignal ends the scan early and keeps the pages already aggregated.
@@ -312,6 +324,7 @@ export function setupDecisionPreview(button,{request,snapshot}){
     '<div class="decision-filters"><label><input type="checkbox" data-matrix-toggle> 2軸マトリクス</label>'+
     '<label>行軸 <select data-matrix-row></select></label>'+
     '<label>列軸 <select data-matrix-col></select></label>'+
+    '<button type="button" data-matrix-transpose disabled>行と列を入れ替え</button>'+
     '<label>出力 <select data-matrix-output></select></label></div>'+
     '<p>Ctrl で複数選択、Shift で範囲選択できます。列境界はドラッグまたは矢印キーで調整します。</p>'+
     '<div class="decision-scroll"><table role="grid"><colgroup></colgroup><thead></thead><tbody></tbody></table></div>'+
@@ -481,7 +494,7 @@ export function setupDecisionPreview(button,{request,snapshot}){
     event.preventDefault();event.stopPropagation()
     const current=body.querySelector('[aria-selected="true"]')
     for(const cell of body.querySelectorAll('[aria-selected="true"]'))cell.setAttribute('aria-selected','false')
-    selected.clear();pivot=null;retainedCell=null;detail.replaceChildren()
+    selected.clear();pivot=null;retainedCell=null;matrixSelection=null;detail.replaceChildren()
     if(detailOrigin?.isConnected){
       if(detailOrigin.hasAttribute('aria-expanded'))detailOrigin.setAttribute('aria-expanded','false')
       detailOrigin.focus()
@@ -499,6 +512,7 @@ export function setupDecisionPreview(button,{request,snapshot}){
   const matrixToggle=dialog.querySelector('[data-matrix-toggle]')
   const matrixRow=dialog.querySelector('[data-matrix-row]')
   const matrixCol=dialog.querySelector('[data-matrix-col]')
+  const transpose=dialog.querySelector('[data-matrix-transpose]')
   const matrixOutput=dialog.querySelector('[data-matrix-output]')
   let controller=null, exportController=null, cancelled=null, matrixController=null, matrixData=null, matrixStop=null
   const matrixRun=createEvaluationRun()
@@ -923,6 +937,7 @@ export function setupDecisionPreview(button,{request,snapshot}){
     }
   }
   function renderRows(data,start){
+    transpose.disabled=!matrixToggle.checked||!matrixData
     head.replaceChildren();body.replaceChildren();cols.replaceChildren();detail.replaceChildren()
     detailOrigin=null
     table.classList.toggle('decision-case-table',!(matrixToggle.checked&&data.axes.length>=2&&data.outputs.length>=1))
@@ -933,6 +948,8 @@ export function setupDecisionPreview(button,{request,snapshot}){
     status.textContent=gapsOnly.checked||search?
       data.title+' · 一致 '+visible.length+' 行 / 走査 '+data.scanned+' 行（全 '+data.total+' 件中、開始位置 '+start+'）':
       data.title+' · '+range+' / '+data.total
+    if(data.totalAll!==undefined&&data.totalAll!==data.total)
+      status.textContent+=' · 条件固定前の全組合せ '+data.totalAll+' 件'
     if(matrixToggle.checked&&data.axes.length>=2&&data.outputs.length>=1){
       if(!matrixData){status.textContent='フィルタ範囲を集計中…'+(matrixRun.snapshot()?' · '+describeEvaluation(matrixRun.snapshot()):'');return}
       const rAxis=matrixRow.value||data.axes[0]
@@ -949,6 +966,7 @@ export function setupDecisionPreview(button,{request,snapshot}){
       dialog.querySelector('[data-col-next]').disabled=colOffset+32>=matrixData.colValues.length
       status.textContent='集計範囲 '+(scanned>matrixFrom?(matrixFrom+1n)+'–'+scanned:'なし')+' / '+total+' 行'+
         (matrixFrom===0n&&complete?'':' · 部分集計')+' · '+describeEvaluation(matrixRun.snapshot())+
+        (data.totalAll!==undefined&&data.totalAll!==data.total?' · 条件固定前の全組合せ '+data.totalAll+' 件':'')+
         (!axisNav.hidden?' · 行軸 '+(rowOffset+1)+'–'+(rowOffset+rowValues.length)+' / '+matrixData.rowValues.length+
           '、列軸 '+(colOffset+1)+'–'+(colOffset+colValues.length)+' / '+matrixData.colValues.length:'')
       const header=document.createElement('tr')
@@ -1088,6 +1106,7 @@ export function setupDecisionPreview(button,{request,snapshot}){
     const saved=matrixReturn;matrixToggle.checked=true;matrixReturn=null;filterLabels();page(0n,saved)
   }
   async function page(start,restoreMatrix=null){
+    transpose.disabled=true
     returnMatrix.hidden=!matrixReturn||matrixToggle.checked
     if(start===0n)history.length=0
     controller?.abort()
@@ -1196,6 +1215,18 @@ export function setupDecisionPreview(button,{request,snapshot}){
   matrixCol.onchange=()=>{
     if(matrixRow.value===matrixCol.value)matrixRow.value=[...matrixRow.options].find(o=>o.value!==matrixCol.value)?.value||''
     page(0n)
+  }
+  transpose.onclick=()=>{
+    if(!matrixData||!matrixToggle.checked)return
+    const row=matrixRow.value,col=matrixCol.value
+    matrixRow.value=col;matrixCol.value=row
+    matrixData=transposeDecisionMatrix(matrixData)
+    ;[rowOffset,colOffset]=[colOffset,rowOffset]
+    if(matrixSelection){
+      const [r,c]=JSON.parse(matrixSelection)
+      matrixRestore=matrixSelection=JSON.stringify([c,r])
+    }
+    renderRows(lastData,offset)
   }
   matrixOutput.onchange=()=>page(0n)
   exportCsv.onclick=async()=>{
