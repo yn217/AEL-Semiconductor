@@ -17,6 +17,7 @@ from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / 'tests'))
 import exploration_plan as ep
 import model_loader
 import partition_space
@@ -414,7 +415,8 @@ def stale_sources(provenance):
             if stored.get(rel) != hashlib.sha256((ROOT / rel).read_bytes()).hexdigest()]
 
 
-P0_FINGERPRINTED = ("tools/p0_core_evidence.py", "performance_summary.py", "model_loader.py", "serve.py")
+P0_FINGERPRINTED = ("tools/p0_core_evidence.py", "performance_summary.py", "model_loader.py", "serve.py",
+                    "src/sael/analysis/performance_summary.py", "src/sael/source/model_loader.py")
 
 
 class Scale08P0Provenance(unittest.TestCase):
