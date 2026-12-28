@@ -188,7 +188,7 @@ def scope_digest(scope, rows):
                         policy=scope['policyVersion'], entries=[r['entryId'] for r in rows]))
 
 
-def aggregate(scope, *, view=None):
+def aggregate(scope, *, view=None, compact=False, region_limit=100):
     view = current_view(scope) if view is None else view
     rows, units, documents = view['rows'], scope.get('units', []), scope.get('documents', [])
     digest = scope_digest(scope, rows)
@@ -199,12 +199,33 @@ def aggregate(scope, *, view=None):
         by_kind.setdefault(u['kind'], []).append(u)
     unit_ratios = {k: ratio(sum(u['decomposition'] == 'COMPLETE' for u in v), len(v), state, digest)
                    for k, v in sorted(by_kind.items())}
-    ids = lambda pred: sorted(r['entryId'] for r in rows if pred(r))
-    complete = ids(lambda r: r['state'] == 'COMPLETE')
-    detail = {s: ids(lambda r, s=s: r['state'] == s) for s in PROCESSING}
-    dispositions = {d: ids(lambda r, d=d: r['state'] == 'COMPLETE' and r['disposition'] == d) for d in DISPOSITIONS}
-    approved = ids(lambda r: r['state'] == 'COMPLETE' and r['review'] == 'APPROVED')
-    regions = [dict(entryId=r['entryId'], unitRef=r['unitRef'], range=g) for r in rows for g in r['unprocessedRanges']]
+    states, dispositions_count = Counter(), Counter()
+    detail = {s: [] for s in PROCESSING} if not compact else None
+    dispositions = {d: [] for d in DISPOSITIONS} if not compact else None
+    approved, approved_count, regions, region_count, region_pages = [], 0, [], 0, set()
+    for r in rows:
+        state_name = r['state']
+        states[state_name] += 1
+        if not compact:
+            detail[state_name].append(r['entryId'])
+        if state_name == 'COMPLETE':
+            disp = r['disposition']
+            dispositions_count[disp] += 1
+            if not compact:
+                dispositions[disp].append(r['entryId'])
+            if r['review'] == 'APPROVED':
+                approved_count += 1
+                if not compact:
+                    approved.append(r['entryId'])
+        for g in r['unprocessedRanges']:
+            region_count += 1
+            region_pages.add(r['unitRef'])
+            if not compact or len(regions) < region_limit:
+                regions.append(dict(entryId=r['entryId'], unitRef=r['unitRef'], range=g))
+    if not compact:
+        for values in (*detail.values(), *dispositions.values(), approved):
+            values.sort()
+    complete_count = states['COMPLETE']
     unknown_count_units = sorted(u['unitRef'] for u in units if u.get('elementCount') is None)
     out = dict(
         scope=dict(coverageScopeId=scope['coverageScopeId'], projectId=scope['projectId'], snapshotId=scope['snapshotId'], profileId=scope['profileId'],
@@ -212,23 +233,24 @@ def aggregate(scope, *, view=None):
         documentInventory=dict(ratio(len(registered), len(documents), state, digest), unresolvedReferences=unresolved,
                                ids=registered),
         unitProcessing=unit_ratios,
-        sourceProcessing=dict(ratio(len(complete), len(rows), state, digest), byState={s: len(v) for s, v in detail.items()}),
-        sourceDisposition={d: len(v) for d, v in dispositions.items()},
-        sourceReview=dict(ratio(len(approved), len(complete), state, digest),
+        sourceProcessing=dict(ratio(complete_count, len(rows), state, digest), byState={s: states[s] for s in PROCESSING}),
+        sourceDisposition={d: dispositions_count[d] for d in DISPOSITIONS},
+        sourceReview=dict(ratio(approved_count, complete_count, state, digest),
                           note='review targets are all current COMPLETE elements, including NO_REQUIREMENT and NOT_APPLICABLE'),
-        unresolvedRegions=dict(count=len(regions), pages=len({r['unitRef'] for r in regions}), regions=regions),
+        unresolvedRegions=dict(count=region_count, pages=len(region_pages), regions=regions),
         unitsWithUnknownElementCount=unknown_count_units,
         documentsWithUnitCountMismatch=document_mismatches,
         unitsWithElementCountMismatch=sorted(u['unitRef'] for u in units
                                              if u.get('elementCount') is not None
                                              and u['elementCount'] != observed[u['unitRef']]),
         contextOnly=len(view['contextOnly']),
-        details=dict(byState=detail, byDisposition=dispositions, approved=approved),
         warnings=list(WARNINGS) + (['DENOMINATOR_PROVISIONAL'] if state != 'FIXED' else [])
         + (['UNRESOLVED_REFERENCES'] if unresolved else []),
         semanticCoverageProven=False)
+    if not compact:
+        out['details'] = dict(byState=detail, byDisposition=dispositions, approved=approved)
     if sum(out['sourceProcessing']['byState'].values()) != len(rows) \
-            or sum(out['sourceDisposition'].values()) != len(complete):
+            or sum(out['sourceDisposition'].values()) != complete_count:
         raise ValueError('aggregate and detail counts disagree')
     return out
 
@@ -292,12 +314,12 @@ def axis_counts(scope):
         denominator=scope.get('denominatorState', 'PROVISIONAL'))
 
 
-def filter_items(scope, categories, offset=0, limit=100):
+def filter_items(scope, categories, offset=0, limit=100, *, view=None):
     """Filtered detail page; the overall denominator is returned unchanged next to the in-filter count."""
-    view = current_view(scope)
+    view = current_view(scope) if view is None else view
     if type(offset) is not int or offset < 0 or type(limit) is not int or limit < 1:
         raise ValueError('invalid coverage page')
-    category_set = set(categories)
+    category_set = None if categories is None else set(categories)
     # Keep only the requested sorted prefix. Do not build aggregate detail lists
     # or materialize unrelated unresolved items for a small first page.
     import heapq
@@ -305,7 +327,7 @@ def filter_items(scope, categories, offset=0, limit=100):
     def matching():
         nonlocal matched
         for item in iter_unprocessed(scope, view):
-            if item['category'] in category_set:
+            if category_set is None or item['category'] in category_set:
                 matched += 1
                 yield item
     prefix = heapq.nsmallest(offset + limit, matching(), key=lambda i: (i['category'], i['ref']))

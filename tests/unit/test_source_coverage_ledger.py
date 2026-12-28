@@ -220,6 +220,15 @@ class ValidationTests(unittest.TestCase):
 
 
 class FilterStreamingTests(unittest.TestCase):
+    def test_compact_summary_preserves_counts_and_bounds_regions(self):
+        s = scope([unit('P1', count=2)], [entry('E1', unprocessedRanges=[{'line': 1}, {'line': 2}]),
+                                          entry('E2', state='FAILED')])
+        full = aggregate(s)
+        compact = aggregate(s, compact=True, region_limit=1)
+        full.pop('details')
+        full['unresolvedRegions']['regions'] = full['unresolvedRegions']['regions'][:1]
+        self.assertEqual(compact, full)
+
     def test_filtered_page_matches_full_oracle_without_aggregate(self):
         from unittest.mock import patch
         import source_coverage_ledger as ledger

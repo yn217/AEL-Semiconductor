@@ -65,15 +65,12 @@ def workbench_page(root, snapshot, profile, scope_id=None, offset=0, limit=100):
         if scope['snapshotId'] != snapshot or scope['profileId'] != profile:
             raise KeyError('scope changed')
         view = ledger.current_view(scope)
-        summary = ledger.aggregate(scope, view=view)
-        pending = ledger.find_unprocessed(scope, view=view)['items']
-        summary.pop('details', None)
-        regions = summary.get('unresolvedRegions', {})
-        if 'regions' in regions:
-            regions['regions'] = regions['regions'][:limit]
+        summary = ledger.aggregate(scope, view=view, compact=True, region_limit=limit)
+        pending = ledger.filter_items(scope, None, offset, limit, view=view)
         return dict(available=True, scopes=scopes, scopeId=scope_id, generation=scope['generation'],
-                    version=scope['storeVersion'], summary=summary, items=pending[offset:offset + limit],
-                    total=len(pending), offset=offset, nextOffset=offset + limit if offset + limit < len(pending) else None)
+                    version=scope['storeVersion'], summary=summary, items=pending['page'],
+                    total=pending['matched'], offset=offset,
+                    nextOffset=offset + limit if offset + limit < pending['matched'] else None)
     finally:
         store.close()
 
