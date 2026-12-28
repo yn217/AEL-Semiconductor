@@ -4258,6 +4258,39 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(encode(dict(state="ready", runs=wave_runs[:20], runCount=len(wave_runs), **result)))
             except (ValueError, sqlite3.Error):
                 return self.error(400, "Invalid waveform window or index")
+        signal_flow = re.fullmatch(r"/api/signal-dataflow/([a-f0-9]{64})", request_url.path)
+        if signal_flow:
+            from sael.analysis import elaboration_signal_flow as signal_projection
+            model = next((m for m in versions if m.snapshot_id == signal_flow[1]), None)
+            if model is None:
+                return self.error(409, "Reload the snapshot")
+            result = getattr(model, "elaboration_result", None)
+            if result is None:
+                return self.error(409, "Load elaboration first")
+            try:
+                pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=2)
+                params = dict(pairs)
+                if len(params) != len(pairs) or set(params) - {"query", "expand"}:
+                    raise ValueError("Invalid signal flow arguments")
+                projected = getattr(model, "signal_flow_projection", None)
+                if projected is None:
+                    projected = signal_projection.project(result, model.snapshot_id, model.profile)
+                    model.signal_flow_projection = projected
+                if "query" not in params:
+                    return self.send(encode(dict(snapshotId=model.snapshot_id, profileId=model.profile,
+                        endpoints=[dict(instanceRef=i, signalRef=s, label=projected["labels"].get(i, i))
+                                   for i, s in projected["endpoints"][:500]],
+                        total=len(projected["endpoints"]), omittedCount=len(projected["omitted"]))))
+                query = json.loads(params["query"])
+                if not isinstance(query, dict) or type(query.get("maxDepth")) is not int or not 1 <= query["maxDepth"] <= 12 \
+                        or type(query.get("nodeBudget")) is not int or not 1 <= query["nodeBudget"] <= 500:
+                    raise ValueError("Invalid signal flow limits")
+                expand = json.loads(params.get("expand", "[]"))
+                if not isinstance(expand, list) or len(expand) > 500 or not all(isinstance(x, str) for x in expand):
+                    raise ValueError("Invalid boundary expansion")
+                return self.send(encode(signal_projection.query(projected, query, expand)))
+            except (ValueError, KeyError, TypeError):
+                return self.error(400, "Invalid or unavailable signal flow query")
         elaborated = re.fullmatch(r"/api/elaboration/([a-f0-9]{64})", request_url.path)
         if elaborated:
             import elaborated_design

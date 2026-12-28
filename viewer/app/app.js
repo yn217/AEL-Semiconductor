@@ -578,6 +578,22 @@ const profileHierarchy=document.createElement('button')
 profileHierarchy.textContent='プロファイル階層'
 profileHierarchy.hidden=!(snapshot.profile?.topModules||[]).length
 $('aux-toggle').after(profileHierarchy)
+const signalFlowButton=document.createElement('button')
+signalFlowButton.textContent='信号・データフロー追跡'
+profileHierarchy.after(signalFlowButton)
+bindLazyButton(signalFlowButton,async()=>{
+  const {setupSignalDataflow}=await import('../features/waveform/signal-dataflow-workbench.mjs')
+  setupSignalDataflow({button:signalFlowButton,context:()=>snapshot,request:fetch,openSource:async span=>{
+    const file=files.find(f=>f.id===span.artifactId)
+    if(!file?.hash)throw Error('原文の版を確認できません。')
+    const params=new URLSearchParams({snapshot:snapshot.snapshotId,artifact:file.id,offset:String(span.start),version:file.hash})
+    const response=await fetch('/api/v1/preview-position?'+params)
+    if(!response.ok)throw Error('原文位置を取得できません。')
+    const {line,column}=await response.json()
+    window.dispatchEvent(new CustomEvent('sael:source-jump',{detail:{artifact:file.id,search:true,
+      span:{startLine:line,startColumn:column,endLine:line,endColumn:column+1}}}))
+  }})
+},error=>{$('notice').textContent=error.message})
 profileHierarchy.onclick=()=>{
   const dialog=document.createElement('dialog'), panel=document.createElement('div')
   dialog.setAttribute('aria-label','プロファイル階層')
@@ -5941,6 +5957,11 @@ quickInput.onkeydown=e=>{
   if(e.key==='Enter'){e.preventDefault();quickResults.querySelector('button:not(:disabled)')?.click()}
   if(e.key==='ArrowDown'){e.preventDefault();quickResults.querySelector('button:not(:disabled)')?.focus()}
 }
+quickOpen.addEventListener('keydown',event=>{
+  if(event.key==='Escape'&&!event.isComposing&&event.keyCode!==229){
+    event.preventDefault();event.stopPropagation();quickOpen.close()
+  }
+})
 quickOpen.querySelector('[data-close]').onclick=()=>quickOpen.close()
 quickOpen.addEventListener('close',()=>{clearTimeout(quickTimer);quickTicket++})
 async function openCatalogItem(id,impact=null){
@@ -6173,6 +6194,7 @@ for(const button of document.querySelectorAll('[data-related-step]'))
   button.onclick=()=>stepRelated(Number(button.dataset.relatedStep))
 
 document.onkeydown=e=>{
+  if(e.isComposing||e.keyCode===229||e.getModifierState?.('AltGraph'))return
   selectionLookup.cancel()
   if(e.target.closest('dialog[open]')||document.querySelector('dialog:modal'))return
   const focusPane=paneFocusShortcut(e,{spec:paneCommands.binding('pane.spec'),right:paneCommands.binding('pane.right')})
