@@ -134,6 +134,8 @@ def transition_decision(item, new_status, actor=None, *, rationale=None):
         raise ValueError(f'unknown status: {new_status}')
     if new_status == 'decided' and not actor:
         raise DecisionActorError('decided requires designer decision actor')
+    if new_status != 'decided' and actor is not None:
+        raise ValueError('decision actor is only allowed for a decided item')
     if 'status' not in item:
         if new_status == 'decided' and not (isinstance(actor, dict) and actor.get('kind') == 'designer' and _text(actor.get('id'))):
             raise DecisionActorError('decided requires a designer decision actor')
@@ -159,6 +161,35 @@ def transition_decision(item, new_status, actor=None, *, rationale=None):
     if errors:
         raise ValueError('; '.join(errors))
     return result
+
+
+def decision_register(chapters):
+    """Collect chapter decisions without treating a proposal or deferral as a decision."""
+    entries, conflicts, diagnostics = {}, set(), []
+    for chapter_key, chapter in chapters.items():
+        if not isinstance(chapter, dict):
+            continue
+        decisions = chapter.get('decisions', [])
+        if not isinstance(decisions, list):
+            diagnostics.append(f'{chapter_key}: decisions must be a list')
+            continue
+        for item in decisions:
+            errors = validate_decision(item)
+            if errors:
+                diagnostics.extend(f'{chapter_key}: {error}' for error in errors)
+                continue
+            ident = item['id']
+            if ident in entries:
+                if entries[ident]['decision'] != item:
+                    conflicts.add(ident)
+                entries[ident]['chapterRefs'].append(chapter_key)
+            else:
+                entries[ident] = dict(decision=item, chapterRefs=[chapter_key])
+    diagnostics.extend(f'{ident}: conflicting decision records' for ident in sorted(conflicts))
+    unresolved = [ident for ident, entry in entries.items()
+                  if ident in conflicts or entry['decision']['status'] != 'decided']
+    return dict(entries=entries, unresolved=unresolved, conflicts=sorted(conflicts), diagnostics=diagnostics,
+                complete=not unresolved and not diagnostics)
 
 
 def validate_chapter_draft(draft):
@@ -495,8 +526,10 @@ def plan_completion(plan, chapter_results, *, source_units=None):
         actor = result.get('reviewActor') or {}
         return (result.get('state') == 'approved' and isinstance(actor, dict) and actor.get('kind') == 'designer'
                 and _text(actor.get('id')) and judge_chapter(key, result, unit_ids)['state'] == CONFIRMED)
-    complete = not validate_plan(plan) and inventory['complete'] and all(approved(k) for k in CHAPTER_TEMPLATE)
-    return {"complete": complete, "states": states, 'inventory': inventory}
+    decisions = decision_register(chapter_results or {})
+    complete = (not validate_plan(plan) and inventory['complete'] and decisions['complete']
+                and all(approved(k) for k in CHAPTER_TEMPLATE))
+    return {"complete": complete, "states": states, 'inventory': inventory, 'decisions': decisions}
 
 
 def resume_run(state, interrupted_after):
@@ -702,6 +735,8 @@ def evaluate_harness(plan, source_units, drafts, *, snapshot_id, profile_id, rev
     assessment_drafts = {key: dict(draft, items=checks.get(key, draft.get('items')))
                          for key, draft in chapters.items()}
     judgements = judge_all_chapters(assessment_drafts, source_index, applicability)
+    decisions = decision_register(chapters)
+    errors.extend(decisions['diagnostics'])
     for chapter in judgements['chapters']:
         if chapter['state'] == INVALID:
             errors.append(f"{chapter['chapterKey']}: invalid item judgement")
@@ -711,7 +746,7 @@ def evaluate_harness(plan, source_units, drafts, *, snapshot_id, profile_id, rev
     widths = check_interface_widths(chapters.values())
     return dict(state='blocked' if errors or not inventory['complete'] or missing or widths else 'awaiting_review',
                 inventory=inventory, missingChapters=missing, diagnostics=errors, interfaceConflicts=widths,
-                chapterApplicability=applicability, templateAssessment=judgements,
+                chapterApplicability=applicability, templateAssessment=judgements, decisionRegister=decisions,
                 unjudgedChapters=unjudged, published=False,
                 pipeline=dict(completed=pipeline['completed'], pendingStage=next_stage(pipeline['completed'])))
 
