@@ -105,7 +105,10 @@ def check_send(policy, provider, manifest, now=None):
     else:
         bad_artifacts = bad_class = 0
     tool = provider.get("toolPolicy") if isinstance(provider, dict) else None
-    if tool is not None and (not isinstance(tool, dict) or any(tool.get(k) for k in FORBIDDEN_CAPABILITIES)):
+    safe_tool_policy = (tool == "none" or isinstance(tool, dict) and
+                        not set(tool) - set(FORBIDDEN_CAPABILITIES) and
+                        all(value is False for value in tool.values()))
+    if tool is not None and not safe_tool_policy:
         reasons.append("forbidden-capability")
     reasons.extend(undetermined)
     return {"status": "blocked" if reasons else "allow", "reasons": sorted(set(reasons)),
@@ -121,6 +124,20 @@ def sanitize_request(payload):
     for key in ("tools", "tool_choice", "file_ids", "files", "shell", "attachments"):
         if key in payload:
             raise ValueError("provider payload requests forbidden capability: " + key)
+    if set(payload) - {"model", "instructions", "input", "store", "max_output_tokens", "text", "reasoning"}:
+        raise ValueError("provider payload contains unsupported fields")
+    if "store" in payload and payload["store"] is not False:
+        raise ValueError("provider storage is forbidden")
+    if "text" in payload:
+        text = payload["text"]
+        fmt = text.get("format") if isinstance(text, dict) else None
+        if (not isinstance(text, dict) or set(text) != {"format"} or not isinstance(fmt, dict)
+                or set(fmt) != {"type", "name", "strict", "schema"} or fmt["type"] != "json_schema"
+                or fmt["strict"] is not True or not isinstance(fmt["schema"], dict)):
+            raise ValueError("only strict JSON schema output is permitted")
+    if "reasoning" in payload and (not isinstance(payload["reasoning"], dict)
+            or set(payload["reasoning"]) != {"effort"}):
+        raise ValueError("unsupported reasoning parameters")
     # The adapter sends serialized text. Structured input can contain file or
     # tool references that would bypass the manifest's artifact checks.
     if "input" in payload and not isinstance(payload["input"], str):

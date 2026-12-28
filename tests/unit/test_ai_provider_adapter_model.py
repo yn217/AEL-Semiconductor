@@ -108,6 +108,18 @@ class ResponseTests(unittest.TestCase):
     def test_duplicate_json_keys(self):
         self.assertEqual(check(None, text='{"results": [], "results": []}')["status"], "invalid_output")
 
+    def test_external_schema_and_nested_approval_are_rejected(self):
+        with self.assertRaises(ValueError):
+            pp.build_prompt(["T1"], [{"artifactId": "A1", "text": "q"}], ["A1"],
+                            {"$ref": "https://example.invalid/schema"})
+        for candidate in ({"approved": True}, {"details": {"status": "passed"}}, {"confidence": 0.9}):
+            self.assertEqual(check([item(candidates=[candidate])])["committed"], [])
+
+    def test_multiple_ranges_do_not_join_quotes_across_boundaries(self):
+        items = [item(evidenceRefs=[{"artifactId": "A1", "quote": "left right"}])]
+        self.assertEqual(pp.check_quotes(items, {"A1": ["left ", "right"]})["committed"], [])
+        self.assertEqual(pp.check_quotes(items, {"A1": ["other", "left right"]})["committed"], items)
+
 
 CAP = dict(providerId="P", modelId="m", structuredOutput=True, locality="remote",
            toolPolicy="none", cancelSupported=False)
@@ -266,6 +278,11 @@ class AdapterRunTest(unittest.TestCase):
         self.assertEqual(r.status, "success")
         self.assertIsNone(r.usage)
 
+    def test_usage_does_not_retain_provider_text(self):
+        body = envelope(good_text("T1"), usage={"input_tokens": 3, "debug": "secret", "output_tokens": True})
+        r = self.run_with(lambda *a, **k: FakeResponse(body))
+        self.assertEqual(r.usage, {"input_tokens": 3})
+
     def test_partial_and_invalid_output(self):
         req = providers.ModelRequest.from_dict({**REQ, "allowedTargetKeys": ["T1", "T2"]})
         r = self.run_with(lambda *a, **k: FakeResponse(envelope(good_text("T1"))), req=req)
@@ -379,9 +396,39 @@ class AdapterRunTest(unittest.TestCase):
     def test_material_without_text_cannot_support_a_quote(self):
         def no_text(request):
             return {"materials": [{"artifactId": "A1", "classification": "internal"}], "allowedArtifactIds": ["A1"]}
+        def no_send(*a, **k):
+            raise AssertionError("invalid material must not be sent")
+        r = self.run_with(no_send, ad=adapter(context_resolver=no_text))
+        self.assertEqual((r.status, r.parsedOutput), ("blocked", None))
+
+    def test_direct_request_and_resolved_bindings_are_checked_before_send(self):
+        def no_send(*a, **k):
+            raise AssertionError("invalid request must not be sent")
+        bad = providers.ModelRequest(**{**REQ, "allowedTargetKeys": ("T1",), "timeoutMs": 0})
+        with self.assertRaises(ValueError):
+            self.run_with(no_send, req=bad)
+        for extra in ({"templateVersion": "old"}, {"outputSchemaRef": "wrong"},
+                      {"outputSchema": pp.load_output_schema()}):
+            def mismatched(request):
+                return {**resolver(request), **extra}
+            self.assertEqual(self.run_with(no_send, ad=adapter(context_resolver=mismatched)).status, "blocked")
+
+    def test_custom_schema_is_used_for_each_target(self):
+        schema = pp.load_output_schema()
+        schema["properties"]["results"]["items"]["properties"]["candidates"]["maxItems"] = 0
+        def bound(request):
+            return {**resolver(request), "outputSchemaRef": request.outputSchemaRef, "outputSchema": schema}
         r = self.run_with(lambda *a, **k: FakeResponse(envelope(good_text("T1"))),
-                          ad=adapter(context_resolver=no_text))
+                          ad=adapter(context_resolver=bound))
         self.assertEqual((r.status, r.parsedOutput["committed"]), ("invalid_output", []))
+
+    def test_mixed_refusal_and_tool_output_are_not_adopted(self):
+        for part, expected in (({"type": "refusal", "refusal": "no"}, "refused"),
+                               ({"type": "tool_call", "name": "shell"}, "invalid_output")):
+            body = json.dumps({"status": "completed", "output_text": good_text("T1"), "output": [
+                {"type": "message", "content": [{"type": "output_text", "text": good_text("T1")}, part]}]}).encode()
+            result = self.run_with(lambda *a, **k: FakeResponse(body))
+            self.assertEqual((result.status, result.parsedOutput), (expected, None))
 
     def test_requires_model_request_type(self):
         with self.assertRaises(TypeError):

@@ -243,15 +243,48 @@ def _send_manifest(assignment, classifications=None):
     return [{"artifactId": a, "classification": classifications.get(a)} for a in sorted(artifact_ids)]
 
 
+class ProviderRefusal(ValueError):
+    pass
+
+
+def _usage_counts(value):
+    """Retain reported token counts only; provider metadata can contain raw text."""
+    if not isinstance(value, dict):
+        return None
+    result = {k: value[k] for k in ("input_tokens", "output_tokens", "total_tokens")
+              if type(value.get(k)) is int and value[k] >= 0}
+    for key, fields in (("input_tokens_details", ("cached_tokens",)),
+                        ("output_tokens_details", ("reasoning_tokens",))):
+        detail = value.get(key)
+        if isinstance(detail, dict):
+            counts = {k: detail[k] for k in fields if type(detail.get(k)) is int and detail[k] >= 0}
+            if counts:
+                result[key] = counts
+    return result or None
+
+
 def _output_text(data):
-    if isinstance(data.get("output_text"), str):
-        return data["output_text"]
+    output = data.get("output", [])
+    if not isinstance(output, list):
+        raise ValueError("invalid provider output")
     pieces = []
-    for item in data.get("output", []):
-        if item.get("type") == "message":
-            for part in item.get("content", []):
-                if part.get("type") == "output_text" and isinstance(part.get("text"), str):
-                    pieces.append(part["text"])
+    for item in output:
+        if not isinstance(item, dict):
+            raise ValueError("invalid provider output")
+        if item.get("type") == "reasoning":
+            continue
+        if item.get("type") != "message" or not isinstance(item.get("content"), list):
+            raise ValueError("unexpected provider output type")
+        for part in item["content"]:
+            if not isinstance(part, dict):
+                raise ValueError("invalid provider content")
+            if part.get("type") == "refusal":
+                raise ProviderRefusal("provider refused")
+            if part.get("type") != "output_text" or not isinstance(part.get("text"), str):
+                raise ValueError("unexpected provider content type")
+            pieces.append(part["text"])
+    if not output and isinstance(data.get("output_text"), str):
+        return data["output_text"]
     if not pieces:
         raise ValueError("provider returned no completed text output")
     return "".join(pieces)
@@ -366,6 +399,10 @@ class ResponsesAdapter:
         """Run one ModelRequest; context refs are resolved by `context_resolver` (the spec defines no manifest format)."""
         if not isinstance(request, ModelRequest):
             raise TypeError("run() requires a ModelRequest")
+        values = dict(request.__dict__)
+        if isinstance(values.get("allowedTargetKeys"), tuple):
+            values["allowedTargetKeys"] = list(values["allowedTargetKeys"])
+        request = ModelRequest.from_dict(values)
 
         def done(status, diagnostics, **extra):
             return ModelResult.from_dict({"requestId": request.requestId, "status": status,
@@ -388,12 +425,17 @@ class ResponsesAdapter:
             return done("blocked", ["send policy reference is unavailable or does not match"])
         try:
             resolved = self.context_resolver(request)
+            for field_name in ("taskId", "templateVersion", "contextManifestRef", "outputSchemaRef", "policyRef"):
+                if field_name in resolved and resolved[field_name] != getattr(request, field_name):
+                    raise ValueError("resolved context does not match request")
+            if "outputSchema" in resolved and resolved.get("outputSchemaRef") != request.outputSchemaRef:
+                raise ValueError("custom schema is not bound to the requested reference")
             prompt = provider_prompt.build_prompt(
                 request.allowedTargetKeys, resolved["materials"], resolved["allowedArtifactIds"],
                 resolved.get("outputSchema"))
             allowed_artifacts = set(resolved["allowedArtifactIds"])
             manifest = [{"artifactId": m["artifactId"], "classification": m.get("classification")}
-                        for m in resolved["materials"]]
+                        for m in prompt["materials"]["items"]]
         except (KeyError, TypeError, ValueError, security_confidentiality.SendDenied) as exc:
             return done("blocked", ["context not available or send not permitted: " + type(exc).__name__])
         for item in manifest:
@@ -444,32 +486,31 @@ class ResponsesAdapter:
                 raise ValueError("envelope is not an object")
         except (UnicodeError, ValueError):
             return done("invalid_output", ["provider response is not a JSON object"])
-        usage = envelope.get("usage") if isinstance(envelope.get("usage"), dict) else None
+        usage = _usage_counts(envelope.get("usage"))
         model_version = envelope.get("model") if isinstance(envelope.get("model"), str) and envelope.get("model") else None
         state = envelope.get("status")
         finish = None
         if state == "incomplete":
             details = envelope.get("incomplete_details")
             reason = details.get("reason") if isinstance(details, dict) else None
-            finish = reason if isinstance(reason, str) and reason else "incomplete"
+            finish = reason if reason in ("length", "max_output_tokens", "content_filter") else "incomplete"
         elif state != "completed":
             return done("transport_error", ["unrecognised provider response status"],
                         usage=usage, modelVersion=model_version)
         try:
             text = _output_text(envelope)
+        except ProviderRefusal:
+            return done("refused", ["provider refused the request"], usage=usage, modelVersion=model_version)
         except (ValueError, TypeError, AttributeError):
-            refused = any(isinstance(part, dict) and part.get("type") == "refusal"
-                          for item in envelope.get("output") or [] if isinstance(item, dict)
-                          for part in item.get("content") or [])
-            if refused:
-                return done("refused", ["provider refused the request"], usage=usage, modelVersion=model_version)
             if finish is None:
                 return done("invalid_output", ["provider returned no completed text output"],
                             usage=usage, modelVersion=model_version)
             text = ""
-        material_texts = {m["artifactId"]: m.get("text") for m in resolved["materials"]}
+        material_texts = {}
+        for material in prompt["materials"]["items"]:
+            material_texts.setdefault(material["artifactId"], []).append(material["text"])
         checked = provider_prompt.check_response(text, request.allowedTargetKeys, allowed_artifacts, finish,
-                                                 material_texts)
+                                                 material_texts, prompt["outputSchema"])
         extra = {"usage": usage}
         if model_version:
             extra["modelVersion"] = model_version

@@ -5,6 +5,9 @@ from sael.project.resources import RESOURCE_ROOT
 
 import json
 from pathlib import Path
+from jsonschema import Draft202012Validator
+from jsonschema.exceptions import SchemaError
+from referencing.exceptions import Unresolvable
 
 SCHEMA_PATH = RESOURCE_ROOT / "contracts" / "schemas" / "ai-provider-adapter-candidate.schema.json"
 FIXED_ROLE = ("You propose draft candidates only. You never approve, accept, or declare requirements satisfied. "
@@ -19,6 +22,30 @@ def load_output_schema():
     return json.loads(SCHEMA_PATH.read_text(encoding="utf-8"))
 
 
+def checked_schema(schema):
+    """Only self-contained schemas may cross the provider boundary or be validated."""
+    if not isinstance(schema, dict):
+        raise ValueError("output schema must be an object")
+
+    def inspect(value):
+        if isinstance(value, dict):
+            for key, child in value.items():
+                if key in ("$id", "$dynamicRef", "$recursiveRef") or (
+                        key == "$ref" and (not isinstance(child, str) or not child.startswith("#/"))):
+                    raise ValueError("external schema references are forbidden")
+                inspect(child)
+        elif isinstance(value, list):
+            for child in value:
+                inspect(child)
+
+    inspect(schema)
+    try:
+        Draft202012Validator.check_schema(schema)
+    except SchemaError as exc:
+        raise ValueError("invalid output schema") from exc
+    return schema
+
+
 def build_prompt(target_keys, materials, allowed_artifact_ids, output_schema=None):
     keys = list(target_keys)
     materials = list(materials)
@@ -26,12 +53,18 @@ def build_prompt(target_keys, materials, allowed_artifact_ids, output_schema=Non
         raise ValueError("target keys must be non-empty unique strings")
     allowed = set(allowed_artifact_ids)
     for m in materials:
-        if m.get("artifactId") not in allowed:
+        if (not isinstance(m, dict) or set(m) - {"artifactId", "text", "classification"}
+                or m.get("artifactId") not in allowed or not isinstance(m.get("text"), str)):
             raise ValueError("material is not in the allowed artifact set")
+    classifications = {}
+    for m in materials:
+        if m["artifactId"] in classifications and classifications[m["artifactId"]] != m.get("classification"):
+            raise ValueError("conflicting artifact classifications")
+        classifications[m["artifactId"]] = m.get("classification")
     return {
         "instructions": FIXED_ROLE,
         "targetKeys": keys,
-        "outputSchema": output_schema or load_output_schema(),
+        "outputSchema": checked_schema(load_output_schema() if output_schema is None else output_schema),
         "materials": {"trust": "untrusted-data", "items": [dict(m) for m in materials]},
     }
 
@@ -55,7 +88,7 @@ def _check_item(item, allowed_targets, allowed_artifacts):
         return "result is not an object"
     extra = set(item) - set(schema["properties"])
     if extra:
-        return "unknown keys: " + ", ".join(sorted(extra))
+        return "unknown result fields"
     missing = [k for k in schema["required"] if k not in item]
     if missing:
         return "missing keys: " + ", ".join(missing)
@@ -65,6 +98,21 @@ def _check_item(item, allowed_targets, allowed_artifacts):
         return "target key was not requested"
     if not isinstance(item["candidates"], list) or not all(isinstance(c, dict) for c in item["candidates"]):
         return "candidates must be an array of objects"
+    def claims_approval(value):
+        if isinstance(value, dict):
+            for key, child in value.items():
+                key = "".join(c for c in key.lower() if c.isalnum())
+                if key in {"approved", "isapproved", "approval", "approvalref", "reviewstate", "confidence"}:
+                    return True
+                if key == "status" and isinstance(child, str) and child.lower() in {
+                        "approved", "accepted", "pass", "passed", "satisfied"}:
+                    return True
+                if claims_approval(child):
+                    return True
+            return False
+        return isinstance(value, list) and any(claims_approval(v) for v in value)
+    if claims_approval(item["candidates"]):
+        return "candidate contains an approval or confidence claim"
     if not _strings(item["unresolved"]) or not _strings(item["limitations"]):
         return "unresolved and limitations must be string arrays"
     if not isinstance(item["evidenceRefs"], list):
@@ -84,9 +132,11 @@ def check_quotes(items, material_texts):
     """Split items into those whose every evidence quote appears verbatim in its artifact's text and the rest."""
     kept, rejected = [], []
     for item in items:
-        text_of = lambda ref: material_texts.get(ref["artifactId"])
-        bad = [r for r in item["evidenceRefs"]
-               if not isinstance(text_of(r), str) or r["quote"] not in text_of(r)]
+        def exists(ref):
+            texts = material_texts.get(ref["artifactId"])
+            texts = texts if isinstance(texts, (list, tuple)) else [texts]
+            return any(isinstance(text, str) and ref["quote"] in text for text in texts)
+        bad = [r for r in item["evidenceRefs"] if not exists(r)]
         if bad:
             rejected.append({"targetKey": item["targetKey"], "reason": "evidence quote not found in material"})
         else:
@@ -99,7 +149,7 @@ def display_state(item):
     return "undetermined" if item["unresolved"] or not item["candidates"] else "candidate"
 
 
-def check_response(text, target_keys, allowed_artifact_ids, finish_reason=None, material_texts=None):
+def check_response(text, target_keys, allowed_artifact_ids, finish_reason=None, material_texts=None, output_schema=None):
     """Return {status, committed, rejected, unprocessed}; candidates are never approved."""
     targets, artifacts = set(target_keys), set(allowed_artifact_ids)
     base = {"approved": False, "committed": [], "rejected": [], "unprocessed": sorted(targets),
@@ -114,10 +164,21 @@ def check_response(text, target_keys, allowed_artifact_ids, finish_reason=None, 
         return dict(base, status="invalid_output", diagnostics=["not a single JSON document: " + str(exc)])
     if (not isinstance(data, dict) or set(data) != {"results"} or not isinstance(data["results"], list)):
         return dict(base, status="invalid_output", diagnostics=["top level must be {results:[...]} only"])
+    invalid_items = set()
+    try:
+        schema = checked_schema(load_output_schema() if output_schema is None else output_schema)
+        for error in Draft202012Validator(schema).iter_errors(data):
+            path = list(error.absolute_path)
+            if len(path) >= 2 and path[0] == "results" and type(path[1]) is int:
+                invalid_items.add(path[1])
+            else:
+                return dict(base, status="invalid_output", diagnostics=["output does not match schema"])
+    except (ValueError, Unresolvable):
+        return dict(base, status="invalid_output", diagnostics=["output schema is unavailable or invalid"])
     committed, rejected, seen = [], [], set()
-    for item in data["results"]:
+    for index, item in enumerate(data["results"]):
         key = item.get("targetKey") if isinstance(item, dict) else None
-        problem = _check_item(item, targets, artifacts)
+        problem = "result does not match output schema" if index in invalid_items else _check_item(item, targets, artifacts)
         if problem is None and key in seen:
             problem = "duplicate target key"
         if problem:

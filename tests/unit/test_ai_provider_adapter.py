@@ -72,6 +72,14 @@ class SendPolicyTests(unittest.TestCase):
             sanitize_request({"input": [{"type": "input_file", "file_id": "unapproved"}]})
         sanitize_request({"input": "x"})
 
+    def test_capability_declaration_and_closed_payload(self):
+        self.assertEqual(check_send(pol(), dict(REMOTE, toolPolicy="none"), MAN, NOW)["status"], "allow")
+        for policy in ("shell", {"toolUse": True}, {"unknown": False}):
+            self.assertIn("forbidden-capability", check_send(pol(), dict(REMOTE, toolPolicy=policy), MAN, NOW)["reasons"])
+        for payload in ({"input": "x", "previous_response_id": "other"}, {"input": "x", "store": True}):
+            with self.assertRaises(ValueError):
+                sanitize_request(payload)
+
     def test_invalid_policy_rejected(self):
         for bad in ({}, {"id": "x", "extra": 1}, {"id": "x", "allowExternal": "yes"},
                     {"id": "x", "allowedArtifactIds": "A1"}):
