@@ -1,6 +1,6 @@
 """Agent task DAG/state contract (docs/85 7.2, state machine of docs/35) and scheduler rules (docs/85 7.3).
 In-memory and pure decisions; no I/O, no model calls."""
-from dataclasses import dataclass, replace
+from dataclasses import asdict, dataclass, replace
 from threading import RLock
 from typing import Optional
 
@@ -184,10 +184,50 @@ class Orchestrator:
     def _satisfied(self, dep):
         upstream = self._tasks[dep.taskId]
         if dep.require == "reviewed":
-            return upstream.status == "reviewed"
-        if upstream.status in VALID_STATUSES:
+            return upstream.status == "reviewed" and bool(upstream.outputRefs)
+        if upstream.status in VALID_STATUSES and upstream.outputRefs:
             return True
         return dep.require == "valid_or_blocked" and upstream.status == "blocked" and bool(upstream.diagnostics)
+
+    def checkpoint(self):
+        """Export tasks and the append-only attempt log together as JSON-compatible data."""
+        with self._lock:
+            tasks = []
+            for task in self._tasks.values():
+                row = asdict(task)
+                row["reviewed_dependencies"] = sorted(task.reviewed_dependencies)
+                tasks.append(row)
+            return dict(tasks=tasks, attemptLog=[dict(entry) for entry in self._log])
+
+    @classmethod
+    def restore(cls, checkpoint):
+        """Restore a trusted local checkpoint; invalidate outstanding worker leases."""
+        obj = cls()
+        for row in checkpoint["tasks"]:
+            data = dict(row)
+            data["dependencies"] = tuple(_dependency(d) for d in data["dependencies"])
+            data["reviewed_dependencies"] = frozenset(data["reviewed_dependencies"])
+            data["outputRefs"] = tuple(data["outputRefs"])
+            data["diagnostics"] = tuple(data["diagnostics"])
+            task = AgentTask(**data)
+            if task.id in obj._tasks or task.state not in STATUSES:
+                raise OrchestrationError("invalid_checkpoint", task.id)
+            obj._tasks[task.id] = task
+        for task in obj._tasks.values():
+            if any(d.taskId not in obj._tasks for d in task.dependencies):
+                raise OrchestrationError("invalid_checkpoint", task.id)
+        obj._check_acyclic(obj._tasks)
+        obj._log = [dict(entry) for entry in checkpoint["attemptLog"]]
+        if any(entry.get("seq") != i or entry.get("taskId") not in obj._tasks
+               for i, entry in enumerate(obj._log)):
+            raise OrchestrationError("invalid_checkpoint", "invalid attempt log")
+        for task in tuple(obj._tasks.values()):
+            if task.state == "running":
+                exhausted = task.attempts >= task.attemptPolicy["maxAttempts"]
+                obj._put(replace(task, state="failed" if exhausted else "queued",
+                                 leaseToken=None, leaseUntil=None, reason="lease_lost"),
+                         "lease_lost")
+        return obj
 
     def ready(self):
         with self._lock:
@@ -467,8 +507,7 @@ def decide_outcome(task, outcome, config):
 
 
 def snapshot(tasks, artifacts, cursor):
-    return {"tasks": [vars(t) | {"dependencies": list(t.dependencies),
-                                 "reviewed_dependencies": sorted(t.reviewed_dependencies)}
+    return {"tasks": [asdict(t) | {"reviewed_dependencies": sorted(t.reviewed_dependencies)}
                       for t in tasks],
             "artifacts": dict(artifacts), "cursor": cursor}
 
@@ -477,10 +516,11 @@ def resume(snap):
     """Restore tasks; running tasks return to queued (lease lost); nothing is dropped."""
     tasks = []
     for d in snap["tasks"]:
-        d = dict(d, dependencies=tuple(d["dependencies"]),
+        d = dict(d, dependencies=tuple(_dependency(dep) if isinstance(dep, dict) else dep
+                                       for dep in d["dependencies"]),
                  reviewed_dependencies=frozenset(d["reviewed_dependencies"]))
         if d["state"] == "running":
-            d["state"] = "queued"
+            d.update(state="queued", leaseToken=None, leaseUntil=None, reason="lease_lost")
         tasks.append(AgentTask(**d))
     return tasks, dict(snap["artifacts"]), snap["cursor"]
 
