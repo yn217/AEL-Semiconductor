@@ -300,7 +300,7 @@ def evaluate_data_preview(before, after):
 
 def evaluate_migration_evidence(preview, rollback_plans):
     """Check migration evidence structure; independent evidence review remains required."""
-    if not isinstance(preview, dict) or not isinstance(rollback_plans, list) or not rollback_plans:
+    if not isinstance(preview, dict) or not isinstance(rollback_plans, list) or not 1 <= len(rollback_plans) <= 64:
         return dict(status='BLOCKED', reasons=['data preview and rollback plans required'])
     if not isinstance(preview.get('before'), list) or not isinstance(preview.get('after'), list):
         return dict(status='BLOCKED', reasons=['before and after inventories required'])

@@ -13,3 +13,8 @@ GUI 受入・移行 Workbench の評価では `dataPreview` と `rollbackPlans` 
 
 評価は証跡の構造とレコード保持を確認する。ダイジェストの実体、復元試験、
 権限、独立レビューは別途確認する。評価結果は移行や Rollback を実行しない。
+
+`schema-data` の計画には `backupId` も指定する。`backupDigest` は
+Workbench のバックアップ復元プレビューが返す `previewDigest` と一致させる。
+評価時にバックアップの所属とファイルハッシュを再確認する。
+`restoreTestDigest` の実体と復元試験結果は独立レビューが必要となる。

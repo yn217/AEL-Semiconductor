@@ -129,6 +129,10 @@ def evaluate(root, context, name):
         migration_summary['evidence'] = migration.evaluate_migration_evidence(
             data.get('dataPreview'), data.get('rollbackPlans'))
         migration_summary['complete'] &= migration_summary['evidence']['status'] == 'REQUIRES_EVIDENCE_REVIEW'
+        if migration_summary['evidence']['status'] == 'REQUIRES_EVIDENCE_REVIEW':
+            backups = verify_migration_backups(root, context, data['rollbackPlans'])
+            migration_summary['evidence']['backups'] = backups
+            migration_summary['complete'] &= all(item['verified'] for item in backups)
     gates.pop('evidenceReport', None)  # Never return evidence contents.
     build = implementation_identity()
     build_matches = build['clean'] is True and build['commitSha'] == data['commitSha']
@@ -253,6 +257,21 @@ def stage_restore(root, context, ident, expected=None, commit=False):
                 raise ValueError('backup changed during staging')
         stage.rename(destination / restore_id)
     return dict(restoreId=restore_id, databases=sorted(files), canonicalChanged=False)
+
+
+def verify_migration_backups(root, context, plans):
+    """Verify schema/data backup identity without executing or staging a restore."""
+    results = []
+    for index, plan in enumerate(plans):
+        if 'schema-data' not in plan['layers']:
+            continue
+        try:
+            preview = stage_restore(root, context, plan.get('backupId'))
+            verified = preview['previewDigest'] == plan.get('backupDigest')
+        except (ValueError, OSError, TypeError, KeyError):
+            verified = False
+        results.append(dict(planIndex=index, verified=verified))
+    return results
 
 
 def action(root, context, operation, payload=None, actor='', reason=''):

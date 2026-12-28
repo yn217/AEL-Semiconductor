@@ -54,6 +54,7 @@ class GuiReleaseWorkbenchTest(unittest.TestCase):
             with patch.object(workbench.gate, 'evaluate_gui_gates', return_value={'status': 'PASS'}), \
                  patch.object(workbench.migration, 'summarize', return_value={'complete': True}), \
                  patch.object(workbench.migration, 'validate_mapping_groups'), \
+                 patch.object(workbench, 'verify_migration_backups', return_value=[{'verified': True}]), \
                  patch.object(workbench.migration, 'compare_behavior_contracts', return_value={'complete': True}):
                 for build, status in ((dict(commitSha='a'*40, clean=True), 'REQUIRES_INDEPENDENT_REVIEW'),
                                       (dict(commitSha='a'*40, clean=False), 'BLOCKED'),
@@ -79,6 +80,10 @@ class GuiReleaseWorkbenchTest(unittest.TestCase):
             saved = workbench.create_backup(root, context, names, preview['previewDigest'])
             restarted = dict(context, instanceId='two')
             restore = workbench.stage_restore(root, restarted, saved['backupId'])
+            plan = dict(layers=['schema-data'], backupId=saved['backupId'], backupDigest=restore['previewDigest'])
+            self.assertTrue(workbench.verify_migration_backups(root, restarted, [plan])[0]['verified'])
+            self.assertFalse(workbench.verify_migration_backups(root, restarted, [dict(plan, backupDigest='wrong')])[0]['verified'])
+            self.assertFalse(workbench.verify_migration_backups(root, dict(restarted, profileId='other'), [plan])[0]['verified'])
             staged = workbench.stage_restore(root, restarted, saved['backupId'], restore['previewDigest'], True)
             self.assertFalse(staged['canonicalChanged'])
             self.assertTrue(path.exists())
