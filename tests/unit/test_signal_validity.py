@@ -257,6 +257,19 @@ class SignalValidity(unittest.TestCase):
                       result["data"]["diagnostics"])
         self.assertEqual(call(capabilities=["unknown-kind"])[0], 422)
 
+    def test_value_without_expected_value_is_unknown(self):
+        c = copy.deepcopy(BASE)
+        c["obligations"][0]["expectation"] = {"kind": "literal"}
+        self.assertEqual(run("value", {"rd_valid": "1", "rd_data": "10100101"}, contract=c)["status"], "unknown")
+
+    def test_older_revision_evidence_is_stale(self):
+        contract = sv.parse_contract(BASE, 8)
+        row = run("value", {"rd_valid": "1", "rd_data": "10100101"})
+        self.assertEqual(sv.mark_stale(row, contract)["status"], "pass")
+        old = dict(row, contractRef="SV-FIFO-008@0")
+        stale = sv.mark_stale(old, contract)
+        self.assertEqual((stale["status"], sv.aggregate([stale, {"status": "pass"}])), ("stale", "incomplete"))
+
     def test_sample_narrower_than_compared_range_is_unknown(self):
         c = copy.deepcopy(BASE)
         c["bitRanges"] = [[7, 4]]

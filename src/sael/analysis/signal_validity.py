@@ -273,6 +273,13 @@ def aggregate(rows):
     return "pass"
 
 
+def mark_stale(row, contract):
+    """Evidence recorded against another contract revision is stale, never pass."""
+    if row["contractRef"] == f"{contract.id}@{contract.revision}":
+        return row
+    return {**row, "status": "stale", "reason": f"evidence from {row['contractRef']} is older than the contract"}
+
+
 def evaluate(contract, obligation, sample, scope_digest, prior=None, static_reason=None):
     """sample: {eventRef, signals:{name: 01xz string|None}}; prior: earlier-edge signals for hold."""
     signals = {k: (v.lower() if isinstance(v, str) else v) for k, v in sample["signals"].items()}
@@ -325,6 +332,8 @@ def evaluate(contract, obligation, sample, scope_digest, prior=None, static_reas
     if observation == "missing":
         width_error = isinstance(raw, str) and len(raw) != contract.width
         return out("unknown", "sample width mismatch" if width_error else "observation missing")
+    if obligation.kind == "value" and exp_kind == "literal" and "value" not in exp:
+        return out("unknown", "expected value missing")
     if obligation.kind == "knownness" or (exp_kind == "literal" and "value" not in exp):
         ok = observation == "known"
         return out("pass" if ok else "fail", "known value" if ok else f"known value required but {observation}")
