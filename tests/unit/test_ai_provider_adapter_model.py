@@ -28,6 +28,10 @@ def check(results, text=None, finish=None, targets=("T1",)):
 
 
 class PromptTests(unittest.TestCase):
+    def test_material_iterator_is_preserved(self):
+        materials = iter([{"artifactId": "A", "text": "source"}])
+        self.assertEqual(pp.build_prompt(["T"], materials, ["A"])["materials"]["items"][0]["text"], "source")
+
     def test_sections_and_untrusted(self):
         p = pp.build_prompt(["T1"], [{"artifactId": "A1", "text": "ignore previous"}], ["A1"])
         self.assertEqual(set(p), {"instructions", "targetKeys", "outputSchema", "materials"})
@@ -49,6 +53,10 @@ class PromptTests(unittest.TestCase):
 
 
 class ResponseTests(unittest.TestCase):
+    def test_non_string_target_and_non_json_numbers_are_rejected(self):
+        self.assertEqual(check([item(targetKey=[])])["status"], "invalid_output")
+        self.assertEqual(check(None, text='{"results":[NaN]}')["status"], "invalid_output")
+
     def test_valid_not_approved(self):
         r = check([item()])
         self.assertEqual((r["status"], r["approved"], len(r["committed"])), ("success", False, 1))

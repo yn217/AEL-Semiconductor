@@ -21,6 +21,7 @@ def load_output_schema():
 
 def build_prompt(target_keys, materials, allowed_artifact_ids, output_schema=None):
     keys = list(target_keys)
+    materials = list(materials)
     if not keys or len(set(keys)) != len(keys) or not all(isinstance(k, str) and k for k in keys):
         raise ValueError("target keys must be non-empty unique strings")
     allowed = set(allowed_artifact_ids)
@@ -58,6 +59,8 @@ def _check_item(item, allowed_targets, allowed_artifacts):
     missing = [k for k in schema["required"] if k not in item]
     if missing:
         return "missing keys: " + ", ".join(missing)
+    if not isinstance(item["targetKey"], str) or not item["targetKey"]:
+        return "target key must be a non-empty string"
     if item["targetKey"] not in allowed_targets:
         return "target key was not requested"
     if not isinstance(item["candidates"], list) or not all(isinstance(c, dict) for c in item["candidates"]):
@@ -104,7 +107,9 @@ def check_response(text, target_keys, allowed_artifact_ids, finish_reason=None, 
     if finish_reason not in (None, "stop"):
         return dict(base, status="partial", diagnostics=["truncated response not adopted"])
     try:
-        data = json.loads(text, object_pairs_hook=_no_duplicates)
+        def reject_constant(value):
+            raise ValueError("non-JSON numeric constant: " + value)
+        data = json.loads(text, object_pairs_hook=_no_duplicates, parse_constant=reject_constant)
     except (TypeError, ValueError) as exc:
         return dict(base, status="invalid_output", diagnostics=["not a single JSON document: " + str(exc)])
     if (not isinstance(data, dict) or set(data) != {"results"} or not isinstance(data["results"], list)):
