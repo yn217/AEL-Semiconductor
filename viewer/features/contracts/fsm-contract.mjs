@@ -35,6 +35,11 @@ export function acceptResponse(result, snapshot, profile) {
   return {ok: true}
 }
 
+// A failed reload keeps the last result only while it still belongs to the requested snapshot.
+export function resultAfterFailure(previous, snapshotId) {
+  return previous && previous.snapshotId === snapshotId ? previous : null
+}
+
 export function fsmView(entry, layout) {
   if (!entry || entry.status !== 'ok' || !entry.fsm) {
     return {id: entry && entry.id, status: 'invalid', reason: (entry && entry.reason) || '取得できません', states: [], edges: [], diagnostics: diagnosticsView({})}
@@ -309,7 +314,7 @@ export function setupFsmContract(button, {request, snapshot, currentSnapshot = (
       $('[data-fsm-status]').textContent = data.status === 'ok' ? '取得済み (profile ' + data.profileId + ')' : '未判定: ' + (data.reason || '')
       render()
     } catch (error) {
-      if (error.name !== 'AbortError') { result = null; $('[data-fsm-status]').textContent = error.message; render() }
+      if (error.name !== 'AbortError') { result = resultAfterFailure(result, asked); $('[data-fsm-status]').textContent = error.message; render() }
     }
   }
   $('[data-close]').onclick = () => dialog.close()

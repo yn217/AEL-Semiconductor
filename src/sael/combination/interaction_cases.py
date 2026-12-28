@@ -263,6 +263,7 @@ def register_fsm_candidates(targets, profile_id, snapshot_id=None, guard_payload
             gapRefs=list(t["gapRefs"]), sourceAnchors=list(t["sourceAnchors"]), instanceScope=t["instanceScope"],
             specDigest=t["specDigest"],
             unknownChannels=sorted(k for k, v in t["aspects"].items() if v["expected"] == "unknown"),
+            checkUnits=[dict(u) for u in t["checkUnits"]],
             guardPayloads=None if guard_payloads is None else guard_payloads.get(t["scope"]["state"], [])))
     return dict(registered=sorted(registered, key=lambda r: r["id"]), rejected=sorted(rejected, key=lambda r: r["id"]),
                 behaviorVerified=False)
