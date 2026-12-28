@@ -6,20 +6,24 @@ export function setupSourceDensity(host,{project,profile}){
   for(const [value,text] of [['small','小'],['normal','標準'],['large','大'],['xlarge','特大']])
     select.add(new Option(text,value))
   const key='sael:source-size:'+project+':'+profile
-  function apply(size){
+  function preserveSourcePosition(change){
     const positions=[]
-    for(const id of ['spec','rtl']){
+    for(const id of ['spec','rtl','verification']){
       const pane=document.getElementById(id)
       if(!pane||!pane.getClientRects().length)continue
       const top=pane.getBoundingClientRect().top
       const row=[...pane.querySelectorAll('[data-source-line]')].find(n=>n.getBoundingClientRect().bottom>top+1)
       if(row)positions.push({pane,row,offset:row.getBoundingClientRect().top-top,x:pane.scrollLeft})
     }
-    document.body.dataset.sourceSize=size
+    change()
     for(const {pane,row,offset,x} of positions){
+      if(!row.isConnected)continue
       pane.scrollTop+=row.getBoundingClientRect().top-pane.getBoundingClientRect().top-offset
       pane.scrollLeft=x
     }
+  }
+  function apply(size){
+    preserveSourcePosition(()=>{document.body.dataset.sourceSize=size})
     select.value=size
   }
   let initial='normal'
@@ -35,7 +39,7 @@ export function setupSourceDensity(host,{project,profile}){
     density.add(new Option(text,value))
   const densityKey='sael:ui-density:'+project+':'+profile
   function applyDensity(value){
-    document.body.dataset.density=value
+    preserveSourcePosition(()=>{document.body.dataset.density=value})
     density.value=value
   }
   let initialDensity='normal'
