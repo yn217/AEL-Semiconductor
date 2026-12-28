@@ -78,6 +78,14 @@ class CoverageDeltaTest(unittest.TestCase):
         self.assertEqual(r["outsideCommon"]["newlyExcluded"], ["b"])
         self.assertEqual(r["common"]["eligible"], 1)
 
+    def test_obligation_mismatch_leaves_common_denominator(self):
+        old = [dict(mem("a"), obligationRefs=["O1"]), dict(mem("b"), obligationRefs=["O2"])]
+        new = [dict(mem("a"), obligationRefs=["O1"]), dict(mem("b"), obligationRefs=["O3"])]
+        r = compare(side(old), side(new))
+        self.assertEqual(r["outsideCommon"]["modified"], ["b"])
+        self.assertEqual(r["common"]["eligible"], 1)
+        self.assertTrue(r["denominatorChanged"])
+
     def test_atleast_threshold_not_hit_gt_zero(self):
         r = compare(side([mem("a", 1, at_least=3)]), side([mem("a", 5, at_least=3)]))
         self.assertEqual(r["common"]["hitTransitions"]["gained_hit"], ["a"])

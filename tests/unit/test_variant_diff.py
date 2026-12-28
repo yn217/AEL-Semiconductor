@@ -121,6 +121,24 @@ class VariantDiffTests(unittest.TestCase):
         self.assertEqual(codes(dict(instance="top", parameter="W", value="abc", type="int")), ["type_mismatch"])
         self.assertEqual(codes(dict(instance="top", parameter="W", value=None)), ["unresolved"])
 
+    def test_real_profiles_separate_width_applicability_and_current_evidence(self):
+        left_result, right_result = compile_with(8), compile_with(16)
+        left = dict(profile="w8", result=left_result, applicability={"R1": "applies"})
+        right = dict(profile="w16", result=right_result, applicability={"R1": "not_applicable"})
+        diff = variant_diff.diff_profiles(left, right)
+        kinds = {(c["kind"], c.get("requirement") or c.get("path")) for c in diff["changes"]}
+        self.assertIn(("parameter", "top.u"), kinds)
+        self.assertIn(("applicability", "R1"), kinds)
+        self.assertEqual(diff["unresolvedRefs"], [])
+        evidence = [dict(id="E1", profile="w8", configDigest=left_result["configDigest"])]
+        self.assertEqual([e["id"] for e in variant_diff.split_evidence("w8", left_result, evidence)["current"]], ["E1"])
+        right_split = variant_diff.split_evidence("w16", right_result, evidence)
+        self.assertEqual(right_split["current"], [])
+        self.assertEqual([e["id"] for e in right_split["stale"]], ["E1"])
+        proposal = variant_diff.reuse_proposals(evidence, "w16", right_result, ["O1"])[0]
+        self.assertEqual(proposal["status"], "unverified")
+        self.assertNotEqual(proposal["status"], "same_input_redisplay")
+
 
 if __name__ == "__main__":
     unittest.main()
