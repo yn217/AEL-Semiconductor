@@ -97,6 +97,8 @@ def check_blind_isolation(package, leaked_texts=()):
 
 def validate_result(result, obligations_by_id, input_digests, source_evidence_ids):
     """Return list of error strings; empty means structurally accepted."""
+    if not isinstance(result, dict):
+        return ['invalid result object']
     errors = []
     ob = obligations_by_id.get(result.get('reviewObligationId'))
     if ob is None:
@@ -105,17 +107,23 @@ def validate_result(result, obligations_by_id, input_digests, source_evidence_id
         errors.append('mode/occurrence mismatch')
     if result.get('reviewPerspectiveId') != ob['reviewPerspectiveId']:
         errors.append('perspective mismatch')
-    if result.get('inputDigest') != input_digests.get(ob['reviewObligationId']):
+    expected_digest = input_digests.get(ob['reviewObligationId'])
+    if not expected_digest or result.get('inputDigest') != expected_digest:
         errors.append('stale or unknown inputDigest')
     kind = result.get('result')
     if kind not in RESULTS:
         return errors + ['invalid result']
     findings = result.get('findings', [])
+    if not isinstance(findings, list):
+        return errors + ['invalid findings']
     if kind == 'FINDING':
         if not findings:
             errors.append('FINDING without findings')
         seen = set()
         for f in findings:
+            if not isinstance(f, dict) or not isinstance(f.get('localFindingId'), str) or not f['localFindingId']:
+                errors.append('invalid finding')
+                continue
             if f.get('kind') not in KINDS:
                 errors.append('invalid kind')
             if f.get('localFindingId') in seen:
@@ -123,7 +131,7 @@ def validate_result(result, obligations_by_id, input_digests, source_evidence_id
             seen.add(f.get('localFindingId'))
             refs = f.get('evidenceRefs')
             if f.get('kind') not in ('INSUFFICIENT_CONTEXT', 'UNANALYZABLE') and (
-                    not refs or any(e not in source_evidence_ids for e in refs)):
+                    not isinstance(refs, list) or not refs or any(not isinstance(e, str) or e not in source_evidence_ids for e in refs)):
                 errors.append('finding without resolvable evidence')
     elif findings:
         errors.append('findings with non-FINDING result')
@@ -132,7 +140,7 @@ def validate_result(result, obligations_by_id, input_digests, source_evidence_id
             if not result.get(field):
                 errors.append('NO_FINDING lacks ' + field)
         refs = result.get('evidenceRefs')
-        if not isinstance(refs, list) or any(ref not in source_evidence_ids for ref in refs):
+        if not isinstance(refs, list) or any(not isinstance(ref, str) or ref not in source_evidence_ids for ref in refs):
             errors.append('NO_FINDING without resolvable evidence')
     if kind == 'NOT_APPLICABLE' and not str(result.get('reason', '')).strip():
         errors.append('NOT_APPLICABLE lacks reason')
@@ -144,7 +152,13 @@ def validate_result(result, obligations_by_id, input_digests, source_evidence_id
 
 def tally(obligations, results, errors_by_id):
     """Obligation-level counts; each obligation counted once whatever its finding count."""
-    by_id = {r['reviewObligationId']: r for r in results}
+    by_id, duplicate_ids = {}, set()
+    for r in results:
+        key = r['reviewObligationId']
+        if key in by_id:
+            duplicate_ids.add(key)
+        else:
+            by_id[key] = r
     counts = {'expected': 0, 'exempt': 0, 'returned': 0, 'accepted': 0, 'unprocessed': 0,
               'finding': 0, 'noFinding': 0, 'unconfirmed': 0, 'findingCount': 0}
     for ob in obligations:
@@ -157,7 +171,7 @@ def tally(obligations, results, errors_by_id):
             counts['unprocessed'] += 1
             continue
         counts['returned'] += 1
-        if errors_by_id.get(ob['reviewObligationId']):
+        if ob['reviewObligationId'] in duplicate_ids or errors_by_id.get(ob['reviewObligationId']):
             counts['unprocessed'] += 1
             continue
         counts['accepted'] += 1
