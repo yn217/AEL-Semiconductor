@@ -1,29 +1,39 @@
 {
   "fixtureId": "FX-FAILURE-ANALYSIS-DEMO",
   "provenance": "demo fixture (manually registered records; not a real simulation result)",
-  "session": {"id": "DS-1", "snapshotId": "SNAP-FA-DEMO", "profileId": "P-FA-DEMO", "runId": "R2"},
+  "session": {"id": "DS-1", "snapshotId": "SNAP-FA-DEMO", "profileId": "P-FA-DEMO", "runId": "R2",
+              "selectedFailureRef": "CP-SB", "investigationHistory": []},
   "failures": [
-    {"runId": "R2", "checkpointRef": "CP-SB", "instanceRef": "top.sb", "eventTime": 100, "expected": 5, "actual": 4,
-     "logAnchorRefs": ["L1"], "waveRefs": ["W1"]},
-    {"runId": "R2", "checkpointRef": "CP-NOTIME", "instanceRef": "top.x", "expected": 1, "actual": 0},
-    {"runId": "R1", "checkpointRef": "CP-SB", "instanceRef": "top.sb", "eventTime": 90, "expected": 5, "actual": 3,
-     "classification": "rtl"},
-    {"runId": "R2", "checkpointRef": "CP-OLD", "instanceRef": "top.sb", "eventTime": 5, "expected": 1, "actual": 0,
-     "snapshotId": "SNAP-OLD"}
+    {"snapshotId": "SNAP-FA-DEMO", "profileId": "P-FA-DEMO", "runId": "R2", "checkpointRef": "CP-SB", "instanceRef": "top.sb",
+     "eventTime": 100, "expected": {"state": "known", "value": 5}, "actual": {"state": "known", "value": 4},
+     "logAnchorRefs": ["L1"], "waveRefs": ["W1"], "classification": "unknown"},
+    {"snapshotId": "SNAP-FA-DEMO", "profileId": "P-FA-DEMO", "runId": "R2", "checkpointRef": "CP-NOTIME", "instanceRef": "top.x",
+     "expected": {"state": "known", "value": 1}, "actual": {"state": "known", "value": 0},
+     "logAnchorRefs": [], "waveRefs": [], "classification": "unknown"},
+    {"snapshotId": "SNAP-FA-DEMO", "profileId": "P-FA-DEMO", "runId": "R1", "checkpointRef": "CP-SB", "instanceRef": "top.sb",
+     "eventTime": 90, "expected": {"state": "known", "value": 5}, "actual": {"state": "known", "value": 3},
+     "logAnchorRefs": [], "waveRefs": [], "classification": "RTL"},
+    {"snapshotId": "SNAP-OLD", "profileId": "P-FA-DEMO", "runId": "R2", "checkpointRef": "CP-OLD", "instanceRef": "top.sb",
+     "eventTime": 5, "expected": {"state": "known", "value": 1}, "actual": {"state": "known", "value": 0},
+     "logAnchorRefs": [], "waveRefs": [], "classification": "unknown"}
   ],
   "mismatches": [
-    {"id": "M1", "runId": "R2", "eventTime": 50, "instanceRef": "top.ptr"},
-    {"id": "M2", "runId": "R2", "eventTime": 70, "instanceRef": "top.cnt"},
-    {"id": "M-OLD", "runId": "R2", "eventTime": 1, "instanceRef": "top.ptr", "profileId": "P-OTHER"}
+    {"id": "M1", "snapshotId": "SNAP-FA-DEMO", "profileId": "P-FA-DEMO", "runId": "R2", "eventTime": 50, "instanceRef": "top.ptr"},
+    {"id": "M2", "snapshotId": "SNAP-FA-DEMO", "profileId": "P-FA-DEMO", "runId": "R2", "eventTime": 70, "instanceRef": "top.cnt"},
+    {"id": "M-OLD", "snapshotId": "SNAP-FA-DEMO", "profileId": "P-OTHER", "runId": "R2", "eventTime": 1, "instanceRef": "top.ptr"}
   ],
   "candidates": [
-    {"id": "C1", "failureRef": "CP-SB", "hypothesis": "upstream_mismatch", "observedMismatchRefs": ["M1"],
-     "missingEvidenceRefs": [], "reviewState": "candidate"},
-    {"id": "C2", "failureRef": "CP-SB", "hypothesis": "checker_error", "observedMismatchRefs": ["M2"],
-     "missingEvidenceRefs": ["log"], "reviewState": "approved"},
-    {"id": "C3", "failureRef": "CP-SB", "hypothesis": "upstream_mismatch", "observedMismatchRefs": ["M1"],
-     "missingEvidenceRefs": [], "reviewState": "approved"},
-    {"id": "C-OLD", "failureRef": "CP-SB", "hypothesis": "x", "observedMismatchRefs": [], "missingEvidenceRefs": [],
-     "reviewState": "candidate", "snapshotId": "SNAP-OLD"}
+    {"id": "C1", "snapshotId": "SNAP-FA-DEMO", "profileId": "P-FA-DEMO", "failureRef": "CP-SB", "upstreamRefs": ["top.ptr"],
+     "dependencyPaths": ["top.sb -> top.ptr"], "observedMismatchRefs": ["M1"], "hypothesis": "upstream_mismatch",
+     "counterEvidenceRefs": [], "missingEvidenceRefs": [], "reviewState": "candidate"},
+    {"id": "C2", "snapshotId": "SNAP-FA-DEMO", "profileId": "P-FA-DEMO", "failureRef": "CP-SB", "upstreamRefs": [],
+     "dependencyPaths": [], "observedMismatchRefs": ["M2"], "hypothesis": "checker_error",
+     "counterEvidenceRefs": [], "missingEvidenceRefs": ["log"], "reviewState": "approved"},
+    {"id": "C3", "snapshotId": "SNAP-FA-DEMO", "profileId": "P-FA-DEMO", "failureRef": "CP-SB", "upstreamRefs": ["top.ptr"],
+     "dependencyPaths": ["top.sb -> top.ptr"], "observedMismatchRefs": ["M1"], "hypothesis": "upstream_mismatch",
+     "counterEvidenceRefs": [], "missingEvidenceRefs": [], "reviewState": "approved"},
+    {"id": "C-OLD", "snapshotId": "SNAP-OLD", "profileId": "P-FA-DEMO", "failureRef": "CP-SB", "upstreamRefs": [],
+     "dependencyPaths": [], "observedMismatchRefs": [], "hypothesis": "x", "counterEvidenceRefs": [],
+     "missingEvidenceRefs": [], "reviewState": "candidate"}
   ]
 }
