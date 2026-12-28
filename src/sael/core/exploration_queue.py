@@ -206,20 +206,19 @@ def acquire(conn, run_id, token, now, lease_until):
 
 
 def commit_item(conn, run_id, target_key, token, status, now, output_json=None, detail_json=None):
-    """Record a worker's result. Refused unless the caller holds the live lease for the target."""
+    """Record a worker's result. Refused unless the caller holds the live lease for the target.
+
+    detail_json is kept on the attempt row, so reasons survive a later retry that clears the item output.
+    """
     if status not in FINAL:
         raise QueueError('Invalid result status')
     _utc(now, 'now')
-    if output_json is not None:
-        try:
-            json.loads(output_json)
-        except (TypeError, ValueError):
-            raise QueueError('output_json must be valid JSON') from None
-    if detail_json is not None:
-        try:
-            json.loads(detail_json)
-        except (TypeError, ValueError):
-            raise QueueError('detail_json must be valid JSON') from None
+    for name, text in (('output_json', output_json), ('detail_json', detail_json)):
+        if text is not None:
+            try:
+                json.loads(text)
+            except (TypeError, ValueError):
+                raise QueueError(f'{name} must be valid JSON') from None
     conn.execute('BEGIN IMMEDIATE')
     try:
         row = conn.execute('SELECT status, lease_token, lease_until FROM exploration_item WHERE run_id=? AND target_key=?',
