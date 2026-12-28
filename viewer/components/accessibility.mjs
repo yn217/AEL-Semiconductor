@@ -23,6 +23,7 @@ export function applyTablist(bar, label, panel) {
   if(panel&&!panel.id)panel.id=nextId('tabpanel')
   for (const tab of tabs) {
     tab.setAttribute('role', 'tab')
+    tab.setAttribute('aria-selected', String(tab === selected))
     tab.tabIndex = tab === selected ? 0 : -1
     if (!tab.id) tab.id = nextId('tab')
     if (panel) tab.setAttribute('aria-controls', panel.id)
@@ -50,6 +51,22 @@ export function applyTablist(bar, label, panel) {
     current[target].click()
   }
   return tabs
+}
+
+// Preserve a keyed control when a synchronous repaint replaces its DOM node.
+// A focus change made during the repaint takes precedence.
+export function captureKeyedFocus(container) {
+  const doc = container.ownerDocument
+  const active = doc.activeElement
+  const key = container.contains(active) ? active?.dataset?.focusKey : null
+  return () => {
+    if (!key || (doc.activeElement && doc.activeElement !== doc.body && doc.activeElement !== doc.documentElement)) return false
+    const target = [...container.querySelectorAll('[data-focus-key]')]
+      .find(node => node.dataset.focusKey === key && !node.disabled && !node.closest('[hidden]'))
+    if (!target) return false
+    target.focus({ preventScroll: true })
+    return true
+  }
 }
 
 // Move focus to a late-arriving element only if the user has not focused anything else.

@@ -9,7 +9,7 @@ function tab(selected=false,disabled=false){
     focus(){doc.activeElement=this},click(){this.clicked=true}}
 }
 const tabs=[tab(true),tab(false,true),tab()]
-const bar={setAttribute(){},querySelectorAll(){return tabs}}
+const bar={ownerDocument:doc,setAttribute(){},querySelectorAll(){return tabs}}
 applyTablist(bar,'files',null)
 tabs[0].focus()
 function key(extra={}){

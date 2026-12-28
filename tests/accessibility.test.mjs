@@ -1,7 +1,24 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
-import {tabKeyTarget, applyTablist, focusIfIdle, restoreDecisionFocus, returnFocus, setStatus, contrastRatio, measureTokens, stateMarker, rangeMarker, findForbiddenDecoration, TOKENS} from '../viewer/components/accessibility.mjs'
+import {tabKeyTarget, applyTablist, captureKeyedFocus, focusIfIdle, restoreDecisionFocus, returnFocus, setStatus, contrastRatio, measureTokens, stateMarker, rangeMarker, findForbiddenDecoration, TOKENS} from '../viewer/components/accessibility.mjs'
+
+test('repaint restores the same keyed control without stealing focus',()=>{
+  const body={}, doc={body,documentElement:{},activeElement:null}
+  const original={dataset:{focusKey:'fold:12'}}
+  const replacement={dataset:{focusKey:'fold:12'},closest:()=>null,focus(){doc.activeElement=this}}
+  const container={ownerDocument:doc,contains:node=>node===original,querySelectorAll:()=>[replacement]}
+  doc.activeElement=original
+  const restore=captureKeyedFocus(container)
+  doc.activeElement=body
+  assert.equal(restore(),true);assert.equal(doc.activeElement,replacement)
+  doc.activeElement={}
+  assert.equal(restore(),false)
+  doc.activeElement=original
+  const restoreMissing=captureKeyedFocus({...container,querySelectorAll:()=>[]})
+  doc.activeElement=body
+  assert.equal(restoreMissing(),false)
+})
 
 test('tab focus roves after pointer focus and skips newly disabled tabs',()=>{
   const doc={activeElement:null}

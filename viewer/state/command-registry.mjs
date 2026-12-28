@@ -46,7 +46,8 @@ export function createCommandRegistry({storage=null,reserved=[],onError=()=>{}}=
   function binding(id){
     const command=commands.get(id)
     if(!command)return undefined
-    return Object.hasOwn(overrides,id)?overrides[id]:command.defaultBinding??null
+    const fallback=Object.hasOwn(DEFAULT_COMMAND_BINDINGS,id)?DEFAULT_COMMAND_BINDINGS[id]:null
+    return Object.hasOwn(overrides,id)?overrides[id]:command.defaultBinding??fallback
   }
   function conflicts(id,candidate){
     return [...commands.keys()].filter(other=>other!==id&&binding(other)===candidate)

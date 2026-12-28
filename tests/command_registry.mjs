@@ -12,6 +12,19 @@ function build(opts){
 }
 const key=(k,o={})=>({key:k,preventDefault(){this.prevented=true},target:{tagName:'DIV'},...o})
 
+{ // Omitted bindings use the documented defaults, while personal unbinding wins.
+  const r=createCommandRegistry({storage:memory()})
+  for(const id of ['related.next','toString'])r.register({id,label:id,scope:'workbench',ariaLabel:id,
+    enabledPredicate:()=>true,execute:()=>id})
+  assert.equal(r.binding('related.next'),'F8')
+  assert.equal(r.binding('toString'),null)
+  assert.equal((await r.handleKey(key('F8'))).id,'related.next')
+  assert.equal(r.setBinding('related.next',null).ok,true)
+  assert.equal(r.binding('related.next'),null)
+  assert.equal(r.resetBinding('related.next').ok,true)
+  assert.equal(r.binding('related.next'),'F8')
+}
+
 { // Default prevention must happen during dispatch, before async completion.
   const r=createCommandRegistry()
   let finish, checks=0

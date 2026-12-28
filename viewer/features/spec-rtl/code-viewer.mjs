@@ -5,6 +5,7 @@ import {currentCoverageGutter,GUTTER_MARK,METRICS} from '../coverage/code-covera
 import {prepareSvAnalysis} from '../../rendering/sv-lex-jobs.mjs'
 import {tokenKinds} from '../../rendering/sv-lex.mjs'
 import {overlappingAnchors} from './code-click.mjs'
+import {captureKeyedFocus} from '../../components/accessibility.mjs'
 const UNKNOWN='未判定'
 const PAGE=192
 const add=(doc,parent,tag,text,data={})=>{
@@ -165,7 +166,7 @@ export function setupCodeViewer(button,{request,snapshot,files,currentSnapshot=(
   const syntax=new WeakMap()
   const foldWindows=new WeakMap(),folded=new Map(),history=[]
   let historyIndex=-1,foldEnabled=false,foldRequest=null,searchRequest=null,searchCursor=null,searchTerm='',searchTarget=null
-  let active=null,definitionRequest=null,pendingReveal=false,pendingAnchor=null
+  let active=null,definitionRequest=null,pendingReveal=false,pendingAnchor=null,paintedData=null
   const anchors=()=>Array.isArray(st.data?.anchors)?st.data.anchors:[]
   const showLocation=()=>renderLocationBar(document,location,sourceLocationBarModel(st.cursor,anchors(),st.selectedAnchor))
   const showToolbar=(state,data=st.data)=>renderToolbar(document,toolbar,codeToolbarModel({
@@ -291,6 +292,8 @@ export function setupCodeViewer(button,{request,snapshot,files,currentSnapshot=(
   }
   const paint=()=>{
     const data=st.data
+    const restoreFocus=paintedData===data?captureKeyedFocus(body):()=>false
+    paintedData=data
     const scrollTop=body.scrollTop,scrollLeft=body.scrollLeft
     body.replaceChildren()
     const closed=folded.get(foldKey(data))||new Map()
@@ -312,6 +315,7 @@ export function setupCodeViewer(button,{request,snapshot,files,currentSnapshot=(
       }
       if(line<=hiddenThrough){row.hidden=true;return}
       const gutter=add(document,row,'button','',{gutter:''})
+      gutter.dataset.focusKey='gutter:'+line
       gutter.setAttribute('aria-label',`L${line} 関連アンカー`)
       renderGutterCell(document,gutter,Array.isArray(data.anchors)?traceGutterModel(byLine.get(line)||[],line):null)
       gutter.onclick=()=>showCandidates(line)
@@ -319,6 +323,7 @@ export function setupCodeViewer(button,{request,snapshot,files,currentSnapshot=(
       const fold=foldItems.get(line)
       if(fold){
         const toggle=add(document,lineNo,'button',closed.has(line)?'▸':'▾',{foldLine:String(line)})
+        toggle.dataset.focusKey='fold:'+line
         toggle.setAttribute('aria-label',`${fold.name} L${line} 折り畳み`)
         toggle.setAttribute('aria-expanded',String(!closed.has(line)))
         toggle.onclick=()=>{
@@ -369,6 +374,7 @@ export function setupCodeViewer(button,{request,snapshot,files,currentSnapshot=(
       }
     })
     body.scrollTop=scrollTop;body.scrollLeft=scrollLeft
+    restoreFocus()
   }
   const colorWindow=async(data,controller)=>{
     // Bound lexical work and DOM size for generated, very long source lines.
