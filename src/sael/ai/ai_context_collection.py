@@ -39,6 +39,86 @@ def manifest_digest(manifest):
     return digest({k: v for k, v in manifest.items() if k != "digest"})
 
 
+def search_context(query, units, *, snapshot_id, profile_id, artifact_scope, allowlist,
+                   role="generation", limit=50):
+    """Search authorized raw units and return references plus a reproducible audit.
+
+    Counts describe matching authorized units. Filter counts describe units
+    excluded before searching, so denied text is never inspected.
+    """
+    if not isinstance(query, str) or not query.strip() or type(limit) is not int or not 1 <= limit <= 200:
+        raise ValueError("nonempty query and limit between 1 and 200 required")
+    if not snapshot_id or not profile_id:
+        raise ValueError("snapshot and profile required")
+    scope, allowed = set(artifact_scope), set(allowlist)
+    if not all(isinstance(a, str) and a for a in scope | allowed):
+        raise ValueError("artifact IDs required")
+    filtered, matches, seen = {}, [], set()
+    needle = query.strip().casefold()
+    for unit in units:
+        if unit.get("artifactId") not in scope:
+            continue
+        key = _key((unit.get("unitId"), unit.get("scopeKey")))
+        if key in seen:
+            raise ValueError("duplicate scoped unit")
+        seen.add(key)
+        reason = None
+        if unit.get("artifactId") not in allowed or unit.get("denied") is True:
+            reason = "denied"
+        elif role == "independent_review" and (unit.get("sourceLayer") in BLIND_FIELDS or
+                unit.get("generatorOnly") is True or unit.get("category") in BLIND_FIELDS):
+            reason = "denied"
+        elif (unit.get("snapshotId"), unit.get("profileId")) != (snapshot_id, profile_id):
+            reason = "stale"
+        elif unit.get("representation") != "raw":
+            reason = "unsupported"
+        else:
+            raw = unit.get("rawContent")
+            raw = raw.encode() if isinstance(raw, str) else raw
+            if not isinstance(raw, bytes) or digest(raw) != unit.get("rawDigest"):
+                reason = "digest"
+            else:
+                try:
+                    if needle in raw.decode("utf8").casefold():
+                        matches.append(key)
+                except UnicodeDecodeError:
+                    reason = "unsupported"
+        if reason:
+            filtered[reason] = filtered.get(reason, 0) + 1
+    matches.sort()
+    audit = dict(query=query, artifactScope=sorted(scope), candidateCount=len(matches),
+                 excludedBeforeSearch=filtered, omittedByLimit=max(0, len(matches) - limit))
+    return dict(refs=[list(key) for key in matches[:limit]], audit=audit)
+
+
+def collect_searched_context(*, query, artifact_scope, search_limit=50, **collection):
+    """Attach search results as optional references to the requested targets."""
+    artifact_scope = tuple(artifact_scope)
+    search = search_context(query, collection["units"], snapshot_id=collection["snapshot_id"],
+                            profile_id=collection["profile_id"], artifact_scope=artifact_scope,
+                            allowlist=collection["allowlist"], role=collection.get("role", "generation"),
+                            limit=search_limit)
+    dependencies = list(collection.get("dependencies", ()))
+    for target in collection["targets"]:
+        for ref in search["refs"]:
+            dependencies.append({"from": target, "to": ref, "required": False})
+    searches = list(collection.get("searches", ())) + [search["audit"]]
+    result = collect_context(**dict(collection, dependencies=dependencies, searches=searches,
+                                    search_scope=sorted(set(artifact_scope))))
+    if search["audit"]["omittedByLimit"]:
+        # Search truncation remains visible even when every selected unit fits.
+        for manifest in [result["parent"], *result["children"]]:
+            if manifest["status"] == "ready":
+                manifest["status"] = "partial"
+                manifest.pop("id")
+                manifest.pop("digest")
+                manifest["id"] = "CTX-" + digest(manifest)[:24]
+                manifest["digest"] = manifest_digest(manifest)
+        if result["status"] == "ready":
+            result["status"] = "partial"
+    return result
+
+
 def collect_context(*, task_id, snapshot_id, profile_id, targets, units, dependencies,
                     allowlist, token_budget, template_version, role="generation", searches=(),
                     search_scope=None):
