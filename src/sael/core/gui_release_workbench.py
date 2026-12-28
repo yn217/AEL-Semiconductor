@@ -281,6 +281,9 @@ def action(root, context, operation, payload=None, actor='', reason=''):
             db.close()
     if operation == 'usability-report':
         return usability_report(root, p.get('studyPath'))
+    if operation == 'acceptance-candidates':
+        from sael.core.gui_acceptance_candidates import inventory
+        return inventory()
     if not isinstance(actor, str) or not actor.strip() or not isinstance(reason, str) or not reason.strip():
         raise ValueError('actor and reason required')
     if operation in ('gate-preview', 'gate-save'):

@@ -7,6 +7,7 @@ export function setupGuiReleaseWorkbench(button,{request,snapshot}){
     '<p data-context></p><p>評価結果は独立レビュー待ちとして記録します。復元は隔離先に配置します。</p>'+
     '<details><summary>利用評価の集計</summary><label>ローカル研究 JSON <input data-study></label> '+
     '<button data-study-run>集計を表示</button><div data-study-result></div></details>'+
+    '<details><summary>受入試験候補</summary><button data-candidates>候補を読み込む</button><div data-candidate-result></div></details>'+
     '<label>評価 manifest のプロジェクト相対 JSON パス <input data-manifest></label> '+
     '<button data-preview>Gate 評価</button> <button data-save disabled>評価記録を保存</button>'+
     '<hr><label>バックアップ対象 .sael/coverage/*.sqlite3（改行区切り）'+
@@ -53,6 +54,22 @@ export function setupGuiReleaseWorkbench(button,{request,snapshot}){
     q(buttonName).disabled=false;show(result);q('status').textContent='内容を確認してください'
   }
   function paths(){return q('paths').value.split(/\r?\n/).map(s=>s.trim()).filter(Boolean)}
+  bind('candidates',async()=>{
+    const data=await call('acceptance-candidates'),root=q('candidate-result');root.replaceChildren()
+    const table=document.createElement('table'),head=document.createElement('tr')
+    for(const label of ['ID','原文の試験項目','状態']){
+      const cell=document.createElement('th');cell.textContent=label;head.append(cell)
+    }
+    table.append(head)
+    for(const item of data.candidates){
+      const row=document.createElement('tr')
+      for(const value of [item.id,item.topic,item.state]){
+        const cell=document.createElement('td');cell.textContent=value;row.append(cell)
+      }
+      table.append(row)
+    }
+    root.append(table);q('status').textContent='候補一覧 · 個別期待値と実行結果は未確定'
+  })
   let studyRevision=0
   q('study').oninput=()=>{studyRevision++;q('study-result').replaceChildren()}
   bind('study-run',async()=>{

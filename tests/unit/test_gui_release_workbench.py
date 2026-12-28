@@ -8,6 +8,16 @@ from sael.core import gui_release_workbench as workbench
 
 
 class GuiReleaseWorkbenchTest(unittest.TestCase):
+    def test_acceptance_candidates_preserve_unexpanded_ranges(self):
+        context = dict(projectId='P', snapshotId='S', profileId='F')
+        result = workbench.action(Path('.'), context, 'acceptance-candidates')
+        rows = {row['id']: row for row in result['candidates']}
+        self.assertEqual(len(rows), 74)
+        self.assertEqual(rows['AT-T01〜24']['state'], 'UNEXPANDED')
+        self.assertEqual(rows['MG-T60']['state'], 'PROPOSED')
+        self.assertTrue(all(row['expected'] is None for row in rows.values()))
+        self.assertFalse(result['approved'])
+
     def test_usability_report_returns_aggregates_only(self):
         fixture = Path(__file__).resolve().parents[1] / 'contracts/gui-usability-study-synthetic.json'
         with tempfile.TemporaryDirectory() as directory:
