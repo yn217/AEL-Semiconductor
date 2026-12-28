@@ -205,6 +205,22 @@ class V63AT03BidirectionalNavigation(unittest.TestCase):
         self.assertEqual({(e["source"]["ref"], e["target"]["ref"]) for e in resolved["links"]},
                          {("spec#L1", "R1"), ("R1", "spec#L1")})
 
+    def test_pass_navigate_from_code_reaches_spec_and_evidence(self):
+        result = {"anchorRef": "spec#L1", "codeRef": "rtl/a.sv:10", "runId": "R1"}
+        moved = rm.navigate(result, "code", "rtl/a.sv:10", ["spec#L1", "rtl/a.sv:10", "R1"])
+        self.assertEqual({(t["kind"], t["ref"]) for t in moved["targets"]}, {("spec", "spec#L1"), ("evidence", "R1")})
+        self.assertEqual(moved["unresolved"], [])
+        back = rm.navigate(result, "evidence", "R1", ["spec#L1", "rtl/a.sv:10", "R1"])
+        self.assertEqual({(t["kind"], t["ref"]) for t in back["targets"]}, {("spec", "spec#L1"), ("code", "rtl/a.sv:10")})
+
+    def test_fault_navigate_reports_dangling_and_rejects_unlinked_origin(self):
+        result = {"anchorRef": "spec#L1", "codeRef": "rtl/a.sv:10", "runId": "R1"}
+        moved = rm.navigate(result, "spec", "spec#L1", ["spec#L1", "R1"])
+        self.assertEqual([t["ref"] for t in moved["targets"]], ["R1"])
+        self.assertEqual(moved["unresolved"], ["rtl/a.sv:10"])
+        with self.assertRaises(ValueError):
+            rm.navigate({"runId": "R1"}, "spec", "spec#L1", ["R1"])
+
 
 class V63AT04NoCrossSnapshotProfileMixing(unittest.TestCase):
     def test_pass_target_of_other_profile_not_startable(self):

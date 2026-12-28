@@ -183,6 +183,16 @@ export function resolveNavigation(attempt,isKnownRef){
     unresolved:[...new Set(edges.map(e=>e.target.ref).filter(r=>!isKnownRef(r)))]}
 }
 
+export function navigationTargets(detail,isKnownRef=()=>true){
+  const seen=new Set(),targets=[]
+  for(const t of [...detail.forward.map(e=>e.target),...detail.back.map(e=>e.source)]){
+    const key=t.kind+'\n'+t.ref
+    if(t.ref===detail.from.ref||seen.has(key)||!isKnownRef(t.ref))continue
+    seen.add(key);targets.push(t)
+  }
+  return targets
+}
+
 // Imported batches are inspected locally. Opening a batch never starts a runner.
 export function setupRegressionManagement(button,{snapshot,currentSnapshot=()=>snapshot.snapshotId,isKnownRef=null}){
   const dialog=document.createElement('dialog');dialog.className='decision-preview'
@@ -257,10 +267,17 @@ export function setupRegressionManagement(button,{snapshot,currentSnapshot=()=>s
               for(const e of navigationEnds(a)){
                 const jump=node('button',`${e.kind}: ${e.ref}`)
                 jump.dataset.navKind=e.kind;jump.dataset.navRef=e.ref
-                jump.onclick=()=>dialog.dispatchEvent(new CustomEvent('sael:navigate',{bubbles:true,detail:{
-                  from:{kind:e.kind,ref:e.ref},
-                  forward:edges.filter(x=>x.source.ref===e.ref),
-                  back:edges.filter(x=>x.target.ref===e.ref)}}))
+                jump.onclick=()=>{
+                  const detail={from:{kind:e.kind,ref:e.ref},
+                    forward:edges.filter(x=>x.source.ref===e.ref),
+                    back:edges.filter(x=>x.target.ref===e.ref)}
+                  dialog.dispatchEvent(new CustomEvent('sael:navigate',{bubbles:true,detail}))
+                  navBox.querySelectorAll('[data-nav-target]').forEach(el=>el.remove())
+                  for(const t of navigationTargets(detail,isKnownRef??undefined)){
+                    const target=node('span',`→ ${t.kind}: ${t.ref}`);target.dataset.navTarget=''
+                    navBox.append(target)
+                  }
+                }
                 navBox.append(jump)
               }
               if(isKnownRef){

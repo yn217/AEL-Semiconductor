@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {buildBatchView,compareRuns,preferredBaseline,reproCommand,reproText,verdict,checkpointDetail,targetKey,resultHandoff,baselineOptions,comparisonLines,displayVerdict,navigationEdges,navigationEnds,resolveNavigation} from '../viewer/features/verification-plan/regression-management.mjs'
+import {buildBatchView,compareRuns,preferredBaseline,reproCommand,reproText,verdict,checkpointDetail,targetKey,resultHandoff,baselineOptions,comparisonLines,displayVerdict,navigationEdges,navigationEnds,resolveNavigation,navigationTargets} from '../viewer/features/verification-plan/regression-management.mjs'
 const A=(o)=>({testRef:'t1',profileId:'p',seed:1,executionStatus:'completed',runId:'R',provenance:'tool',compileOk:true,exitCode:0,requiredCheckpointIds:['c'],checkpoints:[{id:'c',status:'pass'}],rtlHash:'r1',specHash:'s1',verifHash:'v1',snapshotId:'n',compileDigest:'c1',runOptionsDigest:'o1',toolVersion:'t1',...o})
 const v=buildBatchView({id:'B',attempts:[
  A({attemptId:'a1',runId:'R1',start:'2026-12-27T00:00Z',checkpoints:[{id:'c',status:'fail'}]}),
@@ -87,4 +87,8 @@ const dangling=resolveNavigation({anchorRef:'spec#L1',codeRef:'rtl/x',runId:'R1'
 assert.deepEqual(dangling.unresolved,['rtl/x'])
 assert.equal(dangling.links.length,2)
 assert.deepEqual(dangling.links.map(e=>[e.source.ref,e.target.ref]),[['spec#L1','R1'],['R1','spec#L1']])
+const movedFromCode=navigationTargets({from:{kind:'code',ref:'rtl/a.sv:10'},forward:nav.filter(e=>e.source.ref==='rtl/a.sv:10'),back:nav.filter(e=>e.target.ref==='rtl/a.sv:10')})
+assert.deepEqual(movedFromCode.map(t=>t.kind+':'+t.ref).sort(),['evidence:R1','spec:spec#L1'])
+const movedDangling=navigationTargets({from:{kind:'spec',ref:'spec#L1'},forward:nav.filter(e=>e.source.ref==='spec#L1'),back:nav.filter(e=>e.target.ref==='spec#L1')},r=>r!=='rtl/a.sv:10')
+assert.deepEqual(movedDangling.map(t=>t.ref),['R1'])
 console.log('Regression management UI helpers: PASS')
