@@ -347,3 +347,28 @@ def validate_candidate(candidate, target, anchors=None):
     if isinstance(target, dict):
         return _validate_request_candidate(candidate, target)
     return _validate_target_candidate(candidate, target, anchors if anchors is not None else set())
+
+
+def validate_structured_candidate(candidate, target, anchors):
+    """Validate the canonical pattern shape and bind it to a queued target."""
+    problems = _schema_errors("patternCandidate", candidate)
+    if problems:
+        return problems
+    obligation, profile = json.loads(target)[:2]
+    if obligation not in candidate["obligationRefs"]:
+        problems.append("target obligation missing")
+    if profile not in candidate["profiles"]:
+        problems.append("target profile missing")
+    if set(candidate["sourceAnchorRefs"]) - set(anchors):
+        problems.append("source anchors outside approved scope")
+    for field in ("preconditions", "stimulus", "expected"):
+        ids = [item["id"] for item in candidate[field]]
+        if len(ids) != len(set(ids)):
+            problems.append(field + " contains duplicate IDs")
+    stimuli = {item["id"] for item in candidate["stimulus"]}
+    for item in candidate["expected"]:
+        if item["stimulusRef"] not in stimuli:
+            problems.append("expected references unknown stimulus")
+        if set(item["obligationRefs"]) - set(candidate["obligationRefs"]):
+            problems.append("expected references an unrelated obligation")
+    return problems

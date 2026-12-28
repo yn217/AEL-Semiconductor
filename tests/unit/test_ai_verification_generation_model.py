@@ -130,6 +130,15 @@ def mutated(base, **changes):
 
 
 class GenerationModelTests(unittest.TestCase):
+    def test_queued_candidate_uses_canonical_shape(self):
+        from ai_verification_generation import target_key, validate_structured_candidate
+        key = target_key("OBL-1", "default-32x8", "v1")
+        self.assertEqual(validate_structured_candidate(CANDIDATE, key, {"ANC-1"}), [])
+        self.assertTrue(validate_structured_candidate(mutated(CANDIDATE, stimulus=["write"]), key, {"ANC-1"}))
+        bad = mutated(CANDIDATE, expected=[dict(CANDIDATE["expected"][0], stimulusRef="STM-9")])
+        self.assertTrue(validate_structured_candidate(bad, key, {"ANC-1"}))
+        self.assertTrue(validate_structured_candidate(CANDIDATE, key, {"RTL-1"}))
+
     def status(self, candidate, request=REQUEST):
         return validate_candidate(candidate, request)
 
