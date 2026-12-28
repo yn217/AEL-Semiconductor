@@ -1,5 +1,6 @@
-import {visibleSpanElements,sourceRangePoint,invalidateSourceRange,visibleSourceLines,sourceViewportBounds,createRowGeometry,createTextGeometry,createTraceResolutionCache,groupTraceEndpoints,groupSourceRows,traceGutterGeometry} from './trace-edges.mjs'
+import {visibleSpanElements,sourceRangePoint,invalidateSourceRange,visibleSourceLines,sourceViewportBounds,createTextGeometry,createTraceResolutionCache,groupTraceEndpoints,groupSourceRows,traceGutterGeometry} from './trace-edges.mjs'
 import {clipTraceViewport} from './trace-viewport.mjs'
+import {createTraceScrollGeometry} from './trace-scroll-geometry.mjs'
 export function traceFrameKey(epoch,stacked,height,rects,panes){
   return [epoch,stacked,height,...rects.flatMap(r=>[r.left,r.top,r.width,r.height]),
     ...panes.flatMap(p=>[p.scrollLeft,p.scrollTop,p.scrollWidth,p.scrollHeight])].join('/')
@@ -174,6 +175,7 @@ export function setupLinkOverlay(){
   document.body.append(svg)
   let enabled=true, frame=0, lastGeometry='', compareVisible=false, compareGeometry='', indexPending=0, indexError=false
   let geometryEpoch=0,lastTraceFrame='',settleFrame=0
+  const scrollGeometry=createTraceScrollGeometry()
   let hasOverflow=false,overflowGeometry=''
   function display(element,value){
     if(element.style.display!==value)element.style.display=value
@@ -267,12 +269,12 @@ export function setupLinkOverlay(){
       if(key===lastTraceFrame)return
       lastTraceFrame=key
       if(!a.width||!a.height||!bounds.width||!bounds.height){updateDirections(null);hide();return}
-      if(traceState.rtl)drawTraces(left,right,a,bounds)
-      else drawPattern(left,target,a,bounds)
+      if(traceState.rtl)drawTraces(left,right,a,bounds,leftRect,targetRect)
+      else drawPattern(left,target,a,bounds,leftRect)
     }
     else{updateDirections(null);hide()}
   }
-  function drawPattern(left,right,a,b){
+  function drawPattern(left,right,a,b,leftRect){
     const reference=traceState.pattern
     // Scroll frames reuse the selected card while it remains mounted.
     if(!patternCard||!right.contains(patternCard)||patternCard.dataset.id!==reference.id){
@@ -287,7 +289,8 @@ export function setupLinkOverlay(){
     if(bottom<=top||rect.right<=b.left||rect.left>=b.right){hide();return}
     const stacked=workspace.classList.contains('stacked')&&Math.abs(a.top-b.top)>Math.abs(a.left-b.left)+20
     const side=a.left<b.left
-    const measure=createRowGeometry(), measureText=createTextGeometry()
+    const measureGeometry=scrollGeometry.begin(left,leftRect), textBounds=createTextGeometry()
+    const measure=row=>measureGeometry(row), measureText=node=>measureGeometry(node,textBounds)
     const sourceBoundsRect=sourceBounds(left,a)
     const sources=[], seen=new Set()
     let overflowed=false
@@ -353,8 +356,10 @@ export function setupLinkOverlay(){
     const header=pane.firstElementChild
     return sourceViewportBounds(bounds,header?.classList.contains('paging')?header.getBoundingClientRect():null)
   }
-  function drawTraces(left,right,a,b){
-    const measure=createRowGeometry(), measureText=createTextGeometry()
+  function drawTraces(left,right,a,b,leftRect,rightRect){
+    const leftGeometry=scrollGeometry.begin(left,leftRect), rightGeometry=scrollGeometry.begin(right,rightRect)
+    const textBounds=createTextGeometry()
+    const measureLeft=row=>leftGeometry(row), measureRight=row=>rightGeometry(row)
     const leftBounds=sourceBounds(left,a), rightBounds=sourceBounds(right,b)
     const paths=[], endpoints=[]
     const stacked=workspace.classList.contains('stacked')&&Math.abs(a.top-b.top)>Math.abs(a.left-b.left)+20
@@ -372,8 +377,10 @@ export function setupLinkOverlay(){
       const key=[span.startLine,span.startColumn,span.endLine,span.endColumn,direction].join('/')
       if(ranges.has(key))return ranges.get(key)
       let result=null
+      const geometry=pane===left?leftGeometry:rightGeometry
+      const measure=pane===left?measureLeft:measureRight
       for(const row of visibleSpanElements(sourceRows(pane,anchor.artifact),span,bounds,measure)){
-        result=sourceRangePoint(row,span,bounds,direction,measureText)
+        result=sourceRangePoint(row,span,bounds,direction,node=>geometry(node,textBounds))
         if(result)break
       }
       ranges.set(key,result);return result
@@ -385,9 +392,9 @@ export function setupLinkOverlay(){
     let edges=traceState.edges
     if(traceState.resolve){
       const artifact=firstSourceArtifact(right)
-      const destinationWindow=artifact&&visibleSourceLines(sourceRows(right,artifact),rightBounds,measure,true,true)
+      const destinationWindow=artifact&&visibleSourceLines(sourceRows(right,artifact),rightBounds,measureRight,true,true)
       const sourceArtifact=firstSourceArtifact(left)
-      const sourceWindow=sourceArtifact&&visibleSourceLines(sourceRows(left,sourceArtifact),leftBounds,measure,true,true)
+      const sourceWindow=sourceArtifact&&visibleSourceLines(sourceRows(left,sourceArtifact),leftBounds,measureLeft,true,true)
       updateDirections(traceState.directions?.({artifact,sourceArtifact,sourceWindow,destinationWindow})||null)
       // Horizontal scrolling can reveal a different range on the same lines.
       const key=JSON.stringify([sourceArtifact,sourceWindow,left.scrollLeft,a.width,
@@ -441,20 +448,24 @@ export function setupLinkOverlay(){
   })
   // Fixed overlay coordinates also change when the document scrolls, for
   // example when a related-range button is brought into view by the browser.
-  const invalidateLayout=()=>{geometryEpoch++;schedule()}
+  const invalidateLayout=()=>{scrollGeometry.invalidate();geometryEpoch++;schedule()}
   window.addEventListener('scroll',event=>{
-    if(affectsTraceScroll(event.target,workspace,comparePanel))invalidateLayout()
+    if(affectsTraceScroll(event.target,workspace,comparePanel)){
+      // A nested scroller can move rows independently of their owning pane.
+      if(!panes.includes(event.target))scrollGeometry.invalidate()
+      geometryEpoch++;schedule()
+    }
   },true)
-  workspace.addEventListener('sv-fold-changed',()=>{sourceCache.delete(panes[1]);schedule()})
+  workspace.addEventListener('sv-fold-changed',()=>{scrollGeometry.invalidate();sourceCache.delete(panes[1]);schedule()})
   window.addEventListener('resize',invalidateLayout)
-  window.addEventListener('sael:rtl-view',()=>{geometryEpoch++;schedule()})
+  window.addEventListener('sael:rtl-view',invalidateLayout)
   window.addEventListener('sael:source-jump',()=>{
     if(settleFrame)cancelAnimationFrame(settleFrame)
     settleFrame=requestAnimationFrame(()=>{
-      settleFrame=requestAnimationFrame(()=>{settleFrame=0;geometryEpoch++;schedule()})
+      settleFrame=requestAnimationFrame(()=>{settleFrame=0;invalidateLayout()})
     })
   })
-  window.addEventListener('sael:split-orientation',schedule)
+  window.addEventListener('sael:split-orientation',invalidateLayout)
   window.addEventListener('sael:trace-edges',event=>{
     geometryEpoch++;lastTraceFrame=''
     retry.hidden=true
@@ -465,7 +476,7 @@ export function setupLinkOverlay(){
     // Source selection can scroll and reposition mounted rows after the
     // selection event. Measure once more after that layout has settled.
     if(!settleFrame)settleFrame=requestAnimationFrame(()=>{
-      settleFrame=requestAnimationFrame(()=>{settleFrame=0;geometryEpoch++;schedule()})
+      settleFrame=requestAnimationFrame(()=>{settleFrame=0;invalidateLayout()})
     })
   })
   window.addEventListener('sael:trace-index-state',event=>{
@@ -477,18 +488,22 @@ export function setupLinkOverlay(){
   })
   const layoutObserver=new ResizeObserver(invalidateLayout)
   layoutObserver.observe(workspace)
+  for(const pane of panes)layoutObserver.observe(pane)
+  const densityObserver=new MutationObserver(invalidateLayout)
+  densityObserver.observe(document.body,{attributes:true,attributeFilter:['data-source-size','data-density','class']})
   // A toolbar above the workspace can change height without resizing the
   // workspace itself. Its position then changes relative to the fixed SVG.
   for(let node of panes)for(;node&&node!==document.body;node=node.parentElement)
     for(let sibling=node.previousElementSibling;sibling;sibling=sibling.previousElementSibling)
       layoutObserver.observe(sibling)
-  document.fonts?.addEventListener('loadingdone',()=>{geometryEpoch++;schedule()})
+  document.fonts?.addEventListener('loadingdone',invalidateLayout)
   const observer=new MutationObserver(changes=>{
     let redraw=false, clear=false
     const changedRows=new Set()
     for(const change of changes){
       const pane=panes.find(p=>p.contains(change.target))
       if(!pane)continue
+      scrollGeometry.invalidate(pane)
       const target=change.target.nodeType===1?change.target:change.target.parentElement
       const row=target?.closest('[data-source-line]')
       // Source rows can be mounted inside a pane's nested preview as well as
