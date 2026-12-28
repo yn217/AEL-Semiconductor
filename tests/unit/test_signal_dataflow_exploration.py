@@ -106,6 +106,15 @@ class ExplorationTest(unittest.TestCase):
         self.assertTrue(r["cycles"])
         self.assertEqual(r["status"], "ready")
 
+    def test_cycle_across_bfs_branches_is_reported(self):
+        point = lambda name: ep("u0", name, (0, 0))
+        edges = [edge(ref, point(a), point(b), certainty="exact")
+                 for ref, a, b in (("ab", "a", "b"), ("ac", "a", "c"),
+                                   ("bc", "b", "c"), ("cb", "c", "b"))]
+        result = self.run_q(edges, selection=(0, 0))
+        self.assertEqual(len(result["edges"]), 4)
+        self.assertTrue(result["cycles"])
+
     def test_mux_guard_is_condition_only(self):
         edges = [edge("e1", ep("u0", "a", (0, 0)), ep("u0", "y", (0, 0)), guardRefs=["sel"], certainty="exact")]
         e = self.run_q(edges, selection=(0, 0))["edges"][0]

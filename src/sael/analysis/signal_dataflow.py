@@ -450,11 +450,13 @@ def explore(index, query, expand=()):
     status, reason = "ready", None
     for direction in directions:
         start = (query["instanceRef"], query["signalRef"], query.get("selection"), direction)
-        queue = deque([(start, 0, "exact", frozenset((start,)))])
+        queue = deque([(start, 0, "exact")])
+        adjacency = defaultdict(list)
         visited.add(start)
         counted.add(start)
         while queue:
-            (inst, sig, sel, _), depth, acc, ancestors = queue.popleft()
+            current, depth, acc = queue.popleft()
+            inst, sig, sel, _ = current
             for edge in index[direction].get((inst, sig), ()):
                 kind = edge.get("kind")
                 if kind is not None and kind not in EDGE_KINDS:
@@ -479,7 +481,7 @@ def explore(index, query, expand=()):
                           "guardStatus": "condition_not_selection" if edge.get("guardRefs") else None,
                           "sourceSpans": edge.get("sourceSpans", [])}
                 targets_as_nodes = [(end["instanceRef"], end["signalRef"], target, direction) for target in targets]
-                if len(counted | set(targets_as_nodes)) > budget:
+                if len(counted) + len(set(targets_as_nodes).difference(counted)) > budget:
                     status, reason = "partial", "nodeBudget"
                     break
                 counted.update(targets_as_nodes)
@@ -491,15 +493,29 @@ def explore(index, query, expand=()):
                     continue
                 for target in targets:
                     node = (end["instanceRef"], end["signalRef"], target, direction)
-                    if node in ancestors:
-                        cycles.append({"dependencyRef": edge["dependencyRef"], "node": node[:3],
-                                       "direction": direction})
-                        continue
+                    adjacency[current].append((node, edge["dependencyRef"]))
                     if node in visited:
                         continue
                     visited.add(node)
-                    queue.append((node, depth + 1, certainty, ancestors | {node}))
+                    queue.append((node, depth + 1, certainty))
             if reason == "nodeBudget":
                 break
+        # BFS discovery parents do not identify cycles spanning two branches.
+        # An iterative DFS over the explored edges finds back edges in O(V+E).
+        colors = {start: 1}
+        stack = [(start, iter(adjacency[start]))]
+        while stack:
+            current, children = stack[-1]
+            try:
+                node, ref = next(children)
+            except StopIteration:
+                colors[current] = 2
+                stack.pop()
+                continue
+            if colors.get(node) == 1:
+                cycles.append({"dependencyRef": ref, "node": node[:3], "direction": direction})
+            elif node not in colors:
+                colors[node] = 1
+                stack.append((node, iter(adjacency.get(node, ()))))
     return {"status": status, "reason": reason, "edges": edges, "frontier": frontier,
             "cycles": cycles, "visited": sorted(visited, key=repr)}
