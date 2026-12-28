@@ -17,6 +17,8 @@ def digest(obj):
 
 
 def int_range(width, signed):
+    if type(width) is not int or not 1 <= width <= 4096 or type(signed) is not bool:
+        raise ValueError('invalid or unsupported integer domain width/sign')
     return (-(1 << (width - 1)), (1 << (width - 1)) - 1) if signed else (0, (1 << width) - 1)
 
 
@@ -47,39 +49,71 @@ def domain_values(var):
 
 
 def total_count(domains):
+    _, values = _domain_table(domains)
     n = 1
-    for d in domains:
-        n *= len(domain_values(d))
+    for vals in values:
+        n *= len(vals)
     return n
+
+
+def _domain_table(domains):
+    ids, values, seen = [], [], set()
+    for domain in domains:
+        ident = domain.get('id')
+        if not isinstance(ident, str) or not ident or ident in seen:
+            raise ValueError('missing or duplicate domain id')
+        seen.add(ident)
+        vals = domain_values(domain)
+        if not vals or len({json.dumps(v, sort_keys=True) for v in vals}) != len(vals):
+            raise ValueError('empty or duplicate domain values: ' + ident)
+        ids.append(ident)
+        values.append(vals)
+    return ids, values
+
+
+def _decode(ids, values, index):
+    if type(index) is not int or index < 0:
+        raise IndexError('index out of range')
+    out, rest = {}, index
+    for ident, vals in reversed(list(zip(ids, values))):
+        rest, digit = divmod(rest, len(vals))
+        out[ident] = vals[digit]
+    if rest:
+        raise IndexError('index out of range')
+    return {ident: out[ident] for ident in ids}
 
 
 def row_at(domains, index):
     """Mixed-radix decode; the first variable is the most significant digit."""
-    out, rest = {}, index
-    for d in reversed(domains):
-        vals = domain_values(d)
-        rest, r = divmod(rest, len(vals))
-        out[d['id']] = vals[r]
-    if rest:
-        raise IndexError('index out of range')
-    return {d['id']: out[d['id']] for d in domains}
+    return _decode(*_domain_table(domains), index)
 
 
 def exhaustive_chunk(domains, cursor=0, size=1000, limit=None):
     """Lazy chunk with exact (Python int) counts; reports the ungenerated remainder."""
-    total = total_count(domains)
+    if type(cursor) is not int or cursor < 0 or type(size) is not int or size < 1 \
+            or limit is not None and (type(limit) is not int or limit < 0):
+        raise ValueError('invalid cursor, size or limit')
+    ids, values = _domain_table(domains)
+    total = 1
+    for vals in values:
+        total *= len(vals)
     cap = total if limit is None else min(total, limit)
+    if cursor > cap:
+        raise ValueError('cursor exceeds generated range')
     end = min(cap, cursor + size)
-    rows = [dict(index=i, assignments=row_at(domains, i)) for i in range(cursor, end)]
+    rows = [dict(index=i, assignments=_decode(ids, values, i)) for i in range(cursor, end)]
     return dict(rows=rows, cursor=end, done=end >= total, total=total, ungenerated=total - end,
                 limitReached=end >= cap and cap < total)
 
 
-def pairwise(domains):
+def pairwise(domains, max_obligations=50000):
     """Greedy all-pairs cover. An approximation of the full product; never report as exhaustive."""
-    vals = [domain_values(d) for d in domains]
-    ids = [d['id'] for d in domains]
+    ids, vals = _domain_table(domains)
     n = len(ids)
+    if type(max_obligations) is not int or max_obligations < 1:
+        raise ValueError('invalid pairwise budget')
+    if sum(len(vals[i]) * len(vals[j]) for i in range(n) for j in range(i + 1, n)) > max_obligations:
+        raise ValueError('pairwise obligation budget exceeded')
     if n == 1:
         return [{ids[0]: v} for v in vals[0]]
     todo = {(i, a, j, b) for i in range(n) for j in range(i + 1, n)
