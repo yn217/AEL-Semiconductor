@@ -8,6 +8,16 @@ import unittest
 from pathlib import Path
 
 
+def result_exit_code(result):
+    """Incomplete execution must not look like a successful evidence run."""
+    if not result.wasSuccessful():
+        return 1
+    if (not result.testsRun or result.skipped or result.expectedFailures
+            or result.unexpectedSuccesses):
+        return 2
+    return 0
+
+
 def main():
     name = sys.argv[1]
     if Path(name).name != name or not name.startswith('test_') or not name.endswith('.py'):
@@ -16,7 +26,8 @@ def main():
     sys.path.insert(0, str(root / 'tests'))
     selectors = sys.argv[2:]
     if selectors:
-        if not all(re.fullmatch(r'[A-Za-z_][A-Za-z_0-9]*\.test_[A-Za-z_0-9]+', s) for s in selectors):
+        if (len(set(selectors)) != len(selectors) or not all(
+                re.fullmatch(r'[A-Za-z_][A-Za-z_0-9]*\.test_[A-Za-z_0-9]+', s) for s in selectors)):
             raise ValueError('Expected Class.test_method selectors')
         suite = unittest.defaultTestLoader.loadTestsFromNames([name[:-3] + '.' + s for s in selectors])
     else:
@@ -26,7 +37,7 @@ def main():
                   errors=len(result.errors), expectedFailures=len(result.expectedFailures),
                   unexpectedSuccesses=len(result.unexpectedSuccesses))
     print('SAEL_UNITTEST_RESULT=' + json.dumps(counts, sort_keys=True))
-    return int(not result.wasSuccessful())
+    return result_exit_code(result)
 
 
 if __name__ == '__main__':

@@ -157,6 +157,39 @@ class Compiler:
 
 
 def _solve(request):
+    """Check the assumption region before interpreting a query result."""
+    import z3
+    assumptions = request.get('assumptions', [])
+    if not assumptions:
+        return dict(_solve_query(request), assumptionStatus='consistent')
+    started = time.monotonic()
+    timeout = request.get('timeoutMs', 1000)
+    deadline = started + timeout / 1000
+    compiler = Compiler(request['types'])
+    env = compiler.env()
+    solver = z3.Solver()
+    solver.set(timeout=timeout, random_seed=0)
+    if request.get('resourceLimit') is not None:
+        solver.set(rlimit=request['resourceLimit'])
+    for assumption in assumptions:
+        solver.add(compiler.boolean(assumption, env))
+    remaining_ms = int((deadline - time.monotonic()) * 1000)
+    if remaining_ms <= 0:
+        return dict(result='TIMEOUT', assumptionStatus='unknown', reason='assumption deadline',
+                    inputDigest=digest(request), solver=z3.get_version_string())
+    solver.set(timeout=remaining_ms)
+    result = solver.check()
+    if result != z3.sat:
+        if result == z3.unsat:
+            return dict(result='BLOCKED', assumptionStatus='inconsistent', reason='contradictory assumptions',
+                        inputDigest=digest(request), solver=z3.get_version_string())
+        reason = solver.reason_unknown()
+        return dict(result='TIMEOUT' if 'timeout' in reason else 'UNKNOWN', assumptionStatus='unknown',
+                    reason=reason, inputDigest=digest(request), solver=z3.get_version_string())
+    return dict(_solve_query(request, deadline=deadline, started_at=started), assumptionStatus='consistent')
+
+
+def _solve_query(request, deadline=None, started_at=None):
     import z3
     c = Compiler(request["types"])
     s = z3.Solver()
@@ -180,8 +213,8 @@ def _solve(request):
             s.add(c.boolean(a, frames[0]))
         s.add(c.boolean(request["initial"], frames[0]))
         # Check each prefix separately so a dead end cannot hide a shorter witness.
-        started = time.monotonic()
-        deadline = started + request.get('timeoutMs', 1000) / 1000
+        started = started_at if started_at is not None else time.monotonic()
+        deadline = deadline if deadline is not None else started + request.get('timeoutMs', 1000) / 1000
         queries = []
         artifact_bytes = 0
         for i in range(bound+1):
@@ -236,7 +269,12 @@ def _solve(request):
                     inputDigest=digest(request), smtlib=queries[-1]["smtlib"], smtQueries=queries,
                     elapsedMs=int((time.monotonic()-started)*1000))
     s.add(c.boolean(request["query"], env))
-    started = time.monotonic()
+    started = started_at if started_at is not None else time.monotonic()
+    if deadline is not None:
+        remaining_ms = int((deadline - time.monotonic()) * 1000)
+        if remaining_ms <= 0:
+            return dict(result='TIMEOUT', reason='query deadline', inputDigest=digest(request))
+        s.set(timeout=remaining_ms)
     r = s.check()
     out = dict(result=str(r).upper(), solver=z3.get_version_string(),
                elapsedMs=int((time.monotonic()-started)*1000), inputDigest=digest(request),
@@ -293,8 +331,23 @@ def _solve_many(request):
     env = c.env()
     s = z3.Solver()
     s.set(timeout=request.get("timeoutMs", 1000), random_seed=0)
-    for a in request.get("assumptions", []):
+    if request.get('resourceLimit') is not None:
+        s.set(rlimit=request['resourceLimit'])
+    assumptions = request.get("assumptions", [])
+    for a in assumptions:
         s.add(c.boolean(a, env))
+    if assumptions:
+        feasible = s.check()
+        if feasible != z3.sat:
+            status = 'inconsistent' if feasible == z3.unsat else 'unknown'
+            reason = 'contradictory assumptions' if feasible == z3.unsat else s.reason_unknown()
+            result = 'BLOCKED' if feasible == z3.unsat else 'TIMEOUT' if 'timeout' in reason else 'UNKNOWN'
+            return dict(result='BATCH', items=[dict(result=result, assumptionStatus=status, reason=reason,
+                                                    solver=z3.get_version_string(),
+                                                    inputDigest=digest([request['types'], assumptions, q,
+                                                                        request.get('timeoutMs', 1000),
+                                                                        z3.get_version_string()]))
+                                               for q in request['queries']])
     out = []
     for q in request["queries"]:
         s.push()
@@ -303,6 +356,7 @@ def _solve_many(request):
             start = time.perf_counter()
             r = s.check()
             result = dict(result=str(r).upper(), solver=z3.get_version_string(),
+                          assumptionStatus='consistent',
                           elapsedMs=round((time.perf_counter()-start)*1000, 3), smtlib=s.sexpr(),
                           inputDigest=digest([request["types"], request.get("assumptions", []),
                                               q, request.get("timeoutMs", 1000), z3.get_version_string()]))
