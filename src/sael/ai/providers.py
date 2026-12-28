@@ -376,7 +376,7 @@ class ResponsesAdapter:
                 loopback = False
             if not loopback:
                 raise security_confidentiality.SendDenied(["local-provider-endpoint-not-loopback"])
-        if not self.enforce_send_policy and not required:
+        if self.is_local and not self.enforce_send_policy and not required:
             return sanitized
         sp = self.send_policy
         if sp is None:
@@ -387,6 +387,18 @@ class ResponsesAdapter:
         if manifest is None:
             classifications = self.artifact_classifications or {}
             manifest = [{"artifactId": a, "classification": classifications.get(a)} for a in sorted(artifact_ids)]
+        # The policy must cover the actual artifact set, including preamble
+        # references. An independently supplied manifest cannot omit a source.
+        actual_ids = set(artifact_ids)
+        if (not isinstance(manifest, (list, tuple)) or any(
+                not isinstance(item, dict) or not isinstance(item.get("artifactId"), str)
+                or not item["artifactId"].strip() for item in manifest)):
+            raise security_confidentiality.SendDenied(["manifest-invalid"])
+        manifest_ids = [item["artifactId"] for item in manifest]
+        if len(manifest_ids) != len(set(manifest_ids)) or set(manifest_ids) != actual_ids:
+            raise security_confidentiality.SendDenied(["manifest-artifact-mismatch"])
+        if "input" in payload and payload["input"] != body:
+            raise security_confidentiality.SendDenied(["manifest-body-mismatch"])
         decision = ai_provider_adapter.check_send(
             policy, {"providerId": self.provider_id, "locality": "local" if self.is_local else "remote"}, manifest)
         if self.send_logger is not None:
@@ -466,7 +478,7 @@ class ResponsesAdapter:
         if self.reasoning_effort is not None:
             payload["reasoning"] = {"effort": self.reasoning_effort}
         def authorize_attempt():
-            self._guard_send(allowed_artifacts, body, payload, required=True, manifest=manifest)
+            self._guard_send({item["artifactId"] for item in manifest}, body, payload, required=True, manifest=manifest)
             self.budget.acquire()
         http = urllib.request.Request(
             _endpoint(self.base_url), data=json.dumps(payload).encode("utf-8"),
@@ -628,8 +640,8 @@ class ResponsesAdapter:
         }
         if self.reasoning_effort is not None:
             payload["reasoning"] = {"effort": self.reasoning_effort}
-        artifact_ids = [ref.artifact_id for ref, _ in assignment.contexts]
         manifest = _send_manifest(assignment, self.artifact_classifications)
+        artifact_ids = {item["artifactId"] for item in manifest}
         def authorize_attempt():
             self._guard_send(artifact_ids, payload["input"], payload, required=True, manifest=manifest)
             self.budget.acquire()

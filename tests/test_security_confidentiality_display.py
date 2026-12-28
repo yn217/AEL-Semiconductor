@@ -34,7 +34,8 @@ class DiagnosticPreviewTests(unittest.TestCase):
         policy = parse_policy(dict(id="p", allowedProviderIds=["P"], allowedArtifactIds=["A", "B"],
                                    allowedClassification=["internal"], allowExternal=True,
                                    expiresAt="2099-01-01T00:00:00Z", approvalRef="review"))
-        adapter = ResponsesAdapter("P", "model", "https://example.invalid/v1", "KEY", send_policy=policy)
+        adapter = ResponsesAdapter("P", "model", "https://example.invalid/v1", "KEY", send_policy=policy,
+                                   ai_policy_external_send_enabled=True)
         manifest = _send_manifest(assignment)
         self.assertTrue(all(item["classification"] is None for item in manifest))
         with self.assertRaises(SendDenied):

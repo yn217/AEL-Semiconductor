@@ -205,13 +205,26 @@ def sensitive_url(url, session_token=None):
     """Reject credentials in URLs, including percent-encoded query names."""
     from urllib.parse import parse_qsl, unquote, urlsplit
     try:
-        decoded = unquote(url)
-        if session_token and session_token in decoded:
-            return True
-        query = parse_qsl(urlsplit(url).query, keep_blank_values=True, max_num_fields=1000)
+        decoded = url
+        # Check each decoding layer. Proxies and clients may decode a URL
+        # differently, so nested escapes must not bypass the credential check.
+        for _ in range(4):
+            if session_token and session_token in decoded:
+                return True
+            parts = urlsplit(decoded)
+            if parts.scheme or parts.netloc or decoded.startswith("//"):
+                return True
+            query = parse_qsl(parts.query, keep_blank_values=True, max_num_fields=1000)
+            if any(re.sub(r"[^a-z0-9]", "", key.lower()) in _SECRET_FIELDS | {"key"} for key, _ in query):
+                return True
+            next_value = unquote(decoded)
+            if next_value == decoded:
+                return False
+            decoded = next_value
+        # Excessively nested encoding is ambiguous.
+        return unquote(decoded) != decoded
     except ValueError:
         return True
-    return any(re.sub(r"[^a-z0-9]", "", key.lower()) in _SECRET_FIELDS | {"key"} for key, _ in query)
 
 
 _SECRET_FIELDS = frozenset(("authorization", "proxyauthorization", "cookie", "setcookie", "apikey",
@@ -508,7 +521,8 @@ def redact(text, secrets=()):
 
 def export_preview(entries, secrets=()):
     """Preview of a diagnostics export; nothing is written or sent by this call."""
-    lines = [redact(entry, secrets) for entry in entries]
+    entries = list(entries)
+    lines = [str(redact_value(entry, secrets)) for entry in entries]
     changed = sum(1 for a, b in zip(entries, lines) if str(a) != b)
     return {"lines": lines, "lineCount": len(lines), "redactedLineCount": changed,
             "written": False, "requiresConfirmation": True}

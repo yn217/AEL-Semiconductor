@@ -297,7 +297,8 @@ class AdapterTests(unittest.TestCase):
             with self.assertRaises(sc.SendDenied) as ctx:
                 adapter.generate(self.task, self.assignment)
         call.assert_not_called()
-        self.assertEqual(ctx.exception.reasons, ("artifact-not-allowed",))
+        self.assertIn("artifact-not-allowed", ctx.exception.reasons)
+        self.assertIn("classification-unknown", ctx.exception.reasons)
         self.assertNotIn("secret-value-1", str(ctx.exception))
 
     def test_enforced_without_policy_denies(self):
