@@ -7104,13 +7104,17 @@ const compareMatrixRow=async(req,row)=>{
   choose(target)
   const patternId=row.cps[0]?.pattern.id||null
   if(snapshot.windowed&&patternId){
+    relatedNavigation?.abort()
+    const controller=relatedNavigation=new AbortController(), intent=navigation
+    const active=()=>!controller.signal.aborted&&navigation===intent&&current.id===target.id
     try{
-      if(!loaded.has(target.id))await fetchWindow(target.id)
-      if(current.id!==target.id)return
+      if(!loaded.has(target.id))await fetchWindow(target.id,controller.signal)
+      if(!active())return
       if(remotePatterns.has(target.id)&&!remotePatterns.get(target.id).ids.includes(patternId))
-        await fetchPatternPage(target.id,{pattern:patternId})
-      if(current.id!==target.id)return
-    }catch(error){$('notice').textContent=error.message;return}
+        await fetchPatternPage(target.id,{pattern:patternId},controller.signal)
+      if(!active())return
+    }catch(error){if(active()&&error.name!=='AbortError')$('notice').textContent=error.message;return}
+    finally{if(relatedNavigation===controller)relatedNavigation=null}
   }
   selectedPattern=patternId
   selectedCheckpoint=row.cps[0]?.cp.id||null
