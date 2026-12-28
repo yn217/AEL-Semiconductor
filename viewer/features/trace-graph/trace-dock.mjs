@@ -70,6 +70,11 @@ export function setupTraceDock({loadPage,loadSources,loadEvidence,jump,review}){
   function cancelSources(){sourceController?.abort();sourceController=null}
   const node=(tag,text)=>{const n=document.createElement(tag);n.textContent=text;return n}
   function inspect(item,index){
+    // Re-selecting the current row should retain its detail and pending source
+    // request. Only the two affected buttons need accessibility updates.
+    if(selected===index)return
+    if(selected!==null)rowButtons[selected]?.setAttribute('aria-pressed','false')
+    rowButtons[index]?.setAttribute('aria-pressed','true')
     cancelSources()
     selected=index
     detail.replaceChildren(node('strong',item.trace.id+' · '+(label[item.trace.reviewState]||item.trace.reviewState)))
@@ -118,8 +123,6 @@ export function setupTraceDock({loadPage,loadSources,loadEvidence,jump,review}){
       }
     }
     sourcePage(0)
-    // Keep the focused row mounted while inspecting it with the keyboard.
-    for(const [i,button] of rowButtons.entries())button.setAttribute('aria-pressed',String(i===selected))
   }
   function renderRows(){
     tbody.replaceChildren()
