@@ -23,15 +23,21 @@ def _check_cancel(cancel):
 def project(model, cancel=None):
     if model.fatal:
         raise ValueError("Invalid project")
-    tables = {name: [] for name in ("record", "artifact", "anchor", "anchor_span", "trace",
-                                   "trace_anchor", "pattern_checkpoint", "obligation",
-                                   "checkpoint_obligation", "evidence_result", "diagnostic", "search_fts")}
 
     def items():
         for position, item in enumerate(model.records.items()):
             if position % 128 == 0:
                 _check_cancel(cancel)
             yield item
+
+    # Keep only the keys needed for foreign-key filtering. Row payloads are
+    # generated when SQLite consumes each table, including large JSON fields.
+    artifacts = {key for key, r in items() if r["kind"] == "Artifact" and key in model.sources}
+    anchors = {key for key, r in items() if r["kind"] == "Anchor" and r["artifact"] in artifacts}
+    obligations = {key for key, r in items() if r["kind"] == "VerificationObligation"
+                   and r["requirementId"] in model.records}
+    checkpoints = {(key, cp["id"]) for key, r in items() if r["kind"] == "VerificationPattern"
+                   for cp in r.get("expected", [])}
 
     def records():
         for key, record in items():
@@ -46,89 +52,108 @@ def project(model, cancel=None):
             body = " ".join(str(record[k]) for k in ("statement", "description", "rationale", "condition") if k in record)
             yield dict(entity_id=key, title=record.get("title", key), body=body, identifiers=key)
 
-    tables["record"] = records()
-    tables["search_fts"] = search_rows()
-    artifacts = set()
-    for key, record in items():
-        if record["kind"] != "Artifact" or key not in model.sources:
-            continue
-        source = model.sources[key]
-        artifacts.add(key)
-        tables["artifact"].append(dict(artifact_id=key, path=record["path"], content_hash=source.hash,
-                                       artifact_kind=record["artifactKind"], parse_level="L0"))
-    anchors = set()
-    for key, record in items():
-        if record["kind"] != "Anchor" or record["artifact"] not in artifacts:
-            continue
-        artifact = record["artifact"]
-        resolution = ("resolved" if key in model.resolved else
-                      "ambiguous" if key in model.ambiguous_anchors else "missing")
-        tables["anchor"].append(dict(anchor_id=key, artifact_id=artifact, resolution=resolution))
-        anchors.add(key)
-        if resolution == "resolved":
+    def artifact_rows():
+        for key, record in items():
+            if key in artifacts:
+                yield dict(artifact_id=key, path=record["path"], content_hash=model.sources[key].hash,
+                           artifact_kind=record["artifactKind"], parse_level="L0")
+
+    def anchor_rows():
+        for key, record in items():
+            if key not in anchors:
+                continue
+            resolution = ("resolved" if key in model.resolved else
+                          "ambiguous" if key in model.ambiguous_anchors else "missing")
+            yield dict(anchor_id=key, artifact_id=record["artifact"], resolution=resolution)
+
+    def span_rows():
+        for key, record in items():
+            if key not in anchors or key not in model.resolved:
+                continue
             span = model.anchor_spans.get(key)
             if span:
+                artifact = record["artifact"]
                 source = model.sources[artifact]
                 start = source.byte_offset(span["startLine"], span["startColumn"])
                 end = source.byte_offset(span["endLine"], span["endColumn"])
                 if end > start:
-                    tables["anchor_span"].append(dict(anchor_id=key, ordinal=0, artifact_id=artifact,
-                        start_byte=start, end_byte=end, span_json=json.dumps(span, separators=(",", ":"))))
-    for key in model.valid_traces:
-        _check_cancel(cancel)
-        record = model.records[key]
-        left, right = record["from"], record["to"]
-        if left["id"] not in model.records or right["id"] not in model.records:
-            continue
-        info = reviews.describe(model, record)
-        tables["trace"].append(dict(trace_id=key, from_id=left["id"], from_field_id=left.get("fieldId"),
-            to_id=right["id"], to_field_id=right.get("fieldId"), relation=record["relation"],
-            role=record["role"], review_state=info["reviewState"], resolution_state="resolved",
-            target_digest=info["targetDigest"]))
-        for ordinal, anchor in enumerate(record.get("anchors", [])):
-            if anchor["anchorId"] in anchors:
-                tables["trace_anchor"].append(dict(trace_id=key, ordinal=ordinal,
-                    anchor_id=anchor["anchorId"], role=anchor["role"]))
-    obligations = set()
-    for key, record in items():
-        if record["kind"] == "VerificationObligation" and record["requirementId"] in model.records:
-            obligations.add(key)
-            tables["obligation"].append(dict(obligation_id=key, requirement_id=record["requirementId"],
-                acceptance_id=record["acceptanceId"], viewpoint=record["viewpoint"],
-                applicability=record["applicability"]))
-    checkpoints = set()
-    for key, record in items():
-        if record["kind"] != "VerificationPattern":
-            continue
-        for checkpoint in record.get("expected", []):
-            checkpoints.add((key, checkpoint["id"]))
-            tables["pattern_checkpoint"].append(dict(pattern_id=key, checkpoint_id=checkpoint["id"],
-                stimulus_id=checkpoint.get("stimulusRef", ""), expected=checkpoint["expected"]))
-            for obligation in checkpoint.get("obligationRefs", []):
-                if obligation in obligations:
-                    tables["checkpoint_obligation"].append(dict(pattern_id=key,
-                        checkpoint_id=checkpoint["id"], obligation_id=obligation))
-    for key, record in items():
-        if record["kind"] != "EvidenceRun" or record.get("profileId") != model.profile:
-            continue
-        for result in record.get("results", []):
-            pair = result["patternId"], result["checkpointId"]
-            if pair in checkpoints:
-                tables["evidence_result"].append(dict(evidence_id=key, pattern_id=pair[0], checkpoint_id=pair[1],
-                    status=result["status"], freshness=getattr(model, "runs", {}).get(key, "blocked"),
-                    provenance=record["provenance"], reason=result["reason"]))
-    seen_diagnostics = set()
-    for diagnostic in model.diagnostics:
-        _check_cancel(cancel)
-        diagnostic_id = model_loader.digest(diagnostic)
-        if diagnostic_id in seen_diagnostics:
-            continue
-        seen_diagnostics.add(diagnostic_id)
-        tables["diagnostic"].append(dict(diagnostic_id=diagnostic_id,
-            rule_id=diagnostic["ruleId"], severity=diagnostic["severity"],
-            entity_id=diagnostic.get("entityId"), artifact_id=diagnostic.get("artifactId"),
-            blocking=int(bool(diagnostic.get("blocking"))),
-            json=json.dumps(diagnostic, ensure_ascii=False, separators=(",", ":"))))
+                    yield dict(anchor_id=key, ordinal=0, artifact_id=artifact, start_byte=start,
+                               end_byte=end, span_json=json.dumps(span, separators=(",", ":")))
+
+    def trace_rows():
+        for key in model.valid_traces:
+            _check_cancel(cancel)
+            record = model.records[key]
+            left, right = record["from"], record["to"]
+            if left["id"] not in model.records or right["id"] not in model.records:
+                continue
+            info = reviews.describe(model, record)
+            yield dict(trace_id=key, from_id=left["id"], from_field_id=left.get("fieldId"),
+                to_id=right["id"], to_field_id=right.get("fieldId"), relation=record["relation"],
+                role=record["role"], review_state=info["reviewState"], resolution_state="resolved",
+                target_digest=info["targetDigest"])
+
+    def trace_anchor_rows():
+        for key in model.valid_traces:
+            _check_cancel(cancel)
+            record = model.records[key]
+            if record["from"]["id"] not in model.records or record["to"]["id"] not in model.records:
+                continue
+            for ordinal, anchor in enumerate(record.get("anchors", [])):
+                if anchor["anchorId"] in anchors:
+                    yield dict(trace_id=key, ordinal=ordinal, anchor_id=anchor["anchorId"], role=anchor["role"])
+
+    def obligation_rows():
+        for key, record in items():
+            if key in obligations:
+                yield dict(obligation_id=key, requirement_id=record["requirementId"],
+                    acceptance_id=record["acceptanceId"], viewpoint=record["viewpoint"],
+                    applicability=record["applicability"])
+
+    def checkpoint_rows():
+        for key, record in items():
+            if record["kind"] == "VerificationPattern":
+                for cp in record.get("expected", []):
+                    yield dict(pattern_id=key, checkpoint_id=cp["id"],
+                        stimulus_id=cp.get("stimulusRef", ""), expected=cp["expected"])
+
+    def checkpoint_obligations():
+        for key, record in items():
+            if record["kind"] == "VerificationPattern":
+                for cp in record.get("expected", []):
+                    for obligation in cp.get("obligationRefs", []):
+                        if obligation in obligations:
+                            yield dict(pattern_id=key, checkpoint_id=cp["id"], obligation_id=obligation)
+
+    def evidence_rows():
+        for key, record in items():
+            if record["kind"] != "EvidenceRun" or record.get("profileId") != model.profile:
+                continue
+            for result in record.get("results", []):
+                pair = result["patternId"], result["checkpointId"]
+                if pair in checkpoints:
+                    yield dict(evidence_id=key, pattern_id=pair[0], checkpoint_id=pair[1],
+                        status=result["status"], freshness=getattr(model, "runs", {}).get(key, "blocked"),
+                        provenance=record["provenance"], reason=result["reason"])
+
+    def diagnostic_rows():
+        seen = set()
+        for diagnostic in model.diagnostics:
+            _check_cancel(cancel)
+            key = model_loader.digest(diagnostic)
+            if key in seen:
+                continue
+            seen.add(key)
+            yield dict(diagnostic_id=key, rule_id=diagnostic["ruleId"], severity=diagnostic["severity"],
+                entity_id=diagnostic.get("entityId"), artifact_id=diagnostic.get("artifactId"),
+                blocking=int(bool(diagnostic.get("blocking"))),
+                json=json.dumps(diagnostic, ensure_ascii=False, separators=(",", ":")))
+
+    tables = dict(record=records(), search_fts=search_rows(), artifact=artifact_rows(),
+        anchor=anchor_rows(), anchor_span=span_rows(), trace=trace_rows(), trace_anchor=trace_anchor_rows(),
+        obligation=obligation_rows(), pattern_checkpoint=checkpoint_rows(),
+        checkpoint_obligation=checkpoint_obligations(), evidence_result=evidence_rows(),
+        diagnostic=diagnostic_rows())
     snapshot = dict(snapshot_id=model.snapshot_id, project_id=model.config["projectId"],
         revision=model.config.get("revision", "local"), dirty=1, profile_id=model.profile,
         profile_digest=model_loader.digest(model.profiles[model.profile]), parser_version="sael",
