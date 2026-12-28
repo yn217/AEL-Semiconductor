@@ -139,7 +139,8 @@ def decision_observations(rows, output):
 def input_digests(sva=False):
     """Bind a run to the runner, oracle, RTL and both scoreboard inputs."""
     paths = [Path(__file__).resolve(), ORACLE, RTL, ROOT / 'tests/rtl/fifo_decision.cpp',
-             ROOT / 'tests/rtl/fifo_verilator.cpp']
+             ROOT / 'tests/rtl/fifo_verilator.cpp', ROOT / 'reference_scoreboard.py',
+             ROOT / 'src/sael/verification/reference_scoreboard.py']
     if sva:
         paths.extend((ROOT / 'tests/run_fifo_sim.py', ROOT / 'examples/sync_fifo/verif/fifo_sva.sv'))
     return {path.relative_to(ROOT).as_posix(): sha256(path.read_bytes()).hexdigest() for path in paths}
@@ -165,6 +166,22 @@ def first_failure(result):
     return next((line for line in result['observations'] if line.startswith('FAIL ')), None)
 
 
+def baseline_passed(rows, observed, output, exit_code):
+    """Require each named row and scenario exactly once, in the expected order."""
+    from run_fifo_sim import CASES
+    lines = output.splitlines()
+    return (exit_code == 0
+            and [line for line in lines if line.startswith('ROW_PASS ')]
+            == ['ROW_PASS ' + row['id'] for row in rows]
+            and [line for line in lines if line.startswith('CASE_PASS ')]
+            == ['CASE_PASS ' + case for case in CASES]
+            and [line for line in lines if line.startswith('CP_PASS ')]
+            == ['CP_PASS VP-FIFO-001-01 CP-01']
+            and len(observed) == len(rows)
+            and all(row['observed'] == row['expected'] for row in observed)
+            and not any(line.startswith(('FAIL ', '%Error')) for line in lines))
+
+
 def compare(report, recorded):
     """List the ways a fresh run differs from a recorded one. Empty means reproduced."""
     differences = []
@@ -173,6 +190,17 @@ def compare(report, recorded):
             differences.append(key + ' does not match the current file')
     if bool(recorded.get('svaEnabled')) != bool(report['svaEnabled']):
         differences.append('svaEnabled differs')
+    if bool(recorded.get('svaControl')) != bool(report.get('svaControl')):
+        differences.append('svaControl differs')
+    # Older records contain only log lines. Compare structured observations when
+    # the reference record includes them, without requiring them in old records.
+    for key in ('decisionRows', 'decisionScoreboard'):
+        if key in recorded and report.get(key) != recorded[key]:
+            differences.append(key + ' differs')
+    for label, data in (('recorded', recorded), ('fresh', report)):
+        modes = [result['mode'] for result in data.get('results', [])]
+        if len(modes) != len(set(modes)):
+            differences.append(label + ': duplicate mode')
     old = {r['mode']: r for r in recorded.get('results', [])}
     new = {r['mode']: r for r in report['results']}
     for mode in sorted(old.keys() - new.keys()):
@@ -271,10 +299,7 @@ def run(verilator, make, make_args=(), sva=False, mutations=False, mutation_ids=
                 if mode == 'baseline':
                     decision_rows = observed
                     decision_board = decision_scoreboard(observed)
-                passed = (proc.returncode == 0 and output.count('ROW_PASS ') == len(rows)
-                          and len(observed) == len(rows)
-                          and all(r['observed'] == r['expected'] for r in observed)
-                          and 'CP_PASS VP-FIFO-001-01 CP-01' in output and output.count('CASE_PASS ') == 12)
+                passed = baseline_passed(rows, observed, output, proc.returncode)
             else:
                 passed = proc.returncode == 1 and any(
                     line.startswith('FAIL ') and expected in line for line in output.splitlines())

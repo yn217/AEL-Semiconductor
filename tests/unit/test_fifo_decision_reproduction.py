@@ -55,6 +55,26 @@ class CompareTests(unittest.TestCase):
         self.fresh['svaEnabled'] = True
         self.assertEqual(decisions.compare(self.fresh, self.recorded), ['svaEnabled differs'])
 
+    def test_duplicate_modes_are_not_silently_overwritten(self):
+        self.fresh['results'].append(copy.deepcopy(self.fresh['results'][0]))
+        self.assertIn('fresh: duplicate mode', decisions.compare(self.fresh, self.recorded))
+
+    def test_structured_rows_are_compared_when_recorded(self):
+        self.recorded['decisionRows'] = [{'id': 'ROW-1', 'observed': {'wr_accept': 1}}]
+        self.fresh['decisionRows'] = [{'id': 'ROW-1', 'observed': {'wr_accept': 0}}]
+        self.assertEqual(decisions.compare(self.fresh, self.recorded), ['decisionRows differs'])
+
+    def test_baseline_requires_each_named_result(self):
+        rows = json.loads(decisions.ORACLE.read_text(encoding='utf8'))['rows']
+        from run_fifo_sim import CASES
+        observed = [dict(expected=row['expected'], observed=row['expected']) for row in rows]
+        lines = (['ROW_PASS ' + row['id'] for row in rows]
+                 + ['CP_PASS VP-FIFO-001-01 CP-01'] + ['CASE_PASS ' + case for case in CASES])
+        self.assertTrue(decisions.baseline_passed(rows, observed, '\n'.join(lines), 0))
+        lines[-1] = lines[-2]
+        self.assertFalse(decisions.baseline_passed(rows, observed, '\n'.join(lines), 0))
+        self.assertFalse(decisions.baseline_passed(rows, observed, '\n'.join(lines), 1))
+
     def test_digest_accepts_line_endings_only(self):
         data = decisions.ORACLE.read_bytes().replace(b'\r\n', b'\n')
         with tempfile.TemporaryDirectory() as tmp:
