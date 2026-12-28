@@ -4436,12 +4436,15 @@ class Handler(BaseHTTPRequestHandler):
             if model is None:
                 return self.error(409, "Reload the snapshot")
             try:
-                pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=1)
+                pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=2)
             except ValueError:
                 return self.error(400, "Invalid offset")
-            if pairs and (pairs[0][0] != "offset" or not re.fullmatch(r"[0-9]{1,5}", pairs[0][1])):
+            query = dict(pairs)
+            if (len(query) != len(pairs) or set(query) - {"offset", "definition"}
+                    or not re.fullmatch(r"[0-9]{1,5}", query.get("offset", "0"))
+                    or ("definition" in query and not 1 <= len(query["definition"]) <= 512)):
                 return self.error(400, "Invalid offset")
-            offset = int(pairs[0][1]) if pairs else 0
+            offset = int(query.get("offset", "0"))
             result = getattr(model, "elaboration_result", None)
             if result is None:
                 if not ELABORATION_SLOT.acquire(blocking=False):
@@ -4468,6 +4471,10 @@ class Handler(BaseHTTPRequestHandler):
                 finally:
                     ELABORATION_SLOT.release()
             items = result["items"]
+            if "definition" in query:
+                from sael.core.instance_comparison import definition_instances
+                comparison = definition_instances(result, query["definition"], offset, limit=8)
+                return self.send(encode(dict(snapshotId=model.snapshot_id, **comparison)))
             impact = None
             # Only the newest snapshot is compared with the one before it; an older snapshot has nothing newer to be judged against.
             previous = next((m for m in versions[1:] if getattr(m, "elaboration_result", None) is not None), None) \

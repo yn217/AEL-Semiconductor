@@ -14,6 +14,8 @@ import serve
 
 
 def main():
+    output = ROOT / 'evidence/browser/elaboration-instance-comparison'
+    output.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory() as folder:
         project = Path(folder)
         (project / 'rtl').mkdir()
@@ -33,17 +35,31 @@ def main():
                 with sync_playwright() as pw:
                     browser = pw.chromium.launch(channel='msedge', headless=True)
                     try:
-                        page = browser.new_page()
-                        page.goto(f'http://127.0.0.1:{server.server_port}/')
-                        page.locator('details:has(#aux-toggle) > summary').click()
-                        page.get_by_role('button', name='プロファイル階層').click()
-                        page.get_by_role('button', name='top の周辺階層').click()
-                        page.get_by_role('button', name='プロファイル展開階層').click()
-                        for path, width in [('top.u8', 8), ('top.u16', 16)]:
-                            row = page.get_by_role('dialog', name='プロファイル階層').locator('details').filter(has=page.locator('summary', has_text=path)).first
-                            expect(row.locator('summary')).to_contain_text(f'WIDTH = {width}', timeout=60000)
-                            row.locator('summary').click()
-                            expect(row).to_contain_text(f'logic[{width - 1}:0]')
+                        for light in (False, True):
+                            page = browser.new_page(viewport={'width': 1600, 'height': 1000})
+                            page.goto(f'http://127.0.0.1:{server.server_port}/')
+                            if light:
+                                menu = page.locator('details:has(#theme)')
+                                menu.locator('summary').click(); page.locator('#theme').click()
+                                if menu.evaluate('el => el.open'): menu.locator('summary').click()
+                            page.locator('details:has(#aux-toggle) > summary').click()
+                            page.get_by_role('button', name='プロファイル階層').click()
+                            page.get_by_role('button', name='top の周辺階層').click()
+                            page.get_by_role('button', name='プロファイル展開階層').click()
+                            for path, width in [('top.u8', 8), ('top.u16', 16)]:
+                                row = page.get_by_role('dialog', name='プロファイル階層').locator('details').filter(has=page.locator('summary', has_text=path)).first
+                                expect(row.locator('summary')).to_contain_text(f'WIDTH = {width}', timeout=60000)
+                                row.locator('summary').click()
+                                expect(row).to_contain_text(f'logic[{width - 1}:0]')
+                            row.get_by_role('button', name='同一定義のインスタンスを比較').click()
+                            table = row.locator('table')
+                            expect(table).to_contain_text('top.u8')
+                            expect(table).to_contain_text('top.u16')
+                            expect(table).to_contain_text('port width a')
+                            expect(table.locator('tr').filter(has_text='port width a')).to_contain_text('16')
+                            expect(table.locator('tr').filter(has_text='port width a')).to_contain_text('8')
+                            page.screenshot(path=str(output / ('light.png' if light else 'dark.png')))
+                            page.close()
                     finally:
                         browser.close()
             finally:

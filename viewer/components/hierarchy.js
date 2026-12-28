@@ -286,6 +286,54 @@ export function setupHierarchy(panel,snapshotId,session,openSource,profileId=nul
           const source=element('button','定義RTLを開く')
           source.onclick=()=>openSource(item.artifactId,item.line)
           row.append(source,element('div',Object.entries(item.parameters).map(([k,v])=>k+' = '+v).join(' · ')))
+          if(item.definitionRef){
+            const compare=element('button','同一定義のインスタンスを比較'), panel=element('div')
+            let request=0
+            const show=async offset=>{
+              const ticket=++request
+              panel.textContent='比較を取得中…'
+              try{
+                const params=new URLSearchParams({definition:item.definitionRef,offset:String(offset)})
+                const response=await fetch('/api/elaboration/'+snapshotId+'?'+params,{headers})
+                if(!response.ok)throw Error('インスタンスを取得できません。')
+                const data=await response.json()
+                if(ticket!==request||!panel.isConnected||data.snapshotId!==snapshotId)return
+                panel.replaceChildren(element('p','展開済み '+data.total+' 件'+(data.partial?' · 部分結果':'')))
+                const table=element('table'), head=element('tr')
+                head.append(element('th','項目'))
+                for(const instance of data.items)head.append(element('th',instance.path))
+                table.append(head)
+                const fields=new Map()
+                data.items.forEach((instance,index)=>{
+                  for(const [name,value] of Object.entries(instance.parameters||{})){
+                    const key='parameter '+name
+                    if(!fields.has(key))fields.set(key,Array(data.items.length).fill(null))
+                    fields.get(key)[index]=String(value)
+                  }
+                  for(const port of instance.ports||[]){
+                    const key='port width '+port.name
+                    if(!fields.has(key))fields.set(key,Array(data.items.length).fill(null))
+                    fields.get(key)[index]=port.width==null?'不明':String(port.width)
+                  }
+                })
+                for(const [name,values] of fields){
+                  const tr=element('tr'), different=new Set(values).size>1
+                  tr.append(element('th',name))
+                  for(const value of values){
+                    const cell=element('td'), label=element(different?'mark':'span',value??'未取得')
+                    cell.append(label);tr.append(cell)
+                  }
+                  table.append(tr)
+                }
+                const scroll=element('div');scroll.style.overflow='auto';scroll.append(table);panel.append(scroll)
+                if(data.items.some(i=>i.portsTruncated))panel.append(element('small','一部のポートは表示上限に達しています。'))
+                if(offset){const prev=element('button','前の比較');prev.onclick=()=>show(Math.max(0,offset-8));panel.append(prev)}
+                if(data.nextOffset!=null){const next=element('button','次の比較');next.onclick=()=>show(data.nextOffset);panel.append(next)}
+              }catch(error){if(ticket===request)panel.textContent=error.message}
+            }
+            compare.onclick=()=>void show(0)
+            row.append(compare,panel)
+          }
           for(const port of item.ports)row.append(element('div',port.name+' · '+port.direction+' · '+port.type))
           if(item.portCount>item.ports.length)row.append(element('small','ポート表示は先頭100件です。'))
         }
