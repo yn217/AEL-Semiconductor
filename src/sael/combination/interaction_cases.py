@@ -260,10 +260,24 @@ def register_fsm_candidates(targets, profile_id, snapshot_id=None, guard_payload
             id=t["id"], source="fsm_contract", kind=t["kind"], profileId=profile_id, scope=t["scope"],
             axisValues=dict(t["axisValues"]), explorationState=t["status"], reason=t.get("gap"),
             exclusion=t.get("exclusion"), reviewState="candidate", obligationRefs=list(t["obligationRefs"]),
+            gapRefs=list(t["gapRefs"]), sourceAnchors=list(t["sourceAnchors"]), instanceScope=t["instanceScope"],
+            specDigest=t["specDigest"],
             unknownChannels=sorted(k for k, v in t["aspects"].items() if v["expected"] == "unknown"),
             guardPayloads=None if guard_payloads is None else guard_payloads.get(t["scope"]["state"], [])))
     return dict(registered=sorted(registered, key=lambda r: r["id"]), rejected=sorted(rejected, key=lambda r: r["id"]),
                 behaviorVerified=False)
+
+
+def mark_fsm_stale(registered, current_digest):
+    """Registrations whose spec digest differs from the current spec become stale; they are not passes."""
+    return [dict(r, explorationState="stale") if r["specDigest"] != current_digest else r for r in registered]
+
+
+def fsm_candidate_queue(plan, cursor, registered, size=100):
+    """35 exploration queue: unexplored and stale FSM candidates in id order, paged by an explicit cursor."""
+    from exploration_plan import page
+    queue = sorted(r["id"] for r in registered if r["explorationState"] in ("unexplored", "stale"))
+    return page(plan, cursor, len(queue), lambda ordinal: queue[ordinal], size)
 
 
 def register_memory_candidates(cells, profile_id, snapshot_id=None):

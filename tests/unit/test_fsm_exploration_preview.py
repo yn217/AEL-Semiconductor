@@ -17,3 +17,19 @@ class FsmPreviewTests(unittest.TestCase):
         self.assertFalse(result["verified"])
         self.assertTrue(result["exploration"]["axesNotDeclared"])
         self.assertEqual(preview_fsm(spec, model, snapshot_id="S", profile_id="P", version="v2")["status"], "stale")
+
+    def test_undefined_scope_is_unknown_not_candidate(self):
+        spec = dict(snapshotId="S", profileId="P", version="v1", states=[], events=[], transitions=[])
+        model = SimpleNamespace(snapshot_id="S", profile="P", by_kind={"VerificationObligation": []})
+        for kwargs in (dict(snapshot_id="S", profile_id="", version="v1"), dict(snapshot_id=None, profile_id="P", version="v1")):
+            self.assertEqual(preview_fsm(spec, model, **kwargs), dict(status="unknown", reason="SCOPE_UNDEFINED"))
+        self.assertEqual(preview_fsm(None, model, snapshot_id="S", profile_id="P", version="v1"),
+                         dict(status="unknown", reason="SCOPE_UNDEFINED"))
+
+    def test_profile_mismatch_on_spec_or_model_is_stale(self):
+        spec = dict(snapshotId="S", profileId="Q", version="v1", states=[], events=[], transitions=[])
+        model = SimpleNamespace(snapshot_id="S", profile="P", by_kind={"VerificationObligation": []})
+        self.assertEqual(preview_fsm(spec, model, snapshot_id="S", profile_id="P", version="v1")["reason"], "SCOPE_MISMATCH")
+        spec["profileId"] = "P"
+        model.profile = "Q"
+        self.assertEqual(preview_fsm(spec, model, snapshot_id="S", profile_id="P", version="v1")["status"], "stale")
