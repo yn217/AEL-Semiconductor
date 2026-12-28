@@ -14,6 +14,7 @@ Missing results count as unprocessed; they are never dropped from denominators.
 
 from sael.project.resources import RESOURCE_ROOT
 import json
+import math
 from collections import deque
 
 RESEARCH_RECALL_TARGET = 0.9
@@ -44,7 +45,7 @@ def _sum(results, key, expected):
     if len(results) != expected or expected == 0:
         return dict(_UNKNOWN)
     values = [r.get(key) for r in results]
-    if any(type(v) not in (int, float) or v < 0 for v in values):
+    if any(type(v) not in (int, float) or v < 0 or not math.isfinite(v) for v in values):
         return dict(_UNKNOWN)
     return {'value': sum(values), 'status': 'ok'}
 
@@ -53,8 +54,9 @@ def _match_required(required, candidates):
     """Maximum one-to-one matching, including overlapping alternative anchor sets."""
     edges = []
     for req in required:
-        accepted = {req['id'], *(req.get('alternatives') or [])}
-        edges.append([key for key in candidates if key[0] in accepted and key[1] == req['role']])
+        accepted = dict.fromkeys([req['id'], *(req.get('alternatives') or [])])
+        keys = ((anchor, req['role']) for anchor in accepted)
+        edges.append([key for key in keys if key in candidates])
     owners, matches = {}, {}
     for start in range(len(required)):
         queue, visited, previous = deque([start]), {start}, {}
@@ -83,11 +85,12 @@ def _match_required(required, candidates):
 def score(gold_cases, results, known_ids=None):
     """Aggregate metrics over gold_cases. known_ids=None leaves hallucination unknown."""
     ids = [c['id'] for c in gold_cases]
-    if len(set(ids)) != len(ids):
+    id_set = set(ids)
+    if len(id_set) != len(ids):
         raise ValueError('Duplicate gold case id')
     by_id = {}
     for r in results:
-        if r.get('caseId') not in ids:
+        if r.get('caseId') not in id_set:
             raise ValueError('Result for unknown case: %r' % (r.get('caseId'),))
         if r['caseId'] in by_id:
             raise ValueError('Duplicate result for case: %r' % r['caseId'])
