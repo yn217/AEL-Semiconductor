@@ -4,6 +4,7 @@ Lists the nine spec-named dimensions as candidates for the 33-35 exploration
 plan and maps them to 09 verification obligations. It never decides priority,
 pointer-update or lock rules, and never reports PASS or coverage.
 """
+import itertools
 import re
 import hashlib
 import json
@@ -32,7 +33,7 @@ def _refs(value, what):
     return list(value)
 
 
-def explore(snapshot_id, profile, entries=None, obligations=None):
+def explore(snapshot_id, profile, entries=None, obligations=None, instance_scope="unknown"):
     """Return one record per spec-named candidate.
 
     entries: {candidateId: {state, basis, snapshotId, profileId}}.
@@ -41,9 +42,14 @@ def explore(snapshot_id, profile, entries=None, obligations=None):
       makes the entry stale, not current.
     obligations: {candidateId: [obligation IDs]} from 09. Unmapped candidates
       are reported with obligationRefs=[] and obligationStatus="unmapped".
+    axes: applicability, reachability, expected definition, obligation and
+      execution evidence are judged separately; only applicability can be
+      derived from the exploration state, the rest stay unknown or absent.
     """
     if not isinstance(snapshot_id, str) or not snapshot_id.strip() or not isinstance(profile, str) or not profile.strip():
         raise ValueError("Snapshot and profile are required")
+    if not isinstance(instance_scope, str) or not instance_scope.strip():
+        raise ValueError("Instance scope must be a non-empty string")
     entries, obligations = entries or {}, obligations or {}
     for table in (entries, obligations):
         if set(table) - set(IDS):
@@ -62,11 +68,54 @@ def explore(snapshot_id, profile, entries=None, obligations=None):
                 state = "stale"
         refs = _refs(obligations.get(cid, []), "obligation ID")
         rows.append(dict(id=cid, kind=kind, dimensions=list(dims), sourceRef=SOURCE,
-                         snapshotId=snapshot_id, profileId=profile, state=state, basis=basis,
+                         sourceAnchors=[SOURCE], snapshotId=snapshot_id, profileId=profile,
+                         instanceScope=instance_scope, approvalState="candidate",
+                         state=state, basis=basis,
                          obligationRefs=refs,
                          obligationStatus="mapped" if refs else "unmapped",
+                         axes=dict(applicability="not_applicable" if state == "not_applicable" else "unknown",
+                                   reachability="unknown", expectedDefinition="unknown",
+                                   obligation="mapped" if refs else "unmapped",
+                                   executionEvidence="none_recorded"),
                          verified=False))
     return rows
+
+
+def expand_interactions(snapshot_id, profile, points=None):
+    """Expand each interaction candidate over the spec-declared points of its dimensions.
+
+    points: {dimension: [point labels]} supplied by the spec reviewer. A candidate whose
+      dimension has no declared points is unknown with no cases. Timing and resource stay
+      unknown and no expected grant is set.
+    """
+    if not all(isinstance(v, str) and v.strip() for v in (snapshot_id, profile)):
+        raise ValueError("Snapshot and profile are required")
+    points = points or {}
+    dimensions = {d for _, kind, dims in CANDIDATES if kind == "interaction" for d in dims}
+    if set(points) - dimensions:
+        raise ValueError("Unknown dimension")
+    for labels in points.values():
+        if (not isinstance(labels, (list, tuple)) or not labels or len(set(labels)) != len(labels)
+                or any(not isinstance(v, str) or not _ID.fullmatch(v) for v in labels)):
+            raise ValueError("Invalid points")
+    out = []
+    for cid, kind, dims in CANDIDATES:
+        if kind != "interaction":
+            continue
+        missing = [d for d in dims if d not in points]
+        if missing:
+            out.append(dict(id=cid, status="unknown", missing=missing, cases=[]))
+            continue
+        cases = []
+        for combo in itertools.product(*(points[d] for d in dims)):
+            point = dict(zip(dims, combo))
+            digest = hashlib.sha256(json.dumps([snapshot_id, profile, cid, point], sort_keys=True,
+                                               separators=(",", ":")).encode()).hexdigest()[:20]
+            cases.append(dict(id="ARBI-" + digest, candidateId=cid, snapshotId=snapshot_id, profileId=profile,
+                              points=point, timing="unknown", resource="unknown", state="unexplored",
+                              expectedGrant=None, verified=False))
+        out.append(dict(id=cid, status="expanded", missing=[], cases=cases))
+    return out
 
 
 def summary(rows):
