@@ -13,7 +13,7 @@ OPTIONAL = ("localEdge", "phase", "absoluteTime", "artifactRef")
 
 
 def _text(value):
-    return isinstance(value, str) and bool(value)
+    return isinstance(value, str) and bool(value.strip())
 
 
 def _int(value):
@@ -241,14 +241,35 @@ def read_view(snapshot_id, profile_id, records, axis, start, end):
 def make_interval(events, start_ref, end_ref=None):
     """Interval by start/end event references. end_ref None is an explicit open_end (still running); an end_ref that
     names no event is 'missing_end_event' (an observation gap), kept apart from open_end (TIME-D03)."""
-    by_id = {e["id"]: e for e in events if isinstance(e, dict) and _text(e.get("id"))}
+    by_id = {}
+    duplicates = set()
+    for e in events:
+        if isinstance(e, dict) and _text(e.get("id")):
+            if e["id"] in by_id:
+                duplicates.add(e["id"])
+            by_id[e["id"]] = e
+    if not _text(start_ref) or (end_ref is not None and not _text(end_ref)):
+        return dict(state="invalid", basis="invalid_event_ref", startRef=start_ref, endRef=end_ref)
+    if start_ref in duplicates or end_ref in duplicates:
+        return dict(state="invalid", basis="duplicate_event_id", startRef=start_ref, endRef=end_ref)
     if start_ref not in by_id:
         return dict(state="invalid", basis="missing_start_event", startRef=start_ref)
+    if check_event(by_id[start_ref]):
+        return dict(state="invalid", basis="invalid_event", startRef=start_ref, endRef=end_ref)
     if end_ref is None:
         return dict(state="open_end", startRef=start_ref, endRef=None)
     if end_ref not in by_id:
         return dict(state="invalid", basis="missing_end_event", startRef=start_ref, endRef=end_ref)
     start, end = by_id[start_ref], by_id[end_ref]
+    if check_event(start) or check_event(end):
+        return dict(state="invalid", basis="invalid_event", startRef=start_ref, endRef=end_ref)
     if start.get("transactionRef") != end.get("transactionRef") or start.get("instanceRef") != end.get("instanceRef"):
         return dict(state="invalid", basis="different_transaction_or_instance", startRef=start_ref, endRef=end_ref)
+    if start["origin"] != end["origin"]:
+        return dict(state="invalid", basis="different_origin", startRef=start_ref, endRef=end_ref)
+    order = compare_absolute_time(start, end)
+    if order["order"] == "unknown":
+        order = compare_local_edge(start, end)
+    if order["order"] == "after":
+        return dict(state="invalid", basis="end_before_start", startRef=start_ref, endRef=end_ref)
     return dict(state="closed", startRef=start_ref, endRef=end_ref)

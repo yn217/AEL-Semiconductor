@@ -1,4 +1,5 @@
 import unittest
+from types import MappingProxyType
 
 from signal_dataflow import ContractError, explore_contract, parse_edge
 import sys as _trace_sys
@@ -9,6 +10,30 @@ from signal_dataflow import build_index, explore, build_snapshot_index, explore_
 
 
 class MappingRegressionTest(unittest.TestCase):
+    def test_read_only_snapshot_and_unpacked_elements(self):
+        def ep_node(signal, index):
+            return {"kind": "Endpoint", "instanceRef": "u0", "portOrSignalRef": signal,
+                    "selection": {"kind": "unpacked_index", "index": index}}
+        nodes = {"a0": ep_node("a", 0), "a1": ep_node("a", 1), "b0": ep_node("b", 0),
+                 "b1": ep_node("b", 1),
+                 "d0": {"kind": "Dependency", "fromRef": "a0", "toRef": "b0", "dependencyKind": "data", "certainty": "exact"},
+                 "d1": {"kind": "Dependency", "fromRef": "a1", "toRef": "b1", "dependencyKind": "data", "certainty": "exact"},
+                 "clk": {"kind": "Dependency", "fromRef": "a0", "toRef": "b0", "dependencyKind": "clock", "certainty": "exact"}}
+        snapshot = MappingProxyType({"snapshotId": "s1", "profileId": "p1", "nodes": MappingProxyType(nodes),
+                                     "indexes": {"signalToLoads": {"a": ("d0", "d1")}}})
+        index = build_snapshot_index(snapshot)
+        result = explore_snapshot(cq(signalRef="a", selection={"kind": "unpacked_index", "index": 1}, includeControl=True), index)
+        self.assertEqual([e["dependencyRef"] for e in result["edges"]], ["d1"])
+        result = explore_snapshot(cq(signalRef="a", selection={"kind": "unpacked_index", "index": 0}, includeControl=True), index)
+        self.assertEqual({e["dependencyRef"] for e in result["edges"]}, {"d0", "clk"})
+
+    def test_budget_counts_distinct_nodes_not_edges(self):
+        edges = [edge("e1", ep("u0", "a", (0, 0)), ep("u0", "b", (0, 0)), certainty="exact"),
+                 edge("e2", ep("u0", "a", (0, 0)), ep("u0", "b", (0, 0)), certainty="exact")]
+        result = explore(build_index(edges), q(selection=(0, 0), nodeBudget=2))
+        self.assertEqual(result["status"], "ready")
+        self.assertEqual(len(result["edges"]), 2)
+
     def test_snapshot_reverse_index_and_version_guard(self):
         def endpoint(signal, left=3, right=0):
             return {"kind": "Endpoint", "instanceRef": "u0", "portOrSignalRef": signal,

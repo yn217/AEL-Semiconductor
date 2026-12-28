@@ -176,6 +176,7 @@ def _apply_equivalences(rows, scope):
 def validate_manifest(manifest, packs):
     """Errors for a human-maintained manifest; AI-proposed scopes must say so and stay unconfirmed."""
     errors, ids = [], set()
+    declared_ids = {s.get("scopeId") for s in manifest.get("scopes", [])}
     for s in manifest.get("scopes", []):
         sid = s.get("scopeId")
         if not sid or sid in ids:
@@ -186,7 +187,7 @@ def validate_manifest(manifest, packs):
         if s.get("status") == "confirmed" and not s.get("confirmedBy"):
             errors.append(f"{sid}: confirmed scope needs confirmedBy")
         parent = s.get("parent")
-        if parent is not None and parent not in {x.get("scopeId") for x in manifest["scopes"]}:
+        if parent is not None and parent not in declared_ids:
             errors.append(f"{sid}: unknown parent {parent}")
         for i in s.get("interfaces") or []:
             if not i.get("name") or not i.get("kind"):

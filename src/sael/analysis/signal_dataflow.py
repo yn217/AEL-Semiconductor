@@ -4,6 +4,7 @@ Edges are structural dependencies, not measured propagation. Exploration ranges 
 normalized inclusive (lo, hi) LSB indices; None means unknown width/dynamic.
 """
 from collections import defaultdict, deque
+from collections.abc import Mapping
 from dataclasses import dataclass
 
 SELECTION_KINDS = ("whole", "packed_slice", "unpacked_index", "dynamic")
@@ -187,9 +188,11 @@ def parse_structural_result(query_obj, edge_objs, *, snapshot_id=None, profile_i
         raise ContractError("query profileId does not match the loaded profile")
     if not isinstance(edge_objs, list):
         raise ContractError("edges must be a list")
-    if len(edge_objs) > query.nodeBudget:
-        raise ContractError("edge count exceeds nodeBudget")
     edges = tuple(parse_edge(e) for e in edge_objs)
+    endpoints = {Endpoint(query.instanceRef, query.signalRef, query.selection)}
+    endpoints.update(ep for edge in edges for ep in (edge.fromEndpoint, edge.toEndpoint))
+    if len(endpoints) > query.nodeBudget:
+        raise ContractError("endpoint count exceeds nodeBudget")
     if not query.includeControl and any(e.kind == "control" for e in edges):
         raise ContractError("control edge returned although includeControl is false")
     return StructuralPathResult(query, edges)
@@ -219,6 +222,13 @@ def _map_slice(edge, selected, direction):
     if src.get("dynamic") or dst.get("dynamic"):
         certainty = _worse(certainty, "conservative")
         here = there = None
+    # An unpacked element is a distinct selection, not a packed bit range.
+    indexed = lambda value: isinstance(value, tuple) and len(value) == 2 and value[0] == "index"
+    if indexed(here) or indexed(there) or indexed(selected):
+        if indexed(here) and indexed(selected) and here != selected:
+            return None
+        exact = indexed(here) and indexed(selected) and indexed(there)
+        return [there], certainty if exact else _worse(certainty, "conservative")
     if here is None or selected is None:
         return [there], _worse(certainty, "conservative")
     if not _overlap(selected, here):
@@ -272,14 +282,19 @@ def build_snapshot_index(snapshot):
     The returned index is reusable for all queries against this immutable snapshot.
     Unresolvable references are reported separately.
     """
+    snapshot = getattr(snapshot, "data", snapshot)
     nodes = snapshot.get("nodes", {})
     indexes = snapshot.get("indexes", {})
-    if not isinstance(nodes, dict) or not isinstance(indexes, dict):
+    if not isinstance(nodes, Mapping) or not isinstance(indexes, Mapping):
         raise ContractError("snapshot nodes and indexes must be objects")
     refs = set()
     for name in ("signalToDrivers", "signalToLoads"):
         for values in indexes.get(name, {}).values():
             refs.update(values)
+    # The 89 driver/load index covers data, connect and control. Clock/reset
+    # dependencies are explicit records and must not disappear from this view.
+    refs.update(ref for ref, node in nodes.items()
+                if node.get("kind") == "Dependency" and node.get("dependencyKind") in ("clock", "reset"))
     entries, unresolved = [], []
 
     def endpoint(ref):
@@ -295,9 +310,12 @@ def build_snapshot_index(snapshot):
         kind = sel.get("kind")
         left, right = sel.get("left"), sel.get("right")
         packed = kind == "packed_slice" and type(left) is int and type(right) is int
+        index = sel.get("index")
+        selected = (min(left, right), max(left, right)) if packed else \
+            ("index", index) if kind == "unpacked_index" and type(index) is int else None
         return {"instanceRef": inst, "signalRef": sig,
-                "range": (min(left, right), max(left, right)) if packed else None,
-                "reversed": packed and left < right, "dynamic": kind == "dynamic"}
+                "range": selected, "reversed": packed and left < right,
+                "dynamic": kind == "dynamic" or kind not in ("whole", "packed_slice", "unpacked_index")}
 
     for ref in sorted(refs):
         n = nodes.get(ref, {})
@@ -314,7 +332,10 @@ def build_snapshot_index(snapshot):
                     mapping = [{k: seg[k] for k in ("sourceLsbOffset", "targetLsbOffset", "length", "order")}
                                for seg in n.get("bitMapping", [])
                                if seg.get("sourceEndpointId") == source and seg.get("targetEndpointId") == target]
-                    pairs.append((source, target, "connect", mapping))
+                    # Explicit mappings do not imply connections between every
+                    # source/target pair in a concatenation.
+                    if not n.get("bitMapping") or mapping:
+                        pairs.append((source, target, "connect", mapping))
         else:
             unresolved.append(ref)
         for source, target, dep_kind, mapping in pairs:
@@ -327,9 +348,11 @@ def build_snapshot_index(snapshot):
                 certainty = "unknown"
             if f["dynamic"] or t["dynamic"]:
                 certainty = _worse(certainty, "conservative")
+            process = nodes.get(n.get("processRef"), {})
+            boundary = n.get("boundary") or ("ff" if kind == "Assignment" and process.get("processKind") == "ff" else None)
             entries.append({"dependencyRef": ref, "fromEndpoint": f, "toEndpoint": t,
                             "kind": dep_kind, "certainty": certainty, "bitMapping": mapping,
-                            "guardRefs": n.get("guardRefs", []), "boundary": n.get("boundary"),
+                            "guardRefs": n.get("guardRefs", []), "boundary": boundary,
                             "sourceSpans": n.get("sourceSpans", n.get("origin", {}).get("sourceSpans", []))})
     return {"snapshotId": snapshot.get("snapshotId"), "profileId": snapshot.get("profileId"),
             "index": build_index(entries), "unresolvedRefs": sorted(set(unresolved))}
@@ -354,6 +377,8 @@ def _selection_range(selection):
     """Contract selection -> (range, dynamic). Only packed_slice has a known bit range."""
     if selection.kind == "packed_slice":
         return (min(selection.msb, selection.lsb), max(selection.msb, selection.lsb)), False
+    if selection.kind == "unpacked_index":
+        return ("index", selection.index), False
     return None, selection.kind == "dynamic"
 
 
@@ -421,12 +446,13 @@ def explore(index, query, expand=()):
     control = query["includeControl"]
     expand = set(expand)
 
-    visited, edges, frontier, cycles = set(), [], [], []
+    visited, counted, edges, frontier, cycles = set(), set(), [], [], []
     status, reason = "ready", None
     for direction in directions:
         start = (query["instanceRef"], query["signalRef"], query.get("selection"), direction)
         queue = deque([(start, 0, "exact", frozenset((start,)))])
         visited.add(start)
+        counted.add(start)
         while queue:
             (inst, sig, sel, _), depth, acc, ancestors = queue.popleft()
             for edge in index[direction].get((inst, sig), ()):
@@ -452,9 +478,11 @@ def explore(index, query, expand=()):
                           "guardRefs": list(edge.get("guardRefs", ())),
                           "guardStatus": "condition_not_selection" if edge.get("guardRefs") else None,
                           "sourceSpans": edge.get("sourceSpans", [])}
-                if len(edges) >= budget:
+                targets_as_nodes = [(end["instanceRef"], end["signalRef"], target, direction) for target in targets]
+                if len(counted | set(targets_as_nodes)) > budget:
                     status, reason = "partial", "nodeBudget"
                     break
+                counted.update(targets_as_nodes)
                 edges.append(record)
                 boundary = edge.get("boundary")
                 if stop_seq and boundary in _STOPS and edge["dependencyRef"] not in expand:

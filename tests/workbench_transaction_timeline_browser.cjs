@@ -50,13 +50,16 @@ async function run() {
     const page = await browser.newPage({viewport: {width: 1280, height: 720}})
     page.setDefaultTimeout(15000)
     const errors = [], requests = []
+    let overrideProfile=null
     page.on('pageerror', e => errors.push(e.message))
-    await page.route('**/api/transaction-timeline/**', route => {
+    await page.route('**/api/transaction-timeline/**', async route => {
       const u = new URL(route.request().url())
       requests.push([u.searchParams.get('axis'), +u.searchParams.get('from'), +u.searchParams.get('to')])
-      route.fulfill({contentType: 'application/json', body: JSON.stringify(answer(u))})
+      const actual=await (await route.fetch()).json()
+      route.fulfill({contentType: 'application/json', body: JSON.stringify({...answer(u),profileId:overrideProfile||actual.profileId})})
     })
     await page.goto(url)
+    await page.locator('summary').getByText('ファイル', {exact:true}).click()
     await page.getByRole('button', {name: 'Transactionタイムライン', exact: true}).click()
     const root = page.locator('#transaction-timeline')
     await root.locator('[data-lane-origin]').first().waitFor()
@@ -112,6 +115,34 @@ async function run() {
     assert.notEqual(await root.getAttribute('data-tt-view'), before)
     await root.locator('[data-tt-zoom-in]').click()
     assert.ok((await log()).some(e => e.view))
+
+    // A response for another profile must not enter the current cache.
+    overrideProfile='other-profile'
+    await root.locator('[data-tt-reload]').click()
+    await page.waitForFunction(()=>document.querySelector('[data-tt-status]').textContent.includes('版または軸が一致しない'))
+    overrideProfile=null
+    await root.locator('[data-tt-reload]').click()
+    await root.locator('[data-event-id="a1"][data-item="marker"]').waitFor()
+
+    // Source navigation closes the dialog. Reopening preserves the selection.
+    await root.locator('[data-event-id="a1"][data-item="marker"]').click()
+    await root.locator('[data-nav="rtl"]').click()
+    assert.equal(await root.isVisible(),false)
+    await page.locator('summary').getByText('ファイル',{exact:true}).click()
+    await page.getByRole('button',{name:'Transactionタイムライン',exact:true}).click()
+    assert.equal(await root.getAttribute('data-tt-selected'),'a1')
+    assert.ok((await log()).some(e=>e.navigate==='rtl'&&e.event==='a1'))
+
+    // Exercise the specified viewport sizes and both themes at the requested zoom levels.
+    for(const [width,height,zoom] of [[1280,720,1],[1920,1080,1.25],[2560,1440,1.5]]){
+      await page.setViewportSize({width,height})
+      for(const theme of ['light','dark']){
+        await page.evaluate(({theme,zoom})=>{document.documentElement.dataset.theme=theme;document.body.style.zoom=zoom},
+          {theme,zoom})
+        await root.locator('[data-event-id="a1"][data-item="marker"]').click()
+        assert.equal(await root.getAttribute('data-tt-selected'),'a1')
+      }
+    }
 
     assert.deepEqual(errors, [])
     fs.writeFileSync(resolve(__dirname, '../evidence/browser/transaction-timeline-probe.json'),

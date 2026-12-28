@@ -3344,6 +3344,43 @@ class Handler(BaseHTTPRequestHandler):
                 return self.error(400, "Invalid generation window")
             data = ai_generation_view.page(model, params["requirement"], int(offset))
             return self.send(encode(dict(snapshotId=model.snapshot_id, profileId=model.profile, data=data)))
+        if static_path == "/api/v1/review-thread-reanchor":
+            import sael.review.review_comment_store as comment_store
+            from sael.core.resolver import relocate_from_baseline
+            pairs = parse_qsl(urlsplit(self.path).query, keep_blank_values=True, max_num_fields=3)
+            params = dict(pairs)
+            current = self.state.versions[0] if self.state.versions else None
+            if (not current or len(params) != len(pairs) or set(params) != {"snapshot", "thread", "anchor"}
+                    or params["snapshot"] != current.snapshot_id):
+                return self.error(409, "Reload the snapshot")
+            try:
+                anchor = comment_store.thread_anchor_binding(self.state.project, current, params["thread"], params["anchor"])
+                if not anchor or anchor.get("locator", {}).get("type") != "range":
+                    return self.send(encode(dict(status="unknown", candidates=[], reason="Original anchor unavailable")))
+                artifact = anchor["artifact"]
+                source = current.sources.get(artifact)
+                digest = anchor["snapshot"]["contentHash"]
+                baseline = self.state.source_for(artifact, digest) or self.state.archive.get_normalized(artifact, digest)
+                if baseline is None and source and source.lf_hash == digest:
+                    baseline = source
+                if not baseline or not source:
+                    return self.send(encode(dict(status="unknown", candidates=[], reason="Baseline unavailable")))
+                if not self.state.relocation_slots.acquire(blocking=False):
+                    return self.error(503, "Relocation busy")
+                try:
+                    result = relocate_from_baseline(source, anchor, baseline)
+                    old_span = anchor["snapshot"]["span"]
+                    text = baseline.range_text(old_span["startLine"], old_span["startColumn"],
+                                               old_span["endLine"], old_span["endColumn"], max_bytes=65536)
+                    for span in result["candidates"]:
+                        span["registeredAnchors"] = [aid for aid, candidate in current.anchor_spans.items()
+                            if candidate == {k: v for k, v in span.items() if k != "registeredAnchors"}
+                            and current.records[aid].get("artifact") == artifact]
+                    return self.send(encode(dict(result, oldSpan=old_span, originalText=text, artifactId=artifact)))
+                finally:
+                    self.state.relocation_slots.release()
+            except (ValueError, KeyError, OSError, source_index.Changed) as exc:
+                return self.error(409, str(exc))
         if static_path == "/api/v1/review-threads":
             import sael.review.review_comment_store as review_comment_store
             pairs = parse_qsl(urlsplit(self.path).query, keep_blank_values=True, max_num_fields=3)
@@ -4221,6 +4258,39 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(encode(dict(state="ready", runs=wave_runs[:20], runCount=len(wave_runs), **result)))
             except (ValueError, sqlite3.Error):
                 return self.error(400, "Invalid waveform window or index")
+        signal_flow = re.fullmatch(r"/api/signal-dataflow/([a-f0-9]{64})", request_url.path)
+        if signal_flow:
+            from sael.analysis import elaboration_signal_flow as signal_projection
+            model = next((m for m in versions if m.snapshot_id == signal_flow[1]), None)
+            if model is None:
+                return self.error(409, "Reload the snapshot")
+            result = getattr(model, "elaboration_result", None)
+            if result is None:
+                return self.error(409, "Load elaboration first")
+            try:
+                pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=2)
+                params = dict(pairs)
+                if len(params) != len(pairs) or set(params) - {"query", "expand"}:
+                    raise ValueError("Invalid signal flow arguments")
+                projected = getattr(model, "signal_flow_projection", None)
+                if projected is None:
+                    projected = signal_projection.project(result, model.snapshot_id, model.profile)
+                    model.signal_flow_projection = projected
+                if "query" not in params:
+                    return self.send(encode(dict(snapshotId=model.snapshot_id, profileId=model.profile,
+                        endpoints=[dict(instanceRef=i, signalRef=s, label=projected["labels"].get(i, i))
+                                   for i, s in projected["endpoints"][:500]],
+                        total=len(projected["endpoints"]), omittedCount=len(projected["omitted"]))))
+                query = json.loads(params["query"])
+                if not isinstance(query, dict) or type(query.get("maxDepth")) is not int or not 1 <= query["maxDepth"] <= 12 \
+                        or type(query.get("nodeBudget")) is not int or not 1 <= query["nodeBudget"] <= 500:
+                    raise ValueError("Invalid signal flow limits")
+                expand = json.loads(params.get("expand", "[]"))
+                if not isinstance(expand, list) or len(expand) > 500 or not all(isinstance(x, str) for x in expand):
+                    raise ValueError("Invalid boundary expansion")
+                return self.send(encode(signal_projection.query(projected, query, expand)))
+            except (ValueError, KeyError, TypeError):
+                return self.error(400, "Invalid or unavailable signal flow query")
         elaborated = re.fullmatch(r"/api/elaboration/([a-f0-9]{64})", request_url.path)
         if elaborated:
             import elaborated_design

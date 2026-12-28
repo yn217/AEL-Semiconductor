@@ -66,6 +66,10 @@ class SendPolicyTests(unittest.TestCase):
         for key in ("tools", "file_ids", "shell"):
             with self.assertRaises(ValueError):
                 sanitize_request({key: ["x"]})
+            with self.assertRaises(ValueError):
+                sanitize_request({key: []})
+        with self.assertRaises(ValueError):
+            sanitize_request({"input": [{"type": "input_file", "file_id": "unapproved"}]})
         sanitize_request({"input": "x"})
 
     def test_invalid_policy_rejected(self):
