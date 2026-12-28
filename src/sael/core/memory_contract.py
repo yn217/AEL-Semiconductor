@@ -360,14 +360,26 @@ def expected_cycle(memory, pre, accesses, previous_output=None, snapshot=None, p
             rule = _rule_for(memory, pair, SAME, ['write', 'write'], 'overlap' if overlap else 'disjoint',
                              snapshot, profile) if len(group) == 2 else None
             if not overlap:
-                merged = current if current is not None else 0
+                merged, covered = current if current is not None else 0, 0
                 for g in group:
                     merged = _apply_mask(merged, g['data'], g['bits'], width)
-                post[addr] = ('value', merged) if current is not None else ('unknown', 'pre value not given')
+                    covered |= g['bits']
+                post[addr] = ('value', merged) if current is not None or covered == full else ('unknown', 'pre value not given')
             elif len(group) == 2 and rule and rule.get('priority') in pair and rule.get('sourceAnchors'):
                 win = next(g for g in group if g['port'] == rule['priority'])
-                post[addr] = ('value', _apply_mask(current if current is not None else 0, win['data'], win['bits'], width)) if current is not None \
-                    else ('unknown', 'pre value not given')
+                lose = next(g for g in group if g is not win)
+                scope = rule.get('priorityScope') if rule.get('priorityScopeAnchors') else None
+                if scope not in ('bit', 'port') and lose['bits'] & ~win['bits']:
+                    post[addr] = ('unknown', 'priority scope for partially overlapping masks not stated')
+                    notes.append(dict(kind='write_priority_scope_missing', address=addr, ports=sorted(pair),
+                                      anchors=list(rule['sourceAnchors'])))
+                    continue
+                ordered = [lose, win] if scope == 'bit' else [win]
+                merged, covered = current if current is not None else 0, 0
+                for g in ordered:
+                    merged = _apply_mask(merged, g['data'], g['bits'], width)
+                    covered |= g['bits']
+                post[addr] = ('value', merged) if current is not None or covered == full else ('unknown', 'pre value not given')
             else:
                 post[addr] = ('unknown', 'overlapping writes without a sourced priority')
                 notes.append(dict(kind='write_priority_missing', address=addr, ports=sorted(g['port'] for g in group), anchors=anchors))

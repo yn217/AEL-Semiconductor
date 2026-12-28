@@ -11,14 +11,18 @@ _RELATIONS = {'same': core.SAME, 'same_address': core.SAME,
 
 
 def preview_memory(records, memory_id, *, snapshot_id, profile_id, accesses=(), pre=None,
-                   previous_output=None, common_edge=False):
+                   previous_output=None, common_edge=False, priority_scopes=None):
     """Analyze explicitly supplied accesses. Unknown vocabulary is never guessed.
 
     A missing write priority is retained as a diagnostic while the remaining
     valid structure is analyzed. Results are candidate expectations only.
+    Optional priority_scopes binds a rule ID to a separately anchored bit or
+    port priority scope without changing the candidate record contract.
     """
     if not snapshot_id or not profile_id:
         return dict(status='unknown', reason='scope_undefined')
+    if priority_scopes is not None and not isinstance(priority_scopes, dict):
+        raise ValueError('priority_scopes must map rule IDs to scoped policies')
     records = list(records)
     accepted, problems = load_memory_candidate(records, snapshot=snapshot_id, profile=profile_id)
     if any(p['code'] != 'PRIORITY_MISSING' for p in problems):
@@ -44,7 +48,7 @@ def preview_memory(records, memory_id, *, snapshot_id, profile_id, accesses=(), 
     model = dict(depth=mem['depth'], width=mem['width'], bankCount=mem['bankCount'],
                  addressMapping=mapping if mapping in core.MAPPINGS else None,
                  ports=ports, sourceAnchors=mem['sourceAnchors'], collisionRules=[])
-    unresolved = []
+    unresolved, scope_evidence = [], {}
     for r in usable:
         if r['kind'] != 'CollisionRule' or r['instancePath'] != mem['instancePath'] or not set(r['portPair']) <= set(port_map):
             continue
@@ -52,7 +56,18 @@ def preview_memory(records, memory_id, *, snapshot_id, profile_id, accesses=(), 
         if relation is None:
             unresolved.append(dict(id=r['id'], field='addressRelation'))
             continue
-        model['collisionRules'].append(dict(r, addressRelation=relation))
+        rule = dict(r, addressRelation=relation)
+        scope = (priority_scopes or {}).get(r['id'])
+        if scope is not None:
+            if (not isinstance(scope, dict) or scope.get('scope') not in ('bit', 'port')
+                    or (scope.get('snapshotId'), scope.get('profileId')) != (snapshot_id, profile_id)
+                    or not isinstance(scope.get('sourceAnchors'), list) or not scope['sourceAnchors']
+                    or not all(isinstance(a, str) and a for a in scope['sourceAnchors'])):
+                unresolved.append(dict(id=r['id'], field='priorityScope'))
+            else:
+                rule.update(priorityScope=scope['scope'], priorityScopeAnchors=scope['sourceAnchors'])
+                scope_evidence[r['id']] = dict(scope=scope['scope'], sourceAnchors=list(scope['sourceAnchors']))
+        model['collisionRules'].append(rule)
     accesses = list(accesses)
     try:
         cycle = core.expected_cycle(model, pre or {}, accesses, previous_output, snapshot_id, profile_id)
@@ -86,4 +101,4 @@ def preview_memory(records, memory_id, *, snapshot_id, profile_id, accesses=(), 
     return dict(status='candidate', snapshotId=snapshot_id, profileId=profile_id, memoryId=memory_id,
                 diagnostics=problems, unresolvedRules=unresolved, structural=core.check_memory(model),
                 portCombinations=core.port_combinations(model), accesses=checked, pairs=pairs, readTiming=timing,
-                cycle=cycle, reviewState='candidate', behaviorVerified=False)
+                cycle=cycle, priorityScopeEvidence=scope_evidence, reviewState='candidate', behaviorVerified=False)
