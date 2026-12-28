@@ -24,6 +24,12 @@ def _where(fault):
     return where
 
 
+def _exclusion_basis(record):
+    reason, refs = record.get("outOfScopeReason"), record.get("sourceAnchorRefs")
+    return (isinstance(reason, str) and bool(reason.strip()) and isinstance(refs, list) and bool(refs)
+            and all(isinstance(r, str) and r for r in refs))
+
+
 def read_view(snapshot_id, profile_id, records):
     records = [r for r in records if _usable(r)]
     protections, ambiguous = {}, set()
@@ -39,6 +45,12 @@ def read_view(snapshot_id, profile_id, records):
     controls, injections = [], []
     for fault in faults:
         where = _where(fault)
+        if fault.get("outOfScope") is True and _exclusion_basis(fault):
+            injections.append(dict(where, run="injection", targetRef=fault.get("targetRef"), weight=None,
+                                   applicability="not_applicable", execution="notRecorded",
+                                   expectedClass="unknown", stale=False, rows=[], findings=[],
+                                   exclusionReason=fault["outOfScopeReason"]))
+            continue
         if fault.get("targetRef") in ambiguous:
             injections.append(dict(where, run="injection", targetRef=fault.get("targetRef"), weight=None,
                                    applicability="unknown", execution="notRecorded",
