@@ -252,7 +252,7 @@ def _check_target(staged, gen, source_files, reference_fields):
             rid = record.get("id") if isinstance(record, dict) else None
             if not isinstance(rid, str) or rid in ids:
                 raise MigrationRefused(f"{name}: missing or duplicate record id {rid!r}")
-            ids[rid] = name
+            ids[rid] = record
     old_ids = {r["id"] for d in source_files.values() for r in d["records"]}
     if old_ids != set(ids):
         raise MigrationRefused("record ID set changed: " + ", ".join(sorted(old_ids ^ set(ids))[:5]))
@@ -266,7 +266,7 @@ def _check_target(staged, gen, source_files, reference_fields):
     for data in source_files.values():
         for record in data["records"]:
             if "decision" in record:  # approval history must survive byte-for-byte
-                new = next(r for d in staged.values() for r in d["records"] if r["id"] == record["id"])
+                new = ids[record["id"]]
                 if new != record:
                     raise MigrationRefused(f"approval history changed for {record['id']}")
 
