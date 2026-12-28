@@ -17,8 +17,12 @@ def bank_of(line):
     return line & 1
 
 
+UNOBSERVED = object()
+
+
 class Oracle:
-    def __init__(self):
+    def __init__(self, case_id=""):
+        self.case_id = case_id
         self.entries = {}
         self.results = []
         self.held = {"mem": None, "resp": None}
@@ -28,11 +32,16 @@ class Oracle:
         self.entries = {}
         self.held = {"mem": None, "resp": None}
 
-    def _res(self, cycle, checkpoint, refs, expected, actual, env=False):
-        status = "pass" if expected == actual else "fail"
-        self.results.append({"cycle": cycle, "checkpoint": checkpoint, "requirementRefs": refs,
-                             "expected": expected, "actual": actual, "status": status,
-                             "environmentViolation": env})
+    def _res(self, cycle, checkpoint, refs, expected, actual, env=False, kind=None):
+        if actual is UNOBSERVED:
+            status, reason, actual = "unknown", "not observed in trace", None
+        else:
+            status = "pass" if expected == actual else "fail"
+            reason = "" if status == "pass" else f"expected {expected!r}, actual {actual!r}"
+        self.results.append({"caseId": self.case_id, "cycle": cycle, "checkpointId": checkpoint,
+                             "requirementRefs": refs, "expected": expected, "actual": actual,
+                             "status": status, "reason": reason, "eventRef": f"trace:{cycle}",
+                             "environmentViolation": env, "violationKind": kind})
 
     def _outputs(self, cycle, ev):
         """Optional mem_out (entry, line, ready) and resp_out (id, tag, ready) of the sample."""
@@ -55,6 +64,11 @@ class Oracle:
             return
         if "mem_out" in ev:
             self._outputs(cycle, ev)
+        else:
+            for key, checkpoint, refs in (("mem", "mem_hold", ["REQ-MSHR-004"]),
+                                          ("resp", "resp_hold", ["REQ-MSHR-005"])):
+                if self.held[key] is not None:
+                    self._res(cycle, checkpoint, refs, self.held[key], UNOBSERVED)
         pre = {k: dict(v, waiters=list(v["waiters"])) for k, v in self.entries.items()}
         action = None
         if ev.get("req"):
@@ -77,8 +91,9 @@ class Oracle:
             ln = ev["refill"]
             refill_ok = ln in pre and pre[ln]["phase"] == "WAIT_REFILL" and pre[ln]["sent"]
             if not refill_ok:
+                kind = "duplicate_refill" if ln in pre and pre[ln]["phase"] == "RESPOND" else "unknown_entry"
                 self._res(cycle, "refill_violation", ["REQ-MSHR-004"], True,
-                          bool(ev.get("refill_violation")), env=True)
+                          bool(ev.get("refill_violation")), env=True, kind=kind)
         freed = None
         if ev.get("resp_hs") is not None:
             rid, ln = ev["resp_hs"]

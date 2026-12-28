@@ -69,6 +69,16 @@ FAULTS = {
     "unknown refill not flagged": (
         "l2_mshr_refill_ctrl.sv", "assign refill_violation = refill_hs && !refill_ok;",
         "assign refill_violation = 1'b0;", "refill violation flag does not match"),
+    "entry released with a waiter left": (
+        "l2_mshr_resp_ctrl.sv", "wire last = C_W'(idx) + C_W'(1) == nwait[cur];",
+        "wire last = 1'b1;", "response order or entry release does not match"),
+    "response selection not held": (
+        "l2_mshr_resp_ctrl.sv", "end else if (!cur_valid || free) begin",
+        "end else if (!cur_valid || free || !resp_ready) begin",
+        "response order or entry release does not match"),
+    "entry state kept across reset": (
+        "l2_mshr_table.sv", "      st <= '0;\n      is_sent <= '0;",
+        "      is_sent <= '0;", "condition table expects"),
 }
 
 
