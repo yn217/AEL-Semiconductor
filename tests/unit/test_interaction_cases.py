@@ -282,6 +282,21 @@ class InteractionTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "before offset"):
             validate_interaction(case, self.ops)
 
+    def test_temporal_offsets_require_integers_not_boolean_or_float(self):
+        for value in (True, 1.0, "1", None):
+            case = deepcopy(self.case)
+            case["relations"][0]["minOffset"] = value
+            with self.subTest(value=value), self.assertRaisesRegex(ValueError, "offset type"):
+                validate_interaction(case, self.ops)
+
+    def test_invalid_transaction_and_resource_labels_are_rejected(self):
+        for field, value in (("transactionLabel", []), ("transactionRef", ""),
+                             ("resourceLabels", "a"), ("resourceLabels", [[]]), ("resourceLabel", [])):
+            case = deepcopy(self.case)
+            case["occurrences"][0][field] = value
+            with self.subTest(field=field, value=value), self.assertRaises(ValueError):
+                validate_interaction(case, self.ops)
+
     def test_duplicate_expectation_ids_are_rejected(self):
         self.case['expectations'].append(dict(self.case['expectations'][0]))
         with self.assertRaises(ValueError):

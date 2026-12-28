@@ -51,9 +51,15 @@ def validate_interaction(case, operations):
             raise ValueError("Duplicate domain edge")
         edges.add(identity)
     for occurrence in occurrences.values():
-        ref = occurrence.get("transactionRef")
-        if ref is not None and (not isinstance(ref, str) or not re.fullmatch(r"[A-Za-z0-9_.-]{1,128}", ref)):
-            raise ValueError("Invalid transaction reference")
+        for field in ("transactionRef", "transactionLabel"):
+            ref = occurrence.get(field)
+            if ref is not None and (not isinstance(ref, str) or not re.fullmatch(r"[A-Za-z0-9_.-]{1,128}", ref)):
+                raise ValueError("Invalid transaction reference")
+        labels = occurrence.get("resourceLabels", [])
+        if not isinstance(labels, list) or any(not isinstance(label, str) or not label for label in labels):
+            raise ValueError("Invalid resource label reference")
+        if occurrence.get("resourceLabel") is not None:
+            _ref(occurrence["resourceLabel"], "resource label")
         op = _ref(occurrence["operationId"], "operation")
         phase = _ref(occurrence["phaseId"], "phase")
         step = _ref(occurrence["stepRef"], "step")
@@ -75,6 +81,9 @@ def validate_interaction(case, operations):
             raise ValueError("Temporal relation requires a shared domain")
         kind = relation["kind"]
         delta = right["edge"] - left["edge"]
+        if kind in ("same_edge", "before") and any(
+                type(relation.get(field)) is not int for field in ("minOffset", "maxOffset")):
+            raise ValueError("Invalid temporal offset type")
         if kind == "same_edge":
             if delta != 0 or relation["minOffset"] != 0 or relation["maxOffset"] != 0:
                 raise ValueError("Invalid same-edge relation")
@@ -106,7 +115,7 @@ def validate_interaction(case, operations):
         else:
             raise ValueError("Unsupported temporal relation")
     bindings = case.get("resourceBindings", [])
-    labels = {binding["label"] for binding in bindings}
+    labels = {_ref(binding["label"], "resource label") for binding in bindings}
     if len(labels) != len(bindings):
         raise ValueError("Duplicate resource label")
     if any(label not in labels for o in occurrences.values()
