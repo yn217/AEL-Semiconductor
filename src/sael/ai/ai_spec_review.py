@@ -47,6 +47,7 @@ RULES = [
     _aux("TOTALITY", "条件の全域/排他"),
     _aux("PRECEDENCE", "明示優先"),
     _aux("RETENTION", "保持"),
+    _aux("SIDEEFFECT", "副作用"),
     _aux("MULTIUPDATE", "複数更新"),
     _aux("ORDER", "順序/overlap"),
     _aux("RESOURCE", "資源同一性"),
@@ -436,13 +437,19 @@ def integrate(a_findings, b_findings, mechanical=(), issued_keys=None, rules=RUL
     for side, findings in (('A', a_findings), ('B', b_findings)):
         for raw in findings:
             f = normalize_reviewer_finding(raw, rules)
+            applicability = None
             if issued is not None:
                 key = issued.get(f['targetKey'])
                 if key is None or key['ruleId'] != f['ruleId']:
                     raise ReviewError('targetKey or ruleId not issued by Core: ' + f['targetKey'])
+                applicability = key['applicability']
+                if applicability == UNKNOWN and f['classification'] in _DEFINITIVE:
+                    f = dict(f, classification='incomplete_search',
+                             requestedClassification=f.get('requestedClassification', f['classification']))
             key = (f['targetKey'], f['ruleId'], tuple(f['affectedRefs']))
             b = bundles.setdefault(key, {'targetKey': f['targetKey'], 'ruleId': f['ruleId'],
-                                         'affectedRefs': f['affectedRefs'], 'findings': {}})
+                                         'affectedRefs': f['affectedRefs'], 'findings': {},
+                                         'applicability': applicability})
             side_findings = b['findings'].setdefault(side, [])
             if f not in side_findings:
                 side_findings.append(f)
@@ -457,7 +464,8 @@ def integrate(a_findings, b_findings, mechanical=(), issued_keys=None, rules=RUL
                     'reportedBy': sides, 'agreement': 'both' if len(sides) == 2 else 'one_sided',
                     'classifications': classes, 'classificationDisagreement': len(classes) > 1,
                     'sourceAnchorRefs': anchors, 'findings': b['findings'],
-                    'proposedDisposition': 'human_review', 'autoApproved': False})
+                    'proposedDisposition': UNKNOWN if b['applicability'] == UNKNOWN else 'human_review',
+                    'autoApproved': False})
     machine = [{'kind': m['kind'], 'evidence': m, 'independentEvidence': True} for m in mechanical]
     return {'bundles': out, 'mechanicalEvidence': machine}
 

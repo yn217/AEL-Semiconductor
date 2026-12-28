@@ -250,8 +250,28 @@ class TwoStageTest(unittest.TestCase):
         with self.assertRaises(r.ReviewError):
             r.integrate([ok], [finding(targetKey='nope')], issued_keys=k1)
 
+    def test_integrate_unknown_applicability_not_asserted(self):
+        keys = r.issue_target_keys(r.build_plan('S1', 'P1', ['U1'], ['REQ-1']))
+        key = next(k for k in keys if k['ruleId'] == 'SR-01' and k['targetId'] == 'U1')
+        out = r.integrate([finding(targetKey=key['keyId'])], [], issued_keys=keys)
+        self.assertEqual(out['bundles'][0]['classifications'], ['incomplete_search'])
+        self.assertEqual(out['bundles'][0]['proposedDisposition'], 'unknown')
+
+    def test_integrate_applicable_keeps_missing_candidate(self):
+        plan = r.build_plan('S1', 'P1', ['U1'], ['REQ-1'])
+        keys = r.issue_target_keys(plan, applicability={('U1', 'SR-01'): 'applicable'})
+        key = next(k for k in keys if k['ruleId'] == 'SR-01' and k['targetId'] == 'U1')
+        out = r.integrate([finding(targetKey=key['keyId'])], [], issued_keys=keys)
+        self.assertEqual(out['bundles'][0]['classifications'], ['missing_candidate'])
+        self.assertEqual(out['bundles'][0]['proposedDisposition'], 'human_review')
+
 
 class UnspecifiedRuleAndVersionTest(unittest.TestCase):
+    def test_side_effect_viewpoint_has_no_invented_completion(self):
+        rule = next(x for x in r.RULES if x['id'] == 'AUX-SIDEEFFECT')
+        self.assertEqual(rule['completion'], 'unknown')
+        self.assertEqual(r.validate_library(), [])
+
     def test_auxiliary_rule_without_completion_criteria_not_asserted(self):
         finding = normalize_finding(raw(ruleId='AUX-TOTALITY'), known_anchors={'A1'})['finding']
         self.assertEqual(finding['classification'], 'incomplete_search')
