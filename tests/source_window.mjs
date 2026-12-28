@@ -278,3 +278,11 @@ import {withPrimaryRange,includePrimaryPaint} from '../viewer/features/spec-rtl/
   includePrimaryPaint(painted,proposal,'OTHER',4)
   assert.deepEqual(painted,[span])
 }
+
+import {primaryPaintSpan} from '../viewer/features/spec-rtl/source-window.mjs'
+{
+  const span={startLine:2,startColumn:1,endLine:2,endColumn:4}
+  const anchor={artifact:'A',snapshot:{span}}
+  assert.equal(primaryPaintSpan(anchor,'A'),span)
+  assert.equal(primaryPaintSpan(anchor,'B'),null)
+}

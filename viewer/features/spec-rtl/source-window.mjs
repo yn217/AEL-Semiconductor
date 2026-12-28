@@ -567,6 +567,12 @@ export function withPrimaryRange(ranges,anchor,owners=null){
   return entry.result
 }
 
+// A selected span belongs only to its original artifact. Other panes may
+// contain the same line numbers and must never inherit its decoration.
+export function primaryPaintSpan(primary,artifact){
+  return primary?.artifact===artifact?primary.snapshot?.span||null:null
+}
+
 // Preserve an explicitly selected range alongside a separately fetched paint
 // window. The window may contain approved links only.
 export function includePrimaryPaint(matched,primary,artifact,line){
