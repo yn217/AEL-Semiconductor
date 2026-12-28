@@ -691,6 +691,31 @@ def _expectation(pair):
                 reason=pair[1] if pair[0] != 'value' else None)
 
 
+def evaluate_memory_sequence(memory, initial, cycles, *, snapshot, profile):
+    """Yield sparse specification predictions across contiguous cycles.
+
+    Unknown writes invalidate prior values. Only a later fully determined write
+    can restore knowledge. Observations never become the next expected state.
+    """
+    _need(bool(snapshot and profile), 'Sequence scope required')
+    _need(isinstance(initial, dict) and all(_is_int(a) and 0 <= a < memory['depth']
+          and _is_int(v) and 0 <= v < (1 << memory['width']) for a, v in initial.items()), 'Invalid initial state')
+    known, unknown = dict(initial), {}
+    for index, entry in enumerate(cycles):
+        _need(isinstance(entry, dict) and _is_int(entry.get('cycle')) and entry['cycle'] == index,
+              'Cycles must be contiguous from zero')
+        accesses = entry.get('accesses')
+        _need(isinstance(accesses, list), 'Cycle accesses must be a list')
+        prediction = expected_cycle(memory, known, accesses, entry.get('previousOutput'), snapshot, profile)
+        for address, reason in unknown.items():
+            prediction['post'].setdefault(address, reason)
+        known = {a: pair[1] for a, pair in prediction['post'].items() if pair[0] == 'value'}
+        unknown = {a: pair for a, pair in prediction['post'].items() if pair[0] != 'value'}
+        comparison = compare_views(memory, prediction, entry.get('observations', {}), snapshot, profile)
+        yield dict(cycle=index, prediction=prediction, comparison=comparison,
+                   snapshot=snapshot, profile=profile, lane='specification_prediction')
+
+
 def comparison_payload(memory, pre, accesses, observations, snapshot, profile, previous_output=None, verification=None,
                        bank_policy=None, lifecycle=None):
     """Read-API payload for the viewer: port combinations, pre/post memory, read responses and spec/macro/RTL verdicts."""

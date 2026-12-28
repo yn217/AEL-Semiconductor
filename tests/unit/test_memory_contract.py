@@ -313,6 +313,18 @@ class CombinationTests(unittest.TestCase):
 
 
 class CompareTests(unittest.TestCase):
+    def test_sequence_does_not_promote_observations_to_expected_state(self):
+        cycles = [dict(cycle=0, accesses=CYCLE, observations={"rtl": dict(snapshot="S", profile="P", post={3: 99})}),
+                  dict(cycle=1, accesses=[dict(port="R", op="read", address=3)]),
+                  dict(cycle=2, accesses=[dict(port="W", op="write", address=3, data=7)]),
+                  dict(cycle=3, accesses=[dict(port="R", op="read", address=3)])]
+        result = list(mc.evaluate_memory_sequence(mem(), {3: 0x12}, cycles, snapshot="S", profile="P"))
+        self.assertEqual(result[0]["prediction"]["post"][3][0], "unknown")
+        self.assertEqual(result[1]["prediction"]["reads"]["R"][0], "unknown")
+        self.assertEqual(result[3]["prediction"]["reads"]["R"], ("value", 7))
+        with self.assertRaises(ValueError):
+            list(mc.evaluate_memory_sequence(mem(), {}, [dict(cycle=1, accesses=[])], snapshot="S", profile="P"))
+
     def test_non_integer_and_out_of_width_samples_do_not_match(self):
         cycle = expected_cycle(mem(), {3: 1}, [])
         for value in (True, 1.0, '1', -1, 1 << mem()['width']):
