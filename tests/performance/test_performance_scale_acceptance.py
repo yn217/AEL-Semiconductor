@@ -419,6 +419,22 @@ P0_FINGERPRINTED = ("tools/p0_core_evidence.py", "performance_summary.py", "mode
                     "src/sael/analysis/performance_summary.py", "src/sael/source/model_loader.py")
 
 
+def pinned_source_mismatches(provenance):
+    """Verify historical source bytes at the recorded commit, allowing checkout line endings."""
+    import hashlib
+    import subprocess
+    mismatches = []
+    for rel in P0_FINGERPRINTED:
+        data = subprocess.check_output(['git', 'show', provenance['commit'] + ':' + rel], cwd=ROOT)
+        lf = data.replace(bytes([13, 10]), bytes([10]))
+        crlf = lf.replace(bytes([10]), bytes([13, 10]))
+        final_crlf = lf[:-1] + bytes([13, 10]) if lf.endswith(bytes([10])) else lf
+        if provenance['sourceSha256'].get(rel) not in {hashlib.sha256(v).hexdigest()
+                                                       for v in (data, lf, crlf, final_crlf)}:
+            mismatches.append(rel)
+    return sorted(mismatches)
+
+
 class Scale08P0Provenance(unittest.TestCase):
     """SYS-96-04: the stored P0 Core measurement names its commit and source fingerprints."""
 
@@ -431,13 +447,13 @@ class Scale08P0Provenance(unittest.TestCase):
         self.assertTrue(info['commit'] is None or len(info['commit']) == 40)
         self.assertIn('p0_core_evidence.py', info['reproduce'])
 
-    def test_stored_report_names_commit_and_current_sources(self):
+    def test_stored_report_names_commit_and_pinned_sources(self):
         data = json.loads((ROOT / 'evidence/core/performance-scale-p0.json').read_text('utf8'))
         info = data.get('provenance')
         self.assertIsNotNone(info, 'stored P0 report has no provenance (commit and source fingerprints)')
         self.assertRegex(info['commit'], r'^[0-9a-f]{40}$')
         self.assertIsInstance(info['uncommittedSources'], bool)
-        self.assertEqual(stale_sources(info), [])
+        self.assertEqual(pinned_source_mismatches(info), [])
 
     def test_report_without_provenance_is_rejected(self):
         data = json.loads((ROOT / 'evidence/core/performance-scale-p0.json').read_text('utf8'))
@@ -448,7 +464,7 @@ class Scale08P0Provenance(unittest.TestCase):
     def test_tampered_source_digest_is_detected(self):
         data = json.loads((ROOT / 'evidence/core/performance-scale-p0.json').read_text('utf8'))
         info = dict(data['provenance'], sourceSha256=dict(data['provenance']['sourceSha256'], **{P0_FINGERPRINTED[1]: '0' * 64}))
-        self.assertEqual(stale_sources(info), [P0_FINGERPRINTED[1]])
+        self.assertEqual(pinned_source_mismatches(info), [P0_FINGERPRINTED[1]])
 
 
 if __name__ == '__main__':

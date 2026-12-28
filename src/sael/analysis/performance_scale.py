@@ -8,6 +8,7 @@ import math
 import os
 import platform
 import re
+import tempfile
 from itertools import islice
 from pathlib import Path
 from performance_summary import summarize_trials
@@ -36,16 +37,37 @@ def build_measurement(metric, mode, trials, *, warmup_count, cache_clear_method,
         raise ValueError('cache_clear_method must be recorded')
     trials = list(trials)
     for trial in trials:
+        if not isinstance(trial, dict):
+            raise ValueError('trial must be an object')
+        for key in ('peakCoreRssBytes', 'peakBrowserMemoryBytes', 'transferredBytes'):
+            value = trial.get(key)
+            if value is not None and (type(value) is not int or value < 0):
+                raise ValueError(key + ' must be a non-negative integer or null')
         if trial.get('mode', mode) != mode or trial.get('cacheMode', mode) != mode:
             raise ValueError('cold and warm trials must not be mixed')
         if trial.get('metric', metric) != metric:
             raise ValueError('trials of different metrics must not be mixed')
+    identity = {}
+    for key in ('snapshotId', 'profileId', 'fixtureDigest', 'buildDigest'):
+        values = [trial.get(key) for trial in trials]
+        if any(v is not None and (not isinstance(v, str) or not v.strip()) for v in values):
+            raise ValueError(key + ' must be a nonempty string or null')
+        known = {v for v in values if isinstance(v, str) and v.strip()}
+        if len(known) > 1 or (known and any(v not in known for v in values)):
+            raise ValueError(key + ' must be consistent across trials')
+        if known:
+            identity[key] = next(iter(known))
     summary = summarize_trials(trials, required_count=required_count, goal_ms=goal_ms)
     start, end = METRICS[metric]
-    return dict(metric=metric, mode=mode, startEvent=start, endEvent=end,
+    resources = {}
+    for key in ('peakCoreRssBytes', 'peakBrowserMemoryBytes', 'transferredBytes'):
+        values = [t[key] for t in trials if t.get(key) is not None]
+        resources[key] = dict(max=max(values) if values else None, measuredTrials=len(values))
+    return dict(metric=metric, mode=mode, startEvent=start, endEvent=end, **identity,
                 warmupCount=warmup_count, cacheClearMethod=cache_clear_method.strip(),
                 environment=environment if environment else None,
                 environmentRecorded=bool(environment),
+                resources=resources,
                 failedCount=sum(summary['counts'][k] for k in ('failed', 'timeout', 'interrupted', 'unverified')),
                 summary=summary, rawTrials=[dict(t) for t in trials])
 
@@ -83,12 +105,12 @@ def compare_reference(environment):
     """docs/96 8.1 reference: 8core+, RAM 32GB, SSD, Chromium; each unknown or lower item is a difference."""
     differences = []
     cpu = environment.get('cpuCount')
-    if cpu is None:
+    if type(cpu) is not int or cpu < 1:
         differences.append('cpu_unknown')
     elif cpu < REFERENCE_CPU_COUNT:
         differences.append('cpu_below_reference')
     ram = environment.get('ramBytes')
-    if ram is None:
+    if type(ram) is not int or ram < 1:
         differences.append('ram_unknown')
     elif ram < REFERENCE_RAM_BYTES:
         differences.append('ram_below_reference')
@@ -118,7 +140,7 @@ def group_by_condition(records):
     return out
 
 
-def save_measurement_report(path, records, *, fixture_digest):
+def save_measurement_report(path, records, *, fixture_digest, benchmark_profile=None):
     """Store records (p50/p95/max, failedCount, rawTrials) as JSON; mixed or duplicate conditions are refused."""
     if not isinstance(fixture_digest, str) or not fixture_digest.strip():
         raise ValueError('fixture_digest is required')
@@ -131,10 +153,26 @@ def save_measurement_report(path, records, *, fixture_digest):
             raise ValueError('record lacks ' + key)
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    temp = path.with_name(path.name + '.tmp')
-    temp.write_text(json.dumps(dict(schemaVersion=1, fixtureDigest=fixture_digest, records=records),
-                               ensure_ascii=False, indent=2) + '\n', 'utf-8')
-    temp.replace(path)
+    report = dict(schemaVersion=1, fixtureDigest=fixture_digest, records=records)
+    if benchmark_profile is not None:
+        if not isinstance(benchmark_profile, dict) or benchmark_profile.get('fixtureDigest') != fixture_digest:
+            raise ValueError('benchmark profile fixture digest differs from report')
+        from .performance_benchmark import assess_p0
+        report.update(benchmarkProfile=benchmark_profile, assessment=assess_p0(benchmark_profile, records))
+    payload = json.dumps(report, ensure_ascii=False, indent=2, allow_nan=False) + '\n'
+    with tempfile.NamedTemporaryFile(mode='w', encoding='utf-8', dir=path.parent, delete=False) as stream:
+        temp = Path(stream.name)
+        try:
+            stream.write(payload)
+            stream.flush()
+        except BaseException:
+            stream.close()
+            temp.unlink(missing_ok=True)
+            raise
+    try:
+        temp.replace(path)
+    finally:
+        temp.unlink(missing_ok=True)
     return path
 
 

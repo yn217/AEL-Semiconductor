@@ -29,7 +29,8 @@ class PerformanceSummaryTests(unittest.TestCase):
         self.assertEqual(result['verdict'], 'incomplete')
         self.assertEqual(result['counts']['unverified'], 1)
         self.assertEqual(result['counts']['timeout'], 1)
-        self.assertEqual(result['p95Ms'], 1)
+        self.assertIsNone(result['p95Ms'])
+        self.assertEqual(result['verifiedSuccessStatistics']['p95Ms'], 1)
         self.assertEqual(summarize_trials([], required_count=30)['verdict'], 'not_measured')
 
     def test_invalid_measurements(self):

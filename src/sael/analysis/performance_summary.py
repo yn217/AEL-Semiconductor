@@ -68,6 +68,11 @@ def summarize_trials(trials, *, required_count, goal_ms=None):
     complete = count == required_count and counts['success'] == required_count
     verdict = ('not_measured' if not count else 'incomplete' if not complete else
                'no_goal' if goal_ms is None else 'pass' if p95 <= goal_ms else 'fail')
-    return dict(samples=count, requiredSamples=required_count, counts=counts,
-                p50Ms=rank(50), p95Ms=p95, p99Ms=rank(99),
-                maxMs=values[-1] if values else None, verdict=verdict)
+    observed = dict(p50Ms=rank(50), p95Ms=p95, p99Ms=rank(99), maxMs=values[-1] if values else None)
+    # Successful trials can be inspected separately. An incomplete population
+    # cannot supply the headline percentiles used for a goal comparison.
+    result = dict(samples=count, requiredSamples=required_count, counts=counts,
+                  **(observed if complete else dict.fromkeys(observed)), verdict=verdict)
+    if not complete:
+        result['verifiedSuccessStatistics'] = observed
+    return result
