@@ -7,6 +7,7 @@ import hashlib
 from collections import Counter
 
 from . import clock_reset_model, clock_reset_domain
+from .clock_reset_references import check_references
 
 _CROSSING_FACTS = ("rtlStages", "structure", "width", "synchronizers", "reconvergence")
 _RESET_FACTS = ("targetClockRunning", "targetClockStates", "targetEdge")
@@ -39,6 +40,11 @@ def analyze_clock_reset_records(records, *, snapshot, profile, mode, rtl_facts=N
     loaded = clock_reset_model.load_clock_reset_records(records, snapshot, profile)
     rtl_facts = dict(rtl_facts or {})
     diagnostics = []
+    for record in loaded['records']:
+        if record['reviewState'] == 'rejected':
+            loaded['rejected'].append(dict(id=record['id'], errors=['review rejected']))
+    loaded['records'] = [r for r in loaded['records'] if r['reviewState'] != 'rejected']
+    references = check_references(loaded['records'], mode)
     structural_evidence = {}
     reset_evidence = {}
     reconvergence_evidence = {}
@@ -163,9 +169,11 @@ def analyze_clock_reset_records(records, *, snapshot, profile, mode, rtl_facts=N
     for record in loaded["records"]:
         kind = record["kind"]
         if kind == "ClockDomain":
-            if isinstance(record.get("modeRefs"), list) and mode in record["modeRefs"]:
+            if (isinstance(record.get("modeRefs"), list) and mode in record["modeRefs"]
+                    and record['clockRef'] != 'unknown' and record['clockRef'] not in references['ambiguousClocks']):
                 clocks.append(dict(clockRef=record["clockRef"], modeRefs=[mode]))
-        elif kind == "ClockRelation" and record.get("mode") == mode:
+        elif (kind == "ClockRelation" and record.get("mode") == mode
+              and record['id'] not in references['invalidRelations']):
             relations.append({k: record[k] for k in ("a", "b", "relation", "mode")})
         elif kind == "CrossingIntent":
             crossings.append(dict(id=record["id"], transferKind=record["transferKind"],
@@ -173,9 +181,13 @@ def analyze_clock_reset_records(records, *, snapshot, profile, mode, rtl_facts=N
                                   snapshot=snapshot, profile=profile, mode=mode,
                                   **facts(record, _CROSSING_FACTS)))
         elif kind == "ResetDomain":
+            reset_facts = facts(record, _RESET_FACTS)
+            if record['id'] in references['invalidResets']:
+                # A supplied edge count cannot resolve an absent or ambiguous domain.
+                reset_facts = dict(targetClockStates={})
             resets.append(dict(signalRef=record["signalRef"], syncStages=record["syncStages"],
                                targetClockRefs=record["targetClockRefs"], deassertion=record["deassertion"],
-                               **facts(record, _RESET_FACTS)))
+                               **reset_facts))
     from sael.analysis.clock_mux_structure import clock_mux_structure
     from sael.analysis.icg_structure import icg_connections
     mux_sources = gating_rtl_sources or {}
@@ -248,6 +260,7 @@ def analyze_clock_reset_records(records, *, snapshot, profile, mode, rtl_facts=N
             gate['status'] = 'unknown'
             gate['diagnostics'].append(dict(code='cell_semantics_unverified',
                                             message='ICG port roles require cell-library verification'))
+    diagnostics.extend(references['findings'])
     return dict(result, status="candidate", snapshot=snapshot, profile=profile, mode=mode,
                 rtlStructureEvidence=structural_evidence, resetStructureEvidence=reset_evidence,
                 pulseSamplingEvidence=pulse_evidence,
