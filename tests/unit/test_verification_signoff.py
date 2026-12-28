@@ -147,6 +147,14 @@ def one(g, base=TBASE):
     return so.evaluate(base, [g])["gates"][0]
 
 
+def complete_gates():
+    return [tgate([member()], id="G-" + stage, stage=stage) for stage in so.STAGES[:-1]]
+
+
+def scope_approval():
+    return dict(baselineDigest=so.digest(TBASE), actorRef="owner", decision="approve")
+
+
 class GateTableTest(unittest.TestCase):
     def test_profile_scope_duplicates_and_review_digest(self):
         base = dict(TBASE, profileRefs=["p1", "p2"])
@@ -209,16 +217,17 @@ class GateTableTest(unittest.TestCase):
         self.assertEqual(dd[1]["missing"], ["sourceAnchor"])
 
     def test_export_and_version_change_keeps_history_D06(self):
-        g = tgate([member()])
-        e = so.evaluate(TBASE, [g])
+        gates = complete_gates()
+        e = so.evaluate(TBASE, gates)
         dec = dict(baselineDigest=e["baselineDigest"], gateResultDigest=e["gateResultDigest"],
-                   actorRef="u2", decision="approve", reason="ok", at="t")
-        out = so.export(TBASE, [g], [dec], [EVIDENCE])
+                   actorRef="u2", decision="approve", reason="ok", at="2026-12-22T00:00:00Z")
+        audit = dict(EVIDENCE, evidenceId="E1", inputSnapshotId="s1", kind="sim")
+        out = so.export(TBASE, gates, [dec], [audit], scope_approval())
         self.assertTrue(out["signedOff"])
         for k in ("baselineDigest", "aggregationPolicyRefs", "gates", "unresolved", "approvals", "approvalHistory"):
             self.assertIn(k, out)
         json.dumps(out)
-        out2 = so.export(dict(TBASE, snapshotId="s2"), [g], [dec], [EVIDENCE])
+        out2 = so.export(dict(TBASE, snapshotId="s2"), gates, [dec], [EVIDENCE], scope_approval())
         self.assertFalse(out2["signedOff"])
         self.assertEqual(out2["overall"], "incomplete")
         self.assertEqual(len(out2["approvalHistory"]), 1)
@@ -237,7 +246,33 @@ class GateTableTest(unittest.TestCase):
         demo_approved = dict(EVIDENCE, origin="demo", signoff="approved", signoffRef="s1")
         out = so.export(TBASE, [g], [dec], [demo_approved])
         self.assertFalse(out["signedOff"])
-        self.assertEqual([f["code"] for f in out["auditFindings"]], ["DEMO_SIGNOFF"])
+        self.assertIn("DEMO_SIGNOFF", [f["code"] for f in out["auditFindings"]])
+
+    def test_export_rejects_unrelated_stale_or_demo_audit_and_invalid_review(self):
+        gates = complete_gates()
+        evl = so.evaluate(TBASE, gates)
+        dec = dict(baselineDigest=evl["baselineDigest"], gateResultDigest=evl["gateResultDigest"],
+                   actorRef="u2", decision="approve", reason="ok", at="2026-12-22T00:00:00Z")
+        audit = dict(EVIDENCE, evidenceId="E1", inputSnapshotId="s1", kind="sim")
+        self.assertTrue(so.export(TBASE, gates, [dec], [audit], scope_approval())["signedOff"])
+        for bad in (dict(audit, evidenceId="other"), dict(audit, inputSnapshotId="s0"),
+                    dict(audit, origin="demo"), dict(audit, result="fail")):
+            self.assertFalse(so.export(TBASE, gates, [dec], [bad], scope_approval())["signedOff"])
+        for bad in (dict(dec, actorRef=" "), dict(dec, at="t"), dict(dec, reason="")):
+            self.assertFalse(so.export(TBASE, gates, [bad], [audit], scope_approval())["signedOff"])
+        self.assertFalse(so.export(TBASE, gates, [dec], [audit])["signedOff"])
+        self.assertFalse(so.export(TBASE, gates, [dec, dict(dec, decision="reject")],
+                                   [audit], scope_approval())["signedOff"])
+
+    def test_demo_origin_and_missing_evidence_identity_do_not_pass(self):
+        for bad in (ev(origin="demo"), ev(ref=""), ev(executed="false")):
+            self.assertEqual(one(tgate([member(evidence=[bad])]))["status"], "incomplete")
+
+    def test_checkpoint_cannot_use_a_partial_coverage_threshold(self):
+        g = tgate([member(), member("O2", evidence=[])], stage="checkpoint", criterion=dict(threshold=0.5))
+        self.assertEqual(one(g)["status"], "incomplete")
+        g["stage"] = "coverage"
+        self.assertEqual(one(g)["status"], "pass")
 
 
 if __name__ == "__main__":
