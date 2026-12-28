@@ -10,7 +10,7 @@ const ctx=(extra={})=>({profileId:'P',now:'2026-12-22T00:00:00Z',digests:{OB1:D}
 const items=[{id:'OB1'},{id:'OB2'}]
 
 test('approved NA removes only its target from the denominator',()=>{
-  const r=evaluateWaivers([waiver()],items,ctx())
+  const r=evaluateWaivers([waiver()],items,ctx({evaluations:{W1:'effective'}}))
   assert.deepEqual([r.before,r.after,r.restoredIds],[2,1,[]])
 })
 test('WVR-D01 expiry instant is invalid and the shortfall is restored',()=>{
@@ -26,7 +26,7 @@ test('WVR-D03 digest change is stale and restored',()=>{
 })
 test('WVR-D04 known defect stays failed; risk accepted is separate',()=>{
   const w=waiver({extensions:{risk:{category:'known_defect'}}})
-  const r=evaluateWaivers([w],items,ctx())
+  const r=evaluateWaivers([w],items,ctx({evaluations:{W1:'effective'}}))
   assert.equal(r.after,2);assert.equal(r.rows[0].riskAccepted,true)
 })
 test('WVR-D05 tool limitation and missing category never exclude',()=>{
@@ -38,6 +38,8 @@ test('WVR-D06 unapproved waiver stays in the denominator',()=>{
   assert.equal(evaluateWaivers([waiver({lifecycle:'reviewed'})],items,ctx()).after,2)
 })
 test('unknown clock, expiry or digest is unknown, not effective',()=>{
+  assert.equal(waiverStatus(waiver(),ctx()),'unknown')
+  assert.equal(evaluateWaivers([waiver()],items,ctx()).after,2)
   assert.equal(waiverStatus(waiver(),ctx({now:'bad'})),'unknown')
   assert.equal(waiverStatus(waiver({expiresAt:'2026-12-31'}),ctx()),'unknown')
   assert.equal(waiverStatus(waiver(),ctx({digests:{}})),'unknown')
@@ -49,7 +51,7 @@ test('render shows fields, flags missing ones and delegates review actions',()=>
       replaceChildren(...c){this.children=c},setAttribute(){}};made.push(el);return el}}
   const host=doc.createElement('div');host.ownerDocument=doc
   const calls=[]
-  const r=evaluateWaivers([waiver({reviewer:undefined})],items,ctx())
+  const r=evaluateWaivers([waiver({reviewer:undefined})],items,ctx({evaluations:{W1:'effective'}}))
   renderWaivers(host,r,{onReview:(id,a)=>calls.push([id,a])})
   const texts=made.map(e=>e.textContent)
   assert.ok(texts.includes('除外前 2 件 / 除外後 1 件'))

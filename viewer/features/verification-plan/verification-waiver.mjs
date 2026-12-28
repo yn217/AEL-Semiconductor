@@ -19,7 +19,8 @@ export function waiverStatus(waiver,{profileId,now,digests,evaluations}){
   if(at>=expires)return 'expired'
   const current=digests?.[waiver.targetId]
   if(typeof current!=='string')return 'unknown'
-  return current===waiver.targetDigest?'effective':'stale'
+  // Approval and evidence scope require the Core's evaluation.
+  return current===waiver.targetDigest?'unknown':'stale'
 }
 
 // `shortfalls` are the pre-exclusion items [{id}]. Only an effective, approved not_applicable waiver
