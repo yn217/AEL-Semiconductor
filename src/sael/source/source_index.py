@@ -16,6 +16,7 @@ from pathlib import Path
 
 STRIDE = 256
 SV_CONTEXT_LOOKAHEAD_BLOCKS = 64
+MARKDOWN_CONTEXT_LOOKAHEAD_BLOCKS = 8
 PAGE = 192
 LIMIT = 2**20
 OFFSET_CHECKSUM_VERSION = b"utf8-lf-crlf-v3\0"
@@ -1096,11 +1097,28 @@ class Source:
                         size = self.offsets[block + 1] - self.offsets[block]
                         if size <= LIMIT:
                             raw = stream.read(size)
-                            if not any(marker in raw for marker in (b"<!--", b"-->", b"```", b"~~~", b"$$", b"|")):
-                                line += STRIDE
+                            markers = (b"<!--", b"-->", b"```", b"~~~", b"$$", b"|")
+                            if not any(marker in raw for marker in markers):
+                                blocks = 1
+                                # Read ahead over ordinary prose in one operation. Stop
+                                # before the first block containing a possible state
+                                # marker, leaving that block to the line parser.
+                                stop = min(block + MARKDOWN_CONTEXT_LOOKAHEAD_BLOCKS,
+                                           (first - 1) // STRIDE, len(self.offsets) - 1,
+                                           bisect_right(self.offsets, self.offsets[block] + LIMIT) - 1)
+                                if stop > block + 1:
+                                    extra = stream.read(self.offsets[stop] - self.offsets[block + 1])
+                                    hits = [at for marker in markers if (at := extra.find(marker)) >= 0]
+                                    safe_end = (self.offsets[block + 1] + min(hits)
+                                                if hits else self.offsets[stop])
+                                    end_block = bisect_right(self.offsets, safe_end) - 1
+                                    blocks = max(1, end_block - block)
+                                    stream.seek(self.offsets[block + blocks])
+                                line += blocks * STRIDE
                                 table, previous_cells = False, 0
                                 with self._cache_lock:
-                                    self._markdown_block_states[line] = (fence, comment, math, table, previous_cells)
+                                    for checkpoint in range(line - (blocks - 1) * STRIDE, line + 1, STRIDE):
+                                        self._markdown_block_states[checkpoint] = (fence, comment, math, table, previous_cells)
                                 continue
                             stream.seek(-size, os.SEEK_CUR)
                     prefix = stream.readline(64 * 1024)
