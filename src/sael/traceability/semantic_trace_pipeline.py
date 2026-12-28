@@ -45,7 +45,8 @@ def run_searches(ir, search, *, path):
     for query in ir:
         if (not isinstance(query.get('caseId'), str) or not query['caseId']
                 or not isinstance(query.get('role'), str) or not query['role']
-                or query.get('mode') not in MODES or not query.get('symbols')):
+                or query.get('mode') not in MODES or not isinstance(query.get('symbols'), (list, tuple))
+                or not query['symbols'] or any(not isinstance(s, str) or not s for s in query['symbols'])):
             raise TraceError('INVALID_IR_QUERY', str(query))
         key = (query['caseId'], query['role'], tuple(query['symbols']), query['mode'])
         if key in seen:
@@ -73,7 +74,7 @@ def build_traces(runs, sources):
         for c in run.get('candidates', []):
             data = sources.get(c['path'])
             a, b = c['byteStart'], c['byteEnd']
-            if data is None or not 0 <= a < b <= len(data):
+            if (data is None or type(a) is not int or type(b) is not int or not 0 <= a < b <= len(data)):
                 raise TraceError('SPAN_OUT_OF_SOURCE', '%s:%s-%s' % (c['path'], a, b))
             tid = trace_id(case_id, c['role'], c['path'], a, b)
             traces[tid] = dict(traceId=tid, caseId=case_id, role=c['role'], path=c['path'],

@@ -164,6 +164,10 @@ class PipelineLogicTest(unittest.TestCase):
             pipe.build_traces(runs, self.SRC)
         with self.assertRaises(pipe.TraceError):
             pipe.build_traces(runs, {})
+        for start in (False, 0.0, '0'):
+            runs['F01']['candidates'][0].update(byteStart=start, byteEnd=18)
+            with self.subTest(start=start), self.assertRaises(pipe.TraceError):
+                pipe.build_traces(runs, self.SRC)
 
     def test_run_status_unknown_truncated_and_invalid_ir(self):
         search = FakeSearch({('a', 'write'): [(0, 5)]}, truncated={'t'})
@@ -176,6 +180,9 @@ class PipelineLogicTest(unittest.TestCase):
             pipe.run_searches([dict(caseId='X', role='r', symbols=['a'], mode='bogus')], search, path='p')
         with self.assertRaises(pipe.TraceError):
             pipe.run_searches([q('X', 'acceptance', 'a')] * 2, search, path='p')
+        for symbols in ('a', [None], ['']):
+            with self.subTest(symbols=symbols), self.assertRaises(pipe.TraceError):
+                pipe.run_searches([dict(caseId='X', role='r', symbols=symbols, mode='write')], search, path='p')
 
 
 @unittest.skipUnless(find_spec('pyslang'), 'Install project requirements')
