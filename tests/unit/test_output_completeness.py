@@ -56,6 +56,15 @@ class OutputCompletenessTest(unittest.TestCase):
         self.assertEqual(len(r['acceptedKeys']), 1)
         self.assertEqual(len(r['remainingKeys']), 1)
 
+    def test_parseable_unterminated_tail_is_not_accepted(self):
+        text = raw(rec(0), rec(1)).rstrip('\n')
+        result = check_output(self.manifest(2), text, NORMAL)
+        self.assertEqual(result['acceptedKeys'], [tuple(exp(0)[k] for k in KEY_FIELDS)])
+        self.assertEqual(result['quarantined'], [{'line': 2, 'reason': 'UNTERMINATED_RECORD'}])
+        self.assertEqual(result['remainingKeys'], [tuple(exp(1)[k] for k in KEY_FIELDS)])
+        self.assertFalse(result['complete'])
+        self.assertTrue(check_output(self.manifest(2), text + '\n', NORMAL)['complete'])
+
     def test_unknown_finish_not_normal(self):
         r = check_output(self.manifest(1), raw(rec(0)), None)
         self.assertEqual(r['termination'], 'UNKNOWN')

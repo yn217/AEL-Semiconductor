@@ -9,7 +9,7 @@ from ai_structured_output import parse_strict, Reject, Policy
 from collections import Counter
 from hashlib import sha256
 
-CHECKER_VERSION = 'sec012-2'
+CHECKER_VERSION = 'sec012-3'
 SEMANTIC_KINDS = {'TRN-005', 'TRN-006', 'TRN-007', 'TRN-008', 'TRN-012'}
 OPEN_SEMANTIC = {'SUSPECTED_SEMANTIC', 'UNKNOWN'}
 REVIEW_TRANSITIONS = {
@@ -93,8 +93,9 @@ def check_output(manifest, raw_output, finish=None):
         diagnostics.append(_diag('TRN-001', 'UNKNOWN', None, 'FINISH_REASON_UNRECOGNIZED', 'NONE'))
 
     text = raw_output
+    lines = text.split('\n')
     records, observed_keys, returned_count = [], Counter(), 0
-    for no, line in enumerate(text.split('\n'), 1):
+    for no, line in enumerate(lines, 1):
         if not line.strip():
             continue
         try:
@@ -102,6 +103,13 @@ def check_output(manifest, raw_output, finish=None):
         except (ValueError, Reject):
             quarantined.append({'line': no, 'reason': 'SYNTAX'})
             diagnostics.append(_diag('TRN-002', 'CONFIRMED_STRUCTURAL', None, 'BROKEN_RECORD',
+                                     'REQUEUE', line=no))
+            continue
+        # A parseable tail can still be a truncated stream. Only newline-framed
+        # records have a confirmed boundary, even if the provider reports stop.
+        if no == len(lines):
+            quarantined.append({'line': no, 'reason': 'UNTERMINATED_RECORD'})
+            diagnostics.append(_diag('TRN-002', 'CONFIRMED_STRUCTURAL', None, 'UNTERMINATED_RECORD',
                                      'REQUEUE', line=no))
             continue
         returned_count += 1
