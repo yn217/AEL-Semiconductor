@@ -92,6 +92,14 @@ class Interval(unittest.TestCase):
         self.assertEqual(tt.make_interval(self.EVENTS, 'NOPE')['basis'], 'missing_start_event')
         self.assertEqual(tt.make_interval(self.EVENTS, 'S', 'X')['basis'], 'different_transaction_or_instance')
 
+    def test_interval_rejects_duplicate_mixed_origin_and_reversed_end(self):
+        start = ev(id='S', localEdge=10)
+        end = ev(id='F', localEdge=5)
+        self.assertEqual(tt.make_interval([start, end], 'S', 'F')['basis'], 'end_before_start')
+        self.assertEqual(tt.make_interval([start, dict(end, origin='observed')], 'S', 'F')['basis'], 'different_origin')
+        self.assertEqual(tt.make_interval([start, start], 'S')['basis'], 'duplicate_event_id')
+        self.assertEqual(tt.make_interval([dict(start, eventKind='bad')], 'S')['basis'], 'invalid_event')
+
 
 if __name__ == '__main__':
     unittest.main()

@@ -93,6 +93,20 @@ test('selected event is reflected in aria-selected', () => {
   assert.equal(nodes.find(n => n.get('data-event-id') === 'a').get('aria-selected'), 'true')
 })
 
+test('a reset after completion does not interrupt an already completed transaction', () => {
+  const {model}=draw([ev('a','accept',10),ev('d','complete',20),ev('r','reset',30)])
+  const lane=model.lanes.find(l=>l.kind==='transaction')
+  assert.equal(lane.status,'completed_no_response_record')
+  assert.deepEqual(lane.items.filter(i=>i.pattern==='active').map(i=>[i.start,i.end]),[[10,20]])
+})
+
+test('a dump gap prevents a no-response conclusion and profile mismatch is rejected', () => {
+  const {model}=draw([ev('a','accept',10)],{coverage:[{start:0,end:100}],gaps:[{start:15,end:20}]})
+  assert.equal(model.lanes.find(l=>l.kind==='transaction').status,'open_end')
+  const response={snapshotId:'s',profileId:'p',axis:'time',events:[],gaps:[],coverage:[],unplaced:[],excluded:[]}
+  assert.equal(T.acceptTimelineResponse(response,'s','time','other').reason,'profile-mismatch')
+})
+
 test('response from another snapshot or axis is rejected; malformed is invalid', () => {
   const ok = {snapshotId: 's', axis: 'time', events: [], gaps: [], coverage: [], unplaced: [], excluded: []}
   assert.deepEqual(T.acceptTimelineResponse(ok, 's', 'time'), {ok: true})

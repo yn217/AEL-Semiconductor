@@ -412,17 +412,18 @@ class ResponsesAdapter:
                                         "strict": True, "schema": prompt["outputSchema"]}}}
         if self.reasoning_effort is not None:
             payload["reasoning"] = {"effort": self.reasoning_effort}
-        try:
+        def authorize_attempt():
             self._guard_send(allowed_artifacts, body, payload, required=True, manifest=manifest)
-        except (ValueError, security_confidentiality.SendDenied) as exc:
-            return done("blocked", ["send not permitted: " + type(exc).__name__])
+            self.budget.acquire()
         http = urllib.request.Request(
             _endpoint(self.base_url), data=json.dumps(payload).encode("utf-8"),
             headers={"Authorization": "Bearer " + key, "Content-Type": "application/json"}, method="POST")
         try:
             timeout = min(request.timeoutMs / 1000, self.timeout_seconds)
-            with _open_with_retry(http, timeout, self.max_retries, self.budget.acquire) as response:
+            with _open_with_retry(http, timeout, self.max_retries, authorize_attempt) as response:
                 raw = response.read(MAX_OUTPUT_BYTES + 1)
+        except (ValueError, security_confidentiality.SendDenied) as exc:
+            return done("blocked", ["send not permitted: " + type(exc).__name__])
         except urllib.error.HTTPError as exc:
             if exc.code == 429:
                 return done("rate_limited", ["provider returned HTTP 429"])
@@ -575,15 +576,18 @@ class ResponsesAdapter:
         }
         if self.reasoning_effort is not None:
             payload["reasoning"] = {"effort": self.reasoning_effort}
-        self._guard_send([ref.artifact_id for ref, _ in assignment.contexts], payload["input"], payload,
-                         required=True, manifest=_send_manifest(assignment))
+        artifact_ids = [ref.artifact_id for ref, _ in assignment.contexts]
+        manifest = _send_manifest(assignment)
+        def authorize_attempt():
+            self._guard_send(artifact_ids, payload["input"], payload, required=True, manifest=manifest)
+            self.budget.acquire()
         request = urllib.request.Request(
             _endpoint(self.base_url), data=json.dumps(payload).encode("utf-8"),
             headers={"Authorization": "Bearer " + key, "Content-Type": "application/json"},
             method="POST")
         try:
             with _open_with_retry(request, self.timeout_seconds, self.max_retries,
-                                  self.budget.acquire) as response:
+                                  authorize_attempt) as response:
                 if response.status != 200:
                     raise RuntimeError("provider request failed")
                 expected_origin = urllib.parse.urlsplit(self.base_url)
@@ -593,6 +597,8 @@ class ResponsesAdapter:
                         (expected_origin.scheme, expected_origin.netloc)):
                     raise RuntimeError("provider redirected outside its configured HTTPS origin")
                 raw = response.read(MAX_OUTPUT_BYTES + 1)
+        except security_confidentiality.SendDenied:
+            raise
         except urllib.error.HTTPError as exc:
             if exc.code == 429:
                 raise RuntimeError("provider request failed: rate limited") from exc

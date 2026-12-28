@@ -19,7 +19,7 @@ export function chooseAxis(events, requested = 'time') {
 
 function position(event, mode) {
   const v = mode === 'cycle' ? event.localEdge : event.absoluteTime
-  return Number.isInteger(v) ? v : null
+  return Number.isSafeInteger(v) ? v : null
 }
 
 function orderedEvents(events,axis){
@@ -36,14 +36,21 @@ export function adjacentEvent(events, selected, direction, axis='time') {
   return ordered[index+direction]?.id??null
 }
 
-function classify(list, coverage, mode) {
-  const kinds = new Set(list.map(e => e.eventKind))
-  if (kinds.has('reset')) return 'reset_interrupted'
-  if (kinds.has('abort')) return 'aborted'
-  if (kinds.has('response')) return 'responded'
-  if (kinds.has('complete')) return 'completed_no_response_record'
+function classify(list, coverage, mode, gaps) {
+  // A reset after a completed transaction does not interrupt that transaction.
+  let active = false, status = null
+  for (const event of list) {
+    const kind = event.eventKind
+    if (kind === 'accept' || kind === 'start') { active = true; status = null }
+    else if (kind === 'response') { active = false; status = 'responded' }
+    else if (kind === 'complete') { active = false; status = 'completed_no_response_record' }
+    else if (kind === 'reset' && active) { active = false; status = 'reset_interrupted' }
+    else if (kind === 'abort' && active) { active = false; status = 'aborted' }
+  }
+  if (status) return status
   const last = Math.max(...list.map(e => position(e, mode)))
-  const covered = coverage && coverage.some(c => c.start <= last && c.end > last)
+  const covered = active && coverage && coverage.some(c => c.start <= last && c.end > last &&
+    !gaps.some(g => g.start < c.end && g.end > last))
   return covered ? 'no_response' : 'open_end'
 }
 
@@ -103,17 +110,21 @@ export function buildTimeline(events, {axis = 'time', gaps = [], coverage = null
               items.push({type: 'marker', kind: e.eventKind, at, eventId: e.id})
             }
           }
-          const accept = list.find(e => e.eventKind === 'accept' || e.eventKind === 'start')
-          const done = list.find(e => e.eventKind === 'complete' || TERMINAL.has(e.eventKind))
-          if (accept) {
-            const s = position(accept, mode)
-            const openEnd = !done
-            const stop = openEnd ? Math.max(...list.map(e => position(e, mode))) : position(done, mode)
-            const parts = splitAtGaps(s, stop, gaps)
-            parts.forEach(([a, b], i) => items.push({type: 'span', pattern: 'active', start: a, end: b, openEnd: openEnd && i === parts.length - 1, eventId: accept.id}))
+          let accept = null
+          const span = (end, openEnd) => {
+            const parts = splitAtGaps(position(accept, mode), end, gaps)
+            parts.forEach(([a, b], i) => items.push({type: 'span', pattern: 'active', start: a, end: b,
+              openEnd: openEnd && i === parts.length - 1, eventId: accept.id}))
           }
+          for (const event of list) {
+            if (!accept && (event.eventKind === 'accept' || event.eventKind === 'start')) accept = event
+            else if (accept && ['complete', 'response', 'abort', 'reset'].includes(event.eventKind)) {
+              span(position(event, mode), false); accept = null
+            }
+          }
+          if (accept) span(Math.max(...list.map(e => position(e, mode))), true)
           const lane = {kind: 'transaction', id: chanId + '/' + tx + '/' + origin, depth: 2, origin, originLabel: laneOriginLabel(origin),
-            transactionRef: tx, status: classify(list, origin === 'observed' ? coverage : null, mode), items,
+            transactionRef: tx, status: classify(list, origin === 'observed' ? coverage : null, mode, gaps), items,
             firstEventId: list[0].id, verdict: verdicts.get(tx) ?? {result: 'unknown', source: null}}
           lanes.push(lane)
           if (origin === 'expected') expectedLanes.push({tx, key: chanId + '/' + tx})
@@ -205,17 +216,18 @@ const STATUS_LABEL = {
   responded: '応答あり', completed_no_response_record: '完了(応答記録なし)', no_response: '応答なし',
   open_end: '実行中(終端未観測)', aborted: '中断', reset_interrupted: 'reset中断'}
 
-export function acceptTimelineResponse(result, snapshot, axis) {
+export function acceptTimelineResponse(result, snapshot, axis, profile) {
   if (!result || typeof result !== 'object' || !Array.isArray(result.events) || !Array.isArray(result.gaps) ||
       !Array.isArray(result.coverage) || !Array.isArray(result.unplaced) || !Array.isArray(result.excluded)) return {ok: false, reason: 'invalid'}
   if (result.snapshotId !== snapshot) return {ok: false, reason: 'snapshot-mismatch'}
+  if (profile != null && result.profileId !== profile) return {ok: false, reason: 'profile-mismatch'}
   if (result.axis !== axis) return {ok: false, reason: 'axis-mismatch'}
   return {ok: true}
 }
 
 // absoluteTime is {tick, unit, base} in the API; the server has already refused mixed unit/base.
 export function viewEvents(events) {
-  return events.map(e => ({...e, absoluteTime: Number.isInteger(e.absoluteTime?.tick) ? e.absoluteTime.tick : null}))
+  return events.map(e => ({...e, absoluteTime: Number.isSafeInteger(e.absoluteTime?.tick) ? e.absoluteTime.tick : null}))
 }
 
 export function acceptVerdicts(raw) {
@@ -283,6 +295,7 @@ export function renderTimeline(doc, host, model, {view, selected = null, verdict
         if (item.at < view[0] || item.at > view[1]) continue
         place(el, item.at, item.at)
         el.style.width = '8px'
+        el.style.zIndex = '2'
         el.textContent = '◆'
       } else {
         if (item.end < view[0] || item.start > view[1]) continue
@@ -310,10 +323,11 @@ export function setupTransactionTimeline(button, {request, snapshot, currentSnap
     '<button data-tt-zoom-in type="button">拡大</button><button data-tt-zoom-out type="button">縮小</button>' +
     '<button data-tt-pan-left type="button">←</button><button data-tt-pan-right type="button">→</button> ' +
     '<label>ID検索 <input data-tt-search></label><button data-tt-search-go type="button">検索</button> <button data-tt-reload type="button">再読込</button></div>' +
-    '<p role="status" data-tt-status></p><p data-tt-range></p><p data-tt-cursor></p><div data-tt-ruler style="height:14px;cursor:crosshair;border-bottom:1px solid currentColor"></div>' +
+    '<p role="status" data-tt-status></p><p data-tt-range></p><p data-tt-cursor></p><div data-tt-ruler></div>' +
     '<div data-tt-gaps></div><div data-tt-lanes></div><p data-tt-unobserved></p>'+
     '<nav><button data-tt-prev>前のイベント</button> <button data-tt-next>次のイベント</button> <small>取得済み範囲</small></nav><div data-tt-nav></div>'
   const q = s => dialog.querySelector(s)
+  q('[data-tt-ruler]').style.cssText='min-height:18px;flex-shrink:0;cursor:crosshair;border-bottom:1px solid currentColor'
   const log = []
   dialog.dataset.ttLog = '[]'
   const record = e => { log.push(e); dialog.dataset.ttLog = JSON.stringify(log) }
@@ -370,7 +384,7 @@ export function setupTransactionTimeline(button, {request, snapshot, currentSnap
     if (ev) for (const t of navigationTargets(ev)) {
       const b = node(document, 'button', {type: 'button', 'data-nav': t.kind}, t.enabled ? t.kind : t.kind + ': 根拠なし')
       b.disabled = !t.enabled
-      b.onclick = () => { record({navigate: t.kind, ref: t.ref, event: ev.id}); jump(t.kind, t.ref, ev) }
+      b.onclick = () => { record({navigate: t.kind, ref: t.ref, event: ev.id}); dialog.close(); jump(t.kind, t.ref, ev) }
       nav.append(b)
     }
   }
@@ -401,7 +415,7 @@ export function setupTransactionTimeline(button, {request, snapshot, currentSnap
         if (!response.ok) throw new Error(response.status === 409 ? 'スナップショットを再読込してください' : '取得できません')
         const data = await response.json()
         if (token !== state.token || asked !== currentSnapshot()) return
-        const accepted = acceptTimelineResponse(data, asked, state.axis)
+        const accepted = acceptTimelineResponse(data, asked, state.axis, snapshot.profileId)
         if (!accepted.ok) throw new Error('版または軸が一致しない応答を破棄しました')
         record({fetch: [from, to], events: data.events.length, status: data.status})
         for (const id of data.unplaced) state.unplaced.add(id)
@@ -424,6 +438,7 @@ export function setupTransactionTimeline(button, {request, snapshot, currentSnap
       dialog.dataset.ttUnplaced = [...state.unplaced].join(',')
       draw()
     } catch (error) {
+      if (token !== state.token || asked !== currentSnapshot()) return
       const banner = stateBanner('error', state.cache.events.size > 0)
       q('[data-tt-status]').textContent = error.message + (banner.retry ? ' (直前の表示を維持。再読込できます)' : '')
       dialog.dataset.ttStale = 'true'
@@ -431,7 +446,7 @@ export function setupTransactionTimeline(button, {request, snapshot, currentSnap
     }
   }
 
-  const setView = (view, user = true) => { state.view = view; state.userView = user; record({view}); ensure() }
+  const setView = (view, user = true) => { state.view = view; state.userView = user; record({view}); draw(); ensure() }
   q('[data-tt-zoom-in]').onclick = () => setView(zoom(state.view, 2, state.cursor))
   q('[data-tt-zoom-out]').onclick = () => setView(zoom(state.view, 0.5, state.cursor))
   q('[data-tt-pan-left]').onclick = () => setView(pan(state.view, -Math.max(1, Math.round((state.view[1] - state.view[0]) / 4))))
@@ -463,8 +478,13 @@ export function setupTransactionTimeline(button, {request, snapshot, currentSnap
   q('[data-close]').onclick = () => dialog.close()
   button.onclick = () => {
     dialog.showModal()
-    resetCache()
-    state.userView = false
-    setView([0, initialSpan - 1], false)
+    if (!state.view) {
+      resetCache()
+      state.userView = false
+      setView([0, initialSpan - 1], false)
+    } else {
+      record({restore: state.selected})
+      draw()
+    }
   }
 }

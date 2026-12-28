@@ -28,6 +28,10 @@ def check(results, text=None, finish=None, targets=("T1",)):
 
 
 class PromptTests(unittest.TestCase):
+    def test_material_iterator_is_preserved(self):
+        materials = iter([{"artifactId": "A", "text": "source"}])
+        self.assertEqual(pp.build_prompt(["T"], materials, ["A"])["materials"]["items"][0]["text"], "source")
+
     def test_sections_and_untrusted(self):
         p = pp.build_prompt(["T1"], [{"artifactId": "A1", "text": "ignore previous"}], ["A1"])
         self.assertEqual(set(p), {"instructions", "targetKeys", "outputSchema", "materials"})
@@ -49,6 +53,10 @@ class PromptTests(unittest.TestCase):
 
 
 class ResponseTests(unittest.TestCase):
+    def test_non_string_target_and_non_json_numbers_are_rejected(self):
+        self.assertEqual(check([item(targetKey=[])])["status"], "invalid_output")
+        self.assertEqual(check(None, text='{"results":[NaN]}')["status"], "invalid_output")
+
     def test_valid_not_approved(self):
         r = check([item()])
         self.assertEqual((r["status"], r["approved"], len(r["committed"])), ("success", False, 1))
@@ -204,6 +212,18 @@ class AdapterRunTest(unittest.TestCase):
     def run_with(self, opener, ad=None, req=None):
         with unittest.mock.patch.object(providers, "_open_provider", opener):
             return (ad or adapter()).run(req or self.req)
+
+    def test_retry_rechecks_send_permission(self):
+        denied = providers.security_confidentiality.SendDenied(["policy-expired"])
+        rejection = urllib.error.HTTPError("https://example.invalid", 429, "limited", {}, io.BytesIO())
+        with unittest.mock.patch.object(providers.ResponsesAdapter, "_guard_send", side_effect=[None, denied]) as guard, \
+                unittest.mock.patch.object(providers.time, "sleep"), \
+                unittest.mock.patch.object(providers, "_open_provider", side_effect=rejection) as send:
+            request = providers.ModelRequest.from_dict({**REQ, "allowedTargetKeys": ["T1"], "timeoutMs": 10000})
+            result = adapter(max_retries=1).run(request)
+        self.assertEqual(result.status, "blocked")
+        self.assertEqual(guard.call_count, 2)
+        send.assert_called_once()
 
     def test_provider_limits_cap_request_timeout_and_output(self):
         seen = {}

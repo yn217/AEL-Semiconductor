@@ -134,6 +134,8 @@ def transition_decision(item, new_status, actor=None, *, rationale=None):
         raise ValueError(f'unknown status: {new_status}')
     if new_status == 'decided' and not actor:
         raise DecisionActorError('decided requires designer decision actor')
+    if new_status != 'decided' and actor is not None:
+        raise ValueError('decision actor is only allowed for a decided item')
     if 'status' not in item:
         if new_status == 'decided' and not (isinstance(actor, dict) and actor.get('kind') == 'designer' and _text(actor.get('id'))):
             raise DecisionActorError('decided requires a designer decision actor')
@@ -159,6 +161,35 @@ def transition_decision(item, new_status, actor=None, *, rationale=None):
     if errors:
         raise ValueError('; '.join(errors))
     return result
+
+
+def decision_register(chapters):
+    """Collect chapter decisions without treating a proposal or deferral as a decision."""
+    entries, conflicts, diagnostics = {}, set(), []
+    for chapter_key, chapter in chapters.items():
+        if not isinstance(chapter, dict):
+            continue
+        decisions = chapter.get('decisions', [])
+        if not isinstance(decisions, list):
+            diagnostics.append(f'{chapter_key}: decisions must be a list')
+            continue
+        for item in decisions:
+            errors = validate_decision(item)
+            if errors:
+                diagnostics.extend(f'{chapter_key}: {error}' for error in errors)
+                continue
+            ident = item['id']
+            if ident in entries:
+                if entries[ident]['decision'] != item:
+                    conflicts.add(ident)
+                entries[ident]['chapterRefs'].append(chapter_key)
+            else:
+                entries[ident] = dict(decision=item, chapterRefs=[chapter_key])
+    diagnostics.extend(f'{ident}: conflicting decision records' for ident in sorted(conflicts))
+    unresolved = [ident for ident, entry in entries.items()
+                  if ident in conflicts or entry['decision']['status'] != 'decided']
+    return dict(entries=entries, unresolved=unresolved, conflicts=sorted(conflicts), diagnostics=diagnostics,
+                complete=not unresolved and not diagnostics)
 
 
 def validate_chapter_draft(draft):
@@ -234,6 +265,10 @@ def judge_item(entry, source_unit_ids=None):
             return {"status": INVALID, "diagnostics": ["confirmed_without_source_ref"]}
         if source_unit_ids is not None and any(ref not in source_unit_ids for ref in refs):
             return {"status": INVALID, "diagnostics": ["source_ref_not_in_inventory"]}
+        if isinstance(source_unit_ids, dict) and any(
+                isinstance(source_unit_ids[ref], dict) and source_unit_ids[ref].get("fetched") is not True
+                for ref in refs):
+            return {"status": UNKNOWN, "diagnostics": ["source_not_fetched"]}
         return {"status": CONFIRMED, "sourceUnitRefs": refs, "diagnostics": []}
     return {"status": UNKNOWN, "diagnostics": ["unresolved" if status in (None, "tbd", UNKNOWN) else "unsupported_status"]}
 
@@ -260,12 +295,20 @@ def judge_chapter(chapter_key, draft=None, source_unit_ids=None):
             "draftExists": draft is not None, "unexpectedItems": extra}
 
 
-def judge_all_chapters(drafts, source_unit_ids=None):
+def judge_all_chapters(drafts, source_unit_ids=None, applicability=None):
     """AUT-D01: 全9章の適用判断記録。draftのない章も unjudged として必ず載せる。"""
     drafts = drafts or {}
     unknown_keys = sorted(set(drafts) - set(CHAPTER_TEMPLATE))
-    chapters = [judge_chapter(k, drafts.get(k), source_unit_ids) for k in CHAPTER_TEMPLATE]
-    complete = all(c["state"] == "confirmed" for c in chapters) and not unknown_keys
+    chapters = []
+    for key in CHAPTER_TEMPLATE:
+        decision = (applicability or {}).get(key)
+        if isinstance(decision, dict) and decision.get("applicable") is False:
+            reason = _stripped(decision.get("reason"))
+            chapters.append(dict(chapterKey=key, state=NOT_APPLICABLE if reason else INVALID,
+                                 reason=reason, items={}, draftExists=key in drafts, unexpectedItems=[]))
+        else:
+            chapters.append(judge_chapter(key, drafts.get(key), source_unit_ids))
+    complete = all(c["state"] in (CONFIRMED, NOT_APPLICABLE) for c in chapters) and not unknown_keys
     return {"templateVersion": TEMPLATE_VERSION, "chapters": chapters,
             "unknownChapterKeys": unknown_keys, "complete": complete}
 
@@ -278,10 +321,13 @@ def build_chapter_tasks(plan, shared_terminology, shared_interface, template_ver
     """章ごとに独立タスクを作り、用語と共通I/Fの版(digest)を全タスクで同一に固定する。"""
     if template_version != TEMPLATE_VERSION:
         raise ValueError(f"unsupported chapter template version: {template_version!r}")
+    applicability = chapter_applicability(plan) if isinstance(plan, dict) else None
+    plan_id = plan["id"] if isinstance(plan, dict) else plan
     pinned = {"terminologyDigest": _digest(shared_terminology),
               "sharedInterfaceDigest": _digest(shared_interface),
               "chapterTemplateVersion": template_version}
-    return [{"id": f"{plan}:{key}", "chapterKey": key, "requiredItems": list(items), **pinned}
+    return [{"id": f"{plan_id}:{key}", "chapterKey": key, "requiredItems": list(items), **pinned,
+             **({"applicability": applicability[key]} if applicability is not None else {})}
             for key, items in CHAPTER_TEMPLATE.items()]
 
 
@@ -480,8 +526,10 @@ def plan_completion(plan, chapter_results, *, source_units=None):
         actor = result.get('reviewActor') or {}
         return (result.get('state') == 'approved' and isinstance(actor, dict) and actor.get('kind') == 'designer'
                 and _text(actor.get('id')) and judge_chapter(key, result, unit_ids)['state'] == CONFIRMED)
-    complete = not validate_plan(plan) and inventory['complete'] and all(approved(k) for k in CHAPTER_TEMPLATE)
-    return {"complete": complete, "states": states, 'inventory': inventory}
+    decisions = decision_register(chapter_results or {})
+    complete = (not validate_plan(plan) and inventory['complete'] and decisions['complete']
+                and all(approved(k) for k in CHAPTER_TEMPLATE))
+    return {"complete": complete, "states": states, 'inventory': inventory, 'decisions': decisions}
 
 
 def resume_run(state, interrupted_after):
@@ -511,13 +559,19 @@ def check_evidence(candidate, source_index, *, snapshot_id=None, profile_id=None
 
 
 def chapter_applicability(plan):
-    judged = plan.get("chapterApplicability") or {}
+    judged = plan.get("chapterApplicability")
+    if judged is None:
+        judged = {}
+    if not isinstance(judged, dict) or any(key not in CHAPTER_TEMPLATE for key in judged):
+        raise ValueError("chapterApplicability: unknown chapter or invalid object")
     result = {}
     for key in CHAPTER_TEMPLATE:
         entry = judged.get(key)
         if entry is None:
             result[key] = {"applicable": True, "reason": ""}
             continue
+        if not isinstance(entry, dict):
+            raise ValueError(f"{key}: applicability object required")
         applicable, reason = entry.get("applicable"), _stripped(entry.get("reason"))
         if not isinstance(applicable, bool) or (not applicable and not reason):
             raise ValueError(f"{key}: applicable bool required; not applicable needs a reason")
@@ -578,16 +632,24 @@ def apply_source_diff(diff, approvals):
 PENDING_STAGES = ('independent_review', 'human_review')
 
 
-def evaluate_harness(plan, source_units, drafts, *, snapshot_id, profile_id, reviews=None, references=None):
+def evaluate_harness(plan, source_units, drafts, *, snapshot_id, profile_id, reviews=None, references=None,
+                     chapter_checks=None, applicability=None):
     """Evaluate a pinned candidate package without publishing or approving it.
 
     reviews: {chapterKey: integrate_reviews result}; missing or partial reviews leave the run pending.
     references: {chapterKey: [target chapterKey, ...]} for the cross-chapter check.
+    chapter_checks and applicability are optional sidecar records for the template assessment.
     """
     units, drafts = list(source_units), list(drafts)
     inventory = inventory_status(units)
     source_index = {u['id']: u for u in units}
     errors, chapters = [], {}
+    try:
+        applicability = chapter_applicability(dict(plan, chapterApplicability=applicability)
+                                               if applicability is not None else plan)
+    except ValueError as exc:
+        errors.append(str(exc))
+        applicability = {}
 
     def candidates_of(draft):
         return [c for c in (draft.get('requirementCandidates') or []) if isinstance(c, dict)]
@@ -629,7 +691,7 @@ def evaluate_harness(plan, source_units, drafts, *, snapshot_id, profile_id, rev
 
     def chapter_generation_stage():
         for key in CHAPTER_TEMPLATE:
-            if key not in chapters:
+            if key not in chapters and applicability.get(key, {}).get('applicable') is not False:
                 errors.append(f'missing chapter draft: {key}')
 
     def reference_type_check_stage():
@@ -666,15 +728,25 @@ def evaluate_harness(plan, source_units, drafts, *, snapshot_id, profile_id, rev
     })
     if pipeline['error'] not in (None, 'no handler registered') and pipeline['failedStage'] not in PENDING_STAGES:
         errors.append(f"{pipeline['failedStage']}: {pipeline['error']}")
-    judgements = judge_all_chapters(chapters, set(source_index))
+    checks = {} if chapter_checks is None else chapter_checks
+    if not isinstance(checks, dict) or any(k not in CHAPTER_TEMPLATE for k in checks):
+        errors.append('chapterChecks: unknown chapter or invalid object')
+        checks = {}
+    assessment_drafts = {key: dict(draft, items=checks.get(key, draft.get('items')))
+                         for key, draft in chapters.items()}
+    judgements = judge_all_chapters(assessment_drafts, source_index, applicability)
+    decisions = decision_register(chapters)
+    errors.extend(decisions['diagnostics'])
     for chapter in judgements['chapters']:
         if chapter['state'] == INVALID:
             errors.append(f"{chapter['chapterKey']}: invalid item judgement")
     unjudged = [c['chapterKey'] for c in judgements['chapters'] if c['state'] in (UNKNOWN, 'unjudged')]
-    missing = [key for key in CHAPTER_TEMPLATE if key not in chapters]
+    missing = [key for key in CHAPTER_TEMPLATE if key not in chapters
+               and applicability.get(key, {}).get('applicable') is not False]
     widths = check_interface_widths(chapters.values())
     return dict(state='blocked' if errors or not inventory['complete'] or missing or widths else 'awaiting_review',
                 inventory=inventory, missingChapters=missing, diagnostics=errors, interfaceConflicts=widths,
+                chapterApplicability=applicability, templateAssessment=judgements, decisionRegister=decisions,
                 unjudgedChapters=unjudged, published=False,
                 pipeline=dict(completed=pipeline['completed'], pendingStage=next_stage(pipeline['completed'])))
 
@@ -689,6 +761,8 @@ if __name__ == '__main__':
     args = parser.parse_args()
     package = json.loads(args.package.read_text(encoding='utf-8'))
     result = evaluate_harness(package['plan'], package['sourceUnits'], package['drafts'],
-                              snapshot_id=args.snapshot, profile_id=args.profile)
+                              snapshot_id=args.snapshot, profile_id=args.profile,
+                              chapter_checks=package.get('chapterChecks'),
+                              applicability=package.get('chapterApplicability'))
     print(json.dumps(result, ensure_ascii=False, indent=2))
     raise SystemExit(1 if result['state'] == 'blocked' else 0)
