@@ -131,9 +131,10 @@ def _check(tree, types, diags):
     elif kind in ('case_eq', 'case_ne'):
         ok, result = left[0] == 'Bits' and left == right, BOOL
     else:
-        ok = left == right or {left, right} == {LIT, UINT}
-        if kind in ('lt', 'le', 'gt', 'ge') and BOOL in (left, right):
-            ok = False
+        if kind in ('lt', 'le', 'gt', 'ge'):
+            ok = {left, right} <= {UINT, LIT}
+        else:
+            ok = left == right or {left, right} == {LIT, UINT}
         result = BOOL
     if not ok:
         diags.append(_diag('typecheck', 'type_mismatch',
@@ -249,6 +250,9 @@ def check_rule_program_json(text):
     except _DuplicateKey as error:
         return dict(status='rejected', stage='parse',
                     diagnostics=[_diag('parse', 'duplicate_key', 'Duplicate key: %s' % error.args[0])])
+    except RecursionError:
+        return dict(status='rejected', stage='parse',
+                    diagnostics=[_diag('parse', 'limit', 'JSON nesting exceeds the parser budget')])
     except ValueError:
         return dict(status='rejected', stage='parse',
                     diagnostics=[_diag('parse', 'invalid_json', 'RuleProgram is not valid JSON')])

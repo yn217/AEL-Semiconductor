@@ -87,7 +87,8 @@ class RuleProgramTest(unittest.TestCase):
 
     def test_type_mismatches(self):
         for cond in ('rst && occ', 'bit && rst', 'data == bit', 'occ == data', 'rst == occ',
-                     'rst < full', '!occ', '~rst', "data === occ", 'data == 1', 'rst + occ == occ'):
+                     'rst < full', '!occ', '~rst', "data === occ", 'data == 1', 'rst + occ == occ',
+                     'data < data', 'bit >= bit'):
             with self.subTest(cond=cond):
                 result = check_rule_program(program(condition=cond))
                 self.assertEqual(result['stage'], 'typecheck')
@@ -173,6 +174,9 @@ class RuleProgramTest(unittest.TestCase):
             json.dumps(binding('Bool')), json.dumps(binding('Bool')))
         self.assertEqual(codes(check_rule_program_json(text)), ['duplicate_key'])
         self.assertEqual(check_rule_program_json(json.dumps(BASE))['status'], 'ok')
+
+    def test_deep_json_nesting_is_reported_not_raised(self):
+        self.assertEqual(codes(check_rule_program_json('[' * 100000)), ['limit'])
 
 
 if __name__ == '__main__':
