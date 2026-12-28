@@ -74,10 +74,12 @@ class ExtD(unittest.TestCase):
                    snapshotId="S", profileId="P", artifactRef=ref, selectionKind="time_range", cause="user",
                    selectionPayload=dict(elementId="q", coordinate=dict(kind="absolute", unit="ns", start=2, end=4)))
         state = dict(snapshotId="S", profileId="P", artifactDigest=ref["revisionDigest"], timeUnit="ps")
-        result = api().resolve_selection(msg, state, manifest, {})
+        result = api().resolve_selection(msg, state, manifest, {"q": "local-q"})
         self.assertEqual(result["candidates"], [dict(kind="absolute", unit="ps", start=2000, end=4000)])
+        self.assertEqual(result["signalTarget"], "local-q")
+        self.assertEqual(api().resolve_selection(msg, state, manifest, {})["status"], "missing")
         manifest["coordinateKinds"] = ["localEdge"]
-        self.assertEqual(api().resolve_selection(msg, state, manifest, {})["status"], "unsupported")
+        self.assertEqual(api().resolve_selection(msg, state, manifest, {"q": "local-q"})["status"], "unsupported")
 
     def test_d01_stale_digest_not_followed(self):
         ok = resolve(message())

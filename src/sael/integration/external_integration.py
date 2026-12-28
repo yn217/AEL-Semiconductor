@@ -6,6 +6,7 @@ from __future__ import annotations
 import hashlib
 import itertools
 import json
+from copy import deepcopy
 
 STATES = ("resolved", "ambiguous", "missing", "stale", "unsupported", "offline")
 KINDS = ("instance", "port", "net", "signal_slice", "time_range", "diagram_element")
@@ -14,9 +15,10 @@ SERIES = frozenset(("expected", "observed"))
 
 def check_capability(manifest, selection_kind):
     """Step 1. Unknown kind or kind not declared by the tool -> unsupported."""
-    if not manifest or selection_kind not in KINDS:
+    if not isinstance(manifest, dict) or selection_kind not in KINDS:
         return "unsupported"
-    return "resolved" if selection_kind in (manifest.get("selectionKinds") or []) else "unsupported"
+    kinds = manifest.get("selectionKinds")
+    return "resolved" if isinstance(kinds, (list, tuple)) and selection_kind in kinds else "unsupported"
 
 
 def artifact_version_matches(artifact_ref, profile_id, digest):
@@ -31,7 +33,14 @@ def resolve_ids(artifact_ref, snapshot_id, profile_id, digest, id_map, external_
     """Steps 2-3. Pinned artifact must match the current profile and digest; id_map maps external ID -> local IDs."""
     if not artifact_version_matches(artifact_ref, profile_id, digest):
         return {"state": "stale", "candidates": []}
-    cands = list((id_map or {}).get(external_id, []))
+    if not isinstance(external_id, str) or not external_id or not isinstance(id_map, dict):
+        return {"state": "missing", "candidates": []}
+    values = id_map.get(external_id, [])
+    if isinstance(values, str):
+        values = [values]
+    if not isinstance(values, (list, tuple)) or any(not isinstance(v, str) or not v.strip() for v in values):
+        return {"state": "missing", "candidates": []}
+    cands = list(dict.fromkeys(values))
     if not cands:
         return {"state": "missing", "candidates": []}
     if len(cands) > 1:
@@ -41,25 +50,38 @@ def resolve_ids(artifact_ref, snapshot_id, profile_id, digest, id_map, external_
 
 def may_auto_follow(follow_on, msg_snapshot, msg_profile, artifact_ref, cur_snapshot, cur_profile, cur_digest, mapping_approved):
     """All conditions required; none is inferred."""
-    return bool(follow_on and mapping_approved and msg_snapshot == cur_snapshot and msg_profile == cur_profile
+    return bool(follow_on is True and mapping_approved is True and isinstance(artifact_ref, dict)
+                and all(isinstance(v, str) and v.strip() for v in (msg_snapshot, msg_profile, cur_snapshot,
+                                                                   cur_profile, cur_digest))
+                and msg_snapshot == cur_snapshot and msg_profile == cur_profile
                 and artifact_ref.get("profileId") == cur_profile and artifact_ref.get("revisionDigest") == cur_digest)
 
 
 def _selection_key(message):
     """Use the full hierarchy when supplied so equal leaf IDs cannot be merged."""
     payload = message.get("selectionPayload") or {}
+    if not isinstance(payload, dict):
+        return None
     path = payload.get("path", payload.get("pathSegments"))
     if path is not None:
         if isinstance(path, list) and path and all(isinstance(part, str) and part and "/" not in part for part in path):
-            return "/".join(path)
-        return path if isinstance(path, str) and path else None
+            key = "/".join(path)
+        elif isinstance(path, str) and path:
+            key = path
+        else:
+            return None
+        if message.get("selectionKind") in ("port", "net", "signal_slice"):
+            element = payload.get("elementId")
+            return key + "/" + element if isinstance(element, str) and element and "/" not in element else None
+        return key
     return payload.get("elementId")
 
 
 class SyncSession:
-    def __init__(self, snapshot_id, profile_id, digest, manifest=None):
+    def __init__(self, snapshot_id, profile_id, digest, manifest=None, *, active_domain=None, time_unit=None):
         self.snapshot_id, self.profile_id, self.digest = snapshot_id, profile_id, digest
         self.manifest = manifest
+        self.active_domain, self.time_unit = active_domain, time_unit
         self.online = True
         self.follow = False
         self.mapping_approved = False
@@ -70,10 +92,52 @@ class SyncSession:
         self._reflected = set()    # correlationTokens whose reflection was already processed
         self._handled = set()      # messageIds already processed
         self._choices = []
+        self._choice_context = None
+        self._choice_targets = {}
+        self._active_token = None
+        self._active_message = None
+
+    def _clear_choices(self):
+        self._choices = []
+        self._choice_context = None
+        self._choice_targets = {}
+
+    def _context(self):
+        return self.snapshot_id, self.profile_id, self.digest, self.selection_epoch
+
+    def _offer_choices(self, candidates, targets=None):
+        self._choices = list(candidates)
+        self._choice_context = self._context()
+        self._choice_targets = dict(targets or {})
+
+    def _resolve_message(self, message, id_map, manifest):
+        if message.get("selectionKind") == "time_range":
+            payload = message.get("selectionPayload") or {}
+            if not isinstance(payload, dict):
+                return dict(state="unsupported", candidates=[])
+            signal = resolve_ids(message.get("artifactRef"), self.snapshot_id, self.profile_id, self.digest,
+                                 id_map, payload.get("elementId"))
+            if signal["state"] not in ("resolved", "ambiguous"):
+                return signal
+            current = dict(snapshotId=self.snapshot_id, profileId=self.profile_id, artifactDigest=self.digest,
+                           activeDomain=self.active_domain, timeUnit=self.time_unit)
+            # Check the coordinate independently of the choice of signal.
+            probe_map = dict(id_map, **{payload["elementId"]: signal["candidates"][0]})
+            resolved = resolve_selection(message, current, manifest, probe_map, False)
+            if resolved["status"] != "resolved":
+                return dict(state=resolved["status"], candidates=[])
+            targets = {s: dict(signalId=s, coordinate=resolved["candidates"][0]) for s in signal["candidates"]}
+            if signal["state"] == "ambiguous":
+                return dict(state="ambiguous", candidates=signal["candidates"], targets=targets)
+            return dict(state="resolved", candidates=[next(iter(targets.values()))])
+        return resolve_ids(message.get("artifactRef"), self.snapshot_id, self.profile_id, self.digest,
+                           id_map, _selection_key(message))
 
     def local_selection_changed(self):
         self.selection_epoch = next(self._epoch)
-        self._choices = []
+        self._clear_choices()
+        self._active_token = None
+        self._active_message = None
         return self.selection_epoch
 
     def request_selection(self, token):
@@ -83,6 +147,7 @@ class SyncSession:
 
     def disconnect(self):
         self.online = False
+        self._clear_choices()
 
     def reconnect(self):
         self.online = True
@@ -100,11 +165,24 @@ class SyncSession:
         def stop(state, **extra):
             return dict(state=state, overlay=self.overlay, fire=False, **extra)
 
+        if not isinstance(message, dict):
+            return stop("unknown", reason="invalid_message")
+        message = deepcopy(message)
+        id_map = deepcopy(id_map)
         if not self.online:
             return stop("offline")
         token = message.get("correlationToken")
-        if not isinstance(token, str) or not token or message.get("cause") == "programmatic" or token in self._emitted:
+        if not isinstance(token, str) or not token.strip() or message.get("cause") == "programmatic" or token in self._emitted:
             return stop("ignored", reason="programmatic_or_duplicate")
+        if (message.get("cause") != "user" or not isinstance(message.get("messageId"), str)
+                or not message["messageId"].strip()):
+            return stop("unknown", reason="invalid_message")
+        if token != self._active_token:
+            self.local_selection_changed()
+            self._active_token = token
+            self._active_message = deepcopy(message)
+        elif message != self._active_message:
+            return stop("stale", reason="correlation_token_reused")
         epoch = self.selection_epoch
         context = (self.snapshot_id, self.profile_id, self.digest)
 
@@ -119,7 +197,13 @@ class SyncSession:
                 return stop("discarded", reason="selection_changed")
             if not isinstance(capability, dict) or check_capability(capability, message.get("selectionKind")) != "resolved":
                 return stop("unsupported")
+            if message.get("type") == "SelectionMessage":
+                contract = negotiate_selection(capability, message, {})
+                if contract["status"] != "resolved":
+                    return stop(contract["status"], diagnostics=contract.get("diagnostics", []))
             ref = message.get("artifactRef") or {}
+            if not isinstance(ref, dict):
+                return stop("unknown", reason="invalid_reference")
             if (not capability.get("toolId") or ref.get("toolId") != capability["toolId"]
                     or not ref.get("artifactId") or not capability.get("toolVersion")
                     or not capability.get("contractVersion")):
@@ -130,20 +214,22 @@ class SyncSession:
             if changed():
                 return stop("discarded", reason="selection_changed")
             if not isinstance(artifact, dict) or any(artifact.get(k) != ref.get(k) for k in
-                    ("toolId", "artifactId", "profileId", "revisionDigest")):
+                    ("toolId", "artifactId", "profileId", "revisionDigest", "kind", "sourceMapDigest") if k in ref):
                 return stop("stale")
             if (message.get("snapshotId"), message.get("profileId")) != context[:2]:
                 return stop("stale")
-            resolved = resolve_ids(artifact, *context, id_map, _selection_key(message))
+            resolved = self._resolve_message(message, id_map, capability)
             if resolved["state"] != "resolved":
-                self._choices = resolved["candidates"] if resolved["state"] == "ambiguous" else []
+                self._clear_choices()
+                if resolved["state"] == "ambiguous":
+                    self._offer_choices(resolved["candidates"], resolved.get("targets"))
                 return stop(resolved["state"], candidates=resolved["candidates"])
             if not may_auto_follow(self.follow, *context[:2], artifact, *context, self.mapping_approved):
                 return stop("resolved", candidates=resolved["candidates"], needsUserAction=True)
             # Remember the epoch before making the request. A later response cannot replace it.
             if token in self._emitted:
                 return stop("ignored", reason="duplicate")
-            self.manifest = capability
+            self.manifest = deepcopy(capability)
             self.request_selection(token)
             response = await transport.request_selection(message, resolved["candidates"][0])
             if not self.online:
@@ -162,17 +248,22 @@ class SyncSession:
 
     def on_message(self, msg, id_map, request_epoch=None):
         """Inbound SelectionMessage. Never emits a new request (no re-fire)."""
+        if not isinstance(msg, dict) or any(not isinstance(msg.get(k), str) or not msg[k].strip()
+                                            for k in ("messageId", "correlationToken", "cause")):
+            return {"state": "unknown", "reason": "invalid_message", "fire": False, "overlay": self.overlay}
         if not self.online:
             return {"state": "offline", "overlay": self.overlay, "fire": False}
         if msg.get("messageId") in self._handled:
             return {"state": "ignored", "reason": "duplicate", "fire": False}
+        self._clear_choices()
+        if msg.get("cause") not in ("user", "programmatic"):
+            return {"state": "unknown", "reason": "unknown_cause", "fire": False, "overlay": self.overlay}
         self._handled.add(msg.get("messageId"))
         token = msg.get("correlationToken")
         is_echo = token in self._emitted
         if is_echo:
             if token in self._reflected:
                 return {"state": "ignored", "reason": "reflected", "fire": False, "overlay": self.overlay}
-            self._reflected.add(token)
             epoch = self._emitted[token]
             if epoch != self.selection_epoch or (request_epoch is not None and request_epoch != epoch):
                 return {"state": "discarded", "reason": "selection_changed", "fire": False}
@@ -184,14 +275,27 @@ class SyncSession:
         if msg.get("snapshotId") != self.snapshot_id or msg.get("profileId") != self.profile_id:
             return {"state": "stale", "fire": False, "overlay": self.overlay}
         ref = msg.get("artifactRef") or {}
-        ext_id = _selection_key(msg)
-        r = resolve_ids(ref, self.snapshot_id, self.profile_id, self.digest, id_map, ext_id)
-        self._choices = r["candidates"] if r["state"] == "ambiguous" else []
+        if not isinstance(ref, dict) or (self.manifest and self.manifest.get("toolId")
+                                         and ref.get("toolId") != self.manifest["toolId"]):
+            return {"state": "stale", "fire": False, "overlay": self.overlay}
+        if msg.get("type") == "SelectionMessage":
+            contract = negotiate_selection(self.manifest, msg, {})
+            if contract["status"] != "resolved":
+                return {"state": contract["status"], "fire": False, "overlay": self.overlay}
+        if not is_echo and msg.get("cause") == "user":
+            self.local_selection_changed()
+        r = self._resolve_message(msg, id_map, self.manifest)
+        if is_echo:
+            self._reflected.add(token)
+        if r["state"] == "ambiguous":
+            self._offer_choices(r["candidates"], r.get("targets"))
         out = {"state": r["state"], "candidates": r["candidates"], "fire": False, "overlay": self.overlay}
         if r["state"] == "resolved":
             if may_auto_follow(self.follow, msg.get("snapshotId"), msg.get("profileId"), ref,
                                           self.snapshot_id, self.profile_id, self.digest, self.mapping_approved):
                 self.overlay = {"target": r["candidates"][0], "cause": "programmatic"}
+                if msg.get("type") == "SelectionMessage":
+                    self.overlay["selectionPayload"] = deepcopy(msg.get("selectionPayload"))
                 out["overlay"] = self.overlay
             else:
                 out["needsUserAction"] = True
@@ -199,10 +303,11 @@ class SyncSession:
 
     def choose_candidate(self, candidate):
         """User picks from the ambiguous list."""
-        if candidate not in self._choices:
+        if not self.online or self._choice_context != self._context() or candidate not in self._choices:
             raise ValueError("candidate was not offered by the current mapping")
-        self._choices = []
-        self.overlay = {"target": candidate, "cause": "user"}
+        target = self._choice_targets.get(candidate, candidate)
+        self._clear_choices()
+        self.overlay = {"target": target, "cause": "user"}
         return self.overlay
 
 
@@ -271,6 +376,12 @@ def resolve_selection(message, current, elements, mapping=None, follow=None):
         return stop("stale")
     payload = message.get("selectionPayload") or {}
     if kind == "time_range":
+        if message.get("type") == "SelectionMessage":
+            signal = resolve_ids(ref, current.get("snapshotId"), current.get("profileId"),
+                                 current.get("artifactDigest"), mapping, payload.get("elementId"))
+            if signal["state"] != "resolved":
+                return dict(result, status=signal["state"], candidates=signal["candidates"])
+            result["signalTarget"] = signal["candidates"][0]
         if "coordinate" in payload:
             coordinate = payload["coordinate"]
             if coordinate["kind"] == "localEdge":
@@ -319,7 +430,7 @@ def resolve_selection(message, current, elements, mapping=None, follow=None):
         return dict(result, status="ambiguous", candidates=candidates)
     echo = (message.get("cause") == "programmatic" or
             message.get("correlationToken") in current.get("seenTokens", []))
-    reveal = bool(follow and current.get("mappingApproved") is True and not echo)
+    reveal = bool(follow is True and current.get("mappingApproved") is True and not echo)
     if message.get("type") == "SelectionMessage":
         result["selectionPayload"] = payload
     return dict(result, status="resolved", candidates=candidates, autoReveal=reveal, emitted=reveal)
@@ -402,7 +513,7 @@ def check_manifest(manifest):
 
 
 def check_tools(tools):
-    return [t["name"] for t in tools if not (t.get("annotations") or {}).get("readOnlyHint")]
+    return [t["name"] for t in tools if (t.get("annotations") or {}).get("readOnlyHint") is not True]
 
 
 def negotiate_selection(manifest, message, current):
@@ -413,6 +524,8 @@ def negotiate_selection(manifest, message, current):
         if result["status"] != "valid":
             return dict(status="unsupported" if result["status"] == "unsupported" else "unknown",
                         diagnostics=result.get("errors", []))
+    if check_manifest(manifest):
+        return dict(status="unsupported", diagnostics=check_manifest(manifest))
     kind = message["selectionKind"]
     if kind not in KINDS or kind not in manifest["selectionKinds"]:
         return dict(status="unsupported", diagnostics=["selection kind not declared"])
