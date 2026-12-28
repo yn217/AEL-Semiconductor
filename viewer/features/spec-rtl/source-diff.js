@@ -420,6 +420,14 @@ export function setupSourceDiff(snapshot,worker,openImpactCheckpoint=()=>{}){
         const explanation=cell(item.via,detail+(item.anchorTextState?' · '+anchorStates[item.anchorTextState]:'')+
           (actions[item.requiredAction]?' · '+actions[item.requiredAction]:'')+checks,'equal')
         explanation.classList.add('diff-explanation')
+        if(cp?.evidenceSummary){
+          const s=cp.evidenceSummary, note=document.createElement('p')
+          note.textContent='対象 CP '+s.checkpoints+' · 現行結果あり '+s.withCurrentResult+
+            ' / なし '+s.withoutCurrentResult+' · 追加・変更された現行証跡あり '+s.withChangedCurrentResult+
+            ' · 失敗記録あり '+s.withCurrentFailure+' · 結果競合 '+s.withConflictingCurrentResults+
+            ' · 対応未確定 '+s.unmapped+' · 再検証承認は未確認'
+          explanation.append(note)
+        }
         if(item.dependencyPath?.steps.length){
           const path=document.createElement('details'),summary=document.createElement('summary')
           summary.textContent='依存経路'+(item.dependencyPath.truncated?' · 途中省略':'')
@@ -438,6 +446,16 @@ export function setupSourceDiff(snapshot,worker,openImpactCheckpoint=()=>{}){
           for(const checkpoint of cp.items){
             const row=document.createElement('div'), title=document.createElement('strong')
             title.textContent=checkpoint.id;row.append(title)
+            const assessment=checkpoint.revalidationEvidence
+            if(assessment){
+              const line=document.createElement('p')
+              line.textContent='現行結果 '+assessment.currentRunCount+' 件 · 記録値 '+
+                (assessment.currentStatuses.join(' / ')||'なし')+' · 追加・変更された現行証跡 '+
+                assessment.changedCurrentRunCount+' 件'+
+                (assessment.changedCurrentRunIds.length?' · '+assessment.changedCurrentRunIds.join(', '):'')+
+                ' · 承認未確認'
+              row.append(line)
+            }
             const runStates={current:'現行有効',stale:'旧入力版',demo:'DEMO',blocked:'無効',other_profile:'別profile',
               deprecated:'廃止',unknown:'未判定'}
             for(const [side,label] of [['before','比較元'],['after','比較先']]){

@@ -220,6 +220,9 @@ def compare(baseline, current):
                     if oid in paths or records.get(oid, {}).get("requirementId") in paths}
         whole_pattern = key in changed or not affected
         items = []
+        evidence_summary = dict(checkpoints=0, withCurrentResult=0, withoutCurrentResult=0,
+                                withChangedCurrentResult=0, withCurrentFailure=0,
+                                withConflictingCurrentResults=0, unmapped=0)
         for cp in checkpoints:
             refs = cp.get("obligationRefs", ())
             matched = [oid for oid in refs if oid in affected]
@@ -234,14 +237,32 @@ def compare(baseline, current):
             for side in ("before", "after"):
                 runs = evidence_versions[point].get(side, {})
                 versions[side] = dict(count=len(runs), items=[runs[rid] for rid in sorted(runs)[:10]])
+            # Count all runs before applying the display limit. A retained PASS
+            # is evidence history and never establishes revalidation approval.
+            current_runs = [r for r in evidence_versions[point].get("after", {}).values()
+                            if r["runState"] == "current"]
+            statuses = sorted({r["recordedStatus"] for r in current_runs if r["recordedStatus"]})
+            changed_runs = [r["runId"] for r in current_runs
+                            if baseline.record_digests.get(r["runId"]) != current.record_digests.get(r["runId"])]
+            assessment = dict(currentRunCount=len(current_runs), currentStatuses=statuses,
+                              changedCurrentRunCount=len(changed_runs),
+                              changedCurrentRunIds=sorted(changed_runs)[:10],
+                              approval="not_established")
+            evidence_summary["checkpoints"] += 1
+            evidence_summary["withCurrentResult" if current_runs else "withoutCurrentResult"] += 1
+            evidence_summary["withChangedCurrentResult"] += bool(changed_runs)
+            evidence_summary["withCurrentFailure"] += "fail" in statuses
+            evidence_summary["withConflictingCurrentResults"] += len(statuses) > 1
+            evidence_summary["unmapped"] += not bool(refs)
             items.append(dict(id=cp["id"], scope="pattern" if whole_pattern else
                               "linked" if matched else "unmapped",
                               obligationIds=list(refs) if whole_pattern else matched,
                               requirementIds=owners[:20],
                               evidenceRunIds=sorted(evidence_by_checkpoint[key, cp["id"]])[:10],
                               evidenceCount=len(evidence_by_checkpoint[key, cp["id"]]),
-                              evidenceVersions=versions))
-        return dict(total=len(items), items=items[:50])
+                              evidenceVersions=versions, revalidationEvidence=assessment))
+        return dict(total=len(items), items=items[:50], evidenceSummary=evidence_summary,
+                    approval="not_established")
     def reason_path(key):
         ids = []
         while key is not None:

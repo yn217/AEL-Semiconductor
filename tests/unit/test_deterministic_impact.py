@@ -118,6 +118,29 @@ class DeterministicImpactTest(unittest.TestCase):
         self.assertEqual(review["items"][0]["requirementIds"], ["R"])
         self.assertIn("E", rows)
 
+    def test_revalidation_summary_does_not_treat_one_new_pass_as_all_resolved(self):
+        records = copy.deepcopy(self.records)
+        records["P"]["expected"] = [dict(id="CP" + str(i), obligationRefs=[]) for i in range(52)]
+        records["E"]["results"] = [dict(patternId="P", checkpointId="CP0", status="pass")]
+        baseline = snapshot(records, {"RTL": "old", "SPEC": "same"}, "old")
+        updated = copy.deepcopy(records)
+        updated["R"]["title"] = "changed"
+        updated["NEW"] = dict(kind="EvidenceRun", results=[
+            dict(patternId="P", checkpointId="CP1", status="pass")])
+        updated["FAIL"] = dict(kind="EvidenceRun", results=[
+            dict(patternId="P", checkpointId="CP1", status="fail")])
+        current = snapshot(updated, {"RTL": "old", "SPEC": "same"}, "new")
+        current.runs = {"E": "current", "NEW": "current", "FAIL": "current"}
+        review = {r["id"]: r for r in change_impact.compare(baseline, current)}["P"]["checkpointReview"]
+        self.assertEqual(len(review["items"]), 50)
+        self.assertEqual(review["evidenceSummary"], dict(
+            checkpoints=52, withCurrentResult=2, withoutCurrentResult=50,
+            withChangedCurrentResult=1, withCurrentFailure=1,
+            withConflictingCurrentResults=1, unmapped=52))
+        self.assertEqual(review["items"][0]["revalidationEvidence"]["changedCurrentRunCount"], 0)
+        self.assertEqual(review["items"][1]["revalidationEvidence"]["changedCurrentRunIds"], ["FAIL", "NEW"])
+        self.assertEqual(review["approval"], "not_established")
+
     def test_profile_and_invalid_comparison(self):
         records = copy.deepcopy(self.records)
         records["OTHER"]["applicability"] = {"profiles": ["other"]}
