@@ -1407,7 +1407,7 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
     const params=new URLSearchParams({snapshot:snapshot.snapshotId,offset:String(offset),limit:'50'})
     if(task)params.set('task',task)
     if($('[data-status-filter]').value)params.set('status',$('[data-status-filter]').value)
-    $('[data-status]').textContent='取得中…';$('tbody').replaceChildren()
+    $('[data-status]').textContent='取得中…'
     $('[data-prev]').disabled=!offset;$('[data-next]').disabled=true
     try{
       const res=await request('/api/v1/planner-workbench?'+params,{signal:controller.signal,
@@ -1426,8 +1426,13 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
         ' · タスク '+data.stats.tasks+' · blocked '+data.stats.blocked+
         ' · 推定入力 '+(data.stats.primaryTokens+data.stats.supplementaryTokens)+' · 出力 '+data.stats.outputTokens+
         (data.stale?' · 旧版':m.provisional?' · 暫定':'')
+      const tableBody=$('tbody'), activeElement=document.activeElement
+      const focusedRow=tableBody.contains(activeElement)?activeElement.closest('[data-task-id]'):null
+      const focusId=focusedRow?.dataset.taskId, focusChoice=activeElement?.type==='checkbox'
+      tableBody.replaceChildren()
       for(const item of data.items){
         const tr=document.createElement('tr')
+        tr.dataset.taskId=item.id
         const choice=document.createElement('input');choice.type='checkbox';choice.checked=selection.has(item.id)
         choice.disabled=item.status==='SUPERSEDED';choice.setAttribute('aria-label',item.id+' を選択')
         choice.onclick=e=>e.stopPropagation()
@@ -1439,10 +1444,7 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
         const cell=document.createElement('td');cell.append(choice,item.id);tr.append(cell)
         const state=document.createElement('td');state.textContent=item.status;tr.append(state)
         tr.tabIndex=0;tr.setAttribute('aria-current',String(task===item.id))
-        const choose=()=>{task=item.id;load().then(()=>{
-          const current=$('tbody').querySelector('[aria-current="true"]')
-          current?.focus({preventScroll:true})
-        })}
+        const choose=()=>{task=item.id;load()}
         tr.onclick=choose;tr.onkeydown=e=>{
           if(e.target!==tr||e.isComposing||e.ctrlKey||e.metaKey||e.altKey)return
           if(e.key==='Enter'){e.preventDefault();choose();return}
@@ -1450,7 +1452,13 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
             const target=e.key==='ArrowUp'?tr.previousElementSibling:tr.nextElementSibling
             if(target){e.preventDefault();target.focus()}
           }
-        };$('tbody').append(tr)
+        };tableBody.append(tr)
+      }
+      // Preserve table focus only if it remained there while the request ran.
+      if(focusId){
+        const row=[...tableBody.children].find(el=>el.dataset.taskId===focusId)
+        const target=focusChoice?row?.querySelector('input'):row
+        if(target&&!target.disabled)target.focus({preventScroll:true})
       }
       next=data.nextOffset
       $('[data-page]').textContent=data.total?(offset+1)+'–'+Math.min(offset+50,data.total):'0 件'

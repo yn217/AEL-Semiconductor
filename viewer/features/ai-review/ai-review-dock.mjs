@@ -1,28 +1,33 @@
 import {renderAiEvidenceComparison} from './ai-judgment-evidence.mjs'
-import {aiDockPlacement,aiDockAvailableWidth,clampAiDockSize} from './ai-dock-placement.mjs'
+import {aiDockPlacement,aiDockAvailableWidth,clampAiDockSize,aiDockArrivalMode} from './ai-dock-placement.mjs'
 import {renderJudgmentList} from './ai-judgment-list.mjs'
 import {createAiReviewSelection} from './ai-review-selection.mjs'
 import {createAiDecisionSession} from './ai-judgment-evidence.mjs'
+import {captureKeyedFocus} from '../../components/accessibility.mjs'
 // Read-only list of AI judgments and their grounds. No input fields, no network
 // access and no approval path; results stay in this page session.
 export function setupAiReviewDock(toggle,workspace,{snapshot,openEvidence}){
   const panel=document.createElement('aside')
   panel.id='ai-review-dock';panel.hidden=true;panel.setAttribute('aria-label','AI判断一覧')
   toggle.setAttribute('aria-controls',panel.id);toggle.setAttribute('aria-expanded','false')
-  const area=workspace.parentElement, results=new Map()
+  const area=workspace.parentElement, results=new Map(), pending=new Set()
+  const toggleLabel=toggle.textContent
+  function syncPending(){
+    toggle.textContent=toggleLabel+(pending.size?' · 新着 '+pending.size+' 対象':'')
+  }
   const selection=createAiReviewSelection(snapshot,openEvidence)
   const decisions=createAiDecisionSession()
   let revoked=false
   window.addEventListener('sael:permission-revoked',()=>{
-    revoked=true;selection.revoke();decisions.clear();results.clear();panel.replaceChildren();panel.hidden=true
+    revoked=true;selection.revoke();decisions.clear();results.clear();pending.clear();syncPending();panel.replaceChildren();panel.hidden=true
     toggle.setAttribute('aria-expanded','false')
   },{once:true})
   let splitterEl=null
   area.after(panel)
-  let requirement=null, pinned=null, follow=true, preferredPlacement='right', placement='bottom', maximized=false, size=240, rightSize=280
+  let requirement=null, pinned=null, follow=true, preferredPlacement='right', placement='bottom', maximized=false, size=280, rightSize=320
   let sourceFirst=false, revealed=new Set()
   const node=(tag,text)=>{const el=document.createElement(tag);el.textContent=text;return el}
-  const button=(text,fn)=>{const el=node('button',text);el.onclick=fn;return el}
+  const button=(text,fn,focusKey=text)=>{const el=node('button',text);el.onclick=fn;el.dataset.focusKey=focusKey;return el}
   const key=id=>[snapshot.snapshotId,snapshot.profileId,id].join('/')
   const storageKey='sael:ai-dock:'+snapshot.projectId+':'+snapshot.profileId
   try{
@@ -53,6 +58,7 @@ export function setupAiReviewDock(toggle,workspace,{snapshot,openEvidence}){
   function render(){
     selection.select(currentKey())
     if(panel.hidden)return
+    const restoreFocus=captureKeyedFocus(panel), panelScroll=panel.scrollTop
     const previousScroll=panel.querySelector('.ai-dock-content')?.scrollTop??0
     const header=node('header',''), title=node('strong','AI判断一覧 · 実行証跡とは別管理')
     const right=button('右',()=>{preferredPlacement='right';maximized=false;save();layout();render()})
@@ -60,19 +66,26 @@ export function setupAiReviewDock(toggle,workspace,{snapshot,openEvidence}){
     right.title=right.disabled?'比較領域の幅が不足しています':''
     right.dataset.aiRight='true'
     const bottom=button('下',()=>{preferredPlacement='bottom';maximized=false;save();layout();render()})
-    const maximize=button(maximized?'元に戻す':'最大化',()=>{maximized=!maximized;layout();render()})
+    const maximize=button(maximized?'元に戻す':'最大化',()=>{maximized=!maximized;layout();render()},'maximize')
     const close=button('閉じる',()=>{panel.hidden=true;toggle.setAttribute('aria-expanded','false');toggle.focus()})
     const followButton=button(follow?'選択に追従 ON':'対象を固定中',()=>{
       follow=!follow;pinned=follow?null:currentKey();render()
-    })
+    },'follow')
     followButton.setAttribute('aria-pressed',String(follow))
     const task=button('AI実行の範囲を確認',()=>document.getElementById('ai-open')?.click())
     task.title='別の実行画面で送信先と範囲を確認します。ここでは送信しません。'
+    const refresh=button('新しい回答を表示',()=>{
+      const focused=document.activeElement===refresh
+      render()
+      if(focused)panel.querySelector('[data-focus-key="follow"]')?.focus({preventScroll:true})
+    })
+    refresh.dataset.aiRefresh='true';refresh.hidden=!pending.has(currentKey())
     const sourceMode=button(sourceFirst?'原文先行 ON':'原文先行 OFF',()=>{
       sourceFirst=!sourceFirst;revealed.clear();render()
-    })
+    },'source-first')
     sourceMode.setAttribute('aria-pressed',String(sourceFirst))
-    header.append(title,right,bottom,maximize,followButton,sourceMode,task,close)
+    header.append(title,right,bottom,maximize,followButton,sourceMode,task,refresh,close)
+    pending.delete(currentKey());syncPending()
     const content=node('div','');content.className='ai-dock-content'
     const scope=currentKey(), rows=results.get(scope)||[]
     const revision=selection.revision()
@@ -87,6 +100,7 @@ export function setupAiReviewDock(toggle,workspace,{snapshot,openEvidence}){
     }
     const splitter=node('div','');splitter.className='ai-dock-splitter';splitter.tabIndex=0
     splitter.setAttribute('role','separator');splitter.setAttribute('aria-label','AI判断パネルの寸法')
+    splitter.dataset.focusKey='splitter'
     splitter.setAttribute('aria-orientation',placement==='right'?'vertical':'horizontal')
     syncSplitter(splitter)
     splitter.onpointerdown=event=>{
@@ -108,6 +122,8 @@ export function setupAiReviewDock(toggle,workspace,{snapshot,openEvidence}){
     splitterEl=splitter
     panel.replaceChildren(header,splitter,content)
     content.scrollTop=previousScroll
+    panel.scrollTop=panelScroll
+    restoreFocus()
   }
   function dockBounds(){
     return placement==='right'?[240,Math.max(240,Math.min(320,Math.floor(availableWidth()-minimumWorkspace())))]:[120,480]
@@ -146,8 +162,17 @@ export function setupAiReviewDock(toggle,workspace,{snapshot,openEvidence}){
     results.delete(scope);results.set(scope,[...rows.filter(r=>r.inputDigest!==result.inputDigest||
       r.taskId!==result.taskId||r.modelId!==result.modelId),result].slice(-20))
     if(results.size>20)results.delete(results.keys().next().value)
-    if(!follow||requirement?.id!==result.requirementId){follow=false;pinned=scope}
-    show()
+    pending.add(scope)
+    if(pending.size>20)pending.delete(pending.values().next().value)
+    syncPending()
+    // A response must not open the dock, change the pinned target or steal focus.
+    const mode=aiDockArrivalMode({hidden:panel.hidden,current:currentKey(),received:scope,
+      focusInside:panel.contains(document.activeElement)})
+    if(mode==='refresh')render()
+    else if(mode==='defer'){
+      const refresh=panel.querySelector('[data-ai-refresh]')
+      if(refresh)refresh.hidden=false
+    }
   })
   return {update(id){if(requirement?.id===id)return;requirement={id};if(follow)render()}}
 }

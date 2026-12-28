@@ -120,6 +120,7 @@ export function restoreWorkspaceState(raw,context,availableSnapshots=[]){
   if(raw.context?.projectId&&raw.context.projectId!==context.projectId)return fail('project-mismatch')
   if(raw.formatVersion!==1)return fail('format-version')
   if(raw.context?.profileId&&raw.context.profileId!==context.profileId)return fail('profile-mismatch')
+  if((raw.context?.instanceId||null)!==(context.instanceId||null))return fail('instance-mismatch')
   if(!['context','layoutMode','paneRatios','panes','navigatorState','drawerState','filters','history','updatedAt']
     .every(k=>Object.hasOwn(raw,k)))return fail('corrupt')
   const state={...defaults,context:metadata(raw.context,['projectId','snapshotId','profileId','instanceId','instancePath'])}
@@ -153,7 +154,9 @@ export function restoreWorkspaceState(raw,context,availableSnapshots=[]){
       const item={id:tab.id,snapshotId:identifier(tab.snapshotId)?tab.snapshotId:null,
         viewState:workspaceViewState(tab.viewState)}
       if(identifier(tab.profileId))item.profileId=tab.profileId
-      if(item.snapshotId&&snapshots.has(item.snapshotId)&&(!item.profileId||item.profileId===context.profileId))
+      if(identifier(tab.instanceId))item.instanceId=tab.instanceId
+      if(item.snapshotId&&snapshots.has(item.snapshotId)&&(!item.profileId||item.profileId===context.profileId)&&
+          (item.instanceId||null)===(context.instanceId||null))
         item.status='ready'
       else{
         item.status='unavailable'
@@ -171,7 +174,8 @@ export function restoreWorkspaceState(raw,context,availableSnapshots=[]){
 export function switchWorkspaceTabToCurrent(tab,context,confirmed=false){
   if(!confirmed||tab?.status!=='unavailable'||!identifier(tab.id)||
     !identifier(context?.snapshotId)||!identifier(context?.profileId))return null
-  return {id:tab.id,snapshotId:context.snapshotId,profileId:context.profileId,viewState:{},status:'ready'}
+  return {id:tab.id,snapshotId:context.snapshotId,profileId:context.profileId,
+    ...(identifier(context.instanceId)?{instanceId:context.instanceId}:{}),viewState:{},status:'ready'}
 }
 export const workspaceStorageKey=(project,profile)=>
   'sael:workspace:v1:'+encodeURIComponent(project)+':'+encodeURIComponent(profile)
@@ -182,6 +186,7 @@ export function workspaceMetadata(input,context){
     !identifier(context.profileId)||!identifier(context.snapshotId))return {status:'invalid'}
   if(input.projectId!==context.projectId||input.context?.profileId!==context.profileId)return {status:'foreign'}
   if(input.context?.snapshotId!==context.snapshotId)return {status:'unavailable'}
+  if((input.context?.instanceId||null)!==(context.instanceId||null))return {status:'unavailable'}
   const ratios=input.paneRatios
   if(!Array.isArray(ratios)||ratios.length!==2||ratios.some(v=>!finite(v)||v<=0||v>=100)||
     Math.abs(ratios[0]+ratios[1]-100)>0.01)return {status:'invalid'}
@@ -189,9 +194,10 @@ export function workspaceMetadata(input,context){
   const panes=input.panes.map((p,i)=>({id:i?'right':'left',
     artifactId:identifier(p?.artifactId)?p.artifactId:null,
     pinned:p?.pinned===true,follow:p?.follow===true,manual:p?.manual===true,
-    viewState:{scrollTop:nonnegative(p?.viewState?.scrollTop)?p.viewState.scrollTop:0}}))
+    viewState:{...workspaceViewState(p?.viewState),scrollTop:nonnegative(p?.viewState?.scrollTop)?p.viewState.scrollTop:0}}))
   return {status:'ok',state:{formatVersion:1,projectId:context.projectId,
-    context:{snapshotId:context.snapshotId,profileId:context.profileId},paneRatios:[...ratios],panes,
+    context:{snapshotId:context.snapshotId,profileId:context.profileId,
+      ...(identifier(context.instanceId)?{instanceId:context.instanceId}:{})},paneRatios:[...ratios],panes,
     layoutMode:input.layoutMode==='stacked'?'stacked':'split',
     rightKind:['rtl','spec','pattern','sva','log','test','evidence','impact'].includes(input.rightKind)?input.rightKind:'rtl',
     selectionId:identifier(input.selectionId)?input.selectionId:null,

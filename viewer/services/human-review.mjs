@@ -77,7 +77,8 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
   let offset=0,next=null,chosen,chosenKey,token,seq=0,previewSeq=0,metricSeq=0,itemIndex=-1
   const drafts=new Map()
   const history=createReviewDraftHistory()
-  let composing=false
+  let composing=false,revoked=false,focusEpoch=0
+  d.addEventListener('focusin',()=>focusEpoch++)
   const selected=new Map()
   let selectedGroup=null
   function syncBulkChoices(){
@@ -148,16 +149,22 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
   }
   const opt=(s,id,label)=>{const o=document.createElement('option');o.value=id;o.textContent=label;s.append(o)}
   async function get(mode,params){
+    if(revoked)throw Error('閲覧権限が失効しました。')
     const q=new URLSearchParams({snapshot:snapshot.snapshotId,mode,...params})
     const r=await request('/api/v1/coverage-dashboard?'+q,{headers:{'X-SAEL-Session':snapshot.session||''}})
     if(!r.ok)throw Error('指標一覧を取得できません。')
-    return (await r.json()).data
+    const data=await r.json()
+    if(revoked)throw Error('閲覧権限が失効しました。')
+    return data.data
   }
   async function post(operation,payload){
+    if(revoked)throw Error('閲覧権限が失効しました。')
     const r=await request('/api/v1/human-review-action',{method:'POST',headers:{'Content-Type':'application/json',
       'X-SAEL-Session':snapshot.session||'','X-SAEL-Confirm':'yes'},body:JSON.stringify({snapshot:snapshot.snapshotId,scope:sc.value,operation,payload})})
     if(!r.ok){const e=await r.json().catch(()=>({}));throw Error(e.error||'操作を完了できません ('+r.status+')')}
-    return (await r.json()).data
+    const data=await r.json()
+    if(revoked)throw Error('閲覧権限が失効しました。')
+    return data.data
   }
   function clearBulk(){bulkSeq++;bulkToken=null;bulkChecked.clear();$('[data-bulk-commit]').disabled=true
     $('[data-bulk-confirm]').checked=false;$('[data-bulk-detail]').textContent='';$('[data-bulk-evidence]').replaceChildren()
@@ -168,7 +175,7 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
   }
   function clear(){previewSeq++;token=null;$('[data-commit]').disabled=$('[data-commit-next]').disabled=true;clearBulk()}
   function remember(){
-    if(chosenKey)drafts.set(chosenKey,draftValue())
+    if(!revoked&&chosenKey)drafts.set(chosenKey,draftValue())
   }
   function draftValue(){return {decision:$('[data-decision]').value,reason:$('[data-reason]').value,
     due:$('[data-due]').value,owner:$('[data-owner]').value}}
@@ -244,6 +251,7 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
     for(const c of data.cards)for(const s of c.snapshots)if(s.status==='PUBLISHED')opt(metric,s.snapshotId,c.family+' '+s.axis)
   }
   async function load(selectEdge,supplied=null){
+    const initialFocusEpoch=focusEpoch
     $('[data-summary]').textContent=''
     const identity=JSON.stringify([snapshot.snapshotId,snapshot.profileId,sc.value,metric.value,offset])
     const previous=!selectEdge&&identity===queueIdentity&&chosen?{target:chosen.target,version:chosen.version}:null
@@ -293,13 +301,13 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
       if(selectEdge){
         const buttons=[...$('[data-list]').querySelectorAll('button')]
         const b=selectEdge==='first'?buttons[0]:buttons.at(-1)
-        if(b){b.click();b.focus()}
+        if(b){b.click();if(focusEpoch===initialFocusEpoch)b.focus()}
       }else if(previous){
         const index=refreshedReviewIndex(data.items,previous)
         const b=[...list.querySelectorAll('button')][index]
         if(b){
           b.click();list.parentElement.scrollTop=scroll
-          if(focused)b.focus({preventScroll:true})
+          if(focused&&focusEpoch===initialFocusEpoch)b.focus({preventScroll:true})
         }
       }
       status.textContent='Policy '+data.policy+(data.fresh?'':' · STALE')
@@ -430,5 +438,12 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
   $('[data-next]').onclick=()=>{if(next!=null){offset=next;load()}}
   $('[data-close]').onclick=()=>d.close()
   d.addEventListener('close',()=>{remember();seq++;metricSeq++;clearExcerpt();clear()})
-  button.onclick=()=>{d.showModal();load()}
+  window.addEventListener('sael:permission-revoked',()=>{
+    revoked=true;seq++;metricSeq++;summarySeq++;drafts.clear();history.clearAll();selected.clear()
+    chosen=null;chosenKey=null;queuePage=null;clearExcerpt();clear()
+    for(const input of d.querySelectorAll('input,textarea'))input.value=''
+    if(d.open)d.close()
+    d.remove();button.disabled=true
+  },{once:true})
+  button.onclick=()=>{if(revoked)return;d.showModal();load()}
 }

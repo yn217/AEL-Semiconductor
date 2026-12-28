@@ -27,5 +27,5 @@ export function createReviewDraftHistory(limit=100){
     const entry=entries.get(key)
     return {undo:!!entry&&entry.index>0,redo:!!entry&&entry.index<entry.values.length-1}
   }
-  return {seed,record,move,available,clear:key=>entries.delete(key)}
+  return {seed,record,move,available,clear:key=>entries.delete(key),clearAll:()=>entries.clear()}
 }

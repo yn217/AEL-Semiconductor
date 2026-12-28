@@ -14,3 +14,9 @@ export function clampAiDockSize(value, min, max) {
 export function aiDockAvailableWidth(workspaceWidth, panelWidth, inFlowRight) {
   return workspaceWidth + (inFlowRight ? panelWidth : 0)
 }
+
+// Receiving an answer never changes the user's open or pinned workspace.
+export function aiDockArrivalMode({hidden,current,received,focusInside}) {
+  if(hidden||current!==received)return 'pending'
+  return focusInside?'defer':'refresh'
+}
