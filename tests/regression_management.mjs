@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {buildBatchView,compareRuns,preferredBaseline,reproCommand,reproText,verdict,checkpointDetail,targetKey,resultHandoff,baselineOptions,comparisonLines,displayVerdict} from '../viewer/features/verification-plan/regression-management.mjs'
+import {buildBatchView,compareRuns,preferredBaseline,reproCommand,reproText,verdict,checkpointDetail,targetKey,resultHandoff,baselineOptions,comparisonLines,displayVerdict,navigationEdges,navigationEnds,resolveNavigation} from '../viewer/features/verification-plan/regression-management.mjs'
 const A=(o)=>({testRef:'t1',profileId:'p',seed:1,executionStatus:'completed',runId:'R',provenance:'tool',compileOk:true,exitCode:0,requiredCheckpointIds:['c'],checkpoints:[{id:'c',status:'pass'}],rtlHash:'r1',specHash:'s1',verifHash:'v1',snapshotId:'n',compileDigest:'c1',runOptionsDigest:'o1',toolVersion:'t1',...o})
 const v=buildBatchView({id:'B',attempts:[
  A({attemptId:'a1',runId:'R1',start:'2026-12-27T00:00Z',checkpoints:[{id:'c',status:'fail'}]}),
@@ -78,4 +78,13 @@ assert.equal(tzOrder.latestAttemptId,'utc')
 assert.equal(buildBatchView({id:'Bad',attempts:[A({attemptId:'x',runId:'X',start:'2026/12/28 09:00'}),A({attemptId:'y',runId:'Y',start:'2026-12-27T09:00Z'})]}).rows[0].latestAttemptId,null)
 assert.equal(buildBatchView({id:'NoZone',attempts:[A({attemptId:'x',runId:'X',start:'2026-12-28T09:00'}),A({attemptId:'y',runId:'Y',start:'2026-12-27T09:00Z'})]}).rows[0].latestVerdict,'unknown')
 assert.equal(buildBatchView({id:'Tie',attempts:[A({attemptId:'x',runId:'X',start:'2026-12-28T09:00Z'}),A({attemptId:'y',runId:'Y',start:'2026-12-28T00:00-09:00'})]}).rows[0].latestAttemptId,null)
+const nav=navigationEdges({anchorRef:'spec#L1',codeRef:'rtl/a.sv:10',runId:'R1'})
+assert.equal(nav.length,6)
+assert.deepEqual(new Set(nav.map(e=>e.source.kind+'>'+e.target.kind)),new Set(['spec>code','spec>evidence','code>spec','code>evidence','evidence>spec','evidence>code']))
+assert.deepEqual(navigationEnds({anchorRef:'  ',runId:'R1'}).map(e=>e.kind),['evidence'])
+assert.equal(navigationEdges({runId:'R1'}).length,0)
+const dangling=resolveNavigation({anchorRef:'spec#L1',codeRef:'rtl/x',runId:'R1'},r=>r==='spec#L1'||r==='R1')
+assert.deepEqual(dangling.unresolved,['rtl/x'])
+assert.equal(dangling.links.length,2)
+assert.deepEqual(dangling.links.map(e=>[e.source.ref,e.target.ref]),[['spec#L1','R1'],['R1','spec#L1']])
 console.log('Regression management UI helpers: PASS')

@@ -165,8 +165,26 @@ export function reproCommand(attempt){
     text:argv.map(a=>/[\s"']/.test(a)?JSON.stringify(a):a).join(' ')}
 }
 
+const NAV_ENDS=[['spec','anchorRef'],['code','codeRef'],['evidence','runId']]
+
+export function navigationEnds(attempt){
+  return NAV_ENDS.map(([kind,key])=>({kind,ref:attempt?.[key]}))
+    .filter(e=>typeof e.ref==='string'&&e.ref.trim()!=='')
+}
+
+export function navigationEdges(attempt){
+  const ends=navigationEnds(attempt)
+  return ends.flatMap(a=>ends.filter(b=>b!==a).map(b=>({source:a,target:b})))
+}
+
+export function resolveNavigation(attempt,isKnownRef){
+  const edges=navigationEdges(attempt)
+  return {links:edges.filter(e=>isKnownRef(e.source.ref)&&isKnownRef(e.target.ref)),
+    unresolved:[...new Set(edges.map(e=>e.target.ref).filter(r=>!isKnownRef(r)))]}
+}
+
 // Imported batches are inspected locally. Opening a batch never starts a runner.
-export function setupRegressionManagement(button,{snapshot,currentSnapshot=()=>snapshot.snapshotId}){
+export function setupRegressionManagement(button,{snapshot,currentSnapshot=()=>snapshot.snapshotId,isKnownRef=null}){
   const dialog=document.createElement('dialog');dialog.className='decision-preview'
   dialog.style.cssText='width:min(1100px,94vw);max-height:90vh;overflow:auto'
   dialog.setAttribute('aria-label','Regression 管理')
@@ -234,6 +252,22 @@ export function setupRegressionManagement(button,{snapshot,currentSnapshot=()=>s
                 setTimeout(()=>URL.revokeObjectURL(url),1000)
               }
               $('detail').append(exportButton)
+              const edges=navigationEdges(a),navBox=node('div','移動: ')
+              navBox.dataset.attemptDetail=''
+              for(const e of navigationEnds(a)){
+                const jump=node('button',`${e.kind}: ${e.ref}`)
+                jump.dataset.navKind=e.kind;jump.dataset.navRef=e.ref
+                jump.onclick=()=>dialog.dispatchEvent(new CustomEvent('sael:navigate',{bubbles:true,detail:{
+                  from:{kind:e.kind,ref:e.ref},
+                  forward:edges.filter(x=>x.source.ref===e.ref),
+                  back:edges.filter(x=>x.target.ref===e.ref)}}))
+                navBox.append(jump)
+              }
+              if(isKnownRef){
+                const {unresolved}=resolveNavigation(a,isKnownRef)
+                if(unresolved.length)navBox.append(node('p','リンク切れ: '+unresolved.join(', ')))
+              }
+              $('detail').append(navBox)
             }
             $('detail').append(entry)
           }
