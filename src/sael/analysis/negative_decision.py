@@ -277,11 +277,14 @@ def coverage(expected, dispositions, negative_states, reasons=()):
 
     The expected denominator is never reduced by NOT_APPLICABLE; zero denominators give None.
     """
-    d = Counter(dispositions)
+    d, reviews = Counter(dispositions), Counter(negative_states)
+    if type(expected) is not int or expected < 0 or any(type(n) is not int or n < 0 for n in (*d.values(), *reviews.values())):
+        raise ValueError("invalid coverage counts")
     negative = d["NO_REQUIREMENT"] + d["NOT_APPLICABLE"]
     returned = sum(d.values())
-    approved = Counter(negative_states)["APPROVED"]
-    rejected = Counter(negative_states)["REJECTED"]
+    approved, rejected = reviews["APPROVED"], reviews["REJECTED"]
+    if returned > expected or sum(reviews.values()) > negative:
+        raise ValueError("coverage counts exceed expected obligations")
     return {
         "expected": expected,
         "returnedRate": _rate(returned, expected),
