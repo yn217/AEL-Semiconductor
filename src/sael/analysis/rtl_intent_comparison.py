@@ -12,6 +12,10 @@ def compare_candidate(candidate, spec, snapshot_id, profile_id):
     result = dict(result="unknown", evidenceRefs=[], requirementRefs=[],
                   classificationCandidates=[], classification=None, specChange=None,
                   adoption="separate design_proposal (79); not performed", reasons=[])
+    if (not isinstance(candidate, dict) or not snapshot_id or not profile_id
+            or (candidate.get("snapshotId"), candidate.get("profileId")) != (snapshot_id, profile_id)):
+        result["reasons"].append("candidate snapshot or profile missing or mismatched")
+        return result
     if spec is None:
         result.update(result="no_spec_found")
         return result
@@ -19,9 +23,6 @@ def compare_candidate(candidate, spec, snapshot_id, profile_id):
             or not spec.get("evidenceRef") or not snapshot_id or not profile_id
             or spec.get("snapshotId") != snapshot_id or spec.get("profileId") != profile_id):
         result["reasons"].append("approved, current specification evidence required")
-        return result
-    if (candidate.get("snapshotId", snapshot_id), candidate.get("profileId", profile_id)) != (snapshot_id, profile_id):
-        result["reasons"].append("candidate snapshot or profile mismatch")
         return result
     expectations = spec.get("expectations")
     if not isinstance(expectations, list):

@@ -8,7 +8,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "src"), str(ROOT)]
 from sael.analysis.rtl_intent_comparison import compare_candidate
 
-CANDIDATE = dict(writeRefs=["accept"], effectRefs=[], assignedValue="write && !full",
+CANDIDATE = dict(snapshotId="S1", profileId="P1", writeRefs=["accept"], effectRefs=[], assignedValue="write && !full",
                  composedGuard=dict(text="1"))
 SPEC = dict(approved=True, evidenceRef="REVIEW", snapshotId="S1", profileId="P1",
             searchComplete=True, expectations=[
@@ -21,6 +21,12 @@ def compare(candidate=CANDIDATE, spec=SPEC):
 
 
 class ComparisonContractTest(unittest.TestCase):
+    def test_unbound_candidate_cannot_match_current_specification(self):
+        unbound = dict(CANDIDATE)
+        del unbound['snapshotId']
+        self.assertEqual(compare(unbound)["result"], "unknown")
+        self.assertEqual(compare(dict(CANDIDATE, profileId="old"))["result"], "unknown")
+
     def test_necessary_condition_is_implication_and_fault_is_only_a_candidate(self):
         self.assertEqual(compare()["result"], "matches_candidate")
         bad = dict(CANDIDATE, assignedValue="write && full")
