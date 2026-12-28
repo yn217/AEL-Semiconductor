@@ -27,7 +27,7 @@ class Persistence(unittest.TestCase):
         ks = [key(i) for i in range(3)]
         d.register(ks, 'cursor-3')
         picked = d.claim(0, 10, {k: 'dg' for k in ks}, limit=2)
-        d.commit(picked[0][0], picked[0][1], 'dg', ['r1'])
+        d.commit(picked[0][0], picked[0][1], 'dg', ['r1'], now=1)
         r = DiscoveryQueue.load(self.path)
         self.assertEqual(r.cursor, 'cursor-3')
         self.assertEqual(r.targets, d.targets)
@@ -46,9 +46,9 @@ class Persistence(unittest.TestCase):
         r = DiscoveryQueue.load(self.path)
         self.assertEqual(r.claim(1, 5, {k: 'dg'}), [])
         (_, tok2), = r.claim(6, 5, {k: 'dg'})
-        self.assertFalse(r.commit(k, tok, 'dg', ['x']))
+        self.assertFalse(r.commit(k, tok, 'dg', ['x'], now=7))
         self.assertEqual(DiscoveryQueue.load(self.path).counts()['quarantined'], 1)
-        self.assertTrue(r.commit(k, tok2, 'dg', ['x']))
+        self.assertTrue(r.commit(k, tok2, 'dg', ['x'], now=7))
 
     def test_stale_scope_persisted(self):
         d = DiscoveryQueue('s1', path=self.path)

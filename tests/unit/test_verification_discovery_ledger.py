@@ -52,11 +52,11 @@ class Ledger(unittest.TestCase):
     def test_lease_commit_and_stale_lease_quarantined(self):
         d, ks = q(1)
         (k, tok), = d.claim(0, 10, {ks[0]: 'D1'})
-        self.assertFalse(d.commit(k, 'wrong', 'D1', ['r']))
-        self.assertFalse(d.commit(k, tok, 'D2', ['r']))
+        self.assertFalse(d.commit(k, 'wrong', 'D1', ['r'], now=1))
+        self.assertFalse(d.commit(k, tok, 'D2', ['r'], now=1))
         self.assertEqual(len(d.quarantine), 2)
         self.assertEqual(d.targets[k]['state'], 'running')
-        self.assertTrue(d.commit(k, tok, 'D1', ['r']))
+        self.assertTrue(d.commit(k, tok, 'D1', ['r'], now=1))
         self.assertEqual(d.counts()['unprocessed'], 0)
 
     def test_expired_lease_reclaimed_and_old_response_isolated(self):
@@ -64,15 +64,15 @@ class Ledger(unittest.TestCase):
         (k, tok), = d.claim(0, 5, {ks[0]: 'D'})
         (k, tok2), = d.claim(6, 5, {ks[0]: 'D'})
         self.assertNotEqual(tok, tok2)
-        self.assertFalse(d.commit(k, tok, 'D', ['r']))
-        self.assertTrue(d.commit(k, tok2, 'D', ['r']))
+        self.assertFalse(d.commit(k, tok, 'D', ['r'], now=7))
+        self.assertTrue(d.commit(k, tok2, 'D', ['r'], now=7))
 
     def test_partial_batch_requeues_unanswered(self):
         d, ks = q(5)
         leased = d.claim(0, 10, {k: 'D' for k in ks})
         self.assertEqual(len(leased), 5)
         for k, t in leased[:3]:
-            d.commit(k, t, 'D', ['r'])
+            d.commit(k, t, 'D', ['r'], now=1)
         d.release_unanswered(ks, {k for k, _ in leased[:3]})
         self.assertEqual(d.counts()['byState']['queued'], 2)
 
@@ -80,7 +80,7 @@ class Ledger(unittest.TestCase):
         d, ks = q(1)
         for _ in range(3):
             (k, tok), = d.claim(0, 10, {ks[0]: 'D'})
-            self.assertFalse(d.commit(k, tok, 'D', []))
+            self.assertFalse(d.commit(k, tok, 'D', [], now=1))
         self.assertEqual(d.targets[k]['state'], 'failed')
         d.resume(k)
         self.assertEqual(d.targets[k]['state'], 'queued')
@@ -111,7 +111,7 @@ class Ledger(unittest.TestCase):
         g = completion_gate(queue_counts=d.counts(), **kw)
         self.assertFalse(g['complete'])
         (k, tok), = d.claim(0, 5, {ks[0]: 'D'})
-        d.commit(k, tok, 'D', ['r'])
+        d.commit(k, tok, 'D', ['r'], now=1)
         self.assertTrue(completion_gate(queue_counts=d.counts(), **kw)['complete'])
         self.assertFalse(completion_gate(queue_counts=d.counts(), **{**kw, 'assessments': ['undecided']})['complete'])
         self.assertFalse(completion_gate(queue_counts=d.counts(), **{**kw, 'source_blocked': 1})['complete'])

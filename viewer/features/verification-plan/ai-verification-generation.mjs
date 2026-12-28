@@ -8,7 +8,7 @@ const show = v => present(v) ? (Array.isArray(v) ? v.map(show).join(', ') :
 
 export function keyOf(k) {
   if (!k || !present(k.obligationId) || !present(k.profileId) || !present(k.viewpointVersion)) return null
-  return [k.obligationId, k.profileId, k.caseId ?? '', k.expectationId ?? '', k.viewpointVersion].join('|')
+  return JSON.stringify([k.obligationId, k.profileId, k.caseId ?? null, k.expectationId ?? null, k.viewpointVersion])
 }
 
 // Reason a result cannot count as processed, or null when it is a valid candidate.
@@ -28,7 +28,8 @@ export function buildRows(targets, results, ctx) {
   const byKey = new Map()
   for (const r of results || []) {
     const k = keyOf(r.targetKey)
-    if (k) byKey.set(k, r)
+    if (k) byKey.set(k, byKey.has(k) ? {snapshotId: ctx.snapshotId, status: 'blocked',
+      reason: 'duplicate response for target'} : r)
   }
   return (targets || []).map(t => {
     const key = keyOf(t.targetKey)
@@ -41,6 +42,7 @@ export function buildRows(targets, results, ctx) {
       return {...row, state: 'stale', reason: 'profile or viewpoint version mismatch'}
     if (!c) return {...row, state: t.state && t.state !== 'generatable' ? t.state : 'queued',
       reason: t.reason || 'no response'}
+    if (c.snapshotId !== ctx.snapshotId) return {...row, state: 'stale', reason: 'snapshot mismatch'}
     const candidate = c.candidates?.[0]
     if (!candidate && ['queued','running','blocked','failed','stale','canceled'].includes(c.status))
       return {...row, state:c.status === 'running' ? 'in_flight' : c.status, reason:c.reason || 'no candidate'}
@@ -109,6 +111,10 @@ export function mountGenerationView(root, rows, init = {}) {
     else if (a === 'clear-filter') state = {...state, filter: {}, boundary: false}
     else if (el.dataset.key) state = {...state, selected: el.dataset.key, boundary: false}
     else return
+    if (['filter','state-filter','clear-filter'].includes(a)) {
+      const visible = applyFilter(rows, state.filter)
+      if (!visible.some(r => r.key === state.selected)) state = {...state, selected: visible[0]?.key ?? null}
+    }
     log.push({op: a || 'select', selected: state.selected, filter: state.filter, boundary: !!state.boundary})
     if (typeof onSelect === 'function' && state.selected) onSelect(state.selected)
     draw()
@@ -149,7 +155,7 @@ export function setupGenerationWorkbench(button, {snapshot, getRequirement, open
   document.body.append(dialog)
   const status=dialog.querySelector('[role=status]'), host=dialog.querySelector('[data-generation-root]')
   const prev=dialog.querySelector('[data-prev]'),next=dialog.querySelector('[data-next]')
-  let owner=null,offset=0,ticket=0,viewState={filter:{},selected:null},currentView=null
+  let owner=null,contextKey=null,offset=0,ticket=0,viewState={filter:{},selected:null},currentView=null
   const selections=new Map()
   const remember=()=>{
     if(currentView){viewState=currentView();selections.set(offset,viewState.selected)}
@@ -161,7 +167,7 @@ export function setupGenerationWorkbench(button, {snapshot, getRequirement, open
     if(!response.ok)throw Error('検証項目を取得できません。')
     const body=await response.json()
     if(body.snapshotId!==ctx.snapshotId||body.profileId!==ctx.profileId||getRequirement()!==owner||
-      snapshot().snapshotId!==ctx.snapshotId)throw Error('表示版または要求が変更されました。')
+      snapshot().snapshotId!==ctx.snapshotId||snapshot().profileId!==ctx.profileId)throw Error('表示版または要求が変更されました。')
     const data=body.data
     return {data,rows:buildRows(data.targets,data.results,{snapshotId:ctx.snapshotId,profileId:ctx.profileId,viewpointVersion:1})}
   }
@@ -173,7 +179,7 @@ export function setupGenerationWorkbench(button, {snapshot, getRequirement, open
     const root=document.createElement('div')
     host.replaceChildren(root)
     currentView=mountGenerationView(root,rows,{filter:state.filter,selected,
-      onSource:id=>{dialog.close();openAnchor(id)},
+      onSource:id=>{remember();dialog.close();openAnchor(id)},
       onNextPage:()=>void advanceUnprocessed(data.nextOffset)})
     prev.disabled=at===0
     next.disabled=data.nextOffset===null
@@ -207,12 +213,16 @@ export function setupGenerationWorkbench(button, {snapshot, getRequirement, open
   }
   prev.onclick=()=>{remember();void load(Math.max(0,offset-100),viewState)}
   dialog.querySelector('[data-close]').onclick=()=>dialog.close()
-  dialog.onclose=()=>{ticket++;currentView=null}
+  dialog.onclose=()=>{remember();ticket++;currentView=null}
   button.onclick=()=>{
-    owner=getRequirement()
-    if(!owner)return
-    offset=0;viewState={filter:{},selected:null};selections.clear()
-    dialog.showModal();void load(0,viewState)
+    const requirement=getRequirement(),ctx=snapshot()
+    if(!requirement)return
+    const key=JSON.stringify([ctx.snapshotId,ctx.profileId,requirement])
+    owner=requirement
+    if(key!==contextKey){
+      contextKey=key;offset=0;viewState={filter:{},selected:null};selections.clear()
+    }
+    dialog.showModal();void load(offset,viewState)
   }
   return dialog
 }

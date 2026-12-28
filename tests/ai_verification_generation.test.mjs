@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { buildRows, nextUnprocessed, applyFilter, renderHtml, mountGenerationView } from '../viewer/features/verification-plan/ai-verification-generation.mjs'
+import { buildRows, nextUnprocessed, applyFilter, renderHtml, mountGenerationView, keyOf } from '../viewer/features/verification-plan/ai-verification-generation.mjs'
 
 const ctx = {snapshotId: 'S2', profileId: 'P', viewpointVersion: 'v1'}
 const tk = o => ({obligationId: o, profileId: 'P', viewpointVersion: 'v1'})
@@ -73,4 +73,20 @@ test('render has three zones and escapes', () => {
   const html = renderHtml(r, {filter: {}, selected: r[0].key})
   for (const z of ['list', 'spec', 'pattern', 'refutation']) assert.match(html, new RegExp(`data-zone="${z}"`))
   assert.ok(!html.includes('<b>')); assert.match(html, /aria-selected/)
+})
+
+test('scoped keys cannot collide and stale or duplicate results do not count', () => {
+  assert.notEqual(keyOf({obligationId:'A|B',profileId:'C',viewpointVersion:1}),
+    keyOf({obligationId:'A',profileId:'B|C',viewpointVersion:1}))
+  const r=rows([{targetKey:tk('O1'),snapshotId:'S1',status:'failed',reason:'old'},ok('O2'),ok('O2')])
+  assert.equal(r[0].state,'stale');assert.equal(r[1].state,'blocked')
+  assert.equal(r[0].processed,false);assert.equal(r[1].processed,false)
+})
+
+test('filter changes select a visible target', () => {
+  const r=rows([ok('O1')]);let click
+  const root={dataset:{},innerHTML:'',addEventListener:(_,fn)=>{click=fn}}
+  mountGenerationView(root,r,{selected:r[0].key})
+  click({target:{closest:()=>({dataset:{action:'filter',viewpoint:'reset'}})}})
+  assert.equal(root.dataset.selected,r[2].key)
 })

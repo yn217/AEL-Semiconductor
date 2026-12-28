@@ -159,6 +159,7 @@ class DiscoveryQueue:
 
     def register(self, keys, cursor):
         """Targets and the enumeration cursor change together; duplicate keys are idempotent."""
+        keys = list(keys)
         for k in keys:
             json.loads(k)
         for k in keys:
@@ -169,7 +170,9 @@ class DiscoveryQueue:
 
     def claim(self, now, ttl, input_digests, limit=None):
         """CAS: only queued targets (or running ones whose lease expired) are leased."""
-        limit = min(limit or self.batch_limit, self.batch_limit)
+        if ttl <= 0 or (limit is not None and (type(limit) is not int or limit < 0)):
+            raise LedgerError('positive lease duration and nonnegative limit required')
+        limit = self.batch_limit if limit is None else min(limit, self.batch_limit)
         picked = []
         for k, t in self.targets.items():
             if len(picked) >= limit:
@@ -194,12 +197,13 @@ class DiscoveryQueue:
         t.update(leaseToken=None, leaseExpiry=None)
         t['state'] = 'queued' if t['attempts'] < self.max_attempts else 'failed'
 
-    def commit(self, key, token, input_digest, result_refs):
+    def commit(self, key, token, input_digest, result_refs, *, now):
         """Valid lease and unchanged input only; otherwise the response is quarantined, state untouched."""
         t = self.targets.get(key)
         if t is None:
             raise LedgerError('unknown target')
-        if t['state'] != 'running' or t['leaseToken'] != token or t['inputDigest'] != input_digest:
+        if (t['state'] != 'running' or t['leaseToken'] != token or t['inputDigest'] != input_digest
+                or t['leaseExpiry'] is None or t['leaseExpiry'] <= now):
             self.quarantine.append({'key': key, 'token': token, 'inputDigest': input_digest})
             self.save()
             return False
