@@ -245,7 +245,8 @@ export function setupPatternWorkbench(button,{records,profileId,sessionId='',sna
           adopt.onclick=()=>{
             if(!window.confirm('現行原本との差分を確認し、手動で再編集しますか？'))return
             if(old.id!==currentId||old.kind!=='VerificationPattern')return
-            active.draft={...structuredClone(old),revision:active.revision,lifecycle:'draft'}
+            active.draft={...structuredClone(active.base),stimulus:structuredClone(old.stimulus),
+              expected:structuredClone(old.expected)}
             active.origin=structuredClone(result.origin??null);active.tbd=structuredClone(result.tbd??{})
             active.typedFields=structuredClone(result.typedFields??{})
             active.issued=[...active.draft.stimulus,...active.draft.expected].map(r=>r.id)
