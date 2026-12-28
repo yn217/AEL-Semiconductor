@@ -1,0 +1,74 @@
+"""Headless source coverage map check using an isolated FIFO workbench."""
+from pathlib import Path
+import os
+import shutil
+import sqlite3
+import sys
+from tempfile import TemporaryDirectory
+from threading import Thread
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from playwright.sync_api import expect, sync_playwright
+import serve
+import extraction_perspectives
+import perspective_workbench
+from source_coverage_store import SourceCoverageStore
+from unit.test_source_coverage_ledger import scope, unit, entry
+from browser_spec_edit_review import open_command
+
+
+def main():
+    with TemporaryDirectory() as temp:
+        project = shutil.copytree(ROOT / "examples/sync_fifo", Path(temp) / "fifo",
+                                  ignore=shutil.ignore_patterns(".sael-cache", ".sael-workbench"))
+        with serve.ThreadingHTTPServer(("127.0.0.1", 0), serve.Handler) as server:
+            server.project = project
+            server.state = serve.State(server)
+            server.state.refresh()
+            version = server.state.versions[0]
+            ledger = scope([unit("P1")], [entry("E1", occurrenceId="O1")],
+                           snapshotId=version.snapshot_id, profileId=version.profile)
+            directory = project / ".sael/coverage"
+            directory.mkdir(parents=True, exist_ok=True)
+            store = SourceCoverageStore(directory / "source.sqlite3")
+            store.save_scope(ledger, "test", "fixture")
+            store.close()
+            db = sqlite3.connect(directory / "perspectives.sqlite3")
+            db.executescript(perspective_workbench.SCHEMA)
+            saved = SourceCoverageStore(directory / "source.sqlite3", readonly=True)
+            current = saved.load_scope("COV")
+            saved.close()
+            result = dict(scopeId="COV", occurrenceId="O1", perspectiveId="PER-001", perspectiveRevision=1,
+                          inputDigest="h", processingState="COMPLETE", disposition="EXTRACTED",
+                          reviewState="PENDING", requirementRefs=["R1"],
+                          sourceEvidence=[dict(quote="read", locatorRef="L1")])
+            perspective_workbench.import_results(db, current, extraction_perspectives.common_library(),
+                                                  [result], dict(O1=dict(hash="h", text="read")))
+            db.close()
+            thread = Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            try:
+                with sync_playwright() as pw:
+                    browser = pw.chromium.launch(headless=True, executable_path=os.environ.get("CHROMIUM_EXECUTABLE"),
+                                                 channel=None if os.environ.get("CHROMIUM_EXECUTABLE") else "msedge")
+                    try:
+                        page = browser.new_page()
+                        page.goto(f"http://127.0.0.1:{server.server_port}/")
+                        open_command(page, "原文 Coverage Map")
+                        dialog = page.get_by_role("dialog", name="原文 Coverage Map")
+                        with page.expect_response(lambda r: "obligations=E1" in r.url) as response:
+                            dialog.locator("[data-rows] button").first.click()
+                        assert response.value.status == 200, response.value.text()
+                        expect(dialog.locator("[data-obligation-summary]")).to_contain_text("処理 1/30")
+                        expect(dialog.locator("[data-obligation]")).to_contain_text("R1")
+                    finally:
+                        browser.close()
+            finally:
+                server.shutdown()
+                thread.join()
+    print("Source coverage map evidence: PASS")
+
+
+if __name__ == "__main__":
+    main()
