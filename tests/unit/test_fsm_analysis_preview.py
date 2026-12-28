@@ -5,13 +5,14 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / 'tests'))
-from unit.test_fsm_contract_model import good
+from unit.test_fsm_contract_model import common, good
 from sael.analysis.fsm_analysis_preview import preview_fsm
 
 
 class FsmAnalysisPreviewTests(unittest.TestCase):
     def test_guard_queries_and_separate_effects(self):
-        records = good()
+        records = good() + [dict(common('G-START', 'Guard'), label='start'),
+                            dict(common('G-RESET', 'Guard'), label='reset')]
         records[3]['guardRef'] = 'G-START'
         records[4]['guardRef'] = 'G-RESET'
         result = preview_fsm(records, 'FSM-A', snapshot_id='SNAP1', profile_id='default',

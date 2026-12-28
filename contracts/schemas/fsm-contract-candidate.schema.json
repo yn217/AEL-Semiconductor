@@ -5,7 +5,9 @@
   "oneOf": [
     {"$ref": "#/$defs/fsm"},
     {"$ref": "#/$defs/state"},
-    {"$ref": "#/$defs/transition"}
+    {"$ref": "#/$defs/transition"},
+    {"$ref": "#/$defs/guard"},
+    {"$ref": "#/$defs/action"}
   ],
   "$defs": {
     "id": {"type": "string", "pattern": "^[A-Z][A-Z0-9_-]*$"},
@@ -144,6 +146,30 @@
         }
       },
       "required": ["kind", "fromRef", "toRef", "guardRef", "priority", "priorityAnchors", "actions", "timing"],
+      "allOf": [{"$ref": "#/$defs/common"}],
+      "additionalProperties": false
+    },
+    "guard": {
+      "type": "object",
+      "properties": {
+        "id": true, "snapshotId": true, "profileId": true, "instancePath": true,
+        "sourceAnchors": true, "approvalState": true,
+        "kind": {"const": "Guard"},
+        "label": {"type": "string", "minLength": 1}
+      },
+      "required": ["kind", "label"],
+      "allOf": [{"$ref": "#/$defs/common"}],
+      "additionalProperties": false
+    },
+    "action": {
+      "type": "object",
+      "properties": {
+        "id": true, "snapshotId": true, "profileId": true, "instancePath": true,
+        "sourceAnchors": true, "approvalState": true,
+        "kind": {"const": "Action"},
+        "label": {"type": "string", "minLength": 1}
+      },
+      "required": ["kind", "label"],
       "allOf": [{"$ref": "#/$defs/common"}],
       "additionalProperties": false
     }

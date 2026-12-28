@@ -169,6 +169,25 @@ class FsmContractTest(unittest.TestCase):
         broken(lambda r: r[1].update(encoding={"status": "defined", "width": 2, "value": "-1"}))
         broken(lambda r: r[1].update(extra=1))
         broken(lambda r: r[0].update(kind="Guard"))
+        broken(lambda r: r.append(dict(common("G-START", "Guard"))))
+
+    def test_guard_and_action_references_resolve(self):
+        records = good() + [dict(common("G-START", "Guard"), label="start"),
+                            dict(common("A-LOAD", "Action"), label="load")]
+        records[3] = dict(records[3], guardRef="G-START", actions=["A-LOAD"])
+        summary, diags = check_fsm_candidates(records)
+        self.assertEqual(diags, [])
+        self.assertEqual(summary["FSM-A"]["initialState"], "S-IDLE")
+
+    def test_guard_and_action_references_must_name_their_kind(self):
+        records = good() + [dict(common("G-START", "Guard"), label="start")]
+        records[3] = dict(records[3], guardRef="S-RUN", actions=["A-MISSING"])
+        self.assertEqual(rules(check_fsm_candidates(records)[1]), ["FSM-REF", "FSM-REF"])
+
+    def test_anchor_catalog_resolves_source_anchors(self):
+        self.assertEqual(check_fsm_candidates(good(), anchor_ids={"ANC-1", "ANC-2", "ANC-3"})[1], [])
+        _, diags = check_fsm_candidates(good(), anchor_ids={"ANC-1"})
+        self.assertEqual([(d[0], d[1]) for d in diags], [("FSM-ANCHOR", "FSM-A")])
 
 
 if __name__ == "__main__":
