@@ -1400,20 +1400,20 @@ async function fetchSelectionResult(action,query,signal,onWait=()=>{}){
     })
   }
 }
-async function showHitPage(){
+async function showHitPage(allowAuto=true){
   hitController?.abort()
   const controller=new AbortController()
   hitController=controller
   const ticket=++hitRequest
   if(snapshot.windowed){
     const query=new URLSearchParams({artifact:hitArtifact,first:String(hitLine),
-      column:String(hitRange?.column||1),last:String(hitRange?hitLine:hitLine+1),
+      column:String(hitRange?.column||1),last:String(hitRange?(hitRange.lastLine||hitLine):hitLine+1),
       endColumn:String(hitRange?.endColumn||1),start:String(hitOwnerOffset),size:String(hitOwnerPageSize)})
     try{
       const result=await fetchSelectionResult('reverse-selection',query,controller.signal)
       if(ticket!==hitRequest||controller.signal.aborted)return
       if(hitController===controller)hitController=null
-      if(result.total===1&&result.autoEligible&&hitOwnerOffset===0){
+      if(allowAuto&&result.total===1&&result.autoEligible&&hitOwnerOffset===0){
         const target=db.get(result.items[0])||known.get(result.items[0])
         if(target)return chooseLinkedRequirement(target)
       }
@@ -1436,7 +1436,7 @@ async function showHitPage(){
   const autoEligible=only&&((only.sourceAnchors||[]).some(id=>selectedAnchors.has(id))||
     (snapshot.grouped.get(only.id)||[]).some(t=>t.reviewState==='approved'&&
       t.anchors.some(ref=>selectedAnchors.has(ref.anchorId))))
-  if(total===1&&autoEligible&&hitOwnerOffset===0){
+  if(allowAuto&&total===1&&autoEligible&&hitOwnerOffset===0){
     const target=db.get(owners[0])||known.get(owners[0])
     if(target)return chooseLinkedRequirement(target)
   }
@@ -1464,6 +1464,8 @@ function chooseLinkedRequirement(target){
 }
 const byKind = k => records.filter(r=>r.kind===k)
 const reqs = byKind('Requirement')
+const sourceOwners=new Map()
+for(const req of reqs)for(const id of req.sourceAnchors||[])append(sourceOwners,id,req)
 if(!snapshot.windowed)reqs.sort((a,b)=>a.id.localeCompare(b.id))
 for(const r of reqs)if(r.parent){if(!children.has(r.parent))children.set(r.parent,[]);children.get(r.parent).push(r.id);parents.set(r.id,r.parent)}
 const anchors = byKind('Anchor').filter(a=>a.valid)
@@ -1471,11 +1473,14 @@ if(snapshot.invalidAnchors||anchors.length!==byKind('Anchor').length)
   $('notice').textContent='版または範囲が一致しません。該当箇所のジャンプを停止しました。'
 function reverse(ids){
   const found=new Set()
-  for(const id of ids)for(const key of incoming.get(id)||[]){
-    const item=db.get(key)
-    if(item?.kind==='Requirement')found.add(item)
-    if(item?.kind==='VerificationPattern')
-      for(const req of incoming.get(key)||[])if(db.has(req))found.add(db.get(req))
+  for(const id of ids){
+    for(const owner of sourceOwners.get(id)||[])found.add(owner)
+    for(const key of incoming.get(id)||[]){
+      const item=db.get(key)
+      if(item?.kind==='Requirement')found.add(item)
+      if(item?.kind==='VerificationPattern')
+        for(const req of incoming.get(key)||[])if(db.has(req))found.add(db.get(req))
+    }
   }
   return [...found]
 }
@@ -7343,6 +7348,24 @@ if(snapshot.session){
       last:Number(right.line),endColumn:right.column}
   }
   let keyboardSourceSelection=null
+  // A drag can span several source rows. Resolve the whole half-open range
+  // without replacing the browser's text selection or changing review state.
+  document.addEventListener('pointerup',event=>{
+    if(event.button!==0||!event.target.closest?.('#spec,#rtl'))return
+    const range=capture()
+    if(!range||!['spec','rtl'].includes(range.pane)||
+      !$(range.pane).contains(event.target)||
+      range.first>range.last||range.first===range.last&&range.column>=range.endColumn)return
+    hitFromSearch=false
+    hitArtifact=range.art;hitLine=range.first
+    hitRange={column:range.column,lastLine:range.last,endColumn:range.endColumn}
+    hitAnchorPage=null
+    hitAnchors=snapshot.windowed?[]:[...anchorsInSelection(spans.get(range.art),
+      range.first,range.column,range.last,range.endColumn)].map(anchor=>anchor.id)
+    hitAnchorTotal=hitAnchors.length
+    hitAnchorOffset=0;hitOwnerOffset=0;hitLocalOwners=null
+    showHitPage(false)
+  },true)
   function captureForAction(){
     const live=capture()
     if(live)return live
