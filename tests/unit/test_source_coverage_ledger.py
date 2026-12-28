@@ -220,6 +220,16 @@ class ValidationTests(unittest.TestCase):
 
 
 class FilterStreamingTests(unittest.TestCase):
+    def test_streamed_digest_matches_canonical_json(self):
+        import source_coverage_ledger as ledger
+        s = scope([], [])
+        rows = [dict(entryId=x) for x in ('plain', '日本語', 'quote"slash\\')]
+        legacy = ledger._digest(dict(id=s['coverageScopeId'], project=s['projectId'], snapshot=s['snapshotId'],
+                                     profile=s['profileId'], inventory=s['inventoryDigest'],
+                                     decomposition=s['decompositionDigest'], policy=s['policyVersion'],
+                                     entries=[r['entryId'] for r in rows]))
+        self.assertEqual(ledger.scope_digest(s, iter(rows)), legacy)
+
     def test_compact_summary_preserves_counts_and_bounds_regions(self):
         s = scope([unit('P1', count=2)], [entry('E1', unprocessedRanges=[{'line': 1}, {'line': 2}]),
                                           entry('E2', state='FAILED')])

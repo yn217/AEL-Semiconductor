@@ -183,9 +183,26 @@ def denominator_summary(scope, view):
 
 
 def scope_digest(scope, rows):
-    return _digest(dict(id=scope['coverageScopeId'], project=scope['projectId'], snapshot=scope['snapshotId'], profile=scope['profileId'],
-                        inventory=scope['inventoryDigest'], decomposition=scope['decompositionDigest'],
-                        policy=scope['policyVersion'], entries=[r['entryId'] for r in rows]))
+    """Hash the canonical JSON without allocating a second list of all IDs."""
+    fields = dict(id=scope['coverageScopeId'], project=scope['projectId'], snapshot=scope['snapshotId'],
+                  profile=scope['profileId'], inventory=scope['inventoryDigest'],
+                  decomposition=scope['decompositionDigest'], policy=scope['policyVersion'])
+    digest = hashlib.sha256(b'{')
+    for index, key in enumerate(sorted((*fields, 'entries'))):
+        if index:
+            digest.update(b',')
+        digest.update(json.dumps(key).encode() + b':')
+        if key != 'entries':
+            digest.update(json.dumps(fields[key], sort_keys=True, separators=(',', ':')).encode())
+            continue
+        digest.update(b'[')
+        for i, row in enumerate(rows):
+            if i:
+                digest.update(b',')
+            digest.update(json.dumps(row['entryId'], separators=(',', ':')).encode())
+        digest.update(b']')
+    digest.update(b'}')
+    return digest.hexdigest()
 
 
 def aggregate(scope, *, view=None, compact=False, region_limit=100):
