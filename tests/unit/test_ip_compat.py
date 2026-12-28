@@ -65,8 +65,7 @@ class IpCompatTest(unittest.TestCase):
         self.assertEqual(compare_releases(A, variant(ports=A["ports"] + [extra]))["status"],
                          "incompatible_candidate")
         extra = dict(extra, required=False)
-        self.assertEqual(compare_releases(A, variant(ports=A["ports"] + [extra]))["status"],
-                         "compatible_scoped")
+        self.assertEqual(compare_releases(A, variant(ports=A["ports"] + [extra]))["status"], "unknown")
 
     def test_domain_change_incompatible(self):
         d = [{"name": "core", "kind": "clock", "clock": "clk", "reset": "arst"}]
@@ -89,8 +88,50 @@ class IpCompatTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             compare_releases(A, variant(ports=[{"name": "x"}, {"name": "x"}]))
 
+    def test_unresolved_type_is_unknown_not_compatible(self):
+        old = dict(A, ports=[dict(p, type=None) for p in A["ports"]])
+        new = variant(ports=[dict(p, type=None) for p in A["ports"]])
+        r = compare_releases(old, new)
+        self.assertEqual(r["status"], "unknown")
+        self.assertIn("not compared", r["reasons"][0])
 
-ROOT = Path(__file__).resolve().parents[2]
+    def test_record_status_not_run_stale_and_current(self):
+        record = ip_compat.compatibility_record(compare_releases(A, variant()))
+        self.assertEqual(ip_compat.record_status(None, A, variant()), "not_run")
+        self.assertEqual(ip_compat.record_status(record, A, variant()), "compatible_scoped")
+        changed = variant(parameters=[{"name": "DEPTH", "default": 16, "type": "int"}])
+        self.assertEqual(ip_compat.record_status(record, A, changed), "stale")
+
+    def test_performance_physical_and_consumer_checks_not_run(self):
+        r = compare_releases(A, variant())
+        self.assertEqual(r["axisStatus"], {"functional": "compatible_scoped",
+                                           "performance": "not_run", "physical": "not_run"})
+        self.assertEqual(r["consumerChecks"], {"stimulusAcceptance": "not_run",
+                                               "observationContract": "not_run"})
+        self.assertIn("fwAbi", r["notCompared"])
+
+    def test_compatibility_scope_binds_releases_and_consumer_refs(self):
+        consumer = {"consumerProfileRef": "cp-1", "obligationRefs": ["ob-2", "ob-1"], "assumptionRefs": ["as-1"]}
+        r = compare_releases(A, variant(), consumer)
+        scope = r["compatibilityScope"]
+        self.assertEqual(scope["oldReleaseRef"], r["oldRelease"]["digest"])
+        self.assertEqual(scope["newReleaseRef"], r["newRelease"]["digest"])
+        self.assertEqual(scope["obligationRefs"], ["ob-1", "ob-2"])
+        self.assertEqual(scope["scopeDigest"], ip_compat.release_digest({k: v for k, v in scope.items()
+                                                                          if k != "scopeDigest"}))
+        other = compare_releases(A, variant(), {"consumerProfileRef": "cp-2"})["compatibilityScope"]
+        self.assertNotEqual(other["scopeDigest"], scope["scopeDigest"])
+
+    def test_compatibility_scope_rejects_malformed_refs(self):
+        with self.assertRaises(ValueError):
+            compare_releases(A, variant(), {"assumptionRefs": "as-1"})
+        with self.assertRaises(ValueError):
+            compare_releases(A, variant(), {"obligationRefs": [""]})
+        with self.assertRaises(ValueError):
+            compare_releases(A, variant(), {"consumerProfileRef": 3})
+
+
+ROOT =Path(__file__).resolve().parents[2]
 DOMAINS = [{"name": "core", "kind": "clock", "clock": "clk", "reset": "rst_n"}]
 
 
@@ -152,6 +193,37 @@ class IpCompatRealProjectTest(unittest.TestCase):
         self.assertEqual(r["status"], "incompatible_candidate")
         self.assertEqual([d["name"] for d in r["axes"]["ports"]], ["rd_valid"])
         self.assertEqual((self.old / "rtl/sync_fifo.sv").read_bytes(), before)
+
+    def test_port_signedness_change_in_real_rtl_is_incompatible(self):
+        self.edit_new("input  logic [WIDTH-1:0] wr_data", "input  logic signed [WIDTH-1:0] wr_data")
+        old, new = self.models()
+        r = ip_compat.compare_projects(old, new, "sync_fifo", "A", "B", old_domains=DOMAINS,
+                                       new_domains=DOMAINS)
+        self.assertEqual(r["status"], "incompatible_candidate")
+        self.assertEqual(r["axes"]["ports"][0]["fields"]["type"],
+                         {"old": "logic [WIDTH-1:0]", "new": "logic signed [WIDTH-1:0]"})
+
+    def test_parameter_type_only_change_in_real_rtl_is_unknown(self):
+        self.edit_new("parameter int DEPTH = 8", "parameter logic [7:0] DEPTH = 8")
+        old, new = self.models()
+        r = ip_compat.compare_projects(old, new, "sync_fifo", "A", "B", old_domains=DOMAINS,
+                                       new_domains=DOMAINS)
+        self.assertEqual(r["status"], "unknown")
+        self.assertEqual(r["axes"]["parameters"][0]["fields"]["type"], {"old": "int", "new": "logic [7:0]"})
+
+    def test_same_release_id_identical_content_is_not_rejected(self):
+        old, new = self.models()
+        r = ip_compat.compare_projects(old, new, "sync_fifo", "A", "A", old_domains=DOMAINS,
+                                       new_domains=DOMAINS)
+        self.assertEqual(r["status"], "compatible_scoped")
+
+    def test_body_only_change_with_same_release_id_is_rejected(self):
+        self.edit_new("module sync_fifo", "// body-only edit\nmodule sync_fifo")
+        old, new = self.models()
+        r = ip_compat.compare_projects(old, new, "sync_fifo", "A", "A", old_domains=DOMAINS,
+                                       new_domains=DOMAINS)
+        self.assertEqual(r["status"], "incompatible_candidate")
+        self.assertIn("immutable release violated", r["reasons"][0])
 
     def test_json_cli_output(self):
         code, out, _ = self.run_cli("--format", "json")

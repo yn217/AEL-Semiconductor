@@ -10,6 +10,10 @@ import re
 from source_index import Changed, IndexCancelled
 from analysis_budget import SV_PARSE_BUDGET
 
+
+def _type_text(data_type):
+    return " ".join(str(data_type).split()) if data_type is not None else None
+
 MAX_BYTES = 8 * 1024**2
 SELECTIVE_INDEX_BYTES = 1024**2
 MAX_SELECTED_UNIT_BYTES = 32 * 1024**2
@@ -167,6 +171,7 @@ class Index:
         self.module_spans = []
         self._module_span_lookup = None
         self._parameter_defaults = defaultdict(dict)
+        self._parameter_types = defaultdict(dict)
         self.module_signal_widths = {}
         self.instances = defaultdict(list)
         self.assignment_reads = []
@@ -390,6 +395,8 @@ class Index:
                     init = getattr(declarator, "initializer", None)
                     expr = getattr(init, "expr", None) if init else None
                     value = self._const_integer(expr, params) if expr is not None else None
+                    self._parameter_types[module_name][declarator.name.valueText] = _type_text(
+                        getattr(declaration, "type", None))
                     if value is not None:
                         params[declarator.name.valueText] = value
 
@@ -399,7 +406,7 @@ class Index:
             self.modules[module_name][-1] = None
             return
         supported = True
-        previous_type_dims, previous_direction, previous_scalar = [], "", True
+        previous_type_dims, previous_direction, previous_scalar, previous_type = [], "", True, None
         for node in port_list.ports:
             if getattr(getattr(node, "kind", None), "name", None) == "Comma":
                 continue
@@ -415,12 +422,15 @@ class Index:
             if direction or str(header.dataType).strip():
                 type_dims = list(getattr(header.dataType, "dimensions", []))
                 scalar_element = header.dataType.kind.name in {"ImplicitType", "LogicType", "BitType", "RegType"}
+                type_text = _type_text(header.dataType)
             else:
                 # ANSI comma continuations inherit the preceding port type.
                 type_dims = previous_type_dims
                 direction = previous_direction
                 scalar_element = previous_scalar
-            previous_type_dims, previous_direction, previous_scalar = type_dims, direction, scalar_element
+                type_text = previous_type
+            previous_type_dims, previous_direction, previous_scalar, previous_type = (
+                type_dims, direction, scalar_element, type_text)
             dims = list(type_dims)
             dims.extend(getattr(declarator, "dimensions", []))
             width = 1
@@ -438,7 +448,7 @@ class Index:
                         left = self._const_integer(selector.left, params)
                         right = self._const_integer(selector.right, params)
                         width = abs(left-right)+1 if left is not None and right is not None else None
-            ports[name] = {"direction": direction, "width": width, "widthRange": width_range}
+            ports[name] = {"direction": direction, "width": width, "widthRange": width_range, "type": type_text}
             if not scalar_element or list(getattr(declarator, "dimensions", [])):
                 ports[name]["scalarCheckUnsupported"] = True
         if not supported or len(ports) != len([p for p in port_list.ports
@@ -559,6 +569,13 @@ class Index:
         if len(self.modules.get(name, [])) != 1:
             return None, "module missing or ambiguous"
         return dict(self._parameter_defaults.get(name, {})), None
+
+    def module_parameter_types(self, name):
+        if self.parseLevel not in {"L1", "L1-selective"}:
+            return None, "complete L1 parse required"
+        if len(self.modules.get(name, [])) != 1:
+            return None, "module missing or ambiguous"
+        return dict(self._parameter_types.get(name, {})), None
 
     def bind(self, anchors):
         """Bind original verified ranges to syntax nodes beginning within them."""
