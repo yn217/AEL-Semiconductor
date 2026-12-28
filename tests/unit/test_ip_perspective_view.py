@@ -25,7 +25,11 @@ class IpPerspectiveViewTest(unittest.TestCase):
         common_workbench.import_results(db, scope, common.common_library(), [result],
                                         dict(O1=dict(hash='hash', text='read')))
         registry = packs.load_packs()
-        page = build_page(scope, manifest, registry, pack_id='COMMON', limit=1, common_db=db)
+        statements = []
+        db.set_trace_callback(statements.append)
+        page = build_page(scope, manifest, registry, pack_id='COMMON', limit=30, common_db=db)
+        db.set_trace_callback(None)
+        self.assertEqual(sum('JOIN results r' in sql for sql in statements), 1)
         self.assertEqual((page['total'], page['expected']), (30, 37))
         self.assertEqual(page['items'][0]['result']['requirementRefs'], ['R'])
         self.assertIn('IP-FIFO', page['packs'])

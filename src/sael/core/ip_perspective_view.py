@@ -77,23 +77,42 @@ def build_page(scope, manifest, packs, *, ip_scope=None, pack_id=None, offset=0,
         for index in range(start, max(start, stop)):
             occurrence = item['occurrences'][index // width]
             row = rows[index % width]
-            result = None
-            if row['packId'] == 'COMMON' and common_db is not None:
-                stored = common_db.execute('SELECT body FROM results WHERE scope=? AND generation=? AND library=? '
-                    'AND occurrence=? AND perspective=? AND revision=? ORDER BY attempt DESC LIMIT 1',
-                    (scope['coverageScopeId'], scope['generation'], common_digest, occurrence,
-                     row['perspectiveId'], row['revision'])).fetchone()
-                result = json.loads(stored[0]) if stored else None
-            elif db is not None and row['packId'] != 'COMMON':
-                stored = db.execute('SELECT body FROM results WHERE coverage=? AND generation=? AND manifest=? '
-                    'AND packs=? AND ip_scope=? AND occurrence=? AND pack=? AND revision=? AND perspective=? '
-                    'ORDER BY attempt DESC LIMIT 1',
-                    (*key, item['scopeId'], occurrence, row['packId'], row['revision'], row['perspectiveId'])).fetchone()
-                result = json.loads(stored[0]) if stored else None
             items.append(dict(scopeId=item['scopeId'], occurrenceId=occurrence,
-                              locator=source[occurrence].get('locator'), question=questions[(row['packId'], row['perspectiveId'])],
-                              result=result, **row))
+                              locator=source[occurrence].get('locator'),
+                              question=questions[(row['packId'], row['perspectiveId'])],
+                              result=None, **row))
         position += count
+    # Batch page lookups. The primary keys bind results to this exact scope and revision.
+    common_keys = [(r['occurrenceId'], r['perspectiveId'], r['revision'])
+                   for r in items if r['packId'] == 'COMMON']
+    ip_keys = [(r['scopeId'], r['occurrenceId'], r['packId'], r['revision'], r['perspectiveId'])
+               for r in items if r['packId'] != 'COMMON']
+    latest = {}
+    if common_db is not None and common_keys:
+        values = ','.join('(?,?,?)' for _ in common_keys)
+        records = common_db.execute('WITH wanted(occurrence,perspective,revision) AS (VALUES '
+            + values + ') SELECT r.occurrence,r.perspective,r.revision,r.body FROM wanted w JOIN results r '
+            'ON r.occurrence=w.occurrence AND r.perspective=w.perspective AND r.revision=w.revision '
+            'WHERE r.scope=? AND r.generation=? AND r.library=? ORDER BY r.attempt DESC',
+            (*(v for k in common_keys for v in k), scope['coverageScopeId'], scope['generation'], common_digest))
+        for occurrence, perspective, revision, body in records:
+            latest.setdefault(('COMMON', occurrence, perspective, revision), body)
+    if db is not None and ip_keys:
+        values = ','.join('(?,?,?,?,?)' for _ in ip_keys)
+        records = db.execute('WITH wanted(ip_scope,occurrence,pack,revision,perspective) AS (VALUES '
+            + values + ') SELECT r.ip_scope,r.occurrence,r.pack,r.revision,r.perspective,r.body '
+            'FROM wanted w JOIN results r ON r.ip_scope=w.ip_scope AND r.occurrence=w.occurrence '
+            'AND r.pack=w.pack AND r.revision=w.revision AND r.perspective=w.perspective '
+            'WHERE r.coverage=? AND r.generation=? AND r.manifest=? AND r.packs=? ORDER BY r.attempt DESC',
+            (*(v for k in ip_keys for v in k), *key))
+        for sid, occurrence, pack, revision, perspective, body in records:
+            latest.setdefault((sid, occurrence, pack, revision, perspective), body)
+    for row in items:
+        k = (('COMMON', row['occurrenceId'], row['perspectiveId'], row['revision'])
+             if row['packId'] == 'COMMON' else
+             (row['scopeId'], row['occurrenceId'], row['packId'], row['revision'], row['perspectiveId']))
+        if k in latest:
+            row['result'] = json.loads(latest[k])
     summary = None
     if db is not None:
         stored = db.execute('SELECT body FROM summaries WHERE coverage=? AND generation=? AND manifest=? AND packs=?', key).fetchone()
