@@ -65,6 +65,16 @@ class L2MshrFixtureTest(unittest.TestCase):
                        if t['from']['id'] == req and t['relation'] == 'implemented_by'}
             self.assertGreaterEqual(len(targets), 2, req)
 
+    def test_sva_assertions_are_traced_to_their_requirements(self):
+        anchors, traces = load('anchors'), load('traces')
+        sva = (EX / 'verif/l2_mshr_sva.sv').read_text(encoding='utf8').split('\n')
+        claimed = {t['from']['id']: [a['anchorId'] for a in t['anchors']]
+                   for t in traces.values() if t['relation'] == 'verified_by' and t['to']['id'] == 'ART-SVA'}
+        self.assertEqual(set(claimed), {'REQ-MSHR-004', 'REQ-MSHR-005', 'REQ-MSHR-007'})
+        labels = {'REQ-MSHR-004': 'a_mem_hold:', 'REQ-MSHR-005': 'a_resp_hold:', 'REQ-MSHR-007': 'a_reset_quiet:'}
+        for req, (aid,) in claimed.items():
+            self.assertIn(labels[req], sva[anchors[aid]['snapshot']['span']['startLine'] - 1], req)
+
     def test_no_execution_evidence_is_registered(self):
         self.assertFalse((EX / '.sael/evidence').exists())
         self.assertFalse((EX / '.sael/runs').exists())
