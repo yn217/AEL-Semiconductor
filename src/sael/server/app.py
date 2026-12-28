@@ -6418,7 +6418,7 @@ class Handler(BaseHTTPRequestHandler):
                              "/api/v1/tasks/reviews/execute", "/api/v1/rtl-semantic-review",
                              "/api/v1/verification-semantic-review", "/api/v1/spec-review", "/api/v1/coverage-resolution",
                              "/api/v1/formal-workbench", "/api/v1/signoff-preview", "/api/v1/impact-evidence-review", "/api/v1/source-identity-review", "/api/v1/review-threads") and not re.fullmatch(
-                                 r"(?:/api/v1/diagram/selection-resolve|/api/v1/elaboration/jobs/[A-Z][A-Z0-9_-]*/cancel|/api/v1/tasks/(?:(?:rtl|patterns)/jobs/[A-Z][A-Z0-9_-]*/(?:cancel|resume)|(?:rtl|requirements|patterns)/plan-jobs/[A-Z][A-Z0-9_-]*/cancel))", self.path):
+                                 r"(?:/api/v1/diagram/selection-resolve|/api/v1/elaboration/jobs/[A-Z][A-Z0-9_-]*/cancel|/api/v1/tasks/(?:(?:rtl|patterns)/jobs/[A-Z][A-Z0-9_-]*/(?:cancel|resume)|(?:rtl|requirements|patterns)/plan-jobs/[A-Z][A-Z0-9_-]*/cancel))", self.path) and self.path != "/api/v1/pattern-editor/draft":
             return self.error(404,"Unknown route")
         if self.headers.get("X-SAEL-Confirm") != "yes":
             return self.error(403,"Explicit confirmation required")
@@ -6452,6 +6452,19 @@ class Handler(BaseHTTPRequestHandler):
                     try:
                         result = preview_draft(fsm)
                     except (ValueError, TypeError, KeyError) as exc:
+                        return self.error(400, str(exc))
+                return self.send(encode(dict(snapshotId=model.snapshot_id, profileId=model.profile, **result)))
+            if self.path == "/api/v1/pattern-editor/draft":
+                from sael.verification import pattern_editor_store
+                with self.state.lock:
+                    model = self.state.versions[0] if self.state.versions else None
+                    if not model:
+                        return self.error(409, "Snapshot unavailable")
+                    try:
+                        result = pattern_editor_store.process(model, body)
+                    except pattern_editor_store.DraftConflict as exc:
+                        return self.error(409, str(exc))
+                    except (ValueError, TypeError, KeyError, sqlite3.Error) as exc:
                         return self.error(400, str(exc))
                 return self.send(encode(dict(snapshotId=model.snapshot_id, profileId=model.profile, **result)))
             if self.path == "/api/v1/pattern-editor/issue-id":
