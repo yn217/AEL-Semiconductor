@@ -57,6 +57,12 @@ def api():
 
 
 def run(sources, spec=None, **kw):
+    if spec == SPEC:
+        spec = dict(approved=True, evidenceRef="SPEC-REVIEW-1", snapshotId="SNAP-1", profileId="P",
+                    searchComplete=True, text=SPEC, expectations=[
+                        dict(id="REQ-1", evidenceRef="SPEC-REVIEW-1#REQ-1", signal="accepted",
+                             kind="necessary_guard", expression="!full",
+                             booleanSignals=["full", "wr_en", "rst_n"])])
     return api().extract(sources, snapshot_id="SNAP-1", profile_id="P", spec=spec, **kw)
 
 

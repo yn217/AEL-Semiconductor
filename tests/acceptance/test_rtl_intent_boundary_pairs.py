@@ -26,6 +26,8 @@ class RtlIntentBoundaryPairs(unittest.TestCase):
         comb = self.run_source({"t.sv": template % "assign q = d;"})
         self.assertEqual({c["timing"] for c in seq["candidates"]}, {"nba"})
         self.assertEqual({c["timing"] for c in comb["candidates"]}, {"comb"})
+        blocking = self.run_source({"t.sv": template % "always @(posedge c) q = d;"})
+        self.assertEqual({c["timing"] for c in blocking["candidates"]}, {"unknown"})
 
     def test_RTL_D04_blackbox_becomes_available_only_with_definition(self):
         top = "module top(input d,output q); leaf u(.d(d),.q(q)); endmodule"

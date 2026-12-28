@@ -26,6 +26,13 @@ def check_target(target):
     if target["parseLevel"] == "elaborated":
         if "elaboratedIrRef" not in target:
             errors.append("elaborated target requires elaboratedIrRef")
+        if not target["instanceRef"]:
+            errors.append("elaborated target requires instanceRef")
+        for sym in target["symbolRefs"]:
+            if sym["widthSource"] == "unknown" and sym["width"] is not None:
+                errors.append(f"width without a source must be null: {sym['name']}")
+            if sym["widthSource"] != "unknown" and sym["width"] is None:
+                errors.append(f"width source requires a width: {sym['name']}")
         return errors
     if "elaboratedIrRef" in target:
         errors.append("elaboratedIrRef is only valid for elaborated parseLevel")
@@ -59,6 +66,8 @@ def check_candidate(candidate, target):
 
 
 def select_input(targets):
+    if len({(t.get("snapshotId"), t.get("profileId")) for t in targets}) > 1:
+        raise ValueError("targets belong to different snapshots or profiles")
     elaborated = [t for t in targets if t["parseLevel"] == "elaborated"]
     return elaborated or list(targets)
 

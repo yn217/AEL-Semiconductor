@@ -1,6 +1,5 @@
 """Version-bound, resumable extraction over supplied RTL sources."""
 import hashlib
-import itertools
 import json
 import re
 
@@ -19,44 +18,13 @@ def _width(port_type):
 
 
 def _compare(candidate, spec, snapshot_id, profile_id):
-    import rtl_intent_extraction as rtl
-    if not spec:
-        return "no_spec_found"
-    if isinstance(spec, dict):
-        if not (spec.get("approved") is True and spec.get("evidenceRef") and spec.get("text")
-                and spec.get("snapshotId") == snapshot_id and spec.get("profileId") == profile_id):
-            return "unknown"
-        spec = spec["text"]
-    if not isinstance(spec, str):
-        return "unknown"
-    # "only when" is a necessary condition. This limited reader accepts an
-    # explicit Boolean expression in backticks and checks implication.
-    m = re.search(r"only when[^\n]*?`([^`]+)`", spec, re.I)
-    if not m or not re.search(r"accept|write", spec, re.I):
-        return "unknown"
-    value = candidate.get("assignedValue")
-    if not value or not any("accept" in s.lower() for s in candidate["writeRefs"]):
-        return "no_spec_found"
-    expected = m[1]
-    names = (rtl.free_names(value), rtl.free_names(expected))
-    if any(n is None for n in names):
-        return "unknown"
-    variables = sorted(set(names[0]) | set(names[1]))
-    if len(variables) > rtl.MAX_TRUTH_TABLE_SIGNALS:
-        return "unknown"
-    for bits in itertools.product((0, 1), repeat=len(variables)):
-        env = dict(zip(variables, bits))
-        a = rtl.evaluate(value, env, strict_bool=True)
-        b = rtl.evaluate(expected, env, strict_bool=True)
-        if a is None or b is None:
-            return "unknown"
-        if a and not b:
-            return "diff_candidate"
-    return "matches_candidate"
+    from .rtl_intent_comparison import compare_candidate
+    return compare_candidate(candidate, spec, snapshot_id, profile_id)["result"]
 
 
 def extract_sources(sources, snapshot_id, profile_id, *, spec=None, budget=None, resume=None):
     import rtl_intent_extraction as rtl
+    from sael.analysis.rtl_intent_target_projection import target_from_syntax, candidate_from_syntax
     if not snapshot_id or not profile_id:
         raise ValueError("snapshot_id and profile_id are required")
     if not all(isinstance(p, str) and isinstance(t, str) for p, t in sources.items()):
@@ -99,7 +67,7 @@ def extract_sources(sources, snapshot_id, profile_id, *, spec=None, budget=None,
             for inst in target["coveredScope"]["instances"]:
                 if inst["module"] not in definitions:
                     limitations.append("blackbox: " + inst["module"])
-    targets, candidates = [], []
+    targets, candidates, artifact_refs = [], [], {}
     for instance, module, item in instances:
         path = definitions[module]
         key = _digest([snapshot_id, profile_id, path, module, instance])
@@ -122,26 +90,47 @@ def extract_sources(sources, snapshot_id, profile_id, *, spec=None, budget=None,
             continue
         target["state"] = "done"
         path, module, instance = target["path"], target["module"], target["instanceRef"]
-        ports = {p["name"]: _width(p["type"]) for p in item.get("ports", [])}
+        syntax_target = next(t for t in parsed[path]["targets"] if t["module"] == module)
+        originals = [c for c in parsed[path]["candidates"] if c["module"] == module]
+        artifact_ref = "src:" + _digest(path)
+        artifact_refs[artifact_ref] = path
+        try:
+            target["extractionTarget"] = target_from_syntax(syntax_target, originals)
+            target["sourceArtifactRef"] = artifact_ref
+        except ValueError as exc:
+            limitations.append("target projection unavailable: " + str(exc))
+        # The elaborated instance supplies its own resolved widths.
+        ports = {p["name"]: p.get("width", {}).get("resolved") for p in item.get("ports", [])}
         for original in parsed[path]["candidates"]:
             if original["module"] != module:
                 continue
             c = dict(original, id=_digest([key, original["id"]]), instanceRef=instance or "",
                      approval="candidate", adopted=False)
-            c["timing"] = {"sequential": "nba", "combinational": "comb"}.get(original["timing"]["kind"], "unknown")
+            timing = original["timing"]
+            c["timing"] = ("nba" if timing.get("kind") == "sequential" and timing.get("assignment") == "nba"
+                           else "comb" if timing.get("kind") == "combinational" else "unknown")
             writes = original["writeRefs"]
-            c["width"] = ports.get(writes[0]) if len(writes) == 1 and instance else None
+            width = ports.get(writes[0]) if len(writes) == 1 and instance else None
+            c["width"] = width if type(width) is int and width > 0 else None
             c["sourceSpans"] = [dict(s, path=path, start=s["startByte"], end=s["endByte"],
                                      snapshotId=snapshot_id, sourceDigest=_digest(sources[path]))
                                 for s in original["sourceSpans"]]
-            c["comparison"] = _compare(c, spec, snapshot_id, profile_id)
+            from .rtl_intent_comparison import compare_candidate
+            c["comparisonEvidence"] = compare_candidate(c, spec, snapshot_id, profile_id)
+            c["comparison"] = c["comparisonEvidence"]["result"]
+            if "extractionTarget" in target:
+                try:
+                    c["behaviorCandidate"] = candidate_from_syntax(
+                        original, target["extractionTarget"], artifact_id=artifact_ref, source_text=sources[path])
+                except ValueError as exc:
+                    limitations.append("candidate projection unavailable: " + str(exc))
             c["specEvidenceStatus"] = ("approved" if isinstance(spec, dict) and spec.get("approved") is True
                                        and spec.get("evidenceRef") and spec.get("snapshotId") == snapshot_id
                                        and spec.get("profileId") == profile_id else
                                        "unverified_supplied_text" if isinstance(spec, str) else "unavailable")
             candidates.append(c)
     partial = len(done) != len(targets)
-    return dict(targets=targets, candidates=candidates, status="partial" if partial else "complete",
+    return dict(targets=targets, candidates=candidates, artifactRefs=artifact_refs, status="partial" if partial else "complete",
                 coverage="partial" if partial or limitations or ir.get("status") != "elaborated" else "complete",
                 limitations=sorted(set(limitations)), specModified=False,
                 cursor=dict(digest=identity, done=sorted(done)) if partial else None)
