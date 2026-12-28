@@ -227,7 +227,7 @@ def check_relative_path(root, name):
     return canonical
 
 
-def open_checked(root, name):
+def open_checked(root, name, *, writable=False):
     """Open a regular file under root without following a swapped parent link."""
     path = check_relative_path(root, name)
     root = Path(root).resolve(strict=True)
@@ -241,20 +241,22 @@ def open_checked(root, name):
                 child = os.open(part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=directory)
                 os.close(directory)
                 directory = child
-            fd = os.open(parts[-1], os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=directory)
+            access = os.O_RDWR if writable else os.O_RDONLY
+            fd = os.open(parts[-1], access | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=directory)
         finally:
             os.close(directory)
-        if not stat.S_ISREG(os.fstat(fd).st_mode):
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode) or (writable and info.st_nlink != 1):
             os.close(fd)
             raise ValueError("regular file required")
-        return os.fdopen(fd, "rb")
+        return os.fdopen(fd, "r+b" if writable else "rb")
     if os.name != "nt":
         raise ValueError("secure file opening unsupported on this platform")
     # Verify the actual opened Windows handle, including resolved junctions.
     import ctypes
     from ctypes import wintypes
     import msvcrt
-    handle = open(path, "rb")
+    handle = open(path, "r+b" if writable else "rb")
     try:
         fn = ctypes.WinDLL("kernel32", use_last_error=True).GetFinalPathNameByHandleW
         fn.argtypes = (wintypes.HANDLE, wintypes.LPWSTR, wintypes.DWORD, wintypes.DWORD)
@@ -270,6 +272,9 @@ def open_checked(root, name):
             final = final[4:]
         if not _inside(os.path.normcase(final), os.path.normcase(str(root))):
             raise ValueError("opened file outside root")
+        info = os.fstat(handle.fileno())
+        if not stat.S_ISREG(info.st_mode) or (writable and info.st_nlink != 1):
+            raise ValueError("regular unlinked file required")
         return handle
     except BaseException:
         handle.close()
