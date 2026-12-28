@@ -176,3 +176,16 @@ python tests/run_fifo_decisions.py --sva-coverage --log-dir .sael-cache/fifo-sva
 `sva-antecedent-log.json` へ前件のヒット数、未到達項目、原カウンタとそのハッシュを保存する。
 全前件の到達を要求する。`--sva-control` や故障注入とは併用できない。
 計測結果は独立した仕様レビューの承認を表さない。
+
+Windows などで make を使わない場合は、GCC 互換の C++ ドライバと
+Verilator のインストール先を指定できる。Zig の例を示す。
+
+```sh
+python tests/run_fifo_decisions.py --verilator <verilator_bin> \
+  --cxx <zig> --cxx-arg=c++ --verilator-root <verilator-root> \
+  --sva-coverage --report .sael-cache/fifo-sva-coverage.json
+```
+
+`VERILATOR_ROOT` を必要とする配布物では環境変数にも同じルートを設定する。
+直接ビルドは同期 FIFO の非 timing 構成を対象とする。既存の make 経路も利用できる。
+[Windows 実行記録](../evidence/core/fifo-windows-direct-build.json) に実測値と制限を示す。

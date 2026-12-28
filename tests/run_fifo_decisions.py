@@ -180,7 +180,7 @@ def decision_observations(rows, output):
 
 def input_digests(sva=False):
     """Bind a run to the runner, oracle, RTL and both scoreboard inputs."""
-    paths = [Path(__file__).resolve(), ORACLE, RTL, ROOT / 'tests/rtl/fifo_decision.cpp',
+    paths = [Path(__file__).resolve(), ROOT / 'tests/build_verilator_fifo.py', ORACLE, RTL, ROOT / 'tests/rtl/fifo_decision.cpp',
              ROOT / 'tests/rtl/fifo_verilator.cpp', ROOT / 'reference_scoreboard.py',
              ROOT / 'src/sael/verification/reference_scoreboard.py', ROOT / 'tests/fifo_oracle_audit.py',
              ROOT / 'tests/fifo_data_order_assessment.py']
@@ -348,7 +348,7 @@ def execution_environment():
 
 
 def run(verilator, make, make_args=(), sva=False, mutations=False, mutation_ids=None, sva_control=False,
-        sva_coverage=False, sva_control_cases=()):
+        sva_coverage=False, sva_control_cases=(), cxx=None, cxx_args=(), verilator_root=None):
     if sva_control and sva_control_cases:
         raise ValueError('Choose legacy SVA control or specific SVA controls')
     control_names = list(dict.fromkeys(sva_control_cases)) if sva_control_cases else (
@@ -433,8 +433,16 @@ def run(verilator, make, make_args=(), sva=False, mutations=False, mutation_ids=
             if sva_coverage:
                 compile_command.append('--coverage-user')
             compile_command.extend([str(rtl), str(base / 'fifo_decision.cpp')])
-            build_commands = [compile_command,
-                              [make, '-C', str(obj), '-f', 'Vsync_fifo.mk', '-j2', *make_args]]
+            if cxx:
+                build = [sys.executable, str(ROOT / 'tests/build_verilator_fifo.py'),
+                         '--obj', str(obj), '--root', str(verilator_root), '--cxx', cxx,
+                         '--harness', str(base / 'fifo_decision.cpp')]
+                build.extend('--cxx-arg=' + arg for arg in cxx_args)
+                if sva_coverage:
+                    build.append('--coverage')
+            else:
+                build = [make, '-C', str(obj), '-f', 'Vsync_fifo.mk', '-j2', *make_args]
+            build_commands = [compile_command, build]
             failure = None
             attempted_commands = []
             for command in build_commands:
@@ -619,6 +627,9 @@ def main():
     parser.add_argument('--verilator', default='verilator')
     parser.add_argument('--make', default='make')
     parser.add_argument('--make-arg', action='append', default=[])
+    parser.add_argument('--cxx', help='Build directly with this C++ compiler instead of make')
+    parser.add_argument('--cxx-arg', action='append', default=[], help='Compiler launcher argument, e.g. --cxx-arg=c++ for Zig')
+    parser.add_argument('--verilator-root', type=Path, help='Verilator installation root for direct compilation')
     parser.add_argument('--sva', action='store_true', help='Enable adapted SVA assertions')
     parser.add_argument('--sva-control', action='store_true', help='Require the full-reject SVA negative control to fail')
     parser.add_argument('--sva-control-case', action='append', choices=[*SVA_CONTROLS, 'all'], default=[],
@@ -639,6 +650,12 @@ def main():
     parser.add_argument('--review-packet', type=Path,
                         help='Write the fixed expectations for independent human review (not an approval)')
     args = parser.parse_args()
+    if args.cxx and not args.verilator_root:
+        parser.error('--cxx requires --verilator-root')
+    if (args.cxx_arg or args.verilator_root) and not args.cxx:
+        parser.error('--cxx-arg and --verilator-root require --cxx')
+    if args.cxx and args.make_arg:
+        parser.error('--make-arg cannot be used with --cxx')
     if args.sva_control_case and (args.sva_control or args.analysis_only or args.sva_coverage):
         parser.error('--sva-control-case cannot be combined with --sva-control, --sva-coverage or --analysis-only')
     if args.sva_coverage and (args.sva_control or args.analysis_only):
@@ -646,7 +663,7 @@ def main():
     if args.analysis_only and (args.compare or args.review_packet):
         parser.error('--compare and --review-packet need a simulator run')
     if not args.analysis_only:
-        missing = missing_tools(args.verilator, args.make)
+        missing = missing_tools(args.verilator, args.cxx or args.make)
         if missing:
             report = dict(status="BLOCKED", passed=False, missingTools=missing, results=[],
                           message="Install the required simulator/build tools or provide their executable paths.")
@@ -661,7 +678,7 @@ def main():
     else:
         control_cases = (list(SVA_CONTROLS) if 'all' in args.sva_control_case else args.sva_control_case)
         report = run(args.verilator, args.make, args.make_arg, args.sva, args.mutations, args.mutation,
-                     args.sva_control, args.sva_coverage, control_cases)
+                     args.sva_control, args.sva_coverage, control_cases, args.cxx, args.cxx_arg, args.verilator_root)
         report['invocation'] = [sys.executable, *sys.argv]
     if args.analysis or args.analysis_only:
         report['analysis'] = run_analysis()

@@ -1,0 +1,70 @@
+{
+  "scope": "Windows synchronous FIFO baseline, direct C++ build with adapted SVA",
+  "environment": {
+    "platform": "Windows-10-10.0.19045-SP0",
+    "python": "3.10.9",
+    "gitHead": "7fe34cf0b60f46db98639c8295a496a359073fa1",
+    "trackedChanges": true
+  },
+  "tools": {
+    "verilatorWheel": "5.48.0",
+    "verilatorBinaryVersion": "rev vUNKNOWN-built20260516-4e853d8",
+    "zig": "0.13.0",
+    "referenceVersionComparison": {
+      "referenceValidatedVersion": "5.052",
+      "actualVersion": null,
+      "comparison": "unknown",
+      "compatibility": "requires execution evidence"
+    }
+  },
+  "command": "python tests/run_fifo_decisions.py --verilator <verilator_bin> --cxx <zig> --cxx-arg=c++ --verilator-root <root> --sva-coverage --report <report>",
+  "passed": true,
+  "baselinePassed": true,
+  "decisionRows": 24,
+  "decisionScoreboardPending": [],
+  "decisionClassifications": {
+    "match": 24
+  },
+  "dataOrderStatus": "conformant",
+  "coverage": {
+    "metric": "posedge_antecedent_hits",
+    "counts": {
+      "a_full_reject": 6,
+      "a_empty_reject": 2,
+      "a_write_hold": 164,
+      "a_read_hold": 210,
+      "a_mem_hold": 164,
+      "a_full_simultaneous": 1,
+      "a_empty_simultaneous": 1,
+      "a_occ_update": 338,
+      "a_reset": 64,
+      "a_reset_admission": 64,
+      "a_write_wrap": 7,
+      "a_read_wrap": 2,
+      "a_read_valid": 338,
+      "a_read_data_hold": 210
+    },
+    "unreached": [],
+    "rawSha256": "85b74937768e537d9e6530dfd154df12a3222caad6c8df713f69a7ab7ea426f7",
+    "passed": true
+  },
+  "inputSha256": {
+    "tests/run_fifo_decisions.py": "ea9c5c4c6e8633e09a3c9694d04db800455218886be070c6c4ad1e35a8ce03eb",
+    "tests/build_verilator_fifo.py": "af38eb003410a5eeaf31becbd1f9f7558fee84c44f2d88d1ccd9b439708d3a98",
+    "tests/contracts/fifo-decision-oracle.json": "0cb0b0c17a276d6dfeaeccdb22653968d4c169bfc4571e32f8c5e14907c82d9a",
+    "examples/sync_fifo/rtl/sync_fifo.sv": "248e05ad2670443fb0e48d30da38a4015cffd325c79c97aa4eb74bef6a87d7ad",
+    "tests/rtl/fifo_decision.cpp": "f5685933e8e0fc82fa4b6e0aedf3f88b8757f0524bba0318e0369c2575cfc378",
+    "tests/rtl/fifo_verilator.cpp": "ccca9296699676f0f0c7f70d6971b847a6b6a37df72e8088c2c54e187f8752e0",
+    "reference_scoreboard.py": "0adc6ff9c97249140b5a6e932c595d91cce2e35dd59e846c4a8007320dd1cf36",
+    "src/sael/verification/reference_scoreboard.py": "b9914f337ce9b604a81a201d803b4bcc9e7f042d3219213e3393c6e56875af54",
+    "tests/fifo_oracle_audit.py": "8099afd6ab7ac5bd2a427e0997717a3cccac1c4ac5439061e0254a64ddf74234",
+    "tests/fifo_data_order_assessment.py": "b1211cd02b4f070541f37d713b2d6fca714383eea9309a80c3a3a057f2b1bb38",
+    "tests/run_fifo_sim.py": "06637dc6425d23089becd5c8739111a9582f628db2f758c1f879ec954842d9ea",
+    "examples/sync_fifo/verif/fifo_sva.sv": "2ded8e62112d59c4a7f66351b93dc3624d4b2c7d96f70bb4b8b5f0ac2e56ddd2"
+  },
+  "limitations": [
+    "Binary reports an unrecognized version; wheel version is not the reference simulator version.",
+    "Raw coverage includes temporary paths and is retained locally only.",
+    "Independent human oracle review remains pending; no mutation run in this execution."
+  ]
+}
