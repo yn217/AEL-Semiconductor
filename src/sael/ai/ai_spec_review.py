@@ -435,6 +435,53 @@ def integrate(a_findings, b_findings, mechanical=(), issued_keys=None):
     return {'bundles': out, 'mechanicalEvidence': machine}
 
 
+def integrate_independent_reviews(plan, issued_key, source_units, allowed_materials, runs, *, mechanical=()):
+    """Integrate one Core target using independently recorded A/B input manifests.
+
+    A missing reviewer leaves the target pending. An empty findings list is a
+    completed response only when its input manifest matches the authorized input.
+    """
+    errors = validate_plan(plan)
+    if errors:
+        raise ReviewError('; '.join(errors))
+    if _errors('reviewTargetKey', issued_key):
+        raise ReviewError('invalid target key')
+    key_parts = {k: v for k, v in issued_key.items() if k not in ('keyId', 'applicability')}
+    if (issued_key['keyId'] != digest(key_parts) or issued_key['planId'] != plan['id']
+            or issued_key['profileId'] != plan['profileId']
+            or issued_key['targetId'] not in plan['sourceUnitRefs'] + plan['requirementRefs']
+            or issued_key.get('caseRef') is not None and issued_key['caseRef'] not in plan['caseRefs']
+            or issued_key['ruleId'] not in {r['id'] for r in RULES}):
+        raise ReviewError('target key does not belong to this plan')
+    units, materials = list(source_units), list(allowed_materials)
+    if (any(_blank(u) or u not in plan['sourceUnitRefs'] for u in units)
+            or len(set(units)) != len(units) or any(_blank(m) for m in materials)):
+        raise ReviewError('invalid authorized review inputs')
+    if not isinstance(runs, dict) or set(runs) - {'A', 'B'}:
+        raise ReviewError('review runs must be keyed by A or B')
+    findings, manifests, pending = {}, {}, []
+    for role in ('A', 'B'):
+        run = runs.get(role)
+        if run is None:
+            pending.append(role)
+            findings[role] = []
+            continue
+        if not isinstance(run, dict) or not isinstance(run.get('findings'), list):
+            raise ReviewError(role + ': review findings list required')
+        _, expected = reviewer_input(role, issued_key['keyId'], issued_key['ruleId'], units, materials)
+        if run.get('manifest') != expected:
+            raise ReviewError(role + ': input manifest differs from authorized independent input')
+        for f in run['findings']:
+            if (not isinstance(f, dict) or f.get('targetKey') != issued_key['keyId']
+                    or f.get('ruleId') != issued_key['ruleId']):
+                raise ReviewError(role + ': finding belongs to another target')
+        manifests[role] = expected
+        findings[role] = run['findings']
+    result = integrate(findings['A'], findings['B'], mechanical, issued_keys=[issued_key])
+    return dict(result, manifests=manifests, pendingReviewers=pending,
+                state='partial' if pending else 'awaiting_human_review', autoApproved=False)
+
+
 def save_review_queue(path, plan, keys, done=()):
     """Persist the review queue (target key x status) with the plan identity it was issued under."""
     done = set(done)
