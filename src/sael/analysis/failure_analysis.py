@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 
 from sael.analysis import failure_analysis_model as fm
+from sael.analysis import signal_dataflow as sdf
 
 CLASSES = ("rtl", "verification_env", "spec_ambiguity", "config", "infra", "undetermined")
 CLASS_LABELS = dict(rtl="RTL", verification_env="検証環境", spec_ambiguity="仕様曖昧", config="構成",
@@ -102,24 +103,15 @@ def prior_mismatches(failure, events):
     return out
 
 
-STRUCTURAL_KINDS = ("data", "control", "connect", "clock", "reset")
-
-
 def build_dependency_graph(edges):
-    """docs/75 6.1 PathEdge list {fromEndpoint,toEndpoint,kind} -> {load: [drivers]}. Structural edges only;
-    malformed edges are rejected rather than guessed. certainty/guards are not interpreted here."""
+    """docs/75 6.1 PathEdge objects -> {consumer instanceRef: [producer instanceRef]}. Each edge is validated
+    by signal_dataflow.parse_edge; certainty and guardRefs are not interpreted here."""
     graph = {}
     for edge in edges:
-        if not isinstance(edge, dict):
-            raise ValueError("PathEdge must be an object")
-        src, dst = edge.get("fromEndpoint"), edge.get("toEndpoint")
-        if not all(isinstance(x, str) and x for x in (src, dst)):
-            raise ValueError("PathEdge needs fromEndpoint and toEndpoint")
-        if edge.get("kind") not in STRUCTURAL_KINDS:
-            raise ValueError("PathEdge kind must be one of " + ",".join(STRUCTURAL_KINDS))
-        ups = graph.setdefault(dst, [])
-        if src not in ups:
-            ups.append(src)
+        parsed = sdf.parse_edge(edge)
+        ups = graph.setdefault(parsed.toEndpoint.instanceRef, [])
+        if parsed.fromEndpoint.instanceRef not in ups:
+            ups.append(parsed.fromEndpoint.instanceRef)
     return graph
 
 

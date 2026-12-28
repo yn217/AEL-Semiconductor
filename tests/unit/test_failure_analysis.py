@@ -17,6 +17,13 @@ EVENTS = [dict(SCOPE, runId="R1", checkpointRef="CP-PTR", instanceRef="top.ptr",
 GRAPH = {"top.sb": ["top.ptr"], "top.ptr": ["top.sb"]}
 
 
+def path_edge(src, dst, kind="data", selection="whole", certainty="exact"):
+    def endpoint(instance):
+        return dict(instanceRef=instance, portOrSignalRef="sig", selection=dict(kind=selection))
+    return dict(dependencyRef=f"{src}->{dst}", fromEndpoint=endpoint(src), toEndpoint=endpoint(dst), kind=kind,
+                guardRefs=[], certainty=certainty, boundary=None, sourceSpans=[])
+
+
 class FailureAnalysisTest(unittest.TestCase):
     def test_scoped_evidence_and_foreign_mismatch_are_excluded(self):
         foreign = dict(runId="R2", snapshotId=SESSION["snapshotId"], profileId=SESSION["profileId"],
@@ -100,9 +107,9 @@ class ProcedureGapTest(unittest.TestCase):
         self.assertIn("manifest_missing_runId", fa.check_freshness(SESSION, dict(RUN, runId=""))[1])
 
     def test_graph_from_path_edges_integration(self):
-        edges = [dict(fromEndpoint="top.ptr", toEndpoint="top.model_loader", kind="data"),
-                 dict(fromEndpoint="top.model_loader", toEndpoint="top.sb", kind="control"),
-                 dict(fromEndpoint="top.sb", toEndpoint="top.ptr", kind="clock")]
+        edges = [path_edge("top.ptr", "top.model_loader", "data"),
+                 path_edge("top.model_loader", "top.sb", "control"),
+                 path_edge("top.sb", "top.ptr", "clock")]
         self.assertEqual(fa.build_dependency_graph(edges)["top.sb"], ["top.model_loader"])
         self.assertEqual(fa.upstream_paths(edges, "top.sb")["top.ptr"], ["top.sb", "top.model_loader", "top.ptr"])
         r = fa.analyze(SESSION, RUN, ROW, EVENTS, edges)
@@ -110,10 +117,16 @@ class ProcedureGapTest(unittest.TestCase):
         self.assertEqual(up[0]["dependencyPaths"], ["top.sb -> top.model_loader -> top.ptr"])
 
     def test_bad_path_edges_rejected(self):
-        for bad in (dict(fromEndpoint="a", toEndpoint="b", kind="dynamic"), dict(fromEndpoint="a", kind="data"),
-                    dict(fromEndpoint="", toEndpoint="b", kind="data"), "x"):
+        bad_kind = path_edge("a", "b", "dynamic")
+        no_to = dict(path_edge("a", "b"))
+        del no_to["toEndpoint"]
+        empty_instance = path_edge("", "b")
+        dynamic_exact = path_edge("a", "b", selection="dynamic")
+        for bad in (bad_kind, no_to, empty_instance, dynamic_exact, "x"):
             with self.assertRaises(ValueError):
                 fa.build_dependency_graph([bad])
+        self.assertEqual(fa.build_dependency_graph([path_edge("a", "b", selection="dynamic", certainty="unknown")]),
+                         {"b": ["a"]})
 
     def test_rerun_history_and_request(self):
         r = fa.analyze(SESSION, RUN, ROW, EVENTS, GRAPH)
