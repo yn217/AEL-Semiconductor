@@ -28,11 +28,12 @@
       "sourceRunResult": "baseline と data-order-mutant を含む 10 modes（baseline、data-order-mutant、MUT-01〜08）、全件 passed"
     },
     "currentReproduction": {
-      "recordedAtCommit": "d8c79ad8fb3edb3cfe964c38ef4350c9b016e947",
+      "recordedAtCommit": "e399dd64",
       "host": "Windows 10 Home 10.0.19045, Python 3.10.9",
       "command": "python -B tests/run_fifo_decisions.py --mutations",
-      "status": "not-run",
-      "reason": "Verilator が PATH に無く実行不能（FileNotFoundError WinError 2）"
+      "status": "blocked",
+      "exitCode": 2,
+      "reason": "verilator と make が PATH に無く、preflight で BLOCKED（missingTools: verilator, make）"
     }
   },
   "steps": [
@@ -41,7 +42,8 @@
     "python -B tests/run_fifo_decisions.py --mutations   （Verilator 5.052 が必要。WSL2 では docs/22 §6 の手順を使う）"
   ],
   "unmet": [
-    "現行版の MUT-01〜12 再実行（Verilator 未導入のため未実行）",
+    "現行版の MUT-01〜12 再実行（verilator と make が未導入のため BLOCKED、exit 2）",
+    "MUT-01〜12 の検出期待と実行結果の対応表（MUT-09〜12 は Verilator 実行記録なし）",
     "独立 oracle 査読（DT-AT-01 の 24行、完了条件 1）",
     "ブラウザ確認（UIA-05、DT-AT-08）",
     "独立レビュー",
