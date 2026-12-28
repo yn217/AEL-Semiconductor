@@ -64,6 +64,10 @@ def main():
                     expect(panel.locator('strong')).to_contain_text('p.2 / 2')
                     expect(image).to_be_visible(timeout=30000)
                     assert panel.get_by_role('button', name='次へ').is_disabled()
+                    panel.get_by_role('button', name='拡大').click()
+                    expect(panel.get_by_text('150%')).to_be_visible()
+                    panel.get_by_role('button', name='回転').click()
+                    assert 'rotate(90deg)' in image.get_attribute('style')
                     response = page.request.get(f"{url}/api/document-original/{model.snapshot_id}/{report['artifact']['id']}")
                     assert response.ok and response.headers['content-type'] == 'application/pdf'
                     raster = page.request.get(f"{url}/api/document-page/{model.snapshot_id}/{report['artifact']['id']}/1")
