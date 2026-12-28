@@ -8,6 +8,18 @@ from sael.core import gui_release_workbench as workbench
 
 
 class GuiReleaseWorkbenchTest(unittest.TestCase):
+    def test_usability_report_returns_aggregates_only(self):
+        fixture = Path(__file__).resolve().parents[1] / 'contracts/gui-usability-study-synthetic.json'
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / 'study.json').write_bytes(fixture.read_bytes())
+            result = workbench.usability_report(root, 'study.json')
+            self.assertEqual(result['report']['measurementType'], 'synthetic')
+            self.assertFalse(result['approved'])
+            self.assertNotIn('participantId', json.dumps(result))
+            with self.assertRaises(ValueError):
+                workbench.usability_report(root, '../study.json')
+
     def test_gate_requires_matching_clean_running_build(self):
         context = dict(projectId='P', snapshotId='S', profileId='F')
         manifest = dict(**context, commitSha='a'*40, obligations=[], runs=[],

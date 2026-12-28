@@ -19,6 +19,8 @@ def main():
     with TemporaryDirectory() as tmp:
         project = shutil.copytree(ROOT / 'examples/sync_fifo', Path(tmp) / 'fifo',
                                   ignore=shutil.ignore_patterns('.sael-cache', '.sael-workbench'))
+        (project / '.sael-workbench').mkdir(exist_ok=True)
+        shutil.copyfile(ROOT / 'tests/contracts/gui-usability-study-synthetic.json', project / '.sael-workbench/study.json')
         with serve.ThreadingHTTPServer(('127.0.0.1', 0), serve.Handler) as server:
             server.project = project
             server.state = serve.State(server)
@@ -43,6 +45,11 @@ def main():
                         page.goto(f'http://127.0.0.1:{server.server_port}/')
                         open_command(page, 'GUI 受入・移行')
                         dialog = page.get_by_role('dialog', name='GUI 受入・移行')
+                        dialog.get_by_text('利用評価の集計').click()
+                        dialog.locator('[data-study]').fill('.sael-workbench/study.json')
+                        dialog.locator('[data-study-run]').click()
+                        expect(dialog.locator('[data-study-result]')).to_contain_text('synthetic')
+                        expect(dialog.locator('[data-study-result] table')).to_be_visible()
                         dialog.locator('[data-reason]').fill('rollback rehearsal')
                         dialog.locator('[data-paths]').fill('.sael/coverage/source.sqlite3')
                         dialog.locator('[data-backup-preview]').click()

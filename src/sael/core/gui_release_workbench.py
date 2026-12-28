@@ -60,6 +60,22 @@ def load_manifest(root, name):
     return value, hashlib.sha256(raw).hexdigest()
 
 
+def usability_report(root, name):
+    """Return aggregates only; never return participant rows or raw events."""
+    from sael.core.usability_observations import analyze
+    from sael.source.model_loader import unique
+    if not isinstance(name, str) or not name.lower().endswith('.json'):
+        raise ValueError('local JSON study required')
+    with open_checked(root, name) as stream:
+        raw = stream.read(8 * 1024 * 1024 + 1)
+    if len(raw) > 8 * 1024 * 1024:
+        raise ValueError('study exceeds 8 MiB')
+    study = json.loads(raw.decode('utf-8-sig'), object_pairs_hook=unique)
+    if not isinstance(study, dict) or len(study.get('assignments', [])) > 2000:
+        raise ValueError('study exceeds interactive analysis limit')
+    return dict(report=analyze(study), sourceDigest=hashlib.sha256(raw).hexdigest(), approved=False)
+
+
 def implementation_identity():
     """Identify the running source build when a Git checkout is available."""
     root = Path(__file__).resolve().parents[3]
@@ -263,6 +279,8 @@ def action(root, context, operation, payload=None, actor='', reason=''):
             return json.loads(row[0])
         finally:
             db.close()
+    if operation == 'usability-report':
+        return usability_report(root, p.get('studyPath'))
     if not isinstance(actor, str) or not actor.strip() or not isinstance(reason, str) or not reason.strip():
         raise ValueError('actor and reason required')
     if operation in ('gate-preview', 'gate-save'):

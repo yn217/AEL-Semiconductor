@@ -5,6 +5,8 @@ export function setupGuiReleaseWorkbench(button,{request,snapshot}){
   dialog.style.cssText='width:min(850px,94vw);max-height:90vh;overflow:auto'
   dialog.innerHTML='<header><strong>GUI 受入・移行</strong> <button data-close>閉じる</button></header>'+
     '<p data-context></p><p>評価結果は独立レビュー待ちとして記録します。復元は隔離先に配置します。</p>'+
+    '<details><summary>利用評価の集計</summary><label>ローカル研究 JSON <input data-study></label> '+
+    '<button data-study-run>集計を表示</button><div data-study-result></div></details>'+
     '<label>評価 manifest のプロジェクト相対 JSON パス <input data-manifest></label> '+
     '<button data-preview>Gate 評価</button> <button data-save disabled>評価記録を保存</button>'+
     '<hr><label>バックアップ対象 .sael/coverage/*.sqlite3（改行区切り）'+
@@ -51,6 +53,28 @@ export function setupGuiReleaseWorkbench(button,{request,snapshot}){
     q(buttonName).disabled=false;show(result);q('status').textContent='内容を確認してください'
   }
   function paths(){return q('paths').value.split(/\r?\n/).map(s=>s.trim()).filter(Boolean)}
+  let studyRevision=0
+  q('study').oninput=()=>{studyRevision++;q('study-result').replaceChildren()}
+  bind('study-run',async()=>{
+    const path=q('study').value.trim(),revision=studyRevision,data=await call('usability-report',{studyPath:path})
+    if(revision!==studyRevision)return
+    const root=q('study-result');root.replaceChildren()
+    const note=document.createElement('p');note.textContent=data.report.measurementType+' · 独立受入は未確認 · '+data.sourceDigest;root.append(note)
+    const table=document.createElement('table'),header=document.createElement('tr')
+    for(const label of ['課題','条件','割当','完了','正答率','重大誤判断率','根拠確認率']){
+      const cell=document.createElement('th');cell.textContent=label;header.append(cell)
+    }
+    table.append(header)
+    const rate=n=>n==null?'未測定':(n*100).toFixed(1)+'%'
+    for(const g of data.report.groups){
+      const row=document.createElement('tr')
+      for(const v of [g.taskId,g.condition,g.assigned,g.completed,rate(g.accuracy),rate(g.critical_rate),rate(g.evidence_check_rate)]){
+        const cell=document.createElement('td');cell.textContent=String(v);row.append(cell)
+      }
+      table.append(row)
+    }
+    root.append(table);q('status').textContent='利用評価の集計を表示しました'
+  })
   bind('preview',async stamp=>{
     const payload={manifestPath:q('manifest').value.trim()}
     prepare('gate',payload,await call('gate-preview',payload),stamp,'save')
