@@ -48,6 +48,38 @@ async function run(){
     assert.equal(await page.locator('#gen').getAttribute('data-filter'),'normal')
     const log=await page.evaluate(()=>document.getElementById('gen').__log.map(l=>l.op))
     assert.deepEqual(log,['filter','next','next'])
+    // Exercise the actual paged workbench adapter, including a filtered match
+    // outside the first window and source navigation.
+    await page.evaluate(async()=>{
+      const {setupGenerationWorkbench}=await import('/m.mjs')
+      const button=document.createElement('button');button.id='open-paged';button.textContent='open';document.body.append(button)
+      const targets=Array.from({length:205},(_,i)=>({targetKey:{obligationId:'OB-'+i,profileId:'P',viewpointVersion:1},
+        viewpoint:[0,105].includes(i)?'reset':'normal',specAnchors:['A1'],specText:'spec '+i,state:'generatable'}))
+      const results=targets.filter((_,i)=>i!==105).map(t=>({targetKey:t.targetKey,snapshotId:'S',
+        stimulus:'write',expected:'hold',expectedOrigin:'approved_spec',observables:['count'],
+        sourceAnchorRefs:['A1'],refutation:'checked'}))
+      setupGenerationWorkbench(button,{snapshot:()=>({snapshotId:'S',profileId:'P'}),getRequirement:()=> 'R',
+        openAnchor:id=>{window.__anchor=id},request:async url=>{
+          const at=Number(new URL(url,location.href).searchParams.get('offset'))
+          const windowTargets=targets.slice(at,at+100)
+          return {ok:true,json:async()=>({snapshotId:'S',profileId:'P',data:{
+            targets:windowTargets,results:results.filter(r=>windowTargets.some(t=>t.targetKey.obligationId===r.targetKey.obligationId)),
+            total:205,nextOffset:at+100<205?at+100:null,unresolved:[]}})}
+        }})
+    })
+    await page.locator('#open-paged').click()
+    const dialog=page.locator('dialog[open]')
+    await dialog.locator('[data-viewpoint="reset"]').click()
+    await dialog.locator('[data-action="next"]').click()
+    await dialog.locator('tr[aria-selected="true"][data-key^="OB-105|"]').waitFor()
+    assert.equal(await dialog.locator('[data-generation-root] > div').getAttribute('data-filter'),'reset')
+    await dialog.locator('[data-prev]').click()
+    await dialog.locator('tr[data-key^="OB-0|"]').waitFor()
+    assert.equal(await dialog.locator('[data-generation-root] > div').getAttribute('data-filter'),'reset')
+    await dialog.locator('[data-next]').click()
+    await dialog.locator('tr[aria-selected="true"][data-key^="OB-105|"]').waitFor()
+    await dialog.locator('[data-zone="spec"] [data-action="source"]').click()
+    assert.equal(await page.evaluate(()=>window.__anchor),'A1')
     assert.deepEqual(errors,[])
     console.log('AI verification generation next-unprocessed with filter/selection kept: PASS')
   }finally{await browser.close();server.close()}

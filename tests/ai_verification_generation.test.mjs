@@ -28,6 +28,18 @@ test('stale snapshot, stimulus-only, TBD, failed, profile mismatch', () => {
 test('missing refutation is not validated', () => {
   assert.equal(rows([ok('O1', {refutation: undefined})])[0].state, 'review_pending')
 })
+
+test('persisted reviewed candidates retain their independent evidence and review state', () => {
+  const candidate={stimulus:[{id:'S',action:'write'}],expected:[{timing:'next edge',expected:'hold'}],
+    expectedOrigin:'approved_spec',observables:['count'],sourceAnchorRefs:['A1'],
+    refutation:{checks:{retention:true}},method:'simulation',detectionRationale:'detect overwrite'}
+  const r=rows([{targetKey:tk('O1'),snapshotId:'S2',status:'needs_review',candidates:[candidate]},
+    {targetKey:tk('O2'),snapshotId:'S2',status:'blocked',reason:'budget'}])
+  assert.equal(r[0].state,'needs_review');assert.equal(r[0].processed,true)
+  assert.match(r[0].refutation,/retention/);assert.match(r[0].timing,/next edge/)
+  assert.equal(r[1].state,'blocked');assert.equal(r[1].reason,'budget')
+  assert.match(renderHtml(r,{filter:{},selected:r[0].key}),/候補一覧/)
+})
 test('next unprocessed keeps filter and selection, reports boundary', () => {
   const r = rows([ok('O1'), ok('O2'), ok('O5')])
   let s = {filter: {}, selected: r[0].key}

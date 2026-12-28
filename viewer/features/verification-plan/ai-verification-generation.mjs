@@ -3,7 +3,8 @@
 export const UNKNOWN = 'unknown'
 const FAILED = new Set(['blocked', 'failed', 'needs_input'])
 const present = v => Array.isArray(v) ? v.length > 0 : v !== undefined && v !== null && v !== ''
-const show = v => present(v) ? (Array.isArray(v) ? v.join(', ') : String(v)) : UNKNOWN
+const show = v => present(v) ? (Array.isArray(v) ? v.map(show).join(', ') :
+  typeof v === 'object' ? JSON.stringify(v) : String(v)) : UNKNOWN
 
 export function keyOf(k) {
   if (!k || !present(k.obligationId) || !present(k.profileId) || !present(k.viewpointVersion)) return null
@@ -40,14 +41,21 @@ export function buildRows(targets, results, ctx) {
       return {...row, state: 'stale', reason: 'profile or viewpoint version mismatch'}
     if (!c) return {...row, state: t.state && t.state !== 'generatable' ? t.state : 'queued',
       reason: t.reason || 'no response'}
-    const bad = rejection(c, ctx)
+    const candidate = c.candidates?.[0]
+    if (!candidate && ['queued','running','blocked','failed','stale','canceled'].includes(c.status))
+      return {...row, state:c.status === 'running' ? 'in_flight' : c.status, reason:c.reason || 'no candidate'}
+    const value = candidate ? {...candidate, snapshotId:c.snapshotId} : c
+    const bad = rejection(value, ctx)
     Object.assign(row, {
-      preconditions: show(c.preconditions), stimulus: show(c.stimulus), timing: show(c.timing),
-      expected: c.expectedOrigin === 'TBD' ? 'TBD' : show(c.expected), observables: show(c.observables),
-      evidence: show(c.sourceAnchorRefs), duplicate: show(c.duplicateOf), refutation: show(c.refutation)})
+      preconditions: show(value.preconditions), stimulus: show(value.stimulus),
+      timing: show(value.timing || value.expected?.map?.(o=>o?.timing).filter(Boolean)),
+      expected: value.expectedOrigin === 'TBD' ? 'TBD' : show(value.expected), observables: show(value.observables),
+      evidence: show(value.sourceAnchorRefs), duplicate: show(value.duplicateOf), refutation: show(value.refutation),
+      candidates:c.candidates || [], method:show(value.method), limitations:show(value.limitations),
+      rationale:show(value.detectionRationale), origin:show(value.expectedOrigin)})
     if (bad) return {...row, state: bad[0], reason: bad[1]}
-    if (!present(c.refutation)) return {...row, state: 'review_pending', reason: 'refutation missing'}
-    return {...row, state: 'processed', processed: true}
+    if (!present(value.refutation)) return {...row, state: 'review_pending', reason: 'refutation missing'}
+    return {...row, state: c.status === 'needs_review' ? 'needs_review' : 'processed', processed: true}
   })
 }
 
@@ -69,13 +77,15 @@ const COLS = ['viewpoint', 'preconditions', 'stimulus', 'expected', 'timing', 'o
 
 // Wires list selection, filter and "next unprocessed" to the DOM; every operation is appended to root.__log.
 export function mountGenerationView(root, rows, init = {}) {
-  const {onSource, onSelect, ...initial} = init
+  const {onSource, onSelect, onNextPage, ...initial} = init
   let state = {filter: {}, selected: null, boundary: false, ...initial}
   const log = root.__log = []
   const viewpoints = [...new Set(rows.map(r => r.viewpoint))]
+  const states = [...new Set(rows.map(r => r.state))]
   const draw = () => {
     const controls = '<div data-zone="controls">' +
       viewpoints.map(v => `<button data-action="filter" data-viewpoint="${esc(v)}">${esc(v)}</button>`).join('') +
+      states.map(v => `<button data-action="state-filter" data-state="${esc(v)}">${esc(v)}</button>`).join('') +
       '<button data-action="clear-filter">all</button><button data-action="next">next unprocessed</button></div>'
     root.innerHTML = controls + renderHtml(rows, state)
     root.dataset.selected = state.selected ?? ''
@@ -90,8 +100,12 @@ export function mountGenerationView(root, rows, init = {}) {
       if (typeof onSource === 'function') onSource(el.dataset.anchor, state.selected)
       return
     }
-    if (a === 'next') state = nextUnprocessed(rows, state)
+    if (a === 'next') {
+      state = nextUnprocessed(rows, state)
+      if (state.boundary && typeof onNextPage === 'function') { onNextPage(state); return }
+    }
     else if (a === 'filter') state = {...state, filter: {...state.filter, viewpoint: el.dataset.viewpoint}, boundary: false}
+    else if (a === 'state-filter') state = {...state, filter: {...state.filter, state: el.dataset.state}, boundary: false}
     else if (a === 'clear-filter') state = {...state, filter: {}, boundary: false}
     else if (el.dataset.key) state = {...state, selected: el.dataset.key, boundary: false}
     else return
@@ -111,11 +125,94 @@ export function renderHtml(rows, state) {
     COLS.map(c => `<td data-col="${c}">${esc(r[c])}</td>`).join('') + '</tr>').join('')
   const anchors = (sel?.specAnchors || []).map(a =>
     `<button data-action="source" data-anchor="${esc(a)}">${esc(a)}</button>`).join('')
-  const details = sel ? ['preconditions','stimulus','expected','timing','observables','evidence','duplicate','reason']
+  const details = sel ? ['preconditions','stimulus','expected','origin','timing','observables','method','limitations','rationale','evidence','duplicate','reason']
     .map(k=>`<dt>${esc(k)}</dt><dd>${esc(sel[k] ?? UNKNOWN)}</dd>`).join('') : ''
   return `<table data-zone="list"><tr>${head}</tr>${body}</table>` +
     `<div data-generation-compare style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(24rem,100%),1fr));gap:1rem"> ` +
     `<section data-zone="spec"><h3>仕様</h3>${sel ? esc(sel.spec) : ''}${anchors}</section>` +
     `<section data-zone="pattern"><h3>生成パタン</h3><dl>${details}</dl></section></div>` +
-    `<section data-zone="refutation"><h3>独立レビュー</h3>${sel ? esc(sel.refutation) : ''}</section>`
+    `<section data-zone="refutation"><h3>独立レビュー</h3>${sel ? esc(sel.refutation) : ''}</section>` +
+    (sel?.candidates?.length ? `<section data-zone="candidates"><h3>候補一覧</h3>${sel.candidates.map((c,i)=>
+      `<details><summary>候補 ${i+1} · ${esc(show(c.method))}</summary><pre>${esc(JSON.stringify(c,null,2))}</pre></details>`).join('')}</section>` : '') +
+    (sel?.evidence && sel.evidence !== UNKNOWN ? `<div>${(sel.candidates?.[0]?.sourceAnchorRefs || []).map(a=>
+      `<button data-action="source" data-anchor="${esc(a)}">${esc(a)}</button>`).join('')}</div>` : '')
+}
+
+// Connect the view to the paged, read-only Core projection. Page changes retain
+// the active filter and each page's selection. A next-unprocessed search can
+// cross page boundaries without treating an empty page as completion.
+export function setupGenerationWorkbench(button, {snapshot, getRequirement, openAnchor, request=fetch}) {
+  const dialog=document.createElement('dialog')
+  dialog.className='decision-preview'
+  dialog.innerHTML='<header><strong>AI検証項目</strong><button data-close>閉じる</button></header>'+
+    '<p role="status"></p><div data-generation-root></div><footer><button data-prev>前へ</button><button data-next>次へ</button></footer>'
+  document.body.append(dialog)
+  const status=dialog.querySelector('[role=status]'), host=dialog.querySelector('[data-generation-root]')
+  const prev=dialog.querySelector('[data-prev]'),next=dialog.querySelector('[data-next]')
+  let owner=null,offset=0,ticket=0,viewState={filter:{},selected:null},currentView=null
+  const selections=new Map()
+  const remember=()=>{
+    if(currentView){viewState=currentView();selections.set(offset,viewState.selected)}
+  }
+  async function read(at){
+    const ctx=snapshot()
+    const q=new URLSearchParams({snapshot:ctx.snapshotId,requirement:owner,offset:String(at)})
+    const response=await request('/api/v1/ai-generation-view?'+q,{headers:{'X-SAEL-Session':ctx.session||''}})
+    if(!response.ok)throw Error('検証項目を取得できません。')
+    const body=await response.json()
+    if(body.snapshotId!==ctx.snapshotId||body.profileId!==ctx.profileId||getRequirement()!==owner||
+      snapshot().snapshotId!==ctx.snapshotId)throw Error('表示版または要求が変更されました。')
+    const data=body.data
+    return {data,rows:buildRows(data.targets,data.results,{snapshotId:ctx.snapshotId,profileId:ctx.profileId,viewpointVersion:1})}
+  }
+  function display(at, result, state){
+    offset=at
+    const {data,rows}=result
+    const selected=rows.some(r=>r.key===state.selected)?state.selected:
+      rows.find(r=>r.key===selections.get(at))?.key||applyFilter(rows,state.filter)[0]?.key||null
+    const root=document.createElement('div')
+    host.replaceChildren(root)
+    currentView=mountGenerationView(root,rows,{filter:state.filter,selected,
+      onSource:id=>{dialog.close();openAnchor(id)},
+      onNextPage:()=>void advanceUnprocessed(data.nextOffset)})
+    prev.disabled=at===0
+    next.disabled=data.nextOffset===null
+    next.onclick=()=>{remember();void load(data.nextOffset,viewState)}
+    status.textContent='要求 '+owner+' · '+data.total+' 対象 · '+(at+1)+'–'+(at+rows.length)+
+      ' · 生成実行は未接続'+(data.queue?' · '+data.queue.state:' · キュー未登録')+
+      (data.unresolved.length?' · 未解決 '+data.unresolved.length+' 件':'')
+  }
+  async function load(at,state){
+    const id=++ticket
+    status.textContent='取得中…'
+    try{
+      const result=await read(at)
+      if(id===ticket&&dialog.open)display(at,result,state)
+    }catch(error){if(id===ticket)status.textContent=error.message}
+  }
+  async function advanceUnprocessed(at){
+    remember()
+    if(at===null){status.textContent='この条件に未処理の対象はありません。';return}
+    const id=++ticket, state=viewState
+    status.textContent='次の未処理を検索中…'
+    try{
+      while(at!==null&&id===ticket&&dialog.open){
+        const result=await read(at)
+        const row=applyFilter(result.rows,state.filter).find(r=>!r.processed)
+        if(row){display(at,result,{...state,selected:row.key});return}
+        at=result.data.nextOffset
+      }
+      if(id===ticket)status.textContent='この条件に未処理の対象はありません。'
+    }catch(error){if(id===ticket)status.textContent=error.message}
+  }
+  prev.onclick=()=>{remember();void load(Math.max(0,offset-100),viewState)}
+  dialog.querySelector('[data-close]').onclick=()=>dialog.close()
+  dialog.onclose=()=>{ticket++;currentView=null}
+  button.onclick=()=>{
+    owner=getRequirement()
+    if(!owner)return
+    offset=0;viewState={filter:{},selected:null};selections.clear()
+    dialog.showModal();void load(0,viewState)
+  }
+  return dialog
 }
