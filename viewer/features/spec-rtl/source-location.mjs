@@ -32,30 +32,36 @@ export function sourceLocation(pane,view,anchor){
 export function setupSourceLocations(panes,getView,reveal){
   const selected=new Map(), buttons=new Map(), carets=new Map(), positions=new Map()
   const entries=Object.entries(panes)
+  const dirty=new Set(), listeners=new Map()
   let frame=0
   function update(){
     frame=0
-    // Read both pane geometries before changing either pane's controls.
+    // Read affected pane geometries before changing either pane's controls.
     // Updating a jump button can move the other pane's viewport.
-    const measurements=[...buttons].map(([id,button])=>{
+    const pending=[...dirty];dirty.clear()
+    const measurements=pending.map(id=>{
+      const button=buttons.get(id)
       const view=getView(id)
       return {id,button,view,location:sourceLocation(panes[id],view,selected.get(id))}
     })
+    let layoutChanged=false
     for(const {id,button,view,location} of measurements){
       const position=positions.get(id)
       if(position&&(position.art!==view?.art||position.hash!==view?.hash)){
         positions.delete(id);carets.get(id).hidden=true
       }
       const hidden=!['above','below','left','right','folded'].includes(location)
-      if(button.hidden!==hidden)button.hidden=hidden
+      if(button.hidden!==hidden){button.hidden=hidden;layoutChanged=true}
       if(!hidden){
         const text=({above:'↑ 選択範囲へ',below:'↓ 選択範囲へ',left:'← 選択範囲へ',
           right:'→ 選択範囲へ',folded:'折り畳み内の選択範囲へ'})[location]
         if(button.textContent!==text)button.textContent=text
       }
     }
+    if(layoutChanged)schedule()
   }
-  function schedule(){if(!frame)frame=requestAnimationFrame(update)}
+  function schedulePane(id){dirty.add(id);if(!frame)frame=requestAnimationFrame(update)}
+  function schedule(){for(const [id] of entries)schedulePane(id)}
   function selectionChanged(){
     const selection=window.getSelection(), node=selection?.focusNode
     if(!node)return
@@ -90,8 +96,10 @@ export function setupSourceLocations(panes,getView,reveal){
         if(point)pane.scrollLeft+=point.x-bounds.left-bounds.width*.25
       }else reveal(id,view,anchor)
     }
-    pane.before(button);pane.addEventListener('scroll',schedule,{passive:true})
-    pane.addEventListener('sv-fold-changed',schedule);buttons.set(id,button)
+    const changed=()=>schedulePane(id)
+    listeners.set(id,changed)
+    pane.before(button);pane.addEventListener('scroll',changed,{passive:true})
+    pane.addEventListener('sv-fold-changed',changed);buttons.set(id,button)
     const caret=document.createElement('small')
     caret.className='source-caret-status';caret.hidden=true
     const heading=pane.parentElement.querySelector(':scope > h2')
@@ -102,12 +110,12 @@ export function setupSourceLocations(panes,getView,reveal){
   document.addEventListener('selectionchange',onSelection)
   window.addEventListener('resize',schedule)
   window.addEventListener('sael:split-measure',schedule)
-  return {set(id,anchor){if(anchor)selected.set(id,anchor);else selected.delete(id);schedule()},schedule,
+  return {set(id,anchor){if(anchor)selected.set(id,anchor);else selected.delete(id);schedulePane(id)},schedule,
     dispose(){if(frame)cancelAnimationFrame(frame);window.removeEventListener('resize',schedule)
       if(selectionFrame)cancelAnimationFrame(selectionFrame)
       document.removeEventListener('selectionchange',onSelection)
       window.removeEventListener('sael:split-measure',schedule)
-      for(const [id,button] of buttons){panes[id].removeEventListener('scroll',schedule)
-        panes[id].removeEventListener('sv-fold-changed',schedule);button.remove();carets.get(id).remove()}
-      buttons.clear();selected.clear();carets.clear();positions.clear()}}
+      for(const [id,button] of buttons){panes[id].removeEventListener('scroll',listeners.get(id))
+        panes[id].removeEventListener('sv-fold-changed',listeners.get(id));button.remove();carets.get(id).remove()}
+      buttons.clear();selected.clear();carets.clear();positions.clear();listeners.clear();dirty.clear()}}
 }
