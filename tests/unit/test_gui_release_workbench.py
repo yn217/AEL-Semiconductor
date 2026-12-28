@@ -80,11 +80,15 @@ class GuiReleaseWorkbenchTest(unittest.TestCase):
             saved = workbench.create_backup(root, context, names, preview['previewDigest'])
             restarted = dict(context, instanceId='two')
             restore = workbench.stage_restore(root, restarted, saved['backupId'])
-            plan = dict(layers=['schema-data'], backupId=saved['backupId'], backupDigest=restore['previewDigest'])
+            staged = workbench.stage_restore(root, restarted, saved['backupId'], restore['previewDigest'], True)
+            plan = dict(layers=['schema-data'], backupId=saved['backupId'], backupDigest=restore['previewDigest'],
+                        restoreId=staged['restoreId'], restoreTestDigest=staged['restoreDigest'])
             self.assertTrue(workbench.verify_migration_backups(root, restarted, [plan])[0]['verified'])
             self.assertFalse(workbench.verify_migration_backups(root, restarted, [dict(plan, backupDigest='wrong')])[0]['verified'])
             self.assertFalse(workbench.verify_migration_backups(root, dict(restarted, profileId='other'), [plan])[0]['verified'])
-            staged = workbench.stage_restore(root, restarted, saved['backupId'], restore['previewDigest'], True)
+            restored_file = root / '.sael-workbench/gui-release-restores' / staged['restoreId'] / 'source.sqlite3'
+            restored_file.write_bytes(b'corrupt')
+            self.assertFalse(workbench.verify_migration_backups(root, restarted, [plan])[0]['verified'])
             self.assertFalse(staged['canonicalChanged'])
             self.assertTrue(path.exists())
             with self.assertRaises(ValueError):

@@ -18,3 +18,8 @@ GUI 受入・移行 Workbench の評価では `dataPreview` と `rollbackPlans` 
 Workbench のバックアップ復元プレビューが返す `previewDigest` と一致させる。
 評価時にバックアップの所属とファイルハッシュを再確認する。
 `restoreTestDigest` の実体と復元試験結果は独立レビューが必要となる。
+
+隔離復元はコピー後に SQLite の integrity_check を実行し、receipt.json を保存する。
+戻り値の `restoreId` と `restoreDigest` を計画の `restoreId` と
+`restoreTestDigest` に設定する。評価時に receipt、復元ファイル、元バックアップの
+ハッシュとスコープを照合する。正本への適用や運用上の復旧試験は別途承認が必要となる。

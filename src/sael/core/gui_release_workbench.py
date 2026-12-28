@@ -249,18 +249,29 @@ def stage_restore(root, context, ident, expected=None, commit=False):
     with tempfile.TemporaryDirectory(dir=destination) as temp:
         stage = Path(temp) / 'restore'
         stage.mkdir()
+        restored = {}
         for name, entry in files.items():
             target = stage / Path(name).name
             with open_checked(root, base + '/' + entry['file']) as src, target.open('xb') as dst:
                 shutil.copyfileobj(src, dst)
             if local_digest(target) != entry['sha256']:
                 raise ValueError('backup changed during staging')
+            db = sqlite3.connect(target.resolve().as_uri() + '?mode=ro', uri=True)
+            try:
+                if db.execute('PRAGMA integrity_check').fetchone()[0] != 'ok':
+                    raise ValueError('restored database integrity check failed')
+            finally:
+                db.close()
+            restored[name] = entry['sha256']
+        receipt = dict(id=restore_id, binding=binding(context), backupId=ident,
+                       backupPreviewDigest=token, files=restored, integrityCheck='ok', canonicalChanged=False)
+        (stage / 'receipt.json').write_text(canonical(receipt), encoding='utf8')
         stage.rename(destination / restore_id)
-    return dict(restoreId=restore_id, databases=sorted(files), canonicalChanged=False)
+    return dict(restoreId=restore_id, restoreDigest=digest(receipt), databases=sorted(files), canonicalChanged=False)
 
 
 def verify_migration_backups(root, context, plans):
-    """Verify schema/data backup identity without executing or staging a restore."""
+    """Verify backup and isolated restore receipts without changing canonical data."""
     results = []
     for index, plan in enumerate(plans):
         if 'schema-data' not in plan['layers']:
@@ -268,6 +279,28 @@ def verify_migration_backups(root, context, plans):
         try:
             preview = stage_restore(root, context, plan.get('backupId'))
             verified = preview['previewDigest'] == plan.get('backupDigest')
+            restore_id = plan.get('restoreId')
+            if not isinstance(restore_id, str) or str(uuid.UUID(restore_id)) != restore_id:
+                raise ValueError('invalid restore ID')
+            base = '.sael-workbench/gui-release-restores/' + restore_id
+            receipt, _ = load_manifest(root, base + '/receipt.json')
+            if (receipt.get('id') != restore_id or receipt.get('binding') != binding(context)
+                    or receipt.get('backupId') != plan['backupId']
+                    or receipt.get('backupPreviewDigest') != preview['previewDigest']
+                    or receipt.get('integrityCheck') != 'ok'
+                    or receipt.get('canonicalChanged') is not False
+                    or digest(receipt) != plan.get('restoreTestDigest')):
+                raise ValueError('restore receipt mismatch')
+            files = receipt.get('files')
+            if not isinstance(files, dict) or set(files) != set(preview['databases']):
+                raise ValueError('restore inventory mismatch')
+            for name, expected in files.items():
+                db_name(name)
+                if file_digest(root, base + '/' + PurePosixPath(name).name) != expected:
+                    raise ValueError('restored file digest mismatch')
+            # Match receipt hashes to the original backup, not only to the receipt.
+            backup, _ = load_manifest(root, '.sael-workbench/gui-release-backups/' + plan['backupId'] + '/manifest.json')
+            verified &= all(files[name] == backup['files'][name]['sha256'] for name in files)
         except (ValueError, OSError, TypeError, KeyError):
             verified = False
         results.append(dict(planIndex=index, verified=verified))
