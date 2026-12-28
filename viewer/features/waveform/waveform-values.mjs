@@ -125,3 +125,23 @@ export function adjacentChange(signals,tick,direction,start,end){
   }
   return best
 }
+export function evaluateWaveEdge(signals,clockId,tick,start,end){
+  tick=BigInt(tick);start=BigInt(start);end=BigInt(end)
+  const clock=signals.find(s=>s.id===clockId)
+  if(!clock||tick<=start||tick>end)return {status:'unknown',reason:'prior-unavailable'}
+  const at=(s,t)=>valueAt(s,t)
+  const before=at(clock,tick-1n),after=at(clock,tick)
+  let lo=0,hi=clock.changes.length
+  while(lo<hi){
+    const mid=Math.floor((lo+hi)/2)
+    if(BigInt(clock.changes[mid][0])<tick)lo=mid+1
+    else hi=mid
+  }
+  let last=lo
+  while(last<clock.changes.length&&BigInt(clock.changes[last][0])===tick)last++
+  const changes=last-lo
+  if(changes!==1||!['0','1'].includes(before)||!['0','1'].includes(after)||before===after)
+    return {status:'unknown',reason:'clock-edge-unverified'}
+  return {status:'known',edge:after==='1'?'rise':'fall',region:'unknown',
+    values:signals.map(s=>({id:s.id,name:s.name,pre:at(s,tick-1n),post:at(s,tick)}))}
+}
