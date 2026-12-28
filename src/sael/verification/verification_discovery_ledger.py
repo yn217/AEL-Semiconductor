@@ -86,9 +86,43 @@ def source_disposition(unitId, classification, requirementRefs=(), gapCandidateR
 
 def unit_requirement_map(units, dispositions):
     """Every inventory unit maps to its disposition; units without one are listed as unprocessed."""
-    by = {d['unitId']: d for d in dispositions}
+    units = list(units)
+    if len(set(units)) != len(units):
+        raise LedgerError('duplicate inventory unit')
+    by = {}
+    known = set(units)
+    for d in dispositions:
+        key = d.get('unitId')
+        if key not in known or key in by:
+            raise LedgerError('duplicate or out-of-scope disposition: ' + str(key))
+        by[key] = d
     return {'mapped': {u: by[u] for u in units if u in by}, 'unprocessed': [u for u in units if u not in by
             or by[u]['status'] == 'unprocessed']}
+
+
+def inventory_disposition_report(inventory, dispositions, *, snapshot_id, profile_id):
+    """Report inventory processing and review independently for a bound source snapshot."""
+    if not snapshot_id or not profile_id or inventory.get('snapshotId') != snapshot_id or \
+            inventory.get('profileId') != profile_id:
+        raise LedgerError('inventory snapshot or profile mismatch')
+    units = inventory.get('units')
+    if not isinstance(units, list):
+        raise LedgerError('inventory units required')
+    ids, blocked = [], []
+    for unit in units:
+        if not isinstance(unit, dict) or not isinstance(unit.get('id'), str) or not unit['id']:
+            raise LedgerError('inventory unit id required')
+        ids.append(unit['id'])
+        if unit.get('status') == 'blocked' or unit.get('kind') == 'placeholder':
+            blocked.append(unit['id'])
+    mapped = unit_requirement_map(ids, dispositions)
+    # A disposition cannot make an unavailable source readable.
+    unreviewed = [uid for uid in ids if uid not in mapped['mapped']
+                  or not mapped['mapped'][uid].get('reviewRef')]
+    return dict(snapshotId=snapshot_id, profileId=profile_id, total=len(ids),
+                mapped=mapped['mapped'], unprocessed=mapped['unprocessed'],
+                blocked=blocked, unreviewed=unreviewed,
+                complete=bool(ids) and not (blocked or unreviewed or mapped['unprocessed']))
 
 
 class DiscoveryQueue:
