@@ -263,11 +263,30 @@ def _usage_counts(value):
     return result or None
 
 
+def _response_envelope(raw):
+    """Reject ambiguous or non-JSON provider responses without logging content."""
+    def unique(pairs):
+        obj = {}
+        for key, value in pairs:
+            if key in obj:
+                raise ValueError("duplicate provider response key")
+            obj[key] = value
+        return obj
+
+    def invalid_constant(_value):
+        raise ValueError("non-JSON provider response value")
+
+    envelope = json.loads(raw.decode("utf-8"), object_pairs_hook=unique, parse_constant=invalid_constant)
+    if not isinstance(envelope, dict):
+        raise ValueError("provider response is not an object")
+    return envelope
+
+
 def _output_text(data):
     output = data.get("output", [])
     if not isinstance(output, list):
         raise ValueError("invalid provider output")
-    pieces = []
+    pieces, messages = [], 0
     for item in output:
         if not isinstance(item, dict):
             raise ValueError("invalid provider output")
@@ -275,6 +294,9 @@ def _output_text(data):
             continue
         if item.get("type") != "message" or not isinstance(item.get("content"), list):
             raise ValueError("unexpected provider output type")
+        messages += 1
+        if messages > 1 or item.get("role", "assistant") != "assistant" or item.get("status", "completed") != "completed":
+            raise ValueError("unexpected provider message")
         for part in item["content"]:
             if not isinstance(part, dict):
                 raise ValueError("invalid provider content")
@@ -504,9 +526,7 @@ class ResponsesAdapter:
         if len(raw) > MAX_OUTPUT_BYTES:
             return done("transport_error", ["provider response exceeded configured limit"])
         try:
-            envelope = json.loads(raw.decode("utf-8"))
-            if not isinstance(envelope, dict):
-                raise ValueError("envelope is not an object")
+            envelope = _response_envelope(raw)
         except (UnicodeError, ValueError):
             return done("invalid_output", ["provider response is not a JSON object"])
         usage = _usage_counts(envelope.get("usage"))
