@@ -145,6 +145,23 @@ class ReviewModelTests(unittest.TestCase):
         self.assertFalse(r.reusable(prior, p2))
         self.assertFalse(r.reusable(dict(prior, profileId="P2"), p))
 
+    def test_budget_stop_is_partial_and_resumes_pending_keys(self):
+        keys = r.issue_target_keys(plan())
+        first = r.budget_slice(keys, [], 2)
+        self.assertEqual(first["status"], "partial")
+        self.assertEqual(first["batch"], [k["keyId"] for k in keys[:2]])
+        self.assertEqual(first["remaining"], [k["keyId"] for k in keys[2:]])
+        rest = r.budget_slice(keys, first["batch"], len(keys))
+        self.assertEqual(rest["status"], "complete")
+        self.assertEqual(rest["batch"], first["remaining"])
+        self.assertEqual(r.budget_slice(keys, [], 0)["status"], "partial")
+
+    def test_budget_errors(self):
+        keys = r.issue_target_keys(plan())
+        for bad in (-1, 1.5, True, "2"):
+            with self.assertRaises(r.ReviewError, msg=repr(bad)):
+                r.budget_slice(keys, [], bad)
+
 
 if __name__ == "__main__":
     unittest.main()

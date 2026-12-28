@@ -457,6 +457,17 @@ def resume_review_queue(path, plan, keys):
     return {'items': items, 'pending': [i['keyId'] for i in items if i['status'] != 'done']}
 
 
+def budget_slice(keys, done, budget):
+    """Take at most budget pending keys in issued order; leftovers keep the run partial."""
+    if isinstance(budget, bool) or not isinstance(budget, int) or budget < 0:
+        raise ReviewError('budget must be a non-negative integer')
+    done = set(done)
+    pending = [k['keyId'] for k in keys if k['keyId'] not in done]
+    remaining = pending[budget:]
+    return {'status': 'partial' if remaining else 'complete',
+            'batch': pending[:budget], 'remaining': remaining}
+
+
 def validate_finding_evidence(finding, spec):
     """Errors for a finding whose evidence is absent from the spec or whose version differs. [] means usable."""
     errors = []
