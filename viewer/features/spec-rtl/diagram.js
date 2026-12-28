@@ -134,20 +134,30 @@ export function setupDiagram(files,snapshot,{requirement,chooseRequirement,openW
       if(t!==ticket)return
       const parsed=new DOMParser().parseFromString(data.svg,'image/svg+xml')
       if(parsed.querySelector('parsererror'))throw Error('SVGを解析できません。')
-      svg=document.importNode(parsed.documentElement,true)
-      mapped=new Set(data.mapped)
+      const nextSvg=document.importNode(parsed.documentElement,true)
+      const nextMapped=new Set(data.mapped), nextById=new Map()
       const prefix='sael-diagram-'+file.value+'-'
-      for(const el of [svg,...svg.querySelectorAll('[id]')]){
-        if(!el.id)continue
-        const id=el.id;el.setAttribute('id',prefix+id);el.dataset.diagramId=id;byId.set(id,el)
-        if(mapped.has(id)){el.setAttribute('tabindex','0');el.setAttribute('role','button');el.setAttribute('aria-label',id)}
-      }
-      for(const el of [svg,...svg.querySelectorAll('*')]){
+      // Walk the detached tree in bounded slices. A new file selection cancels
+      // the old preparation before it can replace the current diagram.
+      const walker=document.createTreeWalker(nextSvg,NodeFilter.SHOW_ELEMENT)
+      let el=nextSvg, visited=0
+      while(el){
+        if(el.id){
+          const id=el.id;el.setAttribute('id',prefix+id);el.dataset.diagramId=id;nextById.set(id,el)
+          if(nextMapped.has(id)){el.setAttribute('tabindex','0');el.setAttribute('role','button');el.setAttribute('aria-label',id)}
+        }
         for(const attr of [...el.attributes]){
           const match=attr.value.match(/^url\(#([A-Za-z_][A-Za-z0-9_.-]*)\)$/)
           if(match)el.setAttribute(attr.name,'url(#'+prefix+match[1]+')')
         }
+        if(++visited%1024===0){
+          await new Promise(resolve=>requestAnimationFrame(resolve))
+          if(t!==ticket)return
+        }
+        el=walker.nextNode()
       }
+      if(t!==ticket)return
+      svg=nextSvg;byId=nextById;mapped=nextMapped;paint=createDiagramPaint(byId)
       original=svg.getAttribute('viewBox').trim().split(/[ ,]+/).map(Number)
       box=[...original];canvas.append(svg)
       $('info').textContent=(data.viewId||'SVG')+' · rev '+data.revision+(data.stale?' · 要更新':'')+

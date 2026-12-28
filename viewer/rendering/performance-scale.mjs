@@ -115,18 +115,21 @@ export function evaluateTarget(name,trials,{required=30}={}){
 export function createPrefetchQueue({byteBudget,maxJobs=1024}){
   if(!Number.isSafeInteger(byteBudget)||byteBudget<0)throw new RangeError('Invalid byte budget')
   if(!Number.isSafeInteger(maxJobs)||maxJobs<1)throw new RangeError('Invalid job limit')
-  let generation=0,used=0,queue=[]
+  let generation=0,used=0,queue=[],head=0
   return {
     enqueue(job){
-      if(!job||queue.length>=maxJobs||job.generation!==generation||!Number.isSafeInteger(job.bytes)||job.bytes<0||job.bytes>byteBudget-used)return false
+      if(!job||queue.length-head>=maxJobs||job.generation!==generation||!Number.isSafeInteger(job.bytes)||job.bytes<0||job.bytes>byteBudget-used)return false
       used+=job.bytes;queue.push({...job});return true
     },
-    bumpGeneration(){generation++;queue=[];used=0;return generation},
+    bumpGeneration(){generation++;queue=[];head=0;used=0;return generation},
     next({foregroundBusy=false}={}){
-      if(foregroundBusy||!queue.length)return null
-      const job=queue.shift();used-=job.bytes;return job
+      if(foregroundBusy||head===queue.length)return null
+      const job=queue[head];queue[head++]=null;used-=job.bytes
+      if(head===queue.length){queue=[];head=0}
+      else if(head>=1024&&head*2>=queue.length){queue=queue.slice(head);head=0}
+      return job
     },
-    get generation(){return generation},get queued(){return queue.length},get queuedBytes(){return used}
+    get generation(){return generation},get queued(){return queue.length-head},get queuedBytes(){return used}
   }
 }
 
