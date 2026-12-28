@@ -20,5 +20,5 @@ def candidate(model, body):
     summary.pop('records')
     unsupported = summary.pop('unsupportedLines')
     summary.update(unsupportedLineCount=len(unsupported), unsupportedLines=unsupported[:100],
-                   bindings=request['bindings'])
+                   bindings=request['bindings'], reviewRequest=request)
     return dict(candidate=run, summary=summary, saved=False, approval=False, executionVerified=False)

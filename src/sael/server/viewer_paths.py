@@ -450,6 +450,7 @@ CANONICAL_URLS = frozenset("/" + path for path in MOVED.values()) | {
     "/features/contracts/fsm-diagram.mjs",
     "/features/waveform/signal-dataflow-workbench.mjs",
     "/features/waveform/sta-review.js",
+    "/features/waveform/eda-import.js",
     "/features/trace-graph/trace-neighbors.mjs",
     "/features/spec-rtl/review-draft-history.mjs",
     "/features/spec-rtl/review-session-drafts.mjs",

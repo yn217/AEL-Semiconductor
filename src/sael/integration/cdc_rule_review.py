@@ -73,5 +73,5 @@ def candidate(model, body):
                    toolVersion=request['toolVersion'], mode=request['mode'], conditionsDigest=request['conditionsDigest'],
                    selected=len(items), unselectedRecords=len(records) - len(items), mappings=mappings,
                    unsupportedLineCount=len(unsupported), unsupportedLines=unsupported[:100],
-                   executionVerified=False, approval=False)
+                   executionVerified=False, approval=False, reviewRequest=request)
     return dict(candidate=run, summary=summary, saved=False, approval=False, executionVerified=False)

@@ -1,5 +1,6 @@
 import {renderAdapterOverview,renderAdapterRow} from './eda-adapter.mjs'
 import {setupStaReview} from './sta-review.js'
+import {setupEdaImport} from './eda-import.js'
 
 export function setupEda(snapshot,requirement,files,trigger=null){
   const button=trigger||document.createElement('button');button.textContent='EDA 制約'
@@ -24,6 +25,7 @@ export function setupEda(snapshot,requirement,files,trigger=null){
     '<button data-sta-open>プレビュー</button></fieldset><p data-sta-status role="status"></p><div data-sta-rows></div>'+
     '<nav><button data-sta-prev>前へ</button><button data-sta-next>次へ</button></nav>'+
     '<section data-sta-review hidden></section></details>'+
+    '<details><summary>EDA 候補の照合・公開</summary><section data-eda-import></section></details>'+
     '<details data-diagnostics><summary>EDA 診断 / SARIF</summary><select data-category aria-label="診断分類">'+
     '<option value="">全分類</option><option>lint</option><option>cdc</option><option>rdc</option>'+
     '<option>sta</option><option>power</option><option>other</option></select>'+
@@ -37,6 +39,7 @@ export function setupEda(snapshot,requirement,files,trigger=null){
   let diagTicket=0,diagOffset=0,diagNext=null
   let staTicket=0,staOffset=0,staNext=null
   const staReview=setupStaReview($('sta-review'),snapshot,requirement)
+  setupEdaImport($('eda-import'),snapshot)
   function node(tag,text){const n=document.createElement(tag);n.textContent=text;return n}
   for(const file of files.filter(f=>['log','other'].includes(f.artifactKind))){
     const option=node('option',file.path);option.value=file.id;$('sta-file').append(option)

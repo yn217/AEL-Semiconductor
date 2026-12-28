@@ -246,6 +246,11 @@ def verify_command_artifact(m, run, artifact_id):
 
 def import_manifest(m, path, dry_run, *, command_artifact=None):
     run = loader.read_object(Path(path))
+    return import_record(m, run, dry_run, command_artifact=command_artifact)
+
+
+def import_record(m, run, dry_run, *, command_artifact=None):
+    """Validate and optionally publish an in-memory EvidenceRun without overwriting."""
     declared = run.get('commandArtifactId')
     if declared and command_artifact is not None and declared != command_artifact:
         raise ValueError("EV-003: Command artifact differs from manifest")

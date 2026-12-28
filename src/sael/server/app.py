@@ -4141,11 +4141,15 @@ class Handler(BaseHTTPRequestHandler):
             if (not source or not record or source.path.suffix.lower() not in {".sv", ".svh", ".v", ".vh"}
                     or not code_viewer_view.viewer_kind(record["artifactKind"])):
                 return self.error(404, "Registered RTL/UVM/SVA source not found")
-            pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=2)
+            try:
+                pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=3)
+            except ValueError:
+                return self.error(400, "Invalid code viewer query")
             params = dict(pairs)
-            if (len(params) != len(pairs) or set(params) - {"first", "size"}
+            if (len(params) != len(pairs) or set(params) - {"first", "size", "anchorCursor"}
                     or not re.fullmatch(r"[0-9]{1,9}", params.get("first", "1"))
-                    or not re.fullmatch(r"[0-9]{1,4}", params.get("size", "192"))):
+                    or not re.fullmatch(r"[0-9]{1,4}", params.get("size", "192"))
+                    or not re.fullmatch(r"[0-9]{1,12}", params.get("anchorCursor", "0"))):
                 return self.error(400, "Invalid code viewer query")
             first, size = int(params.get("first", "1")), int(params.get("size", "192"))
             if not 1 <= first <= max(source.lines, 1) or not 1 <= size <= 192:
@@ -4161,11 +4165,16 @@ class Handler(BaseHTTPRequestHandler):
                 return self.error(409, "Snapshot changed")
             view = code_viewer_view.read_view(model.snapshot_id, model.profile, code_view[2], record,
                                               source.hash, source.lines, first, lines)
-            anchors = code_viewer_view.anchor_window(model, code_view[2], source.hash, first, first + len(lines) - 1)
+            try:
+                anchors, anchor_next = code_viewer_view.anchor_window_page(
+                    model, code_view[2], source.hash, first, first + len(lines) - 1, int(params.get("anchorCursor", "0")))
+            except ValueError:
+                return self.error(400, "Invalid anchor cursor")
             neighbors = code_viewer_view.anchor_neighbors(model, code_view[2], source.hash, first, first + len(lines) - 1)
-            view.update(truncated=truncated, anchorNeighbors=neighbors if code_view[2] not in model.stale else None,
+            view.update(truncated=truncated, anchorNext=anchor_next if code_view[2] not in model.stale else None,
+                        anchorNeighbors=neighbors if code_view[2] not in model.stale else None,
                         anchors=anchors if code_view[2] not in model.stale else None,
-                        anchorsStatus="resolved" if code_view[2] not in model.stale else "unknown",
+                        anchorsStatus=("partial" if anchor_next is not None else "resolved") if code_view[2] not in model.stale else "unknown",
                         reason=None if code_view[2] not in model.stale else "stale_source")
             return self.send(encode(dict(state="ready", stale=code_view[2] in model.stale, **view)))
         code_cov = re.fullmatch(r"/api/code-coverage/([a-f0-9]{64})", request_url.path)
@@ -4599,14 +4608,24 @@ class Handler(BaseHTTPRequestHandler):
             if model is None:
                 return self.error(409, "Reload the snapshot")
             try:
-                pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=1)
+                pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=5)
             except ValueError:
                 return self.error(400, "Invalid mode query")
-            if len(pairs) != 1 or pairs[0][0] != "mode" or not pairs[0][1] or len(pairs[0][1]) > 128:
+            params = dict(pairs)
+            if (len(params) != len(pairs) or set(params) - {"mode", "reset", "target", "state", "edges"}
+                    or not params.get("mode") or len(params["mode"]) > 128):
                 return self.error(400, "A declared mode is required")
+            scenario = None
+            if set(params) != {"mode"}:
+                if (not all(params.get(k) and len(params[k]) <= 256 for k in ("reset", "target", "state"))
+                        or "edges" in params and not re.fullmatch(r"[0-9]{1,10}", params["edges"])):
+                    return self.error(400, "Invalid reset scenario")
+                scenario = {k: params[k] for k in ("reset", "target", "state")}
+                if "edges" in params:
+                    scenario["edges"] = int(params["edges"])
             return self.send(encode(clock_reset_analysis_view.read_analysis(
                 model.snapshot_id, model.profile,
-                [r for kind in clock_reset_view.KINDS for r in model.by_kind.get(kind, [])], pairs[0][1])))
+                [r for kind in clock_reset_view.KINDS for r in model.by_kind.get(kind, [])], params["mode"], scenario)))
         domain_route = re.fullmatch(r"/api/clock-reset-domain/([a-f0-9]{64})", request_url.path)
         if domain_route:
             import sael.core.clock_reset_view as clock_reset_view
@@ -6371,7 +6390,7 @@ class Handler(BaseHTTPRequestHandler):
                     items = [memory_contract.comparison_payload(
                         c["memory"], c.get("pre", {}), c.get("accesses", []), c.get("observations", {}),
                         model.snapshot_id, c.get("profile"), c.get("previousOutput"),
-                        bank_policy=c.get("bankPolicy")) for c in cases]
+                        bank_policy=c.get("bankPolicy"), lifecycle=c.get("lifecycle")) for c in cases]
                 except (ValueError, KeyError, TypeError) as error:
                     return self.send(encode(dict(snapshotId=model.snapshot_id, data=dict(
                         status="unknown", items=[], total=0, reason="memory contract data is invalid: %s" % error))))
@@ -6573,7 +6592,7 @@ class Handler(BaseHTTPRequestHandler):
                              "/api/v1/tasks/reviews/execute", "/api/v1/rtl-semantic-review",
                              "/api/v1/verification-semantic-review", "/api/v1/spec-review", "/api/v1/coverage-resolution",
                              "/api/v1/formal-workbench", "/api/v1/signoff-preview", "/api/v1/impact-evidence-review", "/api/v1/source-identity-review", "/api/v1/review-threads") and not re.fullmatch(
-                                 r"(?:/api/v1/diagram/selection-resolve|/api/v1/elaboration/jobs/[A-Z][A-Z0-9_-]*/cancel|/api/v1/tasks/(?:(?:rtl|patterns)/jobs/[A-Z][A-Z0-9_-]*/(?:cancel|resume)|(?:rtl|requirements|patterns)/plan-jobs/[A-Z][A-Z0-9_-]*/cancel))", self.path) and self.path not in ("/api/v1/pattern-editor/draft", "/api/v1/sta-slack-candidate", "/api/v1/cdc-rule-candidate"):
+                                 r"(?:/api/v1/diagram/selection-resolve|/api/v1/elaboration/jobs/[A-Z][A-Z0-9_-]*/cancel|/api/v1/tasks/(?:(?:rtl|patterns)/jobs/[A-Z][A-Z0-9_-]*/(?:cancel|resume)|(?:rtl|requirements|patterns)/plan-jobs/[A-Z][A-Z0-9_-]*/cancel))", self.path) and self.path not in ("/api/v1/pattern-editor/draft", "/api/v1/sta-slack-candidate", "/api/v1/cdc-rule-candidate", "/api/v1/eda-candidate-import"):
             return self.error(404,"Unknown route")
         if self.headers.get("X-SAEL-Confirm") != "yes":
             return self.error(403,"Explicit confirmation required")
@@ -6592,6 +6611,36 @@ class Handler(BaseHTTPRequestHandler):
             body = json.loads(raw_body,object_pairs_hook=model_loader.unique, parse_constant=reject_constant)
             if not isinstance(body,dict):
                 return self.error(400,"Expected object")
+            if self.path == "/api/v1/eda-candidate-import":
+                from sael.integration import eda_candidate_import as eda_import
+                common = {"snapshotId", "profileId", "action", "candidate", "summary"}
+                action = body.get("action")
+                if (action not in ("review", "publish") or set(body) !=
+                        (common if action == "review" else common | {"reviewDigest", "reason", "confirmed"})):
+                    return self.error(400, "Invalid EDA import request")
+                with self.state.lock:
+                    current = self.state.versions[0] if self.state.versions else None
+                    if not current or (body["snapshotId"], body["profileId"]) != (current.snapshot_id, current.profile):
+                        return self.error(409, "Snapshot or profile changed")
+                    try:
+                        if action == "review":
+                            result = eda_import.review(current, body["candidate"], body["summary"])
+                        else:
+                            if body["confirmed"] is not True:
+                                return self.error(400, "Explicit publication confirmation required")
+                            with publication_lock(self.state.project):
+                                latest = model_loader.load(self.state.project, self.state.profile, previous=current, verify=True)
+                                if latest.fatal or latest.snapshot_id != current.snapshot_id:
+                                    return self.error(409, "Project changed; reload and review again")
+                                result = eda_import.publish(latest, body["candidate"], body["summary"],
+                                                            body["reviewDigest"], body["reason"])
+                                updated = self.state.publish(model_loader.load(self.state.project, self.state.profile, previous=latest))
+                                result["newSnapshotId"] = updated.snapshot_id
+                    except (Changed, OSError) as exc:
+                        return self.error(409, str(exc))
+                    except (ValueError, TypeError, KeyError) as exc:
+                        return self.error(400, str(exc))
+                return self.send(encode(result))
             if self.path in ("/api/v1/sta-slack-candidate", "/api/v1/cdc-rule-candidate"):
                 if self.path == "/api/v1/sta-slack-candidate":
                     from sael.integration.sta_slack_review import candidate
