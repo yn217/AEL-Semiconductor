@@ -114,6 +114,51 @@ def _fingerprints(db):
     return result
 
 
+def _preserve_m2_projections(src, dst, cancel):
+    """Retain materialized cases and review state, and detect lost old links.
+
+    An old index may legitimately be partial. Only rows actually present in
+    that index must survive the rebuild.
+    """
+    def batches(sql):
+        cursor = src.execute(sql)
+        while rows := cursor.fetchmany(1000):
+            if cancel():
+                raise Cancelled()
+            yield rows
+
+    for table, columns in (
+        ("comb_case", "snapshot_id,table_id,case_id,ordinal,evaluation_digest,json"),
+        ("comb_case_cell", "snapshot_id,table_id,case_id,output_id,specification_state,json"),
+    ):
+        marks = ",".join("?" for _ in columns.split(","))
+        for rows in batches(f"SELECT {columns} FROM {table}"):
+            dst.executemany(f"INSERT INTO {table}({columns}) VALUES({marks})", rows)
+
+    for rows in batches("SELECT snapshot_id,gap_id,review_state,disposition,head_action_id,json FROM comb_gap"):
+        for sid, gap, state, disposition, action, raw in rows:
+            changed = dst.execute("""UPDATE comb_gap SET review_state=?,disposition=?,head_action_id=?,json=?
+                WHERE snapshot_id=? AND gap_id=?""", (state, disposition, action, raw, sid, gap)).rowcount
+            if changed != 1:
+                raise MigrationRejected("projection_mismatch")
+
+    # Compare only common fields. In particular, semantic keys can change
+    # with the canonicalization version without changing the occurrence links.
+    for table, columns in (
+        ("comb_record", "snapshot_id,entity_id,kind,revision,content_digest,json"),
+        ("comb_table", "snapshot_id,table_id"),
+        ("comb_operation", "snapshot_id,operation_id"),
+        ("comb_interaction", "snapshot_id,case_id"),
+        ("comb_occurrence", "snapshot_id,case_id,occurrence_id,operation_id,phase_id"),
+        ("comb_pair", "snapshot_id,case_id,relation_kind,operation_a,operation_b"),
+    ):
+        predicate = " AND ".join(f"{column} IS ?" for column in columns.split(","))
+        for rows in batches(f"SELECT {columns} FROM {table}"):
+            for row in rows:
+                if not dst.execute(f"SELECT 1 FROM {table} WHERE {predicate}", row).fetchone():
+                    raise MigrationRejected("projection_mismatch")
+
+
 def _check(db):
     if db.execute("PRAGMA integrity_check").fetchall() != [("ok",)]:
         raise MigrationRejected("integrity")
@@ -407,6 +452,11 @@ def migrate_index(source, stage, cancel=None, _interrupt_after=None):
                     populate(dst, sid, cancel)
                 except InterruptedError:
                     raise Cancelled() from None
+            if variant == "m2_old":
+                try:
+                    _preserve_m2_projections(src, dst, cancel)
+                except sqlite3.IntegrityError:
+                    raise MigrationRejected("projection_mismatch") from None
             if cancel():
                 raise Cancelled()
             _check(dst)
