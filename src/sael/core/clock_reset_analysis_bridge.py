@@ -13,7 +13,7 @@ _RESET_FACTS = ("targetClockRunning", "targetClockStates", "targetEdge")
 
 
 def analyze_clock_reset_records(records, *, snapshot, profile, mode, rtl_facts=None,
-                                rtl_sources=None, reset_rtl_sources=None, gating=(), evidence=()):
+                                rtl_sources=None, reset_rtl_sources=None, gating=(), gating_rtl_sources=None, evidence=()):
     """Analyze scoped records and optional RTL source candidates.
 
     Each rtl_sources entry is keyed by crossing ID and supplies text,
@@ -23,6 +23,8 @@ def analyze_clock_reset_records(records, *, snapshot, profile, mode, rtl_facts=N
     in rtlStructureEvidence as original UTF-8 byte offsets.
     reset_rtl_sources maps reset IDs to lists of scoped source entries with
     resetRef, targetClockRef, module, clockSignal, resetSignal and stageSignal.
+    gating_rtl_sources maps clock mux IDs to scoped, hash-bound source entries
+    with outputRef, module and outputSignal. A direct mux cannot prove glitch freedom.
     """
     if not all(isinstance(v, str) and v.strip() for v in (snapshot, profile, mode)):
         return dict(status="unknown", reason="snapshot, profile and mode required")
@@ -122,11 +124,45 @@ def analyze_clock_reset_records(records, *, snapshot, profile, mode, rtl_facts=N
             resets.append(dict(signalRef=record["signalRef"], syncStages=record["syncStages"],
                                targetClockRefs=record["targetClockRefs"], deassertion=record["deassertion"],
                                **facts(record, _RESET_FACTS)))
+    from sael.analysis.clock_mux_structure import clock_mux_structure
+    mux_sources = gating_rtl_sources or {}
+    mux_evidence = {}
+    gating = list(gating)
+    gate_counts = Counter(g.get('id') for g in gating if isinstance(g, dict) and isinstance(g.get('id'), str))
+    for gid in mux_sources:
+        if not gate_counts[gid]:
+            diagnostics.append(dict(code='gating_source_scope_or_conflict', id=gid))
     scoped_gating = []
     for item in gating:
         if (isinstance(item, dict) and (item.get("snapshot"), item.get("profile"), item.get("mode"))
                 == (snapshot, profile, mode) and isinstance(item.get("sourceRef"), str)
                 and item["sourceRef"].strip()):
+            item = dict(item)
+            gid = item.get('id')
+            if isinstance(gid, str) and gid in mux_sources:
+                source = mux_sources[gid]
+                if (gate_counts[gid] != 1 or item.get('kind') != 'clock_mux' or not isinstance(source, dict)
+                        or (source.get('snapshot'), source.get('profile'), source.get('mode')) != (snapshot, profile, mode)
+                        or not item.get('outputRef') or source.get('outputRef') != item['outputRef']
+                        or not isinstance(source.get('sourceRef'), str) or not source['sourceRef'].strip()
+                        or any(k in item for k in ('rtlSelect', 'rtlGlitchFreeStructure'))):
+                    diagnostics.append(dict(code='gating_source_scope_or_conflict', id=gid))
+                    item.pop('rtlSelect', None)
+                    item.pop('rtlGlitchFreeStructure', None)
+                elif (not isinstance(source.get('text'), str) or len(source['text']) > 1024 * 1024
+                      or hashlib.sha256(source['text'].encode('utf8')).hexdigest() != source.get('contentHash')):
+                    diagnostics.append(dict(code='gating_source_hash_mismatch', id=gid))
+                else:
+                    observation = clock_mux_structure(source['text'], module=source.get('module'),
+                                                      output_signal=source.get('outputSignal'))
+                    inputs = item.get('clockInputs')
+                    input_match = ('unknown' if inputs is None or observation['status'] != 'candidate' else
+                                   'match' if inputs == observation['inputSignals'] else 'mismatch')
+                    mux_evidence[gid] = dict(observation, sourceRef=source['sourceRef'], inputMatch=input_match)
+                    if input_match == 'mismatch':
+                        diagnostics.append(dict(code='gating_clock_inputs_mismatch', id=gid))
+                    if observation['status'] == 'candidate':
+                        item['rtlSelect'] = observation['select']
             scoped_gating.append(item)
         else:
             diagnostics.append(dict(code="gating_scope_or_source_unknown",
@@ -136,4 +172,5 @@ def analyze_clock_reset_records(records, *, snapshot, profile, mode, rtl_facts=N
                                              resets=resets, gating=scoped_gating, evidence=list(evidence)))
     return dict(result, status="candidate", snapshot=snapshot, profile=profile, mode=mode,
                 rtlStructureEvidence=structural_evidence, resetStructureEvidence=reset_evidence,
+                gatingStructureEvidence=mux_evidence,
                 rejected=loaded["rejected"], diagnostics=diagnostics, safety="not_proven", approved=False)
