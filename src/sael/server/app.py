@@ -3580,7 +3580,7 @@ class Handler(BaseHTTPRequestHandler):
         if static_path in {"/api/v1/source-coverage-map", "/api/v1/source-coverage-pdf"}:
             pairs = parse_qsl(urlsplit(self.path).query, keep_blank_values=True, max_num_fields=11)
             params = dict(pairs)
-            if len(params) != len(pairs) or set(params) - {"snapshot", "scope", "map", "source", "layer", "state", "offset", "limit", "entry", "locate"}:
+            if len(params) != len(pairs) or set(params) - {"snapshot", "scope", "map", "source", "layer", "state", "offset", "limit", "entry", "locate", "obligations"}:
                 return self.error(400, "Invalid source map query")
             if not self.state.versions or params.get("snapshot") != self.state.versions[0].snapshot_id:
                 return self.error(409, "Reload the snapshot")
@@ -3601,6 +3601,8 @@ class Handler(BaseHTTPRequestHandler):
                 elif "locate" in params:
                     data = source_map_projection.locate(scope, params["locate"], int(params.get("limit", "50")),
                                                         int(params.get("offset", "0")), params.get("map"))
+                elif "obligations" in params:
+                    data = source_map_projection.obligations(self.state.project, scope, params.get("map"), params["obligations"])
                 elif "entry" in params:
                     data = source_map_projection.original_window(self.state.project, scope, params.get("map"), params["entry"])
                 else:
