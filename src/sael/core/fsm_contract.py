@@ -96,6 +96,70 @@ def _priority_winner(fsm, ids):
     return next(i for i in order if i in ids)
 
 
+def evaluate_transition(fsm, state, inputs):
+    """Evaluate one concrete pre-state and signal assignment from the spec.
+
+    Unknown guards or missing inputs can conceal another enabled transition.
+    A self-loop says nothing about output/resource effects unless stated.
+    """
+    def unknown(reason, **extra):
+        return dict(status='unknown', reason=reason, state=None, output=None, resource=None, **extra)
+
+    if not isinstance(fsm, dict) or not isinstance(inputs, dict):
+        return unknown('invalid_input')
+    states = [s.get('id') for s in fsm.get('states', []) if isinstance(s, dict)]
+    if not all(isinstance(s, str) for s in states) or state not in states or len(states) != len(set(states)):
+        return unknown('state_unresolved')
+    domains = fsm.get('signals')
+    if not isinstance(domains, dict):
+        return unknown('signal_domains_undefined')
+    hits, possible = [], []
+    for move in fsm.get('transitions', []):
+        if not isinstance(move, dict) or move.get('from') != state:
+            continue
+        guard = move.get('guard')
+        if not isinstance(guard, dict):
+            possible.append(move)
+            continue
+        mismatch, missing = False, False
+        for name, expected in guard.items():
+            domain = domains.get(name)
+            if (not isinstance(domain, list) or not any(type(expected) is type(v) and expected == v for v in domain)):
+                missing = True
+            elif name not in inputs or not any(type(inputs[name]) is type(v) and inputs[name] == v for v in domain):
+                missing = True
+            elif type(inputs[name]) is not type(expected) or inputs[name] != expected:
+                mismatch = True
+        if not mismatch:
+            (possible if missing else hits).append(move)
+    if possible:
+        return unknown('guard_or_input_unknown', possibleTransitions=[m.get('id') for m in possible],
+                       enabledTransitions=[m.get('id') for m in hits])
+    if not hits:
+        anchors = fsm.get('holdPolicyAnchors')
+        if (fsm.get('holdPolicy') != 'implicit_hold' or not isinstance(anchors, list) or not anchors
+                or not all(isinstance(a, str) and a for a in anchors)):
+            return unknown('hold_undefined')
+        return dict(status='held', state=state, output=None, resource=None, transition=None,
+                    sourceAnchorRefs=list(anchors))
+    ids = [m.get('id') for m in hits]
+    if not all(isinstance(i, str) and i for i in ids) or len(set(ids)) != len(ids):
+        return unknown('transition_id_invalid')
+    winner = ids[0] if len(ids) == 1 else _priority_winner(fsm, ids)
+    if winner is None:
+        return unknown('priority_undefined', enabledTransitions=ids)
+    move = next(m for m in hits if m['id'] == winner)
+    anchors = move.get('sourceAnchors')
+    if (move.get('to') not in states or not isinstance(anchors, list) or not anchors
+            or not all(isinstance(a, str) and a for a in anchors)):
+        return unknown('transition_target_or_anchor_unknown', enabledTransitions=ids)
+    refs = list(anchors)
+    if len(ids) > 1:
+        refs += [a for a in fsm['priorityRule']['sourceAnchorRefs'] if a not in refs]
+    return dict(status='transition', state=move['to'], output=move.get('outputs'), resource=move.get('resources'),
+                transition=winner, enabledTransitions=ids, sourceAnchorRefs=refs)
+
+
 def check_guards(fsm):
     """Separate overlap (several guards true) from hole (none true) for each pre-state."""
     signals = fsm.get('signals')

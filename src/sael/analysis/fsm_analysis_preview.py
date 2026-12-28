@@ -5,7 +5,7 @@ No RTL, approval, persistence or inferred priority is involved.
 """
 import re
 
-from sael.core.fsm_contract import analyze_fsm
+from sael.core.fsm_contract import analyze_fsm, evaluate_transition
 from sael.source.model_loader import check_fsm_candidates
 from sael.analysis.bounded_solver import solve
 
@@ -44,7 +44,8 @@ def _predicate(guard, signals):
 
 
 def preview_fsm(records, fsm_id, *, snapshot_id, profile_id, signals=None, guard_bindings=None,
-                priority_rule=None, hold_policy=None, hold_anchors=None, effects=None, max_assignments=4096):
+                priority_rule=None, hold_policy=None, hold_anchors=None, effects=None, max_assignments=4096,
+                transition_cases=None):
     """Analyze one candidate FSM. Bindings map guard IDs to conjunctions of signal values.
 
     Priority order, hold anchors and per-transition output/resource effects are explicit
@@ -78,9 +79,11 @@ def preview_fsm(records, fsm_id, *, snapshot_id, profile_id, signals=None, guard
     for move in moves:
         ref = move['guardRef']
         guard = bindings.get(ref) if isinstance(ref, str) else None
+        supplied = (effects or {}).get(move['id'], {})
         neutral['transitions'].append(dict(id=move['id'], **{'from': move['fromRef']}, to=move['toRef'],
                                            guard=guard, sourceAnchors=move['sourceAnchors'],
-                                           actions=move['actions']))
+                                           actions=move['actions'], outputs=supplied.get('output'),
+                                           resources=supplied.get('resource')))
     analysis = analyze_fsm(neutral, snapshot_id, profile_id)
     # Keep outputs and resources independent. An unclassified action list is not
     # evidence for either channel.
@@ -105,6 +108,16 @@ def preview_fsm(records, fsm_id, *, snapshot_id, profile_id, signals=None, guard
                         domain=domain, queries=predicates, maxAssignments=max_assignments)
             queries.append(dict(state=state, kind=kind, transitions=[e['transition'] for e in entries],
                                 result=solve(task)))
+    if transition_cases is not None and not isinstance(transition_cases, list):
+        raise ValueError('transition_cases must be a list')
+    evaluations = []
+    for case in transition_cases or []:
+        if not isinstance(case, dict):
+            raise ValueError('transition case must be an object')
+        if (case.get('snapshotId', snapshot_id), case.get('profileId', profile_id)) != (snapshot_id, profile_id):
+            evaluations.append(dict(id=case.get('id'), status='stale', reason='scope_mismatch'))
+            continue
+        evaluations.append(dict(id=case.get('id'), **evaluate_transition(neutral, case.get('state'), case.get('signals'))))
     return dict(status='candidate', fsmId=fsm_id, snapshotId=snapshot_id, profileId=profile_id,
                 analysis=analysis, guardQueries=queries, expectations=channels,
-                reviewState='candidate', behaviorVerified=False)
+                transitionEvaluations=evaluations, reviewState='candidate', behaviorVerified=False)
