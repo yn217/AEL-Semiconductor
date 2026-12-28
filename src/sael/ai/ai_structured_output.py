@@ -294,7 +294,14 @@ def check_obligation(rec, manifest, policy=Policy()):
     if len(set(ids)) != len(ids):
         raise Reject("L6", "DUPLICATE_LOCAL_DRAFT_ID", "/requirements")
     _check_ranges(rec["unprocessedRanges"], "/unprocessedRanges", policy)
+    for i, span in enumerate(rec["unprocessedRanges"]):
+        occurrence = manifest["occurrences"].get(span["occurrenceId"])
+        if span["occurrenceId"] != rec["occurrenceId"] or occurrence is None \
+                or span["locatorRef"] not in occurrence.get("locators", {}):
+            raise Reject("L5", "UNPROCESSED_RANGE_OUT_OF_SCOPE", f"/unprocessedRanges/{i}")
     d = rec["disposition"]
+    if d == "EXTRACTED" and rec["unprocessedRanges"]:
+        raise Reject("L5", "EXTRACTED_WITH_UNPROCESSED_RANGES", "/unprocessedRanges")
 
     def need(key, as_list=False):
         # unspecified, null and empty are reported as distinct states; none satisfies the contract
