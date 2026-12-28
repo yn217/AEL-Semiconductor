@@ -262,9 +262,13 @@ def normalize_finding(raw, *, known_anchors=None, issued_keys=None, plan=None, r
 
     effective, reasons = classification, []
     state = issued['applicability'] if issued else None
+    rule = next((x for x in rules if x['id'] == raw['ruleId']), None)
     if raw['missingUnits']:
         effective = 'incomplete_search'
         reasons.append('missingUnits not retrieved; finding is not asserted')
+    elif rule is not None and rule['completion'] == UNKNOWN and classification in _DEFINITIVE:
+        effective = 'incomplete_search'
+        reasons.append('rule has no completion criteria in docs/80; finding is not asserted')
     elif state == UNKNOWN and classification in _DEFINITIVE:
         effective = 'incomplete_search'
         reasons.append('applicability unknown; finding is not asserted')

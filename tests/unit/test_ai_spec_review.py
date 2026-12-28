@@ -1,3 +1,4 @@
+import copy
 from pathlib import Path
 import sys
 import unittest
@@ -248,6 +249,30 @@ class TwoStageTest(unittest.TestCase):
             r.integrate([ok], [], issued_keys=k2)
         with self.assertRaises(r.ReviewError):
             r.integrate([ok], [finding(targetKey='nope')], issued_keys=k1)
+
+
+class UnspecifiedRuleAndVersionTest(unittest.TestCase):
+    def test_auxiliary_rule_without_completion_criteria_not_asserted(self):
+        finding = normalize_finding(raw(ruleId='AUX-TOTALITY'), known_anchors={'A1'})['finding']
+        self.assertEqual(finding['classification'], 'incomplete_search')
+        self.assertEqual(finding['requestedClassification'], 'missing_candidate')
+        self.assertEqual(finding['determination'], 'unknown')
+        self.assertEqual(finding['proposedDisposition'], 'unknown')
+
+    def test_auxiliary_rule_non_definitive_class_kept(self):
+        result = normalize_finding(raw(ruleId='AUX-TOTALITY', classification='ambiguous'),
+                                   known_anchors={'A1'})
+        self.assertTrue(result['ok'])
+        self.assertEqual(result['finding']['classification'], 'ambiguous')
+
+    def test_plan_under_revised_rule_library_rejected(self):
+        revised = copy.deepcopy(r.RULES)
+        revised[0]['title'] = '改版'
+        plan = r.build_plan('S1', 'P1', ['U1'], [])
+        self.assertTrue(normalize_finding(raw(), plan=plan)['ok'])
+        result = normalize_finding(raw(), plan=plan, rules=revised)
+        self.assertFalse(result['ok'])
+        self.assertIn('ruleSetVersion does not match the rule library', result['errors'])
 
 
 if __name__ == '__main__':
