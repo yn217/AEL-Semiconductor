@@ -341,6 +341,22 @@ class ValidationReader:
             end = self.byte_offset(last, end_column)
             if not 0 < end - start <= max_bytes:
                 raise ValueError("Source range exceeds preview limit")
+            if (first - 1) // STRIDE == (last - 1) // STRIDE:
+                # The scoped reader already holds these raw lines. Avoid a seek
+                # and disk read for every overlapping multiline anchor.
+                block = self._line_block(first)
+                if block is not None:
+                    lines, row, line_start = block
+                    last_row = row + last - first
+                    last_start = self.source.offsets[(last - 1) // STRIDE]
+                    # The next line's absolute position comes from the cached
+                    # block offsets, including the original CRLF bytes.
+                    offsets = self.blocks[(first - 1) // STRIDE][1]
+                    pieces = [lines[row][start - line_start:]]
+                    pieces.extend(lines[row + 1:last_row])
+                    pieces.append(lines[last_row][:end - last_start - offsets[last_row]])
+                    raw = b"\n".join(pieces)
+                    return raw.decode("utf8").replace("\r\n", "\n").replace("\r", "\n")
             self.stream.seek(start)
             raw = self.stream.read(end - start)
             if len(raw) != end - start:
