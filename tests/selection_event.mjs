@@ -44,6 +44,28 @@ assert.equal(outcome(['direct'],{R:{tabKey:TK,pinned:true}}).outcomes.R,'reveal'
 }
 for(const k of [['candidate'],['indirect'],['direct','direct'],[],['weird']])assert.equal(outcome(k).reveals.length,0)
 assert.equal(outcome(['direct']).reveals.length,1)
+assert.equal(outcome(['direct'],{R:{tabKey:TK,follow:false,pinned:true}}).outcomes.R,'follow-off')
+
+// Search and reveal delivery are independently fenced against late responses,
+// changed tabs, Follow changes and context changes.
+{
+  const coordinator=s.createCoordinator('s1','p1'), guard=s.createUserEventGuard()
+  const first=coordinator.userSelect('a','L')
+  let complete
+  const pending=coordinator.search(first,()=>new Promise(resolve=>{complete=resolve}),()=>PANES)
+  const second=coordinator.userSelect('b','L')
+  complete([{paneId:'R',tabKey:TK,kind:'direct',target:'old'}])
+  assert.equal((await pending).status,'discarded')
+  const result=await coordinator.search(second,async()=>[{paneId:'R',tabKey:TK,kind:'direct',target:'new'}],()=>PANES)
+  const request=result.reveals[0], applied=[]
+  assert.equal(coordinator.deliver(request,{R:{tabKey:TK,follow:false}},guard,r=>applied.push(r)),false)
+  assert.equal(coordinator.deliver(request,{R:{tabKey:['other','source','s1','p1']}},guard,r=>applied.push(r)),false)
+  assert.equal(coordinator.deliver(request,PANES,guard,r=>applied.push(r)),true)
+  assert.equal(applied[0].target,'new')
+  coordinator.changeContext({snapshotId:'s2'})
+  assert.equal(coordinator.deliver(request,PANES,guard,r=>applied.push(r)),false)
+  assert.equal(coordinator.selection,null);assert.deepEqual(coordinator.related,[])
+}
 
 // related list UI: unknown shown as 未判定, never as a confirmed kind
 const list=new El(doc), r1=outcome(['weird','candidate'])

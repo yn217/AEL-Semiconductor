@@ -92,4 +92,23 @@ m=mount()
 m.panel.dispatch('pin','X');assert.equal(m.panel.ws.panes.every(p=>p.pinned.length===0),true)
 m.panel.dispatch('maximize','X');assert.equal(m.panel.ws.layoutMode,'two')
 m.panel.dispatch('back');assert.equal(m.panel.ws.historyIndex,-1)
+
+// Controlled viewer commands do not change a shadow workspace. Only the
+// viewer's next state update changes the controls and visible layout.
+{
+  const root=new El('div'), commands=[]
+  const ws=mount().panel.ws
+  const panel=mountMultiPanePanel({document,root,workspace:{...ws,layoutAvailable:true,layoutWidth:1920},
+    onCommand:(...args)=>commands.push(args)})
+  const action=id=>root.all().find(b=>b.dataset.mpAction===id)
+  action('three').click()
+  assert.deepEqual(commands,[['layout',1920,3]])
+  assert.equal(panel.ws.layoutMode,'two')
+  panel.update({...ws,layoutMode:'three',layoutAvailable:true,layoutWidth:1920,
+    panes:ws.panes.map(p=>({...p,controls:{pin:false,follow:true,maximize:true}}))})
+  assert.equal(action('three').attrs['aria-pressed'],'true')
+  assert.equal(action('pin').disabled,true)
+  action('three').click()
+  assert.deepEqual(commands.at(-1),['layout',0,3])
+}
 console.log('multi-pane panel: ok')

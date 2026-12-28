@@ -1,4 +1,4 @@
-import {tabKey,setPinned,setFollow,swap,maximize,restore,visiblePaneIds,recordHistory,stepHistory,changeContext} from './multi-pane.mjs'
+import {tabKey,setPinned,setFollow,swap,maximize,restore,visiblePaneIds,recordHistory,stepHistory,changeContext,resolveLayout,applyLayout} from './multi-pane.mjs'
 
 const PANE_LABEL={L:'左ペイン',R:'右ペイン',C:'3つ目のペイン'}
 
@@ -11,6 +11,8 @@ export function describePanel(ws,missing=null){
     canRestore:ws.layoutMode==='maximized',
     canBack:ws.historyIndex>0,
     canForward:ws.historyIndex>=0&&ws.historyIndex<ws.history.length-1,
+    canThree:ws.layoutAvailable===true&&ws.layoutMode!=='maximized',
+    three:ws.layoutMode==='three',
     contextEpoch:ws.contextEpoch,
     related:ws.related.length,
     missing,
@@ -21,15 +23,19 @@ export function describePanel(ws,missing=null){
       return {id:pane.id,label:PANE_LABEL[pane.id]||pane.id,visible:visible.has(pane.id),activeTab:pane.activeTab,
         pinned:pane.activeTab!==null&&pane.pinned.includes(pane.activeTab),follow:pane.followMode==='on',
         scrollTop:pane.viewState.scrollTop,tabCount:pane.tabs.length,
+        controls:pane.controls||{pin:true,follow:true,maximize:true},
         version:!known?'未判定':current?'現行版':'旧版'}
     })
   }
 }
 
 // available(context) -> true only when that snapshot is known readable; anything else is treated as missing.
-export function mountMultiPanePanel({document,root,workspace,available=()=>true,openCurrent=()=>{},onChange=()=>{}}){
+export function mountMultiPanePanel({document,root,workspace,available=()=>true,openCurrent=()=>{},onChange=()=>{},onCommand=null}){
   const state={ws:workspace,missing:null}
   const dispatch=(op,...args)=>{
+    // In the live viewer the source panes own navigation and view state.
+    // Delegate commands and render the next workspace supplied by update().
+    if(onCommand){onCommand(op,...args);return}
     const before=state.ws
     switch(op){
       case 'pin':case 'unpin':{
@@ -39,6 +45,10 @@ export function mountMultiPanePanel({document,root,workspace,available=()=>true,
       case 'swap':state.ws=swap(before);break
       case 'maximize':state.ws=maximize(before,args[0]);break
       case 'restore':state.ws=restore(before);break
+      case 'layout':{
+        const r=applyLayout(before,resolveLayout(args[0],args[1]))
+        if(!r.error)state.ws=r.ws
+        break}
       case 'record':state.ws=recordHistory(before,'explicit');break
       case 'context':state.ws=changeContext(before,args[0]);break
       case 'back':case 'forward':{
@@ -68,6 +78,8 @@ export function mountMultiPanePanel({document,root,workspace,available=()=>true,
       button('戻る','back',()=>dispatch('back'),{disabled:!model.canBack}),
       button('進む','forward',()=>dispatch('forward'),{disabled:!model.canForward}),
       button('左右交換','swap',()=>dispatch('swap'),{disabled:!model.canSwap}),
+      button('3ペイン','three',()=>dispatch('layout',model.three?0:state.ws.layoutWidth,3),
+        {pressed:model.three,disabled:!model.canThree}),
       button('元のレイアウトに戻す','restore',()=>dispatch('restore'),{disabled:!model.canRestore}))
     root.append(bar)
     for(const pane of model.panes){
@@ -75,9 +87,9 @@ export function mountMultiPanePanel({document,root,workspace,available=()=>true,
       const label=document.createElement('span')
       label.textContent=pane.label+' · '+pane.version+(pane.pinned?' · 固定中':'')
       row.append(label,
-        button(pane.pinned?'固定解除':'固定','pin',()=>dispatch(pane.pinned?'unpin':'pin',pane.id),{pressed:pane.pinned,disabled:pane.activeTab===null}),
-        button('Follow','follow',()=>dispatch('follow',pane.id,!pane.follow),{pressed:pane.follow}),
-        button('最大化','maximize',()=>dispatch('maximize',pane.id),{disabled:model.layoutMode==='maximized'}))
+        button(pane.pinned?'固定解除':'固定','pin',()=>dispatch(pane.pinned?'unpin':'pin',pane.id),{pressed:pane.pinned,disabled:pane.activeTab===null||!pane.controls.pin}),
+        button('Follow','follow',()=>dispatch('follow',pane.id,!pane.follow),{pressed:pane.follow,disabled:!pane.controls.follow}),
+        button('最大化','maximize',()=>dispatch('maximize',pane.id),{disabled:model.layoutMode==='maximized'||!pane.controls.maximize}))
       root.append(row)
     }
     if(model.missing){
@@ -88,5 +100,6 @@ export function mountMultiPanePanel({document,root,workspace,available=()=>true,
     }
   }
   render()
-  return {dispatch,render,get ws(){return state.ws},get missing(){return state.missing}}
+  return {dispatch,render,update(workspace,missing=null){state.ws=workspace;state.missing=missing;render()},
+    get ws(){return state.ws},get missing(){return state.missing}}
 }

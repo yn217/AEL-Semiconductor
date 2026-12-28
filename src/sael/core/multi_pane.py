@@ -78,8 +78,12 @@ class SelectionCoordinator:
             if not links:
                 outcomes[pane_id] = "missing"
             elif not tab_links:
-                outcomes[pane_id] = "tab-mismatch"
-            elif len(known) != len(tab_links):
+                pinned = pane.get("pinned") is True and current and any(
+                    l.get("kind") == DIRECT and tuple(l.get("tabKey") or ())[2:4] ==
+                    (self.snapshot_id, self.profile_id) for l in links)
+                outcomes[pane_id] = "pinned" if pinned else "tab-mismatch"
+            elif len(known) != len(tab_links) or any(
+                    not isinstance(l.get("target"), str) or not l["target"] for l in known):
                 outcomes[pane_id] = "unknown"
             elif len(direct) > 1 or (direct and len({l["target"] for l in known}) > 1):
                 outcomes[pane_id] = "ambiguous"

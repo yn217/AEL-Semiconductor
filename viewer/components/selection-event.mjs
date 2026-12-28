@@ -18,7 +18,7 @@ export function createCoordinator(snapshotId,profileId){
   }
   return {
     get selection(){return selection},get related(){return related},get epoch(){return epoch},
-    changeContext(next){epoch++;ctx={...ctx,...next};return epoch},
+    changeContext(next){epoch++;ctx={...ctx,...next};selection=null;related=[];return epoch},
     userSelect(stableId,sourcePane){
       seq++
       selection={token:seq,contextEpoch:epoch,snapshotId:ctx.snapshotId,profileId:ctx.profileId,stableId,sourcePane}
@@ -26,6 +26,13 @@ export function createCoordinator(snapshotId,profileId){
     },
     manualScroll(){return null},
     accepts,
+    // Search results carry the issuing selection's identity, even when a
+    // search implementation ignores cancellation.
+    async search(ticket,lookup,panes){
+      if(!accepts(ticket).ok)return {status:'discarded',reasons:accepts(ticket).reasons,reveals:[],related}
+      const links=await lookup(ticket)
+      return this.resolve({...ticket,links},typeof panes==='function'?panes():panes)
+    },
     resolve(response,panes){
       const check=accepts(response)
       if(!check.ok)return {status:'discarded',reasons:check.reasons,reveals:[],related}
@@ -42,15 +49,26 @@ export function createCoordinator(snapshotId,profileId){
         else if(!tabLinks.length)outcomes[paneId]=current&&pane.pinned===true&&links.some(l=>
           l.kind==='direct'&&Array.isArray(l.tabKey)&&l.tabKey[2]===ctx.snapshotId&&l.tabKey[3]===ctx.profileId)
           ?'pinned':'tab-mismatch'
-        else if(known.length!==tabLinks.length)outcomes[paneId]='unknown'
+        else if(known.length!==tabLinks.length||known.some(l=>typeof l.target!=='string'||!l.target))outcomes[paneId]='unknown'
         else if(direct.length>1||(direct.length&&new Set(known.map(l=>l.target)).size>1))outcomes[paneId]='ambiguous'
         else if(direct.length===1){
           if(pane.follow===false)outcomes[paneId]='follow-off'
-          else{outcomes[paneId]='reveal';reveals.push({paneId,target:direct[0].target,token:selection.token,programmatic:true})}
+          else{outcomes[paneId]='reveal';reveals.push({paneId,target:direct[0].target,tabKey:[...pane.tabKey],
+            token:selection.token,contextEpoch:epoch,snapshotId:ctx.snapshotId,profileId:ctx.profileId,programmatic:true})}
         }else outcomes[paneId]=known.every(l=>l.kind==='candidate')?'candidate-only':'indirect-only'
       }
       related=all
       return {status:'accepted',reasons:[],reveals,related,outcomes}
+    },
+    // Check again at delivery time. A pane can change tabs, pin or disable
+    // Follow while a source read is pending.
+    deliver(request,panes,guard,reveal){
+      if(!accepts(request).ok)return false
+      const pane=panes[request.paneId]
+      if(!pane||pane.follow===false||!Array.isArray(pane.tabKey)||
+        JSON.stringify(pane.tabKey)!==JSON.stringify(request.tabKey))return false
+      guard.reveal(()=>reveal(request))
+      return true
     }
   }
 }

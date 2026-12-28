@@ -196,7 +196,11 @@ def matrix_complete(cases):
 
 
 def evidence_is_dom_based(cases):
-    return bool(cases) and all(c.get("selected") and isinstance(c.get("layout"), dict) for c in cases)
+    return bool(cases) and all(
+        c.get("selected") and isinstance(c.get("layout"), dict)
+        and any(op.get("op") == "select" and op.get("id") == c["selected"]
+                for op in c.get("operations", []))
+        for c in cases)
 
 
 def test_gui_70_04_normal():
@@ -218,6 +222,7 @@ def test_gui_70_05_normal():
 def test_gui_70_05_fault():
     assert not evidence_is_dom_based([{"width": 1280, "screenshot": "a.png"}]), "image-only evidence is invalid"
     assert not evidence_is_dom_based([])
+    assert not evidence_is_dom_based([{"selected": "REQ-1", "layout": {}, "operations": []}])
 
 
 # ---- SYNC-D01..D07 -----------------------------------------------------------------------------

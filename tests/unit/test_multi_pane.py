@@ -81,6 +81,20 @@ def test_scroll_not_selection():
     assert c.selection["token"] == 1
 
 
+def test_pin_retains_tab_but_updates_related():
+    c = new()
+    response = resp(c, ["direct"])
+    response["links"][0]["tabKey"] = ("other", "src", "s1", "p1")
+    result = c.resolve(response, {"R": {"tabKey": TK, "pinned": True}})
+    assert result["outcomes"]["R"] == "pinned"
+    assert not result["reveals"] and result["related"] == response["links"]
+    response["links"][0]["tabKey"] = ("other", "src", "s0", "p1")
+    assert c.resolve(response, {"R": {"tabKey": TK, "pinned": True}})["outcomes"]["R"] == "tab-mismatch"
+    response = resp(c, ["direct"])
+    response["links"][0].pop("target")
+    assert c.resolve(response, PANES)["outcomes"]["R"] == "unknown"
+
+
 def test_full_flow_run_and_unknown_not_confirmed():
     index = {"req1": [{"paneId": "R", "tabKey": TK, "kind": "direct", "target": "t0"}],
              "req2": [{"paneId": "R", "tabKey": TK, "kind": "weird", "target": "t1"}],
