@@ -64,6 +64,15 @@ export function setupSva(files,snapshot,currentFile){
         measured.dataset.measured=model.measured.state
         panel.append(expected,measured)
         if(!data.stale){
+          for(const comparison of row.semanticComparisons||[]){
+            const line=node('p',`仕様候補 ${comparison.checkpointRef||comparison.instanceRef} · 構文照合 ${comparison.status} · 実行判定なし`)
+            line.dataset.semanticComparison=comparison.status;panel.append(line)
+            for(const check of comparison.checks||[]){
+              const detail=node('p',`${check.field} · ${check.status} · 仕様 ${check.expected??'未指定/なし'} · 原文 ${check.observed??'未判定/なし'}`)
+              detail.dataset.semanticField=check.field;detail.dataset.semanticStatus=check.status;panel.append(detail)
+            }
+            if(comparison.sourceAnchorRefs?.length)panel.append(node('small','仕様根拠 '+comparison.sourceAnchorRefs.join(', ')))
+          }
           for(const result of row.assertionResults||[]){
             const line=node('p',`${result.instanceRef||'instance不明'} · ${result.kind} · ${result.status}`)
             line.dataset.assertionResult=result.status;panel.append(line)

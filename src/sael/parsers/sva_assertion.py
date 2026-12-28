@@ -16,6 +16,61 @@ IDENT = re.compile(r"[A-Za-z_][A-Za-z0-9_$]*")
 UNKNOWN = "unknown"
 
 
+def compare_spec_syntax(row, spec, *, syntax_complete=True):
+    """Compare explicit checkpoint expectations to extracted SVA syntax.
+
+    This is a syntax comparison only. It cannot establish equivalence, binding,
+    reachability or a passing assertion. An explicit None means no operator or
+    disable; a missing field means the specification has not stated it.
+    """
+    fields = ('kind', 'operator', 'antecedent', 'consequent', 'clock', 'disable_iff', 'sample_phase')
+    refs = spec.get('sourceAnchorRefs') if isinstance(spec, dict) else None
+    anchored = isinstance(refs, list) and bool(refs) and all(isinstance(r, str) and r.strip() for r in refs)
+    components = row.get('components') or {}
+    clock = components.get('clock')
+    direct = bool(components.get('antecedent') or components.get('expression')) and not row.get('reference')
+    actual = dict(kind=row.get('kind'))
+    if syntax_complete and direct:
+        actual['operator'] = components.get('implication')
+        for field in ('antecedent', 'consequent'):
+            component = components.get(field)
+            if isinstance(component, dict) and not component.get('truncated'):
+                actual[field] = component.get('text')
+    if syntax_complete and isinstance(clock, dict) and not clock.get('truncated'):
+        actual['clock'] = clock.get('text')
+        actual['sample_phase'] = 'preponed_sampled_values'
+        disable = components.get('disable')
+        if disable is None:
+            actual['disable_iff'] = None
+        elif isinstance(disable, dict) and not disable.get('truncated'):
+            actual['disable_iff'] = disable.get('text')
+
+    def tokens(text):
+        # Preserve quoted strings and compound operators when ignoring whitespace.
+        return re.findall(r'"(?:\\.|[^"\\])*"|\\[^\s]+|[A-Za-z_$][A-Za-z0-9_$]*|'
+                          r"\d[\w']*|\|->|\|=>|===|!==|==\?|!=\?|==|!=|<=|>=|&&|\|\||"
+                          r'\+\+|--|<<|>>|::|##|[^\s]', text)
+
+    checks = []
+    for name in fields:
+        expected = spec.get(name) if anchored else None
+        observed = actual.get(name)
+        valid = (isinstance(spec, dict) and name in spec and name in actual and
+                 (isinstance(expected, str) and bool(expected.strip()) or
+                  expected is None and name in ('operator', 'disable_iff')))
+        if not anchored or not syntax_complete or not valid:
+            status = 'unknown'
+        elif isinstance(expected, str) and isinstance(observed, str) and name in ('antecedent', 'consequent', 'clock', 'disable_iff'):
+            status = 'match' if tokens(expected) == tokens(observed) else 'mismatch'
+        else:
+            status = 'match' if expected == observed else 'mismatch'
+        checks.append(dict(field=name, expected=expected, observed=observed, status=status))
+    statuses = {c['status'] for c in checks}
+    return dict(status='mismatch' if 'mismatch' in statuses else 'unknown' if 'unknown' in statuses else 'match',
+                checks=checks, sourceAnchorRefs=list(refs) if anchored else [], autoPass=False,
+                level='syntax_only')
+
+
 def _inside(inner, outer):
     a = (inner["startLine"], inner["startColumn"])
     b = (inner["endLine"], inner["endColumn"])

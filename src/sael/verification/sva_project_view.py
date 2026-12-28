@@ -2,7 +2,7 @@
 import json
 from pathlib import Path
 
-from sael.parsers.sva_assertion import evaluate_assertion, evaluate_checkpoint
+from sael.parsers.sva_assertion import compare_spec_syntax, evaluate_assertion, evaluate_checkpoint
 from sael.source.model_loader import safe_path
 
 
@@ -46,12 +46,19 @@ def attach(page, project, artifact, snapshot, profile):
     items = []
     for row in page["items"]:
         span = tuple(row["span"].get(k) for k in ("startLine", "startColumn", "endLine", "endColumn"))
-        results = []
+        results, comparisons = [], []
         for entry in by_span.get(span, []):
             instance = entry.get("instance") or {}
             if instance.get("kind") != row["kind"] or not instance.get("instanceRef"):
                 continue
             results.append(evaluated[instance["instanceRef"]])
+            if 'specContract' in entry:
+                comparison = compare_spec_syntax(row, entry['specContract'], syntax_complete=not (
+                    page.get('conditional') or page.get('unexpandedMacros') or page.get('parseDiagnostics')))
+                comparisons.append(dict(comparison, instanceRef=instance['instanceRef'],
+                                        checkpointRef=(entry.get('specContract') or {}).get('checkpointRef')
+                                        if isinstance(entry.get('specContract'), dict) else None))
         items.append(dict(row, assertionResults=results,
+                          semanticComparisons=comparisons,
                           checkpointResults=[cp for r in results for cp in checkpoints.get(r["instanceRef"], [])]))
     return dict(page, items=items)
