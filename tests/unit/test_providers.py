@@ -117,6 +117,24 @@ class ProviderTests(unittest.TestCase):
         self.assertEqual(body["model"], "configured-model")
         self.assertEqual(body["reasoning"], {"effort": "high"})
 
+    def test_duplicate_key_in_structured_output_is_rejected(self):
+        text = '{"taskId": "TASK-1", "taskId": "TASK-2"}'
+        envelope = json.dumps({"status": "completed", "output": [{"type": "message",
+            "content": [{"type": "output_text", "text": text}]}]}).encode()
+
+        class Response:
+            status = 200
+            def __enter__(self): return self
+            def __exit__(self, *_): pass
+            def geturl(self): return "https://api.openai.com/v1/responses"
+            def read(self, _limit): return envelope
+
+        adapter = ResponsesAdapter("ASTRA", "configured-model", "https://api.openai.com/v1", "TEST_PROVIDER_KEY")
+        with patch.dict(os.environ, {"TEST_PROVIDER_KEY": "secret-for-test"}), \
+                patch("providers._open_provider", return_value=Response()):
+            with self.assertRaisesRegex(ValueError, "duplicate key"):
+                adapter.generate(self.task, self.assignment)
+
     def test_prompt_preflight_matches_wire_size_at_boundary(self):
         assignment = SimpleNamespace(**vars(self.assignment))
         assignment.contexts = ((self.ref, b'ASCII "\n\\\x01'),

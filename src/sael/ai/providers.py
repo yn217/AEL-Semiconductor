@@ -579,7 +579,7 @@ class ResponsesAdapter:
             text = _output_text(envelope)
             if len(text.encode("utf-8")) > MAX_OUTPUT_BYTES:
                 raise ValueError("provider output exceeded limit")
-            result = json.loads(text)
+            result = json.loads(text, object_pairs_hook=provider_prompt._no_duplicates)
         except (UnicodeError, json.JSONDecodeError, TypeError, AttributeError) as exc:
             raise ValueError("provider returned invalid structured output") from exc
         if not isinstance(result, dict):
