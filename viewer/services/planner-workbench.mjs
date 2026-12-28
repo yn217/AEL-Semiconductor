@@ -119,6 +119,10 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
     '<button data-cmp-page>保存済み比較</button> <button data-cmp-next>次へ</button></p>'+
     '<div style="max-height:18rem;overflow:auto"><table><thead><tr><th>義務</th><th>差分</th><th>対応</th></tr></thead>'+
     '<tbody data-cmp-rows></tbody></table></div>'+
+    '<section><h4>対象義務の原文</h4><p data-cmp-source-meta></p>'+
+    '<nav><button data-cmp-source-prev disabled>原文の前へ</button> <button data-cmp-source-next disabled>原文の次へ</button></nav>'+
+    '<pre data-cmp-source style="max-height:20rem;overflow:auto;white-space:pre-wrap"></pre>'+
+    '<small>引用一致と意味の支持は別に確認してください。</small></section>'+
     '<div style="display:grid;grid-template-columns:1fr 1fr;gap:1rem"><section><h4>左 Pass</h4><pre data-cmp-left></pre></section>'+
     '<section><h4>右 Pass</h4><pre data-cmp-right></pre></section></div>'+
     '<table><thead><tr><th>項目</th><th>左</th><th>右</th></tr></thead><tbody data-cmp-fields></tbody></table>'+
@@ -1062,6 +1066,35 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
   }
   $('[data-gap-prev]').onclick=()=>{gapOffset=Math.max(0,gapOffset-50);gapParameters('gap-page',{offset:gapOffset,limit:50});$('[data-gap-run]').click()}
   $('[data-gap-next]').onclick=()=>{if(gapOffset+50<gapTotal){gapOffset+=50;gapParameters('gap-page',{offset:gapOffset,limit:50});$('[data-gap-run]').click()}}
+  let cmpSource=null,cmpSourceTicket=0
+  async function cmpSourcePage(offset){
+    const source=cmpSource,ticket=++cmpSourceTicket
+    if(!source||!task||!runDigest)return
+    const actor=$('[data-run-actor]').value.trim(),reason=$('[data-run-reason]').value.trim()
+    if(!actor||!reason){$('[data-cmp-source-meta]').textContent='担当と理由を入力してください。';return}
+    $('[data-cmp-source-prev]').disabled=$('[data-cmp-source-next]').disabled=true
+    try{
+      const res=await request('/api/v1/run-action',{method:'POST',headers:{'Content-Type':'application/json',
+        'X-SAEL-Session':snapshot.session||'','X-SAEL-Confirm':'yes'},body:JSON.stringify({snapshot:snapshot.snapshotId,
+          task,operation:'compare-source',actor,reason,shardDigest:runDigest,payload:{occurrenceId:source.occurrenceId,
+            occurrenceDigest:source.occurrenceDigest,offset}})})
+      const body=await res.json()
+      if(!res.ok)throw Error(body.message||'原文を取得できません。')
+      if(ticket!==cmpSourceTicket)return
+      const window=body.data
+      cmpSource={...source,...window}
+      $('[data-cmp-source]').textContent=window.text
+      $('[data-cmp-source]').scrollTop=0
+      $('[data-cmp-source-meta]').textContent=[window.documentId,window.documentRevisionId,window.occurrenceId,
+        '原文位置 '+window.offset].join(' · ')
+    }catch(e){if(ticket===cmpSourceTicket)$('[data-cmp-source-meta]').textContent=e.message}
+    finally{if(ticket===cmpSourceTicket){
+      $('[data-cmp-source-prev]').disabled=!cmpSource?.offset
+      $('[data-cmp-source-next]').disabled=cmpSource?.nextOffset==null
+    }}
+  }
+  $('[data-cmp-source-prev]').onclick=()=>cmpSourcePage(Math.max(0,(cmpSource?.offset||0)-1500))
+  $('[data-cmp-source-next]').onclick=()=>{if(cmpSource?.nextOffset!=null)cmpSourcePage(cmpSource.nextOffset)}
   async function cmpAction(operation){
     try{
       const actor=$('[data-run-actor]').value.trim(),reason=$('[data-run-reason]').value.trim()
@@ -1081,6 +1114,10 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
       const d=body.data
       if(d.comparisonId)$('[data-cmp-id]').value=d.comparisonId
       if(d.groups){
+        cmpSourceTicket++;cmpSource=null
+        $('[data-cmp-source-meta]').textContent='比較行を選択してください。'
+        $('[data-cmp-source]').textContent=''
+        $('[data-cmp-source-prev]').disabled=$('[data-cmp-source-next]').disabled=true
         cmpTotal=d.total??d.groupCount??d.groups.length
         const rows=$('[data-cmp-rows]');rows.replaceChildren()
         for(const g of d.groups){
@@ -1091,6 +1128,14 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
           tr.tabIndex=0
           const select=()=>{
             $('[data-cmp-group]').value=g.id
+            const source=g.sourceExcerpt
+            cmpSourceTicket++;cmpSource=source?{...source,offset:0}:null
+            $('[data-cmp-source-prev]').disabled=true
+            $('[data-cmp-source-next]').disabled=source?.nextOffset==null
+            $('[data-cmp-source-meta]').textContent=source?
+              [source.documentId,source.documentRevisionId,source.occurrenceId,
+                source.truncated?'先頭 1500 文字を表示':''].filter(Boolean).join(' · '):'原文抜粋を取得できません。対象版を確認してください。'
+            $('[data-cmp-source]').textContent=source?.text||''
             $('[data-cmp-left]').textContent=JSON.stringify(g.left||g.leftDisposition,null,2)
             $('[data-cmp-right]').textContent=JSON.stringify(g.right||g.rightDisposition,null,2)
             $('[data-cmp-formal]').textContent=JSON.stringify({pairs:g.pairs,groupFormalCheck:g.groupFormalCheck,

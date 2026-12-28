@@ -11,6 +11,23 @@ from run_ledger import RunLedger
 
 
 class CompareWorkbenchTest(unittest.TestCase):
+    def test_source_excerpt_and_windows_are_bound_to_original_revision(self):
+        manifest = dict(documents={'V1': dict(sourceId='DOC', occurrences={'O': {'page': 2}},
+            occurrenceDigests={'O': 'HASH'}, occurrenceTexts={'O': '原文😀abcdef'})})
+        groups = [dict(obligation=json.dumps(['O', 'P', 1])), dict(obligation='invalid')]
+        projected = cw.with_source_excerpts(groups, manifest, limit=3)
+        source = projected[0]['sourceExcerpt']
+        self.assertEqual((source['text'], source['nextOffset'], source['documentRevisionId']), ('原文😀', 3, 'V1'))
+        self.assertIsNone(projected[1]['sourceExcerpt'])
+        window = cw.source_window(manifest, 'O', 'HASH', 3, 3)
+        self.assertEqual((window['text'], window['nextOffset']), ('abc', 6))
+        with self.assertRaises(ValueError):
+            cw.source_window(manifest, 'O', 'OLD', 0)
+        with self.assertRaises(ValueError):
+            cw.source_window(manifest, 'OTHER', 'HASH', 0)
+        with self.assertRaises(ValueError):
+            cw.source_window(manifest, 'O', 'HASH', 99)
+
     def test_partial_source_gap_is_visible_even_with_overlapping_evidence(self):
         sections = [dict(sectionId='S', occurrenceId='O', start=0, end=30)]
         links = [dict(requirementDraftId='A1', occurrenceId='O', locator=dict(start=0, end=10)),

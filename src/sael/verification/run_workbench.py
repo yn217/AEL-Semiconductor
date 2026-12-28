@@ -222,7 +222,7 @@ def action(root, snapshot, profile, task_id, operation, actor, reason, expected_
             return review_workbench.action(root, shard, ledger.db, operation, actor, reason, payload)
         finally:
             ledger.close()
-    if operation in ('compare-preview', 'compare-save', 'compare-review-preview', 'compare-review', 'compare-page'):
+    if operation in ('compare-preview', 'compare-save', 'compare-review-preview', 'compare-review', 'compare-page', 'compare-source'):
         import compare_workbench
         ledger = open_shard(root, dg, shard)
         if ledger is None:

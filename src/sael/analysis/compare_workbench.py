@@ -15,6 +15,47 @@ CREATE TABLE IF NOT EXISTS comparison_reviews (
 """
 
 
+def with_source_excerpts(groups, manifest, limit=1500):
+    """Project original occurrence text for the displayed groups only."""
+    targets = []
+    for group in groups:
+        try:
+            key = json.loads(group['obligation'])
+            oid = key[0] if isinstance(key, list) and key else None
+        except (ValueError, TypeError, KeyError):
+            oid = None
+        targets.append((group, oid))
+    result = []
+    for group, oid in targets:
+        excerpt = None
+        for revision, doc in manifest.get('documents', {}).items():
+            text = doc.get('occurrenceTexts', {}).get(oid)
+            if text is not None:
+                excerpt = dict(documentRevisionId=revision, occurrenceId=oid, documentId=doc['sourceId'],
+                    occurrenceDigest=doc['occurrenceDigests'][oid], locator=doc.get('occurrences', {}).get(oid),
+                    text=text[:limit], nextOffset=limit if len(text)>limit else None, truncated=len(text) > limit)
+                break
+        result.append(dict(group, sourceExcerpt=excerpt))
+    return result
+
+
+def source_window(manifest, occurrence, digest, offset, limit=1500):
+    if type(offset) is not int or offset < 0 or type(limit) is not int or not 1 <= limit <= 1500:
+        raise ValueError('invalid source window')
+    for revision, doc in manifest.get('documents', {}).items():
+        if occurrence not in doc.get('occurrenceTexts', {}):
+            continue
+        if digest != doc['occurrenceDigests'][occurrence]:
+            raise ValueError('source version changed')
+        text = doc['occurrenceTexts'][occurrence]
+        if offset > len(text):
+            raise ValueError('source window outside occurrence')
+        end = min(offset + limit, len(text))
+        return dict(documentRevisionId=revision, documentId=doc['sourceId'], occurrenceId=occurrence,
+            occurrenceDigest=digest, offset=offset, text=text[offset:end], nextOffset=end if end<len(text) else None)
+    raise ValueError('source occurrence unavailable')
+
+
 def common_gap_candidates(sections, links, draft_pass, pass_a, pass_b, common_occ):
     """Find source ranges covered by neither pass, including partial sentence gaps."""
     intervals = defaultdict(list)
@@ -277,6 +318,11 @@ def evaluate(shard, ledger, pass_a, pass_b, model=None, limit=10000, source_cont
 def action(root, snapshot, profile, shard, ledger, operation, actor, reason, payload):
     if not isinstance(payload, dict):
         raise ValueError('comparison parameters required')
+    if operation == 'compare-source':
+        from evidence_workbench import projection
+        manifest, _, _, _ = projection(root, snapshot, profile, shard, ledger)
+        return source_window(manifest, payload.get('occurrenceId'), payload.get('occurrenceDigest'),
+                             payload.get('offset'))
     if payload.get('model') is not None:
         model = payload['model']
         if not isinstance(model, dict):
@@ -293,9 +339,11 @@ def action(root, snapshot, profile, shard, ledger, operation, actor, reason, pay
                         break
             if not saved:
                 raise ValueError('reviewed model must identify its approver')
+    source_manifest = {}
     def compute():
+        nonlocal source_manifest
         from evidence_workbench import projection
-        _, _, sections, links = projection(root, snapshot, profile, shard, ledger)
+        source_manifest, _, sections, links = projection(root, snapshot, profile, shard, ledger)
         draft_pass = {}
         task_pass = {t['taskId']: t['passId'] for t in shard['plan']['tasks']}
         clean = {r[0] for r in ledger.db.execute('SELECT attempt,body FROM pass_attempts')
@@ -321,16 +369,22 @@ def action(root, snapshot, profile, shard, ledger, operation, actor, reason, pay
         offset, limit = payload.get('offset', 0), payload.get('limit', 50)
         if type(offset) is not int or offset < 0 or type(limit) is not int or not 1 <= limit <= 200:
             raise ValueError('invalid comparison page')
+        stale = current['scope']['scopeDigest'] != result['scope']['scopeDigest']
+        groups = result['groups'][offset:offset+limit]
+        if not stale:
+            from evidence_workbench import projection
+            manifest, _, _, _ = projection(root, snapshot, profile, shard, ledger)
+            groups = with_source_excerpts(groups, manifest)
         return dict(comparisonId=result['comparisonId'], scope=result['scope'],
-            stale=current['scope']['scopeDigest'] != result['scope']['scopeDigest'],
-            groups=result['groups'][offset:offset+limit], total=len(result['groups']),
+            stale=stale, groups=groups, total=len(result['groups']),
             commonGapCandidates=result['commonGapCandidates'][:200], searchStatus=result['searchStatus'],
             reviews=[dict(r) for r in ledger.db.execute('SELECT * FROM comparison_reviews WHERE comparison_id=?',
                                                          (result['comparisonId'],))])
     result = compute()
     token = planner.digest([result, actor, reason])
     def summary():
-        return dict(result, groups=result['groups'][:50], commonGapCandidates=result['commonGapCandidates'][:200],
+        return dict(result, groups=with_source_excerpts(result['groups'][:50], source_manifest),
+                    commonGapCandidates=result['commonGapCandidates'][:200],
                     groupCount=len(result['groups']), previewDigest=token)
     if operation == 'compare-preview':
         return summary()
