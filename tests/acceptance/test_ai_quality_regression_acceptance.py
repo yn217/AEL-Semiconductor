@@ -28,7 +28,7 @@ def key(i, profile='P'):
 
 
 def cand(ob, anchor='A1'):
-    return {'preconditions': ['p'], 'stimulus': ['s'], 'expected': ['e'], 'observables': ['o'],
+    return {'preconditions': ['p'], 'stimulus': ['s'], 'expected': [{'checkpoint': 'cp1', 'check': 'e'}], 'observables': ['o'],
             'obligationRefs': [ob], 'profiles': ['P'], 'sourceAnchorRefs': [anchor], 'method': 'm',
             'limitations': [], 'detectionRationale': 'r', 'expectedOrigin': 'approved_spec'}
 
@@ -106,12 +106,13 @@ class AI8802(unittest.TestCase):
         with self.assertRaises(GenerationError):
             GenerationRun.from_json(json.dumps(data), expected_keys=ks)
 
-    def test_stale_snapshot_requeues_without_loss(self):
+    def test_stale_snapshot_preserves_targets_without_reusing_old_evidence(self):
         r, ks = run_with(3)
         r.next_batch()
         r.mark_stale('S2')
         self.assertEqual(sorted(r.targets), sorted(ks))
-        self.assertTrue(all(t['state'] == 'queued' for t in r.targets.values()))
+        self.assertTrue(all(t['state'] == 'stale' for t in r.targets.values()))
+        self.assertEqual(r.next_batch()['targets'], [])
 
 
 class AI8803(unittest.TestCase):
