@@ -196,9 +196,18 @@ const selectionColumns=new WeakMap()
 function columnBounds(index){
   let bounds=selectionColumns.get(index)
   if(bounds)return bounds
-  const n=index.base*2, minStart=new Float64Array(n), maxStart=new Float64Array(n),
-    minEnd=new Float64Array(n), maxEnd=new Float64Array(n), actualEndLine=new Float64Array(n)
-  minStart.fill(Infinity);minEnd.fill(Infinity)
+  // Dense generated source can have millions of anchors. Use 32-bit arrays
+  // for ordinary coordinates and retain exact floating-point integers for
+  // exceptional large positions. Reserve the maximum value for empty nodes.
+  const compact=index.items.every(a=>{
+    const s=a.snapshot.span
+    return [s.startColumn,s.endColumn,s.endLine].every(v=>Number.isSafeInteger(v)&&v>=0&&v<0xffffffff)
+  })
+  const Numbers=compact?Uint32Array:Float64Array
+  const n=index.base*2, minStart=new Numbers(n), maxStart=new Numbers(n),
+    minEnd=new Numbers(n), maxEnd=new Numbers(n), actualEndLine=new Numbers(n)
+  const empty=compact?0xffffffff:Infinity
+  minStart.fill(empty);minEnd.fill(empty)
   for(let i=0;i<index.items.length;i++){
     const s=index.items[i].snapshot.span, node=index.base+i
     minStart[node]=maxStart[node]=s.startColumn
