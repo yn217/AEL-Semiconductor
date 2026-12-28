@@ -24,10 +24,10 @@ def _sr(n, title, methods):
             "completion": "docs/26 SR-%02d の確認結果を保存" % n}
 
 
-def _aux(code, title):
+def _aux(code, title, materials, methods, completion):
     return {"id": "AUX-" + code, "origin": "doc80-auxiliary", "title": title,
-            "applicability": UNKNOWN, "requiredMaterials": [UNKNOWN],
-            "methods": [UNKNOWN], "completion": UNKNOWN}
+            "applicability": UNKNOWN, "requiredMaterials": [_SPEC, *materials],
+            "methods": methods, "completion": completion}
 
 
 # Methods follow the docs/26 SR table (人=human, AI=model, 型/参照/形式/時点=deterministic).
@@ -44,16 +44,32 @@ RULES = [
     _sr(10, "他要求との矛盾、抜け漏れ候補", ["human", "model"]),
     _sr(11, "受入条件と観測点の記述", ["deterministic", "human"]),
     _sr(12, "設計判断の代替案/理由", ["human"]),
-    _aux("TOTALITY", "条件の全域/排他"),
-    _aux("PRECEDENCE", "明示優先"),
-    _aux("RETENTION", "保持"),
-    _aux("MULTIUPDATE", "複数更新"),
-    _aux("ORDER", "順序/overlap"),
-    _aux("RESOURCE", "資源同一性"),
-    _aux("INTERVENTION", "reset/error介入"),
-    _aux("CONFIG", "構成端点"),
-    _aux("TIMING", "時間/観測"),
+    _aux("TOTALITY", "条件の全域/排他", ["条件表"], ["model", "human"], "条件の対象範囲と重複・未定義領域を記録"),
+    _aux("PRECEDENCE", "明示優先", ["同時条件"], ["model", "human"], "同時成立時の優先根拠または未決を記録"),
+    _aux("RETENTION", "保持", ["状態・保持規則"], ["model", "human"], "更新しない条件と保持対象の根拠を記録"),
+    _aux("MULTIUPDATE", "複数更新", ["更新対象"], ["model", "human"], "同時更新の対象と競合判断を記録"),
+    _aux("ORDER", "順序/overlap", ["順序規則"], ["model", "human"], "順序と重複の適用条件を記録"),
+    _aux("RESOURCE", "資源同一性", ["資源定義"], ["model", "human"], "同一・異なる資源の区別と根拠を記録"),
+    _aux("INTERVENTION", "reset/error介入", ["reset・error規則"], ["model", "human"], "介入時点と回復規則の根拠を記録"),
+    _aux("CONFIG", "構成端点", ["構成定義"], ["deterministic", "human"], "合法構成の端点と未確認範囲を記録"),
+    _aux("TIMING", "時間/観測", ["時点・観測定義"], ["deterministic", "human"], "時点・観測条件と根拠を記録"),
 ]
+
+# The specification names the auxiliary viewpoints but does not prescribe their
+# procedures. Keep proposed procedures separate until a reviewer adopts them.
+AUXILIARY_PROPOSALS = {
+    r["id"]: {k: r[k] for k in ("requiredMaterials", "methods", "completion")}
+    for r in RULES if r["origin"] == "doc80-auxiliary"
+}
+RULES = [dict(r, requiredMaterials=[UNKNOWN], methods=[UNKNOWN], completion=UNKNOWN)
+         if r["origin"] == "doc80-auxiliary" else r for r in RULES]
+
+
+def propose_auxiliary_rule_set():
+    """Return a candidate library for review. Adopting it changes the rule-set digest."""
+    return [dict(r, **{k: list(v) if isinstance(v, list) else v
+                       for k, v in AUXILIARY_PROPOSALS.get(r["id"], {}).items()})
+            for r in RULES]
 
 
 def canonical(value):
@@ -83,6 +99,8 @@ def validate_library(rules=RULES):
             errors.append("duplicate rule " + str(rule.get("id")))
         seen.add(rule.get("id"))
     missing = {"SR-%02d" % n for n in range(1, 13)} - seen
+    missing |= {"AUX-" + code for code in ("TOTALITY", "PRECEDENCE", "RETENTION", "MULTIUPDATE",
+                                          "ORDER", "RESOURCE", "INTERVENTION", "CONFIG", "TIMING")} - seen
     if missing:
         errors.append("missing " + ",".join(sorted(missing)))
     return errors
@@ -211,7 +229,7 @@ def _blank(value):
     return not isinstance(value, str) or not value.strip()
 
 
-def normalize_finding(raw, *, known_anchors=None, issued_keys=None, plan=None, rules=RULES):
+def normalize_finding(raw, *, known_anchors=None, issued_keys=None, plan=None, rules=RULES, fetched_units=None):
     """Return {'ok', 'finding', 'errors'}. 不正入力は拒否し、根拠不足は弱い分類へ下げる。
 
     issued_keys/plan を渡すと Core 発行キー・版・profile を検証する。
@@ -225,12 +243,24 @@ def normalize_finding(raw, *, known_anchors=None, issued_keys=None, plan=None, r
     for key in _LISTS:
         if not isinstance(raw.get(key), list):
             errors.append(key + ' must be a list')
+        elif any(_blank(value) for value in raw[key]):
+            errors.append(key + ' must contain nonempty strings')
+        elif len(set(raw[key])) != len(raw[key]):
+            errors.append(key + ' must not contain duplicate references')
     classification = raw.get('classification')
     if classification not in CLASSIFICATIONS:
         errors.append('unknown classification: ' + repr(classification))
     scope = raw.get('searchScope')
     if scope is not None and not isinstance(scope, dict):
         errors.append('searchScope must be an object')
+    scope_units = None
+    if isinstance(scope, dict):
+        scope_units = scope.get('units', scope.get('sourceUnitRefs'))
+        if scope_units is not None and (not isinstance(scope_units, list)
+                or any(_blank(u) for u in scope_units)):
+            errors.append('searchScope units must be a list of nonempty references')
+        elif scope_units is not None and len(set(scope_units)) != len(scope_units):
+            errors.append('searchScope units must be unique')
     example = raw.get('counterexample')
     if example is not None:
         if not isinstance(example, dict):
@@ -257,12 +287,19 @@ def normalize_finding(raw, *, known_anchors=None, issued_keys=None, plan=None, r
         if issued is not None and (issued['planId'] != plan['id']
                                    or issued['profileId'] != plan['profileId']):
             errors.append('target key belongs to another plan or profile')
+        if not errors and scope_units is not None:
+            errors.extend('searchScope unit outside plan: ' + u for u in scope_units
+                          if u not in plan['sourceUnitRefs'])
     if errors:
         return {'ok': False, 'finding': None, 'errors': errors}
 
     effective, reasons = classification, []
+    missing = list(raw['missingUnits'])
+    if fetched_units is not None and scope_units is not None:
+        fetched = set(fetched_units)
+        missing = list(dict.fromkeys(missing + [u for u in scope_units if u not in fetched]))
     state = issued['applicability'] if issued else None
-    if raw['missingUnits']:
+    if missing:
         effective = 'incomplete_search'
         reasons.append('missingUnits not retrieved; finding is not asserted')
     elif state == UNKNOWN and classification in _DEFINITIVE:
@@ -274,7 +311,7 @@ def normalize_finding(raw, *, known_anchors=None, issued_keys=None, plan=None, r
     elif state == 'applicable' and classification == 'not_applicable_candidate':
         effective = 'ambiguous'
         reasons.append('rule is applicable to the target; not_applicable is unconfirmed')
-    elif not scope and classification in _DEFINITIVE:
+    elif (not scope or scope_units == [] or (fetched_units is not None and scope_units is None)) and classification in _DEFINITIVE:
         effective = 'incomplete_search'
         reasons.append('searchScope unknown; finding is not asserted')
     elif classification == 'conflict_candidate' and example is None:
@@ -284,7 +321,7 @@ def normalize_finding(raw, *, known_anchors=None, issued_keys=None, plan=None, r
         effective = 'incomplete_search'
         reasons.append('no source anchor for missing_candidate')
     finding = {key: raw[key] for key in _TEXT + _LISTS}
-    finding.update(classification=effective, searchScope=scope or None, confirmed=False)
+    finding.update(classification=effective, searchScope=scope or None, missingUnits=missing, confirmed=False)
     if example is not None:
         finding['counterexample'] = dict(example)
     if effective != classification:
