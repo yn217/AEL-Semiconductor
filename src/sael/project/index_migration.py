@@ -7,8 +7,9 @@ unpublished stage file; cancel/failure removes only the stage this call made.
 from sael.project.resources import RESOURCE_ROOT
 import hashlib
 import json
+import os
 import sqlite3
-from contextlib import closing
+from contextlib import closing, contextmanager
 from functools import lru_cache
 from pathlib import Path
 
@@ -157,16 +158,99 @@ def _read_receipt(path):
         if _receipt(path).is_symlink():
             raise ValueError()
         data = json.loads(_receipt(path).read_text(encoding="utf8"))
-        if set(data) != {"sourceSha256", "stageSha256"}:
+        if set(data) not in ({"sourceSha256", "stageSha256"}, {"sourceSha256", "stageSha256", "stagePath"}):
             raise ValueError()
         return data
     except (OSError, ValueError, TypeError):
         raise MigrationRejected("migration_receipt_required") from None
 
 
+@contextmanager
+def _switch_lock(live):
+    """Keep a stable lock inode; the OS releases the lock if the process stops."""
+    path = Path(str(live) + ".migration.lock")
+    if path.is_symlink():
+        raise MigrationRejected("unsafe_database_path")
+    with path.open("a+b") as stream:
+        stream.seek(0)
+        if os.name == "nt":
+            import msvcrt
+            try:
+                msvcrt.locking(stream.fileno(), msvcrt.LK_NBLCK, 1)
+            except OSError:
+                raise MigrationRejected("switch_busy") from None
+            try:
+                yield
+            finally:
+                stream.seek(0)
+                msvcrt.locking(stream.fileno(), msvcrt.LK_UNLCK, 1)
+        else:
+            import fcntl
+            try:
+                fcntl.flock(stream.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                raise MigrationRejected("switch_busy") from None
+            try:
+                yield
+            finally:
+                fcntl.flock(stream.fileno(), fcntl.LOCK_UN)
+
+
+def _receipt_matches(receipt, old, new, stage=None):
+    return (receipt["sourceSha256"] == _sha(old) and receipt["stageSha256"] == _sha(new)
+            and (stage is None or "stagePath" not in receipt
+                 or receipt["stagePath"] == Path(stage).resolve().as_posix()))
+
+
+def _retain_switch_image(source, destination):
+    """Publish a complete backup image; interrupted copies never occupy its name."""
+    import shutil
+    import tempfile
+    if destination.exists() or destination.is_symlink():
+        raise MigrationRejected("destination_exists")
+    try:
+        os.link(source, destination)
+        return
+    except FileExistsError:
+        raise MigrationRejected("destination_exists") from None
+    except OSError:
+        pass
+    fd, name = tempfile.mkstemp(prefix=destination.name + ".", suffix=".copy", dir=destination.parent)
+    temporary = Path(name)
+    try:
+        with os.fdopen(fd, "wb") as dst, source.open("rb") as src:
+            shutil.copyfileobj(src, dst, 1024 * 1024)
+            dst.flush()
+            os.fsync(dst.fileno())
+        if _sha(temporary) != _sha(source):
+            raise MigrationRejected("migration_basis_changed")
+        if destination.exists() or destination.is_symlink():
+            raise MigrationRejected("destination_exists")
+        os.replace(temporary, destination)
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
 def activate(live, stage):
-    """Switch `live` (v1/old M2) to a verified typed `stage`; the old file is kept as <live>.prev."""
+    """Publish or recover a verified stage, serializing switches across processes."""
     live, stage = Path(live), Path(stage)
+    with _switch_lock(live):
+        return _activate(live, stage)
+
+
+def _activate(live, stage):
+    prev = _prev(live)
+    # A lost response after publication may be replayed for the same stage.
+    if live.is_file() and not stage.exists() and prev.is_file() and _receipt(live).is_file():
+        _regular_image(live)
+        _regular_image(prev)
+        _offline(live)
+        _offline(prev)
+        receipt = _read_receipt(live)
+        if ("stagePath" in receipt and receipt["stagePath"] == stage.resolve().as_posix()
+                and classify(live) == "m2_typed" and classify(prev) in ("v1", "m2_old")
+                and _receipt_matches(receipt, prev, live, stage)):
+            return live
     if not live.exists() or not stage.exists():
         raise MigrationRejected("missing_file")
     _regular_image(live)
@@ -179,67 +263,107 @@ def activate(live, stage):
     _offline(stage)
     with closing(_open(stage, True)) as db:
         _check(db)
-    prev = _prev(live)
-    if prev.exists():
-        raise MigrationRejected("prev_exists")
+    stage_receipt, live_receipt = _receipt(stage), _receipt(live)
+    if prev.exists() or prev.is_symlink():
+        _regular_image(prev)
+        _offline(prev)
+        if _sha(prev) != _sha(live):
+            raise MigrationRejected("prev_exists")
+        # A prior attempt retained the old image before stopping.
+        if stage_receipt.exists() and live_receipt.exists():
+            raise MigrationRejected("receipt_exists")
+        receipt = _read_receipt(stage if stage_receipt.exists() else live)
+        if not _receipt_matches(receipt, live, stage, stage):
+            raise MigrationRejected("migration_basis_changed")
+        if stage_receipt.exists():
+            os.replace(stage_receipt, live_receipt)
+        os.replace(stage, live)
+        return live
     if not _unused(prev):
         raise MigrationRejected("prev_namespace_exists")
-    if _receipt(live).exists():
+    if live_receipt.exists() or live_receipt.is_symlink():
         raise MigrationRejected("receipt_exists")
     receipt = _read_receipt(stage)
-    if receipt != dict(sourceSha256=_sha(live), stageSha256=_sha(stage)):
+    if not _receipt_matches(receipt, live, stage, stage):
         raise MigrationRejected("migration_basis_changed")
-    import os
-    from snapshot_index import _retain_image
-    _retain_image(live, prev)
+    _retain_switch_image(live, prev)
     try:
-        os.replace(_receipt(stage), _receipt(live))
-        try:
-            os.replace(stage, live)
-        except BaseException:
-            os.replace(_receipt(live), _receipt(stage))
-            raise
+        if not _receipt_matches(receipt, live, stage, stage) or _sha(prev) != receipt["sourceSha256"]:
+            raise MigrationRejected("migration_basis_changed")
+        os.replace(stage_receipt, live_receipt)
+        os.replace(stage, live)
     except BaseException:
-        prev.unlink(missing_ok=True)
+        # A failure may be reported after a rename took effect. Only undo the
+        # preparation when the old live image and the stage still exist.
+        if stage.exists() and live.is_file() and prev.is_file() and _sha(live) == receipt["sourceSha256"]:
+            if live_receipt.exists() and not stage_receipt.exists():
+                os.replace(live_receipt, stage_receipt)
+            if stage_receipt.exists() and _sha(prev) == receipt["sourceSha256"]:
+                prev.unlink(missing_ok=True)
         raise
     return live
 
 
 def rollback(live):
-    """Restore the old file kept by activate(); the typed file is kept as <live>.rolledback."""
-    import os
+    """Restore the old file, recovering interrupted rollback where possible."""
     live = Path(live)
+    with _switch_lock(live):
+        return _rollback(live)
+
+
+def _rollback(live):
     prev, kept = _prev(live), _rolled_back(live)
     if not prev.exists():
+        if live.is_file() and kept.is_file() and _receipt(kept).is_file():
+            _regular_image(live)
+            _regular_image(kept)
+            _offline(live)
+            _offline(kept)
+            receipt = _read_receipt(kept)
+            if (classify(live) in ("v1", "m2_old") and classify(kept) == "m2_typed"
+                    and _receipt_matches(receipt, live, kept)):
+                return live
         raise MigrationRejected("no_prev")
-    if kept.exists():
-        raise MigrationRejected("rolledback_exists")
-    if not _unused(kept):
-        raise MigrationRejected("rolledback_namespace_exists")
-    if classify(prev) not in ("v1", "m2_old"):
-        raise MigrationRejected("prev_not_old")
-    if not live.exists() or classify(live) != "m2_typed":
-        raise MigrationRejected("live_not_typed")
-    _regular_image(live)
     _regular_image(prev)
+    _regular_image(live)
     _offline(live)
     _offline(prev)
+    if classify(prev) not in ("v1", "m2_old"):
+        raise MigrationRejected("prev_not_old")
+    if classify(live) != "m2_typed":
+        raise MigrationRejected("live_not_typed")
+    live_receipt, kept_receipt = _receipt(live), _receipt(kept)
+    if kept.exists() or kept.is_symlink():
+        _regular_image(kept)
+        _offline(kept)
+        if _sha(kept) != _sha(live):
+            raise MigrationRejected("rolledback_exists")
+        if live_receipt.exists() and kept_receipt.exists():
+            raise MigrationRejected("receipt_exists")
+        receipt = _read_receipt(live if live_receipt.exists() else kept)
+        if not _receipt_matches(receipt, prev, live):
+            raise MigrationRejected("migration_basis_changed")
+        if live_receipt.exists():
+            os.replace(live_receipt, kept_receipt)
+        os.replace(prev, live)
+        return live
+    if not _unused(kept):
+        raise MigrationRejected("rolledback_namespace_exists")
     receipt = _read_receipt(live)
-    if receipt != dict(sourceSha256=_sha(prev), stageSha256=_sha(live)):
+    if not _receipt_matches(receipt, prev, live):
         raise MigrationRejected("migration_basis_changed")
-    if _receipt(kept).exists():
-        raise MigrationRejected("receipt_exists")
-    from snapshot_index import _retain_image
-    _retain_image(live, kept)
+    _retain_switch_image(live, kept)
     try:
-        os.replace(_receipt(live), _receipt(kept))
-        try:
-            os.replace(prev, live)
-        except BaseException:
-            os.replace(_receipt(kept), _receipt(live))
-            raise
+        if not _receipt_matches(receipt, prev, live) or _sha(kept) != receipt["stageSha256"]:
+            raise MigrationRejected("migration_basis_changed")
+        os.replace(live_receipt, kept_receipt)
+        os.replace(prev, live)
     except BaseException:
-        kept.unlink(missing_ok=True)
+        if prev.exists() and live.is_file() and kept.is_file() and _sha(live) == receipt["stageSha256"]:
+            if kept_receipt.exists() and not live_receipt.exists():
+                os.replace(kept_receipt, live_receipt)
+            if live_receipt.exists() and _sha(kept) == receipt["stageSha256"]:
+                kept.unlink(missing_ok=True)
         raise
     return live
 
@@ -298,7 +422,8 @@ def migrate_index(source, stage, cancel=None, _interrupt_after=None):
         _offline(source)
         with _receipt(stage).open("x", encoding="utf8") as stream:
             receipt_created = True
-            json.dump(dict(sourceSha256=before, stageSha256=_sha(stage)), stream, sort_keys=True)
+            json.dump(dict(sourceSha256=before, stageSha256=_sha(stage), stagePath=stage.resolve().as_posix()),
+                      stream, sort_keys=True)
     except BaseException:
         for suffix in ("", "-journal", "-wal", "-shm"):
             Path(str(stage) + suffix).unlink(missing_ok=True)

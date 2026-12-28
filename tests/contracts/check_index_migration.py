@@ -124,6 +124,106 @@ class IndexMigration(unittest.TestCase):
 
 
 class IndexSwitchRollback(IndexMigration):
+    def test_rename_reporting_failure_after_publish_keeps_recovery_images(self):
+        import os
+        build(self.src, False)
+        original = self.src.read_bytes()
+        im.migrate_index(self.src, self.stage)
+        replace = os.replace
+
+        def fail_after_publish(source, destination):
+            result = replace(source, destination)
+            if Path(destination) == self.src:
+                raise OSError("response lost after rename")
+            return result
+
+        with patch("os.replace", side_effect=fail_after_publish):
+            with self.assertRaises(OSError):
+                im.activate(self.src, self.stage)
+        self.assertEqual(im.classify(self.src), "m2_typed")
+        self.assertEqual(im._prev(self.src).read_bytes(), original)
+        self.assertEqual(im.activate(self.src, self.stage), self.src)
+        with patch("os.replace", side_effect=fail_after_publish):
+            with self.assertRaises(OSError):
+                im.rollback(self.src)
+        self.assertEqual(self.src.read_bytes(), original)
+        self.assertEqual(im.rollback(self.src), self.src)
+
+    def test_activate_recovers_each_interruption_before_publication(self):
+        import os
+        import shutil
+        for receipt_moved in (False, True):
+            with self.subTest(receipt_moved=receipt_moved), tempfile.TemporaryDirectory() as folder:
+                live, stage = Path(folder) / "live.db", Path(folder) / "stage.db"
+                build(live, False)
+                original = live.read_bytes()
+                im.migrate_index(live, stage)
+                shutil.copyfile(live, im._prev(live))
+                if receipt_moved:
+                    os.replace(im._receipt(stage), im._receipt(live))
+                replace = os.replace
+
+                def stop_at_publish(source, destination):
+                    if Path(destination) == live:
+                        raise OSError("interrupted publication")
+                    return replace(source, destination)
+
+                with patch("os.replace", side_effect=stop_at_publish):
+                    with self.assertRaises(OSError):
+                        im.activate(live, stage)
+                self.assertEqual(live.read_bytes(), original)
+                self.assertEqual(im._prev(live).read_bytes(), original)
+                self.assertEqual(im.activate(live, stage), live)
+                typed = live.read_bytes()
+                self.assertEqual(im.classify(live), "m2_typed")
+                self.assertEqual(im.activate(live, stage), live)  # response lost after publication
+                self.assertEqual(live.read_bytes(), typed)
+                with self.assertRaisesRegex(im.MigrationRejected, "missing_file"):
+                    im.activate(live, Path(folder) / "different-stage.db")
+
+    def test_rollback_recovers_each_interruption_before_publication(self):
+        import os
+        import shutil
+        for receipt_moved in (False, True):
+            with self.subTest(receipt_moved=receipt_moved), tempfile.TemporaryDirectory() as folder:
+                live, stage = Path(folder) / "live.db", Path(folder) / "stage.db"
+                build(live, False)
+                original = live.read_bytes()
+                im.migrate_index(live, stage)
+                im.activate(live, stage)
+                typed = live.read_bytes()
+                kept = im._rolled_back(live)
+                shutil.copyfile(live, kept)
+                if receipt_moved:
+                    os.replace(im._receipt(live), im._receipt(kept))
+                replace = os.replace
+
+                def stop_at_restore(source, destination):
+                    if Path(destination) == live:
+                        raise OSError("interrupted rollback")
+                    return replace(source, destination)
+
+                with patch("os.replace", side_effect=stop_at_restore):
+                    with self.assertRaises(OSError):
+                        im.rollback(live)
+                self.assertEqual(live.read_bytes(), typed)
+                self.assertEqual(im.rollback(live), live)
+                self.assertEqual(live.read_bytes(), original)
+                self.assertEqual(kept.read_bytes(), typed)
+                self.assertEqual(im.rollback(live), live)
+
+    def test_switch_recovery_refuses_changed_backup(self):
+        import shutil
+        build(self.src, False)
+        im.migrate_index(self.src, self.stage)
+        shutil.copyfile(self.src, im._prev(self.src))
+        with closing(sqlite3.connect(im._prev(self.src))) as db, db:
+            db.execute("UPDATE snapshot SET revision='changed'")
+        with self.assertRaisesRegex(im.MigrationRejected, "prev_exists"):
+            im.activate(self.src, self.stage)
+        self.assertEqual(im.classify(self.src), "v1")
+        self.assertTrue(self.stage.exists())
+
     def test_switch_and_rollback_preserve_reserved_namespace(self):
         build(self.src, False)
         original = self.src.read_bytes()
@@ -232,11 +332,14 @@ class IndexSwitchRollback(IndexMigration):
 
     def test_old_version_never_published_as_new_by_rollback_twice(self):
         build(self.src, False)
+        original = self.src.read_bytes()
         im.migrate_index(self.src, self.stage)
         im.activate(self.src, self.stage)
         im.rollback(self.src)
-        with self.assertRaisesRegex(im.MigrationRejected, "no_prev"):
-            im.rollback(self.src)
+        kept = im._rolled_back(self.src).read_bytes()
+        self.assertEqual(im.rollback(self.src), self.src)
+        self.assertEqual(self.src.read_bytes(), original)
+        self.assertEqual(im._rolled_back(self.src).read_bytes(), kept)
         self.assertEqual(im.classify(self.src), "v1")
 
 
