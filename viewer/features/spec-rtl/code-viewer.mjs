@@ -6,6 +6,7 @@ import {prepareSvAnalysis} from '../../rendering/sv-lex-jobs.mjs'
 import {tokenKinds} from '../../rendering/sv-lex.mjs'
 import {overlappingAnchors} from './code-click.mjs'
 import {captureKeyedFocus} from '../../components/accessibility.mjs'
+import {sourceJumpMatchesArtifact} from './source-window.mjs'
 const UNKNOWN='未判定'
 const PAGE=192
 const add=(doc,parent,tag,text,data={})=>{
@@ -22,7 +23,7 @@ export function acceptViewerResponse(result,snapshot,artifact,profile){
 
 export function viewerFiles(files){
   const kinds={rtl:'RTL',uvm:'UVM',test:'UVM',sva:'SVA'}
-  return files.filter(f=>kinds[f.artifactKind]&&/\.(sv|svh|v|vh)$/i.test(f.path)).map(f=>({id:f.id,path:f.path,kind:kinds[f.artifactKind]}))
+  return files.filter(f=>kinds[f.artifactKind]&&/\.(sv|svh|v|vh)$/i.test(f.path)).map(f=>({id:f.id,path:f.path,hash:f.hash,kind:kinds[f.artifactKind]}))
 }
 
 export function wordAt(text,column){
@@ -561,9 +562,14 @@ export function setupCodeViewer(button,{request,snapshot,files,currentSnapshot=(
     return goTo(target)
   }
   window.addEventListener('sael:source-jump',event=>{
-    if(!q('[data-cv-follow]').checked)return
+    // Following a source selection must never open a closed modal or steal focus.
+    if(!dialog.open||!q('[data-cv-follow]').checked)return
     const d=event.detail
     if(d?.snapshotId&&d.snapshotId!==currentSnapshot())return
+    if(d?.sourceContext&&(d.sourceContext.snapshotId!==currentSnapshot()||
+      d.sourceContext.profileId!==(profileId??snapshot.profileId)||
+      (d.sourceContext.projectId&&d.sourceContext.projectId!==snapshot.projectId)))return
+    if(!sourceJumpMatchesArtifact(d,list.find(f=>f.id===d?.artifact)))return
     if(d?.span)reveal({artifactRef:d.artifact,line:d.span.startLine,column:d.span.startColumn})
   })
   dialog.addEventListener('close',()=>{active?.abort();foldRequest?.abort();searchRequest?.abort();definitionRequest?.abort()})

@@ -343,6 +343,12 @@ export function restoreSourceJump(params,snapshotId,lookup){
   return {id:'JUMP-'+id,artifact:id,kind:'Anchor',snapshot:{span:{startLine,startColumn,endLine,endColumn}}}
 }
 
+// An omitted hash is allowed for ID-only links in the current snapshot.
+// A supplied hash must agree with the current artifact before navigation.
+export function sourceJumpMatchesArtifact(detail,artifact){
+  return !!artifact&&(!detail?.hash||detail.hash===artifact.hash)
+}
+
 export function validSourceJumpSpan(span,lines){
   if(!span||![span.startLine,span.startColumn,span.endLine,span.endColumn]
     .every(n=>Number.isSafeInteger(n)&&n>0))return false

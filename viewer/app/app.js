@@ -63,7 +63,7 @@ import {codeIndentGuides} from '../rendering/code-indent.mjs'
 import {setupSvFolding} from '../rendering/sv-folding.mjs'
 import {visibleFoldedSourceRows} from '../features/spec-rtl/source-window.mjs'
 import {keepSelectionVisible} from '../state/keep-selection.mjs'
-import {dirtyRowRuns,restoreSourceJump,validSourceJumpSpan,changedHighlightRows,rtlPreviewMode,preferRtlEndpoint,comparisonSourceFile,verificationPreviewMode,candidatePreviewOwner,createSvContextCache,createDetachedWindowCache,slidingSourceFirst,renderSourceMetadataFailure,withPrimaryRange,includePrimaryPaint,primaryPaintSpan,createDefaultArtifactLookup,initialRequirement} from '../features/spec-rtl/source-window.mjs'
+import {dirtyRowRuns,restoreSourceJump,validSourceJumpSpan,sourceJumpMatchesArtifact,changedHighlightRows,rtlPreviewMode,preferRtlEndpoint,comparisonSourceFile,verificationPreviewMode,candidatePreviewOwner,createSvContextCache,createDetachedWindowCache,slidingSourceFirst,renderSourceMetadataFailure,withPrimaryRange,includePrimaryPaint,primaryPaintSpan,createDefaultArtifactLookup,initialRequirement} from '../features/spec-rtl/source-window.mjs'
 window.dispatchEvent(new Event('sael:modules-ready'))
 const $ = id => document.getElementById(id)
 let accessRevoked=false
@@ -5989,6 +5989,10 @@ window.addEventListener('sael:source-jump',async event=>{
     return
   }
   const detail=event.detail||{}, artifact=db.get(detail.artifact)
+  if(artifact&&!sourceJumpMatchesArtifact(detail,artifact)){
+    $('notice').textContent='参照元のファイル版が変わりました。参照元を再読込してください。'
+    return
+  }
   if(!artifact||artifact.kind!=='Artifact'||!detail.span){
     $('status').textContent='移動先の原文が表示中の版に見つかりません。再読込してください。'
     return
