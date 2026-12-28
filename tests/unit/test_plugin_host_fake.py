@@ -1,11 +1,13 @@
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
 import time
 import unittest
+import unittest.mock
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -82,6 +84,35 @@ class PluginHostFakeRecord(unittest.TestCase):
         self.assertEqual(r['status'], 'timeout')
         pid = int(re.search(r"grandchild pid=(\d+)", r['stderr']).group(1))
         self.assertTrue(_exited(pid))
+
+    def test_child_that_survives_stop_is_reported_unstopped(self):
+        import plugin_host as host
+        root = ROOT / 'tests/fixtures/fake_plugin'
+        manifest = host.fixture_manifest(root / 'fake_plugin.py')
+        launched, workdirs = [], []
+        real_stop, real_mkdtemp = host._stop, tempfile.mkdtemp
+
+        def stop_without_effect(proc, job):
+            launched.append(proc)
+
+        def record_mkdtemp(**kw):
+            path = real_mkdtemp(**kw)
+            workdirs.append(path)
+            return path
+
+        host._stop = stop_without_effect
+        try:
+            with unittest.mock.patch.object(tempfile, "mkdtemp", record_mkdtemp):
+                r = host.run_plugin(manifest, root, 'fake.echo', {"mode": "hang"}, timeout_s=0.5)
+        finally:
+            host._stop = real_stop
+            for proc in launched:
+                proc.kill()
+                proc.wait()
+            for path in workdirs:
+                shutil.rmtree(path, ignore_errors=True)
+        self.assertEqual(r['status'], 'unstopped')
+        self.assertIsNone(r['result'])
 
     def test_run_writes_record(self):
         with tempfile.TemporaryDirectory() as d:

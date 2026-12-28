@@ -10,6 +10,7 @@ import contextlib
 import hashlib
 import json
 import os
+import shutil
 import signal
 import subprocess
 import sys
@@ -21,6 +22,7 @@ from pathlib import Path
 DEFAULT_TIMEOUT_S = 5.0
 DEFAULT_MAX_RESPONSE_BYTES = 65536
 STDERR_CAP = 4096
+STOP_WAIT_S = 2.0
 _FIXTURE_ROOT = (RESOURCE_ROOT / 'tests' / 'fixtures' / 'fake_plugin').resolve()
 _PINNED_DIGESTS = {
     'fake_plugin.py': '6a3561614b6af2d025c4870c98996c0b19c09ac5feb57d2672dfee0cbc9ed25e',
@@ -82,6 +84,20 @@ def _stop(proc, job):
             os.killpg(proc.pid, signal.SIGKILL)
         except ProcessLookupError:
             pass
+    with contextlib.suppress(OSError):
+        proc.kill()
+
+
+def _stop_and_wait(proc, job):
+    _stop(proc, job)
+    try:
+        proc.wait(STOP_WAIT_S)
+        return True
+    except subprocess.TimeoutExpired:
+        return False
+
+
+_UNSTOPPED_DETAIL = "child process still running after stop; isolated and not waited for"
 
 
 def _record(status, **extra):
@@ -181,13 +197,16 @@ def run_plugin(manifest, trusted_root, method, params=None, timeout_s=None, max_
     job = _new_job()
     if os.name == "nt" and job is None:
         return _reject("job object unavailable")
-    with tempfile.TemporaryDirectory(prefix="plugin-host-") as work:
+    work = tempfile.mkdtemp(prefix="plugin-host-")
+    child_alive = False
+    try:
         proc = subprocess.Popen([sys.executable, "-I", str(entry)], stdin=subprocess.PIPE,
                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, cwd=work, env=env, shell=False,
                                 start_new_session=os.name != "nt")
         if os.name == "nt" and not _k32.AssignProcessToJobObject(job, proc._handle):
-            _stop(proc, job)
-            proc.wait()
+            child_alive = not _stop_and_wait(proc, job)
+            if child_alive:
+                return _record("unstopped", detail=_UNSTOPPED_DETAIL)
             return _reject("child process could not join job object")
         threads = [threading.Thread(target=_feed, args=(proc.stdin, payload), daemon=True),
                    threading.Thread(target=_reader, args=(proc.stdout, cap, out, over_out), daemon=True),
@@ -203,8 +222,10 @@ def run_plugin(manifest, trusted_root, method, params=None, timeout_s=None, max_
                 status = "timeout"
                 break
             time.sleep(0.01)
-        _stop(proc, job)
-        proc.wait()
+        child_alive = not _stop_and_wait(proc, job)
+        stderr = bytes(err).decode("utf-8", "replace")
+        if child_alive:
+            return _record("unstopped", detail=_UNSTOPPED_DETAIL, stderr=stderr)
         for t in threads:
             t.join(2)
         proc.stdout.close()
@@ -239,6 +260,9 @@ def run_plugin(manifest, trusted_root, method, params=None, timeout_s=None, max_
             return _record("invalid_response", detail="no result", exitCode=code, stderr=stderr)
         raw = _member_span(lines[0], "result").encode("utf-8")
         return _record("ok", result=resp["result"], raw=raw, exitCode=code, stderr=stderr)
+    finally:
+        if not child_alive:
+            shutil.rmtree(work, ignore_errors=True)
 
 
 def fixture_manifest(entry_path, capabilities=("fake.echo",)):
