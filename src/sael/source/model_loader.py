@@ -352,6 +352,8 @@ def validate(obj, project=False):
         location = "$" + "".join(f"[{part}]" if isinstance(part, int) else ".*"
                                   for part in error.absolute_path)
         raise ValueError(f"{location}: schema constraint failed ({error.validator})")
+    if not project and kind == "VerificationPattern" and missing_pattern_expectation(obj):
+        raise ValueError("Checkpoint expectation, timing and observations must contain text")
     if not project and kind == "VerificationPattern" and obj.get("lifecycle") in ("reviewed", "approved"):
         if any(is_tbd(cp.get("expected")) for cp in obj.get("expected", [])):
             raise ValueError("expected: TBD cannot be reviewed or approved (docs/56 keeps TBD as draft)")
@@ -1153,10 +1155,19 @@ def missing_pattern_expectation(record):
     if not isinstance(record, dict) or record.get("kind") != "VerificationPattern":
         return False
     expected = record.get("expected")
-    return ("expected" not in record or expected == [] or isinstance(expected, list) and any(
-        isinstance(cp, dict) and ("expected" not in cp or cp["expected"] == "" or
-                                  "observables" not in cp or cp["observables"] == [])
-        for cp in expected))
+    def has_text(value):
+        return isinstance(value, str) and bool(value.strip())
+
+    def missing_checkpoint_text(cp):
+        if not isinstance(cp, dict):
+            return False  # The schema reports the wrong type.
+        observations = cp.get("observables")
+        return (not has_text(cp.get("expected")) or not has_text(cp.get("timing"))
+                or not isinstance(observations, list) or not observations
+                or any(not has_text(value) for value in observations))
+
+    return ("expected" not in record or expected == [] or isinstance(expected, list)
+            and any(missing_checkpoint_text(cp) for cp in expected))
 
 
 PROVENANCE_KEYS = {"instanceRef", "artifactDigest", "sourceRef", "approvalState", "sourceAnchorRefs"}
