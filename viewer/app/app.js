@@ -4895,7 +4895,7 @@ function render(jump){
   $('spec-anchor-status').hidden=true
   if(selectedSpecFile?.owner!==current?.id)selectedSpecFile=null
   if(jump?.artifact&&db.get(jump.artifact)?.artifactKind==='spec')
-    selectedSpecFile={owner:current.id,id:jump.artifact,firstLine:line(jump)}
+    selectedSpecFile={owner:current.id,id:jump.artifact,firstLine:line(jump),anchor:jump}
   if(leftPattern){leftRtlFollow=false;leftRtlAnchor=null;leftRtlPreviewOwner=null}
   $('compare-preset').value=comparisonPreset(leftPattern,rightKind,!!specTabs.current||leftRtlFollow,
     leftRtlFollow?'rtl':specTabs.current?.kind)
@@ -5120,8 +5120,10 @@ function render(jump){
     $('left-label').textContent='01　機能仕様'
     $('spec').classList.remove('code')
     start=-1
-    const specRanges=spec(r)
     const chosenFile=selectedSpecFile?.owner===r.id?selectedSpecFile:null
+    // A chosen range may be outside the deferred preview window. Keep it
+    // highlighted through subsequent pane changes as well as the initial jump.
+    const specRanges=withPrimaryRange(spec(r),chosenFile?.anchor,remoteRangeOwners)
     const specArtifact=jumpSpec?jump.artifact:chosenFile?.id||specRanges[0]?.artifact||defaultFile('spec')
     const specView=mounted.get('spec')
     if(!preserveSpecScroll||specView?.art!==specArtifact||specView?.inputActive!==specRanges)
@@ -5172,7 +5174,7 @@ function render(jump){
   rtlPrimaryAnchor=explicitRTL?.anchor||autoAnchor||null
   let specLocation=null
   if(raw&&!leftPattern&&!leftRtlFollow&&!specTabs.current){
-    const ranges=spec(r)
+    const ranges=withPrimaryRange(spec(r),selectedSpecFile?.owner===r.id?selectedSpecFile.anchor:null,remoteRangeOwners)
     const artifact=jumpSpec?jump.artifact:selectedSpecFile?.owner===r.id?selectedSpecFile.id:null
     specLocation=resolveScrollAnchor(ranges,artifact,jumpSpec?jump:null)
   }
