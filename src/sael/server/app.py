@@ -3705,9 +3705,12 @@ class Handler(BaseHTTPRequestHandler):
                 return self.error(400, "Invalid source identity window")
             return self.send(encode(dict(snapshotId=params["snapshot"], data=data)))
         if static_path == "/api/v1/source-coverage":
-            pairs = parse_qsl(urlsplit(self.path).query, keep_blank_values=True, max_num_fields=4)
+            try:
+                pairs = parse_qsl(urlsplit(self.path).query, keep_blank_values=True, max_num_fields=6)
+            except ValueError:
+                return self.error(400, "Invalid coverage query")
             params = dict(pairs)
-            if len(params) != len(pairs) or set(params) - {"snapshot", "scope", "offset", "limit"}:
+            if len(params) != len(pairs) or set(params) - {"snapshot", "scope", "offset", "limit", "source", "documentOffset"}:
                 return self.error(400, "Invalid coverage query")
             if not self.state.versions or params.get("snapshot") != self.state.versions[0].snapshot_id:
                 return self.error(409, "Reload the snapshot")
@@ -3715,9 +3718,12 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 data = source_coverage_store.workbench_page(self.state.project, params["snapshot"],
                     self.state.versions[0].profile, params.get("scope"),
-                    int(params.get("offset", "0")), int(params.get("limit", "100")))
+                    int(params.get("offset", "0")), int(params.get("limit", "100")),
+                    source_id=params.get("source"), document_offset=int(params.get("documentOffset", "0")))
             except KeyError:
                 return self.error(404, "Coverage scope unavailable")
+            except ValueError:
+                return self.error(400, "Invalid coverage query")
             return self.send(encode(dict(snapshotId=params["snapshot"], data=data)))
         if static_path == "/api/v1/specification-inventory-original":
             pairs = parse_qsl(urlsplit(self.path).query, keep_blank_values=True, max_num_fields=2)

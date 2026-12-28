@@ -11664,6 +11664,20 @@
         "operationId": "getSourceCoverage",
         "parameters": [
           {
+            "name": "source",
+            "in": "query",
+            "required": false,
+            "description": "Filter residual items to a document in the selected scope. Overall summary remains unchanged.",
+            "schema": {"type": "string", "minLength": 1, "maxLength": 256}
+          },
+          {
+            "name": "documentOffset",
+            "in": "query",
+            "required": false,
+            "description": "Independent cursor for the document summary page within the selected scope.",
+            "schema": {"type": "integer", "minimum": 0}
+          },
+          {
             "name": "snapshot",
             "in": "query",
             "required": true,

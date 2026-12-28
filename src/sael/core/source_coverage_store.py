@@ -72,11 +72,15 @@ class Conflict(Exception):
     pass
 
 
-def workbench_page(root, snapshot, profile, scope_id=None, offset=0, limit=100):
+def workbench_page(root, snapshot, profile, scope_id=None, offset=0, limit=100, *, source_id=None, document_offset=0):
     """Read a scoped, paged Workbench view from the project coverage database."""
     import security_confidentiality
-    if type(offset) is not int or offset < 0 or type(limit) is not int or not 1 <= limit <= 200:
+    if (type(offset) is not int or offset < 0 or type(limit) is not int or not 1 <= limit <= 200
+            or type(document_offset) is not int or document_offset < 0 or source_id is not None
+            and (not isinstance(source_id, str) or not source_id or len(source_id) > 256)):
         raise ValueError('invalid coverage page')
+    if scope_id is None and (source_id is not None or document_offset):
+        raise ValueError('document query requires a coverage scope')
     name = '.sael/coverage/source.sqlite3'
     path = security_confidentiality.check_relative_path(root, name)
     for suffix in ('-wal', '-shm'):
@@ -95,7 +99,7 @@ def workbench_page(root, snapshot, profile, scope_id=None, offset=0, limit=100):
         # reuse after a database is replaced at the same path.
         stat = path.stat()
         key = (str(path.resolve()), stat.st_ino, stat.st_mtime_ns, snapshot, profile, scope_id,
-               selected['generation'], selected['version'], offset, limit)
+               selected['generation'], selected['version'], offset, limit, source_id, document_offset)
         cached = _cached_page(key)
         if cached is not None:
             return dict(cached, scopes=scopes)
@@ -105,9 +109,18 @@ def workbench_page(root, snapshot, profile, scope_id=None, offset=0, limit=100):
             raise KeyError('scope changed')
         view = ledger.current_view(scope)
         summary = ledger.aggregate(scope, view=view, compact=True, region_limit=limit)
-        pending = ledger.filter_items(scope, None, offset, limit, view=view)
+        if source_id is not None and not any(d['sourceId'] == source_id for d in scope.get('documents', [])):
+            raise KeyError('source outside coverage scope')
+        pending = ledger.filter_items(scope, None, offset, limit, view=view, source_id=source_id, include_review=True)
+        documents = ledger.document_summaries(scope, view=view, offset=document_offset, limit=limit)
+        selected_document = (ledger.document_summaries(scope, view=view, source_id=source_id, limit=1)['items'][0]
+                             if source_id is not None else None)
+        sources = ledger.reference_sources(scope, {item['ref'] for item in pending['page']})
+        pending['page'] = [dict(item, sourceId=sources.get(item['ref'])) for item in pending['page']]
         page = dict(available=True, scopeId=scope_id, generation=scope['generation'],
                     version=scope['storeVersion'], summary=summary, items=pending['page'],
+                    documents=documents, selectedDocument=selected_document,
+                    sourceId=source_id, filteredCount=pending['matched'],
                     total=pending['matched'], offset=offset,
                     nextOffset=offset + limit if offset + limit < pending['matched'] else None)
         if scope['generation'] == selected['generation'] and scope['storeVersion'] == selected['version']:

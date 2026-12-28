@@ -272,7 +272,7 @@ def aggregate(scope, *, view=None, compact=False, region_limit=100):
     return out
 
 
-def iter_unprocessed(scope, view):
+def iter_unprocessed(scope, view, *, include_review=False):
     """Yield unresolved items without allocating or sorting the full result."""
     unit_counts = Counter(u['sourceId'] for u in scope.get('units', []))
     for d in scope.get('documents', []):
@@ -307,6 +307,8 @@ def iter_unprocessed(scope, view):
             yield dict(ref=r['entryId'], category=r['disposition'])
         elif r['disposition'] in NEEDS_REASON and r['review'] != 'APPROVED':
             yield dict(ref=r['entryId'], category=r['disposition'] + '_UNAPPROVED')
+        elif include_review and r['review'] != 'APPROVED':
+            yield dict(ref=r['entryId'], category='REVIEW_' + r['review'])
 
 
 def find_unprocessed(scope, *, view=None):
@@ -331,20 +333,79 @@ def axis_counts(scope):
         denominator=scope.get('denominatorState', 'PROVISIONAL'))
 
 
-def filter_items(scope, categories, offset=0, limit=100, *, view=None):
+def document_summaries(scope, *, view=None, offset=0, limit=100, source_id=None):
+    """Per-document source processing/review counts, with local denominator evidence."""
+    view = current_view(scope) if view is None else view
+    if type(offset) is not int or offset < 0 or type(limit) is not int or not 1 <= limit <= 200:
+        raise ValueError('invalid document page')
+    units = {}
+    for u in scope.get('units', []):
+        units.setdefault(u['sourceId'], []).append(u)
+    rows = {}
+    observed = Counter()
+    for r in view['rows']:
+        counts = rows.setdefault(r['sourceId'], Counter())
+        counts['total'] += 1
+        counts['complete'] += r['state'] == 'COMPLETE'
+        counts['approved'] += r['state'] == 'COMPLETE' and r['review'] == 'APPROVED'
+        observed[r['unitRef']] += 1
+    documents = sorted(scope.get('documents', []), key=lambda d: d['sourceId'])
+    if source_id is not None:
+        documents = [d for d in documents if d['sourceId'] == source_id]
+    items = []
+    for d in documents[offset:offset + limit]:
+        us, counts = units.get(d['sourceId'], []), rows.get(d['sourceId'], Counter())
+        local_fixed = (scope.get('denominatorState') == 'FIXED' and not scope.get('denominatorIssues')
+                       and d['registration'] == 'REGISTERED' and not d.get('unresolvedReferences')
+                       and (bool(us) or d.get('expectedUnitCount') == 0)
+                       and (d.get('expectedUnitCount') is None or d['expectedUnitCount'] == len(us))
+                       and all(u['decomposition'] == 'COMPLETE' and type(u.get('elementCount')) is int
+                               and u['elementCount'] == observed[u['unitRef']] for u in us))
+        total, complete, approved = (counts[k] for k in ('total', 'complete', 'approved'))
+        items.append(dict(sourceId=d['sourceId'], registration=d['registration'],
+                          denominatorState='FIXED' if local_fixed else 'PROVISIONAL',
+                          observed=total, denominator=total if local_fixed else None,
+                          processed=complete, approved=approved, unprocessed=total-complete,
+                          unresolvedReferences=bool(d.get('unresolvedReferences')),
+                          incompleteUnits=sum(u['decomposition'] != 'COMPLETE' or type(u.get('elementCount')) is not int
+                                              or u['elementCount'] != observed[u['unitRef']] for u in us)))
+    return dict(items=items, total=len(documents), nextOffset=offset+limit if offset+limit < len(documents) else None)
+
+
+def reference_sources(scope, wanted=None):
+    refs = {}
+    def add(ref, source):
+        if wanted is None or ref in wanted:
+            refs.setdefault(ref, set()).add(source)
+    for d in scope.get('documents', []):
+        add(d['sourceId'], d['sourceId'])
+    for u in scope.get('units', []):
+        add(u['unitRef'], u['sourceId'])
+    for e in scope.get('entries', []):
+        add(e['entryId'], e['sourceId'])
+    return {ref: next(iter(ids)) if len(ids) == 1 else None for ref, ids in refs.items()}
+
+
+def filter_items(scope, categories, offset=0, limit=100, *, view=None, source_id=None, include_review=False):
     """Filtered detail page; the overall denominator is returned unchanged next to the in-filter count."""
     view = current_view(scope) if view is None else view
     if type(offset) is not int or offset < 0 or type(limit) is not int or limit < 1:
         raise ValueError('invalid coverage page')
     category_set = None if categories is None else set(categories)
+    sources = None
+    if source_id is not None:
+        wanted = {source_id}
+        wanted.update(u['unitRef'] for u in scope.get('units', []) if u['sourceId'] == source_id)
+        wanted.update(e['entryId'] for e in scope.get('entries', []) if e['sourceId'] == source_id)
+        sources = reference_sources(scope, wanted)
     # Keep only the requested sorted prefix. Do not build aggregate detail lists
     # or materialize unrelated unresolved items for a small first page.
     import heapq
     matched = 0
     def matching():
         nonlocal matched
-        for item in iter_unprocessed(scope, view):
-            if category_set is None or item['category'] in category_set:
+        for item in iter_unprocessed(scope, view, include_review=include_review):
+            if (category_set is None or item['category'] in category_set) and (source_id is None or sources.get(item['ref']) == source_id):
                 matched += 1
                 yield item
     prefix = heapq.nsmallest(offset + limit, matching(), key=lambda i: (i['category'], i['ref']))
