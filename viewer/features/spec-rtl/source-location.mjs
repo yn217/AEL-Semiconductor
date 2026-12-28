@@ -35,15 +35,24 @@ export function setupSourceLocations(panes,getView,reveal){
   let frame=0
   function update(){
     frame=0
-    for(const [id,button] of buttons){
-      const anchor=selected.get(id), location=sourceLocation(panes[id],getView(id),anchor)
-      const position=positions.get(id), view=getView(id)
+    // Read both pane geometries before changing either pane's controls.
+    // Updating a jump button can move the other pane's viewport.
+    const measurements=[...buttons].map(([id,button])=>{
+      const view=getView(id)
+      return {id,button,view,location:sourceLocation(panes[id],view,selected.get(id))}
+    })
+    for(const {id,button,view,location} of measurements){
+      const position=positions.get(id)
       if(position&&(position.art!==view?.art||position.hash!==view?.hash)){
         positions.delete(id);carets.get(id).hidden=true
       }
-      button.hidden=!['above','below','left','right','folded'].includes(location)
-      if(!button.hidden)button.textContent=({above:'↑ 選択範囲へ',below:'↓ 選択範囲へ',left:'← 選択範囲へ',
-        right:'→ 選択範囲へ',folded:'折り畳み内の選択範囲へ'})[location]
+      const hidden=!['above','below','left','right','folded'].includes(location)
+      if(button.hidden!==hidden)button.hidden=hidden
+      if(!hidden){
+        const text=({above:'↑ 選択範囲へ',below:'↓ 選択範囲へ',left:'← 選択範囲へ',
+          right:'→ 選択範囲へ',folded:'折り畳み内の選択範囲へ'})[location]
+        if(button.textContent!==text)button.textContent=text
+      }
     }
   }
   function schedule(){if(!frame)frame=requestAnimationFrame(update)}
