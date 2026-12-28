@@ -149,7 +149,7 @@ export function setupReferenceScoreboard(button,{request,snapshot,openAnchor}){
     }
     $('[data-status]').textContent='取得中…'
     try{
-      const response=await request('/api/v1/reference-scoreboard?'+query,{signal:controller.signal,headers:{'X-SAEL-Session':snapshot.session||''}})
+      const response=await request('/api/v1/reference-scoreboard'+(registered?'/registered':'')+'?'+query,{signal:controller.signal,headers:{'X-SAEL-Session':snapshot.session||''}})
       const result=await response.json()
       if(!response.ok)throw Error(result.message||'取得できませんでした')
       if(controller.signal.aborted)return

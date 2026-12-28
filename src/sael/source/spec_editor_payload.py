@@ -25,14 +25,34 @@ def read_payload(model, artifact_id):
         raise ValueError("source digest changed")
     text = raw.decode("utf-8")
     lines = text.split("\n")
+    line_lengths = [len(line.removesuffix("\r")) for line in lines]
     starts = [0]
     for line in lines:
         starts.append(starts[-1] + len(line.encode("utf-8")) + 1)
 
+    # Encode each portion of a long line once, even when many anchors share that line.
+    positions = {}
+    for aid, span in model.anchor_spans.items():
+        if aid not in model.resolved or model.records.get(aid, {}).get("artifact") != artifact_id:
+            continue
+        for side in ("start", "end"):
+            line, column = span.get(side + "Line"), span.get(side + "Column")
+            if type(line) is int and type(column) is int and 1 <= line <= len(lines) and 1 <= column <= line_lengths[line - 1] + 1:
+                positions.setdefault(line, set()).add(column)
+    offsets = {}
+    for line, columns in positions.items():
+        previous, byte = 0, starts[line - 1]
+        for column in sorted(columns):
+            end = column - 1
+            byte += len(lines[line - 1][previous:end].encode("utf-8"))
+            offsets[line, column] = byte
+            previous = end
+
     def offset(line, column):
-        if not 1 <= line <= len(lines) or not 1 <= column <= len(lines[line - 1].removesuffix("\r")) + 1:
-            raise ValueError("invalid anchor position")
-        return starts[line - 1] + len(lines[line - 1][:column - 1].encode("utf-8"))
+        try:
+            return offsets[line, column]
+        except KeyError as exc:
+            raise ValueError("invalid anchor position") from exc
 
     refs, anchor_impact = {}, {}
     impact = dict(requirements=set(), anchors=set(), patterns=set())
