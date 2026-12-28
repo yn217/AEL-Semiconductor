@@ -1,10 +1,11 @@
 from pathlib import Path
 import copy
+import json
 import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from rule_program import check_rule_program
+from rule_program import check_rule_program, check_rule_program_json
 from spec_expression import parse_condition
 
 
@@ -81,12 +82,13 @@ class RuleProgramTest(unittest.TestCase):
 
     def test_parse_stage_distinguishes_three_causes(self):
         self.assertEqual(codes(check_rule_program(program(condition='rst # full'))), ['unknown_token'])
-        self.assertEqual(codes(check_rule_program(program(assertion='occ + 1 == 2'))), ['unsupported_operator'])
+        self.assertEqual(codes(check_rule_program(program(assertion='occ * 2 == 0'))), ['unsupported_operator'])
         self.assertEqual(codes(check_rule_program(program(condition='rst &&'))), ['syntax_error'])
 
     def test_type_mismatches(self):
         for cond in ('rst && occ', 'bit && rst', 'data == bit', 'occ == data', 'rst == occ',
-                     'rst < full', 'data & bit', '!occ', '~rst', "data === occ", 'data == 1'):
+                     'rst < full', '!occ', '~rst', "data === occ", 'data == 1', 'rst + occ == occ',
+                     'data < data', 'bit >= bit'):
             with self.subTest(cond=cond):
                 result = check_rule_program(program(condition=cond))
                 self.assertEqual(result['stage'], 'typecheck')
@@ -128,9 +130,53 @@ class RuleProgramTest(unittest.TestCase):
         self.assertEqual(codes(check_rule_program(program(version='rule-2'))), ['unsupported_version'])
         self.assertEqual(codes(check_rule_program(program(condition=['x']))), ['invalid_wrapper'])
 
+    def test_bits_signedness_is_part_of_the_type(self):
+        p = program()
+        p['bindings']['sdata'] = dict(symbolRef='s', phase='sampled', cycleOffset=0,
+                                      typeRef=dict(kind='Bits', width=8, signedness='signed'))
+        p['condition'] = "sdata == 8'sh0"
+        self.assertEqual(check_rule_program(p)['status'], 'ok')
+        for cond in ('sdata == data', "sdata == 8'h0", "data == 8'sh0", 'sdata == 8'):
+            with self.subTest(cond=cond):
+                p2 = copy.deepcopy(p)
+                p2['condition'] = cond
+                self.assertEqual(codes(check_rule_program(p2)), ['type_mismatch'])
+
+    def test_literal_budget_is_enforced(self):
+        self.assertEqual(check_rule_program(program(assertion="4096'd0 == 4096'd0"))['status'], 'ok')
+        self.assertEqual(codes(check_rule_program(program(assertion="4097'd0 == 4097'd0"))), ['limit', 'limit'])
+        self.assertEqual(codes(check_rule_program(program(assertion='occ == ' + '1' * 1025))), ['limit'])
+
+    def test_wrapper_id_fields_must_be_non_empty_text(self):
+        self.assertEqual(codes(check_rule_program(program(ruleId=''))), ['invalid_wrapper'])
+        self.assertEqual(codes(check_rule_program(program(domainRef=3))), ['invalid_wrapper'])
+
     def test_parse_error_precedes_bind_errors(self):
         result = check_rule_program(program(condition='ghost #'))
         self.assertEqual((result['stage'], codes(result)), ('parse', ['unknown_token']))
+
+    def test_contract_forms_accepted(self):
+        for cond, assertion in (('true', 'occ == occ + 1 - 0'), ('rst && true', 'false'),
+                                ("data === 8'hff", '~data === data')):
+            with self.subTest(cond=cond, assertion=assertion):
+                self.assertEqual(check_rule_program(program(condition=cond, assertion=assertion))['status'], 'ok')
+
+    def test_unsupported_forms_are_reported_not_raised(self):
+        for expr in ('prev(occ) == occ', 'wrap_inc(data, occ) == data', 'occ == -1', '-occ == occ',
+                     'data & bit == bit', 'occ / 2 == 0'):
+            with self.subTest(expr=expr):
+                result = check_rule_program(program(assertion=expr))
+                self.assertEqual((result['status'], result['stage'], codes(result)),
+                                 ('rejected', 'parse', ['unsupported_operator']))
+
+    def test_duplicate_key_is_rejected_from_json(self):
+        text = '{"version": "rule-1", "bindings": {"rst": %s, "rst": %s}}' % (
+            json.dumps(binding('Bool')), json.dumps(binding('Bool')))
+        self.assertEqual(codes(check_rule_program_json(text)), ['duplicate_key'])
+        self.assertEqual(check_rule_program_json(json.dumps(BASE))['status'], 'ok')
+
+    def test_deep_json_nesting_is_reported_not_raised(self):
+        self.assertEqual(codes(check_rule_program_json('[' * 100000)), ['limit'])
 
 
 if __name__ == '__main__':

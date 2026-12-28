@@ -35,4 +35,13 @@ assert.ok(all.some((s) => s.includes('REQ-9')) && all.some((s) => s.includes('du
 assert.ok(!all.some((s) => /承認済|PASS/.test(s)));
 assert.equal(decisionRows(undefined).length, 0);
 assert.ok(find(renderDecisionRecords(doc, {}), (x) => x.textContent.includes('設計判断はありません')).length === 1);
+
+const scoped = renderDecisionRecords(doc, { rows: [{ ...base, revision: 2, version: 'current', profileId: 'RTL', componentRef: 'SYNC_FIFO', instancePath: 'u_fifo', approval: 'not_evaluated', rejected: [{ id: 'OVER', reason: 'loses data' }] }], diagnostics: [] });
+const sc = find(scoped, (x) => x.tag === 'article')[0];
+assert.equal(field(sc, 'scope'), '適用 scope · RTL / SYNC_FIFO / u_fifo');
+assert.equal(field(sc, 'approval'), '承認状態 · 未評価（候補・未採用）');
+assert.ok(find(sc, (x) => x.textContent === '却下案 · OVER · loses data').length === 1);
+const forged = renderDecisionRecords(doc, { rows: [{ ...base, revision: 1, version: 'current', approval: 'approved' }], diagnostics: [] });
+assert.ok(!JSON.stringify(forged.children).includes('承認済'));
+assert.equal(field(find(forged, (x) => x.tag === 'article')[0], 'approval'), '承認状態 · 未評価');
 console.log('design decision view: PASS');

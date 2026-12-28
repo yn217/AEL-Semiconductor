@@ -60,6 +60,30 @@ FAULTS = {
         "assign pop[s] = out_valid && cur_src == 2'(s);"),
 }
 
+RTL_DIGESTS = {
+    "noc_credit.sv": "adc01b443397bcea6395dd9f1a90238d6665cbee3aec7450b2e5507b16ec41f9",
+    "noc_input_fifo.sv": "d394dc4da57fac4ec689bc3e327396c93c0ca0abcde1d3e33b0f16fc8a29c417",
+    "noc_vc_arbiter.sv": "4c5a5e02cebb25e3153f9cfaefeaf0d231d5f99b7a8bb30564fcd79cb2ff2cd3",
+    "noc_packet_owner.sv": "6bb046f60547ba12d70bedc23913a89251ad7be4cd0756930419d1cf5654b914",
+    "noc_credit_counter.sv": "f318f3e1ac8bd28dd5d7014e3c3184cc40c98120b160789de7ba32e195637944",
+    "noc_output_mux.sv": "99cffb22ce3e6060b399b4695e10e5d96808a8d61177655359d01d8589878276",
+}
+
+# Intended detection rule (REQ id as reported by the oracle) per mutation, from the spec requirement
+# each mutation breaks. Confirmed only by a run with Verilator.
+INTENDED = {
+    "credit_not_checked": {"REQ-NOC-002"},
+    "same_edge_return_used_for_sending": {"REQ-NOC-002"},
+    "owner_follows_presentation": {"REQ-NOC-004"},
+    "presented_choice_not_held": {"REQ-NOC-003"},
+    "round_robin_not_advanced": {"REQ-NOC-003"},
+    "send_charged_to_both_vcs": {"REQ-NOC-002"},
+    "return_charged_to_other_vc": {"REQ-NOC-002"},
+    "tail_released_on_other_vc_return": {"REQ-NOC-004"},
+    "return_at_full_credit_not_flagged": {"REQ-NOC-002"},
+    "pop_on_presentation": {"REQ-NOC-006"},
+}
+
 FIELDS = 20
 
 
@@ -175,6 +199,22 @@ class TraceParserAndLogTest(unittest.TestCase):
             self.assertNotIn("entries", normal)
             self.assertEqual(fault["entries"]["owner_leaks"]["verdict"], "DETECTED")
             self.assertEqual(fault["entries"]["none"]["verdict"], "MISSED")
+
+
+class MutationFixtureTest(unittest.TestCase):
+    def test_base_rtl_digests_are_pinned(self):
+        for name, digest in RTL_DIGESTS.items():
+            with self.subTest(name):
+                self.assertEqual(hashlib.sha256((RTL_DIR / name).read_bytes()).hexdigest(), digest)
+
+    def test_each_mutation_has_one_fixture_and_intended_checkpoint(self):
+        self.assertEqual(set(INTENDED), set(FAULTS))
+        for name, (module, old, new) in FAULTS.items():
+            with self.subTest(name):
+                self.assertIn(module, RTL_DIGESTS)
+                self.assertEqual((RTL_DIR / module).read_text(encoding="utf8").count(old), 1)
+                self.assertNotEqual(old, new)
+                self.assertTrue(INTENDED[name])
 
 
 def run_bench(workdir, fault=None, sva=False, packet_negative=False, bad_return=False, directed_tail=False):
@@ -319,6 +359,8 @@ class NocCreditRtlOracleTest(unittest.TestCase):
         for name, result in faults.items():
             with self.subTest(name):
                 self.assertEqual(classify(result, "fault"), "DETECTED", result)
+                if result["first_oracle_error"]:
+                    self.assertIn(result["first_oracle_error"][1], INTENDED[name], result)
 
 
 if __name__ == "__main__":

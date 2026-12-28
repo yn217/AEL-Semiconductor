@@ -11,7 +11,7 @@ PRIORITIES = (None, "hw_set", "sw_clear")
 
 
 def _field_label(field):
-    return {key: field[key] for key in ("name", "anchorRef", "span") if key in field}
+    return {key: field[key] for key in ("name", "anchorRef", "span", "rtlAnchorRef", "rtlSpan") if key in field}
 
 
 def _is_int(value):
@@ -28,7 +28,7 @@ def check_register(width, fields):
             findings.append(dict(code="MISSING_NAME", **{k: field[k] for k in ("anchorRef", "span") if k in field}))
             field = dict(field, name=None)
         elif field["name"] in names:
-            findings.append(dict(code="DUPLICATE_NAME", name=field["name"]))
+            findings.append(dict(code="DUPLICATE_NAME", **_field_label(field)))
         names[field["name"]] = field
         lsb, msb = field.get("lsb"), field.get("msb")
         label = _field_label(field)

@@ -14,7 +14,7 @@ module async_fifo_trace_tb;
 
   real wp = 5.0, rp = 13.0, woff = 1.0, roff = 2.0, horizon = 900.0;
   integer wmode = 0, rmode = 0, rst2 = 0;
-  integer wk = 0, rk = 0;
+  integer wk = 0, rk = 0, probe_en = 0;
   logic env_go = 0;
 
   function automatic integer tick(input real t);
@@ -40,6 +40,7 @@ module async_fifo_trace_tb;
     void'($value$plusargs("WMODE=%d", wmode));
     void'($value$plusargs("RMODE=%d", rmode));
     void'($value$plusargs("RST2=%d", rst2));
+    void'($value$plusargs("PROBE=%d", probe_en));
     fork
       begin
         #(woff);
@@ -75,10 +76,11 @@ module async_fifo_trace_tb;
   end
 
   always @(posedge wclk) begin
-    $display("EV w t=%0d en=%0d data=%0d ready=%0d peerReady=%0d full=%0d accept=%0d gray=%0d",
-             tick($realtime), wr_en, wr_data, w_ready, r_ready, full, wr_accept, dut.wgray);
+    $display("EV w t=%0d en=%0d data=%0d ready=%0d peerReady=%0d full=%0d accept=%0d gray=%0d probe=%0d",
+             tick($realtime), wr_en, wr_data, w_ready, r_ready, full, wr_accept, dut.wgray,
+             probe_en != 0 && !env_go);
     if (w_ready && r_ready) env_go <= 1'b1;
-    wr_en <= arst_n && env_go && enable(wmode, wk, 1'b0);
+    wr_en <= arst_n && (env_go || probe_en != 0) && enable(wmode, wk, 1'b0);
     wr_data <= WIDTH'(tick($realtime) * 7 + wk + 1);
     wk <= wk + 1;
   end

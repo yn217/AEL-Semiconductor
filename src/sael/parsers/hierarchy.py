@@ -98,7 +98,7 @@ def instance_domains(page, clock_ports, reset_ports=()):
 
 def module_interface(model, module):
     """Ports and integer parameter defaults of one unambiguous module, read from the model's RTL.
-    Types and clock/reset domains are not inferred from RTL."""
+    Types are source text; clock/reset domains are not inferred from RTL."""
     page = children(model, module, 0, 1)
     if page["status"] != "available":
         return {"module": module, "status": page["status"], "ports": [], "parameters": []}
@@ -106,13 +106,15 @@ def module_interface(model, module):
     index = model.sv_module_indexes.get_or_build((artifact, module), lambda: None)
     ports, error = index.module_ports(module)
     parameters, perror = index.module_parameters(module)
-    if error or perror:
-        return {"module": module, "status": "unsupported", "reason": error or perror,
+    types, terror = index.module_parameter_types(module)
+    if error or perror or terror:
+        return {"module": module, "status": "unsupported", "reason": error or perror or terror,
                 "artifactId": artifact, "ports": [], "parameters": []}
+    names = list(parameters) + [n for n in types if n not in parameters]
     return {"module": module, "status": "available", "artifactId": artifact,
-            "ports": [{"name": n, "direction": p["direction"], "width": p["width"]}
+            "ports": [{"name": n, "direction": p["direction"], "width": p["width"], "type": p["type"]}
                       for n, p in ports.items()],
-            "parameters": [{"name": n, "default": v} for n, v in parameters.items()]}
+            "parameters": [{"name": n, "default": parameters.get(n), "type": types.get(n)} for n in names]}
 
 
 def children(model, module, start=0, size=50, signal=None):

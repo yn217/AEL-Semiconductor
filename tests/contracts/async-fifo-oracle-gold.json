@@ -26,7 +26,7 @@
        ["w",26,1,9,1,1,0,12],["r",30,1,1,0,1,0,0,0],["w",32,1,9,1,1,0,12]]},
     {"id": "G-RST-01", "dir": "FW", "req": "REQ-AF-006", "expect": "fail", "reason": "underflow", "why": "data written before reset must be discarded; a read accepted after reset is an underflow",
      "events": [["x",1,0],["x",2,1],["w",10,1,41,1,0,1,0],["x",15,0],["x",16,1],["r",30,1,1,0,1,0,0,0]]},
-    {"id": "G-RST-02", "dir": "FW", "req": "REQ-AF-006", "expect": "pass", "why": "ready low and accept 0 after reset even with an en probe",
+    {"id": "G-RST-02", "dir": "FW", "req": "REQ-AF-006", "expect": "unknown", "why": "ready low and accept 0 after reset even with an en probe; only FW is observed, so FR is unobserved and the case is unknown, not PASS",
      "events": [["x",1,0],["x",2,1],["w",10,1,41,1,0,1,0],["x",15,0],["x",16,1],["w",20,1,5,0,0,0,0,1]]},
     {"id": "G-GRAY-01", "dir": "FW", "req": "REQ-AF-002", "expect": "fail", "reason": "write gray", "why": "binary pointer 2 sent instead of Gray 3",
      "events": [["x",1,0],["x",2,1],["w",10,1,1,1,0,1,0],["w",12,1,2,1,0,1,1],["w",14,0,0,1,0,0,2]]},

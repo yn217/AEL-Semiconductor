@@ -92,10 +92,12 @@ def _cycle_witness(component, adjacency, clause_by_edge):
 def analyze(model):
     if not isinstance(model, dict):
         raise ValueError('Wait model must be an object')
-    if not isinstance(model.get('nodes'), list) or not isinstance(model.get('clauses'), list):
-        raise ValueError('Wait model requires nodes and clauses')
+    nodes_raw, clauses_raw = model.get('nodes'), model.get('clauses')
+    for field, raw in (('nodes', nodes_raw), ('clauses', clauses_raw)):
+        if raw is not None and not isinstance(raw, list):
+            raise ValueError(f'Wait {field} must be a list when obtained')
     nodes = {}
-    for node in model.get('nodes') or []:
+    for node in nodes_raw or []:
         if not isinstance(node, dict) or not isinstance(node.get('id'), str) or not node['id']:
             raise ValueError('Wait node requires an ID')
         if node.get('kind') not in NODE_KINDS:
@@ -107,9 +109,11 @@ def analyze(model):
     clause_evidence, clause_ids = {}, set()
     if model.get('premisesComplete') is False:
         premise_gaps.append(dict(reason='scope_premises_incomplete'))
-    if not nodes:
+    if not nodes_raw:
         premise_gaps.append(dict(reason='nodes_not_obtained'))
-    clauses = model.get('clauses') or []
+    if clauses_raw is None:
+        premise_gaps.append(dict(reason='clauses_not_obtained'))
+    clauses = clauses_raw or []
     for i, clause in enumerate(clauses):
         if not isinstance(clause, dict):
             raise ValueError('Wait clause must be an object')
@@ -195,3 +199,66 @@ def analyze(model):
                 scopeRef=model.get('scopeRef'), scopeDigest=model.get('scopeDigest'),
                 assumptionRefs=deepcopy(model.get('assumptionRefs') or []),
                 independentlyReviewed=False)
+
+
+WAIT_PRESSURE_KINDS = ('credit', 'ownership', 'capacity', 'protocol')
+
+
+def _add_node(slot, node_id, kind):
+    previous = slot['nodes'].get(node_id)
+    if previous is not None and previous['kind'] != kind:
+        raise ValueError('Wait node kind conflict')
+    slot['nodes'][node_id] = dict(id=node_id, kind=kind)
+
+
+def build_wait_models(pressure_edges, blocked_acquires, holds, scope_ref=None, scope_digest=None):
+    """Derive wait models from 116 pressure edges (cause->effect, reversed to waiter->target),
+    115 blocked acquires and 115 resource holders. Each (profileId, vc) group is analysed alone.
+    A blocked acquire or a non-waiting-kind edge without a holder/certainty stays a premise gap.
+    """
+    groups = {}
+
+    def slot_for(item):
+        return groups.setdefault((item.get('profileId'), item.get('vc')), dict(nodes={}, clauses=[], holders={}))
+
+    for hold in holds:
+        slot = slot_for(hold)
+        _add_node(slot, hold['resourceRef'], 'resource')
+        _add_node(slot, hold['holderRef'], 'transaction')
+        slot['holders'].setdefault(hold['resourceRef'], []).append(hold['holderRef'])
+        slot.setdefault('holdRefs', {}).setdefault(hold['resourceRef'], set()).update(hold.get('sourceRefs') or [])
+    for acquire in blocked_acquires:
+        slot = slot_for(acquire)
+        _add_node(slot, acquire['waiterRef'], 'transaction')
+        _add_node(slot, acquire['resourceRef'], 'resource')
+        slot['clauses'].append(dict(id=f"acquire:{acquire['eventRef']}", waiterRef=acquire['waiterRef'],
+                                    alternatives=[[acquire['resourceRef']]], sourceRefs=acquire.get('sourceRefs'),
+                                    eventRef=acquire['eventRef'], certainty=acquire.get('certainty', 'exact')))
+        slot.setdefault('blockedResources', {}).setdefault(acquire['resourceRef'], set()).update(
+            acquire.get('sourceRefs') or [])
+    for index, edge in enumerate(pressure_edges):
+        if edge['kind'] not in WAIT_PRESSURE_KINDS + ('cdc',):
+            continue
+        slot = slot_for(edge)
+        _add_node(slot, edge['from'], 'channel')
+        _add_node(slot, edge['to'], 'channel')
+        unresolved = edge['kind'] == 'cdc' or edge.get('certainty') == 'unknown'
+        slot['clauses'].append(dict(id=f"pressure:{index}:{edge['kind']}", waiterRef=edge['to'],
+                                    alternatives=None if unresolved else [[edge['from']]],
+                                    sourceRefs=edge.get('sourceRefs'), guardRef=edge.get('guardRef'),
+                                    eventRef=edge.get('eventRelationRef'),
+                                    certainty=edge.get('certainty', 'exact')))
+    results = []
+    for (profile_id, vc), slot in sorted(groups.items(), key=lambda kv: (str(kv[0][0]), str(kv[0][1]))):
+        for resource, holders in slot['holders'].items():
+            slot['clauses'].append(dict(id=f'holder:{resource}', waiterRef=resource,
+                                        alternatives=[[holder] for holder in holders],
+                                        sourceRefs=sorted(slot['holdRefs'][resource])))
+        for resource, refs in sorted(slot.get('blockedResources', {}).items()):
+            if resource not in slot['holders']:
+                slot['clauses'].append(dict(id=f'holder:{resource}', waiterRef=resource, alternatives=None,
+                                            sourceRefs=sorted(refs)))
+        model = dict(scopeRef=scope_ref, scopeDigest=scope_digest, nodes=list(slot['nodes'].values()),
+                     clauses=slot['clauses'])
+        results.append(dict(profileId=profile_id, vc=vc, result=analyze(model)))
+    return results

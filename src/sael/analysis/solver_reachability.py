@@ -5,6 +5,7 @@ enumerator in bounded_solver, so unbounded proofs are never reported and no proo
 """
 from copy import deepcopy
 from hashlib import sha256
+import itertools
 import json
 import multiprocessing
 import queue as queue_module
@@ -596,12 +597,89 @@ REACHABILITY_STATUS = {'sat': 'reachable_model', 'unsat': 'bounded_no_witness', 
                        'canceled': 'not_run'}
 
 
+def _domain_values(domain):
+    if domain.get('type') == 'Bool':
+        return [False, True]
+    if domain.get('type') == 'Int':
+        return list(range(domain['min'], domain['max'] + 1))
+    return None
+
+
+def _finite_closure(model, target_text, approved_exprs, bound):
+    """Breadth-first fixed point over a fully enumerated Bool/Int model; None when it cannot be completed within bound."""
+    states, inputs = model.get('states') or {}, model.get('inputs') or {}
+    names, input_names = list(states), list(inputs)
+    try:
+        domains = [_domain_values(states[n]) for n in names] + [_domain_values(inputs[n]) for n in input_names]
+    except (TypeError, KeyError):
+        return None
+    if any(d is None for d in domains) or not model.get('initial'):
+        return None
+    all_states = [dict(zip(names, c)) for c in itertools.product(*domains[:len(names)])]
+    all_inputs = [dict(zip(input_names, c)) for c in itertools.product(*domains[len(names):])]
+    if len(all_states) ** 2 * len(all_inputs) > 200000:
+        return None
+    rules = list(model.get('transition', [])) + list(approved_exprs)
+
+    def typed(variables, values):
+        return {n: dict(type=variables[n]['type'], value=v) for n, v in values.items()}
+
+    initial = []
+    for s in all_states:
+        flags = [_holds(t, typed(states, s)) for t in model['initial']]
+        if None in flags:
+            return None
+        if all(f is True for f in flags):
+            initial.append(s)
+    if not initial:
+        return None
+    key = lambda s: tuple(s[n] for n in names)
+    seen = {key(s): 0 for s in initial}
+    frontier, depth = initial, 0
+    while frontier:
+        following = []
+        for s in frontier:
+            for i in all_inputs:
+                for n in all_states:
+                    env = {**typed(states, s), **typed(inputs, i),
+                           **{'next_' + k: v for k, v in typed(states, n).items()}}
+                    flags = [_holds(t, env) for t in rules]
+                    if None in flags:
+                        return None
+                    if all(f is True for f in flags) and key(n) not in seen:
+                        seen[key(n)] = depth + 1
+                        following.append(n)
+        if not following:
+            break
+        if depth >= bound:
+            return None
+        depth += 1
+        frontier = following
+    hits = [_holds(target_text, typed(states, dict(zip(names, k)))) for k in seen]
+    if None in hits:
+        return None
+    return dict(reached=any(hits), depth=depth, size=len(seen))
+
+
+def _closure_of(task, exprs, models):
+    model = models.get(task.get('transitionModelRef'))
+    refs = task.get('queryExprRef')
+    refs = refs if isinstance(refs, list) else [refs]
+    target = exprs.get(refs[0]) if len(refs) == 1 and isinstance(refs[0], str) else None
+    approved = [exprs.get(a.get('exprRef')) for a in task.get('assumptions') or []
+                if isinstance(a, dict) and a.get('reviewState') == 'approved']
+    if not isinstance(model, dict) or not isinstance(target, str) or None in approved:
+        return None
+    return _finite_closure(normalize_transition_model(model)[0], target, approved, task['bound'])
+
+
 def run_reachability(task, exprs, models, cancel=None):
     """EXT-128 candidate view (additive): ReachabilityResult built from run_task.
 
-    unsat is reported as bounded_no_witness, never as a proof of unreachability: closureComplete is always
-    False (no fixed point is computed) and exclusionAllowed is always False. Assumptions are attributed to
-    their source anchors, split into used (approved) and unused.
+    unsat is reported as bounded_no_witness. Only a completed finite closure that never hits the target is
+    reported as unreachable_proven_scoped; it stays scoped to this model and is never an exclusion
+    (exclusionAllowed is always False). Assumptions are attributed to their source anchors, split into used
+    (approved) and unused.
     """
     if not isinstance(task, dict) or task.get('kind') != 'reachability':
         return dict(taskRef=task.get('id') if isinstance(task, dict) else None, status='error',
@@ -615,10 +693,18 @@ def run_reachability(task, exprs, models, cancel=None):
         explored = max(w['time'] for w in witness)
     elif status == 'bounded_no_witness':
         explored = task['bound']
+    closure = None
+    if status == 'bounded_no_witness':
+        closure = _closure_of(task, exprs, models)
+        if closure is not None and not closure['reached']:
+            status, explored = 'unreachable_proven_scoped', closure['depth']
     assumptions = [dict(id=a.get('id'), sourceAnchorRefs=a.get('sourceAnchorRefs'),
                         reviewState=a.get('reviewState'), used=a.get('reviewState') == 'approved')
                    for a in task.get('assumptions') or [] if isinstance(a, dict)]
     limitations = []
+    if status == 'unreachable_proven_scoped':
+        limitations.append('finite closure of this model is complete and misses the target; scoped to this model, '
+                           'its approved assumptions and the bound; not a proof about RTL or the full spec')
     if status in ('reachable_model', 'bounded_no_witness'):
         limitations.append('finite model only; no unbounded proof, no independent proof check')
     if status == 'bounded_no_witness':
@@ -634,7 +720,7 @@ def run_reachability(task, exprs, models, cancel=None):
                 transitionModelRef=task.get('transitionModelRef'),queryExprRef=task.get('queryExprRef'),
                 bound=task.get('bound'), boundSourceAnchorRefs=bound_refs,
                 boundAttribution='anchored' if bound_refs else 'unattributed',
-                exploredDepth=explored, closureComplete=False,
+                exploredDepth=explored, closureComplete=status == 'unreachable_proven_scoped',
                 witness=witness, assumptions=assumptions, limitations=limitations,
                 diagnostics=raw['diagnostics'], inputDigest=raw['inputDigest'],
                 solverVersion=raw['solverVersion'], independentlyChecked=False, exclusionAllowed=False)

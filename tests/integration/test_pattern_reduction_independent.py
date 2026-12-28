@@ -20,7 +20,7 @@ def fixture():
                      stimulusSet=[0, 1], expectedChecks=[check]),
                 dict(base, id='B', cost=3, covers=[dict(key='O', basis='exact', evidenceRefs=['old-run'])],
                      stimulusSet=[0], expectedChecks=[dict(check)]),
-                dict(base, id='C', cost=4, covers=['O'], stimulusSet=[0, 1],
+                dict(base, id='C', cost=4, covers=[dict(key='O', basis='exact', sourceRefs=['spec#1'])], stimulusSet=[0, 1],
                      expectedChecks=[dict(check, expected='count!=1')])]
     return dict(runId='L13', scopeDigest='d', comparisonScope=scope, universe=['O'], patterns=patterns,
                 mutation=dict(before={'M': 'killed'}, after={'M': 'killed'}))
@@ -48,6 +48,27 @@ class IndependentReductionRun(unittest.TestCase):
         self.assertEqual(pairs['A', 'C']['classification'], 'equivalence_candidate')
         self.assertEqual(result['proposal']['executedEvidenceValidity'], 'not_carried_over')
         self.assertEqual(result['proposal']['sourceMappings'][0]['evidenceRefs'], ['old-run'])
+
+    def test_one_sided_checkpoint_blocks_merge(self):
+        job = fixture()
+        job['patterns'][2].pop('expectedChecks')
+        result = evaluate(job)
+        self.assertFalse(result['approvable'])
+        self.assertEqual(result['proposal']['unmatchedTargets'], ['O'])
+
+    def test_missing_guard_field_blocks_merge(self):
+        job = fixture()
+        job['patterns'][2].pop('profileId')
+        result = evaluate(job)
+        self.assertFalse(result['approvable'])
+        self.assertTrue(any('profileId is missing' in d for d in result['proposal']['diagnostics']))
+
+    def test_missing_spec_evidence_blocks_merge(self):
+        job = fixture()
+        job['patterns'][0]['covers'][0].pop('sourceRefs')
+        result = evaluate(job)
+        self.assertFalse(result['approvable'])
+        self.assertEqual(result['proposal']['unmatchedTargets'], ['O'])
 
     def test_independent_witness_and_unapproved_source_block_reduction(self):
         job = fixture()

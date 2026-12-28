@@ -45,6 +45,19 @@ class DocumentTests(unittest.TestCase):
                 with self.assertRaises(source_index.Changed):
                     docs.extract(path)
 
+    def test_docx_moved_from_text_is_not_current_requirement(self):
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'tracked.docx'
+            with zipfile.ZipFile(path, 'w') as archive:
+                archive.writestr('word/document.xml',
+                    '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+                    '<w:body><w:p><w:moveFrom><w:r><w:t>OLD TEXT</w:t></w:r></w:moveFrom></w:p>'
+                    '<w:p><w:moveTo><w:r><w:t>NEW TEXT</w:t></w:r></w:moveTo></w:p></w:body></w:document>')
+            text, provenance = docs.extract(path)
+            self.assertNotIn(b'OLD TEXT', text)
+            self.assertIn(b'NEW TEXT', text)
+            self.assertEqual(len(provenance['locations']), 2)
+
     def test_verified_hashes_deduplicate_and_handle_missing(self):
         with TemporaryDirectory() as tmp:
             path = Path(tmp) / "source.pdf"
@@ -118,6 +131,24 @@ class DocumentTests(unittest.TestCase):
             self.assertEqual(len(source["locations"]), 2)
             self.assertEqual(source["hash"], docs.file_hash(path))
 
+    def test_pdf_page_text_layer_presence(self):
+        from io import BytesIO
+        from pypdf import PdfWriter
+        content = b"BT /F1 12 Tf 10 100 Td (Requirement) Tj ET"
+        text_pdf = (b"%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n"
+                    b"2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n"
+                    b"3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 200]/Resources<</Font<</F1 4 0 R>>>>"
+                    b"/Contents 5 0 R>>endobj\n"
+                    b"4 0 obj<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>endobj\n"
+                    b"5 0 obj<</Length " + str(len(content)).encode() + b">>stream\n" + content +
+                    b"\nendstream endobj\ntrailer<</Root 1 0 R>>\nstartxref\n0\n%%EOF\n")
+        blank = BytesIO()
+        writer = PdfWriter()
+        writer.add_blank_page(width=100, height=100)
+        writer.write(blank)
+        self.assertTrue(docs.pdf_page_has_text(text_pdf, 1))
+        self.assertFalse(docs.pdf_page_has_text(blank.getvalue(), 1))
+
     def test_document_location_api_returns_version_page_and_leaves_original(self):
         import json
         from threading import Thread
@@ -157,6 +188,7 @@ class DocumentTests(unittest.TestCase):
                     self.assertEqual(data["documentHash"], docs.file_hash(path))
                     self.assertEqual(data["format"], "pdf")
                     self.assertTrue(data["stale"])
+                    self.assertIsNone(data["pageTextExtracted"])
                     with self.assertRaises(HTTPError) as error:
                         urlopen(f"{base}?line=abc", timeout=10)
                     self.assertEqual(error.exception.code, 400)
@@ -165,6 +197,93 @@ class DocumentTests(unittest.TestCase):
                     thread.join(timeout=5)
             self.assertEqual(path.read_bytes(), before)
 
+    def test_macro_and_external_link_parts_are_never_read_or_fetched(self):
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'macro.docx'
+            with zipfile.ZipFile(path, 'w') as archive:
+                archive.writestr('word/document.xml',
+                    '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+                    '<w:p><w:r><w:t>Visible requirement</w:t></w:r></w:p></w:document>')
+                archive.writestr('word/vbaProject.bin', b'MACRO_PAYLOAD')
+                archive.writestr('word/_rels/document.xml.rels',
+                    '<Relationships><Relationship Id="r1" TargetMode="External" '
+                    'Target="http://example.invalid/x"/></Relationships>')
+            before = path.read_bytes()
+            text, provenance = docs.extract(path)
+            self.assertIn(b'Visible requirement', text)
+            self.assertNotIn(b'MACRO_PAYLOAD', text)
+            self.assertNotIn(b'example.invalid', text)
+            self.assertEqual(provenance['hash'], docs.file_hash(path))
+            self.assertEqual(path.read_bytes(), before)
+
+    def test_docx_doctype_and_entity_declarations_are_rejected(self):
+        for xml in ('<!DOCTYPE w [<!ENTITY e "boom">]><w:document xmlns:w="http://x"><w:p><w:r><w:t>&e;</w:t></w:r></w:p></w:document>',
+                    '<!doctype w><w:document xmlns:w="http://x"/>'):
+            with TemporaryDirectory() as tmp:
+                path = Path(tmp) / 'entity.docx'
+                with zipfile.ZipFile(path, 'w') as archive:
+                    archive.writestr('word/document.xml', xml)
+                with self.assertRaisesRegex(ValueError, 'entities are forbidden'):
+                    docs.extract(path)
+
+    def test_encrypted_pdf_is_rejected_before_text_extraction(self):
+        from pypdf import PdfWriter
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'secret.pdf'
+            writer = PdfWriter()
+            writer.add_blank_page(width=100, height=100)
+            writer.encrypt('pw')
+            with path.open('wb') as stream:
+                writer.write(stream)
+            with self.assertRaisesRegex(ValueError, 'Encrypted PDF'):
+                docs.extract(path)
+
+    def test_document_location_reports_unextracted_page_and_unresolved_line(self):
+        import json
+        from threading import Thread
+        from types import SimpleNamespace
+        from urllib.error import HTTPError
+        from urllib.request import urlopen
+        import serve
+        from pypdf import PdfWriter
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path = root / "scan.pdf"
+            writer = PdfWriter()
+            writer.add_blank_page(width=100, height=100)
+            with path.open("wb") as stream:
+                writer.write(stream)
+            _, provenance = docs.extract(path)
+            provenance["path"] = "scan.pdf"
+            snapshot = "b" * 64
+            model = SimpleNamespace(snapshot_id=snapshot, sources={"ART-DOC-1": object()}, root=root,
+                                    config={"roots": {"specs": ["."]}}, ignored=lambda _: False,
+                                    records={"ART-DOC-1": {"documentSource": provenance}},
+                                    stale=set())
+            with serve.ThreadingHTTPServer(("127.0.0.1", 0), serve.Handler) as server:
+                server.project = root
+                server.task_cache = root / "jobs.db"
+                server.state = serve.State(server)
+                server.state.versions = (model,)
+                thread = Thread(target=server.serve_forever, daemon=True)
+                thread.start()
+                try:
+                    base = f"http://127.0.0.1:{server.server_port}/api/document-location/{snapshot}/ART-DOC-1"
+                    with urlopen(f"{base}?line={provenance['locations'][0]['firstLine']}", timeout=10) as response:
+                        data = json.load(response)
+                    self.assertEqual(data["location"]["unit"], 1)
+                    self.assertFalse(data["pageTextExtracted"])
+                    self.assertFalse(data["stale"])
+                    with urlopen(f"{base}?line=1", timeout=10) as response:
+                        marker = json.load(response)
+                    self.assertIsNone(marker["location"])
+                    with self.assertRaises(HTTPError) as error:
+                        urlopen(f"http://127.0.0.1:{server.server_port}/api/document-location/{'c' * 64}/ART-DOC-1?line=2",
+                                timeout=10)
+                    self.assertEqual(error.exception.code, 409)
+                finally:
+                    server.shutdown()
+                    thread.join(timeout=5)
 
 if __name__ == "__main__":
     unittest.main()

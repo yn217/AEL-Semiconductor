@@ -91,6 +91,26 @@ class Abnormal(unittest.TestCase):
         r = tl.evaluate([ev('p', 'start', order=1), ev('a', 'accept', order=2)])
         self.assertIn(('event_before_accept', 'fail'), codes(r))
 
+    def test_same_event_id_in_two_transactions_is_rejected_not_mixed(self):
+        r = tl.evaluate([ev('x', 'accept', n=1, order=1), ev('x', 'complete', n=2, order=2, terminalKind='success')])
+        self.assertEqual(r['transactions'], [])
+        self.assertEqual([i['codes'] for i in r['invalidEvents']], [['duplicate_event_id'], ['duplicate_event_id']])
+
+    def test_unaccepted_requests_with_same_key_are_not_merged(self):
+        q1, q2 = ev('q1', 'request', order=1), ev('q2', 'request', order=2)
+        q1['key']['acceptOrdinal'] = q2['key']['acceptOrdinal'] = None
+        r = tl.evaluate([q1, q2])
+        self.assertEqual([t['events'] for t in r['transactions']], [['q1'], ['q2']])
+        for t in r['transactions']:
+            self.assertEqual(t['state'], 'pre_accept')
+            self.assertIn(('request_identity', 'unknown'), codes(r, r['transactions'].index(t)))
+
+    def test_tied_order_is_unknown_not_fail(self):
+        r = tl.evaluate([ev('a', 'accept', order=1), ev('c', 'complete', order=2, terminalKind='success'),
+                         ev('r', 'release', order=2)])
+        self.assertIn(('release_before_terminal', 'unknown'), codes(r))
+        self.assertNotIn(('release_before_terminal', 'fail'), codes(r))
+
 
 if __name__ == '__main__':
     unittest.main()

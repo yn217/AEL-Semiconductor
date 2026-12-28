@@ -17,6 +17,9 @@ from interval_index import IntervalIndex
 from source_index import Changed, PAGE
 
 INVENTORY_MAX_LINES = 200_000
+SOURCE_UNIT_FIELDS = frozenset({"id", "artifactRef", "kind", "ordinal", "parentUnitId", "startLine", "endLine",
+                                "startColumn", "endColumn", "contentDigest", "empty", "anchorRefs", "disposition",
+                                "level", "row", "column"})
 
 
 class RequestError(Exception):
@@ -127,7 +130,7 @@ class View:
     def _row(self, r):
         cells = []
         for rel in r["requiredRelations"]:
-            counts = dict(approved=0, proposed=0, stale=0, missing=0)
+            counts = dict(approved=0, proposed=0, reproposed=0, deferred=0, stale=0, missing=0)
             for t in self.outgoing.get(r["id"], []):
                 if t["relation"] != rel:
                     continue
@@ -375,7 +378,7 @@ class View:
             unavailable = sorted(rid for rid, r in self.records.items()
                                  if r.get("kind") == "Artifact" and r.get("artifactKind") == "spec" and rid not in m.sources)
             units, total = built["pages"].page(offset, limit, disposition)
-            units = [{k: v for k, v in unit.items() if k != "diagnostics"} for unit in units]
+            units = [{k: v for k, v in unit.items() if k in SOURCE_UNIT_FIELDS} for unit in units]
             if total > offset + limit:
                 following = cursor(offset + limit)
             data = dict({k: v for k, v in built.items() if k != "pages"}, snapshotId=self.snapshot, profileId=m.profile, contentHash=source.hash,
@@ -434,15 +437,16 @@ class View:
             except (ValueError, TypeError, KeyError) as exc:
                 raise RequestError(422, "Invalid physical records: " + str(exc)) from exc
         elif route == "ip-compatibility":
-            from sael.core.ip_compat import compare_releases, compatibility_record
+            from sael.core.ip_compat import compare_releases, compatibility_record, record_status
             raw = p.get("records", "{}")
             require(len(raw) <= 16000, 400, "IP comparison input exceeds limit")
             try:
                 record = json.loads(raw)
                 require(isinstance(record, dict), 422, "Expected release pair")
-                report = compare_releases(record["old"], record["new"])
+                report = compare_releases(record["old"], record["new"], record.get("consumer"))
                 report["scope"] = dict(snapshotId=self.snapshot, profileId=m.profile)
                 data = compatibility_record(report)
+                data["recordStatus"] = record_status(record.get("previousRecord"), record["old"], record["new"])
             except (ValueError, TypeError, KeyError) as exc:
                 raise RequestError(422, "Invalid IP release pair: " + str(exc)) from exc
         elif route == "bit-mapping":
@@ -539,15 +543,29 @@ class View:
                                               for line in source.read(start, min(PAGE, last - start + 1))), first):
                         if word.search(line.split("//", 1)[0]):
                             lines.append(dict(path=anchor["artifact"], line=n, anchorRef=ref))
-                rows = []
-                require(len(contract.obligations) * len(samples) <= 500, 422, "Too many evaluations")
                 for sample in samples:
                     require(isinstance(sample, dict) and isinstance(sample.get("eventRef"), str)
                             and isinstance(sample.get("signals"), dict), 422, "Invalid sample")
-                    for obligation in contract.obligations:
-                        rows.append(dict(sv.evaluate(contract, obligation, sample, self.snapshot),
-                                         validLines=lines))
-                data = dict(rows=rows[:500], truncated=len(rows) > 500, candidateOnly=True)
+                scope = {k: record[k] for k in ("domainRef", "phase") if isinstance(record.get(k), str)}
+                scope["profileId"] = m.profile
+                capabilities = record.get("capabilities")
+                require(capabilities is None or (isinstance(capabilities, list)
+                        and all(c in sv.KINDS for c in capabilities)), 422, "Invalid capabilities")
+                diags = sv.check_static(contract, signal_widths=sv.observed_widths(samples), scope=scope,
+                                        capabilities=capabilities)
+                if any(d["obligationId"] is None for d in diags):
+                    data = dict(rows=[], diagnostics=diags, aggregate="not_run", truncated=False, candidateOnly=True)
+                else:
+                    rows = []
+                    require(len(contract.obligations) * len(samples) <= 500, 422, "Too many evaluations")
+                    for index, sample in enumerate(samples):
+                        prior = samples[index - 1]["signals"] if index else None
+                        for obligation in contract.obligations:
+                            reason = next((d["reason"] for d in diags if d["obligationId"] == obligation.id), None)
+                            rows.append(dict(sv.evaluate(contract, obligation, sample, self.snapshot, prior, reason),
+                                             validLines=lines))
+                    data = dict(rows=rows[:500], diagnostics=diags, aggregate=sv.aggregate(rows),
+                                truncated=len(rows) > 500, candidateOnly=True)
             except (sv.ContractError, TypeError, ValueError, KeyError) as exc:
                 raise RequestError(422, "Invalid validity input: " + str(exc)) from exc
         elif route == "design-decisions":
@@ -768,7 +786,7 @@ class View:
             import chiplet_view
             from pathlib import Path
             data = chiplet_view.view_for(RESOURCE_ROOT / "examples" / "chiplet_contract",
-                                         p.get("targetProfile"), p.get("targetSnapshot"))
+                                         p.get("targetProfile", m.profile), p.get("targetSnapshot", self.snapshot))
             require(data is not None, 404, "Chiplet contract fixture unavailable")
         elif route == "failure-analysis":
             # docs/62 9.3: Core builds the three-column view; the viewer only draws it.

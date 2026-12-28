@@ -33,8 +33,7 @@ class WaitCycleViewTests(unittest.TestCase):
         self.assertTrue(all(len(f["waitClauseRefs"]) == 1 and f["closed"] for f in result["findings"]))
 
     def test_invalid_model_is_not_a_no_cycle_result(self):
-        with self.assertRaises(ValueError):
-            analyze({})
+        self.assertEqual(analyze({})["classification"], "insufficient_premise")
         with self.assertRaises(ValueError):
             analyze(dict(nodes=[dict(id="A", kind="resource")] * 2, clauses=[]))
         self.assertEqual(analyze(dict(nodes=[], clauses=[]))["classification"], "insufficient_premise")

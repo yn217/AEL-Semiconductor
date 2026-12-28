@@ -26,11 +26,10 @@ def digest(data):
 
 def source_state(project):
     hashes = directed.source_hashes(project)
-    tb = project / "verif/l2_mshr_merge_boundaries_tb.sv"
-    tb_hash = digest(tb.read_bytes().replace(b"\r\n", b"\n"))
+    tb_hash = directed.testbench_hash(project / "verif/l2_mshr_merge_boundaries_tb.sv")
     if hashes != directed.source_hashes(directed.RTL_DIR.parent):
         raise ValueError("Project RTL differs from runner RTL")
-    if tb_hash != digest(directed.TB.read_bytes().replace(b"\r\n", b"\n")):
+    if tb_hash != directed.testbench_hash(directed.TB):
         raise ValueError("Project testbench differs from runner testbench")
     return hashes, tb_hash
 

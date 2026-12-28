@@ -12,6 +12,7 @@ import sqlite3
 MAX_SIGNALS = 32
 MAX_TIME = 2**63 - 1
 UNITS = {"fs": 1, "ps": 10**3, "ns": 10**6, "us": 10**9, "ms": 10**12, "s": 10**15}
+PROVENANCE = {"specification", "illustrative", "simulation", "formal"}
 
 
 def unit_fs(text):
@@ -36,6 +37,16 @@ def domain_of(binding, domain_id):
     return domain
 
 
+def supported_domain(binding, domain_id):
+    """Return (domain, None), or (None, refusal) when the domain has no agreed cycle-to-tick rule."""
+    domain = domain_of(binding, domain_id)
+    if domain is None:
+        return None, fail("unsupported", reason="clockDomain", domainId=domain_id)
+    if domain.get("phase", 0) != 0:
+        return None, fail("unsupported", reason="phase", domainId=domain_id)
+    return domain, None
+
+
 def cycle_to_tick(domain, cycle):
     tick = domain["origin"] + cycle * domain["period"]
     return tick if is_int(cycle) and tick <= MAX_TIME else None
@@ -56,12 +67,48 @@ def load(index_path):
     return meta, signals
 
 
+def metadata_problem(binding):
+    """Return the first artifact metadata field that violates the docs/17 section 4 contract."""
+    domains = binding.get("clockDomains") or {}
+    registry = signal_registry(binding)
+    if not isinstance(binding.get("profileId"), str) or not binding["profileId"].strip():
+        return "profileId"
+    if binding.get("provenance") not in PROVENANCE:
+        return "provenance"
+    if unit_fs(binding.get("timeUnit", "")) is None:
+        return "timeUnit"
+    if any(domain_of(binding, domain_id) is None for domain_id in domains):
+        return "clockDomains"
+    if registry is None or any(
+            not isinstance(s.get("displayName"), str) or not isinstance(s.get("valueEncoding"), str)
+            or not s["valueEncoding"] or not is_int(s.get("width"), 1) for s in registry.values()):
+        return "signals"
+    events = binding.get("events")
+    if not isinstance(events, list):
+        return "events"
+    event_ids = set()
+    for event in events:
+        if (not isinstance(event, dict) or not isinstance(event.get("eventId"), str) or not event["eventId"]
+                or event["eventId"] in event_ids or not isinstance(event.get("signalIds"), list)
+                or not all(isinstance(sid, str) and sid in registry for sid in event["signalIds"])
+                or not is_int(event.get("start")) or not is_int(event.get("end")) or event["start"] > event["end"]
+                or not isinstance(event.get("unit"), str) or not event["unit"]
+                or ("clockDomain" in event and event["clockDomain"] not in domains)
+                or ("phase" in event and not isinstance(event["phase"], str))):
+            return "events"
+        event_ids.add(event["eventId"])
+    return None
+
+
 def check_version(binding, request, meta):
     if (any(not isinstance(binding.get(key), str) or not binding[key].strip()
             for key in ('timingId', 'sourceRevision', 'contentHash', 'waveHash'))
             or any(not isinstance(request.get(key), str) or not request[key].strip()
                    for key in ('timingId', 'revision', 'contentHash'))):
         return fail('invalidRequest', reason='versionIdentity')
+    problem = metadata_problem(binding)
+    if problem:
+        return fail('invalidRequest', reason='metadata', field=problem)
     if request.get("timingId") != binding.get("timingId"):
         return fail("versionMismatch", reason="timingId")
     if (request.get("revision") != binding.get("sourceRevision")
@@ -100,9 +147,11 @@ def resolve(binding, request, meta, wave_signals):
     if not (is_int(start) and is_int(end) and start <= end):
         return fail("invalidRequest", reason="cycleRange")
     domain_id = request.get("domainId")
-    domain = domain_of(binding, domain_id)
-    if domain is None:
-        return fail("unsupported", reason="clockDomain", domainId=domain_id)
+    domain, refusal = supported_domain(binding, domain_id)
+    if refusal:
+        return refusal
+    if "period" in request and request["period"] != domain["period"]:
+        return fail("unsupported", reason="period", domainId=domain_id)
     scale, unit = unit_fs(meta.get("scale", "")), unit_fs(domain.get("timeUnit", ""))
     if scale is None or unit != scale:
         return fail("unsupported", reason="timeUnit", waveScale=meta.get("scale"), domainUnit=domain.get("timeUnit"))
@@ -154,16 +203,18 @@ def reverse(binding, meta, wave_signals, wave_signal_id, tick, domain_id, chart_
     declared = signal_registry(binding)
     if declared is None:
         return fail('invalidRequest', reason='signalRegistry')
-    domain = domain_of(binding, domain_id)
-    if domain is None:
-        return fail("unsupported", reason="clockDomain", domainId=domain_id)
+    domain, refusal = supported_domain(binding, domain_id)
+    if refusal:
+        return refusal
     if unit_fs(meta.get('scale', '')) != unit_fs(domain.get('timeUnit', '')) or unit_fs(meta.get('scale', '')) is None:
         return fail('unsupported', reason='timeUnit')
     names = {sid: (name, width) for sid, name, width in wave_signals}
     if wave_signal_id not in names:
         return fail("missing", waveSignalId=wave_signal_id)
     name, width = names[wave_signal_id]
-    owners = [s for s in declared.values() if s.get("wavePath") == name and is_int(s.get('width'), 1) and s['width'] == width
+    if sum(1 for _, path, _ in wave_signals if path == name) != 1:
+        return fail("domainOrSignalMismatch", waveSignalId=wave_signal_id)
+    owners =[s for s in declared.values() if s.get("wavePath") == name and is_int(s.get('width'), 1) and s['width'] == width
               and s.get("domainId") == domain_id]
     if len(owners) != 1:
         return fail("domainOrSignalMismatch", waveSignalId=wave_signal_id)

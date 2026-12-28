@@ -131,6 +131,9 @@ export async function streamInteractionExport(fetchPage,write,kind,gapsOnly,sign
   check()
   return {count,total}
 }
+function occurrenceResourceLabels(occurrence){
+  return [...new Set([...(occurrence.resourceLabels||[]),...(occurrence.resourceLabel==null?[]:[occurrence.resourceLabel])])]
+}
 // Each value belongs to a specific edge and phase. Empty cells stay empty.
 export function timelineGrid(interaction){
   // Edge numbers are comparable only inside one clock domain.
@@ -152,7 +155,7 @@ export function timelineGrid(interaction){
   for(const step of steps)for(const [signal,value] of Object.entries(step.stimuli||{}))
     put('input',signal,step.id,'input',{value})
   for(const occurrence of interaction.occurrences||[])
-    put('operation','動作',occurrence.stepRef,'sample',{value:occurrence.operationId+' · '+occurrence.phaseId+(occurrence.transactionRef?' · '+occurrence.transactionRef:'')})
+    put('operation','動作',occurrence.stepRef,'sample',{value:[occurrence.operationId,occurrence.phaseId,occurrence.transactionLabel??occurrence.transactionRef,...occurrenceResourceLabels(occurrence)].filter(Boolean).join(' · ')})
   for(const expectation of interaction.expectations||[])
     put('expectation',expectation.observable,expectation.stepRef,expectation.phase,{value:expectation.value,expectation})
   const gaps=new Map(), boundaries=new Map()

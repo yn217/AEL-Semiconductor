@@ -332,6 +332,10 @@ def reach(model, cancel=None):
         elif all(decisions):
             key = tuple(_show(v) for v in combo)
             layer[key] = ((key,), ())
+    if not layer:
+        diagnostics.append(dict(code='INITIAL_SET_EMPTY', undecided=undecided))
+        return finish('unknown', witness=None)
+
     def state_values(key):
         return tuple(_from_shown(states[name], value) for name, value in zip(names, key))
 

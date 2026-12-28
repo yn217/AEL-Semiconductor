@@ -581,12 +581,34 @@ class RejectionLedgerTest(ReviewTests):
         self.assertEqual(state["reproposalOrigin"]["id"], rejected)
         self.assertEqual(state["reproposalOrigin"]["reason"], self.model.records[rejected]["reason"])
         self.assertEqual(state["reviewReason"], self.model.records[new]["reason"])
+        self.assertEqual((state["reproposalBasis"]["originReviewId"], state["reproposalBasis"]["targetId"]),
+                         (rejected, TARGET))
         self.assertEqual(reviews.describe(self.model, self.model.records[TARGET])["reviewState"], "deferred")
         ledger = {row["reviewId"]: row for row in reviews.rejection_ledger(self.model)}
         self.assertEqual(set(ledger), {rejected, deferred})
         self.assertEqual([r["reviewId"] for r in ledger[rejected]["reproposals"]], [new])
         self.assertEqual(ledger[deferred]["reproposals"], [])
         self.assertEqual(self.model.records[new]["decision"], "proposed")
+
+
+class ReproposalContentTest(unittest.TestCase):
+    def model(self, statement_b):
+        records = {
+            "REV-1": dict(id="REV-1", kind="Review", decision="rejected", targetId="A", targetDigest="old"),
+            "A": dict(id="A", kind="Requirement", statement="shared", acceptance=[]),
+            "B": dict(id="B", kind="Requirement", statement=statement_b, acceptance=[]),
+        }
+        return SimpleNamespace(records=records)
+
+    def body(self):
+        return dict(reproposalOf="REV-1", targetId="B", targetDigest="new")
+
+    def test_changed_content_under_new_id_is_reproposal(self):
+        self.assertEqual(reviews._reproposal_origin(self.model("changed"), self.body(), None), "REV-1")
+
+    def test_same_content_under_new_id_is_rejected_as_repeat(self):
+        with self.assertRaises(ValueError):
+            reviews._reproposal_origin(self.model("shared"), self.body(), None)
 
 
 if __name__ == "__main__":

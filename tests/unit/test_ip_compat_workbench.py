@@ -26,3 +26,20 @@ class CompatibilityWorkbenchTest(unittest.TestCase):
         self.assertEqual(view.get("/api/v1/ip-compatibility", query)[1]["data"]["report"]["status"],
                          "incompatible_candidate")
         self.assertEqual(view.get("/api/v1/ip-compatibility", dict(query, snapshot="old"))[0], 409)
+
+    def test_record_status_reports_not_run_and_stale_against_previous_record(self):
+        view = View.__new__(View)
+        view.model = SimpleNamespace(profile="p", diagnostics=[])
+        view.snapshot = "s"
+        view.key = b"test"
+        old = dict(ipId="fifo", releaseId="A", ports=[], parameters=[], domains=[])
+        new = dict(old, releaseId="B")
+        query = dict(profile="p", snapshot="s", records=json.dumps(dict(old=old, new=new)))
+        previous = view.get("/api/v1/ip-compatibility", query)[1]["data"]
+        self.assertEqual(previous["recordStatus"], "not_run")
+        changed = dict(new, parameters=[dict(name="DEPTH", type="int", default=16)])
+        query["records"] = json.dumps(dict(old=old, new=changed, previousRecord=previous))
+        self.assertEqual(view.get("/api/v1/ip-compatibility", query)[1]["data"]["recordStatus"], "stale")
+        query["records"] = json.dumps(dict(old=old, new=new, previousRecord=previous))
+        self.assertEqual(view.get("/api/v1/ip-compatibility", query)[1]["data"]["recordStatus"],
+                         "compatible_scoped")

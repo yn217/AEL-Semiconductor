@@ -20,4 +20,5 @@ class DefectRegressionViewTest(unittest.TestCase):
         self.assertEqual(review(a=dict(after, status="not_run"))["state"], "unjudged")
         self.assertEqual(review(b=dict(before, failureSignatureRef="other"))["state"], "unjudged")
         self.assertEqual(review(o=dict(occurrence, origin="synthetic"))["state"], "unjudged")
+        self.assertEqual(review(o=dict(occurrence, runRef="R9"))["state"], "unjudged")
         self.assertFalse(review()["independentlyAccepted"])

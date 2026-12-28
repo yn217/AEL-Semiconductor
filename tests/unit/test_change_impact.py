@@ -106,6 +106,20 @@ class ChangeImpactTests(unittest.TestCase):
             self.assertIn('previous source body is not retained',report['limitations'][0])
             self.assertFalse((project/'.sael/reviews').exists())
 
+    def test_unrelated_spec_line_reports_no_requirement_or_link(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            project=shutil.copytree(ROOT/'examples/sync_fifo',Path(tmp)/'fixture',ignore=shutil.ignore_patterns('.sael-cache'))
+            baseline=model_loader.load(project)
+            spec=project/'specs/fifo.md'
+            spec.write_text(spec.read_text(encoding='utf8')+'\nUnrelated note.\n',encoding='utf8')
+            current=model_loader.load(project,full=True)
+            rows=change_impact.compare(baseline,current)
+            self.assertEqual({row['kind'] for row in rows},{'Artifact','Anchor'})
+            anchors=[row for row in rows if row['kind']=='Anchor']
+            self.assertTrue(anchors)
+            self.assertEqual({row['change'] for row in anchors},{'review_candidate'})
+            self.assertEqual({row['requiredAction'] for row in anchors},{'investigate'})
+
     def test_requirement_only_change_uses_related_current_source_as_evidence(self):
         with tempfile.TemporaryDirectory() as tmp:
             project=shutil.copytree(ROOT/'examples/sync_fifo',Path(tmp)/'fixture',ignore=shutil.ignore_patterns('.sael-cache'))

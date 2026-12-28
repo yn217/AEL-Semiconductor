@@ -15,17 +15,17 @@
   },
   "anchors": [
     {
-      "anchorId": "ANC-SVA-002-1",
+      "anchorId": "ANC-SVA-002-3",
       "role": "verification",
       "order": 0
     },
     {
-      "anchorId": "ANC-SVA-002-2",
+      "anchorId": "ANC-SVA-002-1",
       "role": "verification",
       "order": 1
     },
     {
-      "anchorId": "ANC-SVA-002-3",
+      "anchorId": "ANC-SVA-002-2",
       "role": "verification",
       "order": 2
     }

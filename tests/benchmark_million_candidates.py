@@ -205,7 +205,7 @@ def browser_run(server, model, key, channel, steps, total, seed, screenshots=Non
                 back.append((perf_counter() - t) * 1000)
             # Seek near the end and to seeded random ordinals without walking prior pages.
             seeks = []
-            for start in pick_starts(total, 12, seed)[1:]:
+            for start in pick_starts(total, 31, seed)[1:]:
                 dialog.locator('[data-ordinal]').fill(start)
                 t = perf_counter()
                 dialog.locator('[data-seek-submit]').click()

@@ -75,6 +75,39 @@ class StaCdcTextTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 sta_cdc_text.normalize(model, template, "ART-CDC", "cdc")
 
+    def test_sta_category_imports_results_and_keeps_path_lines_unsupported(self):
+        with TemporaryDirectory() as tmp:
+            _, model, template = setup(tmp, REPORT)
+            run, unsupported, summary = sta_cdc_text.normalize_with_summary(model, template, "ART-CDC", "sta")
+            self.assertEqual({item["category"] for item in run["edaDiagnostics"]}, {"sta"})
+            self.assertEqual(len(run["edaDiagnostics"]), 3)
+            self.assertEqual(unsupported, [7])
+            self.assertEqual(summary["category"], "sta")
+            self.assertEqual(summary["unsupportedLines"], [7])
+
+    def test_sta_category_rejects_tool_name_mismatch(self):
+        with TemporaryDirectory() as tmp:
+            _, model, template = setup(tmp, REPORT.replace("cdc-tool", "sta-tool"))
+            with self.assertRaises(ValueError):
+                sta_cdc_text.normalize(model, template, "ART-CDC", "sta")
+
+    def test_profile_mismatch_rejected(self):
+        with TemporaryDirectory() as tmp:
+            _, model, template = setup(tmp, REPORT)
+            manifest = json.loads(template.read_text("utf8"))
+            manifest["profileId"] = "other"
+            template.write_text(json.dumps(manifest), "utf8")
+            with self.assertRaises(ValueError):
+                sta_cdc_text.normalize(model, template, "ART-CDC", "cdc")
+
+    def test_source_report_bytes_unchanged_after_import(self):
+        with TemporaryDirectory() as tmp:
+            root, model, template = setup(tmp, REPORT)
+            report = root / "verif/cdc.rpt"
+            before = hashlib.sha256(report.read_bytes()).hexdigest()
+            sta_cdc_text.normalize(model, template, "ART-CDC", "cdc")
+            self.assertEqual(hashlib.sha256(report.read_bytes()).hexdigest(), before)
+
     def test_summary_records_conditions_and_unsupported(self):
         with TemporaryDirectory() as tmp:
             _, model, template = setup(tmp, REPORT)

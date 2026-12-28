@@ -39,3 +39,21 @@ assert.deepEqual(stacked.rows.find(r=>r.kind==='operation').cells.get(2).map(c=>
   ['WRITE · request · T1','WRITE · request · T2','READ · request'])
 console.log('Interaction timeline transactions: PASS')
 
+// Same operation, same (absent) transaction, different resources must differ in the operation row.
+const resources=timelineGrid({steps:[{id:'S0',edge:0,domainRef:'CLK'}],
+  occurrences:[{stepRef:'S0',operationId:'WRITE',phaseId:'request',resourceLabel:'R1'},
+    {stepRef:'S0',operationId:'WRITE',phaseId:'request',resourceLabel:'R2'},
+    {stepRef:'S0',operationId:'WRITE',phaseId:'request'}],expectations:[]})
+assert.deepEqual(resources.rows.find(r=>r.kind==='operation').cells.get(2).map(c=>c.value),
+  ['WRITE · request · R1','WRITE · request · R2','WRITE · request'])
+console.log('Interaction timeline resources: PASS')
+
+// Accepted label fields (transactionLabel, resourceLabels) must reach the operation row, and an empty resource list adds nothing.
+const labelled=timelineGrid({steps:[{id:'S0',edge:0,domainRef:'CLK'}],
+  occurrences:[{stepRef:'S0',operationId:'WRITE',phaseId:'request',transactionRef:'T1',transactionLabel:'Tx-A',resourceLabels:['R1','R2']},
+    {stepRef:'S0',operationId:'WRITE',phaseId:'request',transactionRef:'T1',transactionLabel:'Tx-A',resourceLabels:['R2','R2'],resourceLabel:'R2'},
+    {stepRef:'S0',operationId:'WRITE',phaseId:'request',transactionRef:'T1',resourceLabels:[]}],expectations:[]})
+assert.deepEqual(labelled.rows.find(r=>r.kind==='operation').cells.get(2).map(c=>c.value),
+  ['WRITE · request · Tx-A · R1 · R2','WRITE · request · Tx-A · R2','WRITE · request · T1'])
+console.log('Interaction timeline labels: PASS')
+

@@ -108,6 +108,15 @@ class IndependentCheckpointTest(unittest.TestCase):
         self.assertEqual(len(r["witnesses"]), 12)
         self.assertFalse(any(c["includedInCoverage"] for c in r["checkpointReview"]))
 
+    def test_expected_reference_mismatch_does_not_cover(self):
+        ob = obligation()
+        ob["requiredCheckpoints"] = [dict(id="OCC", observable="occupancy", phase="post", checkerRef="CHK-O", expectedRef="EXP-O")]
+        cps = [dict(id="C", requiredCheckpointRef="OCC", status="approved", observable="occupancy", phase="post",
+                    checkerRef="CHK-O", expectedRef="EXP-X", assignments=all12())]
+        self.assertEqual(len(refute(ob, cps)["witnesses"]), 12)
+        cps[0]["expectedRef"] = "EXP-O"
+        self.assertEqual(refute(ob, cps)["verdict"], "no_candidate_in_scope")
+
     def test_incomplete_required_semantics_do_not_establish_coverage(self):
         ob = obligation()
         ob["requiredCheckpoints"] = [dict(id="C", observable="occupancy", phase="post")]

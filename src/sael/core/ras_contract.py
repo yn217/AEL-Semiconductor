@@ -174,9 +174,10 @@ def evaluate_case(protection, injection, error_classes=(), expectations=None, ob
         scope = "unknown"
     else:
         scope = "judged"
-    failing = ("SYNDROME_CLASS_MISMATCH", "SYNDROME_CONFLICT", "INJECTION_OBSERVATION_MISMATCH", "TARGET_NOT_PROTECTED")
-    if scope == "judged" and (any(a["status"] == "mismatch" for a in aspects.values()) or
-                               any(f["code"] in failing for f in findings)):
+    failing = ("SYNDROME_CLASS_MISMATCH", "SYNDROME_CONFLICT", "INJECTION_OBSERVATION_MISMATCH")
+    misdirected = any(f["code"] == "TARGET_NOT_PROTECTED" for f in findings)
+    if misdirected or (scope == "judged" and (any(a["status"] == "mismatch" for a in aspects.values()) or
+                                              any(f["code"] in failing for f in findings))):
         verdict = "fail"
     elif scope == "judged" and all(a["status"] == "match" for a in aspects.values()):
         verdict = "pass"

@@ -2,6 +2,14 @@
 
 Only this module's fixed line format is parsed (not a verified vendor format).
 No Tcl/UPF is executed. Unrecognized lines are counted, never guessed.
+
+Accepted format (UTF-8, at most 16 MiB):
+  # tool: <name>            required, must equal the run template tool name
+  # version: <version>      required, must equal the run template tool version
+  # conditions: <text>      required, non-empty; recorded in the summary file
+  ERROR|WARNING|INFO [<rule>] <message> [@ <file>:<line>]
+Each header may appear once. Any other line, including STA path lines such as
+"slack (...)" and Tcl/UPF, is listed as unsupported and not executed.
 """
 import argparse
 import json

@@ -14,6 +14,9 @@ export function validityRows(result) {
     ranges: Array.isArray(r.comparedBitRanges) ? r.comparedBitRanges.filter((x) => Array.isArray(x) && x.length === 2) : [],
     status: STATUS.includes(r.status) ? r.status : 'unknown',
     reason: String(r.reason ?? ''),
+    kind: String(r.obligationKind ?? ''),
+    expected: typeof r.expected === 'string' ? r.expected : null,
+    observed: typeof r.observed === 'string' ? r.observed : null,
     validLines: Array.isArray(r.validLines) ? r.validLines.filter((l) => l && typeof l.path === 'string' && Number.isInteger(l.line)) : [],
   }));
 }
@@ -23,6 +26,7 @@ export function renderValidityEvaluations(doc, result, onJump) {
   const root = make('section');
   root.setAttribute('aria-label', '信号有効条件（候補・未採用）');
   const rows = validityRows(result);
+  if (typeof result?.aggregate === 'string') root.append(make('p', `集約: ${result.aggregate}`));
   if (!rows.length) root.append(make('p', '評価結果はありません。'));
   for (const row of rows) {
     const card = make('article');
@@ -44,7 +48,11 @@ export function renderValidityEvaluations(doc, result, onJump) {
     data.setAttribute('data-observation', row.observation);
     data.append(make('span', `データ: ${OBSERVATION[row.observation]}`),
       make('small', row.ranges.length ? 'bit ' + row.ranges.map(([m, l]) => `[${m}:${l}]`).join(',') : '範囲なし'));
-    card.append(valid, data);
+    const obligation = make('div'); obligation.setAttribute('data-field', 'obligation');
+    obligation.append(make('span', `期待: ${row.expected ?? '—'}`), make('span', `実測: ${row.observed ?? '未観測'}`),
+      make('span', `mask: ${row.ranges.map(([m, l]) => `[${m}:${l}]`).join(',') || '除外'}`),
+      make('span', `義務: ${row.kind || '—'}`));
+    card.append(valid, data, obligation);
     if (row.reason) card.append(make('small', row.reason));
     root.append(card);
   }

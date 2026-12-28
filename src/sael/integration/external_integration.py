@@ -55,7 +55,8 @@ class SyncSession:
         self.overlay = None        # last shown overlay; kept across disconnect
         self._epoch = itertools.count(1)
         self.selection_epoch = 0
-        self._emitted = set()      # correlationTokens we sent
+        self._emitted = {}         # correlationToken -> selection epoch at request time
+        self._reflected = set()    # correlationTokens whose reflection was already processed
         self._handled = set()      # messageIds already processed
         self._choices = []
 
@@ -65,7 +66,7 @@ class SyncSession:
 
     def request_selection(self, token):
         """Returns (token, epoch); the epoch is passed back with the external response."""
-        self._emitted.add(token)
+        self._emitted[token] = self.selection_epoch
         return token, self.selection_epoch
 
     def disconnect(self):
@@ -84,10 +85,16 @@ class SyncSession:
         if msg.get("messageId") in self._handled:
             return {"state": "ignored", "reason": "duplicate", "fire": False}
         self._handled.add(msg.get("messageId"))
-        is_echo = msg.get("correlationToken") in self._emitted
-        if is_echo and request_epoch is not None and request_epoch != self.selection_epoch:
-            return {"state": "discarded", "reason": "selection_changed", "fire": False}
-        if msg.get("cause") == "programmatic" and not is_echo:
+        token = msg.get("correlationToken")
+        is_echo = token in self._emitted
+        if is_echo:
+            if token in self._reflected:
+                return {"state": "ignored", "reason": "reflected", "fire": False, "overlay": self.overlay}
+            self._reflected.add(token)
+            epoch = self._emitted[token] if request_epoch is None else request_epoch
+            if epoch != self.selection_epoch:
+                return {"state": "discarded", "reason": "selection_changed", "fire": False}
+        elif msg.get("cause") == "programmatic":
             return {"state": "ignored", "reason": "programmatic", "fire": False}
         kind = msg.get("selectionKind")
         if check_capability(self.manifest, kind) != "resolved":
@@ -207,7 +214,7 @@ def resolve_selection(message, current, elements, mapping=None, follow=None):
         return dict(result, status="ambiguous", candidates=candidates)
     echo = (message.get("cause") == "programmatic" or
             message.get("correlationToken") in current.get("seenTokens", []))
-    reveal = bool(follow and current.get("mappingApproved", True) and not echo)
+    reveal = bool(follow and current.get("mappingApproved") is True and not echo)
     return dict(result, status="resolved", candidates=candidates, autoReveal=reveal, emitted=reveal)
 
 

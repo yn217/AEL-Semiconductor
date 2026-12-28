@@ -38,7 +38,7 @@ class GoldVectorTest(unittest.TestCase):
                 o = af.evaluate(to_events(case["events"]))
                 self.assertEqual(o.verdict(), case["expect"], o.findings)
                 if "reason" in case:
-                    self.assertTrue(any(case["reason"] in f[2] for f in o.findings), o.findings)
+                    self.assertTrue(any(case["reason"] in f["reason"] for f in o.findings), o.findings)
 
     def test_both_directions_present(self):
         self.assertEqual({c["dir"] for c in GOLD["cases"]}, {"FW", "FR"})
@@ -58,11 +58,12 @@ class ControlRunTest(unittest.TestCase):
         self.assertGreaterEqual(total["wraps"], 2)
         self.assertGreater(total["reset_with_data"], 0)
 
-    def test_each_fault_is_killed(self):
-        for fault in af.FAULTS:
+    def test_each_fault_is_killed_at_its_intended_checkpoint(self):
+        for fault, (req, domain) in af.FAULTS.items():
             with self.subTest(fault):
                 killed = [n for n, s in af.scenarios().items()
-                          if af.evaluate(af.simulate(af._norm(s), fault)).verdict() == "fail"]
+                          if any(af.detects(f, req, domain)
+                                 for f in af.evaluate(af.simulate(af._norm(s), fault)).findings)]
                 self.assertTrue(killed)
 
     def test_runner_writes_separate_logs(self):

@@ -4434,9 +4434,18 @@ class Handler(BaseHTTPRequestHandler):
             locations = provenance["locations"]
             index = bisect_right(locations, line, key=lambda loc: loc["firstLine"]) - 1
             location = locations[index] if index >= 0 and line <= locations[index]["lastLine"] else None
+            page_text = None
+            if location and provenance["format"] == "pdf" and document[2] not in model.stale:
+                from sael.core.document_source import pdf_page_has_text, registered_original
+                from source_index import Changed
+                try:
+                    data, _ = registered_original(model, document[2])
+                    page_text = pdf_page_has_text(data, location["unit"])
+                except Changed:
+                    page_text = None
             return self.send(encode(dict(path=provenance["path"], format=provenance["format"],
                                          location=location, documentHash=provenance["hash"],
-                                         stale=document[2] in model.stale)))
+                                         stale=document[2] in model.stale, pageTextExtracted=page_text)))
         checkpoint = re.fullmatch(r"/api/browse/([a-f0-9]{64})/checkpoint-evidence/([A-Z][A-Z0-9_-]*)", request_url.path)
         if checkpoint:
             from sael.verification.checkpoint_evidence import CheckpointEvidence
@@ -7013,7 +7022,9 @@ class Handler(BaseHTTPRequestHandler):
                 if (set(body) not in (head | {"request"}, head | {"reverse"})
                         or not isinstance(body["snapshotId"], str) or not isinstance(body["artifactId"], str)
                         or not isinstance(body["binding"], dict)
-                        or not isinstance(body.get("request", body.get("reverse")), dict)):
+                        or not isinstance(body.get("request", body.get("reverse")), dict)
+                        or ("request" in body and (not isinstance(body["request"].get("signalIds", []), list)
+                                                   or not all(isinstance(i, str) for i in body["request"].get("signalIds", []))))):
                     return self.error(400, "Invalid timing binding request")
                 model = self.state.versions[0] if self.state.versions else None
                 if model is None or model.snapshot_id != body['snapshotId']:
@@ -7029,6 +7040,9 @@ class Handler(BaseHTTPRequestHandler):
                 try:
                     meta, wave_signals = timing_binding.load(path)
                     if "request" in body:
+                        ids = body["request"].get("signalIds")
+                        if not isinstance(ids, list) or not all(isinstance(i, str) for i in ids):
+                            return self.error(400, "Invalid timing binding request")
                         result = timing_binding.resolve(body["binding"], body["request"], meta, wave_signals)
                         if result["status"] == "ok":
                             result["start"], result["end"] = str(result["start"]), str(result["end"])
