@@ -1337,6 +1337,16 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
           const pair=compareOccurrencePair(occurrences.get(left.value),occurrences.get(right.value),steps,c.resourceRelations)
           result.textContent=pair?'時刻 '+labels[pair.timing]+' · transaction '+labels[pair.transaction]+
             ' · 資源 '+labels[pair.resource]:'異なる動作を選択してください。'
+          if(!pair)return
+          const registered=registeredTemporalRelations(left.value,right.value,c.relations,c.relatedOccurrences)
+          if(!registered.length){result.append(' · 登録された時間関係なし');return}
+          for(const relation of registered){
+            const direction=relation.from+' → '+relation.to
+            const interval=relation.intervals.map(([begin,end])=>'E'+begin+'–E'+end).join(' / ')
+            const offset=relation.offset?' · offset '+relation.offset.join('–'):''
+            result.append(node('span',' · '+relationLabels[relation.kind]+' '+direction+' · '+relation.domain+
+              (interval?' · '+interval:'')+offset))
+          }
         }
         left.onchange=right.onchange=update;update();panel.append(heading,left,right,result)
         if(c.occurrences.length>2)panel.append(node('p','3動作以上の組合せは未展開です。選択した2動作を比較します。'))
@@ -1699,5 +1709,21 @@ export function compareOccurrencePair(a,b,steps,relations){
   }
   const resource=!left.length||!right.length?'unbound':states.size===1?[...states][0]:'unknown'
   return {timing,transaction,resource}
+}
+
+// A pair's start-edge ordering alone cannot distinguish overlap from
+// interruption. Show only explicitly registered relations and their endpoints.
+export function registeredTemporalRelations(a,b,relations,occurrences){
+  if(!a||!b||a===b)return []
+  return (relations||[]).filter(r=>(r.from===a&&r.to===b)||(r.from===b&&r.to===a)).map(r=>{
+    const intervals=[]
+    for(const [begin,end] of [[r.from,r.fromEnd],[r.to,r.toEnd]]){
+      const x=occurrences?.[begin]?.edge,y=occurrences?.[end]?.edge
+      if(Number.isSafeInteger(x)&&Number.isSafeInteger(y)&&y>=x)intervals.push([x,y])
+    }
+    const offset=Number.isSafeInteger(r.minOffset)&&Number.isSafeInteger(r.maxOffset)?
+      [r.minOffset,r.maxOffset]:null
+    return {kind:r.kind,from:r.from,to:r.to,domain:r.domainRef,intervals,offset}
+  })
 }
 
