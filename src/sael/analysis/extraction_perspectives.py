@@ -10,6 +10,7 @@ Pure functions; nothing is read from RTL and no state is changed.
 """
 import hashlib
 import json
+from copy import deepcopy
 
 NAMESPACES = ('common', 'project', 'ip')
 LIFECYCLES = ('ACTIVE', 'DISABLED')
@@ -114,7 +115,7 @@ def _nonempty(value):
 
 def _copy(library):
     return dict(perspectives={k: json.loads(json.dumps(v)) for k, v in library['perspectives'].items()},
-                history=list(library['history']))
+                history=deepcopy(library['history']))
 
 
 def _cycle(perspectives):
@@ -179,15 +180,34 @@ def library_digest(library):
     return hashlib.sha256(json.dumps(basis, ensure_ascii=False, separators=(',', ':')).encode('utf-8')).hexdigest()
 
 
+def perspective_contract(p):
+    fields = ('perspectiveId', 'namespace', 'question', 'purpose', 'requiredFields',
+              'applicableKinds', 'relatedPerspectives', 'dependsOn', 'positiveExamples', 'negativeExamples')
+    return {k: p.get(k) for k in fields}
+
+
+def contract_digest(library):
+    """Detect conflicting definitions that claim the same published revision."""
+    basis = [(perspective_contract(p), p['revision'], p['lifecycle'])
+             for _, p in sorted(library['perspectives'].items())]
+    return hashlib.sha256(json.dumps(basis, ensure_ascii=False, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
+
+
 def add_perspective(library, record, reason, source='human'):
     """New perspectives (including AI generated ones, which arrive as CANDIDATE input) never overwrite an id."""
     if source != 'human':
         raise ValueError('AI generated perspectives must be confirmed by a human before registration')
     out = _copy(library)
     pid = record.get('perspectiveId')
-    if pid in out['perspectives'] or not _nonempty(reason):
+    if not _nonempty(pid) or pid in out['perspectives'] or not _nonempty(reason):
         raise ValueError('Perspective id already used or reason missing: %s' % pid)
-    out['perspectives'][pid] = dict(_perspective(0, record.get('name'), record.get('question')), changeReason=reason, **record)
+    if record.get('namespace') not in ('project', 'ip') or record.get('revision', 1) != 1 \
+            or record.get('lifecycle', 'ACTIVE') != 'ACTIVE':
+        raise ValueError('New perspectives require a project or IP namespace and initial active revision')
+    base = _perspective(0, record.get('name'), record.get('question'))
+    base.update(record)
+    base['changeReason'] = reason
+    out['perspectives'][pid] = base
     out['history'].append(dict(perspectiveId=pid, change='ADDED', revision=out['perspectives'][pid]['revision'], reason=reason))
     validate_library(out)
     return out
@@ -195,18 +215,22 @@ def add_perspective(library, record, reason, source='human'):
 
 def change_perspective(library, pid, reason, **changes):
     """A changed question raises the revision (old results become STALE); a rename keeps the revision. Both leave history."""
-    if pid not in library['perspectives'] or not _nonempty(reason) or 'perspectiveId' in changes:
+    editable = {'name', 'question', 'purpose', 'requiredFields', 'applicableKinds', 'relatedPerspectives',
+                'dependsOn', 'positiveExamples', 'negativeExamples'}
+    if pid not in library['perspectives'] or not _nonempty(reason) or not changes or set(changes) - editable:
         raise ValueError('Unknown perspective or missing reason: %s' % pid)
     out = _copy(library)
     p = out['perspectives'][pid]
-    before = dict(name=p['name'], question=p['question'], revision=p['revision'])
+    before = deepcopy(p)
     question_changed = 'question' in changes and changes['question'] != p['question']
+    contract_changed = any(k != 'name' and p.get(k) != v for k, v in changes.items())
     p.update(changes)
     p['changeReason'] = reason
-    if question_changed:
+    if contract_changed:
         p['revision'] += 1
-    out['history'].append(dict(perspectiveId=pid, change='QUESTION_CHANGED' if question_changed else 'UPDATED',
-                               before=before, revision=p['revision'], reason=reason))
+    out['history'].append(dict(perspectiveId=pid, change='QUESTION_CHANGED' if question_changed else
+                               'CONTRACT_CHANGED' if contract_changed else 'UPDATED',
+                               before=before, after=deepcopy(p), revision=p['revision'], reason=reason))
     validate_library(out)
     return out
 
@@ -227,6 +251,7 @@ def stale_results(results, library):
     """Results recorded against a revision other than the current one are STALE and must not count as complete."""
     current = library['perspectives']
     return [r for r in results if r.get('perspectiveId') not in current
+            or current[r['perspectiveId']]['lifecycle'] != 'ACTIVE'
             or r.get('perspectiveRevision') != current[r['perspectiveId']]['revision']]
 
 
@@ -306,16 +331,29 @@ def _evidence_errors(result, source_text, source_image=None):
 
 def _result_errors(result, source_text, source_image=None):
     errors = []
+    attempt = result.get('attempt', 1)
+    if type(attempt) is not int or attempt < 1:
+        errors.append('invalid_attempt')
     disposition = result.get('disposition')
     if disposition not in DISPOSITIONS:
-        return ['invalid_disposition']
+        return errors + ['invalid_disposition']
     if result.get('processingState') != 'COMPLETE' or result.get('truncated') is True:
         errors.append('truncated_or_incomplete')
     if result.get('reviewState') not in REVIEW_STATES:
         errors.append('invalid_review_state')
-    refs = result.get('requirementRefs') or []
-    evidence = result.get('sourceEvidence') or []
-    errors += _evidence_errors(result, source_text, source_image)
+    refs = result.get('requirementRefs', [])
+    evidence = result.get('sourceEvidence', [])
+    if not isinstance(refs, list) or not all(_nonempty(ref) for ref in refs) or len(set(refs)) != len(refs):
+        errors.append('invalid_requirement_refs')
+        refs = []
+    if not isinstance(evidence, list):
+        errors.append('invalid_source_evidence')
+        evidence = []
+    references = result.get('unresolvedReferences', [])
+    if not isinstance(references, list) or not all(_nonempty(ref) for ref in references):
+        errors.append('invalid_unresolved_references')
+        references = []
+    errors += _evidence_errors(dict(sourceEvidence=evidence), source_text, source_image)
     if disposition == 'EXTRACTED' and (not refs or not evidence):
         errors.append('extracted_needs_requirement_and_evidence')
     if disposition != 'EXTRACTED' and refs:
@@ -325,7 +363,7 @@ def _result_errors(result, source_text, source_image=None):
     if disposition == 'NOT_APPLICABLE' and (not _nonempty(result.get('applicableScope'))
                                            or result.get('reasonKind') == 'KEYWORD_ABSENCE'):
         errors.append('not_applicable_scope_or_basis_invalid')
-    if disposition == 'UNCERTAIN' and not (_nonempty(result.get('reason')) or result.get('unresolvedReferences')):
+    if disposition == 'UNCERTAIN' and not (_nonempty(result.get('reason')) or references):
         errors.append('uncertain_needs_reason_or_references')
     if disposition == 'CONFLICT' and not evidence:
         errors.append('conflict_needs_evidence')
@@ -348,12 +386,19 @@ def check_results(scope_id, occurrences, library, results, input_digests=None, s
     current = library['perspectives']
     unknown, stale, invalid, by_key = [], [], [], {}
     for r in results or []:
+        if not isinstance(r, dict):
+            invalid.append(dict(result=r, errors=['invalid_result']))
+            continue
         pid, occ = r.get('perspectiveId'), r.get('occurrenceId')
+        if not _nonempty(pid) or not _nonempty(occ):
+            invalid.append(dict(result=r, errors=['invalid_obligation_key']))
+            continue
         if r.get('contextOnly') is True or r.get('scopeId', scope_id) != scope_id or occ not in primary_ids \
                 or pid not in current:
             unknown.append(r)
             continue
-        if r.get('perspectiveRevision') != current[pid]['revision'] or current[pid]['lifecycle'] != 'ACTIVE' \
+        if type(r.get('perspectiveRevision')) is not int or r.get('perspectiveRevision') != current[pid]['revision'] \
+                or current[pid]['lifecycle'] != 'ACTIVE' \
                 or (verify_digests and (occ not in input_digests or r.get('inputDigest') != input_digests[occ])) \
                 or (verify_texts and occ not in source_texts):
             stale.append(r)
@@ -361,17 +406,18 @@ def check_results(scope_id, occurrences, library, results, input_digests=None, s
         errors = _result_errors(r, source_texts.get(occ), (source_images or {}).get(occ))
         if errors:
             invalid.append(dict(result=r, errors=errors))
+        if 'invalid_attempt' in errors:
             continue
-        by_key.setdefault((scope_id, occ, pid, r['perspectiveRevision']), []).append(r)
+        by_key.setdefault((scope_id, occ, pid, r['perspectiveRevision']), []).append((r, errors))
     accepted, duplicates, superseded = {}, [], 0
     for key, group in by_key.items():
-        top = max(g.get('attempt', 1) for g in group)
-        latest = [g for g in group if g.get('attempt', 1) == top]
+        top = max(g.get('attempt', 1) for g, _ in group)
+        latest = [(g, errors) for g, errors in group if g.get('attempt', 1) == top]
         superseded += len(group) - len(latest)
         if len(latest) > 1:
             duplicates.append(key)
-        else:
-            accepted[key] = latest[0]
+        elif not latest[0][1]:
+            accepted[key] = latest[0][0]
     missing = [k for k in iter_obligations(scope_id, occurrences, library) if k not in accepted] if include_missing else []
     retry = sorted(set(missing) | set(duplicates))
     return dict(accepted=accepted, missing=missing, duplicates=duplicates, unknown=unknown, stale=stale, invalid=invalid,

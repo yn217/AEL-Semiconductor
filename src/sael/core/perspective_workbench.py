@@ -14,6 +14,13 @@ CREATE TABLE IF NOT EXISTS libraries (
 CREATE TABLE IF NOT EXISTS selections (
  scope TEXT NOT NULL, generation INTEGER NOT NULL, digest TEXT NOT NULL,
  PRIMARY KEY(scope,generation));
+CREATE TABLE IF NOT EXISTS library_history (
+ scope TEXT NOT NULL, generation INTEGER NOT NULL, digest TEXT NOT NULL, body_digest TEXT NOT NULL,
+ body TEXT NOT NULL, PRIMARY KEY(scope,generation,digest,body_digest));
+CREATE TABLE IF NOT EXISTS result_carryover (
+ scope TEXT NOT NULL, generation INTEGER NOT NULL, library TEXT NOT NULL, occurrence TEXT NOT NULL,
+ perspective TEXT NOT NULL, revision INTEGER NOT NULL, attempt INTEGER NOT NULL, origin_library TEXT NOT NULL,
+ PRIMARY KEY(scope,generation,library,occurrence,perspective,revision,attempt));
 CREATE TABLE IF NOT EXISTS results (
  scope TEXT NOT NULL, generation INTEGER NOT NULL, library TEXT NOT NULL,
  occurrence TEXT NOT NULL, perspective TEXT NOT NULL, revision INTEGER NOT NULL,
@@ -97,6 +104,83 @@ def primary(scope):
     return [e for e in scope['entries'] if e['processingRole'] == 'PRIMARY' and e.get('occurrenceId')]
 
 
+def save_library(db, key, library):
+    """Preserve name-only revisions while rejecting different contracts under the same digest."""
+    import hashlib
+    digest = model.library_digest(library)
+    body = json.dumps(library, ensure_ascii=False, sort_keys=True, separators=(',', ':'))
+    row = db.execute('SELECT body FROM libraries WHERE scope=? AND generation=? AND digest=?',
+                     (*key, digest)).fetchone()
+    if row:
+        old = json.loads(row[0])
+        if model.contract_digest(old) != model.contract_digest(library):
+            raise ValueError('different perspective contract uses the same revision')
+        old_history, new_history = old['history'], library['history']
+        if new_history[:len(old_history)] == old_history and len(new_history) > len(old_history):
+            db.execute('UPDATE libraries SET body=? WHERE scope=? AND generation=? AND digest=?', (body, *key, digest))
+        elif old_history[:len(new_history)] != new_history or (len(old_history) == len(new_history) and old != library):
+            raise ValueError('perspective history conflict')
+        old_body = json.dumps(old, ensure_ascii=False, sort_keys=True, separators=(',', ':'))
+        db.execute('INSERT OR IGNORE INTO library_history VALUES(?,?,?,?,?)',
+                   (*key, digest, hashlib.sha256(old_body.encode()).hexdigest(), old_body))
+    else:
+        db.execute('INSERT INTO libraries VALUES(?,?,?,?)', (*key, digest, body))
+    db.execute('INSERT OR IGNORE INTO library_history VALUES(?,?,?,?,?)',
+               (*key, digest, hashlib.sha256(body.encode()).hexdigest(), body))
+    return digest
+
+
+def carry_forward(db, key, digest, library, bindings):
+    """Reuse only independently valid results for unchanged perspective contracts in this scope."""
+    selected = db.execute('SELECT digest,body FROM selections JOIN libraries USING(scope,generation,digest) '
+                          'WHERE scope=? AND generation=?', key).fetchone()
+    if not selected or selected[0] == digest:
+        return
+    old_digest, old_body = selected
+    old = json.loads(old_body)['perspectives']
+    current = library['perspectives']
+    if not set(old) <= set(current):
+        raise ValueError('perspectives must be disabled, never removed')
+    reusable = {}
+    for pid, previous in old.items():
+        p = current[pid]
+        if p['namespace'] != previous['namespace'] or p['revision'] < previous['revision']:
+            raise ValueError('perspective identity or revision changed invalidly')
+        if p['revision'] == previous['revision']:
+            if model.perspective_contract(p) != model.perspective_contract(previous):
+                raise ValueError('perspective contract changed without a revision')
+            if previous['lifecycle'] == 'DISABLED' and p['lifecycle'] == 'ACTIVE':
+                raise ValueError('disabled perspective cannot be silently reactivated')
+            if p['lifecycle'] == previous['lifecycle'] == 'ACTIVE':
+                reusable[pid] = p['revision']
+    rows = db.execute('SELECT occurrence,perspective,revision,attempt,body FROM results '
+                      'WHERE scope=? AND generation=? AND library=?', (*key, old_digest))
+    for occurrence, pid, revision, attempt, body in rows:
+        binding = bindings.get(occurrence)
+        if reusable.get(pid) != revision or not binding:
+            continue
+        result = json.loads(body)
+        if result.get('inputDigest') != binding['hash'] or model._result_errors(
+                result, binding['text'], binding.get('image')):
+            continue
+        inserted = db.execute('INSERT OR IGNORE INTO results VALUES(?,?,?,?,?,?,?,?)',
+                              (*key, digest, occurrence, pid, revision, attempt, body))
+        if inserted.rowcount:
+            db.execute('INSERT OR IGNORE INTO result_carryover VALUES(?,?,?,?,?,?,?,?)',
+                       (*key, digest, occurrence, pid, revision, attempt, old_digest))
+    pending = pending_requeues(db, dict(coverageScopeId=key[0], generation=key[1]), old_digest)
+    for occurrence, pid, revision in pending:
+        if reusable.get(pid) != revision:
+            continue
+        requests = db.execute('SELECT id,after_attempt,actor,reason,created FROM requeue_requests '
+                              'WHERE scope=? AND generation=? AND library=? AND occurrence=? AND perspective=? AND revision=?',
+                              (*key, old_digest, occurrence, pid, revision)).fetchall()
+        for request_id, after, actor, reason, created in requests:
+            new_id = 'RQ-' + uuid.uuid5(uuid.NAMESPACE_URL, request_id + ':' + digest).hex
+            db.execute('INSERT OR IGNORE INTO requeue_requests VALUES(?,?,?,?,?,?,?,?,?,?,?)',
+                       (new_id, *key, digest, occurrence, pid, revision, after, actor, reason, created))
+
+
 def import_results(db, scope, library, results, bindings):
     """Bindings map occurrence IDs to source text and its hash, obtained from the identity ledger."""
     model.validate_library(library)
@@ -111,7 +195,8 @@ def import_results(db, scope, library, results, bindings):
         raise ValueError('invalid, unknown, stale or duplicate result; no changes saved')
     key = (scope['coverageScopeId'], scope['generation'])
     with db:
-        db.execute('INSERT OR IGNORE INTO libraries VALUES(?,?,?,?)', (*key, digest, json.dumps(library)))
+        save_library(db, key, library)
+        carry_forward(db, key, digest, library, bindings)
         for result in results:
             occurrence, perspective, revision = (result['occurrenceId'], result['perspectiveId'],
                                                  result['perspectiveRevision'])
