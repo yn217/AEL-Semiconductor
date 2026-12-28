@@ -282,13 +282,15 @@ def _rule_for(memory, pair, relation, operations=None, mask_relation=None, snaps
             return False
         if 'profiles' in r and profile not in r['profiles']:
             return False
-        if operations and 'operationPair' in r:
+        if operations:
+            if 'operationPair' not in r:
+                return False
             actual = list(zip(pair, operations))
             if sorted(zip(ports, r['operationPair'])) != sorted(actual):
                 return False
-        if 'timingRelation' in r and r['timingRelation'] not in ('same_cycle', 'same_edge'):
+        if r.get('timingRelation') not in ('same_cycle', 'same_edge'):
             return False
-        if mask_relation and 'maskRelation' in r and r['maskRelation'] != mask_relation:
+        if mask_relation and r.get('maskRelation') != mask_relation:
             return False
         return True
 
