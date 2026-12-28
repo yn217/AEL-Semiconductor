@@ -5,6 +5,8 @@ import io
 import json
 import os
 from pathlib import Path
+import platform
+import re
 import shutil
 import subprocess
 import sys
@@ -15,6 +17,7 @@ ORACLE = ROOT / 'tests/contracts/fifo-decision-oracle.json'
 RTL = ROOT / 'examples/sync_fifo/rtl/sync_fifo.sv'
 UI_TABLE = ROOT / 'examples/sync_fifo/analysis/decision-table-preview.json'
 SPEC = ROOT / 'examples/sync_fifo/specs/fifo.md'
+REFERENCE_VERILATOR_VERSION = '5.052'
 
 # Each edit is applied to a fresh temporary copy. The expected failure must
 # come from a behavioral check, never a failed build or a simulator crash.
@@ -265,6 +268,30 @@ def missing_tools(verilator, make):
     return [name for name in (verilator, make) if not shutil.which(name)]
 
 
+def version_comparison(tool_version):
+    """Describe the difference from the previously validated simulator version."""
+    match = re.search(r'\bVerilator\s+(\d+\.\d+(?:\.\d+)?)\b', tool_version)
+    actual = match.group(1) if match else None
+    return dict(referenceValidatedVersion=REFERENCE_VERILATOR_VERSION, actualVersion=actual,
+                comparison=('unknown' if actual is None else 'same' if actual == REFERENCE_VERILATOR_VERSION
+                            else 'different'), compatibility='requires execution evidence')
+
+
+def execution_environment():
+    """Record the working revision without requiring Git in exported source trees."""
+    def git_output(*args):
+        try:
+            result = subprocess.run(['git', *args], cwd=ROOT, capture_output=True, text=True, timeout=15)
+            return result.stdout.strip() if result.returncode == 0 else None
+        except (OSError, subprocess.TimeoutExpired):
+            return None
+
+    revision = git_output('rev-parse', 'HEAD')
+    changes = git_output('status', '--porcelain', '--untracked-files=no') if revision else None
+    return dict(platform=platform.platform(), python=platform.python_version(), gitHead=revision,
+                trackedChanges=None if changes is None else bool(changes))
+
+
 def run(verilator, make, make_args=(), sva=False, mutations=False, mutation_ids=None, sva_control=False,
         sva_coverage=False):
     if sva_coverage and sva_control:
@@ -316,8 +343,9 @@ def run(verilator, make, make_args=(), sva=False, mutations=False, mutation_ids=
             if sva_coverage:
                 compile_command.append('--coverage-user')
             compile_command.extend([str(rtl), str(base / 'fifo_decision.cpp')])
-            for command in (compile_command,
-                            [make, '-C', str(obj), '-f', 'Vsync_fifo.mk', '-j2', *make_args]):
+            build_commands = [compile_command,
+                              [make, '-C', str(obj), '-f', 'Vsync_fifo.mk', '-j2', *make_args]]
+            for command in build_commands:
                 build = subprocess.run(command, capture_output=True, text=True, timeout=300)
                 if build.returncode:
                     raise RuntimeError('Build failed: ' + (build.stdout + build.stderr)[-8000:])
@@ -342,6 +370,7 @@ def run(verilator, make, make_args=(), sva=False, mutations=False, mutation_ids=
                 passed = proc.returncode == 1 and any(
                     line.startswith('FAIL ') and expected in line for line in output.splitlines())
             results.append(dict(mode='sva-full-reject-control' if sva_control else mode,
+                                commands=[*build_commands, [str(exe)]],
                                 compiledRtlSha256=sha256(source.encode('utf8')).hexdigest(),
                                 passed=passed, exitCode=proc.returncode,
                                 observations=[line for line in output.splitlines()
@@ -349,7 +378,8 @@ def run(verilator, make, make_args=(), sva=False, mutations=False, mutation_ids=
                                               or 'Assertion failed' in line]))
     if inputs != input_digests(sva) or basis != decision_basis():
         raise ValueError('FIFO inputs changed during execution; discard this run')
-    report = dict(tool=version, svaEnabled=sva, svaControl=sva_control, inputSha256=inputs,
+    report = dict(tool=version, versionComparison=version_comparison(version),
+                executionEnvironment=execution_environment(), svaEnabled=sva, svaControl=sva_control, inputSha256=inputs,
                 decisionBasis=basis, decisionRows=decision_rows, makeArgs=list(make_args),
                 decisionScoreboard=decision_board,
                 oracleSha256=sha256(ORACLE.read_bytes()).hexdigest(),
@@ -456,6 +486,7 @@ def main():
     else:
         report = run(args.verilator, args.make, args.make_arg, args.sva, args.mutations, args.mutation,
                      args.sva_control, args.sva_coverage)
+        report['invocation'] = [sys.executable, *sys.argv]
     if args.analysis or args.analysis_only:
         report['analysis'] = run_analysis()
         report['platform'] = report['analysis']['platform']

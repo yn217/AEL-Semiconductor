@@ -104,6 +104,23 @@ class CompareTests(unittest.TestCase):
             saved = json.loads((Path(tmp) / 'sva-antecedent-log.json').read_text(encoding='utf8'))
             self.assertEqual(saved['coverage'], coverage)
 
+    def test_verilator_version_comparison_is_explicit_without_claiming_compatibility(self):
+        same = decisions.version_comparison('Verilator 5.052 2025-01-01')
+        self.assertEqual((same['actualVersion'], same['comparison']), ('5.052', 'same'))
+        other = decisions.version_comparison('Verilator 5.034 2025-01-01')
+        self.assertEqual((other['actualVersion'], other['comparison']), ('5.034', 'different'))
+        self.assertEqual(other['compatibility'], 'requires execution evidence')
+        self.assertEqual(decisions.version_comparison('unknown build')['comparison'], 'unknown')
+
+    def test_environment_handles_missing_git(self):
+        from unittest.mock import patch
+        with patch.object(decisions.subprocess, 'run', side_effect=FileNotFoundError):
+            environment = decisions.execution_environment()
+        self.assertIsNone(environment['gitHead'])
+        self.assertIsNone(environment['trackedChanges'])
+        self.assertTrue(environment['python'])
+        self.assertTrue(environment['platform'])
+
     def test_digest_accepts_line_endings_only(self):
         data = decisions.ORACLE.read_bytes().replace(b'\r\n', b'\n')
         with tempfile.TemporaryDirectory() as tmp:
