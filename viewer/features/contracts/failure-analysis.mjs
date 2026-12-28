@@ -2,6 +2,11 @@
 // draws the three columns and never recomputes confirmation, order or unknown. Missing values show as 'unknown'.
 export const UNKNOWN='unknown'
 const text=v=>v===undefined||v===null||v===''?UNKNOWN:String(v)
+// Typed values ({state,value}) from the Core show their value only when known; unavailable is unknown.
+export function valueText(v){
+  if(v&&typeof v==='object'&&'state' in v)return v.state==='known'?text(v.value):UNKNOWN
+  return text(v)
+}
 
 export function buildColumns(data){
   const first=data?.firstObservedMismatch||{state:UNKNOWN}
@@ -144,7 +149,7 @@ export function setupFailureAnalysis(button,{request,snapshot,profileId,waveFile
       for(const [label,value] of Object.entries({'Run':f.runId,'Checker / 義務':f.checkpointRef,
         'Instance':f.instanceRef,'時刻':f.eventTime,'期待値':f.expected,'実測値':f.actual,'分類':f.classification})){
         const term=document.createElement('dt'),valueNode=document.createElement('dd')
-        term.textContent=label;valueNode.textContent=text(value);fields.append(term,valueNode)
+        term.textContent=label;valueNode.textContent=valueText(value);fields.append(term,valueNode)
       }
       const hypotheses=document.createElement('section'),heading=document.createElement('h4')
       heading.textContent='この FAIL の原因候補';hypotheses.append(heading)
@@ -169,7 +174,7 @@ export function setupFailureAnalysis(button,{request,snapshot,profileId,waveFile
         button.setAttribute('aria-pressed',String(Number(button.dataset.faIndex)===index))
     }
     const showFailures=paged(q('[data-fa-col="reported"]'),cols.failures,(list,f,index)=>{
-      const button=add(list,'button',`${f.checkpointRef} t=${text(f.eventTime)} expected ${text(f.expected)} actual ${text(f.actual)}`,
+      const button=add(list,'button',`${f.checkpointRef} t=${text(f.eventTime)} expected ${valueText(f.expected)} actual ${valueText(f.actual)}`,
         {faFailure:f.checkpointRef,faRun:f.runId,faIndex:index},'failure:'+f.checkpointRef,
         ()=>({runId:f.runId,checkpoint:f.checkpointRef,instance:f.instanceRef??'unknown',time:f.eventTime??'unknown',
           expected:f.expected,actual:f.actual,classification:f.classification,logs:f.logAnchorRefs,waves:f.waveRefs,
@@ -206,7 +211,7 @@ export function setupFailureAnalysis(button,{request,snapshot,profileId,waveFile
     count.textContent=cols.failures.length?' 未選択 / '+cols.failures.length+' ':' FAIL 記録なし '
     paged(q('[data-fa-col="candidates"]'),cols.candidates,(list,c)=>add(list,'button',`${c.id||c.hypothesis} ${c.displayLabel} (${c.displayState})`,
       {faCandidate:c.id||c.hypothesis,faState:c.displayState},'candidate:'+(c.id||c.hypothesis),c))
-    paged(q('[data-fa-prior]'),cols.prior,(list,f)=>add(list,'p',`履歴 ${f.runId} ${f.checkpointRef} expected ${text(f.expected)} actual ${text(f.actual)}`,
+    paged(q('[data-fa-prior]'),cols.prior,(list,f)=>add(list,'p',`履歴 ${f.runId} ${f.checkpointRef} expected ${valueText(f.expected)} actual ${valueText(f.actual)}`,
       {faPrior:f.runId+':'+f.checkpointRef}))
     paged(q('[data-fa-ranges]'),cols.ranges,(list,r)=>add(list,'p',`波形範囲 ${r.runId} ${r.start}-${r.end}`,{faRange:`${r.start}-${r.end}`}))
     paged(q('[data-fa-excluded-list]'),cols.excluded,(list,e,i)=>add(list,'p',`除外 ${e.id||e.checkpointRef||i}`,{faExcluded:e.id||e.checkpointRef||String(i)}))

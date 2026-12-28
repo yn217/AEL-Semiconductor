@@ -1,6 +1,9 @@
 const EXEC=['queued','running','completed','infra_error','timeout','canceled','not_run']
 const SECRET_KEY=/(token|secret|password|passwd|apikey|api_key|credential|auth)/i
-const SECRET_ARG=/^(--?[\w-]*(token|secret|password|passwd|api[-_]?key|credential|auth)[\w-]*)(=(.*))?$/i
+const SECRET_WORD='(?:token|secret|password|passwd|api[-_]?key|credential|auth)'
+const SECRET_ARG=new RegExp(`^([+-]{1,2}[^=\\s]*${SECRET_WORD}[^=\\s]*)(=(.*))?$`,'i')
+const SECRET_KV=new RegExp(`^([^=\\s:]*${SECRET_WORD}[^=\\s:]*)=(.*)$`,'i')
+const SECRET_HEADER=/^((?:proxy-)?authorization|cookie|x-api-key)\s*:/i
 
 export const targetKey=a=>[a.testRef,a.profileId,a.seed].map(v=>v==null?'unknown':String(v)).join('|')
 
@@ -43,8 +46,10 @@ export function buildBatchView(batch){
     const history=attempts.map(a=>({attemptId:a.attemptId,runId:a.runId??null,retryOf:a.retryOf??null,
       executionStatus:executionStatus(a),verdict:verdict(a),start:a.start??null,end:a.end??null}))
     const latest=attempts[attempts.length-1]
+    const ordered=attempts.every(a=>typeof a.start==='string'&&a.start.length>0)
     const firstFail=history.find(h=>h.verdict==='fail')||null
-    return {...r,attempts,history,latestAttemptId:latest?.attemptId??null,latestVerdict:latest?verdict(latest):'not_run',firstFailAttemptId:firstFail?.attemptId??null}
+    return {...r,attempts,history,latestAttemptId:latest&&ordered?latest.attemptId:null,
+      latestVerdict:!latest?'not_run':ordered?verdict(latest):'unknown',firstFailAttemptId:firstFail?.attemptId??null}
   })
   return {batchId:batch?.id??null,rows:out}
 }
@@ -100,6 +105,33 @@ export function preferredBaseline(latest,candidates){
   return sc.find(c=>compareRuns(latest,c).state==='same_config')||null
 }
 
+const STATE_LABEL={same_config:'同一構成',cross_version:'異版',unknown_config:'構成不明',different_target:'別ターゲット',same_run:'同一 run',unknown:'未判定'}
+
+export function displayVerdict(v){
+  return v==='unknown'?'未判定（unknown）':String(v)
+}
+
+export function baselineOptions(latest,attempts){
+  return (attempts||[]).filter(a=>a.attemptId!==latest?.attemptId).map(a=>{
+    const state=compareRuns(latest,a).state
+    return {attemptId:a.attemptId,state,label:`${a.attemptId} / ${a.runId??'run なし'} / ${STATE_LABEL[state]}`}
+  })
+}
+
+export function comparisonLines(latest,base){
+  const c=compareRuns(latest,base)
+  const explain={same_config:'同一構成の比較です。',cross_version:c.notice,
+    unknown_config:'構成を確認できないため、同一構成とは判定しません。',
+    different_target:'別ターゲットの比較です。',same_run:'同一 run です。',unknown:'比較できません。'}[c.state]
+  return [`最新: ${latest.attemptId} (${latest.runId??'run なし'}) ${displayVerdict(verdict(latest))}`,
+    `基準: ${base.attemptId} (${base.runId??'run なし'}) ${displayVerdict(verdict(base))}`,explain]
+}
+
+export function reproText(attempt){
+  const r=reproCommand(attempt)
+  return r.available?`版: ${r.version}\n${r.text}`:'再現コマンドを確認できません。'
+}
+
 export function reproCommand(attempt){
   const c=attempt?.command
   if(!c||!Array.isArray(c.argv))return {available:false,reason:'command unavailable'}
@@ -107,11 +139,13 @@ export function reproCommand(attempt){
   for(const raw of c.argv){
     const s=String(raw)
     if(hide){argv.push('***');hide=false;continue}
-    const m=SECRET_ARG.exec(s)
-    if(m){
-      if(m[3]!==undefined)argv.push(m[1]+'=***')
+    const m=SECRET_ARG.exec(s),kv=SECRET_KV.exec(s)
+    if(SECRET_HEADER.test(s))argv.push(s.replace(/:.*$/,': ***'))
+    else if(m){
+      if(m[2]!==undefined)argv.push(m[1]+'=***')
       else{argv.push(s);hide=true}
-    }else argv.push(s)
+    }else if(kv)argv.push(kv[1]+'=***')
+    else argv.push(s)
   }
   const env={}
   for(const [k,v] of Object.entries(c.env||{}))env[k]=SECRET_KEY.test(k)?'***':String(v)
@@ -149,27 +183,32 @@ export function setupRegressionManagement(button,{snapshot,currentSnapshot=()=>s
       const view=buildBatchView(batch)
       $('status').textContent=`${batch.id??'batch'} / ${view.rows.length} targets / ${asked}`
       for(const row of view.rows){
-        const b=node('button',`${row.testRef} · ${row.profileId} · seed ${row.seed} · ${row.latestVerdict}`)
+        const b=node('button',`${row.testRef} · ${row.profileId} · seed ${row.seed} · 最新: ${displayVerdict(row.latestVerdict)}`)
         b.style.display='block';b.onclick=()=>{
           $('detail').replaceChildren(node('h3','Attempt 履歴'))
+          const latest=row.attempts.find(a=>a.attemptId===row.latestAttemptId)
           const baseline=document.createElement('select'),comparison=node('pre','基準 attempt を選択してください。')
           baseline.append(node('option','基準 attempt を選択'))
-          for(const a of row.attempts){const opt=node('option',String(a.attemptId));opt.value=String(a.attemptId);baseline.append(opt)}
+          for(const o of baselineOptions(latest,row.attempts)){const opt=node('option',o.label);opt.value=String(o.attemptId);baseline.append(opt)}
           baseline.firstChild.value=''
-          baseline.onchange=()=>{
+          const preferred=latest?preferredBaseline(latest,row.attempts):null
+          baseline.value=preferred?String(preferred.attemptId):''
+          const render=()=>{
             const base=row.attempts.find(a=>String(a.attemptId)===baseline.value)
-            const latest=row.attempts.find(a=>a.attemptId===row.latestAttemptId)
-            comparison.textContent=base?JSON.stringify(compareRuns(latest,base),null,2):'基準 attempt を選択してください。'
+            comparison.textContent=base&&latest?comparisonLines(latest,base).join('\n'):'基準 attempt を選択してください。'
           }
+          baseline.onchange=render;render()
           $('detail').append(baseline,comparison)
           for(const a of row.attempts){
-            const entry=node('button',`${a.attemptId} / ${a.runId??'run なし'} / ${verdict(a)}`)
+            const current=a.attemptId===row.latestAttemptId?'[最新] ':''
+            const entry=node('button',`${current}${a.attemptId} / ${a.runId??'run なし'} / ${displayVerdict(verdict(a))}`)
             entry.onclick=()=>{
               const details=checkpointDetail(a),command=reproCommand(a)
               const panel=node('pre',JSON.stringify({attemptId:a.attemptId,retryOf:a.retryOf??null,
                 checkpoints:details.checkpoints,log:details.log,waveform:details.waveform,command},null,2))
               $('detail').querySelectorAll('[data-attempt-detail]').forEach(el=>el.remove())
-              panel.dataset.attemptDetail='';$('detail').append(panel)
+              const repro=node('pre',reproText(a));repro.dataset.attemptDetail='';repro.dataset.repro=''
+              panel.dataset.attemptDetail='';$('detail').append(repro,panel)
               const transfer=resultHandoff(a,{snapshotId:currentSnapshot(),profileId:snapshot.profileId})
               const exportButton=node('button','結果画面への引継ぎを出力')
               exportButton.disabled=!transfer.available

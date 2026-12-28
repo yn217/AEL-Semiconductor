@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {buildBatchView,compareRuns,preferredBaseline,reproCommand,verdict,checkpointDetail,targetKey,resultHandoff} from '../viewer/features/verification-plan/regression-management.mjs'
+import {buildBatchView,compareRuns,preferredBaseline,reproCommand,reproText,verdict,checkpointDetail,targetKey,resultHandoff,baselineOptions,comparisonLines,displayVerdict} from '../viewer/features/verification-plan/regression-management.mjs'
 const A=(o)=>({testRef:'t1',profileId:'p',seed:1,executionStatus:'completed',runId:'R',provenance:'tool',compileOk:true,exitCode:0,requiredCheckpointIds:['c'],checkpoints:[{id:'c',status:'pass'}],rtlHash:'r1',specHash:'s1',verifHash:'v1',snapshotId:'n',compileDigest:'c1',runOptionsDigest:'o1',toolVersion:'t1',...o})
 const v=buildBatchView({id:'B',attempts:[
  A({attemptId:'a1',runId:'R1',start:'1',checkpoints:[{id:'c',status:'fail'}]}),
@@ -47,3 +47,26 @@ assert.equal(verdict(A({compileOk:false})), 'compile_failure')
 assert.equal(verdict(A({provenance:'synthetic'})), 'incomplete')
 assert.equal(verdict(A({requiredCheckpointIds:['c','missing']})), 'incomplete')
 assert.equal(verdict(A({compileOk:undefined})), 'unknown')
+const latestA=A({attemptId:'L',runId:'RL'})
+const opts=baselineOptions(latestA,[latestA,A({attemptId:'S',runId:'RS'}),A({attemptId:'X',runId:'RX',rtlHash:'other'})])
+assert.deepEqual(opts.map(o=>[o.attemptId,o.state]),[['S','same_config'],['X','cross_version']])
+assert.match(opts[1].label,/異版/)
+assert.deepEqual(baselineOptions(undefined,[]),[])
+const crossLines=comparisonLines(latestA,A({attemptId:'X',runId:'RX',rtlHash:'other'}))
+assert.match(crossLines[2],/異版比較: rtlHash が異なる/)
+assert.match(comparisonLines(latestA,A({attemptId:'U',runId:'RU',rtlHash:undefined}))[2],/同一構成とは判定しません/)
+assert.match(comparisonLines(latestA,A({attemptId:'S',runId:'RS'}))[0],/^最新: L \(RL\) pass$/)
+assert.equal(displayVerdict('unknown'),'未判定（unknown）')
+assert.equal(displayVerdict('pass'),'pass')
+assert.equal(reproText({}),'再現コマンドを確認できません。')
+const secretText=reproText({command:{argv:['sim','--password','pw1','run'],env:{SECRET_X:'z'},version:'2.0'}})
+assert.equal(secretText,'版: 2.0\nsim --password *** run')
+assert.ok(!secretText.includes('pw1'))
+const forms=reproCommand({command:{argv:['sim','+password=pw1','API_TOKEN=abc','Authorization: Bearer xyz','+seed=3'],version:'3'}})
+assert.deepEqual(forms.argv,['sim','+password=***','API_TOKEN=***','Authorization: ***','+seed=3'])
+assert.ok(!forms.text.includes('pw1')&&!forms.text.includes('abc')&&!forms.text.includes('xyz'))
+const missingStart=buildBatchView({id:'M',attempts:[A({attemptId:'n',runId:'RN',start:'2'}),A({attemptId:'o',runId:'RO',start:undefined})]})
+assert.equal(missingStart.rows[0].latestAttemptId,null)
+assert.equal(missingStart.rows[0].latestVerdict,'unknown')
+assert.equal(buildBatchView({id:'E',attempts:[]}).rows.length,0)
+console.log('Regression management UI helpers: PASS')
