@@ -57,6 +57,22 @@ class MemoryComparisonCasesTest(unittest.TestCase):
             load_reviewed_memory_cases(self.root, "../cases.json", snapshot="S1", profile="P1",
                                        reviews=self.reviews, anchor_ids={"ANC-1"})
 
+    def test_bank_policy_requires_reviewed_scope_and_resolved_anchor(self):
+        self.value['memory'].update(bankCount=1)
+        self.value['bankPolicy'] = dict(snapshotId='S1', profileId='P1', capacityPerBank=1,
+                                        sourceAnchors=['BANK'])
+        self.file.write_text(json.dumps(dict(snapshot='S1', profile='P1', cases=[self.value])), encoding='utf-8')
+        self.reviews['CASE-1']['digest'] = case_digest(self.value)
+        with self.assertRaisesRegex(ValueError, 'Unresolved bank policy anchor'):
+            self.load()
+        loaded = self.load(anchor_ids={'ANC-1', 'BANK'})[0]
+        self.assertEqual(loaded['bankPolicy']['sourceAnchors'], ['BANK'])
+        self.value['bankPolicy']['snapshotId'] = 'OLD'
+        self.file.write_text(json.dumps(dict(snapshot='S1', profile='P1', cases=[self.value])), encoding='utf-8')
+        self.reviews['CASE-1']['digest'] = case_digest(self.value)
+        with self.assertRaisesRegex(ValueError, 'Bank policy scope mismatch'):
+            self.load(anchor_ids={'ANC-1', 'BANK'})
+
 
 if __name__ == "__main__":
     unittest.main()
