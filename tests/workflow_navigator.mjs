@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {workflows,scenarios,scenarioPane,nextWorkflowIds,workflowForScenario} from '../viewer/components/workflow-navigator.mjs'
+import {workflows,scenarios,scenarioPane,nextWorkflowIds,workflowForScenario,scenarioTrace} from '../viewer/components/workflow-navigator.mjs'
 
 assert.equal(workflows.length,8)
 assert.equal(scenarios.length,20)
@@ -9,6 +9,12 @@ for(const w of workflows){
   assert.ok(w.next.every(id=>workflows.some(v=>v.id===id)))
 }
 for(const s of scenarios)assert.ok(s.goal&&s.actions.length)
+for(const s of scenarios){
+  const trace=scenarioTrace(s.id)
+  assert.ok(trace.workflows.length&&trace.obligations.length)
+  assert.ok(trace.obligations.every(o=>o.microStepId&&o.componentId&&o.reviewState==='PROPOSED'))
+}
+assert.equal(scenarioTrace('unknown').obligations.length,0)
 assert.deepEqual(scenarios.find(s=>s.id==='SC-02').actions.map(([,id])=>id),[
   'project-open','specification-inventory-open','source-inventory-open','mode-spec'
 ])

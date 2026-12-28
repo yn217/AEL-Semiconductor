@@ -1,4 +1,23 @@
 import {contracts} from './scenario-contracts.mjs'
+import {scenarioLinks} from './gui-scenario-links.mjs'
+
+// Workflow membership is many-to-many. The acceptance ledger remains provisional.
+export function scenarioTrace(id){
+  return {workflows:workflows.filter(w=>w.scenarios.some(n=>scenarios[n-1]?.id===id)),
+    obligations:scenarioLinks[id]||[]}
+}
+
+function traceDetails(id){
+  const trace=scenarioTrace(id),detail=document.createElement('details')
+  const summary=document.createElement('summary');summary.textContent='工程・受入義務の対応（候補）';detail.append(summary)
+  const p=document.createElement('p');p.textContent=trace.workflows.map(w=>w.id+' '+w.name).join(' / ');detail.append(p)
+  const list=document.createElement('ul')
+  for(const o of trace.obligations){
+    const li=document.createElement('li');li.textContent=`${o.microStepId} · ${o.componentId} · ${o.obligationId} · ${o.reviewState} — ${o.expected}`
+    list.append(li)
+  }
+  detail.append(list);return detail
+}
 
 // Tab-local drafts are bound to the exact project, profile and snapshot.
 export function createWorkflowDraftStore(storage,context){
@@ -164,7 +183,7 @@ export function setupWorkflowNavigator(button,{activate,context={}}={}){
     desc.replaceChildren();actions.replaceChildren();next.replaceChildren()
     if(!s)return
     const p=document.createElement('p');p.textContent=s.goal
-    const detail=contractDetails(s.id);detail.open=true;desc.append(p,detail)
+    const detail=contractDetails(s.id);detail.open=true;desc.append(p,detail,traceDetails(s.id))
     for(const [label,id] of s.actions){
       const target=targetFor(id), b=document.createElement('button')
       b.textContent=label;b.disabled=!target||target.disabled||target.hidden

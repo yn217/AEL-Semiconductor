@@ -27,6 +27,7 @@ MOVED = {
     "comparison-dock.mjs": "features/workflow/comparison-dock.mjs",
     "comparison-focus.css": "features/workflow/comparison-focus.css",
     "scenario-contracts.mjs": "components/scenario-contracts.mjs",
+    "gui-scenario-links.mjs": "components/gui-scenario-links.mjs",
     "selection-context.mjs": "state/selection-context.mjs",
     "status-badge.mjs": "components/status-badge.mjs",
     "ai-judgment-compare.mjs": "features/ai-review/ai-judgment-compare.mjs",
