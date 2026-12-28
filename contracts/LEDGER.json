@@ -229,7 +229,7 @@
    "legacy_path": "schemas/fsm-contract-candidate.schema.json",
    "area": "schemas",
    "status": "candidate",
-   "sha256": "63e5d02cfded6b3250a1b462d22a28667a621c3fe89a062e09704ee2e17aa751"
+   "sha256": "7e78480d363c23c948a6437e1e4f79e3f2981652be48f259fc4b1277a2d19f53"
   },
   {
    "path": "contracts/schemas/functional-coverage-candidate.schema.json",
