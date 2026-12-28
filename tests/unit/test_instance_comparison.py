@@ -1,6 +1,6 @@
 import unittest
 
-from sael.core.instance_comparison import definition_instances
+from sael.core.instance_comparison import definition_index, definition_instances
 
 
 class InstanceComparisonTests(unittest.TestCase):
@@ -17,6 +17,9 @@ class InstanceComparisonTests(unittest.TestCase):
         self.assertIsNone(first['items'][0]['ports'][0]['width'])
         self.assertTrue(first['items'][0]['portsTruncated'])
         self.assertTrue(first['partial'])
+        index = definition_index(result)
+        self.assertEqual(first, definition_instances(result, 'A#leaf', limit=2, index=index))
+        self.assertEqual(second, definition_instances(result, 'A#leaf', offset=2, limit=2, index=index))
 
     def test_invalid_request(self):
         for definition, offset, limit in [('', 0, 1), ('x', -1, 1), ('x', 0, 51)]:

@@ -4472,8 +4472,12 @@ class Handler(BaseHTTPRequestHandler):
                     ELABORATION_SLOT.release()
             items = result["items"]
             if "definition" in query:
-                from sael.core.instance_comparison import definition_instances
-                comparison = definition_instances(result, query["definition"], offset, limit=8)
+                from sael.core.instance_comparison import definition_index, definition_instances
+                cached = getattr(model, "definition_instance_index", None)
+                if cached is None or cached[0] is not result:
+                    cached = (result, definition_index(result))
+                    model.definition_instance_index = cached
+                comparison = definition_instances(result, query["definition"], offset, limit=8, index=cached[1])
                 return self.send(encode(dict(snapshotId=model.snapshot_id, **comparison)))
             impact = None
             # Only the newest snapshot is compared with the one before it; an older snapshot has nothing newer to be judged against.
