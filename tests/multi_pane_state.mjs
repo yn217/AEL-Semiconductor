@@ -140,6 +140,18 @@ assert.equal(m.applyLayout(base(),m.resolveLayout(NaN)).error,'layout-unknown')
 assert.equal(m.applyLayout(m.maximize(base(),'R'),m.resolveLayout(2066)).error,'maximized')
 console.log('multi-pane state: ok')
 
+{
+  let w=m.recordHistory(base(),'explicit')
+  const scrolled=m.scrollPane(w,'L',123)
+  assert.equal(scrolled.history,w.history)
+  assert.notEqual(scrolled.panes[0].viewState,w.panes[0].viewState)
+  assert.notEqual(w.panes[0].viewState.scrollTop,123)
+  w=m.issueToken({...base(),context:{...ctx,projectId:'project',instanceRef:'top.fifo'}},'R','scoped')
+  const response={token:'scoped',epoch:w.contextEpoch,snapshotId:ctx.snapshotId,profileId:ctx.profileId,tabKey:w.panes[1].activeTab}
+  assert.equal(m.acceptResponse(w,response).accepted,false)
+  assert.equal(m.acceptResponse(w,{...response,projectId:'project',instanceRef:'top.fifo'}).accepted,true)
+}
+
 assert.equal(m.restore(m.maximize(base(),'R')).activePaneId,base().activePaneId)
 
 {

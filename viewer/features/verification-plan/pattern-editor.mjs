@@ -249,7 +249,8 @@ export function setupPatternWorkbench(button,{records,profileId,sessionId='',sna
               expected:structuredClone(old.expected)}
             active.origin=structuredClone(result.origin??null);active.tbd=structuredClone(result.tbd??{})
             active.typedFields=structuredClone(result.typedFields??{})
-            active.issued=[...active.draft.stimulus,...active.draft.expected].map(r=>r.id)
+            active.issued=[...new Set([...active.issued,...(result.issued||[]),
+              ...active.draft.stimulus.map(r=>r.id),...active.draft.expected.map(r=>r.id)])]
             dirty=true;candidate=true;rebasing=true;storedLoaded=true
             rebaseStored.hidden=false;rebaseStored.disabled=false;draw();drawTyped();drawSource()
             status.textContent='現行原本と照合して手動で編集してください。'
@@ -261,7 +262,8 @@ export function setupPatternWorkbench(button,{records,profileId,sessionId='',sna
         if(result.pattern.id!==currentId||result.pattern.kind!=='VerificationPattern')throw Error('Draft 対象が一致しません。')
         active.draft=structuredClone(result.pattern);active.origin=result.origin??active.origin
         active.tbd=structuredClone(result.tbd??{});active.typedFields=structuredClone(result.typedFields??{})
-        active.issued=[...active.draft.stimulus,...active.draft.expected].map(r=>r.id)
+        active.issued=[...new Set([...active.issued,...(result.issued||[]),
+          ...active.draft.stimulus.map(r=>r.id),...active.draft.expected.map(r=>r.id)])]
         dirty=false;candidate=true;storedLoaded=true;draw();drawTyped();drawSource()
       }
       if(action==='save'||action==='rebase'){

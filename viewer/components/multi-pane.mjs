@@ -67,9 +67,9 @@ export function applyReveal(ws,paneId,tab,viewState,{explicit=false}={}){
 }
 
 export function scrollPane(ws,paneId,scrollTop){
-  const next=clone(ws), target=pane(next,paneId)
-  if(target)target.viewState.scrollTop=scrollTop
-  return next
+  if(!pane(ws,paneId))return ws
+  // Scroll is a high-frequency view update. Keep immutable history shared.
+  return {...ws,panes:ws.panes.map(p=>p.id===paneId?{...p,viewState:{...p.viewState,scrollTop}}:p)}
 }
 
 export function swap(ws){
@@ -139,7 +139,7 @@ export function stepHistory(ws,delta,available=()=>true){
 
 export function issueToken(ws,paneId,token){
   if(typeof token!=='string'||!token||Object.hasOwn(ws.pending,token))return ws
-  const next=clone(ws)
+  const next={...ws,pending:{...ws.pending}}
   const target=pane(ws,paneId)
   if(!target)return ws
   for(const [key,request] of Object.entries(next.pending))if(request.paneId===paneId)delete next.pending[key]
@@ -165,6 +165,9 @@ export function acceptResponse(ws,response){
   if(!request)return {accepted:false,reason:'unknown-or-cancelled-token'}
   if(request.epoch!==ws.contextEpoch||response.epoch!==ws.contextEpoch)return {accepted:false,reason:'epoch-mismatch'}
   if(response.snapshotId!==ws.context.snapshotId||response.profileId!==ws.context.profileId)return {accepted:false,reason:'context-mismatch'}
+  for(const field of ['projectId','instanceRef']){
+    if(ws.context[field]!=null&&response[field]!==ws.context[field])return {accepted:false,reason:'context-mismatch'}
+  }
   const target=pane(ws,request.paneId)
   if(!target||target.activeTab!==request.tabKey||request.tabKey!==response.tabKey||
      !target.tabs.some(tab=>tabKey(tab)===response.tabKey&&tab.snapshotId===ws.context.snapshotId&&
