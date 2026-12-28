@@ -6,6 +6,7 @@ state is ever inferred. Layout changes never affect the semantic digest.
 """
 from hashlib import sha256
 import json
+import math
 
 VIEW_MODES = ('diagram', 'table', 'source')
 LAYOUT_KEYS = ('fsmRef', 'layoutRevision', 'nodePositions', 'edgeRoutes', 'viewport')
@@ -47,8 +48,9 @@ def normalize_fsm(fsm):
               'Each transition needs string id, from and to')
         priority = t.get('priority')
         _need(priority is None or (isinstance(priority, int) and not isinstance(priority, bool)), 'priority must be an integer or null')
+        guard = _opt_str(t.get('guard'), 'guard')
         moves.append({'id': t['id'], 'from': t['from'], 'to': t['to'], 'event': _opt_str(t.get('event'), 'event'),
-                      'guard': _opt_str(t.get('guard'), 'guard'),
+                      'guard': guard if guard and guard.strip() else None,
                       'priority': priority, 'action': _opt_str(t.get('action'), 'action'),
                       'timing': _opt_str(t.get('timing'), 'timing'), 'evidenceRefs': _refs(t.get('evidenceRefs'), 'evidenceRefs')})
     for kind, items in (('state', states), ('transition', moves)):
@@ -97,7 +99,7 @@ def semantic_digest(model):
 
 
 def _num(value):
-    return isinstance(value, (int, float)) and not isinstance(value, bool)
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
 
 
 def validate_layout(layout, model=None):
@@ -110,6 +112,11 @@ def validate_layout(layout, model=None):
         'nodePositions must map ids to {x,y}')
     _need(isinstance(layout['edgeRoutes'], dict) and all(isinstance(r, list) for r in layout['edgeRoutes'].values()),
           'edgeRoutes must map ids to point lists')
+    def point(p):
+        return ((isinstance(p, (list, tuple)) and len(p) == 2 and all(_num(v) for v in p))
+                or (isinstance(p, dict) and all(_num(p.get(k)) for k in ('x', 'y'))))
+    _need(all(point(p) for route in layout['edgeRoutes'].values() for p in route),
+          'edge route points must have finite x and y')
     vp = layout['viewport']
     _need(isinstance(vp, dict) and all(_num(vp.get(k)) for k in ('x', 'y', 'zoom')) and vp['zoom'] > 0,
           'viewport needs numeric x, y and positive zoom')

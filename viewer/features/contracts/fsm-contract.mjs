@@ -36,8 +36,9 @@ export function acceptResponse(result, snapshot, profile) {
 }
 
 // A failed reload keeps the last result only while it still belongs to the requested snapshot.
-export function resultAfterFailure(previous, snapshotId) {
-  return previous && previous.snapshotId === snapshotId ? previous : null
+export function resultAfterFailure(previous, snapshotId, profileId) {
+  return previous && previous.snapshotId === snapshotId &&
+    (profileId===undefined||previous.profileId===profileId) ? previous : null
 }
 
 export function fsmView(entry, layout) {
@@ -93,7 +94,7 @@ function diagram(fsm, layout, selected, onSelect, onLayout) {
     const defs=make('defs'),marker=make('marker',{id:'fsm-arrow',viewBox:'0 0 10 10',refX:9,refY:5,markerWidth:7,markerHeight:7,orient:'auto-start-reverse'})
     marker.append(make('path',{d:'M 0 0 L 10 5 L 0 10 z',fill:'currentColor'}));defs.append(marker);svg.append(defs)
     const group=make('g',{transform:`translate(${vp.x} ${vp.y}) scale(${vp.zoom})`});svg.append(group)
-    for(const e of graphEdges(fsm,positions)){
+    for(const e of graphEdges(fsm,positions,layout)){
       const g=make('g',{'data-edge':e.id,tabindex:0,role:'button','aria-label':e.label})
       const active=selected?.kind==='edge'&&selected.id===e.id
       g.append(make('path',{d:e.path,fill:'none',stroke:active?'#2583d9':'currentColor','stroke-width':active?3:1.5,'marker-end':'url(#fsm-arrow)'}))
@@ -135,25 +136,52 @@ function diagram(fsm, layout, selected, onSelect, onLayout) {
   draw();return svg
 }
 
-export function setupFsmContract(button, {request, snapshot, currentSnapshot = () => snapshot.snapshotId}) {
+export function setupFsmContract(button, {request, snapshot, currentSnapshot = () => snapshot.snapshotId,
+  currentProfile = () => snapshot.profileId}) {
   const dialog = document.createElement('dialog')
   dialog.id = 'fsm-view'
   dialog.className = 'decision-preview'
   dialog.setAttribute('aria-label', 'FSM')
-  dialog.innerHTML = '<header><strong>FSM</strong><button data-fsm-reload>再読込</button><button data-close>閉じる</button></header>' +
+  dialog.innerHTML = '<header><strong>FSM</strong><button data-fsm-back disabled>戻る</button><button data-fsm-forward disabled>進む</button><button data-fsm-reload>再読込</button><button data-close>閉じる</button></header>' +
     '<p role="status" data-fsm-status></p><div data-fsm-body></div>'
   document.body.append(dialog)
   const $ = s => dialog.querySelector(s)
   let result = null, active = null, selected = null
+  let previewRequest=null
+  let history=[],historyIndex=-1
+  const current=()=>currentSnapshot()===snapshot.snapshotId&&currentProfile()===snapshot.profileId
+  const historyButtons=()=>{
+    $('[data-fsm-back]').disabled=historyIndex<=0
+    $('[data-fsm-forward]').disabled=historyIndex>=history.length-1
+  }
+  function visit(selection){
+    if(historyIndex>=0)history[historyIndex].scroll=dialog.scrollTop
+    if(historyIndex>=0&&JSON.stringify(history[historyIndex].selection)===JSON.stringify(selection))return
+    history=history.slice(0,historyIndex+1)
+    history.push({selection:{...selection},scroll:dialog.scrollTop})
+    historyIndex=history.length-1;historyButtons()
+  }
+  function step(delta){
+    const next=historyIndex+delta
+    if(!current()||next<0||next>=history.length)return
+    if(historyIndex>=0)history[historyIndex].scroll=dialog.scrollTop
+    historyIndex=next;selected={...history[next].selection};render()
+    dialog.scrollTop=history[next].scroll;historyButtons()
+  }
+  $('[data-fsm-back]').onclick=()=>step(-1)
+  $('[data-fsm-forward]').onclick=()=>step(1)
   const layouts = new Map(), drafts=new Map(), modes=new Map(), draftChecks=new Map()
   const layoutKey=id=>`sael:fsm-layout:${snapshot.snapshotId}:${snapshot.profileId}:${id}`
-  const saveLayout=(id,layout)=>{layouts.set(id,layout);try{localStorage.setItem(layoutKey(id),JSON.stringify(layout))}catch{};render()}
+  const saveLayout=(id,layout)=>{
+    if(!current()||!result)return
+    layouts.set(id,layout);try{localStorage.setItem(layoutKey(id),JSON.stringify(layout))}catch{};render()
+  }
   const cell = (tr, value, attrs = {}) => { const td = document.createElement('td'); td.textContent = value; Object.assign(td.dataset, attrs); tr.append(td); return td }
   const render = () => {
     const body = $('[data-fsm-body]')
     body.replaceChildren()
     dialog.dataset.fsmVersion = result ? result.snapshotId : ''
-    if (!result || result.status !== 'ok') return
+    if (!current()||!result || result.status !== 'ok') return
     for (const original of result.fsms) {
       const entry={...original,fsm:drafts.get(original.id)||original.fsm}
       if(!layouts.has(entry.id)){
@@ -175,9 +203,11 @@ export function setupFsmContract(button, {request, snapshot, currentSnapshot = (
       buttonFor('縮小',()=>update({type:'zoom',zoom:layout.viewport.zoom/1.25}))
       buttonFor('整列',()=>saveLayout(entry.id,{...layout,nodePositions:graphPositions(entry.fsm,{}),layoutRevision:(layout.layoutRevision||0)+1}))
       const draftButton=buttonFor(drafts.has(entry.id)?'draftを破棄':'draft編集',()=>{
+        if(!current())return
         if(drafts.has(entry.id)){drafts.delete(entry.id);draftChecks.delete(entry.id)}else drafts.set(entry.id,structuredClone(entry.fsm));render()
       })
       if(drafts.has(entry.id))buttonFor('draftを再検査',async()=>{
+        if(!current())return
         const draft=drafts.get(entry.id),digest=semanticDigest(draft)
         try{
           const response=await request('/api/v1/fsm-draft-preview',{method:'POST',
@@ -185,7 +215,7 @@ export function setupFsmContract(button, {request, snapshot, currentSnapshot = (
             body:JSON.stringify({snapshotId:snapshot.snapshotId,profileId:snapshot.profileId,fsm:draft})})
           if(!response.ok)throw Error('draftを検査できません。')
           const checked=await response.json()
-          if(checked.snapshotId!==currentSnapshot()||checked.profileId!==snapshot.profileId||
+          if(!current()||checked.snapshotId!==currentSnapshot()||checked.profileId!==currentProfile()||
               !drafts.has(entry.id)||semanticDigest(drafts.get(entry.id))!==digest)return
           draftChecks.set(entry.id,{digest,diagnostics:checked.coreDiagnostics});render()
         }catch(error){$('[data-fsm-status]').textContent=error.message}
@@ -193,7 +223,8 @@ export function setupFsmContract(button, {request, snapshot, currentSnapshot = (
       section.append(toolbar)
       const localSelection=selectionFor(selected,entry.id)
       const selectItem=selection=>{
-        selected={...selection,fsmId:entry.id};render()
+        if(!current())return
+        selected={...selection,fsmId:entry.id};visit(selected);render()
         dialog.dispatchEvent(new CustomEvent('sael:fsm-select',{detail:{
           ...selectionSync(entry.fsm,selection).event?.detail, fsmId:entry.id,
           snapshotId:result.snapshotId, profileId:result.profileId}}))
@@ -204,10 +235,10 @@ export function setupFsmContract(button, {request, snapshot, currentSnapshot = (
         const tr = document.createElement('tr')
         tr.dataset.fsmState = s.id
         tr.onclick=()=>selectItem({kind:'state',id:s.id})
-        cell(tr, s.id); cell(tr, s.label); cell(tr, s.initial ? '初期' : '初期状態 未判定'); cell(tr, s.x == null ? '' : 'x=' + s.x)
+        cell(tr, s.id); cell(tr, s.label); cell(tr, s.initial===true?'初期':s.initial===false?'非初期':'初期状態 未判定'); cell(tr, s.x == null ? '' : 'x=' + s.x)
         const move = document.createElement('button')
         move.dataset.fsmMove = s.id; move.textContent = '→'
-        move.onclick = () => { layouts.set(entry.id, moveState(layout, s.id, 40)); render() }
+        move.onclick = event => {event.stopPropagation();saveLayout(entry.id,moveState({...layout,nodePositions:graphPositions(entry.fsm,layout)},s.id,40))}
         const td = document.createElement('td'); td.append(move); tr.append(td)
         states.append(tr)
       }
@@ -256,6 +287,33 @@ export function setupFsmContract(button, {request, snapshot, currentSnapshot = (
       const detail=selection?tableRow(entry.fsm,selection):null
       if(detail){
         const panel=document.createElement('section'),pre=document.createElement('pre');pre.textContent=JSON.stringify(detail,null,2);panel.append(pre)
+        if(mode==='source'){
+          const excerpt=document.createElement('pre');excerpt.textContent='原文位置を選択してください。'
+          for(const anchor of detail.anchors){
+            const compare=document.createElement('button');compare.textContent=anchor+' を比較'
+            compare.onclick=async()=>{
+              previewRequest?.abort()
+              const controller=previewRequest=new AbortController()
+              excerpt.textContent='原文取得中…'
+              try{
+                const response=await request('/api/browse/'+snapshot.snapshotId+'/anchor/'+encodeURIComponent(anchor),
+                  {signal:controller.signal,headers:{'X-SAEL-Session':snapshot.session||''}})
+                if(!response.ok)throw Error('原文アンカーを取得できません。')
+                const record=await response.json(),span=record.snapshot?.span,hash=record.snapshot?.contentHash
+                if(record.kind!=='Anchor'||!record.artifact||!span||!hash)throw Error('原文位置は未解決です。')
+                const end=Math.min(span.endLine,span.startLine+7)
+                const path=[record.artifact,hash,span.startLine,span.startColumn,end,
+                  end===span.endLine?span.endColumn:1].join('/')
+                const raw=await request('/api/range/'+path,{signal:controller.signal})
+                if(!raw.ok)throw Error('原文を取得できません。')
+                const data=await raw.json()
+                if(!controller.signal.aborted&&current()&&excerpt.isConnected)excerpt.textContent=data.text??'未判定'
+              }catch(error){if(!controller.signal.aborted&&current()&&excerpt.isConnected)excerpt.textContent=error.message}
+            }
+            panel.append(compare)
+          }
+          panel.append(excerpt)
+        }
         for(const [targetKind,label] of [['rtl','RTLと比較'],['verification','検証パタンと比較']]){
           const open=document.createElement('button');open.textContent=label
           open.onclick=()=>{dialog.close();window.dispatchEvent(new CustomEvent('sael:fsm-select',{
@@ -268,11 +326,13 @@ export function setupFsmContract(button, {request, snapshot, currentSnapshot = (
           if(detail.kind==='edge'){
             const input=document.createElement('textarea');input.value=detail.guard??'';panel.append(input)
             const save=document.createElement('button');save.textContent='guardをdraftに反映';save.onclick=()=>{
+              if(!current())return
               const edited=semanticEdit('draft',entry.fsm,{id:detail.id,patch:{guard:input.value}})
               if(edited.ok){drafts.set(entry.id,edited.fsm);render()}}
             panel.append(save)
           }
           const del=document.createElement('button');del.textContent='削除影響を確認';del.onclick=()=>{
+            if(!current())return
             const impact=requestDelete('draft',entry.fsm,selection)
             if(!impact.ok||!window.confirm('影響: '+JSON.stringify(impact.impact)))return
             const f=structuredClone(entry.fsm)
@@ -298,6 +358,7 @@ export function setupFsmContract(button, {request, snapshot, currentSnapshot = (
   }
   const load = async () => {
     active?.abort()
+    if(!current()){$('[data-fsm-status]').textContent='版または profile が変わりました。画面を再読込してください。';render();return}
     const controller = active = new AbortController()
     const asked = currentSnapshot()
     $('[data-fsm-status]').textContent = '取得中…'
@@ -306,7 +367,7 @@ export function setupFsmContract(button, {request, snapshot, currentSnapshot = (
       const response = await request('/api/fsm/' + asked, {signal: controller.signal})
       if (!response.ok) throw new Error(response.status === 409 ? 'スナップショットを再読込してください' : '取得できません')
       const data = await response.json()
-      if (controller.signal.aborted || asked !== currentSnapshot()) return
+      if (controller.signal.aborted || !current() || asked !== currentSnapshot()) return
       const verdict = acceptResponse(data, asked, snapshot.profileId)
       if (!verdict.ok) throw new Error('版が一致しない応答を破棄しました (' + verdict.reason + ')')
       result = data
@@ -314,19 +375,20 @@ export function setupFsmContract(button, {request, snapshot, currentSnapshot = (
       $('[data-fsm-status]').textContent = data.status === 'ok' ? '取得済み (profile ' + data.profileId + ')' : '未判定: ' + (data.reason || '')
       render()
     } catch (error) {
-      if (error.name !== 'AbortError') { result = resultAfterFailure(result, asked); $('[data-fsm-status]').textContent = error.message; render() }
+      if (error.name !== 'AbortError') { result = current()?resultAfterFailure(result, asked, snapshot.profileId):null; $('[data-fsm-status]').textContent = error.message; render() }
     }
   }
+  dialog.onclose=()=>{active?.abort();previewRequest?.abort()}
   $('[data-close]').onclick = () => dialog.close()
   $('[data-fsm-reload]').onclick = load
   button.onclick = () => { dialog.showModal(); load() }
   window.addEventListener('sael:fsm-reveal', async event => {
     const request = event.detail
-    if (!request || request.snapshotId !== currentSnapshot() || request.profileId !== snapshot.profileId) return
+    if (!current()||!request || request.snapshotId !== currentSnapshot() || request.profileId !== currentProfile()) return
     if (!result || result.snapshotId !== currentSnapshot()) await load()
     const match = resolveFsmReveal(result, request)
     if (!match || request.snapshotId !== currentSnapshot()) return
-    selected = match
+    selected = match;visit(match)
     if (!dialog.open) dialog.showModal()
     render()
   })

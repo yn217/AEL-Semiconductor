@@ -11,10 +11,12 @@ export function shortLabel(text, max = 12) {
 }
 
 export function semanticDigest(fsm) {
-  const pick = ({ id, label, encoding, initial, terminal, anchors }) => ({ id, label, encoding, initial, terminal, anchors })
-  const move = ({ id, from, to, guard, priority, action, timing, anchors }) =>
-    ({ id, from, to, guard, priority, action, timing, anchors })
+  const pick = ({ id, label, encoding, code, initial, terminal, anchors, evidenceRefs }) =>
+    ({ id, label, encoding, code, initial, terminal, anchors, evidenceRefs })
+  const move = ({ id, from, to, event, guard, priority, action, timing, anchors, evidenceRefs }) =>
+    ({ id, from, to, event, guard, priority, action, timing, anchors, evidenceRefs })
   return JSON.stringify({
+    id:fsm.id,
     states: (fsm.states || []).map(pick),
     transitions: (fsm.transitions || []).map(move),
   })
@@ -45,7 +47,8 @@ export function edgeViews(fsm) {
 }
 
 export function stateViews(fsm) {
-  return (fsm.states || []).map(s => ({ id: s.id, label: shortLabel(s.label ?? s.id), initial: s.initial === true }))
+  return (fsm.states || []).map(s => ({ id: s.id, label: shortLabel(s.label ?? s.id),
+    initial:s.initial??null, terminal:s.terminal??null, encoding:s.encoding??s.code??null }))
 }
 
 // Positions are display data only. Stable input order keeps an unmodified layout reproducible.
@@ -58,11 +61,27 @@ export function graphPositions(fsm, layout = {}) {
   }))
 }
 
-export function graphEdges(fsm, positions) {
+export function graphEdges(fsm, positions, layout = {}) {
   const views = edgeViews(fsm)
   return views.flatMap(e => {
     const a = positions[e.from], b = positions[e.to]
     if (!a || !b) return []
+    const route=layout.edgeRoutes?.[e.id]
+    if(Array.isArray(route)&&route.length){
+      const points=route.map(p=>Array.isArray(p)?{x:p[0],y:p[1]}:p)
+      if(points.every(p=>p&&Number.isFinite(p.x)&&Number.isFinite(p.y))){
+        const boundary=(center,toward)=>{
+          const dx=toward.x-center.x,dy=toward.y-center.y
+          const scale=Math.min(dx?38/Math.abs(dx):Infinity,dy?25/Math.abs(dy):Infinity)
+          return Number.isFinite(scale)?{x:center.x+dx*scale,y:center.y+dy*scale}:center
+        }
+        const start=e.selfLoop?{x:a.x-22,y:a.y-20}:boundary(a,points[0])
+        const end=e.selfLoop?{x:a.x+22,y:a.y-20}:boundary(b,points.at(-1))
+        const middle=points[Math.floor(points.length/2)]
+        return [{...e,path:'M '+[start,...points,end].map(p=>p.x+' '+p.y).join(' L '),
+          labelX:middle.x,labelY:middle.y-7}]
+      }
+    }
     if (e.selfLoop) {
       const rise = 54 + ((e.ordinal || 1) - 1) * 24
       return [{...e, path:`M ${a.x-22} ${a.y-20} C ${a.x-65} ${a.y-rise-30}, ${a.x+65} ${a.y-rise-30}, ${a.x+22} ${a.y-20}`,
@@ -77,17 +96,19 @@ export function graphEdges(fsm, positions) {
 }
 
 export function tableRow(fsm, selection) {
-  if (!selection) return null
+  if (!selection || !['state','edge'].includes(selection.kind)) return null
   if (selection.kind === 'edge') {
     const t = (fsm.transitions || []).find(x => x.id === selection.id)
     if (!t) return null
-    return { kind: 'edge', id: t.id, guard: t.guard ?? null, priority: t.priority ?? null,
+    return { kind: 'edge', id: t.id, from:t.from, to:t.to, event:t.event??null,
+      guard: t.guard ?? null, priority: t.priority ?? null,
       action: t.action ?? null, timing: t.timing ?? null, anchors: [...(t.anchors || [])] }
   }
   const s = (fsm.states || []).find(x => x.id === selection.id)
   if (!s) return null
   const touching = (fsm.transitions || []).filter(t => t.from === s.id || t.to === s.id).map(t => t.id)
-  return { kind: 'state', id: s.id, label: s.label ?? s.id, encoding: s.encoding ?? null,
+  return { kind: 'state', id: s.id, label: s.label ?? s.id, encoding: s.encoding ?? s.code ?? null,
+    initial:s.initial??null, terminal:s.terminal??null,
     transitions: touching, anchors: [...(s.anchors || [])] }
 }
 
@@ -100,22 +121,34 @@ export function selectionSync(fsm, selection) {
 
 export function applyLayout(layout, op) {
   const next = { ...layout, nodePositions: { ...(layout.nodePositions || {}) },
+    edgeRoutes:structuredClone(layout.edgeRoutes||{}),
     viewport: { ...(layout.viewport || { x: 0, y: 0, zoom: 1 }) } }
+  const finite=(...values)=>values.every(Number.isFinite)
   if (op.type === 'move') {
+    if(typeof op.id!=='string'||!op.id||!finite(op.x,op.y))throw Error('Invalid node position')
     next.nodePositions[op.id] = { x: op.x, y: op.y }
   } else if (op.type === 'align') {
+    if(op.axis!==undefined&&!['x','y'].includes(op.axis))throw Error('Invalid alignment axis')
     const ids = op.ids || []
     const axis = op.axis === 'y' ? 'y' : 'x'
     const present = ids.filter(id => next.nodePositions[id])
+    if(op.value!==undefined&&!finite(op.value))throw Error('Invalid alignment')
     if (present.length) {
       const value = op.value ?? next.nodePositions[present[0]][axis]
       for (const id of present) next.nodePositions[id] = { ...next.nodePositions[id], [axis]: value }
     }
   } else if (op.type === 'zoom') {
+    if(!finite(op.zoom)||op.zoom<=0)throw Error('Invalid zoom')
     next.viewport.zoom = Math.min(10, Math.max(0.01, op.zoom))
   } else if (op.type === 'pan') {
+    if(!finite(op.dx,op.dy))throw Error('Invalid pan')
     next.viewport.x += op.dx
     next.viewport.y += op.dy
+  } else if(op.type==='route'){
+    if(typeof op.id!=='string'||!op.id||!Array.isArray(op.points)||
+      !op.points.every(p=>Array.isArray(p)?p.length===2&&finite(...p):p&&finite(p.x,p.y)))
+      throw Error('Invalid edge route')
+    next.edgeRoutes[op.id]=structuredClone(op.points)
   } else {
     throw new Error('Unknown layout operation: ' + op.type)
   }
@@ -125,7 +158,16 @@ export function applyLayout(layout, op) {
 
 export function semanticEdit(mode, fsm, edit) {
   if (mode !== 'draft') return { ok: false, reason: 'draftモードでのみ意味編集できます。', fsm }
-  const transitions = (fsm.transitions || []).map(t => t.id === edit.id ? { ...t, ...edit.patch } : t)
+  const target=(fsm.transitions||[]).find(t=>t.id===edit?.id),patch=edit?.patch
+  const fields=new Set(['from','to','event','guard','priority','action','timing'])
+  if(!target||!patch||typeof patch!=='object'||Array.isArray(patch)||
+    Object.keys(patch).some(k=>!fields.has(k))||
+    Object.entries(patch).some(([k,v])=>k==='priority'?(v!==null&&!Number.isSafeInteger(v)):
+      k==='from'||k==='to'?!(fsm.states||[]).some(s=>s.id===v):v!==null&&typeof v!=='string'))
+    return {ok:false,reason:'遷移または変更フィールドが不正です。',fsm}
+  const clean={...patch}
+  if(typeof clean.guard==='string'&&!clean.guard.trim())clean.guard=null
+  const transitions = (fsm.transitions || []).map(t => t.id === edit.id ? { ...t, ...clean } : t)
   return { ok: true, draft: true, fsm: { ...fsm, transitions } }
 }
 
@@ -136,11 +178,14 @@ export function deleteImpact(fsm, target) {
       anchors: [...(transitions.find(t => t.id === target.id)?.anchors || [])] }
   }
   const edges = transitions.filter(t => t.from === target.id || t.to === target.id).map(t => t.id)
-  return { target, edges, anchors: [] }
+  const anchors=new Set((fsm.states||[]).find(s=>s.id===target.id)?.anchors||[])
+  for(const t of transitions)if(edges.includes(t.id))for(const a of t.anchors||[])anchors.add(a)
+  return { target, edges, anchors:[...anchors] }
 }
 
 export function requestDelete(mode, fsm, target) {
   if (mode !== 'draft') return { ok: false, reason: 'draftモードでのみ削除できます。' }
+  if(!tableRow(fsm,target))return {ok:false,reason:'削除対象が見つかりません。'}
   return { ok: true, requiresConfirm: true, impact: deleteImpact(fsm, target) }
 }
 

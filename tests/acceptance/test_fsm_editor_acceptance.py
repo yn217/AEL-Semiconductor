@@ -121,23 +121,18 @@ class Gui73(unittest.TestCase):
         self.assertEqual(out.returncode, 0, out.stderr[-800:])
         self.assertIn(case + ': PASS', out.stdout)
 
-    @unittest.expectedFailure
     def test_gui_73_01_priority_shortage_and_layout_keeps_ids(self):
         self.run_browser('GUI-73-01')
 
-    @unittest.expectedFailure
     def test_gui_73_02_version_change_and_late_response(self):
         self.run_browser('GUI-73-02')
 
-    @unittest.expectedFailure
     def test_gui_73_03_source_links_and_history(self):
         self.run_browser('GUI-73-03')
 
-    @unittest.expectedFailure
     def test_gui_73_04_sizes_themes_scales(self):
         self.run_browser('GUI-73-04')
 
-    @unittest.expectedFailure
     def test_gui_73_05_dom_matches_api(self):
         self.run_browser('GUI-73-05')
 
