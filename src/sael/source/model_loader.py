@@ -2093,9 +2093,12 @@ class Model:
             # coordinates even when another section of the file was edited.
             # If its lines moved, only a unique exact text match is accepted.
             verify_span = art in self.stale and self.records[art].get("artifactKind") == "spec"
-            result = resolve(source, r, search=relocate, verify_span=verify_span)
+            cached = getattr(self, "_range_search_results", {}).get(rid)
+            if cached is not None:
+                source.check_cached_path()
+            result = cached if relocate and cached is not None else resolve(source, r, search=relocate, verify_span=verify_span)
             if verify_span and result["status"] != "resolved":
-                result = resolve(source, r, search=True)
+                result = cached if cached is not None else resolve(source, r, search=True)
             if result["status"] != "resolved" or (art in self.stale and not (relocate or verify_span)):
                 if result["status"] == "ambiguous":
                     self.ambiguous_anchors.add(rid)
@@ -2182,6 +2185,8 @@ class Model:
         the normal diagnostics. No source handle survives this pass.
         """
         from resolver import resolve
+        from sael.core.range_search_batch import search_single_line
+        self._range_search_results = {}
         groups = defaultdict(list)
         for r in self.by_kind["Anchor"]:
             art = r["artifact"]
@@ -2213,6 +2218,32 @@ class Model:
                     if result["status"] == "resolved":
                         self.resolved.add(anchor["id"])
                         self.anchor_spans[anchor["id"]] = result["span"]
+
+        # Only the same stale artifacts that check_anchor permits searching
+        # enter this pass. Multiline and oversized batches retain its fallback.
+        searches = defaultdict(list)
+        for r in self.by_kind["Anchor"]:
+            art = r["artifact"]
+            if (r["id"] in self.resolved or r["anchorKind"] != "range" or
+                    r["locator"]["type"] != "range" or art not in self.stale or art not in self.sources):
+                continue
+            kind = self.records.get(art, {}).get("artifactKind")
+            if kind == "spec" or (kind == "rtl" and self.sources[art].stamp[2] <= 1024 * 1024
+                                  and self.range_anchor_counts.get(art, 0) <= 256):
+                searches[art].append(r)
+        for art, anchors in searches.items():
+            for start in range(0, len(anchors), 4096):
+                if cancel_event is not None and cancel_event.is_set():
+                    raise source_index.IndexCancelled("project indexing canceled")
+                if len(self._range_search_results) >= 65536:
+                    break
+                try:
+                    size = min(4096, 65536 - len(self._range_search_results))
+                    results = search_single_line(self.sources[art], anchors[start:start + size], cancel_event)
+                except ValueError:
+                    # Preserve per-anchor diagnostics for unsupported windows.
+                    continue
+                self._range_search_results.update(results)
 
     def check_trace(self, r):
         rid, rel = r["id"], r["relation"]

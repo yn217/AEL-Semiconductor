@@ -1,0 +1,168 @@
+"""Bounded equivalent of resolver.resolve(search=True) for single-line ranges.
+
+Unsupported ranges and oversized batches are left to the normal resolver.
+The caller must retain the original snapshot and stale-artifact diagnostics.
+"""
+from collections import deque
+from hashlib import sha256
+import re
+
+from sael.core import resolver
+from sael.source import source_index
+
+
+def search_single_line(source, anchors, cancel_event=None):
+    """Return results for supported anchors, or {} when a budget is exceeded.
+
+    Known text uses exact substring matching, including the SV code mask.
+    Without known text the legacy resolver hashes the original column range
+    on each line. Both cases retain at most two matches, as resolve does.
+    """
+    if len(anchors) > 4096 or source.stamp[2] > 64 * 1024 * 1024:
+        return {}
+    sv = source.path.suffix.lower() in ('.sv', '.svh')
+    known, unknown, entries, labels = {}, {}, {}, set()
+    total = 0
+    with resolver._lock:
+        remembered = {a['locator']['textHash']: resolver._known.get(a['locator']['textHash'])
+                      for a in anchors}
+    for i, anchor in enumerate(anchors):
+        if i % 256 == 0 and cancel_event is not None and cancel_event.is_set():
+            raise source_index.IndexCancelled('Anchor relocation canceled')
+        span = anchor['snapshot']['span']
+        if (anchor['locator']['type'] != 'range' or span['startLine'] != span['endLine']
+                or span['startLine'] < 1 or span['startColumn'] < 1
+                or span['endColumn'] <= span['startColumn']
+                or anchor['snapshot']['contentHash'] in (source.hash, source.lf_hash)):
+            continue
+        digest = anchor['locator']['textHash']
+        old = remembered[digest]
+        label = resolver._sv.match(old) if sv and old else None
+        label = label[0] if label else None
+        if label:
+            labels.add(label)
+        if old:
+            if '\n' in old:
+                continue
+            if old not in known:
+                total += len(old)
+                known[old] = []
+            known[old].append(anchor['id'])
+        else:
+            key = (span['startColumn'], span['endColumn'])
+            unknown.setdefault(key, {}).setdefault(digest, []).append(anchor['id'])
+        entries[anchor['id']] = (span['startLine'], label)
+    hash_bytes = source.lines * sum(min(4 * (right - left), source.stamp[2]) for left, right in unknown)
+    if (total > 262144 or source.lines * (len(unknown) + len(labels)) > 2_000_000
+            or hash_bytes > 512 * 1024 * 1024):
+        return {}
+    if not entries:
+        return {}
+
+    # Aho–Corasick, with terminal links instead of copied suffix lists.
+    edges, fail, terminal, nearest = [{}], [0], [None], [0]
+    for index, needle in enumerate(known):
+        if index % 256 == 0 and cancel_event is not None and cancel_event.is_set():
+            raise source_index.IndexCancelled('Anchor relocation canceled')
+        node = 0
+        for char in needle:
+            child = edges[node].get(char)
+            if child is None:
+                child = len(edges)
+                edges[node][char] = child
+                edges.append({}); fail.append(0); terminal.append(None); nearest.append(0)
+            node = child
+        terminal[node] = needle
+    queue = deque(edges[0].values())
+    for node in queue:
+        nearest[node] = node if terminal[node] is not None else 0
+    while queue:
+        node = queue.popleft()
+        for char, child in edges[node].items():
+            queue.append(child)
+            fallback = fail[node]
+            while fallback and char not in edges[fallback]:
+                fallback = fail[fallback]
+            fail[child] = edges[fallback].get(char, 0)
+            nearest[child] = child if terminal[child] is not None else nearest[fail[child]]
+    starts = re.compile('[' + re.escape(''.join(edges[0])) + ']') if known else None
+    # Identical searches share their two results even when thousands of
+    # anchors refer to the same text.
+    matches = {}
+    for ids in list(known.values()) + [ids for group in unknown.values() for ids in group.values()]:
+        hits = []
+        for aid in ids:
+            matches[aid] = hits
+    nonempty_lines, changed_labels = set(), set()
+    wanted_lines = {line for line, label in entries.values() if not label}
+    label_tokens = set(labels)
+    outputs = 0
+    in_comment = False
+    with source.path.open('rb') as stream:
+        source.check(stream)
+        for line in range(1, source.lines + 1):
+            if line % 256 == 1 and cancel_event is not None and cancel_event.is_set():
+                raise source_index.IndexCancelled('Anchor relocation canceled')
+            raw = stream.readline(source_index.LIMIT + 1)
+            if len(raw) > source_index.LIMIT:
+                raise ValueError('Anchor window exceeds 1 MiB')
+            original = raw.removesuffix(b'\n').removesuffix(b'\r').decode('utf8')
+            code, in_comment = resolver._code(original, in_comment) if sv else (original, False)
+            if line in wanted_lines and code.strip():
+                nonempty_lines.add(line)
+            if label_tokens:
+                found = {label for label in label_tokens if label in code}
+                changed_labels.update(found)
+                label_tokens.difference_update(found)
+            for (left, right), by_digest in unknown.items():
+                span = dict(startColumn=left, endColumn=right)
+                text = resolver._extract([original], span)
+                if not text:
+                    continue
+                ids = by_digest.get(sha256(text.encode()).hexdigest(), ())
+                if not ids:
+                    continue
+                first_text = original[left - 1:]
+                offset = len(first_text) - len(first_text.lstrip())
+                column = left - 1 + offset
+                if sv and (not code.strip() or first_text.strip() and
+                           code[column:column + 1] != first_text[offset:offset + 1]):
+                    continue
+                hits = matches[ids[0]]
+                if len(hits) < 2:
+                    hits.append(resolver._span(line, left, line, right))
+            if not starts:
+                continue
+            node = pos = 0
+            while pos < len(original):
+                if pos % 65536 == 0 and cancel_event is not None and cancel_event.is_set():
+                    raise source_index.IndexCancelled('Anchor relocation canceled')
+                if node == 0:
+                    start = starts.search(original, pos)
+                    if not start:
+                        break
+                    pos = start.start()
+                char = original[pos]
+                while node and char not in edges[node]:
+                    node = fail[node]
+                node = edges[node].get(char, 0)
+                pos += 1
+                output = nearest[node]
+                while output:
+                    outputs += 1
+                    if outputs > 2_000_000:
+                        source.check(stream)
+                        return {}
+                    needle = terminal[output]
+                    start = pos - len(needle)
+                    token = len(needle) - len(needle.lstrip())
+                    if not sv or token < len(needle) and code[start + token:start + token + 1] == needle[token:token + 1]:
+                        hits = matches[known[needle][0]]
+                        if len(hits) < 2:
+                            hits.append(resolver._span(line, start + 1, line, pos + 1))
+                    output = nearest[fail[output]]
+        source.check(stream)
+    return {aid: resolver._result('ambiguous' if len(found) > 1 else 'resolved' if found else
+                                  'changed' if (label in changed_labels if label else line0 in nonempty_lines)
+                                  else 'missing', found)
+            for aid, (line0, label) in entries.items() for found in [matches[aid]]}
