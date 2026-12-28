@@ -180,6 +180,37 @@ class AuthoringModelTests(unittest.TestCase):
         self.assertEqual(result['pipeline'], {'completed': list(a.STAGES[:7]), 'pendingStage': 'independent_review'})
         self.assertEqual((result['state'], result['published']), ('awaiting_review', False))
 
+    def _reviewed_run(self, reviews=None, references=None):
+        units = [dict(id='u1', fetched=True, digest='h', snapshotId='s', profileId='default')]
+        drafts = [dict(draft(), id='D-' + key, chapterKey=key, requirementCandidates=[], decisions=[])
+                  for key in a.CHAPTER_TEMPLATE]
+        accepted = {key: {'state': 'awaiting_human_review', 'missingReviewers': [], 'autoApproved': False}
+                    for key in a.CHAPTER_TEMPLATE}
+        return a.evaluate_harness(plan(), units, drafts, snapshot_id='s', profile_id='default',
+                                  reviews=accepted if reviews is None else reviews, references=references)
+
+    def test_harness_reaches_human_review_after_accepted_independent_reviews(self):
+        result = self._reviewed_run()
+        self.assertEqual(result['pipeline'], {'completed': list(a.STAGES[:9]), 'pendingStage': 'human_review'})
+        self.assertEqual((result['state'], result['published'], result['diagnostics']), ('awaiting_review', False, []))
+
+    def test_partial_independent_review_stays_pending(self):
+        reviews = {key: {'state': 'partial', 'missingReviewers': ['B'], 'autoApproved': False}
+                   for key in a.CHAPTER_TEMPLATE}
+        result = self._reviewed_run(reviews)
+        self.assertEqual(result['pipeline']['pendingStage'], 'independent_review')
+        self.assertEqual((result['state'], result['diagnostics']), ('awaiting_review', []))
+
+    def test_auto_approved_review_and_cyclic_reference_block_harness(self):
+        reviews = {key: {'state': 'awaiting_human_review', 'missingReviewers': [], 'autoApproved': True}
+                   for key in a.CHAPTER_TEMPLATE}
+        result = self._reviewed_run(reviews)
+        self.assertEqual(result['state'], 'blocked')
+        self.assertTrue(any('independent review state' in e for e in result['diagnostics']))
+        result = self._reviewed_run(references={'scope': ['interface'], 'interface': ['scope']})
+        self.assertEqual(result['state'], 'blocked')
+        self.assertTrue(any('cyclic chapter reference' in e for e in result['diagnostics']))
+
     def test_duplicate_chapter_draft_blocks_harness(self):
         units = [dict(id='u1', fetched=True, digest='h', snapshotId='s', profileId='default')]
         first = dict(draft(), id='D-scope', chapterKey='scope', requirementCandidates=[], decisions=[])

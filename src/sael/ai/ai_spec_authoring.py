@@ -575,8 +575,15 @@ def apply_source_diff(diff, approvals):
     return {"applied": approved, "diffId": diff["id"], "scope": "sidecar"}
 
 
-def evaluate_harness(plan, source_units, drafts, *, snapshot_id, profile_id):
-    """Evaluate a pinned candidate package without publishing or approving it."""
+PENDING_STAGES = ('independent_review', 'human_review')
+
+
+def evaluate_harness(plan, source_units, drafts, *, snapshot_id, profile_id, reviews=None, references=None):
+    """Evaluate a pinned candidate package without publishing or approving it.
+
+    reviews: {chapterKey: integrate_reviews result}; missing or partial reviews leave the run pending.
+    references: {chapterKey: [target chapterKey, ...]} for the cross-chapter check.
+    """
     units, drafts = list(source_units), list(drafts)
     inventory = inventory_status(units)
     source_index = {u['id']: u for u in units}
@@ -629,6 +636,22 @@ def evaluate_harness(plan, source_units, drafts, *, snapshot_id, profile_id):
         for draft in chapters.values():
             errors.extend(validate_chapter_draft(draft))
 
+    def independent_review_stage():
+        for key in chapters:
+            record = (reviews or {}).get(key)
+            if record is None or record.get('missingReviewers'):
+                raise RuntimeError(f'{key}: awaiting independent review')
+            if record.get('state') != 'awaiting_human_review' or record.get('autoApproved') is not False:
+                errors.append(f"{key}: independent review state {record.get('state')!r} is not accepted")
+
+    def cross_chapter_check_stage():
+        resolution = resolve_cross_references(references or {})
+        errors.extend(f'{key}: cyclic chapter reference awaits approval' for key in resolution['cyclicChapters'])
+        errors.extend(f'unknown chapter reference: {ref}' for ref in resolution['unknownReferences'])
+
+    def human_review_stage():
+        raise RuntimeError('awaiting human review')
+
     pipeline = run_stages({
         'inventory': inventory_stage,
         'chapter_assignment': chapter_assignment_stage,
@@ -637,8 +660,11 @@ def evaluate_harness(plan, source_units, drafts, *, snapshot_id, profile_id):
         'decision_tbd_split': decision_tbd_split_stage,
         'chapter_generation': chapter_generation_stage,
         'reference_type_check': reference_type_check_stage,
+        'independent_review': independent_review_stage,
+        'cross_chapter_check': cross_chapter_check_stage,
+        'human_review': human_review_stage,
     })
-    if pipeline['error'] not in (None, 'no handler registered'):
+    if pipeline['error'] not in (None, 'no handler registered') and pipeline['failedStage'] not in PENDING_STAGES:
         errors.append(f"{pipeline['failedStage']}: {pipeline['error']}")
     judgements = judge_all_chapters(chapters, set(source_index))
     for chapter in judgements['chapters']:
