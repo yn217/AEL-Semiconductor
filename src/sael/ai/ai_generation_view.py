@@ -98,6 +98,11 @@ def _queue_results(model, targets):
         return results, {"state": "available" if seen else "empty"}
 
 
+def _spec_anchor(model, ref):
+    return (model.records.get(ref, {}).get("kind") == "Anchor"
+            and model.records.get(model.records[ref].get("artifact"), {}).get("artifactKind") == "spec")
+
+
 def page(model, requirement_id, offset=0, limit=100):
     if type(offset) is not int or offset < 0 or type(limit) is not int or not 1 <= limit <= 100:
         raise ValueError("Invalid generation window")
@@ -106,9 +111,13 @@ def page(model, requirement_id, offset=0, limit=100):
         raise ValueError("Requirement not found")
     anchors = [a for a in req.get("sourceAnchors", [])
                if model.records.get(a, {}).get("kind") == "Anchor"]
-    obligations = [dict(o, sourceAnchorRefs=anchors) for o in model.by_kind.get("VerificationObligation", [])
-                   if o.get("requirementId") == requirement_id and o.get("profileId") == model.profile
-                   and o.get("lifecycle") != "deprecated"]
+    own_anchors = {}
+    obligations = []
+    for o in model.by_kind.get("VerificationObligation", []):
+        if o.get("requirementId") != requirement_id or o.get("profileId") != model.profile or o.get("lifecycle") == "deprecated":
+            continue
+        own_anchors[o["id"]] = [a for a in o.get("sourceAnchorRefs") or [] if _spec_anchor(model, a)]
+        obligations.append(dict(o, sourceAnchorRefs=own_anchors[o["id"]]))
     obligation_ids = {o["id"] for o in obligations}
     cases = []
     for case in model.by_kind.get("InteractionCase", []):
@@ -137,11 +146,12 @@ def page(model, requirement_id, offset=0, limit=100):
         targets.append(dict(targetKey=dict(obligationId=ob, profileId=profile, caseId=case,
                                            expectationId=expectation, viewpointVersion=version),
                             viewpoint=row["viewpoint"], state=row["state"], reason=row["reason"],
-                            specAnchors=anchors, specText=req.get("statement", "")))
+                            specAnchors=own_anchors.get(ob, []), specText=req.get("statement", "")))
     window = targets[offset:offset + limit]
     results, queue = _queue_results(model, window)
     return dict(targets=window, total=len(targets),
                 nextOffset=offset + limit if offset + limit < len(targets) else None,
-                unresolved=split["unresolved"], proposals=split["proposals"],
+                unresolved=split["unresolved"],
+                proposals=[dict(p, obligationRef=p.get("obligationRef")) for p in split["proposals"]],
                 mergeCandidates=split["mergeCandidates"], results=results, queue=queue,
                 executionAvailable=False)

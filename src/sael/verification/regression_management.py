@@ -36,8 +36,11 @@ class Regression:
         self.manifests = {}
 
     def queue(self):
-        started = {a["targetKey"] for a in self.attempts}
-        return [k for k in self.targets if k not in started]
+        latest = {}
+        for a in self.attempts:
+            latest[a["targetKey"]] = a
+        return [k for k in self.targets
+                if k not in latest or latest[k]["executionStatus"] == "not_run"]
 
     def start_attempt(self, key, retry_of=None, now=None):
         if key not in self.targets:
@@ -64,8 +67,12 @@ class Regression:
     def import_manifest(self, manifest):
         if not isinstance(manifest, dict):
             raise ValueError("manifest must be an object")
-        if manifest.get("snapshotId", self.plan["snapshotId"]) != self.plan["snapshotId"]:
+        if "snapshotId" not in manifest or "revision" not in manifest:
+            raise ValueError("manifest snapshotId and revision required")
+        if manifest["snapshotId"] != self.plan["snapshotId"]:
             raise Conflict("manifest snapshot differs from plan")
+        if manifest["revision"] != self.plan["revision"]:
+            raise Conflict("manifest revision differs from plan")
         if "profileId" in manifest and "profileRefs" in self.plan and manifest["profileId"] not in self.plan["profileRefs"]:
             raise Conflict("manifest profile differs from plan")
         run_id = manifest.get("runId")

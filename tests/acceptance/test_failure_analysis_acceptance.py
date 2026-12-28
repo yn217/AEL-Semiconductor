@@ -165,6 +165,28 @@ class AcceptanceTest(unittest.TestCase):
                          {(l["kind"], l["ref"]) for l in links["backward"]})
         self.assertIn(("log", "L1"), {(l["kind"], l["ref"]) for l in links["forward"]})
 
+    def test_at03_view_carries_links_for_reported_fail(self):
+        fail = dict(SB, id="F1", runId="R1", snapshotId="S1", profileId="P", provenance="tool")
+        view = fa.build_view(dict(SESSION, id="D1"), [fail], [], [])
+        links = view["reportedFailures"][0]["navigation"]
+        self.assertIn(("log", "L1"), {(l["kind"], l["ref"]) for l in links["forward"]})
+        self.assertEqual(links["backward"][0]["failure"], dict(runId="R1", checkpointRef="CP-SB"))
+
+    def test_at03_fault_prior_run_history_has_no_links(self):
+        prior = dict(SB, id="F0", runId="R0", snapshotId="S1", profileId="P", provenance="tool")
+        fail = dict(SB, id="F1", runId="R1", snapshotId="S1", profileId="P", provenance="tool")
+        view = fa.build_view(dict(SESSION, id="D1"), [prior, fail], [], [])
+        self.assertEqual(len(view["priorRunFailures"]), 1)
+        self.assertNotIn("navigation", view["priorRunFailures"][0])
+
+    # 未実装: 原文・コードのanchor契約が未確定(docs/19/89)のため、FAILから原文・コードへの経路はない
+    @unittest.expectedFailure
+    def test_at03_source_and_code_navigation_not_implemented(self):
+        fail = dict(SB, sourceAnchorRefs=["SRC-1"], codeRefs=["rtl/top.sv:10"])
+        links = fa.navigation_links(fa.restore_failure(fail, "R1"))
+        self.assertEqual({l["kind"] for l in links["forward"]} & {"source", "code"}, {"source", "code"})
+        self.assertEqual({l["kind"] for l in links["backward"]} & {"source", "code"}, {"source", "code"})
+
     # --- V62-AT-05: not_run / DEMO excluded
     def test_at05_synthetic_blocked(self):
         for prov in ("synthetic", "demo"):
