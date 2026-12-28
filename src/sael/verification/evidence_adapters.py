@@ -60,26 +60,65 @@ def normalize_coverage(report, snapshot_id, profile_id):
 ADAPTERS = {COVERAGE: normalize_coverage, 'formal': normalize_formal, 'uvm': normalize_uvm}
 
 
-def _record(kind, report):
-    digest = hashlib.sha256(json.dumps(report, sort_keys=True, ensure_ascii=False).encode('utf-8')).hexdigest()
-    return dict(inputDigest=digest, unsupported=list(UNSUPPORTED[kind]), classification=dict(CLASSIFICATION))
+def _digest(report):
+    return hashlib.sha256(json.dumps(report, sort_keys=True, ensure_ascii=False).encode('utf-8')).hexdigest()
 
 
-def register_reports(reports, snapshot_id, profile_id):
-    """Route each report to the adapter for its kind; entries are never merged across tool/profile."""
+def _countable(provenance):
+    return isinstance(provenance, str) and bool(provenance.strip()) and provenance.strip().lower() not in UNCOUNTED_PROVENANCE
+
+
+def _record(kind, report, digest, run_id, runs):
+    """Common evidence record shared by UVM, coverage and formal entries (target version, input, scope, EvidenceRun state)."""
+    if runs is None:
+        evidence_run = 'not_checked'
+    elif run_id is None:
+        evidence_run = 'no_run_id'
+    elif not runs.get(run_id):
+        evidence_run = 'no_evidence_run'
+    elif len(runs[run_id]) > 1:
+        evidence_run = 'ambiguous'
+    else:
+        evidence_run = runs[run_id][0]
+    unsupported = list(UNSUPPORTED[kind]) + ([] if run_id else ['dedup_without_run_id'])
+    return dict(kind=kind, runRef=run_id, tool=report.get('tool'), toolVersion=report.get('toolVersion'),
+                sourceProvenance=report.get('provenance'), countable=_countable(report.get('provenance')),
+                inputDigest=digest, evidenceRun=evidence_run, unsupported=unsupported,
+                classification=dict(CLASSIFICATION))
+
+
+def register_reports(reports, snapshot_id, profile_id, runs=None):
+    """Route each report to its kind's adapter, never merging across tool/profile.
+
+    A report with the same runId and identical input digest is a duplicate and is skipped; a different
+    digest under the same runId is rejected. Without a runId nothing is deduplicated. `runs` maps a
+    runId to the states of the EvidenceRuns with that ID; it is only looked up, never changed.
+    """
     registered = {kind: [] for kind in ADAPTERS}
-    rejected = []
+    rejected, duplicates, seen = [], [], {}
     for index, report in enumerate(reports if isinstance(reports, list) else []):
         kind = report.get('kind') if isinstance(report, dict) else None
         adapter = ADAPTERS.get(kind)
         if adapter is None:
             rejected.append(dict(index=index, kind=kind, reason='unknown_report_kind'))
             continue
+        digest = _digest(report)
+        run_id = report.get('runId') if isinstance(report.get('runId'), str) and report['runId'] else None
+        key = (kind, run_id)
+        if run_id is not None and key in seen:
+            if seen[key] == digest:
+                duplicates.append(dict(index=index, kind=kind, runId=run_id, inputDigest=digest))
+            else:
+                rejected.append(dict(index=index, kind=kind, reason='conflicting_content_for_run'))
+            continue
         try:
             entry = adapter(report, snapshot_id, profile_id)
-            entry['record'] = _record(kind, report)
-            registered[kind].append(entry)
         except ValueError as error:
             rejected.append(dict(index=index, kind=kind, reason=str(error)))
+            continue
+        if run_id is not None:
+            seen[key] = digest
+        entry['record'] = _record(kind, report, digest, run_id, runs)
+        registered[kind].append(entry)
     return dict(snapshotId=snapshot_id, profileId=profile_id, registered=registered, rejected=rejected,
-                merged=False)
+                duplicates=duplicates, merged=False)

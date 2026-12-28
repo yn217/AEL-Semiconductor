@@ -138,7 +138,8 @@ def _normalize(entry):
         acceptance = 'falsified'
     provenance = entry.get('provenance')
     result = dict(taskRef=entry.get('taskRef'), propertyRef=entry.get('propertyRef'), toolStatus=raw,
-                  normalizedStatus=status, proofScope=scope, depth=depth, acceptance=acceptance,
+                  normalizedStatus=status, method=_ref(entry.get('method')), proofScope=scope, depth=depth,
+                  acceptance=acceptance,
                   blocking=blocking, incomplete=incomplete, diagnostics=diagnostics,
                   blackboxes=list(entry.get('blackboxes') or []),   # FORM-D04: limits of the guarantee stay visible
                   coverReached=cover, vacuous=vacuous,
@@ -195,9 +196,13 @@ def normalize_report(report, snapshot_id, profile_id):
         except ValueError as error:
             rejected.append(dict(index=index, taskRef=entry.get('taskRef'), reason=str(error)))
     counted = [r for r in results if r['countable']]
-    summary = {}
+    summary, by_method = {}, {}
     for result in counted:
         summary[result['normalizedStatus']] = summary.get(result['normalizedStatus'], 0) + 1
+        method = result['method'] or 'unspecified'
+        by_method.setdefault(method, {})
+        by_method[method][result['normalizedStatus']] = by_method[method].get(result['normalizedStatus'], 0) + 1
     return dict(kind=KIND, snapshotId=snapshot_id, profileId=profile_id, tool=report.get('tool'),
-                results=results, rejected=rejected, counts=summary, notCounted=len(results) - len(counted),
+                results=results, rejected=rejected, counts=summary, countsByMethod=by_method,
+                notCounted=len(results) - len(counted),
                 verified=False)  # a report is a tool claim, not independently checked proof

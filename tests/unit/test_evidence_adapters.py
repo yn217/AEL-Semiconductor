@@ -101,6 +101,62 @@ class AdapterTests(unittest.TestCase):
         self.assertFalse(normalize_coverage(dict(cov(), provenance='DEMO'), 'S', 'default')['countable'])
         self.assertFalse(normalize_coverage({k: v for k, v in cov().items() if k != 'provenance'}, 'S', 'default')['countable'])
 
+    def test_same_run_and_digest_is_skipped_and_different_content_is_rejected(self):
+        out = register_reports([cov(runId='R'), cov(runId='R'), cov(runId='R', tool='cov-b')], 'S', 'default')
+        self.assertEqual(len(out['registered']['coverage']), 1)
+        self.assertEqual(len(out['duplicates']), 1)
+        self.assertEqual(out['rejected'][0]['reason'], 'conflicting_content_for_run')
+
+    def test_report_without_run_id_is_not_deduplicated_and_says_so(self):
+        out = register_reports([cov(), cov()], 'S', 'default')
+        self.assertEqual(len(out['registered']['coverage']), 2)
+        self.assertEqual(out['duplicates'], [])
+        self.assertIn('dedup_without_run_id', out['registered']['coverage'][0]['record']['unsupported'])
+
+    def test_evidence_run_state_is_looked_up_without_changing_countability(self):
+        runs = {'R': ['current'], 'A': ['current', 'stale']}
+        out = register_reports([cov(runId='R'), cov(runId='X'), cov(runId='A'), cov()], 'S', 'default', runs=runs)
+        states = [r['record']['evidenceRun'] for r in out['registered']['coverage']]
+        self.assertEqual(states, ['current', 'no_evidence_run', 'ambiguous', 'no_run_id'])
+        self.assertTrue(out['registered']['coverage'][0]['record']['countable'])
+
+    def test_uvm_demo_provenance_is_not_counted_in_common_record(self):
+        uvm = dict(kind='uvm', snapshotId='S', profileId='default', runId='R', runState='completed', log='',
+                   provenance='demo')
+        record = register_reports([uvm], 'S', 'default')['registered']['uvm'][0]['record']
+        self.assertFalse(record['countable'])
+        self.assertEqual(record['sourceProvenance'], 'demo')
+
+    def test_formal_entries_are_grouped_by_method(self):
+        method = dict(FORMAL['results'][0], method='bmc')
+        report = dict(FORMAL, results=[method, dict(FORMAL['results'][0], toolStatus='timeout')])
+        formal = register_reports([report], 'S', 'default')['registered']['formal'][0]
+        self.assertEqual(formal['results'][0]['method'], 'bmc')
+        self.assertIsNone(formal['results'][1]['method'])
+        self.assertEqual(formal['countsByMethod'], {'bmc': {'proven': 1}, 'unspecified': {'timeout': 1}})
+
+    def test_record_file_is_written_inside_project_only(self):
+        import sael
+        import model_loader
+        root = Path(__file__).resolve().parents[2]
+        with TemporaryDirectory() as tmp:
+            project = Path(tmp) / 'fifo'
+            shutil.copytree(root / 'examples/sync_fifo', project)
+            model = model_loader.load(project)
+            (project / 'reports.json').write_text(json.dumps([dict(cov(), snapshotId=model.snapshot_id,
+                                                                    profileId=model.profile)]), encoding='utf8')
+            base = ['--project', str(project), 'evidence', 'normalize', 'reports.json']
+            result, code = sael.execute(sael.parse(base + ['--output', 'record.json']))
+            self.assertEqual(code, 0)
+            saved = json.loads((project / 'record.json').read_text(encoding='utf8'))
+            self.assertEqual(saved['record'], 'record.json')
+            self.assertIn('--output record.json', saved['reproduceCommand'])
+            with self.assertRaises(ValueError):
+                sael.execute(sael.parse(base + ['--output', '../escape.json']))
+            with self.assertRaises(ValueError):
+                sael.execute(sael.parse(base + ['--output', 'reports.json']))
+            self.assertFalse((Path(tmp) / 'escape.json').exists())
+
 
 if __name__ == '__main__':
     unittest.main()
