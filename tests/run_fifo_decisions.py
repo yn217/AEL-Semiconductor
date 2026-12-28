@@ -3,6 +3,7 @@ import argparse
 from hashlib import sha256
 import io
 import json
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -182,6 +183,22 @@ def baseline_passed(rows, observed, output, exit_code):
             and not any(line.startswith(('FAIL ', '%Error')) for line in lines))
 
 
+def antecedent_coverage(path):
+    """Keep raw Verilator counters with their digest for independent inspection."""
+    from run_fifo_sim import coverage_counts
+    if not path.is_file():
+        return dict(passed=False, error='SVA coverage file was not produced')
+    raw = path.read_bytes()
+    try:
+        counts = coverage_counts(path)
+    except ValueError as error:
+        return dict(passed=False, error=str(error), rawSha256=sha256(raw).hexdigest(),
+                    rawData=raw.decode('utf8'))
+    unreached = sorted(name for name, count in counts.items() if count == 0)
+    return dict(metric='posedge_antecedent_hits', counts=counts, unreached=unreached,
+                rawSha256=sha256(raw).hexdigest(), rawData=raw.decode('utf8'), passed=not unreached)
+
+
 def compare(report, recorded):
     """List the ways a fresh run differs from a recorded one. Empty means reproduced."""
     differences = []
@@ -197,6 +214,14 @@ def compare(report, recorded):
     for key in ('decisionRows', 'decisionScoreboard'):
         if key in recorded and report.get(key) != recorded[key]:
             differences.append(key + ' differs')
+    if 'svaAntecedentCoverage' in recorded:
+        before = recorded['svaAntecedentCoverage']
+        after = report.get('svaAntecedentCoverage') or {}
+        # Raw counters contain temporary source paths, so compare the measured
+        # values rather than the raw file digest across separate executions.
+        for key in ('metric', 'counts', 'unreached', 'passed'):
+            if before.get(key) != after.get(key):
+                differences.append('svaAntecedentCoverage.' + key + ' differs')
     for label, data in (('recorded', recorded), ('fresh', report)):
         modes = [result['mode'] for result in data.get('results', [])]
         if len(modes) != len(set(modes)):
@@ -240,8 +265,11 @@ def missing_tools(verilator, make):
     return [name for name in (verilator, make) if not shutil.which(name)]
 
 
-def run(verilator, make, make_args=(), sva=False, mutations=False, mutation_ids=None, sva_control=False):
-    sva = sva or sva_control
+def run(verilator, make, make_args=(), sva=False, mutations=False, mutation_ids=None, sva_control=False,
+        sva_coverage=False):
+    if sva_coverage and sva_control:
+        raise ValueError('Run SVA coverage separately from the SVA negative control')
+    sva = sva or sva_control or sva_coverage
     inputs = input_digests(sva)
     basis = decision_basis()
     raw = RTL.read_text(encoding='utf8')
@@ -254,6 +282,7 @@ def run(verilator, make, make_args=(), sva=False, mutations=False, mutation_ids=
     results = []
     decision_rows = []
     decision_board = None
+    coverage_report = None
     with tempfile.TemporaryDirectory(prefix='sael-fifo-decisions-') as tmp:
         base = Path(tmp)
         (base / 'fifo_decision_rows.h').write_text(header(rows), encoding='utf8')
@@ -262,7 +291,10 @@ def run(verilator, make, make_args=(), sva=False, mutations=False, mutation_ids=
         sva_path = base / 'fifo_sva_verilator.sv'
         if sva:
             from run_fifo_sim import prepare_sva
-            prepare_sva(ROOT / 'examples/sync_fifo/verif/fifo_sva.sv', sva_path)
+            if sva_coverage:
+                prepare_sva(ROOT / 'examples/sync_fifo/verif/fifo_sva.sv', sva_path, coverage=True)
+            else:
+                prepare_sva(ROOT / 'examples/sync_fifo/verif/fifo_sva.sv', sva_path)
             if sva_control:
                 text = sva_path.read_text(encoding='utf8')
                 original = 'rst_n && full && wr_en |-> !wr_accept'
@@ -281,6 +313,8 @@ def run(verilator, make, make_args=(), sva=False, mutations=False, mutation_ids=
                                '--top-module', 'sync_fifo']
             if sva:
                 compile_command.extend(['--assert', str(sva_path)])
+            if sva_coverage:
+                compile_command.append('--coverage-user')
             compile_command.extend([str(rtl), str(base / 'fifo_decision.cpp')])
             for command in (compile_command,
                             [make, '-C', str(obj), '-f', 'Vsync_fifo.mk', '-j2', *make_args]):
@@ -290,7 +324,11 @@ def run(verilator, make, make_args=(), sva=False, mutations=False, mutation_ids=
             exe = obj / 'Vsync_fifo'
             if not exe.exists():
                 exe = exe.with_suffix('.exe')
-            proc = subprocess.run([str(exe)], cwd=folder, capture_output=True, text=True, timeout=60)
+            coverage_path = folder / 'fifo_sva_coverage.dat'
+            env = dict(os.environ, SAEL_COVERAGE_FILE=str(coverage_path)) if sva_coverage else None
+            proc = subprocess.run([str(exe)], cwd=folder, capture_output=True, text=True, timeout=60, env=env)
+            if sva_coverage:
+                coverage_report = antecedent_coverage(coverage_path)
             output = proc.stdout + proc.stderr
             if sva_control:
                 passed = proc.returncode != 0 and 'Assertion failed' in output and 'a_full_reject' in output
@@ -311,7 +349,7 @@ def run(verilator, make, make_args=(), sva=False, mutations=False, mutation_ids=
                                               or 'Assertion failed' in line]))
     if inputs != input_digests(sva) or basis != decision_basis():
         raise ValueError('FIFO inputs changed during execution; discard this run')
-    return dict(tool=version, svaEnabled=sva, svaControl=sva_control, inputSha256=inputs,
+    report = dict(tool=version, svaEnabled=sva, svaControl=sva_control, inputSha256=inputs,
                 decisionBasis=basis, decisionRows=decision_rows, makeArgs=list(make_args),
                 decisionScoreboard=decision_board,
                 oracleSha256=sha256(ORACLE.read_bytes()).hexdigest(),
@@ -319,6 +357,10 @@ def run(verilator, make, make_args=(), sva=False, mutations=False, mutation_ids=
                 oracleLfSha256=lf_sha256(ORACLE.read_bytes()), rtlLfSha256=lf_sha256(RTL.read_bytes()),
                 results=results,
                 passed=all(r['passed'] for r in results))
+    if sva_coverage:
+        report['svaAntecedentCoverage'] = coverage_report
+        report['passed'] = report['passed'] and coverage_report['passed']
+    return report
 
 
 ANALYSIS_MODULE = 'unit.test_fifo_analysis_mutations'
@@ -364,6 +406,11 @@ def write_split_logs(report, folder):
     for name, rows in (('normal-operation-log.json', normal), ('fault-operation-log.json', fault)):
         (folder / name).write_text(json.dumps(dict(runId=report.get('platform'), entries=rows),
                                               ensure_ascii=False, indent=2) + '\n', encoding='utf8')
+    if 'svaAntecedentCoverage' in report:
+        coverage = report['svaAntecedentCoverage']
+        (folder / 'sva-antecedent-log.json').write_text(
+            json.dumps(dict(runId=report.get('platform'), coverage=coverage), ensure_ascii=False, indent=2) + '\n',
+            encoding='utf8')
 
 
 def main():
@@ -373,6 +420,8 @@ def main():
     parser.add_argument('--make-arg', action='append', default=[])
     parser.add_argument('--sva', action='store_true', help='Enable adapted SVA assertions')
     parser.add_argument('--sva-control', action='store_true', help='Require the full-reject SVA negative control to fail')
+    parser.add_argument('--sva-coverage', action='store_true',
+                        help='Enable SVA and record separate antecedent hit counters')
     selection = parser.add_mutually_exclusive_group()
     selection.add_argument('--mutations', action='store_true', help='Run all isolated behavioral mutations')
     selection.add_argument('--mutation', action='append', choices=[m[0] for m in MUTATIONS] + ['DATA-ORDER', 'MUT-10'],
@@ -387,6 +436,8 @@ def main():
     parser.add_argument('--review-packet', type=Path,
                         help='Write the fixed expectations for independent human review (not an approval)')
     args = parser.parse_args()
+    if args.sva_coverage and (args.sva_control or args.analysis_only):
+        parser.error('--sva-coverage requires a simulator run without --sva-control')
     if args.analysis_only and (args.compare or args.review_packet):
         parser.error('--compare and --review-packet need a simulator run')
     if not args.analysis_only:
@@ -403,7 +454,8 @@ def main():
     if args.analysis_only:
         report = dict(tool=None, results=[], passed=True)
     else:
-        report = run(args.verilator, args.make, args.make_arg, args.sva, args.mutations, args.mutation, args.sva_control)
+        report = run(args.verilator, args.make, args.make_arg, args.sva, args.mutations, args.mutation,
+                     args.sva_control, args.sva_coverage)
     if args.analysis or args.analysis_only:
         report['analysis'] = run_analysis()
         report['platform'] = report['analysis']['platform']

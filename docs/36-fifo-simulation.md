@@ -164,3 +164,15 @@ SVA の接続と有効性は `--sva-control` で限定確認できる。互換�
 元の SVA と RTL は変更しない。Verilator 5.034 で `u_fifo_sva.a_full_reject` の
 失敗を確認した。[負の対照記録](../evidence/core/fifo-sva-negative-control.json)。
 この実行の成功は故障注入を検出したことを表す。
+
+決定表ランナーから SVA 前件を計測する場合は次を実行する。
+
+```sh
+python tests/run_fifo_decisions.py --sva-coverage --log-dir .sael-cache/fifo-sva-logs \
+  --report .sael-cache/fifo-sva-coverage.json
+```
+
+`--sva-coverage` は基準RTLのみで SVA を有効にし、通常実行ログと別に
+`sva-antecedent-log.json` へ前件のヒット数、未到達項目、原カウンタとそのハッシュを保存する。
+全前件の到達を要求する。`--sva-control` や故障注入とは併用できない。
+計測結果は独立した仕様レビューの承認を表さない。

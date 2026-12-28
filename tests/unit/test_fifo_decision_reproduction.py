@@ -75,6 +75,35 @@ class CompareTests(unittest.TestCase):
         self.assertFalse(decisions.baseline_passed(rows, observed, '\n'.join(lines), 0))
         self.assertFalse(decisions.baseline_passed(rows, observed, '\n'.join(lines), 1))
 
+    def test_sva_coverage_preserves_raw_evidence_and_detects_unreached(self):
+        raw = (ROOT / 'evidence/core/fifo-c143/fifo_sva_coverage.dat').read_bytes()
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'coverage.dat'
+            self.assertFalse(decisions.antecedent_coverage(path)['passed'])
+            path.write_bytes(raw)
+            coverage = decisions.antecedent_coverage(path)
+            self.assertTrue(coverage['passed'])
+            self.assertEqual(len(coverage['counts']), 14)
+            self.assertEqual(coverage['rawSha256'], decisions.sha256(raw).hexdigest())
+            lines = raw.splitlines(keepends=True)
+            index = next(i for i, line in enumerate(lines) if b'c_sael_a_full_reject' in line)
+            lines[index] = lines[index].rsplit(b' ', 1)[0] + b' 0\n'
+            path.write_bytes(b''.join(lines))
+            uncovered = decisions.antecedent_coverage(path)
+            self.assertFalse(uncovered['passed'])
+            self.assertIn('a_full_reject', uncovered['unreached'])
+
+    def test_sva_coverage_has_its_own_log_and_compares_counts(self):
+        coverage = dict(metric='posedge_antecedent_hits', counts={'a_reset': 1}, unreached=[], passed=True)
+        report = dict(self.recorded, svaAntecedentCoverage=coverage)
+        fresh = copy.deepcopy(report)
+        fresh['svaAntecedentCoverage']['counts']['a_reset'] = 2
+        self.assertEqual(decisions.compare(fresh, report), ['svaAntecedentCoverage.counts differs'])
+        with tempfile.TemporaryDirectory() as tmp:
+            decisions.write_split_logs(report, Path(tmp))
+            saved = json.loads((Path(tmp) / 'sva-antecedent-log.json').read_text(encoding='utf8'))
+            self.assertEqual(saved['coverage'], coverage)
+
     def test_digest_accepts_line_endings_only(self):
         data = decisions.ORACLE.read_bytes().replace(b'\r\n', b'\n')
         with tempfile.TemporaryDirectory() as tmp:
