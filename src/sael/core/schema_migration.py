@@ -266,9 +266,13 @@ def _semantic_changes(source_files, staged, steps):
         if old[target] == new.get(target):
             continue
         try:
-            if all(semantics) and all(f(old[target]) == f(new[target]) for f in semantics):
+            pairs = [(f(old[target]), f(new[target])) for f in semantics if f is not None]
+            if not semantics or not all(semantics) or any(a is None or b is None for a, b in pairs):
+                reason = "unknown"
+            elif all(a == b for a, b in pairs):
                 continue
-            reason = "unknown" if not all(semantics) else "changed"
+            else:
+                reason = "changed"
         except Exception:
             reason = "unknown"
         required.append({"approvalId": rid, "target": target, "reason": reason})
