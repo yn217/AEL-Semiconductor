@@ -33,6 +33,13 @@ def draft():
 
 
 class AuthoringModelTests(unittest.TestCase):
+    def test_chapter_citations_must_exist_in_pinned_inventory(self):
+        units = [dict(id="u1", fetched=True, digest="h", snapshotId="s", profileId="default")]
+        chapter = dict(draft(), sourceUnitRefs=["invented"], requirementCandidates=[], decisions=[])
+        result = a.evaluate_harness(plan(), units, [chapter], snapshot_id="s", profile_id="default")
+        self.assertEqual(result["state"], "blocked")
+        self.assertTrue(any("invented not in inventory" in e for e in result["diagnostics"]))
+
     def test_valid_objects(self):
         self.assertEqual(a.validate_plan(plan()), [])
         self.assertEqual(a.validate_chapter_draft(draft()), [])

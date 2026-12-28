@@ -706,6 +706,13 @@ def evaluate_harness(plan, source_units, drafts, *, snapshot_id, profile_id, rev
     def reference_type_check_stage():
         for draft in chapters.values():
             errors.extend(validate_chapter_draft(draft))
+            for ref in draft.get("sourceUnitRefs") or []:
+                unit = source_index.get(ref)
+                if unit is None:
+                    errors.append(f"{draft.get('chapterKey')}: source unit {ref} not in inventory")
+                elif (unit.get("fetched") is not True or not _text(unit.get("digest")) or
+                      (unit.get("snapshotId"), unit.get("profileId")) != (snapshot_id, profile_id)):
+                    errors.append(f"{draft.get('chapterKey')}: source unit {ref} is unavailable or stale")
 
     def independent_review_stage():
         for key in chapters:
