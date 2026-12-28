@@ -597,6 +597,8 @@ class ResponsesAdapter:
                         (expected_origin.scheme, expected_origin.netloc)):
                     raise RuntimeError("provider redirected outside its configured HTTPS origin")
                 raw = response.read(MAX_OUTPUT_BYTES + 1)
+        except security_confidentiality.SendDenied:
+            raise
         except urllib.error.HTTPError as exc:
             if exc.code == 429:
                 raise RuntimeError("provider request failed: rate limited") from exc
