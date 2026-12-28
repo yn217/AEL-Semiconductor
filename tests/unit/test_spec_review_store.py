@@ -7,6 +7,19 @@ from sael.review import spec_review_store as store
 
 
 class SpecReviewStoreTest(unittest.TestCase):
+    def test_mixed_resolved_and_missing_basis_cannot_be_approved(self):
+        from types import SimpleNamespace
+        from unittest import mock
+        model = SimpleNamespace(snapshot_id="s1", profile="p1")
+        ob = dict(expectedBasis=["anc-spec", "anc-missing"])
+        payload = dict(snapshotId="s1", profileId="p1", targetId="REQ-1", targetDigest="d",
+                       kind="source_quality", version=0, action="approve", reason="reviewed",
+                       approvedScope=["source_quality"], key=str(uuid.uuid4()), confirmed=True)
+        with (mock.patch.object(store, "obligation", return_value=ob),
+              mock.patch.object(store, "anchor_basis", return_value=dict(approvable=True, unknownEvidence=["anc-missing"]))):
+            with self.assertRaisesRegex(ValueError, "Resolved source basis required"):
+                store.write(model, payload, "test")
+
     def test_approval_rejects_rtl_only_basis(self):
         from types import SimpleNamespace
         from unittest import mock

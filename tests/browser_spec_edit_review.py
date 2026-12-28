@@ -36,7 +36,8 @@ def main():
             try:
                 with sync_playwright() as pw:
                     executable = os.environ.get("CHROMIUM_EXECUTABLE")
-                    browser = pw.chromium.launch(headless=True, executable_path=executable)
+                    browser = pw.chromium.launch(headless=True, **(
+                        {"executable_path": executable} if executable else {"channel": "msedge"}))
                     try:
                         page = browser.new_page(viewport={"width": 1440, "height": 900})
                         page.goto(f"http://127.0.0.1:{server.server_port}/")
@@ -53,6 +54,28 @@ def main():
                         editor.get_by_label("選択した原文の置換候補").fill("FIFO の仕様候補")
                         details = editor.locator("details").filter(has_text="構造化メモ")
                         details.locator("summary").click()
+                        editor.get_by_text('数値の幅と上下限を確認', exact=True).click()
+                        editor.get_by_label('幅 (bit)', exact=True).fill('8')
+                        editor.get_by_label('符号', exact=True).select_option('unsigned')
+                        editor.get_by_label('幅の単位', exact=True).fill('byte')
+                        editor.get_by_label('上下限の単位', exact=True).fill('byte')
+                        editor.get_by_label('下限', exact=True).fill('0')
+                        editor.get_by_label('上限', exact=True).fill('256')
+                        editor.get_by_role('button', name='境界をプレビュー').click()
+                        expect(editor.get_by_role('button', name='幅欄をプレビュー内容で置換')).to_be_disabled()
+                        editor.get_by_label('上限', exact=True).fill('255')
+                        editor.get_by_role('button', name='境界をプレビュー').click()
+                        expect(editor.get_by_role('button', name='幅欄をプレビュー内容で置換')).to_be_enabled()
+                        if os.environ.get("SAEL_SCREENSHOT_DIR"):
+                            directory = Path(os.environ["SAEL_SCREENSHOT_DIR"])
+                            directory.mkdir(parents=True, exist_ok=True)
+                            editor.get_by_role('button', name='境界をプレビュー').scroll_into_view_if_needed()
+                            page.screenshot(path=str(directory / "spec-numeric-preview-dark.png"))
+                            page.locator('#theme').evaluate('e => e.click()')
+                            page.screenshot(path=str(directory / "spec-numeric-preview-light.png"))
+                        editor.get_by_role('button', name='幅欄をプレビュー内容で置換').click()
+                        expect(editor.get_by_label('数値・単位・幅の値')).to_have_value(
+                            __import__('re').compile('8 bit.*255'))
                         editor.get_by_label("要求 IDの状態").select_option("value")
                         editor.get_by_label("要求 IDの値").fill("REQ-DRAFT")
                         editor.get_by_role("button", name="変換内容を確認").click()
@@ -69,6 +92,20 @@ def main():
                         review = page.locator("dialog[open]").filter(has=page.locator("[data-save-next]"))
                         review.locator("[data-obligation]").first.wait_for()
                         review.locator("[data-action]").select_option("approve")
+                        expect(review.locator("[data-save]")).to_be_disabled()
+                        for check in review.locator('[data-basis-check]').all():
+                            anchor = check.get_attribute('data-basis-check')
+                            review.get_by_role('button', name=anchor + ' を比較').click()
+                            expect(check).to_be_enabled()
+                            check.check()
+                        if os.environ.get("SAEL_SCREENSHOT_DIR"):
+                            directory = Path(os.environ["SAEL_SCREENSHOT_DIR"])
+                            directory.mkdir(parents=True, exist_ok=True)
+                            review.locator('[aria-label="原文根拠"]').evaluate(
+                                'e => { e.scrollTop=0; e.closest("[data-detail]").scrollTop=0 }')
+                            page.screenshot(path=str(directory / "spec-basis-review-dark.png"))
+                            page.locator('#theme').evaluate('e => e.click()')
+                            page.screenshot(path=str(directory / "spec-basis-review-light.png"))
                         review.locator("[data-confirm]").check()
                         expect(review.locator("[data-save]")).to_be_enabled(timeout=15000)
                         with page.expect_response(lambda r: r.request.method == "POST" and

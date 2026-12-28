@@ -179,11 +179,19 @@ export function setupSpecReview(button, {request, snapshot, getRequirement}) {
     }
     const preview = document.createElement('pre')
     preview.setAttribute('aria-label', '原文抜粋')
+    preview.style.cssText='margin:0 0 6px;padding:8px;min-height:2em;white-space:pre-wrap;overflow-wrap:anywhere;background:var(--bar);color:var(--text)'
+    const shownAnchors=new Set(), checkedAnchors=new Set()
+    function updateBasis(){
+      basisLoaded=ob.expectedBasis.length>0&&ob.expectedBasis.every(id=>checkedAnchors.has(id))
+      update()
+    }
     async function excerpt(anchor) {
       const ticket = ++previewGeneration
-      basisLoaded=false
+      shownAnchors.delete(anchor.id);checkedAnchors.delete(anchor.id)
+      const check=sourcePane.querySelector('[data-basis-check="'+CSS.escape(anchor.id)+'"]')
+      if(check){check.disabled=true;check.checked=false}
       el('confirm').checked=false
-      update()
+      updateBasis()
       preview.textContent = '原文取得中…'
       try {
         const span = anchor.span
@@ -201,19 +209,38 @@ export function setupSpecReview(button, {request, snapshot, getRequirement}) {
         const result = await response.json()
         if (ticket === previewGeneration) {
           preview.textContent = result.text
-          basisLoaded=typeof result.text==='string'&&result.text.length>0
-          update()
+          if(typeof result.text==='string'&&result.text.length>0)shownAnchors.add(anchor.id)
+          else {shownAnchors.delete(anchor.id);checkedAnchors.delete(anchor.id)}
+          const box=sourcePane.querySelector('[data-basis-check="'+CSS.escape(anchor.id)+'"]')
+          if(box){box.disabled=!shownAnchors.has(anchor.id);box.checked=checkedAnchors.has(anchor.id)}
+          updateBasis()
         }
       } catch (error) {
-        if (ticket === previewGeneration) preview.textContent = error.message
+        if (ticket === previewGeneration) {
+          preview.textContent = error.message
+          shownAnchors.delete(anchor.id);checkedAnchors.delete(anchor.id)
+          const box=sourcePane.querySelector('[data-basis-check="'+CSS.escape(anchor.id)+'"]')
+          if(box){box.disabled=true;box.checked=false}
+          updateBasis()
+        }
       }
     }
+    sourcePane.append(preview)
     for (const anchor of item.anchors) {
       const inspect = document.createElement('button')
       inspect.textContent = anchor.id + ' を比較'
       inspect.disabled = !anchor.hash
       inspect.onclick = () => excerpt(anchor)
       sourcePane.append(inspect)
+      const label=document.createElement('label'), check=document.createElement('input')
+      check.type='checkbox';check.disabled=true;check.dataset.basisCheck=anchor.id
+      check.onchange=()=>{
+        if(check.checked&&shownAnchors.has(anchor.id))checkedAnchors.add(anchor.id)
+        else {check.checked=false;checkedAnchors.delete(anchor.id)}
+        el('confirm').checked=false;updateBasis()
+      }
+      label.append(check,document.createTextNode(' '+anchor.id+' の原文を確認'))
+      sourcePane.append(label)
       const jump = document.createElement('button')
       jump.textContent = anchor.id + ' · L' + anchor.span.startLine
       jump.onclick = () => {
@@ -224,7 +251,6 @@ export function setupSpecReview(button, {request, snapshot, getRequirement}) {
       }
       sourcePane.append(jump)
     }
-    sourcePane.append(preview)
     renderReviewHistory(detail, ob, {post, snapshot, onCorrect: current => {
       correctionOf = current.version
       el('action').value = current.action || ({approved:'approve', rejected:'reject',

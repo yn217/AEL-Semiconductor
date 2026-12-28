@@ -21,6 +21,12 @@ export function confirmedBulkTargets(targets,checked,commonConfirmed){
   return targets.filter(id=>checked.has(id))
 }
 
+// Each target retains its own evidence references in the bulk preview.
+// Displaying evidence unlocks confirmation without confirming the target.
+export function bulkEvidenceDisplayed(refs,displayed){
+  return Array.isArray(refs)&&refs.length>0&&refs.every(ref=>typeof ref==='string'&&ref.length&&displayed.has(ref))
+}
+
 // A refreshed queue may reorder rows. Restore only the same versioned target.
 export function refreshedReviewIndex(items,previous){
   if(!previous||!Array.isArray(items))return -1
@@ -408,17 +414,40 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
     const ticket=bulkSeq,p={metric:metric.value,members:[...selected.values()],actor:$('[data-actor]').value,
       reason:$('[data-reason]').value,key:crypto.randomUUID()}
     try{const r=await post('bulk-preview',p);if(ticket!==bulkSeq)return
-      bulkToken={...p,previewDigest:r.previewDigest,targets:r.targets};$('[data-bulk-detail]').textContent=JSON.stringify(
-        {targets:r.targets,classification:r.classification,evidence:r.evidence},null,2)
-      evidenceLinks($('[data-bulk-evidence]'),Object.values(r.evidence).flat())
+      bulkToken={...p,previewDigest:r.previewDigest,targets:r.targets}
+      const classification=Object.entries(r.classification||{}).map(([k,v])=>
+        k+' · '+(typeof v==='string'?v:JSON.stringify(v))).join('\n')
+      $('[data-bulk-detail]').textContent='対象 '+r.targets.length+' 件 · 共通分類\n'+(classification||'分類情報なし')
       for(const target of r.targets){
+        const section=document.createElement('section'), title=document.createElement('strong')
+        title.textContent=target;section.append(title)
+        const refs=Array.isArray(r.evidence?.[target])?r.evidence[target]:[]
+        const displayed=new Set(), excerpt=document.createElement('pre')
+        excerpt.style.cssText='white-space:pre-wrap;max-height:180px;overflow:auto'
         const label=document.createElement('label'), box=document.createElement('input')
-        box.type='checkbox';box.onchange=()=>{
+        box.type='checkbox';box.disabled=true;box.onchange=()=>{
           if(box.checked)bulkChecked.add(target);else bulkChecked.delete(target)
           updateBulkConfirmation()
         }
-        label.append(box,document.createTextNode(' '+target+' の適格性を確認'))
-        $('[data-bulk-targets]').append(label)
+        for(const ref of refs){
+          const open=document.createElement('button');open.type='button';open.textContent='根拠 '+ref
+          open.onclick=async()=>{
+            const shown=await showExcerpt(ref)
+            if(ticket!==bulkSeq)return
+            if(shown){
+              displayed.add(ref);excerpt.textContent=$('[data-excerpt]').textContent
+            }else{
+              displayed.delete(ref);box.checked=false;bulkChecked.delete(target)
+              excerpt.textContent='原文を取得できません。'
+            }
+            box.disabled=!bulkEvidenceDisplayed(refs,displayed)
+            updateBulkConfirmation()
+          }
+          section.append(open)
+        }
+        if(!refs.length)section.append(document.createTextNode(' · 根拠未解決'))
+        label.append(box,document.createTextNode(' '+target+' の根拠と適格性を確認'))
+        section.append(excerpt,label);$('[data-bulk-targets]').append(section)
       }
       updateBulkConfirmation()
     }catch(e){if(ticket===bulkSeq)status.textContent=e.message}

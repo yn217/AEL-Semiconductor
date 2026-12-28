@@ -33,7 +33,9 @@ def obligation(model, target, kind):
     record = model.records.get(target, {})
     if record.get("kind") != "Requirement" or model.profile not in profiles(record):
         raise ValueError("Active requirement required")
-    anchors = [a for a in record.get("sourceAnchors", ()) if a in model.resolved]
+    # Preserve unresolved references in the review basis. Dropping them would
+    # allow a partially resolved requirement to appear fully supported.
+    anchors = list(record.get("sourceAnchors", ()))
     digest = decisions.digest([record, [(a, model.anchor_spans.get(a)) for a in anchors]])
     priority = record.get("priority")
     return decisions.make_obligation(target, digest, model.snapshot_id, model.profile, model.profile,
@@ -226,8 +228,11 @@ def write(model, payload, actor):
             or not payload["reason"].strip()):
         raise ValueError("Correction requires current version and reason")
     ob = obligation(model, payload["targetId"], payload["kind"])
-    if payload["action"] == "approve" and not anchor_basis(model, ob["expectedBasis"])["approvable"]:
-        raise ValueError("Resolved source basis required")
+    if payload["action"] == "approve":
+        basis = anchor_basis(model, ob["expectedBasis"])
+        if not basis["approvable"] or any(basis.get(k) for k in (
+                "unfetchedEvidence", "unconfirmedEvidence", "unknownEvidence", "unfetchedImplementationEvidence")):
+            raise ValueError("Resolved source basis required")
     if payload["action"] == "approve":
         verify_current_basis(model, ob["expectedBasis"])
     fingerprint = decisions.digest([payload, actor])
