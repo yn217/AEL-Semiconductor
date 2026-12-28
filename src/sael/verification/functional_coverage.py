@@ -30,7 +30,7 @@ def _scope_mismatch(measurement, profile, snapshot_id=None):
 
 def _non_evidence(measurement):
     return (measurement.get("demo") is True or any(
-        isinstance(measurement.get(key), str) and measurement[key].lower() in NON_EVIDENCE
+        isinstance(measurement.get(key), str) and measurement[key].strip().lower() in NON_EVIDENCE
         for key in ("status", "provenance")))
 
 
@@ -178,8 +178,8 @@ def observation(bin_def, measurement):
     return "hit" if hits >= at_least else "zero" if hits == 0 else "below_goal"
 
 
-def link_state(link, review, *, profile, definition_digest):
-    """'approved' only for an approved review matching profile and digest."""
+def link_state(link, review, *, profile, definition_digest, snapshot_id=None):
+    """'approved' only for a review matching the selected scope."""
     if review is None or review.get("decision") != "approved":
         return "unapproved"
     if link.get("profileId") != profile or link.get("definitionDigest") != definition_digest:
@@ -187,6 +187,10 @@ def link_state(link, review, *, profile, definition_digest):
     if (review.get("profileId") != profile
         or review.get("definitionDigest") != definition_digest
         or review.get("linkId") != link["id"]):
+        return "stale"
+    snapshots = [item["snapshotId"] for item in (link, review) if "snapshotId" in item]
+    if ((snapshot_id is not None and any(s != snapshot_id for s in snapshots))
+            or len(snapshots) == 2 and snapshots[0] != snapshots[1]):
         return "stale"
     return "approved"
 
@@ -205,7 +209,7 @@ def map_obligations(links, bins, measurements, reviews, *, profile, definition_d
     out = {}
     for link in links:
         state = link_state(link, reviews.get(link["id"]), profile=profile,
-                           definition_digest=definition_digest)
+                           definition_digest=definition_digest, snapshot_id=snapshot_id)
         obs = observation(bins_by_id.get(link["binRef"]), meas.get(link["binRef"]))
         row = out.setdefault(link["obligationId"], dict(
             obligationId=link["obligationId"], bins=[], stimulusObserved="unknown",

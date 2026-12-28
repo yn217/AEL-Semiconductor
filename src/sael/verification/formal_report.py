@@ -174,6 +174,12 @@ def _normalize(entry):
     if entry.get('counterexample') is not None:
         result['counterexample'] = _counterexample(entry['counterexample'], entry)  # FORM-D06: origin stays 'formal'
         cx = result['counterexample']
+        if status in ('proven', 'bounded_no_cex'):
+            # A claimed proof/no-counterexample result carrying a
+            # counterexample cannot be used as a consistent result.
+            result['countable'] = False
+            result['acceptance'] = 'blocked'
+            result['blocking'].append('proof_counterexample_conflict')
         if cx['integrityIssues'] or cx['rejectedSteps']:
             result['countable'] = False
             result['diagnostics'].append('counterexample_integrity_unconfirmed')
