@@ -3,6 +3,7 @@ import copy
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
@@ -11,10 +12,28 @@ import model_loader
 import partition_drafts
 import partition_space
 import partition_frontier
+import plan_assessments
 from plan_assessments import Conflict
 
 
 class PartitionTests(unittest.TestCase):
+    def test_preview_checks_only_target_anchors_without_scanning_snapshot(self):
+        class MembershipOnly:
+            def __contains__(self, anchor):
+                return anchor == "A1"
+
+            def __iter__(self):
+                raise AssertionError("The full snapshot must not be traversed")
+
+        req = dict(kind="Requirement", verificationScope="leaf", lifecycle="active",
+                   applicability=dict(profiles=["P"]), acceptance=[dict(id="AC")], sourceAnchors=["A1", "A2"])
+        model = SimpleNamespace(snapshot_id="S", profile="P", records={"R": req}, resolved=MembershipOnly())
+        body = dict(snapshotId="S", requirementId="R", acceptanceId="AC", viewpoint="BND",
+                    sourceAnchorRefs=["A1"], axis="occupancy", lower="0", upper="8", comparisons=[], boundaries=[])
+        self.assertEqual(ip.preview(model, body)["axis"], "occupancy")
+        with self.assertRaises(ValueError):
+            ip.preview(model, dict(body, sourceAnchorRefs=["A2"]))
+
     def make(self, **overrides):
         args = dict(axis="occupancy", lower="0", upper="8", comparisons=[
             dict(operator="<", constant="4"), dict(operator="==", constant="8")],
@@ -66,6 +85,18 @@ class PartitionTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as root:
             local = copy.copy(model)
             local.root = Path(root)
+            resolved = model.resolved
+            class MembershipOnly:
+                def __contains__(self, anchor):
+                    return anchor in resolved
+                def __iter__(self):
+                    raise AssertionError("The full snapshot must not be traversed")
+            local.resolved = MembershipOnly()
+            assessment = plan_assessments.submit(local, dict(snapshotId=local.snapshot_id,
+                requirementId=body["requirementId"], acceptanceId=body["acceptanceId"], viewpoint="BND",
+                revision=0, action="draft", decision="applicable", actor="engineer", reason="Check scope",
+                sourceAnchorRefs=body["sourceAnchorRefs"]))
+            self.assertEqual(assessment["status"], "draft")
             request = dict(proposal=body, scopeDigest=ip.preview(local, body)["scopeDigest"],
                            actor="engineer", reason="FIFO boundaries")
             first = partition_drafts.save(local, request)

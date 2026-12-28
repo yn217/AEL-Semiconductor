@@ -112,7 +112,9 @@ def preview(model, body):
         raise ValueError("Invalid or stale partition context")
     _key(model, body["requirementId"], body["acceptanceId"], body["viewpoint"])
     refs = body["sourceAnchorRefs"]
-    allowed = set(model.records[body["requirementId"]]["sourceAnchors"]) & set(model.resolved)
+    # Only this requirement's anchors can be selected. Avoid copying the
+    # snapshot-wide resolved set for every axis and every exploration page.
+    allowed = {anchor for anchor in model.records[body["requirementId"]]["sourceAnchors"] if anchor in model.resolved}
     if (not isinstance(refs, list) or not refs or any(not isinstance(r, str) or r not in allowed for r in refs)
             or len(set(refs)) != len(refs)):
         raise ValueError("Resolved requirement anchors are required")

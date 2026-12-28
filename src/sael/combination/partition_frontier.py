@@ -156,7 +156,7 @@ def assess(model, body):
         elif action == "propose":
             expected, refs = body["expected"], body["sourceAnchorRefs"]
             req = model.records[context["requirementId"]]
-            allowed = set(req["sourceAnchors"]) & set(model.resolved)
+            allowed = {anchor for anchor in req["sourceAnchors"] if anchor in model.resolved}
             if (not isinstance(expected, str) or not 1 <= len(expected.strip()) <= 4000 or
                     not isinstance(refs, list) or not refs or
                     any(not isinstance(r, str) or r not in allowed for r in refs) or len(set(refs)) != len(refs)):

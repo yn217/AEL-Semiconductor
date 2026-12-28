@@ -167,7 +167,7 @@ def submit(model, body):
     key = _key(model, body["requirementId"], body["acceptanceId"], body["viewpoint"])
     if action == "draft":
         refs = body["sourceAnchorRefs"]
-        allowed = set(model.records[body["requirementId"]]["sourceAnchors"]) & set(model.resolved)
+        allowed = {anchor for anchor in model.records[body["requirementId"]]["sourceAnchors"] if anchor in model.resolved}
         if (body["decision"] not in ("applicable", "NA", "undecided") or not isinstance(refs, list)
                 or not refs or any(not isinstance(r, str) or r not in allowed for r in refs)
                 or len(set(refs)) != len(refs)):
