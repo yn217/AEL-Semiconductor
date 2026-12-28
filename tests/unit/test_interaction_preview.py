@@ -568,7 +568,7 @@ class InteractionPreviewTest(unittest.TestCase):
             observe([bad])
 
     def test_status_axes_stay_independent(self):
-        from interaction_preview import case_status
+        from interaction_preview import case_status, _status_index
         case = dict(expectations=[dict(id='E', sourceAnchorRefs=['ANC-1'], stepRef='S0', phase='sample',
                                        observable='x', value='1')], steps=[dict(id='S0', edge=0, domainRef='CLK')])
         trace = lambda i, to: dict(id=i, relation='verified_by', from_=None, to=dict(id=to), scope=['p'])
@@ -604,12 +604,14 @@ class InteractionPreviewTest(unittest.TestCase):
         model = make(runs=[run('R', 'pass')], states={'R': 'current'}, **planned)
         model.by_kind['VerificationPattern'][0]['expected'].append(dict(id='CP2'))
         self.assertEqual(status(model)['execution']['state'], 'partial')
+        model = make(runs=[run('R', 'pass')], states={'R': 'current'}, **planned)
         model.by_kind['Trace'][0]['to']['fieldId'] = 'CP2'
         self.assertEqual(status(model)['execution']['state'], 'not_run')
         duplicate = run('R', 'pass')
         duplicate['results'].append(dict(duplicate['results'][0], status='fail'))
         model = make(runs=[duplicate], states={'R': 'current'}, **planned)
         self.assertEqual(status(model)['execution']['state'], 'inconclusive')
+        self.assertIs(_status_index(model), _status_index(model))
         self.assertEqual(status(SimpleNamespace(profile='p', snapshot_id='S', records={}))['plan']['state'],
                          'no_requirement')
         self.assertEqual(status(SimpleNamespace(profile='p', snapshot_id='S', records={}))['specification']['groups'],

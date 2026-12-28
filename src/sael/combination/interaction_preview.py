@@ -13,6 +13,7 @@ from combination_preview import related_links, related_patterns, related_executi
 from gap_review import GapConflict, candidate_id
 
 _gap_cache_lock = Lock()
+_status_cache_lock = Lock()
 SYMMETRIC_KINDS = ('same_edge', 'transaction_resource')
 
 
@@ -488,65 +489,74 @@ def interaction_page(model, *, start=0, size=50, case_id=None, matrix=None, pair
                 behaviorVerified=False)
 
 
-def case_status(model, case):
-    """Specification, plan and execution state of a case, kept as independent axes.
+def _status_index(model):
+    """Index immutable snapshot evidence once for all cases in a matrix."""
+    by_kind = getattr(model, 'by_kind', {})
+    reviews = getattr(model, 'reviews', {})
+    runs = getattr(model, 'runs', {})
+    key = (model.snapshot_id, model.profile, id(by_kind), id(reviews), id(runs),
+           id(getattr(model, 'valid_traces', None)))
+    with _status_cache_lock:
+        cached = getattr(model, '_interaction_status_index', None)
+        if cached and cached[0] == key:
+            return cached[1]
+        owners, links, results = defaultdict(set), defaultdict(list), defaultdict(list)
+        patterns = {p['id']: p for p in by_kind.get('VerificationPattern', ())}
+        for req in by_kind.get('Requirement', ()):
+            if req.get('lifecycle') != 'deprecated':
+                for anchor in req.get('sourceAnchors', ()):
+                    owners[anchor].add(req['id'])
+        valid = getattr(model, 'valid_traces', ()) or ()
+        for trace in by_kind.get('Trace', ()):
+            if (trace['relation'] != 'verified_by' or trace['to']['id'] not in patterns
+                    or trace['id'] not in valid or model.profile not in trace['scope']
+                    or trace.get('lifecycle') == 'deprecated'):
+                continue
+            links[trace['from']['id']].append((trace, reviews.get(trace['id'], {}).get('decision')))
+        for run in by_kind.get('EvidenceRun', ()):
+            if run.get('lifecycle') == 'deprecated' or run['profileId'] != model.profile or run['provenance'] == 'synthetic':
+                continue
+            grouped = defaultdict(list)
+            for result in run['results']:
+                grouped[(result['patternId'], result['checkpointId'])].append(result['status'])
+            for pair, values in grouped.items():
+                results[pair].append((runs.get(run['id']) == 'current',
+                                      values[0] if len(values) == 1 else 'inconclusive'))
+        index = owners, links, patterns, results
+        model._interaction_status_index = key, index
+        return index
 
-    A spec gap is never a failure and a missing plan is never a pass. Execution is read only
-    from approved verified_by links to patterns; anchor sharing alone does not plan a case.
-    The case table is a manual registration, so no combined verdict is produced.
-    """
+
+def case_status(model, case):
+    """Keep specification, plan and checkpoint execution on independent axes."""
     gaps = case_gaps(model, case)
     groups = sorted({GAP_GROUPS[g] for g in gaps})
     specification = dict(state='gap' if gaps else 'stated', codes=gaps, groups=groups)
-    by_kind = getattr(model, 'by_kind', None) or {}
+    owners_by_anchor, links, patterns, results = _status_index(model)
     anchors = {a for e in case['expectations'] for a in e['sourceAnchorRefs']}
-    owners = sorted(r['id'] for r in by_kind.get('Requirement', ())
-                    if anchors.intersection(r.get('sourceAnchors', ())) and r.get('lifecycle') != 'deprecated')
-    reviews = getattr(model, 'reviews', {}) or {}
-    valid = getattr(model, 'valid_traces', ()) or ()
-    patterns = {p['id']: p for p in by_kind.get('VerificationPattern', ())}
-    required = set()
-    approved, candidate = set(), set()
-    for trace in by_kind.get('Trace', ()):
-        if (trace['from']['id'] not in owners or trace['relation'] != 'verified_by'
-                or trace['to']['id'] not in patterns or trace['id'] not in valid
-                or model.profile not in trace['scope'] or trace.get('lifecycle') == 'deprecated'):
-            continue
-        decision = reviews.get(trace['id'], {}).get('decision')
-        if decision == 'approved':
-            approved.add(trace['to']['id'])
-            pattern = patterns[trace['to']['id']]
-            checkpoint = trace['to'].get('fieldId')
-            checkpoints = ([checkpoint] if checkpoint else [c['id'] for c in pattern.get('expected', ())])
-            required.update((pattern['id'], cp) for cp in checkpoints)
-        elif decision != 'rejected':
-            candidate.add(trace['to']['id'])
-    if not owners:
-        plan_state = 'no_requirement'
-    elif approved:
-        plan_state = 'planned'
-    elif candidate:
-        plan_state = 'planned_candidate'
-    else:
-        plan_state = 'unplanned'
+    owners = sorted({req for anchor in anchors for req in owners_by_anchor.get(anchor, ())})
+    approved, candidate, required = set(), set(), set()
+    for owner in owners:
+        for trace, decision in links.get(owner, ()):
+            pattern_id = trace['to']['id']
+            if decision == 'approved':
+                approved.add(pattern_id)
+                checkpoint = trace['to'].get('fieldId')
+                checkpoints = ([checkpoint] if checkpoint else [c['id'] for c in patterns[pattern_id].get('expected', ())])
+                required.update((pattern_id, cp) for cp in checkpoints)
+            elif decision != 'rejected':
+                candidate.add(pattern_id)
+    plan_state = ('no_requirement' if not owners else 'planned' if approved else
+                  'planned_candidate' if candidate else 'unplanned')
     plan = dict(state=plan_state, requirementIds=owners, patternIds=sorted(approved),
                 candidatePatternIds=sorted(candidate - approved))
-    states = getattr(model, 'runs', {}) or {}
     current, stale = {}, set()
-    for run in by_kind.get('EvidenceRun', ()):
-        if run.get('lifecycle') == 'deprecated' or run['profileId'] != model.profile or run['provenance'] == 'synthetic':
-            continue
-        run_results = {}
-        for result in run['results']:
-            pair = result['patternId'], result['checkpointId']
-            if pair not in required:
-                continue
-            if states.get(run['id']) == 'current':
-                run_results.setdefault(pair, []).append(result['status'])
+    for pair in required:
+        for is_current, status in results.get(pair, ()):
+            if is_current:
+                current.setdefault(pair, []).append(status)
             else:
                 stale.add(pair)
-        for pair, values in run_results.items():
-            current.setdefault(pair, []).append(values[0] if len(values) == 1 else 'inconclusive')
     statuses = {s for values in current.values() for s in values}
     if not approved:
         execution_state = 'not_run'
