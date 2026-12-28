@@ -13,8 +13,8 @@ class SvaProjectViewTest(unittest.TestCase):
     def test_pinned_instance_evidence_and_stale_file(self):
         span = dict(startLine=1, startColumn=1, endLine=1, endColumn=20)
         page = dict(items=[dict(kind="assert", span=span)])
-        entry = dict(artifactId="RTL", span=span, instance=dict(instanceRef="I1", kind="assert", profileId="P"),
-                     summary=dict(assertionInstanceRef="I1", snapshotId="S", profileId="P", attemptCount=1,
+        entry = dict(artifactId="RTL", span=span, toolSemanticsRef="tool-v1", instance=dict(instanceRef="I1", kind="assert", profileId="P"),
+                     summary=dict(runId="R1", toolSemanticsRef="tool-v1", assertionInstanceRef="I1", snapshotId="S", profileId="P", attemptCount=1,
                                   nonvacuousPassCount=1, vacuousCount=0, failCount=0, disabledCount=0, pendingCount=0))
         with tempfile.TemporaryDirectory() as root:
             path = Path(root) / "analysis/sva-attempts.json"
@@ -32,3 +32,8 @@ class SvaProjectViewTest(unittest.TestCase):
             entry["summary"]["snapshotId"] = "old"
             path.write_text(json.dumps(data), encoding="utf-8")
             self.assertEqual(attach(page, root, "RTL", "S", "P")["items"][0]["assertionResults"][0]["status"], "unknown")
+            del entry["summary"]["runId"]
+            entry["summary"]["snapshotId"] = "S"
+            path.write_text(json.dumps(data), encoding="utf-8")
+            result = attach(page, root, "RTL", "S", "P")["items"][0]["assertionResults"][0]
+            self.assertEqual((result["status"], result["reason"]), ("unknown", "execution_provenance_missing"))

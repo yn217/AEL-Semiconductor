@@ -25,8 +25,15 @@ def attach(page, project, artifact, snapshot, profile):
             if isinstance(span, dict) and ref:
                 if ref in evaluated:
                     raise ValueError("duplicate SVA instance")
-                evaluated[ref] = evaluate_assertion(instance, entry.get("summary"), snapshot, profile,
-                                                     entry.get("toolSemanticsRef"))
+                summary = entry.get("summary")
+                semantics = entry.get("toolSemanticsRef")
+                if summary is not None and (not isinstance(semantics, str) or not semantics.strip()
+                        or not isinstance(summary.get("runId"), str) or not summary["runId"].strip()
+                        or summary.get("profileId") != profile):
+                    evaluated[ref] = dict(instanceRef=ref, kind=instance.get("kind"), status="unknown",
+                                          reason="execution_provenance_missing", autoPass=False)
+                else:
+                    evaluated[ref] = evaluate_assertion(instance, summary, snapshot, profile, semantics)
                 by_span.setdefault(tuple(span.get(k) for k in ("startLine", "startColumn", "endLine", "endColumn")), []).append(entry)
     checkpoints = {}
     for cp in data.get("checkpoints", []):
