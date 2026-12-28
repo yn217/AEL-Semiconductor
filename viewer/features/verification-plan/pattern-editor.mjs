@@ -201,6 +201,8 @@ export function setupPatternWorkbench(button,{records,profileId,sessionId='',sna
   source.style.cssText='position:sticky;top:0;max-height:65vh;overflow:auto;min-width:0;border:1px solid var(--border,#888);padding:8px'
   work.style.minWidth='0';work.append(toolbar,body,edit,typed,review);split.append(source,work)
   const reviewButton=el('button','レビュー'),download=el('button','Draft を出力')
+  const previewStored=el('button','サーバーで検査'),saveStored=el('button','Draft を保存'),reloadStored=el('button','保存版を再読込')
+  previewStored.disabled=true;saveStored.disabled=true
   const originPanel=el('section');originPanel.dataset.part='case-origin'
   const handoff=el('button','実装引継ぎを出力')
   handoff.disabled=true
@@ -209,8 +211,52 @@ export function setupPatternWorkbench(button,{records,profileId,sessionId='',sna
   const obligations=Object.fromEntries(records.filter(r=>r.kind==='VerificationObligation').map(r=>[r.id,r]))
   const traces=records.filter(r=>r.kind==='Trace')
   for(const p of patterns){const o=el('option',p.id+' · '+p.title);o.value=p.id;select.append(o)}
-  dialog.append(head,select,reviewButton,download,handoff,status,originPanel,historyBar,split);document.body.append(dialog)
+  dialog.append(head,select,reviewButton,previewStored,saveStored,reloadStored,download,handoff,status,originPanel,historyBar,split);document.body.append(dialog)
   let session=null, registry=null, dirty=false, currentId=null
+  let storeRevision=null,storeGeneration=0,storeBusy=false,candidate=false,storedPresent=false,storedLoaded=false
+  const fingerprint=()=>JSON.stringify([session?.draft,session?.origin,session?.tbd,session?.typedFields])
+  async function storeAction(action){
+    if(!session||storeBusy&&action!=='load')return
+    if(!isCurrent()){status.textContent='版または profile が変わりました。';return}
+    if(action==='save'&&storedPresent&&!storedLoaded&&!window.confirm('既存の保存済み Draft を現在の内容で置き換えますか？'))return
+    const active=session,generation=++storeGeneration,before=fingerprint()
+    storeBusy=true;previewStored.disabled=true;saveStored.disabled=true
+    try{
+      const body={action,snapshotId,profileId,patternId:currentId,expectedRevision:active.revision}
+      if(action!=='load')Object.assign(body,{storeRevision,pattern:active.draft,origin:active.origin,
+        tbd:active.tbd,typedFields:active.typedFields})
+      const response=await fetch('/api/v1/pattern-editor/draft',{method:'POST',headers:{
+        'Content-Type':'application/json','X-SAEL-Session':sessionId,'X-SAEL-Confirm':'yes'},body:JSON.stringify(body)})
+      const result=await response.json()
+      if(generation!==storeGeneration||active!==session||!isCurrent())return
+      if(!response.ok)throw Error(response.status===409?'保存版が競合しました。再読込してください。':result.message||'Draft 操作に失敗しました。')
+      if(result.status!=='draft'||!Number.isSafeInteger(result.revision)||result.revision<0)throw Error('Draft 応答が無効です。')
+      storeRevision=result.revision
+      if(action==='load')storedPresent=!!result.pattern
+      if(action==='load'&&result.pattern&&!dirty&&before===fingerprint()){
+        if(result.pattern.id!==currentId||result.pattern.kind!=='VerificationPattern')throw Error('Draft 対象が一致しません。')
+        active.draft=structuredClone(result.pattern);active.origin=result.origin??active.origin
+        active.tbd=structuredClone(result.tbd??{});active.typedFields=structuredClone(result.typedFields??{})
+        active.issued=[...active.draft.stimulus,...active.draft.expected].map(r=>r.id)
+        dirty=false;candidate=true;storedLoaded=true;draw();drawTyped();drawSource()
+      }
+      if(action==='save'){candidate=true;storedPresent=true;storedLoaded=true;if(before===fingerprint())dirty=false}
+      const issues=result.diagnostics||[]
+      status.textContent=action==='save'?'Draft を保存しました。承認・実行は未確認です。':action==='preview'
+        ?(issues.length?'検査: '+issues.map(d=>d.ruleId||d.code||'要確認').join(' / '):'Draft 検査が完了しました。')
+        :result.pattern?'保存済み Draft を読み込みました。':'保存済み Draft はありません。'
+    }catch(error){
+      if(generation===storeGeneration&&active===session){status.textContent=error.message;storeRevision=null}
+    }finally{
+      if(generation===storeGeneration){storeBusy=false;previewStored.disabled=storeRevision===null;saveStored.disabled=storeRevision===null}
+    }
+  }
+  previewStored.onclick=()=>storeAction('preview')
+  saveStored.onclick=()=>storeAction('save')
+  reloadStored.onclick=()=>{
+    if(dirty&&!window.confirm('現在の未保存変更を破棄して保存版を再読込しますか？'))return
+    load(caseContext)
+  }
   const commands=['pattern.row.add','pattern.checkpoint.add','pattern.row.duplicate','pattern.row.move-up','pattern.row.move-down','pattern.row.delete','pattern.row.obligations']
   const byId=new Map(records.map(r=>[r.id,r]))
   let sourceRequest=null,activeSource=null,history=[],historyIndex=-1,restoring=false
@@ -413,7 +459,9 @@ export function setupPatternWorkbench(button,{records,profileId,sessionId='',sna
   function load(origin=null){
     const p=patterns.find(p=>p.id===select.value)
     if(!p){status.textContent='検証パタンが未登録です。';return}
-    currentId=p.id;dirty=!!origin;caseContext=origin
+    currentId=p.id;dirty=!!origin;caseContext=origin;candidate=false
+    storeRevision=null;storeBusy=false;storedPresent=false;storedLoaded=false;storeGeneration++
+    previewStored.disabled=true;saveStored.disabled=true
     history=[];historyIndex=-1;activeSource=null;back.disabled=true;forward.disabled=true
     const sourceRefs=[...new Set((p.requirements||[]).flatMap(id=>byId.get(id)?.sourceAnchors||[]))]
     session=origin?createEditorFromCase(p,{revision:p.revision,...origin,context}):
@@ -441,7 +489,7 @@ export function setupPatternWorkbench(button,{records,profileId,sessionId='',sna
     }
     registerPatternEditorCommands(registry,session,{obligations,external:external(),issueCoreId,onChange:()=>{dirty=true;draw()}})
     status.textContent=origin?'組合せの参照を保持したローカル Draft を作成しました。':'原本は読み取り専用です。変更はローカル Draft に保持します。'
-    draw();drawSource();drawTyped();rememberNavigation()
+    draw();drawSource();drawTyped();rememberNavigation();storeAction('load')
   }
   select.onchange=()=>{
     if(dirty&&!window.confirm('現在のローカル Draft を破棄して切り替えますか？')){select.value=currentId;return}
@@ -454,7 +502,7 @@ export function setupPatternWorkbench(button,{records,profileId,sessionId='',sna
     const diagnostics=validateEditorSession(session,{revision:session.revision,obligations,context,
       requirements:new Set(records.filter(r=>r.kind==='Requirement').map(r=>r.id))})
     review.append(el('p',diagnostics.length?'検査結果 · '+diagnostics.map(d=>d.ruleId+' '+d.id).join(' / '):'参照検査に問題はありません。'))
-    const transfer=patternHandoff(session.draft,{profileId,dirty,obligations})
+    const transfer=patternHandoff(session.draft,{profileId,dirty:dirty||candidate,obligations})
     handoff.disabled=!transfer.ready
     review.append(el('p',transfer.ready?'承認済み計画を実装へ引継ぎ可能です。実装と実行は未確認です。':
       '引継ぎ保留 · '+transfer.issues.join(' / ')))
@@ -485,7 +533,7 @@ export function setupPatternWorkbench(button,{records,profileId,sessionId='',sna
   }
   handoff.onclick=()=>{
     if(!isCurrent()){handoff.disabled=true;status.textContent='版または profile が変わりました。再読込してください。';return}
-    const transfer=patternHandoff(session?.draft,{profileId,dirty,obligations})
+    const transfer=patternHandoff(session?.draft,{profileId,dirty:dirty||candidate,obligations})
     if(!transfer.ready){handoff.disabled=true;status.textContent=transfer.issues.join(' / ');return}
     const url=URL.createObjectURL(new Blob([JSON.stringify(transfer.package,null,2)],{type:'application/json'}))
     const a=el('a');a.href=url;a.download=currentId+'-handoff.json';a.click()
