@@ -140,6 +140,7 @@ class Process(Base):
     def test_crash_leaves_journal_and_blocks_open_until_recovered(self):
         p = sm.plan(self.root, [STEP], 2)
         journal = {"id": "mig-x", "planDigest": "x", "state": "publishing", "newGeneration": "g0002",
+                   "sourceGeneration": "g0001",
                    "preDigest": sm.digest(sm.manifest(sm.open_current(self.root)))}
         sm._save_journal(self.root, journal)
         with self.assertRaises(sm.RecoveryRequired):
@@ -149,10 +150,12 @@ class Process(Base):
         self.assertEqual(sm.plan(self.root, [STEP], 2)["planDigest"], p["planDigest"])
 
     def test_recovery_after_pointer_switch_reports_committed(self):
-        self.run_migration()
-        sm._save_journal(self.root, {"id": "mig-y", "planDigest": "y", "state": "publishing", "newGeneration": "g0002",
-                                     "postDigest": sm.digest(sm.manifest(sm.open_current(self.root)))})
-        self.assertEqual(sm.recover(self.root), [("mig-y", "committed")])
+        plan, journal = self.run_migration()
+        journal["state"] = "publishing"
+        journal["completedSteps"].pop()
+        sm._save_journal(self.root, journal)
+        self.assertEqual(sm.recover(self.root), [(journal["id"], "committed")])
+        self.assertEqual(sm.migrate(self.root, plan["planDigest"], [STEP], 2, confirmed_by="reviewer")["state"], "committed")
 
     def test_dangling_reference_and_id_loss_fail_validation(self):
         bad = sm.Step(1, 2, lambda r: dict(r, target="NOPE") if r["id"] == "V1" else r, semantic=lambda r: 0)
