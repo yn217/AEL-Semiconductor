@@ -1,4 +1,4 @@
-import {renderAdapterOverview,renderAdapterRow} from '../../eda-adapter.mjs'
+import {renderAdapterOverview,renderAdapterRow} from './eda-adapter.mjs'
 
 export function setupEda(snapshot,requirement,files,trigger=null){
   const button=trigger||document.createElement('button');button.textContent='EDA 制約'
