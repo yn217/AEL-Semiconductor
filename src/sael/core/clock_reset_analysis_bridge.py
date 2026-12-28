@@ -3,6 +3,8 @@
 RTL observations are supplied separately and must carry the same scope.
 Structural comparisons and tool evidence never establish CDC safety.
 """
+import hashlib
+
 from . import clock_reset_model, clock_reset_domain
 
 _CROSSING_FACTS = ("rtlStages", "structure", "width", "synchronizers", "reconvergence")
@@ -10,12 +12,45 @@ _RESET_FACTS = ("targetClockRunning", "targetClockStates", "targetEdge")
 
 
 def analyze_clock_reset_records(records, *, snapshot, profile, mode, rtl_facts=None,
-                                gating=(), evidence=()):
+                                rtl_sources=None, gating=(), evidence=()):
+    """Analyze scoped records and optional RTL source candidates.
+
+    Each rtl_sources entry is keyed by crossing ID and supplies text,
+    contentHash, sourceRef, snapshot, profile, mode, sourceEndpoint,
+    destinationEndpoint, module, sourceSignal, destinationSignal and clockSignal.
+    Source text must match the supplied artifact hash. Stage spans are returned
+    in rtlStructureEvidence as original UTF-8 byte offsets.
+    """
     if not all(isinstance(v, str) and v.strip() for v in (snapshot, profile, mode)):
         return dict(status="unknown", reason="snapshot, profile and mode required")
     loaded = clock_reset_model.load_clock_reset_records(records, snapshot, profile)
-    rtl_facts = rtl_facts or {}
+    rtl_facts = dict(rtl_facts or {})
     diagnostics = []
+    structural_evidence = {}
+    # Explicit source text is analyzed independently of declared transfer kind.
+    # Never combine competing observations for the same crossing silently.
+    from sael.analysis.clock_reset_rtl_structure import synchronizer_stages
+    crossing_records = {r['id']: r for r in loaded['records'] if r['kind'] == 'CrossingIntent'}
+    for rid, source in (rtl_sources or {}).items():
+        record = crossing_records.get(rid)
+        if (record is None or rid in rtl_facts or not isinstance(source, dict)
+                or (source.get('snapshot'), source.get('profile'), source.get('mode')) != (snapshot, profile, mode)
+                or (source.get('sourceEndpoint'), source.get('destinationEndpoint')) !=
+                   (record['sourceEndpoint'], record['destinationEndpoint'])
+                or not isinstance(source.get('sourceRef'), str) or not source['sourceRef'].strip()):
+            diagnostics.append(dict(code='rtl_source_scope_or_conflict', id=rid))
+            continue
+        if (not isinstance(source.get('text'), str) or len(source['text']) > 1024 * 1024 or
+                hashlib.sha256(source['text'].encode('utf8')).hexdigest() != source.get('contentHash')):
+            diagnostics.append(dict(code='rtl_source_hash_mismatch', id=rid))
+            continue
+        result = synchronizer_stages(source.get('text'), module=source.get('module'),
+            source_signal=source.get('sourceSignal'), destination_signal=source.get('destinationSignal'),
+            clock_signal=source.get('clockSignal'))
+        structural_evidence[rid] = dict(result, sourceRef=source['sourceRef'])
+        if result['status'] == 'candidate':
+            rtl_facts[rid] = dict(snapshot=snapshot, profile=profile, mode=mode,
+                                  sourceRef=source['sourceRef'], rtlStages=result['rtlStages'])
 
     def facts(record, allowed):
         fact = rtl_facts.get(record["id"])
@@ -60,4 +95,5 @@ def analyze_clock_reset_records(records, *, snapshot, profile, mode, rtl_facts=N
     result = clock_reset_domain.analyze(dict(clocks=clocks, relations=relations, crossings=crossings,
                                              resets=resets, gating=scoped_gating, evidence=list(evidence)))
     return dict(result, status="candidate", snapshot=snapshot, profile=profile, mode=mode,
+                rtlStructureEvidence=structural_evidence,
                 rejected=loaded["rejected"], diagnostics=diagnostics, safety="not_proven", approved=False)
