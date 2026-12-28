@@ -95,13 +95,19 @@ def bind_lineage(db, cursor, document_id, revision):
     db.execute('INSERT INTO lineage_targets VALUES(?,?,?,?)', (cursor.lastrowid, document_id, *revision))
 
 
-def manifest_digest(elements):
+def manifest_digest(elements, *, legacy=False):
     # A parser can move an anchor without changing its text. Include location
     # and correspondence inputs so that a cached occurrence cannot be reused
     # for a different structural manifest.
-    return _digest(["structure-v2", [[e["local_id"], e["kind"], e["content_hash"], e["parent"],
+    structure = ["structure-v2", [[e["local_id"], e["kind"], e["content_hash"], e["parent"],
                                      e["locator"], e["prev"], e["next"], e["key"], e["context_hash"]]
-                                    for e in elements]])
+                                    for e in elements]]
+    bindings = {e.get("parser_binding") for e in elements}
+    if not legacy and bindings - {None}:
+        if len(bindings) != 1 or None in bindings:
+            raise Conflict("mixed parser bindings")
+        structure.extend(["parser-binding-v1", bindings.pop()])
+    return _digest(structure)
 
 
 def _depths(elements):
@@ -131,6 +137,20 @@ def _validate(elements, label):
     for e in elements:
         if e["parent"] is not None and e["parent"] not in seen:
             raise Conflict("dangling parent in %s: %s" % (label, e["parent"]))
+        for side in ("prev", "next"):
+            if e[side] is not None and e[side] not in seen:
+                raise Conflict("dangling %s in %s: %s" % (side, label, e[side]))
+    by_id = {e["local_id"]: e for e in elements}
+    for side in ("prev", "next"):
+        finished = set()
+        for e in elements:
+            visiting, current = set(), e["local_id"]
+            while current is not None and current not in finished:
+                if current in visiting:
+                    raise Conflict("%s cycle in %s: %s" % (side, label, current))
+                visiting.add(current)
+                current = by_id[current][side]
+            finished.update(visiting)
 
 
 def match_revisions(old, new, max_candidates=MAX_CANDIDATES):
@@ -186,6 +206,16 @@ def match_revisions(old, new, max_candidates=MAX_CANDIDATES):
         results = [side(o["prev"], n["prev"]), side(o["next"], n["next"])]
         return any(r is True for r in results) or not any(r is False for r in results)
 
+    def parent_context_ok(o, n):
+        a, b = o["parent"], n["parent"]
+        while a is not None and b is not None:
+            x, y = old_by[a], new_by[b]
+            if x["kind"] != y["kind"] or not (x["norm_hash"] == y["norm_hash"]
+                    or x["key"] is not None and x["key"] == y["key"]):
+                return False
+            a, b = x["parent"], y["parent"]
+        return a is None and b is None
+
     # 1. explicit keys (stable IDs, table row keys, figure titles)
     keyed_old, keyed_new = {}, {}
     for e in old:
@@ -199,7 +229,10 @@ def match_revisions(old, new, max_candidates=MAX_CANDIDATES):
         if len(os_) == 1 and len(ns_) == 1 and os_[0]["kind"] == ns_[0]["kind"]:
             o, n = os_[0], ns_[0]
             same = o["content_hash"] == n["content_hash"] or o["norm_hash"] == n["norm_hash"]
-            pair(o, n, "AUTO_CONFIRMED" if same else "PROPOSED", ["explicit_key"])
+            context_ok = (parent_context_ok(o, n) and neighbor_ok(o, n)
+                          and o["context_hash"] == n["context_hash"])
+            pair(o, n, "AUTO_CONFIRMED" if same and context_ok else "PROPOSED",
+                 ["explicit_key"] + ([] if context_ok else ["context_changed"]))
         elif len(os_) * len(ns_) > max_candidates:
             ambiguous(os_, ns_, ["TRUNCATED", "key_conflict"], "UNRESOLVED")
         else:
@@ -479,7 +512,7 @@ class SourceLedger:
     def _tombstones(self, document_id):
         rows = self.db.execute(
             "SELECT s.source_id, s.kind, o.norm_hash FROM sources s JOIN occurrences o ON o.source_id=s.source_id "
-            "WHERE s.document_id=? AND s.status='TOMBSTONE'", (document_id,)).fetchall()
+            "WHERE s.document_id=? AND s.status IN ('TOMBSTONE','SPLIT','MERGED')", (document_id,)).fetchall()
         found = {}
         for r in rows:
             found.setdefault((r["kind"], r["norm_hash"]), set()).add(r["source_id"])
@@ -508,9 +541,11 @@ class SourceLedger:
                                  reviveCandidates=candidates)
         for i, entry in enumerate(entries):
             entry["index"] = i
-        digest = _digest([old_revision, new_revision, source_hash, [[e["relation"], e["decision"], e["from"], e["to"]] for e in entries]])
+        element_digest = _digest(new_elements)
+        digest = _digest([old_revision, new_revision, source_hash, element_digest,
+                          [[e["relation"], e["decision"], e["from"], e["to"]] for e in entries]])
         return dict(documentId=document_id, oldRevision=old_revision, newRevision=new_revision, newSourceHash=source_hash,
-                    entries=entries, summary=summarize(entries), digest=digest)
+                    entries=entries, summary=summarize(entries), elementDigest=element_digest, digest=digest)
 
     def commit(self, preview, new_elements, current_source_hash, parser_digest="", decisions=None, actor="system", now=None,
                max_candidates=MAX_CANDIDATES):
@@ -524,14 +559,22 @@ class SourceLedger:
         db = self.db
         db.execute("BEGIN IMMEDIATE")
         try:
+            hashes = db.execute("SELECT DISTINCT source_hash FROM revisions WHERE document_id=? AND revision_id=?",
+                                (doc, new_rev[0])).fetchall()
+            if any(r[0] != preview["newSourceHash"] for r in hashes):
+                raise Conflict("revision already registered with a different source hash")
             existing = self.revision(doc, *new_rev)
             if existing:
-                if existing["source_hash"] != preview["newSourceHash"]:
+                if (existing["source_hash"] != preview["newSourceHash"]
+                        or manifest_digest(new_elements) != new_rev[1]
+                        or parser_digest and existing["parser_digest"] != parser_digest):
                     raise Conflict("revision already committed with a different source hash")
+                if callable(current_source_hash) and current_source_hash() != existing["source_hash"]:
+                    raise Conflict("source changed since preview; re-preview")
                 db.execute("ROLLBACK")
                 return dict(reused=True)
             fresh = self.preview(doc, new_rev, new_elements, preview["newSourceHash"], old_rev, max_candidates)
-            if fresh["digest"] != preview["digest"]:
+            if _digest(fresh) != _digest(preview):
                 raise Conflict("revision state changed since preview; re-preview")
             old_by = {e["local_id"]: e for e in self.elements(doc, *old_rev)} if old_rev else {}
             new_by = {e["local_id"]: e for e in new_elements}

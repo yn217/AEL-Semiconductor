@@ -1057,3 +1057,14 @@ RTL階層図は閉じている間、Component件数のみを表示する。初�
 全体検索はブラウザの成果物一覧を構築せず、Coreの検索結果に含む `artifactKind` でRTL関連要求ボタンを表示する。API契約レビューでは既存のid/path/hashを維持し、任意のartifactKindを追加した。旧クライアントの必須項目は変わらない。同版のCoreとViewerを使用する。HTTP応答は `tests/test_search_index_responses.py` で検査する。
 
 複数RTLの順序を変えて再計画する場合、範囲IDの接頭辞をタスク内の位置に合わせる。接頭辞を変換した範囲も上限付きメモリキャッシュで共有し、同じ順序での再計画時に全範囲を複製しない。原文版と範囲予算の検査は維持する。
+
+### 承認リンクの性能計測
+
+未作成の一時ディレクトリを指定して合成データを生成する。`--benchmark-all-links` は各要求の5リンクに合成承認を付ける。実プロジェクトの承認には使用しない。
+
+```powershell
+python -B tests/generate_scale_project.py $env:TEMP/sael-scale-c24 --bundle-size 500 --benchmark-all-links
+python -B tests/browser_scale.py $env:TEMP/sael-scale-c24 --allow-bundles --auto-follow --warm-selection --core-probe --selection-only --samples 30 --channel msedge --report $env:TEMP/sael-c24.json
+```
+
+レポートは承認済みFollowの初回・再利用、Coreの窓取得、HTTP待機・転送、描画残余を区別する。明示候補クリックの値は別項目とする。Coreプローブは要求1000番以降を使用する。計測中はソースを変更しない。

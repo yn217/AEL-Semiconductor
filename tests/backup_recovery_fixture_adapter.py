@@ -79,6 +79,14 @@ def restore(backup, target, *, free_bytes=None, expect_snapshot=None, expect_pro
         return all((staging / f["relativePath"]).is_file() for f in manifest.get("files", [])
                    if f.get("required", True))
 
+    def validate_schema(staging):
+        # The fixture's sidecars, reviews, evidence and settings are JSON objects.
+        for item in manifest.get("files", []):
+            path = staging / item["relativePath"]
+            if path.suffix == ".json" and not isinstance(json.loads(path.read_text("utf-8")), dict):
+                return False
+        return True
+
     def reindex(staging):
         data = rebuild_index(staging)
         if not data:
@@ -91,6 +99,7 @@ def restore(backup, target, *, free_bytes=None, expect_snapshot=None, expect_pro
     result = core.restore(backup, target, approve_overwrite=True, pre_backup=pre_backup,
                           supported_formats=(1,), supported_schemas={"record": "1"},
                           migrate=migration if migrate else None, inspect=inspect,
+                          validate_schema=validate_schema,
                           reindex=reindex,
                           compare=lambda root: bool(rebuild_index(root)), free_bytes=free_bytes,
                           expect_snapshot=expect_snapshot, expect_profile=expect_profile)

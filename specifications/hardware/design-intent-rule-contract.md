@@ -15,3 +15,10 @@ GET /design-decisions、/design-rules、/design-rules/{id}/evaluations はsnapsh
 仕様とRTLの左右比較を維持。判断タブに選択案・却下案・理由・根拠・適用scope・承認状態。ルールタブに条件/位相/結果/反例、未評価とPASSを区別。選択から原文/RTL/検証へ移動。変更時は影響差分、旧承認、再評価対象を表示。AIには有効判断と未決事項を別々に渡す。
 ## 受入
 正常対照、違反、unknown、非適用、未実行、stale、構造graph不完全、却下案再提案、承認偽装、scope違い、循環、CAS競合を試験。正式schema、実装、独立レビュー未済。
+
+## EXT-101 閲覧実装の範囲
+Core は `contracts/schemas/design-decision-candidate.schema.json` の候補を検査し、選択案、代替案、理由、要求・原文参照、版を分離して返す。原文と要求の参照は表示対象スナップショットで照合する。理由が `unknown` の場合は未確認として表示する。理由の記載は人による承認を意味しない。
+
+ローカル API の `GET /api/v1/design-decisions` は `profile` と `snapshot` を必須とし、登録済み JSON artifact の `artifact` または候補配列の `records` を受け取る。artifact は 1 MiB、2000 行、100 件まで、直接入力は 16000 文字まで。単一候補オブジェクトは artifact 入力でも読める。WorkBench の「設計判断」から登録済み JSON または直接入力を閲覧できる。
+
+同じ ID の版履歴、参照先の欠落、循環、異なる component への supersedes を表示時に検査する。候補の保存・承認・規範要求の生成、profile/instance 単位の承認失効管理、設計ルール評価はこの閲覧機能の対象外。正式 API/schema の採用を意味しない。

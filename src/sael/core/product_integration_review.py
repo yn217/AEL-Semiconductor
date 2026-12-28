@@ -3,7 +3,9 @@
 from sael.project.resources import RESOURCE_ROOT
 import json
 import hashlib
+import os
 import re
+import tempfile
 from pathlib import Path
 
 REVIEW_IDS = ("REV-01", "REV-02", "REV-03", "REV-04", "REV-05", "REV-06")
@@ -154,16 +156,72 @@ def load_schema():
     return json.loads(SCHEMA.read_text(encoding="utf-8"))["$defs"]["crossReview"]
 
 
-def save_review(review, directory):
-    """Persist a review as <directory>/<reviewId>.json; refuses malformed reviews."""
+def save_review(review, directory, *, expected_version=None):
+    """Publish a review with immutable content-addressed history.
+
+    When supplied, expected_version must match the current file's SHA-256.
+    Concurrent writers fail rather than replacing a file while it is checked.
+    """
     problems = check_review(review)
     if any(not p.startswith("DIGEST_STALE") for p in problems):
         raise ValueError(f"review not storable: {problems}")
     directory = Path(directory)
     directory.mkdir(parents=True, exist_ok=True)
     path = directory / f"{review['reviewId']}.json"
-    path.write_text(json.dumps(review, ensure_ascii=False, indent=2, sort_keys=True), encoding="utf-8")
+    lock = directory / f".{review['reviewId']}.lock"
+    raw = json.dumps(review, ensure_ascii=False, indent=2, sort_keys=True, allow_nan=False).encode("utf-8")
+    with lock.open("xb") as lock_stream:
+        lock_stream.close()  # Windows cannot unlink an open lock file.
+        try:
+            previous = path.read_bytes() if path.exists() else None
+            previous_digest = hashlib.sha256(previous).hexdigest() if previous is not None else None
+            if expected_version is not None and expected_version != previous_digest:
+                raise ValueError("review version changed")
+            history = directory / ".history" / review["reviewId"]
+            history.mkdir(parents=True, exist_ok=True)
+            for data in (previous, raw):
+                if data is None:
+                    continue
+                version = hashlib.sha256(data).hexdigest()
+                archive = history / (version + ".json")
+                try:
+                    with archive.open("xb") as stream:
+                        stream.write(data)
+                except FileExistsError:
+                    if archive.read_bytes() != data:
+                        raise ValueError("review history digest mismatch")
+            fd, temporary = tempfile.mkstemp(dir=directory, prefix=".review-")
+            try:
+                with os.fdopen(fd, "wb") as stream:
+                    stream.write(raw)
+                    stream.flush()
+                    os.fsync(stream.fileno())
+                os.replace(temporary, path)
+            finally:
+                if os.path.exists(temporary):
+                    os.unlink(temporary)
+        finally:
+            lock.unlink()
     return path
+
+
+def load_review_history(directory, review_id):
+    """Read and verify archived versions without changing the current review."""
+    if review_id not in REVIEW_IDS:
+        raise ValueError("unknown review ID")
+    history = Path(directory) / ".history" / review_id
+    if not history.is_dir():
+        return []
+    versions = []
+    for path in sorted(history.glob("*.json")):
+        raw = path.read_bytes()
+        if hashlib.sha256(raw).hexdigest() != path.stem:
+            raise ValueError("review history digest mismatch")
+        review = json.loads(raw)
+        if review.get("reviewId") != review_id:
+            raise ValueError("review history ID mismatch")
+        versions.append({"version": path.stem, "review": review})
+    return versions
 
 
 def load_reviews(directory):

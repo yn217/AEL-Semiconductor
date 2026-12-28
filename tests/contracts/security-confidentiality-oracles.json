@@ -1,0 +1,13 @@
+{
+  "document": "docs/97-security-confidentiality.md",
+  "section": "8.6",
+  "cases": [
+    {"id":"SEC-D01","expected":"Reject foreign origin or host writes without changing project files; permit same-origin writes.","tests":["WriteOrigin.test_sec_d01_foreign_origin_and_host_writes_are_refused_without_a_write"]},
+    {"id":"SEC-D02","expected":"Reject paths outside the project and links to external files; allow an ordinary in-root file.","tests":["PathBoundary.test_sec_d02_paths_outside_the_root_and_links_are_refused","PathBoundary.test_sec_d02_spec_import_refuses_outside_and_linked_files_and_accepts_the_inside_one"]},
+    {"id":"SEC-D03","expected":"Render hostile markup inertly and restrict resource loading to the local origin.","tests":["RenderingBoundary.test_sec_d03_markdown_and_svg_payloads_are_inert_and_local_links_still_work","RenderingBoundary.test_sec_d03_served_pages_forbid_scripts_and_external_fetches"]},
+    {"id":"SEC-D04","expected":"Without explicit external approval no remote provider receives a request.","tests":["ExternalSend.test_sec_d04_default_sends_nothing_even_when_the_task_asks_for_it"]},
+    {"id":"SEC-D05","expected":"Session and secret values do not appear in URLs, logs, errors or review records.","tests":["SecretHandling.test_sec_d05_session_and_keys_never_appear_in_urls_logs_or_errors","SecretHandling.test_sec_d05_a_review_record_does_not_carry_the_session"]},
+    {"id":"SEC-D06","expected":"Unsafe YAML, archive paths and oversized input stop before modifying the project.","tests":["SafeStop.test_sec_d06_yaml_is_a_safe_subset_and_oversize_input_stops","SafeStop.test_sec_d06_archive_identity_and_oversize_http_body_stop_safely"]},
+    {"id":"SEC-D07","expected":"Reject approval with an invalid snapshot, profile or target digest.","tests":["SnapshotBinding.test_sec_d07_invalid_snapshot_profile_or_digest_cannot_approve"]}
+  ]
+}

@@ -18,6 +18,18 @@ def base():
 
 
 class EquivalenceTest(unittest.TestCase):
+    def test_external_obligation_id_is_not_a_local_node(self):
+        a = base()
+        a["obligationRefs"] = ["S0"]
+        b = copy.deepcopy(a)
+        b["obligationRefs"] = ["#0"]
+        self.assertNotEqual(compare_exact(a, b)["result"], "exact")
+
+    def test_duplicate_local_ids_are_unknown(self):
+        a = base()
+        a["stimulusSequence"][1]["id"] = "S0"
+        self.assertEqual(normalize_signature(a)["status"], "unknown")
+
     def test_ids_do_not_matter(self):
         b = base()
         b["stimulusSequence"][0]["id"], b["stimulusSequence"][1]["id"] = "X", "Y"
@@ -118,7 +130,7 @@ def sig(i, **kw):
 
 
 def res(status, task='T', **kw):
-    return dict(taskId=task, status=status, assumptionStatus='consistent', **kw)
+    return dict(taskId=task, status=status, assumptionStatus='consistent', snapshotId='s1', profileId='p') | kw
 
 
 class EquivalenceTests(unittest.TestCase):
@@ -152,14 +164,14 @@ class EquivalenceTests(unittest.TestCase):
 
     def test_d03_inclusion_direction(self):
         l, rr = sig('L', preconditionRefs=['A']), sig('R', preconditionRefs=['B'])
-        r = classify(l, rr, dict(leftInRight=res('unsat', 'T1'), rightInLeft=res('sat', 'T2')))
+        r = classify(l, rr, dict(leftInRight=res('unsat', 'T1'), rightInLeft=res('sat', 'T2')), snapshot_id='s1')
         self.assertEqual((r['classification'], r['direction']), ('left_included', 'left_in_right'))
         self.assertEqual(r['solverResultRefs'], ['T1', 'T2'])
-        r = classify(l, rr, dict(leftInRight=res('sat'), rightInLeft=res('unsat')))
+        r = classify(l, rr, dict(leftInRight=res('sat'), rightInLeft=res('unsat')), snapshot_id='s1')
         self.assertEqual(r['classification'], 'right_included')
-        r = classify(l, rr, dict(leftInRight=res('unsat'), rightInLeft=res('unsat')))
+        r = classify(l, rr, dict(leftInRight=res('unsat'), rightInLeft=res('unsat')), snapshot_id='s1')
         self.assertEqual(r['classification'], 'equivalence_candidate')
-        r = classify(l, rr, dict(leftInRight=res('sat'), rightInLeft=res('sat')))
+        r = classify(l, rr, dict(leftInRight=res('sat'), rightInLeft=res('sat')), snapshot_id='s1')
         self.assertEqual(r['classification'], 'unknown')
 
     def test_unsat_alone_is_not_inclusion_when_checks_differ(self):
@@ -185,6 +197,16 @@ class EquivalenceTests(unittest.TestCase):
         r = classify(l, rr, dict(leftInRight=other, rightInLeft=res('unsat')), snapshot_id='s1')
         self.assertEqual(r['classification'], 'unknown')
 
+    def test_solver_evidence_requires_explicit_binding_and_consistency(self):
+        l, rr = sig('L'), sig('R', preconditionRefs=['B'])
+        good = res('unsat')
+        for key in ('snapshotId', 'profileId', 'assumptionStatus'):
+            incomplete = dict(good)
+            del incomplete[key]
+            result = classify(l, rr, dict(leftInRight=incomplete, rightInLeft=good), snapshot_id='s1')
+            self.assertEqual(result['classification'], 'unknown', key)
+        self.assertEqual(classify(l, rr, dict(leftInRight=good, rightInLeft=good))['classification'], 'unknown')
+
     def test_classify_does_not_sort_order_dependent_arrays(self):
         two = dict(preconditionRefs=['A', 'B'])
         rev = dict(preconditionRefs=['B', 'A'])
@@ -203,6 +225,13 @@ class EquivalenceTests(unittest.TestCase):
         l, rr = sig('L', preconditionRefs=['A']), sig('R', preconditionRefs=['A', 'B'])
         self.assertEqual(classify_pair(l, rr)['classification'], 'unknown')
         self.assertEqual(classify_pair(rr, l)['classification'], 'unknown')
+
+    def test_structural_decision_does_not_call_solver(self):
+        from verification_equivalence import classify_pair
+        def forbidden(_):
+            self.fail('structural comparison must not invoke solver')
+        self.assertEqual(classify_pair(sig('L'), sig('R'), solver=forbidden)['classification'], 'exact')
+        self.assertEqual(classify_pair(sig('L'), sig('R', profileId='q'), solver=forbidden)['classification'], 'unknown')
 
     def test_check_observation_time_and_type_differences(self):
         for change in (dict(time='t2'), dict(observationRef='x'), dict(type='ne'), dict(range=[0, 1])):
@@ -610,6 +639,13 @@ import pattern_reduction as pr
 
 
 class PatternReductionTests(unittest.TestCase):
+    def merge_patterns(self, **costs):
+        guard = dict(profileId="P", signatureVersion="1", resetAssumption="R",
+                     transactionId="T", resourceCoordinate="Q", terminationCondition="done")
+        cover = [dict(key="o", basis="exact", sourceRefs=["A"])]
+        return [dict(guard, id="OLD", cost=3, covers=cover, **costs),
+                dict(guard, id="NEW", cost=2, covers=cover, **costs)]
+
     def test_greedy_rejects_mixed_cost_units(self):
         pats = [dict(id="A", cost=1, costUnit="s", covers=["k"]), dict(id="B", cost=1, costUnit="cycles", covers=["k"])]
         with self.assertRaises(ValueError):
@@ -620,7 +656,8 @@ class PatternReductionTests(unittest.TestCase):
         self.assertEqual(pr.greedy_reduce(["k"], same), dict(selected=["A"], remaining=[]))
 
     def test_merge_proposal_blocks_mixed_cost_units(self):
-        pats = [dict(id="OLD", cost=3, costUnit="s", covers=["o"]), dict(id="NEW", cost=2, costUnit="cycles", covers=["o"])]
+        pats = self.merge_patterns(costUnit="s")
+        pats[1]["costUnit"] = "cycles"
         m = pr.build_merge_proposal("M", ["OLD"], ["NEW"], pats, "d")
         self.assertFalse(m["approvable"])
         self.assertIsNone(m["estimatedCostBefore"])
@@ -651,7 +688,7 @@ class PatternReductionTests(unittest.TestCase):
         self.assertEqual(pr.scope_mismatch(a, dict(a, profileId="q")), ["profileId"])
 
     def test_cas_rolls_back_on_stale_state(self):
-        pats = [dict(id="OLD", cost=2, covers=["o"]), dict(id="NEW", cost=1, covers=["o"])]
+        pats = self.merge_patterns(costUnit="s")
         state = dict(version=1, patterns=["OLD", "NEW"], aliases={})
         prop = pr.build_merge_proposal("M", ["OLD"], ["NEW"], pats, "d")
         r = pr.apply_merge_proposal(state, prop, pats, 2, "d")

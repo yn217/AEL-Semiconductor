@@ -60405,6 +60405,171 @@
           "reason": ""
         }
       ]
+    },
+    {
+      "old_path": "test_backup_recovery_scope.py",
+      "new_path": "unit/test_backup_recovery_scope.py",
+      "category": "unit",
+      "status": "existing-test",
+      "sha256_before": "e97a556b293cd71f4ef7b25497e9c703bb20bb6b99f292381df39678a67a64ad",
+      "sha256_after": "95f0f550db2964c51c8a6e03efe6f46f9b517b545fe563ffce09b610d743104d",
+      "content_changed": true,
+      "test_ids": 6,
+      "skip_markers": 0,
+      "collection": [
+        {
+          "id": "test_backup_recovery_scope.BackupScopeTests.test_dirty_commit_cannot_prove_worktree_is_backed_up",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_backup_recovery_scope.BackupScopeTests.test_empty_snapshot_has_no_restorable_content",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_backup_recovery_scope.BackupScopeTests.test_explicit_dirty_exclusion_is_not_a_full_backup",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_backup_recovery_scope.BackupScopeTests.test_paths_cannot_alias_or_use_windows_streams",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_backup_recovery_scope.BackupScopeTests.test_sensitive_git_and_cache_paths_are_not_bundled",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_backup_recovery_scope.BackupScopeTests.test_untyped_kind_and_exclusion_reason_are_diagnostics",
+          "skip": false,
+          "reason": ""
+        }
+      ]
+    },
+    {
+      "old_path": "test_product_integration_review_history.py",
+      "new_path": "unit/test_product_integration_review_history.py",
+      "category": "unit",
+      "status": "existing-test",
+      "sha256_before": "1b942be9d353cecfd84c30f60405a62c7834599494c1f8e53e88d7221895e4c5",
+      "sha256_after": "e3c3449afdb36db2d33c1ca79cd8aa1bd1e49ae353be15af463c2c851589ab46",
+      "content_changed": true,
+      "test_ids": 2,
+      "skip_markers": 0,
+      "collection": [
+        {
+          "id": "test_product_integration_review_history.ReviewHistory.test_corrupted_history_is_reported",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_product_integration_review_history.ReviewHistory.test_revision_keeps_previous_and_rejects_stale_writer",
+          "skip": false,
+          "reason": ""
+        }
+      ]
+    },
+    {
+      "old_path": "test_security_confidentiality_files.py",
+      "new_path": "unit/test_security_confidentiality_files.py",
+      "category": "unit",
+      "status": "existing-test",
+      "sha256_before": "681ec5c2c12a8942c0711c85209cbcb60aefe1fb8d8e9ac4a1f0b4729f43baec",
+      "sha256_after": "28efdcb134e9b39a5325849d228c583750649de9ea513a346e82d8bd3b053038",
+      "content_changed": true,
+      "test_ids": 3,
+      "skip_markers": 0,
+      "collection": [
+        {
+          "id": "test_security_confidentiality_files.SecurityFiles.test_archive_members_and_expansion",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_security_confidentiality_files.SecurityFiles.test_sidecar_checks_snapshot_digest_and_replacement",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_security_confidentiality_files.SecurityFiles.test_yaml_subset_and_limits",
+          "skip": false,
+          "reason": ""
+        }
+      ]
+    },
+    {
+      "old_path": "test_security_confidentiality_trust.py",
+      "new_path": "unit/test_security_confidentiality_trust.py",
+      "category": "unit",
+      "status": "existing-test",
+      "sha256_before": "46fa7d0c4bf023b13415c28fb21b4df4c38874ced18e1f3aef64a662effcd826",
+      "sha256_after": "59723ee1103a9d63b538111963061051442eaccd6da848aeea9365676229800c",
+      "content_changed": true,
+      "test_ids": 5,
+      "skip_markers": 0,
+      "collection": [
+        {
+          "id": "test_security_confidentiality_trust.TrustAuthorizationTests.test_loopback_requires_consent_for_provider_and_rejects_remote",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_security_confidentiality_trust.TrustAuthorizationTests.test_missing_policy_and_unrecognized_classification_are_not_allowed",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_security_confidentiality_trust.TrustAuthorizationTests.test_overlapping_roots_and_unknown_zones_do_not_grant",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_security_confidentiality_trust.TrustAuthorizationTests.test_path_artifact_and_audit",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_security_confidentiality_trust.TrustAuthorizationTests.test_write_requires_explicit_kind_and_scope",
+          "skip": false,
+          "reason": ""
+        }
+      ]
+    },
+    {
+      "old_path": "test_soc_evaluation_fixture_topology.py",
+      "new_path": "unit/test_soc_evaluation_fixture_topology.py",
+      "category": "unit",
+      "status": "existing-test",
+      "sha256_before": "fe307d4563cec7e9864794ce4fe3604140b1acb3abb6760c7c214d26af73b173",
+      "sha256_after": "892dde5bf6b39deb4d4317f23846351af661c20c3a53e4353f36f47822837870",
+      "content_changed": true,
+      "test_ids": 4,
+      "skip_markers": 0,
+      "collection": [
+        {
+          "id": "test_soc_evaluation_fixture_topology.TopologyContract.test_duplicate_and_self_connections_are_rejected",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_soc_evaluation_fixture_topology.TopologyContract.test_missing_base_fixture_is_rejected",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_soc_evaluation_fixture_topology.TopologyContract.test_orphan_bridge_and_direct_protocol_connection_are_rejected",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_soc_evaluation_fixture_topology.TopologyContract.test_proposal_is_valid_and_remains_unexecuted",
+          "skip": false,
+          "reason": ""
+        }
+      ]
     }
   ]
 }

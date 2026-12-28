@@ -133,6 +133,16 @@ def check_oracle(oracle):
     for k in ("targetRefs", "stimuli", "expectedObservations", "allowedOutcomes", "sourceAnchors"):
         if k in oracle and not _nonempty_list(oracle[k]):
             findings.append(_f("EMPTY_FIELD", field=k))
+    if "initialState" in oracle and not isinstance(oracle["initialState"], dict):
+        findings.append(_f("BAD_FIELD", field="initialState"))
+    for k in ("targetRefs", "expectedObservations", "allowedOutcomes"):
+        if isinstance(oracle.get(k), list) and any(not isinstance(v, str) or not v for v in oracle[k]):
+            findings.append(_f("BAD_FIELD", field=k))
+    if isinstance(oracle.get("stimuli"), list):
+        for stimulus in oracle["stimuli"]:
+            if (not isinstance(stimulus, dict) or not isinstance(stimulus.get("op"), str)
+                    or type(stimulus.get("repeat", 1)) is not int or stimulus.get("repeat", 1) < 1):
+                findings.append(_f("BAD_STIMULUS"))
     if "reviewRefs" in oracle and not isinstance(oracle["reviewRefs"], list):
         findings.append(_f("BAD_FIELD", field="reviewRefs"))
     if isinstance(oracle.get("sourceAnchors"), list):
@@ -269,12 +279,16 @@ class CreditLedger:
         self.total, self.used = total, 0
 
     def consume(self, n=1):
+        if type(n) is not int or n < 1:
+            raise ValueError("credit count must be a positive int")
         if self.used + n > self.total:
             return "no_credit"
         self.used += n
         return "ok"
 
     def release(self, n=1):
+        if type(n) is not int or n < 1:
+            raise ValueError("credit count must be a positive int")
         if n > self.used:
             return "over_release"
         self.used -= n
@@ -290,6 +304,8 @@ class MshrWaiterTable:
     def __init__(self, entries, max_waiters=None):
         if type(entries) is not int or entries < 1:
             raise ValueError("entries must be a positive int")
+        if max_waiters is not None and (type(max_waiters) is not int or max_waiters < 1):
+            raise ValueError("max_waiters must be a positive int or None")
         self.entries, self.max_waiters, self.table = entries, max_waiters, {}
 
     def miss(self, line, waiter):
@@ -364,9 +380,14 @@ def apply_mutation(artifacts, baseline, mutation, patches):
     target = mutation["targetArtifactRef"]
     if digest(artifacts.get(target, "")) != mutation["baseDigest"]:
         raise ValueError("artifact_differs_from_baseline")
+    if freeze_baseline(artifacts) != baseline:
+        raise ValueError("baseline_artifacts_changed")
     patch = patches.get(mutation["patchRef"])
-    if not isinstance(patch, dict) or not patch.get("find"):
+    if (not isinstance(patch, dict) or not isinstance(patch.get("find"), str)
+            or not patch["find"] or not isinstance(patch.get("replace"), str)):
         raise ValueError("patch_missing")
+    if patch["find"] == patch["replace"]:
+        raise ValueError("patch_has_no_effect")
     text = artifacts[target]
     if text.count(patch["find"]) != 1:
         raise ValueError("patch_not_unique_match")
@@ -394,7 +415,8 @@ def evaluate_detection(mutation, mutated_findings, control_findings):
         return {"mutationId": mid, "status": "unknown", "reason": "not_run",
                 "missingExpected": list(mutation["expectedFindingRefs"])}
     for f in list(mutated_findings) + list(control_findings):
-        if f.get("kind") not in FINDING_KINDS or not f.get("ref"):
+        if (not isinstance(f, dict) or f.get("kind") not in FINDING_KINDS
+                or not isinstance(f.get("ref"), str) or not f["ref"]):
             return {"mutationId": mid, "status": "unknown", "reason": "finding_kind_undefined",
                     "missingExpected": list(mutation["expectedFindingRefs"])}
     expected = mutation["expectedFindingRefs"]
@@ -432,6 +454,10 @@ def _expand(stimuli):
 
 def _build_model(state):
     m = state.get("model")
+    fields = {"queue": {"model", "depth"}, "transaction_table": {"model"},
+              "credit_ledger": {"model", "vcs"}, "mshr": {"model", "entries", "maxWaiters"}}
+    if isinstance(m, str) and m in fields and set(state) - fields[m]:
+        raise ValueError("unsupported initial state fields")
     if m == "queue":
         return AbstractQueue(state["depth"])
     if m == "transaction_table":
@@ -446,7 +472,7 @@ def _build_model(state):
 def _step(kind, model, s):
     op = s.get("op")
     if kind == "queue" and op == "push":
-        return model.push(s.get("item"))
+        return model.push(s["item"])
     if kind == "queue" and op == "pop":
         st, item = model.pop()
         return "ok:%s" % item if st == "ok" else st
@@ -476,7 +502,10 @@ def run_oracle(oracle, kind="functional"):
     if kind != "functional" or check_oracle(oracle)["findings"]:
         return dict(base, status="unknown", reason="not_functional_or_malformed")
     state = oracle["initialState"]
-    model = _build_model(state)
+    try:
+        model = _build_model(state)
+    except (KeyError, TypeError, ValueError, AttributeError):
+        return dict(base, status="unknown", reason="invalid_initial_state")
     if model is None:
         return dict(base, status="unknown", reason="unknown_model")
     obs = []
@@ -626,7 +655,24 @@ def _finding(ref, kind, location):
     return dict(ref=ref, kind=kind, location=location)
 
 
-OPEN_IN_FIXTURE = ("conn.direction_unknown", "conn.reset_domain_unknown")
+OPEN_IN_FIXTURE = ("conn.direction_unknown", "conn.reset_domain_unknown",
+                   "data.addressSpaceRefs_absent", "data.interruptRoutes_absent",
+                   "data.performanceBudgets_absent", "data.transactionRefs_absent",
+                   "data.powerRefs_absent")
+
+
+def baseline_unresolved(artifacts):
+    """Report pinned fixture gaps without treating them as injected faults."""
+    import soc_consistency as sc
+    try:
+        contract = json.loads(artifacts[BASELINE_DIR + "/contract.json"])
+        evidence = json.loads(artifacts[BASELINE_DIR + "/evidence.json"])
+        findings = sc.analyze(contract, dict(snapshotId=evidence.get("snapshotId"),
+                                             evidence=evidence.get("evidence")))["findings"]
+    except (KeyError, ValueError, TypeError):
+        return None
+    return [_finding(f["ruleId"], STATIC, ",".join(f["affectedRefs"])) for f in findings
+            if f["ruleId"] in OPEN_IN_FIXTURE]
 
 
 def detect_findings(artifacts):
@@ -649,7 +695,7 @@ def detect_findings(artifacts):
     ctx = dict(snapshotId=evidence.get("snapshotId"), evidence=evidence.get("evidence"))
     for f in sc.analyze(contract, ctx)["findings"]:
         if f["ruleId"] in OPEN_IN_FIXTURE:
-            continue  # the pinned fixture leaves port direction and reset domain OPEN; that is not a mutation
+            continue  # baseline unknowns are reported separately, never promoted to passes
         out.append(_finding(f["ruleId"], STATIC, ",".join(f["affectedRefs"])))
     for r, a in missing_reset_order(required, contract.get("domainRefs", [])):
         out.append(_finding("dom.reset_order_missing", STATIC, "%s after %s" % (r, a)))
@@ -670,6 +716,8 @@ def detect_findings(artifacts):
 
 def run_fixture_mutation(artifacts, baseline, mutation, patches):
     """Apply one mutation alone; compare detection with the unmutated artifacts as negative control."""
+    if mutation.get("negativeControlRef") != "baseline":
+        raise ValueError("negative_control_unresolved")
     control = detect_findings(artifacts)
     mutated = detect_findings(apply_mutation(artifacts, baseline, mutation, patches))
     return evaluate_detection(mutation, mutated, control)
@@ -683,10 +731,16 @@ def run_mutation_suite(root, repository_root):
     artifacts = load_artifacts(root)
     baseline = freeze_baseline(artifacts)
     mutations, patches = load_mutations(root)
+    ids = [m.get("id") for m in mutations]
+    if any(not isinstance(mid, str) or not mid for mid in ids) or len(ids) != len(set(ids)):
+        return {"status": "unknown", "reason": "invalid_or_duplicate_mutation_id", "results": [],
+                "executionKind": "fixture_checks", "rtlExecution": "not_run"}
     control = detect_findings(artifacts)
     results = []
     for mutation in mutations:
         try:
+            if mutation.get("negativeControlRef") != "baseline":
+                raise ValueError("negative_control_unresolved")
             changed = apply_mutation(artifacts, baseline, mutation, patches)
             findings = detect_findings(changed)
             result = evaluate_detection(mutation, findings, control)
@@ -697,6 +751,7 @@ def run_mutation_suite(root, repository_root):
     clean = control is not None and not control
     return {"status": "checked" if clean and all(r.get("qualified") for r in results) else "incomplete",
             "executionKind": "fixture_checks", "rtlExecution": "not_run", "baselineDigest": baseline["baselineDigest"],
+            "baselineUnresolved": baseline_unresolved(artifacts),
             "controlFindings": control, "results": results, "sourcesUnchanged": freeze_baseline(artifacts) == baseline}
 
 
@@ -763,12 +818,13 @@ def scenario_for(root, kind, target_profile=None, version=None):
     out = dict(kind=kind, fixtureId=manifest.get("fixtureId"), records=[])
     records = out["records"]
     if kind == "requirement-chain":
-        for path in sorted(manifest.get("artifactDigests", {})):
-            stage = "requirement" if "/specs/" in path else "rtl" if "/rtl/" in path else None
+        for path, content_hash in sorted(manifest.get("artifactDigests", {}).items()):
+            stage = ("specification" if "/specs/" in path and path.endswith(".md") and not path.endswith("README.md")
+                     else "rtl" if "/rtl/" in path and path.endswith(".sv") else None)
             if stage:
-                records.append(dict(id=path, stage=stage))
+                records.append(dict(id=path, stage=stage, contentHash=content_hash))
         for o in manifest.get("oracleRefs", []):
-            records.append(dict(id=o["id"], stage="checker", executionStatus=o.get("status")))
+            records.append(dict(id=o["id"], stage="oracle", executionStatus=o.get("status"), targetRefs=o.get("targetRefs", [])))
     elif kind == "same-name-instance":
         names = [b["definitionRef"] for b in bindings]
         records.extend(dict(id=b["instanceRef"], stage="rtl", instancePath=b["instanceRef"], ip=b["definitionRef"])
@@ -784,10 +840,13 @@ def scenario_for(root, kind, target_profile=None, version=None):
         if version:
             out["currentVersion"] = version
     elif kind == "multi-ip-impact":
-        records.extend(dict(id=b["instanceRef"], stage="rtl", ip=b["definitionRef"]) for b in bindings)
+        records.extend(dict(id=b["instanceRef"], stage="rtl", instancePath=b["instanceRef"], ip=b["definitionRef"]) for b in bindings)
+        records.extend(dict(id=c["id"], stage="connection", **{"from": c["from"]["instanceRef"], "to": c["to"]["instanceRef"]})
+                       for c in contract.get("connectionRefs", []) if isinstance(c.get("from"), dict)
+                       and isinstance(c.get("to"), dict) and c["from"].get("instanceRef") and c["to"].get("instanceRef"))
     elif kind == "scale-measurement":
         measurement = scale_record(manifest, contract)
-        out["measurement"] = dict(records=measurement["records"])
+        out["measurement"] = dict(records=measurement["records"], kind="inventory")
         out["fixtureId"] = measurement["fixtureId"]
         records.append(dict(id=measurement["fixtureId"], stage="rtl"))
     return out

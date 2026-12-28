@@ -43,6 +43,12 @@ export const workflows=[
   {id:'WF07',name:'検証結果分析',scenarios:[13,14],next:['WF01','WF04','WF05','WF06','WF08']},
   {id:'WF08',name:'受入・変更レビュー',scenarios:[15,16,18,19,20],next:[]}
 ]
+export const workflowCategories=[
+  {id:'specification',name:'仕様',workflows:['WF01','WF02','WF03']},
+  {id:'design',name:'設計',workflows:['WF04']},
+  {id:'verification',name:'検証',workflows:['WF05','WF06','WF07']},
+  {id:'review',name:'レビュー',workflows:['WF08']}
+]
 export const scenarios=[
   ['新規IPの仕様書を作成する','上位仕様と制約を確認し、原文の選択範囲から要求の draft を作る。',[['選択を要求化','manual-requirement'],['仕様原文','index-preview-open']]],
   ['既存IPの仕様書とRTLを取り込む','プロジェクトの原本と版を確認し、取り込み台帳の未処理範囲を確認する。',[['プロジェクト','project-open'],['仕様書取り込み台帳','specification-inventory-open'],['原文棚卸し','source-inventory-open'],['仕様とRTL','mode-spec']]],
@@ -120,8 +126,12 @@ export function setupWorkflowNavigator(button,{activate,context={}}={}){
   document.body.append(d)
   const $=s=>d.querySelector(s), wf=$('[data-workflow]'), sc=$('[data-scenario]')
   function option(select,id,label){const o=document.createElement('option');o.value=id;o.textContent=label;select.append(o)}
-  option(wf,'all','全工程')
-  workflows.forEach(w=>option(wf,w.id,w.id+' '+w.name))
+  function workflowOptions(category=null){
+    wf.replaceChildren()
+    if(!category)option(wf,'all','全工程')
+    workflows.filter(w=>!category||category.workflows.includes(w.id)).forEach(w=>option(wf,w.id,w.id+' '+w.name))
+  }
+  workflowOptions()
   function selectScenario(number){
     sc.replaceChildren()
     const w=workflows.find(x=>x.id===wf.value)
@@ -146,7 +156,7 @@ export function setupWorkflowNavigator(button,{activate,context={}}={}){
     const w=workflows.find(x=>x.id===wf.value)
     for(const id of w?.next||[]){
       const n=workflows.find(x=>x.id===id), b=document.createElement('button')
-      b.textContent=n.name;b.onclick=()=>{wf.value=id;selectScenario()};next.append(b)
+      b.textContent=n.name;b.onclick=()=>{workflowOptions();wf.value=id;selectScenario()};next.append(b)
     }
   }
   wf.onchange=()=>selectScenario();sc.onchange=render
@@ -157,7 +167,17 @@ export function setupWorkflowNavigator(button,{activate,context={}}={}){
       d.close();activate?.(s.number);showTaskContext(s.number,()=>{button.click()},progress,drafts)}
   }
   $('[data-close]').onclick=()=>d.close()
-  button.onclick=()=>{wf.value='all';selectScenario(lastScenario||Number(sc.value));d.showModal()}
+  button.onclick=()=>{workflowOptions();wf.value='all';selectScenario(lastScenario||Number(sc.value));d.showModal()}
+  return {openCategory(id){
+    const category=workflowCategories.find(c=>c.id===id)
+    if(!category)return false
+    const previous=workflows.find(w=>w.id===wf.value)
+    workflowOptions(category)
+    wf.value=previous&&category.workflows.includes(previous.id)?previous.id:category.workflows[0]
+    selectScenario(lastScenario||Number(sc.value))
+    if(!d.open)d.showModal()
+    return true
+  }}
 }
 
 function showTaskContext(number,choose,progress,drafts){

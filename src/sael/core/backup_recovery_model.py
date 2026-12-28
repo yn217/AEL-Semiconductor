@@ -17,7 +17,7 @@ SHA = re.compile(r"[a-f0-9]{64}\Z")
 # Default exclusions: secrets, credentials, caches must not appear in files[].
 SENSITIVE = re.compile(
     r"(^|/)(\.env(\..*)?|[^/]*\.(pem|key|pfx|p12)|id_(rsa|ed25519)|credentials?(\.[^/]*)?|secrets?(\.[^/]*)?"
-    r"|provider-config\.json|\.netrc|__pycache__|\.cache|node_modules)(/|$)", re.I)
+    r"|provider-config\.json|\.netrc|__pycache__|\.cache|\.sael-cache|\.git|node_modules)(/|$)", re.I)
 
 
 def load_schema():
@@ -31,8 +31,10 @@ def _f(findings, code, path, detail=""):
 def _bad_path(p):
     if not isinstance(p, str) or not p or "\\" in p or "\x00" in p:
         return True
-    return (PurePosixPath(p).is_absolute() or PureWindowsPath(p).is_absolute()
-            or PureWindowsPath(p).drive != "" or ".." in PurePosixPath(p).parts)
+    posix, windows = PurePosixPath(p), PureWindowsPath(p)
+    return (not posix.parts or posix.as_posix() != p or posix.is_absolute() or windows.is_absolute()
+            or bool(windows.drive) or ':' in p or '..' in posix.parts
+            or any(PureWindowsPath(part).is_reserved() for part in posix.parts))
 
 
 def check_manifest(m):
@@ -116,7 +118,7 @@ def check_manifest(m):
                 seen.add(rp.casefold())
                 if SENSITIVE.search(rp):
                     _f(f, "sensitive_file_included", p, rp)
-        if "kind" in e and e["kind"] not in KINDS:
+        if "kind" in e and (not isinstance(e["kind"], str) or e["kind"] not in KINDS):
             _f(f, "bad_kind", p, str(e["kind"]))
         if "byteLength" in e and (type(e["byteLength"]) is not int or e["byteLength"] < 0):
             _f(f, "bad_value", f"{p}.byteLength")
@@ -133,13 +135,40 @@ def check_manifest(m):
     if "excludedRefs" in m and not isinstance(ex, list):
         _f(f, "bad_value", "excludedRefs")
     for i, e in enumerate(ex if isinstance(ex, list) else []):
-        if not isinstance(e, dict) or not e.get("ref") or e.get("reason") not in EXCLUDE_REASONS:
+        if (not isinstance(e, dict) or not isinstance(e.get("ref"), str) or not e["ref"]
+                or not isinstance(e.get("reason"), str) or e["reason"] not in EXCLUDE_REASONS):
             _f(f, "bad_value", f"excludedRefs[{i}]")
+
+    # A commit describes the committed tree, not the working-tree bytes. Account
+    # for each declared dirty path using bundled content or an explicit exclusion.
+    dirty = m.get('dirtySources')
+    if isinstance(dirty, list) and all(not _bad_path(p) for p in dirty):
+        bundled = {e['relativePath'].casefold() for e in files if isinstance(e, dict)
+                   and not _bad_path(e.get('relativePath')) and e.get('bundled') is not False}
+        excluded = {e['ref'].casefold() for e in ex if isinstance(e, dict)
+                    and isinstance(e.get('ref'), str) and isinstance(e.get('reason'), str)
+                    and e['reason'] in EXCLUDE_REASONS} if isinstance(ex, list) else set()
+        for path in dirty:
+            if path.casefold() in bundled:
+                if path.casefold() in excluded:
+                    _f(f, 'dirty_source_conflict', 'dirtySources', path)
+                continue
+            if path.casefold() in excluded:
+                partial = True
+                _f(f, 'dirty_source_excluded', 'dirtySources', path)
+            else:
+                _f(f, 'dirty_source_not_accounted', 'dirtySources', path)
+    elif dirty is None and any(isinstance(r, dict) and r.get('kind') == 'git-commit'
+                               and r.get('dirty') is True for r in refs or []):
+        _f(f, 'dirty_scope_unspecified', 'dirtySources', 'Git does not include working-tree changes')
 
     if git_only and not any(isinstance(e, dict) and e.get("bundled") is not False for e in files):
         _f(f, "git_commit_only", "snapshotRefs", "a git commit alone is not a backup of dirty files or external evidence")
-    if partial and not any(x["code"] != "dirty_state_unspecified" for x in f):
-        _f(f, "originals_not_bundled", "files", "required file(s) are external references; originals not included")
+    elif not files:
+        _f(f, 'empty_backup_scope', 'files', 'no files are available for restoration')
+    if partial and not any(x['code'] not in ('dirty_source_excluded',) for x in f):
+        if any(isinstance(e, dict) and e.get('bundled') is False and e.get('required') is not False for e in files):
+            _f(f, "originals_not_bundled", "files", "required file(s) are external references; originals not included")
         out["restorability"] = "reference_only"
     elif not f:
         out["restorability"] = "full"

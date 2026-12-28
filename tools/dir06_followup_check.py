@@ -29,6 +29,8 @@ def collect(path):
     module = importlib.util.module_from_spec(spec)
     previous = sys.modules.get(name)
     sys.modules[name] = module
+    previous_path = sys.path[:]
+    sys.path[:0] = [str(path.parent), str(ROOT / "tests")]  # Sibling and shared fixtures.
     try:
         spec.loader.exec_module(module)
         # Collection must not inherit a caller's `unittest -k` filter.
@@ -44,6 +46,7 @@ def collect(path):
                     reason=getattr(item, "__unittest_skip_why__", getattr(cls, "__unittest_skip_why__", "")))
         return list(walk(suite))
     finally:
+        sys.path[:] = previous_path
         if previous is None:
             sys.modules.pop(name, None)
         else:

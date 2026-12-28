@@ -266,9 +266,13 @@ def _semantic_changes(source_files, staged, steps):
         if old[target] == new.get(target):
             continue
         try:
-            if all(semantics) and all(f(old[target]) == f(new[target]) for f in semantics):
+            pairs = [(f(old[target]), f(new[target])) for f in semantics if f is not None]
+            if not semantics or not all(semantics) or any(a is None or b is None for a, b in pairs):
+                reason = "unknown"
+            elif all(a == b for a, b in pairs):
                 continue
-            reason = "unknown" if not all(semantics) else "changed"
+            else:
+                reason = "changed"
         except Exception:
             reason = "unknown"
         required.append({"approvalId": rid, "target": target, "reason": reason})
@@ -288,6 +292,7 @@ def migrate(root, plan_digest, steps, target, *, confirmed_by, reference_fields=
                     journal.get("targetVersion") != target or journal.get("referenceFields") != list(reference_fields)
                     or journal.get("expectedContext") != expected_context):
                 raise MigrationRefused("committed plan steps or target differ")
+            _verify_publication(root, journal, published=True)
             return journal  # same plan re-run: nothing duplicated
     with publication_lock(root):
         open_current(root)
@@ -299,6 +304,9 @@ def migrate(root, plan_digest, steps, target, *, confirmed_by, reference_fields=
         gen = root / "generations" / current["sourceGeneration"]
         number = len(list((root / "generations").iterdir())) + 1
         new_name = f"g{number:04d}"
+        while (root / "generations" / new_name).exists():
+            number += 1
+            new_name = f"g{number:04d}"
         mig = root / ".migration"
         base_id = "mig-" + plan_digest[:16]
         used_ids = {j["id"] for j in _journals(root)}
@@ -362,7 +370,13 @@ def migrate(root, plan_digest, steps, target, *, confirmed_by, reference_fields=
             if required:
                 notice = {"schemaVersion": target, "records": [
                     {"id": "re-review-" + r["approvalId"], "kind": "reReviewRequired", **r} for r in required]}
-                (stage / "migration-review-required.json").write_bytes(_dump(notice))
+                notice_name = "migration-review-required.json"
+                if (stage / notice_name).exists():
+                    notice_name = f"migration-review-required-{journal['id']}.json"
+                if (stage / notice_name).exists():
+                    raise MigrationRefused("migration review notice would overwrite source data")
+                (stage / notice_name).write_bytes(_dump(notice))
+                journal["reviewNotice"] = notice_name
             mark("validated", "validated", step_input=stage_digest, postDigest=digest(manifest(stage)), reviewRequired=required)
             fault("validated")
             mark("publishing")
@@ -374,7 +388,7 @@ def migrate(root, plan_digest, steps, target, *, confirmed_by, reference_fields=
             mark("committed", "published", step_input=journal["postDigest"], step_output=journal["postDigest"])
         except BaseException as exc:
             if current_generation(root) == new_name:  # pointer already switched; cannot be undone here
-                mark("committed", "published-after-error")
+                mark("committed", "published", step_input=journal["postDigest"], step_output=journal["postDigest"])
                 raise
             _abandon(root, journal, stage, new_name, "failed" if isinstance(exc, Exception) else "rolled_back",
                      repr(exc))
@@ -423,6 +437,35 @@ def _abandon(root, journal, stage, new_name, state, reason):
     _save_journal(root, journal)
 
 
+def _verify_publication(root, journal, *, published):
+    """Verify recorded step hashes against preserved files before replay or recovery."""
+    jid, generation = journal.get("id"), journal.get("newGeneration")
+    if not all(isinstance(v, str) and re.fullmatch(r"[A-Za-z0-9_-]+", v) for v in (jid, generation)):
+        raise RecoveryRequired("invalid journal identity or generation")
+    backup = root / ".migration" / "backups" / jid
+    target = root / "generations" / generation
+    if not backup.is_dir() or not target.is_dir():
+        raise RecoveryRequired("migration backup or target generation missing")
+    pre = digest(manifest(backup))
+    target_manifest = manifest(target)
+    post = digest(target_manifest)
+    if pre != journal.get("preDigest") or post != journal.get("postDigest"):
+        raise RecoveryRequired("migration generation digest mismatch")
+    if journal.get("reviewRequired"):
+        notice_name = journal.get("reviewNotice", "migration-review-required.json")
+        if notice_name not in target_manifest:
+            raise RecoveryRequired("migration review notice missing")
+        target_manifest.pop(notice_name)
+    staged = digest(target_manifest)
+    expected = [dict(id="backup-verified", inputHash=pre, outputHash=pre),
+                dict(id="staged", inputHash=pre, outputHash=staged),
+                dict(id="validated", inputHash=staged, outputHash=post)]
+    if published:
+        expected.append(dict(id="published", inputHash=post, outputHash=post))
+    if journal.get("completedSteps") != expected:
+        raise RecoveryRequired("migration completed step hashes differ")
+
+
 def recover_store(root):
     """Settle journals left unfinished by a crash. The old generation stays live unless the pointer moved."""
     root = Path(root)
@@ -438,13 +481,19 @@ def recover_store(root):
             live = current_generation(root)
             live_digest = digest(manifest(root / "generations" / live))
             if live == new_name:
-                if not journal.get("postDigest") or live_digest != journal["postDigest"]:
+                if journal["state"] != "publishing" or not journal.get("postDigest") or live_digest != journal["postDigest"]:
                     raise RecoveryRequired("published generation does not match validated journal")
+                _verify_publication(root, journal, published=False)
+                journal["completedSteps"].append(dict(id="published", inputHash=live_digest, outputHash=live_digest))
                 journal.update(state="committed")
                 _save_journal(root, journal)
             else:
-                if not journal.get("preDigest") or live_digest != journal["preDigest"]:
+                if live != journal.get("sourceGeneration") or not journal.get("preDigest") or live_digest != journal["preDigest"]:
                     raise RecoveryRequired("live generation does not match journal preDigest")
+                if (root / "generations" / new_name).exists():
+                    if journal["state"] != "publishing":
+                        raise RecoveryRequired("unexpected target generation exists")
+                    _verify_publication(root, journal, published=False)
                 stage = root / ".migration" / "staging" / journal["id"]
                 _abandon(root, journal, stage, new_name, "rolled_back", "recovered after interruption")
             settled.append((journal["id"], journal["state"]))

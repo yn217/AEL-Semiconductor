@@ -1,0 +1,241 @@
+"""Local specification transitions for docs/82 v0.34.
+
+Local states are assumptions supplied by the caller, never proof of reachability.
+Use ip_oracle_runner for reset-prefixed native traces. These checks do not run
+RTL, validate physical CDC, approve gold, or change source files.
+"""
+import json
+import re
+
+from .ip_oracle_runner import ROOT, SPECS, source_digest
+
+LOCAL_VERSION = "ip-local-v1"
+
+
+def _bit(value):
+    if type(value) not in (bool, int) or value not in (0, 1):
+        raise ValueError("binary value required")
+    return bool(value)
+
+
+def _integer(value, lo, hi):
+    if type(value) is not int or not lo <= value <= hi:
+        raise ValueError("integer outside supported range")
+    return value
+
+
+def _fifo(state, inp):
+    data = list(state["queue"])
+    if len(data) > 8:
+        raise ValueError("invalid queue")
+    if _bit(inp["reset"]):
+        return dict(wrAccept=False, rdAccept=False, queue=[], wptr=0, rptr=0, rdValid=False, rdData=0)
+    w = _bit(inp["wr"]) and len(data) < 8
+    r = _bit(inp["rd"]) and bool(data)
+    wptr = _integer(state["wptr"], 0, 7)
+    rptr = _integer(state["rptr"], 0, 7)
+    rd_data = data.pop(0) if r else state["rdData"]
+    if w:
+        data.append(inp["data"])
+    return dict(wrAccept=w, rdAccept=r, queue=data, wptr=(wptr + w) % 8,
+                rptr=(rptr + r) % 8, rdValid=r, rdData=rd_data)
+
+
+def _async(state, inp):
+    domain = inp["domain"]
+    if domain not in ("write", "read"):
+        raise ValueError("one local domain required")
+    ready, req, flag = (_bit(inp[k]) for k in ("ready", "request", "fullOrEmpty"))
+    accept = ready and req and not flag
+    ptr = _integer(state["pointer"], 0, 15)
+    nxt = (ptr + accept) % 16
+    gray = lambda n: n ^ (n >> 1)
+    return dict(accept=accept, pointer=nxt, gray=gray(nxt),
+                grayChangedBits=(gray(ptr) ^ gray(nxt)).bit_count())
+
+
+def _axi(state, inp):
+    if _bit(inp["reset"]):
+        return dict(awReady=[False, False], owner=None, phase="IDLE", beats=0, pointer=0)
+    phase = state["phase"]
+    if phase not in ("IDLE", "AW_PENDING", "WRITE", "RESP"):
+        raise ValueError("unsupported phase")
+    owner = state["owner"]
+    pointer = _integer(state["pointer"], 0, 1)
+    beats = _integer(state["beats"], 0, 256)
+    ready = [False, False]
+    if phase == "IDLE":
+        valid = [_bit(v) for v in inp["awValid"]]
+        if len(valid) != 2:
+            raise ValueError("two inputs required")
+        winner = pointer if valid[pointer] else 1 - pointer if valid[1 - pointer] else None
+        if winner is not None and _bit(inp["awAcceptEnable"]):
+            ready[winner], owner, phase = True, winner, "AW_PENDING"
+    elif phase == "AW_PENDING":
+        if _bit(inp["targetAwReady"]):
+            phase = "WRITE"
+    elif phase == "WRITE":
+        if _bit(inp["wValid"]) and _bit(inp["wReady"]):
+            length = _integer(state["length"], 1, 256)
+            if beats >= length:
+                raise ValueError("invalid local beat count")
+            last = _bit(inp["wLast"])
+            if last != (beats + 1 == length):
+                raise ValueError("environment: LEN/LAST mismatch; recovery undefined")
+            beats += 1
+            if last:
+                phase = "RESP"
+    elif _bit(inp["bValid"]) and _bit(inp["bReady"]):
+        if inp["bId"] != state["awId"]:
+            raise ValueError("environment: BID mismatch; recovery undefined")
+        pointer, owner, phase, beats = 1 - _integer(owner, 0, 1), None, "IDLE", 0
+    return dict(awReady=ready, owner=owner, phase=phase, beats=beats, pointer=pointer)
+
+
+def _mshr(state, inp):
+    entries = state["entries"]
+    if len(entries) != 4:
+        raise ValueError("four entries required")
+    line = inp["line"]
+    if type(line) is not int or line < 0:
+        raise ValueError("line address required")
+    hits = [e for e in entries if e["phase"] != "FREE" and e["line"] == line]
+    if len(hits) > 1:
+        raise ValueError("invalid local state: duplicate line")
+    if hits:
+        entry = hits[0]
+        if entry["phase"] not in ("WAIT_REFILL", "RESPOND"):
+            raise ValueError("unsupported entry phase")
+        decision = "merge" if entry["phase"] == "WAIT_REFILL" and len(entry["waiters"]) < 2 else "stall"
+    else:
+        decision = "allocate" if any(e["phase"] == "FREE" for e in entries) else "stall"
+    # Decisions use only pre-state, including when a response frees an entry.
+    return dict(requestDecision=decision)
+
+
+def _noc(state, inp):
+    credits = [_integer(c, 0, 4) for c in state["credits"]]
+    if len(credits) != 2:
+        raise ValueError("two VCs required")
+    if _bit(inp["reset"]):
+        return dict(credits=[4, 4], owner=None)
+    owner = state["owner"]
+    if "offer" in inp:
+        offer = inp["offer"]
+        vc = _integer(offer["vc"], 0, 1)
+        flit = offer["flit"]
+        sender = offer["sender"]
+        if flit not in ("head", "body", "tail", "single"):
+            raise ValueError("unsupported flit")
+        eligible = credits[vc] > 0 and (owner == sender if owner is not None else flit in ("head", "single"))
+        sent = [False, False]
+        sent[vc] = eligible and _bit(offer["ready"])
+    else:
+        # Arithmetic vector: the caller supplies accepted sends as a local assumption.
+        sent = [_bit(v) for v in inp["sent"]]
+    returned = [_bit(v) for v in inp["returned"]]
+    if len(sent) != 2 or len(returned) != 2 or sum(sent) > 1:
+        raise ValueError("environment: invalid credit events")
+    if any(s and c == 0 for c, s in zip(credits, sent)):
+        raise ValueError("send at zero credit is prohibited; recovery undefined")
+    if any(c - s + r > 4 for c, s, r in zip(credits, sent, returned)):
+        raise ValueError("environment: credit violation; recovery undefined")
+    if any(sent):
+        flit = inp["offer"]["flit"] if "offer" in inp else inp["flit"]
+        if flit not in ("head", "body", "tail", "single"):
+            raise ValueError("unsupported flit")
+        if flit == "head":
+            owner = inp["offer"]["sender"] if "offer" in inp else inp["sender"]
+        elif flit in ("tail", "single"):
+            owner = None
+    result = dict(credits=[c - s + r for c, s, r in zip(credits, sent, returned)], owner=owner)
+    if "offer" in inp:
+        result["sent"] = sent
+    return result
+
+
+_RULES = {
+    "sync_fifo": (_fifo, ["REQ-FIFO-001", "REQ-FIFO-002", "REQ-FIFO-003", "REQ-FIFO-004",
+                          "REQ-FIFO-005", "REQ-FIFO-006", "REQ-FIFO-007", "REQ-FIFO-008"]),
+    "async_fifo": (_async, ["REQ-AF-001", "REQ-AF-002"]),
+    "axi_write_arbiter": (_axi, ["REQ-AWA-001", "REQ-AWA-002", "REQ-AWA-003", "REQ-AWA-004", "REQ-AWA-005", "REQ-AWA-006", "REQ-AWA-007"]),
+    "l2_mshr": (_mshr, ["REQ-MSHR-001", "REQ-MSHR-002", "REQ-MSHR-003", "REQ-MSHR-006"]),
+    "noc_credit": (_noc, ["REQ-NOC-001", "REQ-NOC-002", "REQ-NOC-004", "REQ-NOC-005"]),
+}
+
+
+def scenario_inventory():
+    """Read review candidates and verify their requirement links against source text.
+
+    The prose scenarios are not executable event vectors or independently
+    approved gold. A source link does not establish either property.
+    """
+    catalog = json.loads((ROOT / "tests/contracts/ip-oracle-scenarios.json").read_text(encoding="utf8"))
+    seen, entries = set(), []
+    for case in catalog["cases"]:
+        ip, case_id = case["ip"], case["id"]
+        if ip not in SPECS or case_id in seen:
+            raise ValueError("unknown IP or duplicate scenario: " + case_id)
+        seen.add(case_id)
+        source = (ROOT / SPECS[ip][0]).read_text(encoding="utf8")
+        refs = case["requirementRefs"]
+        if not refs or any(not re.search(r"(?<![\w-])" + re.escape(ref) + r"(?![\w-])", source) for ref in refs):
+            raise ValueError("unresolved requirement reference: " + case_id)
+        entries.append(dict(case, sourceDigest=source_digest(ip), executionStatus="not_run",
+                            goldApproval="unapproved", integrationStatus="not_integrated"))
+    return entries
+
+
+def _same_observation(actual, expected):
+    if type(expected) is bool:
+        return type(actual) in (bool, int) and actual in (0, 1) and bool(actual) == expected
+    if isinstance(expected, list):
+        return (isinstance(actual, list) and len(actual) == len(expected)
+                and all(_same_observation(a, e) for a, e in zip(actual, expected)))
+    return type(actual) is type(expected) and actual == expected
+
+
+def evaluate_local(request):
+    """Compare a single explicitly local transition with post observations.
+
+    Unknown fields or missing observations never become passes. Environment
+    violations are reported separately and have no inferred recovery.
+    """
+    def unknown(reason, environment=False):
+        return dict(status="unknown", reason=reason, results=[],
+                    environmentViolations=[reason] if environment else [], rtlMutationResult="not_run")
+
+    if not isinstance(request, dict):
+        return unknown("request must be an object")
+    ip = request.get("fixtureId")
+    if not isinstance(ip, str) or ip not in _RULES or ip not in SPECS:
+        return unknown("unsupported fixture")
+    if request.get("profileId") != "default" or request.get("oracleVersion") != LOCAL_VERSION:
+        return unknown("unsupported profile or oracle version")
+    if request.get("sourceDigest") != source_digest(ip):
+        return unknown("source digest mismatch")
+    initial, event = request.get("initialState"), request.get("event")
+    if (not isinstance(initial, dict) or initial.get("kind") != "local" or
+            not isinstance(event, dict) or event.get("phase") != "post" or
+            not isinstance(event.get("domain"), str) or not event["domain"] or "edge" not in event):
+        return unknown("explicit local state and post edge required")
+    try:
+        rule, refs = _RULES[ip]
+        expected = rule(initial["state"], event["inputs"])
+    except (KeyError, TypeError, ValueError, IndexError) as error:
+        reason = str(error)
+        return unknown(reason, reason.startswith("environment:"))
+    observed = event.get("observed", {})
+    if not isinstance(observed, dict):
+        return unknown("observations must be an object")
+    results = []
+    for key, value in expected.items():
+        actual = observed.get(key)
+        status = "unknown" if key not in observed else "pass" if _same_observation(actual, value) else "fail"
+        results.append(dict(caseId=request.get("caseId"), checkpointId=key, requirementRefs=refs,
+                            expected=value, actual=actual, status=status, eventRef=event["edge"],
+                            reason="not observed" if status == "unknown" else "local transition comparison"))
+    states = {r["status"] for r in results}
+    status = "fail" if "fail" in states else "unknown" if "unknown" in states else "pass"
+    return dict(status=status, results=results, environmentViolations=[], rtlMutationResult="not_run",
+                reachability="not_established", oracleVersion=LOCAL_VERSION)

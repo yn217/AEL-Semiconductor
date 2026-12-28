@@ -22,6 +22,7 @@ from hashlib import sha256
 
 def ResponsesAdapter(*args, **kwargs):
     kwargs.setdefault("send_policy", send_policy(args[0], ("ART-RTL",)))
+    kwargs.setdefault("artifact_classifications", {"ART-RTL":"internal", "ART-SPEC":"internal"})
     return RawResponsesAdapter(*args, ai_policy=work_policy(), ai_policy_external_send_enabled=True, **kwargs)
 
 

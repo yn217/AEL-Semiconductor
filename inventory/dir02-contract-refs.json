@@ -232,6 +232,18 @@
       ]
     },
     {
+      "contract": "contracts/schemas/ai-spec-authoring-candidate.schema.json",
+      "references": [
+        {
+          "citation": "docs/79",
+          "candidates": [
+            "specifications/ai-harness/79-ai-spec-authoring.md"
+          ],
+          "state": "resolved"
+        }
+      ]
+    },
+    {
       "contract": "contracts/schemas/ai-spec-review-candidate.schema.json",
       "references": [
         {
@@ -281,6 +293,18 @@
     },
     {
       "contract": "contracts/schemas/chiplet-contract-candidate.schema.json",
+      "references": [
+        {
+          "citation": "docs/53",
+          "candidates": [
+            "specifications/hardware/53-chiplet-contract.md"
+          ],
+          "state": "resolved"
+        }
+      ]
+    },
+    {
+      "contract": "contracts/schemas/chiplet-instance-candidate.schema.json",
       "references": [
         {
           "citation": "docs/53",

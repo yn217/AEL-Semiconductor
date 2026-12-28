@@ -4,6 +4,7 @@ Library only, no AI: structural checks, source coverage, and bounded logical equ
 null is "undefined", never 0 or a default. Nothing is approved here; reviewState stays a human decision.
 """
 import itertools
+import json
 
 CLASSIFICATIONS = ("EXPLICIT", "INFERRED", "UNDEFINED")
 REVIEW_STATES = ("PENDING", "APPROVED", "REJECTED", "HELD", "STALE")
@@ -34,6 +35,8 @@ def validate_draft(d):
         add("BAD_CLASSIFICATION", value=d.get("classification"))
     if d.get("reviewState") not in REVIEW_STATES:
         add("BAD_REVIEW_STATE", value=d.get("reviewState"))
+    if d.get("guard") is not None and not valid_guard(d["guard"]):
+        add("INVALID_GUARD_AST")
     evidence = d.get("sourceEvidence")
     if not isinstance(evidence, list) or not evidence:
         add("NO_EVIDENCE")
@@ -207,6 +210,29 @@ def check_relations(group, by_id):
     return out
 
 
+def valid_guard(ast):
+    """Bound untrusted candidate trees before recursive evaluation or normalization."""
+    pending, count = [(ast, 0)], 0
+    while pending:
+        node, depth = pending.pop()
+        count += 1
+        if depth > 64 or count > 1024 or not isinstance(node, dict):
+            return False
+        if "symbol" in node:
+            if not isinstance(node["symbol"], str) or not node["symbol"] or "op" in node:
+                return False
+        elif node.get("op") == "not":
+            pending.append((node.get("arg"), depth + 1))
+        elif node.get("op") in ("and", "or"):
+            args = node.get("args")
+            if not isinstance(args, list) or not args or count + len(pending) + len(args) > 1024:
+                return False
+            pending.extend((arg, depth + 1) for arg in args)
+        else:
+            return False
+    return True
+
+
 def canonical(ast):
     """Normalized key for duplicate detection; operand order of and/or is ignored, structure is not flattened."""
     if ast is None:
@@ -293,7 +319,12 @@ def check_group(group, drafts):
     children = [c for c in children if c]
     seen = {}
     for c in children:
-        key = repr((c.get("trigger"), canonical(c.get("guard")), c.get("effect"), c.get("scope")))
+        if c.get("guard") is not None and not valid_guard(c["guard"]):
+            continue
+        # Timing, type and numeric boundaries distinguish independent obligations.
+        key = json.dumps((c.get("trigger"), canonical(c.get("guard")), c.get("effect"), c.get("scope"),
+                          c.get("timing"), c.get("type"), c.get("numeric"), c.get("quantifier")),
+                         sort_keys=True, separators=(",", ":"))
         if key in seen:
             findings.append(dict(code="DUPLICATE_OBLIGATION", id=c["draftId"], of=seen[key]))
         seen.setdefault(key, c["draftId"])

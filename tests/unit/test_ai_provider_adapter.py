@@ -156,6 +156,7 @@ class AdapterIntegrationTests(unittest.TestCase):
         import providers
         kw.setdefault("ai_policy", work_policy())
         kw.setdefault("ai_policy_external_send_enabled", True)
+        kw.setdefault("artifact_classifications", {"ART-RTL":"internal", "ART-SPEC":"internal"})
         return providers.ResponsesAdapter("ASTRA", "m", "https://api.openai.com/v1", "K_TEST", **kw)
 
     def test_allowed_send_logs_digest_and_counts_only_and_sanitizes(self):

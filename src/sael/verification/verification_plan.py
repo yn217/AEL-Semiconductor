@@ -30,6 +30,7 @@ def pattern_links(model):
 
 
 def build(model):
+    from sael.verification.pattern_detection_evidence import registered_plan_quality
     linked = pattern_links(model)
     obligations = defaultdict(list)
     for ob in model.by_kind["VerificationObligation"]:
@@ -84,6 +85,7 @@ def build(model):
                    ("condition", "expected", "timing", "observables", "exceptions")}
                   for req in requirements for ac in req["acceptance"]}
     return dict(viewpoints=list(VIEWPOINT_ORDER), counts=counts, total=len(rows), keys=keys,
+                quality=registered_plan_quality(model),
                 acceptance=acceptance,
                 denominator=len(rows) * len(VIEWPOINT_ORDER), rows=rows, cells=cells,
                 unplannedRows=[key for key in rows if unplanned[key]], unplannedCount=sum(unplanned.values()))

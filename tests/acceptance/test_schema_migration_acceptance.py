@@ -100,6 +100,13 @@ class MigrationAcceptance(unittest.TestCase):
         history = json.loads((sm.open_current(self.root) / "history.json").read_text("utf8"))
         self.assertEqual(history["records"][0]["decision"], "approved")
 
+    def test_mig_d05_unknown_meaning_requires_review(self):
+        unknown = sm.Step(1, 2, transform, semantic=lambda record: None)
+        plan = self.plan((unknown,))
+        self.assertEqual(plan["reviewRequired"],
+                         [dict(approvalId="A-1", target="REQ-1", reason="unknown")])
+        self.assertEqual(self.apply(plan, (unknown,))["reviewRequired"], plan["reviewRequired"])
+
     def test_mig_d06_idempotent_and_modified_plan_rejected(self):
         plan = self.plan()
         first = self.apply(plan)
@@ -123,6 +130,18 @@ class MigrationAcceptance(unittest.TestCase):
             with sqlite3.connect(stage) as db:
                 return db.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
         self.assertEqual(sm.rebuild_derived_index(canonical, index, build, valid)["state"], "committed")
+        self.assertEqual(sm.manifest(canonical), before)
+
+    def test_mig_d07_invalid_rebuild_keeps_previous_index(self):
+        canonical = sm.open_current(self.root)
+        before = sm.manifest(canonical)
+        index = self.root / "index.db"
+        index.write_bytes(b"previous")
+        def build(source, stage):
+            stage.write_bytes(b"invalid")
+        with self.assertRaises(sm.MigrationRefused):
+            sm.rebuild_derived_index(canonical, index, build, lambda stage: False)
+        self.assertEqual(index.read_bytes(), b"previous")
         self.assertEqual(sm.manifest(canonical), before)
 
     def test_sys_94_02_mixed_context_refused(self):

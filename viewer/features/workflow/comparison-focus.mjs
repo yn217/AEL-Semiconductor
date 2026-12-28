@@ -26,7 +26,7 @@ export function buildComparisonContext({snapshotId,profileId,requirementId,insta
     if(specAnchors.length!==1)continue
     for(const ref of trace.anchors||[]){
       const rtl=resolve(ref.anchorId)
-      if(rtl)pairs.push({id:trace.id+'-'+ref.anchorId,spec:specAnchors[0],rtl})
+      if(rtl)pairs.push({id:trace.id+'-'+ref.anchorId,traceId:trace.id,reviewState:trace.reviewState,spec:specAnchors[0],rtl})
       if(pairs.length>=256){warnings.push({severity:'warning',message:'対応範囲を256件まで表示しています。'});break}
     }
     if(pairs.length>=256)break
@@ -79,11 +79,13 @@ export function mountComparisonFocus(host,{request,jumpPair=()=>{},jumpEvidence=
     <nav aria-label="対応範囲の移動"><button type="button" data-prev>前の対応</button>
       <span data-count></span><button type="button" data-next>次の対応</button>
       <button type="button" data-reveal>比較ペインへ</button></nav>
+    <p data-pair-state aria-live="polite"></p>
     <div class="comparison-focus-sources">
       <section><strong>仕様原文</strong><p data-spec-label></p><pre data-spec></pre><button type="button" data-spec-jump>仕様へ</button></section>
       <section><strong>比較先</strong><p data-rtl-label></p><pre data-rtl></pre><button type="button" data-rtl-jump>比較先へ</button></section>
     </div>
-    <details><summary>判断軸と確認状態</summary><dl data-axes></dl></details>
+    <section aria-label="主要な判断状態"><strong>主要な判断状態</strong><dl data-status-summary></dl></section>
+    <details><summary>すべての判断軸と確認状態</summary><dl data-axes></dl></details>
     <small>対応範囲の表示は意味一致や実行合格を示しません。Ctrl+Alt+↑/↓ で対応範囲を移動します。</small>`
   host.append(panel)
   const $=name=>panel.querySelector('[data-'+name+']')
@@ -113,10 +115,14 @@ export function mountComparisonFocus(host,{request,jumpPair=()=>{},jumpEvidence=
     }
   }
   function drawAxes(){
-    const area=$('axes');area.replaceChildren()
+    const area=$('axes'),summary=$('status-summary');area.replaceChildren();summary.replaceChildren()
     for(const axis of model.axes){
       const dt=make('dt',axis.label),dd=make('dd',axis.icon+' '+axis.text)
       dd.dataset.color=axis.color;area.append(dt,dd)
+      if(['specDefinition','semanticMatch','result'].includes(axis.axis)){
+        const label=make('dt',axis.label),value=make('dd',axis.icon+' '+axis.text)
+        value.dataset.color=axis.color;summary.append(label,value)
+      }
     }
   }
   async function excerpt(anchor,side,owner,signal,id){
@@ -140,6 +146,10 @@ export function mountComparisonFocus(host,{request,jumpPair=()=>{},jumpEvidence=
     stop()
     const pair=model.pairs[index],owner=context
     $('count').textContent=pair?`${index+1} / ${model.pairs.length}`:'対応範囲なし'
+    const state=pair?.reviewState==='approved'?'関連付け承認済み':pair?.reviewState==='proposed'?'関連付け未承認':'関連付け未確認'
+    $('pair-state').textContent=pair?[state,pair.traceId,'意味一致・検証結果は各判断軸を確認'].filter(Boolean).join(' · '):
+      '比較できる対応範囲がありません。原文の対応付けを確認してください。'
+    $('pair-state').dataset.state=pair?.reviewState||'unknown'
     $('prev').disabled=index===0;$('next').disabled=index+1>=model.pairs.length
     $('reveal').disabled=!pair
     $('reveal').onclick=()=>{if(context===owner&&pair)jumpPair(pair,owner)}

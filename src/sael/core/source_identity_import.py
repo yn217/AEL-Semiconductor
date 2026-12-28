@@ -24,6 +24,33 @@ def stable_source_hash(path):
     return digest.hexdigest()
 
 
+def parser_binding(manifest):
+    """Identify the parser configuration independently of the extracted element text."""
+    settings = [manifest.get("parserVersion"), manifest.get("trackedChangeView"),
+                manifest.get("parserSettings"), manifest.get("parserConfig"), manifest.get("capabilities")]
+    return hashlib.sha256(json.dumps(settings, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+
+
+def registered_manifest_digest(db, manifest, elements=None):
+    """Resolve a legacy digest only when its recorded parser and source agree."""
+    elements = structure_elements(manifest) if elements is None else elements
+    digest = manifest_digest(elements)
+    args = (manifest["documentId"], manifest["revisionId"])
+    source_hash = manifest["source"]["hash"]
+    row = db.execute("SELECT source_hash FROM revisions WHERE document_id=? AND revision_id=? AND manifest_digest=?",
+                     (*args, digest)).fetchone()
+    if row and row[0] == source_hash:
+        return digest
+    default_view = manifest.get("trackedChangeView") in (None, "INSERTIONS_INCLUDED_DELETIONS_EXCLUDED")
+    if default_view and not manifest.get("parserSettings") and not manifest.get("parserConfig"):
+        legacy = manifest_digest(elements, legacy=True)
+        row = db.execute("SELECT source_hash,parser_digest FROM revisions WHERE document_id=? AND revision_id=? "
+                         "AND manifest_digest=?", (*args, legacy)).fetchone()
+        if row and row[0] == source_hash and row[1] == manifest.get("parserVersion"):
+            return legacy
+    return digest
+
+
 def structure_elements(manifest):
     """Translate parser anchors without treating positions as stable identities."""
     by_id = {item['localId']: item for item in manifest['elements']}
@@ -44,6 +71,7 @@ def structure_elements(manifest):
         for i, local in enumerate(group):
             neighbors[local] = (group[i - 1] if i else None, group[i + 1] if i + 1 < len(group) else None)
     result = []
+    binding = parser_binding(manifest)
     for item in manifest['elements']:
         local, kind = item['localId'], item['kind']
         text = item.get('text') or ''
@@ -75,9 +103,18 @@ def structure_elements(manifest):
         span = item.get('span')
         if span is None and ('rowSpan' in item or 'colSpan' in item):
             span = (item.get('rowSpan', 1), item.get('colSpan', 1))
+        key = None
+        for field in ("stableId", "requirementId", "rowKey"):
+            value = item.get(field)
+            if value is not None:
+                if not isinstance(value, str) or not value.strip():
+                    raise Conflict("invalid explicit identity key: " + field)
+                key = field + ":" + value.strip()
+                break
         record = element(local, kind, text, item['locator'], parent=item.get('parentLocalId'),
-                              prev=prev, next=following, content_hash=content_hash,
+                              prev=prev, next=following, key=key, content_hash=content_hash,
                               context=context, span=span)
+        record["parser_binding"] = binding
         if media_hash:
             record['media_hash'] = media_hash
         result.append(record)
@@ -100,11 +137,11 @@ def main():
     if digest != manifest['source']['hash']:
         parser.error('source hash does not match manifest')
     elements = structure_elements(manifest)
-    revision = (manifest['revisionId'], manifest_digest(elements))
     old = (args.old_revision, args.old_manifest_digest) if args.old_revision else None
     store = SourceLedger(args.db)
     try:
         doc = manifest['documentId']
+        revision = (manifest['revisionId'], registered_manifest_digest(store.db, manifest, elements))
         if store.revision(doc, *revision):
             print(json.dumps(dict(reused=True, revision=revision)))
             return
@@ -113,7 +150,7 @@ def main():
             raise Conflict('existing document requires an explicit old revision and manifest digest')
         preview = store.preview(doc, revision, elements, digest, old)
         if args.commit:
-            store.commit(preview, elements, lambda: stable_source_hash(args.source), parser_digest=manifest['parserVersion'],
+            store.commit(preview, elements, lambda: stable_source_hash(args.source), parser_digest=parser_binding(manifest),
                          actor='source-identity-import')
         print(json.dumps(dict(committed=args.commit, revision=revision, summary=preview['summary'])))
     finally:

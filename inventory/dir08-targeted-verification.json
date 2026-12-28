@@ -1,0 +1,81 @@
+{
+  "schema": "dir08-targeted-verification/v1",
+  "recorded_at_utc": "2026-12-28T06:21:08.494050+00:00",
+  "baseline_sha": "4411e8ff05adb6b43feca1b409d19fe9064c3524",
+  "head_sha": "1de1278380e6c1f5d58f98996185f9fb372745e5",
+  "platform": "Windows-10-10.0.19045-SP0",
+  "python": "3.10.9",
+  "tracked_worktree_dirty": true,
+  "scope": "Selected stages only; working tree contained concurrent changes. Results do not establish a clean-commit or full-suite pass.",
+  "stages": [
+    {
+      "id": "ledger-path-map",
+      "status": "pass",
+      "returncode": 0,
+      "seconds": 6.4,
+      "command": "python -m unittest discover -s tests/regression -p test_dir08_path_map.py"
+    },
+    {
+      "id": "startup",
+      "status": "pass",
+      "returncode": 0,
+      "seconds": 2.5,
+      "command": "python -m unittest discover -s tests/unit -p test_serve_launch.py"
+    },
+    {
+      "id": "cli-offline",
+      "status": "pass",
+      "returncode": 0,
+      "seconds": 68.5,
+      "command": "python -m unittest discover -s tests/acceptance -p test_offline_cli_reproducible.py"
+    },
+    {
+      "id": "api-read",
+      "status": "fail",
+      "returncode": 1,
+      "seconds": 17.7,
+      "command": "python -m unittest discover -s tests/integration -p test_api_read.py",
+      "failure": "Matrix cell response includes reproposed and deferred, which are not allowed by the referenced OpenAPI schema."
+    },
+    {
+      "id": "mcp",
+      "status": "pass",
+      "returncode": 0,
+      "seconds": 39.3,
+      "command": "python -m unittest discover -s tests/unit -p test_mcp.py"
+    },
+    {
+      "id": "contract-runner-plan",
+      "status": "pass",
+      "returncode": 0,
+      "seconds": 12.6,
+      "command": "python -m unittest discover -s tests/contract -p test_contract_runner_plan.py"
+    },
+    {
+      "id": "rtl-oracle-async-fifo",
+      "status": "not-run",
+      "reason": "One test skipped because Verilator is required; stage incomplete.",
+      "command": "python -m unittest discover -s tests/oracles -p test_async_fifo_rtl_oracle.py"
+    }
+  ],
+  "not_executed": [
+    "links",
+    "import-boundary",
+    "viewer-static-imports",
+    "package-migration",
+    "api-error-contract",
+    "api-openapi-routes",
+    "contract-execution",
+    "rtl-oracle-noc-credit",
+    "rtl-oracle-l2-mshr",
+    "rtl-oracle-axi-write-arbiter",
+    "viewer-node",
+    "browser-e2e",
+    "ledger-dir",
+    "ledger-dir06-followup",
+    "unit-dir06-followup",
+    "ledger-management"
+  ],
+  "not_executed_reason": "Targeted verification only. Linux and browser E2E were not run locally.",
+  "follow_up": "Review the API schema mismatch and run the skipped RTL test with Verilator. CI provides OS-specific full reports."
+}

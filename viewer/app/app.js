@@ -127,7 +127,8 @@ function queueRemoteEdges(){
     const controller=remoteEdgeRequest=new AbortController()
     remoteEdgeKey=key
     try{
-      const query=new URLSearchParams({artifact:context.artifact,first:String(first),last:String(last),state:context.state,grouped:'1',direct:'1'})
+      const query=new URLSearchParams({artifact:context.artifact,first:String(first),last:String(last),state:context.state,
+        grouped:'1',direct:context.onlyAnchor?'0':'1'})
       if(context.onlyAnchor)query.set('onlyAnchor',context.onlyAnchor)
       query.set('sourceArtifact',specView.art)
       query.set('sourceFirst',String(spec.first));query.set('sourceLast',String(spec.last))
@@ -418,7 +419,7 @@ const migrationStorage={getItem:key=>localStorage.getItem(key),setItem:(key,valu
 const migrationProject=snapshot.projectId,migrationProfile=snapshot.profileId||'default'
 let migrationMode=readMigrationMode(migrationStorage,migrationProject,migrationProfile)
 function applyMigrationMode(){
-  $('workflow-navigator-open').hidden=migrationMode==='standard'
+  $('workflow-navigator-open').hidden=false
 }
 applyMigrationMode()
 setupProjectSettings(snapshot,{
@@ -1922,13 +1923,22 @@ const workModes=setupWorkModes($('work-mode'),$('work-area'),kind=>{
   selectRightKind(view?.kind||kind,true)
   if(view&&!$('verification').hidden)$('verification').scrollTop=view.scroll
 })
-bindLazyButton($('workflow-navigator-open'),async()=>{
+const ensureWorkflowNavigator=createLazyFeature(async()=>{
   const {setupWorkflowNavigator,scenarioPane}=await import('../components/workflow-navigator.mjs')
-  setupWorkflowNavigator($('workflow-navigator-open'),{context:{project:snapshot.projectId,profile:snapshot.profileId,snapshot:snapshot.snapshotId,session:snapshot.session},activate:number=>{
+  return setupWorkflowNavigator($('workflow-navigator-open'),{context:{project:snapshot.projectId,profile:snapshot.profileId,snapshot:snapshot.snapshotId,session:snapshot.session},activate:number=>{
     const kind=scenarioPane(number)
     if(kind)selectRightKind(kind,true)
   }})
-},error=>{$('notice').textContent=error.message})
+})
+bindLazyButton($('workflow-navigator-open'),ensureWorkflowNavigator,error=>{$('notice').textContent=error.message})
+for(const [id,category] of [['flow-specification','specification'],['flow-design','design'],
+  ['flow-verification','verification'],['flow-review','review']]){
+  $(id).disabled=false
+  $(id).onclick=async()=>{
+    try{(await ensureWorkflowNavigator()).openCategory(category)}
+    catch(error){$('notice').textContent=error.message}
+  }
+}
 $('workflow-navigator-open').disabled=false
 const engineeringToolsButton=document.createElement('button')
 engineeringToolsButton.type='button'
@@ -1993,11 +2003,39 @@ bindLazyButton(contextButton,async()=>{
   })
   contextButton.onclick=()=>{controller.update(contextForSelection());dialog.showModal()}
 },error=>{$('notice').textContent=error.message})
+const externalViewsButton=document.createElement('button')
+externalViewsButton.type='button';externalViewsButton.textContent='図・波形・MCP'
+contextButton.after(externalViewsButton)
+bindLazyButton(externalViewsButton,async()=>{
+  const {mountExternalViews}=await import('../features/external-integration-views.mjs')
+  const dialog=document.createElement('dialog'),host=document.createElement('div')
+  dialog.setAttribute('aria-label','図・波形・MCP')
+  dialog.style.cssText='width:min(900px,94vw);max-height:88vh;overflow:auto'
+  const close=document.createElement('button');close.textContent='閉じる';close.onclick=()=>dialog.close()
+  dialog.append(host,close);document.body.append(dialog)
+  mountExternalViews(host,{request:fetch,getContext:()=>({snapshotId:snapshot.snapshotId,
+    profileId:snapshot.profileId,session:snapshot.session})})
+  externalViewsButton.onclick=()=>dialog.showModal()
+},error=>{$('notice').textContent=error.message})
+const securityPreviewButton=document.createElement('button')
+securityPreviewButton.type='button';securityPreviewButton.textContent='診断と機密情報'
+externalViewsButton.after(securityPreviewButton)
+bindLazyButton(securityPreviewButton,async()=>{
+  const {mountSecurityPreview}=await import('../features/security-confidentiality.mjs')
+  const dialog=document.createElement('dialog'),host=document.createElement('div')
+  dialog.setAttribute('aria-label','診断と機密情報')
+  const close=document.createElement('button');close.textContent='閉じる';close.onclick=()=>dialog.close()
+  dialog.append(host,close);document.body.append(dialog)
+  mountSecurityPreview(host,{getEntries:()=>[...new Set([...document.querySelectorAll('#notice, [role="alert"]')]
+    .filter(node=>!dialog.contains(node)).map(node=>node.textContent.trim()).filter(Boolean))].slice(0,100)})
+  securityPreviewButton.onclick=()=>dialog.showModal()
+},error=>{$('notice').textContent=error.message})
 const focusButton=document.createElement('button')
 focusButton.type='button';focusButton.textContent='比較根拠'
 contextButton.after(focusButton)
 bindLazyButton(focusButton,async()=>{
-  const {mountComparisonFocus,buildComparisonContext}=await import('../features/workflow/comparison-focus.mjs')
+  const {mountComparisonFocus}=await import('../features/workflow/comparison-focus.mjs')
+  const {loadDockComparison}=await import('../features/workflow/comparison-dock.mjs')
   const dialog=document.createElement('dialog'),host=document.createElement('div')
   dialog.setAttribute('aria-label','比較対象と判断根拠')
   dialog.style.cssText='width:min(1000px,94vw);max-height:90vh;overflow:auto'
@@ -2011,20 +2049,27 @@ bindLazyButton(focusButton,async()=>{
       hash:anchor.hash,span:anchor.span,search:true,relatedIds:[ctx.requirementId]}}))
   }
   const focus=mountComparisonFocus(host,{request:fetch,jumpEvidence:jump,jumpPair:(pair,ctx)=>jump(pair.rtl,ctx)})
-  function anchorView(a){
-    const file=a?.valid&&db.get(a.artifact)
-    return file?.hash&&a.snapshot?.span?{id:a.id,artifact:a.artifact,path:file.path,hash:file.hash,span:a.snapshot.span}:null
-  }
-  function update(){
+  let comparisonRequest=null
+  async function update(){
+    comparisonRequest?.abort()
     if(current?.kind!=='Requirement')return focus.update(null)
-    const source=spec(current), traces=links(current.id,'implemented_by')
-    focus.update(buildComparisonContext({snapshotId:snapshot.snapshotId,profileId:snapshot.profileId,
-      requirementId:current.id,instance:snapshot.instanceId,condition:current.applicability?.condition,
-      specAnchors:source.slice(0,2).map(anchorView).filter(Boolean),
-      traces:traces.slice(0,256),truncated:traces.length>256||source.length>2,
-      resolve:id=>{const a=db.get(id);return db.get(a?.artifact)?.artifactKind==='rtl'?anchorView(a):null}
-    }))
+    const owner=current,controller=comparisonRequest=new AbortController()
+    const context={snapshotId:snapshot.snapshotId,profileId:snapshot.profileId,
+      requirementId:owner.id,instance:snapshot.instanceId,condition:owner.applicability?.condition}
+    focus.update({...context,warnings:[{severity:'info',message:'対応範囲を取得中です。'}]})
+    try{
+      const result=await loadDockComparison({...context,resolveArtifact:id=>db.get(id)||snapshot.records.find(r=>r.id===id),get:async path=>{
+        const response=await fetch(browse+path,{signal:controller.signal})
+        if(!response.ok)throw Error('対応範囲を取得できません。対象版を確認してください。')
+        return response.json()
+      }})
+      if(!controller.signal.aborted&&current===owner)focus.update(result)
+    }catch(error){
+      if(!controller.signal.aborted&&current===owner)
+        focus.update({...context,warnings:[{severity:'error',message:error.message}]})
+    }
   }
+  dialog.addEventListener('close',()=>comparisonRequest?.abort())
   window.addEventListener('sael:requirement-change',()=>{if(dialog.open)update()})
   focusButton.onclick=()=>{update();dialog.showModal()}
 },error=>{$('notice').textContent=error.message})
@@ -2360,13 +2405,6 @@ function cycle(){
   pendingJump=null
   const started=renderMetrics?performance.now():0
   render(jump)
-  if(renderMetrics){
-    const epoch=metricSelectionEpoch, id=current?.id
-    requestAnimationFrame(()=>requestAnimationFrame(()=>{
-      if(renderMetrics&&epoch===metricSelectionEpoch&&id===current?.id)
-        window.dispatchEvent(new CustomEvent('sael:selection-painted',{detail:{id,epoch}}))
-    }))
-  }
   if(renderMetrics)window.dispatchEvent(new CustomEvent('sael:render-phase',{
     detail:{phase:'render',ms:performance.now()-started}}))
 }
@@ -2760,44 +2798,18 @@ aiGenerationButton.id='ai-generation-toggle'
 aiGenerationButton.textContent='AI検証項目'
 reviewCommentsButton.after(aiGenerationButton)
 bindLazyButton(aiGenerationButton,async()=>{
-  const {buildRows,mountGenerationView}=await import('../features/verification-plan/ai-verification-generation.mjs')
-  const dialog=document.createElement('dialog')
-  dialog.className='decision-preview'
-  dialog.innerHTML='<header><strong>AI検証項目</strong><button data-close>閉じる</button></header>'+
-    '<p role="status"></p><div data-generation-root></div><footer><button data-prev>前へ</button><button data-next>次へ</button></footer>'
-  document.body.append(dialog)
-  let owner=null,offset=0,sequence=0
-  const status=dialog.querySelector('[role=status]'),root=dialog.querySelector('[data-generation-root]')
-  async function load(){
-    const ticket=++sequence
-    status.textContent='取得中…';root.replaceChildren()
-    try{
-      const q=new URLSearchParams({snapshot:snapshot.snapshotId,requirement:owner,offset:String(offset)})
-      const r=await fetch('/api/v1/ai-generation-view?'+q,{headers:{'X-SAEL-Session':snapshot.session||''}})
-      if(!r.ok)throw Error('検証項目を取得できません。')
-      const response=await r.json()
-      if(ticket!==sequence||!dialog.open||current?.id!==owner)return
-      if(response.snapshotId!==snapshot.snapshotId||response.profileId!==snapshot.profileId)throw Error('表示版が変更されました。')
-      const data=response.data
-      const rows=buildRows(data.targets,data.results,{snapshotId:snapshot.snapshotId,profileId:snapshot.profileId,viewpointVersion:1})
-      const view=document.createElement('div')
-      root.replaceChildren(view)
-      mountGenerationView(view,rows,{onSource:id=>{dialog.close();void openAnalysisAnchor(id)}})
-      status.textContent='要求 '+owner+' · '+data.total+' 件 · 生成実行は未接続'+
-        (data.unresolved.length?' · 未解決 '+data.unresolved.length+' 件':'')
-      dialog.querySelector('[data-prev]').disabled=offset===0
-      const next=dialog.querySelector('[data-next]')
-      next.disabled=data.nextOffset===null
-      next.onclick=()=>{if(data.nextOffset!==null){offset=data.nextOffset;void load()}}
-    }catch(error){if(ticket===sequence)status.textContent=error.message}
-  }
-  dialog.querySelector('[data-close]').onclick=()=>dialog.close()
-  dialog.querySelector('[data-prev]').onclick=()=>{offset=Math.max(0,offset-100);void load()}
-  dialog.onclose=()=>{sequence++}
-  aiGenerationButton.onclick=()=>{
-    if(!current?.id)return
-    owner=current.id;offset=0;dialog.showModal();void load()
-  }
+  const {setupGenerationWorkbench}=await import('../features/verification-plan/ai-verification-generation.mjs')
+  setupGenerationWorkbench(aiGenerationButton,{snapshot:()=>snapshot,getRequirement:()=>current?.id,
+    openAnchor:id=>void openAnalysisAnchor(id),request:fetch})
+},error=>{$('notice').textContent=error.message})
+const equivalenceButton=document.createElement('button')
+equivalenceButton.id='verification-equivalence-toggle'
+equivalenceButton.textContent='検証パタン同値判定'
+aiGenerationButton.after(equivalenceButton)
+bindLazyButton(equivalenceButton,async()=>{
+  const {setupEquivalenceWorkbench}=await import('../features/verification-plan/pattern-comparison.mjs')
+  setupEquivalenceWorkbench(equivalenceButton,{snapshot:()=>snapshot,request:fetch,
+    openAnchor:id=>void openAnalysisAnchor(id)})
 },error=>{$('notice').textContent=error.message})
 bindLazyButton(specEditorButton,async()=>{
   const {createSpecEditorDetail}=await import('../features/spec-rtl/spec-editor-setup.mjs')
@@ -2986,17 +2998,22 @@ async function loadSource(id,art,active,requested,preserveScroll=false,windowMov
   const page=currentSourcePage()
   const started=renderMetrics?performance.now():0
   const metricSelection=renderMetrics?current?.id:null
+  const metricEpoch=metricSelectionEpoch
   const metricHydrated=renderMetrics&&(!snapshot.windowed||loaded.has(metricSelection))
   const loadTicket=(sourceLoadTickets.get(id)||0)+1
   sourceLoadTickets.set(id,loadTicket)
   rangeArtifactGroups.supersede(id,active)
   const notifyRendered=(first,linked)=>{
     if(renderMetrics)requestAnimationFrame(()=>requestAnimationFrame(()=>{
-      if(current?.id===metricSelection&&sourceLoadTickets.get(id)===loadTicket)
+      if(current?.id===metricSelection&&sourceLoadTickets.get(id)===loadTicket){
+        const painted=id==='rtl'&&linked&&hasVisibleSourcePaint(pane)
         window.dispatchEvent(new CustomEvent('sael:pane-rendered',{detail:{
           requirementId:metricSelection,pane:id,artifact:art,first,windowMove:!!windowMove,
-          linked,hydrated:metricHydrated,painted:id==='rtl'&&linked&&hasVisibleSourcePaint(pane)
+          linked,hydrated:metricHydrated,painted
         }}))
+        if(renderMetrics&&painted&&metricHydrated&&metricEpoch===metricSelectionEpoch)
+          window.dispatchEvent(new CustomEvent('sael:selection-painted',{detail:{id:metricSelection,epoch:metricEpoch}}))
+      }
     }))
   }
   const running=highlightJobs.get(id)
@@ -5271,7 +5288,7 @@ function render(jump){
     setRemoteEdges(null)
     // Child links remain navigable through the related-range bar. Connectors
     // belong only to the displayed requirement, including during navigation.
-    const options={artifact:codeFile,onlyAnchor:explicitRTL?.anchor.id||null,directOnly:true,
+    const options={artifact:codeFile,onlyAnchor:explicitRTL?.anchor.id||null,directOnly:!explicitRTL,
       includeProposed:previewMode.candidateShown||explicitCandidate}
     const pattern=rightKind==='pattern'&&!leftPattern&&!specTabs.current&&raw&&
       ps.find(p=>p.id===selectedPattern&&p.requirements?.includes(r.id))

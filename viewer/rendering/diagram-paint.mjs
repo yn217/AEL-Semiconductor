@@ -1,6 +1,8 @@
 // Update only changed SVG elements. Keep the original geometry attached.
-export function createDiagramPaint(byId){
-  let matches=new Set(), selected=null
+export function createDiagramPaint(byId,{schedule=fn=>requestAnimationFrame(fn),batchSize=256}={}){
+  if(!Number.isSafeInteger(batchSize)||batchSize<1)throw RangeError('Invalid paint batch size')
+  const matches=new Set()
+  let selected=null, generation=0
   function select(id){
     if(selected===id)return
     if(selected!==null)byId.get(selected)?.classList.remove('diagram-selected')
@@ -10,9 +12,21 @@ export function createDiagramPaint(byId){
   function highlight(ids){
     const next=new Set(ids)
     select(null)
-    for(const id of matches)if(!next.has(id))byId.get(id)?.classList.remove('diagram-match')
-    for(const id of next)if(!matches.has(id))byId.get(id)?.classList.add('diagram-match')
-    matches=next
+    const token=++generation, changes=[]
+    for(const id of matches)if(!next.has(id))changes.push([id,false])
+    for(const id of next)if(!matches.has(id))changes.push([id,true])
+    let cursor=0
+    function paint(){
+      if(token!==generation)return
+      const end=Math.min(changes.length,cursor+batchSize)
+      while(cursor<end){
+        const [id,add]=changes[cursor++]
+        if(add){byId.get(id)?.classList.add('diagram-match');matches.add(id)}
+        else{byId.get(id)?.classList.remove('diagram-match');matches.delete(id)}
+      }
+      if(cursor<changes.length)schedule(paint)
+    }
+    paint()
   }
   return {select,highlight}
 }

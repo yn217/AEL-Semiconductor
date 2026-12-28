@@ -24,6 +24,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PY = sys.executable
 sys.path.insert(0, ROOT)
 from tools.dir08_path_map import current_path, move_map
+from tools.regression_provenance import collect as collect_provenance
 
 
 @lru_cache(maxsize=1)
@@ -95,23 +96,34 @@ def run_stage(stage_id, kind, argv, prereq, timeout):
         return {"id": stage_id, "kind": kind, "status": "not-run", "reason": missing}
     env = dict(os.environ, PYTHONUTF8="1", PYTHONDONTWRITEBYTECODE="1")
     start = time.time()
+    discovery = argv[1:4] == ["-m", "unittest", "discover"]
+    command = [*argv, "-v"] if discovery and "-v" not in argv else argv
     try:
-        p = subprocess.run(argv, cwd=ROOT, env=env, capture_output=True, text=True,
+        p = subprocess.run(command, cwd=ROOT, env=env, capture_output=True, text=True,
                            encoding="utf-8", errors="replace", timeout=timeout)
     except subprocess.TimeoutExpired:
         return {"id": stage_id, "kind": kind, "status": "fail", "reason": "timeout %ss" % timeout,
-                "command": " ".join(argv)}
+                "command": " ".join(command)}
     except OSError as e:
         return {"id": stage_id, "kind": kind, "status": "not-run", "reason": "cannot launch: %s" % e}
-    tail = (p.stdout + p.stderr).strip().splitlines()[-5:]
+    tail = (p.stdout + p.stderr).strip().splitlines()[-(40 if p.returncode else 5):]
     if (argv[1:4] == ["-m", "unittest", "discover"]
             and re.search(r"\bRan 0 tests?\b", p.stdout + p.stderr)):
         return {"id": stage_id, "kind": kind, "status": "fail",
                 "reason": "unittest discovery collected no tests",
-                "command": " ".join(argv), "tail": tail}
+                "command": " ".join(command), "tail": tail}
+    if p.returncode == 0 and discovery:
+        skipped = re.search(r"\bOK \(skipped=(\d+)", p.stdout + p.stderr)
+        if skipped:
+            reasons = sorted(set(re.findall(r"\.\.\. skipped ['\"](.+?)['\"](?:\r?$)",
+                                            p.stdout + p.stderr, re.MULTILINE)))
+            detail = ": " + "; ".join(reasons) if reasons else ""
+            return {"id": stage_id, "kind": kind, "status": "not-run",
+                    "reason": "%s unittest cases skipped; stage incomplete%s" % (skipped.group(1), detail),
+                    "command": " ".join(command), "tail": tail}
     return {"id": stage_id, "kind": kind, "status": "pass" if p.returncode == 0 else "fail",
             "returncode": p.returncode, "seconds": round(time.time() - start, 1),
-            "command": " ".join(argv), "tail": tail}
+            "command": " ".join(command), "tail": tail}
 
 
 def summarize(results):
@@ -128,6 +140,7 @@ def main(argv=None):
     ap.add_argument("--list", action="store_true")
     ap.add_argument("--strict", action="store_true", help="treat not-run as failure")
     ap.add_argument("--timeout", type=int, default=900)
+    ap.add_argument("--baseline", help="Git commit for the change report, defaults to the DIR-01 ledger baseline")
     args = ap.parse_args(argv)
     if args.list:
         for sid, kind, _, _ in STAGES:
@@ -138,6 +151,10 @@ def main(argv=None):
     if unknown:
         print("unknown stage:", *unknown, file=sys.stderr)
         return 2
+    provenance = collect_provenance(ROOT, args.baseline)
+    if args.baseline and provenance["status"] != "available":
+        print("baseline unavailable:", provenance["reason"], file=sys.stderr)
+        return 2
     selected = [s for s in STAGES if not args.stage or s[0] in args.stage]
     results = [run_stage(*s, timeout=args.timeout) for s in selected]
     report = {
@@ -145,6 +162,7 @@ def main(argv=None):
         "os": platform.system(),
         "platform": platform.platform(),
         "python": platform.python_version(),
+        "provenance": provenance,
         "summary": summarize(results),
         "stages": results,
     }
@@ -156,7 +174,7 @@ def main(argv=None):
             f.write("\n")
     c = report["summary"]
     print("summary:", json.dumps(c))
-    return 1 if c["fail"] or (args.strict and c["not-run"]) else 0
+    return 1 if c["fail"] or (args.strict and (c["not-run"] or provenance["status"] != "available")) else 0
 
 
 if __name__ == "__main__":

@@ -11,7 +11,7 @@ import hashlib
 import json
 import os
 from datetime import datetime, timezone
-from pathlib import Path, PurePosixPath
+from pathlib import Path, PurePosixPath, PureWindowsPath
 import re
 import time
 import shutil
@@ -22,7 +22,8 @@ from project_write_lock import WriteBusy, publication_lock
 from source_index import Changed
 
 KINDS = ("source", "sidecar", "review", "evidence", "config")
-SECRET_PATTERNS = (".env", ".env.*", "*.pem", "*.key", "*.pfx", "*credential*", "*secret*", "*token*", "id_rsa*")
+SECRET_PATTERNS = (".env", ".env.*", "*.pem", "*.key", "*.pfx", "*.p12", "provider-config.json", ".netrc",
+                   "*credential*", "*secret*", "*token*", "id_rsa*", "id_ed25519*")
 BACKUP_ID = re.compile(r"BKP-[a-f0-9]{32}\Z")
 FORMAT_VERSION = 1
 MANIFEST = "manifest.json"
@@ -57,7 +58,8 @@ def _resolve(root, relative):
     if not isinstance(relative, str) or not relative or "\\" in relative:
         raise BackupError("Invalid relative path: %r" % (relative,))
     pure = PurePosixPath(relative)
-    if not pure.parts or pure.is_absolute() or ".." in pure.parts or ":" in pure.parts[0] or "\x00" in relative:
+    if (not pure.parts or pure.as_posix() != relative or pure.is_absolute() or ".." in pure.parts
+            or ":" in relative or "\x00" in relative or any(PureWindowsPath(p).is_reserved() for p in pure.parts)):
         raise BackupError("Path escapes project root: " + relative)
     path = root / pure
     if any(p.is_symlink() for p in (path, *path.parents) if p != root.parent) or not path.resolve().is_relative_to(root.resolve()):
@@ -171,7 +173,7 @@ def create_backup(project, entries, destination, destination_approved=False, inc
         raise BackupError("; ".join(plan["problems"]))
     if not destination_approved:
         raise BackupError("Destination confidentiality is unconfirmed (docs/97); approval is required")
-    if _is_remote(destination):
+    if _is_remote(destination) or _is_remote(destination.resolve()):
         raise BackupError("Remote destination is not sent to without explicit external-transfer consent")
     if plan["capacity"] != "sufficient":
         raise BackupError("Destination capacity is %s (need %d bytes)" % (plan["capacity"], plan["totalBytes"]))
@@ -180,7 +182,13 @@ def create_backup(project, entries, destination, destination_approved=False, inc
     final = destination / backup_id
     try:
         with publication_lock(root):
-            before = {f["relativePath"]: _sha256(_resolve(root, f["relativePath"])) for f in plan["files"]}
+            before = {}
+            for item in plan["files"]:
+                relative = item["relativePath"]
+                source = _resolve(root, relative)
+                if source.stat().st_size != item["byteLength"]:
+                    raise InputChanged("Input size changed after planning: " + relative)
+                before[relative] = _sha256(source)
             staging.mkdir(parents=True)
             files = []
             for item in plan["files"]:
@@ -213,6 +221,15 @@ def create_backup(project, entries, destination, destination_approved=False, inc
                 stream.flush()
                 os.fsync(stream.fileno())
             os.replace(tmp, staging / MANIFEST)
+            try:
+                persisted = json.loads((staging / MANIFEST).read_text(encoding="utf-8"))
+            except (ValueError, OSError) as exc:
+                raise BackupError("Staged manifest is unreadable") from exc
+            if persisted != manifest:
+                raise BackupError("Staged manifest differs from the pinned manifest")
+            issues = _verify_contents(staging, persisted)
+            if issues:
+                raise BackupError("Staged backup verification failed: " + "; ".join(issues))
             for item in files:
                 if _sha256(_resolve(root, item["relativePath"])) != item["sha256"]:
                     raise InputChanged("Input changed before publication: " + item["relativePath"])
@@ -235,11 +252,34 @@ def verify_backup(backup_dir):
     if not isinstance(manifest, dict) or manifest.get("formatVersion") != FORMAT_VERSION \
             or manifest.get("backupId") != backup_dir.name or not isinstance(manifest.get("files"), list):
         return False, ["Manifest version or identity is unsupported"]
+    issues = _verify_contents(backup_dir, manifest)
+    return not issues, issues
+
+
+def _verify_contents(backup_dir, manifest):
+    """Verify both staged and finalized copies against the persisted manifest."""
     issues = []
+    refs = manifest.get("snapshotRefs")
+    versions = manifest.get("schemaVersions")
+    if (not isinstance(refs, list) or not refs or any(not isinstance(r, dict)
+            or r.get("kind") not in ("snapshot", "git-commit") or not isinstance(r.get("ref"), str)
+            or not r["ref"] or type(r.get("dirty")) is not bool for r in refs)):
+        issues.append("invalid snapshot references")
+    if (not isinstance(versions, dict) or not versions
+            or any(not isinstance(v, str) or not v for v in versions.values())):
+        issues.append("invalid schema versions")
+    if not isinstance(manifest.get("excludedRefs"), list):
+        issues.append("invalid excluded references")
     seen = set()
     for item in manifest["files"]:
         try:
             relative = item["relativePath"]
+            if (item.get("kind") not in KINDS or type(item.get("byteLength")) is not int
+                    or item["byteLength"] < 0 or type(item.get("required")) is not bool
+                    or not isinstance(item.get("sha256"), str)
+                    or not re.fullmatch(r"[a-f0-9]{64}", item["sha256"])):
+                issues.append("malformed file entry")
+                continue
             if relative.casefold() in seen:
                 issues.append("duplicate path: " + relative)
                 continue
@@ -257,7 +297,7 @@ def verify_backup(backup_dir):
             issues.append("scope digest mismatch")
     except (KeyError, TypeError):
         issues.append("malformed scope")
-    return not issues, issues
+    return issues
 
 
 def _stored(backup_dir, rel):
@@ -330,7 +370,7 @@ def restore(backup_dir, target_root, *, approve_overwrite=False, pre_backup=None
             supported_formats=None, supported_schemas=None, migrate=None,
             reindex=None, compare=None, runs=None, free_bytes=None,
             journal_path=None, expected_project_id=None, inspect=None,
-            expect_snapshot=None, expect_profile=None):
+            expect_snapshot=None, expect_profile=None, validate_schema=None):
     """Return a RestoreReport dict. The target is changed only on activation."""
     started = time.monotonic()
     backup_dir = Path(backup_dir)
@@ -494,14 +534,14 @@ def restore(backup_dir, target_root, *, approve_overwrite=False, pre_backup=None
                 stack.enter_context(publication_lock(target))
             return _run(report, journal, finish, abort, backup_dir, target, entries, total,
                         existing, approve_overwrite, pre_backup, migratable, migrate,
-                        reindex, compare, runs, manifest, inspect)
+                        reindex, compare, runs, manifest, inspect, validate_schema)
     except WriteBusy as exc:
         return abort("lock", "busy", detail=str(exc))
 
 
 def _run(report, journal, finish, abort, backup_dir, target, entries, total, existing,
          approve_overwrite, pre_backup, migratable, migrate, reindex, compare, runs,
-         manifest, inspect):
+         manifest, inspect, validate_schema):
     token = uuid.uuid4().hex[:8]
     if existing:
         if not approve_overwrite:
@@ -551,23 +591,43 @@ def _run(report, journal, finish, abort, backup_dir, target, entries, total, exi
                 report["diagnostics"].append(f"migration failed: {exc}")
                 return cleanup_abort("migrate", "failed", str(exc))
             journal.record("migrate", "done")
-        report["validationResult"]["schema"] = "pass" if not migratable else "pass-after-migration"
-        for key, step in (("ids", inspect), ("references", inspect),
-                          ("reindex", reindex), ("comparison", compare)):
+        def run_check(key, step):
             if step is None:
                 report["validationResult"][key] = "unknown"
-                continue
+                return True
             try:
                 outcome = step(staging)
             except Exception as exc:
                 report["validationResult"][key] = "fail"
                 report["diagnostics"].append(f"{key} failed: {exc}")
-                return cleanup_abort(key, "failed", str(exc))
+                raise BackupError(f"{key} failed: {exc}") from exc
             ok = outcome is True or (isinstance(outcome, dict) and outcome.get("ok") is True)
             report["validationResult"][key] = "pass" if ok else "fail"
             journal.record(key, "done" if ok else "failed")
-            if not ok:
-                return cleanup_abort(key, "rejected")
+            return ok
+
+        try:
+            if not run_check("schema", validate_schema):
+                return cleanup_abort("schema", "rejected")
+            if inspect is None:
+                report["validationResult"].update(ids="unknown", references="unknown")
+            else:
+                outcome = inspect(staging)
+                checks = (outcome if isinstance(outcome, dict) else
+                          {"ids": outcome, "references": outcome})
+                for key in ("ids", "references"):
+                    value = checks.get(key, checks.get("ok"))
+                    report["validationResult"][key] = ("pass" if value is True else
+                                                       "unknown" if value is None else "fail")
+                if any(report["validationResult"][key] == "fail" for key in ("ids", "references")):
+                    return cleanup_abort("inspect", "rejected")
+                journal.record("inspect", "done")
+            for key, step in (("reindex", reindex), ("comparison", compare)):
+                if not run_check(key, step):
+                    return cleanup_abort(key, "rejected")
+        except Exception as exc:
+            report["diagnostics"].append(f"validation failed: {exc}")
+            return cleanup_abort("validation", "failed", str(exc))
 
         unresolved = [k for k, v in report["validationResult"].items() if v == "unknown"]
         if unresolved:
@@ -578,6 +638,10 @@ def _run(report, journal, finish, abort, backup_dir, target, entries, total, exi
             journal.record("activate", "withheld-unknown", unresolved)
             return finish(None, "not-activated")
 
+        # Migration and validation may have changed staged inputs. Judge old runs
+        # against the actual restored generation rather than the backup hashes.
+        digests = {rel.as_posix(): _sha256(staging / rel) for rel, _ in entries
+                   if (staging / rel).is_file()}
         previous = None
         journal.record("activate", "started")
         if existing:
@@ -593,7 +657,6 @@ def _run(report, journal, finish, abort, backup_dir, target, entries, total, exi
                 os.replace(previous, target)
             raise
         report["retainedPrevious"] = str(previous) if previous else None
-        digests = {rel.as_posix(): item["sha256"] for rel, item in entries}
         report["runFreshness"] = _freshness(runs, digests)
         journal.record("activate", "done")
         return finish("passed", "activated")
