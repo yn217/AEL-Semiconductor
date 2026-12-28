@@ -1030,7 +1030,8 @@ const traceDock=setupTraceDock({
 })
 const graphPanel=$('trace-graph'), graphToggle=document.querySelector('[data-trace-graph-toggle]')
 const graphSources=new Map(), graphKinds=new Map(), graphViews=new Map()
-let graphOwner=null
+let graphOwner=null, graphScope=null
+const currentGraphScope=()=>JSON.stringify([snapshot.projectId,snapshot.snapshotId,snapshot.profileId])
 const graphSource=(anchor,label)=>({id:anchor.id,label,anchor})
 const graphHost={
   sourcesFor:ref=>graphSources.get(ref.id)||[],
@@ -1050,7 +1051,9 @@ const graphHost={
         if(snapshot.snapshotId!==snapshotId||snapshot.profileId!==profileId)throw Error('版が変わりました。')
         if(optional&&response.status===404)return null
         if(!response.ok)throw Error('関連付けを取得できません。')
-        return response.json()
+        const data=await response.json()
+        if(snapshot.snapshotId!==snapshotId||snapshot.profileId!==profileId)throw Error('版が変わりました。')
+        return data
       },nodeFor:endpoint=>{
         const record=db.get(endpoint.id),kind=kindFor(endpoint.id)
         graphKinds.set(endpoint.id,kind)
@@ -1064,23 +1067,48 @@ const graphHost={
 }
 async function graphSync(requirement){
   if(!requirement||graphPanel.hidden)return
+  const scope=currentGraphScope(), snapshotId=snapshot.snapshotId, profileId=snapshot.profileId
+  if(graphScope!==scope){
+    for(const entry of graphViews.values())entry.root.remove()
+    graphViews.clear();graphSources.clear();graphKinds.clear()
+    graphScope=scope
+  }
   graphOwner=requirement.id
   for(const [id,entry] of graphViews)entry.root.hidden=id!==requirement.id
   if(graphViews.has(requirement.id))return
   const root=document.createElement('div')
   graphPanel.append(root)
-  graphViews.set(requirement.id,{root,view:null})
+  const entry={root,view:null}
+  graphViews.set(requirement.id,entry)
+  const live=()=>currentGraphScope()===scope&&graphViews.get(requirement.id)===entry
   graphKinds.set(requirement.id,'requirement')
   try{
-    const response=await fetch(browse+'trace-dock-sources/'+requirement.id+'?start=0')
-    if(response.ok)graphSources.set(requirement.id,(await response.json()).items
-      .filter(s=>s.anchor?.valid&&s.anchor.snapshot?.span).map(s=>graphSource(s.anchor,s.id+' · L'+s.anchor.snapshot.span.startLine)))
-  }catch{}
-  const {mountTraceGraphView}=await import('../features/trace-graph/trace-graph-view.mjs')
-  graphViews.get(requirement.id).view=mountTraceGraphView({root,snapshotId:snapshot.snapshotId,profileId:snapshot.profileId,
-    nodes:[{entityRef:{id:requirement.id},kind:'requirement',label:requirement.id+(requirement.title?' '+requirement.title:'')}],
-    host:graphHost,current:()=>({snapshotId:snapshot.snapshotId,profileId:snapshot.profileId})})
-  root.hidden=graphOwner!==requirement.id
+    // The root may have more source ranges than the first page.
+    const sources=[]
+    let start=0
+    while(true){
+      const response=await fetch('/api/browse/'+snapshotId+'/trace-dock-sources/'+requirement.id+'?start='+start)
+      if(!response.ok)throw Error('関連原文を取得できません。')
+      const data=await response.json()
+      if(!live())return
+      sources.push(...data.items.filter(s=>s.anchor?.valid&&s.anchor.snapshot?.span)
+        .map(s=>graphSource(s.anchor,s.id+' · L'+s.anchor.snapshot.span.startLine)))
+      const next=start+data.items.length
+      if(next>=data.total)break
+      if(next<=start)throw Error('関連原文の取得を続行できません。')
+      start=next
+    }
+    const {mountTraceGraphView}=await import('../features/trace-graph/trace-graph-view.mjs')
+    if(!live())return
+    graphSources.set(requirement.id,sources)
+    entry.view=mountTraceGraphView({root,snapshotId,profileId,
+      nodes:[{entityRef:{id:requirement.id},kind:'requirement',label:requirement.id+(requirement.title?' '+requirement.title:'')}],
+      host:graphHost,current:()=>({snapshotId:snapshot.snapshotId,profileId:snapshot.profileId})})
+    root.hidden=graphOwner!==requirement.id
+  }catch(error){
+    if(live()){root.remove();graphViews.delete(requirement.id)}
+    throw error
+  }
 }
 graphToggle.onclick=()=>{
   graphPanel.hidden=!graphPanel.hidden

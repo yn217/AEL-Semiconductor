@@ -9,11 +9,17 @@ const KIND_LANE={spec:'spec',requirement:'spec',rtl:'rtl',verification:'verifica
 const DIRECTIONS=['out','in','both']
 
 export function nodeKey(ref){
-  if(typeof ref==='string')return ref
+  if(typeof ref==='string')return ref||null
   if(!ref||typeof ref!=='object')return null
   const base=typeof ref.entityRef==='object'?nodeKey(ref.entityRef):(ref.entityRef||ref.id)
   if(typeof base!=='string'||!base)return null
   const field=ref.fieldRef||ref.fieldId
+  // A GraphNode may repeat the field already present in its entityRef.
+  // Conflicting field identities cannot safely resolve to either endpoint.
+  if(typeof ref.entityRef==='object'&&ref.entityRef&&field){
+    const inner=ref.entityRef.fieldRef||ref.entityRef.fieldId
+    if(inner)return inner===field?base:null
+  }
   return field?base+'#'+field:base
 }
 export function laneOf(kind){return KIND_LANE[String(kind||'').toLowerCase()]||'unknown'}
@@ -190,7 +196,7 @@ export function nodeReference(node){
 
 export function createTraceGraph({snapshotId,profileId,host,nodeBudget=100}){
   const nodes=new Map(), edges=new Map(), expanded=new Set()
-  const cursors=new Map(), pending=new Map()
+  const cursors=new Map(), pending=new Map(), incomplete=new Map(), droppedNodes=new Set()
   let selection=null, view={panX:0,panY:0,zoom:1}, partial=null
   let filter={relationKinds:null,reviewStates:null}, collapsed=new Set()
   const log=[], saved=[]
@@ -210,20 +216,21 @@ export function createTraceGraph({snapshotId,profileId,host,nodeBudget=100}){
 
   // Nodes dedupe by identity, edges by traceId; cycle edges are kept.
   // Nodes over budget are not added and are reported as partial.
-  function merge(response){
+  function merge(response,source='initial'){
     const current=host.current?.()||{snapshotId,profileId}
     if(current.snapshotId!==snapshotId||current.profileId!==profileId||
        response.snapshotId!==snapshotId||response.profileId!==profileId){
       note('merge-rejected',{reason:'version'})
       return {accepted:false,state:'stale'}
     }
-    let dropped=0
+    let invalid=0
     for(const n of response.nodes||[]){
       const id=key(n)
-      if(id===null){dropped++;continue}
+      if(id===null){invalid++;continue}
       if(nodes.has(id))continue
-      if(nodes.size>=nodeBudget){dropped++;continue}
+      if(nodes.size>=nodeBudget){droppedNodes.add(id);continue}
       nodes.set(id,{...n,id})
+      droppedNodes.delete(id)
     }
     for(const e of response.edges||[]){
       if(edges.has(e.traceId))continue
@@ -232,8 +239,10 @@ export function createTraceGraph({snapshotId,profileId,host,nodeBudget=100}){
     }
     const reported=typeof response.remaining==='number'?response.remaining:
       (response.remaining?.nodes||0)+(response.remaining?.edges||0)
-    const remaining=dropped+reported
-    partial=remaining||response.partial?{remaining}:null
+    if(reported||invalid||response.partial)incomplete.set(source,reported+invalid)
+    else incomplete.delete(source)
+    const remaining=droppedNodes.size+[...incomplete.values()].reduce((a,b)=>a+b,0)
+    partial=remaining||incomplete.size?{remaining}:null
     return {accepted:true,state:partial?'partial':'ready',partial}
   }
 
@@ -265,8 +274,15 @@ export function createTraceGraph({snapshotId,profileId,host,nodeBudget=100}){
       const work=(async()=>{
         let response
         try{response=await host.neighbors(nodeReference(nodes.get(id)),{cursor:cursors.get(id)??0})}
-        catch{note('expand-failed',{id});return {ok:false,state:'error',retry:true}}
-        const result=merge(response)
+        catch{
+          const current=host.current?.()
+          if(current&&(current.snapshotId!==snapshotId||current.profileId!==profileId)){
+            note('expand-rejected',{id,reason:'version'})
+            return {ok:false,state:'stale'}
+          }
+          note('expand-failed',{id});return {ok:false,state:'error',retry:true}
+        }
+        const result=merge(response,id)
         if(result.accepted){
           if(Number.isSafeInteger(response.nextCursor)&&response.nextCursor>(cursors.get(id)??0))cursors.set(id,response.nextCursor)
           else{cursors.delete(id);expanded.add(id)}

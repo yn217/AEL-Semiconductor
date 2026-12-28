@@ -196,6 +196,15 @@ test('table rows expose a focusable button per edge',async()=>{
   const rows=root.all('tr[data-trace-id]')
   assert.equal(rows.length,3)
   for(const row of rows)assert.equal(row.all('button[data-edge-id]').length,1)
+  // GRAPH-D06: native buttons can be reached by keyboard. A disabled
+  // control must fail the same oracle as the working table.
+  const keyboardOperable=()=>rows.every(row=>{
+    const buttons=row.all('button[data-edge-id]')
+    return buttons.length===1&&buttons[0].getAttribute('type')==='button'&&!buttons[0].disabled
+  })
+  assert.equal(keyboardOperable(),true)
+  rows[0].one('button[data-edge-id]').disabled=true
+  assert.equal(keyboardOperable(),false)
 })
 
 test('review styling never presents stale or proposed edges as approved',async()=>{

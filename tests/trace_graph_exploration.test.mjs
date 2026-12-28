@@ -4,6 +4,8 @@ import {nodeKey,createTraceGraph} from '../viewer/features/trace-graph/trace-gra
 
 assert.equal(nodeKey({entityRef:{id:'REQ',fieldId:'f'}}),'REQ#f')
 assert.equal(nodeKey({entityRef:'REQ',fieldRef:'f'}),'REQ#f')
+assert.equal(nodeKey({entityRef:{id:'REQ',fieldId:'f'},fieldRef:'f'}),'REQ#f')
+assert.equal(nodeKey({entityRef:{id:'REQ',fieldId:'f'},fieldRef:'g'}),null)
 {
   const edges=[['a','b'],['b','c'],['c','a'],['c','d']].map(([from,to],i)=>({traceId:String(i),from,to}))
   assert.deepEqual(tableView({nodes:[],edges}).edgeRows.map(e=>e.cycle),[true,true,true,false])
@@ -15,6 +17,15 @@ assert.equal(nodeKey({entityRef:'REQ',fieldRef:'f'}),'REQ#f')
   finish({snapshotId:'s',profileId:'p',nodes:[{entityRef:'b'}],edges:[]})
   assert.equal((await pending).state,'stale');assert.equal(g.nodes.size,1)
 }
+{
+  let current={snapshotId:'s',profileId:'p'}, reject
+  const g=createTraceGraph({...current,host:{current:()=>current,
+    neighbors:()=>new Promise((_,r)=>{reject=r}),sourcesFor:()=>[]}})
+  g.merge({...current,nodes:[{entityRef:'a',kind:'spec'}],edges:[]})
+  const pending=g.expand('a');current={snapshotId:'s',profileId:'new'}
+  reject(Error('old profile request cancelled'))
+  assert.equal((await pending).state,'stale');assert.equal(g.nodes.size,1)
+}
 
 const n=(entityRef,kind,label=entityRef)=>({entityRef,kind,label,quality:'ok'})
 const e=(traceId,from,to,extra={})=>({traceId,from,to,relation:'implemented_by',role:'r',reviewState:'approved',resolutionState:'resolved',direct:true,...extra})
@@ -22,6 +33,18 @@ const graph={snapshotId:'S1',profileId:'P1',
   nodes:[n('REQ','requirement'),n('RTL1','rtl'),n('VP','verification'),n('EV','evidence'),n('CHK','verification')],
   edges:[e('T1','REQ','RTL1'),e('T2','RTL1','REQ'),e('T3','REQ','VP'),e('T4','VP','EV',{direct:false}),e('T5','REQ','REQ')]}
 const q=(x={})=>({snapshotId:'S1',profileId:'P1',rootRefs:['REQ'],direction:'both',...x})
+
+// A completed expansion must not clear another node's outstanding pages or
+// hide nodes rejected by the graph-wide budget.
+{
+  const scope={snapshotId:'S1',profileId:'P1'}
+  const g=createTraceGraph({...scope,nodeBudget:2,host:{neighbors:async ref=>
+    ({...scope,nodes:[],edges:[],remaining:ref==='A'?4:0}),sourcesFor:()=>[]}})
+  g.merge({...scope,nodes:[n('A','rtl'),n('B','rtl'),n('C','rtl')],edges:[]})
+  assert.equal(g.partial.remaining,1)
+  await g.expand('A');assert.equal(g.partial.remaining,5)
+  await g.expand('B');assert.equal(g.partial.remaining,5)
+}
 
 {
   const source=structuredClone(graph), prepared=prepareTraceGraph(source)

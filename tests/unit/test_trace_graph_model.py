@@ -101,6 +101,34 @@ class TraceGraphModelTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             tg.inferred_path(edges, ['nope'])
 
+    def test_field_identity_is_preserved_at_endpoints_and_in_paths(self):
+        nodes = [node('REQ'), node('RTL', fieldRef='a'), node('RTL', fieldRef='b')]
+        edges = [edge('t1', 'REQ', {'id': 'RTL', 'fieldId': 'a'}),
+                 edge('t2', {'id': 'RTL', 'fieldId': 'b'}, 'REQ')]
+        self.assertTrue(tg.validate_graph(nodes, edges))
+        with self.assertRaises(ValueError):
+            tg.inferred_path(edges, ['t1', 't2'])
+        with self.assertRaises(ValueError):
+            tg.validate_graph(nodes, [edge('t3', 'REQ', {'id': 'RTL', 'fieldId': 'c'})])
+        with self.assertRaises(ValueError):
+            tg.validate_graph([node('RTL', entityRef={'id': 'RTL', 'fieldId': 'a'}, fieldRef='b')], [])
+        with self.assertRaises(ValueError):
+            tg.validate_graph([node('RTL', fieldRef='a'),
+                               node('RTL', entityRef={'id': 'RTL', 'fieldId': 'a'})], [])
+        self.assertEqual(tg.inferred_path([edges[0], edge('t3', {'id': 'RTL', 'fieldId': 'a'}, 'REQ')],
+                                          ['t1', 't3'])[1]['traceId'], 't3')
+
+    def test_profile_and_structured_roots(self):
+        query = dict(QUERY, rootRefs=[{'id': 'RTL', 'fieldId': 'a'}])
+        tg.validate_query(query)
+        with self.assertRaises(ValueError):
+            tg.validate_query(dict(query, rootRefs=[{'id': 'RTL'}, 'RTL']))
+        with self.assertRaises(ValueError):
+            tg.validate_graph([], [], 's1', query, profile_id='p2')
+        self.assertEqual(tg.review_class(edge('t', 'A', 'B', reviewState='proposed')), 'candidate')
+        self.assertEqual(tg.review_class(edge('t', 'A', 'B', reviewState='proposed',
+                                              resolutionState='stale')), 'stale')
+
 
 if __name__ == '__main__':
     unittest.main()
