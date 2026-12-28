@@ -330,11 +330,21 @@ export function setupTransactionTimeline(button, {request, snapshot, currentSnap
   q('[data-tt-ruler]').style.cssText='min-height:18px;flex-shrink:0;cursor:crosshair;border-bottom:1px solid currentColor'
   const log = []
   dialog.dataset.ttLog = '[]'
-  const record = e => { log.push(e); dialog.dataset.ttLog = JSON.stringify(log) }
+  const record = e => {
+    log.push(e)
+    if(log.length>200)log.shift()
+    dialog.dataset.ttLog = JSON.stringify(log)
+  }
   const state = {axis: 'time', view: null, userView: false, collapsed: new Set(), filter: '', selected: null, cursor: null, selection: null,
     cache: {events: new Map(), have: [], gaps: [], coverage: [], verdicts: new Map(), profileId: '', extent: null}, token: 0, unplaced: new Set()}
   const resetCache = () => { state.cache = {events: new Map(), have: [], gaps: [], coverage: [], verdicts: new Map(), profileId: '', extent: null}; state.unplaced = new Set() }
   let eventOrder={source:null}
+  let pendingRead=null
+  function cancelRead(){
+    state.token++
+    pendingRead?.abort()
+    pendingRead=null
+  }
   function orderFor(events){
     if(eventOrder.source!==state.cache.events||eventOrder.filter!==state.filter||eventOrder.axis!==state.axis){
       const mode=chooseAxis(events,state.axis).mode, ordered=orderedEvents(events,state.axis)
@@ -403,15 +413,21 @@ export function setupTransactionTimeline(button, {request, snapshot, currentSnap
 
   async function ensure() {
     if (!state.view) return
+    cancelRead()
     const asked = currentSnapshot()
     const token = ++state.token
     const needed = missingRanges([Math.max(0, state.view[0]), Math.max(0, state.view[1])], state.cache.have)
-    if (!needed.length) { draw(); return }
+    if (!needed.length) {
+      dialog.dataset.ttStale='false'
+      q('[data-tt-status]').textContent=state.cache.events.size?'取得済み':'範囲内にイベントなし'
+      draw();return
+    }
+    const controller = pendingRead = new AbortController()
     q('[data-tt-status]').textContent = '取得中…'
     dialog.dataset.ttStale = 'true'
     try {
       for (const [from, to] of needed) {
-        const response = await request(`/api/transaction-timeline/${asked}?axis=${state.axis}&from=${from}&to=${to}`)
+        const response = await request(`/api/transaction-timeline/${asked}?axis=${state.axis}&from=${from}&to=${to}`, {signal:controller.signal})
         if (!response.ok) throw new Error(response.status === 409 ? 'スナップショットを再読込してください' : '取得できません')
         const data = await response.json()
         if (token !== state.token || asked !== currentSnapshot()) return
@@ -438,11 +454,13 @@ export function setupTransactionTimeline(button, {request, snapshot, currentSnap
       dialog.dataset.ttUnplaced = [...state.unplaced].join(',')
       draw()
     } catch (error) {
-      if (token !== state.token || asked !== currentSnapshot()) return
+      if (controller.signal.aborted || token !== state.token || asked !== currentSnapshot()) return
       const banner = stateBanner('error', state.cache.events.size > 0)
       q('[data-tt-status]').textContent = error.message + (banner.retry ? ' (直前の表示を維持。再読込できます)' : '')
       dialog.dataset.ttStale = 'true'
       if (banner.keepPrevious) draw()
+    } finally {
+      if (pendingRead === controller) pendingRead=null
     }
   }
 
@@ -451,9 +469,10 @@ export function setupTransactionTimeline(button, {request, snapshot, currentSnap
   q('[data-tt-zoom-out]').onclick = () => setView(zoom(state.view, 0.5, state.cursor))
   q('[data-tt-pan-left]').onclick = () => setView(pan(state.view, -Math.max(1, Math.round((state.view[1] - state.view[0]) / 4))))
   q('[data-tt-pan-right]').onclick = () => setView(pan(state.view, Math.max(1, Math.round((state.view[1] - state.view[0]) / 4))))
-  q('[data-tt-filter]').oninput = e => { state.filter = e.target.value; record({filter: state.filter}); draw() }
+  q('[data-tt-filter]').oninput = e => { state.filter = e.target.value; record({filterChanged: true}); draw() }
   q('[data-tt-axis]').onchange = e => {
     state.axis = e.target.value
+    state.selected=null;state.cursor=null;state.selection=null
     resetCache()
     state.userView = false
     record({axis: state.axis})
@@ -470,12 +489,12 @@ export function setupTransactionTimeline(button, {request, snapshot, currentSnap
   }
   q('[data-tt-search-go]').onclick = () => {
     const hits = searchId([...state.cache.events.values()], q('[data-tt-search]').value)
-    record({search: q('[data-tt-search]').value, hits: hits.length})
+    record({search: true, hits: hits.length})
     if (!hits.length) { q('[data-tt-status]').textContent = '一致するIDはありません'; return }
-    state.selected = hits[0]
-    draw()
+    moveEvent(hits[0])
   }
   q('[data-close]').onclick = () => dialog.close()
+  dialog.addEventListener('close', cancelRead)
   button.onclick = () => {
     dialog.showModal()
     if (!state.view) {
@@ -485,6 +504,7 @@ export function setupTransactionTimeline(button, {request, snapshot, currentSnap
     } else {
       record({restore: state.selected})
       draw()
+      ensure()
     }
   }
 }

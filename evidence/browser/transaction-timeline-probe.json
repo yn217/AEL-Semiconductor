@@ -59,14 +59,17 @@
    "select": "a1"
   },
   {
-   "search": "b1",
+   "search": true,
    "hits": 1
   },
   {
-   "filter": "T2"
+   "select": "b1"
   },
   {
-   "filter": ""
+   "filterChanged": true
+  },
+  {
+   "filterChanged": true
   },
   {
    "collapse": "u0"
