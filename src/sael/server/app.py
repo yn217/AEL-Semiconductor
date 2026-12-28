@@ -4142,7 +4142,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.error(400, "Invalid SDC page")
         eda = re.fullmatch(r"/api/v1/eda/([a-f0-9]{64})", request_url.path)
         if eda:
-            import sael.core.eda_report as eda_report
+            import sael.integration.eda_workbench_view as eda_workbench_view
             model = next((m for m in versions if m.snapshot_id == eda[1]), None)
             if model is None:
                 return self.error(409, "Reload the snapshot")
@@ -4155,7 +4155,7 @@ class Handler(BaseHTTPRequestHandler):
                         or req is not None and not re.fullmatch(r"[A-Z][A-Z0-9_-]*", req)
                         or not re.fullmatch(r"[0-9]{1,7}", offset)):
                     raise ValueError()
-                return self.send(encode(eda_report.page(model, req, int(offset))))
+                return self.send(encode(eda_workbench_view.workbench_page(model, req, int(offset))))
             except ValueError:
                 return self.error(400, "Invalid EDA page")
         drawing = re.fullmatch(r"/api/v1/diagram/([a-f0-9]{64})/([A-Z][A-Z0-9_-]*)", request_url.path)
