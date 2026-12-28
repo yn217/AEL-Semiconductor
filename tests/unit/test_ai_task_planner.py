@@ -182,6 +182,17 @@ class PlannerTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             P.resplit_task(plan, single["taskId"], "BUDGET_EXCEEDED", [], inputs["occurrences"])
 
+    def test_failed_resplit_leaves_original_plan_unchanged(self):
+        import copy
+        inputs = base()
+        plan = P.plan_tasks(inputs)
+        parent = plan["tasks"][0]
+        before = copy.deepcopy(plan)
+        with self.assertRaises((KeyError, ValueError)):
+            P.resplit_task(plan, parent["taskId"], "OUTPUT_TRUNCATED", [], [])
+        self.assertEqual(plan, before)
+        self.assertEqual(parent["status"], before["tasks"][0]["status"])
+
     def test_source_change_marks_stale_and_blocks_save(self):
         plan = P.plan_tasks(base())
         with tempfile.TemporaryDirectory() as tmp:

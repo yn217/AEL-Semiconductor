@@ -1,5 +1,6 @@
 """Deterministic AI task planner for SEC-009 (candidate contract, no AI/API calls)."""
 from hashlib import sha256
+from copy import deepcopy
 import json
 import os
 
@@ -576,6 +577,21 @@ def check_assignment(plan, expected=None):
 
 
 def resplit_task(plan, task_id, reason, completed=(), occurrences=None):
+    """Publish a resplit only after all children and dependencies have been checked."""
+    staged = dict(plan, tasks=deepcopy(plan["tasks"]), diagnostics=deepcopy(plan["diagnostics"]))
+    children = _resplit_task(staged, task_id, reason, completed, occurrences)
+    # Preserve existing task objects held by callers while publishing the staged result.
+    old_tasks = plan["tasks"]
+    for original, updated in zip(old_tasks, staged["tasks"]):
+        original.clear()
+        original.update(updated)
+    old_tasks.extend(staged["tasks"][len(old_tasks):])
+    plan.update(staged)
+    plan["tasks"] = old_tasks
+    return children
+
+
+def _resplit_task(plan, task_id, reason, completed, occurrences):
     """Supersede one task and plan its remaining obligations with a tightened budget."""
     if reason not in RESPLIT_REASONS:
         raise ValueError(f"unsupported resplit reason: {reason}")
