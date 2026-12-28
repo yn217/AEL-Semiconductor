@@ -1,3 +1,4 @@
+import copy
 from pathlib import Path
 import sys
 import unittest
@@ -207,6 +208,15 @@ class TwoStageTest(unittest.TestCase):
         self.assertEqual(b['proposedDisposition'], 'human_review')
         self.assertFalse(b['autoRejected'])
 
+    def test_falsification_record_is_kept_and_blank_refused(self):
+        bundle = r.integrate([finding()], [])['bundles'][0]
+        record = {'method': 'Full時に同時read/writeを与える', 'result': '反例を再現できず'}
+        kept = r.falsification_outcome(bundle, False, record)
+        self.assertEqual(kept['falsificationRecord'], record)
+        self.assertEqual(kept['proposedDisposition'], 'human_review')
+        with self.assertRaises(r.ReviewError):
+            r.falsification_outcome(bundle, False, {'method': 'Full時', 'result': ' '})
+
     def test_ai_revision_cannot_pass(self):
         self.assertEqual(r.review_verdict('d1', 'd1'), 'unknown')
         self.assertEqual(r.review_verdict('d1', 'd1', human_approved=True), 'passed')
@@ -248,6 +258,171 @@ class TwoStageTest(unittest.TestCase):
             r.integrate([ok], [], issued_keys=k2)
         with self.assertRaises(r.ReviewError):
             r.integrate([ok], [finding(targetKey='nope')], issued_keys=k1)
+
+    def test_integrate_refuses_keys_from_other_rule_set_version(self):
+        revised = copy.deepcopy(r.RULES)
+        revised[0]['title'] = '改版'
+        p1 = r.build_plan('S1', 'P1', ['U1'], ['REQ-1'])
+        p2 = r.build_plan('S1', 'P1', ['U1'], ['REQ-1'], rules=revised)
+        k1 = r.issue_target_keys(p1)
+        k2 = r.issue_target_keys(p2, rules=revised)
+        ok = finding(targetKey=k1[0]['keyId'], ruleId=k1[0]['ruleId'])
+        self.assertEqual(len(r.integrate([ok], [], issued_keys=k1)['bundles']), 1)
+        with self.assertRaises(r.ReviewError):
+            r.integrate([ok], [], issued_keys=k2)
+
+    def test_integrate_unknown_applicability_not_asserted(self):
+        keys = r.issue_target_keys(r.build_plan('S1', 'P1', ['U1'], ['REQ-1']))
+        key = next(k for k in keys if k['ruleId'] == 'SR-01' and k['targetId'] == 'U1')
+        out = r.integrate([finding(targetKey=key['keyId'])], [], issued_keys=keys)
+        self.assertEqual(out['bundles'][0]['classifications'], ['incomplete_search'])
+        self.assertEqual(out['bundles'][0]['proposedDisposition'], 'unknown')
+
+    def test_integrate_applicable_keeps_missing_candidate(self):
+        plan = r.build_plan('S1', 'P1', ['U1'], ['REQ-1'])
+        keys = r.issue_target_keys(plan, applicability={('U1', 'SR-01'): 'applicable'})
+        key = next(k for k in keys if k['ruleId'] == 'SR-01' and k['targetId'] == 'U1')
+        out = r.integrate([finding(targetKey=key['keyId'])], [], issued_keys=keys)
+        self.assertEqual(out['bundles'][0]['classifications'], ['missing_candidate'])
+        self.assertEqual(out['bundles'][0]['proposedDisposition'], 'human_review')
+
+
+class UnspecifiedRuleAndVersionTest(unittest.TestCase):
+    def test_side_effect_viewpoint_has_no_invented_completion(self):
+        rule = next(x for x in r.RULES if x['id'] == 'AUX-SIDEEFFECT')
+        self.assertEqual(rule['completion'], 'unknown')
+        self.assertEqual(r.validate_library(), [])
+
+    def test_auxiliary_rule_without_completion_criteria_not_asserted(self):
+        finding = normalize_finding(raw(ruleId='AUX-TOTALITY'), known_anchors={'A1'})['finding']
+        self.assertEqual(finding['classification'], 'incomplete_search')
+        self.assertEqual(finding['requestedClassification'], 'missing_candidate')
+        self.assertEqual(finding['determination'], 'unknown')
+        self.assertEqual(finding['proposedDisposition'], 'unknown')
+
+    def test_auxiliary_rule_non_definitive_class_kept(self):
+        result = normalize_finding(raw(ruleId='AUX-TOTALITY', classification='ambiguous'),
+                                   known_anchors={'A1'})
+        self.assertTrue(result['ok'])
+        self.assertEqual(result['finding']['classification'], 'ambiguous')
+
+    def test_plan_under_revised_rule_library_rejected(self):
+        revised = copy.deepcopy(r.RULES)
+        revised[0]['title'] = '改版'
+        plan = r.build_plan('S1', 'P1', ['U1'], [])
+        self.assertTrue(normalize_finding(raw(), plan=plan)['ok'])
+        result = normalize_finding(raw(), plan=plan, rules=revised)
+        self.assertFalse(result['ok'])
+        self.assertIn('ruleSetVersion does not match the rule library', result['errors'])
+
+
+class ReviewerCounterexampleTest(unittest.TestCase):
+    def test_conflict_keeps_full_counterexample(self):
+        f = r.normalize_reviewer_finding(finding('conflict_candidate', counterexample=CE))
+        self.assertEqual(f['classification'], 'conflict_candidate')
+        self.assertEqual(f['counterexample'], CE)
+
+    def test_conflict_without_or_partial_counterexample(self):
+        self.assertEqual(r.normalize_reviewer_finding(finding('conflict_candidate'))['classification'],
+                         'ambiguous')
+        with self.assertRaises(r.ReviewError):
+            r.normalize_reviewer_finding(finding('conflict_candidate', counterexample=dict(CE, basis=' ')))
+
+    def test_rule_without_completion_criteria_is_not_asserted(self):
+        f = r.normalize_reviewer_finding(finding('no_finding_candidate', ruleId='AUX-TOTALITY'))
+        self.assertEqual(f['classification'], 'incomplete_search')
+        self.assertEqual(f['requestedClassification'], 'no_finding_candidate')
+        self.assertEqual(r.normalize_reviewer_finding(finding('no_finding_candidate'))['classification'],
+                         'no_finding_candidate')
+
+    def test_integrate_applies_same_rule_under_given_library(self):
+        out = r.integrate([finding('no_finding_candidate', ruleId='AUX-TOTALITY')], [])
+        self.assertEqual(out['bundles'][0]['classifications'], ['incomplete_search'])
+
+
+class SpecTextRuleVersionTest(unittest.TestCase):
+    CONFLICT = 'FIFO full時、同時のread/writeではread優先。\nFIFO full時、同時のread/writeではwrite優先。'
+
+    def test_explicit_single_priority_yields_no_candidate(self):
+        self.assertEqual(r.review_spec_text('FIFO full時、同時のread/writeではread優先。'), [])
+
+    def test_text_outside_fifo_is_unknown_not_no_finding(self):
+        out = r.review_spec_text('UART parity behaviour is not decided.')
+        self.assertEqual(len(out), 1)
+        self.assertEqual(out[0]['classification'], 'incomplete_search')
+        self.assertEqual(out[0]['determination'], 'unknown')
+
+    def test_unsettled_precedence_downgraded_for_conflict_and_missing(self):
+        conflict = r.review_spec_text(self.CONFLICT)[0]
+        self.assertEqual(conflict['classification'], 'incomplete_search')
+        self.assertEqual(conflict['requestedClassification'], 'conflict_candidate')
+        self.assertEqual(conflict['determination'], 'unknown')
+        missing = r.review_spec_text('FIFO full時、同時のread/writeの扱いは未定。')[0]
+        self.assertEqual(missing['classification'], 'incomplete_search')
+        self.assertEqual(missing['determination'], 'unknown')
+
+    def test_conflict_kept_when_precedence_rule_has_completion_criteria(self):
+        rules = copy.deepcopy(r.RULES)
+        for rule in rules:
+            if rule['id'] == 'AUX-PRECEDENCE':
+                rule['completion'] = 'docs/80 の完了条件'
+        self.assertEqual(r.review_spec_text(self.CONFLICT, rules=rules)[0]['classification'],
+                         'conflict_candidate')
+
+
+class TwoStageRunTest(unittest.TestCase):
+    RUN = dict(inputDigest='d' * 64, modelVersion='m1', promptVersion='p1', attempt=1,
+               outputRef='out/1', diagnostics=[])
+
+    def setUp(self):
+        self.plan = r.build_plan('S1', 'P1', ['U1'], ['REQ-1'])
+        self.keys = r.issue_target_keys(self.plan, applicability={('U1', 'SR-01'): 'applicable'})
+        self.key = next(k for k in self.keys if k['ruleId'] == 'SR-01' and k['targetId'] == 'U1')
+
+    def run_pair(self, keys, plan, seen):
+        def a(payload):
+            seen.append(('A', payload))
+            return [finding(targetKey=self.key['keyId'], ruleId='SR-01', refs=('U1',))]
+
+        def b(payload):
+            seen.append(('B', payload))
+            return [finding(targetKey=self.key['keyId'], ruleId='SR-01', refs=('U1',)),
+                    finding(targetKey=self.key['keyId'], ruleId='SR-01', refs=('U2',))]
+
+        return r.run_two_stage(plan, keys, a, b, self.key['keyId'], 'SR-01', ['U1'], ['spec'])
+
+    def test_b_runs_on_same_input_and_union_keeps_one_sided(self):
+        seen = []
+        out = self.run_pair(self.keys, self.plan, seen)
+        self.assertEqual([who for who, _ in seen], ['A', 'B'])
+        self.assertEqual(seen[0][1], seen[1][1])
+        self.assertNotIn('a_result', seen[1][1])
+        by = {tuple(b['affectedRefs']): b['reportedBy'] for b in out['integration']['bundles']}
+        self.assertEqual(by, {('U1',): ['A', 'B'], ('U2',): ['B']})
+        self.assertEqual(out['manifests'][0]['inputDigest'], out['manifests'][1]['inputDigest'])
+
+    def test_key_from_other_profile_or_rule_library_refused(self):
+        other = r.build_plan('S1', 'P2', ['U1'], ['REQ-1'])
+        with self.assertRaises(r.ReviewError):
+            self.run_pair(r.issue_target_keys(other), self.plan, [])
+        revised = copy.deepcopy(r.RULES)
+        revised[0]['title'] = '改版'
+        stale = r.build_plan('S1', 'P1', ['U1'], ['REQ-1'], rules=revised)
+        with self.assertRaises(r.ReviewError):
+            self.run_pair(self.keys, stale, [])
+
+    def test_queue_persists_findings_and_run_metadata(self):
+        import tempfile
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / 'q.json'
+            found = [{'targetKey': self.key['keyId'], 'span': [{'line': 1}], 'counterexample': CE}]
+            r.save_review_queue(path, self.plan, self.keys, findings=found, run=self.RUN)
+            out = r.resume_review_queue(path, self.plan, self.keys)
+            self.assertEqual(out['findings'], found)
+            self.assertEqual(out['run'], self.RUN)
+            with self.assertRaises(r.ReviewError):
+                r.save_review_queue(path, self.plan, self.keys, run={'modelVersion': 'm1'})
 
 
 if __name__ == '__main__':
