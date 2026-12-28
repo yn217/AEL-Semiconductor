@@ -165,7 +165,7 @@ export function setupLinkOverlay(){
   svg.style.display='none'
   document.body.append(svg)
   let enabled=true, frame=0, lastGeometry='', compareVisible=false, compareGeometry='', indexPending=0, indexError=false
-  let geometryEpoch=0,lastTraceFrame=''
+  let geometryEpoch=0,lastTraceFrame='',settleFrame=0
   let hasOverflow=false,overflowGeometry=''
   function display(element,value){
     if(element.style.display!==value)element.style.display=value
@@ -431,9 +431,19 @@ export function setupLinkOverlay(){
     button.setAttribute('aria-pressed',String(enabled))
     schedule()
   })
-  workspace.addEventListener('scroll',schedule,true)
+  // Fixed overlay coordinates also change when the document scrolls, for
+  // example when a related-range button is brought into view by the browser.
+  const invalidateLayout=()=>{geometryEpoch++;schedule()}
+  window.addEventListener('scroll',invalidateLayout,true)
   workspace.addEventListener('sv-fold-changed',()=>{sourceCache.delete(panes[1]);schedule()})
-  window.addEventListener('resize',schedule)
+  window.addEventListener('resize',invalidateLayout)
+  window.addEventListener('sael:rtl-view',()=>{geometryEpoch++;schedule()})
+  window.addEventListener('sael:source-jump',()=>{
+    if(settleFrame)cancelAnimationFrame(settleFrame)
+    settleFrame=requestAnimationFrame(()=>{
+      settleFrame=requestAnimationFrame(()=>{settleFrame=0;geometryEpoch++;schedule()})
+    })
+  })
   window.addEventListener('sael:split-orientation',schedule)
   window.addEventListener('sael:trace-edges',event=>{
     geometryEpoch++;lastTraceFrame=''
@@ -442,6 +452,11 @@ export function setupLinkOverlay(){
     updateDirections()
     if(indexPending)button.setAttribute('aria-busy','true');else button.removeAttribute('aria-busy')
     clearResolutions();schedule()
+    // Source selection can scroll and reposition mounted rows after the
+    // selection event. Measure once more after that layout has settled.
+    if(!settleFrame)settleFrame=requestAnimationFrame(()=>{
+      settleFrame=requestAnimationFrame(()=>{settleFrame=0;geometryEpoch++;schedule()})
+    })
   })
   window.addEventListener('sael:trace-index-state',event=>{
     geometryEpoch++;lastTraceFrame=''
@@ -450,7 +465,13 @@ export function setupLinkOverlay(){
     button.setAttribute('aria-busy',String(indexPending>0))
     clearResolutions();schedule()
   })
-  new ResizeObserver(schedule).observe(workspace)
+  const layoutObserver=new ResizeObserver(invalidateLayout)
+  layoutObserver.observe(workspace)
+  // A toolbar above the workspace can change height without resizing the
+  // workspace itself. Its position then changes relative to the fixed SVG.
+  for(let node of panes)for(;node&&node!==document.body;node=node.parentElement)
+    for(let sibling=node.previousElementSibling;sibling;sibling=sibling.previousElementSibling)
+      layoutObserver.observe(sibling)
   document.fonts?.addEventListener('loadingdone',()=>{geometryEpoch++;schedule()})
   const observer=new MutationObserver(changes=>{
     let redraw=false, clear=false
