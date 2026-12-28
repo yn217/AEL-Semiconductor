@@ -77,6 +77,14 @@ class WaiverValidityTests(unittest.TestCase):
                     ({**APPROVAL, "approver": ""},), ({**APPROVAL, "category": "known_defect"},)):
             self.assertIn("approval_missing", check(approvals=bad)["reasons"])
 
+    def test_revocation_and_mismatched_approval_scope(self):
+        revoked = {**APPROVAL, "id": "A2", "status": "revoked"}
+        self.assertIn("approval_missing", check(approvals=(APPROVAL, revoked))["reasons"])
+        self.assertIn("approval_missing", check(approvals=({**APPROVAL, "targetDigest": "other"},))["reasons"])
+        earlier = {**revoked, "reviewedAt": "2026-12-20T00:00:00Z"}
+        renewed = {**APPROVAL, "reviewedAt": "2026-12-21T00:00:00Z"}
+        self.assertEqual(check(approvals=(renewed, earlier))["state"], "valid")
+
     def test_unreachable_checks_91_60_assumptions_and_evidence(self):
         ap = ({**APPROVAL, "category": "unreachable"},)
         full = waiver(category="unreachable", assumptionDigest="x", evidenceRefs=["E1"])
@@ -103,7 +111,7 @@ class WaiverValidityTests(unittest.TestCase):
 
 
 class ApplyTests(unittest.TestCase):
-    ITEMS = [{"id": "OBL-1", "status": "FAIL"}, {"id": "OBL-2", "status": "FAIL"},
+    ITEMS = [{**TARGET, "status": "FAIL"}, {"id": "OBL-2", "status": "FAIL"},
              {"id": "OBL-3", "status": "unknown"}, {"id": "OBL-4", "status": "PASS"}]
 
     def run_apply(self, cat, approved=True, **kw):
@@ -115,6 +123,13 @@ class ApplyTests(unittest.TestCase):
     def test_approved_na_excluded(self):
         out = self.run_apply("not_applicable")
         self.assertEqual((out["denominatorBefore"], out["denominatorAfter"]), (4, 3))
+
+    def test_checked_waiver_cannot_apply_after_target_changes(self):
+        w = waiver()
+        result = vw.check_waiver(w, TARGET, NOW, (APPROVAL,))
+        for changed in ({"digest": "new"}, {"profileId": "other"}, {"ruleId": "other"}):
+            out = vw.apply_waivers([{**TARGET, "status": "FAIL", **changed}], [(w, result)])
+            self.assertEqual(out["denominatorAfter"], 1)
 
     def test_unapproved_stays_in_denominator_wvr_d06(self):
         self.assertEqual(self.run_apply("not_applicable", approved=False)["denominatorAfter"], 4)

@@ -138,10 +138,25 @@ def check_waiver(waiver, target, now, approvals=()):
     if "assumptionDigest" in waiver and waiver["assumptionDigest"] != target.get("assumptionDigest"):
         reasons.append("assumption_changed")
         reapproval = True
-    ok = [a for a in approvals if a.get("id") == waiver.get("approvalRef")
+    ok = [a for a in approvals if waiver.get("approvalRef") and a.get("id") == waiver.get("approvalRef")
           and a.get("status") == "approved" and a.get("waiverId") == waiver["id"]
           and a.get("revision") == waiver["revision"] and a.get("approver")
-          and a.get("category") == category]
+          and a.get("category") == category
+          and all(a.get(k, waiver.get(k)) == waiver.get(k)
+                  for k in ("targetId", "targetDigest", "profileId", "ruleId"))]
+    # A referenced approval cannot override a later revocation or rejection.
+    # Without reliable ordering, conflicting decisions remain unapproved.
+    conflicts = [a for a in approvals if a.get("waiverId") == waiver["id"]
+                 and a.get("revision") == waiver["revision"]
+                 and a.get("status") in ("rejected", "revoked", "superseded")]
+    if ok and conflicts:
+        approved_at = parse_utc(ok[0].get("reviewedAt"))
+        if len(ok) != 1 or not approved_at or any(
+                not (stamp := parse_utc(a.get("reviewedAt"))) or stamp >= approved_at
+                for a in conflicts):
+            ok = []
+    if len(ok) > 1:
+        ok = []
     if not ok:
         reasons.append("approval_missing")
     if reasons:
@@ -163,11 +178,17 @@ def check_waiver(waiver, target, now, approvals=()):
             return _result(waiver, "unknown", gaps)
     if now.astimezone(timezone.utc) >= expires:
         return _result(waiver, "expired", ["expired"])
-    return _result(waiver, "valid", [])
+    result = _result(waiver, "valid", [])
+    result["validationScope"] = {k: waiver[k] for k in
+        ("targetId", "ruleId", "profileId", "targetDigest", "instanceRef", "metricKind", "assumptionDigest",
+         "revision", "expiresAt", "approvalRef", "category")
+        if k in waiver}
+    result["validationScope"]["evidenceRefs"] = list(waiver.get("evidenceRefs") or [])
+    return result
 
 
 def apply_waivers(items, checked):
-    """items: [{id, status}]; checked: [(waiver, check_waiver result)]."""
+    """Apply only to items still matching the checked target and evidence."""
     by_target = {}
     for waiver, res in checked:
         by_target.setdefault(waiver["targetId"], []).append((waiver, res))
@@ -179,6 +200,24 @@ def apply_waivers(items, checked):
             row["waiverStates"].append({"waiverId": res["waiverId"], "category": res["category"],
                                         "state": res["state"], "reasons": res["reasons"]})
             if res["state"] != "valid":
+                continue
+            scope = res.get("validationScope") or {}
+            if res.get("waiverId") != waiver.get("id") or res.get("category") != waiver.get("category"):
+                continue
+            if any(scope.get(k) != waiver.get(k) for k in
+                   ("targetId", "ruleId", "profileId", "targetDigest", "instanceRef", "metricKind",
+                    "assumptionDigest", "revision", "expiresAt", "approvalRef", "category")):
+                continue
+            if scope.get("evidenceRefs") != list(waiver.get("evidenceRefs") or []):
+                continue
+            expected = {"targetId": "id", "ruleId": "ruleId", "profileId": "profileId",
+                        "targetDigest": "digest", "assumptionDigest": "assumptionDigest"}
+            if any(not scope.get(k) or scope[k] != item.get(v)
+                   for k, v in expected.items() if k != "assumptionDigest"):
+                continue
+            if "assumptionDigest" in scope and scope["assumptionDigest"] != item.get("assumptionDigest"):
+                continue
+            if not set(scope.get("evidenceRefs") or []) <= set(item.get("evidenceIds") or []):
                 continue
             if any(waiver.get(key) is not None and waiver[key] != item.get(key) for key in ("instanceRef", "metricKind")):
                 continue
