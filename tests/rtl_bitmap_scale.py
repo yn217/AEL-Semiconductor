@@ -1,6 +1,6 @@
 """Compare the keyed and streaming RTL posting builders on synthetic input.
 
-Run with PYTHONPATH=.;src python -B tests/rtl_bitmap_scale.py.
+On Windows, set PYTHONPATH to . and src, then run this file with Python.
 """
 import argparse
 import hashlib

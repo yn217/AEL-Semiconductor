@@ -1,5 +1,5 @@
 {
-  "command": "PYTHONPATH=.;src python -B tests/rtl_bitmap_scale.py",
+  "command": "$env:PYTHONPATH='.;src'; python -B tests/rtl_bitmap_scale.py",
   "environment": "Windows, Python 3.10.9",
   "scope": "Synthetic builder only; tracemalloc enabled, one run. Excludes input allocation and end-to-end latency.",
   "symbols": 1500,
