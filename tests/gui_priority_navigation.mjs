@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {createReviewNavigation} from '../viewer/components/review-navigation.mjs'
 import {informationSection} from '../viewer/components/information-priority.mjs'
-import {statusAxisList,statusBadge} from '../viewer/components/status-badge.mjs'
+import {statusAxisList,statusBadge,requirementStatusAxes} from '../viewer/components/status-badge.mjs'
 
 class Element{
   constructor(tag){this.tag=tag;this.dataset={};this.children=[];this.attrs={}}
@@ -43,4 +43,13 @@ test('status axes keep approval, result and AI candidate independent',()=>{
   assert.equal(list.children[13].children[0].textContent,'✓ PASS')
   assert.equal(list.children[17].children[0].textContent,'○ PENDING')
   assert.equal(statusBadge(doc,'NOT_APPLICABLE').textContent,'∅ NOT_APPLICABLE')
+})
+
+test('requirement trace approval never implies semantic or verification approval',()=>{
+  const axes=requirementStatusAxes({statement:'Read is inhibited'},{followAnchor:{id:'A'}})
+  assert.equal(axes.spec_definition,'REGISTERED')
+  assert.equal(axes.rtl_mapping,'APPROVED')
+  for(const key of ['semantic_match','verification_plan','checker','execution','result','evidence_freshness','human_approval'])
+    assert.equal(axes[key],'UNKNOWN')
+  assert.equal(requirementStatusAxes({}, {previewAnchor:{id:'B'}}).rtl_mapping,'DECISION_PROPOSED')
 })

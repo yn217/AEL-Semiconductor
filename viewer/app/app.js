@@ -4955,7 +4955,7 @@ function render(jump){
     leftRtlRanges=(preview?shownImpact.previewRanges:shownImpact.followRanges)||emptyRanges
   }
   stopLeftRtlPreview.hidden=!(leftRtlFollow&&leftRtlPreviewOwner===r.id&&!shownImpact.followAnchor)
-  inspector.update(r,shownImpact,jump,JSON.stringify([snapshot.projectId,snapshot.snapshotId,snapshot.profileId,snapshot.session]))
+  inspector.update(r,shownImpact,jump,JSON.stringify([snapshot.projectId,snapshot.snapshotId,snapshot.profileId,snapshot.session]),ps)
   aiDock.update(r.id)
   const stepper=$('related-stepper')
   stepper.hidden=!['rtl','sva','test'].includes(rightKind)

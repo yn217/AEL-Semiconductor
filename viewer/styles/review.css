@@ -99,6 +99,9 @@ body>header{padding:6px 14px;gap:8px;min-height:38px}
 .status-failed{color:var(--status-fail)}
 .status-warning{color:var(--status-warning)}
 .status-candidate{color:var(--b)}
+.status-axis-list{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 8px;align-items:baseline;margin:8px 0}
+.status-axis-list dd{margin:0}
+.status-axis-list dt{overflow-wrap:anywhere}
 #work-mode [role="tablist"]{display:flex;gap:3px}
 #work-mode [role="tab"]{padding:4px 10px;min-height:28px;border:0;border-bottom:2px solid transparent;
   border-radius:0;background:transparent;white-space:nowrap;color:var(--dim)}

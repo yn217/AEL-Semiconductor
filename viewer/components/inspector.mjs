@@ -1,3 +1,5 @@
+import {statusAxisList,requirementStatusAxes} from './status-badge.mjs'
+
 // Context for the active requirement and its registered links. The inspector
 // never changes review state or treats a proposed link as approved.
 export function comparisonSegments(statement,source){
@@ -68,7 +70,7 @@ export function setupInspector(toggle,workspace,{file,openAnchor,openAll,checkSo
   }
   function render(){
     if(panel.hidden||!context)return
-    const {requirement,impact}=context
+    const {requirement,impact,patterns}=context
     const header=node('header','Inspector'), close=action('閉じる',()=>setOpen(false))
     header.append(close)
     const title=node('h3',requirement.id+' · '+requirement.title)
@@ -128,14 +130,18 @@ export function setupInspector(toggle,workspace,{file,openAnchor,openAll,checkSo
       controls.append(prev,node('small',start+1+'–'+Math.min(start+size,impact.targets.length)),next)
     }
     controls.append(action('関連箇所をすべて確認',openAll))
-    panel.replaceChildren(header,title,description,source,comparison,node('h3','関連範囲 · '+total+' 件'),list,controls)
+    const axes=node('section','')
+    axes.setAttribute('aria-label','独立した状態')
+    axes.append(node('h3','状態の内訳'),statusAxisList(document,requirementStatusAxes(requirement,impact,patterns)),
+      node('small','関連付けの承認は意味一致・検証結果・人間承認を示しません。'))
+    panel.replaceChildren(header,title,description,source,axes,comparison,node('h3','関連範囲 · '+total+' 件'),list,controls)
   }
   function setOpen(open){
     panel.hidden=!open;toggle.setAttribute('aria-expanded',String(open))
     if(open)render();else toggle.focus()
   }
   toggle.onclick=()=>setOpen(panel.hidden)
-  return {update(requirement,impact,jump,scope){
+  return {update(requirement,impact,jump,scope,patterns=[]){
     const next=jump?.artifact?jump.id:null
     const identity=JSON.stringify([scope,requirement.id])
     const scopeChanged=owner!==identity
@@ -146,8 +152,9 @@ export function setupInspector(toggle,workspace,{file,openAnchor,openAll,checkSo
       owner=identity;page=0;selected=null
     }
     if(next)selected=next
-    const changed=scopeChanged||context?.requirement!==requirement||context?.impact!==impact||context?.selected!==selected
-    context={requirement,impact,selected}
+    const changed=scopeChanged||context?.requirement!==requirement||context?.impact!==impact||context?.selected!==selected||
+      !!context?.patterns?.length!==!!patterns.length
+    context={requirement,impact,selected,patterns}
     if(changed)render()
   }}
 }
