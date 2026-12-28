@@ -22,6 +22,9 @@ class PinnedOracleTest(unittest.TestCase):
         result = evaluate(dict(request, requiredCheckpointIds=["wptr", "memory"]))
         self.assertEqual((result["status"], result["missingCheckpoints"]), ("unknown", ["memory"]))
         self.assertEqual(evaluate(dict(request, events=[dict(native=reset)]))["status"], "unknown")
+        self.assertEqual(evaluate(dict(request, events=[dict(domain="clk", edge=0, phase="pre", native=reset)]))["status"], "unknown")
+        event = request["events"][0]
+        self.assertEqual(evaluate(dict(request, events=[event, event]))["status"], "unknown")
 
     def test_source_links_discarded_for_mismatched_versions(self):
         cp = dict(id="CP", required=True, result="pass", freshness="current",

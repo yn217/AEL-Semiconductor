@@ -44,11 +44,17 @@ def run_pinned_oracle(request, *, snapshot_id, profile_id):
     events = request.get("events")
     if not isinstance(events, list) or len(events) > 10000:
         return unknown("invalid or oversized trace")
+    last_edges = {}
     for event in events:
         if (not isinstance(event, dict) or not isinstance(event.get("domain"), str)
-                or not event["domain"] or "edge" not in event or event.get("phase") not in ("pre", "sample", "post")
+                or not event["domain"] or type(event.get("edge")) is not int or event["edge"] < 0
+                or event.get("phase") != "post"
                 or not isinstance(event.get("native"), dict)):
-            return unknown("event requires domain, edge, phase and native payload")
+            return unknown("native oracle requires domain, nonnegative edge and post phase")
+        domain, edge = event["domain"], event["edge"]
+        if edge <= last_edges.get(domain, -1):
+            return unknown("events must advance within each domain")
+        last_edges[domain] = edge
     result = run_oracle(dict(request, events=[e["native"] for e in events]))
     states = {}
     for row in result["results"]:
