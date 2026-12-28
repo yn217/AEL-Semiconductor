@@ -40,7 +40,7 @@ async function run() {
     await page.locator('#jump option[value="REQ-FIFO-001"]').waitFor({ state: 'attached', timeout: 45000 })
     await page.locator('#jump').selectOption('REQ-FIFO-001')
     assert.equal(await page.locator('body > header > button:not([hidden]):not(#fresh):not(#index-preview-open)').count(), 0)
-    assert.equal(await page.locator('#work-commands [role=group]').count(), 4)
+    assert.equal(await page.locator('#work-commands > .command-group[role=group]').count(), 4)
     assert.ok(await page.locator('#evidence-commands button').count() >= 5)
     await page.locator('#work-guide [data-next]').click()
     const candidate = page.locator('#links [data-id="ANC-RTL-RD-DATA"]')
@@ -77,7 +77,7 @@ async function run() {
     assert.match(await page.locator('.candidate-state').innerText(), /未承認候補 · L50/)
 
     await page.setViewportSize({ width: 1024, height: 576 })
-    const overflow = page.locator('#work-overflow summary')
+    const overflow = page.locator('#work-overflow > summary')
     await overflow.click()
     assert.ok(await page.locator('#work-overflow #relation-map').isVisible())
     assert.ok(await page.locator('#work-commands #follow').isVisible())
@@ -195,7 +195,7 @@ async function run() {
       await wait(() => document.querySelector('#verification .compare-evidence')?.dataset.evidenceKey==='VP-FIFO-001-01/CP-02')
       assert.equal(await page.locator('#jump').inputValue(), 'REQ-FIFO-001')
       assert.equal(await page.locator('#right-kind').inputValue(), 'evidence')
-      assert.equal(await verificationTab.getAttribute('aria-selected'), 'true')
+      assert.equal(await page.locator('#mode-results').getAttribute('aria-selected'), 'true')
       assert.equal(await page.locator('#verification select[aria-label="チェックポイント"]').inputValue(), 'CP-02')
       assert.match(await page.locator('#verification .compare-evidence').innerText(), /実行証跡 · 未実行/)
     }

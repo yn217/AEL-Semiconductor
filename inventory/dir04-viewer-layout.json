@@ -182,6 +182,7 @@
     "features/waveform/waveform-analysis.mjs",
     "features/waveform/waveform-values.mjs",
     "features/waveform/waveform.js",
+    "features/workflow/comparison-dock.mjs",
     "features/workflow/comparison-focus.css",
     "features/workflow/comparison-focus.mjs",
     "features/workflow/engineering-context.css",

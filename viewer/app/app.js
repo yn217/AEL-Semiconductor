@@ -127,7 +127,8 @@ function queueRemoteEdges(){
     const controller=remoteEdgeRequest=new AbortController()
     remoteEdgeKey=key
     try{
-      const query=new URLSearchParams({artifact:context.artifact,first:String(first),last:String(last),state:context.state,grouped:'1',direct:'1'})
+      const query=new URLSearchParams({artifact:context.artifact,first:String(first),last:String(last),state:context.state,
+        grouped:'1',direct:context.onlyAnchor?'0':'1'})
       if(context.onlyAnchor)query.set('onlyAnchor',context.onlyAnchor)
       query.set('sourceArtifact',specView.art)
       query.set('sourceFirst',String(spec.first));query.set('sourceLast',String(spec.last))
@@ -418,7 +419,7 @@ const migrationStorage={getItem:key=>localStorage.getItem(key),setItem:(key,valu
 const migrationProject=snapshot.projectId,migrationProfile=snapshot.profileId||'default'
 let migrationMode=readMigrationMode(migrationStorage,migrationProject,migrationProfile)
 function applyMigrationMode(){
-  $('workflow-navigator-open').hidden=migrationMode==='standard'
+  $('workflow-navigator-open').hidden=false
 }
 applyMigrationMode()
 setupProjectSettings(snapshot,{
@@ -1922,13 +1923,22 @@ const workModes=setupWorkModes($('work-mode'),$('work-area'),kind=>{
   selectRightKind(view?.kind||kind,true)
   if(view&&!$('verification').hidden)$('verification').scrollTop=view.scroll
 })
-bindLazyButton($('workflow-navigator-open'),async()=>{
+const ensureWorkflowNavigator=createLazyFeature(async()=>{
   const {setupWorkflowNavigator,scenarioPane}=await import('../components/workflow-navigator.mjs')
-  setupWorkflowNavigator($('workflow-navigator-open'),{context:{project:snapshot.projectId,profile:snapshot.profileId,snapshot:snapshot.snapshotId,session:snapshot.session},activate:number=>{
+  return setupWorkflowNavigator($('workflow-navigator-open'),{context:{project:snapshot.projectId,profile:snapshot.profileId,snapshot:snapshot.snapshotId,session:snapshot.session},activate:number=>{
     const kind=scenarioPane(number)
     if(kind)selectRightKind(kind,true)
   }})
-},error=>{$('notice').textContent=error.message})
+})
+bindLazyButton($('workflow-navigator-open'),ensureWorkflowNavigator,error=>{$('notice').textContent=error.message})
+for(const [id,category] of [['flow-specification','specification'],['flow-design','design'],
+  ['flow-verification','verification'],['flow-review','review']]){
+  $(id).disabled=false
+  $(id).onclick=async()=>{
+    try{(await ensureWorkflowNavigator()).openCategory(category)}
+    catch(error){$('notice').textContent=error.message}
+  }
+}
 $('workflow-navigator-open').disabled=false
 const engineeringToolsButton=document.createElement('button')
 engineeringToolsButton.type='button'
@@ -2024,7 +2034,8 @@ const focusButton=document.createElement('button')
 focusButton.type='button';focusButton.textContent='比較根拠'
 contextButton.after(focusButton)
 bindLazyButton(focusButton,async()=>{
-  const {mountComparisonFocus,buildComparisonContext}=await import('../features/workflow/comparison-focus.mjs')
+  const {mountComparisonFocus}=await import('../features/workflow/comparison-focus.mjs')
+  const {loadDockComparison}=await import('../features/workflow/comparison-dock.mjs')
   const dialog=document.createElement('dialog'),host=document.createElement('div')
   dialog.setAttribute('aria-label','比較対象と判断根拠')
   dialog.style.cssText='width:min(1000px,94vw);max-height:90vh;overflow:auto'
@@ -2038,20 +2049,27 @@ bindLazyButton(focusButton,async()=>{
       hash:anchor.hash,span:anchor.span,search:true,relatedIds:[ctx.requirementId]}}))
   }
   const focus=mountComparisonFocus(host,{request:fetch,jumpEvidence:jump,jumpPair:(pair,ctx)=>jump(pair.rtl,ctx)})
-  function anchorView(a){
-    const file=a?.valid&&db.get(a.artifact)
-    return file?.hash&&a.snapshot?.span?{id:a.id,artifact:a.artifact,path:file.path,hash:file.hash,span:a.snapshot.span}:null
-  }
-  function update(){
+  let comparisonRequest=null
+  async function update(){
+    comparisonRequest?.abort()
     if(current?.kind!=='Requirement')return focus.update(null)
-    const source=spec(current), traces=links(current.id,'implemented_by')
-    focus.update(buildComparisonContext({snapshotId:snapshot.snapshotId,profileId:snapshot.profileId,
-      requirementId:current.id,instance:snapshot.instanceId,condition:current.applicability?.condition,
-      specAnchors:source.slice(0,2).map(anchorView).filter(Boolean),
-      traces:traces.slice(0,256),truncated:traces.length>256||source.length>2,
-      resolve:id=>{const a=db.get(id);return db.get(a?.artifact)?.artifactKind==='rtl'?anchorView(a):null}
-    }))
+    const owner=current,controller=comparisonRequest=new AbortController()
+    const context={snapshotId:snapshot.snapshotId,profileId:snapshot.profileId,
+      requirementId:owner.id,instance:snapshot.instanceId,condition:owner.applicability?.condition}
+    focus.update({...context,warnings:[{severity:'info',message:'対応範囲を取得中です。'}]})
+    try{
+      const result=await loadDockComparison({...context,resolveArtifact:id=>db.get(id)||snapshot.records.find(r=>r.id===id),get:async path=>{
+        const response=await fetch(browse+path,{signal:controller.signal})
+        if(!response.ok)throw Error('対応範囲を取得できません。対象版を確認してください。')
+        return response.json()
+      }})
+      if(!controller.signal.aborted&&current===owner)focus.update(result)
+    }catch(error){
+      if(!controller.signal.aborted&&current===owner)
+        focus.update({...context,warnings:[{severity:'error',message:error.message}]})
+    }
   }
+  dialog.addEventListener('close',()=>comparisonRequest?.abort())
   window.addEventListener('sael:requirement-change',()=>{if(dialog.open)update()})
   focusButton.onclick=()=>{update();dialog.showModal()}
 },error=>{$('notice').textContent=error.message})
@@ -5270,7 +5288,7 @@ function render(jump){
     setRemoteEdges(null)
     // Child links remain navigable through the related-range bar. Connectors
     // belong only to the displayed requirement, including during navigation.
-    const options={artifact:codeFile,onlyAnchor:explicitRTL?.anchor.id||null,directOnly:true,
+    const options={artifact:codeFile,onlyAnchor:explicitRTL?.anchor.id||null,directOnly:!explicitRTL,
       includeProposed:previewMode.candidateShown||explicitCandidate}
     const pattern=rightKind==='pattern'&&!leftPattern&&!specTabs.current&&raw&&
       ps.find(p=>p.id===selectedPattern&&p.requirements?.includes(r.id))

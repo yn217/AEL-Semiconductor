@@ -1,6 +1,7 @@
 """Viewer source layout. Public URLs: every file under its new path, plus legacy flat URLs."""
 # legacy flat file name -> new path under viewer/ (the move ledger for DIR-04)
 MOVED = {
+    "eda-adapter.mjs": "features/waveform/eda-adapter.mjs",
     "run-ledger-view.mjs": "services/run-ledger-view.mjs",
     "rtl-signal-compare.mjs": "features/spec-rtl/rtl-signal-compare.mjs",
     "review-draft-history.mjs": "services/review-draft-history.mjs",
@@ -23,6 +24,7 @@ MOVED = {
     "engineering-context.mjs": "features/workflow/engineering-context.mjs",
     "engineering-context.css": "features/workflow/engineering-context.css",
     "comparison-focus.mjs": "features/workflow/comparison-focus.mjs",
+    "comparison-dock.mjs": "features/workflow/comparison-dock.mjs",
     "comparison-focus.css": "features/workflow/comparison-focus.css",
     "scenario-contracts.mjs": "components/scenario-contracts.mjs",
     "selection-context.mjs": "state/selection-context.mjs",
@@ -243,6 +245,7 @@ MOVED = {
 }
 
 LEGACY_URLS = frozenset({
+    "/eda-adapter.mjs",
     "/accessibility.mjs",
     "/address-space.mjs",
     "/ai-dock-placement.mjs",
@@ -424,6 +427,8 @@ LEGACY_URLS = frozenset({
 })
 
 CANONICAL_URLS = frozenset("/" + path for path in MOVED.values()) | {
+    "/features/ai-review/ai-judgment-read-shell.mjs",
+    "/rendering/open-measurement.mjs",
     "/features/external-integration-views.mjs",
     "/features/security-confidentiality.mjs",
     "/state/navigation-intents.mjs",
