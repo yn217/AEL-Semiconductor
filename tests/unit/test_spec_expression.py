@@ -43,6 +43,13 @@ class SpecExpressionTest(unittest.TestCase):
         self.assertEqual(text.encode()[group['startByte']:group['endByte']].decode(),
                          '(count >= 2 || ready == 1\'b1)')
 
+    def test_utf8_whitespace_and_error_offsets_are_byte_based(self):
+        text = '\u3000a\u3000&&\u3000b'
+        tree = parse_condition(text)
+        self.assertEqual(text.encode()[tree['right']['startByte']:tree['right']['endByte']], b'b')
+        bad = parse_condition(text + '\u7a7a')
+        self.assertEqual(bad['diagnosticSpan'], dict(startByte=len(text.encode()), endByte=len(text.encode())+3))
+
     def test_unknown_is_preserved(self):
         for text in ('', 'a = 1', 'a &&', '(a', "1'bF", 'a + * b', 'a +', '\u7a7aの場合'):
             with self.subTest(text=text):

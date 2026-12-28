@@ -52,26 +52,27 @@ def parse_condition(text, max_chars=4096, max_tokens=256, max_depth=32, arithmet
 
     if max_chars is not None and len(text) > max_chars:
         return unknown('Condition exceeds parser budget', 'limit_exceeded', budget='chars')
-    tokens, pos = [], 0
+    tokens, pos, byte_pos = [], 0, 0
     while pos < len(text):
         unsupported = next((op for op in UNSUPPORTED_MULTI if text.startswith(op, pos)), None)
         match = None if unsupported else TOKEN.match(text, pos)
         if unsupported is None and not match and text[pos] in UNSUPPORTED_SINGLE:
             unsupported = text[pos]
         if unsupported:
-            start = len(text[:pos].encode())
+            start = byte_pos
             return unknown('Unsupported operator: ' + unsupported, 'unsupported_operator',
                            (start, start + len(unsupported.encode())))
         if not match:
-            start = len(text[:pos].encode())
+            start = byte_pos
             return unknown('Unknown token: ' + text[pos], 'unknown_token',
                            (start, start + len(text[pos].encode())))
         raw = match.group()
+        end_byte = byte_pos + len(raw.encode('utf8'))
         if not raw.isspace():
-            tokens.append((raw, len(text[:pos].encode()), len(text[:match.end()].encode())))
+            tokens.append((raw, byte_pos, end_byte))
             if max_tokens is not None and len(tokens) > max_tokens:
                 return unknown('Condition exceeds token budget', 'limit_exceeded', budget='tokens')
-        pos = match.end()
+        pos, byte_pos = match.end(), end_byte
     cursor = 0
     call_depth = 0
 
