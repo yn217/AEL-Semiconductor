@@ -2622,6 +2622,13 @@ const dashboardButton=document.createElement('button')
 dashboardButton.textContent='網羅性ダッシュボード'
 dashboardButton.id='coverage-dashboard-open'
 plannerButton.before(dashboardButton)
+const releaseWorkbenchButton=document.createElement('button')
+releaseWorkbenchButton.textContent='GUI 受入・移行'
+dashboardButton.before(releaseWorkbenchButton)
+bindLazyButton(releaseWorkbenchButton,async()=>{
+  const {setupGuiReleaseWorkbench}=await import('../services/gui-release-workbench.mjs')
+  setupGuiReleaseWorkbench(releaseWorkbenchButton,{request:fetch,snapshot})
+},error=>{$('notice').textContent=error.message})
 const sourceMapButton=document.createElement('button')
 sourceMapButton.textContent='原文 Coverage Map'
 sourceMapButton.id='source-map-open'

@@ -1,0 +1,268 @@
+"""Local GUI gate review and non-destructive rollback preparation (GUI-029/030)."""
+import hashlib
+import json
+from pathlib import Path, PurePosixPath
+import shutil
+import sqlite3
+import tempfile
+import time
+import uuid
+
+from sael.core import gui_acceptance_gate as gate, gui_migration_ledger as migration
+from sael.integration.security_confidentiality import check_relative_path, open_checked
+
+
+def canonical(value):
+    return json.dumps(value, sort_keys=True, ensure_ascii=False, separators=(',', ':'), allow_nan=False)
+
+
+def digest(value):
+    return hashlib.sha256(canonical(value).encode('utf8')).hexdigest()
+
+
+def binding(context):
+    keys = ('projectId', 'snapshotId', 'profileId')
+    if not isinstance(context, dict) or any(not isinstance(context.get(k), str) or not context[k] for k in keys):
+        raise ValueError('project, snapshot and profile required')
+    return {k: context[k] for k in keys}
+
+
+def db_open(root):
+    name = '.sael/coverage/gui-release.sqlite3'
+    path = check_relative_path(root, name)
+    for suffix in ('-wal', '-shm', '-journal'):
+        check_relative_path(root, name + suffix)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    db = sqlite3.connect(path, isolation_level=None, timeout=30)
+    db.execute('CREATE TABLE IF NOT EXISTS reports(id TEXT PRIMARY KEY, binding TEXT, body TEXT, actor TEXT, reason TEXT, at REAL)')
+    return db
+
+
+def db_read(root):
+    name = '.sael/coverage/gui-release.sqlite3'
+    path = check_relative_path(root, name)
+    for suffix in ('-wal', '-shm', '-journal'):
+        check_relative_path(root, name + suffix)
+    return sqlite3.connect(path.as_uri() + '?mode=ro', uri=True) if path.is_file() else None
+
+
+def load_manifest(root, name):
+    if not isinstance(name, str) or not name.lower().endswith('.json'):
+        raise ValueError('local JSON manifest required')
+    with open_checked(root, name) as f:
+        raw = f.read(16 * 1024 * 1024 + 1)
+    if len(raw) > 16 * 1024 * 1024:
+        raise ValueError('manifest exceeds size limit')
+    value = json.loads(raw.decode('utf-8-sig'))
+    if not isinstance(value, dict):
+        raise ValueError('manifest must be an object')
+    return value, hashlib.sha256(raw).hexdigest()
+
+
+def evaluate(root, context, name):
+    data, source_digest = load_manifest(root, name)
+    scope = binding(context)
+    if any(data.get(k) != v for k, v in scope.items()):
+        raise ValueError('manifest scope mismatch')
+    obligations, runs = data.get('obligations'), data.get('runs')
+    if not isinstance(obligations, list) or not isinstance(runs, list):
+        raise ValueError('obligations and runs required')
+    problems = []
+    for o in obligations:
+        problems.extend(gate.validate_obligation(o))
+    for r in runs:
+        problems.extend(gate.validate_manifest(r))
+    if problems:
+        return dict(status='BLOCKED', problems=problems, manifestDigest=source_digest)
+    if not data.get('guiGatePolicy') or not data.get('guiGateBaseline'):
+        raise ValueError('GUI gate policy and baseline required')
+    baseline = data['guiGateBaseline']
+    if not data.get('commitSha') or baseline.get('commitSha') != data['commitSha']:
+        raise ValueError('baseline commit mismatch')
+    gates = gate.evaluate_gui_gates(obligations, runs, data.get('approvals', []), data['guiGatePolicy'],
+        baseline, data.get('humanGateReviews', []), provisional=data.get('provisional', True),
+        evidence_root=root, test_inventory=data.get('testInventoryComparison'))
+    migration_summary = None
+    if 'migration' in data:
+        migration_summary = migration.summarize(data['migration'], data.get('legacyUniverse'))
+        if 'mappingGroups' not in data or 'behaviorInventories' not in data:
+            migration_summary['complete'] = False
+        else:
+            migration.validate_mapping_groups(data['migration'], data['mappingGroups'])
+            inv = data['behaviorInventories']
+            migration_summary['behavior'] = migration.compare_behavior_contracts(inv['before'], inv['after'], data['migration'])
+            migration_summary['complete'] &= migration_summary['behavior']['complete']
+    gates.pop('evidenceReport', None)  # Never return evidence contents.
+    return dict(status='REQUIRES_INDEPENDENT_REVIEW' if gates['status'] == 'PASS' and
+                migration_summary and migration_summary['complete'] else 'BLOCKED',
+                manifestDigest=source_digest, baseline=baseline, gates=gates, migration=migration_summary,
+                problems=[], canonicalChanged=False)
+
+
+def db_name(name):
+    if not isinstance(name, str):
+        raise ValueError('database path required')
+    p = PurePosixPath(name.replace('\\', '/'))
+    if len(p.parts) != 3 or p.parts[:2] != ('.sael', 'coverage') or p.suffix != '.sqlite3' or p.name == 'gui-release.sqlite3':
+        raise ValueError('only coverage databases may be backed up')
+    return p.as_posix()
+
+
+def stream_digest(stream):
+    h = hashlib.sha256()
+    for chunk in iter(lambda: stream.read(1024 * 1024), b''):
+        h.update(chunk)
+    return h.hexdigest()
+
+
+def file_digest(root, name):
+    with open_checked(root, name) as stream:
+        return stream_digest(stream)
+
+
+def local_digest(path):
+    with path.open('rb') as stream:
+        return stream_digest(stream)
+
+
+def backup_sources(root, names):
+    if not isinstance(names, list) or not 1 <= len(names) <= 64:
+        raise ValueError('select 1 to 64 coverage databases')
+    names = [db_name(n) for n in names]
+    if len(set(names)) != len(names):
+        raise ValueError('duplicate database')
+    result = {}
+    for name in sorted(names):
+        result[name] = {'main': file_digest(root, name)}
+        wal = check_relative_path(root, name + '-wal')
+        result[name]['wal'] = file_digest(root, name + '-wal') if wal.is_file() else None
+    return result
+
+
+def backup_preview(root, context, names):
+    sources = backup_sources(root, names)
+    body = dict(binding=binding(context), sources=sources, operation='BACKUP')
+    return dict(previewDigest=digest(body), sources=sources, canonicalChanged=False)
+
+
+def create_backup(root, context, names, expected):
+    preview = backup_preview(root, context, names)
+    if expected != preview['previewDigest']:
+        raise ValueError('backup preview changed')
+    base = check_relative_path(root, '.sael-workbench/gui-release-backups')
+    base.mkdir(parents=True, exist_ok=True)
+    ident = str(uuid.uuid4())
+    with tempfile.TemporaryDirectory(dir=base) as temp:
+        stage = Path(temp) / 'backup'
+        stage.mkdir()
+        files = {}
+        for i, name in enumerate(preview['sources']):
+            source = check_relative_path(root, name)
+            target = stage / (str(i) + '.sqlite3')
+            src = sqlite3.connect(source.as_uri() + '?mode=ro', uri=True, timeout=30)
+            dst = sqlite3.connect(target)
+            try:
+                src.backup(dst)
+                if dst.execute('PRAGMA integrity_check').fetchone()[0] != 'ok':
+                    raise ValueError('backup integrity check failed')
+            finally:
+                dst.close()
+                src.close()
+            files[name] = dict(file=target.name, sha256=local_digest(target))
+        if backup_sources(root, names) != preview['sources']:
+            raise ValueError('source changed during backup; retry preview')
+        manifest = dict(binding=binding(context), sources=preview['sources'], files=files, id=ident)
+        (stage / 'manifest.json').write_text(canonical(manifest), encoding='utf8')
+        stage.rename(base / ident)
+    return dict(backupId=ident, databases=len(files), canonicalChanged=False)
+
+
+def stage_restore(root, context, ident, expected=None, commit=False):
+    if not isinstance(ident, str) or str(uuid.UUID(ident)) != ident:
+        raise ValueError('invalid backup ID')
+    base = '.sael-workbench/gui-release-backups/' + ident
+    manifest, manifest_hash = load_manifest(root, base + '/manifest.json')
+    if manifest.get('binding') != binding(context) or manifest.get('id') != ident:
+        raise ValueError('backup scope mismatch')
+    files = manifest.get('files')
+    if not isinstance(files, dict) or not files or set(files) != set(manifest.get('sources', {})):
+        raise ValueError('invalid backup manifest')
+    for name, entry in files.items():
+        db_name(name)
+        filename = entry.get('file')
+        if not isinstance(filename, str) or not filename.removesuffix('.sqlite3').isdigit() or not filename.endswith('.sqlite3'):
+            raise ValueError('invalid backup file')
+        if file_digest(root, base + '/' + filename) != entry.get('sha256'):
+            raise ValueError('backup digest mismatch')
+    token = digest([binding(context), ident, manifest_hash, 'STAGE_RESTORE'])
+    if not commit:
+        return dict(previewDigest=token, databases=sorted(files), canonicalChanged=False)
+    if token != expected:
+        raise ValueError('restore preview changed')
+    destination = check_relative_path(root, '.sael-workbench/gui-release-restores')
+    destination.mkdir(parents=True, exist_ok=True)
+    restore_id = str(uuid.uuid4())
+    with tempfile.TemporaryDirectory(dir=destination) as temp:
+        stage = Path(temp) / 'restore'
+        stage.mkdir()
+        for name, entry in files.items():
+            target = stage / Path(name).name
+            with open_checked(root, base + '/' + entry['file']) as src, target.open('xb') as dst:
+                shutil.copyfileobj(src, dst)
+            if local_digest(target) != entry['sha256']:
+                raise ValueError('backup changed during staging')
+        stage.rename(destination / restore_id)
+    return dict(restoreId=restore_id, databases=sorted(files), canonicalChanged=False)
+
+
+def action(root, context, operation, payload=None, actor='', reason=''):
+    scope = binding(context)
+    p = payload or {}
+    if operation == 'history':
+        db = db_read(root)
+        if db is None:
+            return dict(reports=[])
+        try:
+            return dict(reports=[dict(id=i, actor=a, reason=r, at=t) for i,a,r,t in db.execute(
+                'SELECT id,actor,reason,at FROM reports WHERE binding=? ORDER BY at DESC LIMIT 100', (canonical(scope),))])
+        finally:
+            db.close()
+    if operation == 'report':
+        ident = p.get('reportId')
+        if not isinstance(ident, str) or len(ident) != 64:
+            raise ValueError('invalid report ID')
+        db = db_read(root)
+        if db is None:
+            raise ValueError('report unavailable')
+        try:
+            row = db.execute('SELECT body FROM reports WHERE id=? AND binding=?',
+                             (ident, canonical(scope))).fetchone()
+            if not row:
+                raise ValueError('report unavailable')
+            return json.loads(row[0])
+        finally:
+            db.close()
+    if not isinstance(actor, str) or not actor.strip() or not isinstance(reason, str) or not reason.strip():
+        raise ValueError('actor and reason required')
+    if operation in ('gate-preview', 'gate-save'):
+        result = evaluate(root, context, p.get('manifestPath'))
+        token = digest([scope, p.get('manifestPath'), result, actor, reason, 'GATE'])
+        if operation == 'gate-preview':
+            return dict(result=result, previewDigest=token)
+        if p.get('previewDigest') != token:
+            raise ValueError('gate preview changed')
+        ident = digest([scope, result, actor, reason])
+        db = db_open(root)
+        try:
+            db.execute('INSERT OR IGNORE INTO reports VALUES (?,?,?,?,?,?)',
+                       (ident, canonical(scope), canonical(result), actor, reason, time.time()))
+        finally:
+            db.close()
+        return dict(reportId=ident, status=result['status'], canonicalChanged=False)
+    if operation == 'backup-preview':
+        return backup_preview(root, context, p.get('paths'))
+    if operation == 'backup-create':
+        return create_backup(root, context, p.get('paths'), p.get('previewDigest'))
+    if operation in ('restore-preview', 'restore-stage'):
+        return stage_restore(root, context, p.get('backupId'), p.get('previewDigest'), operation == 'restore-stage')
+    raise ValueError('unknown GUI release operation')

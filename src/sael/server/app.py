@@ -6453,7 +6453,7 @@ class Handler(BaseHTTPRequestHandler):
         if not self.authorize(write=True):
             return
         if self.path not in ("/api/v1/fsm-draft-preview", "/api/v1/pattern-editor/issue-id", "/api/v1/review-group-preview", "/api/v1/perspective-requeue", "/api/v1/human-review-action", "/api/v1/run-action", "/api/v1/budget-preview", "/api/v1/planner-revise", "/api/v1/origin-action", "/api/v1/atomic-revise", "/api/v1/atomic-review", "/api/v1/specification-inventory", "/api/v1/projects", "/api/v1/decision-case-review", "/api/v1/decision-rule-review", "/api/v1/partition-target-assessment", "/api/v1/partition-frontier", "/api/v1/partition-explore", "/api/v1/partition-review", "/api/v1/partition-drafts", "/api/v1/integer-partition-preview", "/api/v1/plan-assessment", "/api/v1/artifact-refresh", "/api/v1/ai-question-preview", "/api/v1/ai-answer-preview", "/api/v1/ai-review-view", "/api/v1/interaction-draft", "/api/v1/decision-draft", "/api/v1/gap-drafts", "/api/v1/gap-draft-bundle", "/api/v1/gap-draft-rechecks", "/api/v1/gap-review", "/api/v1/proposals","/api/v1/proposal-batch","/api/v1/reviews","/api/v1/manual-requirements","/api/v1/index/cancel","/api/v1/source-pin","/api/v1/matrix/cancel","/api/v1/source-search/cancel","/api/v1/spec-import","/api/v1/review-export","/api/v1/waveform/cancel","/api/v1/waveform/timing-binding",
-                             "/api/v1/workflow-progress", "/api/v1/elaboration/jobs", "/api/v1/tasks/rtl/plan", "/api/v1/tasks/rtl/plan-jobs",
+                             "/api/v1/gui-release-workbench", "/api/v1/workflow-progress", "/api/v1/elaboration/jobs", "/api/v1/tasks/rtl/plan", "/api/v1/tasks/rtl/plan-jobs",
                              "/api/v1/tasks/rtl/execute", "/api/v1/tasks/patterns/plan", "/api/v1/tasks/patterns/plan-jobs",
                              "/api/v1/tasks/patterns/execute", "/api/v1/tasks/patterns/save",
                              "/api/v1/tasks/checkpoints/plan", "/api/v1/tasks/checkpoints/execute",
@@ -6672,7 +6672,6 @@ class Handler(BaseHTTPRequestHandler):
                     return self.error(409, str(exc))
                 return self.send(encode(dict(snapshotId=body["snapshot"], data=data)))
             if self.path == "/api/v1/spec-review":
-                import getpass
                 import sael.review.spec_review_store as spec_review
                 page_fields = {"operation", "snapshotId", "profileId", "kind", "offset"}
                 if body.get("operation") == "page" and page_fields <= set(body) <= page_fields | {"order", "state", "priority", "queueId"}:
@@ -6706,7 +6705,6 @@ class Handler(BaseHTTPRequestHandler):
                     return self.error(400, "Invalid specification review request")
                 return self.send(encode(result))
             if self.path == "/api/v1/verification-semantic-review":
-                import getpass
                 import sael.verification.verification_semantic_store as semantic
                 if body.get("operation") == "read" and set(body) == {"operation", "snapshotId", "profileId", "traceId"}:
                     model = self.state.versions[0] if self.state.versions else None
@@ -6732,7 +6730,6 @@ class Handler(BaseHTTPRequestHandler):
                     return self.error(400, "Invalid semantic review request")
                 return self.send(encode(result))
             if self.path == "/api/v1/rtl-semantic-review":
-                import getpass
                 import sael.analysis.rtl_semantic_store as semantic
                 operation = body.get("operation")
                 if operation == "read":
@@ -6788,6 +6785,21 @@ class Handler(BaseHTTPRequestHandler):
                 else:
                     return self.error(400, "Invalid semantic review operation")
                 return self.send(encode(dict(data=result)))
+            if self.path == "/api/v1/gui-release-workbench":
+                from sael.core import gui_release_workbench
+                versions = self.state.versions
+                if (set(body) != {"snapshot", "profile", "operation", "payload", "reason"}
+                        or not isinstance(body["payload"], dict) or not versions
+                        or (body["snapshot"], body["profile"]) != (versions[0].snapshot_id, versions[0].profile)):
+                    return self.error(409, "GUI release scope changed")
+                context = dict(projectId=versions[0].config["projectId"], snapshotId=versions[0].snapshot_id,
+                               profileId=versions[0].profile, instanceId=self.state.instance_id)
+                try:
+                    result = gui_release_workbench.action(self.state.project, context, body["operation"],
+                        body["payload"], getpass.getuser(), body["reason"])
+                except (ValueError, KeyError, OSError, sqlite3.Error, TypeError) as exc:
+                    return self.error(400, str(exc))
+                return self.send(encode(result))
             if self.path == "/api/v1/workflow-progress":
                 import sael.core.workflow_progress as workflow_progress
                 versions = self.state.versions
