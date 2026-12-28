@@ -70,6 +70,12 @@ class ReadViewTests(unittest.TestCase):
         self.assertIsNone(entry["fsm"]["transitions"][0]["priority"])
         self.assertEqual(entry["coreDiagnostics"]["priority-missing"], dict(state="issue", refs=["T-A"]))
 
+    def test_transition_event_is_passed_to_the_editor_and_unstated_event_is_none(self):
+        records = good()
+        records[3]["event"], records[4]["event"] = "start", None
+        moves = fv.read_view(S, P, records)["fsms"][0]["fsm"]["transitions"]
+        self.assertEqual([m["event"] for m in moves], ["start", None])
+
     def test_equal_priority_values_are_unresolved(self):
         records = good()
         records[3], records[4] = move("T-A", "S-IDLE", "S-RUN", 0), move("T-B", "S-IDLE", "S-RUN", 0)

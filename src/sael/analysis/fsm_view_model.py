@@ -47,7 +47,8 @@ def normalize_fsm(fsm):
               'Each transition needs string id, from and to')
         priority = t.get('priority')
         _need(priority is None or (isinstance(priority, int) and not isinstance(priority, bool)), 'priority must be an integer or null')
-        moves.append({'id': t['id'], 'from': t['from'], 'to': t['to'], 'guard': _opt_str(t.get('guard'), 'guard'),
+        moves.append({'id': t['id'], 'from': t['from'], 'to': t['to'], 'event': _opt_str(t.get('event'), 'event'),
+                      'guard': _opt_str(t.get('guard'), 'guard'),
                       'priority': priority, 'action': _opt_str(t.get('action'), 'action'),
                       'timing': _opt_str(t.get('timing'), 'timing'), 'evidenceRefs': _refs(t.get('evidenceRefs'), 'evidenceRefs')})
     for kind, items in (('state', states), ('transition', moves)):
@@ -176,7 +177,9 @@ def _fsm_entry(fsm, by_id):
             timing = _defined(t.get('timing'), 'kind')
             priority_anchors = t.get('priorityAnchors')
             priority = _defined(t.get('priority'), 'value') if isinstance(priority_anchors, list) and priority_anchors else None
+            event = t.get('event')
             moves.append({'id': tid, 'from': t.get('fromRef'), 'to': t.get('toRef'),
+                          'event': event if isinstance(event, str) and event else None,
                           'guard': guard if isinstance(guard, str) else None,
                           'action': ', '.join(actions) if isinstance(actions, list) and actions else None,
                           'timing': timing,

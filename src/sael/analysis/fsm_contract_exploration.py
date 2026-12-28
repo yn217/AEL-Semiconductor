@@ -14,7 +14,7 @@ import json
 from math import prod
 
 from fsm_contract import check_guards, guard_payloads
-from fsm_memory_obligations import fsm_obligations
+from fsm_memory_obligations import OBLIGATION, _digest, fsm_obligations
 
 UNKNOWN = 'unknown'
 AXES = ('reset', 'space', 'error', 'timing')
@@ -49,6 +49,8 @@ def explore_fsm(fsm, limit=DEFAULT_LIMIT):
     if type(limit) is not int or limit < 1:
         raise ValueError('Invalid limit')
     obligations = fsm_obligations(fsm)          # validates the input
+    digest = _digest(fsm)
+    hold = fsm.get('holdPolicy')
     states = [s['id'] for s in fsm.get('states', [])]
     events = list(fsm.get('events', []))
     axes = fsm.get('axes', {})
@@ -74,16 +76,27 @@ def explore_fsm(fsm, limit=DEFAULT_LIMIT):
         elif 'events' in scope:
             by_concurrent.setdefault((scope['state'], frozenset(scope['events'])), []).append(ob)
 
-    def aspects(state, event_list, linked):
+    def aspects(state, event_list):
         found = moves.get((state, event_list[0]), []) if len(event_list) == 1 else []
         single = found[0] if len(found) == 1 else None
         # An explicit guard adds a condition beyond the event. Without a
         # binding for that condition, a unique transition need not fire.
         if single is not None and 'guard' in single and single['guard'] != {}:
             single = None
+        # A transition without a source anchor has no spec basis for its expectations.
+        if single is not None and not single.get('sourceAnchors'):
+            single = None
+        held = not found and len(event_list) == 1 and hold == 'implicit_hold'
         result = {}
         for name, key in (('state', 'to'), ('output', 'outputs'), ('resource', 'resources')):
-            value = single[key] if single is not None and key in single and not axes else UNKNOWN
+            if single is not None and not axes and key in single:
+                value = single[key]
+            elif single is not None and not axes and key == 'resources' and single.get('actions') is not None:
+                value = single['actions']
+            elif name == 'state' and held and not axes:
+                value = state
+            else:
+                value = UNKNOWN
             result[name] = dict(expected=value, basis='spec' if value != UNKNOWN else 'not_stated')
         return result
 
@@ -92,14 +105,19 @@ def explore_fsm(fsm, limit=DEFAULT_LIMIT):
     def add(kind, scope, event_list, linked, axis_values=None):
         label = kind + ':' + json.dumps(scope, sort_keys=True, ensure_ascii=False)
         ref = excluded.get(label) or excluded.get(kind)
+        obligations_linked = [o for o in linked if o['group'] == OBLIGATION]
         record = dict(id=_id(kind, scope, axis_values), kind=kind, scope=scope, axisValues=axis_values or {},
-                      status='out_of_scope' if ref else 'unexplored', aspects=aspects(scope['state'], event_list, linked),
-                      obligationRefs=sorted(o['id'] for o in linked), reviewState='candidate', generated=True,
-                      registerTo=['33', '34', '35'], coverageRef='09',
-                      profileId=fsm.get('profileId'), snapshotId=fsm.get('snapshotId'))
+                      status='out_of_scope' if ref else 'unexplored', aspects=aspects(scope['state'], event_list),
+                      obligationRefs=sorted(o['id'] for o in obligations_linked),
+                      gapRefs=sorted(o['id'] for o in linked if o['group'] != OBLIGATION),
+                      sourceAnchors=sorted({a for e in event_list for m in moves.get((scope['state'], e), [])
+                                            for a in m.get('sourceAnchors', [])}),
+                      instanceScope=fsm.get('instanceScope'),
+                      reviewState='candidate', generated=True, registerTo=['33', '34', '35'], coverageRef='09',
+                      profileId=fsm.get('profileId'), snapshotId=fsm.get('snapshotId'), specDigest=digest)
         if ref:
             record['exclusion'] = dict(reason=ref['reason'], anchors=sorted(ref['anchors']))
-        elif not linked:
+        elif not obligations_linked:
             record['gap'] = 'no_09_obligation_mapped'
         targets.append(record)
 
