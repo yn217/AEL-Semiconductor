@@ -1,7 +1,9 @@
 """Bounded, isolated rendering of a verified original PDF page."""
 from collections import OrderedDict
 import hashlib
+import json
 from pathlib import Path
+import struct
 import subprocess
 import sys
 import threading
@@ -11,6 +13,33 @@ _lock = threading.Lock()
 _cache = OrderedDict()
 _bytes = 0
 _budget = 24 * 1024**2
+
+
+def locate_page_text(data, page, needle):
+    """Find a unique text-layer match in an isolated renderer process."""
+    encoded = needle.encode('utf8') if isinstance(needle, str) else b''
+    if (not isinstance(needle, str) or type(page) is not int or not 1 <= page <= 10000 or len(data) > 64 * 1024**2
+            or not 3 <= len(needle) <= 512 or len(encoded) > 2048):
+        return dict(status='unsupported', boxes=[])
+    if not _slots.acquire(blocking=False):
+        raise RuntimeError('PDF rendering is busy')
+    try:
+        worker = Path(__file__).with_name('pdf_render_worker.py')
+        try:
+            proc = subprocess.run([sys.executable, str(worker), str(page), '--locate'],
+                                  input=struct.pack('>I', len(encoded)) + encoded + data,
+                                  capture_output=True, timeout=20, check=False)
+        except subprocess.TimeoutExpired:
+            return dict(status='unsupported', boxes=[])
+        if proc.returncode or len(proc.stdout) > 8192:
+            return dict(status='unsupported', boxes=[])
+        try:
+            result = json.loads(proc.stdout)
+        except (ValueError, UnicodeError):
+            return dict(status='unsupported', boxes=[])
+        return result
+    finally:
+        _slots.release()
 
 
 def render_page(data, page):

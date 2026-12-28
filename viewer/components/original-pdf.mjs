@@ -1,7 +1,8 @@
 // Original page images are rendered on demand from the pinned PDF bytes.
+import {request} from '../services/connection.mjs'
 let panel=null
 
-export function showOriginalPdf(snapshot,artifact,page,label,total){
+export function showOriginalPdf(snapshot,artifact,page,label,total,line=null){
   if(!/^[a-f0-9]{64}$/.test(snapshot)||!/^[A-Z][A-Z0-9_-]*$/.test(artifact)||
     !Number.isSafeInteger(page)||!Number.isSafeInteger(total)||page<1||page>total)throw Error('原PDFの位置が無効です。')
   if(panel)panel.close()
@@ -15,25 +16,42 @@ export function showOriginalPdf(snapshot,artifact,page,label,total){
   smaller.setAttribute('aria-label','縮小');larger.setAttribute('aria-label','拡大')
   const scroll=document.createElement('div'), wrapper=document.createElement('div')
   const image=document.createElement('img'), status=document.createElement('p')
+  const overlay=document.createElement('div'), matchStatus=document.createElement('small')
+  const controller=new AbortController()
   scroll.style.cssText='overflow:auto;height:calc(100% - 42px);background:#ddd'
   wrapper.style.cssText='position:relative;margin:auto'
   image.style.cssText='display:block;position:absolute;left:0;top:0;max-width:none;transform-origin:0 0'
+  overlay.style.cssText='position:absolute;left:0;top:0;transform-origin:0 0;pointer-events:none'
   image.alt='登録済み原PDFのページ'
-  let current=page, zoom=1, rotation=0
+  let current=page, zoom=1, rotation=0, match=null
+  const paintMatch=()=>{
+    overlay.replaceChildren();matchStatus.textContent=''
+    if(current!==page||!match)return
+    if(match.status!=='matched'){matchStatus.textContent='原文位置は未確認';return}
+    for(const [l,t,r,b] of match.boxes||[]){
+      if(![l,t,r,b].every(v=>Number.isFinite(v)&&v>=0&&v<=1)||l>=r||t>=b)continue
+      const box=document.createElement('div')
+      box.style.cssText='position:absolute;background:rgba(255,190,40,.32);border:1px solid #b87900;box-sizing:border-box'
+      box.style.left=l*100+'%';box.style.top=t*100+'%';box.style.width=(r-l)*100+'%';box.style.height=(b-t)*100+'%'
+      overlay.append(box)
+    }
+    matchStatus.textContent=overlay.childElementCount?'原文位置を照合済み':'原文位置は未確認'
+  }
   const layout=()=>{
     if(!image.naturalWidth||!image.naturalHeight)return
     const turned=rotation%180!==0, fit=Math.min(1,scroll.clientWidth/(turned?image.naturalHeight:image.naturalWidth))
     const w=image.naturalWidth*fit*zoom,h=image.naturalHeight*fit*zoom
     wrapper.style.width=(turned?h:w)+'px';wrapper.style.height=(turned?w:h)+'px'
-    image.style.width=w+'px';image.style.height=h+'px'
+    for(const layer of [image,overlay]){layer.style.width=w+'px';layer.style.height=h+'px'}
     const translate=['','translate('+h+'px,0)','translate('+w+'px,'+h+'px)','translate(0,'+w+'px)'][rotation/90]
-    image.style.transform=translate+' rotate('+rotation+'deg)'
+    for(const layer of [image,overlay])layer.style.transform=translate+' rotate('+rotation+'deg)'
     scaleLabel.textContent=Math.round(zoom*100)+'%'
     smaller.disabled=zoom<=1;larger.disabled=zoom>=3
   }
   const resize=new ResizeObserver(layout);resize.observe(scroll)
   const show=n=>{
     current=n;caption.textContent=label+' · p.'+n+' / '+total+' '
+    paintMatch()
     prev.disabled=n<=1;next.disabled=n>=total
     status.textContent='原PDFを描画中…';status.hidden=false;image.style.display='none'
     image.src='/api/document-page/'+snapshot+'/'+artifact+'/'+n
@@ -44,8 +62,17 @@ export function showOriginalPdf(snapshot,artifact,page,label,total){
   smaller.onclick=()=>{zoom=Math.max(1,zoom-.5);layout()}
   larger.onclick=()=>{zoom=Math.min(3,zoom+.5);layout()}
   rotate.onclick=()=>{rotation=(rotation+90)%360;layout()}
-  header.append(caption,prev,next,smaller,scaleLabel,larger,rotate,close)
-  wrapper.append(image);scroll.append(status,wrapper);owner.append(header,scroll)
-  owner.addEventListener('close',()=>{resize.disconnect();owner.remove();if(panel===owner)panel=null},{once:true})
+  header.append(caption,prev,next,smaller,scaleLabel,larger,rotate,close,matchStatus)
+  wrapper.append(image,overlay);scroll.append(status,wrapper);owner.append(header,scroll)
+  owner.addEventListener('close',()=>{controller.abort();resize.disconnect();owner.remove();if(panel===owner)panel=null},{once:true})
   document.body.append(owner);owner.show();show(page)
+  if(Number.isSafeInteger(line)&&line>0){
+    matchStatus.textContent='原文位置を照合中…'
+    request('/api/document-text-location/'+snapshot+'/'+artifact+'/'+line,{signal:controller.signal})
+      .then(r=>r.ok?r.json():null).then(data=>{
+        if(!owner.isConnected)return
+        match=data?.snapshotId===snapshot&&data.page===page?data:{status:'unknown'}
+        if(current===page)paintMatch()
+      }).catch(()=>{if(owner.isConnected&&current===page)matchStatus.textContent='原文位置は未確認'})
+  }
 }

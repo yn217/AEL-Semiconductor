@@ -3294,7 +3294,7 @@ async function loadSource(id,art,active,requested,preserveScroll=false,windowMov
           if(data.format==='pdf'){
             const preview=document.createElement('button')
             preview.type='button';preview.textContent='原PDFを並べて表示'
-            preview.onclick=()=>showOriginalPdf(snapshot.snapshotId,art,unit,data.path,data.unitCount)
+            preview.onclick=()=>showOriginalPdf(snapshot.snapshotId,art,unit,data.path,data.unitCount,target)
             name.append(preview)
           }
         }

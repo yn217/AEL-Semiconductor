@@ -4658,6 +4658,30 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(encode(configuration_contract.profile_report(
                 model.profile, model.by_kind["Parameter"], model.by_kind["VariantConstraint"],
                 model.by_kind["ConfigurationProfile"])))
+        pdf_text = re.fullmatch(r"/api/document-text-location/([a-f0-9]{64})/([A-Z][A-Z0-9_-]*)/([1-9][0-9]{0,9})", request_url.path)
+        if pdf_text:
+            from bisect import bisect_right
+            from sael.core.document_source import registered_original
+            from sael.core.pdf_page_preview import locate_page_text
+            model = next((m for m in versions if m.snapshot_id == pdf_text[1]), None)
+            if model is None:
+                return self.error(409, "Reload the snapshot")
+            provenance = model.records.get(pdf_text[2], {}).get("documentSource")
+            source = model.sources.get(pdf_text[2])
+            if request_url.query or not provenance or provenance.get("format") != "pdf" or source is None:
+                return self.error(404, "PDF source not found")
+            line = int(pdf_text[3])
+            locations = provenance["locations"]
+            index = bisect_right(locations, line, key=lambda loc: loc["firstLine"]) - 1
+            if index < 0 or line > locations[index]["lastLine"] or line > source.lines:
+                return self.error(404, "PDF text location not found")
+            data, _ = registered_original(model, pdf_text[2])
+            needle = source.read(line, 1)[0]
+            try:
+                match = locate_page_text(data, locations[index]["unit"], needle)
+            except RuntimeError:
+                return self.error(503, "PDF renderer is busy")
+            return self.send(encode(dict(snapshotId=model.snapshot_id, page=locations[index]["unit"], **match)))
         pdf_page = re.fullmatch(r"/api/document-page/([a-f0-9]{64})/([A-Z][A-Z0-9_-]*)/([1-9][0-9]{0,4})", request_url.path)
         if pdf_page:
             from sael.core.document_source import registered_original
