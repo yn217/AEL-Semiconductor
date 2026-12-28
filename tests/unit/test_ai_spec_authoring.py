@@ -209,6 +209,8 @@ class CrossReferencePinTest(unittest.TestCase):
                 a.resume_run(invalid, "A")
         with self.assertRaises(ValueError):
             a.resume_run(state, "A", snapshot_id="S2", profile_id="P")
+        with self.assertRaises(ValueError):
+            a.resume_run(state, "A")
 
 
 if __name__ == "__main__":

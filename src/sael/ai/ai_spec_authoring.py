@@ -541,7 +541,7 @@ def resume_run(state, interrupted_after, *, snapshot_id=None, profile_id=None):
         raise ValueError("duplicate resume target")
     if set(done) & set(pending) or set(done) | set(pending) != set(targets):
         raise ValueError("resume targets must be partitioned into done and pending")
-    if snapshot_id is not None or profile_id is not None:
+    if snapshot_id is not None or profile_id is not None or "snapshotId" in state or "profileId" in state:
         if not (_text(snapshot_id) and _text(profile_id) and
                 (state.get("snapshotId"), state.get("profileId")) == (snapshot_id, profile_id)):
             raise ValueError("resume snapshot/profile mismatch")
