@@ -1,6 +1,9 @@
 const EXEC=['queued','running','completed','infra_error','timeout','canceled','not_run']
 const SECRET_KEY=/(token|secret|password|passwd|apikey|api_key|credential|auth)/i
-const SECRET_ARG=/^(--?[\w-]*(token|secret|password|passwd|api[-_]?key|credential|auth)[\w-]*)(=(.*))?$/i
+const SECRET_WORD='(?:token|secret|password|passwd|api[-_]?key|credential|auth)'
+const SECRET_ARG=new RegExp(`^([+-]{1,2}[^=\\s]*${SECRET_WORD}[^=\\s]*)(=(.*))?$`,'i')
+const SECRET_KV=new RegExp(`^([^=\\s:]*${SECRET_WORD}[^=\\s:]*)=(.*)$`,'i')
+const SECRET_HEADER=/^((?:proxy-)?authorization|cookie|x-api-key)\s*:/i
 
 export const targetKey=a=>[a.testRef,a.profileId,a.seed].map(v=>v==null?'unknown':String(v)).join('|')
 
@@ -43,8 +46,10 @@ export function buildBatchView(batch){
     const history=attempts.map(a=>({attemptId:a.attemptId,runId:a.runId??null,retryOf:a.retryOf??null,
       executionStatus:executionStatus(a),verdict:verdict(a),start:a.start??null,end:a.end??null}))
     const latest=attempts[attempts.length-1]
+    const ordered=attempts.every(a=>typeof a.start==='string'&&a.start.length>0)
     const firstFail=history.find(h=>h.verdict==='fail')||null
-    return {...r,attempts,history,latestAttemptId:latest?.attemptId??null,latestVerdict:latest?verdict(latest):'not_run',firstFailAttemptId:firstFail?.attemptId??null}
+    return {...r,attempts,history,latestAttemptId:latest&&ordered?latest.attemptId:null,
+      latestVerdict:!latest?'not_run':ordered?verdict(latest):'unknown',firstFailAttemptId:firstFail?.attemptId??null}
   })
   return {batchId:batch?.id??null,rows:out}
 }
@@ -134,11 +139,13 @@ export function reproCommand(attempt){
   for(const raw of c.argv){
     const s=String(raw)
     if(hide){argv.push('***');hide=false;continue}
-    const m=SECRET_ARG.exec(s)
-    if(m){
-      if(m[3]!==undefined)argv.push(m[1]+'=***')
+    const m=SECRET_ARG.exec(s),kv=SECRET_KV.exec(s)
+    if(SECRET_HEADER.test(s))argv.push(s.replace(/:.*$/,': ***'))
+    else if(m){
+      if(m[2]!==undefined)argv.push(m[1]+'=***')
       else{argv.push(s);hide=true}
-    }else argv.push(s)
+    }else if(kv)argv.push(kv[1]+'=***')
+    else argv.push(s)
   }
   const env={}
   for(const [k,v] of Object.entries(c.env||{}))env[k]=SECRET_KEY.test(k)?'***':String(v)
