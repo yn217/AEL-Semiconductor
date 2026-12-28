@@ -12,10 +12,11 @@ import re
 import sys
 from itertools import combinations
 
+from sael.verification.pattern_detection_evidence import evaluate_detection
 from gap_refutation import ENGINE_VERSION as REFUTATION_ENGINE_VERSION, refute
 from pattern_reduction import (COMBINE_GUARD_FIELDS, build_merge_proposal, classify_stimulus, compare_pattern_signatures,
                                greedy_reduce, reduction_diff, reduction_gate, scope_mismatch, unresolved_refutation_keys,
-                               valid_covers)
+                               valid_covers, quality_metrics)
 
 RUN_SCHEMA = "pattern-reduction-run-0.1"
 PATTERN_REDUCTION_VERSION = "pattern-reduction-0.1"
@@ -87,10 +88,19 @@ def evaluate(job):
     removed = sorted(set(ids) - set(selected))
     proposal = build_merge_proposal(run_id + ":merge", removed, selected, patterns, scope, refutations)
     mutation = job.get("mutation")
-    before = (mutation or {}).get("before") or {}
-    after = (mutation or {}).get("after") or {}
+    detection = None
+    if isinstance(mutation, dict) and "cases" in mutation:
+        detection = evaluate_detection(mutation["cases"], scope_digest=scope, snapshot_id=job.get("snapshotId"),
+                                       profile_id=job.get("profileId"), before_ids=ids, after_ids=selected)
+        before = {r["id"]: r["before"] for r in detection["cases"] if r["validity"] == "valid"}
+        after = {r["id"]: r["after"] for r in detection["cases"] if r["validity"] == "valid"}
+    else:
+        before = (mutation or {}).get("before") or {}
+        after = (mutation or {}).get("after") or {}
     gate = reduction_gate(proposal, before, after, refutations)
     reasons = list(gate["reasons"])
+    if detection is not None:
+        reasons.extend(detection["reasons"])
     if mutation is None:
         reasons.append("mutation evidence not provided")
     reasons += ["refutation unresolved: " + k for k in sorted(unresolved_refutation_keys(refutations))]
@@ -107,7 +117,8 @@ def evaluate(job):
     return dict(base, status="ok", selected=selected, removedPatterns=removed, mandatory=sorted(mandatory),
                 pairwiseRelations=_pairwise_relations(patterns, universe, job.get("comparisonScope")),
                 refutations=_refutation_summary(refutations), obligationMappings=proposal["obligationMappings"],
-                proposal=proposal, reductionDiff=diff,
+                proposal=proposal, reductionDiff=diff, detectionEvidence=detection,
+                quality=quality_metrics(universe, [p for p in patterns if p["id"] in selected]),
                 gate=dict(approvable=not reasons, reasons=reasons),
                 approvable=not reasons and proposal["approvable"])
 
