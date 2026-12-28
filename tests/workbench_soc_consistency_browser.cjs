@@ -9,8 +9,8 @@ const a=(instanceRef,role,anchorId)=>({instanceRef,role,anchorId})
 const payload={findings:[
   {id:'SOC-D01',ruleId:'width',snapshot:'S1',profile:'P1',classification:'fail',hierarchyPath:['top','u0'],
    sourceAnchors:[a('ipA','spec','A1'),a('ipA','rtl','A2'),a('ipB','spec','B1')],dependencyRefs:['d1','d2']},
-  {id:'SOC-D05',ruleId:'ver',snapshot:'S0',profile:'P1',classification:'pass',hierarchyPath:['top','u1'],sourceAnchors:[]},
-]}
+  {id:'SOC-D05',ruleId:'ver',snapshot:'S0',profile:'P1',classification:'pass',hierarchyPath:['top','u1'],sourceAnchors:[a('ipA','spec','OLD')]},
+],exploration:{rows:[{candidateId:'C1',category:'concurrent_operation',ipRefs:['ipA','ipB'],state:'unexplored',obligationRef:'OB1'}]}}
 
 async function run(){
   let browser,server
@@ -38,6 +38,8 @@ async function run(){
     assert.equal(await row.getAttribute('data-state'),'fail')
     assert.equal(await page.locator('[data-finding="SOC-D05"]').getAttribute('data-state'),'stale')
     assert.equal(await page.locator('[data-finding="SOC-D05"] [data-missing="both-sides"]').count(),1)
+    assert.equal(await page.locator('[data-finding="SOC-D05"] button[data-role="spec"]').isDisabled(),true)
+    assert.equal(await page.locator('[data-soc-candidate="C1"]').getAttribute('data-state'),'unexplored')
     assert.equal(await row.locator('[data-impact]').getAttribute('data-impact'),'2')
     assert.equal(await row.locator('button[data-side="ipB"][data-role="rtl"]').isDisabled(),true)
     await row.locator('button[data-side="ipA"][data-role="rtl"]').click()

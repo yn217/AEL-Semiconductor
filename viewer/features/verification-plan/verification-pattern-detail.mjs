@@ -3,7 +3,7 @@ const UNJUDGED='未判定'
 const STATUS_TEXT={pass:'pass',fail:'fail',incomplete:'incomplete',na:'NA'}
 const state=(known,stale)=>stale?'stale':known?'known':'unknown'
 
-export function renderPatternVerdict(host,payload,context,onSelect){
+export function renderPatternVerdict(host,payload,context,onSelect,onSource){
   host.replaceChildren()
   if(!payload||!Array.isArray(payload.checkpoints)){
     const none=document.createElement('p');none.dataset.status='missing';none.textContent=UNJUDGED;host.append(none);return
@@ -36,13 +36,19 @@ export function renderPatternVerdict(host,payload,context,onSelect){
       const td=tr.insertCell();td.dataset.field=field
       td.textContent=value
       td.dataset.state=stale||cp.mismatch?'stale':field==='counted'&&cp.counted==null?'unknown':'known'
+      if(field==='id'&&!stale&&!cp.mismatch){
+        for(const ref of cp.sourceAnchorRefs||[]){
+          const link=document.createElement('button');link.type='button';link.textContent=ref
+          link.onclick=e=>{e.stopPropagation();onSource?.(ref)};td.append(link)
+        }
+      }
     }
     if(cp.mismatch)tr.dataset.mismatch='true'
   }
   host.append(el)
 }
 
-export function setupPatternVerdict(button,{request,snapshot}){
+export function setupPatternVerdict(button,{request,snapshot,jump}){
   const dialog=document.createElement('dialog')
   dialog.className='decision-preview'
   dialog.setAttribute('aria-label','検証パタン判定')
@@ -65,7 +71,7 @@ export function setupPatternVerdict(button,{request,snapshot}){
       if(controller.signal.aborted)return
       $('[data-status]').textContent=''
       renderPatternVerdict($('[data-host]'),result.data,{snapshot:snapshot.snapshotId,profile:snapshot.profileId},
-        sel=>{dialog.dataset.selection=sel.id})
+        sel=>{dialog.dataset.selection=sel.id},ref=>{dialog.close();jump?.(ref)})
     }catch(error){
       if(!controller.signal.aborted){$('[data-status]').textContent=error.message;$('[data-host]').replaceChildren()}
     }

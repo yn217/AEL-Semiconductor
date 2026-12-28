@@ -126,7 +126,8 @@ export function renderUvmEnvironment(doc, host, view, state, { current, source, 
       const evidence=add(doc,pane,'section','',{registeredRun:registered.id})
       add(doc,evidence,'strong',registered.id+' · '+registered.runId)
       add(doc,evidence,'p','登録証跡 · '+registered.provenance+' · '+registered.freshness+
-        ' · 接続情報は未登録です。checkpoint 結果から接続を推定しません。')
+        (view.runtime.status==='ok'?' · 接続は選択runのmanifestを表示します。':
+          ' · 接続情報は未登録です。checkpoint 結果から接続を推定しません。'))
       for(const r of registered.results||[]){
         const row=add(doc,evidence,'div',r.patternId+' / '+r.checkpointId+' · '+r.status)
         if(r.span&&r.artifactId)jumpButton(doc,row,{sourceId:r.artifactId,...r.span},stale,jump)
