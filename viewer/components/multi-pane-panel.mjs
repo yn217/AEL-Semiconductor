@@ -20,7 +20,7 @@ export function describePanel(ws,missing=null){
       const active=pane.tabs.find(tab=>tabKey(tab)===pane.activeTab)
       const known=!!(active?.snapshotId&&active?.profileId&&ws.context?.snapshotId&&ws.context?.profileId)
       const current=known&&active.snapshotId===ws.context.snapshotId&&active.profileId===ws.context.profileId
-      return {id:pane.id,label:PANE_LABEL[pane.id]||pane.id,visible:visible.has(pane.id),activeTab:pane.activeTab,
+      return {id:pane.id,label:pane.label||PANE_LABEL[pane.id]||pane.id,visible:(ws.visibleIds?ws.visibleIds.includes(pane.id):visible.has(pane.id)),activeTab:pane.activeTab,
         pinned:pane.activeTab!==null&&pane.pinned.includes(pane.activeTab),follow:pane.followMode==='on',
         scrollTop:pane.viewState.scrollTop,tabCount:pane.tabs.length,
         controls:pane.controls||{pin:true,follow:true,maximize:true},
@@ -32,6 +32,7 @@ export function describePanel(ws,missing=null){
 // available(context) -> true only when that snapshot is known readable; anything else is treated as missing.
 export function mountMultiPanePanel({document,root,workspace,available=()=>true,openCurrent=()=>{},onChange=()=>{},onCommand=null}){
   const state={ws:workspace,missing:null}
+  let renderTimer=null
   const dispatch=(op,...args)=>{
     // In the live viewer the source panes own navigation and view state.
     // Delegate commands and render the next workspace supplied by update().
@@ -72,6 +73,9 @@ export function mountMultiPanePanel({document,root,workspace,available=()=>true,
   }
   function render(){
     const model=describePanel(state.ws,state.missing)
+    const focused=document.activeElement
+    const focusAction=root.contains?.(focused)?focused?.dataset?.mpAction:null
+    const focusPane=focusAction?focused.closest?.('[data-mp-pane]')?.dataset.mpPane:null
     root.replaceChildren()
     const bar=document.createElement('div');bar.dataset.mpBar='layout'
     bar.append(
@@ -98,8 +102,19 @@ export function mountMultiPanePanel({document,root,workspace,available=()=>true,
       note.append(button('現行版を開く','open-current',()=>dispatch('open-current')))
       root.append(note)
     }
+    if(focusAction){
+      const buttons=[...root.querySelectorAll('[data-mp-action]')]
+      const replacement=buttons.find(b=>b.dataset.mpAction===focusAction&&
+        (b.closest('[data-mp-pane]')?.dataset.mpPane||null)===(focusPane||null))
+      if(replacement&&!replacement.disabled)replacement.focus({preventScroll:true})
+    }
   }
   render()
-  return {dispatch,render,update(workspace,missing=null){state.ws=workspace;state.missing=missing;render()},
+  return {dispatch,render,update(workspace,missing=null,defer=false){
+    state.ws=workspace;state.missing=missing
+    if(defer){
+      if(renderTimer===null)renderTimer=setTimeout(()=>{renderTimer=null;render()},0)
+    }else render()
+  },
     get ws(){return state.ws},get missing(){return state.missing}}
 }

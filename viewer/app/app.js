@@ -2255,6 +2255,7 @@ function recordView(jump){
   }
   $('back').disabled=pos<=0
   $('next').disabled=pos===visits.length-1
+  syncMultiPanePanel()
   clearTimeout(urlTimer)
   urlTimer=setTimeout(()=>bookmark(),80)
   $('workspace').classList.toggle('swapped',swapped)
@@ -6301,22 +6302,83 @@ $('jump').onchange=e=>choose(db.get(e.target.value))
 $('back').onclick=()=>moveHistory(pos-1)
 $('next').onclick=()=>moveHistory(pos+1)
 $('swap').onclick=()=>{swapped=!swapped;render()}
+// The live source panes own their tabs, scroll positions and history. The
+// panel reads that state after each view change and delegates all commands.
+function syncMultiPanePanel(){
+  const panel=window.saelMultiPane
+  if(!panel||!current)return
+  const context={snapshotId:snapshot.snapshotId,profileId:snapshot.profileId}
+  const makePane=(id,label,artifactId,viewKind,element,isPinned,isFollowing,controls)=>{
+    const tab={artifactId:artifactId||current.id,viewKind,...context}, key=tabKey(tab)
+    return {id,label,tabs:[tab],activeTab:key,pinned:isPinned?[key]:[],followMode:isFollowing?'on':'off',
+      viewState:{scrollTop:element?.scrollTop||0,scrollLeft:element?.scrollLeft||0},controls}
+  }
+  const specPane=makePane('L',swapped?'右・仕様':'仕様',specTabs.current?.file.id||mounted.get('spec')?.art,
+    specTabs.current||raw?'source':'requirement',$('spec'),!!specTabs.current,!specTabs.current,
+    {pin:!!(specTabs.current||mounted.get('spec')?.art),follow:false,maximize:true})
+  const rightElement=$('rtl').hidden?$('verification'):$('rtl')
+  const rightPane=makePane('R',swapped?'左・比較':'比較',artifactTabs.current?.file.id||mounted.get(rightElement.id)?.art,
+    artifactTabs.current?'source':rightKind,rightElement,!!(pinned||artifactTabs.current),follow&&!artifactTabs.current,
+    {pin:!!artifactTabs.current||rightKind==='rtl',follow:true,maximize:!threePane})
+  const panes=swapped?[rightPane,specPane]:[specPane,rightPane]
+  if(threePane)panes.push(makePane('C','検証パタン',selectedPattern||current.id,'pattern',$('compare-patterns'),false,follow,
+    {pin:false,follow:false,maximize:false}))
+  const bounds=$('workspace').getBoundingClientRect()
+  const mode=maxPane?'maximized':threePane?'three':'two'
+  const visibleIds=maxPane==='spec'?['L']:maxPane==='right'?(threePane?['R','C']:['R']):panes.map(p=>p.id)
+  const ws=createWorkspace({context,panes})
+  // createWorkspace normalizes core state. Viewer-only controls describe
+  // which native operations are available for each source pane.
+  ws.panes=ws.panes.map((p,i)=>({...p,label:panes[i].label,controls:panes[i].controls}))
+  Object.assign(ws,{layoutMode:mode,maximizedPaneId:maxPane==='spec'?'L':maxPane==='right'?'R':null,
+    visibleIds,layoutWidth:bounds.width,layoutAvailable:threePaneAvailable(bounds.width,bounds.height),
+    history:Array(visits.length).fill(null),historyIndex:pos})
+  panel.update(ws,null,true)
+}
+function multiPaneCommand(op,...args){
+  const id=args[0]
+  if(op==='back'||op==='forward'){moveHistory(pos+(op==='back'?-1:1));return}
+  if(op==='swap'){$('swap').onclick();return}
+  if(op==='layout'){setThreePane(args[0]>0,true,true);return}
+  if(op==='maximize'||op==='restore'){
+    const side=op==='restore'?maxPane:id==='L'?'spec':id==='R'?'right':null
+    if(!side)return
+    maxPane=op==='restore'?null:side
+    render();return
+  }
+  if(op==='follow'&&id==='R'){
+    if(args[1]&&artifactTabs.current){artifactTabs.follow();artifactTabs.invalidate()}
+    if(follow!==args[1])$('follow').onclick()
+    else render()
+    return
+  }
+  if((op==='pin'||op==='unpin')&&id==='L'){
+    if(op==='unpin'){specTabs.follow();specTabs.invalidate();render();return}
+    const file=mounted.get('spec')?.art
+    if(file){specTabs.openFile(file);render()}
+    return
+  }
+  if((op==='pin'||op==='unpin')&&id==='R'){
+    if(op==='unpin'&&artifactTabs.current){
+      artifactTabs.follow();artifactTabs.invalidate()
+      if(pinned)pinned=null
+      render();return
+    }
+    if((op==='pin'&&!pinned)||(op==='unpin'&&pinned))$('pin').onclick()
+  }
+}
 {
   const context={snapshotId:snapshot.snapshotId,profileId:snapshot.profileId}
   const tab=artifactId=>({artifactId,viewKind:'source',snapshotId:context.snapshotId,profileId:context.profileId})
   const key=artifactId=>tabKey(tab(artifactId))
+  $('multi-pane-panel').dataset.keepCommandOpen=''
   window.saelMultiPane=mountMultiPanePanel({document,root:$('multi-pane-panel'),
     workspace:createWorkspace({context,panes:[
       {id:'L',tabs:[tab('spec')],activeTab:key('spec')},{id:'R',tabs:[tab('right')],activeTab:key('right')}]}),
-    onChange:(op,args)=>{
-      const side=(args[0]==='L')!==swapped?'spec':'right'
-      if(op==='swap'){swapped=!swapped;render()}
-      else if(op==='maximize'){maxPane=side;render()}
-      else if(op==='restore'){maxPane=null;render()}
-      else if(op==='follow'&&side==='right'&&follow!==args[1])$('follow').click()
-    },
+    onCommand:multiPaneCommand,
     available:entry=>entry?.snapshotId===snapshot.snapshotId&&entry?.profileId===snapshot.profileId,
     openCurrent:()=>{$('notice').textContent='現行版 '+snapshot.snapshotId+' を表示しています'}})
+  syncMultiPanePanel()
 }
 const narrowViewport=matchMedia('(max-width: 900px)')
 function setMobilePane(pane){
@@ -6716,6 +6778,7 @@ function updateThreePaneAvailability(){
   threeButton.title=layout.status==='unknown'?'3ペインの配置は未判定です(幅を測定できません)。4ペインと比率の根拠は仕様上未決のため確定表示しません。':available?'仕様・RTL・検証パタンを横並びで表示します。':
     '仕様・RTL・検証パタンの表示にはワークスペースの幅1146px(各ペイン360px以上)、高さ360px以上。収まらない場合は2ペインで表示しますが必要です。'
   if(!available&&threePane)setThreePane(false,true,true)
+  syncMultiPanePanel()
 }
 threeButton.onclick=()=>setThreePane(!threePane,true,true)
 $('split-orientation').addEventListener('click',()=>setThreePane(false),true)

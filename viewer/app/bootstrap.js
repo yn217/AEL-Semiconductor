@@ -22,6 +22,8 @@ narrow.addEventListener('change', sizeOverflow)
 document.addEventListener('click', event => {
   const target = event.target
   if (!(target instanceof Element)) return
+  // Pane commands are a persistent set of controls within the disclosure.
+  if (target.closest('[data-keep-command-open]')) return
   const active = target.closest('[data-command-menu]')
   for (const menu of menus) if (menu !== active) dismiss(menu)
   const button = target.closest('button')
