@@ -22,6 +22,17 @@ def inspect(manifest, units, **kw):
 
 
 class ContextTest(unittest.TestCase):
+    def test_deep_shared_provenance_is_checked_without_recursion(self):
+        units = [unit("A", derivedFrom=[["N0", "u0"], ["N1", "u0"]])]
+        units += [unit("N" + str(i), derivedFrom=[["N" + str(i + 1), "u0"]]
+                       if i < 1499 else []) for i in range(1500)]
+        manifest = collect(units)["parent"]
+        self.assertEqual(inspect(manifest, units)["status"], "ready")
+        units[-1]["derivedFrom"] = [["N0", "u0"]]
+        result = inspect(manifest, units)
+        self.assertEqual(result["status"], "blocked")
+        self.assertTrue(any(d.startswith("provenance_cycle:") for d in result["diagnostics"]))
+
     def test_order_scope_cycle_and_resume(self):
         units = [unit("A"), unit("A", "u1"), unit("B", category="exception")]
         deps = [{"from": ["A", "u0"], "to": ["B", "u0"], "required": True},

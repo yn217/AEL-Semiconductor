@@ -141,29 +141,41 @@ def inspect_manifest(manifest, units, *, snapshot_id, profile_id, allowlist, rol
         errors.append("blocked_manifest")
     catalog = {unit_key(u): u for u in units}
     allowed = set(allowlist) & set(manifest.get("artifactAllowlist", ()))
-    supplied, provenance_keys = set(), set()
+    supplied, provenance_keys, checked = set(), set(), set()
     def provenance(key, trail):
-        if key in trail:
-            errors.append("provenance_cycle:" + repr(key))
-            return
-        u = catalog.get(key)
-        if not u:
-            errors.append("provenance_missing:" + repr(key))
-            return
-        provenance_keys.add(key)
-        raw = u.get("rawContent")
-        raw = raw.encode() if isinstance(raw, str) else raw
-        if not isinstance(raw, bytes) or digest(raw) != u.get("rawDigest"):
-            errors.append("provenance_digest:" + repr(key))
-        if (u.get("snapshotId"), u.get("profileId")) != (snapshot_id, profile_id):
-            errors.append("stale_provenance:" + repr(key))
-        if u.get("artifactId") not in allowed or u.get("denied"):
-            errors.append("denied_provenance:" + repr(key))
-        if role == "independent_review" and (u.get("sourceLayer") in BLIND_FIELDS or
-                u.get("generatorOnly") or u.get("category") in BLIND_FIELDS):
-            errors.append("blind_leak:" + repr(key))
-        for parent in u.get("derivedFrom", ()):
-            provenance(_key(parent), trail | {key})
+        # Iterative traversal avoids recursion limits and rechecking shared sources.
+        active, stack = set(trail), [(key, False)]
+        while stack:
+            current, leaving = stack.pop()
+            if leaving:
+                active.remove(current)
+                checked.add(current)
+                continue
+            if current in active:
+                errors.append("provenance_cycle:" + repr(current))
+                continue
+            if current in checked:
+                continue
+            u = catalog.get(current)
+            if not u:
+                errors.append("provenance_missing:" + repr(current))
+                checked.add(current)
+                continue
+            provenance_keys.add(current)
+            raw = u.get("rawContent")
+            raw = raw.encode() if isinstance(raw, str) else raw
+            if not isinstance(raw, bytes) or digest(raw) != u.get("rawDigest"):
+                errors.append("provenance_digest:" + repr(current))
+            if (u.get("snapshotId"), u.get("profileId")) != (snapshot_id, profile_id):
+                errors.append("stale_provenance:" + repr(current))
+            if u.get("artifactId") not in allowed or u.get("denied"):
+                errors.append("denied_provenance:" + repr(current))
+            if role == "independent_review" and (u.get("sourceLayer") in BLIND_FIELDS or
+                    u.get("generatorOnly") or u.get("category") in BLIND_FIELDS):
+                errors.append("blind_leak:" + repr(current))
+            active.add(current)
+            stack.append((current, True))
+            stack.extend((_key(parent), False) for parent in reversed(u.get("derivedFrom", ())))
     for ref in manifest.get("providedUnits", ()):
         key = unit_key(ref)
         u = catalog.get(key)
