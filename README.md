@@ -14,6 +14,14 @@
 
 同期 FIFO の DEMO fixture を使った実ブラウザ操作です。候補リンクと検証実行証跡は区別して表示しています。
 
+### 仕様比較と RTL 固定
+
+REQ-FIFO-003 を選択し、RTL 比較を REQ-FIFO-002 に固定した Edge の画面です。
+
+![仕様比較と RTL 固定・ライト](evidence/browser/workspace-pinned/pinned-comparison-light.png)
+
+[ダーク表示](evidence/browser/workspace-pinned/pinned-comparison-dark.png)
+
 ### 仕様レビュー
 
 FIFO fixture の固定レビューキュー、原文抜粋、判断 Draft を実ブラウザで操作した画面です。
