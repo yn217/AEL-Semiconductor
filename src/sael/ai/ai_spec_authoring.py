@@ -516,12 +516,12 @@ def chapter_applicability(plan):
     for key in CHAPTER_TEMPLATE:
         entry = judged.get(key)
         if entry is None:
-            result[key] = {"applicable": True, "reason": "", 'judgementState': 'unjudged'}
+            result[key] = {"applicable": True, "reason": ""}
             continue
         applicable, reason = entry.get("applicable"), _stripped(entry.get("reason"))
         if not isinstance(applicable, bool) or (not applicable and not reason):
             raise ValueError(f"{key}: applicable bool required; not applicable needs a reason")
-        result[key] = {"applicable": applicable, "reason": reason, 'judgementState': 'recorded'}
+        result[key] = {"applicable": applicable, "reason": reason}
     return result
 
 

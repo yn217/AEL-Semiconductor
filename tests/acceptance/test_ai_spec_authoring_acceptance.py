@@ -54,8 +54,11 @@ class AI7901Incomplete(unittest.TestCase):
         r = need('inventory_status')(self.units(False))
         self.assertFalse(r['complete'])
         self.assertEqual(r['pending'], ['u2'])
-        done = {k: {'state': 'approved'} for k in CHAPTERS}
-        self.assertFalse(need('plan_completion')(plan(), done)['complete'])
+        done = {k: {'state': 'approved', 'reviewActor': {'kind': 'designer', 'id': 'yn217'},
+                    'items': {n: {'status': 'confirmed', 'sourceUnitRefs': ['u1']} for n in a.CHAPTER_TEMPLATE[k]}}
+                for k in CHAPTERS}
+        self.assertTrue(need('plan_completion')(plan(), done, source_units=self.units(True))['complete'])
+        self.assertFalse(need('plan_completion')(plan(), done, source_units=self.units(False))['complete'])
 
 
 class AI7902Resume(unittest.TestCase):
@@ -145,7 +148,7 @@ class AUTD01Chapters(unittest.TestCase):
     def test_not_applicable_chapter_records_reason(self):
         p = dict(plan(), chapterApplicability={'interface': {'applicable': False, 'reason': '単独IP'}})
         self.assertEqual(need('chapter_applicability')(p)['interface'],
-                         {'applicable': False, 'reason': '単独IP', 'judgementState': 'recorded'})
+                         {'applicable': False, 'reason': '単独IP'})
 
     def test_not_applicable_without_reason_rejected(self):
         p = dict(plan(), chapterApplicability={'interface': {'applicable': False, 'reason': ' '}})
