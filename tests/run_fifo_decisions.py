@@ -68,6 +68,11 @@ def sva_control_detected(label, exit_code, output):
         re.search(r'\b' + re.escape(label) + r'\b', line) for line in failures))
 
 
+def process_failure(stage, error):
+    """Represent infrastructure failures without treating them as DUT detections."""
+    return dict(stage=stage, type=type(error).__name__, message=str(error))
+
+
 def mutation_cases(raw, *, all_mutations=False, selected=None):
     """Select isolated mutations without silently running unrelated cases."""
     if all_mutations and selected:
@@ -367,6 +372,7 @@ def run(verilator, make, make_args=(), sva=False, mutations=False, mutation_ids=
     decision_rows = []
     decision_board = None
     coverage_report = None
+    not_run = []
     with tempfile.TemporaryDirectory(prefix='sael-fifo-decisions-') as tmp:
         base = Path(tmp)
         (base / 'fifo_decision_rows.h').write_text(header(rows), encoding='utf8')
@@ -380,9 +386,26 @@ def run(verilator, make, make_args=(), sva=False, mutations=False, mutation_ids=
             else:
                 prepare_sva(ROOT / 'examples/sync_fifo/verif/fifo_sva.sv', sva_path)
         adapted_sva = sva_path.read_text(encoding='utf8') if control_names else None
-        version = subprocess.run([verilator, '--version'], capture_output=True, text=True,
-                                 check=True, timeout=30).stdout.strip()
-        for mode, source, expected in cases:
+        version = ''
+        version_failure = None
+        try:
+            probe = subprocess.run([verilator, '--version'], capture_output=True, text=True, timeout=30)
+            if probe.returncode:
+                version_failure = dict(stage='version', type='NonzeroExit', exitCode=probe.returncode,
+                                       message=(probe.stdout + probe.stderr)[-8000:])
+            else:
+                version = probe.stdout.strip()
+                if not version:
+                    version_failure = dict(stage='version', type='EmptyOutput', message='No version reported')
+        except (OSError, subprocess.TimeoutExpired) as error:
+            version_failure = process_failure('version', error)
+        if version_failure:
+            results.append(dict(mode=cases[0][0], passed=False, exitCode=None, observations=[],
+                                commands=[[verilator, '--version']], infrastructureFailure=version_failure))
+            not_run = [case[0] for case in cases[1:]]
+        for case_index, (mode, source, expected) in enumerate(cases):
+            if version_failure:
+                break
             folder = base / mode
             folder.mkdir()
             rtl = folder / 'sync_fifo.sv'
@@ -403,16 +426,41 @@ def run(verilator, make, make_args=(), sva=False, mutations=False, mutation_ids=
             compile_command.extend([str(rtl), str(base / 'fifo_decision.cpp')])
             build_commands = [compile_command,
                               [make, '-C', str(obj), '-f', 'Vsync_fifo.mk', '-j2', *make_args]]
+            failure = None
+            attempted_commands = []
             for command in build_commands:
-                build = subprocess.run(command, capture_output=True, text=True, timeout=300)
+                attempted_commands.append(command)
+                try:
+                    build = subprocess.run(command, capture_output=True, text=True, timeout=300)
+                except (OSError, subprocess.TimeoutExpired) as error:
+                    failure = process_failure('build', error)
+                    break
                 if build.returncode:
-                    raise RuntimeError('Build failed: ' + (build.stdout + build.stderr)[-8000:])
+                    failure = dict(stage='build', type='NonzeroExit', exitCode=build.returncode,
+                                   message=(build.stdout + build.stderr)[-8000:])
+                    break
+            if failure:
+                results.append(dict(mode=mode, passed=False, exitCode=None, observations=[],
+                                    commands=attempted_commands, infrastructureFailure=failure))
+                if mode == 'baseline':
+                    not_run = [case[0] for case in cases[case_index + 1:]]
+                    break
+                continue
             exe = obj / 'Vsync_fifo'
             if not exe.exists():
                 exe = exe.with_suffix('.exe')
             coverage_path = folder / 'fifo_sva_coverage.dat'
             env = dict(os.environ, SAEL_COVERAGE_FILE=str(coverage_path)) if sva_coverage else None
-            proc = subprocess.run([str(exe)], cwd=folder, capture_output=True, text=True, timeout=60, env=env)
+            try:
+                proc = subprocess.run([str(exe)], cwd=folder, capture_output=True, text=True, timeout=60, env=env)
+            except (OSError, subprocess.TimeoutExpired) as error:
+                results.append(dict(mode=mode, passed=False, exitCode=None, observations=[],
+                                    commands=[*build_commands, [str(exe)]],
+                                    infrastructureFailure=process_failure('simulation', error)))
+                if mode == 'baseline':
+                    not_run = [case[0] for case in cases[case_index + 1:]]
+                    break
+                continue
             if sva_coverage:
                 coverage_report = antecedent_coverage(coverage_path)
             output = proc.stdout + proc.stderr
@@ -449,6 +497,11 @@ def run(verilator, make, make_args=(), sva=False, mutations=False, mutation_ids=
             if control_label:
                 result['expectedAssertion'] = control_label
             results.append(result)
+            # A failing reference makes every subsequent fault/control result
+            # uninterpretable. Keep the failure and identify the skipped cases.
+            if mode == 'baseline' and not passed:
+                not_run = [case[0] for case in cases[case_index + 1:]]
+                break
     if inputs != input_digests(sva) or basis != decision_basis():
         raise ValueError('FIFO inputs changed during execution; discard this run')
     report = dict(tool=version, versionComparison=version_comparison(version), oracleAudit=oracle_audit,
@@ -462,9 +515,11 @@ def run(verilator, make, make_args=(), sva=False, mutations=False, mutation_ids=
                 passed=all(r['passed'] for r in results))
     if sva_control_cases:
         report['svaControlCases'] = control_names
+    if not_run:
+        report['notRun'] = not_run
     if sva_coverage:
-        report['svaAntecedentCoverage'] = coverage_report
-        report['passed'] = report['passed'] and coverage_report['passed']
+        report['svaAntecedentCoverage'] = coverage_report or dict(passed=False, error='Simulation did not complete')
+        report['passed'] = report['passed'] and report['svaAntecedentCoverage']['passed']
     return report
 
 
