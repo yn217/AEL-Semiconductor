@@ -258,9 +258,39 @@ def rollback_databases(paths):
             raise BackupError("backup_digest_mismatch:" + p.name)
         _check_database(b)
         backups[p] = b
-    # Validate the complete set before replacing any database.
-    for p, b in backups.items():
-        shutil.copy2(b, p)
+    # Prepare both generations before changing any database. Each replacement
+    # is atomic on its own filesystem; retain recovery copies if reversal fails.
+    staged, current, swapped = {}, {}, []
+    keep_recovery = False
+    try:
+        for p, b in backups.items():
+            for mapping, source, suffix in ((staged, b, ".rollback"), (current, p, ".recovery")):
+                fd, name = tempfile.mkstemp(prefix=p.name + ".", suffix=suffix, dir=p.parent)
+                os.close(fd)
+                mapping[p] = Path(name)
+                _sqlite_copy(source, mapping[p])
+        _offline_paths(paths)
+        try:
+            for p in paths:
+                os.replace(staged[p], p)
+                swapped.append(p)
+        except BaseException:
+            errors = []
+            for p in reversed(swapped):
+                try:
+                    os.replace(current[p], p)
+                except OSError:
+                    errors.append(str(current[p]))
+            if errors:
+                keep_recovery = True
+                raise BackupError("recovery_required:" + ",".join(errors))
+            raise
+    finally:
+        for p in staged.values():
+            p.unlink(missing_ok=True)
+        if not keep_recovery:
+            for p in current.values():
+                p.unlink(missing_ok=True)
 
 
 def release_decision(checks, required_checks=()):

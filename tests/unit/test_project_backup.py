@@ -5,6 +5,7 @@ import tempfile
 import unittest
 from contextlib import closing
 from pathlib import Path
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 import project_backup as pb
@@ -113,6 +114,24 @@ class BackupTest(unittest.TestCase):
         (self.tmp / "c.db.bak").write_bytes(b"corrupt")
         self.assertEqual(self.code(pb.rollback_databases, [a, c]), "backup_digest_mismatch:c.db")
         self.assertEqual((ver(a), ver(c)), ((2, ["a", "b"]), (2, ["a", "b"])))
+
+    def test_rollback_swap_failure_restores_current_generation(self):
+        a, c = self.tmp / "a.db", self.tmp / "c.db"
+        mkdb(a); mkdb(c)
+        pb.migrate_databases([a, c], ADD_B, 2)
+        replace = pb.os.replace
+
+        def fail_second(source, target):
+            if Path(target) == c:
+                raise OSError("swap failed")
+            return replace(source, target)
+
+        with patch.object(pb.os, "replace", side_effect=fail_second):
+            with self.assertRaises(OSError):
+                pb.rollback_databases([a, c])
+        self.assertEqual((ver(a), ver(c)), ((2, ["a", "b"]), (2, ["a", "b"])))
+        self.assertFalse(list(self.tmp.glob("*.rollback")))
+        self.assertFalse(list(self.tmp.glob("*.recovery")))
 
     def test_release_requires_boolean_evidence_and_all_required_checks(self):
         decision = pb.release_decision({"a": "pass"}, required_checks=("a", "review"))
