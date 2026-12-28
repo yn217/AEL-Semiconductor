@@ -11,6 +11,22 @@ from sael.integration.eda_workbench_view import workbench_page
 
 
 class EdaWorkbenchTest(unittest.TestCase):
+    def test_sta_text_measurement_is_informational_even_in_current_run(self):
+        context = dict(scope="top", mode="normal", corner="ss", domain="clk", conditionsDigest="C")
+        constraint = dict(metric="sta_setup_path_slack", profiles=["P"], unit="ns", value=1, operator=">=", **context)
+        req = dict(id="REQ", kind="Requirement", edaConstraints=[constraint])
+        measurement = dict(id="STA-TXT-L000012", requirementId="REQ", metric="sta_setup_path_slack",
+                           method="measured", value=2, unit="ns", **context)
+        run = dict(id="R", runId="RUN", profileId="P", tool=dict(name="STA", version="1"),
+                   edaMeasurements=[measurement])
+        model = SimpleNamespace(profile="P", records={"REQ": req},
+                                by_kind={"Requirement": [req], "EvidenceRun": [run]}, runs={"R": "current"})
+        with patch("sael.integration.eda_workbench_view.eda_report.page", return_value={}):
+            view = workbench_page(model, "REQ")["adapterView"]
+        self.assertEqual(view["acquiredMetrics"], [])
+        self.assertEqual(view["evidence"][0]["comparisonStatus"], "informational")
+        self.assertEqual(view["evidence"][0]["capability"], "unsupported")
+
     def test_run_summary_is_bounded_with_exact_omitted_count(self):
         runs = [dict(id=f"R{i}", runId=f"RUN{i}", profileId="P", tool={}, edaMeasurements=[])
                 for i in range(125)]

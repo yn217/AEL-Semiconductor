@@ -21,13 +21,17 @@ def workbench_page(model, requirement=None, offset=0):
             continue
         state = getattr(model, "runs", {}).get(run["id"], "unknown")
         tool = run.get("tool") or {}
-        capability = eda_capability.classify(tool.get("name"), tool.get("version"), "ael-eda-csv", "1")
-        metrics, scopes = set(), set()
+        metrics, scopes, formats = set(), set(), {}
         has_measurements = False
         for measurement in run.get("edaMeasurements", []):
             if requirement and measurement["requirementId"] != requirement:
                 continue
             has_measurements = True
+            format_id = ("sta-fixed-slack" if eda_report.is_sta_text_measurement_id(measurement.get("id"))
+                         else "ael-eda-csv")
+            if format_id not in formats:
+                formats[format_id] = eda_capability.classify(tool.get("name"), tool.get("version"), format_id, "1")
+            capability = formats[format_id]
             if measurement.get("scope"):
                 scopes.add(measurement["scope"])
             req_id = measurement.get("requirementId")
@@ -53,6 +57,9 @@ def workbench_page(model, requirement=None, offset=0):
             continue
         run_count += 1
         if len(runs) < 100:
+            capability = (next(iter(formats.values())) if len(formats) == 1 else
+                          dict(status="mixed", formats=sorted(formats)) if formats else
+                          eda_capability.classify(tool.get("name"), tool.get("version"), "ael-eda-csv", "1"))
             runs.append(dict(runId=run["runId"], tool={k: tool.get(k) for k in ("name", "version")},
                              state=state, scopes=sorted(scopes), acquiredMetrics=sorted(metrics), capability=capability))
     missing = {c["metric"] for i, (_, c) in enumerate(constraints) if i not in satisfied}

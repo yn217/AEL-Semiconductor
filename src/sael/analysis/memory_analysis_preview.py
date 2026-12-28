@@ -11,18 +11,24 @@ _RELATIONS = {'same': core.SAME, 'same_address': core.SAME,
 
 
 def preview_memory(records, memory_id, *, snapshot_id, profile_id, accesses=(), pre=None,
-                   previous_output=None, common_edge=False, priority_scopes=None):
+                   previous_output=None, common_edge=False, priority_scopes=None, bank_policy=None):
     """Analyze explicitly supplied accesses. Unknown vocabulary is never guessed.
 
     A missing write priority is retained as a diagnostic while the remaining
     valid structure is analyzed. Results are candidate expectations only.
     Optional priority_scopes binds a rule ID to a separately anchored bit or
     port priority scope without changing the candidate record contract.
+    An optional bank_policy declares simultaneous per-bank capacity and priority.
     """
     if not snapshot_id or not profile_id:
         return dict(status='unknown', reason='scope_undefined')
     if priority_scopes is not None and not isinstance(priority_scopes, dict):
         raise ValueError('priority_scopes must map rule IDs to scoped policies')
+    if bank_policy is not None:
+        if not isinstance(bank_policy, dict) or not bank_policy.get('snapshotId') or not bank_policy.get('profileId'):
+            return dict(status='unknown', reason='bank_policy_scope_undefined')
+        if (bank_policy['snapshotId'], bank_policy['profileId']) != (snapshot_id, profile_id):
+            return dict(status='stale', reason='bank_policy_scope_mismatch')
     records = list(records)
     accepted, problems = load_memory_candidate(records, snapshot=snapshot_id, profile=profile_id)
     if any(p['code'] != 'PRIORITY_MISSING' for p in problems):
@@ -70,14 +76,21 @@ def preview_memory(records, memory_id, *, snapshot_id, profile_id, accesses=(), 
         model['collisionRules'].append(rule)
     accesses = list(accesses)
     try:
-        cycle = core.expected_cycle(model, pre or {}, accesses, previous_output, snapshot_id, profile_id)
+        arbitration = None
+        if bank_policy is not None:
+            cycle, arbitration = core.expected_arbitrated_cycle(model, pre or {}, accesses, bank_policy,
+                                                                previous_output, snapshot_id, profile_id)
+        else:
+            cycle = core.expected_cycle(model, pre or {}, accesses, previous_output, snapshot_id, profile_id)
         timing, checked = [], []
-        for a in accesses:
+        for index, a in enumerate(accesses):
             port = port_map[a['port']]
+            disposition = arbitration['requests'][index]['status'] if arbitration else 'assumed'
             checked.append(dict(port=a['port'], address=core.check_address(model, a.get('address')),
                                 bankRow=core.bank_row(model, a.get('address')),
+                                disposition=disposition,
                                 mask=core.check_mask(model, port, a.get('mask')) if a['op'] == 'write' else None))
-            if a['op'] == 'read':
+            if a['op'] == 'read' and disposition in ('accepted', 'assumed'):
                 timing.append(dict(port=a['port'], **core.read_timing(
                     a.get('acceptCycle'), port_map[a['port']]['readLatency'], a.get('consumeCycle'))))
         pairs = []
@@ -101,4 +114,5 @@ def preview_memory(records, memory_id, *, snapshot_id, profile_id, accesses=(), 
     return dict(status='candidate', snapshotId=snapshot_id, profileId=profile_id, memoryId=memory_id,
                 diagnostics=problems, unresolvedRules=unresolved, structural=core.check_memory(model),
                 portCombinations=core.port_combinations(model), accesses=checked, pairs=pairs, readTiming=timing,
-                cycle=cycle, priorityScopeEvidence=scope_evidence, reviewState='candidate', behaviorVerified=False)
+                cycle=cycle, priorityScopeEvidence=scope_evidence, bankArbitration=arbitration,
+                reviewState='candidate', behaviorVerified=False)

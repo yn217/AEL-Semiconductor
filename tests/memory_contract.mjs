@@ -41,6 +41,15 @@ const item = {
     {source: 'macro', kind: 'memory', key: 3, expected: {state: 'value', value: 52}, observed: 9, status: 'bogus'}],
   notes: [{kind: 'read_result_missing'}]}
 const log = []
+root = new Node('div')
+const bankItem = {...item, bankArbitration: {capacityPerBank: 1, requests: [
+  {port: 'r0', bank: 0, status: 'accepted'}, {port: 'w0', bank: 0, status: 'rejected', reason: 'bank_capacity_priority'}]}}
+renderMemoryContract(root, {status: 'available', items: [bankItem]}, ctx, () => {})
+assert.deepEqual(root.all().filter(n => n.attrs['data-port'] && n.attrs['data-state']).slice(0, 2)
+  .map(n => n.attrs['data-state']), ['accepted', 'rejected'])
+root = new Node('div')
+renderMemoryContract(root, {status: 'available', items: [bankItem]}, {...ctx, snapshot: 'OLD'}, () => {})
+assert.equal(root.all().filter(n => n.attrs['data-table'] === 'bank-arbitration').length, 0)
 const selected = []
 root = new Node('div')
 renderMemoryContract(root, {status: 'available', items: [item]}, ctx, s => selected.push(s), log)

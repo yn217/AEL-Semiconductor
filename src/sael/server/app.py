@@ -4212,6 +4212,26 @@ class Handler(BaseHTTPRequestHandler):
             if request_url.query:
                 return self.error(400, "Invalid verification waiver query")
             return self.send(encode(dict(state="ready", **verification_waiver_view.read_view(model))))
+        sta_preview = re.fullmatch(r"/api/v1/sta-cdc-preview/([a-f0-9]{64})/([A-Z][A-Z0-9_-]*)", request_url.path)
+        if sta_preview:
+            from sael.integration.sta_cdc_preview import preview
+            model = next((m for m in versions if m.snapshot_id == sta_preview[1]), None)
+            if not model:
+                return self.error(409, "Reload the snapshot")
+            source = model.sources.get(sta_preview[2])
+            if not source or model.records[sta_preview[2]].get("artifactKind") not in ("log", "other"):
+                return self.error(404, "Registered report not found")
+            try:
+                pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=8)
+                if len(dict(pairs)) != len(pairs):
+                    raise ValueError("Duplicate report parameters")
+                with self.open_source(source) as stream:
+                    result = preview(model, sta_preview[2], stream, dict(pairs))
+                return self.send(encode(result))
+            except (Changed, OSError):
+                return self.error(409, "Report changed or unavailable")
+            except (ValueError, UnicodeError) as exc:
+                return self.error(400, str(exc))
         diag = re.fullmatch(r"/api/v1/eda-diagnostics/([a-f0-9]{64})", request_url.path)
         if diag:
             import sael.core.eda_report as eda_report
@@ -6332,7 +6352,8 @@ class Handler(BaseHTTPRequestHandler):
                 try:
                     items = [memory_contract.comparison_payload(
                         c["memory"], c.get("pre", {}), c.get("accesses", []), c.get("observations", {}),
-                        model.snapshot_id, c.get("profile"), c.get("previousOutput")) for c in cases]
+                        model.snapshot_id, c.get("profile"), c.get("previousOutput"),
+                        bank_policy=c.get("bankPolicy")) for c in cases]
                 except (ValueError, KeyError, TypeError) as error:
                     return self.send(encode(dict(snapshotId=model.snapshot_id, data=dict(
                         status="unknown", items=[], total=0, reason="memory contract data is invalid: %s" % error))))

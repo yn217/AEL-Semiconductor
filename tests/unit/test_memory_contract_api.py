@@ -118,6 +118,18 @@ class ApiTest(unittest.TestCase):
         self.assertEqual(data['items'][0]['snapshot'], self.model.snapshot_id)
         self.assertEqual(data['items'][0]['reads'][0]['state'], 'unknown')
 
+    def test_bank_arbitration_reaches_comparison_api(self):
+        policy = dict(snapshotId=self.model.snapshot_id, profileId='P1', capacityPerBank=1,
+                      priority=['r0', 'w0'], sourceAnchors=['BANK-RULE'])
+        self.model.memory_contract_cases = [dict(memory=dict(MEM, bankCount=1), pre={3: 0x12},
+            accesses=ACCESSES, profile='P1', bankPolicy=policy)]
+        status, body = self.get(snapshot=self.model.snapshot_id)
+        self.assertEqual(status, 200)
+        item = body['data']['items'][0]
+        self.assertEqual([r['status'] for r in item['bankArbitration']['requests']], ['rejected', 'accepted'])
+        self.assertEqual(item['post'][0]['value'], 0x12)
+        self.assertIn('BANK-RULE', item['anchorRefs'])
+
     def test_invalid_case_data_is_unknown_not_an_error_value(self):
         self.model.memory_contract_cases = [dict(memory=dict(MEM, depth=0), accesses=[])]
         status, body = self.get(snapshot=self.model.snapshot_id)

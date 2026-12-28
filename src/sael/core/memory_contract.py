@@ -311,6 +311,64 @@ def _collision_domain(group, ports):
     return 'different' if len(set(domains)) > 1 else 'same'
 
 
+def arbitrate_banks(memory, accesses, policy):
+    """Evaluate an explicit per-bank simultaneous-access capacity rule.
+
+    Each request consumes one slot. Priority lists ports highest first. The
+    caller must bind the policy to its specification scope before use.
+    No common edge is assumed for requests from different clock domains.
+    """
+    _check_memory(memory)
+    accesses = list(accesses)
+    _need(isinstance(policy, dict) and _is_int(policy.get('capacityPerBank'))
+          and policy['capacityPerBank'] > 0, 'Positive bank capacity required')
+    anchors = policy.get('sourceAnchors')
+    _need(isinstance(anchors, list) and anchors and all(isinstance(a, str) and a for a in anchors),
+          'Bank capacity requires source anchors')
+    priority = policy.get('priority')
+    if priority is not None:
+        _need(isinstance(priority, list) and all(isinstance(p, str) for p in priority)
+              and len(set(priority)) == len(priority), 'Priority must list distinct ports')
+    ports = {p['id']: p for p in memory['ports']}
+    _need(priority is None or set(priority) <= set(ports), 'Priority names an unknown port')
+    cycles = {a['acceptCycle'] for a in accesses if isinstance(a, dict) and 'acceptCycle' in a
+              and _is_int(a['acceptCycle'])}
+    _need(len(cycles) <= 1, 'Bank arbitration requires one simultaneous cycle')
+    rows, groups = [], {}
+    for index, access in enumerate(accesses):
+        _need(isinstance(access, dict) and access.get('port') in ports, 'Access needs a known port')
+        bank = bank_row(memory, access.get('address'))
+        row = dict(index=index, port=access['port'], bank=bank.get('bank'), status='unknown', reason=None)
+        rows.append(row)
+        if bank['status'] != 'ok':
+            row['reason'] = 'bank_mapping_unknown'
+        else:
+            groups.setdefault(bank['bank'], []).append((row, access))
+    for bank, group in groups.items():
+        requests = [a for _, a in group]
+        ids = [a['port'] for a in requests]
+        domain = _collision_domain(requests, ports)
+        if len(set(ids)) != len(ids):
+            reason = 'duplicate_port_request'
+        elif len(group) > 1 and domain != 'same':
+            reason = 'cross_domain_timing_undefined' if domain == 'different' else 'clock_domain_unknown'
+        elif len(group) <= policy['capacityPerBank']:
+            for row, _ in group:
+                row['status'] = 'accepted'
+            continue
+        elif priority is None or not set(ids) <= set(priority):
+            reason = 'bank_priority_missing'
+        else:
+            winners = set(sorted(ids, key=priority.index)[:policy['capacityPerBank']])
+            for row, _ in group:
+                row['status'] = 'accepted' if row['port'] in winners else 'rejected'
+                row['reason'] = 'bank_capacity_priority'
+            continue
+        for row, _ in group:
+            row['reason'] = reason
+    return dict(requests=rows, sourceAnchors=list(anchors), capacityPerBank=policy['capacityPerBank'])
+
+
 def expected_cycle(memory, pre, accesses, previous_output=None, snapshot=None, profile=None):
     """Expected post memory and read responses of one cycle from the spec rules; `unknown` where the spec is silent.
 
@@ -447,6 +505,30 @@ def expected_cycle(memory, pre, accesses, previous_output=None, snapshot=None, p
     return dict(post=post, reads=reads, notes=notes)
 
 
+def expected_arbitrated_cycle(memory, pre, accesses, policy, previous_output=None, snapshot=None, profile=None):
+    """Apply a scoped bank policy before evaluating accepted memory operations."""
+    _need(isinstance(policy, dict) and snapshot and profile and
+          (policy.get('snapshotId'), policy.get('profileId')) == (snapshot, profile), 'Bank policy scope mismatch')
+    accesses = list(accesses)
+    # Validate every proposed request, including ones arbitration may reject.
+    expected_cycle(memory, pre, accesses, previous_output, snapshot, profile)
+    arbitration = arbitrate_banks(memory, accesses, policy)
+    decisions = arbitration['requests']
+    accepted = [accesses[d['index']] for d in decisions if d['status'] == 'accepted']
+    cycle = expected_cycle(memory, pre, accepted, previous_output, snapshot, profile)
+    uncertain = [accesses[d['index']] for d in decisions if d['status'] == 'unknown']
+    write_addresses = {a['address'] for a in accesses if a['op'] == 'write'}
+    for address in {a['address'] for a in uncertain} & write_addresses:
+        cycle['post'][address] = ('unknown', 'bank arbitration not determined')
+    for access in uncertain:
+        if access['op'] == 'read':
+            cycle['reads'][access['port']] = ('unknown', 'bank arbitration not determined')
+    if uncertain:
+        cycle['notes'].append(dict(kind='bank_arbitration_unknown', ports=sorted({a['port'] for a in uncertain}),
+                                   anchors=arbitration['sourceAnchors']))
+    return cycle, arbitration
+
+
 def _judge(expected, observed):
     if observed is None:
         return 'not_observed'
@@ -484,17 +566,23 @@ def _expectation(pair):
                 reason=pair[1] if pair[0] != 'value' else None)
 
 
-def comparison_payload(memory, pre, accesses, observations, snapshot, profile, previous_output=None, verification=None):
+def comparison_payload(memory, pre, accesses, observations, snapshot, profile, previous_output=None, verification=None,
+                       bank_policy=None):
     """Read-API payload for the viewer: port combinations, pre/post memory, read responses and spec/macro/RTL verdicts."""
-    cycle = expected_cycle(memory, pre, accesses, previous_output, snapshot, profile)
+    arbitration = None
+    if bank_policy is None:
+        cycle = expected_cycle(memory, pre, accesses, previous_output, snapshot, profile)
+    else:
+        cycle, arbitration = expected_arbitrated_cycle(memory, pre, accesses, bank_policy, previous_output, snapshot, profile)
     compared = compare_views(memory, cycle, observations, snapshot, profile)
     from sael.core.hardware_verification_trace import trace_payload
     return dict(
-        snapshot=snapshot, profile=profile,
+        snapshot=snapshot, profile=profile, bankArbitration=arbitration,
         verificationTrace=trace_payload(verification, snapshot, profile),
         portCombinations=port_combinations(memory),
         pre=[dict(address=a, value=v) for a, v in sorted(pre.items())],
         post=[dict(address=a, **_expectation(p)) for a, p in sorted(cycle['post'].items())],
         reads=[dict(port=k, **_expectation(p)) for k, p in sorted(cycle['reads'].items(), key=lambda kv: str(kv[0]))],
         rows=[dict(r, expected=_expectation(r['expected'])) for r in compared['rows']],
-        notes=cycle['notes'], anchorRefs=list(memory.get('sourceAnchors') or []))
+        notes=cycle['notes'], anchorRefs=list(dict.fromkeys(list(memory.get('sourceAnchors') or []) +
+            (arbitration['sourceAnchors'] if arbitration else []))))

@@ -711,6 +711,12 @@ dialog input[type=search]{writing-mode:horizontal-tb;appearance:auto;width:100%;
 .eda-dialog header button { margin-left: auto; }
 .eda-dialog [data-rows] article { border: 1px solid var(--line); border-radius: 6px; padding: 10px; margin: 8px 0; }
 .eda-dialog article pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+.eda-dialog [data-sta] fieldset { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px; border: 1px solid var(--line); border-radius: 6px; }
+.eda-dialog [data-sta] label { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.eda-dialog [data-sta] label input, .eda-dialog [data-sta] label select { box-sizing: border-box; width: 100%; min-width: 0; }
+.eda-dialog [data-sta] [data-sta-open] { justify-self: start; }
+.eda-dialog [data-sta-rows] article { border: 1px solid var(--line); border-radius: 6px; padding: 10px; margin: 8px 0; overflow-wrap: anywhere; }
+@media (max-width: 540px) { .eda-dialog [data-sta] fieldset { grid-template-columns: minmax(0, 1fr); } }
 .uvm-dialog { width: min(850px, 94vw); max-height: 80vh; overflow: auto; padding: 16px; }
 .uvm-dialog header, .uvm-controls, .uvm-dialog nav { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
 .uvm-dialog header button { margin-left: auto; }

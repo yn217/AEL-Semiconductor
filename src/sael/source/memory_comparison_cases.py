@@ -44,7 +44,7 @@ def load_reviewed_memory_cases(root, relative_path, *, snapshot, profile, review
         raise ValueError("Invalid or stale memory case bundle")
     catalog, seen, cases = set(anchor_ids), set(), []
     for case in bundle["cases"]:
-        if not isinstance(case, dict) or set(case) - {"id", "memory", "pre", "accesses", "observations", "previousOutput"}:
+        if not isinstance(case, dict) or set(case) - {"id", "memory", "pre", "accesses", "observations", "previousOutput", "bankPolicy"}:
             raise ValueError("Invalid memory case")
         cid = case.get("id")
         if not isinstance(cid, str) or not cid.strip() or cid in seen:
@@ -62,12 +62,19 @@ def load_reviewed_memory_cases(root, relative_path, *, snapshot, profile, review
             refs = source.get("sourceAnchors") if isinstance(source, dict) else None
             if (not isinstance(refs, list) or not refs or any(not isinstance(r, str) or r not in catalog for r in refs)):
                 raise ValueError("Unresolved memory source anchor: " + cid)
+        bank_policy = case.get("bankPolicy")
+        if bank_policy is not None:
+            refs = bank_policy.get("sourceAnchors") if isinstance(bank_policy, dict) else None
+            if (not isinstance(refs, list) or not refs
+                    or any(not isinstance(r, str) or r not in catalog for r in refs)):
+                raise ValueError("Unresolved bank policy anchor: " + cid)
         pre = _addresses(case.get("pre", {}))
         observations = case.get("observations", {})
         if not isinstance(observations, dict):
             raise ValueError("Observations must be an object")
         # The Core checks observation scope and reports stale evidence.
         accesses = case.get("accesses", [])
-        comparison_payload(memory, pre, accesses, observations, snapshot, profile, case.get("previousOutput"))
+        comparison_payload(memory, pre, accesses, observations, snapshot, profile, case.get("previousOutput"),
+                           bank_policy=bank_policy)
         cases.append(dict(case, pre=pre, accesses=accesses, observations=observations, profile=profile))
     return cases

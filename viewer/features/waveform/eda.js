@@ -12,6 +12,16 @@ export function setupEda(snapshot,requirement,files,trigger=null){
     '<details><summary>SDC 制約一覧</summary><select data-sdc aria-label="SDC ファイル"></select>'+
     '<button data-sdc-open>静的解析</button><p data-sdc-status role="status"></p><div data-sdc-rows></div>'+
     '<nav><button data-sdc-prev>前へ</button><button data-sdc-next>次へ</button></nav></details>'+
+    '<details data-sta><summary>STA / CDC 原報告プレビュー</summary>'+
+    '<p>登録済み報告の固定形式を読取専用で解析します。実行・承認は未確認です。</p>'+
+    '<fieldset><legend>報告の条件</legend><label>報告 <select data-sta-file></select></label> '+
+    '<label>形式 <select data-sta-format><option value="primetime-slack-subset">STA path slack</option><option value="cdc-rule-subset">CDC rule</option></select></label> '+
+    '<label>ツール <input data-sta-tool maxlength="128"></label> <label>版 <input data-sta-version maxlength="128"></label> '+
+    '<label>条件ダイジェスト <input data-sta-digest maxlength="64" placeholder="SHA-256"></label> '+
+    '<label>時間単位 <select data-sta-unit><option value="">未指定</option><option>ns</option><option>ps</option><option>fs</option><option>us</option><option>ms</option><option>s</option></select></label> '+
+    '<label>モード <input data-sta-mode maxlength="128"></label> <label>コーナー <input data-sta-corner maxlength="128"></label> '+
+    '<button data-sta-open>プレビュー</button></fieldset><p data-sta-status role="status"></p><div data-sta-rows></div>'+
+    '<nav><button data-sta-prev>前へ</button><button data-sta-next>次へ</button></nav></details>'+
     '<details data-diagnostics><summary>EDA 診断 / SARIF</summary><select data-category aria-label="診断分類">'+
     '<option value="">全分類</option><option>lint</option><option>cdc</option><option>rdc</option>'+
     '<option>sta</option><option>power</option><option>other</option></select>'+
@@ -23,7 +33,52 @@ export function setupEda(snapshot,requirement,files,trigger=null){
   const $=key=>dialog.querySelector('[data-'+key+']')
   let offset=0,next=null,ticket=0,sdcTicket=0,sdcOffset=0,sdcNext=null,sdcTimer=null
   let diagTicket=0,diagOffset=0,diagNext=null
+  let staTicket=0,staOffset=0,staNext=null
   function node(tag,text){const n=document.createElement(tag);n.textContent=text;return n}
+  for(const file of files.filter(f=>['log','other'].includes(f.artifactKind))){
+    const option=node('option',file.path);option.value=file.id;$('sta-file').append(option)
+  }
+  $('sta-open').disabled=!$('sta-file').value
+  async function loadSta(start=0){
+    const t=++staTicket;staOffset=start
+    const params=new URLSearchParams({format:$('sta-format').value,tool:$('sta-tool').value.trim(),
+      toolVersion:$('sta-version').value.trim(),conditionsDigest:$('sta-digest').value.trim(),offset:String(start)})
+    for(const [key,field] of [['timeUnit','unit'],['mode','mode'],['corner','corner']]){
+      const value=$('sta-'+field).value.trim();if(value)params.set(key,value)
+    }
+    $('sta-status').textContent='解析中…';$('sta-rows').replaceChildren()
+    $('sta-prev').disabled=true;$('sta-next').disabled=true;staNext=null
+    try{
+      const response=await fetch('/api/v1/sta-cdc-preview/'+snapshot.snapshotId+'/'+$('sta-file').value+'?'+params,
+        {headers:{'X-SAEL-Session':snapshot.session||''}})
+      if(!response.ok)throw Error('報告を取得できません。条件と原文の版を確認してください。')
+      const data=await response.json();if(t!==staTicket||!dialog.open)return
+      staNext=data.nextOffset
+      $('sta-status').textContent=data.total+' 件 · '+data.status+' · 未解析行 '+data.unsupportedLineCount+' 件 · 実行未確認'
+      $('sta-prev').disabled=!start;$('sta-next').disabled=staNext===null
+      for(const row of data.items){
+        const card=node('article','')
+        card.append(node('strong','L'+row.startLine+'–'+row.endLine+' · '+(row.complete?'項目あり':'不足項目あり')))
+        const fields=Object.entries(row.fieldLines).map(([key,line])=>key+' '+(row[key]??'')+' (L'+line+')')
+        if(row.waiver)fields.push('waiver '+row.waiver.state+' '+(row.waiver.id||''))
+        card.append(node('p',fields.join(' · ')))
+        if(row.missingFields.length)card.append(node('p','不足 '+row.missingFields.join(' · ')))
+        const source=node('button','報告原文 L'+row.startLine),quote=node('pre')
+        source.onclick=async()=>{
+          try{
+            const response=await fetch('/api/lines/'+data.artifactId+'/'+data.metadata.sha256+'/'+row.startLine,
+              {headers:{'X-SAEL-Session':snapshot.session||''}})
+            if(!response.ok)throw Error()
+            quote.textContent=(await response.json())[0]||''
+          }catch{quote.textContent='原文を取得できません。'}
+        }
+        card.append(source,quote);$('sta-rows').append(card)
+      }
+    }catch(e){if(t===staTicket)$('sta-status').textContent=e.message}
+  }
+  $('sta-open').onclick=()=>loadSta()
+  $('sta-prev').onclick=()=>loadSta(Math.max(0,staOffset-100))
+  $('sta-next').onclick=()=>{if(staNext!==null)loadSta(staNext)}
   async function loadDiagnostics(start=0){
     const t=++diagTicket;diagOffset=start
     const params=new URLSearchParams({offset:String(start)})
@@ -123,7 +178,7 @@ export function setupEda(snapshot,requirement,files,trigger=null){
   }
   button.onclick=()=>{$('req').value=requirement()||'';dialog.showModal();load()}
   $('close').onclick=()=>dialog.close()
-  dialog.onclose=()=>{ticket++;sdcTicket++;diagTicket++;clearTimeout(sdcTimer)}
+  dialog.onclose=()=>{ticket++;sdcTicket++;diagTicket++;staTicket++;clearTimeout(sdcTimer)}
   dialog.querySelector('form').onsubmit=e=>{e.preventDefault();load()}
   $('prev').onclick=()=>load(Math.max(0,offset-100))
   $('next').onclick=()=>{if(next!==null)load(next)}
