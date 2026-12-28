@@ -19,4 +19,8 @@ assert.equal(v.links[0].state.acceptAllowed,'unknown');assert.equal(v.links[0].l
 const av=c.buildChipletView({snapshot:'s',profile:'p',links:[{id:'L1',sourceAnchorRefs:['A1'],rtlAnchorRefs:['R1']},{id:'L2',sourceAnchorRefs:[]}]},{snapshot:'s',profile:'p'}).links
 assert.deepEqual(av[0].sourceAnchorRefs,['A1']);assert.deepEqual(av[0].rtlAnchorRefs,['R1'])
 assert.equal(av[1].sourceAnchorRefs,U);assert.equal(av[1].rtlAnchorRefs,U)
+assert.equal(c.shownValue(0),'0');assert.equal(c.shownValue(false),'false');assert.equal(c.shownValue(undefined),U);assert.equal(c.shownValue(null),U)
+assert.equal(c.shownValue({a:1}),'{"a":1}')
+assert.deepEqual(c.logPair({id:1,left:{value:0},right:{value:''}}),{left:'0',right:''})
+assert.deepEqual(c.logPair({id:2,left:{value:'b'},right:null}),{left:'b',right:U})
 console.log('chiplet_contract ok')

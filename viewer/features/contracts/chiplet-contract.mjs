@@ -46,6 +46,36 @@ export function buildChipletView(payload,pin){
   return {pin:pinCheck(payload,pin),dies:buildDieTree(payload?.dies),links,logs:payload?.logs||[],exploration:payload?.exploration}
 }
 
+export function shownValue(v){return v===undefined||v===null?UNKNOWN:typeof v==='object'?JSON.stringify(v):String(v)}
+
+export function logPair(row){return {left:shownValue(row.left?.value),right:shownValue(row.right?.value)}}
+
+function table(head,rows){
+  const t=document.createElement('table'),thead=document.createElement('tr'),body=document.createElement('tbody')
+  for(const h of head){const th=document.createElement('th');th.textContent=h;thead.append(th)}
+  t.append(thead,body)
+  for(const {attrs,cells} of rows){
+    const tr=document.createElement('tr');Object.assign(tr.dataset,attrs)
+    for(const c of cells){const td=document.createElement('td');td.textContent=shownValue(c);tr.append(td)}
+    body.append(tr)
+  }
+  return t
+}
+
+function drawContractTable(link){
+  const t=table(['項目','a','b','結果'],link.contract.rows.map(r=>({attrs:{ccContractField:r.field,ccContractResult:shownValue(r.result)},
+    cells:[r.field,r.a,r.b,r.result]})))
+  t.dataset.ccContract=link.id
+  return t
+}
+
+function drawLaneTable(link){
+  const t=table(['lane','width','status','repairMapping'],link.lanes.rows.map(r=>({attrs:{ccLane:shownValue(r.id),ccLaneStatus:shownValue(r.status)},
+    cells:[r.id,r.width,r.status,r.repairMapping]})))
+  t.dataset.ccLanes=link.id
+  return t
+}
+
 export function setupChipletContract(button,{request,snapshot,profileId,jump}){
   const dialog=document.createElement('dialog')
   dialog.id='chiplet-contract-view';dialog.className='decision-preview';dialog.setAttribute('aria-label','Chiplet契約')
@@ -58,7 +88,7 @@ export function setupChipletContract(button,{request,snapshot,profileId,jump}){
   const log=[];dialog.dataset.ccLog='[]'
   const record=e=>{log.push(e);dialog.dataset.ccLog=JSON.stringify(log)}
   const clear=()=>{for(const s of ['[data-cc-dies]','[data-cc-links]','[data-cc-logs]','[data-cc-exploration]'])q(s).replaceChildren()}
-  const text=v=>v===undefined||v===null?UNKNOWN:String(v)
+  const text=shownValue
   function draw(view){
     clear()
     const tree=view.dies
@@ -87,7 +117,9 @@ export function setupChipletContract(button,{request,snapshot,profileId,jump}){
         }
         record({select:'link',id:l.id,sourceAnchorRefs:l.sourceAnchorRefs,rtlAnchorRefs:l.rtlAnchorRefs})
       })
-      q('[data-cc-links]').append(b)
+      const box=document.createElement('section');box.dataset.ccLinkBox=l.id
+      box.append(b,drawContractTable(l),drawLaneTable(l))
+      q('[data-cc-links]').append(box)
     }
     const plan=view.exploration
     if(plan){
@@ -99,7 +131,9 @@ export function setupChipletContract(button,{request,snapshot,profileId,jump}){
       }
     }
     for(const r of view.logs){
-      const p=document.createElement('p');p.dataset.ccLogRow=r.id;p.dataset.ccLogResult=r.result;p.textContent=`${r.id} ${r.result}`
+      const {left,right}=logPair(r),p=document.createElement('p')
+      p.dataset.ccLogRow=text(r.id);p.dataset.ccLogResult=text(r.result);p.dataset.ccLogLeft=left;p.dataset.ccLogRight=right
+      p.textContent=`${text(r.id)} 左: ${left} / 右: ${right} → ${text(r.result)}`
       q('[data-cc-logs]').append(p)
     }
   }

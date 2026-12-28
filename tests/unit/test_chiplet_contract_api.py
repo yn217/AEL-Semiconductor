@@ -77,6 +77,17 @@ class Judgement(unittest.TestCase):
                               [dict(id=1, value="a"), dict(id=3, value="c"), dict(id=4, value="y")])
         self.assertEqual([r["result"] for r in out], ["match", "missing-right", "mismatch", "missing-left"])
 
+    def test_log_evidence_from_another_version_is_stale_not_match(self):
+        same = cv.compare_logs([dict(id=1, value="a", snapshot="S1", profile="P1")],
+                               [dict(id=1, value="a", snapshot="S1", profile="P1")], "S1", "P1")
+        self.assertEqual(same[0]["result"], "match")
+        old = cv.compare_logs([dict(id=1, value="a", snapshot="S0", profile="P1")],
+                              [dict(id=1, value="a", snapshot="S1", profile="P1")], "S1", "P1")
+        self.assertEqual(old[0]["result"], "stale")
+        other_profile = cv.compare_logs([dict(id=2, value="b")], [dict(id=2, value="b", profile="P0")], "S1", "P1")
+        self.assertEqual(other_profile[0]["result"], "stale")
+        self.assertEqual(cv.compare_logs([dict(id=3, value="c")], [])[0]["result"], "missing-right")
+
     def test_build_view_requires_pin(self):
         with self.assertRaises(ValueError):
             cv.build_view({}, "", "p")

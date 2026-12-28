@@ -63,6 +63,12 @@ async function run() {
     assert.match(await view.locator('[data-cc-link="L2"]').textContent(), /unknown/)
     const logs = await view.locator('[data-cc-log-row]').evaluateAll(els => els.map(e => [e.dataset.ccLogRow, e.dataset.ccLogResult]))
     assert.deepEqual(logs, [['1', 'match'], ['2', 'missing-right'], ['3', 'missing-left']])
+    assert.equal(await view.locator('[data-cc-log-row="1"]').getAttribute('data-cc-log-left'), 'a')
+    assert.equal(await view.locator('[data-cc-log-row="1"]').getAttribute('data-cc-log-right'), 'a')
+    assert.equal(await view.locator('[data-cc-log-row="3"]').getAttribute('data-cc-log-left'), 'unknown')
+    assert.match(await view.locator('[data-cc-contract="L1"] [data-cc-contract-field="creditUnit"]').textContent(), /4.*8/)
+    const lanes = await view.locator('[data-cc-lanes="L1"] [data-cc-lane-status]').evaluateAll(els => els.map(e => [e.dataset.ccLane, e.dataset.ccLaneStatus]))
+    assert.deepEqual(lanes, [['l0', 'ok'], ['l1', 'failed']])
 
     await act(view.locator('[data-cc-link="L1"]'))
     assert.equal(await view.getAttribute('data-cc-selected'), 'link:L1')

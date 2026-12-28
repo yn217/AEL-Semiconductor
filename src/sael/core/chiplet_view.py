@@ -59,8 +59,14 @@ def lane_table(link):
     return dict(linkId=link.get("id"), rows=rows, totalWidth=total, degraded=degraded)
 
 
-def compare_logs(left, right):
+def compare_logs(left, right, snapshot=None, profile=None):
     # Duplicate IDs cannot be paired uniquely, and absent values cannot match.
+    # Evidence recorded for another snapshot/profile is shown as 'stale', never as a current match.
+    def stale(e):
+        if snapshot is not None and "snapshot" in e and e["snapshot"] != snapshot:
+            return True
+        return profile is not None and "profile" in e and e["profile"] != profile
+
     def index(log):
         out = {}
         for entry in log or []:
@@ -78,15 +84,17 @@ def compare_logs(left, right):
         seen.add(e.get("id"))
         uncertain = e.get("id") is None or len(left_by.get(e.get("id"), [])) > 1 or len(matches) > 1
         uncertain |= o is not None and ("value" not in e or "value" not in o)
+        is_stale = stale(e) or (o is not None and stale(o))
         rows.append(dict(id=e.get("id"), left=e, right=o,
-                         result=UNKNOWN if uncertain else "missing-right" if o is None else
+                         result=UNKNOWN if uncertain else "stale" if is_stale else "missing-right" if o is None else
                          ("match" if type(e["value"]) is type(o["value"]) and e["value"] == o["value"] else "mismatch")))
     for e in right or []:
         if not isinstance(e, dict):
             continue
         if e.get("id") not in seen:
             rows.append(dict(id=e.get("id"), left=None, right=e,
-                             result=UNKNOWN if e.get("id") is None or len(right_by.get(e.get("id"), [])) > 1 else "missing-left"))
+                             result=UNKNOWN if e.get("id") is None or len(right_by.get(e.get("id"), [])) > 1 else
+                             "stale" if stale(e) else "missing-left"))
     return rows
 
 
@@ -114,7 +122,7 @@ def build_view(data, snapshot, profile):
         contract = dict(profileId=profile, snapshotId=snapshot, links=plan.get("links", []))
         exploration = explore(contract, plan.get("obligations", []), plan.get("registrations"), plan.get("exclusions"))
     return dict(snapshot=snapshot, profile=profile, dies=data.get("dies") or [], links=links,
-                logs=compare_logs(logs.get("left"), logs.get("right")), exploration=exploration)
+                logs=compare_logs(logs.get("left"), logs.get("right"), snapshot, profile), exploration=exploration)
 
 
 def view_for(root, target_profile=None, target_snapshot=None):
