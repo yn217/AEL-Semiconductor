@@ -605,8 +605,8 @@ def _domain_values(domain):
     return None
 
 
-def _finite_closure(model, target_text, approved_exprs):
-    """Breadth-first fixed point over a fully enumerated Bool/Int model; None when it cannot be completed."""
+def _finite_closure(model, target_text, approved_exprs, bound):
+    """Breadth-first fixed point over a fully enumerated Bool/Int model; None when it cannot be completed within bound."""
     states, inputs = model.get('states') or {}, model.get('inputs') or {}
     names, input_names = list(states), list(inputs)
     try:
@@ -651,6 +651,8 @@ def _finite_closure(model, target_text, approved_exprs):
                         following.append(n)
         if not following:
             break
+        if depth >= bound:
+            return None
         depth += 1
         frontier = following
     hits = [_holds(target_text, typed(states, dict(zip(names, k)))) for k in seen]
@@ -661,12 +663,14 @@ def _finite_closure(model, target_text, approved_exprs):
 
 def _closure_of(task, exprs, models):
     model = models.get(task.get('transitionModelRef'))
-    target = exprs.get(task.get('queryExprRef'))
+    refs = task.get('queryExprRef')
+    refs = refs if isinstance(refs, list) else [refs]
+    target = exprs.get(refs[0]) if len(refs) == 1 and isinstance(refs[0], str) else None
     approved = [exprs.get(a.get('exprRef')) for a in task.get('assumptions') or []
                 if isinstance(a, dict) and a.get('reviewState') == 'approved']
     if not isinstance(model, dict) or not isinstance(target, str) or None in approved:
         return None
-    return _finite_closure(normalize_transition_model(model)[0], target, approved)
+    return _finite_closure(normalize_transition_model(model)[0], target, approved, task['bound'])
 
 
 def run_reachability(task, exprs, models, cancel=None):
