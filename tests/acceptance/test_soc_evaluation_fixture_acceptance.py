@@ -24,7 +24,10 @@ def need_fixture_product(tc, what):
 
 
 def contract():
-    return {"topRef": "sael_eval_soc", "profileRef": "P1",
+    # This isolated two-instance control declares no address, interrupt, power,
+    # transaction or performance records. Omission would mean unexamined data.
+    return {"topRef": "sael_eval_soc", "profileRef": "P1", "addressSpaceRefs": [],
+        "interruptRoutes": [], "transactionRefs": [], "powerRefs": [], "performanceBudgets": [],
         "ipBindings": [{"instanceRef": "u_dma", "definitionRef": "dma", "versionDigest": "d1", "profileRef": "P1"},
                        {"instanceRef": "u_arb", "definitionRef": "axi_write_arbiter", "versionDigest": "d2", "profileRef": "P1"}],
         "connectionRefs": [{"id": "c1", "from": {"instanceRef": "u_dma", "width": 32, "direction": "out", "resetDomain": "rd"},
@@ -207,6 +210,17 @@ class ProductPending(unittest.TestCase):
             self.assertEqual(json.loads(p.read_text(encoding="utf-8"))["reproduce"], r["reproduce"])
         pending = {"id": o["id"], "status": "not_run"}
         self.assertEqual(fx.achievement_summary([pending])["achieved"], [])
+
+
+class IndependentAcceptanceMap(unittest.TestCase):
+    def test_socfx_oracles_cover_each_acceptance_id(self):
+        cases = json.loads((ROOT / "tests/contracts/soc-evaluation-oracles.json").read_text(encoding="utf-8"))["cases"]
+        self.assertEqual({c["id"] for c in cases}, {f"SOCFX-D0{i}" for i in range(1, 8)})
+        for case in cases:
+            self.assertTrue(case["expected"] and case["tests"])
+            for reference in case["tests"]:
+                cls, method = reference.split(".", 1)
+                self.assertTrue(method.startswith("test_") and callable(getattr(globals().get(cls), method, None)), reference)
 
 
 if __name__ == "__main__":

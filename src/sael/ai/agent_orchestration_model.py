@@ -19,10 +19,20 @@ ROLES = {
     "human": {"inputs": {"candidate", "evidence"}, "outputs": {"review"}, "forbidden": set()},
 }
 FIRST_RESULT_INPUTS = {"first_conclusion", "author_output", "linker_output", "planner_output"}
+FORBIDDEN_ACTIONS = {"shell", "canonical_write", "external_exec"} | set().union(
+    *(role["forbidden"] for role in ROLES.values()))
+FORBIDDEN_ACTIONS.discard("approve")  # Human approval is delegated to existing permissions.
 
 
 def validate_context(task, manifest):
     """Bind a role's permitted context to the exact task input version."""
+    if not isinstance(manifest, dict):
+        return {"status": "rejected", "reasons": ["invalid-manifest"]}
+    refs = manifest.get("inputs")
+    if not isinstance(refs, dict) or any(
+            not isinstance(k, str) or not k or not isinstance(v, (list, tuple))
+            or any(not isinstance(ref, str) or not ref for ref in v) for k, v in refs.items()):
+        return {"status": "rejected", "reasons": ["invalid-input-references"]}
     result = check_task({"role": task.role, "inputs": list(manifest.get("inputs", {})),
                          "outputs": manifest.get("outputs", []),
                          "actions": manifest.get("actions", []),
@@ -35,6 +45,8 @@ def validate_context(task, manifest):
         reasons.append("target-mismatch")
     if not manifest.get("inputDigest"):
         reasons.append("input-version-missing")
+    if task.role == "counter_reviewer" and not refs.get("source"):
+        reasons.append("source-evidence-missing")
     if reasons and result["status"] != "unknown":
         return {"status": "rejected", "reasons": reasons}
     if any(r != "human-authority-defers-to-existing-permissions" for r in reasons):
@@ -50,7 +62,16 @@ def check_task(task):
     spec = ROLES.get(role) if isinstance(role, str) else None
     if spec is None:
         return {"status": "unknown", "reasons": ["unknown-role"]}
-    inputs, outputs, actions = (set(task.get(k) or ()) for k in ("inputs", "outputs", "actions"))
+    fields = []
+    for key in ("inputs", "outputs", "actions"):
+        value = task.get(key)
+        if value is None:
+            value = []
+        if not isinstance(value, (list, tuple, set, frozenset)) or any(
+                not isinstance(v, str) or not v for v in value):
+            return {"status": "rejected", "reasons": ["invalid-field:" + key]}
+        fields.append(set(value))
+    inputs, outputs, actions = fields
     if role == "counter_reviewer" and inputs & FIRST_RESULT_INPUTS:
         reasons.append("first-result-reference")
     bad_in = inputs - spec["inputs"] - (FIRST_RESULT_INPUTS if role == "counter_reviewer" else set())
@@ -58,16 +79,21 @@ def check_task(task):
         reasons.append("input-not-allowed:" + ",".join(sorted(bad_in)))
     if outputs - spec["outputs"]:
         reasons.append("output-not-allowed:" + ",".join(sorted(outputs - spec["outputs"])))
+    unknown_actions = []
     for action in sorted(actions):
-        if action in spec["forbidden"]:
+        if action in FORBIDDEN_ACTIONS:
             reasons.append("forbidden-action:" + action)
         elif action == "approve" and role != "human":
             reasons.append("forbidden-action:approve")
+        elif action != "approve":
+            unknown_actions.append(action)
     task_ver, cur_ver = task.get("input_version"), task.get("current_version")
     if task_ver is not None and cur_ver is not None and task_ver != cur_ver:
         reasons.append("version-mismatch")
     if reasons:
         return {"status": "rejected", "reasons": reasons}
+    if unknown_actions:
+        return {"status": "unknown", "reasons": ["unknown-action:" + ",".join(unknown_actions)]}
     if role == "human":
         return {"status": "unknown", "reasons": ["human-authority-defers-to-existing-permissions"]}
     return {"status": "ok", "reasons": []}

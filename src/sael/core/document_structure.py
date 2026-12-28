@@ -999,14 +999,30 @@ def check_coverage(manifest, source_text=None):
         found["duplicateLeafElements"] = dups
     if source_text is not None and manifest["format"] == "markdown":
         lines = source_text.splitlines()
-        covered = {}
+        # Difference counts avoid expanding every overlapping span into a
+        # separate per-line list on large documents.
+        changes = [0] * (len(lines) + 2)
+        invalid = []
         for e in elements:
             if e["kind"] in LEAF_BLOCKS:
                 loc = e["locator"]
-                for ln in range(loc["startLine"], loc["endLine"] + 1):
-                    covered.setdefault(ln, []).append(e["localId"])
-        found["uncoveredLines"] = [n for n, t in enumerate(lines, 1) if t.strip() and n not in covered]
-        found["multiplyCoveredLines"] = [n for n, v in covered.items() if len(v) > 1]
+                first, last = loc.get("startLine"), loc.get("endLine")
+                if type(first) is not int or type(last) is not int or not 1 <= first <= last <= len(lines):
+                    invalid.append(e["localId"])
+                    continue
+                changes[first] += 1
+                changes[last + 1] -= 1
+        uncovered, multiple, count = [], [], 0
+        for n, line in enumerate(lines, 1):
+            count += changes[n]
+            if not count and line.strip():
+                uncovered.append(n)
+            elif count > 1:
+                multiple.append(n)
+        found["uncoveredLines"] = uncovered
+        found["multiplyCoveredLines"] = multiple
+        if invalid:
+            found["invalidLineRanges"] = invalid
     return found
 
 

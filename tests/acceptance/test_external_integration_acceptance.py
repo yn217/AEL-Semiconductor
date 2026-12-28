@@ -64,6 +64,21 @@ def digest(obj):
 
 
 class ExtD(unittest.TestCase):
+    def test_typed_range_rejects_undeclared_coordinate_and_keeps_endpoints(self):
+        ref = dict(type="ExternalArtifactRef", toolId="wave", artifactId="a",
+                   revisionDigest="sha256:" + "a" * 64, profileId="P", kind="waveform")
+        manifest = dict(type="CapabilityManifest", toolId="wave", toolVersion="1", contractVersion="1",
+                        readCapabilities=["read"], selectionKinds=["time_range"],
+                        coordinateKinds=["absolute"], writeCapabilities=[], limitations=[])
+        msg = dict(type="SelectionMessage", messageId="m", correlationToken="t", originClientId="c",
+                   snapshotId="S", profileId="P", artifactRef=ref, selectionKind="time_range", cause="user",
+                   selectionPayload=dict(elementId="q", coordinate=dict(kind="absolute", unit="ns", start=2, end=4)))
+        state = dict(snapshotId="S", profileId="P", artifactDigest=ref["revisionDigest"], timeUnit="ps")
+        result = api().resolve_selection(msg, state, manifest, {})
+        self.assertEqual(result["candidates"], [dict(kind="absolute", unit="ps", start=2000, end=4000)])
+        manifest["coordinateKinds"] = ["localEdge"]
+        self.assertEqual(api().resolve_selection(msg, state, manifest, {})["status"], "unsupported")
+
     def test_d01_stale_digest_not_followed(self):
         ok = resolve(message())
         self.assertEqual(ok["status"], "resolved")

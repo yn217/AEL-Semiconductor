@@ -209,7 +209,7 @@ class ValidationTests(unittest.TestCase):
                                                           self.item('B', revisionId='R0'), self.item('C', inputDigest='bad')]))
         kinds = sorted(p['kind'] for p in got['problems'])
         self.assertEqual(kinds, ['DIGEST_MISMATCH', 'DUPLICATE_ID', 'RANGE_OR_UNKNOWN_ID', 'REVISION_MISMATCH', 'UNKNOWN_ID'])
-        self.assertEqual(got['accepted'], ['A'])
+        self.assertEqual(got['accepted'], [])  # Duplicate A is ambiguous and must be reviewed.
         got = validate_result(self.manifest(), dict(items=[self.item('A'), self.item('B'), self.item('C')], truncated=True))
         self.assertEqual((got['hold'], got['accepted']), (True, []))
         self.assertTrue(validate_result(self.manifest(), 'not json')['hold'])

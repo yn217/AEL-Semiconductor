@@ -235,11 +235,12 @@ def _preamble_artifact_ids(node, found=None):
     return found
 
 
-def _send_manifest(assignment):
+def _send_manifest(assignment, classifications=None):
     """Every artifact that leaves the process: assigned ranges plus spec anchors named in the preamble."""
     artifact_ids = {ref.artifact_id for ref, _ in assignment.contexts}
     artifact_ids |= _preamble_artifact_ids(json.loads(assignment.preamble.decode("utf-8")))
-    return [{"artifactId": a, "classification": next(iter(SENSITIVITY))} for a in sorted(artifact_ids)]
+    classifications = classifications or {}
+    return [{"artifactId": a, "classification": classifications.get(a)} for a in sorted(artifact_ids)]
 
 
 def _output_text(data):
@@ -326,15 +327,13 @@ class ResponsesAdapter:
     ai_policy_external_send_enabled: bool = False
     context_resolver: Any = field(default=None, compare=False)
     send_logger: Any = field(default=None, compare=False)
+    artifact_classifications: Any = field(default=None, compare=False)
 
     def _guard_send(self, artifact_ids, body, payload, *, required=False, manifest=None):
         """Pre-send enforcement: policy/manifest intersection, forbidden capabilities, log-safe record."""
         sanitized = ai_provider_adapter.sanitize_request(payload)
         if not self.enforce_send_policy and not required:
             return sanitized
-        if not required:
-            security_confidentiality.require_send(
-                self.send_policy, self.provider_id, sorted(artifact_ids), next(iter(SENSITIVITY)))
         sp = self.send_policy
         if sp is None:
             raise security_confidentiality.SendDenied(["no-policy"])
@@ -342,7 +341,8 @@ class ResponsesAdapter:
             sp.id, sp.allowed_provider_ids, sp.allowed_artifact_ids, sp.allowed_classification,
             sp.allow_external, sp.expires_at, sp.approval_ref)
         if manifest is None:
-            manifest = [{"artifactId": a, "classification": next(iter(SENSITIVITY))} for a in sorted(artifact_ids)]
+            classifications = self.artifact_classifications or {}
+            manifest = [{"artifactId": a, "classification": classifications.get(a)} for a in sorted(artifact_ids)]
         decision = ai_provider_adapter.check_send(
             policy, {"providerId": self.provider_id, "locality": "local" if self.is_local else "remote"}, manifest)
         if self.send_logger is not None:
@@ -577,7 +577,7 @@ class ResponsesAdapter:
         if self.reasoning_effort is not None:
             payload["reasoning"] = {"effort": self.reasoning_effort}
         artifact_ids = [ref.artifact_id for ref, _ in assignment.contexts]
-        manifest = _send_manifest(assignment)
+        manifest = _send_manifest(assignment, self.artifact_classifications)
         def authorize_attempt():
             self._guard_send(artifact_ids, payload["input"], payload, required=True, manifest=manifest)
             self.budget.acquire()
@@ -635,7 +635,7 @@ def load_provider_config(path):
     for item in config["providers"]:
         required = {"providerId", "modelId", "baseUrl", "apiKeyEnv"}
         allowed = required | {"maxInputBytes", "timeoutSeconds", "maxOutputTokens", "priority", "capabilities",
-                              "maxConcurrentRequests", "reasoningEffort", "maxRetries", "maxRequests"}
+                              "maxConcurrentRequests", "reasoningEffort", "maxRetries", "maxRequests", "artifactClassifications"}
         if not isinstance(item, dict) or set(item) - allowed or not required.issubset(item):
             raise ValueError("invalid provider configuration entry")
         provider_id, model_id, base_url, key_env = (item[k] for k in ("providerId", "modelId", "baseUrl", "apiKeyEnv"))
@@ -644,6 +644,10 @@ def load_provider_config(path):
         if not isinstance(model_id, str) or not model_id or not isinstance(key_env, str) or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", key_env):
             raise ValueError("invalid provider model or credential environment variable")
         endpoint = _endpoint(base_url)
+        classifications = item.get("artifactClassifications", {})
+        if (not isinstance(classifications, dict) or any(not isinstance(k, str) or not k.strip() or
+                not isinstance(v, str) or not v.strip() for k, v in classifications.items())):
+            raise ValueError("artifactClassifications must map artifact IDs to explicit classifications")
         max_bytes = item.get("maxInputBytes", 1_000_000)
         timeout = item.get("timeoutSeconds", 120)
         output_tokens = item.get("maxOutputTokens", 12000)
@@ -675,7 +679,7 @@ def load_provider_config(path):
             adapters[provider_id] = ResponsesAdapter(provider_id, model_id, base_url, key_env,
                                                       timeout, output_tokens, max_input_bytes=max_bytes,
                                                       reasoning_effort=effort, max_retries=retries,
-                                                      budget=RequestBudget(max_requests))
+                                                      budget=RequestBudget(max_requests), artifact_classifications=classifications)
         seen.add(provider_id)
     return tuple(specs), adapters
 

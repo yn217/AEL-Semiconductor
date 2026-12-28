@@ -20,7 +20,8 @@ import model_loader
 import performance_summary as ps
 import serve
 
-FINGERPRINTED = ("tools/p0_core_evidence.py", "performance_summary.py", "model_loader.py", "serve.py")
+FINGERPRINTED = ("tools/p0_core_evidence.py", "performance_summary.py", "model_loader.py", "serve.py",
+                 "src/sael/analysis/performance_summary.py", "src/sael/source/model_loader.py")
 REPRODUCE = "python -B tools/p0_core_evidence.py <new-output.json>"
 
 

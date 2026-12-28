@@ -1,3 +1,5 @@
+import {renderAdapterOverview,renderAdapterRow} from './eda-adapter.mjs'
+
 export function setupEda(snapshot,requirement,files,trigger=null){
   const button=trigger||document.createElement('button');button.textContent='EDA 制約'
   if(!trigger)document.getElementById('evidence-commands').append(button)
@@ -16,6 +18,8 @@ export function setupEda(snapshot,requirement,files,trigger=null){
     '<p data-diag-status role="status"></p><div data-diag-rows></div>'+
     '<nav><button data-diag-prev>前へ</button><button data-diag-next>次へ</button></nav></details>'
   document.body.append(dialog)
+  const overview=document.createElement('div')
+  dialog.querySelector('[data-rows]').before(overview)
   const $=key=>dialog.querySelector('[data-'+key+']')
   let offset=0,next=null,ticket=0,sdcTicket=0,sdcOffset=0,sdcNext=null,sdcTimer=null
   let diagTicket=0,diagOffset=0,diagNext=null
@@ -96,7 +100,7 @@ export function setupEda(snapshot,requirement,files,trigger=null){
     const t=++ticket;offset=start
     const params=new URLSearchParams({offset:String(start)})
     if($('req').value.trim())params.set('requirement',$('req').value.trim())
-    $('status').textContent='比較中…';$('rows').replaceChildren()
+    $('status').textContent='比較中…';$('rows').replaceChildren();overview.replaceChildren()
     try{
       const response=await fetch('/api/v1/eda/'+snapshot.snapshotId+'?'+params,
         {headers:{'X-SAEL-Session':snapshot.session||''}})
@@ -106,32 +110,15 @@ export function setupEda(snapshot,requirement,files,trigger=null){
       next=data.nextOffset
       $('status').textContent=data.items.length+' 件 · profile '+snapshot.profileId
       $('prev').disabled=!start;$('next').disabled=next===null
-      for(const row of data.items){
-        const c=row.constraint,m=row.measurement
-        const card=node('article','')
-        card.append(node('strong',row.requirementId+' · '+c.id+' · '+row.status),
-          node('p',c.metric+' '+c.operator+' '+c.value+' '+c.unit),
-          node('small',[c.scope,c.mode,c.corner,c.domain].join(' · ')))
-        if(m){
-          const tool=row.provenance?.tool
-          if(tool)card.append(node('small','ツール '+tool.name+' · '+tool.version+' · '+(row.provenance.capability||'unknown')))
-          card.append(node('p',m.value+' '+m.unit+' · '+m.method+' · '+row.runId+' · '+row.runState),
-            node('small',[m.scope,m.mode,m.corner,m.domain].join(' · ')))
-          if(row.value!==undefined)card.append(node('p','換算値 '+row.value+' '+row.unit+' · 元単位 '+m.unit))
-          if(row.margin!==undefined)card.append(node('p','余裕 '+row.margin+' '+row.unit))
-          if(row.reasons?.length)card.append(node('p','条件不一致 '+row.reasons.join(', ')))
-          const source=node('button','報告原文 L'+m.sourceLine),quote=node('pre','')
-          source.onclick=async()=>{
-            try{
-              const response=await fetch('/api/lines/'+m.artifactId+'/'+m.contentHash+'/'+m.sourceLine)
-              if(!response.ok)throw Error()
-              const lines=await response.json();quote.textContent=lines[0]||''
-            }catch{quote.textContent='原文を取得できません。'}
-          }
-          card.append(source,quote)
-        }
-        $('rows').append(card)
+      overview.replaceChildren(renderAdapterOverview(data.adapterView))
+      const readSource=async m=>{
+        const response=await fetch('/api/lines/'+m.artifactId+'/'+m.contentHash+'/'+m.sourceLine,
+          {headers:{'X-SAEL-Session':snapshot.session||''}})
+        if(!response.ok)throw Error()
+        const lines=await response.json()
+        return lines[0]||''
       }
+      for(const row of data.items)$('rows').append(renderAdapterRow(row,readSource))
     }catch(e){if(t===ticket)$('status').textContent=e.message}
   }
   button.onclick=()=>{$('req').value=requirement()||'';dialog.showModal();load()}

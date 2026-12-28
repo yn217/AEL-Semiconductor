@@ -35,13 +35,15 @@
     "platform": "Windows-10-10.0.19045-SP0"
   },
   "provenance": {
-    "commit": "51bf73d5e0c5983bc777eac5e2f9e14cf4586e4a",
-    "uncommittedSources": true,
+    "commit": "4f68a4f6a499d97a9bb6f8c3d7d3717900b8dea7",
+    "uncommittedSources": false,
     "sourceSha256": {
-      "tools/p0_core_evidence.py": "08d49d20ce72ece8768bdbf8dbb27577f6eb01cece2cec25b76b890586547b18",
-      "performance_summary.py": "6fdfdc8c93b28b79cf1ec40a2a5d079357b958c6d66183686cae48bfe457aced",
+      "tools/p0_core_evidence.py": "405ab85febeedc83be8f2ab3d665bfd8d359520355eee20f5323b2946cec5eab",
+      "performance_summary.py": "a62424cc9a1614c2a57a778ab5a1fe57fcba25ed9756c96cf1be2a980553d0a0",
       "model_loader.py": "cabc1fde1bd248a5be4bdcbe9ce804bcbefdfa898ad8ada79ed24c6ab607fd2e",
-      "serve.py": "eec6eb8632d8721036bea22c358c73a229e1f7e6976b19ef3ac4c7e1dcfccf03"
+      "serve.py": "eec6eb8632d8721036bea22c358c73a229e1f7e6976b19ef3ac4c7e1dcfccf03",
+      "src/sael/analysis/performance_summary.py": "41c2755a3e4eb2d654cc9ec6399a06c1425965967460513d69f93409d68fddac",
+      "src/sael/source/model_loader.py": "104003bfabbc5b8d10b4c3429795a61316cfb9f0a9948c2c67b4bb25a08fec02"
     },
     "reproduce": "python -B tools/p0_core_evidence.py <new-output.json>"
   },
@@ -57,10 +59,10 @@
           "interrupted": 0,
           "unverified": 0
         },
-        "p50Ms": 3725.828,
-        "p95Ms": 4286.772,
-        "p99Ms": 4329.626,
-        "maxMs": 4329.626,
+        "p50Ms": 2423.389,
+        "p95Ms": 2652.803,
+        "p99Ms": 2664.723,
+        "maxMs": 2664.723,
         "verdict": "no_goal"
       },
       "warm": {
@@ -73,371 +75,371 @@
           "interrupted": 0,
           "unverified": 0
         },
-        "p50Ms": 224.051,
-        "p95Ms": 280.731,
-        "p99Ms": 296.028,
-        "maxMs": 296.028,
+        "p50Ms": 251.479,
+        "p95Ms": 311.231,
+        "p99Ms": 356.842,
+        "maxMs": 356.842,
         "verdict": "no_goal"
       }
     },
     "rawTrials": [
       {
         "state": "success",
-        "elapsedMs": 3222.893,
+        "elapsedMs": 2560.371,
         "correctness": true,
         "cacheMode": "cold"
       },
       {
         "state": "success",
-        "elapsedMs": 3173.016,
+        "elapsedMs": 2664.723,
         "correctness": true,
         "cacheMode": "cold"
       },
       {
         "state": "success",
-        "elapsedMs": 3601.386,
+        "elapsedMs": 2474.344,
         "correctness": true,
         "cacheMode": "cold"
       },
       {
         "state": "success",
-        "elapsedMs": 3605.117,
+        "elapsedMs": 2535.855,
         "correctness": true,
         "cacheMode": "cold"
       },
       {
         "state": "success",
-        "elapsedMs": 3871.344,
+        "elapsedMs": 2584.173,
         "correctness": true,
         "cacheMode": "cold"
       },
       {
         "state": "success",
-        "elapsedMs": 4286.772,
+        "elapsedMs": 2428.482,
         "correctness": true,
         "cacheMode": "cold"
       },
       {
         "state": "success",
-        "elapsedMs": 4219.175,
+        "elapsedMs": 2420.414,
         "correctness": true,
         "cacheMode": "cold"
       },
       {
         "state": "success",
-        "elapsedMs": 3553.503,
+        "elapsedMs": 2258.315,
         "correctness": true,
         "cacheMode": "cold"
       },
       {
         "state": "success",
-        "elapsedMs": 3464.283,
+        "elapsedMs": 2512.831,
         "correctness": true,
         "cacheMode": "cold"
       },
       {
         "state": "success",
-        "elapsedMs": 3801.36,
+        "elapsedMs": 2323.815,
         "correctness": true,
         "cacheMode": "cold"
       },
       {
         "state": "success",
-        "elapsedMs": 4005.153,
+        "elapsedMs": 2199.545,
         "correctness": true,
         "cacheMode": "cold"
       },
       {
         "state": "success",
-        "elapsedMs": 4023.511,
+        "elapsedMs": 1908.255,
         "correctness": true,
         "cacheMode": "cold"
       },
       {
         "state": "success",
-        "elapsedMs": 3759.293,
+        "elapsedMs": 2591.1,
         "correctness": true,
         "cacheMode": "cold"
       },
       {
         "state": "success",
-        "elapsedMs": 4266.875,
+        "elapsedMs": 2530.09,
         "correctness": true,
         "cacheMode": "cold"
       },
       {
         "state": "success",
-        "elapsedMs": 4329.626,
+        "elapsedMs": 2570.383,
         "correctness": true,
         "cacheMode": "cold"
       },
       {
         "state": "success",
-        "elapsedMs": 3745.561,
+        "elapsedMs": 2632.397,
         "correctness": true,
         "cacheMode": "cold"
       },
       {
         "state": "success",
-        "elapsedMs": 2916.012,
+        "elapsedMs": 2652.803,
         "correctness": true,
         "cacheMode": "cold"
       },
       {
         "state": "success",
-        "elapsedMs": 2707.435,
+        "elapsedMs": 2333.542,
         "correctness": true,
         "cacheMode": "cold"
       },
       {
         "state": "success",
-        "elapsedMs": 2683.711,
+        "elapsedMs": 2624.588,
         "correctness": true,
         "cacheMode": "cold"
       },
       {
         "state": "success",
-        "elapsedMs": 3096.904,
+        "elapsedMs": 2267.678,
         "correctness": true,
         "cacheMode": "cold"
       },
       {
         "state": "success",
-        "elapsedMs": 4086.814,
+        "elapsedMs": 1833.754,
         "correctness": true,
         "cacheMode": "cold"
       },
       {
         "state": "success",
-        "elapsedMs": 3725.828,
+        "elapsedMs": 1853.355,
         "correctness": true,
         "cacheMode": "cold"
       },
       {
         "state": "success",
-        "elapsedMs": 3567.53,
+        "elapsedMs": 1577.137,
         "correctness": true,
         "cacheMode": "cold"
       },
       {
         "state": "success",
-        "elapsedMs": 3398.877,
+        "elapsedMs": 1543.518,
         "correctness": true,
         "cacheMode": "cold"
       },
       {
         "state": "success",
-        "elapsedMs": 3284.813,
+        "elapsedMs": 1925.493,
         "correctness": true,
         "cacheMode": "cold"
       },
       {
         "state": "success",
-        "elapsedMs": 3325.807,
+        "elapsedMs": 2647.188,
         "correctness": true,
         "cacheMode": "cold"
       },
       {
         "state": "success",
-        "elapsedMs": 3821.95,
+        "elapsedMs": 2498.685,
         "correctness": true,
         "cacheMode": "cold"
       },
       {
         "state": "success",
-        "elapsedMs": 3768.573,
+        "elapsedMs": 2423.389,
         "correctness": true,
         "cacheMode": "cold"
       },
       {
         "state": "success",
-        "elapsedMs": 4096.698,
+        "elapsedMs": 2201.095,
         "correctness": true,
         "cacheMode": "cold"
       },
       {
         "state": "success",
-        "elapsedMs": 3926.13,
+        "elapsedMs": 2254.928,
         "correctness": true,
         "cacheMode": "cold"
       },
       {
         "state": "success",
-        "elapsedMs": 234.957,
+        "elapsedMs": 224.781,
         "correctness": true,
         "cacheMode": "warm"
       },
       {
         "state": "success",
-        "elapsedMs": 236.488,
+        "elapsedMs": 220.279,
         "correctness": true,
         "cacheMode": "warm"
       },
       {
         "state": "success",
-        "elapsedMs": 253.291,
+        "elapsedMs": 277.608,
         "correctness": true,
         "cacheMode": "warm"
       },
       {
         "state": "success",
-        "elapsedMs": 258.412,
+        "elapsedMs": 256.848,
         "correctness": true,
         "cacheMode": "warm"
       },
       {
         "state": "success",
-        "elapsedMs": 272.145,
+        "elapsedMs": 262.459,
         "correctness": true,
         "cacheMode": "warm"
       },
       {
         "state": "success",
-        "elapsedMs": 259.231,
+        "elapsedMs": 270.893,
         "correctness": true,
         "cacheMode": "warm"
       },
       {
         "state": "success",
-        "elapsedMs": 257.022,
+        "elapsedMs": 278.49,
         "correctness": true,
         "cacheMode": "warm"
       },
       {
         "state": "success",
-        "elapsedMs": 280.731,
+        "elapsedMs": 276.853,
         "correctness": true,
         "cacheMode": "warm"
       },
       {
         "state": "success",
-        "elapsedMs": 296.028,
+        "elapsedMs": 252.912,
         "correctness": true,
         "cacheMode": "warm"
       },
       {
         "state": "success",
-        "elapsedMs": 218.096,
+        "elapsedMs": 288.666,
         "correctness": true,
         "cacheMode": "warm"
       },
       {
         "state": "success",
-        "elapsedMs": 217.846,
+        "elapsedMs": 231.001,
         "correctness": true,
         "cacheMode": "warm"
       },
       {
         "state": "success",
-        "elapsedMs": 207.47,
+        "elapsedMs": 218.655,
         "correctness": true,
         "cacheMode": "warm"
       },
       {
         "state": "success",
-        "elapsedMs": 187.021,
+        "elapsedMs": 269.048,
         "correctness": true,
         "cacheMode": "warm"
       },
       {
         "state": "success",
-        "elapsedMs": 208.615,
+        "elapsedMs": 356.842,
         "correctness": true,
         "cacheMode": "warm"
       },
       {
         "state": "success",
-        "elapsedMs": 270.063,
+        "elapsedMs": 311.231,
         "correctness": true,
         "cacheMode": "warm"
       },
       {
         "state": "success",
-        "elapsedMs": 259.625,
+        "elapsedMs": 251.479,
         "correctness": true,
         "cacheMode": "warm"
       },
       {
         "state": "success",
-        "elapsedMs": 215.559,
+        "elapsedMs": 213.03,
         "correctness": true,
         "cacheMode": "warm"
       },
       {
         "state": "success",
-        "elapsedMs": 209.737,
+        "elapsedMs": 224.649,
         "correctness": true,
         "cacheMode": "warm"
       },
       {
         "state": "success",
-        "elapsedMs": 216.062,
+        "elapsedMs": 207.617,
         "correctness": true,
         "cacheMode": "warm"
       },
       {
         "state": "success",
-        "elapsedMs": 215.823,
+        "elapsedMs": 222.01,
         "correctness": true,
         "cacheMode": "warm"
       },
       {
         "state": "success",
-        "elapsedMs": 224.051,
+        "elapsedMs": 214.076,
         "correctness": true,
         "cacheMode": "warm"
       },
       {
         "state": "success",
-        "elapsedMs": 251.227,
+        "elapsedMs": 225.729,
         "correctness": true,
         "cacheMode": "warm"
       },
       {
         "state": "success",
-        "elapsedMs": 255.934,
+        "elapsedMs": 218.976,
         "correctness": true,
         "cacheMode": "warm"
       },
       {
         "state": "success",
-        "elapsedMs": 215.652,
+        "elapsedMs": 232.443,
         "correctness": true,
         "cacheMode": "warm"
       },
       {
         "state": "success",
-        "elapsedMs": 217.563,
+        "elapsedMs": 253.356,
         "correctness": true,
         "cacheMode": "warm"
       },
       {
         "state": "success",
-        "elapsedMs": 257.957,
+        "elapsedMs": 279.652,
         "correctness": true,
         "cacheMode": "warm"
       },
       {
         "state": "success",
-        "elapsedMs": 255.47,
+        "elapsedMs": 262.58,
         "correctness": true,
         "cacheMode": "warm"
       },
       {
         "state": "success",
-        "elapsedMs": 222.063,
+        "elapsedMs": 270.187,
         "correctness": true,
         "cacheMode": "warm"
       },
       {
         "state": "success",
-        "elapsedMs": 215.611,
+        "elapsedMs": 248.257,
         "correctness": true,
         "cacheMode": "warm"
       },
       {
         "state": "success",
-        "elapsedMs": 210.485,
+        "elapsedMs": 237.019,
         "correctness": true,
         "cacheMode": "warm"
       }

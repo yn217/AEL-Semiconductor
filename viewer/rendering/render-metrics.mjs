@@ -24,20 +24,49 @@ export function createInitialPaneReadiness(){
 export function setupRenderMetrics(snapshot,{initialStartup=true,onStop=()=>{}}={}) {
   const lifetime=new AbortController(), listenerOptions={signal:lifetime.signal}
   const samples={selectionToHighlight:[],selectionToSpec:[],selectionToRtl:[],explicitLinkToRtl:[]}
-  const trials=[], operations={}
+  const trials=[], operations={}, opens=new Map()
   let cacheMode='unknown'
-  const record=(operationId,state,elapsedMs,correct,mode=cacheMode)=>{
+  const record=(operationId,state,elapsedMs,correct,mode=cacheMode,details={})=>{
     trials.push({operationId,state:state==='completed'?'success':state==='timeout'?'timeout':'interrupted',
-      outcome:state,elapsedMs,correct,cacheMode:mode,snapshotId:snapshot.snapshotId,profileId:snapshot.profileId})
-    if(trials.length>limit)trials.shift()
+      outcome:state,elapsedMs,correct,cacheMode:mode,snapshotId:snapshot.snapshotId,profileId:snapshot.profileId,...details})
   }
   const first={}, phases={}, limit=1000, initialReady=createInitialPaneReadiness()
   const outcomes={selection:{completed:0,timeout:0,superseded:0,stopped:0},
     link:{completed:0,timeout:0,superseded:0,stopped:0}}
   let interactiveMs=null
   let selection=null, link=null, highlight=null
+  let userEvent=null
   const now=()=>performance.now()
+  for(const type of ['click','change','keydown'])document.addEventListener(type,()=>{
+    const event={start:now()};userEvent=event
+    setTimeout(()=>{if(userEvent===event)userEvent=null},0)
+  },{capture:true,signal:lifetime.signal})
+  function interactiveControlsReady(){
+    const jump=document.querySelector('#jump'), nav=document.querySelector('#relation-bar')
+    return !!(jump&&!jump.disabled&&jump.options?.length&&nav&&!nav.hidden)
+  }
+  function markInteractive(){
+    if(lifetime.signal.aborted)return
+    if(!interactiveControlsReady()){
+      if(now()<120000)requestAnimationFrame(markInteractive)
+      else record('initial_display','timeout',now(),false)
+      return
+    }
+    interactiveMs=now()
+    record('initial_display','completed',interactiveMs,true)
+    performance.mark('sael-interactive-ready')
+  }
   const append=(key,value)=>{samples[key].push(value);if(samples[key].length>limit)samples[key].shift()}
+  window.addEventListener('sael:open-start',({detail})=>{
+    opens.set(detail.side+':'+detail.token,cacheMode)
+  },listenerOptions)
+  window.addEventListener('sael:open-measured',({detail})=>{
+    const key=detail.side+':'+detail.token
+    if(!opens.has(key))return
+    const mode=opens.get(key);opens.delete(key)
+    record(detail.lineCount===10000?'open_10k_file':'open_file',detail.outcome,
+      detail.elapsedMs,detail.outcome==='completed',mode,{artifactId:detail.artifact,line:detail.line,lineCount:detail.lineCount})
+  },listenerOptions)
   function finish(kind,result){
     const pending=kind==='selection'?selection:link
     if(!pending)return
@@ -56,13 +85,13 @@ export function setupRenderMetrics(snapshot,{initialStartup=true,onStop=()=>{}}=
   function finishHighlight(outcome){
     if(!highlight)return
     clearTimeout(highlight.timer)
-    if(outcome==='completed')append('selectionToHighlight',now()-highlight.start)
-    record('selection_highlight',outcome,now()-highlight.start,outcome==='completed',highlight.mode)
+    if(outcome==='completed'&&highlight.userEvent)append('selectionToHighlight',now()-highlight.start)
+    record('selection_highlight',outcome,now()-highlight.start,outcome==='completed'&&highlight.userEvent,highlight.mode)
     highlight=null
   }
   window.addEventListener('sael:selection-start',event=>{
     finishHighlight('superseded')
-    highlight={...event.detail,start:now(),mode:cacheMode,timer:setTimeout(()=>finishHighlight('timeout'),15000)}
+    highlight={...event.detail,start:userEvent?.start??now(),userEvent:!!userEvent,mode:cacheMode,timer:setTimeout(()=>finishHighlight('timeout'),15000)}
     pending('selection',event.detail.id)
     finish('link','superseded')
   },listenerOptions)
@@ -83,8 +112,8 @@ export function setupRenderMetrics(snapshot,{initialStartup=true,onStop=()=>{}}=
   document.addEventListener('click',event=>{
     // A manual candidate preview starts a separate interaction. Do not charge
     // the time spent waiting for that click to the preceding selection.
-    if(event.target.closest('#candidate-preview'))finish('selection','superseded')
-    if(event.target.closest('#links button[data-id]')){
+    if(event.target.closest?.('#candidate-preview'))finish('selection','superseded')
+    if(event.target.closest?.('#links button[data-id]')){
       finish('selection','superseded')
       pending('link',document.querySelector('#jump').value)
     }
@@ -92,9 +121,7 @@ export function setupRenderMetrics(snapshot,{initialStartup=true,onStop=()=>{}}=
   window.addEventListener('sael:pane-rendered',event=>{
     const {pane,requirementId,windowMove,painted,hydrated}=event.detail
     if(initialStartup&&initialReady(event.detail)){
-      interactiveMs=now()
-      record('initial_display','completed',interactiveMs,true)
-      performance.mark('sael-interactive-ready')
+      markInteractive()
     }
     if(windowMove)return
     if(initialStartup&&first[pane]===undefined)first[pane]=now()
@@ -138,7 +165,7 @@ export function setupRenderMetrics(snapshot,{initialStartup=true,onStop=()=>{}}=
       selectionToRtl:summarizeSamples(samples.selectionToRtl),
       explicitLinkToRtl:summarizeSamples(samples.explicitLinkToRtl),
       byCacheMode:Object.fromEntries(['unknown','cold','warm'].map(mode=>[mode,
-        Object.fromEntries(['selection_highlight','select_counterpart','explicit_link'].map(operation=>
+        Object.fromEntries(['selection_highlight','select_counterpart','explicit_link','open_file','open_10k_file'].map(operation=>
           [operation,summarizeSamples(trials.filter(t=>t.cacheMode===mode&&t.operationId===operation&&t.state==='success').map(t=>t.elapsedMs))]))])),
       operationTimings:Object.fromEntries(Object.entries(operations).map(([key,values])=>[key,summarizeSamples(values)])),
       outcomes,
@@ -157,6 +184,7 @@ export function setupRenderMetrics(snapshot,{initialStartup=true,onStop=()=>{}}=
     setTimeout(()=>URL.revokeObjectURL(url),1000)
   }
   dialog.querySelector('[data-reset]').onclick=()=>{
+    window.dispatchEvent(new Event('sael:metrics-stopped'))
     finishHighlight('superseded');finish('selection','superseded');finish('link','superseded')
     for(const counts of Object.values(outcomes))for(const key of Object.keys(counts))counts[key]=0
     for(const values of [...Object.values(samples),...Object.values(phases),...Object.values(operations)])values.length=0
@@ -165,6 +193,7 @@ export function setupRenderMetrics(snapshot,{initialStartup=true,onStop=()=>{}}=
   }
   function stop(){
     if(lifetime.signal.aborted)return
+    window.dispatchEvent(new Event('sael:metrics-stopped'))
     finishHighlight('stopped');finish('selection','stopped');finish('link','stopped')
     lifetime.abort()
     document.documentElement.removeAttribute('data-render-metrics')

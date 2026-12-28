@@ -61,12 +61,16 @@ def derivation_state(candidate):
 
 
 def _reaches(requirements, rid, target, seen=frozenset()):
-    if rid == target:
-        return True
-    if rid in seen:
-        return False
-    return any(_reaches(requirements, p, target, seen | {rid})
-               for p in (requirements.get(rid) or {}).get("premises") or ())
+    pending, visited = [rid], set(seen)
+    while pending:
+        current = pending.pop()
+        if current == target:
+            return True
+        if current in visited:
+            continue
+        visited.add(current)
+        pending.extend((requirements.get(current) or {}).get("premises") or ())
+    return False
 
 
 def derived_issues(candidate, requirements, current_revision=None):
@@ -192,20 +196,22 @@ def stale_ids(candidates, current):
 
     `current` = {"revisionId", "profile", "standardVersions": {standard: version}}.
     """
-    stale = set()
+    candidates = list(candidates)
+    stale, dependents = set(), {}
     for c in candidates:
         s, x = c.get("scope") or {}, c.get("external") or {}
+        for premise in c.get("premises") or ():
+            dependents.setdefault(premise, []).append(c["candidateId"])
         known = current.get("standardVersions", {}).get(x.get("standard"))
         if s.get("revisionId") != current.get("revisionId") or s.get("profile") != current.get("profile") \
                 or (known is not None and known != x.get("version")):
             stale.add(c["candidateId"])
-    changed = True
-    while changed:
-        changed = False
-        for c in candidates:
-            if c["candidateId"] not in stale and any(p in stale for p in c.get("premises") or ()):
-                stale.add(c["candidateId"])
-                changed = True
+    pending = list(stale)
+    while pending:
+        for dependent in dependents.get(pending.pop(), ()):
+            if dependent not in stale:
+                stale.add(dependent)
+                pending.append(dependent)
     return sorted(stale)
 
 

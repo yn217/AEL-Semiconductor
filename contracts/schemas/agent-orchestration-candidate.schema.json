@@ -5,9 +5,12 @@
   "required": ["role"],
   "properties": {
     "role": {"enum": ["inventory", "author", "linker", "planner", "counter_reviewer", "integrator", "validator", "human"]},
-    "inputs": {"type": "array", "items": {"type": "string"}},
-    "outputs": {"type": "array", "items": {"type": "string"}},
-    "actions": {"type": "array", "items": {"type": "string"}}
+    "inputs": {"type": "array", "uniqueItems": true, "items": {"type": "string", "minLength": 1}},
+    "outputs": {"type": "array", "uniqueItems": true, "items": {"type": "string", "minLength": 1}},
+    "actions": {
+      "description": "Role-specific permissions and forbidden actions are checked by the Core role validator.",
+      "type": "array", "uniqueItems": true, "items": {"type": "string", "minLength": 1}
+    }
   },
   "additionalProperties": false
 }

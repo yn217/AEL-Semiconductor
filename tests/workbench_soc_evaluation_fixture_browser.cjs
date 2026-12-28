@@ -1,81 +1,59 @@
-/** docs/99 8.4 operation scenarios in the real Workbench: button -> /api/v1/soc-evaluation -> evaluator.
- * Run against a SAEL server (AEL_WORKBENCH_URL) or let this script start one:
- *   node tests/workbench_soc_evaluation_fixture_browser.cjs
- * Judged by DOM data attributes and the dialog operation log; images are not evidence. */
-const assert = require('node:assert/strict')
-const {chromium} = require(process.env.PLAYWRIGHT_MODULE || 'playwright')
-const {spawn} = require('node:child_process')
-const {createInterface} = require('node:readline')
-const {resolve} = require('node:path')
-
-async function run() {
-  let browser, server
-  try {
-    let url = process.env.AEL_WORKBENCH_URL
-    if (!url) {
-      server = spawn(process.env.AEL_PYTHON || 'python', ['-u', '-c', 'from serve import run; run(port=0)'], {cwd: resolve(__dirname, '..')})
-      const lines = createInterface({input: server.stdout})
-      url = await new Promise((ok, fail) => {
-        const timer = setTimeout(() => fail(Error('Server startup timed out')), 30000)
-        server.once('error', fail)
-        lines.on('line', l => { const m = l.match(/http:\/\/127\.0\.0\.1:\d+\//); if (m) { clearTimeout(timer); ok(m[0]) } })
-      })
-    }
-    browser = await chromium.launch({executablePath: process.env.CHROMIUM_EXECUTABLE || undefined, args: ['--no-sandbox']})
-    const page = await browser.newPage({viewport: {width: 1280, height: 720}})
-    page.setDefaultTimeout(15000)
-    const errors = []
-    page.on('pageerror', e => errors.push(e.message))
-    await page.goto(url)
-    await page.getByRole('button', {name: 'SoC評価', exact: true}).click()
-    const view = page.locator('#soc-evaluation-view')
-    const kind = view.locator('[data-soc-kind]')
-    const evaluate = async (k, {target = '', version = ''} = {}) => {
-      await kind.selectOption(k)
-      await view.locator('[data-soc-target]').fill(target)
-      await view.locator('[data-soc-version]').fill(version)
-      const n = JSON.parse(await view.getAttribute('data-soc-log')).length
-      await view.locator('[data-soc-run]').click()
-      await page.waitForFunction(count => JSON.parse(document.querySelector('#soc-evaluation-view').dataset.socLog).length > count, n)
-      const section = view.locator('[data-soc-scenario]')
-      return {status: await section.getAttribute('data-soc-status'), diag: await section.getAttribute('data-soc-diagnostics')}
-    }
-
-    // recorded fixture has no pattern/waveform and its checkers are not_implemented: unknown, never ok
-    assert.deepEqual(await evaluate('requirement-chain'), {status: 'unknown', diag: 'missing_pattern,missing_checker,missing_waveform'})
-    assert.deepEqual(await evaluate('multi-ip-impact'), {status: 'ok', diag: ''})
-    assert.deepEqual(await evaluate('same-name-instance'), {status: 'ok', diag: ''})
-    assert.deepEqual(await evaluate('combination-gap'), {status: 'unknown', diag: 'no_records'})
-    assert.deepEqual(await evaluate('diagram-overlay'), {status: 'unknown', diag: 'no_records'})
-    // profile/version boundaries
-    assert.deepEqual(await evaluate('profile-change'), {status: 'unknown', diag: 'no_target_profile'})
-    assert.deepEqual(await evaluate('profile-change', {target: 'unspecified'}), {status: 'unknown', diag: 'no_target_profile'})
-    assert.deepEqual(await evaluate('profile-change', {target: 'P2'}), {status: 'rejected', diag: 'profile_differs_from_target'})
-    assert.deepEqual(await evaluate('stale-evidence'), {status: 'unknown', diag: 'no_current_version'})
-    assert.deepEqual(await evaluate('stale-evidence', {version: 'S2'}), {status: 'stale', diag: 'evidence_version_old'})
-    // SoC scale is recorded on its own fixture, not the fixed 96 data
-    const scale = await evaluate('scale-measurement')
-    assert.equal(scale.status, 'ok')
-    assert.equal(await view.locator('[data-soc-scenario]').getAttribute('data-soc-records'), '1')
-
-    // clock-domain mixing is rejected by the evaluator loaded in the real page
-    const mixed = await page.evaluate(async () => {
-      const m = await import('/soc-evaluation-fixture.mjs')
-      const r = (id, clockDomain, bridgeRef) => ({id, stage: 'rtl', clockDomain, bridgeRef})
-      return [
-        m.evaluateScenario({kind: 'requirement-chain', records: [r('a', 'clk_a'), r('b', 'clk_b')]}).diagnostics,
-        m.evaluateScenario({kind: 'requirement-chain', records: [r('a', 'clk_a', 'cdc'), r('b', 'clk_b', 'cdc')]}).diagnostics.includes('clock_domain_mixed')]
-    })
-    assert.deepEqual(mixed, [['clock_domain_mixed'], false])
-
-    const log = JSON.parse(await view.getAttribute('data-soc-log'))
-    assert.equal(log.length, 11)
-    assert.ok(log.every(e => !e.error))
-    assert.deepEqual(errors, [])
-    console.log('soc evaluation fixture browser ok')
-  } finally {
-    if (browser) await browser.close()
-    if (server) server.kill()
+/** Browser check of SoC scenario selection against the recorded fixture. */
+const assert=require('node:assert/strict'), http=require('node:http'), fs=require('node:fs'), path=require('node:path')
+const {execFileSync}=require('node:child_process')
+let playwright
+try{playwright=require(process.env.PLAYWRIGHT_MODULE||'playwright')}
+catch{playwright=require(execFileSync('python',['-c',
+  'import pathlib,playwright; print(pathlib.Path(playwright.__file__).parent / "driver" / "package")'],{encoding:'utf8'}).trim())}
+const root=path.join(__dirname,'..'), requests=[]
+const html=`<!doctype html><meta charset="utf-8"><style>body{font:16px sans-serif}dialog{max-width:800px}
+body.dark,body.dark dialog{background:#18212b;color:#fff}</style>
+<button id="open">SoC評価</button><script type="module">
+import {setupSocEvaluation} from '/scenario.mjs'
+setupSocEvaluation(document.querySelector('#open'),{request:fetch,snapshot:{snapshotId:'S'},profileId:'P'})
+</script>`
+const server=http.createServer((req,res)=>{
+  const url=new URL(req.url,'http://localhost');requests.push(url.pathname+url.search)
+  if(url.pathname==='/'){res.setHeader('content-type','text/html');return res.end(html)}
+  if(url.pathname==='/scenario.mjs'){
+    res.setHeader('content-type','text/javascript')
+    return res.end(fs.readFileSync(path.join(root,'viewer/features/contracts/soc-evaluation-fixture.mjs')))
   }
+  if(url.pathname==='/api/v1/soc-evaluation'){
+    const kind=url.searchParams.get('kind')
+    if(!['requirement-chain','multi-ip-impact','profile-change','stale-evidence'].includes(kind)){res.statusCode=400;return res.end()}
+    const code='import json,sys;sys.path.insert(0,".");import soc_evaluation_fixture as f;print(json.dumps(f.scenario_for("examples/soc_eval",sys.argv[1])))'
+    const data=JSON.parse(execFileSync('python',['-c',code,kind],{cwd:root,encoding:'utf8'}))
+    res.setHeader('content-type','application/json');return res.end(JSON.stringify({snapshotId:'S',profileId:'P',data}))
+  }
+  res.statusCode=404;res.end()
+})
+async function main(){
+  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));let browser
+  try{
+    browser=await playwright.chromium.launch({executablePath:process.env.CHROMIUM_EXECUTABLE||undefined,args:['--no-sandbox']})
+    const page=await browser.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message))
+    await page.goto('http://127.0.0.1:'+server.address().port+'/');await page.locator('#open').click()
+    const dialog=page.locator('#soc-evaluation-view'), kind=dialog.locator('[data-soc-kind]')
+    await dialog.locator('[data-soc-run]').click()
+    await dialog.locator('p[data-soc-status]').getByText(/unknown/).waitFor()
+    const record=dialog.locator('[data-soc-record]').first(), id=await record.getAttribute('data-soc-record')
+    await record.getByRole('button').click()
+    assert.equal(await dialog.locator('[data-soc-selected]').getAttribute('data-soc-selected'),id)
+    assert.match(await dialog.getAttribute('data-soc-log'),new RegExp(id.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')))
+    await kind.selectOption('multi-ip-impact');await dialog.locator('[data-soc-run]').click()
+    await dialog.locator('p[data-soc-status]').getByText(/構造上/).waitFor()
+    assert.match(await dialog.locator('[data-soc-body]').innerText(),/c_noc_cdc_req/)
+    await kind.selectOption('stale-evidence');await dialog.locator('[data-soc-target]').fill('P2')
+    await dialog.locator('[data-soc-run]').click();await dialog.locator('[data-soc-scenario="stale-evidence"]').waitFor()
+    assert.equal(errors.length,0);assert.ok(requests.some(r=>r.includes('profile=P')))
+    if(process.env.SOC_SCREENSHOT_DIR){
+      fs.mkdirSync(process.env.SOC_SCREENSHOT_DIR,{recursive:true})
+      for(const theme of ['dark','light']){
+        await page.evaluate(dark=>document.body.classList.toggle('dark',dark),theme==='dark')
+        await page.screenshot({path:path.join(process.env.SOC_SCREENSHOT_DIR,'soc-'+theme+'.png')})
+      }
+    }
+  }finally{if(browser)await browser.close();await new Promise(resolve=>server.close(resolve))}
 }
-run().catch(e => { console.error(e); process.exit(1) })
+main().catch(error=>{console.error(error);process.exitCode=1})

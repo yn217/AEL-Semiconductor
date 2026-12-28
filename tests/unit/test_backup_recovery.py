@@ -158,6 +158,7 @@ class RestoreTest(unittest.TestCase):
         kw.setdefault("reindex", ok)
         kw.setdefault("compare", ok)
         kw.setdefault("inspect", ok)
+        kw.setdefault("validate_schema", ok)
         return backup_recovery.restore(backup, target or self.root / "proj", **kw)
 
     def test_fresh_restore_activates_with_report_fields(self):

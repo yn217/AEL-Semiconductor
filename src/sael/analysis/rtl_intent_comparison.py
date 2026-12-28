@@ -1,0 +1,88 @@
+"""Compare local RTL observations with scoped, approved specification constraints.
+
+The Boolean subset is deliberately bounded. A match for a necessary condition
+establishes only that constraint for this assignment, not protocol correctness.
+"""
+from itertools import product
+
+from . import rtl_intent_extraction as rtl
+
+
+def compare_candidate(candidate, spec, snapshot_id, profile_id):
+    result = dict(result="unknown", evidenceRefs=[], requirementRefs=[],
+                  classificationCandidates=[], classification=None, specChange=None,
+                  adoption="separate design_proposal (79); not performed", reasons=[])
+    if spec is None:
+        result.update(result="no_spec_found")
+        return result
+    if (not isinstance(spec, dict) or spec.get("approved") is not True
+            or not spec.get("evidenceRef") or not snapshot_id or not profile_id
+            or spec.get("snapshotId") != snapshot_id or spec.get("profileId") != profile_id):
+        result["reasons"].append("approved, current specification evidence required")
+        return result
+    expectations = spec.get("expectations")
+    if not isinstance(expectations, list):
+        result["reasons"].append("structured expectations required")
+        return result
+    writes = set(candidate.get("writeRefs", ())) | set(candidate.get("effectRefs", ()))
+    relevant = [e for e in expectations if isinstance(e, dict) and e.get("signal") in writes]
+    if not relevant:
+        result.update(result="no_spec_found" if spec.get("searchComplete") is True else "incomplete_search")
+        return result
+    outcomes = []
+    for item in relevant:
+        kind = item.get("kind")
+        if not (item.get("id") and item.get("evidenceRef") and
+                kind in ("necessary_guard", "guard_equivalent", "assignment_value")):
+            outcomes.append("unknown")
+            continue
+        result["evidenceRefs"].append(item["evidenceRef"])
+        value = candidate.get("assignedValue")
+        guard = candidate.get("composedGuard", {}).get("text")
+        expected = item.get("expression")
+        when = item.get("when", "1")
+        signals = item.get("booleanSignals")
+        expressions = (guard, expected) if kind == "guard_equivalent" else (value, guard, expected, when)
+        if not (all(isinstance(x, str) and x for x in expressions)
+                and isinstance(signals, list) and all(isinstance(x, str) for x in signals)):
+            outcomes.append("unknown")
+            continue
+        names = [rtl.free_names(x) for x in expressions]
+        if any(n is None for n in names):
+            outcomes.append("unknown")
+            continue
+        variables = sorted(set().union(*names))
+        if len(variables) > rtl.MAX_TRUTH_TABLE_SIGNALS or set(variables) - set(signals):
+            outcomes.append("unknown")
+            continue
+        asserted, violation, unsupported = False, False, False
+        for bits in product((0, 1), repeat=len(variables)):
+            env = dict(zip(variables, bits))
+            values = [rtl.evaluate(x, env, strict_bool=True) for x in expressions]
+            if any(x is None for x in values):
+                unsupported = True
+                break
+            if kind == "guard_equivalent":
+                g, e = values
+                asserted = True
+                violation |= bool(g) != bool(e)
+                continue
+            v, g, e, condition = values
+            if kind == "assignment_value" and g and condition:
+                asserted = True
+                violation |= bool(v) != bool(e)
+            elif kind == "necessary_guard" and v and g and condition:
+                asserted = True
+                if not e:
+                    violation = True
+        outcome = "unknown" if unsupported or not asserted else "different" if violation else "same"
+        outcomes.append(outcome)
+        if outcome == "same":
+            result["requirementRefs"].append(item["id"])
+    if "different" in outcomes:
+        result.update(result="diff_candidate", classificationCandidates=list(rtl.DIFF_CLASSIFICATION_CANDIDATES))
+    elif outcomes and all(o == "same" for o in outcomes):
+        result["result"] = "matches_candidate"
+    else:
+        result["reasons"].append("constraint not established for this local assignment")
+    return result

@@ -22,6 +22,8 @@ async function run() {
     const errors = []
     page.on('pageerror', error => errors.push(error.message))
     await page.goto(process.env.AEL_WORKBENCH_URL || 'http://127.0.0.1:8765/')
+    await page.locator('#jump option[value="'+requirement+'"]').waitFor({state:'attached'})
+    await page.locator('#jump').selectOption(requirement)
     const specRow = page.locator('#spec [data-hit]').filter({ hasText: specText })
     await specRow.click()
     // The original sentence contains several anchors; select the parent in the
@@ -51,7 +53,18 @@ async function run() {
         if (![...document.querySelectorAll('#spec [data-linked="1"]')].some(row =>
           row.textContent.includes(specText))) return false
         return { line: Number(row.dataset.sourceLine), marked }
-      }, { expected, specText, expectedSources })
+      }, { expected, specText, expectedSources }).catch(async error=>{
+        const observed=await page.evaluate(()=>({
+          jump:document.querySelector('#jump')?.value,
+          candidate:document.querySelector('.candidate-state')?.textContent,
+          rtl:[...document.querySelectorAll('#rtl [data-linked="1"]')].map(r=>({line:r.dataset.sourceLine,bounds:r.getBoundingClientRect().toJSON(),
+            marks:[...r.querySelectorAll('mark')].map(m=>({text:m.textContent,bounds:m.getBoundingClientRect().toJSON()}))})),
+          spec:[...document.querySelectorAll('#spec [data-linked="1"]')].map(r=>r.textContent),
+          dots:[...document.querySelectorAll('.link-overlay > circle')].filter(d=>d.getClientRects().length)
+            .map(d=>[d.getAttribute('cx'),d.getAttribute('cy')])
+        }))
+        throw Error(id+' '+JSON.stringify(observed),{cause:error})
+      })
       const { line, marked } = await hit.jsonValue()
       assert.equal(await page.locator('#jump').inputValue(), requirement)
       assert.equal(await page.locator('.candidate-state').innerText(), '未承認候補 · L'+line)

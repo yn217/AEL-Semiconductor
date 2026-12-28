@@ -24,9 +24,17 @@ class ScenarioInputs(unittest.TestCase):
 
     def test_requirement_chain_has_no_pattern_or_waveform_records(self):
         stages = {r["stage"] for r in fx.scenario_for(FIXTURE, "requirement-chain")["records"]}
-        self.assertEqual(stages, {"requirement", "rtl", "checker"})
-        checkers = [r for r in fx.scenario_for(FIXTURE, "requirement-chain")["records"] if r["stage"] == "checker"]
-        self.assertTrue(all(r["executionStatus"] == "not_implemented" for r in checkers))
+        self.assertEqual(stages, {"specification", "rtl", "oracle"})
+        oracles = [r for r in fx.scenario_for(FIXTURE, "requirement-chain")["records"] if r["stage"] == "oracle"]
+        self.assertTrue(all(r["executionStatus"] == "not_implemented" for r in oracles))
+        self.assertFalse(any(r["id"].endswith("README.md") for r in fx.scenario_for(FIXTURE, "requirement-chain")["records"]))
+
+    def test_multi_ip_uses_recorded_connections_not_just_inventory(self):
+        records = fx.scenario_for(FIXTURE, "multi-ip-impact")["records"]
+        instances = {r["instancePath"]: r["ip"] for r in records if r["stage"] == "rtl"}
+        edges = [r for r in records if r["stage"] == "connection"]
+        self.assertTrue(edges)
+        self.assertTrue(all(e["from"] in instances and e["to"] in instances for e in edges))
 
     def test_same_name_instances_share_a_definition(self):
         recs = fx.scenario_for(FIXTURE, "same-name-instance")["records"]
@@ -91,7 +99,7 @@ class ReadApi(unittest.TestCase):
         view.key = os.urandom(32)
         ok = view.get("/api/v1/soc-evaluation", dict(snapshot="S1", profile="P1", kind="multi-ip-impact"))
         self.assertEqual(ok[0], 200)
-        self.assertEqual(len({r["ip"] for r in ok[1]["data"]["records"]}), 4)
+        self.assertEqual(len({r["ip"] for r in ok[1]["data"]["records"] if r["stage"] == "rtl"}), 4)
         self.assertEqual(view.get("/api/v1/soc-evaluation", dict(snapshot="S1", profile="P1", kind="x"))[0], 400)
         self.assertEqual(view.get("/api/v1/soc-evaluation", dict(snapshot="S1", profile="P1"))[0], 400)
         self.assertEqual(view.get("/api/v1/soc-evaluation", dict(snapshot="OLD", profile="P1", kind="multi-ip-impact"))[0], 409)

@@ -16,6 +16,13 @@ const COLOR={pass:'green',match:'green',current:'green',approved:'green',
   fail:'red',mismatch:'red',contradictory:'red',rejected:'red',
   stale:'orange',ambiguous:'orange',undefined:'orange',insufficient:'orange',indeterminate:'orange',on_hold:'orange'}
 const ICON={green:'✔',red:'✖',orange:'▲',gray:'－',purple:'◆',blue:'●'}
+const AXIS_LABELS={
+  defined:'定義済み',undefined:'未定義',ambiguous:'曖昧',contradictory:'矛盾',
+  present:'対応あり',absent:'対応なし',unchecked:'未確認',match:'一致',mismatch:'不一致',
+  indeterminate:'判定不能',insufficient:'不足',not_created:'未作成',not_run:'未実行',run:'実行済み',
+  pass:'PASS',fail:'FAIL',current:'現行版',stale:'旧版',unreviewed:'未確認',approved:'承認',
+  rejected:'却下',on_hold:'保留'
+}
 
 export function axisCells(axes){
   const src=axes&&typeof axes==='object'?axes:{}
@@ -24,14 +31,14 @@ export function axisCells(axes){
     if(v===undefined||v===null)return {axis:name,value:null,text:'未確認',color:'gray',icon:ICON.gray}
     if(!AXES[name].includes(v))return {axis:name,value:null,text:'不正な値',color:'gray',icon:ICON.gray,invalid:true}
     const color=COLOR[v]||'gray'
-    return {axis:name,value:v,text:v,color,icon:ICON[color]}
+    return {axis:name,value:v,text:AXIS_LABELS[v]||v,color,icon:ICON[color]}
   })
   const by=Object.fromEntries(cells.map(c=>[c.axis,c]))
   // not_run must never read as a verdict, and stale evidence must never read as green PASS
   if(by.executionState.value==='not_run'&&(by.result.value==='pass'||by.result.value==='fail'))
     Object.assign(by.result,{value:null,text:'未実行のため判定不可',color:'gray',icon:ICON.gray,invalid:true})
   if(by.result.value==='pass'&&by.evidenceFreshness.value==='stale')
-    Object.assign(by.result,{text:'pass（旧版証跡・無効）',color:'orange',icon:ICON.orange,invalid:true})
+    Object.assign(by.result,{text:'PASS（旧版証跡・無効）',color:'orange',icon:ICON.orange,invalid:true})
   return cells
 }
 
@@ -58,7 +65,7 @@ export function structuredJudgment(rec){
 export function truthTableView(rows,{problemOnly=false,selectedId=null}={}){
   const list=(Array.isArray(rows)?rows:[]).filter(r=>r&&typeof r==='object').map(r=>{
     const specUndefined=r.spec===undefined||r.spec===null||r.spec===''||r.spec==='未定義'
-    const status=specUndefined?'spec_review':(r.verdict==='mismatch'?'mismatch':(r.verdict==='review'?'review':'match'))
+    const status=specUndefined?'spec_review':(r.verdict==='mismatch'?'mismatch':(r.verdict==='match'?'match':'review'))
     return {id:String(r.id??''),inputs:r.inputs&&typeof r.inputs==='object'?r.inputs:{},
       spec:specUndefined?'未定義':String(r.spec),rtl:String(r.rtl??''),status,problem:status!=='match',
       refs:{spec:r.specRef||null,rtl:r.rtlRef||null,pattern:r.patternRef||null,ai:r.aiJudgmentRef||null}}

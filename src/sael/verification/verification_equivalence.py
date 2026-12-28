@@ -23,10 +23,12 @@ def _is_ref_key(key):
 
 def _collect_ids(value, ids):
     if isinstance(value, dict):
-        if isinstance(value.get("id"), str) and value["id"] not in ids:
+        if isinstance(value.get("id"), str):
+            if value["id"] in ids:
+                raise ValueError("duplicate local id: " + value["id"])
             ids[value["id"]] = "#%d" % len(ids)
-        for child in value.values():
-            _collect_ids(child, ids)
+        for key in sorted(value):
+            _collect_ids(value[key], ids)
     elif isinstance(value, list):
         for child in value:
             _collect_ids(child, ids)
@@ -40,6 +42,8 @@ def _rewrite(value, ids, key=None):
         return out
     if isinstance(value, list):
         return [_rewrite(v, ids, key) for v in value]
+    if isinstance(value, str) and key == "obligationRefs":
+        return value  # External obligation identity is never a local node ID.
     if isinstance(value, str) and key is not None and _is_ref_key(key):
         return ids.get(value, value)
     return value
@@ -192,10 +196,12 @@ def _usable(result, snapshot_id, profile_id):
     if not isinstance(result, dict):
         return None, 'solver result missing'
     for key, expected in (('snapshotId', snapshot_id), ('profileId', profile_id)):
-        if result.get(key) is not None and expected is not None and result[key] != expected:
+        if not expected or not result.get(key):
+            return None, 'solver result %s missing' % key
+        if result[key] != expected:
             return None, 'solver result %s differs' % key
-    if result.get('assumptionStatus') in ('inconsistent', 'unknown'):
-        return None, 'assumptions %s' % result['assumptionStatus']
+    if result.get('assumptionStatus') != 'consistent':
+        return None, 'assumptions %s' % result.get('assumptionStatus')
     if result.get('status') not in ('sat', 'unsat'):
         return None, 'solver status %s' % result.get('status')
     return result['status'], None
@@ -279,6 +285,9 @@ def _query(solver, name, left, right):
 def classify_pair(left, right, solver=None, snapshot_id=None):
     """Classify two signatures. `solver(task)` returns {status: sat|unsat|...}; any undecided answer gives unknown.
     Without a solver, condition inclusion is never decided (docs/82 gives no syntactic rule)."""
+    structural = classify(left, right, snapshot_id=snapshot_id)
+    if not structural['rationale'].startswith('condition difference undecided:'):
+        return structural
     results = {}
     if callable(solver):
         for name in ('leftInRight', 'rightInLeft'):

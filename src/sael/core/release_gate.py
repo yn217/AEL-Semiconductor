@@ -88,6 +88,15 @@ def reproducible_execution(record):
                     for key in ("expected", "actual")))
 
 
+def current_passing_execution(record, scope, identity):
+    """An explicit stale, synthetic or unexecuted record cannot support a gate."""
+    return (isinstance(record, dict) and record.get("provenance") == "execution"
+            and record.get("result") == "pass" and record.get("freshness") in (None, "current")
+            and record.get("synthetic") is not True
+            and all(record.get(key) == scope.get(key) for key in identity)
+            and reproducible_execution(record))
+
+
 def artifact_digest(root, relative):
     path = (root / relative).resolve()
     if not path.is_relative_to(root.resolve()) or not path.is_file():
@@ -232,7 +241,7 @@ def evaluate(scope, gates, evidence, root, requirement_gates=None, findings=None
                 block("EVIDENCE_IDENTITY_MISMATCH", ref)
                 continue
             if (item.get("provenance") != "execution" or item.get("result") != "pass"
-                    or item.get("freshness") == "stale" or item.get("synthetic") is True):
+                    or item.get("freshness") not in (None, "current") or item.get("synthetic") is True):
                 block("EVIDENCE_NOT_PASS", ref)
                 continue
             if not reproducible_execution(item):
@@ -317,9 +326,7 @@ def evaluate(scope, gates, evidence, root, requirement_gates=None, findings=None
             continue
         for ref in refs:
             item = evidence_map.get(ref)
-            if (ref not in must_refs or not item or item.get("gateId") != "must" or item.get("provenance") != "execution"
-                    or item.get("result") != "pass" or any(item.get(k) != scope.get(k) for k in identity)
-                    or not reproducible_execution(item)
+            if (ref not in must_refs or not current_passing_execution(item, scope, identity) or item.get("gateId") != "must"
                     or item.get("requirementId") != req or item.get("acceptanceId") != at
                     or item.get("devTaskId") != dev):
                 block("REQUIREMENT_EVIDENCE_MISMATCH", req)
@@ -347,9 +354,16 @@ def evaluate(scope, gates, evidence, root, requirement_gates=None, findings=None
             block("FINDING_BLOCKING", fid)
         elif finding.get("status") == "resolved":
             fix = evidence_map.get(finding.get("resolutionRef"))
-            if (not fix or fix.get("provenance") != "execution" or fix.get("result") != "pass"
-                    or any(fix.get(k) != scope.get(k) for k in identity) or not reproducible_execution(fix)):
+            if (not current_passing_execution(fix, scope, identity)
+                    or not isinstance(fix.get("resolvedFindingIds"), list)
+                    or fid not in fix["resolvedFindingIds"]):
                 block("FINDING_RESOLUTION_UNVERIFIED", fid)
+            else:
+                try:
+                    if artifact_digest(root, fix["artifact"]) != fix["sha256"]:
+                        block("FINDING_RESOLUTION_UNVERIFIED", fid)
+                except (OSError, ValueError, TypeError, KeyError):
+                    block("FINDING_RESOLUTION_UNVERIFIED", fid)
         else:
             block("FINDING_INVALID", fid)
     if not blockers:

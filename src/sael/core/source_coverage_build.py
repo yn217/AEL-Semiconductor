@@ -11,9 +11,8 @@ CONTAINERS = {'DOCUMENT', 'TABLE', 'TABLE_ROW'}
 
 
 def identity_map(db, document, structure):
-    from source_identity import manifest_digest
-    from source_identity_import import structure_elements
-    digest = manifest_digest(structure_elements(structure))
+    from source_identity_import import registered_manifest_digest
+    digest = registered_manifest_digest(db, structure)
     rows = db.execute(
         'SELECT manifest_digest FROM revisions WHERE document_id=? AND revision_id=? AND source_hash=? AND manifest_digest=?',
         (document['documentId'], document.get('revisionId'), document.get('sha256'), digest)).fetchall()

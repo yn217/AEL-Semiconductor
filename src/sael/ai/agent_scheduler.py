@@ -1,23 +1,30 @@
 """Bounded scheduler for the orchestration state machine. Callers own provider I/O."""
 from dataclasses import asdict, replace
+from math import isfinite
 from threading import RLock
 import uuid
 
-from agent_orchestration import (AgentTask, Budget, Dependency, Orchestrator, OrchestrationError,
-                                 SchedulerConfig, backoff_delay)
+from agent_orchestration import Budget, Orchestrator, OrchestrationError, SchedulerConfig, backoff_delay
 from agent_orchestration_model import validate_context
 
 
 class Scheduler:
     def __init__(self, orchestrator, budget, config):
-        if not isinstance(config, SchedulerConfig) or config.workers < 1 or config.timeout_s < 1:
+        if (not isinstance(config, SchedulerConfig) or type(config.workers) is not int or config.workers < 1
+                or type(config.timeout_s) is not int or config.timeout_s < 1
+                or type(config.max_retries) is not int or config.max_retries < 0):
             raise ValueError("invalid scheduler configuration")
+        for value in (config.aging_after_s, config.backoff_base_s, config.backoff_cap_s):
+            if value is not None and (type(value) not in (int, float) or not isfinite(value) or value < 0):
+                raise ValueError("invalid scheduler timing")
         self.engine, self.budget, self.config = orchestrator, budget, config
         self._lock = RLock()
         self._not_before = {}
 
-    def materialize_context(self, task_id, manifest):
+    def materialize_context(self, task_id, manifest, *, capabilities=()):
         """Validate the manifest before any caller sends references to a provider."""
+        if capabilities:
+            raise OrchestrationError("context_rejected", "model tool capabilities are not authorized")
         task = self.engine.get(task_id)
         verdict = validate_context(task, manifest)
         if verdict["status"] != "ok":
@@ -32,6 +39,8 @@ class Scheduler:
 
     def dispatch(self, now):
         """Reserve before returning leases. An unknown priority direction stops dispatch."""
+        self._time(now)
+        self.expire(now)
         if self.config.priority_order not in ("high_first", "low_first"):
             return dict(status="unknown", reason="priority_order", leases=[])
         with self._lock, self.engine._lock:
@@ -77,9 +86,12 @@ class Scheduler:
                         budgetBlocked=partial, agingCandidates=aging)
 
     def finish(self, task_id, revision, token, now, outcome, *, actual_cost, outputs=(), diagnostics=()):
+        self._time(now)
         with self._lock, self.engine._lock:
             held = self.budget._held.get(task_id)
-            if held is None or type(actual_cost) is not int or not 0 <= actual_cost <= held:
+            if held is None:
+                raise OrchestrationError("lease_rejected", "no active reservation for this task")
+            if type(actual_cost) is not int or not 0 <= actual_cost <= held:
                 raise ValueError("cost must be within the active reservation")
             task = self.engine.get(task_id)
             retry = outcome in ("rate_limited", "malformed")
@@ -104,6 +116,7 @@ class Scheduler:
             return result
 
     def expire(self, now):
+        self._time(now)
         with self._lock, self.engine._lock:
             expired = self.engine.expire_leases(now)
             for task_id in expired:
@@ -111,7 +124,18 @@ class Scheduler:
                     # A lost worker's actual spend is unknown. Keep the reservation
                     # charged until a separate accounting reconciliation.
                     self.budget.settle(task_id, self.budget._held[task_id])
+                task = self.engine.get(task_id)
+                limit = min(task.attemptPolicy["maxAttempts"], self.config.max_retries + 1)
+                if task.state == "queued" and task.attempts >= limit:
+                    self.engine._put(replace(task, state="failed", reason="retry_limit",
+                                             diagnostics=task.diagnostics + ("retry_exhausted",)),
+                                     "retry_exhausted")
             return expired
+
+    @staticmethod
+    def _time(now):
+        if type(now) not in (int, float) or not isfinite(now):
+            raise ValueError("time must be finite")
 
     def checkpoint(self, artifacts, cursor):
         with self._lock, self.engine._lock:
@@ -123,29 +147,26 @@ class Scheduler:
 
     @classmethod
     def restore(cls, data):
-        engine = Orchestrator()
-        for row in data["tasks"]:
-            row = dict(row)
-            row["dependencies"] = tuple(Dependency(**d) for d in row["dependencies"])
-            row["reviewed_dependencies"] = frozenset(row["reviewed_dependencies"])
-            row["outputRefs"] = tuple(row["outputRefs"])
-            row["diagnostics"] = tuple(row["diagnostics"])
-            task = AgentTask(**row)
-            engine._tasks[task.id] = task
-        engine._check_acyclic(engine._tasks)
-        engine._log = list(data["log"])
+        running = {r["id"]: r for r in data["tasks"] if r["state"] == "running"}
+        held = data["held"]
+        if (not isinstance(held, dict) or set(held) != set(running) or any(
+                type(v) is not int or v < 0 or v != running[k]["cost"] for k, v in held.items())):
+            raise ValueError("checkpoint reservations do not match running tasks")
+        engine = Orchestrator.restore(dict(tasks=data["tasks"], attemptLog=data["log"]))
         budget = Budget(data["remaining"])
-        budget._held = dict(data["held"])
+        # Lost workers may have spent their full reservation.
+        budget._held = dict(held)
+        for task_id in tuple(budget._held):
+            budget.settle(task_id, budget._held[task_id])
         scheduler = cls(engine, budget, SchedulerConfig(**data["config"]))
         scheduler._not_before = dict(data["notBefore"])
-        # A restarted process cannot authenticate its old workers. Invalidate
-        # their leases and account for their reserved cost before dispatch.
-        for task in list(engine._tasks.values()):
-            if task.state == "running":
-                if task.id in budget._held:
-                    budget.settle(task.id, budget._held[task.id])
-                exhausted = task.attempts >= task.attemptPolicy["maxAttempts"]
-                engine._put(replace(task, state="failed" if exhausted else "queued",
-                                    leaseToken=None, leaseUntil=None, reason="restart"),
-                            "lease_revoked_on_restart")
+        for task_id, when in scheduler._not_before.items():
+            if task_id not in engine._tasks:
+                raise ValueError("checkpoint contains unknown retry task")
+            cls._time(when)
+        for task_id in running:
+            task = engine.get(task_id)
+            limit = min(task.attemptPolicy["maxAttempts"], scheduler.config.max_retries + 1)
+            if task.state == "queued" and task.attempts >= limit:
+                engine._put(replace(task, state="failed", reason="retry_limit"), "retry_exhausted")
         return scheduler, dict(data["artifacts"]), data["cursor"]

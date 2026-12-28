@@ -3348,6 +3348,8 @@ def check_soc_evaluation_fixture(obj, root=None):
             errors.append(f"fixture {f['id']} path mismatch")
         elif root is not None and not (Path(root) / f["path"]).is_dir():
             errors.append(f"fixture {f['id']} path not found")
+    for missing in sorted(set(SOC_FIXTURE_STAGES) - set(fixtures)):
+        errors.append(f"missing fixture {missing}")
     names = set()
     for inst in obj["instances"]:
         name = inst["name"]
@@ -3372,15 +3374,26 @@ def check_soc_evaluation_fixture(obj, root=None):
     for b in obj["bridges"]:
         if b["from"] not in names or b["to"] not in names:
             errors.append(f"bridge {b['id']} endpoint is not an instance")
+    connections = set()
     for c in obj["connections"]:
         ends = (c["from"], c["to"])
         via = c.get("viaBridge")
+        if ends[0] == ends[1]:
+            errors.append(f"connection {ends} cannot connect an instance to itself")
+        if ends in connections:
+            errors.append(f"duplicate connection {ends}")
+        connections.add(ends)
         if any(e not in names for e in ends):
             errors.append(f"connection {ends} endpoint is not an instance")
         elif "u_arb" in ends and any(e in ("u_noc", "u_l2") for e in ends) and not via:
             errors.append(f"direct connection {ends[0]}->{ends[1]} requires an explicit bridge")
         if via is not None and (via not in bridges or {bridges[via]["from"], bridges[via]["to"]} != set(ends)):
             errors.append(f"connection {ends} bridge {via} does not match endpoints")
+    for bridge in obj["bridges"]:
+        if bridge["from"] == bridge["to"]:
+            errors.append(f"bridge {bridge['id']} cannot connect an instance to itself")
+        if not any(c.get("viaBridge") == bridge["id"] for c in obj["connections"]):
+            errors.append(f"bridge {bridge['id']} has no connection")
     for key, conv in obj["conventions"].items():
         ref = conv.get("sourceFixtureRef")
         if ref is not None and (ref not in fixtures or fixtures[ref]["acceptance"] != "accepted"):

@@ -388,7 +388,12 @@ class FindingsTest(ReleaseGateTest):
 
     def test_resolved_needs_current_passing_execution(self):
         self.findings = [dict(id="F1", kind="p0_defect", status="resolved", resolutionRef="must")]
+        self.assertIn("FINDING_RESOLUTION_UNVERIFIED", self.codes())
+        next(e for e in self.evidence if e["id"] == "must")["resolvedFindingIds"] = ["F1"]
         self.assertEqual(self.run_gate()["blockers"], [])
+        next(e for e in self.evidence if e["id"] == "must")["synthetic"] = True
+        self.assertIn("FINDING_RESOLUTION_UNVERIFIED", self.codes())
+        next(e for e in self.evidence if e["id"] == "must").pop("synthetic")
         self.findings[0]["resolutionRef"] = "missing"
         self.assertIn("FINDING_RESOLUTION_UNVERIFIED", self.codes())
         self.findings[0]["resolutionRef"] = "must"

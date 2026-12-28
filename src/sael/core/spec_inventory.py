@@ -16,7 +16,12 @@ import uuid
 import xml.etree.ElementTree as ET
 import zipfile
 
-from document_source import MAX_DOCUMENT, MAX_TEXT, file_hash
+from document_source import MAX_DOCUMENT, MAX_TEXT, MAX_UNITS
+from sael.core.spec_inventory_sources import checked_hash, pin_source, SourceChanged
+from sael.integration.security_confidentiality import open_checked
+from sael.integration.security_confidentiality import check_relative_path
+from sael.integration.security_files import validate_archive
+from sael.source.source_index import IndexCancelled
 
 PARSER_ID, PARSER_VERSION = "sael-inventory", "1"
 FORMATS = {"pdf", "docx", "md"}
@@ -33,8 +38,12 @@ def _id(prefix, text, n):
     return f"{prefix}-{hashlib.sha256(text.encode()).hexdigest()[:n].upper()}"
 
 
-def _stamp(st):
-    return (st.st_size, st.st_mtime_ns)
+def _bounded_lines(stream):
+    """Bound individual Markdown lines while allowing a large streamed document."""
+    while line := stream.readline(MAX_TEXT + 1):
+        if len(line) > MAX_TEXT:
+            raise ValueError("LIMIT_EXCEEDED")
+        yield line
 
 
 def discover(root, spec_roots, files=()):
@@ -43,24 +52,31 @@ def discover(root, spec_roots, files=()):
     found, diags = {}, []
     def consider(path, explicit):
         try:
-            if path.is_symlink() or not path.resolve().is_relative_to(root):
+            if not path.absolute().is_relative_to(root):
                 diags.append(dict(path=path.as_posix(), code="PATH_ESCAPE"))
                 return
+            check_relative_path(root, path.absolute().relative_to(root).as_posix())
             if path.is_file():
                 found[path.resolve().relative_to(root).as_posix()] = True
             elif explicit:
                 diags.append(dict(path=path.as_posix(), code="NOT_FOUND"))
+        except ValueError:
+            diags.append(dict(path=path.as_posix(), code="PATH_ESCAPE"))
         except OSError:
             diags.append(dict(path=path.as_posix(), code="ACCESS_DENIED"))
     for name in spec_roots:
         base = root / name
-        if base.is_symlink() or not base.resolve().is_relative_to(root):
+        try:
+            check_relative_path(root, str(name))
+        except (ValueError, OSError):
             diags.append(dict(path=name, code="PATH_ESCAPE"))
             continue
         for dirpath, dirnames, filenames in os.walk(base, followlinks=False,
                                                     onerror=lambda e: diags.append(dict(path=str(e.filename), code="ACCESS_DENIED"))):
             for d in list(dirnames):
-                if (Path(dirpath) / d).is_symlink():
+                try:
+                    check_relative_path(root, (Path(dirpath) / d).relative_to(root).as_posix())
+                except (ValueError, OSError):
                     dirnames.remove(d)
                     diags.append(dict(path=(Path(dirpath) / d).as_posix(), code="PATH_ESCAPE"))
             for f in filenames:
@@ -74,6 +90,11 @@ def discover(root, spec_roots, files=()):
 def _docx_units(path):
     diags = []
     with zipfile.ZipFile(path) as archive:
+        try:
+            validate_archive(archive, Path.cwd(), max_entries=10000, max_bytes=MAX_ZIP_TOTAL,
+                             max_ratio=MAX_ZIP_RATIO, max_depth=16)
+        except ValueError as exc:
+            raise ValueError("UNSAFE_ARCHIVE") from exc
         infos = archive.infolist()
         total = sum(i.file_size for i in infos)
         if total > MAX_ZIP_TOTAL or any(i.compress_size and i.file_size / i.compress_size > MAX_ZIP_RATIO
@@ -83,11 +104,16 @@ def _docx_units(path):
         if info.file_size > MAX_TEXT:
             raise ValueError("LIMIT_EXCEEDED")
         xml = archive.read(info)
+    # Restrict to UTF-8 so declarations cannot bypass the byte checks via UTF-16.
+    if b"\x00" in xml:
+        raise ValueError("XML_ENTITY")
     upper = xml.upper()
     if b"<!DOCTYPE" in upper or b"<!ENTITY" in upper:
         raise ValueError("XML_ENTITY")
-    root = ET.fromstring(xml)
+    root = ET.fromstring(xml.decode("utf-8-sig"))
     paragraphs = [p for p in root.iter(W + "p")]
+    if len(paragraphs) > MAX_UNITS:
+        raise ValueError("LIMIT_EXCEEDED")
     for tag, code in (("tbl", "TABLE_UNSTRUCTURED"), ("footnoteReference", "FOOTNOTE_NOT_EXTRACTED"),
                       ("drawing", "FIGURE_NOT_EXTRACTED"), ("pict", "FIGURE_NOT_EXTRACTED")):
         if next(root.iter(W + tag), None) is not None and not any(d["code"] == code for d in diags):
@@ -102,17 +128,18 @@ def inspect(root, rel, cancel_event=None):
     fmt = path.suffix.lower().lstrip(".")
     doc = dict(documentId=_id("DOC", rel, 12), relativePath=rel, format=fmt, diagnostics=[])
     try:
-        before = path.stat()
-        doc["byteLength"] = before.st_size
-        # Hash originals by streaming even when the format cannot be parsed.
-        # Unsupported sources still need a stable revision in the inventory.
         if cancel_event is not None and cancel_event.is_set():
             raise IndexCancelled("inventory cancelled")
-        digest = file_hash(path, cancel_event)
-        if _stamp(path.stat()) != _stamp(before):
-            doc.update(status="STALE")
-            doc["diagnostics"].append(dict(code="CHANGED_DURING_READ"))
-            return doc
+        digest, size = checked_hash(root, rel, MAX_DOCUMENT, cancel_event)
+        doc["byteLength"] = size
+    except SourceChanged:
+        doc.update(status="STALE")
+        doc["diagnostics"].append(dict(code="CHANGED_DURING_READ"))
+        return doc
+    except ValueError as e:
+        doc.update(status="BLOCKED")
+        doc["diagnostics"].append(dict(code=str(e) if str(e).isupper() else "PATH_ESCAPE"))
+        return doc
     except IndexCancelled:
         doc.update(status="CANCELLED")
         doc["diagnostics"].append(dict(code="CANCELLED"))
@@ -131,14 +158,10 @@ def inspect(root, rel, cancel_event=None):
         doc["status"] = "UNSUPPORTED"
         doc["diagnostics"].append(dict(code="UNSUPPORTED_FORMAT" if fmt in UNSUPPORTED else "UNKNOWN_FORMAT"))
         return doc
-    if before.st_size > MAX_DOCUMENT:
-        doc.update(status="BLOCKED")
-        doc["diagnostics"].append(dict(code="LIMIT_EXCEEDED", note="exceeds 64 MiB; split path not implemented"))
-        return doc
     try:
         if fmt == "pdf":
             from pypdf import PdfReader
-            with path.open("rb") as stream:
+            with open_checked(root, rel) as stream:
                 reader = PdfReader(stream)
                 if reader.is_encrypted:
                     doc["status"] = "BLOCKED"
@@ -147,14 +170,20 @@ def inspect(root, rel, cancel_event=None):
                 count = len(reader.pages)
             doc.update(unitKind="page", expectedUnitCount=count)
         elif fmt == "docx":
-            paragraphs, diags = _docx_units(path)
+            with open_checked(root, rel) as stream:
+                paragraphs, diags = _docx_units(stream)
             doc.update(unitKind="structure", expectedUnitCount=len(paragraphs), pageCount="unknown")
             doc["diagnostics"].extend(diags)
         else:
-            with path.open("rb") as stream:
-                lines = sum(1 for _ in stream)
+            with open_checked(root, rel) as stream:
+                lines = 0
+                for line in _bounded_lines(stream):
+                    line.decode("utf-8")
+                    lines += 1
             doc.update(unitKind="lineRange", lineCount=lines,
                        expectedUnitCount=max(1, -(-lines // MD_BLOCK_LINES)))
+        if doc["expectedUnitCount"] > MAX_UNITS:
+            raise ValueError("LIMIT_EXCEEDED")
     except ValueError as e:
         doc["status"] = "BLOCKED"
         doc["diagnostics"].append(dict(code=str(e) if str(e).isupper() else "CORRUPT", note=str(e)))
@@ -180,6 +209,8 @@ def _unit(status, **extra):
 
 def _text_unit(text, **extra):
     data = text.encode("utf-8")
+    if len(data) > MAX_TEXT:
+        raise ValueError("LIMIT_EXCEEDED")
     return _unit("EXTRACTED" if text.strip() else "EMPTY_CONFIRMED", charCount=len(text),
                  textSha256=hashlib.sha256(data).hexdigest(), **extra)
 
@@ -197,7 +228,7 @@ def _markdown_units(stream, want, cancel_event=None):
         return _unit("EXTRACTED" if content else "EMPTY_CONFIRMED", charCount=chars,
                      textSha256=digest.hexdigest(), firstLine=first, lastLine=last)
 
-    for last, raw in enumerate(stream, 1):
+    for last, raw in enumerate(_bounded_lines(stream), 1):
         if cancel_event is not None and cancel_event.is_set():
             return
         number = (last - 1) // MD_BLOCK_LINES + 1
@@ -208,7 +239,7 @@ def _markdown_units(stream, want, cancel_event=None):
             line = raw[:-1] if raw.endswith(b"\n") else raw
             if raw.endswith(b"\r\n"):
                 line = line[:-1]
-            text = line.decode("utf-8", errors="replace")
+            text = line.decode("utf-8")
             if last != first:
                 digest.update(b"\n")
                 chars += 1
@@ -229,12 +260,19 @@ def _markdown_units(stream, want, cancel_event=None):
         yield number, result()
 
 
-def process_units(root, doc, pending, cancel_event=None):
+def process_units(root, doc, pending, cancel_event=None, *, source_path=None):
     """Yield (unit number, result) for requested 1-based unit numbers. One unit in memory at a time."""
-    path, fmt, want = Path(root) / doc["relativePath"], doc["format"], sorted(pending)
+    path = Path(source_path) if source_path is not None else Path(root) / doc["relativePath"]
+    fmt, want = doc["format"], sorted(pending)
+    if not want:
+        return
+    def open_source():
+        if source_path is not None:
+            return open_checked(path.parent.parent, "originals/" + path.name)
+        return open_checked(root, doc["relativePath"])
     if fmt == "pdf":
         from pypdf import PdfReader
-        with path.open("rb") as stream:
+        with open_source() as stream:
             reader = PdfReader(stream)
             for n in want:
                 if cancel_event is not None and cancel_event.is_set():
@@ -258,7 +296,8 @@ def process_units(root, doc, pending, cancel_event=None):
                 except Exception as e:
                     yield n, _unit("FAILED", error=type(e).__name__)
     elif fmt == "docx":
-        paragraphs, _ = _docx_units(path)
+        with open_source() as stream:
+            paragraphs, _ = _docx_units(stream)
         for n in want:
             if cancel_event is not None and cancel_event.is_set():
                 return
@@ -266,7 +305,7 @@ def process_units(root, doc, pending, cancel_event=None):
                            for node in paragraphs[n - 1].iter())
             yield n, _text_unit(text)
     else:
-        with path.open("rb") as stream:
+        with open_source() as stream:
             yield from _markdown_units(stream, want, cancel_event)
 
 
@@ -369,17 +408,33 @@ def _run(root, spec_roots=("specs",), files=(), ledger_dir=None, *, dry_run=Fals
                                              + ", ".join(sorted(x["relativePath"] for x in same))))
     stored = _load_units(ledger_dir) if ledger_dir.exists() else {}
     stored_revisions = {key[0] for key in stored}
-    prior = {}
+    prior, history = {}, []
     if (ledger_dir / LEDGER).exists():
-        prior = {d["documentId"]: d for d in json.loads((ledger_dir / LEDGER).read_text("utf8"))["documents"]}
-    by_hash, history = {}, []
+        previous = json.loads((ledger_dir / LEDGER).read_text("utf8"))
+        prior = {d["documentId"]: d for d in previous["documents"]}
+        history = list(previous.get("history", []))
+    revision_hashes = {}
+    for record in [*prior.values(), *history, *docs]:
+        if record.get("revisionId") and record.get("sha256"):
+            revision_hashes.setdefault(record["revisionId"], set()).add(record["sha256"])
+    for d in docs:
+        if len(revision_hashes.get(d.get("revisionId"), ())) > 1:
+            d.update(status="BLOCKED")
+            d["diagnostics"].append(dict(code="REVISION_ID_CONFLICT"))
+    by_hash = {}
     for d in docs:
         if "sha256" in d:
             by_hash.setdefault(d["sha256"], []).append(d["relativePath"])
         old = prior.get(d["documentId"])
-        if old and old.get("sha256") and old.get("sha256") != d.get("sha256"):
-            history.append(dict(documentId=d["documentId"], revisionId=old.get("revisionId"),
-                                sha256=old["sha256"], note="superseded; not current"))
+        if old and old.get("sha256") and d.get("sha256") and old["sha256"] != d["sha256"]:
+            if old.get("revisionId") == d.get("revisionId"):
+                d.update(status="BLOCKED")
+                if not any(x["code"] == "REVISION_ID_CONFLICT" for x in d["diagnostics"]):
+                    d["diagnostics"].append(dict(code="REVISION_ID_CONFLICT"))
+            elif not any(h["documentId"] == d["documentId"] and h["sha256"] == old["sha256"] for h in history):
+                history.append(dict(documentId=d["documentId"], revisionId=old.get("revisionId"),
+                                    sha256=old["sha256"], archivePath=old.get("archivePath"),
+                                    note="superseded; not current"))
     for d in docs:
         if "sha256" in d and len(by_hash[d["sha256"]]) > 1:
             d["aliasCandidates"] = [p for p in by_hash[d["sha256"]] if p != d["relativePath"]]
@@ -388,6 +443,22 @@ def _run(root, spec_roots=("specs",), files=(), ledger_dir=None, *, dry_run=Fals
         ledger_dir.mkdir(parents=True, exist_ok=True)
     cancelled = any(d["status"] == "CANCELLED" for d in docs)
     for d in docs:
+        source_path = None
+        if not dry_run and d.get("sha256") and d["status"] not in ("STALE", "CANCELLED"):
+            try:
+                source_path, _ = pin_source(root, d["relativePath"], d["sha256"], ledger_dir,
+                                            MAX_DOCUMENT, cancel_event)
+                d["archivePath"] = "originals/" + d["sha256"]
+            except SourceChanged:
+                d.update(status="STALE")
+                d["diagnostics"].append(dict(code="CHANGED_DURING_READ"))
+            except IndexCancelled:
+                d.update(status="CANCELLED")
+                d["diagnostics"].append(dict(code="CANCELLED"))
+                cancelled = True
+            except (OSError, ValueError) as exc:
+                d.update(status="BLOCKED")
+                d["diagnostics"].append(dict(code="ARCHIVE_ERROR", note=str(exc)))
         if d["status"] != "REGISTERED":
             continue
         rid, total = d["revisionId"], d["expectedUnitCount"]
@@ -416,7 +487,7 @@ def _run(root, spec_roots=("specs",), files=(), ledger_dir=None, *, dry_run=Fals
             if needs_separator:
                 log.write("\n")
             tick = time.perf_counter()
-            for n, res in process_units(root, d, pending_run, cancel_event):
+            for n, res in process_units(root, d, pending_run, cancel_event, source_path=source_path):
                 elapsed, tick = time.perf_counter() - tick, time.perf_counter()
                 rec = dict(revisionId=rid, processingKey=d["processingKey"], unit=n,
                            elapsedMs=round(elapsed * 1000, 3), **res)
@@ -424,6 +495,7 @@ def _run(root, spec_roots=("specs",), files=(), ledger_dir=None, *, dry_run=Fals
                 log.flush()
                 os.fsync(log.fileno())
                 results[n] = rec
+                stored.setdefault(cache_key, {})[n] = rec
         if budget is not None:
             budget -= len(pending_run)
         if cancel_event is not None and cancel_event.is_set():
@@ -435,6 +507,18 @@ def _run(root, spec_roots=("specs",), files=(), ledger_dir=None, *, dry_run=Fals
         d["unprocessedRanges"] = _ranges(remaining)
         d["status"] = ("IMPORTED" if not remaining and not any(check.values())
                        else "CANCELLED" if cancelled else "PARTIAL")
+        if not cancelled:
+            try:
+                current_hash, _ = checked_hash(root, d["relativePath"], MAX_DOCUMENT, cancel_event)
+                if current_hash != d["sha256"]:
+                    raise SourceChanged("CHANGED_DURING_READ")
+            except (OSError, ValueError):
+                d.update(status="STALE")
+                d["diagnostics"].append(dict(code="CHANGED_DURING_READ"))
+            except IndexCancelled:
+                d.update(status="CANCELLED")
+                d["diagnostics"].append(dict(code="CANCELLED"))
+                cancelled = True
     listed, unresolved = resolve_references(references, docs)
     snapshot = sorted((d["relativePath"], d.get("sha256", d["status"])) for d in docs)
     snap_key = json.dumps(snapshot)

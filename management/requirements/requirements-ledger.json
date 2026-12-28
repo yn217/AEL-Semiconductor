@@ -15,6 +15,24 @@
       "sourceScope": "MVP",
       "stage": null,
       "state": "部分",
+      "implementationFiles": [
+        "src/sael/source/source_index.py",
+        "viewer/rendering/markdown-line.js"
+      ],
+      "testEvidence": [
+        {
+          "path": "tests/unit/test_source_range.py",
+          "command": "python -m unittest discover -s tests/unit -p test_source_range.py",
+          "result": "not_run",
+          "resolvedPath": "tests/unit/test_source_range.py"
+        },
+        {
+          "path": "tests/viewer_markdown.py",
+          "command": "python tests/viewer_markdown.py",
+          "result": "not_run",
+          "resolvedPath": "tests/viewer_markdown.py"
+        }
+      ],
       "refs": {
         "acceptanceRefs": [
           "AT-001",
@@ -83,6 +101,23 @@
       "sourceScope": "MVP",
       "stage": null,
       "state": "部分",
+      "implementationFiles": [
+        "src/sael/source/model_loader.py"
+      ],
+      "testEvidence": [
+        {
+          "path": "tests/unit/test_model_cli.py",
+          "command": "python -m unittest discover -s tests/unit -p test_model_cli.py",
+          "result": "not_run",
+          "resolvedPath": "tests/unit/test_model_cli.py"
+        },
+        {
+          "path": "tests/viewer_manual_requirement.py",
+          "command": "python tests/viewer_manual_requirement.py",
+          "result": "not_run",
+          "resolvedPath": "tests/viewer_manual_requirement.py"
+        }
+      ],
       "refs": {
         "acceptanceRefs": [
           "AT-017",
@@ -163,6 +198,24 @@
       "sourceScope": "MVP",
       "stage": null,
       "state": "部分",
+      "implementationFiles": [
+        "src/sael/server/browse.py",
+        "src/sael/core/resolver.py"
+      ],
+      "testEvidence": [
+        {
+          "path": "tests/unit/test_resolver.py",
+          "command": "python -m unittest discover -s tests/unit -p test_resolver.py",
+          "result": "not_run",
+          "resolvedPath": "tests/unit/test_resolver.py"
+        },
+        {
+          "path": "tests/viewer_impact.py",
+          "command": "python tests/viewer_impact.py",
+          "result": "not_run",
+          "resolvedPath": "tests/viewer_impact.py"
+        }
+      ],
       "refs": {
         "acceptanceRefs": [
           "AT-003",
@@ -275,6 +328,24 @@
       "sourceScope": "MVP",
       "stage": null,
       "state": "部分",
+      "implementationFiles": [
+        "viewer/app/app.js",
+        "viewer/rendering/link-overlay.js"
+      ],
+      "testEvidence": [
+        {
+          "path": "tests/viewer_link_overlay.py",
+          "command": "python tests/viewer_link_overlay.py",
+          "result": "not_run",
+          "resolvedPath": "tests/viewer_link_overlay.py"
+        },
+        {
+          "path": "tests/viewer_smoke.py",
+          "command": "python tests/viewer_smoke.py",
+          "result": "not_run",
+          "resolvedPath": "tests/viewer_smoke.py"
+        }
+      ],
       "refs": {
         "acceptanceRefs": [
           "AT-001",
@@ -363,6 +434,24 @@
       "sourceScope": "MVP",
       "stage": null,
       "state": "部分",
+      "implementationFiles": [
+        "src/sael/server/browse.py",
+        "viewer/components/artifact-tabs.js"
+      ],
+      "testEvidence": [
+        {
+          "path": "tests/unit/test_compact_impact.py",
+          "command": "python -m unittest discover -s tests/unit -p test_compact_impact.py",
+          "result": "not_run",
+          "resolvedPath": "tests/unit/test_compact_impact.py"
+        },
+        {
+          "path": "tests/viewer_artifact_tabs.py",
+          "command": "python tests/viewer_artifact_tabs.py",
+          "result": "not_run",
+          "resolvedPath": "tests/viewer_artifact_tabs.py"
+        }
+      ],
       "refs": {
         "acceptanceRefs": [
           "AT-003"
@@ -418,6 +507,18 @@
       "sourceScope": "MVP",
       "stage": null,
       "state": "部分",
+      "implementationFiles": [
+        "viewer/app/app.js",
+        "viewer/features/gap-review/review.js"
+      ],
+      "testEvidence": [
+        {
+          "path": "tests/viewer_link_overlay.py",
+          "command": "python tests/viewer_link_overlay.py",
+          "result": "not_run",
+          "resolvedPath": "tests/viewer_link_overlay.py"
+        }
+      ],
       "refs": {
         "acceptanceRefs": [
           "AT-003",
@@ -481,6 +582,24 @@
       "sourceScope": "MVP",
       "stage": null,
       "state": "部分",
+      "implementationFiles": [
+        "src/sael/core/resolver.py",
+        "src/sael/parsers/sv_adapter.py"
+      ],
+      "testEvidence": [
+        {
+          "path": "tests/unit/test_resolver.py",
+          "command": "python -m unittest discover -s tests/unit -p test_resolver.py",
+          "result": "not_run",
+          "resolvedPath": "tests/unit/test_resolver.py"
+        },
+        {
+          "path": "tests/unit/test_sv_adapter.py",
+          "command": "python -m unittest discover -s tests/unit -p test_sv_adapter.py",
+          "result": "not_run",
+          "resolvedPath": "tests/unit/test_sv_adapter.py"
+        }
+      ],
       "refs": {
         "acceptanceRefs": [
           "AT-008",
@@ -552,6 +671,24 @@
       "sourceScope": "MVP",
       "stage": null,
       "state": "部分",
+      "implementationFiles": [
+        "src/sael/source/model_loader.py",
+        "src/sael/review/reviews.py"
+      ],
+      "testEvidence": [
+        {
+          "path": "tests/unit/test_reviews.py",
+          "command": "python -m unittest discover -s tests/unit -p test_reviews.py",
+          "result": "not_run",
+          "resolvedPath": "tests/unit/test_reviews.py"
+        },
+        {
+          "path": "tests/viewer_review.py",
+          "command": "python tests/viewer_review.py",
+          "result": "not_run",
+          "resolvedPath": "tests/viewer_review.py"
+        }
+      ],
       "refs": {
         "acceptanceRefs": [
           "AT-009",
@@ -648,6 +785,25 @@
       "sourceScope": "MVP",
       "stage": null,
       "state": "部分",
+      "implementationFiles": [
+        "src/sael/verification/coverage_report.py",
+        "src/sael/verification/evidence.py",
+        "viewer/features/trace-graph/matrix.js"
+      ],
+      "testEvidence": [
+        {
+          "path": "tests/unit/test_evidence.py",
+          "command": "python -m unittest discover -s tests/unit -p test_evidence.py",
+          "result": "not_run",
+          "resolvedPath": "tests/unit/test_evidence.py"
+        },
+        {
+          "path": "tests/viewer_functional_coverage.py",
+          "command": "python tests/viewer_functional_coverage.py",
+          "result": "not_run",
+          "resolvedPath": "tests/viewer_functional_coverage.py"
+        }
+      ],
       "refs": {
         "acceptanceRefs": [
           "AT-014",
@@ -734,6 +890,17 @@
       "sourceScope": "MVP",
       "stage": null,
       "state": "部分",
+      "implementationFiles": [
+        "src/sael/verification/evidence.py"
+      ],
+      "testEvidence": [
+        {
+          "path": "tests/unit/test_evidence.py",
+          "command": "python -m unittest discover -s tests/unit -p test_evidence.py",
+          "result": "not_run",
+          "resolvedPath": "tests/unit/test_evidence.py"
+        }
+      ],
       "refs": {
         "acceptanceRefs": [
           "AT-014",
@@ -804,6 +971,31 @@
       "sourceScope": "MVP",
       "stage": null,
       "state": "部分",
+      "implementationFiles": [
+        "src/sael/server/browse.py",
+        "src/sael/source/model_loader.py",
+        "src/sael/source/source_diff.py"
+      ],
+      "testEvidence": [
+        {
+          "path": "tests/unit/test_change_impact.py",
+          "command": "python -m unittest discover -s tests/unit -p test_change_impact.py",
+          "result": "not_run",
+          "resolvedPath": "tests/unit/test_change_impact.py"
+        },
+        {
+          "path": "tests/unit/test_three_kind_change_impact.py",
+          "command": "python -m unittest discover -s tests/unit -p test_three_kind_change_impact.py",
+          "result": "not_run",
+          "resolvedPath": "tests/unit/test_three_kind_change_impact.py"
+        },
+        {
+          "path": "tests/unit/test_verified_load.py",
+          "command": "python -m unittest discover -s tests/unit -p test_verified_load.py",
+          "result": "not_run",
+          "resolvedPath": "tests/unit/test_verified_load.py"
+        }
+      ],
       "refs": {
         "acceptanceRefs": [
           "AT-008",
@@ -877,6 +1069,18 @@
       "sourceScope": "MVP",
       "stage": null,
       "state": "部分",
+      "implementationFiles": [
+        "src/sael/source/model_loader.py",
+        "src/sael/cli/main.py"
+      ],
+      "testEvidence": [
+        {
+          "path": "tests/unit/test_model_cli.py",
+          "command": "python -m unittest discover -s tests/unit -p test_model_cli.py",
+          "result": "not_run",
+          "resolvedPath": "tests/unit/test_model_cli.py"
+        }
+      ],
       "refs": {
         "acceptanceRefs": [
           "AT-011",
@@ -956,6 +1160,24 @@
       "sourceScope": "MVP",
       "stage": null,
       "state": "部分",
+      "implementationFiles": [
+        "src/sael/verification/coverage_report.py",
+        "viewer/features/trace-graph/matrix.js"
+      ],
+      "testEvidence": [
+        {
+          "path": "tests/unit/test_matrix_index.py",
+          "command": "python -m unittest discover -s tests/unit -p test_matrix_index.py",
+          "result": "not_run",
+          "resolvedPath": "tests/unit/test_matrix_index.py"
+        },
+        {
+          "path": "tests/viewer_matrix_coverage.py",
+          "command": "python tests/viewer_matrix_coverage.py",
+          "result": "not_run",
+          "resolvedPath": "tests/viewer_matrix_coverage.py"
+        }
+      ],
       "refs": {
         "acceptanceRefs": [
           "AT-011",
@@ -1037,6 +1259,24 @@
       "sourceScope": "MVP",
       "stage": null,
       "state": "部分",
+      "implementationFiles": [
+        "src/sael/review/reviews.py",
+        "viewer/features/spec-rtl/source-diff.js"
+      ],
+      "testEvidence": [
+        {
+          "path": "tests/unit/test_reviews.py",
+          "command": "python -m unittest discover -s tests/unit -p test_reviews.py",
+          "result": "not_run",
+          "resolvedPath": "tests/unit/test_reviews.py"
+        },
+        {
+          "path": "tests/viewer_pattern_diff.py",
+          "command": "python tests/viewer_pattern_diff.py",
+          "result": "not_run",
+          "resolvedPath": "tests/viewer_pattern_diff.py"
+        }
+      ],
       "refs": {
         "acceptanceRefs": [
           "AT-012",
@@ -1110,6 +1350,24 @@
       "sourceScope": "MVP",
       "stage": null,
       "state": "部分",
+      "implementationFiles": [
+        "src/sael/ai/providers.py",
+        "src/sael/server/app.py"
+      ],
+      "testEvidence": [
+        {
+          "path": "tests/integration/test_browse_http.py",
+          "command": "python -m unittest discover -s tests/integration -p test_browse_http.py",
+          "result": "not_run",
+          "resolvedPath": "tests/integration/test_browse_http.py"
+        },
+        {
+          "path": "tests/unit/test_providers.py",
+          "command": "python -m unittest discover -s tests/unit -p test_providers.py",
+          "result": "not_run",
+          "resolvedPath": "tests/unit/test_providers.py"
+        }
+      ],
       "refs": {
         "acceptanceRefs": [
           "AT-020",
@@ -1174,6 +1432,10 @@
       "sourceScope": "LATER",
       "stage": null,
       "state": "部分",
+      "implementationFiles": [
+        "src/sael/core/document_source.py"
+      ],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [],
@@ -1209,6 +1471,17 @@
       "sourceScope": "LATER",
       "stage": null,
       "state": "部分",
+      "implementationFiles": [
+        "elaboration.py"
+      ],
+      "testEvidence": [
+        {
+          "path": "tests/unit/test_elaboration.py",
+          "command": "python -m unittest discover -s tests/unit -p test_elaboration.py",
+          "result": "not_run",
+          "resolvedPath": "tests/unit/test_elaboration.py"
+        }
+      ],
       "refs": {
         "acceptanceRefs": [
           "AT-029"
@@ -1253,6 +1526,11 @@
       "sourceScope": "LATER",
       "stage": null,
       "state": "部分",
+      "implementationFiles": [
+        "src/sael/source/diagram.py",
+        "src/sael/verification/waveform.py"
+      ],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [
           "AT-028"
@@ -1315,6 +1593,17 @@
       "sourceScope": "MVP_PARTIAL",
       "stage": null,
       "state": "部分",
+      "implementationFiles": [
+        "src/sael/core/uvm_adapter.py"
+      ],
+      "testEvidence": [
+        {
+          "path": "tests/unit/test_uvm_adapter.py",
+          "command": "python -m unittest discover -s tests/unit -p test_uvm_adapter.py",
+          "result": "not_run",
+          "resolvedPath": "tests/unit/test_uvm_adapter.py"
+        }
+      ],
       "refs": {
         "acceptanceRefs": [
           "AT-004",
@@ -1394,6 +1683,15 @@
       "sourceScope": "LATER",
       "stage": null,
       "state": "部分",
+      "implementationFiles": [],
+      "testEvidence": [
+        {
+          "path": "tests/unit/test_eda_report.py",
+          "command": "python -m unittest discover -s tests/unit -p test_eda_report.py",
+          "result": "not_run",
+          "resolvedPath": "tests/unit/test_eda_report.py"
+        }
+      ],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [],
@@ -1453,6 +1751,10 @@
       "sourceScope": "MVP_PARTIAL",
       "stage": null,
       "state": "部分",
+      "implementationFiles": [
+        "src/sael/verification/coverage_report.py"
+      ],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [
           "AT-026",
@@ -1521,6 +1823,17 @@
       "sourceScope": "LATER",
       "stage": null,
       "state": "部分",
+      "implementationFiles": [
+        "src/sael/integration/mcp.py"
+      ],
+      "testEvidence": [
+        {
+          "path": "tests/unit/test_mcp.py",
+          "command": "python -m unittest discover -s tests/unit -p test_mcp.py",
+          "result": "not_run",
+          "resolvedPath": "tests/unit/test_mcp.py"
+        }
+      ],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [],
@@ -1556,6 +1869,17 @@
       "sourceScope": "MVP_PARTIAL",
       "stage": null,
       "state": "部分",
+      "implementationFiles": [
+        "src/sael/review/review_export.py"
+      ],
+      "testEvidence": [
+        {
+          "path": "tests/unit/test_review_export.py",
+          "command": "python -m unittest discover -s tests/unit -p test_review_export.py",
+          "result": "not_run",
+          "resolvedPath": "tests/unit/test_review_export.py"
+        }
+      ],
       "refs": {
         "acceptanceRefs": [
           "DT-AT-08",
@@ -1607,6 +1931,24 @@
       "sourceScope": "MVP",
       "stage": null,
       "state": "部分",
+      "implementationFiles": [
+        "src/sael/project/project_init.py",
+        "src/sael/source/spec_import.py"
+      ],
+      "testEvidence": [
+        {
+          "path": "tests/unit/test_init.py",
+          "command": "python -m unittest discover -s tests/unit -p test_init.py",
+          "result": "not_run",
+          "resolvedPath": "tests/unit/test_init.py"
+        },
+        {
+          "path": "tests/unit/test_spec_import.py",
+          "command": "python -m unittest discover -s tests/unit -p test_spec_import.py",
+          "result": "not_run",
+          "resolvedPath": "tests/unit/test_spec_import.py"
+        }
+      ],
       "refs": {
         "acceptanceRefs": [
           "AT-018",
@@ -1683,6 +2025,8 @@
       "sourceScope": "MVP_PARTIAL",
       "stage": null,
       "state": "未着手",
+      "implementationFiles": [],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [
           "AT-001",
@@ -1778,6 +2122,8 @@
       "sourceScope": "MVP",
       "stage": null,
       "state": "未着手",
+      "implementationFiles": [],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [
           "AT-001",
@@ -1861,6 +2207,8 @@
       "sourceScope": "MVP",
       "stage": null,
       "state": "未着手",
+      "implementationFiles": [],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [
           "AT-022"
@@ -1905,6 +2253,8 @@
       "sourceScope": "MVP",
       "stage": null,
       "state": "未着手",
+      "implementationFiles": [],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [
           "AT-022"
@@ -1958,6 +2308,8 @@
       "sourceScope": "MVP",
       "stage": null,
       "state": "未着手",
+      "implementationFiles": [],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [
           "AT-019",
@@ -2019,6 +2371,8 @@
       "sourceScope": "SCOPE_UNDECIDED",
       "stage": null,
       "state": "未着手",
+      "implementationFiles": [],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [
           "AT-022"
@@ -2063,6 +2417,8 @@
       "sourceScope": "MVP",
       "stage": null,
       "state": "未着手",
+      "implementationFiles": [],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [
           "AT-001",
@@ -2141,6 +2497,8 @@
       "sourceScope": "MVP",
       "stage": null,
       "state": "未着手",
+      "implementationFiles": [],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [
           "AT-002",
@@ -2202,6 +2560,8 @@
       "sourceScope": "MVP",
       "stage": null,
       "state": "未着手",
+      "implementationFiles": [],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [
           "AT-003",
@@ -2263,6 +2623,8 @@
       "sourceScope": "MVP",
       "stage": null,
       "state": "未着手",
+      "implementationFiles": [],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [
           "AT-001",
@@ -2346,6 +2708,8 @@
       "sourceScope": "MVP",
       "stage": null,
       "state": "未着手",
+      "implementationFiles": [],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [
           "AT-003",
@@ -2407,6 +2771,8 @@
       "sourceScope": "MVP",
       "stage": null,
       "state": "未着手",
+      "implementationFiles": [],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [
           "AT-006"
@@ -2460,6 +2826,8 @@
       "sourceScope": "MVP",
       "stage": null,
       "state": "未着手",
+      "implementationFiles": [],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [
           "AT-007",
@@ -2538,6 +2906,8 @@
       "sourceScope": "MVP",
       "stage": null,
       "state": "未着手",
+      "implementationFiles": [],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [
           "AT-003",
@@ -2616,6 +2986,8 @@
       "sourceScope": "MVP",
       "stage": null,
       "state": "未着手",
+      "implementationFiles": [],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [
           "AT-010",
@@ -2702,6 +3074,8 @@
       "sourceScope": "MVP",
       "stage": null,
       "state": "未着手",
+      "implementationFiles": [],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [
           "AT-012",
@@ -2765,6 +3139,8 @@
       "sourceScope": "MVP",
       "stage": null,
       "state": "未着手",
+      "implementationFiles": [],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [
           "DT-AT-01",
@@ -2826,6 +3202,8 @@
       "sourceScope": "MVP",
       "stage": null,
       "state": "未着手",
+      "implementationFiles": [],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [
           "DT-AT-01",
@@ -2886,6 +3264,8 @@
       "sourceScope": "MVP",
       "stage": null,
       "state": "未着手",
+      "implementationFiles": [],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [
           "DT-AT-01",
@@ -2947,6 +3327,8 @@
       "sourceScope": "MVP",
       "stage": null,
       "state": "未着手",
+      "implementationFiles": [],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [
           "DT-AT-01",
@@ -3007,6 +3389,8 @@
       "sourceScope": "MVP",
       "stage": null,
       "state": "未着手",
+      "implementationFiles": [],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [
           "DT-AT-01",
@@ -3069,6 +3453,8 @@
       "sourceScope": "MVP",
       "stage": null,
       "state": "未着手",
+      "implementationFiles": [],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [
           "DT-AT-01"
@@ -3128,6 +3514,8 @@
       "sourceScope": "MVP",
       "stage": null,
       "state": "未着手",
+      "implementationFiles": [],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [
           "DT-AT-01",
@@ -3188,6 +3576,8 @@
       "sourceScope": "MVP",
       "stage": null,
       "state": "未着手",
+      "implementationFiles": [],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [
           "DT-AT-01",
@@ -3260,6 +3650,21 @@
       "sourceScope": "MVP",
       "stage": null,
       "state": "部分",
+      "implementationFiles": [],
+      "testEvidence": [
+        {
+          "path": "tests/viewer_artifact_tabs.py",
+          "command": "python tests/viewer_artifact_tabs.py",
+          "result": "not_run",
+          "resolvedPath": "tests/viewer_artifact_tabs.py"
+        },
+        {
+          "path": "tests/viewer_smoke.py",
+          "command": "python tests/viewer_smoke.py",
+          "result": "not_run",
+          "resolvedPath": "tests/viewer_smoke.py"
+        }
+      ],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [
@@ -3321,6 +3726,21 @@
       "sourceScope": "MVP",
       "stage": null,
       "state": "部分",
+      "implementationFiles": [],
+      "testEvidence": [
+        {
+          "path": "tests/integration/test_browse_http.py",
+          "command": "python -m unittest discover -s tests/integration -p test_browse_http.py",
+          "result": "not_run",
+          "resolvedPath": "tests/integration/test_browse_http.py"
+        },
+        {
+          "path": "tests/viewer_keyboard.py",
+          "command": "python tests/viewer_keyboard.py",
+          "result": "not_run",
+          "resolvedPath": "tests/viewer_keyboard.py"
+        }
+      ],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [
@@ -3382,6 +3802,21 @@
       "sourceScope": "MVP",
       "stage": null,
       "state": "部分",
+      "implementationFiles": [],
+      "testEvidence": [
+        {
+          "path": "tests/unit/test_matrix_index.py",
+          "command": "python -m unittest discover -s tests/unit -p test_matrix_index.py",
+          "result": "not_run",
+          "resolvedPath": "tests/unit/test_matrix_index.py"
+        },
+        {
+          "path": "tests/viewer_smoke.py",
+          "command": "python tests/viewer_smoke.py",
+          "result": "not_run",
+          "resolvedPath": "tests/viewer_smoke.py"
+        }
+      ],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [
@@ -3443,6 +3878,15 @@
       "sourceScope": "MVP",
       "stage": null,
       "state": "部分",
+      "implementationFiles": [],
+      "testEvidence": [
+        {
+          "path": "tests/viewer_smoke.py",
+          "command": "python tests/viewer_smoke.py",
+          "result": "not_run",
+          "resolvedPath": "tests/viewer_smoke.py"
+        }
+      ],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [
@@ -3504,6 +3948,21 @@
       "sourceScope": "MVP",
       "stage": null,
       "state": "部分",
+      "implementationFiles": [],
+      "testEvidence": [
+        {
+          "path": "tests/unit/test_checkpoint_task.py",
+          "command": "python -m unittest discover -s tests/unit -p test_checkpoint_task.py",
+          "result": "not_run",
+          "resolvedPath": "tests/unit/test_checkpoint_task.py"
+        },
+        {
+          "path": "tests/viewer_smoke.py",
+          "command": "python tests/viewer_smoke.py",
+          "result": "not_run",
+          "resolvedPath": "tests/viewer_smoke.py"
+        }
+      ],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [
@@ -3565,6 +4024,21 @@
       "sourceScope": "MVP",
       "stage": null,
       "state": "部分",
+      "implementationFiles": [],
+      "testEvidence": [
+        {
+          "path": "tests/viewer_selection_burst.py",
+          "command": "python tests/viewer_selection_burst.py",
+          "result": "not_run",
+          "resolvedPath": "tests/viewer_selection_burst.py"
+        },
+        {
+          "path": "tests/viewer_smoke.py",
+          "command": "python tests/viewer_smoke.py",
+          "result": "not_run",
+          "resolvedPath": "tests/viewer_smoke.py"
+        }
+      ],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [
@@ -3626,6 +4100,15 @@
       "sourceScope": "MVP",
       "stage": null,
       "state": "部分",
+      "implementationFiles": [],
+      "testEvidence": [
+        {
+          "path": "tests/viewer_selection_burst.py",
+          "command": "python tests/viewer_selection_burst.py",
+          "result": "not_run",
+          "resolvedPath": "tests/viewer_selection_burst.py"
+        }
+      ],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [
@@ -3681,6 +4164,21 @@
       "sourceScope": "MVP",
       "stage": null,
       "state": "部分",
+      "implementationFiles": [],
+      "testEvidence": [
+        {
+          "path": "tests/unit/test_resolver.py",
+          "command": "python -m unittest discover -s tests/unit -p test_resolver.py",
+          "result": "not_run",
+          "resolvedPath": "tests/unit/test_resolver.py"
+        },
+        {
+          "path": "tests/unit/test_sv_adapter.py",
+          "command": "python -m unittest discover -s tests/unit -p test_sv_adapter.py",
+          "result": "not_run",
+          "resolvedPath": "tests/unit/test_sv_adapter.py"
+        }
+      ],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [
@@ -3736,6 +4234,21 @@
       "sourceScope": "MVP",
       "stage": null,
       "state": "部分",
+      "implementationFiles": [],
+      "testEvidence": [
+        {
+          "path": "tests/unit/test_reviews.py",
+          "command": "python -m unittest discover -s tests/unit -p test_reviews.py",
+          "result": "not_run",
+          "resolvedPath": "tests/unit/test_reviews.py"
+        },
+        {
+          "path": "tests/unit/test_sv_adapter.py",
+          "command": "python -m unittest discover -s tests/unit -p test_sv_adapter.py",
+          "result": "not_run",
+          "resolvedPath": "tests/unit/test_sv_adapter.py"
+        }
+      ],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [
@@ -3791,6 +4304,21 @@
       "sourceScope": "MVP",
       "stage": null,
       "state": "部分",
+      "implementationFiles": [],
+      "testEvidence": [
+        {
+          "path": "tests/unit/test_resolver.py",
+          "command": "python -m unittest discover -s tests/unit -p test_resolver.py",
+          "result": "not_run",
+          "resolvedPath": "tests/unit/test_resolver.py"
+        },
+        {
+          "path": "tests/unit/test_sv_unit_stream.py",
+          "command": "python -m unittest discover -s tests/unit -p test_sv_unit_stream.py",
+          "result": "not_run",
+          "resolvedPath": "tests/unit/test_sv_unit_stream.py"
+        }
+      ],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [
@@ -3846,6 +4374,21 @@
       "sourceScope": "MVP",
       "stage": null,
       "state": "部分",
+      "implementationFiles": [],
+      "testEvidence": [
+        {
+          "path": "tests/unit/test_model_cli.py",
+          "command": "python -m unittest discover -s tests/unit -p test_model_cli.py",
+          "result": "not_run",
+          "resolvedPath": "tests/unit/test_model_cli.py"
+        },
+        {
+          "path": "tests/unit/test_offline_diagnostics_matrix.py",
+          "command": "python -m unittest discover -s tests/unit -p test_offline_diagnostics_matrix.py",
+          "result": "not_run",
+          "resolvedPath": "tests/unit/test_offline_diagnostics_matrix.py"
+        }
+      ],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [
@@ -3922,6 +4465,27 @@
       "sourceScope": "MVP",
       "stage": null,
       "state": "部分",
+      "implementationFiles": [],
+      "testEvidence": [
+        {
+          "path": "tests/integration/test_review_candidate_conflict_http.py",
+          "command": "python -m unittest discover -s tests/integration -p test_review_candidate_conflict_http.py",
+          "result": "not_run",
+          "resolvedPath": "tests/integration/test_review_candidate_conflict_http.py"
+        },
+        {
+          "path": "tests/unit/test_reviews.py",
+          "command": "python -m unittest discover -s tests/unit -p test_reviews.py",
+          "result": "not_run",
+          "resolvedPath": "tests/unit/test_reviews.py"
+        },
+        {
+          "path": "tests/viewer_smoke.py",
+          "command": "python tests/viewer_smoke.py",
+          "result": "not_run",
+          "resolvedPath": "tests/viewer_smoke.py"
+        }
+      ],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [
@@ -3977,6 +4541,15 @@
       "sourceScope": "MVP",
       "stage": null,
       "state": "部分",
+      "implementationFiles": [],
+      "testEvidence": [
+        {
+          "path": "tests/unit/test_model_cli.py",
+          "command": "python -m unittest discover -s tests/unit -p test_model_cli.py",
+          "result": "not_run",
+          "resolvedPath": "tests/unit/test_model_cli.py"
+        }
+      ],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [
@@ -4029,6 +4602,15 @@
       "sourceScope": "MVP",
       "stage": null,
       "state": "部分",
+      "implementationFiles": [],
+      "testEvidence": [
+        {
+          "path": "tests/unit/test_evidence.py",
+          "command": "python -m unittest discover -s tests/unit -p test_evidence.py",
+          "result": "not_run",
+          "resolvedPath": "tests/unit/test_evidence.py"
+        }
+      ],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [
@@ -4083,6 +4665,15 @@
       "sourceScope": "MVP",
       "stage": null,
       "state": "部分",
+      "implementationFiles": [],
+      "testEvidence": [
+        {
+          "path": "tests/unit/test_evidence.py",
+          "command": "python -m unittest discover -s tests/unit -p test_evidence.py",
+          "result": "not_run",
+          "resolvedPath": "tests/unit/test_evidence.py"
+        }
+      ],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [
@@ -4129,6 +4720,15 @@
       "sourceScope": "MVP",
       "stage": null,
       "state": "部分",
+      "implementationFiles": [],
+      "testEvidence": [
+        {
+          "path": "tests/unit/test_evidence.py",
+          "command": "python -m unittest discover -s tests/unit -p test_evidence.py",
+          "result": "not_run",
+          "resolvedPath": "tests/unit/test_evidence.py"
+        }
+      ],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [
@@ -4175,6 +4775,15 @@
       "sourceScope": "MVP",
       "stage": null,
       "state": "部分",
+      "implementationFiles": [],
+      "testEvidence": [
+        {
+          "path": "tests/unit/test_model_cli.py",
+          "command": "python -m unittest discover -s tests/unit -p test_model_cli.py",
+          "result": "not_run",
+          "resolvedPath": "tests/unit/test_model_cli.py"
+        }
+      ],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [
@@ -4236,6 +4845,27 @@
       "sourceScope": "MVP",
       "stage": null,
       "state": "部分",
+      "implementationFiles": [],
+      "testEvidence": [
+        {
+          "path": "tests/integration/test_review_candidate_conflict_http.py",
+          "command": "python -m unittest discover -s tests/integration -p test_review_candidate_conflict_http.py",
+          "result": "not_run",
+          "resolvedPath": "tests/integration/test_review_candidate_conflict_http.py"
+        },
+        {
+          "path": "tests/unit/test_reviews.py",
+          "command": "python -m unittest discover -s tests/unit -p test_reviews.py",
+          "result": "not_run",
+          "resolvedPath": "tests/unit/test_reviews.py"
+        },
+        {
+          "path": "tests/viewer_review.py",
+          "command": "python tests/viewer_review.py",
+          "result": "not_run",
+          "resolvedPath": "tests/viewer_review.py"
+        }
+      ],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [
@@ -4297,6 +4927,27 @@
       "sourceScope": "MVP",
       "stage": null,
       "state": "部分",
+      "implementationFiles": [],
+      "testEvidence": [
+        {
+          "path": "tests/browser_search_matrix_history.py",
+          "command": "python tests/browser_search_matrix_history.py",
+          "result": "not_run",
+          "resolvedPath": "tests/browser_search_matrix_history.py"
+        },
+        {
+          "path": "tests/viewer_smoke.py",
+          "command": "python tests/viewer_smoke.py",
+          "result": "not_run",
+          "resolvedPath": "tests/viewer_smoke.py"
+        },
+        {
+          "path": "tests/viewer_source_search.py",
+          "command": "python tests/viewer_source_search.py",
+          "result": "not_run",
+          "resolvedPath": "tests/viewer_source_search.py"
+        }
+      ],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [
@@ -4352,6 +5003,21 @@
       "sourceScope": "MVP",
       "stage": null,
       "state": "部分",
+      "implementationFiles": [],
+      "testEvidence": [
+        {
+          "path": "tests/unit/test_init.py",
+          "command": "python -m unittest discover -s tests/unit -p test_init.py",
+          "result": "not_run",
+          "resolvedPath": "tests/unit/test_init.py"
+        },
+        {
+          "path": "tests/unit/test_source_preview.py",
+          "command": "python -m unittest discover -s tests/unit -p test_source_preview.py",
+          "result": "not_run",
+          "resolvedPath": "tests/unit/test_source_preview.py"
+        }
+      ],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [
@@ -4389,6 +5055,39 @@
       "sourceScope": "MVP",
       "stage": null,
       "state": "部分",
+      "implementationFiles": [],
+      "testEvidence": [
+        {
+          "path": "tests/browser_long_line_unicode.py",
+          "command": "python tests/browser_long_line_unicode.py",
+          "result": "not_run",
+          "resolvedPath": "tests/browser_long_line_unicode.py"
+        },
+        {
+          "path": "tests/unit/test_source_columns.py",
+          "command": "python -m unittest discover -s tests/unit -p test_source_columns.py",
+          "result": "not_run",
+          "resolvedPath": "tests/unit/test_source_columns.py"
+        },
+        {
+          "path": "tests/unit/test_source_range.py",
+          "command": "python -m unittest discover -s tests/unit -p test_source_range.py",
+          "result": "not_run",
+          "resolvedPath": "tests/unit/test_source_range.py"
+        },
+        {
+          "path": "tests/unit/test_source_search.py",
+          "command": "python -m unittest discover -s tests/unit -p test_source_search.py",
+          "result": "not_run",
+          "resolvedPath": "tests/unit/test_source_search.py"
+        },
+        {
+          "path": "tests/viewer_markdown.py",
+          "command": "python tests/viewer_markdown.py",
+          "result": "not_run",
+          "resolvedPath": "tests/viewer_markdown.py"
+        }
+      ],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [
@@ -4449,6 +5148,33 @@
       "sourceScope": "MVP",
       "stage": null,
       "state": "部分",
+      "implementationFiles": [],
+      "testEvidence": [
+        {
+          "path": "tests/unit/test_theme_contrast.py",
+          "command": "python -m unittest discover -s tests/unit -p test_theme_contrast.py",
+          "result": "not_run",
+          "resolvedPath": "tests/unit/test_theme_contrast.py"
+        },
+        {
+          "path": "tests/viewer_layout.py",
+          "command": "python tests/viewer_layout.py",
+          "result": "not_run",
+          "resolvedPath": "tests/viewer_layout.py"
+        },
+        {
+          "path": "tests/viewer_narrow.py",
+          "command": "python tests/viewer_narrow.py",
+          "result": "not_run",
+          "resolvedPath": "tests/viewer_narrow.py"
+        },
+        {
+          "path": "tests/viewer_zoom.py",
+          "command": "python tests/viewer_zoom.py",
+          "result": "not_run",
+          "resolvedPath": "tests/viewer_zoom.py"
+        }
+      ],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [
@@ -4495,6 +5221,21 @@
       "sourceScope": "MVP",
       "stage": null,
       "state": "部分",
+      "implementationFiles": [],
+      "testEvidence": [
+        {
+          "path": "tests/browser_keyboard_traversal.py",
+          "command": "python tests/browser_keyboard_traversal.py",
+          "result": "not_run",
+          "resolvedPath": "tests/browser_keyboard_traversal.py"
+        },
+        {
+          "path": "tests/viewer_keyboard.py",
+          "command": "python tests/viewer_keyboard.py",
+          "result": "not_run",
+          "resolvedPath": "tests/viewer_keyboard.py"
+        }
+      ],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [
@@ -4541,6 +5282,21 @@
       "sourceScope": "MVP",
       "stage": null,
       "state": "部分",
+      "implementationFiles": [],
+      "testEvidence": [
+        {
+          "path": "tests/unit/test_index_jobs.py",
+          "command": "python -m unittest discover -s tests/unit -p test_index_jobs.py",
+          "result": "not_run",
+          "resolvedPath": "tests/unit/test_index_jobs.py"
+        },
+        {
+          "path": "tests/viewer_index_cancel.py",
+          "command": "python tests/viewer_index_cancel.py",
+          "result": "not_run",
+          "resolvedPath": "tests/viewer_index_cancel.py"
+        }
+      ],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [
@@ -4596,6 +5352,21 @@
       "sourceScope": "MVP",
       "stage": null,
       "state": "部分",
+      "implementationFiles": [],
+      "testEvidence": [
+        {
+          "path": "tests/unit/test_model_cli.py",
+          "command": "python -m unittest discover -s tests/unit -p test_model_cli.py",
+          "result": "not_run",
+          "resolvedPath": "tests/unit/test_model_cli.py"
+        },
+        {
+          "path": "tests/unit/test_offline_diagnostics_matrix.py",
+          "command": "python -m unittest discover -s tests/unit -p test_offline_diagnostics_matrix.py",
+          "result": "not_run",
+          "resolvedPath": "tests/unit/test_offline_diagnostics_matrix.py"
+        }
+      ],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [
@@ -4642,6 +5413,21 @@
       "sourceScope": "MVP",
       "stage": null,
       "state": "部分",
+      "implementationFiles": [],
+      "testEvidence": [
+        {
+          "path": "tests/unit/test_evidence.py",
+          "command": "python -m unittest discover -s tests/unit -p test_evidence.py",
+          "result": "not_run",
+          "resolvedPath": "tests/unit/test_evidence.py"
+        },
+        {
+          "path": "tests/unit/test_matrix_index.py",
+          "command": "python -m unittest discover -s tests/unit -p test_matrix_index.py",
+          "result": "not_run",
+          "resolvedPath": "tests/unit/test_matrix_index.py"
+        }
+      ],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [
@@ -4688,6 +5474,27 @@
       "sourceScope": "MVP",
       "stage": null,
       "state": "部分",
+      "implementationFiles": [],
+      "testEvidence": [
+        {
+          "path": "tests/browser_spec_review_staleness.py",
+          "command": "python tests/browser_spec_review_staleness.py",
+          "result": "not_run",
+          "resolvedPath": "tests/browser_spec_review_staleness.py"
+        },
+        {
+          "path": "tests/unit/test_resolver.py",
+          "command": "python -m unittest discover -s tests/unit -p test_resolver.py",
+          "result": "not_run",
+          "resolvedPath": "tests/unit/test_resolver.py"
+        },
+        {
+          "path": "tests/unit/test_reviews.py",
+          "command": "python -m unittest discover -s tests/unit -p test_reviews.py",
+          "result": "not_run",
+          "resolvedPath": "tests/unit/test_reviews.py"
+        }
+      ],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [
@@ -4743,6 +5550,15 @@
       "sourceScope": "LATER",
       "stage": null,
       "state": "部分",
+      "implementationFiles": [],
+      "testEvidence": [
+        {
+          "path": "tests/contracts/check_diagram_editor_roundtrip.py",
+          "command": "python tests/contracts/check_diagram_editor_roundtrip.py",
+          "result": "not_run",
+          "resolvedPath": "tests/contracts/check_diagram_editor_roundtrip.py"
+        }
+      ],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [],
@@ -4796,6 +5612,15 @@
       "sourceScope": "LATER",
       "stage": null,
       "state": "部分",
+      "implementationFiles": [],
+      "testEvidence": [
+        {
+          "path": "tests/unit/test_semiconductor_model.py",
+          "command": "python -m unittest discover -s tests/unit -p test_semiconductor_model.py",
+          "result": "not_run",
+          "resolvedPath": "tests/unit/test_semiconductor_model.py"
+        }
+      ],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [],
@@ -4837,6 +5662,15 @@
       "sourceScope": "MVP",
       "stage": null,
       "state": "部分",
+      "implementationFiles": [],
+      "testEvidence": [
+        {
+          "path": "tests/unit/test_evidence.py",
+          "command": "python -m unittest discover -s tests/unit -p test_evidence.py",
+          "result": "not_run",
+          "resolvedPath": "tests/unit/test_evidence.py"
+        }
+      ],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [
@@ -4883,6 +5717,8 @@
       "sourceScope": "MVP",
       "stage": null,
       "state": "未着手",
+      "implementationFiles": [],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [
@@ -4932,6 +5768,8 @@
       "sourceScope": "MVP",
       "stage": null,
       "state": "未着手",
+      "implementationFiles": [],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [
@@ -4976,6 +5814,8 @@
       "sourceScope": "MVP",
       "stage": null,
       "state": "未着手",
+      "implementationFiles": [],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [
@@ -5021,6 +5861,8 @@
       "sourceScope": "MVP",
       "stage": null,
       "state": "未着手",
+      "implementationFiles": [],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [
@@ -5066,6 +5908,8 @@
       "sourceScope": "MVP",
       "stage": null,
       "state": "未着手",
+      "implementationFiles": [],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [
@@ -5111,6 +5955,8 @@
       "sourceScope": "MVP",
       "stage": null,
       "state": "未着手",
+      "implementationFiles": [],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [
@@ -5156,6 +6002,8 @@
       "sourceScope": "MVP",
       "stage": null,
       "state": "未着手",
+      "implementationFiles": [],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [
@@ -5200,6 +6048,8 @@
       "sourceScope": "MVP",
       "stage": null,
       "state": "未着手",
+      "implementationFiles": [],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [
@@ -5244,6 +6094,8 @@
       "sourceScope": "MVP",
       "stage": null,
       "state": "未着手",
+      "implementationFiles": [],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [
@@ -5288,6 +6140,8 @@
       "sourceScope": "MVP",
       "stage": null,
       "state": "未着手",
+      "implementationFiles": [],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [
@@ -5333,6 +6187,8 @@
       "sourceScope": "MVP",
       "stage": null,
       "state": "未着手",
+      "implementationFiles": [],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [
@@ -5377,6 +6233,8 @@
       "sourceScope": "MVP",
       "stage": null,
       "state": "未着手",
+      "implementationFiles": [],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [
@@ -5422,6 +6280,8 @@
       "sourceScope": "MVP",
       "stage": null,
       "state": "未着手",
+      "implementationFiles": [],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [
@@ -5467,6 +6327,8 @@
       "sourceScope": "MVP",
       "stage": null,
       "state": "未着手",
+      "implementationFiles": [],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [
@@ -5516,6 +6378,8 @@
       "sourceScope": "MVP",
       "stage": null,
       "state": "未着手",
+      "implementationFiles": [],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [
@@ -5561,6 +6425,8 @@
       "sourceScope": "MVP",
       "stage": null,
       "state": "未着手",
+      "implementationFiles": [],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [
@@ -5605,6 +6471,8 @@
       "sourceScope": "MVP",
       "stage": null,
       "state": "未着手",
+      "implementationFiles": [],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [
@@ -5650,6 +6518,8 @@
       "sourceScope": "MVP",
       "stage": null,
       "state": "未着手",
+      "implementationFiles": [],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [
@@ -5695,6 +6565,8 @@
       "sourceScope": "LATER",
       "stage": null,
       "state": "未着手",
+      "implementationFiles": [],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [],
@@ -5728,6 +6600,8 @@
       "sourceScope": "LATER",
       "stage": null,
       "state": "未着手",
+      "implementationFiles": [],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [],
@@ -5769,6 +6643,8 @@
       "sourceScope": "MVP",
       "stage": null,
       "state": "未着手",
+      "implementationFiles": [],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [
@@ -5813,6 +6689,8 @@
       "sourceScope": "MVP",
       "stage": null,
       "state": "未着手",
+      "implementationFiles": [],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [
@@ -5858,6 +6736,8 @@
       "sourceScope": "MVP",
       "stage": null,
       "state": "未着手",
+      "implementationFiles": [],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [
@@ -5904,6 +6784,8 @@
       "sourceScope": "MVP_PARTIAL",
       "stage": null,
       "state": "未着手",
+      "implementationFiles": [],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [
@@ -5949,6 +6831,8 @@
       "sourceScope": "LATER",
       "stage": null,
       "state": "未着手",
+      "implementationFiles": [],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [],
@@ -5988,6 +6872,8 @@
       "sourceScope": "MVP",
       "stage": null,
       "state": "未着手",
+      "implementationFiles": [],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [
@@ -6034,6 +6920,8 @@
       "sourceScope": "MVP",
       "stage": null,
       "state": "未着手",
+      "implementationFiles": [],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [
@@ -6079,6 +6967,8 @@
       "sourceScope": "MVP",
       "stage": null,
       "state": "未着手",
+      "implementationFiles": [],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [
@@ -6124,6 +7014,8 @@
       "sourceScope": "MVP",
       "stage": null,
       "state": "未着手",
+      "implementationFiles": [],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [
@@ -6169,6 +7061,8 @@
       "sourceScope": "MVP_PARTIAL",
       "stage": null,
       "state": "未着手",
+      "implementationFiles": [],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [
@@ -6214,6 +7108,8 @@
       "sourceScope": "MVP",
       "stage": null,
       "state": "未着手",
+      "implementationFiles": [],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [
@@ -6259,6 +7155,8 @@
       "sourceScope": "MVP",
       "stage": null,
       "state": "未着手",
+      "implementationFiles": [],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [
@@ -6304,6 +7202,8 @@
       "sourceScope": "MVP_PARTIAL",
       "stage": null,
       "state": "未着手",
+      "implementationFiles": [],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [
@@ -6349,6 +7249,8 @@
       "sourceScope": "MVP",
       "stage": null,
       "state": "未着手",
+      "implementationFiles": [],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [
@@ -6394,6 +7296,8 @@
       "sourceScope": "MVP",
       "stage": null,
       "state": "未着手",
+      "implementationFiles": [],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [
@@ -6439,6 +7343,8 @@
       "sourceScope": "LATER",
       "stage": null,
       "state": "未着手",
+      "implementationFiles": [],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [],
@@ -6472,6 +7378,8 @@
       "sourceScope": "LATER",
       "stage": null,
       "state": "未着手",
+      "implementationFiles": [],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [],
@@ -6505,6 +7413,8 @@
       "sourceScope": "MVP_PARTIAL",
       "stage": null,
       "state": "未着手",
+      "implementationFiles": [],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [
@@ -6550,6 +7460,8 @@
       "sourceScope": "MVP_PARTIAL",
       "stage": null,
       "state": "未着手",
+      "implementationFiles": [],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [
@@ -6594,6 +7506,8 @@
       "sourceScope": "MVP_PARTIAL",
       "stage": null,
       "state": "未着手",
+      "implementationFiles": [],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [
@@ -6639,6 +7553,8 @@
       "sourceScope": "LATER",
       "stage": null,
       "state": "未着手",
+      "implementationFiles": [],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [],
@@ -6672,6 +7588,8 @@
       "sourceScope": "LATER",
       "stage": null,
       "state": "未着手",
+      "implementationFiles": [],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [],
@@ -6705,6 +7623,8 @@
       "sourceScope": "MVP_PARTIAL",
       "stage": null,
       "state": "未着手",
+      "implementationFiles": [],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [
@@ -6749,6 +7669,8 @@
       "sourceScope": "MVP_PARTIAL",
       "stage": null,
       "state": "未着手",
+      "implementationFiles": [],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [
@@ -6793,6 +7715,8 @@
       "sourceScope": "MVP_PARTIAL",
       "stage": null,
       "state": "未着手",
+      "implementationFiles": [],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [
@@ -6837,6 +7761,8 @@
       "sourceScope": "LATER",
       "stage": null,
       "state": "未着手",
+      "implementationFiles": [],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [],
@@ -6870,6 +7796,8 @@
       "sourceScope": "MVP_PARTIAL",
       "stage": null,
       "state": "未着手",
+      "implementationFiles": [],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [
@@ -6914,6 +7842,8 @@
       "sourceScope": "MVP_PARTIAL",
       "stage": null,
       "state": "未着手",
+      "implementationFiles": [],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [
@@ -6958,6 +7888,8 @@
       "sourceScope": "MVP_PARTIAL",
       "stage": null,
       "state": "未着手",
+      "implementationFiles": [],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [
@@ -7002,6 +7934,8 @@
       "sourceScope": "MVP_PARTIAL",
       "stage": null,
       "state": "未着手",
+      "implementationFiles": [],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [
@@ -7046,6 +7980,8 @@
       "sourceScope": "MVP_PARTIAL",
       "stage": null,
       "state": "未着手",
+      "implementationFiles": [],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [
@@ -7091,6 +8027,8 @@
       "sourceScope": "MVP_PARTIAL",
       "stage": null,
       "state": "未着手",
+      "implementationFiles": [],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [
@@ -7135,6 +8073,8 @@
       "sourceScope": "MVP",
       "stage": null,
       "state": "未着手",
+      "implementationFiles": [],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [
@@ -7180,6 +8120,8 @@
       "sourceScope": "MVP",
       "stage": null,
       "state": "未着手",
+      "implementationFiles": [],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [
@@ -7225,6 +8167,8 @@
       "sourceScope": "MVP",
       "stage": null,
       "state": "未着手",
+      "implementationFiles": [],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [
@@ -7269,6 +8213,8 @@
       "sourceScope": "MVP",
       "stage": null,
       "state": "未着手",
+      "implementationFiles": [],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [
@@ -7314,6 +8260,8 @@
       "sourceScope": "MVP",
       "stage": null,
       "state": "未着手",
+      "implementationFiles": [],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [
@@ -7359,6 +8307,8 @@
       "sourceScope": "MVP",
       "stage": null,
       "state": "未着手",
+      "implementationFiles": [],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [
@@ -7404,6 +8354,8 @@
       "sourceScope": "MVP",
       "stage": null,
       "state": "未着手",
+      "implementationFiles": [],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [
@@ -7448,6 +8400,8 @@
       "sourceScope": "MVP",
       "stage": null,
       "state": "未着手",
+      "implementationFiles": [],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [
@@ -7493,6 +8447,8 @@
       "sourceScope": "MVP",
       "stage": null,
       "state": "未着手",
+      "implementationFiles": [],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [
@@ -7538,6 +8494,8 @@
       "sourceScope": "MVP",
       "stage": null,
       "state": "未着手",
+      "implementationFiles": [],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [
@@ -7583,6 +8541,8 @@
       "sourceScope": "MVP",
       "stage": null,
       "state": "未着手",
+      "implementationFiles": [],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [
@@ -7628,6 +8588,8 @@
       "sourceScope": "MVP",
       "stage": null,
       "state": "未着手",
+      "implementationFiles": [],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [
@@ -7673,6 +8635,8 @@
       "sourceScope": "MVP",
       "stage": null,
       "state": "未着手",
+      "implementationFiles": [],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [
@@ -7718,6 +8682,8 @@
       "sourceScope": "MVP",
       "stage": null,
       "state": "未着手",
+      "implementationFiles": [],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [
@@ -7762,6 +8728,8 @@
       "sourceScope": null,
       "stage": null,
       "state": "未着手",
+      "implementationFiles": [],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [],
@@ -7790,6 +8758,8 @@
       "sourceScope": null,
       "stage": null,
       "state": "未着手",
+      "implementationFiles": [],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [
           "AT-022",
@@ -7835,6 +8805,8 @@
       "sourceScope": null,
       "stage": null,
       "state": "未着手",
+      "implementationFiles": [],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [],
@@ -7870,6 +8842,8 @@
       "sourceScope": null,
       "stage": null,
       "state": "未着手",
+      "implementationFiles": [],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [
           "AT-006",
@@ -7923,6 +8897,8 @@
       "sourceScope": null,
       "stage": null,
       "state": "未着手",
+      "implementationFiles": [],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [
           "AT-001",
@@ -7984,6 +8960,8 @@
       "sourceScope": null,
       "stage": null,
       "state": "未着手",
+      "implementationFiles": [],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [
           "AT-004",
@@ -8029,6 +9007,10 @@
       "sourceScope": null,
       "stage": null,
       "state": "部分",
+      "implementationFiles": [
+        "src/sael/source/model_loader.py"
+      ],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [
           "AT-017"
@@ -8066,6 +9048,8 @@
       "sourceScope": null,
       "stage": null,
       "state": "未着手",
+      "implementationFiles": [],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [
           "AT-021"
@@ -8108,6 +9092,8 @@
       "sourceScope": null,
       "stage": null,
       "state": "未着手",
+      "implementationFiles": [],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [
           "AT-008",
@@ -8161,6 +9147,10 @@
       "sourceScope": null,
       "stage": null,
       "state": "部分",
+      "implementationFiles": [
+        "src/sael/core/resolver.py"
+      ],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [
           "AT-008",
@@ -8239,6 +9229,10 @@
       "sourceScope": null,
       "stage": null,
       "state": "部分",
+      "implementationFiles": [
+        "src/sael/cli/main.py"
+      ],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [
           "AT-011",
@@ -8300,6 +9294,10 @@
       "sourceScope": null,
       "stage": null,
       "state": "部分",
+      "implementationFiles": [
+        "src/sael/server/browse.py"
+      ],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [
           "AT-018",
@@ -8345,6 +9343,8 @@
       "sourceScope": null,
       "stage": null,
       "state": "未着手",
+      "implementationFiles": [],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [
           "AT-001",
@@ -8438,6 +9438,10 @@
       "sourceScope": null,
       "stage": null,
       "state": "部分",
+      "implementationFiles": [
+        "viewer/features/trace-graph/matrix.js"
+      ],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [
           "AT-011",
@@ -8499,6 +9503,8 @@
       "sourceScope": null,
       "stage": null,
       "state": "未着手",
+      "implementationFiles": [],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [
           "AT-012",
@@ -8553,6 +9559,8 @@
       "sourceScope": null,
       "stage": null,
       "state": "未着手",
+      "implementationFiles": [],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [
           "AT-014",
@@ -8614,6 +9622,8 @@
       "sourceScope": null,
       "stage": null,
       "state": "未着手",
+      "implementationFiles": [],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [
           "AT-001",
@@ -8925,6 +9935,8 @@
       "sourceScope": null,
       "stage": null,
       "state": "未着手",
+      "implementationFiles": [],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [],
@@ -8952,6 +9964,8 @@
       "sourceScope": null,
       "stage": null,
       "state": "未着手",
+      "implementationFiles": [],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [
           "DT-AT-01",
@@ -9020,6 +10034,8 @@
       "sourceScope": null,
       "stage": null,
       "state": "未着手",
+      "implementationFiles": [],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [
           "GREV-AT-01",
@@ -9082,6 +10098,8 @@
       "sourceScope": null,
       "stage": "M0",
       "state": "未着手",
+      "implementationFiles": [],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [
@@ -9115,6 +10133,8 @@
       "sourceScope": null,
       "stage": "M0",
       "state": "未着手",
+      "implementationFiles": [],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [
@@ -9148,6 +10168,8 @@
       "sourceScope": null,
       "stage": "M0",
       "state": "未着手",
+      "implementationFiles": [],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [
@@ -9181,6 +10203,8 @@
       "sourceScope": null,
       "stage": "M0",
       "state": "未着手",
+      "implementationFiles": [],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [
@@ -9214,6 +10238,8 @@
       "sourceScope": null,
       "stage": "M0",
       "state": "未着手",
+      "implementationFiles": [],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [
@@ -9247,6 +10273,8 @@
       "sourceScope": null,
       "stage": "M0",
       "state": "未着手",
+      "implementationFiles": [],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [
@@ -9280,6 +10308,8 @@
       "sourceScope": null,
       "stage": "M0",
       "state": "未着手",
+      "implementationFiles": [],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [
@@ -9313,6 +10343,8 @@
       "sourceScope": null,
       "stage": "M1",
       "state": "未着手",
+      "implementationFiles": [],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [
@@ -9346,6 +10378,19 @@
       "sourceScope": null,
       "stage": "M1",
       "state": "試験合格",
+      "implementationFiles": [
+        "src/sael/source/source_index.py",
+        "tests/unit/test_unicode_utf16_reindex.py"
+      ],
+      "testEvidence": [
+        {
+          "path": "tests/unit/test_unicode_utf16_reindex.py",
+          "command": "python -m unittest discover -s tests -p test_unicode_utf16_reindex.py",
+          "result": "pass",
+          "ranOn": "2026-12-23",
+          "resolvedPath": "tests/unit/test_unicode_utf16_reindex.py"
+        }
+      ],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [
@@ -9379,6 +10424,8 @@
       "sourceScope": null,
       "stage": "M1",
       "state": "未着手",
+      "implementationFiles": [],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [
@@ -9412,6 +10459,8 @@
       "sourceScope": null,
       "stage": "M1",
       "state": "未着手",
+      "implementationFiles": [],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [
@@ -9445,6 +10494,8 @@
       "sourceScope": null,
       "stage": "M1",
       "state": "未着手",
+      "implementationFiles": [],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [
@@ -9478,6 +10529,8 @@
       "sourceScope": null,
       "stage": "M1",
       "state": "未着手",
+      "implementationFiles": [],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [
@@ -9511,6 +10564,8 @@
       "sourceScope": null,
       "stage": "M1",
       "state": "未着手",
+      "implementationFiles": [],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [
@@ -9544,6 +10599,8 @@
       "sourceScope": null,
       "stage": "M1",
       "state": "未着手",
+      "implementationFiles": [],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [
@@ -9577,6 +10634,8 @@
       "sourceScope": null,
       "stage": "M2",
       "state": "未着手",
+      "implementationFiles": [],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [
@@ -9610,6 +10669,8 @@
       "sourceScope": null,
       "stage": "M2",
       "state": "未着手",
+      "implementationFiles": [],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [
@@ -9643,6 +10704,8 @@
       "sourceScope": null,
       "stage": "M2",
       "state": "未着手",
+      "implementationFiles": [],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [
@@ -9676,6 +10739,8 @@
       "sourceScope": null,
       "stage": "M2",
       "state": "未着手",
+      "implementationFiles": [],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [
@@ -9709,6 +10774,8 @@
       "sourceScope": null,
       "stage": "M2",
       "state": "未着手",
+      "implementationFiles": [],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [
@@ -9742,6 +10809,19 @@
       "sourceScope": null,
       "stage": "M2",
       "state": "実装",
+      "implementationFiles": [
+        "tests/contracts/fifo-decision-oracle.json",
+        "tests/oracles/test_fifo_decision_oracle_independent.py"
+      ],
+      "testEvidence": [
+        {
+          "path": "tests/oracles/test_fifo_decision_oracle_independent.py",
+          "command": "python -m unittest discover -s tests/oracles -p test_fifo_decision_oracle_independent.py",
+          "result": "not_run",
+          "note": "unittest は 0 件を収集し、スクリプト出力が PASS を表示するのみ。合格扱いにしない。",
+          "resolvedPath": "tests/oracles/test_fifo_decision_oracle_independent.py"
+        }
+      ],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [
@@ -9783,6 +10863,8 @@
       "sourceScope": null,
       "stage": "M2",
       "state": "未着手",
+      "implementationFiles": [],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [
@@ -9816,6 +10898,8 @@
       "sourceScope": null,
       "stage": "M2",
       "state": "未着手",
+      "implementationFiles": [],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [
@@ -9849,6 +10933,8 @@
       "sourceScope": null,
       "stage": "M2",
       "state": "未着手",
+      "implementationFiles": [],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [
@@ -9882,6 +10968,8 @@
       "sourceScope": null,
       "stage": "M2",
       "state": "未着手",
+      "implementationFiles": [],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [
@@ -9915,6 +11003,8 @@
       "sourceScope": null,
       "stage": "M2",
       "state": "未着手",
+      "implementationFiles": [],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [
@@ -9948,6 +11038,8 @@
       "sourceScope": null,
       "stage": "M2",
       "state": "未着手",
+      "implementationFiles": [],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [
@@ -9989,6 +11081,8 @@
       "sourceScope": null,
       "stage": "M2",
       "state": "未着手",
+      "implementationFiles": [],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [
@@ -10030,6 +11124,8 @@
       "sourceScope": null,
       "stage": "M2",
       "state": "未着手",
+      "implementationFiles": [],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [
@@ -10063,6 +11159,8 @@
       "sourceScope": null,
       "stage": "M2",
       "state": "未着手",
+      "implementationFiles": [],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [
@@ -10096,6 +11194,8 @@
       "sourceScope": null,
       "stage": "M2",
       "state": "未着手",
+      "implementationFiles": [],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [
@@ -10137,6 +11237,17 @@
       "sourceScope": null,
       "stage": "M3",
       "state": "部分",
+      "implementationFiles": [
+        "elaboration.py"
+      ],
+      "testEvidence": [
+        {
+          "path": "tests/unit/test_elaboration.py",
+          "command": "python -m unittest discover -s tests/unit -p test_elaboration.py",
+          "result": "not_run",
+          "resolvedPath": "tests/unit/test_elaboration.py"
+        }
+      ],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [],
@@ -10162,6 +11273,11 @@
       "sourceScope": null,
       "stage": "M3",
       "state": "部分",
+      "implementationFiles": [
+        "src/sael/core/semiconductor_model.py",
+        "src/sael/core/spec_expression.py"
+      ],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [],
@@ -10187,6 +11303,8 @@
       "sourceScope": null,
       "stage": "M3",
       "state": "未着手",
+      "implementationFiles": [],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [],
@@ -10212,6 +11330,15 @@
       "sourceScope": null,
       "stage": "M3",
       "state": "部分",
+      "implementationFiles": [],
+      "testEvidence": [
+        {
+          "path": "tests/contracts/check_partition_exploration.mjs",
+          "command": "python tests/contracts/check_partition_exploration.mjs",
+          "result": "not_run",
+          "resolvedPath": "tests/contracts/check_partition_exploration.mjs"
+        }
+      ],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [],
@@ -10237,6 +11364,20 @@
       "sourceScope": null,
       "stage": "M3",
       "state": "部分",
+      "implementationFiles": [
+        "examples/async_fifo/rtl/async_fifo.sv",
+        "examples/async_fifo/verif/async_fifo_sva.sv",
+        "tests/reference/async_fifo_oracle.py"
+      ],
+      "testEvidence": [
+        {
+          "path": "tests/oracles/test_async_fifo_oracle.py",
+          "command": "python -m unittest discover -s tests -p test_async_fifo_oracle.py",
+          "result": "pass",
+          "ranOn": "2026-12-23",
+          "resolvedPath": "tests/oracles/test_async_fifo_oracle.py"
+        }
+      ],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [],
@@ -10260,6 +11401,8 @@
       "sourceScope": null,
       "stage": "M3",
       "state": "未着手",
+      "implementationFiles": [],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [],
@@ -10285,6 +11428,18 @@
       "sourceScope": null,
       "stage": "M3",
       "state": "部分",
+      "implementationFiles": [
+        "src/sael/verification/evidence.py",
+        "src/sael/core/uvm_adapter.py"
+      ],
+      "testEvidence": [
+        {
+          "path": "tests/unit/test_uvm_adapter.py",
+          "command": "python -m unittest discover -s tests/unit -p test_uvm_adapter.py",
+          "result": "not_run",
+          "resolvedPath": "tests/unit/test_uvm_adapter.py"
+        }
+      ],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [],
@@ -10310,6 +11465,10 @@
       "sourceScope": null,
       "stage": "M3",
       "state": "部分",
+      "implementationFiles": [
+        "src/sael/core/semiconductor_model.py"
+      ],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [],
@@ -10335,6 +11494,12 @@
       "sourceScope": null,
       "stage": "M3",
       "state": "部分",
+      "implementationFiles": [
+        "src/sael/parsers/hierarchy.py",
+        "src/sael/core/sarif_adapter.py",
+        "src/sael/core/sdc_inspect.py"
+      ],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [],
@@ -10360,6 +11525,10 @@
       "sourceScope": null,
       "stage": "M4",
       "state": "部分",
+      "implementationFiles": [
+        "src/sael/ai/task_router.py"
+      ],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [],
@@ -10385,6 +11554,8 @@
       "sourceScope": null,
       "stage": "M4",
       "state": "未着手",
+      "implementationFiles": [],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [],
@@ -10410,6 +11581,15 @@
       "sourceScope": null,
       "stage": "M4",
       "state": "部分",
+      "implementationFiles": [],
+      "testEvidence": [
+        {
+          "path": "tests/contracts/check_pattern_reduction.mjs",
+          "command": "python tests/contracts/check_pattern_reduction.mjs",
+          "result": "not_run",
+          "resolvedPath": "tests/contracts/check_pattern_reduction.mjs"
+        }
+      ],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [],
@@ -10435,6 +11615,17 @@
       "sourceScope": null,
       "stage": "M4",
       "state": "部分",
+      "implementationFiles": [
+        "src/sael/ai/providers.py"
+      ],
+      "testEvidence": [
+        {
+          "path": "tests/unit/test_providers.py",
+          "command": "python -m unittest discover -s tests/unit -p test_providers.py",
+          "result": "not_run",
+          "resolvedPath": "tests/unit/test_providers.py"
+        }
+      ],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [],
@@ -10460,6 +11651,8 @@
       "sourceScope": null,
       "stage": "M4",
       "state": "未着手",
+      "implementationFiles": [],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [],
@@ -10485,6 +11678,23 @@
       "sourceScope": null,
       "stage": "M4",
       "state": "部分",
+      "implementationFiles": [
+        "src/sael/source/diagram.py"
+      ],
+      "testEvidence": [
+        {
+          "path": "tests/contracts/check_diagram_editor_roundtrip.py",
+          "command": "python tests/contracts/check_diagram_editor_roundtrip.py",
+          "result": "not_run",
+          "resolvedPath": "tests/contracts/check_diagram_editor_roundtrip.py"
+        },
+        {
+          "path": "tests/unit/test_diagram.py",
+          "command": "python -m unittest discover -s tests/unit -p test_diagram.py",
+          "result": "not_run",
+          "resolvedPath": "tests/unit/test_diagram.py"
+        }
+      ],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [],
@@ -10511,6 +11721,36 @@
       "sourceScope": null,
       "stage": "M4",
       "state": "部分",
+      "implementationFiles": [
+        "src/sael/analysis/timing_binding.py",
+        "src/sael/verification/waveform.py"
+      ],
+      "testEvidence": [
+        {
+          "path": "tests/contracts/check_timing_editor_roundtrip.py",
+          "command": "python tests/contracts/check_timing_editor_roundtrip.py",
+          "result": "not_run",
+          "resolvedPath": "tests/contracts/check_timing_editor_roundtrip.py"
+        },
+        {
+          "path": "tests/unit/test_timing_binding.py",
+          "command": "python -m unittest discover -s tests/unit -p test_timing_binding.py",
+          "result": "not_run",
+          "resolvedPath": "tests/unit/test_timing_binding.py"
+        },
+        {
+          "path": "tests/integration/test_timing_binding_http.py",
+          "command": "python -m unittest discover -s tests/integration -p test_timing_binding_http.py",
+          "result": "not_run",
+          "resolvedPath": "tests/integration/test_timing_binding_http.py"
+        },
+        {
+          "path": "tests/unit/test_waveform.py",
+          "command": "python -m unittest discover -s tests/unit -p test_waveform.py",
+          "result": "not_run",
+          "resolvedPath": "tests/unit/test_waveform.py"
+        }
+      ],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [],
@@ -10536,6 +11776,17 @@
       "sourceScope": null,
       "stage": "M4",
       "state": "部分",
+      "implementationFiles": [
+        "src/sael/integration/mcp.py"
+      ],
+      "testEvidence": [
+        {
+          "path": "tests/unit/test_mcp.py",
+          "command": "python -m unittest discover -s tests/unit -p test_mcp.py",
+          "result": "not_run",
+          "resolvedPath": "tests/unit/test_mcp.py"
+        }
+      ],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [],
@@ -10561,6 +11812,8 @@
       "sourceScope": null,
       "stage": "M5",
       "state": "未着手",
+      "implementationFiles": [],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [],
@@ -10586,6 +11839,25 @@
       "sourceScope": null,
       "stage": "M5",
       "state": "部分",
+      "implementationFiles": [
+        "examples/noc_credit/verif/noc_credit_oracle.py",
+        "examples/noc_credit/verif/noc_credit_smoke_tb.sv",
+        "examples/noc_credit/verif/noc_credit_sva.sv"
+      ],
+      "testEvidence": [
+        {
+          "path": "tests/oracles/test_noc_credit_oracle.py",
+          "command": "python -m unittest discover -s tests/oracles -p test_noc_credit_oracle.py",
+          "result": "not_run",
+          "resolvedPath": "tests/oracles/test_noc_credit_oracle.py"
+        },
+        {
+          "path": "tests/rtl/test_noc_credit_rtl.py",
+          "command": "python -m unittest discover -s tests/rtl -p test_noc_credit_rtl.py",
+          "result": "not_run",
+          "resolvedPath": "tests/rtl/test_noc_credit_rtl.py"
+        }
+      ],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [],
@@ -10611,6 +11883,8 @@
       "sourceScope": null,
       "stage": "M5",
       "state": "未着手",
+      "implementationFiles": [],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [],
@@ -10636,6 +11910,8 @@
       "sourceScope": null,
       "stage": "M5",
       "state": "未着手",
+      "implementationFiles": [],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [],
@@ -10661,6 +11937,12 @@
       "sourceScope": null,
       "stage": "M5",
       "state": "部分",
+      "implementationFiles": [
+        "src/sael/core/document_source.py",
+        "src/sael/core/eda_report.py",
+        "src/sael/core/sdc_inspect.py"
+      ],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [],
@@ -10686,6 +11968,8 @@
       "sourceScope": null,
       "stage": "M5",
       "state": "未着手",
+      "implementationFiles": [],
+      "testEvidence": [],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [],
@@ -10711,6 +11995,23 @@
       "sourceScope": null,
       "stage": "M5",
       "state": "部分",
+      "implementationFiles": [
+        "src/sael/core/release_bundle.py"
+      ],
+      "testEvidence": [
+        {
+          "path": "tests/contracts/check_m2_migration_rehearsal.py",
+          "command": "python tests/contracts/check_m2_migration_rehearsal.py",
+          "result": "not_run",
+          "resolvedPath": "tests/contracts/check_m2_migration_rehearsal.py"
+        },
+        {
+          "path": "tests/unit/test_release_bundle.py",
+          "command": "python -m unittest discover -s tests/unit -p test_release_bundle.py",
+          "result": "not_run",
+          "resolvedPath": "tests/unit/test_release_bundle.py"
+        }
+      ],
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [],

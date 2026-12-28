@@ -54,6 +54,9 @@ assert.ok(v.detail.note.includes('仕様レビュー'))
 assert.deepEqual(v.detail.links.spec,{a:1});assert.equal(v.detail.links.pattern,null)
 assert.equal(truthTableView(rows,{selectedId:'nope'}).detail,null)
 assert.equal(truthTableView(null).total,0)
+assert.equal(truthTableView([{id:'unknown',spec:'保持',rtl:'保持'}]).rows[0].status,'review')
+assert.equal(axisCells({executionState:'not_run'}).find(c=>c.axis==='executionState').text,'未実行')
+assert.equal(axisCells({specDefinition:'contradictory'}).find(c=>c.axis==='specDefinition').text,'矛盾')
 
 // sequence
 const seq=sequenceCompare([{name:'Full',expected:[0,0,1,1,1],actual:[0,0,0,1,1],specRef:{s:'4.2'},sampleAt:'posedge'},

@@ -2,6 +2,7 @@
  "schema": "dir03-package-moves/v1",
  "note": "DIR-03 incremental move record (old path -> new path). dir-migration-ledger.json (DIR-01) is a candidate layout that names src/ael/; this slice follows the issue text and the existing src/sael skeleton instead. Remaining flat modules are not moved yet.",
  "moves": [
+  {"old_path": "incremental_rtl.py", "new_path": "src/sael/analysis/incremental_rtl.py", "old_path_now": "compat-wrapper", "subpackage": "analysis"},
   {"old_path": "sael.py", "new_path": "src/sael/cli/main.py", "old_path_now": "compat-wrapper", "subpackage": "cli"},
   {"old_path": "serve.py", "new_path": "src/sael/server/app.py", "old_path_now": "compat-wrapper", "subpackage": "server",
    "split": {"main": "src/sael/cli/serve_launch.py"}},

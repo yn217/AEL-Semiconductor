@@ -241,7 +241,8 @@ class EvidenceTest(unittest.TestCase):
 
 class EdgeTest(unittest.TestCase):
     def grp(self, edges):
-        return dict(groupId="G", children=["A", "B", "C"], edges=edges)
+        return dict(groupId="G", children=["A", "B", "C"], edges=edges,
+                    source=dict(occurrenceId="O", text="q"))
 
     def drafts(self):
         return [base_draft(draftId=i, groupId="G", effect=dict(kind="update", target="t" + i, value=None),

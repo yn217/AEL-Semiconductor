@@ -193,6 +193,8 @@ def resolve_boundaries(occurrences, tables=None):
     continuesFrom attaches a condition/exception occurrence to the group of the occurrence it continues."""
     tables = tables or {}
     by_id = {o["occurrenceId"]: o for o in occurrences}
+    if len(by_id) != len(occurrences):
+        raise ValueError("duplicate occurrenceId in boundary input")
     resolved = {}
 
     def base_group(o):
@@ -210,16 +212,29 @@ def resolve_boundaries(occurrences, tables=None):
             return None
         return f"{GROUP_PREFIX.get(etype, etype)}:{unit}"
 
-    def group_of(o, path=()):
-        oid = o["occurrenceId"]
-        if oid in resolved:
-            return resolved[oid]
-        gid = base_group(o)
-        parent_id = o.get("continuesFrom")
-        if parent_id is not None and not o.get("groupId"):
-            parent = by_id.get(parent_id)
-            gid = group_of(parent, path + (oid,)) if parent is not None and parent_id not in path + (oid,) else None
-        resolved[oid] = gid
+    def group_of(o):
+        # Resolve each continuation chain once without recursion. Long document
+        # lists and malformed cycles must remain bounded.
+        trail, visited = [], set()
+        while o is not None:
+            oid = o["occurrenceId"]
+            if oid in resolved:
+                gid = resolved[oid]
+                break
+            if oid in visited:
+                gid = None
+                break
+            visited.add(oid)
+            trail.append(oid)
+            parent_id = o.get("continuesFrom")
+            if o.get("groupId") or parent_id is None:
+                gid = base_group(o)
+                break
+            o = by_id.get(parent_id)
+        else:
+            gid = None
+        for oid in trail:
+            resolved[oid] = gid
         return gid
 
     out = []

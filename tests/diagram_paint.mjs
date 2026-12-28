@@ -22,4 +22,13 @@ assert.deepEqual(changes,[['remove',5,'diagram-selected'],['add',5,'diagram-matc
 assert.deepEqual(revealDiagramBounds([10,20,100,50],[15,25,60,60]),[10,20,100,50])
 assert.deepEqual(revealDiagramBounds([10,20,100,50],[-5,65,20,80]),[-5,30,100,50])
 assert.deepEqual(revealDiagramBounds([10,20,100,50],[0,0,200,100]),[50,25,100,50])
+const frames=[],painted=new Set()
+const batched=createDiagramPaint(new Map(Array.from({length:5},(_,i)=>[i,{
+  classList:{add:()=>painted.add(i),remove:()=>painted.delete(i)}
+}])),{batchSize:2,schedule:fn=>frames.push(fn)})
+batched.highlight([0,1,2,3,4])
+assert.deepEqual([...painted],[0,1])
+batched.highlight([4])
+while(frames.length)frames.shift()()
+assert.deepEqual([...painted],[4])
 console.log('Diagram paint: PASS')

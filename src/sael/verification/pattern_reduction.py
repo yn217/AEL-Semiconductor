@@ -382,6 +382,8 @@ def classify_mutation(case, baseline, mutant, compiled=True, equivalent_reviewed
             case.get("baselineDigest") and case.get("mutatedArtifactDigest")):
         return res("invalid", "artifact digest unresolved")
     b, m = _run_status(baseline), _run_status(mutant)
+    if b in ("FAIL", "compile_error"):
+        return res("invalid", "baseline control did not PASS; experiment void")
     if "timeout" in (b, m):
         return res("timeout")
     if b in (None, "not_run") or m in (None, "not_run"):
@@ -411,6 +413,10 @@ def mutation_score(results, approved_equivalent=()):
         items = sorted(results.items())
     else:
         items = [(r["id"], r["state"]) for r in results]
+    if any(not isinstance(mid, str) or not mid for mid, _ in items):
+        raise ValueError("mutation ids must be non-empty strings")
+    if len({mid for mid, _ in items}) != len(items):
+        raise ValueError("duplicate mutation id")
     approved = set(approved_equivalent)
     counts = {s: 0 for s in MUTATION_STATES}
     denominator = killed = 0
@@ -430,7 +436,7 @@ def mutation_score(results, approved_equivalent=()):
                 note="finite mutation set; not proof of complete detection capability")
 
 
-def quality_metrics(universe, patterns=None, mutation=None):
+def quality_metrics(universe, patterns=None, mutation=None, *, quality_counts=None):
     """Separate indicators (docs 7), no aggregate score. Not-run or unknown values are None.
 
     Given a dict of precomputed values, passes them through; given (universe, patterns[, mutation]), computes them.
@@ -448,9 +454,17 @@ def quality_metrics(universe, patterns=None, mutation=None):
         covered |= valid_covers(p) & universe
     units = {p.get("costUnit") for p in patterns}
     cost = None
-    if len(units) == 1 and None not in units and all("cost" in p for p in patterns):
+    if (len(units) == 1 and all(isinstance(u, str) and u for u in units)
+            and all(type(p.get("cost")) in (int, float) and p["cost"] > 0
+                    and p["cost"] < float("inf") for p in patterns)):
         cost = dict(total=sum(p["cost"] for p in patterns), unit=units.pop())
-    return dict(obligationCoverage=len(covered) / len(universe) if universe else None,
+    obligation_rate = len(covered) / len(universe) if universe else None
+    rates = quality_rates(quality_counts)
+    return dict(obligationCoverage=obligation_rate, obligationMappingRate=obligation_rate,
+                evidenceResolutionRate=rates["evidenceResolutionRate"],
+                conditionSplitRate=rates["conditionSplitRate"],
+                observationMappingRate=rates["observationMappingRate"], falseAlarmRate=rates["falseAlarmRate"],
+                unprocessedCount=len(universe - covered),
                 unhandledCount=len(universe - covered), unhandled=sorted(universe - covered),
                 mutationScore=mutation_score(mutation)["score"] if mutation is not None else None,
                 executionCost=cost, combinedScore=None)

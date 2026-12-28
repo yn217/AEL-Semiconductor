@@ -7,7 +7,8 @@ class GuardedExplorationTests(unittest.TestCase):
     def test_unique_guarded_transition_is_not_assumed_to_fire(self):
         fsm = dict(states=[dict(id='IDLE'), dict(id='RUN')], events=['start'],
                    transitions=[dict(id='T', event='start', to='RUN', guard={'enable': 1},
-                                     outputs='busy=1', resources='allocated', **{'from': 'IDLE'})])
+                                     outputs='busy=1', resources='allocated', sourceAnchors=['A1'],
+                                     **{'from': 'IDLE'})])
         result = explore_fsm(fsm)
         target = next(t for t in result['targets'] if t['kind'] == 'state_event'
                       and t['scope'] == dict(state='IDLE', event='start'))
