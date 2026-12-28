@@ -18,7 +18,7 @@ from provider_prompt import check_response
 
 POLICY = {"id": "P", "allowedProviderIds": ["local1"], "allowedArtifactIds": ["ART-A"],
           "allowedClassification": ["public"], "allowExternal": True,
-          "expiresAt": "2999-01-01T00:00:00Z"}
+          "expiresAt": "2999-01-01T00:00:00Z", "approvalRef": "fixture-policy-review"}
 
 
 def api(name):
@@ -163,6 +163,9 @@ class CTX_D04(unittest.TestCase):
                                           {"artifactId": "ART-DENY", "classification": "public"}])
         self.assertEqual(block["status"], "blocked")
         self.assertIn("artifact-not-allowed", block["reasons"])
+        unapproved = policy_from_dict({k: v for k, v in POLICY.items() if k != "approvalRef"})
+        self.assertIn("approval-unknown", check_send(unapproved, prov, [
+            {"artifactId": "ART-A", "classification": "public"}])["reasons"])
 
 
 class CTX_D05(unittest.TestCase):

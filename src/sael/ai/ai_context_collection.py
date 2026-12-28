@@ -8,13 +8,15 @@ from hashlib import sha256
 import json
 
 from ai_policy_gate import evaluate_policy, READY
+from ai_provider_adapter import check_send, policy_from_dict
 
 ORDER = ("target", "acceptance", "common", "reference", "exception", "term",
          "hierarchy", "pattern", "rtl")
 REASONS = {"missing", "denied", "budget", "unsupported", "not_relevant"}
 REPRESENTATIONS = {"raw", "summary", "structured"}
-BLIND_FIELDS = {"conclusion", "confidence", "candidateBody", "generatorConclusion",
-                "candidate", "candidate_body", "generator_conclusion", "generator_confidence"}
+BLIND_FIELDS = {"conclusion", "confidence", "candidateBody", "candidateText", "generatorConclusion",
+                "generatorConfidence", "candidate", "candidates", "candidate_body",
+                "generator_conclusion", "generator_confidence"}
 
 
 def digest(value):
@@ -38,7 +40,8 @@ def manifest_digest(manifest):
 
 
 def collect_context(*, task_id, snapshot_id, profile_id, targets, units, dependencies,
-                    allowlist, token_budget, template_version, role="generation", searches=()):
+                    allowlist, token_budget, template_version, role="generation", searches=(),
+                    search_scope=None):
     """Collect registered dependencies. A dependency has from/to keys and required.
 
     Units carry content bytes or text, a declared rawDigest, estimatedTokens,
@@ -59,6 +62,7 @@ def collect_context(*, task_id, snapshot_id, profile_id, targets, units, depende
         outgoing.setdefault(_key(dep["from"]), []).append((_key(dep["to"]), dep.get("required") is True))
     allowed = set(allowlist)
     roots = sorted({_key(t) for t in targets})
+    searches = list(searches)
     if not roots:
         raise ValueError("at least one target is required")
 
@@ -113,6 +117,8 @@ def collect_context(*, task_id, snapshot_id, profile_id, targets, units, depende
              "targetKeys": [list(k) for k in group], "role": role, "artifactAllowlist": sorted(allowed),
              "requiredRefs": [list(k) for k in sorted(required) if required[k]],
              "providedUnits": provided, "omittedUnits": omitted, "searchQueries": list(searches),
+             "searchScope": search_scope if search_scope is not None else [list(k) for k in group],
+             "candidateCount": sum(key in catalog for key in visited),
              "tokenBudget": token_budget, "estimatedTokens": used, "templateVersion": template_version,
              "status": "blocked" if blocked else "partial" if omitted else "ready"}
         m["id"] = "CTX-" + digest(m)[:24]
@@ -127,8 +133,8 @@ def collect_context(*, task_id, snapshot_id, profile_id, targets, units, depende
     return {"status": whole["status"], "parent": whole, "children": []}
 
 
-def inspect_manifest(manifest, units, *, snapshot_id, profile_id, allowlist, role,
-                     provider_id=None, is_local=True, policy=None, external_send_enabled=False):
+def _inspect_manifest(manifest, units, *, snapshot_id, profile_id, allowlist, role,
+                     provider_id=None, is_local=True, policy=None, send_policy=None, external_send_enabled=False):
     """Validate current source bytes and authorization immediately before delivery."""
     errors, quoted = [], []
     if manifest.get("digest") != manifest_digest(manifest):
@@ -137,9 +143,27 @@ def inspect_manifest(manifest, units, *, snapshot_id, profile_id, allowlist, rol
         errors.append("stale")
     if manifest.get("role") != role:
         errors.append("role_mismatch")
-    if manifest.get("status") == "blocked":
+    if manifest.get("status") not in ("ready", "partial"):
         errors.append("blocked_manifest")
-    catalog = {unit_key(u): u for u in units}
+    if role == "independent_review":
+        # Check the manifest itself as well as the source provenance. A caller
+        # must not smuggle generator conclusions in additional metadata.
+        pending = [(manifest, "")]
+        while pending:
+            value, path = pending.pop()
+            if isinstance(value, dict):
+                for key, item in value.items():
+                    if key in BLIND_FIELDS:
+                        errors.append("blind_manifest:" + path + "/" + key)
+                    pending.append((item, path + "/" + str(key)))
+            elif isinstance(value, list):
+                pending.extend((item, path + "/" + str(i)) for i, item in enumerate(value))
+    catalog = {}
+    for unit in units:
+        key = unit_key(unit)
+        if key in catalog:
+            errors.append("duplicate_unit:" + repr(key))
+        catalog[key] = unit
     allowed = set(allowlist) & set(manifest.get("artifactAllowlist", ()))
     supplied, provenance_keys, checked = set(), set(), set()
     def provenance(key, trail):
@@ -225,8 +249,31 @@ def inspect_manifest(manifest, units, *, snapshot_id, profile_id, allowlist, rol
                                       sensitivity=sensitivity, external_send_enabled=external_send_enabled)
             if verdict["status"] != READY:
                 errors.append("external_policy:" + verdict["status"])
+        # The work policy and the provider's artifact send policy are separate
+        # approvals. Both must permit the exact material about to be sent.
+        try:
+            send_rules = policy_from_dict(send_policy) if isinstance(send_policy, dict) else send_policy
+            items = [{"artifactId": catalog[k].get("artifactId"),
+                      "classification": catalog[k].get("classification")} for k in sorted(provenance_keys)]
+            decision = check_send(send_rules, {"providerId": provider_id, "locality": "remote"}, items)
+            if decision["status"] != "allow":
+                errors.extend("send_policy:" + reason for reason in decision["reasons"])
+        except (ValueError, TypeError, AttributeError):
+            errors.append("send_policy:invalid")
     return {"status": "blocked" if errors else "ready", "diagnostics": errors,
             "quotedUnits": [] if errors else quoted}
+
+
+def inspect_manifest(manifest, units, *, snapshot_id, profile_id, allowlist, role,
+                     provider_id=None, is_local=True, policy=None, send_policy=None, external_send_enabled=False):
+    """Reject malformed manifests and source records before an adapter can receive data."""
+    try:
+        return _inspect_manifest(manifest, units, snapshot_id=snapshot_id, profile_id=profile_id,
+                                 allowlist=allowlist, role=role, provider_id=provider_id,
+                                 is_local=is_local, policy=policy, send_policy=send_policy,
+                                 external_send_enabled=external_send_enabled)
+    except (KeyError, TypeError, ValueError, AttributeError):
+        return {"status": "blocked", "diagnostics": ["invalid_manifest_or_source"], "quotedUnits": []}
 
 
 def dispatch_context(manifest, units, send, **inspection):
