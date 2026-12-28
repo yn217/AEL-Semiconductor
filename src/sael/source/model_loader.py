@@ -683,7 +683,9 @@ def load_coherency_candidate(obj, *, known_instance_ids=None, known_anchor_ids=N
     states = {s["id"] for m in models for s in m["stateRefs"]}
     for index, m in enumerate(models):
         ids = [s["id"] for s in m["stateRefs"]]
-        errors.extend(f"$.models[{index}].stateRefs: duplicate state {s!r}" for s in set(ids) if ids.count(s) > 1)
+        counts = Counter(ids)
+        errors.extend(f"$.models[{index}].stateRefs: duplicate state {s!r}"
+                      for s in sorted(counts) if counts[s] > 1)
     declared_transient = [t for m in models for t in (m["transientStates"] if isinstance(m["transientStates"], list) else [])]
     all_transient_declared = bool(models) and all(isinstance(m["transientStates"], list) for m in models)
     for index, item in enumerate(obj.get("lineStates", [])):
@@ -962,7 +964,7 @@ def check_arbitration_contract(records, *, snapshot_id, profile, anchor_ids=None
             unresolved.append(dict(id=record["id"], field="instancePath", state="unjudged"))
     ids = Counter(r["id"] for r in valid)
     duplicates = {name for name, count in ids.items() if count > 1}
-    for name in duplicates:
+    for name in sorted(duplicates):
         finding("DUPLICATE_ID", {"id": name})
     valid = [r for r in valid if r["id"] not in duplicates]
     unresolved = [u for u in unresolved if u["id"] not in duplicates]
