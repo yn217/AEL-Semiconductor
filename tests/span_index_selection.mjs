@@ -84,3 +84,6 @@ const largeIndex=buildSpanIndexes(large).get('SPEC')
 const largePage=selectionAnchorPage(largeIndex,7,largeColumn+100,7,largeColumn+110)
 assert.equal(largePage.total,5)
 assert.deepEqual(largePage.items.map(a=>a.id),['L50','L51','L52','L53','L54'])
+const hugeLine=2**31+20
+const hugeIndex=buildSpanIndexes([anchor('H',hugeLine,1,hugeLine+2,4)]).get('SPEC')
+assert.equal(selectionAnchorPage(hugeIndex,hugeLine+1,1,hugeLine+1,2).total,1)

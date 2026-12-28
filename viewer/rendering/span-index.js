@@ -143,10 +143,12 @@ export function buildSpanIndexes(records){
       a.snapshot.span.endLine-b.snapshot.span.endLine)
     let base=1
     while(base<items.length)base*=2
-    const maxEnd=new Int32Array(base*2)
-    const minEnd=new Int32Array(base*2)
-    minEnd.fill(2147483647)
-    const ends=new Int32Array(items.length)
+    const compactLines=items.every(a=>a.snapshot.span.endLine<2147483647)
+    const Lines=compactLines?Int32Array:Float64Array
+    const maxEnd=new Lines(base*2)
+    const minEnd=new Lines(base*2)
+    minEnd.fill(compactLines?2147483647:Infinity)
+    const ends=new Lines(items.length)
     for(let i=0;i<items.length;i++){
       const span=items[i].snapshot.span
       const last=span.endLine-Number(span.endLine>span.startLine&&span.endColumn===1)
