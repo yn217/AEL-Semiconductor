@@ -127,3 +127,5 @@ assert.equal(m.resolveLayout(1146).status,'decided')
 assert.equal(m.applyLayout(base(),m.resolveLayout(NaN)).error,'layout-unknown')
 assert.equal(m.applyLayout(m.maximize(base(),'R'),m.resolveLayout(2066)).error,'maximized')
 console.log('multi-pane state: ok')
+
+assert.equal(m.restore(m.maximize(base(),'R')).activePaneId,base().activePaneId)

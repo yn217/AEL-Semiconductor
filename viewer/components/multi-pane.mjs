@@ -84,6 +84,7 @@ export function restore(ws){
   if(ws.layoutMode!=='maximized'||!ws.saved)return ws
   const next=clone(ws)
   next.layoutMode=ws.saved.layoutMode;next.ratio=ws.saved.ratio
+  next.activePaneId=ws.saved.activePaneId
   next.maximizedPaneId=null;next.saved=null
   return next
 }
