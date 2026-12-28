@@ -6,6 +6,7 @@ from concurrent.futures import Future
 from itertools import islice
 from pathlib import Path
 import re
+import os
 import shutil
 import subprocess
 import tempfile
@@ -124,6 +125,23 @@ def open_old_source(project, commit, path):
                 retired = _retired.pop(source.path, None)
                 if retired:
                     retired.cleanup()
+
+
+@contextmanager
+def optional_old_source(project, commit, path):
+    """Represent a file absent at the selected commit as an insertion."""
+    entries = git(project, "ls-tree", "-z", commit, "--", ":(literal)" + path)
+    if not entries:
+        yield None, None
+        return
+    rows = entries.rstrip(b"\0").split(b"\0")
+    if len(rows) != 1 or b"\t" not in rows[0]:
+        raise ValueError("Git source path is ambiguous")
+    metadata, name = rows[0].split(b"\t", 1)
+    if name != os.fsencode(path) or metadata.split()[1:2] != [b"blob"]:
+        raise ValueError("Git source path is not a file")
+    with open_old_source(project, commit, path) as entry:
+        yield entry
 
 
 def physical_lines(source):
@@ -291,7 +309,9 @@ def source_columns(model, project, artifact, revision, side, line, column=1):
     if side == "new":
         result = model.sources[artifact].columns(line, column)
     else:
-        with open_old_source(project, commit, record["path"].replace("\\", "/")) as (_, before):
+        with optional_old_source(project, commit, record["path"].replace("\\", "/")) as (_, before):
+            if before is None:
+                raise ValueError("Source does not exist at the selected commit")
             result = before.columns(line, column)
     return dict(result, commit=commit, side=side, line=line, column=column)
 
@@ -305,10 +325,14 @@ def compare(model, project, artifact, revision, first=1):
     commit = resolve_commit(project, revision)
     source = model.sources[artifact]
     # Keep the blob alive without serializing unrelated diff computations.
-    with open_old_source(project, commit, record["path"].replace("\\", "/")) as (_, before):
+    with optional_old_source(project, commit, record["path"].replace("\\", "/")) as (_, before):
         with source.path.open("rb") as stream:
             source.check(stream)
-        segments, total = alignment(project, before, source)
+        if before is None:
+            total = physical_lines(source)
+            segments = [(0, total, 1, 0, 1, total, "insert")] if total else []
+        else:
+            segments, total = alignment(project, before, source)
         rows = []
         begin, end = first - 1, min(total, first - 1 + PAGE)
         index = max(0, bisect_right(segments, begin, key=lambda segment: segment[0]) - 1)
@@ -351,7 +375,7 @@ def compare(model, project, artifact, revision, first=1):
                              "oldTruncated": old and a+i in old_truncated,
                              "newTruncated": new and b+i in new_truncated})
     previous_change, next_change = change_neighbors(segments, begin, end)
-    return {"commit": commit, "artifactId": artifact, "contentHash": source.hash,
+    return {"commit": commit, "artifactId": artifact, "contentHash": source.hash, "oldExists": before is not None,
             "first": first, "next": first + PAGE if end < total else None,
             "previousChange": previous_change, "nextChange": next_change,
             "rows": rows}
