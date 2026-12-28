@@ -14,7 +14,7 @@ from dataclasses import dataclass
 import hashlib
 import json
 import os
-from pathlib import Path
+from pathlib import Path, PurePosixPath, PureWindowsPath
 import re
 import shutil
 import tempfile
@@ -85,10 +85,31 @@ def _write_atomic(path, data):
 def init_store(root, files, generation="g0001"):
     """Create a store whose first generation holds ``files`` ({relpath: parsed JSON})."""
     root = Path(root)
-    gen = root / "generations" / generation
+    if not isinstance(generation, str) or not re.fullmatch(r"[A-Za-z0-9_-]+", generation):
+        raise MigrationRefused("invalid generation name")
+    if any(os.path.lexists(root / name) for name in (POINTER, "generations", ".migration")):
+        raise MigrationRefused("store already exists")
+    prepared, names = [], set()
     for name, value in files.items():
+        if not isinstance(name, str):
+            raise MigrationRefused("invalid record path")
+        path = PurePosixPath(name)
+        if (not name or "\\" in name or ":" in name or path.is_absolute() or
+                any(not part or part in (".", "..") or part != part.rstrip(" .")
+                    for part in name.split("/")) or
+                path.suffix != ".json" or any(PureWindowsPath(p).is_reserved() for p in path.parts)):
+            raise MigrationRefused("invalid record path")
+        folded = name.casefold()
+        if folded in names:
+            raise MigrationRefused("duplicate record path")
+        names.add(folded)
+        prepared.append((path, _dump(value)))
+    (root / ".migration").mkdir(parents=True, exist_ok=False)
+    gen = root / "generations" / generation
+    gen.mkdir(parents=True, exist_ok=False)
+    for name, data in prepared:
         (gen / name).parent.mkdir(parents=True, exist_ok=True)
-        (gen / name).write_bytes(_dump(value))
+        (gen / name).write_bytes(data)
     (root / ".migration").mkdir(parents=True, exist_ok=True)
     _write_atomic(root / POINTER, _dump({"generation": generation}))
 

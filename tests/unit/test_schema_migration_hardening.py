@@ -21,6 +21,19 @@ class MigrationHardeningTest(unittest.TestCase):
         sm.init_store(self.root, {"a.json": {"schemaVersion": 1, "records": [
             {"id": "R1", "body": "original", "snapshotId": "S", "profileId": "P"}]}})
 
+    def test_initialization_cannot_overwrite_or_escape_store(self):
+        before = sm.manifest(self.root)
+        with self.assertRaises(sm.MigrationRefused):
+            sm.init_store(self.root, {"a.json": {}}, generation="g0002")
+        self.assertEqual(sm.manifest(self.root), before)
+        other = self.root.parent / "other"
+        for name in ("../escape.json", "/escape.json", "a\\b.json", "a//b.json", "CON.json"):
+            with self.assertRaises(sm.MigrationRefused):
+                sm.init_store(other, {name: {}})
+        with self.assertRaises(sm.MigrationRefused):
+            sm.init_store(other, {"a.json": {}}, generation="../bad")
+        self.assertFalse(other.exists())
+
     def test_plan_binds_transform_validation_and_context(self):
         step = sm.Step(1, 2, rename, validate=lambda r: bool(r.get("text")))
         ctx = dict(snapshotId="S", profileId="P")
