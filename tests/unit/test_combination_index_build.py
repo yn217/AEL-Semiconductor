@@ -25,8 +25,11 @@ class CombinationIndexBuildTest(unittest.TestCase):
                     profile_digest="d", parser_version="1", schema_version=1, created_at="now")
         with TemporaryDirectory() as folder:
             live, clean = Path(folder) / "live.db", Path(folder) / "clean.db"
-            index.build_index(live, snap, {"record": [row]})
+            index.build_index(live, snap, {"record": iter([row])})
             index.build_index(clean, snap, {"record": [row]})
+            with closing(sqlite3.connect(live)) as db:
+                self.assertEqual(db.execute("SELECT count(*) FROM record").fetchone()[0], 1)
+                self.assertEqual(db.execute("SELECT count(*) FROM comb_operation").fetchone()[0], 1)
             self.assertTrue(index.same_logical_content(live, clean))
             with closing(sqlite3.connect(live)) as db, db:
                 db.execute("DELETE FROM comb_operation")

@@ -122,15 +122,26 @@ def _write(path, snapshot, tables, cancel, force_m2=False):
     try:
         db.executescript(DDL_PATH.read_text(encoding="utf8"))
         from combination_index import KINDS, populate
-        m2 = force_m2 or any(r["kind"] in KINDS for r in tables.get("record", ()))
-        if m2:
-            db.executescript(M2_DDL_PATH.read_text(encoding="utf8"))
         if db.execute("PRAGMA foreign_keys").fetchone()[0] != 1:
             raise IndexBuildError("foreign_keys could not be enabled")
         db.execute("BEGIN")
         _insert(db, "snapshot", [dict(snapshot, state="indexing")])
         sid = snapshot["snapshot_id"]
-        for table in TABLES[1:]:
+        # Read the record stream once. Probing it with any() would consume
+        # generators, losing records or retaining an entire large input.
+        _insert(db, "record", (dict(r, snapshot_id=sid) for r in tables.get("record", ())), cancel)
+        if cancel and cancel():
+            raise IndexBuildError("canceled")
+        placeholders = ",".join("?" for _ in KINDS)
+        m2 = force_m2 or db.execute(f"SELECT 1 FROM record WHERE snapshot_id=? AND kind IN ({placeholders}) LIMIT 1",
+                                    (sid, *KINDS)).fetchone() is not None
+        if m2:
+            # executescript commits the current transaction. This is an
+            # unpublished staging DB, so no reader can observe the split.
+            db.execute("COMMIT")
+            db.executescript(M2_DDL_PATH.read_text(encoding="utf8"))
+            db.execute("BEGIN")
+        for table in TABLES[2:]:
             _insert(db, table, (dict(r, snapshot_id=sid) for r in tables.get(table, [])), cancel)
             if cancel and cancel():
                 raise IndexBuildError("canceled")
