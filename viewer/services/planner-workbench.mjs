@@ -1,6 +1,41 @@
 import {renderRunLedger} from './run-ledger-view.mjs'
 import {mountChangeImpactPanel} from './change-impact-panel.mjs'
 
+// Keep termination, structural coverage and semantic review visible separately.
+export function renderOutputDiagnostics(host,report,raw=''){
+  const doc=host.ownerDocument
+  const make=(tag,text)=>{const el=doc.createElement(tag);if(text!==undefined)el.textContent=text;return el}
+  host.replaceChildren()
+  const counts=report.counts||{}, diagnostics=report.diagnostics||[]
+  host.append(make('p','終了情報 '+(report.termination||'UNKNOWN')+' · 期待義務 '+(report.expectedCount??'未確定')+
+    ' · 返却record '+(report.returnedRecordCount??'未確定')+' · 有効候補 '+(report.acceptedCount??'未確定')),
+    make('p','残存義務 '+(report.remaining?.length??'未確定')+' · 意味レビュー '+(report.review?.length??'未確定')+
+      ' · 診断 '+(counts.diagnostics??diagnostics.length)+' · 構造完了 '+(report.structuralComplete?'確認済み':'未確認')))
+  if(!diagnostics.length){host.append(make('p','診断なし。意味的な網羅性は別途確認してください。'));return}
+  const nav=make('nav'),prev=make('button','前へ'),next=make('button','次へ'),page=make('span')
+  prev.type=next.type='button';nav.append(prev,page,next)
+  const list=make('div'),detail=make('pre')
+  list.style.cssText='max-height:18rem;overflow:auto;display:grid;gap:.25rem'
+  detail.style.cssText='white-space:pre-wrap;overflow-wrap:anywhere;max-height:16rem;overflow:auto'
+  detail.setAttribute('aria-label','診断根拠とAI出力')
+  host.append(nav,list,detail)
+  let index=0
+  function draw(){
+    list.replaceChildren();detail.textContent='診断を選択して根拠を確認してください。'
+    const pages=Math.ceil(diagnostics.length/50)
+    page.textContent=(index+1)+' / '+pages;prev.disabled=index===0;next.disabled=index+1>=pages
+    for(const d of diagnostics.slice(index*50,(index+1)*50)){
+      const b=make('button',[d.kind,d.certainty,d.obligationKey?.join(' / '),d.evidence?.reason].filter(Boolean).join(' · '))
+      b.type='button';b.onclick=()=>{
+        const line=d.evidence?.line
+        const source=Number.isInteger(line)&&line>0?String(raw).split('\n')[line-1]:null
+        detail.textContent=JSON.stringify({diagnostic:d,outputLine:source?.slice(0,20000)},null,2)
+      };list.append(b)
+    }
+  }
+  prev.onclick=()=>{index--;draw()};next.onclick=()=>{index++;draw()};draw()
+}
+
 export function setupPlannerWorkbench(button,{request,snapshot}){
   const dialog=document.createElement('dialog')
   dialog.className='decision-preview'
@@ -28,7 +63,7 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
   dialog.insertAdjacentHTML('beforeend','<details><summary>永続実行台帳・再開</summary>'+
     '<p>選択タスクの状態を取得してから操作します。手動引継ぎは外部送信を行いません。</p>'+
     '<button data-run-load>状態を取得</button> <button data-run-package>引継ぎ JSON</button>'+
-    '<div data-run-summary role="status"></div><div data-run-ledger></div><details><summary>台帳・checkpoint 詳細</summary><pre data-run-state></pre></details>'+
+    '<div data-run-summary role="status"></div><div data-run-diagnostics></div><div data-run-ledger></div><details><summary>台帳・checkpoint 詳細</summary><pre data-run-state></pre></details>'+
     '<label>担当 <input data-run-actor></label> '+
     '<label>理由 <input data-run-reason></label> '+
     '<select data-run-op><option value="initialize">台帳作成</option><option value="claim">取得・開始</option>'+
@@ -1267,6 +1302,7 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
     runDigest=null;runView=null
     $('[data-run-apply]').disabled=true
     $('[data-run-ledger]').replaceChildren()
+    $('[data-run-diagnostics]').replaceChildren()
     $('[data-run-summary]').textContent='選択タスクの台帳を取得中…'
     try{
       const q=new URLSearchParams({snapshot:snapshot.snapshotId,task:selected,...(pkg?{package:'1'}:{})})
@@ -1316,6 +1352,7 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
         body:JSON.stringify({snapshot:snapshot.snapshotId,task,operation,actor,reason,shardDigest:runDigest,payload})})
       const body=await res.json()
       if(!res.ok)throw Error(body.message||'操作できません')
+      $('[data-run-diagnostics]').replaceChildren()
       $('[data-run-state]').textContent=JSON.stringify(body.data,null,2)
       if(operation==='preview-contract'){
         const d=body.data
@@ -1325,6 +1362,7 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
           ' · 意味レビュー '+d.semanticReview
       }else if(operation==='preview-output'){
         const d=body.data
+        renderOutputDiagnostics($('[data-run-diagnostics]'),d,payload?.raw||'')
         $('[data-run-summary]').textContent='終了 '+d.termination+' · 期待 '+d.expectedCount+
           ' · 受理候補 '+d.acceptedCount+' · 残存 '+(d.remaining?.length??'未確定')+
           ' · 要レビュー '+(d.review?.length??'未確定')+' · 構造完了 '+String(d.structuralComplete)

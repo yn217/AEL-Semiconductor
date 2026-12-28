@@ -132,6 +132,16 @@ class OutputStore:
         tid, att = manifest['taskId'], manifest['attemptId']
         if result.get('status') == 'BLOCKED':
             return {'status': 'BLOCKED', 'committed': [], 'remaining': None}
+        # A receipt from a prior lease cannot authorize a delayed result after
+        # the task has moved to a newer attempt, even if its payload matches.
+        owner = ledger.db.execute('SELECT t.attempt_id,t.lease_gen,a.generation,a.task_id '
+                                  'FROM attempts a JOIN tasks t USING(task_id) WHERE a.attempt_id=?',
+                                  (att,)).fetchone()
+        if (not owner or owner['task_id'] != tid or owner['attempt_id'] != att or
+                owner['lease_gen'] != generation or owner['generation'] != generation):
+            return {'status': 'ISOLATED', 'error': 'stale lease generation', 'committed': [],
+                    'remaining': ledger.remaining(tid),
+                    'reviewObligations': [key_id(k) for k in result.get('reviewKeys', [])]}
         prior = self.db.execute('SELECT summary FROM output_commits WHERE task_id=? AND attempt_id=?',
                                 (tid, att)).fetchone()
         if prior is not None:

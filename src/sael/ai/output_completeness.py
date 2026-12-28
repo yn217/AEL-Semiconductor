@@ -22,7 +22,7 @@ WARNING_WORDS = (
     ('TRN-007', ('その他同様', '以下同様', '省略', '要約', 'and so on', 'etc.', 'similarly', 'omitted')),
 )
 KEY_FIELDS = ('sourceOccurrenceId', 'perspectiveId', 'version', 'passId')
-TRUNCATING_REASONS = {'length', 'max_tokens', 'cancel', 'canceled', 'error'}
+TRUNCATING_REASONS = {'length', 'max_tokens', 'max_output_tokens', 'cancel', 'canceled', 'cancelled', 'error'}
 NEGATIVE_RESULTS = {'NO_REQUIREMENT', 'NOT_APPLICABLE'}
 
 
@@ -49,7 +49,7 @@ def _valid_record(rec, scope):
     if not isinstance(result, str):
         return 'UNKNOWN_RESULT'
     if result in NEGATIVE_RESULTS:
-        if not rec.get('reason') or not rec.get('scope'):
+        if not isinstance(rec.get('reason'), str) or not rec['reason'].strip() or not rec.get('scope'):
             return 'NEGATIVE_WITHOUT_REASON'
     elif result == 'REQUIREMENTS':
         reqs = rec.get('requirements')
@@ -57,7 +57,7 @@ def _valid_record(rec, scope):
             return 'EMPTY_REQUIREMENTS'
     elif result != 'UNCERTAIN':
         return 'UNKNOWN_RESULT'
-    if result != 'UNCERTAIN' and not rec.get('evidence'):
+    if result != 'UNCERTAIN' and (not isinstance(rec.get('evidence'), list) or not rec['evidence']):
         return 'MISSING_EVIDENCE'
     return None
 
@@ -66,7 +66,18 @@ def check_output(manifest, raw_output, finish=None):
     """finish: provider info dict, or None when it could not be obtained."""
     diagnostics, accepted, quarantined = [], {}, []
     scope = {'taskId': manifest['taskId'], 'attemptId': manifest['attemptId']}
-    expected = {tuple(e.get(f) for f in KEY_FIELDS) for e in manifest['expected']}
+    if not isinstance(raw_output, str):
+        raise ValueError('raw output must be text')
+    if len(raw_output.encode('utf-8')) > Policy().max_total_bytes:
+        raise ValueError('raw output exceeds inspection limit')
+    expected = set()
+    for entry in manifest['expected']:
+        if entry.get('supplementary') or entry.get('role') == 'supplementary':
+            continue
+        key = obligation_key(entry)
+        if not all(isinstance(v, str) and v.strip() for v in key) or key in expected:
+            raise ValueError('invalid or duplicate expected obligation')
+        expected.add(key)
     reason = (finish or {}).get('finishReason')
     if reason is None:
         termination = 'UNKNOWN'
@@ -81,8 +92,8 @@ def check_output(manifest, raw_output, finish=None):
         termination = 'UNKNOWN'
         diagnostics.append(_diag('TRN-001', 'UNKNOWN', None, 'FINISH_REASON_UNRECOGNIZED', 'NONE'))
 
-    text = raw_output if isinstance(raw_output, str) else ''
-    records, observed_keys = [], Counter()
+    text = raw_output
+    records, observed_keys, returned_count = [], Counter(), 0
     for no, line in enumerate(text.split('\n'), 1):
         if not line.strip():
             continue
@@ -93,21 +104,31 @@ def check_output(manifest, raw_output, finish=None):
             diagnostics.append(_diag('TRN-002', 'CONFIRMED_STRUCTURAL', None, 'BROKEN_RECORD',
                                      'REQUEUE', line=no))
             continue
+        returned_count += 1
         candidate = obligation_key(rec)
         if all(isinstance(v, str) and v for v in candidate):
             observed_keys[candidate] += 1
         problem = _valid_record(rec, scope)
         if not problem and manifest.get('inputDigest') and rec.get('inputDigest') != manifest['inputDigest']:
             problem = 'INPUT_DIGEST_MISMATCH'
-        if not problem and manifest.get('sourceDigests') is not None:
+        if not problem and rec.get('result') != 'UNCERTAIN' and manifest.get('sourceDigests') is not None:
             expected_digest = manifest['sourceDigests'].get(rec['sourceOccurrenceId'])
             if expected_digest is None or not any(isinstance(e, dict) and
                     e.get('occurrenceId') == rec['sourceOccurrenceId'] and e.get('digest') == expected_digest
                     for e in (rec.get('evidence') if isinstance(rec.get('evidence'), list) else [])):
                 problem = 'SOURCE_EVIDENCE_MISMATCH'
+        if not problem and rec.get('result') in NEGATIVE_RESULTS and manifest.get('sourceDigests') is not None:
+            checked = rec.get('scope')
+            if isinstance(checked, dict):
+                checked = checked.get('occurrenceId') or checked.get('sourceOccurrenceId')
+            if isinstance(checked, list):
+                checked = checked[0] if len(checked) == 1 else None
+            if checked != rec['sourceOccurrenceId']:
+                problem = 'NEGATIVE_SCOPE_MISMATCH'
         if problem:
             quarantined.append({'line': no, 'reason': problem})
-            kind = {'NEGATIVE_WITHOUT_REASON': 'TRN-010', 'MISSING_EVIDENCE': 'TRN-009',
+            kind = {'NEGATIVE_WITHOUT_REASON': 'TRN-010', 'NEGATIVE_SCOPE_MISMATCH': 'TRN-010',
+                    'MISSING_EVIDENCE': 'TRN-009',
                     'SOURCE_EVIDENCE_MISMATCH': 'TRN-009', 'INPUT_DIGEST_MISMATCH': 'TRN-004'}.get(problem, 'TRN-002')
             key = obligation_key(rec) if isinstance(rec, dict) else None
             diagnostics.append(_diag(kind, 'CONFIRMED_STRUCTURAL', key, problem, 'REQUEUE', line=no))
@@ -138,7 +159,8 @@ def check_output(manifest, raw_output, finish=None):
     if (finish or {}).get('completionMarker') and remaining:
         diagnostics.append(_diag('TRN-011', 'CONFIRMED_STRUCTURAL', None, 'MARKER_WITH_REMAINING',
                                  'REVIEW', remaining=len(remaining)))
-    entries = {tuple(e.get(f) for f in KEY_FIELDS): e for e in manifest['expected']}
+    entries = {tuple(e.get(f) for f in KEY_FIELDS): e for e in manifest['expected']
+               if not e.get('supplementary') and e.get('role') != 'supplementary'}
     diagnostics += semantic_candidates(entries, accepted)
     input_digest = sha256(text.encode('utf-8')).hexdigest()
     for i, d in enumerate(diagnostics, 1):
@@ -150,7 +172,7 @@ def check_output(manifest, raw_output, finish=None):
                                         sort_keys=True, ensure_ascii=False).encode('utf-8')).hexdigest()
     result = {
         'checkerVersion': CHECKER_VERSION, 'termination': termination,
-        'expectedCount': len(expected), 'returnedRecordCount': len(records),
+        'expectedCount': len(expected), 'returnedRecordCount': returned_count,
         'acceptedKeys': sorted(accepted), 'missingKeys': sorted(missing),
         'unexpectedKeys': sorted(unexpected), 'conflictedKeys': sorted(conflicted),
         'structuralRemainingKeys': sorted(remaining), 'quarantined': quarantined,
@@ -173,7 +195,11 @@ def summarize(result):
                  if d['kind'] in SEMANTIC_KINDS and d['certainty'] == 'CONFIRMED_BY_REVIEW'}
     review = {tuple(d['obligationKey']) for d in diags
               if d['kind'] in SEMANTIC_KINDS and d['certainty'] in OPEN_SEMANTIC and d['resolutionState'] == 'OPEN'}
+    uncertain = {obligation_key(r) for r in result.get('acceptedRecords', {}).values()
+                 if r.get('result') == 'UNCERTAIN'}
+    review |= uncertain
     remaining = set(map(tuple, result['structuralRemainingKeys'])) | confirmed
+    result['uncertainKeys'] = sorted(uncertain)
     result['remainingKeys'] = sorted(remaining)
     result['reviewKeys'] = sorted(review)
     result['counts'] = {'diagnostics': len(diags), 'remainingObligations': len(remaining),
@@ -190,6 +216,9 @@ def semantic_candidates(entries, accepted):
     out = []
     for key in sorted(accepted):
         rec, entry = accepted[key], entries.get(key, {})
+        if rec.get('result') == 'UNCERTAIN':
+            out.append(_diag('TRN-012', 'UNKNOWN', key, 'SEMANTIC_RESULT_UNRESOLVED', 'REVIEW'))
+            continue
         clauses = entry.get('clauses')
         refs = rec.get('clauseRefs')
         flagged = set()

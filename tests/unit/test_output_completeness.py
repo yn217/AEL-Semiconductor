@@ -81,6 +81,39 @@ class OutputCompletenessTest(unittest.TestCase):
         r = check_output(self.manifest(1), raw(rec(0, evidence=[])), NORMAL)
         self.assertEqual(r['quarantined'][0]['reason'], 'MISSING_EVIDENCE')
 
+    def test_uncertain_is_returned_but_never_semantically_complete(self):
+        r = check_output(self.manifest(1), raw(rec(0, result='UNCERTAIN', requirements=[])), NORMAL)
+        self.assertEqual(r['returnedRecordCount'], 1)
+        self.assertEqual(len(r['acceptedKeys']), 1)
+        self.assertEqual(len(r['reviewKeys']), 1)
+        self.assertFalse(r['complete'])
+        self.assertEqual(diags(r, 'TRN-012')[0]['certainty'], 'UNKNOWN')
+        reviewed = resolve_diagnostic(r, diags(r, 'TRN-012')[0]['diagnosticId'], 'DISMISSED', 'reviewer', 'reviewed')
+        self.assertFalse(reviewed['complete'])
+        self.assertEqual(len(reviewed['reviewKeys']), 1)
+
+    def test_negative_reason_scope_and_source_are_checked(self):
+        m = dict(self.manifest(1), sourceDigests={'OCC-0': 'sha256-0'})
+        evidence = [{'occurrenceId': 'OCC-0', 'digest': 'sha256-0'}]
+        bad = rec(0, result='NOT_APPLICABLE', reason='  ', scope='OCC-0', evidence=evidence)
+        r = check_output(m, raw(bad), NORMAL)
+        self.assertEqual(r['returnedRecordCount'], 1)
+        self.assertEqual(r['quarantined'][0]['reason'], 'NEGATIVE_WITHOUT_REASON')
+        bad['reason'], bad['scope'] = 'outside scope', 'OCC-OTHER'
+        r = check_output(m, raw(bad), NORMAL)
+        self.assertEqual(r['quarantined'][0]['reason'], 'NEGATIVE_SCOPE_MISMATCH')
+        bad['scope'] = 'OCC-0'
+        self.assertEqual(len(check_output(m, raw(bad), NORMAL)['acceptedKeys']), 1)
+
+    def test_supplementary_excluded_and_duplicate_manifest_blocked(self):
+        m = dict(self.manifest(1), expected=[exp(0), dict(exp(1), role='supplementary')])
+        r = check_output(m, raw(rec(0), rec(1)), NORMAL)
+        self.assertEqual(r['expectedCount'], 1)
+        self.assertEqual(len(r['unexpectedKeys']), 1)
+        self.assertFalse(r['complete'])
+        r = safe_check_output(dict(m, expected=[exp(0), exp(0)]), raw(rec(0)), NORMAL)
+        self.assertEqual(r['status'], 'BLOCKED')
+
     def test_idempotent_and_checker_failure_blocked(self):
         m, t = self.manifest(2), raw(rec(0))
         self.assertEqual(check_output(m, t, NORMAL), check_output(m, t, NORMAL))
@@ -431,7 +464,7 @@ class ExistingModuleIntegrationTest(unittest.TestCase):
         self.assertEqual(check_output(dict(S, expected=[exp(0)]), '', none)['termination'], 'UNKNOWN')
 
     def test_truncating_reasons_cover_provider_vocabulary_in_source(self):
-        text = (Path(__file__).resolve().parents[2] / 'providers.py').read_text(encoding='utf-8')
+        text = (Path(__file__).resolve().parents[2] / 'src/sael/ai/providers.py').read_text(encoding='utf-8')
         self.assertIn('finishReason', text)
         for reason in ('length', 'max_tokens'):
             self.assertIn(reason, TRUNCATING_REASONS)
