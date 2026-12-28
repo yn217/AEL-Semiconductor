@@ -34,12 +34,12 @@ class RuleDslTest(unittest.TestCase):
         self.assertEqual(codes(prog('rst @ full', 'true')), ['unknown_token'])
 
     def test_unsupported_operators(self):
-        for op in ('rst & full', '~rst', 'post_occ * 2 == 0', 'rst ? full : rst', 'post_occ << 1 == 0'):
+        for op in ('rst & full', 'post_occ * 2 == 0', 'rst ? full : rst', 'post_occ << 1 == 0'):
             self.assertEqual(codes(prog(op, 'true')), ['unsupported_operator'], op)
 
     def test_type_mismatch(self):
         for expr in ('rst == post_occ', 'post_occ && rst', '!post_occ', 'post_data === wide',
-                     'rst === full', 'rst + 1 == 1', 'post_occ'):
+                     'rst === full', 'rst + 1 == 1', 'post_occ', '~rst', 'post_occ === post_occ'):
             self.assertEqual(codes(prog('true', expr)), ['type_mismatch'], expr)
 
     def test_binding_and_wrapper_errors(self):
@@ -63,6 +63,25 @@ class RuleDslTest(unittest.TestCase):
         self.assertEqual(codes(prog('__import__("os")', 'true')), ['unknown_token'])
         tree = parse_expression('a && b')
         self.assertEqual((tree['startByte'], tree['endByte']), (0, 6))
+
+    def test_width_literal_and_bit_not_accepted(self):
+        for c, a in [('post_data === 8\'hff', 'true'), ('~post_data === post_data', 'true'),
+                     ('rst', 'post_occ == pre_occ + depth - 0')]:
+            self.assertEqual(check_rule(prog(c, a))['status'], 'accepted', (c, a))
+
+    def test_invalid_width_literal_and_width_mismatch(self):
+        self.assertEqual(codes(prog('rst == 1\'bF', 'true')), ['invalid_literal'])
+        self.assertEqual(codes(prog('wide === 8\'hff', 'true')), ['type_mismatch'])
+
+    def test_unary_minus_and_function_calls_are_unsupported(self):
+        for expr in ('depth == -1', '-depth == depth', 'prev(pre_occ) == pre_occ',
+                     'wrap_inc(pre_data, depth) == pre_data'):
+            self.assertEqual(codes(prog('true', expr)), ['unsupported_operator'], expr)
+
+    def test_missing_cycle_offset_is_rejected(self):
+        p = prog('true', 'true')
+        del p['bindings']['rst']['cycleOffset']
+        self.assertEqual(codes(p), ['unsupported_cycle_offset'])
 
 
 if __name__ == '__main__':

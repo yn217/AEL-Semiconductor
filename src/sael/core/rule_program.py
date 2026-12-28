@@ -5,6 +5,7 @@ report diagnostics only; nothing is evaluated and no code is executed.
 The typeRef shape {kind: Bool|UInt|Bits, width} is a fixture-level assumption:
 the contract does not define the typeRef encoding.
 """
+import json
 import re
 
 from spec_expression import parse_condition
@@ -15,7 +16,16 @@ FIELDS = ('version', 'ruleId', 'profileId', 'componentRef', 'domainRef', 'kind',
           'condition', 'assertion', 'bindings')
 ALIAS = re.compile(r'[A-Za-z_][A-Za-z0-9_]*')
 BOOL = ('Bool',)
+UINT = ('UInt',)
+LIT = ('IntLiteral',)
 MAX_BITS = 4096
+BOOL_LITERALS = ('true', 'false')
+UNSUPPORTED_KINDS = {'call': 'function call', 'neg': 'unary minus', 'mul': '*', 'div': '/', 'mod': '%',
+                     'bit_and': '&', 'bit_or': '|', 'bit_xor': '^'}
+
+
+class _DuplicateKey(ValueError):
+    pass
 
 
 def _diag(stage, code, message, **extra):
@@ -44,12 +54,28 @@ def _literal_type(text):
     return ('IntLiteral',)
 
 
+def _children(tree):
+    return [tree[key] for key in ('left', 'right', 'operand') if key in tree] + tree.get('args', [])
+
+
+def _unsupported(tree):
+    """Return the first construct outside the RuleProgram subset as (name, node), or None."""
+    if tree['kind'] == 'literal' and tree['text'].startswith('-'):
+        return 'unary minus', tree
+    if tree['kind'] in UNSUPPORTED_KINDS:
+        return UNSUPPORTED_KINDS[tree['kind']], tree
+    for child in _children(tree):
+        found = _unsupported(child)
+        if found:
+            return found
+    return None
+
+
 def _collect_refs(tree, out):
-    if tree['kind'] == 'ref':
+    if tree['kind'] == 'ref' and tree['text'] not in BOOL_LITERALS:
         out.append(tree)
-    for key in ('left', 'right', 'operand'):
-        if key in tree:
-            _collect_refs(tree[key], out)
+    for child in _children(tree):
+        _collect_refs(child, out)
 
 
 def _check(tree, types, diags):
@@ -57,7 +83,7 @@ def _check(tree, types, diags):
     kind = tree['kind']
     span = dict(startByte=tree['startByte'], endByte=tree['endByte'])
     if kind == 'ref':
-        return types.get(tree['text'])
+        return BOOL if tree['text'] in BOOL_LITERALS else types.get(tree['text'])
     if kind == 'literal':
         return _literal_type(tree['text'])
     if kind == 'group':
@@ -77,13 +103,13 @@ def _check(tree, types, diags):
         return None
     if kind in ('and', 'or'):
         ok, result = left == BOOL and right == BOOL, BOOL
-    elif kind in ('bit_and', 'bit_or', 'bit_xor'):
-        ok, result = left[0] == 'Bits' and left == right, left
+    elif kind in ('add', 'sub'):
+        ok = {left, right} <= {UINT, LIT}
+        result = UINT if UINT in (left, right) else LIT
     elif kind in ('case_eq', 'case_ne'):
         ok, result = left[0] == 'Bits' and left == right, BOOL
     else:
-        lit = ('IntLiteral',)
-        ok = left == right or {left, right} == {lit, ('UInt',)}
+        ok = left == right or {left, right} == {LIT, UINT}
         if kind in ('lt', 'le', 'gt', 'ge') and BOOL in (left, right):
             ok = False
         result = BOOL
@@ -119,10 +145,16 @@ def check_rule_program(program):
         if not isinstance(program[field], str):
             diags.append(_diag('parse', 'invalid_wrapper', field + ' must be text', field=field))
             continue
-        tree = parse_condition(program[field], arithmetic=False)
+        tree = parse_condition(program[field])
         if tree['kind'] == 'unknown':
             diags.append(_diag('parse', tree['code'], tree['reason'], field=field,
                                span=tree.get('diagnosticSpan')))
+            continue
+        found = _unsupported(tree)
+        if found:
+            name, node = found
+            diags.append(_diag('parse', 'unsupported_operator', 'Unsupported in RuleProgram: ' + name, field=field,
+                               span=dict(startByte=node['startByte'], endByte=node['endByte'])))
         else:
             trees[field] = tree
     if diags:
@@ -134,7 +166,7 @@ def check_rule_program(program):
         return done()
     types = {}
     for alias, binding in bindings.items():
-        if not isinstance(alias, str) or not ALIAS.fullmatch(alias) or not alias.isascii():
+        if not isinstance(alias, str) or not ALIAS.fullmatch(alias) or not alias.isascii() or alias in BOOL_LITERALS:
             diags.append(_diag('bind', 'invalid_alias', 'Alias must be an ASCII identifier: %r' % alias))
             continue
         if not isinstance(binding, dict) or not all(k in binding for k in ('symbolRef', 'phase', 'cycleOffset', 'typeRef')):
@@ -175,3 +207,24 @@ def check_rule_program(program):
             diags.append(_diag('capability', 'unsupported_cycle_offset',
                                'Only same-edge cycleOffset=0 is supported', alias=alias))
     return done()
+
+
+def check_rule_program_json(text):
+    """Check raw JSON text; duplicate object keys are rejected before the wrapper is read."""
+    def pairs(items):
+        obj = {}
+        for key, value in items:
+            if key in obj:
+                raise _DuplicateKey(key)
+            obj[key] = value
+        return obj
+
+    try:
+        program = json.loads(text, object_pairs_hook=pairs)
+    except _DuplicateKey as error:
+        return dict(status='rejected', stage='parse',
+                    diagnostics=[_diag('parse', 'duplicate_key', 'Duplicate key: %s' % error.args[0])])
+    except ValueError:
+        return dict(status='rejected', stage='parse',
+                    diagnostics=[_diag('parse', 'invalid_json', 'RuleProgram is not valid JSON')])
+    return check_rule_program(program)
