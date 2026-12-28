@@ -2852,10 +2852,15 @@ def load_solver_query(task):
     return task
 
 
-def load_generation_targets(model, cases=()):
+def load_generation_targets(model, cases=None):
     """docs/81 7.1: split targets from loaded leaf Requirement/Obligation records. Candidates only."""
     from ai_verification_generation_model import split_leaf_targets
-    obligations = [o for o in model.by_kind["VerificationObligation"] if o.get("lifecycle") != "deprecated"]
+    anchors = {r["id"]: [a for a in r.get("sourceAnchors", []) if model.records.get(a, {}).get("kind") == "Anchor"]
+               for r in model.by_kind["Requirement"]}
+    obligations = [dict(o, sourceAnchorRefs=anchors.get(o.get("requirementId"), []))
+                   for o in model.by_kind["VerificationObligation"] if o.get("lifecycle") != "deprecated"]
+    if cases is None:
+        cases = model.by_kind.get("InteractionCase", [])
     return split_leaf_targets(model.by_kind["Requirement"], obligations, list(cases), model.profile)
 
 

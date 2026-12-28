@@ -12,6 +12,9 @@ from ai_verification_generation import validate_candidate, validate_request
 from verification_plan import VIEWPOINT_ORDER
 
 
+LITERAL = {"kind": "literal", "value": "full=1", "sourceAnchorRefs": ["ANC-1"]}
+
+
 def ob(oid, **kw):
     base = dict(id=oid, requirementId="REQ-1", acceptanceId="AC-1", viewpoint="FUNC", viewpointVersion=1,
                 profileId="P1", applicability="applicable", reviewId=None, reason="x",
@@ -21,15 +24,19 @@ def ob(oid, **kw):
 
 class Targets(unittest.TestCase):
     def test_join_and_key(self):
-        cases = [dict(id="C1", obligationRef="OB1", expectations=[dict(id="E1", expected="full=1"), dict(id="E2", expected="TBD")])]
+        cases = [dict(id="C1", expectations=[dict(id="E1", obligationRefs=["OB1"], expectation=LITERAL),
+                                             dict(id="E2", obligationRefs=["OB1"], expectation=None)])]
         r = m.split_targets([ob("OB1")], cases, "P1")
         keys = [t["key"] for t in r["targets"]]
         self.assertEqual(keys, [("OB1", "P1", None, None, 1), ("OB1", "P1", "C1", "E1", 1), ("OB1", "P1", "C1", "E2", 1)])
         self.assertEqual([t["state"] for t in r["targets"]], ["generatable", "generatable", "spec_undecided"])
+        self.assertEqual(r["proposals"], [])
 
     def test_unregistered_case_becomes_proposal(self):
-        r = m.split_targets([ob("OB1")], [dict(id="C9", obligationRef=None), dict(id="C8", obligationRef="NOPE")], "P1")
-        self.assertEqual([p["caseId"] for p in r["proposals"]], ["C9", "C8"])
+        cases = [dict(id="C9", expectations=[]),
+                 dict(id="C8", expectations=[dict(id="E8", obligationRefs=["NOPE"], expectation=LITERAL)])]
+        r = m.split_targets([ob("OB1")], cases, "P1")
+        self.assertEqual([(p["caseId"], p.get("obligationRef")) for p in r["proposals"]], [("C9", None), ("C8", "NOPE")])
         self.assertEqual(len(r["targets"]), 1)
 
     def test_states_are_distinguished(self):
@@ -48,8 +55,10 @@ class Targets(unittest.TestCase):
         r = m.split_targets([ob("OB1"), ob("OB2", profileId="P2"), ob("OB3", viewpointVersion=2)], [], "P1")
         self.assertEqual([t["key"][0] for t in r["targets"]], ["OB1", "OB3"])
         self.assertEqual(r["targets"][1]["key"][4], 2)
-        other = m.split_targets([ob("OB1")], [dict(id="C", obligationRef="OB1", profileId="P2")], "P1")
-        self.assertEqual(len(other["targets"]), 1)
+        other = m.split_targets([ob("OB1"), ob("OB2", profileId="P2")],
+                                [dict(id="C", expectations=[dict(id="E", obligationRefs=["OB2"], expectation=LITERAL)])], "P1")
+        self.assertEqual([t["key"][0] for t in other["targets"]], ["OB1"])
+        self.assertEqual(other["proposals"], [])
 
     def test_invalid_keys_and_duplicates(self):
         with self.assertRaises(ValueError):
@@ -73,9 +82,10 @@ class Targets(unittest.TestCase):
         reqs = [dict(id="REQ-1", verificationScope="leaf", acceptance=[dict(id="AC-1")]),
                 dict(id="REQ-2", verificationScope="composite", acceptance=[dict(id="AC-1")])]
         obs = [ob("OB1"), ob("OB2", requirementId="REQ-2"), ob("OB3", acceptanceId="AC-9"), ob("OB4", requirementId="REQ-9")]
-        cases = [dict(id="C1", obligationRef="OB2"), dict(id="C2", obligationRef="OB1")]
+        cases = [dict(id="C1", expectations=[dict(id="E1", obligationRefs=["OB2"], expectation=LITERAL)]),
+                 dict(id="C2", expectations=[dict(id="E2", obligationRefs=["OB1"], expectation=LITERAL)])]
         r = m.split_leaf_targets(reqs, obs, cases, "P1")
-        self.assertEqual([t["key"] for t in r["targets"]], [("OB1", "P1", None, None, 1), ("OB1", "P1", "C2", None, 1)])
+        self.assertEqual([t["key"] for t in r["targets"]], [("OB1", "P1", None, None, 1), ("OB1", "P1", "C2", "E2", 1)])
         self.assertEqual([(u["obligationId"], u["code"]) for u in r["unresolved"]],
                          [("OB2", "requirement_not_leaf"), ("OB3", "acceptance_missing"), ("OB4", "requirement_missing")])
         self.assertEqual(r["proposals"], [])
@@ -92,6 +102,27 @@ class Targets(unittest.TestCase):
             "VerificationObligation": [ob("OB1"), ob("OB2", lifecycle="deprecated")]})
         r = model_loader.load_generation_targets(model)
         self.assertEqual([t["key"][0] for t in r["targets"]], ["OB1"])
+
+    def test_product_path_joins_canonical_cases(self):
+        from types import SimpleNamespace
+        import model_loader
+        from ai_generation_view import page
+        req = dict(id="REQ-1", kind="Requirement", statement="s", verificationScope="leaf",
+                   acceptance=[dict(id="AC-1")], sourceAnchors=["ANC-1"])
+        cases = [dict(id="C1", expectations=[dict(id="E1", obligationRefs=["OB1"], expectation=LITERAL)])]
+
+        def model(records):
+            return SimpleNamespace(profile="P1", records=records, by_kind={
+                "Requirement": [req], "VerificationObligation": [ob("OB1")], "InteractionCase": cases})
+        linked = {"REQ-1": req, "ANC-1": dict(kind="Anchor")}
+        keys = [("OB1", "P1", None, None, 1), ("OB1", "P1", "C1", "E1", 1)]
+        r = model_loader.load_generation_targets(model(linked))
+        self.assertEqual([t["key"] for t in r["targets"]], keys)
+        self.assertEqual({t["state"] for t in r["targets"]}, {"generatable"})
+        view = page(model(linked), "REQ-1")
+        self.assertEqual([t["targetKey"]["caseId"] for t in view["targets"]], [None, "C1"])
+        unanchored = model_loader.load_generation_targets(model({"REQ-1": req}))
+        self.assertEqual({t["state"] for t in unanchored["targets"]}, {"insufficient_material"})
 
     def test_schema_enums_match(self):
         schema = json.loads((ROOT / "contracts/schemas/ai-verification-generation-candidate.schema.json").read_text(encoding="utf-8"))

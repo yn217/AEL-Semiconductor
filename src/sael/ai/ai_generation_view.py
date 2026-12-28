@@ -13,7 +13,7 @@ def page(model, requirement_id, offset=0, limit=100):
     obligations = [dict(o, sourceAnchorRefs=anchors) for o in model.by_kind.get("VerificationObligation", [])
                    if o.get("requirementId") == requirement_id and o.get("profileId") == model.profile
                    and o.get("lifecycle") != "deprecated"]
-    split = split_leaf_targets([req], obligations, [], model.profile)
+    split = split_leaf_targets([req], obligations, model.by_kind.get("InteractionCase", []), model.profile)
     targets = []
     for row in split["targets"]:
         ob, profile, case, expectation, version = row["key"]
@@ -23,4 +23,5 @@ def page(model, requirement_id, offset=0, limit=100):
                             specAnchors=anchors, specText=req.get("statement", "")))
     return dict(targets=targets[offset:offset + limit], total=len(targets),
                 nextOffset=offset + limit if offset + limit < len(targets) else None,
-                unresolved=split["unresolved"], results=[], executionAvailable=False)
+                unresolved=split["unresolved"], mergeCandidates=split["mergeCandidates"],
+                results=[], executionAvailable=False)

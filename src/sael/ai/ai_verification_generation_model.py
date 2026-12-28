@@ -32,13 +32,18 @@ def classify(obligation, expectation=None):
         return "spec_undecided", "applicability undecided"
     if not obligation.get("sourceAnchorRefs"):
         return "insufficient_material", "no source anchor"
-    if expectation is not None and expectation.get("expected") in (None, "", "TBD"):
-        return "spec_undecided", "expectation TBD"
+    if expectation is not None and not _decided(expectation):
+        return "spec_undecided", "expectation undecided"
     return "generatable", ""
 
 
-def split_targets(obligations, cases, profile_id):
-    """Join obligations with exploration cases. Returns targets, obligation proposals, merge candidates."""
+def _decided(expectation):
+    value = expectation.get("expectation")
+    return isinstance(value, dict) and value.get("kind") in ("literal", "expression")
+
+
+def split_targets(obligations, cases, profile_id, excluded=()):
+    """Join obligations with InteractionCase expectations. Unregistered links become obligation proposals."""
     by_id = {}
     for ob in obligations:
         if ob["id"] in by_id:
@@ -58,19 +63,18 @@ def split_targets(obligations, cases, profile_id):
         if ob.get("profileId") == profile_id:
             add(ob)
     for case in cases:
-        if case.get("profileId") not in (None, profile_id):
+        links = [(exp, ref) for exp in case.get("expectations") or [] for ref in exp.get("obligationRefs") or []]
+        if not links:
+            proposals.append(dict(caseId=case["id"], task="obligation_proposal"))
             continue
-        ob = by_id.get(case.get("obligationRef"))
-        if ob is None:
-            proposals.append(dict(caseId=case["id"], obligationRef=case.get("obligationRef"), task="obligation_proposal"))
-            continue
-        if ob.get("profileId") != profile_id:
-            continue
-        expectations = case.get("expectations") or []
-        if not expectations:
-            add(ob, case["id"])
-        for exp in expectations:
-            add(ob, case["id"], exp["id"], exp)
+        for exp, ref in links:
+            if ref in excluded:
+                continue
+            ob = by_id.get(ref)
+            if ob is None:
+                proposals.append(dict(caseId=case["id"], expectationId=exp["id"], obligationRef=ref, task="obligation_proposal"))
+            elif ob.get("profileId") == profile_id:
+                add(ob, case["id"], exp["id"], exp)
 
     groups = {}
     for ob in obligations:
@@ -101,7 +105,7 @@ def split_leaf_targets(requirements, obligations, cases, profile_id):
             continue
         unresolved.append(dict(obligationId=ob.get("id"), code=code))
     broken = {u["obligationId"] for u in unresolved}
-    result = split_targets(chained, [c for c in cases if c.get("obligationRef") not in broken], profile_id)
+    result = split_targets(chained, cases, profile_id, excluded=broken)
     for target in result["targets"]:
         target["conditionScope"] = condition_viewpoints({target["viewpoint"]} & set(VIEWPOINT_ORDER))
     result["unresolved"] = unresolved
