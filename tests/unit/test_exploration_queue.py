@@ -30,6 +30,26 @@ def rows(conn):
 
 
 class ExplorationQueueTests(unittest.TestCase):
+    def test_finalizing_a_paused_run_does_not_allow_enumeration_to_resume(self):
+        conn = fresh()
+        self.addCleanup(conn.close)
+        save_page(conn, 'R', '0', page(0, 2), '2', False, T1)
+        self.assertEqual(pause(conn, 'R', T1), 'paused')
+        self.assertEqual(finalize(conn, 'R', T2), 'paused')
+        with self.assertRaises(QueueError):
+            save_page(conn, 'R', '2', page(2, 2), '4', False, T2)
+        resume(conn, 'R', T3)
+        self.assertEqual(save_page(conn, 'R', '2', page(2, 2), '4', False, T3), 2)
+
+    def test_known_total_cannot_be_exhausted_with_unregistered_targets(self):
+        conn = fresh()
+        self.addCleanup(conn.close)
+        with self.assertRaises(QueueError):
+            save_page(conn, 'R', '0', page(0, 50), '50', True, T1)
+        self.assertEqual((progress(conn, 'R')['enumerated'], progress(conn, 'R')['exhausted']), ('0', False))
+        self.assertEqual(save_page(conn, 'R', '0', page(0, 50), '50', False, T1), 50)
+        self.assertEqual(save_page(conn, 'R', '50', page(50, 70), '120', True, T2), 70)
+
     def test_huge_decimal_cursor_never_expands_the_denominator(self):
         conn = fresh()
         huge = '9' * 5000
@@ -81,7 +101,7 @@ class ExplorationQueueTests(unittest.TestCase):
 
     def test_exp_d07_a_late_commit_from_an_expired_lease_is_refused(self):
         conn = fresh()
-        save_page(conn, 'R', '0', page(0, 3), '3', True, T1)
+        save_page(conn, 'R', '0', page(0, 3), '3', False, T1)
         first = acquire(conn, 'R', 'worker-A', T1, T2)
         self.assertEqual((first['targetKey'], first['attempt']), ('T0', 1))
         second = acquire(conn, 'R', 'worker-B', T3, '2026-01-01T00:10:00Z')  # A's lease expired at T2
@@ -102,7 +122,7 @@ class ExplorationQueueTests(unittest.TestCase):
     def test_lease_expiration_is_exclusive_at_exact_deadline(self):
         conn = fresh()
         self.addCleanup(conn.close)
-        save_page(conn, 'R', '0', page(0, 1), '1', True, T1)
+        save_page(conn, 'R', '0', page(0, 1), '1', False, T1)
         acquire(conn, 'R', 'first', T1, T2)
         with self.assertRaises(QueueError):
             commit_item(conn, 'R', 'T0', 'first', 'proposed', T2)
@@ -112,7 +132,7 @@ class ExplorationQueueTests(unittest.TestCase):
 
     def test_decimal_ordinals_are_ordered_numerically_and_final_states_are_not_completion(self):
         conn = fresh()
-        save_page(conn, 'R', '0', page(0, 12), '12', True, T1)
+        save_page(conn, 'R', '0', page(0, 12), '12', False, T1)
         order = []
         for n in range(12):
             item = acquire(conn, 'R', f'w{n}', T1, T2)
@@ -170,7 +190,8 @@ class ExplorationQueueTests(unittest.TestCase):
             conn.close()
 
     def test_unknown_runs_and_malformed_cursors_are_rejected(self):
-        conn = fresh()
+        conn = open_queue()
+        create_run(conn, dict(RUN, total='3'), T0)
         for call in (lambda: save_page(conn, 'NOPE', '0', [], '0', False, T1), lambda: progress(conn, 'NOPE'),
                      lambda: save_page(conn, 'R', '00', [], '0', False, T1), lambda: save_page(conn, 'R', '0', [], '-1', False, T1)):
             with self.assertRaises(QueueError):
@@ -183,7 +204,7 @@ class ExplorationQueueTests(unittest.TestCase):
 class StaleAndRetryTests(unittest.TestCase):
     def test_a_changed_input_digest_stales_the_run_and_every_item_without_deleting_anything(self):
         conn = fresh()
-        save_page(conn, 'R', '0', page(0, 4), '4', True, T1)
+        save_page(conn, 'R', '0', page(0, 4), '4', False, T1)
         lease = acquire(conn, 'R', 'tok-1', T1, T3)
         key = lease['targetKey']
         self.assertEqual(mark_stale(conn, 'R', 'd', T2), 0)                       # same digest: nothing changes
@@ -207,7 +228,7 @@ class StaleAndRetryTests(unittest.TestCase):
 
     def test_reevaluation_diff_is_persisted_as_per_item_stale(self):
         conn = fresh()
-        save_page(conn, 'R', '0', page(0, 4), '4', True, T1)
+        save_page(conn, 'R', '0', page(0, 4), '4', False, T1)
         for token, status in (('a', 'proposed'), ('b', 'failed'), ('c', 'proposed')):
             lease = acquire(conn, 'R', token, T1, T3)
             commit_item(conn, 'R', lease['targetKey'], token, status, T2, '{}')
@@ -233,7 +254,7 @@ class StaleAndRetryTests(unittest.TestCase):
 
     def test_blocked_and_failed_items_retry_explicitly_while_independent_items_keep_going(self):
         conn = fresh()
-        save_page(conn, 'R', '0', page(0, 3), '3', True, T1)
+        save_page(conn, 'R', '0', page(0, 3), '3', False, T1)
         for token, status in (('a', 'blocked'), ('b', 'failed'), ('c', 'proposed')):
             lease = acquire(conn, 'R', token, T1, T3)
             commit_item(conn, 'R', lease['targetKey'], token, status, T2, '{}')
@@ -312,7 +333,7 @@ class BudgetTests(unittest.TestCase):
 class DependencyAndFinalizeTests(unittest.TestCase):
     def setUp(self):
         self.conn = fresh()
-        save_page(self.conn, 'R', '0', page(0, 4), '4', True, T1)   # T0..T3, total 120 is unknown-complete below
+        save_page(self.conn, 'R', '0', page(0, 4), '4', False, T1)   # T0..T3, 116 targets remain
 
     def run_one(self, token, status):
         lease = acquire(self.conn, 'R', token, T1, T3)
@@ -391,6 +412,10 @@ class DependencyAndFinalizeTests(unittest.TestCase):
         for label, total, exhausted in (('unknown total', None, True), ('short', '9', True)):
             conn = open_queue()
             create_run(conn, dict(RUN, total=total), T0)
+            if total is not None:
+                with self.assertRaises(QueueError):
+                    save_page(conn, 'R', '0', page(0, 1), '1', exhausted, T1)
+                exhausted = False
             save_page(conn, 'R', '0', page(0, 1), '1', exhausted, T1)
             lease = acquire(conn, 'R', 'w', T1, T3)
             commit_item(conn, 'R', lease['targetKey'], 'w', 'proposed', T2, '{}')

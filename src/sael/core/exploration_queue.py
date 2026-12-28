@@ -134,6 +134,8 @@ def save_page(conn, run_id, expected_next, items, next_ordinal, exhausted, now, 
     _decimal(expected_next, 'expected cursor')
     _decimal(next_ordinal, 'next cursor')
     _utc(now, 'now')
+    if type(exhausted) is not bool:
+        raise QueueError('Exhausted must be a boolean')
     # The page is exactly the ordinals the cursor passes over, in order, once each.
     cursor = expected_next
     for ordinal, _ in items:
@@ -149,10 +151,12 @@ def save_page(conn, run_id, expected_next, items, next_ordinal, exhausted, now, 
         run = conn.execute('SELECT next_ordinal, exhausted, state, total FROM exploration_run WHERE run_id=?', (run_id,)).fetchone()
         if run is None:
             raise QueueError('Unknown run')
-        if run['next_ordinal'] != expected_next or run['exhausted'] or run['state'] not in ('queued', 'running'):
+        if run['next_ordinal'] != expected_next or run['exhausted'] or run['state'] not in ('queued', 'running', 'partial'):
             raise QueueError('Cursor is not the stored cursor')
         if run['total'] is not None and _decimal_key(next_ordinal) > _decimal_key(run['total']):
             raise QueueError('Cursor would pass the known total')
+        if exhausted and run['total'] is not None and next_ordinal != run['total']:
+            raise QueueError('Cannot exhaust a run before registering its known total')
         added = 0
         for ordinal, target_key in items:
             _decimal(ordinal, 'ordinal')
@@ -168,7 +172,7 @@ def save_page(conn, run_id, expected_next, items, next_ordinal, exhausted, now, 
         if fail_after_items:
             raise RuntimeError('injected failure after the items were written')
         conn.execute("UPDATE exploration_run SET next_ordinal=?, exhausted=?, run_revision=run_revision+1, updated_at=?,"
-                     " state=CASE WHEN state='queued' THEN 'running' ELSE state END WHERE run_id=?",
+                     " state=CASE WHEN state IN ('queued','partial') THEN 'running' ELSE state END WHERE run_id=?",
                      (next_ordinal, int(bool(exhausted)), now, run_id))
         _commit(conn, nested)
         return added
@@ -353,7 +357,7 @@ def finalize(conn, run_id, now, budget_stopped=False):
         run = conn.execute('SELECT state, total, next_ordinal, exhausted FROM exploration_run WHERE run_id=?', (run_id,)).fetchone()
         if run is None:
             raise QueueError('Unknown run')
-        if run['state'] in ('stale', 'canceled'):
+        if run['state'] in ('stale', 'canceled', 'paused', 'pausing'):
             _commit(conn, nested)
             return run['state']
         counts = {r['status']: r['n'] for r in conn.execute(
