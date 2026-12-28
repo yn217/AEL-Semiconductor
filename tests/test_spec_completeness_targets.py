@@ -14,19 +14,67 @@ HUMAN = dict(state="approved", reviewerKind="human", reviewerId="REV", evidenceR
 
 def target(key, scope=SCOPE, **changes):
     return dict(targetKey=key, scopeDigest=scope_digest(scope), state="evaluated",
-                applicability="applicable", evidenceRef="SRC-1", review=HUMAN) | changes
+                applicability="applicable", evidenceRef="SRC-" + key,
+                review=dict(HUMAN, evidenceRef="REVIEW-" + key)) | changes
 
 
 def exclusion(key, decision=HUMAN, scope=SCOPE):
+    if decision is HUMAN:
+        decision = dict(HUMAN, evidenceRef="EXCLUDE-" + key)
     return dict(targetKey=key, scopeDigest=scope_digest(scope), decision=decision)
 
 
+def evidence_for(scope, keys):
+    digest = scope_digest(scope)
+    records = {"SOURCE": dict(kind="source", scopeDigest=digest, contentDigest="source-v1",
+                              origin="spec", fetched=True)}
+    for key in set(keys):
+        base = dict(scopeDigest=digest, targetKey=key)
+        records["SRC-" + key] = dict(base, kind="evaluation", sourceRefs=["SOURCE"])
+        records["REVIEW-" + key] = dict(base, kind="review", reviewerId="REV", subjectRef="SRC-" + key)
+        records["EXCLUDE-" + key] = dict(base, kind="exclusion", reviewerId="REV", subjectRef=key)
+    return records
+
+
 def run(data, scope=SCOPE, **changes):
-    gate = dict(cursor_exhausted=True, missing_materials=0) | changes
+    gate = dict(cursor_exhausted=True, missing_materials=0,
+                evidence=evidence_for(scope, data.get("plannedKeys") or [])) | changes
     return evaluate_targets(scope, dict(source=data), **gate)
 
 
 class TargetCompletenessTests(unittest.TestCase):
+    def test_evidence_must_resolve_to_current_spec_and_review_subject(self):
+        data = dict(plannedKeys=["A"], targets=[target("A")])
+        good = evidence_for(SCOPE, ["A"])
+        self.assertTrue(run(data, evidence=good)["complete"])
+        self.assertFalse(run(data, evidence={})["complete"])
+        for ref, changes in (("SOURCE", dict(scopeDigest="old")),
+                             ("SOURCE", dict(origin="rtl")),
+                             ("SOURCE", dict(fetched=False)),
+                             ("SRC-A", dict(targetKey="B")),
+                             ("REVIEW-A", dict(subjectRef="old"))):
+            with self.subTest(ref=ref, changes=changes):
+                bad = dict(good, **{ref: dict(good[ref], **changes)})
+                self.assertFalse(run(data, evidence=bad)["complete"])
+
+    def test_approved_exclusion_registers_target_without_evaluation(self):
+        data = dict(plannedKeys=["A", "B"], targets=[target("A")], exclusions=[exclusion("B")])
+        result = run(data)
+        self.assertTrue(result["complete"])
+        self.assertEqual(result["dimensions"]["source"]["enumeration"]["numerator"], "2")
+        self.assertEqual(result["dimensions"]["source"]["evaluation"]["denominator"], "1")
+        self.assertFalse(run(data, evidence={})["complete"])
+
+    def test_unexplored_interactions_remain_in_ledger(self):
+        scope = dict(SCOPE, bounds=dict(dimensions=["interaction"], maxOrder=3))
+        data = dict(plannedKeys=["pair", "triple", "higher"],
+                    targets=[target("pair", scope), target("triple", scope, state="queued")])
+        result = evaluate_targets(scope, dict(interaction=data), cursor_exhausted=False,
+                                  missing_materials=0, evidence=evidence_for(scope, data["plannedKeys"]))
+        self.assertFalse(result["complete"])
+        self.assertEqual(result["ledger"]["interaction"]["unregistered"], ["higher"])
+        self.assertEqual(result["ledger"]["interaction"]["unexplored"], ["higher", "triple"])
+
     def test_d01_d02_unique_targets_and_only_human_approved_exclusions(self):
         keys = ["T%d" % n for n in range(100)]
         records = [target(k, state="evaluated" if n < 70 else "queued") for n, k in enumerate(keys)]

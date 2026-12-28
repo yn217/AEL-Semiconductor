@@ -19,6 +19,11 @@ KEY = dict(requirementId='REQ', acceptanceId='AC', profileId='P', viewpointId='F
 class ObligationLedgerTests(unittest.TestCase):
     def setUp(self):
         self.digest = scope_digest(SCOPE)
+        self.evidence = {
+            'source': dict(kind='source', scopeDigest=self.digest, contentDigest='D', origin='spec', fetched=True),
+            'E': dict(kind='evaluation', scopeDigest=self.digest, targetKey='A', sourceRefs=['source']),
+            'R': dict(kind='review', scopeDigest=self.digest, targetKey='A', reviewerId='H', subjectRef='E'),
+        }
         self.proposal = dict(scopeDigest=self.digest, targetKey=KEY, sourceAnchorRefs=['A'],
                              expectedBehavior='Hold the value')
         self.units = {'A': dict(scopeDigest=self.digest, origin='spec', fetched=True)}
@@ -67,7 +72,7 @@ class ObligationLedgerTests(unittest.TestCase):
                         evidenceRef='E', review=human)]
         exclusions = [dict(targetKey='A', scopeDigest=self.digest, decision=dict(human, reviewerKind='ai'))]
         result = evaluate_targets(SCOPE, dict(source=dict(plannedKeys=['A'], targets=targets, exclusions=exclusions)),
-                                  cursor_exhausted=True, missing_materials=0)
+                                  cursor_exhausted=True, missing_materials=0, evidence=self.evidence)
         self.assertEqual(result['dimensions']['source']['evaluation']['denominator'], '1')
         self.assertEqual(result['ledger']['source']['pendingExclusions'], ['A'])
         self.assertFalse(result['complete'])
@@ -78,7 +83,7 @@ class ObligationLedgerTests(unittest.TestCase):
                       evidenceRef='E', evaluatorKind='human', evaluatorId='H', review=human)
         def evaluate_target(row):
             return evaluate_targets(SCOPE, dict(source=dict(plannedKeys=['A'], targets=[row])),
-                                    cursor_exhausted=True, missing_materials=0)
+                                    cursor_exhausted=True, missing_materials=0, evidence=self.evidence)
         self.assertFalse(evaluate_target(target)['complete'])
         self.assertTrue(evaluate_target(dict(target, evaluatorId='OTHER'))['complete'])
         self.assertFalse(evaluate_target(dict(target, evaluatorId='OTHER', evidenceRef='  '))['complete'])
