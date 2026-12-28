@@ -73,6 +73,15 @@ class MemoryComparisonCasesTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'Bank policy scope mismatch'):
             self.load(anchor_ids={'ANC-1', 'BANK'})
 
+    def test_lifecycle_requires_reviewed_scope_and_resolved_anchor(self):
+        self.value['lifecycle'] = dict(snapshotId='S1', profileId='P1', event='reset',
+            reset=dict(kind='constant', value=0), accessOrder='suppress', sourceAnchors=['RESET'])
+        self.file.write_text(json.dumps(dict(snapshot='S1', profile='P1', cases=[self.value])), encoding='utf-8')
+        self.reviews['CASE-1']['digest'] = case_digest(self.value)
+        with self.assertRaisesRegex(ValueError, 'Unresolved lifecycle anchor'):
+            self.load()
+        self.assertEqual(self.load(anchor_ids={'ANC-1', 'RESET'})[0]['lifecycle']['event'], 'reset')
+
 
 if __name__ == "__main__":
     unittest.main()

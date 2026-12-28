@@ -3,6 +3,8 @@
 const LABEL = {match: '一致', mismatch: '不一致', stale: '版違い', unknown: '未判定', undefined_by_spec: '仕様上未定義', not_observed: '未観測'}
 const BANK_STATUS = {accepted: '受付', rejected: '拒否', unknown: '未判定'}
 const TIMING_POINT = {acceptCycle: '受付', presentCycle: '提示', consumeCycle: '消費'}
+const LIFECYCLE_RULE = {constant: '定数', image: '指定イメージ', retain: '保持', unknown: '未判定'}
+const ACCESS_ORDER = {suppress: 'アクセス抑止', after: '処理後にアクセス', none: 'アクセスなし'}
 
 export function verdictState(status) {
   return Object.hasOwn(LABEL, status) ? status : 'unknown'
@@ -53,6 +55,13 @@ export function renderMemoryContract(root, payload, context, onSelect, log = [],
       const open = el(doc, 'button', {type: 'button', 'data-anchor': ref}, '原文 ' + ref)
       open.onclick = () => onMove({id: ref})
       box.append(open)
+    }
+    if (!stale && item.lifecycleEvidence) {
+      const life = item.lifecycleEvidence
+      const event = life.event === 'initialize' ? '初期化' : 'リセット'
+      const value = life.defaultValue == null ? '' : ` (${life.defaultValue})`
+      box.append(el(doc, 'small', {'data-lifecycle': life.event},
+        `${event} | ${LIFECYCLE_RULE[life.rule] || '未判定'}${value} | ${ACCESS_ORDER[life.accessOrder] || '未判定'}`))
     }
     if (!stale && item.bankArbitration) {
       const arbitration = item.bankArbitration

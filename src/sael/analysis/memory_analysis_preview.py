@@ -11,7 +11,7 @@ _RELATIONS = {'same': core.SAME, 'same_address': core.SAME,
 
 
 def preview_memory(records, memory_id, *, snapshot_id, profile_id, accesses=(), pre=None,
-                   previous_output=None, common_edge=False, priority_scopes=None, bank_policy=None):
+                   previous_output=None, common_edge=False, priority_scopes=None, bank_policy=None, lifecycle=None):
     """Analyze explicitly supplied accesses. Unknown vocabulary is never guessed.
 
     A missing write priority is retained as a diagnostic while the remaining
@@ -19,6 +19,7 @@ def preview_memory(records, memory_id, *, snapshot_id, profile_id, accesses=(), 
     Optional priority_scopes binds a rule ID to a separately anchored bit or
     port priority scope without changing the candidate record contract.
     An optional bank_policy declares simultaneous per-bank capacity and priority.
+    An optional lifecycle supplies a scoped initialization or reset event.
     """
     if not snapshot_id or not profile_id:
         return dict(status='unknown', reason='scope_undefined')
@@ -76,8 +77,11 @@ def preview_memory(records, memory_id, *, snapshot_id, profile_id, accesses=(), 
         model['collisionRules'].append(rule)
     accesses = list(accesses)
     try:
-        arbitration = None
-        if bank_policy is not None:
+        arbitration = lifecycle_evidence = None
+        if lifecycle is not None:
+            cycle, arbitration, lifecycle_evidence = core.expected_lifecycle_cycle(model, pre or {}, accesses, lifecycle,
+                previous_output, snapshot_id, profile_id, bank_policy)
+        elif bank_policy is not None:
             cycle, arbitration = core.expected_arbitrated_cycle(model, pre or {}, accesses, bank_policy,
                                                                 previous_output, snapshot_id, profile_id)
         else:
@@ -86,6 +90,8 @@ def preview_memory(records, memory_id, *, snapshot_id, profile_id, accesses=(), 
         for index, a in enumerate(accesses):
             port = port_map[a['port']]
             disposition = arbitration['requests'][index]['status'] if arbitration else 'assumed'
+            if lifecycle_evidence and lifecycle_evidence['accessOrder'] in ('suppress', 'unknown'):
+                disposition = 'rejected' if lifecycle_evidence['accessOrder'] == 'suppress' else 'unknown'
             checked.append(dict(port=a['port'], address=core.check_address(model, a.get('address')),
                                 bankRow=core.bank_row(model, a.get('address')),
                                 disposition=disposition,
@@ -115,4 +121,5 @@ def preview_memory(records, memory_id, *, snapshot_id, profile_id, accesses=(), 
                 diagnostics=problems, unresolvedRules=unresolved, structural=core.check_memory(model),
                 portCombinations=core.port_combinations(model), accesses=checked, pairs=pairs, readTiming=timing,
                 cycle=cycle, priorityScopeEvidence=scope_evidence, bankArbitration=arbitration,
+                lifecycleEvidence=lifecycle_evidence,
                 reviewState='candidate', behaviorVerified=False)

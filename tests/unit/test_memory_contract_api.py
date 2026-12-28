@@ -139,6 +139,18 @@ class ApiTest(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual([r['status'] for r in body['data']['items'][0]['timingRows']], ['match', 'mismatch', 'match'])
 
+    def test_lifecycle_reaches_comparison_api(self):
+        lifecycle = dict(snapshotId=self.model.snapshot_id, profileId='P1', event='reset',
+                         reset=dict(kind='constant', value=0), accessOrder='suppress', sourceAnchors=['RESET'])
+        self.model.memory_contract_cases = [dict(memory=MEM, pre={3: 0x12}, accesses=ACCESSES,
+                                                 profile='P1', lifecycle=lifecycle)]
+        status, body = self.get(snapshot=self.model.snapshot_id)
+        self.assertEqual(status, 200)
+        item = body['data']['items'][0]
+        self.assertEqual(item['lifecycleEvidence']['rule'], 'constant')
+        self.assertEqual(item['post'][0]['value'], 0)
+        self.assertEqual(item['reads'], [])
+
     def test_invalid_case_data_is_unknown_not_an_error_value(self):
         self.model.memory_contract_cases = [dict(memory=dict(MEM, depth=0), accesses=[])]
         status, body = self.get(snapshot=self.model.snapshot_id)

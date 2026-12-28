@@ -60,6 +60,13 @@ renderMemoryContract(root, {status: 'available', items: [timingItem]}, {...ctx, 
 assert.equal(root.all().find(n => n.attrs['data-point'] === 'presentCycle').attrs['data-state'], 'stale')
 const selected = []
 root = new Node('div')
+const resetItem = {...item, lifecycleEvidence: {event: 'reset', rule: 'constant', defaultValue: 0, accessOrder: 'suppress'}}
+renderMemoryContract(root, {status: 'available', items: [resetItem]}, ctx, () => {})
+assert.match(root.all().find(n => n.attrs['data-lifecycle'] === 'reset').textContent, /リセット.*定数.*抑止/)
+root = new Node('div')
+renderMemoryContract(root, {status: 'available', items: [resetItem]}, {...ctx, snapshot: 'OLD'}, () => {})
+assert.equal(root.all().filter(n => n.attrs['data-lifecycle']).length, 0)
+root = new Node('div')
 renderMemoryContract(root, {status: 'available', items: [item]}, ctx, s => selected.push(s), log)
 const rows = root.all().filter(n => n.attrs['data-source'] && n.attrs['data-kind'])
 assert.deepEqual(rows.map(r => r.attrs['data-state']), ['unknown', 'match', 'unknown'])

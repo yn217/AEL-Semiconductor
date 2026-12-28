@@ -125,7 +125,7 @@ def read_timing(accept_cycle, latency, consume_cycle=None):
     return dict(acceptCycle=accept_cycle, presentCycle=present, consumeCycle=consume_cycle, status="ok")
 
 
-def compare_read_timing(memory, accesses, observations, snapshot=None, profile=None, arbitration=None):
+def compare_read_timing(memory, accesses, observations, snapshot=None, profile=None, arbitration=None, access_order=None):
     """Compare each read's accept, present and consume points independently.
 
     Observations carry `readTiming: {port: {acceptCycle, presentCycle,
@@ -135,12 +135,12 @@ def compare_read_timing(memory, accesses, observations, snapshot=None, profile=N
     decisions = {d['index']: d['status'] for d in arbitration['requests']} if arbitration else {}
     expected = []
     for index, access in enumerate(accesses):
-        if access['op'] != 'read' or decisions.get(index) == 'rejected':
+        if access['op'] != 'read' or decisions.get(index) == 'rejected' or access_order == 'suppress':
             continue
         accept, consume = access.get('acceptCycle'), access.get('consumeCycle')
         latency = ports[access['port']].get('readLatency')
         valid = lambda v: _is_int(v) and v >= 0
-        if decisions.get(index) == 'unknown':
+        if decisions.get(index) == 'unknown' or access_order == 'unknown':
             timing = dict(acceptCycle=None, presentCycle=None, consumeCycle=None, status='acceptance_unknown')
         else:
             timing = read_timing(accept, latency, consume)
@@ -170,6 +170,82 @@ def compare_read_timing(memory, accesses, observations, snapshot=None, profile=N
                 rows.append(dict(source=source, port=timing['port'], point=point, expected=target,
                                  observed=actual, status=status))
     return dict(expected=expected, rows=rows)
+
+
+def expected_lifecycle_cycle(memory, pre, accesses, lifecycle, previous_output=None, snapshot=None, profile=None,
+                             bank_policy=None):
+    """Evaluate an explicitly scoped initialization or reset event on a sparse memory.
+
+    Policy rules are constant, image, retain or unknown. Unlisted image words
+    remain unknown. Concurrent accesses require an explicit suppress/after order.
+    """
+    _need(isinstance(lifecycle, dict) and snapshot and profile and
+          (lifecycle.get('snapshotId'), lifecycle.get('profileId')) == (snapshot, profile), 'Lifecycle scope mismatch')
+    if bank_policy is not None:
+        _need(isinstance(bank_policy, dict) and
+              (bank_policy.get('snapshotId'), bank_policy.get('profileId')) == (snapshot, profile),
+              'Bank policy scope mismatch')
+    anchors = lifecycle.get('sourceAnchors')
+    _need(isinstance(anchors, list) and anchors and all(isinstance(a, str) and a for a in anchors),
+          'Lifecycle policy requires source anchors')
+    event = lifecycle.get('event')
+    _need(event in ('initialize', 'reset'), 'Unknown lifecycle event')
+    rule = lifecycle.get('initial' if event == 'initialize' else 'reset', dict(kind='unknown'))
+    _need(isinstance(rule, dict) and rule.get('kind') in ('constant', 'image', 'retain', 'unknown')
+          and not (event == 'initialize' and rule['kind'] == 'retain'), 'Invalid lifecycle rule')
+    order = lifecycle.get('accessOrder')
+    _need(order in (None, 'suppress', 'after'), 'Invalid lifecycle access order')
+    accesses = list(accesses)
+    expected_cycle(memory, pre, accesses, previous_output, snapshot, profile)  # validate all requests
+    width, depth = memory['width'], memory['depth']
+    valid_word = lambda v: _is_int(v) and 0 <= v < 1 << width
+    _need(isinstance(pre, dict) and all(_is_int(a) and 0 <= a < depth and valid_word(v) for a, v in pre.items()),
+          'Invalid pre-state')
+    kind = rule['kind']
+    image = {}
+    if kind == 'constant':
+        _need(valid_word(rule.get('value')), 'Invalid constant lifecycle value')
+    if kind == 'image':
+        words = rule.get('words')
+        _need(isinstance(words, dict), 'Lifecycle image must be an address map')
+        for address, value in words.items():
+            if isinstance(address, str) and address.isascii() and address.isdecimal() and str(int(address)) == address:
+                address = int(address)
+            _need(_is_int(address) and 0 <= address < depth and valid_word(value) and address not in image,
+                  'Invalid lifecycle image word')
+            image[address] = value
+    addresses = set(pre) | {a['address'] for a in accesses} | set(image)
+    if kind == 'retain':
+        base = dict(pre)
+    elif kind == 'constant':
+        base = {a: rule['value'] for a in addresses}
+    elif kind == 'image':
+        base = dict(image)
+    else:
+        base = {}
+    disposition = (order or 'unknown') if accesses else 'none'
+    arbitration = None
+    if accesses and order == 'after':
+        if bank_policy is None:
+            cycle = expected_cycle(memory, base, accesses, previous_output, snapshot, profile)
+        else:
+            cycle, arbitration = expected_arbitrated_cycle(memory, base, accesses, bank_policy, previous_output, snapshot, profile)
+    else:
+        cycle = expected_cycle(memory, base, [], previous_output, snapshot, profile)
+        if accesses and order is None:
+            for access in accesses:
+                if access['op'] == 'write':
+                    cycle['post'][access['address']] = ('unknown', 'reset/access ordering not stated')
+                else:
+                    cycle['reads'][access['port']] = ('unknown', 'reset/access ordering not stated')
+            cycle['notes'].append(dict(kind='lifecycle_access_order_unknown', anchors=list(anchors)))
+    for address in addresses:
+        if address not in cycle['post']:
+            cycle['post'][address] = ('unknown', 'lifecycle value not stated for this address')
+    evidence = dict(event=event, rule=kind, accessOrder=disposition, sourceAnchors=list(anchors),
+                    defaultValue=rule['value'] if kind == 'constant' else None,
+                    unlistedWords='retained' if kind == 'retain' else 'constant' if kind == 'constant' else 'unknown')
+    return cycle, arbitration, evidence
 
 
 def read_response(read_result, old, new, previous_output):
@@ -614,19 +690,24 @@ def _expectation(pair):
 
 
 def comparison_payload(memory, pre, accesses, observations, snapshot, profile, previous_output=None, verification=None,
-                       bank_policy=None):
+                       bank_policy=None, lifecycle=None):
     """Read-API payload for the viewer: port combinations, pre/post memory, read responses and spec/macro/RTL verdicts."""
     accesses = list(accesses)
-    arbitration = None
-    if bank_policy is None:
+    arbitration = lifecycle_evidence = None
+    if lifecycle is not None:
+        cycle, arbitration, lifecycle_evidence = expected_lifecycle_cycle(memory, pre, accesses, lifecycle,
+            previous_output, snapshot, profile, bank_policy)
+    elif bank_policy is None:
         cycle = expected_cycle(memory, pre, accesses, previous_output, snapshot, profile)
     else:
         cycle, arbitration = expected_arbitrated_cycle(memory, pre, accesses, bank_policy, previous_output, snapshot, profile)
     compared = compare_views(memory, cycle, observations, snapshot, profile)
-    timing = compare_read_timing(memory, accesses, observations, snapshot, profile, arbitration)
+    access_order = lifecycle_evidence['accessOrder'] if lifecycle_evidence else None
+    timing = compare_read_timing(memory, accesses, observations, snapshot, profile, arbitration, access_order)
     from sael.core.hardware_verification_trace import trace_payload
     return dict(
-        snapshot=snapshot, profile=profile, bankArbitration=arbitration, readTiming=timing['expected'], timingRows=timing['rows'],
+        snapshot=snapshot, profile=profile, bankArbitration=arbitration, lifecycleEvidence=lifecycle_evidence,
+        readTiming=timing['expected'], timingRows=timing['rows'],
         verificationTrace=trace_payload(verification, snapshot, profile),
         portCombinations=port_combinations(memory),
         pre=[dict(address=a, value=v) for a, v in sorted(pre.items())],
@@ -634,4 +715,5 @@ def comparison_payload(memory, pre, accesses, observations, snapshot, profile, p
         reads=[dict(port=k, **_expectation(p)) for k, p in sorted(cycle['reads'].items(), key=lambda kv: str(kv[0]))],
         rows=[dict(r, expected=_expectation(r['expected'])) for r in compared['rows']],
         notes=cycle['notes'], anchorRefs=list(dict.fromkeys(list(memory.get('sourceAnchors') or []) +
-            (arbitration['sourceAnchors'] if arbitration else []))))
+            (arbitration['sourceAnchors'] if arbitration else []) +
+            (lifecycle_evidence['sourceAnchors'] if lifecycle_evidence else []))))

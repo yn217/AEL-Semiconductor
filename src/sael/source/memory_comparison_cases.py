@@ -44,7 +44,7 @@ def load_reviewed_memory_cases(root, relative_path, *, snapshot, profile, review
         raise ValueError("Invalid or stale memory case bundle")
     catalog, seen, cases = set(anchor_ids), set(), []
     for case in bundle["cases"]:
-        if not isinstance(case, dict) or set(case) - {"id", "memory", "pre", "accesses", "observations", "previousOutput", "bankPolicy"}:
+        if not isinstance(case, dict) or set(case) - {"id", "memory", "pre", "accesses", "observations", "previousOutput", "bankPolicy", "lifecycle"}:
             raise ValueError("Invalid memory case")
         cid = case.get("id")
         if not isinstance(cid, str) or not cid.strip() or cid in seen:
@@ -68,6 +68,12 @@ def load_reviewed_memory_cases(root, relative_path, *, snapshot, profile, review
             if (not isinstance(refs, list) or not refs
                     or any(not isinstance(r, str) or r not in catalog for r in refs)):
                 raise ValueError("Unresolved bank policy anchor: " + cid)
+        lifecycle = case.get('lifecycle')
+        if lifecycle is not None:
+            refs = lifecycle.get('sourceAnchors') if isinstance(lifecycle, dict) else None
+            if (not isinstance(refs, list) or not refs
+                    or any(not isinstance(r, str) or r not in catalog for r in refs)):
+                raise ValueError('Unresolved lifecycle anchor: ' + cid)
         pre = _addresses(case.get("pre", {}))
         observations = case.get("observations", {})
         if not isinstance(observations, dict):
@@ -75,6 +81,6 @@ def load_reviewed_memory_cases(root, relative_path, *, snapshot, profile, review
         # The Core checks observation scope and reports stale evidence.
         accesses = case.get("accesses", [])
         comparison_payload(memory, pre, accesses, observations, snapshot, profile, case.get("previousOutput"),
-                           bank_policy=bank_policy)
+                           bank_policy=bank_policy, lifecycle=lifecycle)
         cases.append(dict(case, pre=pre, accesses=accesses, observations=observations, profile=profile))
     return cases
