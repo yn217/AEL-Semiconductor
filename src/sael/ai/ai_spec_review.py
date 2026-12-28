@@ -470,12 +470,38 @@ def integrate(a_findings, b_findings, mechanical=(), issued_keys=None, rules=RUL
     return {'bundles': out, 'mechanicalEvidence': machine}
 
 
-def save_review_queue(path, plan, keys, done=()):
-    """Persist the review queue (target key x status) with the plan identity it was issued under."""
+RUN_KEYS = ('inputDigest', 'modelVersion', 'promptVersion', 'attempt', 'outputRef', 'diagnostics')
+
+
+def run_two_stage(plan, keys, reviewer_a, reviewer_b, target_key, rule_id, source_units,
+                  allowed_materials, rules=RULES):
+    """Run A and B on the same input. Each reviewer is a callable that receives only the payload."""
+    if validate_plan(plan, rules):
+        raise ReviewError('plan does not match the rule library')
+    if not any(k['keyId'] == target_key and k['ruleId'] == rule_id and k['planId'] == plan['id']
+               for k in keys):
+        raise ReviewError('target key not issued for this plan: ' + str(target_key))
+    payload_a, manifest_a = reviewer_input('A', target_key, rule_id, source_units, allowed_materials)
+    payload_b, manifest_b = reviewer_input('B', target_key, rule_id, source_units, allowed_materials)
+    if manifest_a['inputDigest'] != manifest_b['inputDigest']:
+        raise ReviewError('A and B inputs differ')
+    a_findings = reviewer_a(dict(payload_a))
+    b_findings = reviewer_b(dict(payload_b))
+    integration = integrate(a_findings, b_findings, issued_keys=keys, rules=rules)
+    return {'inputDigest': manifest_a['inputDigest'], 'manifests': [manifest_a, manifest_b],
+            'integration': integration}
+
+
+def save_review_queue(path, plan, keys, done=(), findings=(), run=None):
+    """Persist the review queue (target key x status), findings and run metadata under the plan identity."""
     done = set(done)
+    if run is not None and set(run) != set(RUN_KEYS):
+        raise ReviewError('run metadata must carry ' + ','.join(RUN_KEYS))
     queue = {k: plan[k] for k in ('id', 'snapshotId', 'profileId', 'ruleSetVersion', 'scopeDigest')}
     queue['items'] = [{'keyId': k['keyId'], 'status': 'done' if k['keyId'] in done else 'pending'}
                       for k in keys]
+    queue['findings'] = list(findings)
+    queue['run'] = run
     path = Path(path)
     tmp = path.with_name(path.name + '.tmp')
     tmp.write_text(json.dumps(queue, ensure_ascii=False, sort_keys=True), 'utf8')
@@ -489,7 +515,8 @@ def resume_review_queue(path, plan, keys):
         raise ReviewError('saved queue was made under another snapshot/profile/rule set/scope')
     status = {i['keyId']: i['status'] for i in queue['items']}
     items = [{'keyId': k['keyId'], 'status': status.get(k['keyId'], 'pending')} for k in keys]
-    return {'items': items, 'pending': [i['keyId'] for i in items if i['status'] != 'done']}
+    return {'items': items, 'pending': [i['keyId'] for i in items if i['status'] != 'done'],
+            'findings': queue.get('findings', []), 'run': queue.get('run')}
 
 
 def budget_slice(keys, done, budget):

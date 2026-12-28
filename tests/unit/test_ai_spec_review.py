@@ -355,5 +355,60 @@ class SpecTextRuleVersionTest(unittest.TestCase):
                          'conflict_candidate')
 
 
+class TwoStageRunTest(unittest.TestCase):
+    RUN = dict(inputDigest='d' * 64, modelVersion='m1', promptVersion='p1', attempt=1,
+               outputRef='out/1', diagnostics=[])
+
+    def setUp(self):
+        self.plan = r.build_plan('S1', 'P1', ['U1'], ['REQ-1'])
+        self.keys = r.issue_target_keys(self.plan, applicability={('U1', 'SR-01'): 'applicable'})
+        self.key = next(k for k in self.keys if k['ruleId'] == 'SR-01' and k['targetId'] == 'U1')
+
+    def run_pair(self, keys, plan, seen):
+        def a(payload):
+            seen.append(('A', payload))
+            return [finding(targetKey=self.key['keyId'], ruleId='SR-01', refs=('U1',))]
+
+        def b(payload):
+            seen.append(('B', payload))
+            return [finding(targetKey=self.key['keyId'], ruleId='SR-01', refs=('U1',)),
+                    finding(targetKey=self.key['keyId'], ruleId='SR-01', refs=('U2',))]
+
+        return r.run_two_stage(plan, keys, a, b, self.key['keyId'], 'SR-01', ['U1'], ['spec'])
+
+    def test_b_runs_on_same_input_and_union_keeps_one_sided(self):
+        seen = []
+        out = self.run_pair(self.keys, self.plan, seen)
+        self.assertEqual([who for who, _ in seen], ['A', 'B'])
+        self.assertEqual(seen[0][1], seen[1][1])
+        self.assertNotIn('a_result', seen[1][1])
+        by = {tuple(b['affectedRefs']): b['reportedBy'] for b in out['integration']['bundles']}
+        self.assertEqual(by, {('U1',): ['A', 'B'], ('U2',): ['B']})
+        self.assertEqual(out['manifests'][0]['inputDigest'], out['manifests'][1]['inputDigest'])
+
+    def test_key_from_other_profile_or_rule_library_refused(self):
+        other = r.build_plan('S1', 'P2', ['U1'], ['REQ-1'])
+        with self.assertRaises(r.ReviewError):
+            self.run_pair(r.issue_target_keys(other), self.plan, [])
+        revised = copy.deepcopy(r.RULES)
+        revised[0]['title'] = '改版'
+        stale = r.build_plan('S1', 'P1', ['U1'], ['REQ-1'], rules=revised)
+        with self.assertRaises(r.ReviewError):
+            self.run_pair(self.keys, stale, [])
+
+    def test_queue_persists_findings_and_run_metadata(self):
+        import tempfile
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / 'q.json'
+            found = [{'targetKey': self.key['keyId'], 'span': [{'line': 1}], 'counterexample': CE}]
+            r.save_review_queue(path, self.plan, self.keys, findings=found, run=self.RUN)
+            out = r.resume_review_queue(path, self.plan, self.keys)
+            self.assertEqual(out['findings'], found)
+            self.assertEqual(out['run'], self.RUN)
+            with self.assertRaises(r.ReviewError):
+                r.save_review_queue(path, self.plan, self.keys, run={'modelVersion': 'm1'})
+
+
 if __name__ == '__main__':
     unittest.main()

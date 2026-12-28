@@ -20,7 +20,7 @@ class ReviewModelTests(unittest.TestCase):
         self.assertEqual(r.validate_library(), [])
         ids = [x["id"] for x in r.RULES]
         self.assertEqual(ids[:12], ["SR-%02d" % n for n in range(1, 13)])
-        self.assertEqual(len([i for i in ids if i.startswith("AUX-")]), 9)
+        self.assertEqual(len([i for i in ids if i.startswith("AUX-")]), 10)
         for rule in r.RULES:
             for field in ("applicability", "requiredMaterials", "methods", "completion"):
                 self.assertTrue(rule[field])
