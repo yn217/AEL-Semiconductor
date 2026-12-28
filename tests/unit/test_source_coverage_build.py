@@ -11,6 +11,25 @@ from source_coverage_ledger import aggregate
 
 
 class SourceCoverageBuildTest(unittest.TestCase):
+    def test_structure_kinds_and_unknown_regions_are_display_metadata(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path = root / 'spec.md'
+            path.write_text('# FIFO\n\n| A | B |\n| --- | --- |\n| 0 | 1 |\n', encoding='utf8')
+            doc = inspect(root, path.name)
+            manifest = decompose(path, document_id=doc['documentId'], revision_id=doc['revisionId'],
+                                 expected_hash=doc['sha256'])
+            elements = manifest['elements']
+            ids = {e['localId']: dict(sourceId='S-' + e['localId'], occurrenceId='O-' + e['localId']) for e in elements}
+            sample = next(e for e in elements if e['kind'] == 'TABLE_CELL')
+            elements.append(dict(sample, localId='unknown-test', kind='UNKNOWN_REGION', reason='IMAGE_UNRECOGNIZED'))
+            result = build(dict(documents=[doc]), {doc['documentId']: manifest}, {doc['documentId']: ids},
+                           scope_id='scope', project='project', snapshot='snapshot', profile='profile')
+            self.assertIn('TABLE_CELL', {e['kind'] for e in result['entries']})
+            self.assertIn('TABLE_ROW', {e['kind'] for u in result['units'] for e in u['displayElements']})
+            self.assertEqual(result['units'][0]['unknownRegions'][0]['reason'], 'IMAGE_UNRECOGNIZED')
+            self.assertNotIn('UNKNOWN_REGION', {e['kind'] for e in result['entries']})
+
     def test_markdown_identity_and_missing_identity(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

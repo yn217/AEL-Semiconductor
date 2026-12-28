@@ -5,7 +5,7 @@ import threading
 import ai_task_planner as planner
 import source_coverage_ledger as ledger
 from reference_workbench import scope_binding
-from source_coverage_map import TARGET_TYPES
+from source_coverage_map import target_type
 from security_confidentiality import check_relative_path, open_checked
 
 LAYERS = ("構造解析", "観点処理", "要求抽出", "根拠対応", "否定判定", "独立Pass",
@@ -28,20 +28,31 @@ def index(scope):
     for r in view["rows"]:
         e = entries[r["entryId"]]
         unit = units[r["unitRef"]]
-        kind = e.get("kind") or unit.get("kind")
+        kind = e.get("kind")
         layers = {"L01": unit.get("decomposition", "UNKNOWN"), "L02": r["state"],
                   "L03": r["disposition"], "L04": "LINKED" if r["requirementRefs"] else "UNKNOWN",
                   "L05": r["disposition"] if r["disposition"] in ("NO_REQUIREMENT", "NOT_APPLICABLE") else "UNKNOWN",
                   "L07": r["review"], "L11": "STALE" if r["state"] == "STALE" else "UNKNOWN"}
-        rows.append(dict(id=r["entryId"], sourceId=r["sourceId"], unitRef=r["unitRef"],
-                         targetType=kind if kind in TARGET_TYPES else None,
+        rows.append(dict(id=r["entryId"], sourceId=r["sourceId"], elementId=e.get("elementId"), unitRef=r["unitRef"],
+                         targetType=target_type(kind),
                          position=e.get("sourcePosition"), locator=e.get("locator"), state=r["state"], disposition=r["disposition"],
                          review=r["review"], reasons=r["reasons"], requirements=r["requirementRefs"], layers=layers))
     covered_docs = {u["sourceId"] for u in scope["units"]}
     for u in scope["units"]:
+        for element in u.get("displayElements", []):
+            rows.append(dict(id=element["id"], sourceId=u["sourceId"], elementId=element.get("elementId"), unitRef=u["unitRef"],
+                             targetType=target_type(element.get("kind")), locator=element.get("locator"), position=None,
+                             state="UNKNOWN", disposition="UNKNOWN", review="PENDING", reasons=["STRUCTURE_ONLY"],
+                             requirements=[], displayOnly=True, layers={"L01":"STRUCTURE_AVAILABLE"}))
+        for region in u.get("unknownRegions", []):
+            rid = "region:" + planner.digest([u["sourceId"], u["unitRef"], region["localId"]])
+            rows.append(dict(id=rid, sourceId=u["sourceId"], unitRef=u["unitRef"], targetType="UNPARSED",
+                             locator=region.get("locator"), position=None, state="UNPARSED", disposition="UNKNOWN",
+                             review="PENDING", reasons=[region.get("reason") or "UNKNOWN_REGION"],
+                             requirements=[], layers={"L01":"UNPARSED", "L02":"UNPARSED"}))
         if u.get("decomposition") != "COMPLETE":
             rows.append(dict(id="unit:"+u["unitRef"], sourceId=u["sourceId"], unitRef=u["unitRef"],
-                             targetType=None, locator=None, position=None, state="UNPARSED",
+                             targetType="UNPARSED", locator=None, position=None, state="UNPARSED",
                              disposition="UNKNOWN", review="PENDING", reasons=["UNIT_NOT_DECOMPOSED"],
                              requirements=[], layers={"L01":u.get("decomposition","UNKNOWN"), "L02":"UNPARSED"}))
     for d in scope["documents"]:
@@ -52,13 +63,17 @@ def index(scope):
                              requirements=[], layers={"L01":"UNKNOWN","L02":"UNPARSED"}))
     positions = {}
     by_source = {}
+    references = {}
     for i, row in enumerate(rows):
         for ref in (row["id"], row["sourceId"], row.get("unitRef")):
             if ref:
                 positions.setdefault(ref, i)
+        for ref in set([row["sourceId"], row.get("elementId"), row.get("unitRef"), *row["requirements"]]) - {None}:
+            references.setdefault(ref, []).append(i)
         by_source.setdefault(row["sourceId"], []).append(row)
+    positions.update({row["id"]: i for i, row in enumerate(rows)})
     with _lock:
-        _cache[token] = (rows, {r["id"]: r for r in rows}, positions, by_source, OrderedDict())
+        _cache[token] = (rows, {r["id"]: r for r in rows}, positions, by_source, OrderedDict(), references)
         while len(_cache) > 2:
             _cache.popitem(last=False)
     return token, rows
@@ -116,18 +131,37 @@ def original_window(root, scope, token, entry_id):
     return dict(available=True, locator=locator, firstLine=start, lines=lines, truncated=last >= start+len(lines))
 
 
-def locate(scope, reference, limit=50):
-    if not isinstance(reference, str) or not reference or not 1 <= limit <= 100:
+def locate(scope, reference, limit=50, offset=0, token=None):
+    """Find every primary source row linked to an ID, including extraction requirement refs.
+
+    Location offsets address the result list. Each result's offset addresses the unfiltered map.
+    An exact entry ID takes precedence over links with the same spelling.
+    """
+    if (not isinstance(reference, str) or not reference or type(offset) is not int or offset < 0
+            or type(limit) is not int or not 1 <= limit <= 100):
         raise ValueError("invalid reference")
-    token, rows = index(scope)
+    current, rows = index(scope)
+    if token and token != current:
+        raise ValueError("map snapshot changed")
     with _lock:
-        cached = _cache.get(token)
-        i = cached[2].get(reference) if cached else None
+        cached = _cache.get(current)
+        exact = cached[1].get(reference) if cached else None
+        exact_index = cached[2].get(reference) if exact is not None else None
+        indices = cached[5].get(reference, []) if cached else None
     if cached is None:
-        i = next((i for i, row in enumerate(rows) if reference in (row["id"], row["sourceId"], row["unitRef"])), None)
-    if i is not None:
-        return dict(mapSnapshotId=token, entryId=rows[i]["id"], offset=(i // limit)*limit)
-    raise KeyError("source reference unavailable")
+        exact_index = next((i for i, r in enumerate(rows) if r["id"] == reference), None)
+        indices = [i for i, r in enumerate(rows)
+                   if reference in (r["sourceId"], r.get("elementId"), r["unitRef"], *r["requirements"])]
+    if exact_index is not None:
+        indices = [exact_index]
+    if not indices:
+        raise KeyError("source reference unavailable")
+    locations = [dict(entryId=rows[i]["id"], sourceId=rows[i]["sourceId"], unitRef=rows[i]["unitRef"],
+                      offset=(i // limit) * limit) for i in indices[offset:offset + limit]]
+    first = locations[0] if locations else None
+    return dict(mapSnapshotId=current, entryId=first["entryId"] if first else None,
+                offset=first["offset"] if first else None, locations=locations, total=len(indices),
+                nextOffset=offset + limit if offset + limit < len(indices) else None)
 
 
 def page(scope, token=None, source=None, layer="L02", state=None, offset=0, limit=50):

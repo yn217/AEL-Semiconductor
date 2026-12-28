@@ -65,6 +65,8 @@ def build(inventory, structures, identities, *, scope_id, project, snapshot, pro
         if not expected and registered:
             issues.append(dict(documentId=did, reason='UNIT_SET_UNKNOWN'))
         grouped = {str(u): [] for u in expected}
+        unknown_regions = {str(u): [] for u in expected}
+        containers = {str(u): [] for u in expected}
         unknown = set()
         chapters = {}
         if valid:
@@ -88,7 +90,7 @@ def build(inventory, structures, identities, *, scope_id, project, snapshot, pro
                     chapters[key] = chapter
                 return chapter
             for e in structure.get('elements', []):
-                if e['kind'] in CONTAINERS or (e['kind'] == 'SECTION' and not e.get('text')):
+                if e['kind'] == 'DOCUMENT':
                     continue
                 loc = e['locator']
                 if fmt == 'pdf':
@@ -101,11 +103,20 @@ def build(inventory, structures, identities, *, scope_id, project, snapshot, pro
                 else:
                     unit = None
                 if unit not in grouped:
+                    if e['kind'] in CONTAINERS or (e['kind'] == 'SECTION' and not e.get('text')):
+                        continue
                     issues.append(dict(documentId=did, reason='ELEMENT_OUTSIDE_UNIT_SET', localId=e['localId']))
                     continue
                 ident = identities.get(did, {}).get(e['localId'])
+                if e['kind'] in CONTAINERS or (e['kind'] == 'SECTION' and not e.get('text')):
+                    if ident and ident.get('occurrenceId') and ident.get('sourceId'):
+                        containers[unit].append(dict(id=ident['occurrenceId'], elementId=ident['sourceId'],
+                                                     kind=e['kind'], locator=loc))
+                    continue
                 if e['kind'] == 'UNKNOWN_REGION' or not ident or not ident.get('sourceId') or not ident.get('occurrenceId'):
                     unknown.add(unit)
+                    unknown_regions[unit].append(dict(localId=e['localId'], locator=loc,
+                        reason=e.get('reason') or ('UNKNOWN_REGION' if e['kind'] == 'UNKNOWN_REGION' else 'IDENTITY_UNRESOLVED')))
                     continue
                 grouped[unit].append((e, ident))
             for u in structure.get('coverage', {}).get('missingUnits', []):
@@ -119,11 +130,12 @@ def build(inventory, structures, identities, *, scope_id, project, snapshot, pro
             rows = grouped[key]
             units.append(dict(unitRef=ref, sourceId=did, kind={'pdf': 'pdf-page', 'docx': 'docx-structure',
                 'md': 'markdown-range'}.get(fmt, 'unknown'), decomposition='COMPLETE' if complete else 'PARTIAL',
-                elementCount=len(rows) if complete else None))
+                elementCount=len(rows) if complete else None, unknownRegions=unknown_regions[key],
+                displayElements=containers[key]))
             for e, ident in rows:
                 chapter = chapter_for(e['localId'])
                 entries.append(dict(entryId=ident['occurrenceId'], sourceId=did, unitRef=ref,
-                    elementId=ident['sourceId'], occurrenceId=ident['occurrenceId'], locator=e['locator'],
+                    elementId=ident['sourceId'], occurrenceId=ident['occurrenceId'], kind=e['kind'], locator=e['locator'],
                     **({'chapter': chapter} if chapter else {}),
                     **({'ip': doc['ipId']} if doc.get('ipId') else {}),
                     processingRole='PRIMARY', processingState='PENDING', disposition='UNKNOWN', reviewState='PENDING'))

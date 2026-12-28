@@ -11,6 +11,16 @@ TARGET_TYPES = (
 ).split()
 assert len(TARGET_TYPES) == 20
 
+# Structural parser kinds are mapped only when their meaning is explicit.
+# A generic FIGURE cannot establish a circuit, timing chart or state machine.
+STRUCTURE_TARGETS = {"LIST_ITEM": "BULLET", "TABLE_ROW": "ROW", "TABLE_CELL": "CELL",
+                     "TIMING_DIAGRAM": "TIMING_CHART", "FSM_DIAGRAM": "FSM",
+                     "CODE_BLOCK": "CODE", "NOTE": "FOOTNOTE", "UNKNOWN_REGION": "UNPARSED"}
+
+
+def target_type(kind):
+    return kind if kind in TARGET_TYPES else STRUCTURE_TARGETS.get(kind)
+
 STATES = ("UNPARSED UNPROCESSED PARTIAL PROCESSED NO_REQUIREMENT_PENDING NOT_APPLICABLE_PENDING "
           "REVIEW_PENDING APPROVED UNCERTAIN CONFLICT_CANDIDATE GAP_CANDIDATE STALE UNKNOWN_LOCATION").split()
 FIXED = "FIXED"

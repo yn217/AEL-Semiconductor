@@ -11,6 +11,34 @@ from unit.test_source_coverage_ledger import scope, entry, unit
 
 
 class SourceMapProjectionTest(unittest.TestCase):
+    def test_reverse_requirement_lookup_is_paged_and_snapshot_bound(self):
+        s = scope([unit("P1", count=3)], [entry("E1", requirementRefs=["R-shared"]),
+                  entry("E2", requirementRefs=["R-shared", "R-other"]),
+                  entry("E3", requirementRefs=["R-shared"])], storeVersion=1, generation=1)
+        s["coverageScopeId"] = "reverse-lookup"
+        token = page(s)["mapSnapshotId"]
+        first = locate(s, "R-shared", limit=2, token=token)
+        self.assertEqual([x["entryId"] for x in first["locations"]], ["E1", "E2"])
+        self.assertEqual((first["total"], first["nextOffset"]), (3, 2))
+        last = locate(s, "R-shared", limit=2, offset=2, token=token)
+        self.assertEqual(last["locations"][0]["entryId"], "E3")
+        self.assertIsNone(last["nextOffset"])
+        s["storeVersion"] = 2
+        with self.assertRaises(ValueError):
+            locate(s, "R-shared", token=token)
+
+    def test_structural_and_unknown_overlays_do_not_add_obligations(self):
+        u = unit("P1")
+        u.update(displayElements=[dict(id="T1", kind="TABLE_ROW", locator=dict(page=1))],
+                 unknownRegions=[dict(localId="unknown-1", locator=dict(page=1), reason="NO_TEXT_LAYER")])
+        s = scope([u], [entry("E1", kind="TABLE_CELL")], storeVersion=1, generation=1)
+        s["coverageScopeId"] = "structural-overlay"
+        rows = page(s)["items"]
+        self.assertEqual([r["targetType"] for r in rows], ["CELL", "ROW", "UNPARSED"])
+        self.assertTrue(rows[1]["displayOnly"])
+        self.assertEqual(rows[2]["reasons"], ["NO_TEXT_LAYER"])
+        self.assertEqual(len(s["entries"]), 1)
+
     def test_native_pdf_is_bound_to_map_and_original_revision(self):
         with tempfile.TemporaryDirectory() as root:
             raw = b"%PDF-1.4\nfixture"

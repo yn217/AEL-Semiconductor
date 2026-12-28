@@ -7,14 +7,18 @@ export function setupSourceMap(button,{request,snapshot}){
     '<p>原文台帳に記録された位置と判定を表示します。位置が未確定の箇所は推測しません。</p>'+
     '<label>範囲 <select data-scope></select></label> <label>文書 <select data-source></select></label> '+
     '<label>レイヤー <select data-layer></select></label> <button data-refresh>最新版を取得</button>'+
+    '<form data-find><label>原文・要素・要求ID <input data-ref required></label> <button>関連原文を検索</button></form>'+
+    '<section data-locations hidden><p data-location-status role="status"></p><div data-location-list></div>'+
+    '<button data-location-prev>前へ</button> <button data-location-next>次へ</button></section>'+
     '<p role="status" data-status></p><div style="display:grid;grid-template-columns:minmax(0,2fr) minmax(180px,1fr);gap:1rem">'+
     '<section><div style="max-height:52vh;overflow:auto"><table><thead><tr><th>要素</th><th>位置</th><th>状態</th></tr></thead>'+
     '<tbody data-rows></tbody></table></div><nav><button data-prev>前へ</button> <button data-next>次へ</button></nav></section>'+
-    '<section><h3>選択要素</h3><pre data-detail style="white-space:pre-wrap;overflow-wrap:anywhere"></pre>'+
+    '<section><h3>選択要素</h3><pre data-detail style="white-space:pre-wrap;overflow-wrap:anywhere"></pre><div data-requirements></div>'+
     '<h3>原文</h3><div data-original style="max-height:30vh;overflow:auto;white-space:pre-wrap"></div></section></div>'
   document.body.append(d)
   const $=s=>d.querySelector(s), sc=$('[data-scope]'), src=$('[data-source]'), layer=$('[data-layer]'), status=$('[data-status]')
   let token='',offset=0,next=null,serial=0,abort,selectionSerial=0,pendingEntry=null
+  let lookupAbort,lookupSerial=0,lookupOffset=0,lookupNext=null,lookupRef=''
   const node=(tag,text)=>{const e=document.createElement(tag);if(text!=null)e.textContent=String(text);return e}
   function options(select,values){select.replaceChildren();for(const [id,name] of values){const o=node('option',name);o.value=id;select.append(o)}}
   async function read(params,signal){
@@ -24,6 +28,32 @@ export function setupSourceMap(button,{request,snapshot}){
     const body=await res.json()
     if(body.snapshotId!==snapshot.snapshotId)throw Error('表示版が変更されました。')
     return body.data
+  }
+  function jump(location){
+    src.value='';layer.value='L02';offset=location.offset;pendingEntry=location.entryId
+    load()
+  }
+  async function find(reference,start=0){
+    lookupAbort?.abort();lookupAbort=new AbortController()
+    const id=++lookupSerial, panel=$('[data-locations]'), list=$('[data-location-list]'), message=$('[data-location-status]')
+    lookupRef=reference;lookupOffset=start;lookupNext=null;panel.hidden=false;list.replaceChildren()
+    $('[data-location-prev]').disabled=start===0;$('[data-location-next]').disabled=true
+    message.textContent='関連原文を取得中…'
+    try{
+      const result=await read({scope:sc.value,map:token,locate:reference,offset:String(start)},lookupAbort.signal)
+      if(id!==lookupSerial)return
+      lookupNext=result.nextOffset
+      message.textContent=reference+' · '+result.total+' 件'
+      for(const location of result.locations){
+        const b=node('button',location.sourceId+' · '+location.entryId)
+        b.type='button';b.onclick=()=>jump(location);list.append(b)
+      }
+      $('[data-location-next]').disabled=lookupNext==null
+    }catch(e){if(id===lookupSerial&&e.name!=='AbortError')message.textContent=e.message}
+  }
+  function clearLookup(){
+    lookupSerial++;lookupAbort?.abort();$('[data-locations]').hidden=true
+    $('[data-location-list]').replaceChildren()
   }
   function openPdf(entry,page){
     const tab=window.open('about:blank','_blank'), original=$('[data-original]')
@@ -42,7 +72,8 @@ export function setupSourceMap(button,{request,snapshot}){
   }
   async function load(reset=false){
     if(reset){token='';offset=0}
-    const id=++serial;selectionSerial++;$('[data-original]').replaceChildren();abort?.abort();abort=new AbortController()
+    const id=++serial;selectionSerial++;$('[data-original]').replaceChildren();$('[data-detail]').textContent=''
+    $('[data-requirements]').replaceChildren();abort?.abort();abort=new AbortController()
     status.textContent='取得中…'
     try{
       if(!sc.options.length){
@@ -65,6 +96,11 @@ export function setupSourceMap(button,{request,snapshot}){
         b.onclick=async()=>{
           const selected=++selectionSerial, original=$('[data-original]')
           $('[data-detail]').textContent=JSON.stringify(r,null,2);original.textContent='取得中…'
+          const links=$('[data-requirements]');links.replaceChildren()
+          for(const requirement of r.requirements){
+            const link=node('button',requirement+' の関連原文');link.type='button'
+            link.onclick=()=>{$('[data-ref]').value=requirement;find(requirement)};links.append(link)
+          }
           try{
             const data=await read({scope:sc.value,map:token,entry:r.id},abort.signal)
             if(selected!==selectionSerial)return
@@ -87,16 +123,18 @@ export function setupSourceMap(button,{request,snapshot}){
         if(pendingEntry===r.id){pendingEntry=null;b.click()}
       }
       next=data.nextOffset;$('[data-prev]').disabled=offset===0;$('[data-next]').disabled=next==null
-      $('[data-detail]').textContent=''
       status.textContent='Generation '+data.generation+' · '+data.total+' 件 · '+(offset+1)+'–'+Math.min(offset+data.items.length,data.total)
     }catch(e){if(id===serial&&e.name!=='AbortError')status.textContent=e.message}
   }
   $('[data-close]').onclick=()=>d.close()
-  d.addEventListener('close',()=>{serial++;abort?.abort()})
-  sc.onchange=()=>{options(src,[]);load(true)}
+  d.addEventListener('close',()=>{serial++;abort?.abort();clearLookup()})
+  sc.onchange=()=>{clearLookup();options(src,[]);load(true)}
   src.onchange=()=>{offset=0;load()}
   layer.onchange=()=>{offset=0;load()}
   $('[data-refresh]').onclick=()=>load(true)
+  $('[data-find]').onsubmit=e=>{e.preventDefault();if(sc.value&&token)find($('[data-ref]').value.trim())}
+  $('[data-location-prev]').onclick=()=>find(lookupRef,Math.max(0,lookupOffset-50))
+  $('[data-location-next]').onclick=()=>{if(lookupNext!=null)find(lookupRef,lookupNext)}
   $('[data-prev]').onclick=()=>{offset=Math.max(0,offset-50);load()}
   $('[data-next]').onclick=()=>{if(next!=null){offset=next;load()}}
   button.onclick=async()=>{
