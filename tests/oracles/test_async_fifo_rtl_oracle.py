@@ -32,15 +32,25 @@ SCENARIOS = {
     "VP-AF-06 reset mid-fill": ["+WP=6", "+RP=17", "+RMODE=3", "+RST2=1"],
 }
 
-# name -> (old text, new text); each old text must occur exactly once in the RTL.
+# Recorded baseline digests: a mutation is only meaningful against this RTL and bench.
+RTL_SHA256 = "d53a70e848f2c964d87e10d2cc6da2e8cc766416fb8c787f4a2772b39920daa0"
+TB_SHA256 = "79b6c12bbeed0b9816eb9f90dc3025b88e8ac31fcd90e7d3c75f62012248a9c8"
+
+# name -> (old text, new text, intended requirement, intended domain).
+# Each old text must occur exactly once in the RTL.
 FAULTS = {
     "no_full": ("assign full = (wgray == {~wq2_rgray[PTR_W-1:PTR_W-2], wq2_rgray[PTR_W-3:0]});",
-                "assign full = 1'b0;"),
-    "no_empty": ("assign empty = (rgray == rq2_wgray);", "assign empty = 1'b0;"),
-    "binary_gray": ("return b ^ (b >> 1);", "return b;"),
-    "corrupt_data": ("rd_data <= mem[rbin[ADDR_W-1:0]];", "rd_data <= mem[rbin[ADDR_W-1:0]] ^ 1;"),
-    "valid_stuck": ("rd_valid <= rd_accept;", "if (rd_accept) rd_valid <= 1'b1;"),
-    "reset_keeps_pointers": ("wbin <= '0;", "wbin <= wbin;"),
+                "assign full = 1'b0;", "REQ-AF-004", "w"),
+    "no_empty": ("assign empty = (rgray == rq2_wgray);", "assign empty = 1'b0;", "REQ-AF-004", "r"),
+    "binary_gray": ("return b ^ (b >> 1);", "return b;", "REQ-AF-002", "w"),
+    "corrupt_data": ("rd_data <= mem[rbin[ADDR_W-1:0]];", "rd_data <= mem[rbin[ADDR_W-1:0]] ^ 1;",
+                     "REQ-AF-005", "r"),
+    "valid_stuck": ("rd_valid <= rd_accept;", "if (rd_accept) rd_valid <= 1'b1;", "REQ-AF-005", "r"),
+    "reset_keeps_pointers": ("wbin <= '0;", "wbin <= wbin;", "REQ-AF-002", "w"),
+    "lifo": ("if (rd_accept) rd_data <= mem[rbin[ADDR_W-1:0]];",
+             "if (rd_accept) rd_data <= mem[wbin[ADDR_W-1:0] - 1'b1];", "REQ-AF-005", "r"),
+    "write_ignores_ready": ("assign wr_accept = w_ready && wr_en && !full;",
+                            "assign wr_accept = wr_en && !full;", "REQ-AF-001", "w"),
 }
 
 LINE = re.compile(r"^EV (\w) (.*)$")
@@ -101,6 +111,23 @@ class TraceParserTest(unittest.TestCase):
     def test_empty_trace_is_not_a_pass_for_fw_fr(self):
         o = oracle.evaluate(parse_trace(""))
         self.assertEqual((o.checked["FW"], o.checked["FR"]), (0, 0))
+        self.assertEqual(o.verdict(), "unknown")
+
+
+class BaselineDigestTest(unittest.TestCase):
+    def test_rtl_and_bench_match_recorded_digests(self):
+        self.assertEqual(hashlib.sha256(RTL.read_bytes()).hexdigest(), RTL_SHA256)
+        self.assertEqual(hashlib.sha256(TB.read_bytes()).hexdigest(), TB_SHA256)
+
+
+class FaultTableTest(unittest.TestCase):
+    def test_rtl_faults_match_reference_faults_and_apply_once(self):
+        text = RTL.read_text(encoding="utf8")
+        self.assertEqual(set(FAULTS), set(oracle.FAULTS))
+        for name, (old, _new, req, domain) in FAULTS.items():
+            with self.subTest(name):
+                self.assertEqual(text.count(old), 1)
+                self.assertEqual((req, domain), oracle.FAULTS[name])
 
 
 @unittest.skipUnless(shutil.which("verilator"), "Verilator is required for the RTL run")
@@ -113,23 +140,25 @@ class RtlOracleTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as workdir:
             traces = run_rtl(text, SCENARIOS, workdir)
         for name, trace in traces.items():
-            o = oracle.evaluate(parse_trace(trace))
+            o = oracle.evaluate(parse_trace(trace), name, oracle.SPEC_DIGEST)
             normal_log.append(f"{name}: verdict={o.verdict()} FW={o.checked['FW']} "
-                              f"FR={o.checked['FR']} findings={o.findings[:2]}\n{trace}")
+                              f"FR={o.checked['FR']} findings={[f['reason'] for f in o.findings[:2]]}\n{trace}")
             with self.subTest(name):
                 self.assertEqual(o.verdict(), "pass", o.findings[:3])
                 self.assertGreater(o.checked["FW"], 0)
                 self.assertGreater(o.checked["FR"], 0)
-        for fault, (old, new) in FAULTS.items():
+        for fault, (old, new, req, domain) in FAULTS.items():
             self.assertEqual(text.count(old), 1, f"fixture changed; review {fault}")
             with tempfile.TemporaryDirectory() as workdir:
                 faulty = run_rtl(text.replace(old, new), SCENARIOS, workdir)
             killed = [n for n, t in faulty.items()
-                      if oracle.evaluate(parse_trace(t)).verdict() == "fail"]
-            fault_log.append(f"{fault}: {'KILLED' if killed else 'SURVIVED'} by {len(killed)}")
+                      if any(oracle.detects(f, req, domain)
+                             for f in oracle.evaluate(parse_trace(t), n, oracle.SPEC_DIGEST).findings)]
+            fault_log.append(f"{fault} expects {req} at {domain}: {'KILLED' if killed else 'SURVIVED'} "
+                             f"by {len(killed)}")
             fault_log.extend(f"{fault} / {n}\n{t}" for n, t in faulty.items())
             with self.subTest(fault):
-                self.assertTrue(killed, f"RTL fault {fault} survived the oracle")
+                self.assertTrue(killed, f"RTL fault {fault} was not detected as {req} at {domain}")
         LOG_DIR.mkdir(parents=True, exist_ok=True)
         (LOG_DIR / "normal_control.log").write_text("\n".join(normal_log) + "\n", encoding="utf8")
         (LOG_DIR / "fault_control.log").write_text("\n".join(fault_log) + "\n", encoding="utf8")
