@@ -8,9 +8,10 @@ import ai_task_planner as planner
 from combination_workbench import bound_evidence
 import reference_workbench as references
 import sequence_plan as plan
+import sequence_exploration as exploration
 from security_confidentiality import check_relative_path
 
-GENERATOR = 'SEC022-bounded-1'
+GENERATOR = 'SEC022-bounded-2'
 
 
 def validate_time_condition(condition, events):
@@ -25,10 +26,15 @@ def validate_time_condition(condition, events):
 def prepare(root, scope, spec):
     if not isinstance(spec, dict):
         raise ValueError('invalid sequence specification')
+    for key, limit in (('events', 256), ('observations', 256), ('rules', 2000), ('orderingConstraints', 64)):
+        items = spec.get(key, [])
+        if not isinstance(items, list) or len(items) > limit or any(not isinstance(item, dict) for item in items):
+            raise ValueError('invalid sequence ' + key)
     evidence = bound_evidence(root, scope, spec.get('evidence', []))
     def refs(item):
         ids = item.get('evidenceRefs') or []
-        if not ids or any(i not in evidence for i in ids):
+        if not isinstance(ids, list) or not ids or len(ids) > 256 or any(
+                not isinstance(i, str) or i not in evidence for i in ids) or len(set(ids)) != len(ids):
             raise ValueError('source evidence required')
     events = {}
     for event in spec.get('events', []):
@@ -69,7 +75,10 @@ def prepare(root, scope, spec):
                 rule.get('observationId') not in observations or rule.get('origin') not in ('EXPLICIT', 'INFERRED') or rule.get('value') is None:
             raise ValueError('invalid observation rule')
         rule_ids.add(rid)
-        for condition in rule.get('when', []):
+        conditions = rule.get('when', [])
+        if not isinstance(conditions, list) or len(conditions) > 64:
+            raise ValueError('invalid temporal conditions')
+        for condition in conditions:
             validate_time_condition(condition, events)
     constraints = spec.get('orderingConstraints', [])
     if not isinstance(constraints, list) or len(constraints) > 64:
@@ -87,6 +96,8 @@ def prepare(root, scope, spec):
             raise ValueError('invalid ordering constraint')
         constraint_ids.add(cid)
     policy = spec.get('policy') or {}
+    if not isinstance(policy, dict):
+        raise ValueError('invalid sequence policy')
     refs(policy)
     initial_refs = policy.get('initialStateEvidenceRefs') or []
     if (policy.get('initialStateStatus') == 'EXPLICIT' and not initial_refs) or any(r not in evidence for r in initial_refs):
@@ -94,8 +105,9 @@ def prepare(root, scope, spec):
     for transition in policy.get('transitions', []):
         refs(transition)
     generated = plan.Plan(events, policy)
+    perspectives = exploration.perspective_ledger(spec.get('perspectives', []), evidence, generated.mode)
     return dict(events=events, observations=observations, rules=rules, orderingConstraints=constraints, policy=policy,
-                evidence=evidence, binding=references.scope_binding(scope),
+                evidence=evidence, perspectives=perspectives, binding=references.scope_binding(scope),
                 count=None if generated.count is None else str(generated.count), frontier=generated.frontier)
 
 
@@ -166,15 +178,13 @@ def evaluate(sequence, spec, compiled=None):
                 evidenceRefs=sorted({ref for r in matched + uncertain for ref in r['evidenceRefs']} | set(obs['evidenceRefs']))))
     checks, remaining_checks = [], 4096
     for constraint in spec.get('orderingConstraints', []):
-        if constraint['origin'] != 'EXPLICIT':
-            continue
         first = event_kinds.get(constraint['firstKind'], [])
         second = event_kinds.get(constraint['secondKind'], [])
         same_kind = constraint['firstKind'] == constraint['secondKind']
         total = len(first) * (len(first) - 1) // 2 if same_kind else len(first) * len(second)
         pairs = itertools.combinations(first, 2) if same_kind else itertools.product(first, second)
         unknown, violations, tested, relevant = 0, 0, 0, 0
-        for a, b in itertools.islice(pairs, remaining_checks):
+        for a, b in itertools.islice(pairs, remaining_checks if constraint['origin'] == 'EXPLICIT' else 0):
             tested += 1
             if constraint.get('sameTransaction'):
                 ta, tb = a.get('transactionId'), b.get('transactionId')
@@ -191,10 +201,15 @@ def evaluate(sequence, spec, compiled=None):
             relation = 'BEFORE' if a['cycle'] < b['cycle'] else 'AFTER' if a['cycle'] > b['cycle'] else 'SAME_CYCLE'
             violations += relation != constraint['relation']
         remaining_checks -= tested
-        status = 'VIOLATION_CANDIDATE' if violations else 'UNKNOWN' if unknown or tested < total else \
+        missing_response = constraint['role'] == 'RESPONSE' and bool(first) != bool(second)
+        status = 'VIOLATION_CANDIDATE' if violations else 'UNKNOWN' if unknown or tested < total or missing_response else \
             'NOT_APPLICABLE' if not relevant else 'SATISFIED_IN_STIMULUS'
+        if constraint['origin'] != 'EXPLICIT':
+            status = 'UNKNOWN'
         checks.append(dict(constraintId=constraint['id'], role=constraint['role'], status=status,
-                           evidenceRefs=constraint['evidenceRefs'], untestedPairs=total - tested))
+                           origin=constraint['origin'], evidenceRefs=constraint['evidenceRefs'], untestedPairs=total - tested,
+                           missingResponseCandidate=missing_response,
+                           violationKind=constraint['role'] + '_CONSTRAINT' if violations else None))
     return dict(sequence, observations=observations, orderingChecks=checks)
 
 
@@ -211,6 +226,7 @@ def action(root, scope, operation, actor, reason, payload):
             CREATE TABLE IF NOT EXISTS runs(binding TEXT,id TEXT,cursor TEXT,total TEXT,PRIMARY KEY(binding,id));
             CREATE TABLE IF NOT EXISTS rows(binding TEXT,run TEXT,ordinal TEXT,body TEXT,PRIMARY KEY(binding,run,ordinal));
             CREATE TABLE IF NOT EXISTS metrics(binding TEXT,run TEXT,state TEXT,count TEXT,PRIMARY KEY(binding,run,state));
+            CREATE TABLE IF NOT EXISTS order_metrics(binding TEXT,run TEXT,state TEXT,count TEXT,PRIMARY KEY(binding,run,state));
             CREATE TABLE IF NOT EXISTS coverage_items(binding TEXT,run TEXT,kind TEXT,id TEXT,PRIMARY KEY(binding,run,kind,id));
         ''')
         if operation in ('sequence-preview', 'sequence-save'):
@@ -218,7 +234,8 @@ def action(root, scope, operation, actor, reason, payload):
             digest = planner.digest(spec)
             token = planner.digest([binding, digest, actor, reason])
             if operation == 'sequence-preview':
-                return dict(previewDigest=token, specDigest=digest, count=spec['count'], frontier=spec['frontier'])
+                return dict(previewDigest=token, specDigest=digest, count=spec['count'], frontier=spec['frontier'],
+                            perspectives=spec['perspectives'])
             if payload.get('previewDigest') != token:
                 raise ValueError('sequence preview changed')
             db.execute('INSERT OR IGNORE INTO specs VALUES (?,?,?,?,?)', (binding, digest, json.dumps(spec), actor, reason))
@@ -260,10 +277,11 @@ def action(root, scope, operation, actor, reason, payload):
                 cursor = int(db.execute('SELECT cursor FROM runs WHERE binding=? AND id=?', (binding, run)).fetchone()[0])
                 end = min(generated.count, cursor + size) if generated.count is not None else 0
                 compiled = indexes(spec)
-                counts = Counter()
+                counts, order_counts = Counter(), Counter()
                 for index in range(cursor, end):
                     result = evaluate(generated.at(index), spec, compiled)
                     counts.update(o['definitionState'] for o in result['observations'])
+                    order_counts.update(c['role'] + ':' + c['status'] for c in result['orderingChecks'])
                     states = result.get('details', {}).get('states', [])
                     transitions = [e['transitionId'] for e in result['events'] if 'transitionId' in e]
                     coverage_items = [('state', s) for s in states] + [('transition', t) for t in transitions] + \
@@ -277,6 +295,11 @@ def action(root, scope, operation, actor, reason, payload):
                 for state_name, count in counts.items():
                     old = db.execute('SELECT count FROM metrics WHERE binding=? AND run=? AND state=?', (binding, run, state_name)).fetchone()
                     db.execute('INSERT OR REPLACE INTO metrics VALUES (?,?,?,?)',
+                        (binding, run, state_name, str((int(old[0]) if old else 0) + count)))
+                for state_name, count in order_counts.items():
+                    old = db.execute('SELECT count FROM order_metrics WHERE binding=? AND run=? AND state=?',
+                                     (binding, run, state_name)).fetchone()
+                    db.execute('INSERT OR REPLACE INTO order_metrics VALUES (?,?,?,?)',
                         (binding, run, state_name, str((int(old[0]) if old else 0) + count)))
                 db.execute('UPDATE runs SET cursor=? WHERE binding=? AND id=?', (str(end), binding, run))
                 db.commit()
@@ -295,7 +318,8 @@ def action(root, scope, operation, actor, reason, payload):
                 raise ValueError('sequence unavailable')
             result = json.loads(item[0])
             event_index = payload.get('eventIndex', 0)
-            if type(event_index) is not int or event_index < 0 or (event_index >= len(result['events']) and result['events']):
+            if type(event_index) is not int or event_index < 0 or (
+                    event_index >= len(result['events']) if result['events'] else event_index != 0):
                 raise ValueError('invalid event index')
             result['observations'] = [o for o in result['observations'] if o['eventIndex'] == event_index]
             event_refs = list(spec['events'][result['events'][event_index]['kind']]['evidenceRefs']) if result['events'] else []
@@ -320,6 +344,7 @@ def action(root, scope, operation, actor, reason, payload):
                 observationCounts=dict(Counter(o['definitionState'] for o in item['observations'])),
                 reachability=item['reachability'], reviewState=item['reviewState']))
         counts = dict(db.execute('SELECT state,count FROM metrics WHERE binding=? AND run=?', (binding, run)))
+        order_counts = dict(db.execute('SELECT state,count FROM order_metrics WHERE binding=? AND run=?', (binding, run)))
         covered = dict(db.execute('SELECT kind,COUNT(*) FROM coverage_items WHERE binding=? AND run=? GROUP BY kind', (binding, run)))
         declared = None
         if generated.mode in ('STATE_PATH', 'TRANSITION_PAIR'):
@@ -327,11 +352,25 @@ def action(root, scope, operation, actor, reason, payload):
             starts = Counter(t['from'] for t in transitions)
             declared = dict(state=len(spec['policy']['states']), transition=len(transitions),
                             transitionPair=sum(starts[t['to']] for t in transitions))
+        remaining = state[1] is not None and state[0] != state[1]
+        frontier = ([dict(reason='BOUNDED_REMAINDER', nextCursor=state[0], total=state[1])]
+                    if remaining else generated.frontier)
+        perspectives = []
+        for p in spec.get('perspectives', []):
+            status = p['applicability']
+            if status == 'APPLICABLE':
+                status = ('UNBOUND' if not p.get('generationMode') else
+                          'GENERATED_WITHIN_BOUND' if state[1] is not None and int(state[1]) > 0 and not remaining else
+                          'PENDING')
+            perspectives.append(dict(p, generationStatus=status))
         return dict(runId=run, cursor=state[0], total=state[1], rows=rows, mode=generated.mode,
-                    observationCounts=counts, nextCursor=state[0] if state[1] is not None and state[0] != state[1] else None,
+                    observationCounts=counts, orderingCounts=order_counts,
+                    perspectives=perspectives,
+                    sequenceCoverage=dict(generated=state[0], expected=state[1]),
+                    nextCursor=state[0] if remaining else None,
                     stateCoverage=dict(observed=covered, declared=declared, reachability='UNTESTED'),
                     status=('SYMBOLIC_FRONTIER' if generated.mode == 'SYMBOLIC' else 'UNRESOLVED_FRONTIER') if state[1] is None else
                         'EMPTY_PATH_SET' if generated.count == 0 else 'COMPLETE_WITHIN_BOUND' if state[0] == state[1] else 'RUNNING',
-                    frontier=generated.frontier, reachability='UNTESTED', generator=GENERATOR)
+                    frontier=frontier, reachability='UNTESTED', generator=GENERATOR)
     finally:
         db.close()

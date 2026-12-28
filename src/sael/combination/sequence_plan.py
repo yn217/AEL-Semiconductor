@@ -12,7 +12,8 @@ MODES = ('BASELINE', 'ORDER_PERMUTATION', 'EVENT_INSERTION', 'INTERVAL_BOUNDARY'
 
 
 def event_ids(values, known):
-    if not isinstance(values, list) or not 1 <= len(values) <= 128 or any(v not in known for v in values):
+    if not isinstance(values, list) or not 1 <= len(values) <= 128 or any(
+            not isinstance(v, str) or v not in known for v in values):
         raise ValueError('unknown event')
     return values
 
@@ -38,10 +39,14 @@ def prefix_digests(events, scope):
     def edge_key(item):
         index, event = item
         cycle = event.get('cycle')
-        return (event.get('clockDomain'), cycle) if cycle is not None else ('unresolved', index)
+        domain = event.get('clockDomain')
+        return ('local', domain, cycle) if domain and cycle is not None else ('unresolved', index)
 
     for _, group in groupby(indexed, edge_key):
-        edge = sorted(encode(event).decode() for _, event in group)
+        # Sequence-local IDs are assigned before temporal sorting. They must not
+        # change the identity of an otherwise identical edge prefix.
+        edge = sorted(encode({k: v for k, v in event.items() if k not in ('eventId', 'relativeToEventId')}).decode()
+                      for _, event in group)
         digest = hashlib.sha256(digest + encode(edge)).digest()
         result.append(digest.hex())
     return result
@@ -131,6 +136,11 @@ class Plan:
             streams = p.get('transactions')
             if not isinstance(streams, list) or not 2 <= len(streams) <= 8:
                 raise ValueError('invalid transactions')
+            if any(not isinstance(s, dict) or set(s) - {'id', 'events', 'resource', 'address', 'bank'} or
+                   not isinstance(s.get('id'), str) or not ID.fullmatch(s['id']) or
+                   any(s.get(k) is not None and type(s[k]) not in (str, int) for k in ('resource', 'address', 'bank'))
+                   for s in streams):
+                raise ValueError('invalid transaction context')
             lengths = [len(event_ids(s.get('events'), known)) for s in streams]
             if sum(lengths) > 64 or len({s.get('id') for s in streams}) != len(streams) or any(not s.get('id') for s in streams):
                 raise ValueError('invalid transaction bound')
@@ -172,7 +182,7 @@ class Plan:
             if not isinstance(slots, list) or not 1 <= len(slots) <= 64 or type(length) is not int or not 1 <= length <= 128:
                 raise ValueError('invalid sequence bound')
             for slot in slots:
-                if not isinstance(slot, list) or any(v not in known for v in slot) or len(set(slot)) != len(slot):
+                if not isinstance(slot, list) or any(not isinstance(v, str) or v not in known for v in slot) or len(set(slot)) != len(slot):
                     raise ValueError('invalid event slot')
             if len({tuple(slot) for slot in slots}) != len(slots):
                 raise ValueError('duplicate event slot')
@@ -237,8 +247,11 @@ class Plan:
                         index -= count
                         continue
                     k = stream['events'][positions[i]]; positions[i] += 1
-                    events.append(event(k, None, known, transactionId=stream['id']))
+                    context = {key: stream[key] for key in ('resource', 'address', 'bank') if key in stream}
+                    events.append(event(k, None, known, transactionId=stream['id'], **context))
                     break
+            details = dict(orderBasis='LOGICAL_INTERLEAVING', transactions=[
+                {k: s[k] for k in ('id', 'resource', 'address', 'bank') if k in s} for s in streams])
         elif mode in ('STATE_PATH', 'TRANSITION_PAIR'):
             state = p['initialState']; path = [state]
             for depth in range(self.length, 0, -1):
@@ -274,4 +287,13 @@ class Plan:
             domains = {known[k].get('clockDomain') for k in kinds}
             local = len(domains) == 1 and None not in domains
             events = [event(k, i if local else None, known) for i, k in enumerate(kinds)]
+        # IDs identify occurrences within a sequence. Sort only a single known clock
+        # domain, where local cycles establish a real temporal order.
+        for n, e in enumerate(events):
+            e['eventId'] = 'EV-%04d' % (n + 1)
+        if mode == 'EVENT_INSERTION':
+            events[-1]['relativeToEventId'] = events[details['stageIndex']]['eventId']
+            domains = {e.get('clockDomain') for e in events}
+            if len(domains) == 1 and None not in domains and all(type(e.get('cycle')) is int for e in events):
+                events.sort(key=lambda e: e['cycle'])
         return dict(events=events, details=details, reachability='UNTESTED', reviewState='PENDING')

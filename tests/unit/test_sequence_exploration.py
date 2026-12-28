@@ -67,7 +67,12 @@ class SequenceExplorationTest(unittest.TestCase):
         a, b = dict(clockDomain="A", cycle=1), dict(clockDomain="B", cycle=2)
         self.assertEqual(compare_cycles(a, b), "unknown")
         self.assertEqual(compare_cycles(a, dict(clockDomain="A", cycle=1)), "same")
-        self.assertEqual(compare_cycles(a, b, [("B", "A")]), "before")
+        self.assertEqual(compare_cycles(a, b, [("B", "A")]), "unknown")
+        calibrated = dict(unit="ns", evidenceRefs=["clock-spec"], domains={
+            "A": dict(period=10, offset=0), "B": dict(period=2, offset=0)})
+        self.assertEqual(compare_cycles(a, b, [calibrated]), "after")
+        self.assertEqual(compare_cycles(dict(clockDomain=None, cycle=1), b), "unknown")
+        self.assertEqual(compare_cycles(dict(clockDomain="B", cycle=None), b), "unknown")
 
     def test_coverage_separates_evaluated_from_defined(self):
         obs = event_insertion_obligations(STAGES, ["RESET", "ABORT"])

@@ -773,8 +773,10 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
       pick.textContent=row.index;pick.onclick=()=>seqDetail(row.index).then(v=>{$('[data-seq-result]').textContent=JSON.stringify(v,null,2)}).catch(e=>{$('[data-seq-result]').textContent=e.message})
       a.append(pick);b.textContent=JSON.stringify(row.observationCounts);tr.append(a,b);body.append(tr)
       if(seqSelected===row.index)pick.click()}
-    $('[data-seq-count]').textContent=`${r.status} · ${r.cursor} / ${r.total??'未知'} · 到達性 ${r.reachability}`
-    return {runId:r.runId,frontier:r.frontier,observationCounts:r.observationCounts}
+    const unassessed=(r.perspectives||[]).filter(p=>p.generationStatus==='UNASSESSED').length
+    $('[data-seq-count]').textContent=`${r.status} · ${r.cursor} / ${r.total??'未知'} · 到達性 ${r.reachability} · 未判定観点 ${unassessed}`
+    return {runId:r.runId,frontier:r.frontier,observationCounts:r.observationCounts,
+      orderingCounts:r.orderingCounts,perspectives:r.perspectives}
   }
   async function seqPage(){return seqRender(await graphRequest('sequence-page',{specDigest:seqDigest(),offset:$('[data-seq-offset]').value}))}
   seqRun('[data-seq-generate]',async()=>{const r=await graphRequest('sequence-generate',{specDigest:seqDigest(),size:50});$('[data-seq-offset]').value='0';return seqRender(r)})

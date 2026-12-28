@@ -42,7 +42,9 @@ class SequenceWorkbenchTest(unittest.TestCase):
         p = plan.Plan(events, dict(mode='EVENT_INSERTION', events=['req', 'aw', 'w', 'b', 'done'],
                                    insertEvents=['reset', 'abort']))
         self.assertEqual(p.count, 30)
-        self.assertEqual(p.at(0)['events'][-1]['cycle'], -1)
+        self.assertEqual(p.at(0)['events'][0]['cycle'], -1)
+        self.assertEqual(p.at(0)['events'][0]['kind'], 'reset')
+        self.assertEqual(p.at(0)['events'][0]['relativeToEventId'], p.at(0)['events'][1]['eventId'])
         self.assertIsNone(p.at(3)['events'][-1]['cycle'])
         interleave = plan.Plan(events, dict(mode='INTERLEAVING', transactions=[
             dict(id='A', events=['req', 'done']), dict(id='B', events=['aw', 'b'])]))
@@ -80,5 +82,5 @@ class SequenceWorkbenchTest(unittest.TestCase):
             self.assertEqual(final['status'], 'COMPLETE_WITHIN_BOUND')
             detail = call('sequence-detail', 'reviewer', dict(specDigest=digest, index='1'))
             self.assertEqual(detail['sequence']['observations'][0]['expectedValue'], 0)
-            detail = call('sequence-detail', 'reviewer', dict(specDigest=digest, index='0'))
+            detail = call('sequence-detail', 'reviewer', dict(specDigest=digest, index='0', eventIndex=1))
             self.assertEqual(detail['sequence']['observations'][0]['definitionState'], 'UNDEFINED_CANDIDATE')

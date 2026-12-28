@@ -5,6 +5,7 @@ or general knowledge: expectations stay null/"UNDEFINED_CANDIDATE" until a sourc
 anchor is given, and bounded enumeration is never reported as exhaustive proof.
 """
 import re
+from fractions import Fraction
 from sequence_plan import boundary_offsets
 
 POSITIONS = ("before", "same", "after")
@@ -12,6 +13,37 @@ ID = re.compile(r"[A-Za-z0-9_.-]{1,128}\Z")
 DEFINITION_STATES = ("DEFINED", "PARTIALLY_DEFINED", "UNDEFINED_CANDIDATE", "CONFLICT_CANDIDATE",
                      "UNKNOWN", "NOT_APPLICABLE")
 REACHABILITY = ("UNTESTED", "REACHABLE", "UNREACHABLE", "UNKNOWN", "TIMEOUT")
+PERSPECTIVES = tuple(
+    dict(id="SEQ-%03d" % i, revision=1, name=name)
+    for i, name in enumerate((
+        "基本動作", "順序入替え", "同時発生", "Back-to-back", "繰返し", "並行Transaction", "割込み",
+        "Reset Assertion", "Reset Release", "Abort", "Flush", "Retry", "Stall", "Backpressure", "Timeout",
+        "Error Injection", "FSM遷移", "状態保持", "資源枯渇", "資源解放", "Clock停止・再開", "Power遷移",
+        "非同期動作", "長時間動作"), 1))
+
+
+def perspective_ledger(declarations, evidence_ids, mode):
+    """Keep every perspective visible, including unassessed and excluded entries."""
+    if not isinstance(declarations, list) or len(declarations) > len(PERSPECTIVES):
+        raise ValueError("Invalid sequence perspectives")
+    known = {p["id"] for p in PERSPECTIVES}
+    selected = {}
+    for item in declarations:
+        if not isinstance(item, dict) or set(item) - {"id", "revision", "applicability", "reason", "evidenceRefs", "generationMode"}:
+            raise ValueError("Invalid sequence perspective")
+        pid, refs = item.get("id"), item.get("evidenceRefs")
+        if not isinstance(pid, str) or pid not in known or pid in selected or type(item.get("revision")) is not int \
+                or item["revision"] != 1 or item.get("applicability") not in ("APPLICABLE", "NOT_APPLICABLE") \
+                or not isinstance(item.get("reason"), str) or not item["reason"].strip() \
+                or not isinstance(refs, list) or not refs or any(not isinstance(r, str) or r not in evidence_ids for r in refs):
+            raise ValueError("Perspective applicability requires current revision, reason and evidence")
+        if item.get("generationMode") not in (None, mode) or (item["applicability"] == "NOT_APPLICABLE"
+                and item.get("generationMode") is not None):
+            raise ValueError("Invalid perspective generation mode")
+        selected[pid] = item
+    return [dict(p, **({"applicability": "UNASSESSED", "evidenceRefs": []} if p["id"] not in selected else
+                      {k: v for k, v in selected[p["id"]].items() if k not in ("id", "revision")}))
+            for p in PERSPECTIVES]
 
 
 def _ids(values, label):
@@ -82,11 +114,30 @@ def lazy_sequences(kinds, length, cursor=0, limit=100):
 
 
 def compare_cycles(a, b, sync_relations=()):
-    """Order two events by cycle only inside one clock domain or a declared sync relation."""
-    same = a["clockDomain"] == b["clockDomain"]
-    if not same and not any(set(r) == {a["clockDomain"], b["clockDomain"]} for r in sync_relations):
+    """Compare local cycles, or explicitly calibrated domain times with source evidence."""
+    da, db = a.get("clockDomain"), b.get("clockDomain")
+    ca, cb = a.get("cycle"), b.get("cycle")
+    if not da or not db or type(ca) is not int or type(cb) is not int:
         return "unknown"
-    return "before" if a["cycle"] < b["cycle"] else "same" if a["cycle"] == b["cycle"] else "after"
+    if da != db:
+        for relation in sync_relations:
+            if not isinstance(relation, dict) or not relation.get("evidenceRefs") or not relation.get("unit"):
+                continue
+            clocks = relation.get("domains", {})
+            if da not in clocks or db not in clocks:
+                continue
+            try:
+                pa, pb = Fraction(str(clocks[da]["period"])), Fraction(str(clocks[db]["period"]))
+                oa, ob = Fraction(str(clocks[da]["offset"])), Fraction(str(clocks[db]["offset"]))
+                if pa <= 0 or pb <= 0:
+                    continue
+                ca, cb = oa + pa * ca, ob + pb * cb
+                break
+            except (KeyError, TypeError, ValueError, ZeroDivisionError):
+                continue
+        else:
+            return "unknown"
+    return "before" if ca < cb else "same" if ca == cb else "after"
 
 
 def coverage(obligations, evaluated_ids, denominator_known=True):
