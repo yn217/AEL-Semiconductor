@@ -336,7 +336,7 @@ def fsm_candidate_rows(table_id, profile_id, registered):
         selections = {"fsmKind": item["kind"], "fsmCandidate": item["id"]}
         row_id = case_id(table_id, profile_id, selections)
         out.append(dict(id=row_id, selections=selections, candidateId=item["id"],
-                        unknownChannels=list(item["unknownChannels"]),
+                        unknownChannels=list(item["unknownChannels"]), checkUnits=[dict(u) for u in item["checkUnits"]],
                         specificationState="unknown", gapKind=gap_kind("unknown"),
                         candidateValue=None, verified=False,
                         obligationRefs=list(item["obligationRefs"]), traceRefs=[], evidenceRefs=[]))
