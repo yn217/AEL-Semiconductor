@@ -2769,7 +2769,8 @@ patternWorkbenchButton.textContent='検証パタン作成'
 signoffButton.after(patternWorkbenchButton)
 const ensurePatternWorkbench=createLazyFeature(async()=>{
   const {setupPatternWorkbench}=await import('../features/verification-plan/pattern-editor.mjs')
-  return setupPatternWorkbench(patternWorkbenchButton,{records,profileId:snapshot.profileId,sessionId:snapshot.session,snapshotId:snapshot.snapshotId,onAnchor:id=>
+  return setupPatternWorkbench(patternWorkbenchButton,{records,profileId:snapshot.profileId,sessionId:snapshot.session,snapshotId:snapshot.snapshotId,
+    currentContext:()=>({snapshotId:snapshot.snapshotId,profileId:snapshot.profileId}),onAnchor:id=>
     window.dispatchEvent(new CustomEvent('sael:anchor-jump',{detail:{id}})),
     onCase:async id=>{
       try{(await ensureInteractionPreview()).openCase(id)}

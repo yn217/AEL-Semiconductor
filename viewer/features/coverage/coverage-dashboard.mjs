@@ -170,7 +170,9 @@ export async function openCoverageDashboard(snapshotId,{openRequirement}={}) {
   document.body.append(dialog)
   let ticket = 0
   let aggregate=null
+  let loading=false
   async function drill(metric){
+    if(loading)return
     const mine=++ticket, data=aggregate
     if(!data)return
     status.textContent='詳細を取得中…'
@@ -217,6 +219,8 @@ export async function openCoverageDashboard(snapshotId,{openRequirement}={}) {
   const options={onRun:load,onMetric:drill,openRequirement:id=>{dialog.close();openRequirement?.(id)}}
   async function load(run) {
     const mine = ++ticket
+    loading=true
+    content.inert=true
     status.textContent = '取得中…'
     try {
       const query = run ? '?run=' + encodeURIComponent(run) : ''
@@ -230,8 +234,13 @@ export async function openCoverageDashboard(snapshotId,{openRequirement}={}) {
       status.textContent = ''
     } catch (error) {
       if (mine !== ticket) return
-      status.textContent = error.message
+      // Keep the last successful scope visible and restore its filter.
+      const select=content.querySelector('[aria-label="run filter"]')
+      if(select&&aggregate)select.value=aggregate.runId||''
+      status.textContent = error.message+(aggregate?'。前回の集計を表示しています。':'')
       if (!status.querySelector('button')) add(status, 'button', '再試行').onclick = () => load(run)
+    } finally {
+      if(mine===ticket){loading=false;content.inert=false}
     }
   }
   dialog.onclose = () => { ticket++; dialog.remove() }
