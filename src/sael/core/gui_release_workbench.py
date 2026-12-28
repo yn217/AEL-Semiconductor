@@ -4,6 +4,7 @@ import json
 from pathlib import Path, PurePosixPath
 import shutil
 import sqlite3
+import subprocess
 import tempfile
 import time
 import uuid
@@ -59,6 +60,23 @@ def load_manifest(root, name):
     return value, hashlib.sha256(raw).hexdigest()
 
 
+def implementation_identity():
+    """Identify the running source build when a Git checkout is available."""
+    root = Path(__file__).resolve().parents[3]
+    if not (root / '.git').exists():
+        return dict(commitSha=None, clean=None)
+    try:
+        def git(*args):
+            return subprocess.run(['git', '-C', str(root), *args], capture_output=True,
+                                  text=True, timeout=5, check=True).stdout.strip()
+        commit = git('rev-parse', 'HEAD')
+        changes = git('status', '--porcelain', '--untracked-files=normal', '--',
+                      'src/sael', 'viewer', 'schemas', 'api', 'db')
+        return dict(commitSha=commit, clean=not bool(changes))
+    except (OSError, subprocess.SubprocessError):
+        return dict(commitSha=None, clean=None)
+
+
 def evaluate(root, context, name):
     data, source_digest = load_manifest(root, name)
     scope = binding(context)
@@ -93,10 +111,13 @@ def evaluate(root, context, name):
             migration_summary['behavior'] = migration.compare_behavior_contracts(inv['before'], inv['after'], data['migration'])
             migration_summary['complete'] &= migration_summary['behavior']['complete']
     gates.pop('evidenceReport', None)  # Never return evidence contents.
+    build = implementation_identity()
+    build_matches = build['clean'] is True and build['commitSha'] == data['commitSha']
     return dict(status='REQUIRES_INDEPENDENT_REVIEW' if gates['status'] == 'PASS' and
-                migration_summary and migration_summary['complete'] else 'BLOCKED',
+                migration_summary and migration_summary['complete'] and build_matches else 'BLOCKED',
                 manifestDigest=source_digest, baseline=baseline, gates=gates, migration=migration_summary,
-                problems=[], canonicalChanged=False)
+                implementation=build, problems=[] if build_matches else ['running build is unavailable, dirty, or differs from baseline'],
+                canonicalChanged=False)
 
 
 def db_name(name):

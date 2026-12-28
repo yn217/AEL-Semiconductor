@@ -1,11 +1,31 @@
 import sqlite3
+import json
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 from sael.core import gui_release_workbench as workbench
 
 
 class GuiReleaseWorkbenchTest(unittest.TestCase):
+    def test_gate_requires_matching_clean_running_build(self):
+        context = dict(projectId='P', snapshotId='S', profileId='F')
+        manifest = dict(**context, commitSha='a'*40, obligations=[], runs=[],
+                        guiGatePolicy={'G0': {}}, guiGateBaseline={'commitSha': 'a'*40},
+                        migration={}, mappingGroups=[], behaviorInventories={'before': [], 'after': []})
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / 'manifest.json').write_text(json.dumps(manifest), encoding='utf-8')
+            with patch.object(workbench.gate, 'evaluate_gui_gates', return_value={'status': 'PASS'}), \
+                 patch.object(workbench.migration, 'summarize', return_value={'complete': True}), \
+                 patch.object(workbench.migration, 'validate_mapping_groups'), \
+                 patch.object(workbench.migration, 'compare_behavior_contracts', return_value={'complete': True}):
+                for build, status in ((dict(commitSha='a'*40, clean=True), 'REQUIRES_INDEPENDENT_REVIEW'),
+                                      (dict(commitSha='a'*40, clean=False), 'BLOCKED'),
+                                      (dict(commitSha='b'*40, clean=True), 'BLOCKED')):
+                    with patch.object(workbench, 'implementation_identity', return_value=build):
+                        self.assertEqual(workbench.evaluate(root, context, 'manifest.json')['status'], status)
+
     def test_backup_restore_is_scoped_non_destructive_and_detects_tampering(self):
         context = dict(projectId='P', snapshotId='S', profileId='F', instanceId='one')
         with tempfile.TemporaryDirectory() as directory:
