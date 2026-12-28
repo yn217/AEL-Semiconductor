@@ -21,15 +21,16 @@ export function waitForShared(promise,signal){
 
 // Share only in-flight work. Each consumer can cancel independently; the
 // underlying request is cancelled once nobody is waiting for it.
-export function createSharedReads(capacity=32,maxQueued=0){
-  if(!Number.isSafeInteger(capacity)||capacity<1||!Number.isSafeInteger(maxQueued)||maxQueued<0)
+export function createSharedReads(capacity=32,maxQueued=0,timeoutMs=0){
+  if(!Number.isSafeInteger(capacity)||capacity<1||!Number.isSafeInteger(maxQueued)||maxQueued<0||
+      !Number.isSafeInteger(timeoutMs)||timeoutMs<0||timeoutMs>2147483647)
     throw new RangeError('Invalid capacity')
   const flights=new Map(),active=new Set(),queue=new Map()
   const aborted=()=>new DOMException('Aborted','AbortError')
   function clear(){
-    for(const flight of active)flight.controller.abort()
+    for(const flight of active){clearTimeout(flight.timer);flight.controller.abort()}
     for(const flight of queue.values()){
-      flight.controller.abort();flight.reject(aborted())
+      clearTimeout(flight.timer);flight.controller.abort();flight.reject(aborted())
     }
     queue.clear()
     flights.clear()
@@ -39,6 +40,7 @@ export function createSharedReads(capacity=32,maxQueued=0){
       const [key,flight]=queue.entries().next().value
       queue.delete(key);active.add(flight)
       const finish=()=>{
+        clearTimeout(flight.timer)
         flight.settled=true;active.delete(flight)
         if(flights.get(key)===flight)flights.delete(key)
         pump()
@@ -56,12 +58,19 @@ export function createSharedReads(capacity=32,maxQueued=0){
       if(active.size>=capacity&&queue.size>=maxQueued)return Promise.reject(new Error('Shared read limit reached'))
       flight={controller:new AbortController(),users:0,settled:false,load}
       flight.promise=new Promise((resolve,reject)=>{flight.resolve=resolve;flight.reject=reject})
+      if(timeoutMs)flight.timer=setTimeout(()=>{
+        const error=new DOMException('Shared read timed out','TimeoutError')
+        flight.controller.abort(error)
+        if(flights.get(key)===flight)flights.delete(key)
+        if(queue.get(key)===flight){queue.delete(key);flight.reject(error)}
+      },timeoutMs)
       flights.set(key,flight);queue.set(key,flight);pump()
     }
     flight.users++
     const waiting=signal?AbortSignal.any([signal,flight.controller.signal]):flight.controller.signal
     return waitForShared(flight.promise,waiting).finally(()=>{
       if(--flight.users===0&&!flight.settled){
+        clearTimeout(flight.timer)
         flight.controller.abort()
         if(flights.get(key)===flight)flights.delete(key)
         if(queue.get(key)===flight){queue.delete(key);flight.reject(aborted())}

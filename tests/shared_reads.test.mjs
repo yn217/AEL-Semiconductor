@@ -45,3 +45,12 @@ test('bounded queue shares queued keys and skips cancelled work in FIFO order',a
   assert.equal(await shared,3)
   assert.deepEqual(order,['A','C'])
 })
+
+test('deadline cancels queued and active consumers without starting expired work',async()=>{
+  const reads=createSharedReads(1,2,20), started=[]
+  const a=reads.run('A',()=>{started.push('A');return new Promise(()=>{})})
+  const b=reads.run('B',()=>{started.push('B')})
+  await Promise.all([assert.rejects(a,{name:'TimeoutError'}),assert.rejects(b,{name:'TimeoutError'})])
+  assert.deepEqual(started,['A'])
+  reads.clear()
+})
