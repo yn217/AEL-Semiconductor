@@ -26,6 +26,7 @@ class ComparisonContractTest(unittest.TestCase):
         del unbound['snapshotId']
         self.assertEqual(compare(unbound)["result"], "unknown")
         self.assertEqual(compare(dict(CANDIDATE, profileId="old"))["result"], "unknown")
+        self.assertEqual(compare(CANDIDATE, None)["result"], "incomplete_search")
 
     def test_necessary_condition_is_implication_and_fault_is_only_a_candidate(self):
         self.assertEqual(compare()["result"], "matches_candidate")

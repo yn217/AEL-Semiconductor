@@ -17,7 +17,8 @@ def compare_candidate(candidate, spec, snapshot_id, profile_id):
         result["reasons"].append("candidate snapshot or profile missing or mismatched")
         return result
     if spec is None:
-        result.update(result="no_spec_found")
+        result.update(result="incomplete_search")
+        result["reasons"].append("specification search evidence unavailable")
         return result
     if (not isinstance(spec, dict) or spec.get("approved") is not True
             or not spec.get("evidenceRef") or not snapshot_id or not profile_id
