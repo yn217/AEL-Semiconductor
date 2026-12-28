@@ -44,6 +44,8 @@ def _model(db, scope, model_digest):
     count = sum(statuses.values())
     decided = statuses.get("SAT", 0) + statuses.get("UNSAT", 0)
     return spec, dict(modelDigest=model_digest, author=row[1], reason=row[2],
+                      engineStale=spec.get("generator") != workbench.VERSION
+                          or spec.get("solverVersion") != workbench.solver_version(),
                       approval=dict(reviewer=approval[0], reason=approval[1]) if approval else None,
                       approximation=spec["approximation"], total=len(spec["obligations"]), completed=count,
                       progress=dict(decided=decided, remaining=len(spec["obligations"])-decided, statuses=statuses))

@@ -182,20 +182,37 @@ def _solve(request):
         # Check each prefix separately so a dead end cannot hide a shorter witness.
         started = time.monotonic()
         deadline = started + request.get('timeoutMs', 1000) / 1000
+        queries = []
+        artifact_bytes = 0
         for i in range(bound+1):
             remaining_ms = int((deadline - time.monotonic()) * 1000)
             if remaining_ms <= 0:
                 return dict(result='TIMEOUT', reason='bounded query deadline', exploredThrough=i-1,
                             inputDigest=digest(request))
             s.set(timeout=remaining_ms)
+            feasible = s.check()
+            if feasible != z3.sat:
+                if feasible != z3.unsat:
+                    return dict(result="TIMEOUT" if "timeout" in s.reason_unknown() else "UNKNOWN",
+                                reason=s.reason_unknown(), exploredThrough=i-1)
+                return dict(result="BLOCKED" if i == 0 else "UNSAT", bound=bound,
+                            reason="initial frontier unsatisfiable" if i == 0 else "reachable frontier ends",
+                            firstUnreachableDepth=i, exploredThrough=i-1, solver=z3.get_version_string(),
+                            inputDigest=digest(request), smtlib=s.sexpr(), smtQueries=queries)
             s.push()
             s.add(c.boolean(request["bad"], frames[i]))
+            smt = s.sexpr()
+            artifact_bytes += len(smt.encode("utf-8"))
+            if artifact_bytes > 8 * 1024 * 1024:
+                raise Unsupported("bounded query artifact budget exceeded")
             r = s.check()
+            queries.append(dict(depth=i, result=str(r).upper(), smtlib=smt,
+                                digest=hashlib.sha256(smt.encode("utf-8")).hexdigest()))
             if r == z3.sat:
                 m = s.model()
                 return dict(result="SAT", depth=i, witness=[c.values(m, f) for f in frames[:i+1]],
                             solver=z3.get_version_string(), inputDigest=digest(request), smtlib=s.sexpr(),
-                            elapsedMs=int((time.monotonic()-started)*1000))
+                            smtQueries=queries, elapsedMs=int((time.monotonic()-started)*1000))
             s.pop()
             if r != z3.unsat:
                 return dict(result="TIMEOUT" if "timeout" in s.reason_unknown() else "UNKNOWN", reason=s.reason_unknown())
@@ -216,7 +233,7 @@ def _solve(request):
                 for a in request.get("assumptions", []):
                     s.add(c.boolean(a, frames[i+1]))
         return dict(result="UNSAT", bound=bound, solver=z3.get_version_string(),
-                    inputDigest=digest(request), smtlib=s.sexpr(),
+                    inputDigest=digest(request), smtlib=queries[-1]["smtlib"], smtQueries=queries,
                     elapsedMs=int((time.monotonic()-started)*1000))
     s.add(c.boolean(request["query"], env))
     started = time.monotonic()

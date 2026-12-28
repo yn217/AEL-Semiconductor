@@ -16,6 +16,27 @@ KINDS = ("SAT", "OVERLAP", "GAP", "EFFECT_CONFLICT", "PRIORITY", "EXCLUSION",
          "FORBIDDEN", "ASSUMPTIONS", "VACUITY", "REPLAY")
 
 
+def effective_guard(terms, side):
+    """Apply only explicitly supplied higher-priority guards and exceptions."""
+    if side not in terms:
+        raise Unsupported("missing term: " + side)
+    exclusions = []
+    for key in (side + "HigherPriorityGuards", side + "Exceptions"):
+        items = terms.get(key, [])
+        if not isinstance(items, list) or any(not isinstance(x, dict) for x in items):
+            raise Unsupported("invalid guard exclusions: " + key)
+        exclusions.extend(items)
+    return conjunction([terms[side], op("not", op("or", *exclusions))]) if exclusions else terms[side]
+
+
+def precondition(kind, terms):
+    if kind == "IMPLICATION":
+        return effective_guard(terms, "a")
+    if kind == "EFFECT_CONFLICT":
+        return conjunction([effective_guard(terms, "a"), effective_guard(terms, "b")])
+    return None
+
+
 def query(kind, terms):
     """Named terms are explicit model expressions. Missing terms are never inferred."""
     if kind not in KINDS or not isinstance(terms, dict):
@@ -32,14 +53,18 @@ def query(kind, terms):
             raise Unsupported("explicit guards required")
         return conjunction([need("domain"), op("not", op("or", *guards))])
     if kind in ("OVERLAP", "EXCLUSION", "PRIORITY"):
-        return conjunction([need("a"), need("b")])
+        return conjunction([effective_guard(terms, "a"), effective_guard(terms, "b")])
     if kind == "EFFECT_CONFLICT":
         # Both values must describe the same explicitly identified target.
         if not terms.get("target"):
             raise Unsupported("shared effect target required")
-        return conjunction([need("a"), need("b"), op("ne", need("effectA"), need("effectB"))])
+        if any(terms.get(k + "A") != terms.get(k + "B") for k in ("scope", "time", "target")
+               if k + "A" in terms or k + "B" in terms):
+            raise Unsupported("effect scope, time or target differs")
+        return conjunction([effective_guard(terms, "a"), effective_guard(terms, "b"),
+                            op("ne", need("effectA"), need("effectB"))])
     if kind == "IMPLICATION":
-        return conjunction([need("a"), op("not", need("b"))])
+        return conjunction([effective_guard(terms, "a"), op("not", need("b"))])
     if kind == "EQUIVALENCE":
         return op("ne", need("a"), need("b"))
     if kind == "VACUITY":
@@ -48,31 +73,66 @@ def query(kind, terms):
 
 
 def replay(expr, types, values):
-    """Independent scalar evaluator. Missing assignments and arrays remain unknown."""
-    def evaluate(e):
+    """Independently evaluate well-typed scalar expressions. Missing values remain unknown."""
+    nodes = 0
+
+    def scalar(t, value):
+        if t == ("bool",) and type(value) is bool:
+            return value
+        if t == ("int",) and type(value) is int:
+            return value
+        if t[0] == "bv" and type(value) is int:
+            lo, hi = (-(1 << (t[1]-1)), (1 << (t[1]-1))-1) if t[2] else (0, (1 << t[1])-1)
+            if lo <= value <= hi:
+                return value
+        if t[0] == "enum" and isinstance(value, str) and value in t[1]:
+            return value
+        raise Unsupported("invalid or unassigned scalar")
+
+    def evaluate(e, depth=0):
+        nonlocal nodes
+        nodes += 1
+        if depth > 80 or nodes > 200000 or not isinstance(e, dict):
+            raise Unsupported("expression budget or shape")
         name = e["op"]
         if name == "var":
             n = e["name"]
-            if n not in values or values[n] is None:
+            if n not in types or n not in values:
                 raise Unsupported("unassigned witness")
-            return type_key(types[n]), values[n]
+            t = type_key(types[n])
+            return t, scalar(t, values[n])
         if name == "lit":
-            return type_key(e["type"]), e["value"]
-        args = [evaluate(a) for a in e.get("args", [])]
+            t = type_key(e["type"])
+            return t, scalar(t, e["value"])
+        args = [evaluate(a, depth+1) for a in e.get("args", [])]
         ts, vs = [a[0] for a in args], [a[1] for a in args]
-        if name == "and": return ("bool",), all(vs)
-        if name == "or": return ("bool",), any(vs)
-        if name == "not": return ("bool",), not vs[0]
-        if name == "implies": return ("bool",), not vs[0] or vs[1]
-        if name == "ite": return args[1] if vs[0] else args[2]
-        if name in ("eq", "ne", "lt", "le", "gt", "ge"):
+        boolean = ("bool",)
+        if name in ("and", "or") and ts and all(t == boolean for t in ts):
+            return boolean, all(vs) if name == "and" else any(vs)
+        if name == "not" and ts == [boolean]:
+            return boolean, not vs[0]
+        if name == "implies" and ts == [boolean, boolean]:
+            return boolean, not vs[0] or vs[1]
+        if name == "ite" and len(ts) == 3 and ts[0] == boolean and ts[1] == ts[2]:
+            return args[1] if vs[0] else args[2]
+        if (name in ("eq", "ne", "lt", "le", "gt", "ge") and len(ts) == 2
+                and ts[0] == ts[1] and ts[0][0] != "array"
+                and (name in ("eq", "ne") or ts[0][0] in ("int", "bv"))):
             a, b = vs
             return ("bool",), {"eq": lambda: a == b, "ne": lambda: a != b, "lt": lambda: a < b,
                                 "le": lambda: a <= b, "gt": lambda: a > b, "ge": lambda: a >= b}[name]()
-        if name in ("extend", "truncate", "reinterpret"):
+        if name in ("extend", "truncate", "reinterpret") and len(ts) == 1 and ts[0][0] == "bv":
             t = type_key(e["type"])
-            return t, normalize(vs[0], t)
-        if name in ("add", "sub", "mul", "band", "bor", "bxor"):
+            old = ts[0]
+            valid = (t[0] == "bv" and
+                     ((name == "reinterpret" and t[1] == old[1]) or
+                      (name == "extend" and t[1] > old[1] and t[2] == old[2]) or
+                      (name == "truncate" and t[1] < old[1] and t[2] == old[2])))
+            if valid:
+                return t, normalize(vs[0], t)
+        if (name in ("add", "sub", "mul", "band", "bor", "bxor") and len(ts) == 2
+                and ts[0] == ts[1] and ts[0][0] in ("int", "bv")
+                and (name in ("add", "sub", "mul") or ts[0][0] == "bv")):
             a, b = vs
             v = {"add": lambda: a+b, "sub": lambda: a-b, "mul": lambda: a*b,
                  "band": lambda: a & b, "bor": lambda: a | b, "bxor": lambda: a ^ b}[name]()

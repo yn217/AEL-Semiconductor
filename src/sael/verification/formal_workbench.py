@@ -1,15 +1,23 @@
 """Source-bound SEC-023 formal checks, independent review and resumable evidence."""
 import json
 import sqlite3
+from importlib.metadata import PackageNotFoundError, version
 
 import ai_task_planner as planner
 from combination_workbench import bound_evidence
 from reference_workbench import scope_binding
 from security_confidentiality import check_relative_path
 from formal_solver import solve, type_key, digest
-from formal_obligations import KINDS, query, conjunction, replay, replay_trace
+from formal_obligations import KINDS, query, conjunction, replay, replay_trace, precondition
 
-VERSION = "SEC023-z3-1"
+VERSION = "SEC023-z3-2"
+
+
+def solver_version():
+    try:
+        return version("z3-solver")
+    except PackageNotFoundError:
+        return "unavailable"
 
 
 def audit_plan(spec, binding, model_digest):
@@ -97,7 +105,7 @@ def prepare(root, scope, spec):
         raise ValueError("invalid timeout")
     if spec.get("approximation") not in ("EXACT", "OVER", "UNDER", "UNKNOWN"):
         raise ValueError("model approximation required")
-    prepared = dict(spec, evidence=evidence, generator=VERSION)
+    prepared = dict(spec, evidence=evidence, generator=VERSION, solverVersion=solver_version())
     if "translationManifest" in prepared:
         from formal_translation_audit import audit
         audit(prepared)  # Validate declarations before binding the model digest.
@@ -128,11 +136,11 @@ def execute(spec, obligation):
     else:
         expression = query(o["kind"], o["terms"])
         if o["kind"] == "IMPLICATION":
-            pre = solve(dict(base, kind="static", query=o["terms"]["a"]))
+            pre = solve(dict(base, kind="static", query=precondition(o["kind"], o["terms"])))
             if pre["result"] != "SAT":
                 return dict(result="BLOCKED", reason="antecedent not established; vacuity candidate", precondition=pre)
         if o["kind"] == "EFFECT_CONFLICT":
-            overlap = conjunction([o["terms"]["a"], o["terms"]["b"]])
+            overlap = precondition(o["kind"], o["terms"])
             pre = solve(dict(base, kind="static", query=overlap))
             if pre["result"] != "SAT":
                 return dict(result="BLOCKED", reason="overlap not established", precondition=pre)
@@ -166,11 +174,7 @@ def execute_static_batch(spec, obligations):
         if o["kind"] == "REPLAY" or o.get("mode") == "BMC":
             positions.append(None)
             continue
-        pre = None
-        if o["kind"] == "IMPLICATION":
-            pre = o["terms"]["a"]
-        elif o["kind"] == "EFFECT_CONFLICT":
-            pre = conjunction([o["terms"]["a"], o["terms"]["b"]])
+        pre = precondition(o["kind"], o["terms"])
         p = len(queries) if pre is not None else None
         if pre is not None:
             queries.append(pre)
@@ -242,6 +246,9 @@ def action(root, scope, operation, actor, reason, payload):
         spec = json.loads(row[0])
         if digest(spec) != dg:
             raise ValueError("formal model digest mismatch")
+        if (spec.get("generator") != VERSION or spec.get("solverVersion") != solver_version()) \
+                and operation not in ("formal-page", "formal-detail"):
+            raise ValueError("formal model engine changed; prepare and approve a new revision")
         if operation in ("formal-approve-preview", "formal-approve"):
             if actor == row[1]:
                 raise ValueError("independent reviewer required")
@@ -320,14 +327,10 @@ def action(root, scope, operation, actor, reason, payload):
                         payload["previewDigest"] != digest([binding, dg, done, "RUN"])):
                     raise ValueError("formal run preview changed")
                 pending, keys, fresh, freshkeys = [], [], [], []
-                from importlib.metadata import version, PackageNotFoundError
-                try:
-                    solver_version = version("z3-solver")
-                except PackageNotFoundError:
-                    solver_version = "unavailable"
+                engine_solver_version = solver_version()
                 for o in spec["obligations"][done:done+size]:
                     semantic = {k: v for k, v in o.items() if k not in ("id", "evidenceRefs", "origin")}
-                    key = digest([VERSION, solver_version, dg, semantic])
+                    key = digest([VERSION, engine_solver_version, dg, semantic])
                     cached = db.execute("SELECT body FROM results WHERE binding=? AND model=? AND cachekey=? LIMIT 1",
                                         (binding, dg, key)).fetchone()
                     old = json.loads(cached[0]) if cached else None
