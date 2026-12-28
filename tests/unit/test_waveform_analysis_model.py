@@ -27,6 +27,13 @@ def event(tick, bits, **kw):
     return {"signalId": "s1", "tick": tick, "value": {"kind": "logic", "bits": bits}, **kw}
 
 
+def marker_record(**kw):
+    base = {"markerId": "M1", "snapshotId": "snap1", "profile": "default", "instancePath": "top.clk", "tick": 5,
+            "sourceAnchor": "docs/61.md#L10", "sourceDigest": DIGEST, "origin": "definition", "approval": "approved"}
+    base.update(kw)
+    return base
+
+
 class WaveModel(unittest.TestCase):
     def rejects(self, check, obj):
         with self.assertRaises(ValueError):
@@ -60,6 +67,16 @@ class WaveModel(unittest.TestCase):
         del obj["quality"]
         self.rejects(m.check_binding, obj)
 
+    def test_sample_marker_keeps_identity_and_origin(self):
+        marker = marker_record()
+        self.assertIs(m.check_sample_marker(marker), marker)
+        for bad in ({"origin": "ai"}, {"approval": "approved-by-ai"}, {"tick": -1}, {"sourceDigest": "abc"},
+                    {"profile": ""}, {"extra": 1}):
+            self.rejects(m.check_sample_marker, marker_record(**bad))
+        missing = marker_record()
+        del missing["sourceAnchor"]
+        self.rejects(m.check_sample_marker, missing)
+
     def test_d01_1ns_equals_1000ps(self):
         self.assertEqual(m.ticks_to_femtoseconds(1, "1ns"), m.ticks_to_femtoseconds(1000, "1ps"))
         self.assertEqual(m.convert_tick(1, "1ns", "1ps"), Fraction(1000))
@@ -86,6 +103,8 @@ class WaveModel(unittest.TestCase):
     def test_ranges_and_gaps(self):
         ranges = [{"start": 0, "end": 10}, {"start": 20, "end": 30}, {"start": 30, "end": 40}]
         self.assertEqual(m.gaps(ranges), [{"start": 10, "end": 20}])
+        self.assertEqual(m.check_time_range({"start": 0, "end": 1}), {"start": 0, "end": 1})
+        self.rejects(m.check_time_range, {"start": 3, "end": 3})
         for bad in ([{"start": 5, "end": 5}], [{"start": 0, "end": 10}, {"start": 9, "end": 12}],
                     [{"start": 20, "end": 30}, {"start": 0, "end": 10}]):
             self.rejects(m.check_ranges, bad)
@@ -133,9 +152,17 @@ class WaveModel(unittest.TestCase):
         evs = [event(2, "1")]
         self.assertEqual(m.value_at(a, evs, "s1", 35), {"state": "unknown", "reason": "dump-gap"})
         evs = [event(2, "1"), event(22, "0")]
-        self.assertEqual(m.value_at(a, evs, "s1", 35)["tick"], 22)
+        self.assertEqual(m.value_at(a, evs, "s1", 35), {"state": "unknown", "reason": "unverified-carry"})
+        self.assertEqual(m.value_at(a, [event(2, "1"), event(32, "0")], "s1", 35)["tick"], 32)
         b = artifact(coveredRanges=[{"start": 0, "end": 10}, {"start": 10, "end": 20}])
-        self.assertEqual(m.value_at(b, [event(2, "1")], "s1", 15)["state"], "known")
+        self.assertEqual(m.value_at(b, [event(2, "1")], "s1", 15), {"state": "unknown", "reason": "unverified-carry"})
+        self.assertEqual(m.value_at(b, [event(12, "1")], "s1", 15)["state"], "known")
+
+    def test_inferred_binding_is_not_confirmed_as_rtl_source(self):
+        m.check_binding(binding(quality="inferred", rtlSignalRef="r"))
+        self.assertIsNone(m.rtl_for_signal([binding(quality="inferred", rtlSignalRef="r")], "s1"))
+        self.assertEqual(m.signals_for_rtl([binding(quality="inferred", rtlSignalRef="r")], "r"), [])
+        self.assertEqual(m.rtl_for_signal([binding(quality="exact", rtlSignalRef="r")], "s1"), "r")
 
     def test_format_and_schema_version_differences(self):
         m.check_artifact(artifact(format="some-future-format"))
@@ -146,6 +173,15 @@ class WaveModel(unittest.TestCase):
             self.rejects(m.check_artifact, artifact(**bad))
         self.rejects(m.check_event, event(1, "0", schemaVersion=2))
         self.rejects(m.check_binding, binding(profile="x"))
+
+    def test_loader_checks_each_record_kind(self):
+        from sael.source import model_loader as loader
+        self.assertEqual(loader.load_wave_candidate(artifact())["runId"], "run1")
+        self.assertEqual(loader.load_wave_candidate(binding())["waveSignalId"], "s1")
+        self.assertEqual(loader.load_wave_candidate(event(1, "0"))["tick"], 1)
+        for bad in (artifact(tickUnit="2ns"), binding(quality="high"), {"unknown": 1}):
+            with self.assertRaises(ValueError):
+                loader.load_wave_candidate(bad)
 
     def test_d06_no_cross_domain_alignment(self):
         self.assertFalse(hasattr(m, "align_domains"))

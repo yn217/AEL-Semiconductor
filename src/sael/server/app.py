@@ -4171,7 +4171,7 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=9)
                 params = dict(pairs)
-                if (len(params) != len(pairs) or set(params) - {"search", "offset", "after", "signals", "start", "end", "retry", "seekTick", "direction"}
+                if (len(params) != len(pairs) or set(params) - {"search", "offset", "after", "signals", "start", "end", "retry", "seekTick", "direction", "halfOpen"}
                         or "after" in params and ("offset" in params or "signals" in params)):
                     raise ValueError()
                 def integer(value):
@@ -4194,16 +4194,22 @@ class Handler(BaseHTTPRequestHandler):
                 if seeking:
                     found = waveform.adjacent(path, signals, tick, 1 if params["direction"] == "next" else -1)
                     return self.send(encode(dict(state="ready", tick=str(found) if found is not None else None)))
+                if params.get("halfOpen", "0") not in ("0", "1"):
+                    raise ValueError()
                 result = waveform.query(path, search=params.get("search", ""),
                     offset=integer(params.get("offset", "0")),
                     after=integer(params["after"]) if "after" in params else None, signals=signals,
-                    start=integer(params.get("start", "0")), end=integer(params.get("end", "0")))
+                    start=integer(params.get("start", "0")), end=integer(params.get("end", "0")),
+                    half_open=params.get("halfOpen") == "1")
                 if signals:
                     result["start"], result["end"] = str(result["start"]), str(result["end"])
+                    result["recordEnd"] = str(result["recordEnd"])
                     for row in result["signals"]:
                         row["changes"] = [(str(t), v) for t, v in row["changes"]]
                         if row["validBefore"] is not None:
                             row["validBefore"] = str(row["validBefore"])
+                        if row["unobservedFrom"] is not None:
+                            row["unobservedFrom"] = str(row["unobservedFrom"])
                 if not hasattr(model, "wave_runs"):
                     runs = {}
                     for run in model.by_kind["EvidenceRun"]:
