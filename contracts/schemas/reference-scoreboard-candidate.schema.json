@@ -18,7 +18,8 @@
       "type": "object",
       "additionalProperties": false,
       "required": ["id", "versionDigest", "implementationArtifactRef", "sourceAnchorRefs",
-                   "inputContract", "outputContract", "stateContract", "independenceNotes"],
+                   "inputContract", "outputContract", "stateContract", "independenceNotes",
+                   "instance", "snapshotId", "profileId", "source", "approvalState"],
       "properties": {
         "id": {"$ref": "#/$defs/text"},
         "versionDigest": {"type": "string", "pattern": "^sha256:[a-f0-9]{64}$"},
@@ -27,7 +28,12 @@
         "inputContract": {"type": "object"},
         "outputContract": {"type": "object"},
         "stateContract": {"type": "object"},
-        "independenceNotes": {"type": "object"}
+        "independenceNotes": {"type": "object"},
+        "instance": {"$ref": "#/$defs/text"},
+        "snapshotId": {"$ref": "#/$defs/text"},
+        "profileId": {"$ref": "#/$defs/text"},
+        "source": {"$ref": "#/$defs/text"},
+        "approvalState": {"$ref": "#/$defs/text"}
       }
     },
     "FieldRule": {
@@ -37,6 +43,7 @@
       "properties": {
         "fieldRef": {"$ref": "#/$defs/text"},
         "metric": {"$ref": "#/$defs/text"},
+        "format": {"enum": ["float64"]},
         "limit": {},
         "zeroReferencePolicy": {},
         "specialValuePolicy": {}

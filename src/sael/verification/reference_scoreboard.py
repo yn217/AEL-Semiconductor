@@ -7,6 +7,9 @@ import struct
 
 CLASSES = ("match", "value_mismatch", "order_violation", "extra", "duplicate", "stale_epoch", "ambiguous", "unknown")
 ORIGINS = ("spec", "approved_input")
+IDENTITY_SCOPES = ("per-id",)
+MATCHING_RULES = ("key+epoch",)
+CHAIN_KINDS = ("requirement", "acceptance", "obligation", "pattern", "checkpoint")
 
 
 def _ordered(x):
@@ -167,6 +170,9 @@ class Scoreboard:
         epoch = self.epoch if epoch is None else epoch
         ev = dict(time=time)
         self._dut_fields[id(fields)] = fields
+        if not self.policy.get("supported", True):
+            return self._emit("unknown", None, actual,
+                              [dict(field=None, status="unknown", detail="identityScope or matchingRule not supported")], ev)
         same = list(self._by_key.get((key, epoch), {}).values())
         if not same:
             self._unclaimed.setdefault((key, epoch), []).append(dict(fields))
@@ -323,10 +329,10 @@ def cross_references(entries):
     return dict(links={k: sorted(v) for k, v in links.items()}, dangling=dangling)
 
 
-def build_scoreboard_links(rows, known_anchors=None):
-    """Forward (result -> anchor/code/evidence) and backward (anchor/evidence -> results) links.
+def build_scoreboard_links(rows, known_anchors=None, known_chain=None):
+    """Forward (result -> anchor/code/evidence/chain) and backward (anchor/chain/evidence -> results) links.
 
-    When known_anchors is given, a spec anchor outside it is rejected; without it anchors are not verified.
+    When known_anchors or known_chain is given, an ID outside it is rejected; without it IDs are not verified.
     """
     fwd, back = {}, {}
     for row in rows:
@@ -342,6 +348,14 @@ def build_scoreboard_links(rows, known_anchors=None):
         for k in ("spec_anchor", "evidence"):
             if row.get(k):
                 back.setdefault(row[k], []).append(result)
+        for kind in CHAIN_KINDS:
+            link = row.get(kind)
+            if link is None:
+                continue
+            if known_chain is not None and link not in known_chain.get(kind, ()):
+                raise ValueError("unresolved %s %r" % (kind, link))
+            fwd[result][kind] = link
+            back.setdefault(link, []).append(result)
     return fwd, back
 
 
@@ -431,8 +445,9 @@ def to_runtime_policy(policy):
         if rule["fieldRef"] in rules:
             raise ValueError("duplicate fieldRef %r" % (rule["fieldRef"],))
         rules[rule["fieldRef"]] = {k: v for k, v in rule.items() if k != "fieldRef"}
+    supported = policy.get("identityScope") in IDENTITY_SCOPES and policy.get("matchingRule") in MATCHING_RULES
     return dict(orderingRule=policy.get("orderingRule"), resetRule=policy.get("resetRule"),
-                timeoutRule=policy.get("timeoutRule"), fieldRules=rules)
+                timeoutRule=policy.get("timeoutRule"), fieldRules=rules, supported=supported)
 
 
 def to_match_result(result):

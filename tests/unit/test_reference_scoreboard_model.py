@@ -12,6 +12,7 @@ MODEL = {
     "implementationArtifactRef": "art:model.py", "sourceAnchorRefs": ["anc:spec-1"],
     "inputContract": {}, "outputContract": {}, "stateContract": {},
     "independenceNotes": {"sharesRtl": False},
+    "instance": "u_dut", "snapshotId": "S1", "profileId": "P1", "source": "manual", "approvalState": "approved",
 }
 POLICY = {
     "identityScope": "per-id", "matchingRule": "key+epoch", "orderingRule": {"sameId": "ordered", "crossId": "free"},
@@ -66,6 +67,30 @@ class ReferenceScoreboardTest(unittest.TestCase):
         self.assertEqual(check_reference_scoreboard(doc(expectedTransactions=[TXN, dict(TXN, epoch=1)])), [])
         dup = dict(POLICY, fieldRules=[POLICY["fieldRules"][0]] * 2)
         self.assertTrue(check_reference_scoreboard(doc(comparisonPolicies=[dup])))
+
+    def test_same_key_epoch_with_distinct_accept_order_is_allowed(self):
+        self.assertEqual(check_reference_scoreboard(doc(expectedTransactions=[TXN, dict(TXN, acceptOrder=1)])), [])
+
+    def test_ulp_rule_needs_declared_float64_format(self):
+        ulp = {"fieldRef": "data", "metric": "ulp", "limit": 1, "format": "float64"}
+        self.assertEqual(check_reference_scoreboard(doc(comparisonPolicies=[dict(POLICY, fieldRules=[ulp])])), [])
+        bad = dict(ulp, format="float32")
+        self.assertTrue(check_reference_scoreboard(doc(comparisonPolicies=[dict(POLICY, fieldRules=[bad])])))
+        board = sb.Scoreboard(sb.to_runtime_policy(dict(POLICY, fieldRules=[ulp])))
+        board.accept("k1", {"data": 1.0}, "spec")
+        board.respond("k1", {"data": 1.0 + 2.0 ** -52})
+        board.accept("k1", {"data": 1.0}, "spec")
+        board.respond("k1", {"data": 1.0 + 2.0 ** -50})
+        self.assertEqual([r["classification"] for r in board.results], ["match", "value_mismatch"])
+
+    def test_unsupported_identity_or_matching_is_unknown(self):
+        rules = [{"fieldRef": "data", "metric": "exact"}]
+        supported = dict(POLICY, fieldRules=rules)
+        unsupported = dict(supported, identityScope="zzz", matchingRule="zzz")
+        for policy, expected in ((supported, "match"), (unsupported, "unknown")):
+            board = sb.Scoreboard(sb.to_runtime_policy(policy))
+            board.accept("k1", {"data": 1}, "spec")
+            self.assertEqual(board.respond("k1", {"data": 1}, ref="a1")["classification"], expected)
 
     def test_classification_ref_rules(self):
         only_expected = {k: v for k, v in RESULT.items() if k != "actualRef"}

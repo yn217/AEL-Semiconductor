@@ -1335,9 +1335,9 @@ def check_reference_scoreboard(obj):
         seen.add(item["id"])
     seen = set()
     for i, item in enumerate(obj.get("expectedTransactions", [])):
-        ident = (item["key"], item["epoch"])
+        ident = (item["key"], item["epoch"], item["acceptOrder"])
         if ident in seen:
-            errors.append(f"expectedTransactions/{i}: duplicate key/epoch {ident!r}")
+            errors.append(f"expectedTransactions/{i}: duplicate key/epoch/acceptOrder {ident!r}")
         seen.add(ident)
     for i, policy in enumerate(obj.get("comparisonPolicies", [])):
         names = [rule["fieldRef"] for rule in policy["fieldRules"]]

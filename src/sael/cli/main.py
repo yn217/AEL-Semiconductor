@@ -20,6 +20,8 @@ def parse(argv):
     commands.add_parser("doctor", help="check local Python dependencies without opening a project")
     csr_irq = commands.add_parser('csr-interrupt-trace', help='inspect a local read-only CSR/interrupt candidate')
     csr_irq.add_argument('candidate', help='project-relative candidate JSON')
+    ref_scoreboard = commands.add_parser('reference-scoreboard', help='read-only docs/64 scoreboard judgement from a project-relative JSON with model, rtlDigests, evidence and runner')
+    ref_scoreboard.add_argument('candidate', help='project-relative candidate JSON')
     init = commands.add_parser("init", help="create a starter project or register an existing spec/RTL pair")
     init.add_argument("--root", type=Path)
     init.add_argument("--dry-run", action="store_true")
@@ -385,6 +387,19 @@ def execute(args):
         if not isinstance(candidate, dict) or not isinstance(candidate.get('fields'), list) or not isinstance(candidate.get('steps'), list):
             raise ValueError('CSR candidate fields and steps are required')
         return csr_interrupt_trace.report(m, candidate), 0
+    if args.command == 'reference-scoreboard':
+        import sael.verification.reference_scoreboard as reference_scoreboard
+        path = loader.safe_path(m.root, args.candidate)
+        with path.open('rb') as stream:
+            raw = stream.read(1024 * 1024 + 1)
+        if len(raw) > 1024 * 1024:
+            raise ValueError('reference scoreboard candidate exceeds 1 MiB')
+        candidate = json.loads(raw.decode('utf-8-sig'))
+        if not isinstance(candidate, dict) or not isinstance(candidate.get('model'), dict):
+            raise ValueError('model object is required')
+        return reference_scoreboard.view(candidate['model'], candidate.get('rtlDigests', []),
+                                         candidate.get('evidence', []), candidate.get('runner'),
+                                         m.snapshot_id, m.profile), 0
     if args.command == "release-assess":
         import sael.core.product_release_workflow as product_release_workflow
         assessment = product_release_workflow.assess(m, args.manifest, args.reviews, args.history, args.record)
