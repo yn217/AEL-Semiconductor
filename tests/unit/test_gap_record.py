@@ -58,6 +58,18 @@ class GapRecordTest(unittest.TestCase):
         self.assertEqual(invalid_action_chains([first, dict(second, gapRevision=2)]), {"GA-2"})
         self.assertEqual(next_state(("rejected", "open"), "reopen"), ("candidate", "open"))
 
+    def test_resolution_requires_matching_current_recheck_evidence(self):
+        confirm = dict(ACTION, id='GA-1')
+        recheck = dict(ACTION, id='GA-2', previousActionId='GA-1', action='recheck',
+                       recheckSnapshotId='S', evaluationDigest='a'*64)
+        resolve = dict(recheck, id='GA-3', previousActionId='GA-2', action='resolve')
+        self.assertEqual(invalid_action_chains([resolve, recheck, confirm]), set())
+        self.assertEqual(invalid_action_chains([confirm, recheck, dict(resolve, evaluationDigest='b'*64)]), {'GA-3'})
+        self.assertEqual(invalid_action_chains([confirm, dict(recheck, recheckSnapshotId='old'), resolve]),
+                         {'GA-2', 'GA-3'})
+        self.assertIn('recheck_evidence_required', gap_action_issues(model(),
+            dict(ACTION, action='resolve'), GAP, DIGEST))
+
     def test_valid_record_and_status(self):
         self.assertEqual(gap_record_issues(model(), GAP), [])
         states = {lc: status(dict(GAP, lifecycle=lc)) for lc in ("draft", "reviewed", "approved", "deprecated")}

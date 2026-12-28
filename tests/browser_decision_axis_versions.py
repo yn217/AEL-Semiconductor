@@ -1,5 +1,6 @@
 """Verify successive axis edits and their saved differences in the Workbench."""
 from pathlib import Path
+import os
 import shutil
 import sys
 from tempfile import TemporaryDirectory
@@ -36,6 +37,28 @@ def main():
                         dialog = page.get_by_role('dialog', name='決定表の候補評価')
                         expect(dialog.locator('tbody tr').first).to_be_visible(timeout=30000)
                         editor = page.get_by_role('dialog', name='決定表のローカル候補編集')
+                        evidence = os.environ.get('SAEL_UI_EVIDENCE')
+                        if evidence:
+                            output = Path(evidence)
+                            output.mkdir(parents=True, exist_ok=True)
+                            dialog.locator('[data-edit]').click()
+                            expect(editor).to_be_visible()
+                            page.screenshot(path=str(output / 'decision-editor-dark.png'))
+                            editor.locator('[data-close]').click()
+                            dialog.locator('[data-close]').click()
+                            menu = page.locator('details:has(#theme)')
+                            if not menu.evaluate('el => el.open'):
+                                menu.locator('summary').click()
+                            page.locator('#theme').click()
+                            if menu.evaluate('el => el.open'):
+                                menu.locator('summary').click()
+                            page.locator('details:has(#decision-preview-open) > summary').click()
+                            page.locator('#decision-preview-open').click()
+                            expect(dialog.locator('tbody tr').first).to_be_visible(timeout=30000)
+                            dialog.locator('[data-edit]').click()
+                            expect(editor).to_be_visible()
+                            page.screenshot(path=str(output / 'decision-editor-light.png'))
+                            editor.locator('[data-close]').click()
                         for add in (True, False):
                             dialog.locator('[data-edit]').click()
                             partitions = editor.locator('[data-editor-form] textarea').first

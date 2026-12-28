@@ -82,7 +82,16 @@ def gap_action_issues(model, action, record, digest):
         issues.append("gap_version_mismatch")
     if action["profileId"] != record["profileId"]:
         issues.append("snapshot_or_profile")
+    if _invalid_recheck_binding(action):
+        issues.append('recheck_evidence_required')
     return issues
+
+
+def _invalid_recheck_binding(action):
+    """Resolution and recheck must name evidence from the action's snapshot."""
+    return action['action'] in ('recheck', 'resolve') and (
+        not action.get('evaluationDigest') or not action.get('recheckSnapshotId')
+        or action['recheckSnapshotId'] != action['baseSnapshotId'])
 
 
 def operation_ref(records, ref):
@@ -121,6 +130,12 @@ def invalid_action_chains(actions):
             action = by_id[current]
             path.append(current)
             prev = action['previousActionId']
+            if (_invalid_recheck_binding(action) or
+                    (action['action'] == 'resolve' and prev in by_id and
+                     (by_id[prev].get('recheckSnapshotId'), by_id[prev].get('evaluationDigest')) !=
+                     (action.get('recheckSnapshotId'), action.get('evaluationDigest')))):
+                state = None
+                break
             if prev is not None and (prev not in by_id or basis(by_id[prev]) != basis(action)):
                 state = None
                 break
@@ -166,6 +181,8 @@ def check_canonical(model, record):
                 if case and target["expectationId"] not in {e["id"] for e in case["expectations"]}:
                     model.report("REF-001", rid, "Unknown interaction expectation")
     else:
+        if _invalid_recheck_binding(record):
+            model.report('REV-002', rid, 'Current recheck evidence required')
         gap = model.ref(rid, record["gapRef"], "GapRecord")
         if gap and (gap["revision"] != record["gapRevision"] or digest(gap) != record["gapDigest"]
                     or gap["profileId"] != record["profileId"]):

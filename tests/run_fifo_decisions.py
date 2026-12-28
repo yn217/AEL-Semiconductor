@@ -41,6 +41,32 @@ DATA_ORDER = ('data-order-mutant', 'rd_data <= mem[rd_ptr];',
 COMMENT_SHIFT_LINES = '// MUT-10 comment shift\n' * 10
 CONTROL_MODES = ('baseline', 'MUT-10')
 
+# Change only the selected assertion in a temporary adapter. The expected
+# failure must identify that assertion in the simulator output.
+SVA_CONTROLS = {
+    'full-reject': ('a_full_reject', 'rst_n && full && wr_en |-> !wr_accept',
+                    'rst_n && full && wr_en |-> wr_accept'),
+    'write-hold': ('a_write_hold', 'rst_n && !wr_accept |=> $stable(wr_ptr)',
+                   'rst_n && !wr_accept |=> !$stable(wr_ptr)'),
+    'memory-hold': ('a_mem_hold', 'rst_n && !wr_accept |=> cell_value == previous_cell',
+                    'rst_n && !wr_accept |=> cell_value != previous_cell'),
+}
+
+
+def sva_control_source(source, name):
+    """Return one isolated negative control of the adapted SVA source."""
+    label, before, after = SVA_CONTROLS[name]
+    if source.count(before) != 1:
+        raise ValueError('Review SVA control against current assertion: ' + name)
+    return source.replace(before, after), label
+
+
+def sva_control_detected(label, exit_code, output):
+    """A failure from another assertion or a simulator crash is not a detection."""
+    failures = [line for line in output.splitlines() if 'Assertion failed' in line]
+    return (exit_code != 0 and bool(failures) and all(
+        re.search(r'\b' + re.escape(label) + r'\b', line) for line in failures))
+
 
 def mutation_cases(raw, *, all_mutations=False, selected=None):
     """Select isolated mutations without silently running unrelated cases."""
@@ -308,10 +334,16 @@ def execution_environment():
 
 
 def run(verilator, make, make_args=(), sva=False, mutations=False, mutation_ids=None, sva_control=False,
-        sva_coverage=False):
-    if sva_coverage and sva_control:
+        sva_coverage=False, sva_control_cases=()):
+    if sva_control and sva_control_cases:
+        raise ValueError('Choose legacy SVA control or specific SVA controls')
+    control_names = list(dict.fromkeys(sva_control_cases)) if sva_control_cases else (
+        ['full-reject'] if sva_control else [])
+    if any(name not in SVA_CONTROLS for name in control_names):
+        raise ValueError('Unknown SVA control')
+    if sva_coverage and control_names:
         raise ValueError('Run SVA coverage separately from the SVA negative control')
-    sva = sva or sva_control or sva_coverage
+    sva = sva or bool(control_names) or sva_coverage
     inputs = input_digests(sva)
     basis = decision_basis()
     from fifo_oracle_audit import audit
@@ -325,6 +357,11 @@ def run(verilator, make, make_args=(), sva=False, mutations=False, mutation_ids=
     # SVA may terminate the simulator on a mutant before the behavioral
     # checker reports its expected failure. Run the unmodified RTL only.
     cases = [('baseline', raw, None)] if sva else mutation_cases(raw, all_mutations=mutations, selected=mutation_ids)
+    controls_by_mode = {'sva-' + name + '-control': name for name in control_names}
+    if control_names:
+        # The new selectable controls always include an unmodified SVA baseline.
+        # Preserve the existing single-control invocation for recorded runs.
+        cases = ([] if sva_control else cases) + [(mode, raw, None) for mode in controls_by_mode]
     rows = json.loads(ORACLE.read_text(encoding='utf8'))['rows']
     results = []
     decision_rows = []
@@ -342,12 +379,7 @@ def run(verilator, make, make_args=(), sva=False, mutations=False, mutation_ids=
                 prepare_sva(ROOT / 'examples/sync_fifo/verif/fifo_sva.sv', sva_path, coverage=True)
             else:
                 prepare_sva(ROOT / 'examples/sync_fifo/verif/fifo_sva.sv', sva_path)
-            if sva_control:
-                text = sva_path.read_text(encoding='utf8')
-                original = 'rst_n && full && wr_en |-> !wr_accept'
-                if text.count(original) != 1:
-                    raise ValueError('Review full-reject SVA control against current assertion')
-                sva_path.write_text(text.replace(original, 'rst_n && full && wr_en |-> wr_accept'), encoding='utf8')
+        adapted_sva = sva_path.read_text(encoding='utf8') if control_names else None
         version = subprocess.run([verilator, '--version'], capture_output=True, text=True,
                                  check=True, timeout=30).stdout.strip()
         for mode, source, expected in cases:
@@ -356,10 +388,16 @@ def run(verilator, make, make_args=(), sva=False, mutations=False, mutation_ids=
             rtl = folder / 'sync_fifo.sv'
             rtl.write_text(source, encoding='utf8')
             obj = folder / 'obj'
+            compiled_sva = sva_path
+            control_label = None
+            if mode in controls_by_mode:
+                control_source, control_label = sva_control_source(adapted_sva, controls_by_mode[mode])
+                compiled_sva = folder / 'fifo_sva_verilator.sv'
+                compiled_sva.write_text(control_source, encoding='utf8')
             compile_command = [verilator, '--cc', '--exe', '--public-flat-rw', '--Mdir', str(obj),
                                '--top-module', 'sync_fifo']
             if sva:
-                compile_command.extend(['--assert', str(sva_path)])
+                compile_command.extend(['--assert', str(compiled_sva)])
             if sva_coverage:
                 compile_command.append('--coverage-user')
             compile_command.extend([str(rtl), str(base / 'fifo_decision.cpp')])
@@ -379,11 +417,11 @@ def run(verilator, make, make_args=(), sva=False, mutations=False, mutation_ids=
                 coverage_report = antecedent_coverage(coverage_path)
             output = proc.stdout + proc.stderr
             data_assessment = None
-            if mode in ('baseline', 'MUT-10', 'data-order-mutant') and not sva_control:
+            if mode in ('baseline', 'MUT-10', 'data-order-mutant'):
                 from fifo_data_order_assessment import assess as assess_data_order
                 data_assessment = assess_data_order(output)
-            if sva_control:
-                passed = proc.returncode != 0 and 'Assertion failed' in output and 'a_full_reject' in output
+            if control_label:
+                passed = sva_control_detected(control_label, proc.returncode, output)
             elif expected is None:
                 observed = decision_observations(rows, output)
                 if mode == 'baseline':
@@ -397,20 +435,24 @@ def run(verilator, make, make_args=(), sva=False, mutations=False, mutation_ids=
                 if mode == 'data-order-mutant':
                     passed = (passed and data_assessment['status'] == 'violating'
                               and data_assessment.get('signal') == 'rd_data' and data_assessment.get('cycle') == 4)
-            result = dict(mode='sva-full-reject-control' if sva_control else mode,
+            result = dict(mode=mode,
                                 commands=[*build_commands, [str(exe)]],
                                 compiledRtlSha256=sha256(source.encode('utf8')).hexdigest(),
                                 passed=passed, exitCode=proc.returncode,
                                 observations=[line for line in output.splitlines()
                                               if line.startswith(('ROW_PASS ', 'CP_PASS ', 'CASE_PASS ', 'FAIL ', '%Error'))
                                               or 'Assertion failed' in line])
+            if sva:
+                result['compiledSvaSha256'] = sha256(compiled_sva.read_bytes()).hexdigest()
             if data_assessment is not None:
                 result['dataOrderAssessment'] = data_assessment
+            if control_label:
+                result['expectedAssertion'] = control_label
             results.append(result)
     if inputs != input_digests(sva) or basis != decision_basis():
         raise ValueError('FIFO inputs changed during execution; discard this run')
     report = dict(tool=version, versionComparison=version_comparison(version), oracleAudit=oracle_audit,
-                executionEnvironment=execution_environment(), svaEnabled=sva, svaControl=sva_control, inputSha256=inputs,
+                executionEnvironment=execution_environment(), svaEnabled=sva, svaControl=bool(control_names), inputSha256=inputs,
                 decisionBasis=basis, decisionRows=decision_rows, makeArgs=list(make_args),
                 decisionScoreboard=decision_board,
                 oracleSha256=sha256(ORACLE.read_bytes()).hexdigest(),
@@ -418,6 +460,8 @@ def run(verilator, make, make_args=(), sva=False, mutations=False, mutation_ids=
                 oracleLfSha256=lf_sha256(ORACLE.read_bytes()), rtlLfSha256=lf_sha256(RTL.read_bytes()),
                 results=results,
                 passed=all(r['passed'] for r in results))
+    if sva_control_cases:
+        report['svaControlCases'] = control_names
     if sva_coverage:
         report['svaAntecedentCoverage'] = coverage_report
         report['passed'] = report['passed'] and coverage_report['passed']
@@ -508,6 +552,8 @@ def main():
     parser.add_argument('--make-arg', action='append', default=[])
     parser.add_argument('--sva', action='store_true', help='Enable adapted SVA assertions')
     parser.add_argument('--sva-control', action='store_true', help='Require the full-reject SVA negative control to fail')
+    parser.add_argument('--sva-control-case', action='append', choices=[*SVA_CONTROLS, 'all'], default=[],
+                        help='Run a normal SVA baseline and selected isolated negative controls')
     parser.add_argument('--sva-coverage', action='store_true',
                         help='Enable SVA and record separate antecedent hit counters')
     selection = parser.add_mutually_exclusive_group()
@@ -524,6 +570,8 @@ def main():
     parser.add_argument('--review-packet', type=Path,
                         help='Write the fixed expectations for independent human review (not an approval)')
     args = parser.parse_args()
+    if args.sva_control_case and (args.sva_control or args.analysis_only or args.sva_coverage):
+        parser.error('--sva-control-case cannot be combined with --sva-control, --sva-coverage or --analysis-only')
     if args.sva_coverage and (args.sva_control or args.analysis_only):
         parser.error('--sva-coverage requires a simulator run without --sva-control')
     if args.analysis_only and (args.compare or args.review_packet):
@@ -542,8 +590,9 @@ def main():
     if args.analysis_only:
         report = dict(tool=None, results=[], passed=True)
     else:
+        control_cases = (list(SVA_CONTROLS) if 'all' in args.sva_control_case else args.sva_control_case)
         report = run(args.verilator, args.make, args.make_arg, args.sva, args.mutations, args.mutation,
-                     args.sva_control, args.sva_coverage)
+                     args.sva_control, args.sva_coverage, control_cases)
         report['invocation'] = [sys.executable, *sys.argv]
     if args.analysis or args.analysis_only:
         report['analysis'] = run_analysis()
