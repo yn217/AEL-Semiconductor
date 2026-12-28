@@ -1,5 +1,5 @@
 // 68章 6.1 PatternEditor layout. Only explicit fields and explicit references are used.
-import {createEditorSession,registerPatternEditorCommands,buildReviewModel,renderReview} from './pattern-editor-commands.mjs'
+import {createEditorSession,createEditorFromCase,registerPatternEditorCommands,buildReviewModel,renderReview,validateEditorSession,setEditorTypedField} from './pattern-editor-commands.mjs'
 import {createCommandRegistry} from '../../state/command-registry.mjs'
 import {relatedPatternCandidates} from './pattern-comparison.mjs'
 import {patternHandoff} from './pattern-handoff.mjs'
@@ -69,19 +69,41 @@ export function patternFieldTargets(records,patternId,rowId,target){
       const endpoint=trace[side],other=trace[side==='from'?'to':'from']
       if(endpoint?.id!==patternId||endpoint.fieldId!==rowId||!other)continue
       const record=byId.get(other.id)
+      const explicit=new Set((trace.anchors||[]).map(a=>a.anchorId))
       const anchors=record?.kind==='Anchor'?[record]:record?.kind==='Artifact'?
-        records.filter(r=>r.kind==='Anchor'&&r.artifact===record.id):[]
+        records.filter(r=>r.kind==='Anchor'&&r.artifact===record.id&&(!explicit.size||explicit.has(r.id))):[]
       for(const anchor of anchors){
         const artifact=byId.get(anchor.artifact)
         if(!anchor.valid||!artifact)continue
         if(target==='sva'&&artifact.artifactKind!=='sva')continue
         if(target==='source'&&artifact.artifactKind==='sva')continue
         found.set(anchor.id,{id:anchor.id,path:artifact.path,span:anchor.snapshot?.span,
-          reviewState:trace.reviewState,scope:record.kind==='Artifact'?'artifact':'anchor'})
+          reviewState:trace.reviewState||UNKNOWN,scope:record.kind==='Artifact'?'artifact':'anchor'})
       }
     }
   }
   return [...found.values()]
+}
+
+// A review belongs to the registered revision. Changed rows and their changed
+// stimulus cannot inherit that review in the local draft.
+export function editorReviewMetadata(session,traces){
+  const {base,draft}=session
+  const checkers={}
+  for(const cp of draft.expected){
+    const old=base.expected.find(c=>c.id===cp.id)
+    const step=draft.stimulus.find(s=>s.id===cp.stimulusRef)
+    const oldStep=base.stimulus.find(s=>s.id===cp.stimulusRef)
+    if(JSON.stringify(cp)!==JSON.stringify(old)||JSON.stringify(step)!==JSON.stringify(oldStep)){
+      checkers[cp.id]='要再確認';continue
+    }
+    const links=traces.filter(t=>t.relation==='observed_by'&&
+      [t.from,t.to].some(e=>e?.id===draft.id&&e.fieldId===cp.id))
+    if(links.length)checkers[cp.id]=links.some(t=>t.reviewState==='approved')?'承認リンクあり':
+      links.some(t=>t.reviewState==='stale')?'要再確認':'リンク未承認'
+  }
+  const changed=JSON.stringify(base)!==JSON.stringify(draft)
+  return {approval:changed?'Draft・要確認':session.reviewState||UNKNOWN,checkers}
 }
 
 // Latest-wins gate: a late response is shown only if it answers the newest request
@@ -150,18 +172,27 @@ export function renderPatternEditor(root,model,{onJump=()=>{},onSelect=()=>{}}={
   const cps=table(['checkpoint ID','刺激参照','時点','期待','観測','義務','checker状態'],
     model.checkpoints.map(c=>[c.id,c.stimulusRef??UNKNOWN,c.timing,c.expected,c.observables.join(', '),
       c.obligationRefs.join(', '),c.checker]),'checkpoint',state,select)
-  const center=el('section');center.dataset.part='tables';center.append(steps,cps)
+  const center=el('section');center.dataset.part='tables';center.style.overflowX='auto';center.append(steps,cps)
   root.replaceChildren(header,pre,center,detail)
   return {select}
 }
 
-export function setupPatternWorkbench(button,{records,profileId,onAnchor=()=>{}}){
+export function setupPatternWorkbench(button,{records,profileId,sessionId='',snapshotId='',onAnchor=()=>{},onCase=()=>{}}){
   const dialog=el('dialog');dialog.className='decision-preview';dialog.id='pattern-workbench'
   dialog.style.cssText='width:min(1200px,94vw);max-width:94vw;max-height:90vh;overflow:auto'
   const head=el('header');head.append(el('strong','検証パタン作成'),el('button','閉じる'))
   head.lastChild.onclick=()=>dialog.close()
   const select=el('select'), status=el('p'), toolbar=el('div'), body=el('section'), edit=el('section'), review=el('section')
+  const source=el('aside'), work=el('section'), split=el('div'), typed=el('details')
+  const historyBar=el('nav'),back=el('button','戻る'),forward=el('button','進む')
+  historyBar.setAttribute('aria-label','編集履歴');historyBar.append(back,forward)
+  typed.append(el('summary','reset / domain / sample / post'))
+  source.dataset.part='source-pane';split.dataset.part='editor-split'
+  split.style.cssText='display:grid;grid-template-columns:minmax(180px,32%) minmax(0,1fr);gap:12px;align-items:start'
+  source.style.cssText='position:sticky;top:0;max-height:65vh;overflow:auto;min-width:0;border:1px solid var(--border,#888);padding:8px'
+  work.style.minWidth='0';work.append(toolbar,body,edit,typed,review);split.append(source,work)
   const reviewButton=el('button','レビュー'),download=el('button','Draft を出力')
+  const originPanel=el('section');originPanel.dataset.part='case-origin'
   const handoff=el('button','実装引継ぎを出力')
   handoff.disabled=true
   status.setAttribute('role','status')
@@ -169,9 +200,106 @@ export function setupPatternWorkbench(button,{records,profileId,onAnchor=()=>{}}
   const obligations=Object.fromEntries(records.filter(r=>r.kind==='VerificationObligation').map(r=>[r.id,r]))
   const traces=records.filter(r=>r.kind==='Trace')
   for(const p of patterns){const o=el('option',p.id+' · '+p.title);o.value=p.id;select.append(o)}
-  dialog.append(head,select,reviewButton,download,handoff,status,toolbar,body,edit,review);document.body.append(dialog)
+  dialog.append(head,select,reviewButton,download,handoff,status,originPanel,historyBar,split);document.body.append(dialog)
   let session=null, registry=null, dirty=false, currentId=null
-  const commands=['pattern.row.add','pattern.row.duplicate','pattern.row.move-up','pattern.row.move-down','pattern.row.delete']
+  const commands=['pattern.row.add','pattern.checkpoint.add','pattern.row.duplicate','pattern.row.move-up','pattern.row.move-down','pattern.row.delete','pattern.row.obligations']
+  const byId=new Map(records.map(r=>[r.id,r]))
+  let sourceRequest=null,activeSource=null,history=[],historyIndex=-1,restoring=false
+  function rememberNavigation(){
+    if(restoring||!session)return
+    if(historyIndex>=0)history[historyIndex].scroll=source.scrollTop
+    const selected=session.selected?{...session.selected}:null,anchorId=activeSource?.anchor.id??null
+    const old=history[historyIndex]
+    if(old&&JSON.stringify(old.selected)===JSON.stringify(selected)&&old.anchorId===anchorId)return
+    history=history.slice(0,historyIndex+1);history.push({selected,anchorId,scroll:source.scrollTop});historyIndex++
+    back.disabled=historyIndex<=0;forward.disabled=historyIndex>=history.length-1
+  }
+  async function restoreNavigation(index){
+    if(index<0||index>=history.length)return
+    if(historyIndex>=0)history[historyIndex].scroll=source.scrollTop
+    historyIndex=index;const entry=history[index];restoring=true
+    try{
+      session.selected=entry.selected?{...entry.selected}:null;draw()
+      const anchor=byId.get(entry.anchorId),artifact=anchor&&byId.get(anchor.artifact)
+      if(anchor&&artifact)await showSource({anchor,artifact})
+      source.scrollTop=entry.scroll
+    }finally{restoring=false;back.disabled=historyIndex<=0;forward.disabled=historyIndex>=history.length-1}
+  }
+  back.onclick=()=>restoreNavigation(historyIndex-1);forward.onclick=()=>restoreNavigation(historyIndex+1)
+  // Source references come from the selected pattern's registered requirements.
+  // They are requirement-level context unless an explicit row trace exists.
+  function sourceLinks(){
+    const links=[]
+    for(const aid of session.origin?.caseId?session.origin.sourceRefs:[]){
+      const anchor=byId.get(aid),artifact=anchor&&byId.get(anchor.artifact)
+      if(anchor?.valid&&artifact?.artifactKind==='spec')links.push({anchor,artifact,cps:[]})
+    }
+    for(const rid of session.draft.requirements||[]){
+      const req=byId.get(rid)
+      if(req?.kind!=='Requirement')continue
+      const cps=session.draft.expected.filter(c=>c.obligationRefs?.some(o=>obligations[o]?.requirementId===rid))
+      for(const aid of req.sourceAnchors||[]){
+        const anchor=byId.get(aid),artifact=anchor&&byId.get(anchor.artifact)
+        if(anchor?.valid&&artifact?.artifactKind==='spec')links.push({anchor,artifact,cps})
+      }
+    }
+    return links
+  }
+  async function showSource(link){
+    sourceRequest?.abort()
+    activeSource=link
+    const controller=new AbortController();sourceRequest=controller
+    const {anchor,artifact}=link,span=anchor.snapshot?.span
+    // Resolved spans belong to the current snapshot, including relocated anchors.
+    const hash=artifact.hash||anchor.snapshot?.contentHash||artifact.contentHash
+    const content=el('pre','原文を読み込み中…');content.style.cssText='white-space:pre-wrap;overflow-wrap:anywhere'
+    source.querySelector('[data-part="source-text"]')?.remove();content.dataset.part='source-text'
+    source.insertBefore(content,source.children[1]||null)
+    if(!hash||!span?.startLine){content.textContent='原文位置は未判定です。';return}
+    try{
+      const query=new URLSearchParams({artifact:artifact.id,hash,first:String(span.startLine),count:String(Math.min(66,Math.max(1,(span.endLine||span.startLine)-span.startLine+1)))})
+      const response=await fetch('/api/v1/source-preview?'+query,{signal:controller.signal,headers:{'X-SAEL-Session':sessionId}})
+      if(!response.ok)throw Error(response.status===409?'原文の版が変わりました。':'原文を取得できません。')
+      const data=await response.json()
+      if(!controller.signal.aborted)content.textContent=(data.rows||[]).join('\n')
+    }catch(error){if(!controller.signal.aborted)content.textContent=error.message}
+  }
+  function drawSource(){
+    sourceRequest?.abort();source.replaceChildren(el('strong','仕様原文'))
+    const links=sourceLinks()
+    if(!links.length){source.append(el('p','原文参照は未判定です。'));return}
+    for(const link of links){
+      const b=el('button',link.anchor.id+' · '+link.artifact.path);b.type='button'
+      b.onclick=()=>{showSource(link);rememberNavigation()};source.append(b)
+      for(const cp of link.cps){
+        const jump=el('button',cp.id+' へ');jump.type='button'
+        jump.onclick=()=>{view?.select('checkpoint',cp.id);session.log.push({command:'pattern.source.jump',selected:cp.id,ok:true})}
+        source.append(jump)
+      }
+    }
+    showSource(links[0])
+  }
+  let view=null
+  function drawTyped(){
+    typed.replaceChildren(el('summary','reset / domain / sample / post'))
+    for(const name of ['reset','domain','sample','post']){
+      const row=el('div'),mode=el('select'),value=el('input'),save=el('button','Draft に設定')
+      for(const [id,label] of [['none','未設定'],['free','自由記述'],['typed','型付き JSON']]){
+        const option=el('option',label);option.value=id;mode.append(option)
+      }
+      const prior=session.typedFields[name];mode.value=prior?.mode||'none'
+      value.value=prior?(prior.mode==='free'?prior.value:JSON.stringify(prior.value)):''
+      save.onclick=()=>{
+        try{
+          if(mode.value==='typed')setEditorTypedField(session,name,{typed:JSON.parse(value.value)})
+          else if(mode.value==='free')setEditorTypedField(session,name,{freeText:value.value})
+          else setEditorTypedField(session,name)
+          dirty=true;handoff.disabled=true;status.textContent='Draft の補足欄を変更しました。'
+        }catch{status.textContent='型付き値には JSON オブジェクトを指定してください。'}
+      }
+      row.append(el('span',name+' '),mode,value,save);typed.append(row)
+    }
+  }
   function external(){
     const out=[]
     for(const t of traces)for(const side of ['from','to']){
@@ -184,12 +312,19 @@ export function setupPatternWorkbench(button,{records,profileId,onAnchor=()=>{}}
     toolbar.replaceChildren()
     for(const id of commands){
       const c=registry.get(id),b=el('button',c.label);b.disabled=!c.enabledPredicate({})
-      b.onclick=async()=>{const r=await registry.run(id);if(r.result?.ok===false)status.textContent=r.result.reason}
+      b.onclick=async()=>{const r=await registry.run(id)
+        if(id==='pattern.row.obligations'&&r.result?.ok){
+          edit.replaceChildren(el('strong','関連義務'))
+          for(const o of r.result.obligations)edit.append(el('p',`${o.checkpoint} · ${o.obligation} · ${o.requirementId??UNKNOWN}`))
+        }
+        if(r.result?.ok===false)status.textContent=r.result.reason+(r.result.refs?' · '+JSON.stringify(r.result.refs):'')
+      }
       toolbar.append(b)
     }
   }
   function selectRow(sel){
     session.selected=sel;edit.replaceChildren();drawToolbar()
+    rememberNavigation()
     const row=session.draft[sel.kind==='step'?'stimulus':'expected'].find(r=>r.id===sel.id)
     if(!row)return
     const fields=sel.kind==='step'?['event','action','repeat']:['stimulusRef','timing','expected','observables','obligationRefs']
@@ -202,7 +337,21 @@ export function setupPatternWorkbench(button,{records,profileId,onAnchor=()=>{}}
           if(['observables','obligationRefs'].includes(field)){value=JSON.parse(value);if(!Array.isArray(value)||value.some(v=>typeof v!=='string'))throw Error()}
           if(field==='repeat'){value=Number(value);if(!Number.isSafeInteger(value)||value<1)throw Error()}
           if(field==='stimulusRef'&&!session.draft.stimulus.some(s=>s.id===value))throw Error()
-          row[field]=value;dirty=true;handoff.disabled=true;status.textContent='ローカル Draft を変更しました。'
+          if(field==='expected'&&(!value.trim()||/^(tbd|tbc|todo|未定|未確定)$/i.test(value.trim()))){
+            delete row.expected;session.tbd[row.id]=['expected']
+          }else{
+            row[field]=value
+            if(field==='expected')delete session.tbd[row.id]
+          }
+          const model=buildPatternEditorModel(session.draft,{profileId})
+          const tr=[...body.querySelectorAll('table[data-kind] tr[data-id]')].find(t=>t.dataset.id===sel.id&&t.closest('table').dataset.kind===sel.kind)
+          const item=(sel.kind==='step'?model.steps:model.checkpoints).find(r=>r.id===sel.id)
+          if(tr&&item){
+            const cells=sel.kind==='step'?[item.id,item.event,item.action,item.repeat??UNKNOWN,item.checkpointIds.join(', ')]:
+              [item.id,item.stimulusRef??UNKNOWN,item.timing,item.expected,item.observables.join(', '),item.obligationRefs.join(', '),item.checker]
+            cells.forEach((v,i)=>{tr.cells[i].textContent=String(v)})
+          }
+          dirty=true;handoff.disabled=true;status.textContent='ローカル Draft を変更しました。'
         }catch{status.textContent='入力形式または参照が無効です。';input.value=Array.isArray(row[field])?JSON.stringify(row[field]):String(row[field]??'')}
       }
       label.append(input);edit.append(label,el('br'))
@@ -211,8 +360,13 @@ export function setupPatternWorkbench(button,{records,profileId,onAnchor=()=>{}}
   function draw(){
     handoff.disabled=true
     review.replaceChildren();edit.replaceChildren()
-    const model=buildPatternEditorModel(session.draft,{profileId})
-    const view=renderPatternEditor(body,model,{onSelect:selectRow,onJump:r=>{
+    const model=buildPatternEditorModel(session.draft,{profileId,...editorReviewMetadata(session,traces)})
+    view=renderPatternEditor(body,model,{onSelect:selectRow,onJump:r=>{
+      if(r.target==='source'){
+        const cps=r.kind==='checkpoint'?[r.rowId]:session.draft.expected.filter(c=>c.stimulusRef===r.rowId).map(c=>c.id)
+        const links=sourceLinks().filter(l=>l.cps.some(c=>cps.includes(c.id)))
+        if(links.length){showSource(links[0]);rememberNavigation();status.textContent='関連要件の原文を表示しました。';return}
+      }
       const links=patternFieldTargets(records,currentId,r.rowId,r.target)
       status.replaceChildren()
       if(!links.length){status.textContent='このフィールドの関連先または原文位置は未解決です。';return}
@@ -220,29 +374,57 @@ export function setupPatternWorkbench(button,{records,profileId,onAnchor=()=>{}}
       for(const link of links){
         const b=el('button',link.id+' · '+(link.path||'')+' · '+link.reviewState+
           (link.scope==='artifact'?' · ファイル関連':''))
-        b.type='button';b.onclick=()=>{dialog.close();onAnchor(link.id)};status.append(b)
+        b.type='button';b.onclick=()=>{
+          const anchor=byId.get(link.id),artifact=anchor&&byId.get(anchor.artifact)
+          if(anchor&&artifact){showSource({anchor,artifact});rememberNavigation()}
+          else{dialog.close();onAnchor(link.id)}
+        };status.append(b)
       }
     }})
     if(session.selected)view.select(session.selected.kind,session.selected.id)
     drawToolbar()
   }
-  function load(){
+  let caseContext=null
+  function load(origin=null){
     const p=patterns.find(p=>p.id===select.value)
     if(!p){status.textContent='検証パタンが未登録です。';return}
-    currentId=p.id;dirty=false
-    session=createEditorSession(p,{revision:p.revision,origin:{sourceRefs:[]}})
+    currentId=p.id;dirty=!!origin;caseContext=origin
+    history=[];historyIndex=-1;activeSource=null;back.disabled=true;forward.disabled=true
+    const sourceRefs=[...new Set((p.requirements||[]).flatMap(id=>byId.get(id)?.sourceAnchors||[]))]
+    session=origin?createEditorFromCase(p,{revision:p.revision,...origin}):createEditorSession(p,{revision:p.revision,origin:{sourceRefs}})
+    originPanel.replaceChildren()
+    if(origin){
+      originPanel.append(el('strong','組合せからの Draft · '+origin.caseId+' / '+origin.expectationId),
+        el('p','原文参照 · '+origin.sourceRefs.join(', ')))
+      if(origin.observation)originPanel.append(el('p','組合せの期待候補 · '+origin.observation))
+      const back=el('button','組合せ case へ戻る');back.onclick=()=>{dialog.close();onCase(origin.caseId)};originPanel.append(back)
+      originPanel.append(el('p','上の一覧で基準パタンを選択できます。刺激と期待の対応を確認してください。'))
+    }
     registry=createCommandRegistry()
-    registerPatternEditorCommands(registry,session,{obligations,external:external(),onChange:()=>{dirty=true;draw()}})
-    status.textContent='原本は読み取り専用です。変更はローカル Draft に保持します。'
-    draw()
+    const active=session
+    async function issueCoreId(kind,issued){
+      const response=await fetch('/api/v1/pattern-editor/issue-id',{method:'POST',headers:{
+        'Content-Type':'application/json','X-SAEL-Session':sessionId,'X-SAEL-Confirm':'yes'},
+        body:JSON.stringify({snapshotId,patternId:p.id,revision:p.revision,kind,issued})})
+      if(!response.ok)throw Error(response.status===409?'版が変わりました。再読み込みしてください。':'ID を発行できません。')
+      const result=await response.json()
+      if(active!==session||result.snapshotId!==snapshotId||result.revision!==p.revision)throw Error('応答の版が一致しません。')
+      return result.id
+    }
+    registerPatternEditorCommands(registry,session,{obligations,external:external(),issueCoreId,onChange:()=>{dirty=true;draw()}})
+    status.textContent=origin?'組合せの参照を保持したローカル Draft を作成しました。':'原本は読み取り専用です。変更はローカル Draft に保持します。'
+    draw();drawSource();drawTyped();rememberNavigation()
   }
   select.onchange=()=>{
     if(dirty&&!window.confirm('現在のローカル Draft を破棄して切り替えますか？')){select.value=currentId;return}
-    load()
+    load(caseContext)
   }
   reviewButton.onclick=()=>{
     if(!session)return
     renderReview(review,buildReviewModel(session,{obligations}))
+    const diagnostics=validateEditorSession(session,{revision:session.revision,obligations,
+      requirements:new Set(records.filter(r=>r.kind==='Requirement').map(r=>r.id))})
+    review.append(el('p',diagnostics.length?'検査結果 · '+diagnostics.map(d=>d.ruleId+' '+d.id).join(' / '):'参照検査に問題はありません。'))
     const transfer=patternHandoff(session.draft,{profileId,dirty,obligations})
     handoff.disabled=!transfer.ready
     review.append(el('p',transfer.ready?'承認済み計画を実装へ引継ぎ可能です。実装と実行は未確認です。':
@@ -268,7 +450,7 @@ export function setupPatternWorkbench(button,{records,profileId,onAnchor=()=>{}}
   }
   download.onclick=()=>{
     if(!session)return
-    const url=URL.createObjectURL(new Blob([JSON.stringify({expectedRevision:session.revision,pattern:session.draft},null,2)],{type:'application/json'}))
+    const url=URL.createObjectURL(new Blob([JSON.stringify({expectedRevision:session.revision,pattern:session.draft,origin:session.origin,tbd:session.tbd,typedFields:session.typedFields,changes:buildReviewModel(session).diff},null,2)],{type:'application/json'}))
     const a=el('a');a.href=url;a.download=currentId+'-draft.json';a.click();URL.revokeObjectURL(url)
   }
   handoff.onclick=()=>{
@@ -279,4 +461,11 @@ export function setupPatternWorkbench(button,{records,profileId,onAnchor=()=>{}}
     setTimeout(()=>URL.revokeObjectURL(url),1000)
   }
   button.onclick=()=>{if(!session)load();dialog.showModal()}
+  return {openFromCase(origin){
+    if(!patterns.length)throw Error('基準にする検証パタンが未登録です。')
+    // Validate before replacing any existing draft.
+    createEditorFromCase(patterns[0],origin)
+    if(dirty&&!window.confirm('現在のローカル Draft を破棄して組合せから作成しますか？'))return false
+    load(origin);if(!dialog.open)dialog.showModal();return true
+  }}
 }

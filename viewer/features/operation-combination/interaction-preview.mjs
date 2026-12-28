@@ -264,7 +264,7 @@ export function interactionFindingView(findings,expectations,inspect){
   return box
 }
 
-export function setupInteractionPreview(button,{request,snapshot,artifactCatalog,openPattern=()=>false}){
+export function setupInteractionPreview(button,{request,snapshot,artifactCatalog,openPattern=()=>false,openPatternFromCase=()=>false}){
   const dialog=document.createElement('dialog')
   dialog.className='interaction-preview'
   dialog.setAttribute('aria-label','動作組合せ候補')
@@ -1389,6 +1389,16 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
         for(const finding of expectationFindings(data.diagnostics,e.id))panel.append(node('p',finding))
         if(!e.sourceAnchorRefs.length)panel.append(node('p','仕様根拠は未登録です。期待値を RTL から補完しません。'))
         basisLinks(panel,e.sourceAnchorRefs,e.id)
+        const refs=e.sourceAnchorRefs.filter(ref=>data.anchors[ref])
+        if(!el('draft-view').checked&&refs.length){
+          panel.append(action('この期待から検証パタン Draft を作成',async()=>{
+            try{
+              const opened=await openPatternFromCase({caseId:c.id,expectationId:e.id,sourceRefs:refs,
+                observation:e.observable+' · '+e.phase+' · '+expectationValueLabel(e.value)})
+              if(opened)dialog.close()
+            }catch(error){status.textContent=error.message}
+          }))
+        }
       }
       function basisLinks(panel,refs,expectationId){
         for(const ref of refs){
@@ -1619,6 +1629,11 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
     row=col=0;kind='same_edge';digest=null;selectedPair=null;draftRevision=null
     el('draft-view').checked=false;el('gaplist').hidden=false;dialog.showModal();matrix();gapList(null)
   }
+  return {openCase(id){
+    if(typeof id!=='string'||!/^[A-Z][A-Z0-9_-]*$/.test(id))throw Error('case ID が無効です。')
+    if(!dialog.open)dialog.showModal()
+    detail(id)
+  }}
 }
 // Keep dense timing displays in the Tab order once. Arrow keys navigate
 // between recorded expectations, skipping gaps in the timeline.
