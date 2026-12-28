@@ -1,4 +1,9 @@
 # Runtime resources included in both wheel and source distribution.
+include viewer/components/instance-comparison.mjs
+include viewer/components/original-pdf.mjs
+include viewer/features/spec-rtl/numeric-constraint-preview.mjs
+include viewer/features/waveform/eda-import.js
+include viewer/features/waveform/sta-review.js
 include contracts/LEDGER.json
 include contracts/api/combination-openapi-candidate.json
 include contracts/api/openapi.json

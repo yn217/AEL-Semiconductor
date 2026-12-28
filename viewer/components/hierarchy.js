@@ -1,3 +1,5 @@
+import {compareInstanceFields} from './instance-comparison.mjs'
+
 // Expand one module at a time. Keep source syntax and resolved definitions
 // separate from elaborated connectivity.
 export function* ancestors(id,parents){
@@ -303,29 +305,20 @@ export function setupHierarchy(panel,snapshotId,session,openSource,profileId=nul
                 head.append(element('th','項目'))
                 for(const instance of data.items)head.append(element('th',instance.path))
                 table.append(head)
-                const fields=new Map()
-                data.items.forEach((instance,index)=>{
-                  for(const [name,value] of Object.entries(instance.parameters||{})){
-                    const key='parameter '+name
-                    if(!fields.has(key))fields.set(key,Array(data.items.length).fill(null))
-                    fields.get(key)[index]=String(value)
-                  }
-                  for(const port of instance.ports||[]){
-                    const key='port width '+port.name
-                    if(!fields.has(key))fields.set(key,Array(data.items.length).fill(null))
-                    fields.get(key)[index]=port.width==null?'不明':String(port.width)
-                  }
-                })
-                for(const [name,values] of fields){
-                  const tr=element('tr'), different=new Set(values).size>1
-                  tr.append(element('th',name))
-                  for(const value of values){
-                    const cell=element('td'), label=element(different?'mark':'span',value??'未取得')
+                for(const field of compareInstanceFields(data.items)){
+                  const tr=element('tr'), heading=element('th',field.key)
+                  heading.append(element('small',' · '+({different:'既知差分',unknown:'未判定',same:'表示範囲で一致'}[field.state])+
+                    (field.hasUnknown&&field.state==='different'?' · 未取得あり':'')))
+                  tr.append(heading)
+                  for(const value of field.values){
+                    const cell=element('td'), label=element(field.state==='different'&&value.state!=='unknown'?'mark':'span',
+                      value.state==='unknown'?'不明':value.state==='absent'?'項目なし':value.text)
                     cell.append(label);tr.append(cell)
                   }
                   table.append(tr)
                 }
                 const scroll=element('div');scroll.style.overflow='auto';scroll.append(table);panel.append(scroll)
+                panel.append(element('small','差分と一致は表示中の比較ページ内の既知値に基づきます。'))
                 if(data.items.some(i=>i.portsTruncated))panel.append(element('small','一部のポートは表示上限に達しています。'))
                 if(offset){const prev=element('button','前の比較');prev.onclick=()=>show(Math.max(0,offset-8));panel.append(prev)}
                 if(data.nextOffset!=null){const next=element('button','次の比較');next.onclick=()=>show(data.nextOffset);panel.append(next)}

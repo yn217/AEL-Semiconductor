@@ -1,6 +1,7 @@
 """Viewer source layout. Public URLs: every file under its new path, plus legacy flat URLs."""
 # legacy flat file name -> new path under viewer/ (the move ledger for DIR-04)
 MOVED = {
+    "instance-comparison.mjs": "components/instance-comparison.mjs",
     "eda-adapter.mjs": "features/waveform/eda-adapter.mjs",
     "run-ledger-view.mjs": "services/run-ledger-view.mjs",
     "rtl-signal-compare.mjs": "features/spec-rtl/rtl-signal-compare.mjs",
