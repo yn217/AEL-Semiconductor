@@ -5,6 +5,14 @@ from sael.ai.ai_quality_regression import compare_runs, score
 
 
 class QualityMetricBoundaryTests(unittest.TestCase):
+    def test_failed_and_unprocessed_outputs_do_not_inflate_recall(self):
+        gold = [dict(id="C", required=[dict(id="A", role="r")])]
+        for status in ("failed", "unprocessed"):
+            result = [dict(caseId="C", status=status, candidates=[dict(anchor="A", role="r")])]
+            metrics = score(gold, result)["metrics"]
+            self.assertEqual(metrics["roleRecall"]["value"], 0)
+            self.assertEqual(metrics["unprocessedCases"], 1)
+
     def test_alternative_matching_does_not_double_count(self):
         gold = [dict(id="C", required=[dict(id="A", role="r", alternatives=["B"]),
                                        dict(id="B", role="r")])]

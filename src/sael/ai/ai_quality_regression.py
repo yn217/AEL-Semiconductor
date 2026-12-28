@@ -115,7 +115,8 @@ def score(gold_cases, results, known_ids=None):
             seen.append(res)
         if res['status'] != 'ok':
             unprocessed += 1
-        cands = res.get('candidates') or []
+        # Failed or unprocessed attempts cannot contribute successful detections.
+        cands = (res.get('candidates') or []) if res['status'] in ('ok', 'partial') else []
         required = case.get('required') or []
         forbidden = set(case.get('forbidden') or [])
         t['required'] += len(required)
