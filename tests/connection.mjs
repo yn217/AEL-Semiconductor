@@ -31,10 +31,17 @@ assert.equal(notices[0][0],changeNoticeKey)
 assert.equal(validChangeNotice(notices[0][1]),true)
 assert.deepEqual(Object.keys(JSON.parse(notices[0][1])).sort(),['nonce','version'])
 assert.equal(isPersistentRequest('/api/v1/reviews','GET'),false)
+assert.equal(isPersistentRequest('/api/v1/eda-candidate-import','POST',JSON.stringify({action:'review'})),false)
+assert.equal(isPersistentRequest('/api/v1/eda-candidate-import','POST',JSON.stringify({action:'publish',confirmed:true})),true)
+assert.equal(isPersistentRequest('/api/v1/eda-candidate-import','POST','invalid'),false)
+await request('/api/v1/eda-candidate-import',{method:'POST',body:JSON.stringify({action:'review'})})
+assert.equal(notices.length,1)
+await request('/api/v1/eda-candidate-import',{method:'POST',body:JSON.stringify({action:'publish',confirmed:true})})
+assert.equal(notices.length,2)
 assert.equal(validChangeNotice('{broken'),false)
 globalThis.fetch=async()=>({ok:false,status:409})
 await request('/api/v1/reviews',{method:'POST'})
-assert.equal(notices.length,1)
+assert.equal(notices.length,2)
 
 // An expired session invalidates pending reads and cannot be reopened by a status poll.
 let finishRead,readSignal

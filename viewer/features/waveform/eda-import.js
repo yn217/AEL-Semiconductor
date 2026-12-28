@@ -1,4 +1,5 @@
 // Review exported candidates locally before explicitly publishing a draft.
+import {request} from '../../services/connection.mjs'
 export function setupEdaImport(root,snapshot){
   root.innerHTML='<p>候補と根拠 JSON を原報告から再計算して照合します。公開後も draft のままです。</p>'+
     '<label>候補 JSON <input data-import-run type="file" accept=".json,application/json"></label>'+
@@ -19,7 +20,7 @@ export function setupEdaImport(root,snapshot){
   $('run').onchange=reset;$('summary').onchange=reset
   $('ack').onchange=enable;$('reason').oninput=enable
   async function send(body){
-    const response=await fetch('/api/v1/eda-candidate-import',{method:'POST',headers:{'Content-Type':'application/json',
+    const response=await request('/api/v1/eda-candidate-import',{method:'POST',headers:{'Content-Type':'application/json',
       'X-SAEL-Session':snapshot.session||'','X-SAEL-Confirm':'yes'},body:JSON.stringify(body)})
     const result=await response.json()
     if(!response.ok)throw Error(result.message||'照合できません。')

@@ -21,7 +21,13 @@ const persistentRoutes=new Set([
   '/api/v1/tasks/patterns/save','/api/v1/tasks/checkpoints/save','/api/v1/tasks/requirements/save',
   '/api/v1/spec-review','/api/v1/impact-evidence-review'
 ])
-export function isPersistentRequest(input,method){return method==='POST'&&typeof input==='string'&&persistentRoutes.has(input)}
+export function isPersistentRequest(input,method,body){
+  if(method!=='POST'||typeof input!=='string')return false
+  if(input==='/api/v1/eda-candidate-import'){
+    try{const data=JSON.parse(body);return data.action==='publish'&&data.confirmed===true}catch{return false}
+  }
+  return persistentRoutes.has(input)
+}
 export function validChangeNotice(raw){
   try{
     const notice=JSON.parse(raw)
@@ -63,7 +69,7 @@ export function request(input,options={}){
   return reads.read(input,options).then(response=>{
     if(revision!==permissionRevision)throw revokedError()
     if(response.status===401){revokePermission();throw revokedError()}
-    if(response.ok&&isPersistentRequest(input,method))announceChange()
+    if(response.ok&&isPersistentRequest(input,method,options.body))announceChange()
     return response
   })
 }
