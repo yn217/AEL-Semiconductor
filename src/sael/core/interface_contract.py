@@ -278,6 +278,17 @@ def _adapter_map(adapters):
     return out
 
 
+TIE_OFF_FIELDS = ("width", "value", "mode", "reservedBit", "activePolarity", "approvalRef")
+
+
+def _check_tie_off(b):
+    tie = b["tieOff"] if isinstance(b["tieOff"], dict) else {}
+    missing = [f for f in TIE_OFF_FIELDS if tie.get(f) in (None, "")]
+    if missing:
+        return _finding(b, "tieOff", UNKNOWN, "tie_off_fields_missing", missing=missing)
+    return _finding(b, "tieOff", OK, "tie_off_fields_present")
+
+
 def _check_contract(b, p, c, clauses, solver_context=None):
     guarantees = [x for x in clauses if x.get("kind") == "guarantee"
                   and x.get("endpointRef") == p.get("id")]
@@ -313,8 +324,10 @@ def evaluate_binding(binding, endpoints, clauses=(), adapters=(), solver_context
         reason = ("unconnected_declared"
                   if binding.get("unconnectedReason") or binding.get("tieOff") is not None
                   else "endpoint_unresolved")
-        return {"bindingRef": binding.get("id"), "status": UNKNOWN,
-                "findings": [_finding(binding, "endpoint", UNKNOWN, reason, missing=missing)]}
+        findings = [_finding(binding, "endpoint", UNKNOWN, reason, missing=missing)]
+        if binding.get("tieOff") is not None:
+            findings.append(_check_tie_off(binding))
+        return {"bindingRef": binding.get("id"), "status": UNKNOWN, "findings": findings}
     clauses = [x for x in clauses if x.get("endpointRef") in (p["id"], c["id"])]
     findings = [_check_direction(binding, p, c),
                 _check_width(binding, p, c, _adapter_map(adapters)),

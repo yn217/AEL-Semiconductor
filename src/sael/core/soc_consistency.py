@@ -127,6 +127,10 @@ def _connection(c, out, ctx):
                 out.append(_finding("conn.elab_mismatch", "connection", refs, "fail",
                                     f"elaboration differs: widths contract {w} vs elaboration {ew}; fields {end_diff}",
                                     anchors))
+    declared = {k.get("id") for k in c.get("connectionRefs") or []}
+    for key in sorted(set((elab or {}).get("connections") or {}) - declared):
+        out.append(_finding("conn.elab_extra", "connection", [key], "unknown",
+                            "elaboration connection not declared in contract"))
 
 
 def _transaction(c, out):
