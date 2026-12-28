@@ -4,10 +4,12 @@ Local reference implementation. It does not publish, send data externally, or
 claim independent acceptance. Secrets/caches are excluded by default.
 """
 import hashlib
+import argparse
 import json
 import os
 import shutil
 import sqlite3
+import sys
 import tempfile
 from contextlib import closing
 from pathlib import Path
@@ -341,3 +343,30 @@ def inspect_migration_release(paths, target_version, required_checks=(), externa
     required = {"databaseSet", *required_checks}
     return {"targetVersion": target_version, "databases": databases, "checks": checks,
             "requiredChecks": sorted(required), **release_decision(checks, required)}
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description="Inspect offline migration release evidence")
+    parser.add_argument("--target-version", type=int, required=True)
+    parser.add_argument("--required-check", action="append", default=[])
+    parser.add_argument("--checks", type=Path, help="JSON object of external boolean or null checks")
+    parser.add_argument("databases", type=Path, nargs="+")
+    args = parser.parse_args(argv)
+    try:
+        external = {}
+        if args.checks:
+            if args.checks.stat().st_size > 1024 * 1024:
+                raise BackupError("checks_too_large")
+            external = json.loads(args.checks.read_text(encoding="utf-8"))
+            if not isinstance(external, dict) or any(v is not None and type(v) is not bool for v in external.values()):
+                raise BackupError("invalid_checks")
+        report = inspect_migration_release(args.databases, args.target_version, args.required_check, external)
+    except (BackupError, OSError, ValueError, sqlite3.Error) as exc:
+        print(json.dumps({"error": str(exc)}), file=sys.stderr)
+        return 2
+    print(json.dumps(report, ensure_ascii=False, indent=2))
+    return {"ready": 0, "blocked": 1, "not_evaluated": 3}[report["verdict"]]
+
+
+if __name__ == "__main__":
+    sys.exit(main())

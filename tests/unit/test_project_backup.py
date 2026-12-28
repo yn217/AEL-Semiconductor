@@ -1,9 +1,12 @@
 import shutil
+import io
+import json
 import sqlite3
 import sys
 import tempfile
 import unittest
 from contextlib import closing
+from contextlib import redirect_stdout, redirect_stderr
 from pathlib import Path
 from unittest.mock import patch
 
@@ -152,6 +155,20 @@ class BackupTest(unittest.TestCase):
         self.assertEqual(report["verdict"], "blocked")
         self.assertEqual(report["databases"][1]["issues"][0]["reason"], "backup_digest_mismatch")
         self.assertEqual(pb.inspect_migration_release([], 2)["verdict"], "not_evaluated")
+
+    def test_release_cli_distinguishes_missing_review_and_invalid_checks(self):
+        a = self.tmp / "a.db"
+        mkdb(a)
+        pb.migrate_databases([a], ADD_B, 2)
+        output = io.StringIO()
+        with redirect_stdout(output):
+            status = pb.main(["--target-version", "2", "--required-check", "review", str(a)])
+        self.assertEqual(status, 3)
+        self.assertEqual(json.loads(output.getvalue())["notEvaluated"], ["review"])
+        checks = self.tmp / "checks.json"
+        checks.write_text('{"review":"pass"}', encoding="utf-8")
+        with redirect_stderr(io.StringIO()):
+            self.assertEqual(pb.main(["--target-version", "2", "--checks", str(checks), str(a)]), 2)
 
 
 if __name__ == "__main__":
