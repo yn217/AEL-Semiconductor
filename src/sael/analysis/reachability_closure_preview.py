@@ -29,6 +29,10 @@ def reach_with_closure(task, expressions, models):
         selected = {r for r in refs if isinstance(r, str)} if isinstance(refs, list) else set()
         for item in result.get("assumptions", []):
             item["used"] = item.get("reviewState") == "approved" and item.get("id") in selected
+    empty = [d for d in result.get("diagnostics", []) if d.get("code") == "INITIAL_SET_EMPTY"]
+    if empty and result["status"] == "unknown":
+        reason = "initial_undecided" if empty[0].get("undecided") else "initial_set_empty"
+        return dict(result, closureDiagnostic=reason, assumptionStatus="unknown")
     if not isinstance(task, dict) or result["status"] not in ("bounded_no_witness", "unreachable_proven_scoped"):
         return result
 
@@ -83,6 +87,7 @@ def reach_with_closure(task, expressions, models):
         for depth in range(task["bound"] + 1):
             following = set()
             for current in sorted(frontier, key=repr):
+                has_successor = False
                 for move in _combinations(input_domains):
                     for successor in _combinations(domains):
                         if not spend():
@@ -94,11 +99,14 @@ def reach_with_closure(task, expressions, models):
                             return finish("unknown", "transition_undecided")
                         if all(decisions):
                             legal_edges += 1
+                            has_successor = True
                         if all(decisions) and key(successor) not in visited:
                             if depth == task["bound"]:
                                 return finish("bounded_no_witness", "frontier_beyond_bound",
                                               frontierCount=1)
                             following.add(key(successor))
+                if not has_successor:
+                    diagnostics.append(dict(code="DEAD_END", depth=depth, state=list(current)))
             if not following:
                 if selected and not legal_edges:
                     return finish("unknown", "assumptions_allow_no_reachable_transition",
