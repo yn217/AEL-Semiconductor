@@ -288,6 +288,7 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
     const scroller=canvas.parentElement.parentElement
     const viewport=waveLaneViewport(scroller.scrollTop,scroller.clientHeight||400,
       (wave?.signals.length||0)+expectedIds.length)
+    renderSignal.retainVisible(wave?.signals.slice(viewport.first,viewport.last)||[])
     paintedViewport=viewport
     const {height,top:offset,bottom,first,last}=viewport
     const canvasHeight=bottom-offset, dpr=window.devicePixelRatio||1
@@ -600,6 +601,8 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
   },{passive:true})
   panel.onclose=()=>{
     if(scrollFrame!==null)cancelAnimationFrame(scrollFrame)
+    if(denseRedraw!==null)cancelAnimationFrame(denseRedraw)
+    denseRedraw=null;renderSignal.retainVisible([])
     scrollFrame=null;resize.reset();stopPolling()
   }
   window.addEventListener('sael:source-trace',()=>{if(panel.open)panel.close()})

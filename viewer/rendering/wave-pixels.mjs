@@ -5,7 +5,11 @@ import {yieldToEventLoop} from '../services/cooperative-yield.mjs'
 // of viewports so reversing a pan does not rescan a dense trace.
 export function createWaveRenderCache(){
   const entries=new WeakMap()
-  const pending=new WeakMap()
+  // Keep only live jobs strongly referenced. Limit concurrent reductions so a
+  // dense viewport cannot monopolize the event loop with one job per lane.
+  const pending=new Map()
+  const concurrency=4
+  let running=0
   const blockCaches=new WeakMap()
   function* indexedTransitions(signal,window,start,end,width){
     let cache=blockCaches.get(signal)
@@ -58,6 +62,39 @@ export function createWaveRenderCache(){
   }
   // Dense first-time windows are reduced cooperatively. A newer viewport
   // supersedes the old job without publishing its partial buckets.
+  function pump(){
+    for(const [signal,job] of pending){
+      if(running>=concurrency)break
+      if(job.started)continue
+      job.started=true;running++
+      prepare(signal,job).catch(()=>{
+        if(pending.get(signal)===job){pending.delete(signal);job.onReady?.(true)}
+      }).finally(()=>{running--;pump()})
+    }
+  }
+  async function prepare(signal,job){
+    const {start,end,width,window,onReady}=job
+    const work=aggregatePixelSteps(window.initial,indexedTransitions(signal,window,start,end,width),start,end,width)
+    await yieldToEventLoop()
+    let step
+    do{
+      if(pending.get(signal)!==job)return
+      step=work.next()
+      if(!step.done)await yieldToEventLoop()
+    }while(!step.done)
+    if(pending.get(signal)!==job)return
+    let cache=entries.get(signal)
+    if(!cache){cache=[];entries.set(signal,cache)}
+    cache.unshift({start,end,width,window,events:[[String(start),window.initial]],buckets:step.value})
+    if(cache.length>3)cache.pop()
+    pending.delete(signal);onReady?.()
+  }
+  // Scrolling or closing the viewer makes offscreen reductions unnecessary.
+  // Running jobs observe cancellation at their next cooperative yield.
+  render.retainVisible=signals=>{
+    const visible=new Set(signals)
+    for(const signal of pending.keys())if(!visible.has(signal))pending.delete(signal)
+  }
   render.tryRender=(signal,start,end,width,onReady)=>{
     const old=pending.get(signal)
     if(old&&(old.start!==start||old.end!==end||old.width!==width))pending.delete(signal)
@@ -66,24 +103,8 @@ export function createWaveRenderCache(){
     const window=signalEventWindow(signal,start,end)
     if(window.count<=8192||end<=start||width<1)return render(signal,start,end,width)
     if(pending.has(signal))return null
-    const job={start,end,width};pending.set(signal,job)
-    async function prepare(){
-      const work=aggregatePixelSteps(window.initial,indexedTransitions(signal,window,start,end,width),start,end,width)
-      await yieldToEventLoop()
-      let step
-      do{
-        if(pending.get(signal)!==job)return
-        step=work.next()
-        if(!step.done)await yieldToEventLoop()
-      }while(!step.done)
-      if(pending.get(signal)!==job)return
-      let cache=entries.get(signal)
-      if(!cache){cache=[];entries.set(signal,cache)}
-      cache.unshift({start,end,width,window,events:[[String(start),window.initial]],buckets:step.value})
-      if(cache.length>3)cache.pop()
-      pending.delete(signal);onReady?.()
-    }
-    prepare().catch(()=>{if(pending.get(signal)===job){pending.delete(signal);onReady?.(true)}})
+    const job={start,end,width,window,onReady,started:false};pending.set(signal,job)
+    pump()
     return null
   }
   return render

@@ -65,4 +65,22 @@ await new Promise((resolve,reject)=>{
 assert.equal(obsolete,false)
 assert.deepEqual(asyncRender.tryRender(huge,1n,20000n,10).buckets,
   wavePixels(signalEvents(huge,1n,20000n),1n,20000n,10))
+// Scrolling cancels both queued and running reductions. A retained lane
+// completes, and cancelled lanes never publish a result.
+const lanes=Array.from({length:9},()=>({...huge})), viewportCache=createWaveRenderCache()
+const published=[]
+await new Promise((resolve,reject)=>{
+  for(const lane of lanes)assert.equal(viewportCache.tryRender(lane,0n,20000n,10,failed=>{
+    if(failed){reject(Error('viewport reduction failed'));return}
+    published.push(lane)
+    if(lane===lanes[8])resolve()
+  }),null)
+  viewportCache.retainVisible([lanes[8]])
+  assert.equal(viewportCache.tryRender(lanes[8],0n,20000n,10),null)
+})
+assert.deepEqual(published,[lanes[8]])
+assert.deepEqual(viewportCache.tryRender(lanes[8],0n,20000n,10).buckets,
+  wavePixels(signalEvents(huge,0n,20000n),0n,20000n,10))
+assert.equal(viewportCache.tryRender(lanes[0],0n,20000n,10),null)
+viewportCache.retainVisible([])
 console.log('Wave pixel aggregation: PASS')
