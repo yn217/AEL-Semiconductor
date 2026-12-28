@@ -484,16 +484,20 @@ def _dft_validator():
 
 
 def _instance_cycles(instances):
-    """Ids of docs/89 Instance entries (id -> {parentRef, pathSegments}) on a parentRef cycle."""
-    bad = set()
+    """Ids whose parentRef chain reaches a cycle, in linear time."""
+    resolved = {}
     for start in instances:
-        seen, cur = set(), start
-        while cur in instances and cur not in seen:
+        if start in resolved:
+            continue
+        path, seen, cur = [], set(), start
+        while cur in instances and cur not in seen and cur not in resolved:
+            path.append(cur)
             seen.add(cur)
             cur = instances[cur].get("parentRef")
-        if cur in seen:
-            bad.add(start)
-    return bad
+        cyclic = cur in seen or resolved.get(cur, False)
+        for node in path:
+            resolved[node] = cyclic
+    return {node for node, cyclic in resolved.items() if cyclic}
 
 
 def check_dft_records(records, profile, snapshot, known_ids=None, anchor_ids=None, component_ids=None, instances=None,
