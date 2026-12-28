@@ -7,6 +7,7 @@ and never records product acceptance.
 from sael.project.resources import RESOURCE_ROOT
 import hashlib
 import json
+import os
 import re
 import subprocess
 from pathlib import Path
@@ -38,6 +39,21 @@ def load_plan_strict(text):
 
 def git_blob_sha1(data):
     return hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()
+
+
+def git_file_blob_sha1(path):
+    """Hash a checkout file with Git's blob header using bounded memory."""
+    with Path(path).open('rb') as stream:
+        before = os.fstat(stream.fileno())
+        digest = hashlib.sha1(b'blob %d\0' % before.st_size)
+        size = 0
+        for chunk in iter(lambda: stream.read(1024 * 1024), b''):
+            size += len(chunk)
+            digest.update(chunk)
+        after = os.fstat(stream.fileno())
+        if size != before.st_size or (before.st_size, before.st_mtime_ns) != (after.st_size, after.st_mtime_ns):
+            raise ValueError('checkout changed while hashing')
+        return digest.hexdigest()
 
 
 def git_tree_blobs(commit, repo=ROOT):
@@ -175,9 +191,14 @@ def validate_plan(plan, *, baseline_commit, baseline_blobs, expected_runners, ch
         if f.is_symlink() or not f.is_file():
             errors.append(f"PLN-10:checkout_not_regular_file:{p}")
             inputs_ok = False
-        elif git_blob_sha1(f.read_bytes()) != blob:
-            errors.append(f"PLN-13:checkout_blob_mismatch:{p}")
-            inputs_ok = False
+        else:
+            try:
+                matches = git_file_blob_sha1(f) == blob
+            except (OSError, ValueError):
+                matches = False
+            if not matches:
+                errors.append(f"PLN-13:checkout_blob_mismatch:{p}")
+                inputs_ok = False
     res["directInputsMatch"] = inputs_ok
 
     graph = {r["path"]: set(r["dependsOnRunners"]) for r in runners}
