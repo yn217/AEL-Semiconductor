@@ -16,6 +16,28 @@ def store():
 
 
 class Kinds(unittest.TestCase):  # SEL-T01-19, T22, T23
+    def test_composite_identity_is_scoped_and_canonical(self):
+        scope = dict(projectId="P", snapshotId="S", profileId="F",
+                     assignments=[dict(signalId="b", value=1), dict(signalId="a", value=0)])
+        a = sc.make_composite_selection("ConditionSet", scope, 1)
+        b = sc.make_composite_selection("ConditionSet", dict(scope, assignments=scope["assignments"][::-1]), 1)
+        self.assertEqual(a["stableId"], b["stableId"])
+        self.assertNotEqual(a["stableId"], sc.make_composite_selection("ConditionSet", scope, 2)["stableId"])
+        with self.assertRaises(sc.SelectionError):
+            sc.make_composite_selection("ConditionSet", dict(scope, assignments=scope["assignments"] * 2), 1)
+        with self.assertRaises(sc.SelectionError):
+            sc.make_selection("ConditionSet", "forged", scope, 1)
+
+    def test_comparison_keeps_endpoint_order_and_scope(self):
+        endpoint = dict(snapshotId="S", profileId="F", instanceId="top.u", domain="clk", stableId="a")
+        other = dict(endpoint, profileId="G")
+        scope = dict(projectId="P", snapshotId="S", profileId="F", endpoints=[endpoint, other])
+        a = sc.make_composite_selection("ComparisonSet", scope, "r1")
+        b = sc.make_composite_selection("ComparisonSet", dict(scope, endpoints=[other, endpoint]), "r1")
+        self.assertNotEqual(a["stableId"], b["stableId"])
+        with self.assertRaises(sc.SelectionError):
+            sc.make_composite_selection("ComparisonSet", dict(scope, endpoints=[endpoint, endpoint]), "r1")
+
     def test_every_kind(self):
         for k in sc.KINDS:
             self.assertEqual(sel(k)["kind"], k)

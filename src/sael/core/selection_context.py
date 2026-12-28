@@ -4,11 +4,13 @@ Pure model (no I/O, no rendering). Nothing here approves a relation; relations
 stay candidates until a separate review action.
 """
 import json
+import hashlib
 from fractions import Fraction
 
 KINDS = ("Document", "SourceOccurrence", "Requirement", "RTLAnchor", "Signal", "ConditionCell",
          "State", "Event", "Sequence", "Pattern", "Checker", "Run", "Failure", "Finding",
          "ReviewObligation", "Gate", "GraphNode", "DiagramElement")
+COMPOSITE_KINDS = ("ConditionSet", "ComparisonSet")
 SELECTION_STATES = ("selected", "null", "unresolved", "not-applicable", "stale", "forbidden")
 SYNC_MODES = ("S01", "S02", "S03", "S04", "S05")
 USER_INTERACTIONS = ("click", "keyboard", "reveal")
@@ -23,13 +25,69 @@ class SelectionError(ValueError):
 
 
 def make_selection(kind, stable_id, scope, revision, state="selected"):
-    if kind not in KINDS:
+    if kind not in KINDS + COMPOSITE_KINDS:
         raise SelectionError("unknown kind: %r" % (kind,))
     if state not in SELECTION_STATES:
         raise SelectionError("unknown state: %r" % (state,))
     if state == "selected" and (not stable_id or not scope):
         raise SelectionError("selected target needs stableId and scope")
+    if kind in COMPOSITE_KINDS and state == "selected":
+        normalized = composite_scope(kind, scope)
+        if stable_id != composite_id(kind, normalized, revision):
+            raise SelectionError("composite identity mismatch")
+        scope = normalized
     return dict(kind=kind, stableId=stable_id, scope=dict(scope or {}), revision=revision, state=state)
+
+
+def composite_scope(kind, scope):
+    if not isinstance(scope, dict):
+        raise SelectionError("composite scope required")
+    def identifier(value):
+        return isinstance(value, str) and bool(value.strip()) and len(value) <= 256
+    keys = ("projectId", "snapshotId", "profileId")
+    if any(not identifier(scope.get(k)) for k in keys):
+        raise SelectionError("complete composite scope required")
+    result = {k: scope[k] for k in keys}
+    if kind == "ConditionSet":
+        values = scope.get("assignments")
+        if not isinstance(values, list) or not 1 <= len(values) <= 256:
+            raise SelectionError("condition assignments required")
+        seen, normalized = set(), []
+        for item in values:
+            if (not isinstance(item, dict) or not identifier(item.get("signalId"))
+                    or type(item.get("value")) not in (str, int, bool)
+                    or isinstance(item["value"], str) and len(item["value"]) > 256):
+                raise SelectionError("invalid condition assignment")
+            if item["signalId"] in seen:
+                raise SelectionError("duplicate condition signal")
+            seen.add(item["signalId"])
+            normalized.append(dict(signalId=item["signalId"], value=item["value"]))
+        result["assignments"] = sorted(normalized, key=lambda x: x["signalId"])
+    elif kind == "ComparisonSet":
+        endpoints = scope.get("endpoints")
+        fields = ("snapshotId", "profileId", "instanceId", "domain", "stableId")
+        if not isinstance(endpoints, list) or not 2 <= len(endpoints) <= 32:
+            raise SelectionError("comparison endpoints required")
+        if any(not isinstance(e, dict) or any(not identifier(e.get(k)) for k in fields) for e in endpoints):
+            raise SelectionError("complete comparison endpoint required")
+        result["endpoints"] = [{k: e[k] for k in fields} for e in endpoints]
+        if len({json.dumps(e, sort_keys=True) for e in result["endpoints"]}) != len(endpoints):
+            raise SelectionError("duplicate comparison endpoint")
+    else:
+        raise SelectionError("unknown composite kind")
+    return result
+
+
+def composite_id(kind, scope, revision):
+    if not isinstance(revision, (str, int)) or isinstance(revision, bool) or revision == "":
+        raise SelectionError("composite revision required")
+    raw = json.dumps([kind, scope, revision], sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()
+
+
+def make_composite_selection(kind, scope, revision):
+    normalized = composite_scope(kind, scope)
+    return make_selection(kind, composite_id(kind, normalized, revision), normalized, revision)
 
 
 def same_target(a, b):
@@ -71,8 +129,11 @@ class SelectionStore:
             return None
         if interaction not in USER_INTERACTIONS:
             raise SelectionError("selection must come from a user interaction")
-        if target["state"] == "selected" and target["kind"] not in KINDS:
+        if target["state"] == "selected" and target["kind"] not in KINDS + COMPOSITE_KINDS:
             raise SelectionError("unknown kind")
+        if target["kind"] in COMPOSITE_KINDS:
+            target = make_selection(target["kind"], target["stableId"], target["scope"],
+                                    target["revision"], target["state"])
         self.seen_events.add(event_id)
         c = self.ctx
         if multi and c["primarySelection"] is not None:
