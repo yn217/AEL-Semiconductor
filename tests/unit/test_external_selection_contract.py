@@ -29,7 +29,9 @@ class SelectionContractTests(unittest.TestCase):
     def test_typed_range_preserves_endpoints(self):
         cap, msg, current = fixture("time_range", dict(elementId="q", coordinate=dict(
             kind="localEdge", domainRef="clk", startEdge=2, endEdge=5)))
-        result = resolve_selection(msg, current, cap, {})
+        result = resolve_selection(msg, current, cap, {"q": "local-q"})
         self.assertEqual(result["candidates"][0]["endEdge"], 5)
+        self.assertEqual(result["signalTarget"], "local-q")
+        self.assertEqual(resolve_selection(msg, current, cap, {})["status"], "missing")
         cap["coordinateKinds"] = []
         self.assertEqual(resolve_selection(msg, current, cap, {})["status"], "unsupported")

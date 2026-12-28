@@ -77,6 +77,31 @@ def _selection_key(message):
     return payload.get("elementId")
 
 
+def _slice_targets(message, mapping):
+    """A signal ID alone cannot establish a bit range or clock domain."""
+    payload = message.get("selectionPayload") or {}
+    key = _selection_key(message)
+    if not key or not isinstance(mapping, dict):
+        return dict(state="missing", candidates=[])
+    entries = mapping.get(key, [])
+    entries = entries if isinstance(entries, (list, tuple)) else [entries]
+    requested = payload.get("bitRange") or {}
+    candidates = []
+    for entry in entries:
+        if not isinstance(entry, dict) or not isinstance(entry.get("bitRange"), dict):
+            continue
+        bounds = entry["bitRange"]
+        numbers = [requested.get("lsb"), requested.get("msb"), bounds.get("lsb"), bounds.get("msb")]
+        if (any(type(v) is not int for v in numbers) or not 0 <= numbers[2] <= numbers[0] <= numbers[1] <= numbers[3]
+                or not payload.get("domainRef") or entry.get("domainRef") != payload["domainRef"]):
+            continue
+        target = entry.get("targetId")
+        if isinstance(target, str) and target and target not in candidates:
+            candidates.append(target)
+    return dict(state="resolved" if len(candidates) == 1 else "ambiguous" if candidates else "missing",
+                candidates=candidates)
+
+
 class SyncSession:
     def __init__(self, snapshot_id, profile_id, digest, manifest=None, *, active_domain=None, time_unit=None):
         self.snapshot_id, self.profile_id, self.digest = snapshot_id, profile_id, digest
@@ -85,6 +110,7 @@ class SyncSession:
         self.online = True
         self.follow = False
         self.mapping_approved = False
+        self._approved_mapping = None
         self.overlay = None        # last shown overlay; kept across disconnect
         self._epoch = itertools.count(1)
         self.selection_epoch = 0
@@ -105,12 +131,42 @@ class SyncSession:
     def _context(self):
         return self.snapshot_id, self.profile_id, self.digest, self.selection_epoch
 
+    def approve_mapping(self, artifact_ref, mapping, manifest=None):
+        """Pin approval to the exact artifact, project scope and mapping content."""
+        if (not artifact_version_matches(artifact_ref, self.profile_id, self.digest)
+                or not artifact_ref.get("toolId") or not artifact_ref.get("artifactId")
+                or not self.snapshot_id or not isinstance(mapping, dict)):
+            raise ValueError("Current artifact and mapping required")
+        manifest = manifest or self.manifest
+        if (not isinstance(manifest, dict) or manifest.get("toolId") != artifact_ref["toolId"]
+                or not manifest.get("toolVersion") or not manifest.get("contractVersion")):
+            raise ValueError("Current capability manifest required")
+        self._approved_mapping = (self.snapshot_id, self.profile_id, deepcopy(artifact_ref), digest(mapping),
+                                  digest(manifest))
+        self.mapping_approved = True
+
+    def _mapping_allowed(self, message, mapping, manifest=None):
+        if self.mapping_approved is not True:
+            return False
+        if message.get("type") != "SelectionMessage" and self._approved_mapping is None:
+            return True  # Legacy callers provide the approval flag directly.
+        manifest = manifest or self.manifest
+        if not isinstance(manifest, dict):
+            return False
+        return self._approved_mapping == (self.snapshot_id, self.profile_id,
+                                          message.get("artifactRef"), digest(mapping), digest(manifest))
+
     def _offer_choices(self, candidates, targets=None):
         self._choices = list(candidates)
         self._choice_context = self._context()
         self._choice_targets = dict(targets or {})
 
     def _resolve_message(self, message, id_map, manifest):
+        if message.get("type") == "SelectionMessage" and message.get("selectionKind") == "signal_slice":
+            ref = message.get("artifactRef")
+            if not artifact_version_matches(ref, self.profile_id, self.digest):
+                return dict(state="stale", candidates=[])
+            return _slice_targets(message, id_map)
         if message.get("selectionKind") == "time_range":
             payload = message.get("selectionPayload") or {}
             if not isinstance(payload, dict):
@@ -224,7 +280,8 @@ class SyncSession:
                 if resolved["state"] == "ambiguous":
                     self._offer_choices(resolved["candidates"], resolved.get("targets"))
                 return stop(resolved["state"], candidates=resolved["candidates"])
-            if not may_auto_follow(self.follow, *context[:2], artifact, *context, self.mapping_approved):
+            if not may_auto_follow(self.follow, *context[:2], artifact, *context,
+                                   self._mapping_allowed(message, id_map, capability)):
                 return stop("resolved", candidates=resolved["candidates"], needsUserAction=True)
             # Remember the epoch before making the request. A later response cannot replace it.
             if token in self._emitted:
@@ -292,7 +349,8 @@ class SyncSession:
         out = {"state": r["state"], "candidates": r["candidates"], "fire": False, "overlay": self.overlay}
         if r["state"] == "resolved":
             if may_auto_follow(self.follow, msg.get("snapshotId"), msg.get("profileId"), ref,
-                                          self.snapshot_id, self.profile_id, self.digest, self.mapping_approved):
+                                          self.snapshot_id, self.profile_id, self.digest,
+                                          self._mapping_allowed(msg, id_map)):
                 self.overlay = {"target": r["candidates"][0], "cause": "programmatic"}
                 if msg.get("type") == "SelectionMessage":
                     self.overlay["selectionPayload"] = deepcopy(msg.get("selectionPayload"))
@@ -313,6 +371,18 @@ class SyncSession:
 
 def digest(value):
     return "sha256:" + hashlib.sha256(json.dumps(value, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+
+
+def mapping_approval(snapshot_id, profile_id, artifact_ref, mapping, manifest):
+    """Create a receipt after explicit user approval of this exact mapping."""
+    if (not snapshot_id or not isinstance(mapping, dict) or not isinstance(artifact_ref, dict)
+            or not artifact_ref.get("toolId") or not artifact_ref.get("artifactId")
+            or artifact_ref.get("profileId") != profile_id or not artifact_ref.get("revisionDigest")
+            or not isinstance(manifest, dict) or manifest.get("toolId") != artifact_ref["toolId"]
+            or not manifest.get("toolVersion") or not manifest.get("contractVersion")):
+        raise ValueError("Complete artifact identity and mapping required")
+    return dict(snapshotId=snapshot_id, profileId=profile_id, artifactRef=deepcopy(artifact_ref),
+                mappingDigest=digest(mapping), capabilityDigest=digest(manifest))
 
 
 def _resolve_elements(message, current, elements):
@@ -416,6 +486,11 @@ def resolve_selection(message, current, elements, mapping=None, follow=None):
         else:
             return stop("unsupported")
         candidates = [target]
+    elif kind == "signal_slice" and message.get("type") == "SelectionMessage":
+        resolved = _slice_targets(message, mapping)
+        if resolved["state"] != "resolved":
+            return dict(result, status=resolved["state"], candidates=resolved["candidates"])
+        candidates = resolved["candidates"]
     else:
         path = payload.get("path", payload.get("pathSegments"))
         key = "/".join(path) if isinstance(path, list) and all(isinstance(p, str) for p in path) else path
@@ -430,7 +505,14 @@ def resolve_selection(message, current, elements, mapping=None, follow=None):
         return dict(result, status="ambiguous", candidates=candidates)
     echo = (message.get("cause") == "programmatic" or
             message.get("correlationToken") in current.get("seenTokens", []))
-    reveal = bool(follow is True and current.get("mappingApproved") is True and not echo)
+    approved = current.get("mappingApproved") is True
+    if message.get("type") == "SelectionMessage":
+        try:
+            approved = approved and current.get("mappingApproval") == mapping_approval(
+                current.get("snapshotId"), current.get("profileId"), ref, mapping, manifest)
+        except ValueError:
+            approved = False
+    reveal = bool(follow is True and approved and not echo)
     if message.get("type") == "SelectionMessage":
         result["selectionPayload"] = payload
     return dict(result, status="resolved", candidates=candidates, autoReveal=reveal, emitted=reveal)

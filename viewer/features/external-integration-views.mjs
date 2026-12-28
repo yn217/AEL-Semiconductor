@@ -26,6 +26,7 @@ export function mountExternalViews(root, {request, getContext}) {
   const diagramId = input('登録済み図 ID'), ids = input('強調する要素 ID', 'カンマ区切り')
   root.append(status, diagram)
   let drawing = null, disposed = false, serial = 0
+  diagramId.addEventListener('input', () => { serial++ })
   async function json(path, options = {}) {
     const ctx = getContext()
     const response = await request(path, {...options, headers: {...options.headers, 'X-SAEL-Session': ctx.session || ''}})
@@ -37,7 +38,8 @@ export function mountExternalViews(root, {request, getContext}) {
     try {
       if (!id) throw Error('図 ID を指定してください。')
       const data = await json('/api/v1/diagram/' + ctx.snapshotId + '/' + encodeURIComponent(id))
-      if (disposed || n !== serial || getContext().snapshotId !== ctx.snapshotId) return
+      if (disposed || n !== serial || getContext().snapshotId !== ctx.snapshotId ||
+          getContext().profileId !== ctx.profileId) return
       const parsed = new DOMParser().parseFromString(data.svg, 'image/svg+xml'), svg = parsed.documentElement
       if (svg.localName !== 'svg' || svg.namespaceURI !== 'http://www.w3.org/2000/svg') throw Error('図を解析できません。')
       diagram.replaceChildren()
@@ -79,13 +81,19 @@ export function mountExternalViews(root, {request, getContext}) {
   const bindingLabel = el('label', '版固定の timing binding JSON '), binding = el('textarea')
   bindingLabel.append(binding); root.append(bindingLabel, timing)
   const drafts = []
+  const current = ctx => getContext().snapshotId === ctx.snapshotId && getContext().profileId === ctx.profileId
+  for (const field of [waveId, domain, signal, first, last, binding])
+    field.addEventListener('input', () => { serial++ })
   button('期待値を下書きに追加', () => {
     try {
+      const ctx = getContext()
+      if (!ctx.snapshotId || !ctx.profileId) throw Error('現行の snapshot と profile が必要です。')
       const draft = timingDraft({signalId: signal.value.trim(), domainId: domain.value.trim(), cycle: first.value, value:value.value, series:'expected'})
-      drafts.push(draft)
+      drafts.push({...draft, snapshotId:ctx.snapshotId, profileId:ctx.profileId})
       const row = el('p', '期待 · ' + draft.domainId + ' / ' + draft.signalId + ' cycle ' + draft.cycle + ' = ' + draft.value + ' ')
       const remove = el('button', '削除'); remove.type = 'button'
-      remove.onclick = () => { drafts.splice(drafts.indexOf(draft), 1); row.remove() }
+      const stored = drafts[drafts.length - 1]
+      remove.onclick = () => { const i = drafts.indexOf(stored); if (i >= 0) drafts.splice(i, 1); row.remove() }
       row.append(remove); timing.append(row)
     } catch (error) { status.textContent = error.message }
   })
@@ -96,13 +104,17 @@ export function mountExternalViews(root, {request, getContext}) {
       const req = {timingId:b.timingId, revision:b.sourceRevision, contentHash:b.contentHash,
         signalIds:[signal.value.trim()], domainId:domain.value.trim(), cycleStart:Number(first.value), cycleEnd:Number(last.value)}
       if (!waveId.value.trim() || !first.value || !last.value) throw Error('VCD と cycle 範囲を指定してください。')
+      if (!/^\d+$/.test(first.value) || !/^\d+$/.test(last.value) ||
+          !Number.isSafeInteger(req.cycleStart) || !Number.isSafeInteger(req.cycleEnd) ||
+          req.cycleEnd < req.cycleStart || !req.domainId || !req.signalIds[0])
+        throw Error('信号、domain、有効な cycle 範囲を指定してください。')
       const result = await json('/api/v1/waveform/timing-binding', {method:'POST', headers:{'Content-Type':'application/json'},
         body:JSON.stringify({snapshotId:ctx.snapshotId, artifactId:waveId.value.trim(), binding:b, request:req})})
-      if (disposed || n !== serial || getContext().snapshotId !== ctx.snapshotId) return
+      if (disposed || n !== serial || !current(ctx)) return
       if (result.status !== 'ok') { status.textContent = '取得状態 ' + (result.status || result.state); return }
       const q = new URLSearchParams({signals:result.signals.map(s => s.waveSignalId).join(','), start:result.start, end:result.end})
       const wave = await json('/api/v1/waveform/' + ctx.snapshotId + '/' + encodeURIComponent(waveId.value.trim()) + '?' + q)
-      if (disposed || n !== serial || getContext().snapshotId !== ctx.snapshotId) return
+      if (disposed || n !== serial || !current(ctx)) return
       if (wave.state !== 'ready') { status.textContent = '波形索引 ' + wave.state; return }
       for (const row of wave.signals || []) timing.append(el('p', '実測 · ' + result.domainId + ' / ' + row.name +
         ' · tick ' + result.start + '–' + result.end + ' · ' + JSON.stringify(row.changes)))
