@@ -28,6 +28,23 @@ def task(**changes):
 
 
 class SolverTaskAdapterTests(unittest.TestCase):
+    def test_referenced_bounded_transition_is_scope_checked(self):
+        exprs = {"initial": op("eq", var("x"), lit(U8, 0)),
+                 "step": op("eq", var("next.x"), lit(U8, 1)),
+                 "target": op("eq", var("x"), lit(U8, 1))}
+        transition = dict(snapshotId="SNAP-1", profileId="P-1", stateRefs=["x"],
+                          initialExprRef="initial", transitionExprRef="step")
+        models = {"model-1": dict(snapshotId="SNAP-1", profileId="P-1", types={"x": U8},
+                                  domain=lit(BOOL, True), transitionModels={"T": transition})}
+        request = task(kind="reachability", queryExprRef="target", transitionModelRef="T", bound=1)
+        result = execute_reference(request, exprs, models)
+        self.assertEqual((result["status"], result["depth"]), ("sat", 1), result)
+        transition["profileId"] = "other"
+        self.assertEqual(execute_reference(request, exprs, models)["diagnostics"], ["TRANSITION_SCOPE_MISMATCH"])
+        transition["profileId"] = "P-1"
+        del exprs["step"]
+        self.assertEqual(execute_reference(request, exprs, models)["diagnostics"], ["TRANSITION_EXPRESSION_UNRESOLVED"])
+
     def test_sat_and_bounded_dead_end(self):
         result = execute(task())
         self.assertEqual(result["status"], "sat", result)

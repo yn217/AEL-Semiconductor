@@ -136,15 +136,35 @@ def execute_reference(task, exprs, models, solve=backend.solve):
         return _rejected(task, "MODEL_UNRESOLVED")
     if model.get("snapshotId") != task.get("snapshotId") or model.get("profileId") != task.get("profileId"):
         return _rejected(task, "MODEL_SCOPE_MISMATCH")
+    if "domain" not in model or not isinstance(model.get("types"), dict):
+        return _rejected(task, "MODEL_DOMAIN_OR_TYPES_UNDEFINED")
     kind = task.get("kind")
-    if kind not in REFERENCE_ARITY and kind != "gap":
+    bounded = kind in ("reachability", "invariant_bounded")
+    if kind not in REFERENCE_ARITY and kind != "gap" and not bounded:
         return _rejected(task, "REFERENCE_KIND_UNSUPPORTED")
     refs = task.get("queryExprRef")
     refs = refs if isinstance(refs, list) else [refs]
     if any(r not in exprs for r in refs):
         return _rejected(task, "QUERY_UNRESOLVED")
     queries = [exprs[r] for r in refs]
-    if kind == "gap":
+    transition = None
+    if bounded:
+        if len(queries) != 1:
+            return _rejected(task, "QUERY_ARITY_MISMATCH")
+        transitions = model.get("transitionModels")
+        transition = transitions.get(task.get("transitionModelRef")) if isinstance(transitions, dict) else None
+        if not isinstance(transition, dict):
+            return _rejected(task, "TRANSITION_MODEL_UNRESOLVED")
+        if transition.get("snapshotId") != task.get("snapshotId") or transition.get("profileId") != task.get("profileId"):
+            return _rejected(task, "TRANSITION_SCOPE_MISMATCH")
+        state = transition.get("stateRefs")
+        if (not isinstance(state, list) or not state or any(not isinstance(n, str) for n in state)
+                or len(set(state)) != len(state) or any(n not in model.get("types", {}) for n in state)):
+            return _rejected(task, "TRANSITION_STATE_UNDEFINED")
+        if transition.get("initialExprRef") not in exprs or transition.get("transitionExprRef") not in exprs:
+            return _rejected(task, "TRANSITION_EXPRESSION_UNRESOLVED")
+        terms = {}
+    elif kind == "gap":
         terms = dict(guards=queries)
     elif len(queries) != REFERENCE_ARITY[kind]:
         return _rejected(task, "QUERY_ARITY_MISMATCH")
@@ -156,10 +176,11 @@ def execute_reference(task, exprs, models, solve=backend.solve):
     if not isinstance(assumptions, list) or any(
             not isinstance(a, dict) or a.get("exprRef") not in exprs for a in assumptions):
         return _rejected(task, "ASSUMPTION_UNRESOLVED")
-    if "domain" not in model or not isinstance(model.get("types"), dict):
-        return _rejected(task, "MODEL_DOMAIN_OR_TYPES_UNDEFINED")
     inline = dict(task, assumptions=[dict(a, expression=exprs[a["exprRef"]]) for a in assumptions],
                   types=model["types"], domain=model["domain"], terms=terms)
+    if bounded:
+        inline.update(target=queries[0], transitionModel=dict(state=transition["stateRefs"],
+            initial=exprs[transition["initialExprRef"]], transition=exprs[transition["transitionExprRef"]]))
     return execute(inline, solve=solve)
 
 
