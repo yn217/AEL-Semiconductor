@@ -24,7 +24,10 @@ def need_fixture_product(tc, what):
 
 
 def contract():
-    return {"topRef": "sael_eval_soc", "profileRef": "P1",
+    # This isolated two-instance control declares no address, interrupt, power,
+    # transaction or performance records. Omission would mean unexamined data.
+    return {"topRef": "sael_eval_soc", "profileRef": "P1", "addressSpaceRefs": [],
+        "interruptRoutes": [], "transactionRefs": [], "powerRefs": [], "performanceBudgets": [],
         "ipBindings": [{"instanceRef": "u_dma", "definitionRef": "dma", "versionDigest": "d1", "profileRef": "P1"},
                        {"instanceRef": "u_arb", "definitionRef": "axi_write_arbiter", "versionDigest": "d2", "profileRef": "P1"}],
         "connectionRefs": [{"id": "c1", "from": {"instanceRef": "u_dma", "width": 32, "direction": "out", "resetDomain": "rd"},
