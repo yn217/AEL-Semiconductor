@@ -3,6 +3,7 @@ Causality is never confirmed here: candidates stay reviewState "candidate" until
 from collections import deque
 import hashlib
 import json
+from pathlib import Path
 
 CLASSES = ("rtl", "verification_env", "spec_ambiguity", "config", "infra", "undetermined")
 UNKNOWN = "unknown"
@@ -323,3 +324,36 @@ def view_for(root, target_profile=None, target_snapshot=None):
     except (KeyError, ValueError) as error:
         return dict(meta, status="invalid", reason=str(error))
     return dict(meta, status="ok", **view)
+
+
+def project_view(project, snapshot_id, profile_id):
+    """Read a registered project analysis. No simulator or external tool is invoked."""
+    from sael.source.model_loader import safe_path
+    from sael.source.preview_file import read_preview
+    path = safe_path(Path(project), "analysis/failure-analysis.json")
+    base = dict(snapshotId=snapshot_id, profileId=profile_id)
+    if not path.is_file():
+        return dict(base, status="unknown", reason="analysis_not_registered")
+    try:
+        raw, digest = read_preview(path)
+        data = json.loads(raw)
+        if data.get("kind") != "failure-analysis-candidate":
+            raise ValueError("invalid kind")
+        session, run = data["session"], data["run"]
+        ok, reasons = check_freshness(dict(session, snapshotId=snapshot_id, profileId=profile_id), run)
+        if session.get("snapshotId") != snapshot_id or session.get("profileId") != profile_id:
+            return dict(base, status="rejected", reason="session_scope_mismatch")
+        if not ok:
+            return dict(base, status="rejected", reason=",".join(reasons))
+        if not isinstance(data["failures"], list) or not isinstance(data["mismatches"], list) or not isinstance(data["candidates"], list):
+            raise ValueError("invalid records")
+        # The file is a single pinned run. Reject conflicting record scopes and preserve history separately.
+        for record in data["failures"] + data["mismatches"] + data["candidates"]:
+            if not isinstance(record, dict):
+                raise ValueError("invalid record")
+            if any(k in record and record[k] != session[k] for k in ("snapshotId", "profileId")):
+                raise ValueError("record scope mismatch")
+        view = build_view(session, data["failures"], data["mismatches"], data["candidates"])
+        return dict(base, **view, status="ok", source="analysis/failure-analysis.json", sourceDigest=digest)
+    except (OSError, ValueError, TypeError, KeyError, AttributeError):
+        return dict(base, status="rejected", reason="invalid_analysis")

@@ -136,5 +136,16 @@ class AuthoringTest(unittest.TestCase):
         self.assertEqual(r["decision"]["status"], "open")
 
 
+class CrossReferencePinTest(unittest.TestCase):
+    def test_pins_follow_target_draft_digest(self):
+        drafts = {"scope": {"id": "D1"}, "interface": {"id": "D2"}}
+        resolution = a.resolve_cross_references({"scope": ["interface", "normal"]})
+        pins = a.pin_cross_references(resolution, drafts)
+        self.assertEqual(list(pins), ["scope->interface"])
+        self.assertEqual(a.stale_references(pins, drafts), [])
+        self.assertEqual(a.stale_references(pins, dict(drafts, interface={"id": "D2", "x": 1})), ["scope->interface"])
+        self.assertEqual(a.stale_references(pins, {"scope": {"id": "D1"}}), ["scope->interface"])
+
+
 if __name__ == "__main__":
     unittest.main()

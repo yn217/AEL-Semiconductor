@@ -37,3 +37,8 @@ class RegressionGuards(unittest.TestCase):
         status, code, out, truncated = rm.run_invocation(inv)
         self.assertEqual((status, code, len(out), truncated), ('completed', 0, 16, True))
         self.assertEqual(rm.classify(dict(executionStatus='completed', exitCode=1), True, ['pass']), 'unknown')
+
+
+class UnknownStatusGuard(unittest.TestCase):
+    def test_unknown_status_cannot_pass(self):
+        self.assertEqual(rm.classify(dict(executionStatus="unrecognized", exitCode=0), True, ["pass"]), "unknown")

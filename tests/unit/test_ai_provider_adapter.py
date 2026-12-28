@@ -7,6 +7,7 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "tests"))
 
 from ai_provider_adapter import Policy, check_send, log_record, policy_from_dict, sanitize_request
 from provider_test_policy import work_policy
@@ -91,6 +92,11 @@ class UndeterminedTests(unittest.TestCase):
         d = check_send(pol(allowExternal=False), REMOTE, MAN, NOW)
         self.assertEqual(d["undetermined"], [])
 
+    def test_missing_approval_ref_is_undetermined_and_blocks(self):
+        d = check_send(pol(approvalRef=None), REMOTE, MAN, NOW)
+        self.assertEqual(d["undetermined"], ["approval-unknown"])
+        self.assertEqual(d["status"], "blocked")
+
     def test_expiry_unknown_is_undetermined(self):
         self.assertEqual(check_send(pol(expiresAt="x"), REMOTE, MAN, NOW)["undetermined"], ["expiry-unknown"])
 
@@ -130,6 +136,10 @@ class AdapterIntegrationTests(unittest.TestCase):
                               start_line=1, end_line=1, digest="a" * 64)
         self.assignment = SimpleNamespace(preamble=b'{"requirements": []}', contexts=((ref, b"rtl-text"),),
                                           input_digest="b" * 64)
+
+    def assignment_with_preamble(self, preamble):
+        return SimpleNamespace(preamble=preamble, contexts=self.assignment.contexts,
+                               input_digest=self.assignment.input_digest)
 
     def send_policy(self, **kw):
         data = {"id": "POL", "allowedProviderIds": ["ASTRA"], "allowedArtifactIds": ["ART-RTL"],
@@ -181,6 +191,35 @@ class AdapterIntegrationTests(unittest.TestCase):
                 patch("providers.ai_provider_adapter.sanitize_request", side_effect=inject):
             with self.assertRaises(ValueError):
                 ad.generate(self.task, self.assignment)
+        opened.assert_not_called()
+
+    def test_spec_anchor_artifact_outside_policy_blocks_before_network(self):
+        ad = self.adapter(send_policy=self.send_policy(), enforce_send_policy=True)
+        assignment = self.assignment_with_preamble(
+            b'{"requirements": [{"sourceAnchors": [{"artifactId": "ART-SPEC"}]}]}')
+        with patch.dict("os.environ", {"K_TEST": "sk-SECRETKEY123"}), patch("providers._open_provider") as opened:
+            with self.assertRaises(self.sc.SendDenied) as caught:
+                ad.generate(self.task, assignment)
+        self.assertIn("artifact-not-allowed", caught.exception.reasons)
+        opened.assert_not_called()
+
+    def test_spec_anchor_inside_policy_is_checked_and_sent(self):
+        ad = self.adapter(send_policy=self.send_policy(allowedArtifactIds=["ART-RTL", "ART-SPEC"]),
+                          enforce_send_policy=True)
+        assignment = self.assignment_with_preamble(
+            b'{"requirements": [{"sourceAnchors": [{"artifactId": "ART-SPEC"}]}]}')
+        with patch.dict("os.environ", {"K_TEST": "sk-SECRETKEY123"}), \
+                patch("providers._open_provider", side_effect=OSError("stop")) as opened:
+            with self.assertRaises(RuntimeError):
+                ad.generate(self.task, assignment)
+        opened.assert_called_once()
+
+    def test_missing_send_policy_blocks_before_network(self):
+        ad = self.adapter()
+        with patch.dict("os.environ", {"K_TEST": "sk-SECRETKEY123"}), patch("providers._open_provider") as opened:
+            with self.assertRaises(self.sc.SendDenied) as caught:
+                ad.generate(self.task, self.assignment)
+        self.assertEqual(caught.exception.reasons, ("no-policy",))
         opened.assert_not_called()
 
 

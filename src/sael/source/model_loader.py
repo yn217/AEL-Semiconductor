@@ -696,6 +696,37 @@ def load_uvm_environment_candidate(obj, *, snapshot_id=None, profile_id=None):
     return uvm_environment_model.load_candidate(obj, snapshot_id=snapshot_id, profile_id=profile_id)
 
 
+AI_SPEC_AUTHORING_TYPES = ("AuthoringPlan", "ChapterDraft", "RequirementCandidate", "DecisionItem")
+
+
+@lru_cache(maxsize=1)
+def ai_spec_authoring_validators():
+    from jsonschema import Draft202012Validator
+    schema = read_object(RESOURCE_ROOT / "contracts" / "schemas" / "ai-spec-authoring-candidate.schema.json")
+    return {name: Draft202012Validator({"$ref": "#/$defs/" + name, "$defs": schema["$defs"]})
+            for name in AI_SPEC_AUTHORING_TYPES}
+
+
+def load_ai_spec_authoring_candidate(obj, type_name, *, snapshot_id=None, profile_id=None):
+    """Check a docs/79 7.1 candidate object by type name; raises ValueError. Nothing is filled or confirmed."""
+    from sael.ai import ai_spec_authoring as authoring
+    validator = ai_spec_authoring_validators().get(type_name)
+    if validator is None:
+        raise ValueError(f"unknown ai spec authoring type: {type_name!r}")
+    error = next(validator.iter_errors(obj), None)
+    if error:
+        raise ValueError(f"{error.json_path}: {error.message[:240]}")
+    checks = {"AuthoringPlan": authoring.validate_plan, "ChapterDraft": authoring.validate_chapter_draft,
+              "RequirementCandidate": authoring.validate_requirement_candidate,
+              "DecisionItem": authoring.validate_decision}
+    errors = checks[type_name](obj)
+    if type_name == "AuthoringPlan" and snapshot_id is not None and profile_id is not None:
+        errors += authoring.plan_mismatches(obj, snapshot_id=snapshot_id, profile_id=profile_id)
+    if errors:
+        raise ValueError("; ".join(errors[:10]))
+    return obj
+
+
 EXTERNAL_SELECTION_KINDS = ("instance", "port", "net", "signal_slice", "time_range", "diagram_element")
 
 

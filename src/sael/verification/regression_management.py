@@ -136,7 +136,9 @@ def run_invocation(inv):
 
 def classify(attempt, compile_ok=None, checkpoints=None):
     """Separate categories; verification result is derived from checkpoint results only."""
-    st = attempt["executionStatus"]
+    st = attempt.get("executionStatus")
+    if st not in STATUSES:
+        return "unknown"
     if st in ("queued", "running", "canceled", "not_run"):
         return st
     if st == "timeout":

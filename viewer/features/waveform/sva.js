@@ -59,9 +59,21 @@ export function setupSva(files,snapshot,currentFile){
         const model=panelModel(row,null)
         const panel=node('div','');panel.dataset.panel=''
         const expected=node('p',model.expected.text);expected.dataset.expectedTiming=model.expected.status
-        const measured=node('p',model.measured.text+(model.measured.series.length?'':'（attempt時系列の読取APIが未提供のため波形なし）'))
+        const hasResults=!data.stale&&row.assertionResults?.length
+        const measured=node('p',hasResults?'選択版の候補証跡（時系列波形なし）':model.measured.text+'（時系列波形なし）')
         measured.dataset.measured=model.measured.state
         panel.append(expected,measured)
+        if(!data.stale){
+          for(const result of row.assertionResults||[]){
+            const line=node('p',`${result.instanceRef||'instance不明'} · ${result.kind} · ${result.status}`)
+            line.dataset.assertionResult=result.status;panel.append(line)
+          }
+          for(const result of row.checkpointResults||[]){
+            const line=node('p',`checkpoint ${result.checkpointId} · ${result.status} · 残義務 ${(result.remainingObligations||[]).join(', ')||'なし'}`)
+            line.dataset.checkpointResult=result.status;panel.append(line)
+          }
+        }
+        if(data.attemptImportError)panel.append(node('p',data.attemptImportError))
         const sync=(key,span,btn)=>{
           sel.selectComponent(row,key)
           card.querySelectorAll('button[aria-pressed]').forEach(x=>x.setAttribute('aria-pressed','false'))

@@ -3,6 +3,14 @@ const HAS_TEMPORAL=(row,span)=>(row.components?.temporal||[]).some(t=>
   t.span.startLine>=span.startLine&&t.span.endLine<=span.endLine&&t.kind!=='InvocationExpression')
 
 export function expectedTiming(row){
+  const analysis=row?.timingAnalysis
+  if(analysis){
+    const relation=analysis.relation
+    if(analysis.status!=='determined'||!relation||relation.antecedentShape!=='single_cycle_syntax')
+      return {status:'unknown',offset:null,reason:analysis.reason||'sequence終端または時点が未確定'}
+    return {status:'derived',offset:relation.consequentEdgeOffset,basis:'単一cycle前件',
+      label:relation.consequentEdgeOffset===0?'同じ sample edge':'次の sample edge'}
+  }
   const c=row?.components||{}
   if(!c.implication)return {status:'unknown',offset:null,reason:'含意演算子なし'}
   if(!(c.implication in OFFSETS))return {status:'unknown',offset:null,reason:'非対応の演算子 '+c.implication}
