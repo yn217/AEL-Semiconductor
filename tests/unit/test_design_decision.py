@@ -58,6 +58,12 @@ class DesignDecision(unittest.TestCase):
         self.assertEqual(out["rows"], [])
         self.assertEqual(len(out["diagnostics"]), 6)
 
+    def test_approval_input_cannot_forge_approved(self):
+        self.assertEqual(dd.read_records([make()])["rows"][0]["approval"], "not_evaluated")
+        out = dd.read_records([make(approval="approved")])
+        self.assertEqual(out["rows"], [])
+        self.assertEqual(out["diagnostics"][0]["status"], "invalid")
+
     def test_duplicate_revision_reported(self):
         out = dd.read_records([make(), make()])
         self.assertEqual(out["rows"], [])
