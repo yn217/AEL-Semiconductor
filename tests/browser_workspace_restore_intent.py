@@ -1,4 +1,4 @@
-"""A delayed workspace scroll restore must not override a later A-B-A navigation."""
+"""Check pinned workspace restoration and cancellation after newer navigation."""
 from pathlib import Path
 import shutil
 from tempfile import TemporaryDirectory
@@ -7,21 +7,20 @@ from playwright.sync_api import expect, sync_playwright
 from browser_compare_scroll import local_server
 
 ROOT = Path(__file__).resolve().parents[1]
-
 GUARD = """() => {
-  const timeout=window.setTimeout.bind(window)
-  window.__restoreCallbacks=[];window.__restoreWrites=0;window.__checkingRestore=false
-  window.setTimeout=(fn,delay,...args)=>{
-    if(typeof fn==='function'&&fn.name==='restoreScroll'){
-      window.__restoreCallbacks.push(()=>fn(...args));return 0
-    }
-    return timeout(fn,delay,...args)
+  const nativeFetch=window.fetch.bind(window)
+  window.__held=[]
+  window.fetch=(input,options)=>{
+    const path=new URL(typeof input==='string'?input:input.url,location.href).pathname
+    if(!sessionStorage.getItem('hold-source')||!path.startsWith('/api/lines/ART-SPEC/'))
+      return nativeFetch(input,options)
+    // Simulate a transport that completes after its caller cancelled.
+    return new Promise((resolve,reject)=>{
+      nativeFetch(input,{...options,signal:undefined}).then(response=>{
+        window.__held.push(()=>resolve(response))
+      },error=>window.__held.push(()=>reject(error)))
+    })
   }
-  const descriptor=Object.getOwnPropertyDescriptor(Element.prototype,'scrollTop')
-  Object.defineProperty(Element.prototype,'scrollTop',{...descriptor,set(value){
-    if(window.__checkingRestore&&this.id==='spec')window.__restoreWrites++
-    return descriptor.set.call(this,value)
-  }})
 }"""
 
 
@@ -38,29 +37,29 @@ def main():
                 page.goto(url)
                 page.locator('#jump option[value="REQ-FIFO-002"]').wait_for(state='attached')
                 page.locator('#jump').select_option('REQ-FIFO-002')
-                page.wait_for_function("() => Object.keys(localStorage).some(k=>k.startsWith('sael:workspace:v1:'))")
-                page.evaluate("""() => {
-                  const key=Object.keys(localStorage).find(k=>k.startsWith('sael:workspace:v1:'))
-                  const state=JSON.parse(localStorage.getItem(key))
-                  state.filters.selectionId='REQ-FIFO-002'
-                  state.panes[0].tabs=[{id:'ART-SPEC',snapshotId:state.context.snapshotId,
-                    profileId:state.context.profileId,viewState:{scroll:{top:80,left:0}}}]
-                  state.panes[0].activeTab='ART-SPEC'
-                  localStorage.setItem(key,JSON.stringify(state))
-                }""")
-                page.goto(url)
-                page.wait_for_function('() => window.__restoreCallbacks.length>0')
-                expect(page.locator('#jump')).to_have_value('REQ-FIFO-002')
+                page.locator('#pin').click()
                 page.locator('#jump').select_option('REQ-FIFO-003')
-                page.locator('#jump').select_option('REQ-FIFO-002')
+                page.wait_for_function("""() => Object.keys(localStorage)
+                  .filter(k=>k.startsWith('sael:workspace:v1:'))
+                  .some(k=>{const f=JSON.parse(localStorage.getItem(k)).filters
+                    return f?.selectionId==='REQ-FIFO-003'&&f?.pinnedId==='REQ-FIFO-002'})""")
+                page.goto(url)
+                expect(page.locator('#jump')).to_have_value('REQ-FIFO-003')
+                expect(page.locator('#pin')).to_have_class(__import__('re').compile(r'\bon\b'))
+                page.evaluate("() => sessionStorage.setItem('hold-source','1')")
+                page.goto(url)
+                page.wait_for_function('() => window.__held.length>0')
+                page.evaluate("() => sessionStorage.removeItem('hold-source')")
+                page.locator('#jump').select_option('REQ-FIFO-001')
+                page.locator('#jump').select_option('REQ-FIFO-003')
                 page.locator('#spec mark').first.wait_for()
                 page.evaluate("""() => {
-                  window.__checkingRestore=true
-                  for(const callback of window.__restoreCallbacks.splice(0))callback()
-                  window.__checkingRestore=false
+                  for(const callback of window.__held.splice(0).reverse())callback()
                 }""")
-                assert page.evaluate('() => window.__restoreWrites') == 0
-                expect(page.locator('#jump')).to_have_value('REQ-FIFO-002')
+                page.evaluate('() => new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))')
+                expect(page.locator('#jump')).to_have_value('REQ-FIFO-003')
+                expect(page.locator('#status')).to_contain_text('REQ-FIFO-003')
+                expect(page.locator('#pin')).to_have_class(__import__('re').compile(r'\bon\b'))
             finally:
                 browser.close()
 
