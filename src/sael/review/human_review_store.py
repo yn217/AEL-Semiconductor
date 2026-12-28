@@ -73,13 +73,37 @@ def replay(base, rows):
 def dependencies(scope, sid, target, pol, pd, src, db):
     """Resolve only declared dependencies against the same published metric."""
     binding = scope_binding(scope)
-    config = pol.get("reviewQueue", {}).get(binding, {}).get(sid, {}).get(target, {})
+    queue = pol.get("reviewQueue", {}).get(binding, {}).get(sid, {})
+    config = queue.get(target, {})
     if not isinstance(config, dict):
         raise ValueError("invalid review queue entry")
-    deps = config.get("dependencies", [])
-    if (not isinstance(deps, list) or len(deps) > 100 or
-        any(not isinstance(d, str) or not d or d == target for d in deps) or len(set(deps)) != len(deps)):
-        raise ValueError("invalid review dependencies")
+    def children(node):
+        entry = queue.get(node, {})
+        if not isinstance(entry, dict):
+            raise ValueError("invalid review queue entry")
+        deps = entry.get("dependencies", [])
+        if (not isinstance(deps, list) or len(deps) > 100 or
+            any(not isinstance(d, str) or not d or d == node for d in deps) or len(set(deps)) != len(deps)):
+            raise ValueError("invalid review dependencies")
+        return deps
+    # Reopened transitive dependencies must block a new approval too.
+    deps, seen, visiting = [], set(), {target}
+    stack = [(target, iter(children(target)))]
+    while stack:
+        node, iterator = stack[-1]
+        dep = next(iterator, None)
+        if dep is None:
+            visiting.remove(node)
+            seen.add(node)
+            stack.pop()
+        elif dep in visiting:
+            raise ValueError("cyclic review dependencies")
+        elif dep not in seen:
+            deps.append(dep)
+            if len(deps) > 1000:
+                raise ValueError("review dependency limit exceeded")
+            visiting.add(dep)
+            stack.append((dep, iter(children(dep))))
     result = []
     for dep in deps:
         exists = src.execute("SELECT 1 FROM members WHERE binding=? AND snapshot=? AND id=?",
