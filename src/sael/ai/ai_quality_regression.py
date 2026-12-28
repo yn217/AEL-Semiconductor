@@ -201,7 +201,7 @@ def _gates(metrics, t, known, n):
         canonical = 'unknown'
     elif t['canon_changed']:
         canonical = 'fail'
-    elif t['canon_unknown']:
+    elif t['canon_unknown'] or metrics['unprocessedCases']:
         canonical = 'unknown'
     else:
         canonical = 'pass'
@@ -1028,21 +1028,25 @@ def classify_mutant(mutant, control_results):
     for k in ("id", "kind", "baseDigest", "changedLocation", "intendedCheckpoint"):
         if not mutant.get(k):
             return {"id": mutant.get("id"), "verdict": "invalid", "reason": f"missing:{k}"}
+    if any(r.get("environmentViolation") for r in control_results):
+        return {"id": mutant["id"], "verdict": "invalid", "reason": "control_environment_violation"}
     if any(r["status"] == "fail" for r in control_results):
         return {"id": mutant["id"], "verdict": "invalid", "reason": "control_failed"}
     if summarize(control_results)["overall"] != "pass":
         return {"id": mutant["id"], "verdict": "unknown", "reason": "control_not_passed"}
-    if not mutant.get("compiled"):
+    if mutant.get("compiled") is not True:
         return {"id": mutant["id"], "verdict": "compile_error", "reason": "not_killed"}
     res = mutant.get("results") or []
     if not res or all(r["status"] == "not_run" for r in res):
         return {"id": mutant["id"], "verdict": "not_run", "reason": "no_results"}
+    if any(r.get("environmentViolation") for r in res):
+        return {"id": mutant["id"], "verdict": "invalid", "reason": "mutant_environment_violation"}
     hit = [r for r in res if r["status"] == "fail" and r["checkpointId"] == mutant["intendedCheckpoint"]]
     if hit:
         return {"id": mutant["id"], "verdict": "killed", "reason": "intended_checkpoint_failed"}
     if any(r["status"] == "fail" for r in res):
         return {"id": mutant["id"], "verdict": "killed_other_checkpoint", "reason": "unintended_checkpoint"}
-    if any(r["status"] == "unknown" for r in res):
+    if any(r["status"] in ("unknown", "not_run") for r in res):
         return {"id": mutant["id"], "verdict": "unknown", "reason": "unobserved"}
     return {"id": mutant["id"], "verdict": "survived", "reason": "no_fail"}
 

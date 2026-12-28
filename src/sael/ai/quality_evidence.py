@@ -13,7 +13,7 @@ def digest(value):
     return hashlib.sha256(raw).hexdigest()
 
 
-def evaluate(gold, run, source_texts):
+def evaluate(gold, run, source_texts, *, known_ids=None):
     """Score a pinned run only after independent labels and source provenance are supplied."""
     cases = gold["cases"]
     ids = [c["id"] for c in cases]
@@ -98,7 +98,9 @@ def evaluate(gold, run, source_texts):
         if entry.get("status") in ("failed", "unprocessed"):
             cleaned = []
         verified.append(dict(entry, candidates=cleaned))
-    scored = quality.score(cases, verified)
+    # The caller must supply the complete version-pinned ID registry. A set of
+    # source texts alone cannot establish whether other referenced IDs exist.
+    scored = quality.score(cases, verified, known_ids=known_ids)
     scored["metrics"]["provenanceFailures"] = len(invalid)
     return dict(goldDigest=gold["digest"], runDigest=digest(run), metrics=scored["metrics"],
                 gates=scored["gates"], reviewerDisagreements=disagreements, provenanceFailures=invalid,
