@@ -29,7 +29,7 @@ def synchronizer_stages(text, *, module, source_signal, destination_signal, cloc
         return unknown("simple module and signal identifiers required")
     # Do not allow the parser to access includes or expand macros. Preserve
     # offsets when removing the one harmless directive supported here.
-    clean = _TIMESCALE.sub(lambda m: ' ' * len(m[0]), text)
+    clean = _TIMESCALE.sub(lambda m: ' ' * len(m[0].encode('utf8')), text)
     if '`' in clean:
         return unknown("preprocessing is unsupported")
     try:
