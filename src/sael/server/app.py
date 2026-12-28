@@ -3821,6 +3821,25 @@ class Handler(BaseHTTPRequestHandler):
             return self.error(400, "Invalid preview parameters")
         versions = self.state.versions
         request_url = urlsplit(self.path)
+        if request_url.path == "/api/v1/ai-spec-review":
+            from sael.ai import ai_spec_review_workflow
+            pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=5)
+            params = dict(pairs)
+            if (len(params) != len(pairs) or set(params) - {"snapshot", "profile", "plan", "target", "offset"}
+                    or not params.get("snapshot") or not params.get("profile")
+                    or ("target" in params and not params.get("plan"))
+                    or not re.fullmatch(r"0|[1-9][0-9]{0,8}", params.get("offset", "0"))):
+                return self.error(400, "Invalid AI specification review query")
+            model = versions[0] if versions else None
+            if not model or (model.snapshot_id, model.profile) != (params["snapshot"], params["profile"]):
+                return self.error(409, "Snapshot changed")
+            path = model_loader.safe_path(self.state.project, ".sael-workbench/ai-spec-review.sqlite3")
+            try:
+                result = ai_spec_review_workflow.review_view(model, path, plan_id=params.get("plan") or None,
+                    target_id=params.get("target") or None, offset=int(params.get("offset", "0")))
+            except (ValueError, OSError, sqlite3.Error):
+                return self.error(409, "Specification review is unavailable")
+            return self.send(encode(result))
         if request_url.path == "/api/v1/preview-position":
             import sael.source.source_preview as source_preview
             pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=4)

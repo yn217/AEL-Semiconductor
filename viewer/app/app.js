@@ -885,6 +885,13 @@ if(files.some(f=>['rtl','uvm','test','sva'].includes(f.artifactKind))){
     const {setupSpecReview}=await import('../features/spec-rtl/spec-review-workbench.mjs')
     setupSpecReview(specReviewButton,{request:fetch,snapshot,getRequirement:()=>current?.id})
   },error=>{$('notice').textContent=error.message})
+  const aiSpecReviewButton=document.createElement('button')
+  aiSpecReviewButton.textContent='AI仕様書レビュー'
+  diagnosticsButton.before(aiSpecReviewButton)
+  bindLazyButton(aiSpecReviewButton,async()=>{
+    const {setupAiSpecReview}=await import('../features/ai-review/ai-spec-review.mjs')
+    setupAiSpecReview(aiSpecReviewButton,{request:fetch,snapshot})
+  },error=>{$('notice').textContent=error.message})
   const semanticButton=document.createElement('button')
   semanticButton.textContent='RTL 意味レビュー'
   semanticButton.id='rtl-semantic-review-open'
