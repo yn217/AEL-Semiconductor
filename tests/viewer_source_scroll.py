@@ -11,7 +11,7 @@ import serve
 
 def main():
     with tempfile.TemporaryDirectory() as folder, sync_playwright() as pw:
-        project = shutil.copytree(serve.PROJECT, Path(folder) / "fixture",
+        project = shutil.copytree(Path(__file__).resolve().parents[1] / 'examples/sync_fifo', Path(folder) / "fixture",
                                   ignore=shutil.ignore_patterns(".sael-cache"))
         with (project / "rtl/sync_fifo.sv").open("ab") as stream:
             stream.write(b"\n" + b"// generated line\n" * 800)
@@ -46,6 +46,22 @@ def main():
                 expect(field).not_to_have_value(str(forward))
                 assert int(field.input_value()) < forward
                 assert not errors, errors
+                # A single source line can be vertically visible and horizontally clipped.
+                page.evaluate("""async () => {
+                  const {setupSourceLocations}=await import('/features/spec-rtl/source-location.mjs')
+                  const host=document.createElement('section'), pane=document.createElement('div')
+                  pane.id='horizontal-fixture';pane.style.cssText='width:200px;height:80px;overflow:auto;white-space:pre'
+                  const row=document.createElement('div');row.className='row';row.dataset.sourceLine='1'
+                  row.style.width='max-content';row.textContent='x'.repeat(1000);pane.append(row)
+                  host.append(pane);document.body.append(host)
+                  const view={art:'A',first:1,rows:['']}
+                  const locations=setupSourceLocations({horizontal:pane},()=>view,()=>{})
+                  locations.set('horizontal',{artifact:'A',snapshot:{span:{startLine:1,endLine:1,startColumn:700,endColumn:705}}})
+                }""")
+                jump = page.locator('section:has(#horizontal-fixture) .source-location-jump')
+                expect(jump).to_contain_text('→')
+                jump.click()
+                page.wait_for_function("document.querySelector('#horizontal-fixture').scrollLeft > 0")
             finally:
                 browser.close()
                 server.shutdown()

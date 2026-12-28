@@ -25,9 +25,9 @@ assert.equal(sourceLocation(pane,view,{...anchor(25),artifact:'OTHER'}),null)
     removeEventListener(name){this.listeners.delete(name)}})
   const win=events(), paneEvents=events(), frames=[], buttons=[]
   const button={remove(){}}
-  const sourcePane={...paneEvents,...pane,before(b){buttons.push(b)}}
+  const sourcePane={...paneEvents,...pane,parentElement:{querySelector:()=>null},before(b){buttons.push(b)}}
   globalThis.window=win
-  globalThis.document={createElement:()=>button}
+  globalThis.document={createElement:()=>button,addEventListener(){},removeEventListener(){}}
   globalThis.requestAnimationFrame=fn=>{frames.push(fn);return frames.length}
   globalThis.cancelAnimationFrame=()=>{}
   const locations=setupSourceLocations({rtl:sourcePane},()=>view,()=>{})
