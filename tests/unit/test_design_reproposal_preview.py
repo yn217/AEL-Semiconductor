@@ -10,7 +10,8 @@ from sael.review.design_reproposal_preview import preview_reproposal, rejection_
 
 def fixture():
     old = dict(kind="DesignDecision", id="DD", revision=1, owner="designer", title="FIFO",
-               componentRef="FIFO", question="Write when full?",
+               profileId="P", componentRef="FIFO", instancePath="top.fifo", assumptionRefs=[],
+               question="Write when full?",
                alternatives=[dict(id="KEEP", description="Reject write", tradeoffs="", disposition="selected"),
                              dict(id="OVER", description="Overwrite", tradeoffs="Data loss", disposition="rejected")],
                selectedAlternativeId="KEEP", rationale="Preserve data", requirementRefs=["REQ"],

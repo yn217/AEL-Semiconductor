@@ -23,15 +23,18 @@
     "revision": {"type": "integer", "minimum": 1},
     "owner": {"type": "string", "minLength": 1},
     "title": {"type": "string", "minLength": 1},
+    "profileId": {"type": "string", "minLength": 1},
     "componentRef": {"$ref": "#/$defs/id"},
+    "instancePath": {"anyOf": [{"type": "null"}, {"type": "string", "minLength": 1}]},
     "question": {"type": "string", "minLength": 1},
     "alternatives": {"type": "array", "items": {"$ref": "#/$defs/alternative"}},
     "selectedAlternativeId": {"anyOf": [{"$ref": "#/$defs/id"}, {"type": "null"}]},
     "rationale": {"type": "string", "minLength": 1},
     "requirementRefs": {"type": "array", "items": {"$ref": "#/$defs/id"}, "uniqueItems": true},
     "sourceAnchorRefs": {"type": "array", "items": {"$ref": "#/$defs/id"}, "uniqueItems": true},
+    "assumptionRefs": {"type": "array", "items": {"$ref": "#/$defs/id"}, "uniqueItems": true},
     "supersedesRef": {"anyOf": [{"type": "null"}, {"type": "object", "properties": {"id": {"$ref": "#/$defs/id"}, "revision": {"type": "integer", "minimum": 1}}, "required": ["id", "revision"], "additionalProperties": false}]}
   },
-  "required": ["kind", "id", "revision", "owner", "title", "componentRef", "question", "alternatives", "selectedAlternativeId", "rationale", "requirementRefs", "sourceAnchorRefs", "supersedesRef"],
+  "required": ["kind", "id", "revision", "owner", "title", "profileId", "componentRef", "instancePath", "question", "alternatives", "selectedAlternativeId", "rationale", "requirementRefs", "sourceAnchorRefs", "assumptionRefs", "supersedesRef"],
   "additionalProperties": false
 }

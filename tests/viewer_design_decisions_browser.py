@@ -17,7 +17,8 @@ from playwright.sync_api import sync_playwright, expect
 def main(screenshots=None):
     project = ROOT / 'examples/sync_fifo'
     candidate = dict(kind='DesignDecision', id='DD-FIFO-FULL', revision=1, owner='designer',
-                     title='Full write policy', componentRef='SYNC_FIFO', question='Write when full?',
+                     title='Full write policy', profileId='RTL', componentRef='SYNC_FIFO', instancePath=None,
+                     assumptionRefs=[], question='Write when full?',
                      alternatives=[dict(id='DROP', description='Reject write', tradeoffs='', disposition='selected'),
                                    dict(id='OVER', description='Overwrite', tradeoffs='loses data', disposition='rejected')],
                      selectedAlternativeId='DROP', rationale='Data must not be lost',
