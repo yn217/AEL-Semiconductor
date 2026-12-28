@@ -4,7 +4,7 @@ import {codeToolbarModel,sourceLocationBarModel,stepAnchor,traceGutterModel,symb
 import {currentCoverageGutter,GUTTER_MARK,METRICS} from '../coverage/code-coverage.mjs'
 import {prepareSvAnalysis} from '../../rendering/sv-lex-jobs.mjs'
 import {tokenKinds} from '../../rendering/sv-lex.mjs'
-import {overlappingAnchors} from './code-click.mjs'
+import {overlappingAnchors,gutterCandidates} from './code-click.mjs'
 import {captureKeyedFocus} from '../../components/accessibility.mjs'
 import {sourceJumpMatchesArtifact} from './source-window.mjs'
 const UNKNOWN='未判定'
@@ -322,7 +322,8 @@ export function setupCodeViewer(button,{request,snapshot,files,currentSnapshot=(
         {detail:{artifact:data.artifact,hash:data.version,line,column,endColumn:column+1}}))}
     }}
     const renderHits=(rows,provided=false)=>{
-      const hits=selection?overlappingAnchors(rows,selection).anchors:rows.filter(a=>a.startLine<=line&&a.endLine>=line)
+      const point=column==null?null:{startLine:line,startColumn:column,endLine:line,endColumn:column+1}
+      const hits=selection||point?overlappingAnchors(rows,selection||point).anchors:gutterCandidates(rows,line)
       if(!hits.length)add(document,popupHost,'p',provided?'この範囲の候補はありません。':`${UNKNOWN}: 関連アンカーなし`)
       for(const a of hits){const b=add(document,popupHost,'button',`${a.id} / ${a.state} / ${a.role??UNKNOWN}`)
       b.title=(a.traceIds||[]).join(', ')||UNKNOWN
