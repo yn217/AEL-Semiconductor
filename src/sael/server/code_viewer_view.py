@@ -20,13 +20,13 @@ def _end_tree(rows):
     return tree
 
 
-def _overlapping_indices(tree, stop, first):
+def _overlapping_indices(tree, stop, first, start=0):
     """Visit only subtrees that can overlap the requested line window."""
     size = len(tree) // 2
     stack = [(1, 0, size)]
     while stack:
         node, lo, hi = stack.pop()
-        if lo >= stop or tree[node] < first:
+        if lo >= stop or hi <= start or tree[node] < first:
             continue
         if hi - lo == 1:
             yield lo
@@ -89,6 +89,24 @@ def anchor_window(model, artifact, source_hash, first, last):
     stop = bisect_right(starts, last)
     return [rows[i] for i in _overlapping_indices(tree, stop, first)
             if rows[i]["version"] == source_hash]
+
+
+def anchor_window_page(model, artifact, source_hash, first, last, cursor=0, limit=256):
+    """Bound dense anchor windows without scanning earlier pages again."""
+    if type(cursor) is not int or cursor < 0 or type(limit) is not int or not 1 <= limit <= 256:
+        raise ValueError("Invalid anchor page")
+    rows, starts, tree = _anchor_index(model, artifact)
+    if cursor > len(rows):
+        raise ValueError("Invalid anchor cursor")
+    stop = bisect_right(starts, last)
+    items = []
+    for i in _overlapping_indices(tree, stop, first, cursor):
+        if rows[i]["version"] != source_hash:
+            continue
+        if len(items) == limit:
+            return items, i
+        items.append(rows[i])
+    return items, None
 
 
 def anchor_neighbors(model, artifact, source_hash, first, last):

@@ -31,6 +31,10 @@ def main():
             if anchor.get('artifact') == 'ART-RTL':
                 anchor['snapshot']['contentHash'] = record['contentHash']
                 path.write_text(json.dumps(anchor, ensure_ascii=False), encoding='utf8')
+        template = json.loads((project / '.sael/anchors/ANC-RTL-RD-DATA.json').read_text(encoding='utf8'))
+        for i in range(300):
+            anchor = dict(template, id=f'ANC-DENSE-{i:04d}')
+            (project / f'.sael/anchors/{anchor["id"]}.json').write_text(json.dumps(anchor, ensure_ascii=False), encoding='utf8')
         with serve.ThreadingHTTPServer(('127.0.0.1', 0), serve.Handler) as server:
             server.project = project
             server.state = serve.State(server)
@@ -50,6 +54,10 @@ def main():
                     page.get_by_role('button', name='Code Viewer', exact=True).click()
                     dialog = page.locator('#code-viewer')
                     dialog.locator('[data-cv-file]').select_option('ART-RTL')
+                    dialog.locator('[data-anchor-page-next]').click()
+                    expect(dialog.locator('[data-anchor-page-label]')).to_contain_text('2')
+                    dialog.locator('[data-anchor-page-prev]').click()
+                    expect(dialog.locator('[data-anchor-page-label]')).to_contain_text('1')
                     line = len(content.decode().splitlines())
                     dialog.locator(f'[data-column-more="{line}"]').click()
                     panel = dialog.locator('[data-cv-columns]')

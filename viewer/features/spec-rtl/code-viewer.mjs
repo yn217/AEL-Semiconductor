@@ -163,7 +163,8 @@ export function setupCodeViewer(button,{request,snapshot,files,currentSnapshot=(
     '<button data-cv-prev-page>前の頁</button><button data-cv-next-page>次の頁</button><button data-close>閉じる</button></header>'+
     '<div data-cv-toolbar></div><p role="status" data-cv-status></p><button data-cv-retry hidden>再試行</button>'+
     '<form data-cv-search><input type="search" maxlength="128" aria-label="原文検索"><button>検索</button><button type="button" data-cv-search-next>次の結果</button></form><div data-cv-results></div>'+
-    '<div data-cv-location></div><div data-cv-anchors><button data-cv-prev-anchor>前のアンカー</button><button data-cv-next-anchor>次のアンカー</button></div>'+
+    '<div data-cv-location></div><div data-cv-anchors><button data-cv-prev-anchor>前のアンカー</button><button data-cv-next-anchor>次のアンカー</button>'+
+    '<span data-anchor-pages hidden><button data-anchor-page-prev>前の範囲</button><span data-anchor-page-label></span><button data-anchor-page-next>次の範囲</button></span></div>'+
     '<section data-cv-columns hidden><form><label>列 <input type="number" min="1" required></label><button>表示</button>'+
     '<button type="button" data-col-prev>前</button><button type="button" data-col-next>次</button>'+
     '<button type="button" data-col-close>閉じる</button></form><p role="status"></p><pre></pre></section>'+
@@ -181,6 +182,34 @@ export function setupCodeViewer(button,{request,snapshot,files,currentSnapshot=(
   const foldWindows=new WeakMap(),folded=new Map(),history=[]
   let historyIndex=-1,foldEnabled=false,foldRequest=null,searchRequest=null,searchCursor=null,searchTerm='',searchTarget=null
   let active=null,definitionRequest=null,pendingReveal=false,pendingAnchor=null,paintedData=null
+  let anchorRequest=null,anchorPages=[0]
+  const updateAnchorPages=()=>{
+    const next=st.data?.anchorNext
+    q('[data-anchor-pages]').hidden=anchorPages.length===1&&next==null
+    q('[data-anchor-page-prev]').disabled=anchorPages.length===1
+    q('[data-anchor-page-next]').disabled=next==null
+    q('[data-anchor-page-label]').textContent=`アンカー範囲 ${anchorPages.length}`
+  }
+  const anchorPage=async(direction,selectEdge=false)=>{
+    const data=st.data, cursor=direction>0?data?.anchorNext:anchorPages.at(-2)
+    if(!data||cursor==null)return false
+    anchorRequest?.abort()
+    const controller=anchorRequest=new AbortController()
+    try{
+      const query=new URLSearchParams({first:String(data.window.first),size:String(data.window.last-data.window.first+1),anchorCursor:String(cursor)})
+      const response=await request(`/api/code-viewer/${data.snapshotId}/${data.artifact}?${query}`,{signal:controller.signal})
+      if(!response.ok)throw Error('アンカー範囲を取得できません。')
+      const page=await response.json()
+      if(controller.signal.aborted||st.data!==data||!acceptViewerResponse(page,data.snapshotId,data.artifact,data.profileId).ok||page.version!==data.version)return false
+      if(direction>0)anchorPages.push(cursor);else anchorPages.pop()
+      data.anchors=page.anchors;data.anchorNext=page.anchorNext
+      st.selectedAnchor=null;updateAnchorPages();paint();showLocation()
+      if(selectEdge&&anchors().length)selectAnchor(anchors()[direction>0?0:anchors().length-1].id)
+      return true
+    }catch(error){if(error.name!=='AbortError')status.textContent=error.message;return false}
+  }
+  q('[data-anchor-page-prev]').onclick=()=>anchorPage(-1)
+  q('[data-anchor-page-next]').onclick=()=>anchorPage(1)
   const columnPanel=q('[data-cv-columns]')
   let columnRequest=null,columnLine=null,columnStart=1,columnNext=null
   const closeColumns=()=>{columnRequest?.abort();columnPanel.hidden=true;columnLine=null}
@@ -480,6 +509,7 @@ export function setupCodeViewer(button,{request,snapshot,files,currentSnapshot=(
   }
   const load=async()=>{
     closeColumns()
+    anchorRequest?.abort();anchorPages=[0]
     const searchControls=q('[data-cv-search]').querySelectorAll('input,button:not([data-cv-search-next])')
     nextSearch.disabled=true
     for(const control of searchControls)control.disabled=true
@@ -506,6 +536,7 @@ export function setupCodeViewer(button,{request,snapshot,files,currentSnapshot=(
       st.pinned.set(artifact,data.version)
       for(const control of searchControls)control.disabled=false
       st.data=data;dialog.dataset.cvStale='false';dialog.dataset.cvVersion=data.version;dialog.dataset.cvKind=data.kind;dialog.dataset.cvMode=st.mode
+      updateAnchorPages()
       dialog.dataset.cvFirst=String(data.window.first);dialog.dataset.cvLast=String(data.window.last);dialog.dataset.cvTotal=String(data.totalLines)
       if(pendingAnchor){
         st.selectedAnchor=pendingAnchor.id;st.cursor={line:pendingAnchor.line,column:pendingAnchor.column}
@@ -616,6 +647,7 @@ export function setupCodeViewer(button,{request,snapshot,files,currentSnapshot=(
     const next=index<0?null:current[index+dir]
     const neighbor=st.data?.anchorNeighbors?.[dir<0?'before':'after']
     if(next){selectAnchor(next.id);return}
+    if((dir>0&&st.data?.anchorNext!=null)||(dir<0&&anchorPages.length>1)){anchorPage(dir,true);return}
     if(neighbor){
       if(st.mode==='focus'&&(neighbor.line<st.focus.startLine||neighbor.line>st.focus.endLine)){
         status.textContent='集中範囲外のアンカーです';return
@@ -648,7 +680,7 @@ export function setupCodeViewer(button,{request,snapshot,files,currentSnapshot=(
     if(!sourceJumpMatchesArtifact(d,list.find(f=>f.id===d?.artifact)))return
     if(d?.span)reveal({artifactRef:d.artifact,line:d.span.startLine,column:d.span.startColumn})
   })
-  dialog.addEventListener('close',()=>{active?.abort();foldRequest?.abort();searchRequest?.abort();definitionRequest?.abort();closeColumns()})
+  dialog.addEventListener('close',()=>{active?.abort();foldRequest?.abort();searchRequest?.abort();definitionRequest?.abort();anchorRequest?.abort();closeColumns()})
   button.onclick=()=>{dialog.showModal();load()}
   return reveal
 }
