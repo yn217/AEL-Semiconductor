@@ -144,7 +144,7 @@ def input_digests(sva=False):
     """Bind a run to the runner, oracle, RTL and both scoreboard inputs."""
     paths = [Path(__file__).resolve(), ORACLE, RTL, ROOT / 'tests/rtl/fifo_decision.cpp',
              ROOT / 'tests/rtl/fifo_verilator.cpp', ROOT / 'reference_scoreboard.py',
-             ROOT / 'src/sael/verification/reference_scoreboard.py']
+             ROOT / 'src/sael/verification/reference_scoreboard.py', ROOT / 'tests/fifo_oracle_audit.py']
     if sva:
         paths.extend((ROOT / 'tests/run_fifo_sim.py', ROOT / 'examples/sync_fifo/verif/fifo_sva.sv'))
     return {path.relative_to(ROOT).as_posix(): sha256(path.read_bytes()).hexdigest() for path in paths}
@@ -252,7 +252,12 @@ def compare(report, recorded):
 def review_packet(report):
     """Hand the fixed expectations to a person. Nothing here approves them."""
     oracle = json.loads(ORACLE.read_text(encoding='utf8'))
-    return dict(kind='fifo-decision-oracle-review-request', state='awaiting_independent_review',
+    audit = report.get('oracleAudit')
+    if audit and (audit['oracleSha256'] != sha256(ORACLE.read_bytes()).hexdigest()
+                  or audit['specSha256'] != sha256(SPEC.read_bytes()).hexdigest()
+                  or audit['oracleSha256'] != report['oracleSha256']):
+        raise ValueError('Oracle or specification changed since the mechanical audit')
+    packet = dict(kind='fifo-decision-oracle-review-request', state='awaiting_independent_review',
                 reviewer=None, decision=None, oracle=ORACLE.relative_to(ROOT).as_posix(),
                 oracleSha256=report['oracleSha256'], oracleLfSha256=report['oracleLfSha256'],
                 oracleStatus=oracle['status'], oracleNote=oracle['note'],
@@ -261,6 +266,13 @@ def review_packet(report):
                 rows=[dict(id=row['id'], input=row['input'], expected=row['expected'],
                            requirementRefs=row.get('requirementRefs', []), reviewState='unreviewed')
                       for row in oracle['rows']])
+    if audit:
+        packet['mechanicalAudit'] = {key: audit[key] for key in
+                                     ('method', 'passed', 'humanReview', 'specSha256', 'oracleSha256', 'proseLines')}
+        lines = {row['id']: row['specLine'] for row in audit['rows']}
+        for row in packet['rows']:
+            row['specLine'] = lines[row['id']]
+    return packet
 
 
 def missing_tools(verilator, make):
@@ -299,6 +311,11 @@ def run(verilator, make, make_args=(), sva=False, mutations=False, mutation_ids=
     sva = sva or sva_control or sva_coverage
     inputs = input_digests(sva)
     basis = decision_basis()
+    from fifo_oracle_audit import audit
+    oracle_audit = audit()
+    if not oracle_audit['passed']:
+        failed = ', '.join(row['id'] for row in oracle_audit['rows'] if not row['passed'])
+        raise ValueError('FIFO oracle differs from written specification: ' + failed)
     raw = RTL.read_text(encoding='utf8')
     if sva and (mutations or mutation_ids):
         raise ValueError('Run behavioral mutations without --sva to identify the failing checker')
@@ -378,7 +395,7 @@ def run(verilator, make, make_args=(), sva=False, mutations=False, mutation_ids=
                                               or 'Assertion failed' in line]))
     if inputs != input_digests(sva) or basis != decision_basis():
         raise ValueError('FIFO inputs changed during execution; discard this run')
-    report = dict(tool=version, versionComparison=version_comparison(version),
+    report = dict(tool=version, versionComparison=version_comparison(version), oracleAudit=oracle_audit,
                 executionEnvironment=execution_environment(), svaEnabled=sva, svaControl=sva_control, inputSha256=inputs,
                 decisionBasis=basis, decisionRows=decision_rows, makeArgs=list(make_args),
                 decisionScoreboard=decision_board,
