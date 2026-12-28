@@ -1,0 +1,15 @@
+{
+  "platform": "Windows-10-10.0.19045-SP0",
+  "python": "3.10.9",
+  "anchors": 100000,
+  "samples": 200,
+  "coldPointIndexMs": 767.5413999240845,
+  "warmP50Ms": 0.0733998604118824,
+  "warmP95Ms": 0.13759988360106945,
+  "warmMaxMs": 0.2631000243127346,
+  "compact": true,
+  "coordinateBytes": 2897152,
+  "scope": "Point index only, excludes snapshot loading and line index",
+  "command": "python tests/benchmark_code_anchor_points.py --anchors 100000 --samples 200",
+  "fixture": "Synthetic non-overlapping single-line spans"
+}
