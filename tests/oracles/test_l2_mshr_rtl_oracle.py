@@ -117,9 +117,9 @@ def parse_trace(text):
             ev["mem_hs"] = int(mem_line, 16)
             ev["mem_bank"] = int(mem_bank)
         if refill_valid == "1" and refill_ready == "1":
-            # A refill is legal only once per accepted command; an entry with no pending command maps to
-            # a line no request can name, so the oracle sees an unknown refill.
-            ev["refill"] = entry_line.pop(int(refill_entry), -1 - int(refill_entry))
+            # An entry with no accepted command maps to a line no request can name, so the oracle sees an
+            # unknown refill; a second refill of the same entry keeps its line and is a duplicate.
+            ev["refill"] = entry_line.get(int(refill_entry), -1 - int(refill_entry))
         if resp_valid == "1" and resp_ready == "1":
             ev["resp_hs"] = (int(resp_id), int(resp_tag, 16))
         if ev["mem_hs"] is not None:
@@ -128,33 +128,54 @@ def parse_trace(text):
     return events
 
 
+CONDITIONS = ("same_bank_other_line_alloc", "other_bank_other_line_alloc", "same_line_merge",
+              "multi_waiter_response", "refill_with_other_pending", "request_id_reused")
+
+
 def judge(text, case_id=""):
     oracle = Oracle(case_id)
     events = parse_trace(text)
     merges = 0
     banks = {b: dict(requests=0, merges=0, commands=0, responses=0) for b in (0, 1)}
+    conditions = dict.fromkeys(CONDITIONS, 0)
+    accepted_ids = set()
     for cycle, ev in enumerate(events):
         if ev.get("req") and ev["req_ready"]:
-            bank = bank_of(ev["req"][1] >> 6)
+            rid, line = ev["req"][0], ev["req"][1] >> 6
+            bank = bank_of(line)
             banks[bank]["requests"] += 1
-            if (ev["req"][1] >> 6) in oracle.entries:
+            if line in oracle.entries:
                 merges += 1
                 banks[bank]["merges"] += 1
+                conditions["same_line_merge"] += 1
+            else:
+                others = [bank_of(entry) for entry in oracle.entries]
+                conditions["same_bank_other_line_alloc"] += bank in others
+                conditions["other_bank_other_line_alloc"] += (1 - bank) in others
+            conditions["request_id_reused"] += rid in accepted_ids
+            accepted_ids.add(rid)
         if ev.get("mem_hs") is not None:
             banks[bank_of(ev["mem_hs"])]["commands"] += 1
+        if ev.get("refill") is not None and ev["refill"] in oracle.entries:
+            conditions["refill_with_other_pending"] += any(
+                other != ev["refill"] and entry["phase"] == "WAIT_REFILL"
+                for other, entry in oracle.entries.items())
         if ev.get("resp_hs"):
             banks[bank_of(ev["resp_hs"][1])]["responses"] += 1
+            entry = oracle.entries.get(ev["resp_hs"][1])
+            conditions["multi_waiter_response"] += entry is not None and len(entry["waiters"]) > 1
         oracle.step(cycle, ev)
     failures = oracle.failures()
     env = [r for r in oracle.results if r["environmentViolation"]]
-    return dict(edges=len(events), checks=len(oracle.results), banks=banks,
-                holds=sum(r["checkpoint"] in ("mem_hold", "resp_hold", "reset_quiet") for r in oracle.results),
+    return dict(edges=len(events), checks=len(oracle.results), banks=banks, conditions=conditions,
+                holds=sum(r["checkpointId"] in ("mem_hold", "resp_hold", "reset_quiet") for r in oracle.results),
                 requests=sum(1 for ev in events if ev.get("req") and ev["req_ready"]),
                 responses=sum(1 for ev in events if ev.get("resp_hs")), merges=merges,
-                stalls=sum(1 for r in oracle.results if r["checkpoint"] == "req_ready" and not r["expected"]),
-                oracle_errors=len(failures), failed_checkpoints=sorted({r["checkpoint"] for r in failures}),
+                stalls=sum(1 for r in oracle.results if r["checkpointId"] == "req_ready" and not r["expected"]),
+                oracle_errors=len(failures), failed_checkpoints=sorted({r["checkpointId"] for r in failures}),
                 first_oracle_error=failures[0] if failures else None,
                 env_violations=len(env), env_unflagged=sum(r["status"] == "fail" for r in env),
+                violation_kinds=sorted({r["violationKind"] for r in env}),
                 ended="END" in text)
 
 
@@ -216,12 +237,24 @@ def classify(result, kind):
     return "DETECTED" if flagged else "MISSED"
 
 
+def normal_split(result):
+    """Conformance of the non-violation scenarios, and detection of the injected unknown refill."""
+    runs = result.get("runs", {})
+    conform = [r for k, r in runs.items() if not k.startswith("violation/")]
+    injected = [r for k, r in runs.items() if k.startswith("violation/")]
+    conforming = all(not r["oracle_errors"] and not r["env_unflagged"] and not r["sva_failed"] and r["ended"]
+                     and not r["sim_returncode"] and not r["sva_returncode"] for r in conform)
+    detected = bool(injected) and all(r["env_violations"] > 0 and not r["env_unflagged"] for r in injected)
+    return dict(conformance="PASS" if conforming else "FAIL",
+                violation_detection="DETECTED" if detected else "MISSED")
+
+
 def write_logs(log_dir, normal, faults):
     log_dir = Path(log_dir)
     log_dir.mkdir(parents=True, exist_ok=True)
     (log_dir / "normal_control.log").write_text(
-        json.dumps(dict(kind="normal", verdict=classify(normal, "normal"), result=normal),
-                   indent=2, default=str) + "\n", encoding="utf8")
+        json.dumps(dict(kind="normal", verdict=classify(normal, "normal"), **normal_split(normal),
+                        result=normal), indent=2, default=str) + "\n", encoding="utf8")
     entries = {n: dict(verdict=classify(r, "fault"), result=r) for n, r in faults.items()}
     (log_dir / "fault_control.log").write_text(
         json.dumps(dict(kind="fault", entries=entries), indent=2, default=str) + "\n", encoding="utf8")
@@ -256,10 +289,40 @@ class TraceParserAndLogTest(unittest.TestCase):
         self.assertEqual(silent["env_unflagged"], 1)
         self.assertEqual(classify(dict(silent, sva_failures=[]), "fault"), "DETECTED")
 
-    def test_second_refill_for_one_command_is_unknown(self):
+    def test_flagged_second_refill_is_a_duplicate_and_keeps_the_response(self):
         text = "\n".join([tr(req=(3, 0x100 << 6), ready=1), tr(mem=(2, 0x100)), tr(refill=2),
-                          tr(refill=2, viol=1), "END"])
-        self.assertEqual(judge(text)["env_violations"], 1)
+                          tr(refill=2, viol=1), tr(resp=(3, 0x100)), "END"])
+        result = judge(text)
+        self.assertEqual((result["env_violations"], result["env_unflagged"], result["oracle_errors"]), (1, 0, 0))
+        self.assertEqual(result["violation_kinds"], ["duplicate_refill"])
+
+    def test_unflagged_second_refill_is_an_unflagged_violation(self):
+        text = "\n".join([tr(req=(3, 0x100 << 6), ready=1), tr(mem=(2, 0x100)), tr(refill=2),
+                          tr(refill=2, viol=0), "END"])
+        self.assertEqual(judge(text)["env_unflagged"], 1)
+
+    def test_request_and_response_conditions_are_counted(self):
+        text = "\n".join([tr(req=(3, 0x100 << 6), ready=1), tr(req=(4, 0x101 << 6), ready=1),
+                          tr(req=(5, 0x102 << 6), ready=1), tr(req=(7, 0x100 << 6), ready=1),
+                          tr(mem=(2, 0x100)), tr(mem=(4, 0x101)), tr(mem=(6, 0x102)),
+                          tr(refill=2), tr(refill=4), tr(refill=6), tr(resp=(3, 0x100)), tr(resp=(7, 0x100)),
+                          tr(resp=(4, 0x101)), tr(resp=(5, 0x102)), "END"])
+        result = judge(text, "conditions")
+        self.assertEqual(result["oracle_errors"], 0, result)
+        self.assertEqual(result["conditions"], {
+            "same_bank_other_line_alloc": 1, "other_bank_other_line_alloc": 2, "same_line_merge": 1,
+            "multi_waiter_response": 2, "refill_with_other_pending": 2, "request_id_reused": 0})
+
+    def test_normal_log_splits_conformance_from_violation_detection(self):
+        clean = dict(oracle_errors=0, env_violations=0, env_unflagged=0, sva_failed=[], ended=True,
+                     sim_returncode=0, sva_returncode=0)
+        injected = dict(clean, env_violations=1)
+        detected = normal_split(dict(runs={"mix/1": clean, "violation/1": injected}))
+        self.assertEqual(detected, dict(conformance="PASS", violation_detection="DETECTED"))
+        missed = normal_split(dict(runs={"mix/1": clean, "violation/1": clean}))
+        self.assertEqual(missed, dict(conformance="PASS", violation_detection="MISSED"))
+        broken = normal_split(dict(runs={"mix/1": dict(clean, oracle_errors=1), "violation/1": injected}))
+        self.assertEqual(broken["conformance"], "FAIL")
 
     def test_wrong_response_id_and_wrong_ready_fail(self):
         text = "\n".join([tr(req=(3, 0x100 << 6), ready=1), tr(mem=(2, 0x100)), tr(refill=2),
@@ -312,7 +375,7 @@ class TraceParserAndLogTest(unittest.TestCase):
                             resp_hs=None, mem_out=(2, 0x100, False), resp_out=None))
         oracle.step(1, dict(rst_n=1, req=None, req_ready=False, mem_hs=None, refill=None, resp_hs=None))
         unknown = [r for r in oracle.results if r["status"] == "unknown"]
-        self.assertEqual([(r["checkpoint"], r["caseId"], r["eventRef"]) for r in unknown],
+        self.assertEqual([(r["checkpointId"], r["caseId"], r["eventRef"]) for r in unknown],
                          [("mem_hold", "case", "trace:1")])
         self.assertEqual(oracle.failures(), [])
 

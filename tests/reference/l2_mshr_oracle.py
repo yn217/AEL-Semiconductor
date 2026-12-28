@@ -32,16 +32,16 @@ class Oracle:
         self.entries = {}
         self.held = {"mem": None, "resp": None}
 
-    def _res(self, cycle, checkpoint, refs, expected, actual, env=False):
+    def _res(self, cycle, checkpoint, refs, expected, actual, env=False, kind=None):
         if actual is UNOBSERVED:
             status, reason, actual = "unknown", "not observed in trace", None
         else:
             status = "pass" if expected == actual else "fail"
             reason = "" if status == "pass" else f"expected {expected!r}, actual {actual!r}"
-        self.results.append({"caseId": self.case_id, "cycle": cycle, "checkpoint": checkpoint,
+        self.results.append({"caseId": self.case_id, "cycle": cycle, "checkpointId": checkpoint,
                              "requirementRefs": refs, "expected": expected, "actual": actual,
                              "status": status, "reason": reason, "eventRef": f"trace:{cycle}",
-                             "environmentViolation": env})
+                             "environmentViolation": env, "violationKind": kind})
 
     def _outputs(self, cycle, ev):
         """Optional mem_out (entry, line, ready) and resp_out (id, tag, ready) of the sample."""
@@ -91,8 +91,9 @@ class Oracle:
             ln = ev["refill"]
             refill_ok = ln in pre and pre[ln]["phase"] == "WAIT_REFILL" and pre[ln]["sent"]
             if not refill_ok:
+                kind = "duplicate_refill" if ln in pre and pre[ln]["phase"] == "RESPOND" else "unknown_entry"
                 self._res(cycle, "refill_violation", ["REQ-MSHR-004"], True,
-                          bool(ev.get("refill_violation")), env=True)
+                          bool(ev.get("refill_violation")), env=True, kind=kind)
         freed = None
         if ev.get("resp_hs") is not None:
             rid, ln = ev["resp_hs"]
