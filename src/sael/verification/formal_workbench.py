@@ -266,9 +266,9 @@ def action(root, scope, operation, actor, reason, payload):
                 raise ValueError("formal assumption audit preview changed")
             from importlib.metadata import version, PackageNotFoundError
             try:
-                engine = VERSION + ":" + version("z3-solver")
+                engine = VERSION + ":assumption-audit-2:" + version("z3-solver")
             except PackageNotFoundError:
-                engine = VERSION + ":unavailable"
+                engine = VERSION + ":assumption-audit-2:unavailable"
             cached = db.execute("SELECT body FROM assumption_audits WHERE binding=? AND model=? AND engine=?",
                                 (binding, dg, engine)).fetchone()
             if cached:
@@ -278,19 +278,30 @@ def action(root, scope, operation, actor, reason, payload):
                         timeoutMs=spec.get("timeoutMs", 1000), kind="static", query=conjunction([]))
             result = solve(base)
             core, sensitivity, diagnostic_status = [], [], None
-            if result["result"] == "UNSAT" and len(assumptions) <= 16:
+            assumption_status = result.get("assumptionStatus", "unknown")
+            if assumption_status == "inconsistent" and len(assumptions) <= 16:
                 diagnostic = solve(dict(base, kind="diagnose"))
                 diagnostic_status = diagnostic.get("result")
                 core = [assumptions[i]["id"] for i in diagnostic.get("coreIndices", [])]
                 sensitivity = [dict(id=a["id"], without=s) for a, s in
                                zip(assumptions, diagnostic.get("sensitivity", []))]
-            report = dict(result=result["result"], solver=result.get("solver"), inputDigest=result.get("inputDigest"),
+            # This audit asks whether the background itself is satisfiable.
+            # The ordinary query is blocked when that background is inconsistent.
+            audit_result = "UNSAT" if assumption_status == "inconsistent" else result["result"]
+            report = dict(result=audit_result, solverResult=result["result"], assumptionStatus=assumption_status,
+                          solver=result.get("solver"), inputDigest=result.get("inputDigest"),
                           assumptionIds=[a["id"] for a in assumptions], core=core, coreIsMinimal=False,
                           sensitivity=sensitivity, sensitivityLimited=len(assumptions)>16,
                           diagnosticStatus=diagnostic_status,
                           actor=actor, reason=reason, engine=engine, reused=False)
-            db.execute("INSERT OR IGNORE INTO assumption_audits VALUES (?,?,?,?)",
-                       (binding, dg, engine, json.dumps(report)))
+            # Timeouts, missing solvers and incomplete diagnostics must be retryable.
+            cacheable = ((audit_result == "SAT" and assumption_status == "consistent") or
+                         (audit_result == "UNSAT" and diagnostic_status == "UNSAT" and
+                          len(sensitivity) == len(assumptions) and
+                          all(x["without"] in ("SAT", "UNSAT") for x in sensitivity)))
+            if cacheable:
+                db.execute("INSERT OR IGNORE INTO assumption_audits VALUES (?,?,?,?)",
+                           (binding, dg, engine, json.dumps(report)))
             return report
         if not db.execute("SELECT 1 FROM approvals WHERE binding=? AND digest=?", (binding, dg)).fetchone():
             raise ValueError("formal model approval required")
