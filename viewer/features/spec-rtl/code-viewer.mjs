@@ -390,7 +390,7 @@ export function setupCodeViewer(button,{request,snapshot,files,currentSnapshot=(
       const context=await response.json()
       const analysis=await prepareSvAnalysis(data.lines,context,controller.signal)
       if(controller.signal.aborted||st.data!==data||currentSnapshot()!==data.snapshotId)return
-      let budget=4096,partial=false
+      let budget=4096,partial=!!analysis.denseRows?.some(Boolean)
       const rows=analysis.tokens.map(tokens=>{
         const count=ArrayBuffer.isView(tokens)?tokens.length/3:tokens.length
         if(count>256||count>budget){partial=true;return null}

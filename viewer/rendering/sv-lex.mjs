@@ -17,7 +17,7 @@ export function svLineTokens(text,state={block:false},maxTokens=Infinity){
     if(end<=start||suppressed)return
     // Dense generated lines cannot be rendered as thousands of DOM spans.
     // Keep scanning for comment/string state even after dropping coloring.
-    if(tokens.length>=maxTokens){tokens.length=0;suppressed=true;return}
+    if(tokens.length>=maxTokens){tokens.length=0;Object.defineProperty(tokens,'dense',{value:true});suppressed=true;return}
     tokens.push({start,end,kind})
   }
   function stringEnd(start){
@@ -67,7 +67,7 @@ export function svWindowTokens(rows){
 }
 
 export function svWindowAnalysis(rows,initial={}){
-  const state={block:!!initial.block,string:!!initial.string}, states=[], tokens=[]
+  const state={block:!!initial.block,string:!!initial.string}, states=[], tokens=[], denseRows=[]
   // Generated RTL commonly repeats lines. Cache only within this analysis
   // and include the incoming lexical state, so comments remain correct.
   const repeated=new Map()
@@ -78,11 +78,13 @@ export function svWindowAnalysis(rows,initial={}){
     const variants=repeated.get(row), cached=variants?.get(key)
     if(cached){
       tokens.push(cached.tokens)
+      denseRows.push(!!cached.dense)
       state.block=cached.block;state.string=cached.string
       continue
     }
     const result=svLineTokens(row,state,256)
     tokens.push(result)
+    denseRows.push(!!result.dense)
     if(row.length<=4096&&result.length<=256){
       while(!variants&&(repeated.size>=2048||retainedChars+row.length>1048576)){
         // Bound retained text even when a caller supplies a very large window.
@@ -92,16 +94,16 @@ export function svWindowAnalysis(rows,initial={}){
       }
       let entry=variants
       if(!entry){entry=new Map();repeated.set(row,entry);retainedChars+=row.length}
-      entry.set(key,{tokens:result,block:state.block,string:state.string})
+      entry.set(key,{tokens:result,dense:!!result.dense,block:state.block,string:state.string})
     }
   }
-  return {states,tokens,finalState:{...state}}
+  return {states,tokens,denseRows,finalState:{...state}}
 }
 
 export const tokenKinds=['keyword','number','system','comment','string','type','macro']
 
 // Transfer one buffer per column group instead of cloning an object per token.
-export function packSvAnalysis({states,tokens,finalState}){
+export function packSvAnalysis({states,tokens,denseRows,finalState}){
   const offsets=new Uint32Array(tokens.length+1)
   let count=0
   for(let i=0;i<tokens.length;i++){offsets[i]=count;count+=tokens[i].length}
@@ -121,13 +123,13 @@ export function packSvAnalysis({states,tokens,finalState}){
       data[at++]=token.start;data[at++]=token.end;data[at++]=tokenKinds.indexOf(token.kind)
     }
   }
-  return {states,offsets,data,finalState}
+  return {states,offsets,data,denseRows,finalState}
 }
 
-export function unpackSvAnalysis({states,offsets,data,finalState}){
+export function unpackSvAnalysis({states,offsets,data,denseRows,finalState}){
   const tokens=[]
   for(let i=0;i+1<offsets.length;i++)tokens.push(data.subarray(offsets[i]*3,offsets[i+1]*3))
-  return {states,tokens,finalState}
+  return {states,tokens,denseRows,finalState}
 }
 
 // Reuse the token cursor when a source row is split into ordered trace spans.

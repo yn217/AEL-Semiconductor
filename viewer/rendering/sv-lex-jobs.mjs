@@ -4,17 +4,18 @@ import {svWindowAnalysis,svLineTokens,unpackSvAnalysis} from './sv-lex.mjs'
 // Preserve lexical state across slices when a worker cannot be started.
 export async function analyzeSvCooperatively(rows,initial,signal,
   yieldControl=yieldToEventLoop){
-  const state={block:!!initial?.block,string:!!initial?.string}, states=[], tokens=[]
+  const state={block:!!initial?.block,string:!!initial?.string}, states=[], tokens=[],denseRows=[]
   let size=0
   for(let i=0;i<rows.length;i++){
     signal?.throwIfAborted()
     states.push({...state})
-    tokens.push(svLineTokens(rows[i],state,256))
+    const row=svLineTokens(rows[i],state,256)
+    tokens.push(row);denseRows.push(!!row.dense)
     size+=rows[i].length
     if(size>=32768||i%128===127){size=0;await yieldControl()}
   }
   signal?.throwIfAborted()
-  return {states,tokens,finalState:{...state}}
+  return {states,tokens,denseRows,finalState:{...state}}
 }
 
 // Reuse completed workers across dense windows. An active synchronous lexer
@@ -88,8 +89,8 @@ export function createSvRowCache(prepareBatch,{maxBytes=4*1024*1024,maxTexts=819
     touch(text,entry)
     return entry.variants.get(key)||null
   }
-  function remember(text,key,tokens,next){
-    if(maxTexts<1||text.length>65536)return {tokens,next}
+  function remember(text,key,tokens,next,dense=false){
+    if(maxTexts<1||text.length>65536)return {tokens,next,dense}
     let entry=entries.get(text)
     const existing=entry?.variants.get(key)
     // Generated RTL often repeats identical lines within one worker batch.
@@ -97,12 +98,12 @@ export function createSvRowCache(prepareBatch,{maxBytes=4*1024*1024,maxTexts=819
     if(existing){touch(text,entry);return existing}
     const packed=ArrayBuffer.isView(tokens)
     const cost=2*text.length+96+(packed?tokens.byteLength:tokens.length*48)
-    if(cost>maxBytes)return {tokens,next}
+    if(cost>maxBytes)return {tokens,next,dense}
     // Worker rows can be views into one large shared transfer buffer. Copy
     // retained rows so a single cache entry cannot keep that buffer alive.
     const retained=packed?tokens.slice():tokens.map(t=>({...t}))
     if(!entry){entry={variants:new Map(),bytes:0};entries.set(text,entry);bytes+=2*text.length+64;entry.bytes+=2*text.length+64}
-    const value={tokens:retained,next:{block:!!next.block,string:!!next.string},cost}
+    const value={tokens:retained,next:{block:!!next.block,string:!!next.string},dense,cost}
     entry.variants.set(key,value);entry.bytes+=cost;bytes+=cost
     touch(text,entry)
     while(entries.size&&(entries.size>maxTexts||bytes>maxBytes)){
@@ -113,13 +114,13 @@ export function createSvRowCache(prepareBatch,{maxBytes=4*1024*1024,maxTexts=819
   }
   async function prepare(rows,initial={},signal){
     signal?.throwIfAborted()
-    const states=[],tokens=[]
+    const states=[],tokens=[],denseRows=[]
     let state={block:!!initial.block,string:!!initial.string},i=0,work=0
     while(i<rows.length){
       signal?.throwIfAborted()
       const key=stateKey(state),hit=get(rows[i],key)
       if(hit){
-        states.push({...state});tokens.push(hit.tokens);state=hit.next;i++
+        states.push({...state});tokens.push(hit.tokens);denseRows.push(!!hit.dense);state=hit.next;i++
       }else{
         // A text hit alone is insufficient when the incoming lexer state
         // differs. Batch such misses together instead of starting a worker
@@ -138,14 +139,14 @@ export function createSvRowCache(prepareBatch,{maxBytes=4*1024*1024,maxTexts=819
           const next=j+1<end-i?analysis.states[j+1]:analysis.finalState||{...incoming}
           // Older/custom batch implementations may omit the outgoing state.
           if(j+1===end-i&&!analysis.finalState)svLineTokens(rows[i+j],next,0)
-          const value=remember(rows[i+j],stateKey(incoming),analysis.tokens[j],next)
-          states.push({...incoming});tokens.push(value.tokens);state=value.next
+          const value=remember(rows[i+j],stateKey(incoming),analysis.tokens[j],next,!!analysis.denseRows?.[j])
+          states.push({...incoming});tokens.push(value.tokens);denseRows.push(!!value.dense);state=value.next
         }
         i=end
       }
       if(++work>=512){work=0;await yieldControl()}
     }
-    return {states,tokens}
+    return {states,tokens,denseRows}
   }
   return {prepare,clear(){entries.clear();bytes=0;newest=null},get bytes(){return bytes},get size(){return entries.size}}
 }
