@@ -148,7 +148,7 @@ export function mountComparisonFocus(host,{request,jumpPair=()=>{},jumpEvidence=
     const pair=model.pairs[index],owner=context
     $('count').textContent=pair?`${index+1} / ${model.pairs.length}`:'対応範囲なし'
     const state=pair?.reviewState==='approved'?'関連付け承認済み':pair?.reviewState==='proposed'?'関連付け未承認':'関連付け未確認'
-    $('pair-state').textContent=pair?[state,pair.traceId,'意味一致・検証結果は各判断軸を確認'].filter(Boolean).join(' · '):
+    $('pair-state').textContent=pair?[state,pair.traceId,pair.association==='requirement'?'要求単位の対応（範囲間の直接対応は未確定）':null,'意味一致・検証結果は各判断軸を確認'].filter(Boolean).join(' · '):
       '比較できる対応範囲がありません。原文の対応付けを確認してください。'
     $('pair-state').dataset.state=pair?.reviewState||'unknown'
     $('prev').disabled=index===0;$('next').disabled=index+1>=model.pairs.length
