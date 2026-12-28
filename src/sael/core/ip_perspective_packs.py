@@ -24,6 +24,8 @@ def load_packs(path=PACK_FILE):
     data = json.loads(Path(path).read_text("utf8"))
     packs = {}
     for pack in data["packs"]:
+        if pack["packId"] in packs:
+            raise ValueError("duplicate packId: " + pack["packId"])
         pack = dict(pack)
         for p in pack["perspectives"]:
             p.setdefault("requiredEvidence", ["sourceLocator"])
@@ -68,6 +70,23 @@ def validate_packs(packs, perspectives_per_pack=None):
             if pid in seen:
                 errors.append(f"{pid}: duplicate id (also in {seen[pid]})")
             seen[pid] = pack_id
+    # Inheritance cycles cannot define a finite set of perspectives.
+    visited, active = set(), set()
+    for root in packs:
+        if root in visited:
+            continue
+        stack = [(root, False)]
+        while stack:
+            node, exiting = stack.pop()
+            if exiting:
+                active.discard(node)
+                visited.add(node)
+            elif node in active:
+                errors.append(f"{node}: inheritance cycle")
+            elif node not in visited and node in packs:
+                active.add(node)
+                stack.append((node, True))
+                stack.extend((dep, False) for dep in packs[node].get("extends", []) if dep in packs)
     return errors
 
 
