@@ -79,7 +79,7 @@ export function cellText(cell) {
   return {text: `${cell.numerator}/${cell.denominator} ${STATE[cell.state]}`, title: `${cell.percent}%`}
 }
 
-function tableRow(body, label, cells, onMetric) {
+function tableRow(body, label, cells, onMetric, scope = null) {
   const tr = add(body, 'tr')
   add(tr, 'th', label).scope = 'row'
   for (const [key] of COLUMNS) {
@@ -87,7 +87,7 @@ function tableRow(body, label, cells, onMetric) {
     const td = add(tr, 'td', text)
     if(onMetric&&['plan','implementation','evaluated','passed'].includes(key)){
       td.textContent=''
-      const button=add(td,'button',text);button.type='button';button.onclick=()=>onMetric(key)
+      const button=add(td,'button',text);button.type='button';button.onclick=()=>onMetric(key,scope)
     }
     td.dataset.cell = key
     td.dataset.state = cells[key].state
@@ -103,7 +103,8 @@ export function renderPlanTable(container, data, onMetric) {
   for (const [, label] of COLUMNS) add(head, 'th', label)
   const body = add(table, 'tbody')
   tableRow(body, 'IP全体 (' + data.profileId + ')', data.total, onMetric)
-  for (const row of data.rows) tableRow(body, row.id || '義務なし', row)
+  for (const row of data.rows) tableRow(body, row.id || '義務なし', row, onMetric,
+    row.id&&row.scopeDigest?{requirementId:row.id,scopeDigest:row.scopeDigest}:null)
   return table
 }
 
@@ -171,21 +172,25 @@ export async function openCoverageDashboard(snapshotId,{openRequirement}={}) {
   let ticket = 0
   let aggregate=null
   let loading=false
-  async function drill(metric){
+  async function drill(metric,scope=null){
     if(loading)return
     const mine=++ticket, data=aggregate
     if(!data)return
     status.textContent='詳細を取得中…'
-    const query=new URLSearchParams({metric,digest:data.scopeDigest,...(data.runId?{run:data.runId}:{})})
-    const fetchDetail=async kind=>{
-      const response=await fetch(`/api/browse/${snapshotId}/coverage-dashboard/${kind}?${query}`)
+    const digest=scope?.scopeDigest||data.scopeDigest
+    const query=new URLSearchParams({metric,digest,...(data.runId?{run:data.runId}:{}),
+      ...(scope?.requirementId?{requirement:scope.requirementId}:{})})
+    const fetchDetail=async (kind,offset=null)=>{
+      const params=new URLSearchParams(query)
+      if(offset!==null)params.set('offset',String(offset))
+      const response=await fetch(`/api/browse/${snapshotId}/coverage-dashboard/${kind}?${params}`)
       if(!response.ok)throw Error('詳細を取得できません。集計を更新してください。')
       const result=await response.json()
-      if(result.snapshotId!==snapshotId||result.data.scopeDigest!==data.scopeDigest)throw Error('集計範囲が一致しません。')
+      if(result.snapshotId!==snapshotId||result.data.scopeDigest!==digest)throw Error('集計範囲が一致しません。')
       return result.data
     }
     try{
-      const detail=await fetchDetail('members');if(mine!==ticket)return
+      const detail=await fetchDetail('members',0);if(mine!==ticket)return
       content.replaceChildren()
       add(content,'button','集計に戻る').onclick=()=>{ticket++;renderDashboard(content,data,options);status.textContent=''}
       add(content,'strong',metric+' · '+JSON.stringify(detail.denominatorBreakdown))
@@ -197,11 +202,17 @@ export async function openCoverageDashboard(snapshotId,{openRequirement}={}) {
         }catch(error){if(mine===ticket)status.textContent=error.message}
       }
       const pages=add(content,'section')
-      function page(offset){
+      let pageTicket=0
+      async function page(offset,first=null){
+        const request=++pageTicket
+        let current=first
+        try{if(!current)current=await fetchDetail('members',offset)}
+        catch(error){if(mine===ticket&&request===pageTicket)status.textContent=error.message;return}
+        if(mine!==ticket||request!==pageTicket)return
         pages.replaceChildren()
         const table=add(pages,'table'), head=add(table,'tr')
         for(const label of ['要求','受入','義務','状態','checkpoint'])add(head,'th',label)
-        for(const m of detail.members.slice(offset,offset+100)){
+        for(const m of current.members){
           const row=add(table,'tr'), cell=add(row,'td'), b=add(cell,'button',m.requirementId+' · Compare')
           b.onclick=()=>{dialog.close();openRequirement?.(m.requirementId)}
           add(row,'td',m.acceptanceId);add(row,'td',m.obligationId||'—')
@@ -209,12 +220,13 @@ export async function openCoverageDashboard(snapshotId,{openRequirement}={}) {
           add(row,'td',m.checkpoints.map(c=>c.patternId+'/'+c.checkpointId).join(', ')||'—')
         }
         const prev=add(pages,'button','前へ'), next=add(pages,'button','次へ')
-        prev.disabled=offset===0;next.disabled=offset+100>=detail.members.length
-        prev.onclick=()=>page(Math.max(0,offset-100));next.onclick=()=>page(offset+100)
+        prev.disabled=offset===0;next.disabled=current.nextOffset==null
+        prev.onclick=()=>page(Math.max(0,offset-100));next.onclick=()=>page(current.nextOffset)
+        status.textContent=''
       }
-      page(0)
+      await page(0,detail)
       status.textContent=''
-    }catch(error){if(mine===ticket){status.textContent=error.message;add(status,'button','再試行').onclick=()=>drill(metric)}}
+    }catch(error){if(mine===ticket){status.textContent=error.message;add(status,'button','再試行').onclick=()=>drill(metric,scope)}}
   }
   const options={onRun:load,onMetric:drill,openRequirement:id=>{dialog.close();openRequirement?.(id)}}
   async function load(run) {

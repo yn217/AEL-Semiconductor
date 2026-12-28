@@ -4700,16 +4700,27 @@ class Handler(BaseHTTPRequestHandler):
             if model is None:
                 return self.error(409, "Reload the snapshot")
             try:
-                pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=3)
+                pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=5)
                 params = dict(pairs)
-                if len(params) != len(pairs) or set(params) - {"metric", "digest", "run"} or not params.get("digest"):
+                if len(params) != len(pairs) or set(params) - {"metric", "digest", "run", "requirement", "offset"} or not params.get("digest"):
                     raise ValueError("Invalid coverage arguments")
-                from sael.verification.coverage_drilldown import metric_members, export_csv, scope_digest
+                from sael.verification.coverage_drilldown import member_page, export_csv, scope_digest
                 run = params.get("run") or None
+                requirement = params.get("requirement")
+                if requirement is not None and (model.records.get(requirement, {}).get("kind") != "Requirement"
+                        or model.profile not in model.records[requirement].get("applicability", {}).get("profiles", [])):
+                    raise ValueError("Unknown requirement")
+                requirements = [requirement] if requirement is not None else None
+                if not re.fullmatch(r"[0-9]{1,9}", params.get("offset", "0")) or (drill[2] == "export" and "offset" in params):
+                    raise ValueError("Invalid coverage offset")
                 with model.matrix_coverage_lock:
-                    data = metric_members(model, params.get("metric"), run, expected_digest=params["digest"])
                     if drill[2] == "export":
-                        data = dict(scopeDigest=data["scopeDigest"], csv=export_csv(model, params["metric"], run))
+                        if params["digest"] != scope_digest(model, run, requirements):
+                            raise ValueError("scopeDigest mismatch")
+                        data = dict(scopeDigest=params["digest"], csv=export_csv(model, params.get("metric"), run, requirements))
+                    else:
+                        data = member_page(model, params.get("metric"), run, requirements,
+                                           expected_digest=params["digest"], offset=int(params.get("offset", "0")))
                 return self.send(encode(dict(snapshotId=model.snapshot_id, data=data)))
             except ValueError as error:
                 return self.error(409 if "scopeDigest mismatch" in str(error) else 400, str(error))

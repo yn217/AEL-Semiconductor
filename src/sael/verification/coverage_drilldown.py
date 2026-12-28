@@ -3,6 +3,7 @@ import csv
 import hashlib
 import io
 import json
+from collections import OrderedDict
 
 from coverage_report import report
 
@@ -85,3 +86,27 @@ def export_csv(model, metric, run_id=None, requirement_ids=None):
         writer.writerow([m["requirementId"], m["acceptanceId"], m["obligationId"] or "",
                          m["inDenominator"], m["met"], m["unknown"], ";".join(m["reasons"])])
     return out.getvalue()
+
+
+def member_page(model, metric, run_id=None, requirement_ids=None, *, expected_digest, offset=0, limit=100):
+    """Page a pinned projection. Caller holds the model's coverage lock."""
+    if type(offset) is not int or offset < 0 or type(limit) is not int or not 1 <= limit <= 100:
+        raise ValueError("Invalid coverage page")
+    if expected_digest != scope_digest(model, run_id, requirement_ids):
+        raise ValueError("scopeDigest mismatch: refetch the aggregate for the current filters")
+    cache = getattr(model, "_coverage_drill_cache", None)
+    if cache is None:
+        cache = model._coverage_drill_cache = OrderedDict()
+    key = (metric, run_id, tuple(sorted(requirement_ids)) if requirement_ids is not None else None)
+    data = cache.get(key)
+    if data is None:
+        data = metric_members(model, metric, run_id, requirement_ids, expected_digest=expected_digest)
+        if len(data["members"]) <= 20_000:
+            cache[key] = data
+            while len(cache) > 4:
+                cache.popitem(last=False)
+    elif key in cache:
+        cache.move_to_end(key)
+    total = len(data["members"])
+    return dict(data, members=data["members"][offset:offset + limit], total=total,
+                nextOffset=offset + limit if offset + limit < total else None)

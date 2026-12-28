@@ -284,7 +284,8 @@ export function createTraceGraph({snapshotId,profileId,host,nodeBudget=100}){
         }
         const result=merge(response,id)
         if(result.accepted){
-          if(Number.isSafeInteger(response.nextCursor)&&response.nextCursor>(cursors.get(id)??0))cursors.set(id,response.nextCursor)
+          if((typeof response.nextCursor==='string'&&response.nextCursor&&response.nextCursor!==cursors.get(id))||
+            (Number.isSafeInteger(response.nextCursor)&&response.nextCursor>(cursors.get(id)??0)))cursors.set(id,response.nextCursor)
           else{cursors.delete(id);expanded.add(id)}
         }
         note('expand',{id,accepted:result.accepted})

@@ -1,6 +1,16 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {loadTraceNeighbors} from '../viewer/features/trace-graph/trace-neighbors.mjs'
+import {loadTraceNeighbors,indexedTracePage} from '../viewer/features/trace-graph/trace-neighbors.mjs'
+
+test('indexed pages preserve opaque cursors and reject mismatched scope',async()=>{
+  let path
+  const page=await indexedTracePage({ref:{id:'REQ',fieldId:'F'},snapshotId:'S',profileId:'P',cursor:'signed.token',
+    get:async p=>{path=p;return {snapshotId:'S',profileId:'P',nextCursor:'next.token',
+      data:{snapshotId:'S',profileId:'P',remainingCandidates:2,nodes:[],edges:[]}}}})
+  assert.match(path,/cursor=signed.token/);assert.match(path,/field=F/)
+  assert.equal(page.nextCursor,'next.token');assert.equal(page.remaining,2)
+  await assert.rejects(indexedTracePage({ref:'REQ',snapshotId:'S',profileId:'P',get:async()=>({snapshotId:'old'})}))
+})
 import {createTraceGraph,laneOf} from '../viewer/features/trace-graph/trace-graph.mjs'
 
 const traces={

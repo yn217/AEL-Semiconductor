@@ -30,6 +30,15 @@ async function run() {
       assert.ok((await unknown.locator('.cov-reason').innerText()).length > 0)
     }
     assert.doesNotMatch(await board.locator('td[data-state="unknown"]').allInnerTexts().then(a => a.join()), /%/)
+    const row=board.locator('tbody tr').nth(1)
+    const requirement=await row.locator('th').innerText()
+    const detail=page.waitForResponse(r=>r.url().includes('/coverage-dashboard/members?')&&r.url().includes('requirement='))
+    await row.locator('td[data-cell="plan"] button').click()
+    const response=await detail
+    assert.equal(response.status(),200)
+    const scoped=await response.json()
+    assert.ok(scoped.data.members.every(m=>m.requirementId===requirement))
+    await board.getByRole('button',{name:'集計に戻る'}).click()
     await board.getByRole('tab', {name:'測定coverage'}).click()
     assert.equal(await board.getByRole('tab', {name:'測定coverage'}).getAttribute('aria-selected'), 'true')
     assert.deepEqual(errors, [])

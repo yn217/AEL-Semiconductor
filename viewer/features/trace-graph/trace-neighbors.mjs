@@ -4,6 +4,20 @@
 const TRACE_RELATIONS=new Set(['implemented_by','verified_by','observed_by','realized_by','evidenced_by'])
 const ID=/^[A-Z][A-Z0-9_-]*$/
 
+// The Core owns ordering and signs cursors. Fetch one bounded page per interaction.
+export async function indexedTracePage({ref,snapshotId,profileId,get,mode='edges',cursor=null}){
+  const id=typeof ref==='string'?ref:ref?.id
+  if(!ID.test(id??''))throw Error('近傍の対象が未判定です')
+  const q=new URLSearchParams({snapshot:snapshotId,profile:profileId,entity:id,mode})
+  if(ref?.fieldId)q.set('field',ref.fieldId)
+  if(typeof cursor==='string'&&cursor)q.set('cursor',cursor)
+  const response=await get('trace-neighbors?'+q)
+  const data=response?.data
+  if(response?.snapshotId!==snapshotId||response?.profileId!==profileId||data?.snapshotId!==snapshotId||data?.profileId!==profileId)
+    throw Error('近傍の版が一致しません')
+  return {...data,nextCursor:response.nextCursor??null,remaining:data.remainingCandidates||0}
+}
+
 export async function loadTraceNeighbors({ref,kind,get,snapshotId,profileId,nodeFor,rememberSource,maxPages=5,cursor=0}){
   const id=typeof ref==='string'?ref:ref?.id
   if(!ID.test(id??'')||!kind)throw Error('近傍の対象が未判定です')

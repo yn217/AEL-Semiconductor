@@ -608,5 +608,6 @@ def dashboard(model, run_id=None):
         freshness=dict(snapshotId=model.snapshot_id, state="current"),
         ip=dict(id=None, reason="仕様にIP階層の定義がないため未判定"),
         total=cells(data["summary"]["counts"]),
-        rows=[dict(id=g["id"], **cells(g["counts"])) for g in data["groups"]],
+        rows=[dict(id=g["id"], scopeDigest=scope_digest(model, run_id, [g["id"]]), **cells(g["counts"]))
+              for g in data["groups"]],
         measured=measured_view)

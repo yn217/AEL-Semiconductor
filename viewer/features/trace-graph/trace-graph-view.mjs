@@ -104,6 +104,14 @@ export function mountTraceGraphView({root,doc=document,snapshotId,profileId,node
     const sources=host.sourcesFor(ref)||[]
     if(!sources.length)box.append(make('p','関連原文は'+UNKNOWN+'です。',{'data-graph-unknown':''}))
     for(const source of sources)box.append(button(source.label||shown(source.id),{'data-graph-source':String(source.id??'')},()=>openSource(source)))
+    if(host.hasMoreSources?.(ref)){
+      const more=button('関連原文を追加取得',{'data-graph-source-more':''},async()=>{
+        more.disabled=true
+        try{await host.moreSources(ref);render()}
+        catch{notice='関連原文を取得できませんでした。再試行してください。';render()}
+      })
+      box.append(more)
+    }
     return box
   }
   const label=ref=>g.nodes.get(key(ref))?.label??key(ref)

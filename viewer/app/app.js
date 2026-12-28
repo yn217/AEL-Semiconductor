@@ -1034,38 +1034,45 @@ const traceDock=setupTraceDock({
 const graphPanel=$('trace-graph'), graphToggle=document.querySelector('[data-trace-graph-toggle]')
 const graphSources=new Map(), graphKinds=new Map(), graphViews=new Map()
 let graphOwner=null, graphScope=null
+const graphSourceCursors=new Map()
 const currentGraphScope=()=>JSON.stringify([snapshot.projectId,snapshot.snapshotId,snapshot.profileId])
 const graphSource=(anchor,label)=>({id:anchor.id,label,anchor})
+async function graphPage(ref,mode,cursor=null){
+  const scope=currentGraphScope(),snapshotId=snapshot.snapshotId,profileId=snapshot.profileId
+  const {indexedTracePage}=await import('../features/trace-graph/trace-neighbors.mjs')
+  const page=await indexedTracePage({ref,mode,cursor,snapshotId,profileId,get:async path=>{
+    const response=await fetch('/api/v1/'+path,{headers:{'X-SAEL-Session':snapshot.session||''}})
+    if(!response.ok)throw Error('近傍を取得できません。')
+    return response.json()
+  }})
+  if(scope!==currentGraphScope())throw Error('版が変わりました。')
+  return page
+}
+async function graphSourcePage(ref,append=false){
+  const id=typeof ref==='string'?ref:ref.id,key=id+(ref?.fieldId?'#'+ref.fieldId:'')
+  const cursor=append?graphSourceCursors.get(key):null
+  if(append&&!cursor)return
+  const page=await graphPage(ref,'sources',cursor), list=append?[...(graphSources.get(key)||[])]:[]
+  for(const source of page.sources||[]){
+    const anchor=source.anchor
+    if(anchor?.valid&&anchor.snapshot?.span&&!list.some(item=>item.id===anchor.id))
+      list.push(graphSource(anchor,anchor.id+' · L'+anchor.snapshot.span.startLine))
+  }
+  graphSources.set(key,list)
+  if(page.nextCursor)graphSourceCursors.set(key,page.nextCursor);else graphSourceCursors.delete(key)
+}
 const graphHost={
-  sourcesFor:ref=>graphSources.get(ref.id)||[],
+  sourcesFor:ref=>graphSources.get(ref.id+(ref.fieldId?'#'+ref.fieldId:''))||[],
+  hasMoreSources:ref=>graphSourceCursors.has(ref.id+(ref.fieldId?'#'+ref.fieldId:'')),
+  moreSources:ref=>graphSourcePage(ref,true),
   openSource:({anchor})=>window.dispatchEvent(new CustomEvent('sael:source-jump',{
     detail:{artifact:anchor.artifact,span:anchor.snapshot.span,search:true,relatedIds:[graphOwner]}})),
   openReviewDrawer:edge=>document.dispatchEvent(new CustomEvent('sael:review-trace',{detail:edge.reviewTraceId||edge.traceId})),
-  neighbors:async (ref,{cursor=0}={})=>{
-    const {loadTraceNeighbors}=await import('../features/trace-graph/trace-neighbors.mjs')
-    const snapshotId=snapshot.snapshotId,profileId=snapshot.profileId,base=browse
-    const kindFor=id=>{
-      const record=db.get(id)
-      return record?.artifactKind||({Requirement:'requirement',VerificationPattern:'pattern',EvidenceRun:'evidence'})[record?.kind]||graphKinds.get(id)||'unknown'
-    }
-    return loadTraceNeighbors({ref,kind:kindFor(ref.id),snapshotId,profileId,cursor,
-      get:async(path,optional=false)=>{
-        const response=await fetch(base+path)
-        if(snapshot.snapshotId!==snapshotId||snapshot.profileId!==profileId)throw Error('版が変わりました。')
-        if(optional&&response.status===404)return null
-        if(!response.ok)throw Error('関連付けを取得できません。')
-        const data=await response.json()
-        if(snapshot.snapshotId!==snapshotId||snapshot.profileId!==profileId)throw Error('版が変わりました。')
-        return data
-      },nodeFor:endpoint=>{
-        const record=db.get(endpoint.id),kind=kindFor(endpoint.id)
-        graphKinds.set(endpoint.id,kind)
-        return {entityRef:endpoint,kind,label:record?.title||record?.path||endpoint.id,quality:'unknown'}
-      },rememberSource:(id,anchor)=>{
-        const list=graphSources.get(id)||[]
-        if(!list.some(s=>s.id===anchor.id))list.push(graphSource(anchor,id+' · L'+anchor.snapshot.span.startLine))
-        graphSources.set(id,list)
-      }})
+  neighbors:async (ref,{cursor=null}={})=>{
+    const page=await graphPage(ref,'edges',cursor)
+    if(!cursor)await graphSourcePage(ref)
+    return {...page,partial:page.partial||page.remaining>0}
+
   }
 }
 async function graphSync(requirement){
@@ -1073,7 +1080,7 @@ async function graphSync(requirement){
   const scope=currentGraphScope(), snapshotId=snapshot.snapshotId, profileId=snapshot.profileId
   if(graphScope!==scope){
     for(const entry of graphViews.values())entry.root.remove()
-    graphViews.clear();graphSources.clear();graphKinds.clear()
+    graphViews.clear();graphSources.clear();graphKinds.clear();graphSourceCursors.clear()
     graphScope=scope
   }
   graphOwner=requirement.id
@@ -1086,24 +1093,9 @@ async function graphSync(requirement){
   const live=()=>currentGraphScope()===scope&&graphViews.get(requirement.id)===entry
   graphKinds.set(requirement.id,'requirement')
   try{
-    // The root may have more source ranges than the first page.
-    const sources=[]
-    let start=0
-    while(true){
-      const response=await fetch('/api/browse/'+snapshotId+'/trace-dock-sources/'+requirement.id+'?start='+start)
-      if(!response.ok)throw Error('関連原文を取得できません。')
-      const data=await response.json()
-      if(!live())return
-      sources.push(...data.items.filter(s=>s.anchor?.valid&&s.anchor.snapshot?.span)
-        .map(s=>graphSource(s.anchor,s.id+' · L'+s.anchor.snapshot.span.startLine)))
-      const next=start+data.items.length
-      if(next>=data.total)break
-      if(next<=start)throw Error('関連原文の取得を続行できません。')
-      start=next
-    }
+    await graphSourcePage(requirement.id)
     const {mountTraceGraphView}=await import('../features/trace-graph/trace-graph-view.mjs')
     if(!live())return
-    graphSources.set(requirement.id,sources)
     entry.view=mountTraceGraphView({root,snapshotId,profileId,
       nodes:[{entityRef:{id:requirement.id},kind:'requirement',label:requirement.id+(requirement.title?' '+requirement.title:'')}],
       host:graphHost,current:()=>({snapshotId:snapshot.snapshotId,profileId:snapshot.profileId})})

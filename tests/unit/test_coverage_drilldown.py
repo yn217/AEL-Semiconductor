@@ -4,7 +4,7 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from coverage_drilldown import export_csv, metric_members, scope_digest
+from coverage_drilldown import export_csv, metric_members, scope_digest, member_page
 import sys as _trace_sys
 from pathlib import Path as _TracePath
 _trace_sys.path.insert(0, str(_TracePath(__file__).resolve().parents[1]))
@@ -21,6 +21,20 @@ def fixture():
 
 
 class CoverageDrilldownTest(unittest.TestCase):
+    def test_scoped_pages_are_bounded_and_digest_checked(self):
+        model = fixture()
+        digest = scope_digest(model, requirement_ids=["REQ"])
+        first = member_page(model, "plan", requirement_ids=["REQ"], expected_digest=digest, limit=1)
+        self.assertEqual(len(first["members"]), 1)
+        self.assertEqual(first["nextOffset"], 1)
+        second = member_page(model, "plan", requirement_ids=["REQ"], expected_digest=digest, offset=1, limit=1)
+        self.assertNotEqual(first["members"], second["members"])
+        with self.assertRaises(ValueError):
+            member_page(model, "plan", expected_digest=digest)
+        from coverage_report import dashboard
+        row = dashboard(model)["rows"][0]
+        self.assertEqual(row["scopeDigest"], scope_digest(model, requirement_ids=[row["id"]]))
+
     def test_unapproved_pattern_is_not_presented_as_evidence(self):
         model = fixture()
         model.reviews.pop("TR-V")
