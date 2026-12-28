@@ -6,6 +6,7 @@ import copy
 import hashlib
 import json
 import re
+from collections import defaultdict, deque
 
 FIELDS = ("profileId", "scopeRef", "preconditionRefs", "stimulusSequence", "temporalRelations",
           "resourceRelations", "expectedChecks", "obligationRefs", "semanticVersion")
@@ -179,16 +180,20 @@ def _pair_checks(left, right):
 def _signature_checks(left, right, a, b):
     """Compare canonical checks while retaining original checkpoint IDs for review."""
     lc, rc = left['expectedChecks'], right['expectedChecks']
-    remaining = list(range(len(rc)))
+    available = defaultdict(deque)
+    for j, check in enumerate(b['expectedChecks']):
+        available[_canon(check)].append(j)
+    matched_right = set()
     matched, ul = [], []
     for i, check in enumerate(a['expectedChecks']):
-        j = next((j for j in remaining if check == b['expectedChecks'][j]), None)
-        if j is None:
+        matches = available.get(_canon(check))
+        if not matches:
             ul.append(lc[i])
         else:
-            remaining.remove(j)
+            j = matches.popleft()
+            matched_right.add(j)
             matched.append([lc[i].get('id'), rc[j].get('id')])
-    return matched, ul, [rc[j] for j in remaining]
+    return matched, ul, [check for j, check in enumerate(rc) if j not in matched_right]
 
 
 def _usable(result, snapshot_id, profile_id):
@@ -244,7 +249,7 @@ def classify(left, right, solver_results=None, snapshot_id=None):
         named_r = [c for c in ur if c.get('observationRef') is not None]
         if {_check_key(c) for c in named_l} & {_check_key(c) for c in named_r}:
             return done('unknown', 'same observation and time carry different expectations')
-        if {c.get('observationRef') for c in named_l} & {c.get('observationRef') for c in named_r}:
+        if {_canon(c.get('observationRef')) for c in named_l} & {_canon(c.get('observationRef')) for c in named_r}:
             return done('unknown', 'same observation point is checked at different times')
         if matched:
             return done('partial_overlap', 'same stimulus; expectations or observations are missing on one side')
@@ -336,7 +341,7 @@ def build_hash_index(patterns):
 
 
 def _points(signature, key):
-    return {c.get(key) for c in signature.get('expectedChecks') or []
+    return {_canon(c.get(key)) for c in signature.get('expectedChecks') or []
             if isinstance(c, dict) and c.get(key) is not None}
 
 

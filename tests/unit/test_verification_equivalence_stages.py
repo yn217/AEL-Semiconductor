@@ -56,9 +56,11 @@ class StageTests(unittest.TestCase):
 
     def test_condition_difference_uses_solver_results_per_candidate(self):
         wide = sig('W', preconditionRefs=['A', 'B'])
-        sr = {'W': dict(leftInRight={'taskId': 'x', 'status': 'unsat', 'assumptionStatus': 'consistent'},
-                        rightInLeft={'taskId': 'y', 'status': 'sat', 'assumptionStatus': 'consistent'})}
-        r = by_id(find_candidates(sig('T'), [wide], sr))['W']
+        sr = {'W': dict(leftInRight={'taskId': 'x', 'status': 'unsat', 'assumptionStatus': 'consistent',
+                                    'snapshotId': 's1', 'profileId': 'p'},
+                        rightInLeft={'taskId': 'y', 'status': 'sat', 'assumptionStatus': 'consistent',
+                                    'snapshotId': 's1', 'profileId': 'p'})}
+        r = by_id(find_candidates(sig('T'), [wide], sr, snapshot_id='s1'))['W']
         self.assertEqual(r['classification'], 'left_included')
         self.assertEqual(r['direction'], 'left_in_right')
         self.assertEqual(by_id(find_candidates(sig('T'), [wide]))['W']['classification'], 'unknown')
