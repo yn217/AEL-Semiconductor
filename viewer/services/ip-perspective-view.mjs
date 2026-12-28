@@ -3,6 +3,7 @@ export function setupIpPerspectiveView(button,{request,snapshot}){
   dialog.className='decision-preview'
   dialog.setAttribute('aria-label','IP別抽出観点')
   dialog.innerHTML='<header><strong>IP別抽出観点</strong><button data-close>閉じる</button></header>'+
+    '<button data-compare>両IPの契約候補を比較</button>'+
     '<label>原文範囲 <select data-coverage></select></label> '+
     '<label>IP階層 <select data-ip><option value="">すべて</option></select></label> '+
     '<label>共通・IP Pack <select data-pack><option value="">すべて</option></select></label>'+
@@ -15,6 +16,33 @@ export function setupIpPerspectiveView(button,{request,snapshot}){
     '<pre data-detail tabindex="0">行を選択すると質問と原文位置を表示します。</pre>'
   document.body.append(dialog)
   const $=s=>dialog.querySelector(s)
+  $('[data-compare]').onclick=()=>{
+    const compare=document.createElement('dialog');compare.className='decision-preview'
+    compare.innerHTML='<header><strong>両IPの契約候補比較</strong> <button data-close>閉じる</button></header>'+
+      '<p>プロジェクト内の JSON 候補を指定します。宣言された版・プロファイル・インスタンス・domain を表示します。比較結果は承認を意味しません。</p>'+
+      '<p><label>Producer JSON <input data-producer placeholder="contracts/producer.json"></label></p>'+
+      '<p><label>Consumer JSON <input data-consumer placeholder="contracts/consumer.json"></label></p>'+
+      '<button data-run>比較</button><p data-status role="status"></p><pre data-result style="white-space:pre-wrap;overflow-wrap:anywhere"></pre>'
+    document.body.append(compare)
+    const q=s=>compare.querySelector('[data-'+s+']')
+    let controller=null
+    q('close').onclick=()=>compare.close()
+    compare.onclose=()=>{controller?.abort();compare.remove()}
+    for(const key of ['producer','consumer'])q(key).oninput=()=>{controller?.abort();controller=null;q('result').textContent='';q('status').textContent=''}
+    q('run').onclick=async()=>{
+      controller?.abort();const active=controller=new AbortController()
+      const params=new URLSearchParams({snapshot:snapshot.snapshotId,producer:q('producer').value.trim(),consumer:q('consumer').value.trim()})
+      q('status').textContent='比較中…';q('result').textContent=''
+      try{
+        const response=await request('/api/v1/scoped-interface-compare?'+params,{signal:active.signal,headers:{'X-SAEL-Session':snapshot.session||''}})
+        const body=await response.json()
+        if(controller!==active||active.signal.aborted)return
+        if(!response.ok)throw Error(body.message||'候補を比較できません')
+        q('result').textContent=JSON.stringify(body.data,null,2);q('status').textContent='候補比較 · 未承認'
+      }catch(error){if(controller===active&&!active.signal.aborted)q('status').textContent=error.message}
+    }
+    compare.showModal()
+  }
   let coverage=null,offset=0,next=null,active=null,details=null,unassignedOffset=0,unassignedNext=null
   function openSource(occurrence){
     const target=document.getElementById('source-map-open')

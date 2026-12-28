@@ -3541,6 +3541,19 @@ class Handler(BaseHTTPRequestHandler):
             except ValueError:
                 return self.error(400, "Invalid atomic query")
             return self.send(encode(dict(snapshotId=params["snapshot"], data=data)))
+        if static_path == "/api/v1/scoped-interface-compare":
+            pairs = parse_qsl(urlsplit(self.path).query, keep_blank_values=True, max_num_fields=3)
+            params = dict(pairs)
+            if len(params) != len(pairs) or set(params) != {"snapshot", "producer", "consumer"}:
+                return self.error(400, "Invalid comparison query")
+            if not self.state.versions or params["snapshot"] != self.state.versions[0].snapshot_id:
+                return self.error(409, "Reload the snapshot")
+            from sael.core.scoped_interface_compare import compare
+            try:
+                data = compare(self.state.project, params["producer"], params["consumer"])
+            except (ValueError, OSError, TypeError, KeyError):
+                return self.error(400, "Invalid or unavailable local endpoint documents")
+            return self.send(encode(dict(snapshotId=params["snapshot"], data=data)))
         if static_path == "/api/v1/ip-perspective-workbench":
             pairs = parse_qsl(urlsplit(self.path).query, keep_blank_values=True, max_num_fields=7)
             params = dict(pairs)

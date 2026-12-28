@@ -1,0 +1,48 @@
+"""Read-only comparison of explicitly scoped, local interface endpoint documents.
+
+Documents are evidence candidates. Their declared identities are never treated as
+authorization or approval of a cross-domain contract.
+"""
+import hashlib
+import json
+
+from sael.core import interface_contract
+from sael.core.gui_release_workbench import open_checked
+
+
+def read_endpoint(root, path):
+    if not isinstance(path, str) or not path.lower().endswith('.json'):
+        raise ValueError('local JSON endpoint document required')
+    with open_checked(root, path) as stream:
+        raw = stream.read(1024 * 1024 + 1)
+    if len(raw) > 1024 * 1024:
+        raise ValueError('endpoint document exceeds size limit')
+    doc = json.loads(raw.decode('utf-8-sig'))
+    if not isinstance(doc, dict) or not isinstance(doc.get('identity'), dict) or not isinstance(doc.get('endpoint'), dict):
+        raise ValueError('identity and endpoint required')
+    identity = doc['identity']
+    fields = ('snapshotId', 'profileId', 'instanceId', 'domain')
+    if any(not isinstance(identity.get(k), str) or not identity[k].strip() or len(identity[k]) > 256 for k in fields):
+        raise ValueError('complete endpoint identity required')
+    endpoint = dict(doc['endpoint'])
+    if not isinstance(endpoint.get('id'), str) or not endpoint['id']:
+        raise ValueError('endpoint ID required')
+    for key, expected in (('snapshot', identity['snapshotId']), ('profile', identity['profileId']),
+                          ('instanceRef', identity['instanceId']), ('domain', identity['domain'])):
+        if key in endpoint and endpoint[key] != expected:
+            raise ValueError('endpoint identity conflicts with document')
+        endpoint[key] = expected
+    return {k: identity[k] for k in fields}, endpoint, hashlib.sha256(raw).hexdigest()
+
+
+def compare(root, producer_path, consumer_path):
+    pi, producer, ph = read_endpoint(root, producer_path)
+    ci, consumer, ch = read_endpoint(root, consumer_path)
+    # Separate IDs internally even when two IPs use the same local endpoint ID.
+    p, c = dict(producer, id='producer'), dict(consumer, id='consumer')
+    binding = dict(id='comparison', producerRef='producer', consumerRef='consumer')
+    result = interface_contract.evaluate_binding(binding, [p, c])
+    return dict(producer=dict(identity=pi, endpointId=producer['id'], digest=ph),
+                consumer=dict(identity=ci, endpointId=consumer['id'], digest=ch),
+                findings=result['findings'], status=result['status'],
+                authority='unreviewed-local-documents', approved=False)
