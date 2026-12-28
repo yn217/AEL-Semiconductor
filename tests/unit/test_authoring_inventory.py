@@ -1,7 +1,7 @@
 from pathlib import Path
 import unittest
 
-from sael.ai.authoring_inventory import inventory, chapter_work, review_handoff, integrate_reviews, progress, run_chapters
+from sael.ai.authoring_inventory import inventory, chapter_work, review_handoff, integrate_reviews, progress, run_chapters, classify
 
 
 class AuthoringInventoryTests(unittest.TestCase):
@@ -39,6 +39,23 @@ class AuthoringInventoryTests(unittest.TestCase):
             integrate_reviews(handoff, {"A": dict(a, inputDigest="old")})
         with self.assertRaises(ValueError):
             review_handoff(dict(manifest, inventoryDigest="changed"), task, draft)
+
+    def test_supplied_categories_repin_digest_and_unlisted_stay_unclassified(self):
+        manifest = self.manifest([dict(id="spec", lines=["Read shall hold."]),
+                                  dict(id="note", lines=["Full is a condition."])])
+        first, second = (u["id"] for u in manifest["units"])
+        classified = classify(manifest, {first: "要求"})
+        self.assertEqual(next(u for u in classified["units"] if u["id"] == first)["classification"], "要求")
+        self.assertEqual(next(u for u in classified["units"] if u["id"] == second)["classification"], "unclassified")
+        self.assertNotEqual(classified["inventoryDigest"], manifest["inventoryDigest"])
+
+    def test_unknown_category_or_unit_is_rejected(self):
+        manifest = self.manifest([dict(id="spec", lines=["Read shall hold."])])
+        ref = manifest["units"][0]["id"]
+        with self.assertRaises(ValueError):
+            classify(manifest, {ref: "規範"})
+        with self.assertRaises(ValueError):
+            classify(manifest, {"missing-unit": "要求"})
 
     def test_budget_stop_is_partial_and_keeps_pending_tasks(self):
         manifest = self.manifest([dict(id="spec", lines=["Read shall hold."])])

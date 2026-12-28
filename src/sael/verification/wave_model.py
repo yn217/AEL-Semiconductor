@@ -15,6 +15,9 @@ SUPPORTED_FORMATS = {"vcd"}
 ARTIFACT_KEYS = {"artifactRef", "runId", "format", "tickUnit", "sourceDigest", "signalTableRef", "coveredRanges"}
 BINDING_KEYS = {"waveSignalId", "instancePath", "declaredRange", "type", "aliasGroup", "rtlSignalRef", "quality"}
 EVENT_KEYS = {"signalId", "tick", "value", "region", "sequenceWithinTick"}
+MARKER_KEYS = {"markerId", "snapshotId", "profile", "instancePath", "tick", "sourceAnchor", "sourceDigest", "origin", "approval"}
+MARKER_ORIGINS = ("definition", "candidate", "execution")
+MARKER_APPROVALS = ("approved", "unapproved", "unknown")
 
 
 def _tick(value, name):
@@ -64,6 +67,12 @@ def check_ranges(ranges):
         if previous_end is not None and start < previous_end:
             raise ValueError("ranges must be sorted and non-overlapping")
         previous_end = end
+
+
+def check_time_range(obj):
+    """TimeRange is the half-open [start,end) shape used by coveredRanges."""
+    check_ranges([obj])
+    return obj
 
 
 def gaps(ranges):
@@ -118,6 +127,20 @@ def check_binding(obj):
     return obj
 
 
+def check_sample_marker(obj):
+    _keys(obj, MARKER_KEYS, MARKER_KEYS, "SampleMarker")
+    for key in ("markerId", "snapshotId", "profile", "instancePath", "sourceAnchor"):
+        _text(obj, key)
+    _tick(obj["tick"], "tick")
+    if not isinstance(obj["sourceDigest"], str) or not re.fullmatch(r"sha256:[a-f0-9]{64}", obj["sourceDigest"]):
+        raise ValueError("sourceDigest must be sha256:<64 hex>")
+    if obj["origin"] not in MARKER_ORIGINS:
+        raise ValueError("origin must be definition, candidate or execution")
+    if obj["approval"] not in MARKER_APPROVALS:
+        raise ValueError("approval must be approved, unapproved or unknown")
+    return obj
+
+
 def check_event(obj):
     _keys(obj, EVENT_KEYS, {"signalId", "tick", "value"}, "WaveEvent")
     _text(obj, "signalId")
@@ -143,14 +166,16 @@ def value_at(artifact, events, signal_id, tick):
     if not candidates:
         return {"state": "unknown", "reason": "no-prior-value"}
     last_tick = max(e["tick"] for e in candidates)
-    # Adjacent ranges (end == next start) have no dump gap between them (see gaps()),
-    # so the chain of adjacent ranges is one continuous coverage.
+    # Adjacent ranges (end == next start) have no dump gap between them (see gaps()).
     chain_start = covering["start"]
     for r in reversed(artifact["coveredRanges"]):
         if r["end"] == chain_start:
             chain_start = r["start"]
     if last_tick < chain_start:
         return {"state": "unknown", "reason": "dump-gap"}
+    if last_tick < covering["start"]:
+        # docs/61 9.1 gives no rule for carrying a value across adjacent ranges.
+        return {"state": "unknown", "reason": "unverified-carry"}
     latest = [e for e in candidates if e["tick"] == last_tick]
     if any(e["value"] != latest[0]["value"] for e in latest):
         # docs/61 9.1 gives no rule for ordering events within one tick except
@@ -165,13 +190,13 @@ def value_at(artifact, events, signal_id, tick):
 def rtl_for_signal(bindings, wave_signal_id):
     """RTL ref of a wave signal, or None when unbound or the binding quality is unknown."""
     refs = {b["rtlSignalRef"] for b in bindings if b["waveSignalId"] == wave_signal_id
-            and b.get("rtlSignalRef") and b["quality"] != "unknown"}
+            and b.get("rtlSignalRef") and b["quality"] == "exact"}
     return next(iter(refs)) if len(refs) == 1 else None
 
 
 def signals_for_rtl(bindings, rtl_ref):
     return [b["waveSignalId"] for b in bindings
-            if b.get("rtlSignalRef") == rtl_ref and b["quality"] != "unknown"]
+            if b.get("rtlSignalRef") == rtl_ref and b["quality"] == "exact"]
 
 
 def compare_expected(expected, artifact, events):

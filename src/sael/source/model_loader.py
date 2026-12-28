@@ -282,6 +282,20 @@ def load_code_coverage_candidate(path):
     return doc
 
 
+def load_wave_candidate(obj):
+    """Validate one docs/61 9.1 candidate record (WaveArtifact, SignalBinding or WaveEvent); raises ValueError."""
+    from jsonschema import Draft202012Validator
+    from sael.verification import wave_model
+    schema = read_object(RESOURCE_ROOT / "contracts" / "schemas" / "waveform-analysis-candidate.schema.json")
+    problems = [e.message for e in Draft202012Validator(schema).iter_errors(obj)]
+    if problems:
+        raise ValueError("invalid wave candidate: " + "; ".join(problems[:10]))
+    check = next(f for key, f in (("artifactRef", wave_model.check_artifact),
+                                  ("waveSignalId", wave_model.check_binding),
+                                  ("signalId", wave_model.check_event)) if key in obj)
+    return check(obj)
+
+
 @lru_cache(maxsize=1)
 def migration_candidate_validator():
     from jsonschema import Draft202012Validator

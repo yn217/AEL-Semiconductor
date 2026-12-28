@@ -353,11 +353,11 @@ class L2MshrDutOracleTest(unittest.TestCase):
     def test_normal_control_passes_and_covers_checkpoints(self):
         log = run()
         self.assertEqual([r for r in log if r["status"] == "fail"], [])
-        seen = {r["checkpoint"] for r in log}
+        seen = {r["checkpointId"] for r in log}
         self.assertEqual(seen, {"req_ready", "mem_cmd_once", "resp_fifo", "refill_violation"})
         self.assertTrue(any(r["environmentViolation"] for r in log))
         for ev_name in ("capacity_and_same_bank", "waiter_exhaustion", "respond_rerequest"):
-            self.assertTrue(any(r["cycle"][0] == ev_name and r["checkpoint"] == "req_ready"
+            self.assertTrue(any(r["cycle"][0] == ev_name and r["checkpointId"] == "req_ready"
                                 and r["expected"] is False for r in log), ev_name)
 
     def test_faults_are_killed(self):

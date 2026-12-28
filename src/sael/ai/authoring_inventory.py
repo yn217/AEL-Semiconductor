@@ -34,6 +34,20 @@ def inventory(artifacts, *, snapshot_id, profile_id):
                 complete=bool(rows) and not unavailable and all(u["fetched"] for u in rows))
 
 
+CATEGORIES = ("要求", "条件", "期待", "例外", "保持", "時間", "構成")
+
+
+def classify(manifest, classifications):
+    """Apply supplied unit categories and re-pin the digest; unlisted units stay unclassified."""
+    known = {u["id"] for u in manifest["units"]}
+    if set(classifications) - known or any(c not in CATEGORIES for c in classifications.values()):
+        raise ValueError("unknown unit or category")
+    units = [dict(u, classification=classifications.get(u["id"], "unclassified")) for u in manifest["units"]]
+    body = {k: v for k, v in manifest.items() if k not in ("inventoryDigest", "complete")}
+    body["units"] = units
+    return dict(body, inventoryDigest=review.digest(body), complete=manifest["complete"])
+
+
 def chapter_work(manifest, assignments, *, terminology, shared_interface):
     """Issue chapter tasks from explicit unit assignments, retaining unassigned units."""
     known = {u["id"]: u for u in manifest["units"]}
