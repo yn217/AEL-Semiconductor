@@ -5,6 +5,7 @@ state stays None (unknown) and is reported as a diagnostic; no default transitio
 state is ever inferred. Layout changes never affect the semantic digest.
 """
 from hashlib import sha256
+from collections import Counter
 import json
 import math
 
@@ -84,8 +85,9 @@ def diagnostics(model):
             if len(ids) > 1:
                 out.append(dict(kind='guard-duplicate', refs=sorted(ids)))
         if len(group) > 1:
+            priorities = Counter(t['priority'] for t in group)
             unordered = [t['id'] for t in group
-                         if t['priority'] is None or sum(u['priority'] == t['priority'] for u in group) > 1]
+                         if t['priority'] is None or priorities[t['priority']] > 1]
             if unordered:
                 out.append(dict(kind='priority-missing', refs=sorted(unordered)))
     if model['states']:
@@ -147,7 +149,8 @@ def diagnostic_summary(model):
     if "initial-undefined" not in summary and "initial-ambiguous" not in summary:
         summary["initial-undefined"] = dict(state="ok", refs=[])
     if "priority-missing" not in summary:
-        branching = any(sum(t["from"] == s["id"] for t in model["transitions"]) > 1 for s in model["states"])
+        outgoing = Counter(t["from"] for t in model["transitions"])
+        branching = any(outgoing[s["id"]] > 1 for s in model["states"])
         summary["priority-missing"] = dict(state="unknown" if branching else "ok", refs=[])
     return summary
 

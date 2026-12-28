@@ -26,5 +26,19 @@ def fixture(snapshot, profile):
     return read_view(snapshot, profile, records)
 
 
+def large_fixture(snapshot, profile, count=1500):
+    common = dict(snapshotId=snapshot, profileId=profile)
+    states = [f'S{i:04d}' for i in range(count)]
+    moves = [f'T{i:04d}' for i in range(count * 2)]
+    records = [dict(common, kind='Fsm', id='FSM-LARGE', stateRefs=states, transitionRefs=moves,
+                    resetRule=dict(status='defined', stateRef=states[0]))]
+    records.extend(dict(common, kind='State', id=s, label=s) for s in states)
+    records.extend(dict(common, kind='Transition', id=t, fromRef=states[i % count],
+                        toRef=states[(i + 1) % count], event=f'E{i % 200}', guardRef='ready')
+                   for i, t in enumerate(moves))
+    return read_view(snapshot, profile, records)
+
+
 if __name__ == "__main__":
-    print(json.dumps(fixture(*json.loads(sys.argv[1]))))
+    args = json.loads(sys.argv[1])
+    print(json.dumps(large_fixture(*args) if len(args) > 2 else fixture(*args)))

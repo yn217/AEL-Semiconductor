@@ -25,15 +25,16 @@ export function semanticDigest(fsm) {
 export function edgeViews(fsm) {
   const transitions = fsm.transitions || []
   const groups = new Map()
+  const ordinals=new Map()
   for (const t of transitions) {
     const key = [t.from, t.to].join('\u0000')
     if (!groups.has(key)) groups.set(key, [])
+    ordinals.set(t,groups.get(key).length+1)
     groups.get(key).push(t)
   }
   const pairCount = key => groups.get(key).length
   return transitions.map(t => {
     const key = [t.from, t.to].join('\u0000')
-    const same = groups.get(key)
     const reverse = groups.get([t.to, t.from].join('\u0000'))
     const selfLoop = t.from === t.to
     return {
@@ -41,7 +42,7 @@ export function edgeViews(fsm) {
       label: t.id + (t.guard == null || t.guard === '' ? ' [guard未定]' : ' [' + shortLabel(t.guard, 16) + ']'),
       direction: selfLoop ? 'self' : t.from + '→' + t.to,
       hasReverse: !selfLoop && !!reverse,
-      ordinal: pairCount(key) > 1 ? same.indexOf(t) + 1 : null,
+      ordinal: pairCount(key) > 1 ? ordinals.get(t) : null,
     }
   })
 }
@@ -61,8 +62,7 @@ export function graphPositions(fsm, layout = {}) {
   }))
 }
 
-export function graphEdges(fsm, positions, layout = {}) {
-  const views = edgeViews(fsm)
+export function graphEdges(fsm, positions, layout = {}, views=edgeViews(fsm)) {
   return views.flatMap(e => {
     const a = positions[e.from], b = positions[e.to]
     if (!a || !b) return []
@@ -93,6 +93,55 @@ export function graphEdges(fsm, positions, layout = {}) {
     const sx=a.x+dx/len*37, sy=a.y+dy/len*25, ex=b.x-dx/len*40, ey=b.y-dy/len*27
     return [{...e,path:`M ${sx} ${sy} Q ${mx} ${my} ${ex} ${ey}`,labelX:mx,labelY:my-7}]
   })
+}
+
+// Index graph bounds once. Large edges spanning many cells are kept separately.
+export function graphViewportIndex(positions,edges,cellSize=256){
+  const cells=new Map(),large=[],entries=[]
+  const add=(kind,id,bounds)=>{
+    const entry={kind,id,...bounds};entries.push(entry)
+    const x0=Math.floor(bounds.left/cellSize),x1=Math.floor(bounds.right/cellSize)
+    const y0=Math.floor(bounds.top/cellSize),y1=Math.floor(bounds.bottom/cellSize)
+    if(![x0,x1,y0,y1].every(Number.isSafeInteger)||(x1-x0+1)*(y1-y0+1)>256){large.push(entry);return}
+    for(let x=x0;x<=x1;x++)for(let y=y0;y<=y1;y++){
+      const key=x+','+y;if(!cells.has(key))cells.set(key,[]);cells.get(key).push(entry)
+    }
+  }
+  for(const [id,p] of Object.entries(positions))add('state',id,{left:p.x-40,right:p.x+40,top:p.y-27,bottom:p.y+27})
+  for(const e of edges){
+    // Paths are generated locally from finite coordinates, including Bezier controls.
+    const nums=(e.path.match(/-?\d*\.?\d+(?:e[+-]?\d+)?/gi)||[]).map(Number)
+    let left=e.labelX-100,right=e.labelX+100,top=e.labelY-18,bottom=e.labelY+5
+    for(let i=0;i+1<nums.length;i+=2){left=Math.min(left,nums[i]);right=Math.max(right,nums[i]);top=Math.min(top,nums[i+1]);bottom=Math.max(bottom,nums[i+1])}
+    add('edge',e.id,{left,right,top,bottom})
+  }
+  const intersects=(a,b)=>a.left<=b.right&&a.right>=b.left&&a.top<=b.bottom&&a.bottom>=b.top
+  return {query(bounds,limits={}){
+    const found=new Set(),counts={state:0,edge:0},max={state:limits.states??Infinity,edge:limits.edges??Infinity}
+    let overflow=false
+    const consider=e=>{
+      if(found.has(e)||!intersects(e,bounds))return
+      if(counts[e.kind]>=max[e.kind]){overflow=true;return}
+      found.add(e);counts[e.kind]++
+    }
+    const x0=Math.floor(bounds.left/cellSize),x1=Math.floor(bounds.right/cellSize)
+    const y0=Math.floor(bounds.top/cellSize),y1=Math.floor(bounds.bottom/cellSize)
+    if(![x0,x1,y0,y1].every(Number.isSafeInteger)||(x1-x0+1)*(y1-y0+1)>4096){for(const e of entries)consider(e)}
+    else{
+      for(const e of large)consider(e)
+      for(let x=x0;x<=x1;x++)for(let y=y0;y<=y1;y++)for(const e of cells.get(x+','+y)||[])consider(e)
+    }
+    return {states:[...found].filter(e=>e.kind==='state').map(e=>e.id),edges:[...found].filter(e=>e.kind==='edge').map(e=>e.id),overflow}
+  }}
+}
+
+export function fitGraphViewport(positions,width=900,height=420){
+  const points=Object.values(positions)
+  if(!points.length)return {x:0,y:0,zoom:1}
+  let left=Infinity,right=-Infinity,top=Infinity,bottom=-Infinity
+  for(const p of points){left=Math.min(left,p.x-70);right=Math.max(right,p.x+70);top=Math.min(top,p.y-85);bottom=Math.max(bottom,p.y+35)}
+  const zoom=Math.min(1,Math.max(0.01,Math.min((width-24)/(right-left),(height-24)/(bottom-top))))
+  return {x:(width-(right-left)*zoom)/2-left*zoom,y:(height-(bottom-top)*zoom)/2-top*zoom,zoom}
 }
 
 export function tableRow(fsm, selection) {
