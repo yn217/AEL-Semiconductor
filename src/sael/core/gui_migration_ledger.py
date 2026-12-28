@@ -253,7 +253,15 @@ def evaluate_data_preview(before, after):
     Unknown fields are retained. Unconvertible or missing records are
     quarantined for review and never synthesized from defaults.
     """
+    import json
     fields = ('sourceDigest', 'references', 'approvalHistory', 'evidence', 'expectedSet')
+
+    def same_json(left, right):
+        # Python considers True == 1. Migration must retain JSON types too.
+        try:
+            return json.dumps(left, sort_keys=True, allow_nan=False) == json.dumps(right, sort_keys=True, allow_nan=False)
+        except (TypeError, ValueError):
+            return False
     def index(rows):
         if not isinstance(rows, list):
             raise ValueError('record inventory required')
@@ -273,13 +281,16 @@ def evaluate_data_preview(before, after):
             continue
         reasons = []
         for field in fields:
-            if field not in source or field not in target or source[field] != target[field]:
+            if field not in source or field not in target or not same_json(source[field], target[field]):
                 reasons.append(field + ' not preserved')
         digest = source.get('sourceDigest')
         if not isinstance(digest, str) or not re.fullmatch(r'[a-f0-9]{64}', digest):
             reasons.append('invalid sourceDigest')
         for field in sorted(source.keys() - target.keys() - set(fields)):
             reasons.append(field + ' unknown field lost')
+        for field in sorted((source.keys() & target.keys()) - set(fields)):
+            if not same_json(source[field], target[field]):
+                reasons.append(field + ' unknown field changed')
         if reasons:
             quarantine[key] = reasons
     unexpected = sorted(set(new) - set(old))
