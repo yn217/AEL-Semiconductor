@@ -1,0 +1,32 @@
+const assert=require('node:assert/strict')
+const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright')
+;(async()=>{
+ const browser=await chromium.launch({executablePath:process.env.CHROMIUM_EXECUTABLE||undefined,args:['--no-sandbox']})
+ try{
+  const page=await browser.newPage({viewport:{width:1280,height:720}})
+  const errors=[];page.on('pageerror',e=>errors.push(e.message))
+  await page.goto(process.env.AEL_WORKBENCH_URL||'http://127.0.0.1:8769/')
+  await page.locator('.global-commands summary').filter({hasText:/^仕様漏れ探索$/}).click()
+  await page.locator('#coverage-dashboard-open').click()
+  const dialog=page.getByRole('dialog',{name:'網羅性ダッシュボード'})
+  await dialog.getByRole('button',{name:'義務指標の詳細'}).click()
+  await dialog.getByLabel('義務指標').selectOption('passed')
+  await dialog.getByText(/範囲 .*分母/).waitFor()
+  assert.ok(await dialog.getByRole('button',{name:'同一範囲を CSV 出力'}).isVisible())
+  if(process.env.AEL_SCREENSHOT_DIR){
+   const path=require('node:path')
+   await page.screenshot({path:path.join(process.env.AEL_SCREENSHOT_DIR,'coverage-metric-dark.jpg'),type:'jpeg',quality:85})
+   await dialog.getByRole('button',{name:'閉じる'}).click()
+   await page.locator('.global-commands summary').filter({hasText:/^表示$/}).click()
+   await page.locator('#theme').click()
+   await page.locator('.global-commands summary').filter({hasText:/^仕様漏れ探索$/}).click()
+   await page.locator('#coverage-dashboard-open').click()
+   await dialog.getByRole('button',{name:'義務指標の詳細'}).click()
+   await dialog.getByLabel('義務指標').selectOption('passed')
+   await dialog.getByText(/範囲 .*分母/).waitFor()
+   await page.screenshot({path:path.join(process.env.AEL_SCREENSHOT_DIR,'coverage-metric-light.jpg'),type:'jpeg',quality:85})
+  }
+  assert.deepEqual(errors,[])
+  console.log('Coverage metric browser: PASS')
+ }finally{await browser.close()}
+})().catch(e=>{console.error(e);process.exitCode=1})
