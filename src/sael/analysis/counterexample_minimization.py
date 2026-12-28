@@ -38,7 +38,7 @@ def replay(case, stimulus):
         expected = wr and occ < 8
         mutant = wr and (occ < 8 or rd)
         if expected != mutant:
-            return 'reproduced'
+            return 'unknown' if 'targetFailure' in case else 'reproduced'
         occ += int(mutant) - int(rd and occ > 0)
     return 'not_reproduced'
 

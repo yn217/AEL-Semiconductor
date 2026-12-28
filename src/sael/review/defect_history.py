@@ -53,7 +53,8 @@ def link_regression(defect_ref, fail_run, pass_run, current, kind, basis_refs=()
         state, reason = UNJUDGED, "basis_missing"
     elif not all((r or {}).get(k) for r in (fail_run, pass_run) for k in ("manifestRef", "logRef")):
         state, reason = UNJUDGED, "run_evidence_missing"
-    elif fail_run["logRef"] == pass_run["logRef"]:
+    elif fail_run["logRef"] == pass_run["logRef"] or (
+            fail_run.get("logDigest") and fail_run.get("logDigest") == pass_run.get("logDigest")):
         state, reason = UNJUDGED, "same_log_for_before_and_after"
     elif before["result"] == "fail" and after["result"] == "pass":
         state, reason = "reproduced_and_fixed", "fail_then_pass"
@@ -68,9 +69,11 @@ def link_regression(defect_ref, fail_run, pass_run, current, kind, basis_refs=()
     return dict(defectRef=defect_ref, kind=kind, basisRefs=list(basis_refs), command=command, state=state,
                 reason=reason, before=dict(before, runRef=fid, version=dict(before_scope),
                                           manifestRef=(fail_run or {}).get("manifestRef"),
-                                          logRef=(fail_run or {}).get("logRef")),
+                                          logRef=(fail_run or {}).get("logRef"),
+                                          logDigest=(fail_run or {}).get("logDigest")),
                 after=dict(after, runRef=pid, version=dict(current),
-                           manifestRef=(pass_run or {}).get("manifestRef"), logRef=(pass_run or {}).get("logRef")),
+                           manifestRef=(pass_run or {}).get("manifestRef"), logRef=(pass_run or {}).get("logRef"),
+                           logDigest=(pass_run or {}).get("logDigest")),
                 reviewState="candidate", independentlyAccepted=False)
 
 
