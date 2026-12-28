@@ -5,11 +5,26 @@ const shown = (v) => (v === null || v === undefined || v === 'unknown' ? UNDECID
 const outcomesText = (v) => (Array.isArray(v) ? (v.length ? v.map((o) => JSON.stringify(o)).join(' | ') : '(なし)') : UNDECIDED)
 const provenance = (r) => ` [承認=${shown(r.approvalState)} instance=${shown(r.instancePath)}]`
 
-export function acceptCoherencyResponse(result, snapshot) {
+export function acceptCoherencyResponse(result, snapshot, profile) {
   if (!result || typeof result !== 'object' || !Array.isArray(result.lines) ||
       !Array.isArray(result.timeline) || !Array.isArray(result.litmus)) return { ok: false, reason: 'invalid' }
   if (result.snapshotId !== snapshot) return { ok: false, reason: 'snapshot-mismatch' }
+  if (profile != null && result.profileId !== profile) return { ok: false, reason: 'profile-mismatch' }
   return { ok: true }
+}
+
+export function coherencyItemsForAnchor(view,anchor){
+  if(typeof anchor!=='string'||!anchor)return []
+  const matches=[]
+  const add=(kind,id,row)=>{
+    if(id&&row?.reason!=='stale_snapshot_or_profile'&&Array.isArray(row?.sourceAnchorRefs)&&row.sourceAnchorRefs.includes(anchor))
+      matches.push({kind,id})
+  }
+  for(const line of view?.lines||[])for(const row of line.rows||[])add('line-state',row.recordId,row)
+  for(const agent of view?.timeline||[])for(const row of [...(agent.ordered||[]),...(agent.unordered||[])])add('timeline',row.recordId,row)
+  for(const lit of view?.litmus||[])for(const row of lit.results||[])
+    add('litmus',row.observationId||lit.litmusId,{...row,sourceAnchorRefs:row.sourceAnchorRefs??lit.sourceAnchorRefs})
+  return matches
 }
 
 function jumps(doc, row, stale, jump) {
@@ -19,7 +34,7 @@ function jumps(doc, row, stale, jump) {
     const b = doc.createElement('button')
     b.dataset.jump = 'spec'
     b.dataset.anchor = anchor || ''
-    b.textContent = anchor ? '仕様: ' + anchor : '仕様: 根拠なし'
+    b.textContent = anchor ? '原文: ' + anchor : '原文: 根拠なし'
     b.disabled = !anchor || stale
     b.onclick = () => { if (anchor && !stale) jump(anchor, 'spec') }
     wrap.append(b)
@@ -32,8 +47,9 @@ function row(doc, parent, kind, r, text, stale, jump) {
   el.dataset.row = kind
   el.dataset.status = r.status
   if (r.recordId) el.dataset.id = r.recordId
+  if (r.recordId || r.observationId || r.litmusId) el.dataset.referenceId = r.recordId || r.observationId || r.litmusId
   el.textContent = text
-  el.append(jumps(doc, r, stale, jump))
+  el.append(jumps(doc, r, stale || r.reason === 'stale_snapshot_or_profile', jump))
   parent.append(el)
 }
 
@@ -144,7 +160,20 @@ export function setupCoherency(button, { request, snapshot, currentSnapshot = ()
   document.body.append(dialog)
   const status = dialog.querySelector('[data-co-status]')
   const body = dialog.querySelector('[data-co-body]')
-  let active = null
+  let active = null, currentView=null, lastAnchor=null
+  const reveal=id=>{
+    const matches=coherencyItemsForAnchor(currentView,id)
+    for(const row of body.querySelectorAll('[data-reference-id]')){
+      const selected=matches.some(m=>m.id===row.dataset.referenceId&&
+        (m.kind===row.dataset.row||(m.kind==='timeline'&&row.dataset.row==='timeline-unordered')))
+      row.setAttribute('aria-current',String(selected))
+      if(selected)row.scrollIntoView({block:'nearest'})
+    }
+  }
+  window.addEventListener('sael:anchor-jump',event=>{
+    lastAnchor=event.detail?.id
+    if(dialog.open)reveal(lastAnchor)
+  })
   const load = async () => {
     active?.abort()
     const controller = active = new AbortController()
@@ -156,11 +185,18 @@ export function setupCoherency(button, { request, snapshot, currentSnapshot = ()
       if (!response.ok) throw new Error(response.status === 409 ? 'スナップショットを再読込してください' : '取得できません')
       const data = await response.json()
       if (controller.signal.aborted || asked !== currentSnapshot()) return
-      if (!acceptCoherencyResponse(data, asked).ok) throw new Error('版が一致しない応答を破棄しました')
+      if (!acceptCoherencyResponse(data, asked, snapshot.profileId).ok) throw new Error('版またはprofileが一致しない応答を破棄しました')
       dialog.dataset.coVersion = data.snapshotId
       dialog.dataset.coStale = 'false'
       status.textContent = data.status === 'ok' ? '取得済み (profile ' + data.profileId + ')' : UNDECIDED + ': ' + (data.reason || '')
-      renderCoherency(document, body, data, { current: asked, jump: (anchor, kind) => { dialog.dataset.coJump = kind + ':' + anchor; jump?.(anchor, kind) } })
+      currentView=data
+      renderCoherency(document, body, data, { current: asked, jump: (anchor, kind) => {
+        if (asked !== currentSnapshot()) { status.textContent = '版が変わりました。再読込してください'; return }
+        lastAnchor=anchor
+        dialog.dataset.coJump = kind + ':' + anchor
+        dialog.close(); jump?.(anchor, kind)
+      } })
+      if(lastAnchor){reveal(lastAnchor);lastAnchor=null}
     } catch (error) {
       if (error.name !== 'AbortError') { status.textContent = error.message; body.replaceChildren() }
     }

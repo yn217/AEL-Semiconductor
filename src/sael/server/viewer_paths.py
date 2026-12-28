@@ -261,6 +261,7 @@ LEGACY_URLS = frozenset({
     "/bit-mapping.mjs",
     "/backpressure.mjs",
     "/transaction-lifecycle.mjs",
+    "/coherency-contract.mjs",
     "/transaction-ordering-workbench.mjs",
     "/resource-ownership.mjs",
     "/signal-validity.mjs",
