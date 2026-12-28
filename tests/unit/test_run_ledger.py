@@ -7,12 +7,25 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
 from run_ledger import RunLedger, LedgerError, TASK_TRANSITIONS, digest_of
+from sael.verification.run_ledger import _file_digest
+
+
+class StreamingArtifactHashTests(unittest.TestCase):
+    def test_large_artifact_hash_is_streamed(self):
+        from hashlib import sha256
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'artifact'
+            data = b'x' * (3 * 1024 * 1024 + 17)
+            path.write_bytes(data)
+            with patch.object(Path, 'read_bytes', side_effect=AssertionError('whole-file read')):
+                self.assertEqual(_file_digest(path), sha256(data).hexdigest())
 
 
 def keys(n, p="OBL"):

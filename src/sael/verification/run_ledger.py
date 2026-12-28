@@ -7,6 +7,14 @@ import time
 from hashlib import sha256
 from pathlib import Path
 
+
+def _file_digest(path):
+    digest = sha256()
+    with Path(path).open('rb') as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b''):
+            digest.update(chunk)
+    return digest.hexdigest()
+
 TASK_TRANSITIONS = {
     "PLANNED": {"READY", "CANCELLED", "STALE", "SUPERSEDED"},
     "READY": {"LEASED", "PAUSED", "BLOCKED", "CANCELLED", "STALE", "SUPERSEDED"},
@@ -295,7 +303,7 @@ class RunLedger:
         self.artifact_dir.mkdir(parents=True, exist_ok=True)
         final = self.artifact_dir / f"{d}.json"
         if final.exists():
-            if sha256(final.read_bytes()).hexdigest() != d:
+            if _file_digest(final) != d:
                 raise LedgerError("existing artifact digest mismatch")
         else:
             self._hit("artifact_write")
@@ -309,7 +317,7 @@ class RunLedger:
                 try:
                     os.link(tmp, final)
                 except FileExistsError:
-                    if sha256(final.read_bytes()).hexdigest() != d:
+                    if _file_digest(final) != d:
                         raise LedgerError("existing artifact digest mismatch")
             finally:
                 tmp.unlink(missing_ok=True)
@@ -463,7 +471,7 @@ class RunLedger:
             f = self.artifact_dir / f"{a['digest']}.json"
             if not f.exists():
                 probs.append(("ARTIFACT_MISSING", k))
-            elif sha256(f.read_bytes()).hexdigest() != a["digest"]:
+            elif _file_digest(f) != a["digest"]:
                 probs.append(("ARTIFACT_CORRUPT", k))
         return probs
 
