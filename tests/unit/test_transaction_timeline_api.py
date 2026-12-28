@@ -130,6 +130,31 @@ class BadRequest(unittest.TestCase):
                 tt.read_view("s1", "p", recs, *args)
 
 
+class Search(unittest.TestCase):
+    def test_exact_search_is_snapshot_scoped_and_paginated(self):
+        records = [rec("a", "accept", 5), rec("b", "complete", 5000),
+                   rec("old", "accept", 6, snapshot="s0"), rec("bad", "grant", 7)]
+        result = tt.search_view("s1", "p", records, "time", "T1", limit=1)
+        self.assertEqual((result["total"], result["items"][0]["id"]), (2, "a"))
+        page = tt.search_view("s1", "p", records, "time", "T1", offset=1, limit=1)
+        self.assertEqual((page["items"][0]["id"], page["items"][0]["position"]), ("b", 5000))
+        self.assertEqual(tt.search_view("s1", "p", records, "time", "T")["total"], 0)
+
+    def test_unplaced_mixed_domains_and_invalid_queries(self):
+        a, b = rec("a", "accept", 1), rec("b", "accept", 2, domainRef="other")
+        del b["absoluteTime"]
+        result = tt.search_view("s1", "p", [a, b], "time", "b")
+        self.assertIsNone(result["items"][0]["position"])
+        self.assertEqual(tt.search_view("s1", "p", [a, b], "cycle", "b")["status"], "unknown")
+        for args in (("time", "", 0), ("time", "a", -1), ("bad", "a", 0)):
+            with self.assertRaises(ValueError):
+                tt.search_view("s1", "p", [a], *args)
+
+    def test_window_context_is_scoped_to_domain(self):
+        records = [rec("a", "accept", 1), rec("b", "complete", 50, domainRef="other")]
+        self.assertEqual(view(records, start=20, end=25)["events"], [])
+
+
 class Wiring(unittest.TestCase):
     def test_openapi_documents_route_served_by_serve(self):
         spec = json.loads((ROOT / "contracts/api/openapi.json").read_text(encoding="utf-8"))

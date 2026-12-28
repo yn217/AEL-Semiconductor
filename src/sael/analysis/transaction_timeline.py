@@ -170,9 +170,27 @@ def _interval_records(records, kind, axis, snapshot, profile):
     return out
 
 
+def _valid_events(records, snapshot_id, profile_id):
+    valid, excluded = [], []
+    id_counts = Counter(r.get("id") for r in records if r["kind"] == "TimelineEvent"
+                        and not _stale(r, snapshot_id, profile_id) and _text(r.get("id")))
+    for rec in (r for r in records if r["kind"] == "TimelineEvent"):
+        if _stale(rec, snapshot_id, profile_id):
+            excluded.append(dict(id=rec.get("id"), reasons=["stale_snapshot_or_profile"]))
+            continue
+        if _text(rec.get("id")) and id_counts.get(rec["id"], 0) > 1:
+            excluded.append(dict(id=rec.get("id"), reasons=["duplicate_event_id"]))
+            continue
+        event, notes, codes = _split_record(rec)
+        if codes:
+            excluded.append(dict(id=rec.get("id"), reasons=codes))
+        else:
+            valid.append(dict(event, **notes))
+    return valid, excluded
+
+
 def read_view(snapshot_id, profile_id, records, axis, start, end):
-    """Version-pinned window of the timeline (CANDIDATE API, docs/74 6.2). Only lanes overlapping [start, end] are
-    returned. Order verdicts of docs/51 and 64 are not derived here: none are supplied, so the UI shows 未判定."""
+    """Version-pinned window of the timeline (CANDIDATE API, docs/74 6.2)."""
     if axis not in ("time", "cycle"):
         raise ValueError("Invalid axis")
     if not (_int(start) and _int(end)) or not 0 <= start <= end:
@@ -183,21 +201,7 @@ def read_view(snapshot_id, profile_id, records, axis, start, end):
                 verdictNote="order verdict source is not specified; shown as unknown")
     if not any(r["kind"] == "TimelineEvent" for r in records):
         return dict(base, status="unknown", reason="timeline records are not stated")
-    valid = []
-    id_counts = Counter(r.get("id") for r in records if r["kind"] == "TimelineEvent"
-                        and not _stale(r, snapshot_id, profile_id) and _text(r.get("id")))
-    for rec in (r for r in records if r["kind"] == "TimelineEvent"):
-        if _stale(rec, snapshot_id, profile_id):
-            base["excluded"].append(dict(id=rec.get("id"), reasons=["stale_snapshot_or_profile"]))
-            continue
-        if _text(rec.get("id")) and id_counts.get(rec["id"], 0) > 1:
-            base["excluded"].append(dict(id=rec.get("id"), reasons=["duplicate_event_id"]))
-            continue
-        event, notes, codes = _split_record(rec)
-        if codes:
-            base["excluded"].append(dict(id=rec.get("id"), reasons=codes))
-        else:
-            valid.append(dict(event, **notes))
+    valid, base["excluded"] = _valid_events(records, snapshot_id, profile_id)
     if axis == "cycle" and len({e["domainRef"] for e in valid}) > 1:
         return dict(base, status="unknown", reason="multi_domain_cycle_refused")
     bases = {(e["absoluteTime"]["unit"], e["absoluteTime"]["base"]) for e in valid if "absoluteTime" in e}
@@ -207,7 +211,7 @@ def read_view(snapshot_id, profile_id, records, axis, start, end):
     base["unplaced"] = [e["id"] for e in valid if _position(e, axis) is None]
     lanes = {}
     for e in placed:
-        lanes.setdefault((e["instanceRef"], e.get("channelRef"), e["transactionRef"], e["origin"]), []).append(e)
+        lanes.setdefault((e["instanceRef"], e.get("channelRef"), e["transactionRef"], e["origin"], e["domainRef"]), []).append(e)
     shown = []
     for group in lanes.values():
         low, high = min(_position(e, axis) for e in group), max(_position(e, axis) for e in group)
@@ -236,6 +240,29 @@ def read_view(snapshot_id, profile_id, records, axis, start, end):
                 gaps=[g for g in _interval_records(records, "TimelineGap", axis, snapshot_id, profile_id) if overlaps(g)],
                 coverage=[c for c in _interval_records(records, "TimelineCoverage", axis, snapshot_id, profile_id)
                           if overlaps(c)])
+
+
+def search_view(snapshot_id, profile_id, records, axis, query, offset=0, limit=100):
+    """Find exact event/transaction IDs without downloading the whole timeline."""
+    if axis not in ("time", "cycle") or not _text(query) or len(query) > 128:
+        raise ValueError("Invalid timeline search")
+    if not _int(offset) or offset < 0 or not _int(limit) or not 1 <= limit <= 100:
+        raise ValueError("Invalid search page")
+    records = [r for r in records or [] if isinstance(r, dict) and r.get("kind") in KINDS]
+    valid, _ = _valid_events(records, snapshot_id, profile_id)
+    base = dict(snapshotId=snapshot_id, profileId=profile_id, axis=axis, items=[], total=0, offset=offset)
+    if not any(r["kind"] == "TimelineEvent" for r in records):
+        return dict(base, status="unknown", reason="timeline records are not stated")
+    if axis == "cycle" and len({e["domainRef"] for e in valid}) > 1:
+        return dict(base, status="unknown", reason="multi_domain_cycle_refused")
+    bases = {(e["absoluteTime"]["unit"], e["absoluteTime"]["base"]) for e in valid if "absoluteTime" in e}
+    if axis == "time" and len(bases) > 1:
+        return dict(base, status="unknown", reason="mixed_time_base")
+    matches = [e for e in valid if query in (e["id"], e["transactionRef"])]
+    matches.sort(key=lambda e: (_position(e, axis) is None, _position(e, axis) or 0, e["id"]))
+    items = [dict(id=e["id"], transactionRef=e["transactionRef"], origin=e["origin"], position=_position(e, axis))
+             for e in matches[offset:offset + limit]]
+    return dict(base, status="ok", reason=None, items=items, total=len(matches))
 
 
 def make_interval(events, start_ref, end_ref=None):

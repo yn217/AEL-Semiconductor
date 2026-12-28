@@ -4463,6 +4463,24 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(encode(coherency_view.read_view(
                 model.snapshot_id, model.profile,
                 [r for kind in coherency_view.KINDS for r in model.by_kind.get(kind, [])])))
+        timeline_search = re.fullmatch(r"/api/transaction-timeline-search/([a-f0-9]{64})", request_url.path)
+        if timeline_search:
+            import sael.analysis.transaction_timeline as transaction_timeline
+            model = next((m for m in versions if m.snapshot_id == timeline_search[1]), None)
+            if model is None:
+                return self.error(409, "Reload the snapshot")
+            try:
+                pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=4)
+                query = dict(pairs)
+                if (len(query) != len(pairs) or set(query) != {"axis", "q", "offset"}
+                        or not re.fullmatch(r"0|[1-9][0-9]{0,8}", query["offset"])):
+                    raise ValueError("Invalid timeline search")
+                result = transaction_timeline.search_view(
+                    model.snapshot_id, model.profile, model.by_kind.get("TimelineEvent", []),
+                    query["axis"], query["q"], int(query["offset"]))
+            except ValueError:
+                return self.error(400, "Invalid timeline search")
+            return self.send(encode(result))
         timeline_route = re.fullmatch(r"/api/transaction-timeline/([a-f0-9]{64})", request_url.path)
         if timeline_route:
             import sael.analysis.transaction_timeline as transaction_timeline

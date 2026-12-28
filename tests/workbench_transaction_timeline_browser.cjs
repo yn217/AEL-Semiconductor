@@ -50,13 +50,23 @@ async function run() {
     const page = await browser.newPage({viewport: {width: 1280, height: 720}})
     page.setDefaultTimeout(15000)
     const errors = [], requests = []
-    let overrideProfile=null
+    let overrideProfile=null, timelineProfile=null
     page.on('pageerror', e => errors.push(e.message))
     await page.route('**/api/transaction-timeline/**', async route => {
       const u = new URL(route.request().url())
       requests.push([u.searchParams.get('axis'), +u.searchParams.get('from'), +u.searchParams.get('to')])
       const actual=await (await route.fetch()).json()
+      timelineProfile=actual.profileId
       route.fulfill({contentType: 'application/json', body: JSON.stringify({...answer(u),profileId:overrideProfile||actual.profileId})})
+    })
+    await page.route('**/api/transaction-timeline-search/**',async route=>{
+      const u=new URL(route.request().url()), q=u.searchParams.get('q'), axis=u.searchParams.get('axis')
+      const hits=EVENTS.filter(e=>e.id===q||e.transactionRef===q).sort((a,b)=>pos(a)-pos(b))
+      const offset=+u.searchParams.get('offset')
+      const items=hits.slice(offset,offset+100).map(e=>({id:e.id,transactionRef:e.transactionRef,origin:e.origin,
+        position:axis==='cycle'?e.localEdge:pos(e)}))
+      await route.fulfill({contentType:'application/json',body:JSON.stringify({snapshotId:u.pathname.split('/').at(-1),
+        profileId:overrideProfile||timelineProfile,axis,status:'ok',items,total:hits.length,offset})})
     })
     await page.goto(url)
     await page.locator('summary').getByText('ファイル', {exact:true}).click()
@@ -91,6 +101,8 @@ async function run() {
     // ID search selects without inventing a hit
     await root.locator('[data-tt-search]').fill('b1')
     await root.locator('[data-tt-search-go]').click()
+    await root.locator('[data-tt-search-id="b1"]').waitFor()
+    await page.locator('#transaction-timeline[data-tt-selected="b1"]').waitFor()
     assert.equal(await root.getAttribute('data-tt-selected'), 'b1')
 
     // filter and collapse

@@ -15634,6 +15634,140 @@
         }
       }
     },
+    "/api/transaction-timeline-search/{snapshot}": {
+      "get": {
+        "operationId": "searchTransactionTimeline",
+        "description": "Search exact event or transaction IDs in the pinned snapshot. Returns a bounded page of positions for navigation.",
+        "parameters": [
+          {
+            "name": "snapshot",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "axis",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "enum": [
+                "time",
+                "cycle"
+              ]
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Search page, or unknown if the requested axis cannot be compared.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "snapshotId",
+                    "profileId",
+                    "axis",
+                    "status",
+                    "items",
+                    "total",
+                    "offset"
+                  ],
+                  "properties": {
+                    "snapshotId": {
+                      "type": "string"
+                    },
+                    "profileId": {
+                      "type": "string"
+                    },
+                    "axis": {
+                      "enum": [
+                        "time",
+                        "cycle"
+                      ]
+                    },
+                    "status": {
+                      "enum": [
+                        "ok",
+                        "unknown"
+                      ]
+                    },
+                    "reason": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "total": {
+                      "type": "integer"
+                    },
+                    "offset": {
+                      "type": "integer"
+                    },
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "id",
+                          "transactionRef",
+                          "origin",
+                          "position"
+                        ],
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "transactionRef": {
+                            "type": "string"
+                          },
+                          "origin": {
+                            "type": "string"
+                          },
+                          "position": {
+                            "type": [
+                              "integer",
+                              "null"
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid search"
+          },
+          "409": {
+            "description": "Snapshot unavailable"
+          }
+        }
+      }
+    },
     "/api/transaction-timeline/{snapshot}": {
       "get": {
         "operationId": "readTransactionTimeline",

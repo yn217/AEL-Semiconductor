@@ -100,6 +100,19 @@ test('a reset after completion does not interrupt an already completed transacti
   assert.deepEqual(lane.items.filter(i=>i.pattern==='active').map(i=>[i.start,i.end]),[[10,20]])
 })
 
+test('different domains never create an inferred active interval across lanes',()=>{
+  const {model}=draw([ev('a','accept',10),ev('b','complete',30,{domainRef:'other'})])
+  const lanes=model.lanes.filter(l=>l.kind==='transaction')
+  assert.equal(lanes.length,2)
+  assert.ok(lanes.every(l=>!l.items.some(i=>i.pattern==='active'&&!i.openEnd)))
+})
+
+test('active spans retain start and end event references across a dump gap',()=>{
+  const {model}=draw([ev('a','accept',10),ev('b','complete',30)],{gaps:[{start:15,end:20}]})
+  const spans=model.lanes.find(l=>l.kind==='transaction').items.filter(i=>i.pattern==='active')
+  assert.deepEqual(spans.map(i=>[i.startRef,i.endRef]),[['a','b'],['a','b']])
+})
+
 test('a dump gap prevents a no-response conclusion and profile mismatch is rejected', () => {
   const {model}=draw([ev('a','accept',10)],{coverage:[{start:0,end:100}],gaps:[{start:15,end:20}]})
   assert.equal(model.lanes.find(l=>l.kind==='transaction').status,'open_end')
