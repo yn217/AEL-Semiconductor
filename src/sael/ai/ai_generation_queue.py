@@ -106,25 +106,37 @@ def process_batch(conn, run_id, token, now, lease_until, respond, anchors, max_a
 
 def counts(conn, run_id):
     p = q.progress(conn, run_id)
-    done = p['items'].get('needs_review', 0)
+    done = p['items'].get('needs_review', 0) + p['items'].get('reviewed', 0)
     total = p['total']
+    generated = valid = 0
+    for row in conn.execute('SELECT detail_json FROM exploration_attempt WHERE run_id=? AND detail_json IS NOT NULL',
+                            (run_id,)):
+        detail = json.loads(row['detail_json'])
+        generated += detail.get('generatedCandidates', 0)
+        valid += detail.get('validCandidates', 0)
     return dict(targetsRegistered=sum(p['items'].values()), enumerationComplete=p['exhausted'], targetsProcessed=done,
-                unprocessed=None if total is None else int(total) - done, byState=p['items'], humanApproved=0,
+                unprocessed=None if total is None else int(total) - done, byState=p['items'],
+                generatedCandidates=generated, validCandidates=valid, humanApproved=p['items'].get('reviewed', 0),
                 obligationsSatisfied=None, partial=total is None or int(total) - done > 0)
 
 
 def process_reviewed_batch(conn, run_id, token, now, lease_until, respond, anchors, *,
                            snapshot_id, profile_id, input_digest, generator_id, reviewer_id,
-                           find_duplicates, review, clock, limit=BATCH_LIMIT, max_attempts=MAX_ATTEMPTS):
+                           find_duplicates, review, clock, limit=BATCH_LIMIT, max_attempts=MAX_ATTEMPTS,
+                           batch_budget=None, model_version=None, prompt_version=None):
     """Strict generation path. Store candidate and independent evidence together under the live lease."""
     if not generator_id or not reviewer_id or generator_id == reviewer_id:
         raise ValueError('distinct generator and reviewer identities required')
     if type(limit) is not int or not 1 <= limit <= BATCH_LIMIT or type(max_attempts) is not int or max_attempts < 1:
         raise ValueError('invalid batch or retry limit')
+    if batch_budget is not None and (type(batch_budget) is not int or batch_budget < 0):
+        raise ValueError('invalid batch budget')
     run = conn.execute('SELECT snapshot_id,profile_id,input_digest FROM exploration_run WHERE run_id=?',
                        (run_id,)).fetchone()
     if not run or tuple(run) != (snapshot_id, profile_id, input_digest):
         raise QueueError('generation context does not match the registered run')
+    if batch_budget is not None:
+        limit = min(limit, batch_budget)
     leased = []
     for n in range(limit):
         item = q.acquire(conn, run_id, f'{token}-{n}', now, lease_until)
@@ -142,9 +154,22 @@ def process_reviewed_batch(conn, run_id, token, now, lease_until, respond, ancho
     for item in leased:
         key, records, reason = item['targetKey'], [], 'missing or invalid response'
         response = responses.get(key)
+        generated = len(response) if isinstance(response, list) else 0
+        valid = 0
+        diagnostics = []
+        if isinstance(response, dict) and ('refused' in response or 'error' in response):
+            reason = 'provider refused' if 'refused' in response else 'provider failed'
         for candidate in response if isinstance(response, list) else ():
-            if validate_candidate(candidate, key, anchors.get(key, set())) or candidate.get('expectedOrigin') == 'TBD':
+            from ai_verification_generation import validate_structured_candidate
+            try:
+                problems = validate_structured_candidate(candidate, key, anchors.get(key, set()))
+            except (TypeError, ValueError, KeyError):
+                problems = ['invalid candidate']
+            if problems or not isinstance(candidate, dict) or candidate.get('expectedOrigin') == 'TBD':
+                reason = 'candidate validation failed'
+                diagnostics.extend(problems or ['expectation is TBD'])
                 continue
+            valid += 1
             try:
                 duplicates = list(find_duplicates(candidate))
                 checks = review({k: v for k, v in candidate.items() if k != 'selfEvaluation'})
@@ -158,14 +183,22 @@ def process_reviewed_batch(conn, run_id, token, now, lease_until, respond, ancho
                                                     'sideEffect', 'retention', 'conditionInversion')}}})
             except Exception:
                 reason = 'duplicate or independent review failed'
+        detail = dict(snapshotId=snapshot_id, profileId=profile_id, inputDigest=input_digest,
+                      generatorId=generator_id, reviewerId=reviewer_id, modelVersion=model_version,
+                      promptVersion=prompt_version, generatedCandidates=generated, validCandidates=valid,
+                      outputRef=dict(runId=run_id, targetKey=key, attempt=item['attempt']),
+                      unrequestedResponses=len(set(responses) - {i['targetKey'] for i in leased}),
+                      diagnostics=sorted(set(diagnostics)), reason=None if records else reason)
         try:
             if records:
                 q.commit_item(conn, run_id, key, item['leaseToken'], 'needs_review', clock(),
                               json.dumps({'records': records, 'inputDigest': input_digest,
-                                          'snapshotId': snapshot_id, 'profileId': profile_id}, sort_keys=True))
+                                          'snapshotId': snapshot_id, 'profileId': profile_id}, sort_keys=True),
+                              json.dumps(detail, sort_keys=True))
             else:
                 ended = clock()
-                q.commit_item(conn, run_id, key, item['leaseToken'], 'failed', ended, json.dumps({'reason': reason}))
+                q.commit_item(conn, run_id, key, item['leaseToken'], 'failed', ended, json.dumps({'reason': reason}),
+                              json.dumps(detail, sort_keys=True))
                 if item['attempt'] < max_attempts:
                     q.retry(conn, run_id, key, ended)
         except QueueError:
