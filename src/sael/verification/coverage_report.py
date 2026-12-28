@@ -80,7 +80,9 @@ def report(model, by="requirement", run_id=None, *, summary_only=False, requirem
     def add_gaps(gaps, row):
         if row["applicability"] != "applicable":
             return
-        insufficient = "select_baseline_run" in row["reasons"] or (row["plan"] and not row["implementation"])
+        insufficient = (any(reason in row["reasons"] for reason in
+                            ("select_baseline_run", "duplicate_checkpoint_result", "checkpoint_result_unresolved"))
+                        or (row["plan"] and not row["implementation"]))
         gaps["unlinked"] += not row["plan"]
         gaps["insufficient_evidence"] += bool(insufficient)
         gaps["unexecuted"] += bool(row["implementation"] and not row["evaluated"] and not insufficient)
@@ -161,6 +163,8 @@ def report(model, by="requirement", run_id=None, *, summary_only=False, requirem
                         if plan and not implemented: issues.append("implementation_unapproved_or_missing")
                         if len(candidates) > 1: issues.append("select_baseline_run")
                         if any(len(values) > 1 for values in results): issues.append("duplicate_checkpoint_result")
+                        if any(status not in ("pass", "fail") for values in results for status in values):
+                            issues.append("checkpoint_result_unresolved")
                         if not evaluated: issues.append("evaluation_incomplete")
                         if any(status == "fail" for key in keys for _, status in runs[key]): issues.append("fail")
                     return dict(requirementId=req["id"], acceptanceId=ac["id"],
@@ -199,7 +203,9 @@ def report(model, by="requirement", run_id=None, *, summary_only=False, requirem
     evaluated_keys, passed_keys, failed_keys, ambiguous_keys = set(), set(), set(), set()
     for key in checkpoint_keys:
         outcomes = runs[key]
-        if len({rid for rid, _ in outcomes}) > 1:
+        # A duplicate result within one run is as ambiguous as competing runs.
+        # Never let list order select a PASS for the checkpoint dimensions.
+        if len(outcomes) > 1:
             ambiguous_keys.add(key)
         elif outcomes and outcomes[0][1] in ("pass", "fail"):
             evaluated_keys.add(key)

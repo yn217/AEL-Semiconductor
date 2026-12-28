@@ -39,9 +39,23 @@ class CoverageReportTest(unittest.TestCase):
         self.assertFalse(row["passed"])
         self.assertIn("duplicate_checkpoint_result", row["reasons"])
         self.assertIn("fail", row["reasons"])
+        summary = report(model)["summary"]
+        self.assertEqual(summary["dimensions"]["evidenceStates"]["ambiguous"], 1)
+        self.assertEqual(summary["dimensions"]["checkpointEvidence"]["numerator"], 0)
+        self.assertEqual(summary["dimensions"]["checkpointPass"]["numerator"], 0)
+        self.assertEqual(summary["gaps"]["insufficient_evidence"], 1)
         model.by_kind["EvidenceRun"][0]["provenance"] = "synthetic"
         with self.assertRaises(ValueError):
             report(model, run_id="R1")
+
+    def test_inconclusive_result_is_insufficient_evidence(self):
+        model = fixture()
+        model.by_kind["EvidenceRun"][0]["results"][0]["status"] = "inconclusive"
+        result = report(model)
+        self.assertIn("checkpoint_result_unresolved", result["rows"][0]["reasons"])
+        self.assertEqual(result["summary"]["gaps"]["insufficient_evidence"], 1)
+        self.assertEqual(result["summary"]["gaps"]["unexecuted"], 0)
+        self.assertEqual(result["summary"]["dimensions"]["checkpointEvidence"]["numerator"], 0)
 
     def test_mixed_and_zero_applicable_denominators(self):
         model = fixture()
