@@ -13,7 +13,15 @@ MAX_TOKEN_LINE = 1024**2
 MAX_SIGNALS = 100000
 MAX_EVENTS = 5000
 MAX_WINDOW_BYTES = 2 * 1024**2
-MAX_TIME = 2**63 - 1
+# Bound input size while retaining exact ticks well beyond SQLite INTEGER.
+TIME_DIGITS = 128
+MAX_TIME = 10**TIME_DIGITS - 1
+SQL_INTEGER_MAX = 2**63 - 1
+
+
+def _sql_tick(tick):
+    """SQLite sorts INTEGER before TEXT. Fixed-width text preserves big tick order."""
+    return tick if tick <= SQL_INTEGER_MAX else str(tick).zfill(TIME_DIGITS)
 
 
 class Canceled(Exception):
@@ -57,12 +65,12 @@ def build(source, destination, cancel=None):
             db.executescript("""
                 CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT);
                 CREATE TABLE signals(id INTEGER PRIMARY KEY, code TEXT, name TEXT, width INTEGER, type TEXT);
-                CREATE TABLE changes(code TEXT, t INTEGER, value TEXT, epoch INTEGER);
-                CREATE TABLE epochs(epoch INTEGER PRIMARY KEY, t INTEGER, enabled INTEGER);
+                CREATE TABLE changes(code TEXT, t BLOB, value TEXT, epoch INTEGER);
+                CREATE TABLE epochs(epoch INTEGER PRIMARY KEY, t BLOB, enabled INTEGER);
                 INSERT INTO epochs VALUES(0,0,1);
             """)
             it = iter(tokens(stream, cancel))
-            scope, codes, count, scale = [], set(), 0, "unknown"
+            scope, codes, count, scale, scale_raw = [], set(), 0, "unknown", ""
             for token in it:
                 if token == "$scope":
                     parts = directive(it)
@@ -102,7 +110,9 @@ def build(source, destination, cancel=None):
                     db.execute("INSERT INTO signals VALUES(?,?,?,?,?)",
                                (count, code, ".".join([*scope, name]), width, kind))
                 elif token == "$timescale":
-                    scale = "".join(directive(it))
+                    scale_raw = " ".join(directive(it))
+                    match = re.fullmatch(r"([0-9]{1,12})\s*(fs|ps|ns|us|ms|s)", scale_raw)
+                    scale = (str(int(match[1])) + match[2]) if match and int(match[1]) else "unknown"
                 elif token == "$enddefinitions":
                     directive(it)
                     break
@@ -115,7 +125,7 @@ def build(source, destination, cancel=None):
             time, batch, epoch, enabled = 0, [], 0, True
             for token in it:
                 if token.startswith("#"):
-                    if not re.fullmatch(r"#[0-9]{1,19}", token):
+                    if not re.fullmatch(r"#[0-9]{1,%d}" % TIME_DIGITS, token):
                         raise ValueError("Invalid VCD time")
                     new_time = int(token[1:])
                     if not time <= new_time <= MAX_TIME:
@@ -124,7 +134,7 @@ def build(source, destination, cancel=None):
                 elif token in ("$dumpon", "$dumpoff"):
                     enabled = token == "$dumpon"
                     epoch += 1
-                    db.execute("INSERT INTO epochs VALUES(?,?,?)", (epoch, time, int(enabled)))
+                    db.execute("INSERT INTO epochs VALUES(?,?,?)", (epoch, _sql_tick(time), int(enabled)))
                 elif token in ("$dumpvars", "$dumpall", "$end"):
                     continue
                 elif token.startswith("$"):
@@ -154,7 +164,7 @@ def build(source, destination, cancel=None):
                         raise ValueError("VCD value exceeds limit")
                     if not enabled:
                         continue
-                    batch.append((code, time, value, epoch))
+                    batch.append((code, _sql_tick(time), value, epoch))
                     if len(batch) >= 8192:
                         db.executemany("INSERT INTO changes VALUES(?,?,?,?)", batch)
                         batch.clear()
@@ -176,7 +186,8 @@ def build(source, destination, cancel=None):
                 db.execute("INSERT INTO signal_search(signal_search) VALUES('rebuild')")
                 search_index = True
             db.executemany("INSERT INTO meta VALUES(?,?)",
-                           [("hash", source.hash), ("scale", scale), ("end", str(time)),                            ("signalSearchIndex", "trigram" if search_index else "like")])
+                           [("hash", source.hash), ("scale", scale), ("scaleRaw", scale_raw), ("end", str(time)),
+                            ("signalSearchIndex", "trigram" if search_index else "like")])
             source.check(stream)
             if cancel and cancel.is_set():
                 raise Canceled()
@@ -203,21 +214,21 @@ def adjacent(path, signals, tick, direction):
             if row is None:
                 raise ValueError("Unknown signal")
             codes.add(row[0])
-        # SQLite integers cannot represent the two sentinel cursors.
+        # The cursors outside the recorded range have no adjacent event.
         if direction > 0 and tick >= MAX_TIME or direction < 0 and tick <= 0:
             return None
-        bound = min(MAX_TIME, max(-1, tick)) if direction > 0 else min(MAX_TIME, tick - 1)
+        bound = _sql_tick(min(MAX_TIME, max(-1, tick)) if direction > 0 else min(MAX_TIME, tick - 1))
         op, order = (">", "ASC") if direction > 0 else ("<=", "DESC")
         candidates = []
         for code in codes:
             row = db.execute(f"SELECT t FROM changes WHERE code=? AND t{op}? ORDER BY t {order} LIMIT 1",
                              (code, bound)).fetchone()
             if row:
-                candidates.append(row[0])
+                candidates.append(int(row[0]))
         row = db.execute(f"SELECT t FROM epochs WHERE epoch>0 AND t{op}? ORDER BY t {order} LIMIT 1",
                          (bound,)).fetchone()
         if row:
-            candidates.append(row[0])
+            candidates.append(int(row[0]))
         return (min(candidates) if direction > 0 else max(candidates)) if candidates else None
 
 
@@ -264,7 +275,7 @@ def query(path, *, search="", offset=0, after=None, signals=(), start=0, end=0, 
             code, name, width = row
             prior = db.execute("""SELECT value FROM changes WHERE code=? AND t<?
                 AND epoch=COALESCE((SELECT epoch FROM epochs WHERE t<? ORDER BY t DESC,epoch DESC LIMIT 1),0)
-                ORDER BY t DESC,rowid DESC LIMIT 1""", (code, start, start)).fetchone()
+                ORDER BY t DESC,rowid DESC LIMIT 1""", (code, _sql_tick(start), _sql_tick(start))).fetchone()
             initial = prior[0] if prior and start <= record_end else None
             if initial:
                 if len(initial) > lane_bytes:
@@ -278,11 +289,12 @@ def query(path, *, search="", offset=0, after=None, signals=(), start=0, end=0, 
             # materialize the entire window even when only a few events fit.
             # Within a timestamp epochs increase in source insertion order.
             changes_cursor = db.execute("""SELECT t,value,epoch,1,rowid FROM changes
-                WHERE code=? AND t>=? AND t<=? ORDER BY t,rowid""", (code, start, upper))
+                WHERE code=? AND t>=? AND t<=? ORDER BY t,rowid""", (code, _sql_tick(start), _sql_tick(upper)))
             epochs_cursor = db.execute("""SELECT t,NULL,epoch,0,0 FROM epochs
-                WHERE epoch>0 AND t>=? AND t<=? ORDER BY t,epoch""", (start, upper))
-            order = lambda row: (row[0], row[2], row[3], row[4])
+                WHERE epoch>0 AND t>=? AND t<=? ORDER BY t,epoch""", (_sql_tick(start), _sql_tick(upper)))
+            order = lambda row: (int(row[0]), row[2], row[3], row[4])
             for time, value, _, _, _ in merge(changes_cursor, epochs_cursor, key=order):
+                time = int(time)
                 size = len(value) if value is not None else 0
                 if len(changes) >= lane_events or size > lane_bytes:
                     truncated = True
@@ -306,7 +318,7 @@ class Jobs:
         self.jobs = OrderedDict()
 
     def start(self, source, folder, retry=False):
-        key = str(Path(folder) / ("wave-v4-" + source.hash + ".sqlite"))
+        key = str(Path(folder) / ("wave-v5-" + source.hash + ".sqlite"))
         with self.lock:
             if Path(key).is_file():
                 return "ready", Path(key)
@@ -336,12 +348,12 @@ class Jobs:
             return "running", None
 
     def status(self, source, folder):
-        key = str(Path(folder) / ("wave-v4-" + source.hash + ".sqlite"))
+        key = str(Path(folder) / ("wave-v5-" + source.hash + ".sqlite"))
         with self.lock:
             return self.jobs.get(key, {}).get("state", "missing")
 
     def cancel(self, source, folder):
-        key = str(Path(folder) / ("wave-v4-" + source.hash + ".sqlite"))
+        key = str(Path(folder) / ("wave-v5-" + source.hash + ".sqlite"))
         with self.lock:
             job = self.jobs.get(key)
             if not job or job["state"] != "running":

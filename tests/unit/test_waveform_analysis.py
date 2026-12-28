@@ -145,7 +145,7 @@ class LimitTests(unittest.TestCase):
             "no enddefinitions": "$timescale 1 ns $end\n",
             "bad scope": "$scope module $end\n",
             "bad vector": HEADER + "#1\nb12 \"\n",
-            "time overflow": HEADER + "#9223372036854775808\n",
+            "time overflow": HEADER + "#" + "9" * (waveform.TIME_DIGITS + 1) + "\n",
         }
         for label, text in cases.items():
             with self.subTest(label), TemporaryDirectory() as tmp:

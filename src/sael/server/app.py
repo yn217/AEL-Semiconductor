@@ -4291,13 +4291,17 @@ class Handler(BaseHTTPRequestHandler):
                     if not re.fullmatch(r"[0-9]{1,19}", value):
                         raise ValueError()
                     return int(value)
+                def tick_integer(value):
+                    if not re.fullmatch(r"[0-9]{1,%d}" % (waveform.TIME_DIGITS + 1), value):
+                        raise ValueError()
+                    return int(value)
                 signals = [integer(v) for v in params["signals"].split(",")] if params.get("signals") else []
                 seeking = "seekTick" in params or "direction" in params
                 if seeking:
                     if (set(params) != {"signals", "seekTick", "direction"} or not signals
                             or params["direction"] not in ("next", "previous")):
                         raise ValueError()
-                    tick = -1 if params["seekTick"] == "-1" else integer(params["seekTick"])
+                    tick = -1 if params["seekTick"] == "-1" else tick_integer(params["seekTick"])
                     if tick > waveform.MAX_TIME + 1:
                         raise ValueError()
                 status, path = waveform.jobs.start(source, source_index.cache_dir(model.root),
@@ -4312,7 +4316,7 @@ class Handler(BaseHTTPRequestHandler):
                 result = waveform.query(path, search=params.get("search", ""),
                     offset=integer(params.get("offset", "0")),
                     after=integer(params["after"]) if "after" in params else None, signals=signals,
-                    start=integer(params.get("start", "0")), end=integer(params.get("end", "0")),
+                    start=tick_integer(params.get("start", "0")), end=tick_integer(params.get("end", "0")),
                     half_open=params.get("halfOpen") == "1")
                 if signals:
                     result["start"], result["end"] = str(result["start"]), str(result["end"])

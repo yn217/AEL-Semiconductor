@@ -57,6 +57,8 @@ def evaluate(events, signal, tick, *, mode, covered_ranges, region=None):
     値(0/1/X/Z/ベクタ文字列等)は変換せずそのまま返す。"""
     if mode not in MODES:
         raise ValueError(f"invalid mode: {mode!r}")
+    if type(tick) is not int or tick < 0:
+        raise ValueError("tick must be a non-negative integer")
     _check_events(events)
     _check_ranges(covered_ranges)
     rows = _changes(events, signal)
@@ -154,7 +156,7 @@ def _check_ranges(ranges):
 def _check_events(events):
     for e in events:
         if not isinstance(e, dict) or not isinstance(e.get("signalId"), str) or type(e.get("tick")) is not int \
-                or e["tick"] < 0 or "value" not in e:
+                or e["tick"] < 0 or e.get("value") is None:
             raise ValueError("invalid WaveEvent")
 
 
