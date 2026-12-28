@@ -7,6 +7,7 @@ import json
 import math
 import os
 import platform
+import re
 from itertools import islice
 from pathlib import Path
 from performance_summary import summarize_trials
@@ -91,9 +92,18 @@ def compare_reference(environment):
         differences.append('ram_unknown')
     elif ram < REFERENCE_RAM_BYTES:
         differences.append('ram_below_reference')
-    for key in ('storage', 'browser', 'buildDigest'):
-        if not environment.get(key):
+    for key, matches in (
+        ('storage', lambda s: 'ssd' in s),
+        ('browser', lambda s: bool(re.search(r'chromium|chrome|msedge(?:\s|/)(\d+)', s))
+         and ('chromium' in s or 'chrome' in s or int(re.search(r'msedge(?:\s|/)(\d+)', s).group(1)) >= 79)),
+        ('buildDigest', lambda s: True),
+        ('os', lambda s: 'linux' in s or bool(re.search(r'windows[\s_-]*(10|11)(?!\d)', s))),
+    ):
+        value = environment.get(key)
+        if not isinstance(value, str) or not value.strip():
             differences.append(key + '_unknown')
+        elif not matches(value.lower()):
+            differences.append(key + '_outside_reference')
     return dict(matchesReference=not differences, differences=differences)
 
 
