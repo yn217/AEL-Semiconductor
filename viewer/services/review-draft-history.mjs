@@ -1,4 +1,35 @@
 // Only local draft values are undoable. Persisted decisions are never removed.
+// Drafts are tab-local and are restored only for the exact server-returned target/version.
+export function createScopedReviewDraftStore(storage,project,limit=100){
+  const prefix='sael.review-draft.v1:'+encodeURIComponent(project)+':'
+  const entries=new Map(), decisions=new Set(['APPROVE','REJECT','DEFER','REQUEST_REANALYSIS',
+    'REQUEST_SPEC_CHANGE','REQUEST_EVIDENCE','REOPEN'])
+  function valid(key,v){
+    return typeof key==='string'&&key.length<=2048&&v&&decisions.has(v.decision)&&
+      ['reason','due','owner'].every(k=>typeof v[k]==='string'&&v[k].length<=8192)
+  }
+  try{
+    const raw=storage?.getItem(prefix+'entries')
+    if(raw&&raw.length<=2000000){
+      const rows=JSON.parse(raw)
+      if(Array.isArray(rows))for(const row of rows.slice(-limit))
+        if(Array.isArray(row)&&valid(row[0],row[1]))entries.set(row[0],row[1])
+    }
+  }catch{}
+  function persist(){try{storage?.setItem(prefix+'entries',JSON.stringify([...entries]))}catch{}}
+  return {
+    get:key=>entries.get(key),
+    set(key,value){
+      if(!valid(key,value))return false
+      if(!entries.has(key)&&entries.size>=limit)return false
+      entries.delete(key);entries.set(key,{...value})
+      persist();return true
+    },
+    delete(key){const removed=entries.delete(key);if(removed)persist();return removed},
+    clear(){entries.clear();try{storage?.removeItem(prefix+'entries')}catch{}}
+  }
+}
+
 export function createReviewDraftHistory(limit=100){
   const entries=new Map()
   const copy=value=>({decision:value.decision,reason:value.reason,

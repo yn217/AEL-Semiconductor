@@ -44,6 +44,17 @@ def main():
                 dialog.locator("[data-list] button").first.click(timeout=30000)
                 expect(dialog.locator("[data-excerpt]")).to_contain_text("ANC-SVA-A-EMPTY-REJECT", timeout=15000)
                 expect(dialog.locator("[data-commit]")).to_be_disabled()
+                dialog.locator('[data-reason]').fill('local draft')
+                page.reload()
+                button = page.locator('#human-review-open')
+                expect(button).to_be_attached(timeout=30000)
+                for menu in button.locator('xpath=ancestor::details').all():
+                    if not menu.evaluate('e => e.open'):
+                        menu.locator('summary').first.click()
+                button.click()
+                dialog = page.get_by_role('dialog', name='人間レビュー')
+                dialog.locator('[data-list] button').first.click(timeout=30000)
+                expect(dialog.locator('[data-reason]')).to_have_value('local draft')
             finally:
                 browser.close()
                 server.shutdown()

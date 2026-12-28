@@ -1,6 +1,6 @@
 import {statusBadge} from '../components/status-badge.mjs'
 import {renderReviewEvidenceChecklist} from './review-evidence-checklist.mjs'
-import {createReviewDraftHistory} from './review-draft-history.mjs'
+import {createReviewDraftHistory,createScopedReviewDraftStore} from './review-draft-history.mjs'
 import {restoreDecisionFocus} from '../components/accessibility.mjs'
 import {mountComparisonLayout} from '../features/workflow/comparison-layout.mjs'
 
@@ -60,7 +60,8 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
     '<fieldset data-defer hidden><legend>保留の追跡</legend><label>期限 <input type="date" data-due></label> '+
     '<label>担当 <input data-owner></label></fieldset>'+
     '<label>理由 <textarea data-reason></textarea></label><div aria-label="未保存判断の履歴">'+
-    '<button data-undo disabled>下書きを戻す</button> <button data-redo disabled>下書きをやり直す</button></div>'+
+    '<button data-undo disabled>下書きを戻す</button> <button data-redo disabled>下書きをやり直す</button> '+
+    '<button data-discard>この下書きを破棄</button></div>'+
     '<div style="position:sticky;bottom:0;background:var(--panel);padding:.5rem">'+
     '<button data-preview>判断を確認</button> <button data-commit disabled>記録</button> '+
     '<button data-commit-next disabled>記録して次へ</button></div></section></div>'+
@@ -75,7 +76,9 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
   const panes=$('[data-review-layout]')
   mountComparisonLayout(document,panes,[...panes.children])
   let offset=0,next=null,chosen,chosenKey,token,seq=0,previewSeq=0,metricSeq=0,itemIndex=-1
-  const drafts=new Map()
+  let draftStorage=null
+  try{draftStorage=window.sessionStorage}catch{}
+  const drafts=createScopedReviewDraftStore(draftStorage,snapshot.projectId)
   const history=createReviewDraftHistory()
   let composing=false,revoked=false,focusEpoch=0
   d.addEventListener('focusin',()=>focusEpoch++)
@@ -131,7 +134,7 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
       b.onclick=async()=>{if(compare){container.dataset.selectedRef=ref;showExcerpt(ref);return}b.disabled=true
         try{const detail=await resolveEvidence?.(ref)
           if(!detail){b.title='現在のスナップショットで原文を解決できません';status.textContent=b.title;return}
-          if(d.open){d.close();jumpEvidence?.(detail)}
+          if(d.open&&remember()){d.close();jumpEvidence?.(detail)}
         }catch(e){status.textContent=e.message}finally{b.disabled=false}}
       container.append(b)
     }
@@ -141,17 +144,24 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
         const ref=container.dataset.selectedRef
         if(!ref)return
         const detail=await resolveEvidence?.(ref)
-        if(detail&&d.open){d.close();jumpEvidence?.(detail)}
+        if(detail&&d.open&&remember()){d.close();jumpEvidence?.(detail)}
       }
       container.append(jump)
       showExcerpt(refs[0]);container.dataset.selectedRef=refs[0]
     }
   }
   const opt=(s,id,label)=>{const o=document.createElement('option');o.value=id;o.textContent=label;s.append(o)}
+  function checkAccess(response){
+    if(response.status===401||response.status===403){
+      window.dispatchEvent(new Event('sael:permission-revoked'))
+      throw Error('閲覧権限が失効しました。')
+    }
+  }
   async function get(mode,params){
     if(revoked)throw Error('閲覧権限が失効しました。')
     const q=new URLSearchParams({snapshot:snapshot.snapshotId,mode,...params})
     const r=await request('/api/v1/coverage-dashboard?'+q,{headers:{'X-SAEL-Session':snapshot.session||''}})
+    checkAccess(r)
     if(!r.ok)throw Error('指標一覧を取得できません。')
     const data=await r.json()
     if(revoked)throw Error('閲覧権限が失効しました。')
@@ -161,6 +171,7 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
     if(revoked)throw Error('閲覧権限が失効しました。')
     const r=await request('/api/v1/human-review-action',{method:'POST',headers:{'Content-Type':'application/json',
       'X-SAEL-Session':snapshot.session||'','X-SAEL-Confirm':'yes'},body:JSON.stringify({snapshot:snapshot.snapshotId,scope:sc.value,operation,payload})})
+    checkAccess(r)
     if(!r.ok){const e=await r.json().catch(()=>({}));throw Error(e.error||'操作を完了できません ('+r.status+')')}
     const data=await r.json()
     if(revoked)throw Error('閲覧権限が失効しました。')
@@ -175,7 +186,15 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
   }
   function clear(){previewSeq++;token=null;$('[data-commit]').disabled=$('[data-commit-next]').disabled=true;clearBulk()}
   function remember(){
-    if(!revoked&&chosenKey)drafts.set(chosenKey,draftValue())
+    if(!revoked&&chosenKey){
+      const value=draftValue()
+      if(value.decision==='APPROVE'&&!value.reason&&!value.due&&!value.owner)drafts.delete(chosenKey)
+      else if(!drafts.set(chosenKey,value)){
+        status.textContent='下書き容量を超えました。現在の入力を記録または整理してください。'
+        return false
+      }
+    }
+    return true
   }
   function draftValue(){return {decision:$('[data-decision]').value,reason:$('[data-reason]').value,
     due:$('[data-due]').value,owner:$('[data-owner]').value}}
@@ -201,6 +220,10 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
   }
   $('[data-undo]').onclick=()=>moveDraft(-1)
   $('[data-redo]').onclick=()=>moveDraft(1)
+  $('[data-discard]').onclick=()=>{
+    if(!chosenKey||!window.confirm('この対象の未保存の判断を破棄しますか？'))return
+    drafts.delete(chosenKey);history.clear(chosenKey);clear();restoreDraft(null);historyControls()
+  }
   $('[data-reason]').addEventListener('compositionstart',()=>{composing=true})
   $('[data-reason]').addEventListener('compositionend',()=>{composing=false;recordDraft()})
   d.addEventListener('keydown',e=>{
@@ -211,7 +234,8 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
     e.preventDefault();moveDraft(key==='y'||e.shiftKey?1:-1)
   })
   function selectRow(row,button){
-    remember();chosen=row;chosenKey=JSON.stringify([snapshot.snapshotId,snapshot.profileId,sc.value,metric.value,row.target,row.version]);clear()
+    if(!remember())return
+    chosen=row;chosenKey=JSON.stringify([snapshot.snapshotId,snapshot.profileId,sc.value,metric.value,row.target,row.version]);clear()
     clearExcerpt()
     itemIndex=[...$('[data-list]').querySelectorAll('button')].indexOf(button)
     updateNavigation()
@@ -257,7 +281,8 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
     const previous=!selectEdge&&identity===queueIdentity&&chosen?{target:chosen.target,version:chosen.version}:null
     const list=$('[data-list]'),scroll=list.parentElement.scrollTop
     const focused=previous&&list.contains(document.activeElement)
-    const id=++seq;remember();clear();clearExcerpt();selected.clear();selectedGroup=null;chosen=null;chosenKey=null;itemIndex=-1;updateNavigation();$('[data-detail]').textContent='';$('[data-evidence]').replaceChildren();$('[data-list]').replaceChildren()
+    if(!remember())return
+    const id=++seq;clear();clearExcerpt();selected.clear();selectedGroup=null;chosen=null;chosenKey=null;itemIndex=-1;updateNavigation();$('[data-detail]').textContent='';$('[data-evidence]').replaceChildren();$('[data-list]').replaceChildren()
     queuePage=null;queueIdentity=null;$('[data-followup]').textContent=''
     $('[data-review-checklist]').replaceChildren()
     status.textContent='取得中…'
@@ -436,7 +461,8 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
   $('[data-load]').onclick=()=>{offset=0;load()}
   $('[data-prev]').onclick=()=>{offset=Math.max(0,offset-50);load()}
   $('[data-next]').onclick=()=>{if(next!=null){offset=next;load()}}
-  $('[data-close]').onclick=()=>d.close()
+  $('[data-close]').onclick=()=>{if(remember())d.close()}
+  d.addEventListener('cancel',e=>{if(!remember())e.preventDefault()})
   d.addEventListener('close',()=>{remember();seq++;metricSeq++;clearExcerpt();clear()})
   window.addEventListener('sael:permission-revoked',()=>{
     revoked=true;seq++;metricSeq++;summarySeq++;drafts.clear();history.clearAll();selected.clear()
