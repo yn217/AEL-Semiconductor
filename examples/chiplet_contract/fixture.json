@@ -3,28 +3,184 @@
   "provenance": "recorded candidate fixture (not derived from RTL or a spec original)",
   "profile": "P-CHIPLET-DEMO",
   "snapshot": "SNAP-CHIPLET-DEMO",
-  "dies": [{"id": "D1"}, {"id": "D2", "parentId": "D1"}],
+  "dies": [
+    {
+      "id": "D1"
+    },
+    {
+      "id": "D2",
+      "parentId": "D1"
+    }
+  ],
   "trainingRules": [
-    {"state": "RETRAIN", "acceptAllowed": false, "recovery": "retrain then credit reinit"},
-    {"state": "ACTIVE", "acceptAllowed": true},
-    {"state": "PARTIAL"}
+    {
+      "state": "RETRAIN",
+      "acceptAllowed": false,
+      "recovery": "retrain then credit reinit"
+    },
+    {
+      "state": "ACTIVE",
+      "acceptAllowed": true
+    },
+    {
+      "state": "PARTIAL"
+    }
   ],
   "links": [
-    {"id": "L1", "trainingState": "RETRAIN", "active": true,
-     "endpoints": [{"dieId": "D1", "width": 16, "payloadFormat": "flit", "creditUnit": 4},
-                   {"dieId": "D2", "width": 16, "payloadFormat": "flit", "creditUnit": 8}],
-     "lanes": [{"id": "l0", "width": 8, "status": "ok"}, {"id": "l1", "width": 8, "status": "failed"}],
-     "sourceAnchorRefs": ["ANC-L1"], "rtlAnchorRefs": []},
-    {"id": "L2", "trainingState": "PARTIAL", "active": false,
-     "endpoints": [{"dieId": "D1", "width": 0, "payloadFormat": "flit"}, {"dieId": "D2", "width": 0, "payloadFormat": "flit"}],
-     "lanes": [{"id": "m0", "status": "ok"}],
-     "sourceAnchorRefs": [], "rtlAnchorRefs": []},
-    {"id": "L3", "trainingState": "ACTIVE", "active": true,
-     "endpoints": [{"dieId": "D1", "width": 4}, {"dieId": "D2", "width": 4}],
-     "lanes": [{"id": "n0", "width": 4, "status": "ok"}]}
+    {
+      "id": "L1",
+      "trainingState": "RETRAIN",
+      "active": true,
+      "endpoints": [
+        {
+          "dieId": "D1",
+          "width": 16,
+          "payloadFormat": "flit",
+          "creditUnit": 4
+        },
+        {
+          "dieId": "D2",
+          "width": 16,
+          "payloadFormat": "flit",
+          "creditUnit": 8
+        }
+      ],
+      "lanes": [
+        {
+          "id": "l0",
+          "width": 8,
+          "status": "ok"
+        },
+        {
+          "id": "l1",
+          "width": 8,
+          "status": "failed"
+        }
+      ],
+      "sourceAnchorRefs": [
+        "ANC-L1"
+      ],
+      "rtlAnchorRefs": []
+    },
+    {
+      "id": "L2",
+      "trainingState": "PARTIAL",
+      "active": false,
+      "endpoints": [
+        {
+          "dieId": "D1",
+          "width": 0,
+          "payloadFormat": "flit"
+        },
+        {
+          "dieId": "D2",
+          "width": 0,
+          "payloadFormat": "flit"
+        }
+      ],
+      "lanes": [
+        {
+          "id": "m0",
+          "status": "ok"
+        }
+      ],
+      "sourceAnchorRefs": [],
+      "rtlAnchorRefs": []
+    },
+    {
+      "id": "L3",
+      "trainingState": "ACTIVE",
+      "active": true,
+      "endpoints": [
+        {
+          "dieId": "D1",
+          "width": 4
+        },
+        {
+          "dieId": "D2",
+          "width": 4
+        }
+      ],
+      "lanes": [
+        {
+          "id": "n0",
+          "width": 4,
+          "status": "ok"
+        }
+      ]
+    }
   ],
   "logs": {
-    "left": [{"id": 1, "value": "a"}, {"id": 2, "value": "b"}],
-    "right": [{"id": 1, "value": "a"}, {"id": 3, "value": "c"}]
+    "left": [
+      {
+        "id": 1,
+        "value": "a"
+      },
+      {
+        "id": 2,
+        "value": "b"
+      }
+    ],
+    "right": [
+      {
+        "id": 1,
+        "value": "a"
+      },
+      {
+        "id": 3,
+        "value": "c"
+      }
+    ]
+  },
+  "exploration": {
+    "links": [
+      {
+        "id": "L1",
+        "defined": [
+          "training",
+          "requests",
+          "active",
+          "lanes",
+          "retry",
+          "credit",
+          "reset",
+          "inFlight"
+        ],
+        "undefined": [
+          "powerDown",
+          "wake"
+        ]
+      },
+      {
+        "id": "L2",
+        "defined": [],
+        "undefined": []
+      },
+      {
+        "id": "L3",
+        "defined": [
+          "lanes",
+          "width"
+        ],
+        "undefined": []
+      }
+    ],
+    "obligations": [
+      "OB-D2D-01",
+      "OB-D2D-02"
+    ],
+    "registrations": {
+      "L1/training_x_request": {
+        "profileId": "P-CHIPLET-DEMO",
+        "snapshotId": "SNAP-CHIPLET-DEMO",
+        "caseRefs": [
+          "CASE-TRAIN-01"
+        ],
+        "obligationRefs": [
+          "OB-D2D-01"
+        ]
+      }
+    },
+    "exclusions": {}
   }
 }

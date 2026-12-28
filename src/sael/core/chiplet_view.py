@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 
 import chiplet_contract
+from sael.analysis.chiplet_exploration import explore
 
 UNKNOWN = "unknown"
 CONTRACT_FIELDS = ("width", "payloadFormat", "creditUnit", "clockRelation")
@@ -107,8 +108,13 @@ def build_view(data, snapshot, profile):
                   sourceAnchorRefs=l.get("sourceAnchorRefs") or [], rtlAnchorRefs=l.get("rtlAnchorRefs") or [])
              for l in data.get("links") or []]
     logs = data.get("logs") or {}
+    plan = data.get("exploration")
+    exploration = None
+    if isinstance(plan, dict):
+        contract = dict(profileId=profile, snapshotId=snapshot, links=plan.get("links", []))
+        exploration = explore(contract, plan.get("obligations", []), plan.get("registrations"), plan.get("exclusions"))
     return dict(snapshot=snapshot, profile=profile, dies=data.get("dies") or [], links=links,
-                logs=compare_logs(logs.get("left"), logs.get("right")))
+                logs=compare_logs(logs.get("left"), logs.get("right")), exploration=exploration)
 
 
 def view_for(root, target_profile=None, target_snapshot=None):

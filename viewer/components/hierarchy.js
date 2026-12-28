@@ -418,7 +418,11 @@ export function setupHierarchy(panel,snapshotId,session,openSource,profileId=nul
             if(body.data.status!=='available'){result.textContent='未判定: '+(body.data.reason||'SoC整合データなし');return}
             for(const item of body.data.items){
               const host=element('div');host.dataset.socItem=item.id;result.append(host)
-              renderSocConsistency(host,item.result,{snapshot:body.snapshotId,profile:item.profile},selection=>{result.dataset.selected=JSON.stringify(selection)})
+              renderSocConsistency(host,item.result,{snapshot:body.snapshotId,profile:item.profile},selection=>{
+                result.dataset.selected=JSON.stringify(selection)
+                if(selection.snapshot!==snapshotId||selection.profile!==item.profile)return
+                jumpToAnchor(selection.anchorIds[0])
+              })
             }
           }catch(error){result.textContent=error.message}
         }

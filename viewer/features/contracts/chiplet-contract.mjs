@@ -43,7 +43,7 @@ export function buildChipletView(payload,pin){
   const anchors=(v)=>Array.isArray(v)&&v.length?[...v]:UNKNOWN
   const links=(payload?.links||[]).map(l=>({id:l.id,contract:l.contract,state:l.state,lanes:l.lanes,judgement:l.judgement,
     sourceAnchorRefs:anchors(l.sourceAnchorRefs),rtlAnchorRefs:anchors(l.rtlAnchorRefs)}))
-  return {pin:pinCheck(payload,pin),dies:buildDieTree(payload?.dies),links,logs:payload?.logs||[]}
+  return {pin:pinCheck(payload,pin),dies:buildDieTree(payload?.dies),links,logs:payload?.logs||[],exploration:payload?.exploration}
 }
 
 export function setupChipletContract(button,{request,snapshot,profileId,jump}){
@@ -51,13 +51,13 @@ export function setupChipletContract(button,{request,snapshot,profileId,jump}){
   dialog.id='chiplet-contract-view';dialog.className='decision-preview';dialog.setAttribute('aria-label','Chiplet契約')
   dialog.innerHTML='<header><strong>Chiplet契約 (候補)</strong><button data-close>閉じる</button></header>'+
     '<label>対象profile <input data-cc-target-profile></label> <label>対象版 <input data-cc-target-snapshot></label> <button data-cc-load>読込</button>'+
-    '<p role="status" data-cc-status></p><div data-cc-dies></div><div data-cc-links></div><div data-cc-logs></div><p data-cc-selected></p><div data-cc-anchors></div>'
+    '<p role="status" data-cc-status></p><div data-cc-dies></div><div data-cc-links></div><div data-cc-logs></div><div data-cc-exploration></div><p data-cc-selected></p><div data-cc-anchors></div>'
   document.body.append(dialog)
   const q=s=>dialog.querySelector(s)
   const status=q('[data-cc-status]')
   const log=[];dialog.dataset.ccLog='[]'
   const record=e=>{log.push(e);dialog.dataset.ccLog=JSON.stringify(log)}
-  const clear=()=>{for(const s of ['[data-cc-dies]','[data-cc-links]','[data-cc-logs]'])q(s).replaceChildren()}
+  const clear=()=>{for(const s of ['[data-cc-dies]','[data-cc-links]','[data-cc-logs]','[data-cc-exploration]'])q(s).replaceChildren()}
   const text=v=>v===undefined||v===null?UNKNOWN:String(v)
   function draw(view){
     clear()
@@ -88,6 +88,15 @@ export function setupChipletContract(button,{request,snapshot,profileId,jump}){
         record({select:'link',id:l.id,sourceAnchorRefs:l.sourceAnchorRefs,rtlAnchorRefs:l.rtlAnchorRefs})
       })
       q('[data-cc-links]').append(b)
+    }
+    const plan=view.exploration
+    if(plan){
+      const heading=document.createElement('strong');heading.textContent='組合せ探索（候補・未承認）';q('[data-cc-exploration]').append(heading)
+      for(const row of plan.rows){
+        const p=document.createElement('p');p.dataset.ccAxis=row.key;p.dataset.ccAxisState=row.state
+        p.textContent=row.key+' / '+row.state+' / '+(row.obligationMapping||'未対応')+' '+row.caseRefs.join(', ')
+        q('[data-cc-exploration]').append(p)
+      }
     }
     for(const r of view.logs){
       const p=document.createElement('p');p.dataset.ccLogRow=r.id;p.dataset.ccLogResult=r.result;p.textContent=`${r.id} ${r.result}`
