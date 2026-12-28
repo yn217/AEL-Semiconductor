@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {workflows,scenarios,scenarioPane,nextWorkflowIds} from '../viewer/components/workflow-navigator.mjs'
+import {workflows,scenarios,scenarioPane,nextWorkflowIds,workflowForScenario} from '../viewer/components/workflow-navigator.mjs'
 
 assert.equal(workflows.length,8)
 assert.equal(scenarios.length,20)
@@ -18,3 +18,7 @@ assert.equal(scenarioPane(19),null)
 assert.equal(scenarioPane(20),null)
 assert.deepEqual(nextWorkflowIds('WF01'),['WF02','WF03'])
 assert.deepEqual(nextWorkflowIds('unknown'),[])
+assert.equal(workflowForScenario(3,'WF03').id,'WF03')
+assert.equal(workflowForScenario(3,'WF02').id,'WF02')
+assert.equal(workflowForScenario(3,'WF08').id,'WF02')
+assert.equal(workflowForScenario(-1,'WF03'),null)

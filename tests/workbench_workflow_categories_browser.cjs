@@ -36,6 +36,15 @@ async function main(){
       assert.ok(await dialog.locator('[data-scenario] option').count())
       await dialog.locator('[data-close]').click()
     }
+    await page.locator('#flow-specification').click()
+    const navigation=page.getByRole('dialog',{name:'作業ナビゲーション'})
+    await navigation.locator('[data-workflow]').selectOption('WF03')
+    await navigation.locator('[data-scenario]').selectOption('3')
+    await navigation.locator('[data-activate]').click()
+    await page.locator('#flow-specification').click()
+    assert.equal(await navigation.locator('[data-workflow]').inputValue(),'WF03')
+    assert.equal(await navigation.locator('[data-scenario]').inputValue(),'3')
+    await navigation.locator('[data-close]').click()
     assert.deepEqual(errors,[])
     console.log('PASS: four workflow categories open their corresponding workspaces')
   }finally{await browser.close()}

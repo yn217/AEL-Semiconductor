@@ -49,6 +49,12 @@ export const workflowCategories=[
   {id:'verification',name:'検証',workflows:['WF05','WF06','WF07']},
   {id:'review',name:'レビュー',workflows:['WF08']}
 ]
+// A scenario can belong to several workflows. Preserve the user's chosen
+// workflow when restoring context or moving between related tasks.
+export function workflowForScenario(number,preferred=null){
+  return workflows.find(w=>w.id===preferred&&w.scenarios.includes(number))||
+    workflows.find(w=>w.scenarios.includes(number))||null
+}
 export const scenarios=[
   ['新規IPの仕様書を作成する','上位仕様と制約を確認し、原文の選択範囲から要求の draft を作る。',[['選択を要求化','manual-requirement'],['仕様原文','index-preview-open']]],
   ['既存IPの仕様書とRTLを取り込む','プロジェクトの原本と版を確認し、取り込み台帳の未処理範囲を確認する。',[['プロジェクト','project-open'],['仕様書取り込み台帳','specification-inventory-open'],['原文棚卸し','source-inventory-open'],['仕様とRTL','mode-spec']]],
@@ -106,7 +112,7 @@ function contractDetails(id){
 }
 export function setupWorkflowNavigator(button,{activate,context={}}={}){
   const storageKey=['sael.task-context',context.project,context.profile,context.snapshot].map(encodeURIComponent).join(':')
-  let lastScenario=0
+  let lastScenario=0,lastWorkflow=null
   let tabStorage=null
   try{tabStorage=globalThis.sessionStorage}catch{}
   const drafts=createWorkflowDraftStore(tabStorage,context)
@@ -118,7 +124,13 @@ export function setupWorkflowNavigator(button,{activate,context={}}={}){
     if(!response.ok)throw Object.assign(Error(data.error||'作業記録を取得できません'),{status:response.status})
     return data
   }
-  try{const saved=Number(sessionStorage.getItem(storageKey));if(scenarios.some(s=>s.number===saved))lastScenario=saved}catch{}
+  try{
+    const raw=sessionStorage.getItem(storageKey),saved=raw?JSON.parse(raw):null
+    const number=typeof saved==='number'?saved:saved?.scenario
+    if(scenarios.some(s=>s.number===number)){
+      lastScenario=number;lastWorkflow=workflowForScenario(number,saved?.workflow)?.id||null
+    }
+  }catch{}
   const d=document.createElement('dialog');d.className='decision-preview'
   d.style.cssText='width:min(900px,94vw);max-width:94vw;max-height:90vh;overflow:auto'
   d.setAttribute('aria-label','作業ナビゲーション')
@@ -167,9 +179,10 @@ export function setupWorkflowNavigator(button,{activate,context={}}={}){
   $('[data-activate]').onclick=()=>{
     const s=scenarios.find(x=>x.number===Number(sc.value))
     if(s){lastScenario=s.number
-      try{sessionStorage.setItem(storageKey,String(lastScenario))}catch{}
       const workflow=workflows.find(w=>w.id===wf.value&&w.scenarios.includes(s.number))
-        ||workflows.find(w=>w.scenarios.includes(s.number))
+        ||workflowForScenario(s.number,lastWorkflow)
+      lastWorkflow=workflow?.id||null
+      try{sessionStorage.setItem(storageKey,JSON.stringify({scenario:lastScenario,workflow:lastWorkflow}))}catch{}
       d.close();activate?.(s.number)
       showTaskContext(s.number,()=>{button.click()},progress,drafts,workflow,openWorkflow)}
   }
@@ -182,7 +195,7 @@ export function setupWorkflowNavigator(button,{activate,context={}}={}){
     return true
   }
   $('[data-close]').onclick=()=>d.close()
-  button.onclick=()=>{workflowOptions();wf.value='all';selectScenario(lastScenario||Number(sc.value));d.showModal()}
+  button.onclick=()=>{workflowOptions();wf.value=lastWorkflow||'all';selectScenario(lastScenario||Number(sc.value));d.showModal()}
   return {openCategory(id){
     const category=workflowCategories.find(c=>c.id===id)
     if(!category)return false
