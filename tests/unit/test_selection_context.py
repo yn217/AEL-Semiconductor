@@ -192,9 +192,21 @@ class Restore(unittest.TestCase):
 
     def test_permission(self):  # T39
         self.assertEqual(sc.restore(self.manifest(), self.env(permitted=False))["state"], "forbidden")
+        self.assertEqual(sc.restore("{", self.env(permitted=False)), dict(state="forbidden", steps=[]))
         self.assertEqual(sc.deep_link({"projectId": "P"}, {"permitted": False})["state"], "forbidden")
         with self.assertRaises(sc.SelectionError):
             sc.deep_link({"sourceText": "x"}, {"permitted": True})
+
+    def test_draft_restore_requires_exact_authorized_target_revision(self):
+        manifest = json.loads(self.manifest())
+        manifest["draftRefs"] = ["draft-ok", "draft-stale", "draft-other"]
+        draft = dict(projectId="P", snapshotId="S1", profileId="prof", targetId="REQ-1", revision=1, value="draft")
+        env = self.env(draftRegistry={"draft-ok": draft, "draft-stale": dict(draft, revision=2),
+                                     "draft-other": dict(draft, profileId="other")})
+        result = sc.restore(json.dumps(manifest), env)
+        self.assertEqual(result["store"].drafts, {"draft-ok": "draft"})
+        self.assertEqual(result["unresolvedDraftRefs"], ["draft-stale", "draft-other"])
+        self.assertEqual(sc.build_manifest(result["store"])["draftRefs"], ["draft-ok"])
 
     def test_lineage(self):  # T40
         r = sc.restore(self.manifest("REQ-9"), self.env())

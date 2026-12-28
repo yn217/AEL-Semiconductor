@@ -15,7 +15,7 @@ SELECTION_STATES = ("selected", "null", "unresolved", "not-applicable", "stale",
 SYNC_MODES = ("S01", "S02", "S03", "S04", "S05")
 USER_INTERACTIONS = ("click", "keyboard", "reveal")
 RESTORE_ORDER = ("permission", "project-snapshot", "profile", "target", "layout",
-                 "filter", "anchor-scroll", "focus")
+                 "filter", "anchor-scroll", "focus", "draft-validation")
 SCHEMA_VERSION = 1
 SECRET_KEYS = ("credential", "password", "token", "secret", "sourceText", "apiKey")
 
@@ -105,6 +105,7 @@ class SelectionStore:
         self.pins = {}
         self.panes = {}
         self.drafts = {}
+        self.draft_refs = set()
         self.modes = {"S01"}
         self.seen_events = set()
         self.pending = {}
@@ -238,13 +239,19 @@ class SelectionStore:
         self.ctx["conditionAssignment"] = dict(assignment)
         return dict(status="synced", assignment=dict(assignment))
 
-    def save_draft(self, draft_id, draft):
+    def save_draft(self, draft_id, draft, *, reference=False):
+        if reference:
+            if not isinstance(draft_id, str) or not draft_id or len(draft_id) > 256 or (
+                    draft_id not in self.draft_refs and len(self.draft_refs) >= 100):
+                raise SelectionError("invalid draft reference")
+            self.draft_refs.add(draft_id)
         self.drafts[draft_id] = draft
 
     def has_unsaved_draft(self, draft_id):
         return draft_id in self.drafts
 
     def discard_draft(self, draft_id):
+        self.draft_refs.discard(draft_id)
         return self.drafts.pop(draft_id, None)
 
     def set_pane_state(self, pane_id, **state):
@@ -269,7 +276,7 @@ def build_manifest(store):
                 profileId=c["profileId"], workflowId=c["workflowId"],
                 primarySelection=c["primarySelection"], relatedSelections=list(c["relatedSelections"]),
                 panes={k: dict(v) for k, v in store.panes.items()},
-                pins=dict(store.pins), modes=sorted(store.modes))
+                pins=dict(store.pins), modes=sorted(store.modes), draftRefs=sorted(store.draft_refs))
 
 
 def _contains_secret(obj):
@@ -294,6 +301,8 @@ def restore(text, env):
     """env={permitted:bool, snapshots:{id:{lineage:{oldTargetId:[newIds]}, targets:set}},
     profiles:set, current:{projectId,snapshotId,profileId}}. Never auto-approves a mapping."""
     cur = env["current"]
+    if not env.get("permitted"):
+        return dict(state="forbidden", steps=[])
     try:
         m = json.loads(text)
         if not isinstance(m, dict) or m.get("schemaVersion") != SCHEMA_VERSION:
@@ -303,7 +312,9 @@ def restore(text, env):
                 raise ValueError(k)
         if (_contains_secret(m) or not isinstance(m["panes"], dict) or
                 any(not isinstance(v, dict) for v in m["panes"].values()) or
-                not isinstance(m["pins"], dict) or not isinstance(m.get("relatedSelections", []), list)):
+                not isinstance(m["pins"], dict) or not isinstance(m.get("relatedSelections", []), list) or
+                not isinstance(m.get("draftRefs", []), list) or len(m.get("draftRefs", [])) > 100 or
+                any(not isinstance(ref, str) or not ref or len(ref) > 256 for ref in m.get("draftRefs", []))):
             raise ValueError("invalid view state")
         modes = set(m.get("modes") or ["S01"])
         if not modes <= set(SYNC_MODES) or "S05" in modes and len(modes) > 1:
@@ -315,8 +326,6 @@ def restore(text, env):
         return safe_initial(cur["projectId"], cur["snapshotId"], cur["profileId"],
                             "manifest-corrupt: started from a safe initial state")
     steps = []
-    if not env.get("permitted"):
-        return dict(state="forbidden", steps=steps)
     steps.append("permission")
     snap = env["snapshots"].get(m["snapshotId"])
     if m["projectId"] != cur["projectId"] or snap is None:
@@ -350,6 +359,21 @@ def restore(text, env):
         store.pins = dict(m["pins"])
     steps.append("layout")
     steps.extend(["filter", "anchor-scroll", "focus"])
+    rejected = []
+    if result["state"] == "restored":
+        selections = [r for r in [primary, *m.get("relatedSelections", [])] if r]
+        for ref in m.get("draftRefs", []):
+            draft = env.get("draftRegistry", {}).get(ref)
+            if (not isinstance(draft, dict) or any(draft.get(k) != m[k] for k in
+                    ("projectId", "snapshotId", "profileId")) or not any(
+                    s["stableId"] == draft.get("targetId") and s["revision"] == draft.get("revision")
+                    for s in selections) or "value" not in draft):
+                rejected.append(ref)
+            else:
+                store.save_draft(ref, draft["value"], reference=True)
+    steps.append("draft-validation")
+    if rejected:
+        result["unresolvedDraftRefs"] = rejected
     return result
 
 
