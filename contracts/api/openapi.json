@@ -36891,8 +36891,10 @@
           "reviewState": {
             "enum": [
               "proposed",
+              "reproposed",
               "approved",
               "rejected",
+              "deferred",
               "stale"
             ]
           },

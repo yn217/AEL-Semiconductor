@@ -485,7 +485,7 @@
    "legacy_path": "api/openapi.json",
    "area": "api",
    "status": "official",
-   "sha256": "82ff1a6a8c6d59d3bc59a080ea79f8cb15ce3371666742937234da950515af1a",
+   "sha256": "e18e74f5321747a776d65c46c902378077b52d5eeca412e32b55fcbd489bd2bc",
    "move_sha256": "54455af52433fe07a304d4dfb0ad225333a73e525b465f8a03b897590fb3ed5b",
    "amendment": "Issue 120: combination read routes"
   },

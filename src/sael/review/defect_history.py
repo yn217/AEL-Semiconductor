@@ -3,20 +3,77 @@ plain dicts; no execution, no AI. Pre-fix FAIL and post-fix PASS stay separate r
 never PASS; nothing is auto-approved or marked independently accepted."""
 
 ORIGINS = ("simulation", "formal", "emulation", "silicon", "review", "synthetic", "other")
+REAL_ORIGINS = ("simulation", "formal", "emulation", "silicon")
 UNJUDGED = "unjudged"
 VERSION_KEYS = ("snapshotId", "profileId", "ipReleaseRef", "instanceRef")
+LIFECYCLES = ("open", "triage", "investigating", "fix_proposed", "fix_verified", "closed",
+              "reopened", "dismissed", "duplicate")
+LAYERS = ("spec", "architecture", "rtl", "cdc", "rdc", "clock", "power", "physical", "fw", "testbench",
+          "checker", "constraint", "integration", "tool", "other", "unknown")
+DUPLICATE_RELATIONS = ("same_defect_candidate", "related_mechanism", "similar_symptom", "independent", "unknown")
+
+
+def _require(rec, keys, what):
+    if not isinstance(rec, dict):
+        raise ValueError("%s must be a dict" % what)
+    missing = [k for k in keys if not rec.get(k)]
+    if missing:
+        raise ValueError("%s missing: %s" % (what, ", ".join(missing)))
+
+
+def register_defect(rec):
+    _require(rec, ("id", "revision", "projectRef", "title", "lifecycle"), "defect")
+    if rec["lifecycle"] not in LIFECYCLES:
+        raise ValueError("unknown lifecycle: %r" % (rec["lifecycle"],))
+    refs = {k: list(rec.get(k) or ()) for k in ("occurrenceRefs", "causeRefs", "escapeRefs", "actionRefs",
+                                                 "relatedDefectRefs", "reviewRefs")}
+    return dict(id=rec["id"], revision=rec["revision"], projectRef=rec["projectRef"], title=rec["title"],
+                classification=rec.get("classification"), severity=rec.get("severity"), owner=rec.get("owner"),
+                lifecycle=rec["lifecycle"], **refs)
+
+
+def register_cause(rec):
+    _require(rec, ("id", "defectRef", "layer"), "cause")
+    if rec["layer"] not in LAYERS:
+        raise ValueError("unknown layer: %r" % (rec["layer"],))
+    refs = {k: list(rec.get(k) or ()) for k in ("conditionRefs", "evidenceRefs", "counterEvidenceRefs",
+                                                 "missingEvidenceRefs")}
+    return dict(id=rec["id"], defectRef=rec["defectRef"], layer=rec["layer"], mechanismRef=rec.get("mechanismRef"),
+                state=rec.get("state"), reviewRef=rec.get("reviewRef"), **refs)
+
+
+def register_escape(rec):
+    _require(rec, ("id", "defectRef", "cause"), "escape")
+    return dict(id=rec["id"], defectRef=rec["defectRef"], cause=rec["cause"],
+                evidenceRefs=list(rec.get("evidenceRefs") or ()))
+
+
+def register_duplicate(rec):
+    _require(rec, ("leftRef", "rightRef", "relation"), "duplicate proposal")
+    if rec["relation"] not in DUPLICATE_RELATIONS:
+        raise ValueError("unknown relation: %r" % (rec["relation"],))
+    if rec["leftRef"] == rec["rightRef"]:
+        raise ValueError("duplicate proposal must reference two different records")
+    return dict(leftRef=rec["leftRef"], rightRef=rec["rightRef"], relation=rec["relation"],
+                matchedEvidenceRefs=list(rec.get("matchedEvidenceRefs") or ()),
+                conflictingEvidenceRefs=list(rec.get("conflictingEvidenceRefs") or ()),
+                reason=rec.get("reason"), reviewRef=rec.get("reviewRef"), approved=False)
 
 
 def register_occurrence(defect_ref, occ):
-    """Reproduction is verified only for a non-synthetic run with manifest, snapshot and failure signature."""
+    """Reproduction is verified only for a real (non-synthetic) run with manifest, complete version and failure signature."""
     origin = occ.get("origin", "other")
     if origin not in ORIGINS:
         raise ValueError("unknown origin: %r" % (origin,))
     version = {k: occ.get(k) for k in VERSION_KEYS}
-    verified = bool(occ.get("runRef") and occ.get("manifestRef") and origin in ("simulation", "formal", "emulation", "silicon")
-                    and occ.get("snapshotId") and occ.get("failureSignatureRef"))
+    verified = origin in REAL_ORIGINS and all(
+        occ.get(k) for k in ("runRef", "manifestRef", "failureSignatureRef", "snapshotId", "profileId", "ipReleaseRef"))
     return dict(defectRef=defect_ref, id=occ.get("id"), origin=origin, version=version, runRef=occ.get("runRef"),
-                failureSignatureRef=occ.get("failureSignatureRef"), sourceRefs=list(occ.get("sourceRefs") or ()),
+                manifestRef=occ.get("manifestRef"), checkpointRef=occ.get("checkpointRef"),
+                failureSignatureRef=occ.get("failureSignatureRef"),
+                firstObservedMismatchRef=occ.get("firstObservedMismatchRef"),
+                originalTraceRef=occ.get("originalTraceRef"), minimizedTraceRef=occ.get("minimizedTraceRef"),
+                sourceRefs=list(occ.get("sourceRefs") or ()),
                 reproduction="verified" if verified else "unverified", synthetic=origin == "synthetic")
 
 
@@ -24,7 +81,7 @@ def judge_run(run, current):
     """pass/fail only when executed, finished, non-synthetic and for the current version; else unjudged/stale."""
     if not run:
         return dict(result=UNJUDGED, reason="run_missing")
-    if not all(current.get(k) for k in ("snapshotId", "profileId")):
+    if not all(current.get(k) for k in VERSION_KEYS):
         return dict(result=UNJUDGED, reason="current_scope_missing")
     if not run.get("runId"):
         return dict(result=UNJUDGED, reason="run_identity_missing")
@@ -34,7 +91,7 @@ def judge_run(run, current):
     if run.get("provenance") == "synthetic":
         return dict(result=UNJUDGED, reason="synthetic_run")
     for k in VERSION_KEYS:
-        if k in current and run.get(k) != current[k]:
+        if run.get(k) != current[k]:
             return dict(result="stale", reason=k + "_mismatch")
     return dict(result=status, reason="executed")
 

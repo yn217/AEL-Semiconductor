@@ -44,7 +44,7 @@ def head_commit():
 
 def build_report(cases, environ):
     commit = environ.get("GITHUB_SHA") or head_commit()
-    return dict(issue=21, requirements=["PRD-012"], acceptance=["AT-011", "AT-025"], commit=commit,
+    return dict(issue=63, parentIssue=21, requirements=["PRD-012"], acceptance=["AT-011", "AT-025"], commit=commit,
                 commitSource="GITHUB_SHA" if environ.get("GITHUB_SHA") else "git HEAD",
                 checkoutCommit=head_commit(), ciCommit=environ.get("GITHUB_SHA") or None,
                 platform=platform.platform(), python=platform.python_version(), network="blocked by sitecustomize",
@@ -101,7 +101,8 @@ class OfflineCli(unittest.TestCase):
                                   hashSeeds=["0", "12345"], exitCodes=[first[0], second[0]],
                                   diagnosticLines=first[1].splitlines(),
                                   stdoutSha256=[digest(first[1]), digest(second[1])],
-                                  stderrSha256=[digest(first[2]), digest(second[2])]))
+                                  stderrSha256=[digest(first[2]), digest(second[2])],
+                                  stdout=first[1], stderr=first[2]))
             self.assertEqual(sources(project), before)                                  # no source file was touched
             cases.append(dict(fixture=name, sourcesUnchanged=True, sourceSha256=before))
         self.assertNotEqual(outputs["drifted", ("check",)][1], outputs["clean", ("check",)][1],

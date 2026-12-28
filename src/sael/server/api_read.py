@@ -130,7 +130,7 @@ class View:
     def _row(self, r):
         cells = []
         for rel in r["requiredRelations"]:
-            counts = dict(approved=0, proposed=0, stale=0, missing=0)
+            counts = dict(approved=0, proposed=0, reproposed=0, deferred=0, stale=0, missing=0)
             for t in self.outgoing.get(r["id"], []):
                 if t["relation"] != rel:
                     continue

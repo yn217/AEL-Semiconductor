@@ -232,6 +232,9 @@ def describe(model, trace, *, include_digest=True):
         if origin and origin.get("kind") == "Review":
             result["reproposalOrigin"] = {k: origin[k] for k in
                 ("id", "targetId", "targetDigest", "decision", "reason")}
+        basis = head.get("extensions", {}).get("reproposalBasis")
+        if basis:
+            result["reproposalBasis"] = basis
     if include_digest:
         result["targetDigest"] = model.target_digest(key)
     return result
@@ -240,6 +243,15 @@ def describe(model, trace, *, include_digest=True):
 def affected_links_for_spec_change(model, spec_id):
     return [dict(describe(model, trace), traceId=trace["id"])
             for trace in model.by_kind.get("Trace", []) if trace["from"]["id"] == spec_id]
+
+
+_CONTENT_IGNORED = {"id", "revision", "lifecycle", "owner", "reviewer", "title", "extensions", "schemaVersion"}
+
+
+def _same_content(old, new):
+    return (isinstance(old, dict) and isinstance(new, dict)
+            and {k: v for k, v in old.items() if k not in _CONTENT_IGNORED}
+            == {k: v for k, v in new.items() if k not in _CONTENT_IGNORED})
 
 
 def _reproposal_origin(model, body, previous):
@@ -251,9 +263,16 @@ def _reproposal_origin(model, body, previous):
         raise ValueError("reproposalOf must name a rejected review")
     if rejected["targetDigest"] == body["targetDigest"]:
         raise ValueError("A reproposal needs a changed candidate; the rejected digest is unchanged")
+    if _same_content(model.records.get(rejected["targetId"]), model.records.get(body["targetId"])):
+        raise ValueError("Same content under a new ID is a repeat, not a reproposal")
     if previous and previous == origin:
         raise ValueError("Re-evaluate a changed candidate before reproposing")
     return origin
+
+
+def _reproposal_basis(model, item, origin):
+    changes = _trace_review_changes(model, item, origin) if item["kind"] == "Trace" else None
+    return dict(originReviewId=origin["id"], targetId=origin["targetId"], changes=changes)
 
 
 def rejection_ledger(model):
@@ -300,6 +319,7 @@ def _review(model, body):
         record["extensions"]["traceReviewBasis"] = _trace_review_basis(model, item)
     if origin:
         record["reproposalOf"] = origin
+        record["extensions"]["reproposalBasis"] = _reproposal_basis(model, item, model.records[origin])
     loader.validate(record)
     return record
 
