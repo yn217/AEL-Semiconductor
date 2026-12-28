@@ -4148,17 +4148,18 @@ class Handler(BaseHTTPRequestHandler):
                     or not code_viewer_view.viewer_kind(record["artifactKind"])):
                 return self.error(404, "Registered RTL/UVM/SVA source not found")
             try:
-                pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=3)
+                pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=4)
             except ValueError:
                 return self.error(400, "Invalid code viewer query")
             params = dict(pairs)
-            if (len(params) != len(pairs) or set(params) - {"first", "size", "anchorCursor"}
+            if (len(params) != len(pairs) or set(params) - {"first", "size", "anchorCursor", "anchorColumn"}
                     or not re.fullmatch(r"[0-9]{1,9}", params.get("first", "1"))
                     or not re.fullmatch(r"[0-9]{1,4}", params.get("size", "192"))
-                    or not re.fullmatch(r"[0-9]{1,12}", params.get("anchorCursor", "0"))):
+                    or not re.fullmatch(r"[0-9]{1,12}", params.get("anchorCursor", "0"))
+                    or "anchorColumn" in params and not re.fullmatch(r"[1-9][0-9]{0,11}", params["anchorColumn"])):
                 return self.error(400, "Invalid code viewer query")
             first, size = int(params.get("first", "1")), int(params.get("size", "192"))
-            if not 1 <= first <= max(source.lines, 1) or not 1 <= size <= 192:
+            if not 1 <= first <= max(source.lines, 1) or not 1 <= size <= 192 or "anchorColumn" in params and size != 1:
                 return self.error(400, "Invalid code viewer window")
             try:
                 # Bound every physical line as well as the window. Generated
@@ -4172,8 +4173,12 @@ class Handler(BaseHTTPRequestHandler):
             view = code_viewer_view.read_view(model.snapshot_id, model.profile, code_view[2], record,
                                               source.hash, source.lines, first, lines)
             try:
-                anchors, anchor_next = code_viewer_view.anchor_window_page(
-                    model, code_view[2], source.hash, first, first + len(lines) - 1, int(params.get("anchorCursor", "0")))
+                if "anchorColumn" in params:
+                    anchors, anchor_next = code_viewer_view.anchor_point_page(model, code_view[2], source.hash,
+                        first, int(params["anchorColumn"]), int(params.get("anchorCursor", "0")))
+                else:
+                    anchors, anchor_next = code_viewer_view.anchor_window_page(
+                        model, code_view[2], source.hash, first, first + len(lines) - 1, int(params.get("anchorCursor", "0")))
             except ValueError:
                 return self.error(400, "Invalid anchor cursor")
             neighbors = code_viewer_view.anchor_neighbors(model, code_view[2], source.hash, first, first + len(lines) - 1)

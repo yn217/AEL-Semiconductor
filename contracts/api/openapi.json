@@ -17541,7 +17541,14 @@
             "in": "query",
             "required": false,
             "schema": {"type": "integer", "minimum": 0},
-            "description": "Snapshot-bound index cursor returned as anchorNext for the same line window."
+            "description": "Snapshot-bound index cursor returned as anchorNext for the same line window or point."
+          },
+          {
+            "name": "anchorColumn",
+            "in": "query",
+            "required": false,
+            "schema": {"type": "integer", "minimum": 1},
+            "description": "When size is 1, return only anchors containing this one-based Unicode column on first."
           }
         ],
         "responses": {

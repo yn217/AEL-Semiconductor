@@ -109,6 +109,48 @@ def anchor_window_page(model, artifact, source_hash, first, last, cursor=0, limi
     return items, None
 
 
+def anchor_point_page(model, artifact, source_hash, line, column, cursor=0, limit=256):
+    """Page anchors containing one source position without scanning a dense line.
+
+    The point index is built lazily for artifacts where a column is queried.
+    Its cursor uses the same stable row order as the line-window index.
+    """
+    if (type(line) is not int or line < 1 or type(column) is not int or column < 1
+            or type(cursor) is not int or cursor < 0 or type(limit) is not int or not 1 <= limit <= 256):
+        raise ValueError("Invalid anchor point page")
+    rows, _, _ = _anchor_index(model, artifact)
+    indexes = getattr(model, "_code_view_point_indexes", None)
+    if indexes is None:
+        indexes = model._code_view_point_indexes = {}
+    index = indexes.get(artifact)
+    if index is None:
+        starts = [(r["span"]["startLine"], r["span"]["startColumn"]) for r in rows]
+        size = 1
+        while size < len(rows):
+            size *= 2
+        tree = [(0, 0)] * (2 * size)
+        for i, row in enumerate(rows):
+            span = row["span"]
+            tree[size + i] = (span["endLine"], span["endColumn"])
+        for i in range(size - 1, 0, -1):
+            tree[i] = max(tree[2 * i], tree[2 * i + 1])
+        index = indexes[artifact] = starts, tree
+    starts, tree = index
+    if cursor > len(rows):
+        raise ValueError("Invalid anchor cursor")
+    point = (line, column)
+    items = []
+    for i in _overlapping_indices(tree, bisect_right(starts, point), (line, column + 1), cursor):
+        row = rows[i]
+        span = row["span"]
+        if row["version"] != source_hash or (span["endLine"], span["endColumn"]) <= point:
+            continue
+        if len(items) == limit:
+            return items, i
+        items.append(row)
+    return items, None
+
+
 def anchor_neighbors(model, artifact, source_hash, first, last):
     """Nearest current anchors outside a window, for cross-page navigation."""
     rows, starts, _ = _anchor_index(model, artifact)

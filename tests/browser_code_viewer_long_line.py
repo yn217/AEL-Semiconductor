@@ -63,6 +63,22 @@ def main():
                     popup.get_by_role('button', name='次の候補').click()
                     popup.get_by_role('button', name='ANC-DENSE-0299', exact=False).click()
                     expect(dialog.locator('[data-cv-location]')).to_have_attribute('data-line', '50')
+                    # A source click queries its column directly, even when the
+                    # current line contains more anchors than the first page.
+                    point = dialog.locator('[data-line="50"] [data-code]').evaluate("""code => {
+                      const walker=document.createTreeWalker(code,NodeFilter.SHOW_TEXT)
+                      let node,remaining=10
+                      while(node=walker.nextNode()){
+                        if(remaining<node.length){
+                          const r=document.createRange();r.setStart(node,remaining);r.setEnd(node,remaining+1)
+                          const b=r.getBoundingClientRect();return {x:b.x+b.width/2,y:b.y+b.height/2}
+                        }
+                        remaining-=node.length
+                      }
+                    }""")
+                    with page.expect_request(lambda req: 'anchorColumn=' in req.url):
+                        page.mouse.click(point['x'], point['y'])
+                    expect(popup.get_by_role('button', name='ANC-DENSE-0000', exact=False)).to_be_visible()
                     line = len(content.decode().splitlines())
                     dialog.locator(f'[data-column-more="{line}"]').click()
                     panel = dialog.locator('[data-cv-columns]')

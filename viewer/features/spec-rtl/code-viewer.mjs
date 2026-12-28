@@ -340,6 +340,7 @@ export function setupCodeViewer(button,{request,snapshot,files,currentSnapshot=(
       popupHost.replaceChildren();add(document,popupHost,'p','関連アンカーを取得中…')
       try{
         const query=new URLSearchParams({first:String(line),size:String(size),anchorCursor:String(cursor)})
+        if(column!=null)query.set('anchorColumn',String(column))
         const response=await request(`/api/code-viewer/${data.snapshotId}/${data.artifact}?${query}`,{signal:controller.signal})
         if(!response.ok)throw Error('関連アンカーを取得できません。')
         const page=await response.json()

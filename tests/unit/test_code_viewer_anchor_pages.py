@@ -1,10 +1,36 @@
 import unittest
 from types import SimpleNamespace
 
-from sael.server.code_viewer_view import _end_tree, anchor_window_page
+from sael.server.code_viewer_view import _end_tree, anchor_window_page, anchor_point_page
 
 
 class CodeViewerAnchorPagesTest(unittest.TestCase):
+    def test_point_pages_skip_unrelated_columns_and_respect_exclusive_ends(self):
+        rows = []
+        for i in range(10000):
+            span = dict(startLine=1, startColumn=2*i+1, endLine=1, endColumn=2*i+3)
+            rows.append(dict(id=f'A{i}', startLine=1, endLine=1, span=span, version='h'))
+        rows.append(dict(id='long', startLine=1, endLine=3, version='h',
+                         span=dict(startLine=1, startColumn=20001, endLine=3, endColumn=2)))
+        model = SimpleNamespace(_code_view_anchor_index={'rtl': (rows, [1]*len(rows), _end_tree(rows))})
+        page, cursor = anchor_point_page(model, 'rtl', 'h', 1, 19999, limit=1)
+        self.assertEqual([r['id'] for r in page], ['A9999'])
+        self.assertIsNone(cursor)
+        self.assertEqual([r['id'] for r in anchor_point_page(model, 'rtl', 'h', 2, 1)[0]], ['long'])
+        self.assertEqual(anchor_point_page(model, 'rtl', 'h', 3, 2), ([], None))
+        page, cursor = anchor_point_page(model, 'rtl', 'h', 1, 19998, limit=1)
+        self.assertIsNone(cursor)
+        # Two anchors can cover the same point at a shared start.
+        rows2 = [dict(rows[-1], id=f'B{i}') for i in range(5)]
+        other = SimpleNamespace(_code_view_anchor_index={'rtl': (rows2, [1]*5, _end_tree(rows2))})
+        page, cursor = anchor_point_page(other, 'rtl', 'h', 2, 1, limit=2)
+        self.assertEqual([r['id'] for r in page], ['B0', 'B1'])
+        self.assertEqual(cursor, 2)
+        self.assertEqual([r['id'] for r in anchor_point_page(other, 'rtl', 'h', 2, 1, cursor)[0]], ['B2', 'B3', 'B4'])
+        self.assertEqual(anchor_point_page(other, 'rtl', 'old', 2, 1), ([], None))
+        with self.assertRaises(ValueError):
+            anchor_point_page(other, 'rtl', 'h', 0, 1)
+
     def test_dense_overlapping_anchors_are_bounded_and_resumable(self):
         rows = [dict(id=f'A{i}', startLine=1, endLine=100, version='h') for i in range(1000)]
         model = SimpleNamespace(_code_view_anchor_index={'rtl': (rows, [1] * len(rows), _end_tree(rows))})
