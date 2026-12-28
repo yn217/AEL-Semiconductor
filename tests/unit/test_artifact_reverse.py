@@ -2,6 +2,7 @@ import sys
 import unittest
 from threading import Lock
 from types import SimpleNamespace
+from unittest.mock import patch
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -15,6 +16,16 @@ from sael.traceability.artifact_reverse import reverse_target_page, forward_targ
 
 
 class ArtifactReverseTest(unittest.TestCase):
+    def test_pages_reuse_sorted_snapshot_results(self):
+        index = SimpleNamespace(impact_lock=Lock(), records={}, anchors={})
+        with patch('sael.traceability.artifact_reverse._build_reverse_target',
+                   return_value={'total': 3, 'items': ['a', 'b', 'c']}) as build:
+            self.assertEqual(reverse_target_page(index, 'RTL', 0, 1)['items'], ['a'])
+            self.assertEqual(reverse_target_page(index, 'RTL', 1, 2)['items'], ['b', 'c'])
+            self.assertEqual(build.call_count, 1)
+        with self.assertRaises(ValueError):
+            reverse_target_page(index, 'RTL', True, 1)
+
     def test_chained_reverse_never_promotes_unapproved_links(self):
         for state in ('deferred', 'reproposed', 'proposed', 'stale', 'rejected', 'unknown'):
             index = SimpleNamespace(impact_lock=Lock(), records={

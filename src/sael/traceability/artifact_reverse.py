@@ -48,9 +48,50 @@ def _get_index(index):
     return future.result()
 
 
+def _trace_page(index, key, start, size, build):
+    """Reuse a bounded sorted result across pages of the same immutable snapshot."""
+    if type(start) is not int or type(size) is not int or not 0 <= start <= 10**9 or not 1 <= size <= 100:
+        raise ValueError('Invalid trace target page')
+    with index.impact_lock:
+        cache = getattr(index, '_trace_page_cache', None)
+        if cache is None:
+            cache = index._trace_page_cache = OrderedDict()
+            index._trace_page_builds = {}
+        if key in cache:
+            cache.move_to_end(key)
+            result = cache[key]
+            future, owner = None, False
+        else:
+            future = index._trace_page_builds.get(key)
+            owner = future is None
+            if owner:
+                future = index._trace_page_builds[key] = Future()
+    if future is not None:
+        if owner:
+            try:
+                result = build()
+            except BaseException as exc:
+                with index.impact_lock:
+                    index._trace_page_builds.pop(key, None)
+                    future.set_exception(exc)
+                raise
+            with index.impact_lock:
+                if len(result['items']) <= 20000:
+                    cache[key] = result
+                    while len(cache) > 2:
+                        cache.popitem(last=False)
+                index._trace_page_builds.pop(key, None)
+                future.set_result(result)
+        else:
+            result = future.result()
+    return dict(result, start=start, items=result['items'][start:start + size])
+
+
 def reverse_target_page(index, target, start=0, size=20):
-    if not 0 <= start <= 10**9 or not 1 <= size <= 100:
-        raise ValueError('Invalid reverse target page')
+    return _trace_page(index, ('reverse', target), start, size, lambda: _build_reverse_target(index, target))
+
+
+def _build_reverse_target(index, target):
     record = index.records.get(target)
     if not record or record.get('kind') not in ('Artifact', 'VerificationPattern', 'EvidenceRun'):
         raise KeyError(target)
@@ -97,13 +138,15 @@ def reverse_target_page(index, target, start=0, size=20):
     ordered = [rows[key] for key in sorted(rows)]
     return dict(target=target, revision=record.get('revision'), contentHash=record.get('contentHash'),
                 total=len(ordered), requirementCount=len({row['requirement'] for row in ordered}),
-                start=start, items=ordered[start:start + size])
+                items=ordered)
 
 
 def forward_target_page(index, requirement, start=0, size=20):
     """List each linked range and recorded result without collapsing its provenance."""
-    if not 0 <= start <= 10**9 or not 1 <= size <= 100:
-        raise ValueError('Invalid forward target page')
+    return _trace_page(index, ('forward', requirement), start, size, lambda: _build_forward_target(index, requirement))
+
+
+def _build_forward_target(index, requirement):
     req = index.records.get(requirement)
     if not req or req.get('kind') != 'Requirement':
         raise KeyError(requirement)
@@ -158,5 +201,5 @@ def forward_target_page(index, requirement, start=0, size=20):
                         metric=measurement.get('metric'), freshness=run.get('freshness', 'unknown')),
             version_matches=index.records.get(target, {}).get('contentHash') == measurement.get('contentHash'))
     ordered = [rows[key] for key in sorted(rows)]
-    return dict(requirement=requirement, total=len(ordered), start=start,
-                targetCount=len({row['target'] for row in ordered}), items=ordered[start:start + size])
+    return dict(requirement=requirement, total=len(ordered),
+                targetCount=len({row['target'] for row in ordered}), items=ordered)
