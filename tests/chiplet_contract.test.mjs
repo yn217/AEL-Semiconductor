@@ -23,4 +23,7 @@ assert.equal(c.shownValue(0),'0');assert.equal(c.shownValue(false),'false');asse
 assert.equal(c.shownValue({a:1}),'{"a":1}')
 assert.deepEqual(c.logPair({id:1,left:{value:0},right:{value:''}}),{left:'0',right:''})
 assert.deepEqual(c.logPair({id:2,left:{value:'b'},right:null}),{left:'b',right:U})
+const dt=c.buildDieTree([{id:'A'},{id:'B',parentId:'A'},{id:'C',parentId:'B'}])
+assert.deepEqual(c.dieDepths(dt.roots),[{id:'A',depth:0},{id:'B',depth:1},{id:'C',depth:2}])
+assert.deepEqual(c.dieDepths(c.buildDieTree([{id:'A',parentId:'Z'}]).roots),[{id:'A',depth:0}])
 console.log('chiplet_contract ok')

@@ -45,6 +45,9 @@ class Judgement(unittest.TestCase):
         incomplete = cv.compare_endpoints(dict(id="x", endpoints=[{}]))
         self.assertFalse(incomplete["complete"])
         self.assertEqual({r["result"] for r in incomplete["rows"]}, {U})
+        three = cv.compare_endpoints(dict(id="x", endpoints=[dict(width=8), dict(width=8), dict(width=8)]))
+        self.assertFalse(three["complete"])
+        self.assertEqual({r["result"] for r in three["rows"]}, {U})
 
     def test_accept_comes_only_from_matching_rule_and_is_separate_from_active(self):
         link = dict(id="L", trainingState="RETRAIN", active=True)
@@ -93,6 +96,8 @@ class Judgement(unittest.TestCase):
         other_profile = cv.compare_logs([dict(id=2, value="b")], [dict(id=2, value="b", profile="P0")], "S1", "P1")
         self.assertEqual(other_profile[0]["result"], "stale")
         self.assertEqual(cv.compare_logs([dict(id=3, value="c")], [])[0]["result"], "missing-right")
+        unversioned = cv.compare_logs([dict(id=4, value="d")], [dict(id=4, value="d", snapshot="S1", profile="P1")], "S1", "P1")
+        self.assertEqual(unversioned[0]["result"], U)
 
     def test_build_view_requires_pin(self):
         with self.assertRaises(ValueError):

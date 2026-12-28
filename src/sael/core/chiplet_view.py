@@ -20,7 +20,7 @@ def _is_num(v):
 
 def compare_endpoints(link):
     ends = link.get("endpoints") or []
-    if len(ends) < 2 or not isinstance(ends[0], dict) or not isinstance(ends[1], dict):
+    if len(ends) != 2 or not isinstance(ends[0], dict) or not isinstance(ends[1], dict):
         return dict(linkId=link.get("id"), complete=False,
                     rows=[dict(field=f, a=UNKNOWN, b=UNKNOWN, result=UNKNOWN) for f in CONTRACT_FIELDS])
     a, b = ends[0], ends[1]
@@ -71,6 +71,9 @@ def compare_logs(left, right, snapshot=None, profile=None):
             return True
         return profile is not None and "profile" in e and e["profile"] != profile
 
+    def unversioned(e):
+        return (snapshot is not None and "snapshot" not in e) or (profile is not None and "profile" not in e)
+
     def index(log):
         out = {}
         for entry in log or []:
@@ -89,8 +92,10 @@ def compare_logs(left, right, snapshot=None, profile=None):
         uncertain = e.get("id") is None or len(left_by.get(e.get("id"), [])) > 1 or len(matches) > 1
         uncertain |= o is not None and ("value" not in e or "value" not in o)
         is_stale = stale(e) or (o is not None and stale(o))
+        unproven = o is not None and (unversioned(e) or unversioned(o))
         rows.append(dict(id=e.get("id"), left=e, right=o,
-                         result=UNKNOWN if uncertain else "stale" if is_stale else "missing-right" if o is None else
+                         result=UNKNOWN if uncertain or (unproven and not is_stale) else "stale" if is_stale else
+                         "missing-right" if o is None else
                          ("match" if type(e["value"]) is type(o["value"]) and e["value"] == o["value"] else "mismatch")))
     for e in right or []:
         if not isinstance(e, dict):

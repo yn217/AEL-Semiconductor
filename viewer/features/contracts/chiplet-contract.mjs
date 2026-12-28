@@ -33,6 +33,13 @@ export function buildDieTree(dies=[]){
   return {roots,problems}
 }
 
+export function dieDepths(roots=[]){
+  const out=[]
+  const walk=(n,depth)=>{out.push({id:n.id,depth});n.children.forEach(c=>walk(c,depth+1))}
+  roots.forEach(n=>walk(n,0))
+  return out
+}
+
 // Evidence recorded against another snapshot/profile is shown but is not a current pass.
 export function currentEvidence(logs=[],pin){
   return logs.map(l=>({...l,current:l.snapshot===pin?.snapshot&&l.profile===pin?.profile}))
@@ -108,11 +115,10 @@ export function setupChipletContract(button,{request,snapshot,profileId,jump}){
   function draw(view){
     clear()
     const tree=view.dies
-    const walk=(n,depth)=>{
-      const p=document.createElement('p');p.dataset.ccDie=n.id;p.textContent=' '.repeat(depth*2)+n.id
-      q('[data-cc-dies]').append(p);n.children.forEach(c=>walk(c,depth+1))
+    for(const {id,depth} of dieDepths(tree.roots)){
+      const p=document.createElement('p');p.dataset.ccDie=id;p.dataset.ccDieDepth=depth;p.textContent=id
+      p.style.paddingLeft=`${depth*1.5}em`;q('[data-cc-dies]').append(p)
     }
-    tree.roots.forEach(n=>walk(n,0))
     for(const pr of tree.problems){const p=document.createElement('p');p.dataset.ccDieProblem=pr.id;p.textContent=pr.id+': '+pr.problem;q('[data-cc-dies]').append(p)}
     for(const l of view.links){
       const b=document.createElement('button')
