@@ -42,6 +42,7 @@ export function setupSpecFiles({button,endpoint,locationsEndpoint,getOwner,choos
   const navigation=document.createElement('nav'),previous=document.createElement('button'),next=document.createElement('button')
   const position=document.createElement('small')
   navigation.setAttribute('aria-label','関連仕様範囲の移動');navigation.hidden=true
+  position.setAttribute('aria-live','polite');position.setAttribute('aria-atomic','true')
   previous.type=next.type='button';previous.textContent='前の仕様範囲';next.textContent='次の仕様範囲'
   navigation.append(previous,position,next);button.after(navigation)
   const syncNavigation=()=>{navigation.hidden=!cursor||button.hidden}
@@ -50,7 +51,8 @@ export function setupSpecFiles({button,endpoint,locationsEndpoint,getOwner,choos
   function setCursor(value){
     cursor=value;syncNavigation()
     if(!value)return
-    position.textContent=value.file.path+' · '+(value.rangeIndex+1)+' / '+value.rangeTotal
+    position.textContent=value.file.path+' · ファイル '+(value.fileIndex+1)+' / '+value.fileTotal+
+      ' · 範囲 '+(value.rangeIndex+1)+' / '+value.rangeTotal
     previous.disabled=value.fileIndex===0&&value.rangeIndex===0
     next.disabled=value.fileIndex===value.fileTotal-1&&value.rangeIndex===value.rangeTotal-1
   }
@@ -69,7 +71,7 @@ export function setupSpecFiles({button,endpoint,locationsEndpoint,getOwner,choos
           return data.items[index-offset]}
       })
       if(signal.aborted||getOwner()!==current.owner||cursor!==current)return
-      if(!target){position.textContent='次の仕様範囲を取得できません。';return}
+      if(!target){position.textContent=(direction>0?'次':'前')+'の仕様範囲を取得できません。';return}
       setCursor(target);choose(current.owner,target.file,target.anchor)
     }catch(error){if(!signal.aborted&&cursor===current)position.textContent=error.message}
   }
