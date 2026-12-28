@@ -206,6 +206,10 @@ class PipelineLogicTest(unittest.TestCase):
         for symbols in ('a', [None], ['']):
             with self.subTest(symbols=symbols), self.assertRaises(pipe.TraceError):
                 pipe.run_searches([dict(caseId='X', role='r', symbols=symbols, mode='write')], search, path='p')
+        with self.assertRaises(pipe.TraceError) as duplicate:
+            pipe.run_searches([dict(caseId='X', role='r', symbols=s, mode='write')
+                               for s in (['b', 'a'], ['a', 'b'])], search, path='p')
+        self.assertEqual(duplicate.exception.code, 'DUPLICATE_IR_QUERY')
 
 
 @unittest.skipUnless(find_spec('pyslang'), 'Install project requirements')

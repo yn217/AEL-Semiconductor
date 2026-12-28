@@ -47,13 +47,15 @@ def run_searches(ir, search, *, path):
         if (not isinstance(query.get('caseId'), str) or not query['caseId']
                 or not isinstance(query.get('role'), str) or not query['role']
                 or query.get('mode') not in MODES or not isinstance(query.get('symbols'), (list, tuple))
-                or not query['symbols'] or any(not isinstance(s, str) or not s for s in query['symbols'])):
+                or not 1 <= len(query['symbols']) <= 32
+                or any(not isinstance(s, str) or not s or len(s) > 256 for s in query['symbols'])):
             raise TraceError('INVALID_IR_QUERY', str(query))
-        key = (query['caseId'], query['role'], tuple(query['symbols']), query['mode'])
+        symbols = tuple(sorted(set(query['symbols'])))
+        key = (query['caseId'], query['role'], symbols, query['mode'])
         if key in seen:
             raise TraceError('DUPLICATE_IR_QUERY', str(key))
         seen.add(key)
-        result = search(list(query['symbols']), query['mode'])
+        result = search(list(symbols), query['mode'])
         run = runs.setdefault(query['caseId'], dict(status='unknown', candidates=[]))
         for c in result['candidates']:
             run['candidates'].append(dict(role=query['role'], path=path,
