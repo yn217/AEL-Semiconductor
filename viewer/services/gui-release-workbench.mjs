@@ -54,21 +54,40 @@ export function setupGuiReleaseWorkbench(button,{request,snapshot}){
     q(buttonName).disabled=false;show(result);q('status').textContent='内容を確認してください'
   }
   function paths(){return q('paths').value.split(/\r?\n/).map(s=>s.trim()).filter(Boolean)}
-  bind('candidates',async()=>{
-    const data=await call('acceptance-candidates'),root=q('candidate-result');root.replaceChildren()
+  let candidateRows=[],candidatePage=0
+  function renderCandidates(){
+    const root=q('candidate-result');root.replaceChildren()
+    const issues=[...new Set(candidateRows.map(r=>r.issue))],select=document.createElement('select')
+    select.setAttribute('aria-label','対象 Issue')
+    const chosen=candidateRows.find(r=>r.issue===candidateIssue)?.issue||issues[0]
+    for(const id of issues){const option=document.createElement('option');option.value=id;option.textContent='#'+id;select.append(option)}
+    select.value=String(chosen);select.onchange=()=>{candidateIssue=Number(select.value);candidatePage=0;renderCandidates()}
+    candidateIssue=chosen;root.append(select)
+    const rows=candidateRows.filter(r=>r.issue===chosen),size=40
     const table=document.createElement('table'),head=document.createElement('tr')
     for(const label of ['Issue','ID','原文の試験項目','状態']){
       const cell=document.createElement('th');cell.textContent=label;head.append(cell)
     }
     table.append(head)
-    for(const item of data.candidates){
+    for(const item of rows.slice(candidatePage*size,(candidatePage+1)*size)){
       const row=document.createElement('tr')
       for(const value of [item.issue,item.id,item.topic,item.state]){
         const cell=document.createElement('td');cell.textContent=value;row.append(cell)
       }
       table.append(row)
     }
-    root.append(table);q('status').textContent='候補一覧 · 個別期待値と実行結果は未確定'
+    const nav=document.createElement('nav')
+    for(const [label,delta,disabled] of [['前へ',-1,candidatePage===0],['次へ',1,(candidatePage+1)*size>=rows.length]]){
+      const button=document.createElement('button');button.textContent=label;button.disabled=disabled
+      button.onclick=()=>{candidatePage+=delta;renderCandidates()};nav.append(button)
+    }
+    nav.append(document.createTextNode(` ${candidatePage+1} / ${Math.max(1,Math.ceil(rows.length/size))}`))
+    root.append(table,nav)
+  }
+  let candidateIssue=null
+  bind('candidates',async()=>{
+    const data=await call('acceptance-candidates');candidateRows=data.candidates;candidatePage=0
+    renderCandidates();q('status').textContent='候補一覧 · 個別期待値と実行結果は未確定'
   })
   let studyRevision=0
   q('study').oninput=()=>{studyRevision++;q('study-result').replaceChildren()}

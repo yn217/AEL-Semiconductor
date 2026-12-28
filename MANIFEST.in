@@ -1037,7 +1037,7 @@ include viewer/features/verification-plan/verification-aspect-evidence.mjs
 include viewer/services/change-impact-panel.mjs
 include viewer/state/gui-migration-mode.mjs
 include viewer/state/palette-scope.mjs
-include contracts/gui-release-issue-sources.json
+include contracts/gui-acceptance-issue-sources.json
 include viewer/components/gui-scenario-links.mjs
 include viewer/components/information-priority.mjs
 include viewer/components/review-navigation.mjs
