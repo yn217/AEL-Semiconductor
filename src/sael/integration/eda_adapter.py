@@ -7,6 +7,7 @@ Also: per-requirement tool-evidence summary and runner gate.
 Read-only. Nothing here executes tools or guesses semantics; unknown input yields unsupported/unknown/errors.
 """
 import csv
+from copy import deepcopy
 from decimal import Decimal, InvalidOperation
 import hashlib
 import io
@@ -338,8 +339,13 @@ def _shape(run, manifest):
     run.records = out
 
 
-def import_report(manifest, files, capability, context, store, dry_run=False, max_bytes=None, complete=True):
+def import_report(manifest, files, capability, context, store, dry_run=False, max_bytes=None, complete=True,
+                  tool_error=None):
     """Run one import. Only a non-dry-run reaching committed/partial changes `store`."""
+    if tool_error is not None:
+        run = Run()
+        run.fail("validated", "tool_error", "Tool reported failure", detail=str(tool_error))
+        return dict(run.result(dry_run, snapshotId=manifest.get("snapshotId"), profileId=manifest.get("profileId")), status=422)
     key = manifest.get("runId") or manifest.get("importId")
     digest = manifest_digest(manifest)
     prior = store.get(key) if key else None
@@ -359,31 +365,35 @@ def import_report(manifest, files, capability, context, store, dry_run=False, ma
     if not run.failed:
         _shape(run, manifest)
         if prior:
-            return dict(prior["result"], replayed=True, dryRun=dry_run)
+            return dict(deepcopy(prior["result"]), replayed=True, dryRun=dry_run)
         run.enter("committed")
     result = run.result(dry_run, manifestDigest=digest, snapshotId=manifest.get("snapshotId"),
-                        profileId=manifest.get("profileId"))
+                        profileId=manifest.get("profileId"), compileDigest=manifest.get("compileDigest"))
     if not run.failed and not dry_run:
-        store[key] = dict(manifestDigest=digest, result=result)
+        store[key] = dict(manifestDigest=digest, result=deepcopy(result))
     return result
 
 
 def judgment(result, context):
     """Evidence from another snapshot/profile is history only; incomplete evidence is unknown."""
-    if result["state"] not in ("committed", "partial"):
+    if result.get("dryRun") or result.get("state") not in ("committed", "partial"):
+        return "unknown"
+    if not all(context.get(k) and result.get(k) for k in ("snapshotId", "profileId")):
         return "unknown"
     if result["snapshotId"] != context["snapshotId"] or result["profileId"] != context["profileId"]:
         return "history"
+    if "compileDigest" in context:
+        if not context["compileDigest"] or not result.get("compileDigest"):
+            return "unknown"
+        if result["compileDigest"] != context["compileDigest"]:
+            return "history"
     return "current" if result["state"] == "committed" else "unknown"
 
 
 def detectable_problems():
-    """Failure kinds import_report detects, mapped to the diagnostic code or status it reports.
-
-    tool_error is absent: docs/93 does not define what a tool error looks like in a report.
-    """
+    """Diagnostic codes for detected problems; tool errors must be supplied explicitly."""
     return dict(foreign_version="unsupported", truncated="truncated", unit_mismatch="unit",
-                duplicate_import="replayed/409")
+                duplicate_import="replayed/409", tool_error="tool_error")
 
 
 def import_evidence_run(model, manifest_path, dry_run=False, command_artifact=None):

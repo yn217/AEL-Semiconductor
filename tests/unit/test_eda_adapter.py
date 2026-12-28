@@ -225,7 +225,7 @@ class EdaAdapterTests(unittest.TestCase):
 
     def test_detectable_problems_are_each_produced(self):
         problems = adapter.detectable_problems()
-        self.assertEqual(sorted(problems), ["duplicate_import", "foreign_version", "truncated", "unit_mismatch"])
+        self.assertEqual(sorted(problems), ["duplicate_import", "foreign_version", "tool_error", "truncated", "unit_mismatch"])
         self.assertEqual(self.run_import(cap=dict(IMPORT_CAP, supportedToolVersions=["2"]))["diagnostics"][0]["code"],
                          problems["foreign_version"])
         self.assertEqual(self.run_import(complete=False)["diagnostics"][0]["code"], problems["truncated"])
@@ -234,7 +234,9 @@ class EdaAdapterTests(unittest.TestCase):
         store = {}
         self.run_import(store=store)
         self.assertTrue(self.run_import(store=store)["replayed"])
-        self.assertNotIn("tool_error", problems)
+        manifest, files = make("delay,1,ns,top.u,REQ-1\n")
+        failed = adapter.import_report(manifest, files, IMPORT_CAP, CTX, {}, tool_error="explicit failure")
+        self.assertEqual(failed["diagnostics"][0]["code"], problems["tool_error"])
 
     def test_snapshot_profile_and_reference_mismatch(self):
         self.assertEqual(self.run_import(ctx=dict(CTX, snapshotId="s2"))["diagnostics"][0]["code"], "snapshot-profile")
