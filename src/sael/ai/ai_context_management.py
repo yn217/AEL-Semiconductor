@@ -1,5 +1,6 @@
 """ContextManifest collection order (docs/86 section 7.1) and inspection (section 7.2)."""
 import hashlib
+import heapq
 import json
 from datetime import datetime, timezone
 
@@ -36,13 +37,16 @@ def _omit(unit, reason, detail=None):
 def _expand_references(candidates, by_id, visited, omitted):
     """Follow refs in deterministic order; each unit is visited once (cycle-safe)."""
     result = []
-    queue = sorted(candidates, key=_sort_key)
+    queue = [(_sort_key(unit), unit["unitId"]) for unit in candidates]
+    heapq.heapify(queue)
+    queued = {uid for _, uid in queue}
     done = set()
     while queue:
-        unit = queue.pop(0)
-        uid = unit["unitId"]
+        _, uid = heapq.heappop(queue)
+        queued.discard(uid)
         if uid in done:
             continue
+        unit = by_id[uid]
         done.add(uid)
         visited.add(uid)
         result.append(unit)
@@ -54,11 +58,11 @@ def _expand_references(candidates, by_id, visited, omitted):
                 omitted.append({"unitId": ref, "reason": "missing",
                                 "required": bool(unit.get("required")), "detail": f"referenced by {uid}"})
                 visited.add(ref)
-            elif target in queue or ref in done:
+            elif ref in queued or ref in done:
                 continue
             else:
-                queue.append(target)
-                queue.sort(key=_sort_key)
+                heapq.heappush(queue, (_sort_key(target), ref))
+                queued.add(ref)
     return result
 
 
