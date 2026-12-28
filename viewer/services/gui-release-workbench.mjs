@@ -57,13 +57,13 @@ export function setupGuiReleaseWorkbench(button,{request,snapshot}){
   bind('candidates',async()=>{
     const data=await call('acceptance-candidates'),root=q('candidate-result');root.replaceChildren()
     const table=document.createElement('table'),head=document.createElement('tr')
-    for(const label of ['ID','原文の試験項目','状態']){
+    for(const label of ['Issue','ID','原文の試験項目','状態']){
       const cell=document.createElement('th');cell.textContent=label;head.append(cell)
     }
     table.append(head)
     for(const item of data.candidates){
       const row=document.createElement('tr')
-      for(const value of [item.id,item.topic,item.state]){
+      for(const value of [item.issue,item.id,item.topic,item.state]){
         const cell=document.createElement('td');cell.textContent=value;row.append(cell)
       }
       table.append(row)

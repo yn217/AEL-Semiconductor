@@ -12,7 +12,10 @@ class GuiReleaseWorkbenchTest(unittest.TestCase):
         context = dict(projectId='P', snapshotId='S', profileId='F')
         result = workbench.action(Path('.'), context, 'acceptance-candidates')
         rows = {row['id']: row for row in result['candidates']}
-        self.assertEqual(len(rows), 74)
+        self.assertEqual(len(rows), 185)
+        self.assertEqual(rows['PF-T65']['issue'], 668)
+        self.assertEqual(rows['UE-T56']['issue'], 670)
+        self.assertEqual(rows['OE-T01〜20']['state'], 'UNEXPANDED')
         self.assertEqual(rows['AT-T01〜24']['state'], 'UNEXPANDED')
         self.assertEqual(rows['MG-T60']['state'], 'PROPOSED')
         self.assertTrue(all(row['expected'] is None for row in rows.values()))

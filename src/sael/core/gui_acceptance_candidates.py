@@ -13,7 +13,7 @@ def extract(issues):
     rows = []
     for issue in issues:
         number = issue['number']
-        prefix = {671: 'AT', 672: 'MG'}[number]
+        prefix = {666: 'OE', 668: 'PF', 670: 'UE', 671: 'AT', 672: 'MG'}[number]
         body = issue['body'].replace('\\n', '\n')
         lines = [line for line in body.splitlines() if prefix+'-T01' in line and 'T25' in line]
         if len(lines) != 1:
