@@ -17,6 +17,15 @@ import release_bundle
 
 
 class ReleaseBundleTest(unittest.TestCase):
+    def test_wheel_includes_runtime_candidate_schemas(self):
+        # Installed wheels copy resources listed in MANIFEST.in. Both schemas
+        # are read at runtime, including when opening a project with candidates.
+        manifest = set((release_bundle.ROOT / 'MANIFEST.in').read_text(encoding='utf8').splitlines())
+        for name in ('ai-spec-authoring-candidate', 'chiplet-instance-candidate'):
+            path = f'contracts/schemas/{name}.schema.json'
+            self.assertTrue((release_bundle.ROOT / path).is_file())
+            self.assertTrue('include ' + path in manifest, path)
+
     def test_wheel_lists_runtime_flat_modules(self):
         config = (release_bundle.ROOT / 'pyproject.toml').read_text(encoding='utf8')
         module_list = config.split('py-modules = [', 1)[1].split(']', 1)[0]

@@ -13,6 +13,8 @@ include contracts/db/m2-request-registry-candidate.sql
 include contracts/db/m2-work-effect-receipt-candidate.sql
 include contracts/db/semantic-trace-index-candidate.sql
 include contracts/extraction-perspective-candidate.schema.json
+include contracts/schemas/ai-spec-authoring-candidate.schema.json
+include contracts/schemas/chiplet-instance-candidate.schema.json
 include contracts/schemas/address-space-candidate.schema.json
 include contracts/schemas/agent-orchestration-candidate.schema.json
 include contracts/schemas/ai-provider-adapter-candidate.schema.json
