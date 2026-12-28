@@ -5900,12 +5900,13 @@ document.body.append(quickOpen)
 const quickInput=quickOpen.querySelector('input'), quickResults=quickOpen.querySelector('[data-results]')
 const quickScope=quickOpen.querySelector('[data-scope]')
 for(const [value,label] of PALETTE_SCOPES)quickScope.add(new Option(label,value))
-let quickTicket=0, quickTimer,quickOffset=0,quickTotal=0
+let quickTicket=0, quickTimer,quickOffset=0,quickTotal=0,quickOpener=null
 function quickContext(){
   const owner=rightKind==='rtl'?(pinned||current):current
   return {relatedTarget:owner?owner.id+' · '+rightKind:null}
 }
 function openQuick(scope='all'){
+  quickOpener=document.activeElement
   quickOffset=0;quickScope.value=scope
   quickOpen.showModal();quickInput.focus();quickInput.select();searchQuick()
 }
@@ -5963,7 +5964,14 @@ quickOpen.addEventListener('keydown',event=>{
   }
 })
 quickOpen.querySelector('[data-close]').onclick=()=>quickOpen.close()
-quickOpen.addEventListener('close',()=>{clearTimeout(quickTimer);quickTicket++})
+quickOpen.addEventListener('close',()=>{
+  clearTimeout(quickTimer);quickTicket++
+  if(document.activeElement===document.body||quickOpen.contains(document.activeElement)){
+    const target=quickOpener?.isConnected&&quickOpener!==document.body?quickOpener:$('jump')
+    target?.focus()
+  }
+  quickOpener=null
+})
 async function openCatalogItem(id,impact=null){
       const controller=quickIntents.begin()
       const item=db.get(id)||known.get(id)||(impact?{id,kind:'VerificationPattern'}:null)
