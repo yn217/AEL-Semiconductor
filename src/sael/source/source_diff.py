@@ -298,16 +298,33 @@ def change_neighbors(segments, begin, end):
     return previous, following
 
 
+def current_source(model, project, artifact, record):
+    """Only a genuinely absent file may be treated as a deletion."""
+    source = model.sources.get(artifact)
+    if source is not None:
+        return source
+    from sael.integration.security_confidentiality import check_relative_path
+    path = check_relative_path(project, record["path"])
+    try:
+        path.stat()
+    except FileNotFoundError:
+        return None
+    raise ValueError("Current source is unavailable for comparison")
+
+
 def source_columns(model, project, artifact, revision, side, line, column=1):
     """Read a bounded Unicode window from either version of a registered file."""
     record = model.records.get(artifact)
-    if not record or record.get("kind") != "Artifact" or artifact not in model.sources:
+    if not record or record.get("kind") != "Artifact":
         raise ValueError("Unknown artifact")
     if side not in ("old", "new") or type(line) is not int or type(column) is not int:
         raise ValueError("Invalid source column window")
     commit = resolve_commit(project, revision)
     if side == "new":
-        result = model.sources[artifact].columns(line, column)
+        source = current_source(model, project, artifact, record)
+        if source is None:
+            raise ValueError("Source does not exist in the current version")
+        result = source.columns(line, column)
     else:
         with optional_old_source(project, commit, record["path"].replace("\\", "/")) as (_, before):
             if before is None:
@@ -320,15 +337,21 @@ def compare(model, project, artifact, revision, first=1):
     if not 1 <= first <= 10**9:
         raise ValueError("Invalid source window")
     record = model.records.get(artifact)
-    if not record or record.get("kind") != "Artifact" or artifact not in model.sources:
+    if not record or record.get("kind") != "Artifact":
         raise ValueError("Unknown artifact")
     commit = resolve_commit(project, revision)
-    source = model.sources[artifact]
+    source = current_source(model, project, artifact, record)
     # Keep the blob alive without serializing unrelated diff computations.
     with optional_old_source(project, commit, record["path"].replace("\\", "/")) as (_, before):
-        with source.path.open("rb") as stream:
-            source.check(stream)
-        if before is None:
+        if source is not None:
+            with source.path.open("rb") as stream:
+                source.check(stream)
+        if before is None and source is None:
+            raise ValueError("Source does not exist in either version")
+        if source is None:
+            total = physical_lines(before)
+            segments = [(0, total, 1, total, 1, 0, "delete")] if total else []
+        elif before is None:
             total = physical_lines(source)
             segments = [(0, total, 1, 0, 1, total, "insert")] if total else []
         else:
@@ -375,7 +398,8 @@ def compare(model, project, artifact, revision, first=1):
                              "oldTruncated": old and a+i in old_truncated,
                              "newTruncated": new and b+i in new_truncated})
     previous_change, next_change = change_neighbors(segments, begin, end)
-    return {"commit": commit, "artifactId": artifact, "contentHash": source.hash, "oldExists": before is not None,
+    return {"commit": commit, "artifactId": artifact, "contentHash": source.hash if source else None,
+            "oldExists": before is not None, "newExists": source is not None,
             "first": first, "next": first + PAGE if end < total else None,
             "previousChange": previous_change, "nextChange": next_change,
             "rows": rows}
