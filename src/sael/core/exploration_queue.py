@@ -186,6 +186,34 @@ def save_page(conn, run_id, expected_next, items, next_ordinal, exhausted, now, 
         raise
 
 
+def _recover_expired(conn, run_id, now):
+    """Recover leases inside the caller's transaction, including a drain pause."""
+    conn.execute("UPDATE exploration_attempt SET ended_at=?, result='expired' WHERE ended_at IS NULL AND run_id=? AND "
+                 "(run_id,target_key,lease_token) IN (SELECT run_id,target_key,lease_token FROM exploration_item "
+                 "WHERE run_id=? AND status='running' AND lease_until<=?)", (now, run_id, run_id, now))
+    changed = conn.execute("UPDATE exploration_item SET status='queued', lease_token=NULL, lease_until=NULL "
+                           "WHERE run_id=? AND status='running' AND lease_until<=?", (run_id, now)).rowcount
+    conn.execute("UPDATE exploration_run SET state='paused', updated_at=? WHERE run_id=? AND state='pausing' "
+                 "AND NOT EXISTS (SELECT 1 FROM exploration_item WHERE run_id=? AND status='running')",
+                 (now, run_id, run_id))
+    return changed
+
+
+def recover_expired_leases(conn, run_id, now):
+    """Recover after a worker crash without dispatching or resuming the run."""
+    _utc(now, 'now')
+    nested = _begin(conn)
+    try:
+        if not conn.execute('SELECT 1 FROM exploration_run WHERE run_id=?', (run_id,)).fetchone():
+            raise QueueError('Unknown run')
+        changed = _recover_expired(conn, run_id, now)
+        _commit(conn, nested)
+        return changed
+    except BaseException:
+        _rollback(conn, nested)
+        raise
+
+
 def acquire(conn, run_id, token, now, lease_until):
     """Take the lowest queued ordinal. Expired leases are returned to the queue first."""
     _utc(now, 'now')
@@ -196,11 +224,7 @@ def acquire(conn, run_id, token, now, lease_until):
     try:
         if conn.execute('SELECT 1 FROM exploration_attempt WHERE run_id=? AND lease_token=?', (run_id, token)).fetchone():
             raise QueueError('Lease token was already used in this run')
-        conn.execute("UPDATE exploration_attempt SET ended_at=?, result='expired' WHERE ended_at IS NULL AND run_id=? AND "
-                     "(run_id,target_key,lease_token) IN (SELECT run_id,target_key,lease_token FROM exploration_item "
-                     "WHERE run_id=? AND status='running' AND lease_until<=?)", (now, run_id, run_id, now))
-        conn.execute("UPDATE exploration_item SET status='queued', lease_token=NULL, lease_until=NULL "
-                     "WHERE run_id=? AND status='running' AND lease_until<=?", (run_id, now))
+        _recover_expired(conn, run_id, now)
         run = conn.execute('SELECT budget, state FROM exploration_run WHERE run_id=?', (run_id,)).fetchone()
         if run is None:
             raise QueueError('Unknown run')
@@ -278,6 +302,7 @@ def pause(conn, run_id, now):
             raise QueueError('Unknown run')
         if run['state'] not in ('queued', 'running', 'pausing', 'paused'):
             raise QueueError('Only a queued or running run can be paused')
+        _recover_expired(conn, run_id, now)
         leased = conn.execute("SELECT 1 FROM exploration_item WHERE run_id=? AND status='running'", (run_id,)).fetchone()
         state = 'pausing' if leased else 'paused'
         conn.execute('UPDATE exploration_run SET state=?, run_revision=run_revision+1, updated_at=? WHERE run_id=?',
@@ -298,6 +323,7 @@ def resume(conn, run_id, now):
             raise QueueError('Unknown run')
         if run['state'] not in ('pausing', 'paused', 'partial'):
             raise QueueError('Only a paused run can be resumed')
+        _recover_expired(conn, run_id, now)
         conn.execute("UPDATE exploration_run SET state='running', run_revision=run_revision+1, updated_at=? WHERE run_id=?",
                      (now, run_id))
         _commit(conn, nested)
