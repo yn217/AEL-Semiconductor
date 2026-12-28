@@ -21,6 +21,7 @@ import eda_report as eda
 import evidence
 import model_loader
 from project_init import record
+import eda_execution_record
 
 ORACLES = json.loads((ROOT / "tests/contracts/system-integration-oracles.json").read_text("utf8"))
 ORACLE = {c["id"]: c for c in ORACLES["cases"]}
@@ -164,12 +165,18 @@ class EdaDetail(Base):
         self.assertEqual(after, before)
         self.assertTrue(ORACLE["EDA-D05"]["expected"]["existingUnchanged"])
 
-    @unittest.expectedFailure
     def test_d05_conflict_maps_to_http_409(self):
-        spec = json.loads((ROOT / "contracts/api/openapi.json").read_text("utf8"))
-        paths = [p for p in spec["paths"] if "import" in p and "spec-import" not in p]
-        self.assertTrue(paths, "EDA-D05: no evidence import API exists, so HTTP "
-                        + str(ORACLE["EDA-D05"]["expected"]["httpStatus"]) + " cannot be produced")
+        mod = adapter("EDA-D05")
+        model = self.csv_artifact([dict(metric="timing", value="900", unit="ps")])
+        updated, tpl = self.imported(model)
+        before = {p.name: p.read_bytes() for p in (self.root / ".sael/evidence").glob("*.json")}
+        run = json.loads(tpl.read_text("utf8"))
+        run["edaMeasurements"][0]["value"] = 1100.0
+        tpl.write_text(json.dumps(run), "utf8")
+        result = mod.import_evidence_run(updated, tpl)
+        self.assertEqual(result["status"], ORACLE["EDA-D05"]["expected"]["httpStatus"])
+        self.assertFalse(result["complete"])
+        self.assertEqual({p.name: p.read_bytes() for p in (self.root / ".sael/evidence").glob("*.json")}, before)
 
     def test_adapter_connects_evidence_run_manifest_import(self):
         mod = adapter("EDA-D04")
@@ -233,11 +240,26 @@ class EdaDetail(Base):
 
 
 class SystemAcceptance(Base):
-    @unittest.expectedFailure
     def test_sys_93_01_detects_all_failure_kinds(self):
         mod = adapter("SYS-93-01")
         for kind in ("foreign_version", "truncated", "unit_mismatch", "duplicate_import", "tool_error"):
             self.assertIn(kind, mod.detectable_problems())
+
+    def test_sys_93_01_tool_failure_never_commits(self):
+        mod = adapter("SYS-93-01")
+        data = b"metric,value,unit,instance,requirementId\ndelay,900,ps,top.u,REQ-1\n"
+        capability = dict(adapterId="a", adapterVersion="1", toolName="t", supportedToolVersions=["1"],
+                          formatVersions=["csv"], artifactKinds=["timing"], metrics=["delay"], readOnly=True, limitations=[])
+        artifact = dict(artifactRef="A1", relativePath="r.csv", byteLength=len(data),
+                        sha256=hashlib.sha256(data).hexdigest(), format="csv", mediaType="text/csv")
+        manifest = dict(importId="I1", runId="R1", adapterId="a", adapterVersion="1", toolVersion="1",
+                        snapshotId="S", profileId="P", compileDigest="d", inputArtifacts=[artifact], requestedKinds=["timing"])
+        context = dict(snapshotId="S", profileId="P", instances=["top.u"], references=["REQ-1"])
+        store = {}
+        result = mod.import_report(manifest, {"r.csv": data}, capability, context, store, tool_error="exit code 2")
+        self.assertEqual((result["state"], result["status"], result["complete"]), ("failed", 422, False))
+        self.assertEqual(result["diagnostics"][0]["code"], "tool_error")
+        self.assertEqual(store, {})
 
     def test_sys_93_01_four_defined_kinds_are_detected(self):
         mod = adapter("SYS-93-01")
@@ -297,12 +319,13 @@ class SystemAcceptance(Base):
         for state in ("failed", "partial", "unsupported"):
             self.assertIn(state, mod.IMPORT_STATES)
 
-    @unittest.expectedFailure
-    def test_sys_93_04_oracle_exists_but_execution_record_is_missing(self):
+    def test_sys_93_04_unexecuted_cases_are_never_passed(self):
         self.assertIn("EDA-D04", ORACLE)
         self.assertIn("EDA-D05", ORACLE)
-        mod = adapter("SYS-93-04")
-        self.assertTrue(mod.save_execution_record)
+        result = eda_execution_record.execution_record(["executed", "unexecuted"], {"executed": "passed"})
+        self.assertEqual(result["cases"]["unexecuted"], "not-run")
+        self.assertFalse(result["passed"])
+        self.assertEqual(result["oracleSha256"], hashlib.sha256(eda_execution_record.ORACLE.read_bytes()).hexdigest())
 
 
 if __name__ == "__main__":
