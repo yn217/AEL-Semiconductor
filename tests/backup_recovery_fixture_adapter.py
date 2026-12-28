@@ -57,8 +57,12 @@ def rebuild_index(root):
     from pathlib import Path as _TestPath
     _test_sys.path.insert(0, str(_TestPath(__file__).resolve().parents[1] / "tests"))
     from acceptance.test_backup_recovery_acceptance import FILES
-    return {rel: hashlib.sha256((root / rel).read_bytes()).hexdigest()
-            for rel in sorted(FILES) if (root / rel).is_file()}
+    import tempfile
+    import source_index
+    paths = {rel: (root / rel).resolve() for rel in sorted(FILES) if (root / rel).is_file()}
+    with tempfile.TemporaryDirectory() as cache:
+        indexed = source_index.index_files(paths, root, full=True, cache=Path(cache))
+        return {rel: source.hash for rel, source in indexed.items()}
 
 
 def restore(backup, target, *, free_bytes=None, expect_snapshot=None, expect_profile=None, migrate=None):
@@ -96,12 +100,16 @@ def restore(backup, target, *, free_bytes=None, expect_snapshot=None, expect_pro
         path.write_text(json.dumps(data, sort_keys=True), encoding="utf-8")
         return True
 
+    def compare(staging):
+        stored = json.loads((staging / "index" / "index.json").read_text(encoding="utf8"))
+        return bool(stored) and stored == rebuild_index(staging)
+
     result = core.restore(backup, target, approve_overwrite=True, pre_backup=pre_backup,
                           supported_formats=(1,), supported_schemas={"record": "1"},
                           migrate=migration if migrate else None, inspect=inspect,
                           validate_schema=validate_schema,
                           reindex=reindex,
-                          compare=lambda root: bool(rebuild_index(root)), free_bytes=free_bytes,
+                          compare=compare, free_bytes=free_bytes,
                           expect_snapshot=expect_snapshot, expect_profile=expect_profile)
     if result["activationState"] != "activated":
         result["activationState"] = "rejected"

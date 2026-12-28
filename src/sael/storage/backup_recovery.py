@@ -77,6 +77,8 @@ def _git_dirty(root, paths):
     root = root.resolve()
     if not any((p / ".git").exists() for p in (root, *root.parents)):
         return set()
+    if not paths:
+        return set()
     dirty = set()
     try:
         prefix = subprocess.run(["git", "-C", str(root), "rev-parse", "--show-prefix"],
@@ -99,7 +101,7 @@ def _git_dirty(root, paths):
     return dirty
 
 
-def plan_backup(project, entries, destination, include_dirty=None, include_secrets=False):
+def plan_backup(project, entries, destination, include_dirty=None, include_secrets=False, external_refs=()):
     """Present scope and capacity. Nothing is written. Unknown facts stay None/'unknown'."""
     root = Path(project)
     destination = Path(destination)
@@ -145,6 +147,27 @@ def plan_backup(project, entries, destination, include_dirty=None, include_secre
                 excluded.append(dict(ref=relative, reason="missing-optional"))
             continue
         files.append(dict(relativePath=relative, kind=kind, byteLength=path.stat().st_size, required=required))
+    references = []
+    for ref in external_refs:
+        if not isinstance(ref, dict):
+            problems.append("Invalid external reference")
+            continue
+        relative, kind = ref.get("relativePath"), ref.get("kind")
+        if (_safe_relative(relative) is None or kind not in KINDS
+                or type(ref.get("byteLength")) is not int or ref["byteLength"] < 0
+                or not isinstance(ref.get("sha256"), str)
+                or not re.fullmatch(r"[a-f0-9]{64}", ref["sha256"])
+                or type(ref.get("required")) is not bool):
+            problems.append("Invalid external reference: " + str(relative))
+            continue
+        if relative.casefold() in seen or _is_secret(relative):
+            problems.append("Duplicate or sensitive external reference: " + relative)
+            continue
+        seen.add(relative.casefold())
+        references.append(dict(relativePath=relative, kind=kind, byteLength=ref["byteLength"],
+                               sha256=ref["sha256"], required=ref["required"], bundled=False))
+    if not files and not references:
+        problems.append("Backup scope contains no files or external references")
     total = sum(item["byteLength"] for item in files)
     try:
         probe = destination
@@ -153,7 +176,7 @@ def plan_backup(project, entries, destination, include_dirty=None, include_secre
         free = shutil.disk_usage(probe).free
     except OSError:
         free = None
-    return dict(files=files, excludedRefs=excluded, dirtySources=sorted(dirty_sources), totalBytes=total, freeBytes=free,
+    return dict(files=files, externalRefs=references, excludedRefs=excluded, dirtySources=sorted(dirty_sources), totalBytes=total, freeBytes=free,
                 capacity="unknown" if free is None else ("sufficient" if free >= total else "insufficient"),
                 destinationConfidentiality="remote-unconfirmed" if _is_remote(destination) else "unknown",
                 problems=problems, ok=not problems)
@@ -161,11 +184,12 @@ def plan_backup(project, entries, destination, include_dirty=None, include_secre
 
 def create_backup(project, entries, destination, destination_approved=False, include_dirty=None,
                   include_secrets=False, project_id="unknown", snapshot_refs=(), schema_versions=None,
-                  profile_id=None, free_bytes=None):
+                  profile_id=None, free_bytes=None, external_refs=()):
     """Create a backup, or raise leaving no valid backup. Returns the manifest."""
     root = Path(project)
     destination = Path(destination)
-    plan = plan_backup(root, entries, destination, include_dirty, include_secrets)
+    entries, external_refs = list(entries), list(external_refs)
+    plan = plan_backup(root, entries, destination, include_dirty, include_secrets, external_refs)
     if free_bytes is not None:
         plan["freeBytes"] = free_bytes
         plan["capacity"] = "sufficient" if free_bytes >= plan["totalBytes"] else "insufficient"
@@ -180,8 +204,15 @@ def create_backup(project, entries, destination, destination_approved=False, inc
     backup_id = "BKP-" + uuid.uuid4().hex
     staging = destination / (".staging-" + backup_id)
     final = destination / backup_id
+    def check_scope():
+        current = plan_backup(root, entries, destination, include_dirty, include_secrets, external_refs)
+        fields = ("files", "externalRefs", "excludedRefs", "dirtySources")
+        if not current["ok"] or any(current[f] != plan[f] for f in fields):
+            raise InputChanged("Backup scope changed after planning")
+
     try:
         with publication_lock(root):
+            check_scope()
             before = {}
             for item in plan["files"]:
                 relative = item["relativePath"]
@@ -197,6 +228,7 @@ def create_backup(project, entries, destination, destination_approved=False, inc
                 target.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(_resolve(root, relative), target)
                 files.append(dict(item, sha256=before[relative]))
+            files.extend(plan["externalRefs"])
             manifest = dict(
                 backupId=backup_id, formatVersion=FORMAT_VERSION, projectId=project_id,
                 createdAt=datetime.now(timezone.utc).isoformat(),
@@ -210,6 +242,8 @@ def create_backup(project, entries, destination, destination_approved=False, inc
             if profile_id is not None:
                 manifest["profileId"] = profile_id
             for item in files:
+                if item.get("bundled") is False:
+                    continue
                 relative = item["relativePath"]
                 if _sha256(staging / "files" / PurePosixPath(relative)) != item["sha256"]:
                     raise InputChanged("Staged copy differs from the pinned input: " + relative)
@@ -231,8 +265,11 @@ def create_backup(project, entries, destination, destination_approved=False, inc
             if issues:
                 raise BackupError("Staged backup verification failed: " + "; ".join(issues))
             for item in files:
+                if item.get("bundled") is False:
+                    continue
                 if _sha256(_resolve(root, item["relativePath"])) != item["sha256"]:
                     raise InputChanged("Input changed before publication: " + item["relativePath"])
+            check_scope()
             os.replace(staging, final)
             return manifest
     except BaseException:
@@ -243,7 +280,8 @@ def create_backup(project, entries, destination, destination_approved=False, inc
 def verify_backup(backup_dir):
     """Return (valid, issues). Missing manifest (interrupted backup) is never valid."""
     backup_dir = Path(backup_dir)
-    if not BACKUP_ID.fullmatch(backup_dir.name):
+    if (not BACKUP_ID.fullmatch(backup_dir.name) or backup_dir.is_symlink()
+            or (backup_dir / MANIFEST).is_symlink()):
         return False, ["Not a finalized backup directory"]
     try:
         manifest = json.loads((backup_dir / MANIFEST).read_text(encoding="utf-8"))
@@ -276,6 +314,7 @@ def _verify_contents(backup_dir, manifest):
             relative = item["relativePath"]
             if (item.get("kind") not in KINDS or type(item.get("byteLength")) is not int
                     or item["byteLength"] < 0 or type(item.get("required")) is not bool
+                    or ("bundled" in item and type(item["bundled"]) is not bool)
                     or not isinstance(item.get("sha256"), str)
                     or not re.fullmatch(r"[a-f0-9]{64}", item["sha256"])):
                 issues.append("malformed file entry")
@@ -284,6 +323,10 @@ def _verify_contents(backup_dir, manifest):
                 issues.append("duplicate path: " + relative)
                 continue
             seen.add(relative.casefold())
+            if item.get("bundled") is False:
+                if _safe_relative(relative) is None or _is_secret(relative):
+                    issues.append("invalid external reference: " + str(relative))
+                continue
             path = _resolve(backup_dir / "files", relative)
             if not path.is_file():
                 issues.append("missing: " + relative)
@@ -307,10 +350,11 @@ def _stored(backup_dir, rel):
 
 
 def _safe_relative(text):
-    if not isinstance(text, str) or not text or "\x00" in text or "\\" in text:
+    if not isinstance(text, str) or not text or chr(0) in text or chr(92) in text:
         return None
-    path = Path(text.replace("\\", "/"))
-    if not path.parts or path.is_absolute() or path.drive or ":" in path.parts[0] or ".." in path.parts or text.startswith("/"):
+    path = Path(text)
+    if (not path.parts or path.as_posix() != text or path.is_absolute() or path.drive or ":" in text
+            or ".." in path.parts or any(PureWindowsPath(p).is_reserved() for p in path.parts)):
         return None
     return path
 
@@ -338,15 +382,35 @@ class RecoveryJournal:
 
 
 def _load_manifest(backup_dir):
+    if (not BACKUP_ID.fullmatch(backup_dir.name) or backup_dir.is_symlink()
+            or (backup_dir / MANIFEST).is_symlink()):
+        return None, "Not a finalized backup directory"
     try:
         manifest = json.loads((backup_dir / "manifest.json").read_text(encoding="utf-8"))
     except (OSError, ValueError) as exc:
         return None, f"manifest unreadable: {exc}"
     if not isinstance(manifest, dict) or not isinstance(manifest.get("files"), list):
         return None, "manifest lacks files[]"
-    for key in ("backupId", "formatVersion", "projectId"):
+    for key in ("backupId", "formatVersion", "projectId", "createdAt", "snapshotRefs",
+                "schemaVersions", "excludedRefs", "scopeDigest"):
         if key not in manifest:
             return None, f"manifest lacks {key}"
+    if (manifest["backupId"] != backup_dir.name or not isinstance(manifest["projectId"], str)
+            or not manifest["projectId"] or type(manifest["formatVersion"]) is not int):
+        return None, "invalid backup identity or format"
+    refs, versions = manifest["snapshotRefs"], manifest["schemaVersions"]
+    if (not isinstance(refs, list) or not refs or any(
+            not isinstance(r, dict) or r.get("kind") not in ("snapshot", "git-commit")
+            or not isinstance(r.get("ref"), str) or not r["ref"] or type(r.get("dirty")) is not bool
+            for r in refs)):
+        return None, "invalid snapshot references"
+    if (not isinstance(versions, dict) or not versions or any(
+            not isinstance(v, str) or not v for v in versions.values())):
+        return None, "invalid schema versions"
+    if not manifest["files"] or not isinstance(manifest["excludedRefs"], list):
+        return None, "invalid backup scope"
+    if not isinstance(manifest["scopeDigest"], str) or not re.fullmatch(r"[a-f0-9]{64}", manifest["scopeDigest"]):
+        return None, "invalid scope digest"
     return manifest, None
 
 
@@ -411,6 +475,9 @@ def restore(backup_dir, target_root, *, approve_overwrite=False, pre_backup=None
         report["diagnostics"].append("target must be separate from the backup and cannot be a symlink")
         return finish("invalid", "not-activated")
     journal.record("restore", "started", {"backup": str(backup_dir)})
+    if journal.write_error:
+        report["diagnostics"].append("Recovery journal is not writable: " + journal.write_error)
+        return finish("failed", "not-activated")
     manifest, error = _load_manifest(backup_dir)
     if manifest is None:
         report["diagnostics"].append(error)
@@ -430,7 +497,9 @@ def restore(backup_dir, target_root, *, approve_overwrite=False, pre_backup=None
         return abort("preflight", "project-mismatch", "invalid")
     if expect_snapshot is not None:
         refs = [r.get("ref") if isinstance(r, dict) else r for r in manifest.get("snapshotRefs", [])]
-        if expect_snapshot not in refs:
+        if expect_snapshot not in refs or any(
+                isinstance(r, dict) and r.get("kind") == "snapshot" and r.get("ref") != expect_snapshot
+                for r in manifest.get("snapshotRefs", [])):
             report["diagnostics"].append("snapshot mismatch")
             return abort("preflight", "snapshot-mismatch", "invalid")
     if expect_profile is not None and manifest.get("profileId") != expect_profile:
@@ -468,11 +537,21 @@ def restore(backup_dir, target_root, *, approve_overwrite=False, pre_backup=None
             continue
         seen.add(rel.as_posix().casefold())
         kind = item.get("kind")
+        if (type(item.get("required")) is not bool or type(item.get("byteLength")) is not int
+                or item["byteLength"] < 0 or not isinstance(item.get("sha256"), str)
+                or not re.fullmatch(r"[a-f0-9]{64}", item["sha256"])
+                or ("bundled" in item and type(item["bundled"]) is not bool)):
+            report["invalidFiles"].append({"relativePath": rel.as_posix(), "reason": "malformed-entry"})
+            continue
         if kind not in KINDS and kind != DERIVED_KIND:
             report["invalidFiles"].append({"relativePath": rel.as_posix(),
                                            "reason": f"unknown-kind:{kind}"})
             continue
         required = item.get("required", True) is not False and kind != DERIVED_KIND
+        if item.get("bundled") is False:
+            report["missingFiles"].append({"relativePath": rel.as_posix(), "kind": kind,
+                                           "required": required, "reason": "reference-only"})
+            continue
         try:
             src = _stored(backup_dir, rel)
         except (BackupError, OSError):
@@ -492,8 +571,7 @@ def restore(backup_dir, target_root, *, approve_overwrite=False, pre_backup=None
 
     # A derived index that is damaged is rebuilt from the source of truth.
     bad_missing = [e for e in report["missingFiles"] if e["required"]]
-    bad_invalid = [e for e in report["invalidFiles"]
-                   if e.get("kind") != DERIVED_KIND and e.get("required", True)]
+    bad_invalid = [e for e in report["invalidFiles"] if e.get("kind") != DERIVED_KIND]
     derived_bad = [e for e in report["missingFiles"] + report["invalidFiles"]
                    if e.get("kind") == DERIVED_KIND]
     if derived_bad and not bad_missing and not bad_invalid:
@@ -515,7 +593,7 @@ def restore(backup_dir, target_root, *, approve_overwrite=False, pre_backup=None
         stamp = datetime.fromisoformat(created.replace("Z", "+00:00"))
         report["measurements"]["backupAgeSeconds"] = max(
             0.0, (datetime.now(timezone.utc) - stamp).total_seconds())
-    except (AttributeError, ValueError):
+    except (AttributeError, TypeError, ValueError):
         report["diagnostics"].append("createdAt unreadable; RPO not measured")
 
     try:
@@ -648,8 +726,18 @@ def _run(report, journal, finish, abort, backup_dir, target, entries, total, exi
             previous = target.parent / f".{target.name}.previous-{token}"
             journal.record("activate", "previous-planned", {"target": str(target), "previous": str(previous),
                                                          "staging": str(staging)})
+            if journal.write_error:
+                report["diagnostics"].append("Recovery journal failed during activation")
+                return cleanup_abort("activate", "journal-failed")
             os.replace(target, previous)
             journal.record("activate", "previous-retained", {"target": str(target), "previous": str(previous)})
+            if journal.write_error:
+                os.replace(previous, target)
+                report["diagnostics"].append("Recovery journal failed during activation")
+                return cleanup_abort("activate", "journal-failed")
+        if journal.write_error:
+            report["diagnostics"].append("Recovery journal failed during activation")
+            return cleanup_abort("activate", "journal-failed")
         try:
             os.replace(staging, target)
         except BaseException:
