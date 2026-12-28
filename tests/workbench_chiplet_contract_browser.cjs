@@ -27,6 +27,7 @@ async function run() {
     const errors = []
     page.on('pageerror', e => errors.push(e.message))
     await page.goto(url)
+    await page.locator('details.command-menu').filter({hasText:'Chiplet契約'}).locator('summary').click()
     await page.getByRole('button', {name: 'Chiplet契約', exact: true}).click()
     const view = page.locator('#chiplet-contract-view')
     const logLength = async () => JSON.parse(await view.getAttribute('data-cc-log')).length
@@ -48,9 +49,11 @@ async function run() {
     assert.equal(await status(), 'snapshot_mismatch')
     assert.equal(await view.locator('[data-cc-link]').count(), 0)
 
-    await view.locator('[data-cc-target-snapshot]').fill('')
+    await view.locator('[data-cc-target-snapshot]').fill('SNAP-CHIPLET-DEMO')
     await act(view.locator('[data-cc-load]'))
     assert.equal(await status(), 'ok')
+    assert.equal(await view.locator('[data-cc-axis="L1/training_x_request"]').getAttribute('data-cc-axis-state'), 'registered')
+    assert.equal(await view.locator('[data-cc-axis="L2/training_x_request"]').getAttribute('data-cc-axis-state'), 'unknown')
     const links = await view.locator('[data-cc-link]').evaluateAll(els => Object.fromEntries(els.map(e => [e.dataset.ccLink,
       [e.dataset.ccAccept, e.dataset.ccActive, e.dataset.ccDegraded, e.dataset.ccLaneTotal, e.dataset.ccMismatch]])))
     assert.deepEqual(links, {

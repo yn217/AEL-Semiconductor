@@ -6,7 +6,7 @@ import soc_consistency as sc
 
 
 def contract():
-    return {"topRef": "top", "profileRef": "P1",
+    return {"topRef": "top", "profileRef": "P1", "transactionRefs": [], "powerRefs": [],
         "ipBindings": [{"instanceRef": "u_a", "definitionRef": "A", "versionDigest": "d1", "profileRef": "P1"},
                        {"instanceRef": "u_b", "definitionRef": "B", "versionDigest": "d2", "profileRef": "P1"}],
         "connectionRefs": [{"id": "c1",
@@ -211,7 +211,6 @@ class Soc(unittest.TestCase):
         c = contract(); c["connectionRefs"] = []
         self.assertEqual(sc.analyze(c, CTX)["verdict"], "PASS")
 
-    @unittest.expectedFailure
     def test_absent_segment_unknown(self):
         for key in ("connectionRefs", "addressSpaceRefs", "domainRefs", "interruptRoutes", "performanceBudgets"):
             c = contract(); c.pop(key)
@@ -290,9 +289,10 @@ class Soc(unittest.TestCase):
     def test_missing_elaboration_unknown(self):
         self.assertEqual(sc.analyze(contract(), CTX)["verdict"], "UNKNOWN")
 
-    @unittest.expectedFailure
     def test_missing_transaction_and_power_data_unknown(self):
-        self.assertIn("data.transactionRefs_absent", rules(sc.analyze(contract(), CTX)))
+        c = contract(); c.pop("transactionRefs"); c.pop("powerRefs")
+        self.assertIn("data.transactionRefs_absent", rules(sc.analyze(c, CTX)))
+        self.assertIn("data.powerRefs_absent", rules(sc.analyze(c, CTX)))
 
     @unittest.expectedFailure
     def test_partial_evidence_coverage_not_soc_pass(self):

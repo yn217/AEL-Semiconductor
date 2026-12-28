@@ -59,7 +59,7 @@ export function renderSocConsistency(root, payload, context, onSelect, log = [])
         if (!nav.bothSides) row.append(el(doc, 'span', {'data-missing': 'both-sides'}, '片側IPの根拠なし'))
         for (const p of nav.paths) {
           const b = el(doc, 'button', {type: 'button', 'data-side': p.side, 'data-role': p.role}, `${p.side} ${p.role}`)
-          if (p.missing) { b.disabled = true; b.dataset.missing = '1'; b.title = '根拠欠落' }
+          if (p.missing || state === 'stale') { b.disabled = true; b.dataset.missing = '1'; b.title = '根拠欠落または版不一致' }
           else b.onclick = () => {
             const selection = {findingId: finding.id, side: p.side, role: p.role, anchorIds: p.anchorIds,
               snapshot: context.snapshot, profile: context.profile}
@@ -78,5 +78,14 @@ export function renderSocConsistency(root, payload, context, onSelect, log = [])
     }
   }
   walk(buildDiagnosticTree(payload.findings || [], context), root)
+  if (payload.exploration) {
+    const section = el(doc, 'section', {'data-soc-exploration': ''})
+    section.append(el(doc, 'h4', {}, 'IP間の組合せ探索'))
+    for (const row of payload.exploration.rows) {
+      section.append(el(doc, 'p', {'data-soc-candidate': row.candidateId, 'data-state': row.state},
+        `${row.category} · ${row.ipRefs.join(', ')} · ${row.state} · ${row.obligationRef || '義務未対応'}`))
+    }
+    root.append(section)
+  }
   return log
 }
