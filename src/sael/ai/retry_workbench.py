@@ -412,7 +412,19 @@ def action(root, scope, shard, parent, operation, actor, reason, payload):
         body, state, created = get_job(db, binding, jid)
         policy = get_policy(db, binding, body["policyId"])
         if operation == "retry-detail":
-            return dict(jobId=jid, job=body, state=state, created=created, policy=policy)
+            offset = payload.get("offset", 0)
+            path = check_relative_path(root, ".sael/coverage/retry-runs.sqlite3")
+            recovery = None
+            if path.is_file():
+                ledger = RunLedger.open_readonly(path)
+                try:
+                    tid = "RQ-" + jid
+                    if ledger.db.execute("SELECT 1 FROM tasks WHERE task_id=?", (tid,)).fetchone():
+                        recovery = ledger.preview_task(tid, offset=offset)
+                finally:
+                    ledger.close()
+            return dict(jobId=jid, job=body, state=state, created=created, policy=policy,
+                        recovery=recovery)
         if operation in ("retry-cancel", "retry-release"):
             if state == "RUNNING":
                 raise ValueError("running job must be paused or recovered first")
@@ -471,9 +483,17 @@ def action(root, scope, shard, parent, operation, actor, reason, payload):
             event(db, binding, jid, "PAUSED", dict(actor=actor, reason=reason))
             return dict(jobId=jid, state="PAUSED")
         if operation == "retry-recover":
+            current_evaluation(root, scope, body["evaluationId"])
+            if any(get_job(db, binding, dep)[1] != "VALIDATED" for dep in body["dependencies"]):
+                raise ValueError("dependency not validated")
             ledger, tid = ensure_ledger(root, jid, body, policy)
             try:
-                ledger.expire_leases(time.time())
+                report = ledger.recover(time.time(), {tid: {e["key"] for e in body["entries"]}},
+                    plan_digests={"RQPLAN-" + jid: jid},
+                    current_versions={tid: dict(source_version=body["sourceVersion"],
+                        viewpoint_version=body["profileVersion"], contract_version="retry-result/1")})
+                if report["problems"] or tid in report["blocked"] or tid in report["stale"]:
+                    raise ValueError("recovery requires integrity or scope review")
                 row = ledger.db.execute("SELECT state FROM tasks WHERE task_id=?", (tid,)).fetchone()
                 recovered = {"READY": "READY", "PARTIAL": "PARTIAL", "COMPLETE": "VALIDATED",
                              "RETRY_WAIT": "RETRY_WAIT", "FAILED": "ESCALATED"}.get(row["state"])

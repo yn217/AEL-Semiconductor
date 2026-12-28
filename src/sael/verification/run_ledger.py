@@ -2,6 +2,7 @@
 import json
 import os
 import sqlite3
+import tempfile
 import time
 from hashlib import sha256
 from pathlib import Path
@@ -18,7 +19,7 @@ TASK_TRANSITIONS = {
     "RETRY_WAIT": {"READY", "FAILED", "CANCELLED", "STALE"},
     "BLOCKED": {"READY", "CANCELLED", "STALE"},
     "FAILED": {"READY", "CANCELLED"},
-    "COMPLETE": {"STALE", "SUPERSEDED"},
+    "COMPLETE": {"BLOCKED", "STALE", "SUPERSEDED"},
     "CANCELLED": set(), "STALE": {"SUPERSEDED"}, "SUPERSEDED": set(),
 }
 ATTEMPT_TRANSITIONS = {
@@ -61,10 +62,13 @@ CREATE TABLE IF NOT EXISTS errors(id INTEGER PRIMARY KEY AUTOINCREMENT, ts REAL,
   kind TEXT, detail TEXT);
 CREATE TABLE IF NOT EXISTS artifacts(task_id TEXT NOT NULL, key TEXT NOT NULL, artifact_ref TEXT NOT NULL,
   digest TEXT NOT NULL, PRIMARY KEY(task_id,key));
+CREATE TABLE IF NOT EXISTS commit_receipts(attempt_id TEXT PRIMARY KEY, generation INTEGER NOT NULL,
+  staged_digests TEXT NOT NULL, summary TEXT NOT NULL);
 """
 
 REQUIRED_TABLES = ("plans", "tasks", "obligations", "attempts", "staging", "results", "conflicts", "checkpoints",
-                   "events", "plan_context", "task_inputs", "task_deps", "task_policy", "errors", "artifacts")
+                   "events", "plan_context", "task_inputs", "task_deps", "task_policy", "errors", "artifacts",
+                   "commit_receipts")
 
 
 class LedgerError(Exception):
@@ -98,6 +102,15 @@ class RunLedger:
 
     def close(self):
         self.db.close()
+
+    @classmethod
+    def open_readonly(cls, path):
+        """Open an existing ledger for previews without creating or migrating it."""
+        ledger = cls.__new__(cls)
+        ledger.artifact_dir = None
+        ledger.db = sqlite3.connect(Path(path).resolve().as_uri() + "?mode=ro", uri=True)
+        ledger.db.row_factory = sqlite3.Row
+        return ledger
 
     def _hit(self, point):
         if self.fault:
@@ -211,27 +224,32 @@ class RunLedger:
 
     def heartbeat(self, attempt_id, generation, now, ttl):
         with self._tx():
-            self._require_current(attempt_id, generation)
+            self._require_current(attempt_id, generation, now)
             self.db.execute("UPDATE tasks SET expires=? WHERE attempt_id=?", (now + ttl, attempt_id))
 
     def _attempt_task(self, attempt_id):
         return self.db.execute("SELECT task_id FROM attempts WHERE attempt_id=?", (attempt_id,)).fetchone()[0]
 
-    def _require_current(self, attempt_id, generation):
-        r = self.db.execute("""SELECT a.state a_state, a.generation, t.attempt_id cur, t.lease_gen
+    def _require_current(self, attempt_id, generation, now=None):
+        r = self.db.execute("""SELECT a.state a_state, a.generation, t.attempt_id cur, t.lease_gen, t.state t_state,
+            t.expires
             FROM attempts a JOIN tasks t USING(task_id) WHERE a.attempt_id=?""", (attempt_id,)).fetchone()
         if r is None:
             raise LedgerError("unknown attempt")
-        if r["cur"] != attempt_id or r["generation"] != generation or r["lease_gen"] != generation \
-                or r["a_state"] not in LIVE_ATTEMPT:
+        if (r["cur"] != attempt_id or r["generation"] != generation or r["lease_gen"] != generation
+                or r["a_state"] not in LIVE_ATTEMPT or r["t_state"] not in LIVE_TASK
+                or (now is not None and (r["expires"] is None or r["expires"] < now))):
             raise LedgerError("stale lease generation")
 
-    def expire_leases(self, now, force=False):
+    def expire_leases(self, now, force=False, task_ids=None):
         """Expire overdue leases (all live ones when force, e.g. on restart). Expiry is not proof the worker stopped."""
         out = []
+        if task_ids is not None and not task_ids:
+            return out
+        scope = "" if task_ids is None else " AND task_id IN (%s)" % ",".join("?" for _ in task_ids)
         with self._tx():
-            for r in self.db.execute("SELECT task_id, attempt_id FROM tasks WHERE state IN (?,?,?) AND (?=1 OR expires<?)",
-                                     (*LIVE_TASK, 1 if force else 0, now)).fetchall():
+            for r in self.db.execute("SELECT task_id, attempt_id FROM tasks WHERE state IN (?,?,?) AND (?=1 OR expires<?)" + scope,
+                                     (*LIVE_TASK, 1 if force else 0, now, *(task_ids or ()))).fetchall():
                 self._set_attempt(r["attempt_id"], "EXPIRED")
                 self._set_task(r["task_id"], "READY", "LEASE_EXPIRED", now, expires=None, worker=None)
                 self._checkpoint(r["task_id"], r["attempt_id"], "READY", "LEASE_EXPIRED")
@@ -241,15 +259,32 @@ class RunLedger:
     # ---- results ----
     def stage_result(self, attempt_id, results):
         """Store unverified output in staging; never counts as done."""
+        replay_error = False
         with self._tx():
-            if self.db.execute("SELECT 1 FROM attempts WHERE attempt_id=?", (attempt_id,)).fetchone() is None:
+            attempt = self.db.execute("SELECT state, task_id FROM attempts WHERE attempt_id=?", (attempt_id,)).fetchone()
+            if attempt is None:
                 raise LedgerError("unknown attempt")
-            for k, payload in results.items():
-                self.db.execute("INSERT OR REPLACE INTO staging VALUES(?,?,?,?)",
-                                (attempt_id, k, digest_of(payload), payload))
-            st = self.db.execute("SELECT state FROM attempts WHERE attempt_id=?", (attempt_id,)).fetchone()[0]
-            if st == "RUNNING":
-                self._set_attempt(attempt_id, "RESULT_STAGED")
+            if attempt["state"] == "COMMITTED":
+                receipt = self.db.execute("SELECT staged_digests FROM commit_receipts WHERE attempt_id=?",
+                                          (attempt_id,)).fetchone()
+                incoming = {k: digest_of(v) for k, v in results.items()}
+                saved = json.loads(receipt[0]) if receipt else None
+                if saved != incoming:
+                    replay_error = True
+                    self._event(attempt["task_id"], "COMMITTED_REPLAY_CONFLICT", {"attempt": attempt_id})
+                    for key, dg in incoming.items():
+                        if saved is None or saved.get(key) != dg:
+                            self.db.execute("INSERT INTO conflicts(task_id,key,attempt_id,digest,existing_digest) "
+                                            "VALUES(?,?,?,?,?)",
+                                            (attempt["task_id"], key, attempt_id, dg, (saved or {}).get(key, "")))
+            else:
+                for k, payload in results.items():
+                    self.db.execute("INSERT OR REPLACE INTO staging VALUES(?,?,?,?)",
+                                    (attempt_id, k, digest_of(payload), payload))
+                if attempt["state"] == "RUNNING":
+                    self._set_attempt(attempt_id, "RESULT_STAGED")
+        if replay_error:
+            raise LedgerError("committed result replay differs")
         self._hit("after_stage")
 
     def put_artifact(self, payload):
@@ -259,11 +294,25 @@ class RunLedger:
         d = digest_of(payload)
         self.artifact_dir.mkdir(parents=True, exist_ok=True)
         final = self.artifact_dir / f"{d}.json"
-        if not final.exists():
+        if final.exists():
+            if sha256(final.read_bytes()).hexdigest() != d:
+                raise LedgerError("existing artifact digest mismatch")
+        else:
             self._hit("artifact_write")
-            tmp = self.artifact_dir / f"{d}.tmp"
-            tmp.write_text(payload, encoding="utf-8", newline="")
-            os.replace(tmp, final)
+            fd, name = tempfile.mkstemp(prefix=d + ".", suffix=".tmp", dir=self.artifact_dir)
+            tmp = Path(name)
+            try:
+                with os.fdopen(fd, "wb") as stream:
+                    stream.write(payload.encode("utf-8"))
+                    stream.flush()
+                    os.fsync(stream.fileno())
+                try:
+                    os.link(tmp, final)
+                except FileExistsError:
+                    if sha256(final.read_bytes()).hexdigest() != d:
+                        raise LedgerError("existing artifact digest mismatch")
+            finally:
+                tmp.unlink(missing_ok=True)
         return f"sha256:{d}"
 
     @staticmethod
@@ -299,6 +348,18 @@ class RunLedger:
             if versions and k in versions and versions[k] != r[k]:
                 raise LedgerError(f"input mismatch: {k}")
 
+    def _receipt(self, attempt_id, generation, manifest_digest, versions):
+        row = self.db.execute("""SELECT r.*, a.task_id, a.state, t.attempt_id current_attempt, t.lease_gen
+            FROM commit_receipts r JOIN attempts a USING(attempt_id)
+            JOIN tasks t ON t.task_id=a.task_id WHERE r.attempt_id=?""", (attempt_id,)).fetchone()
+        if row is None:
+            return None
+        if (row["generation"] != generation or row["state"] != "COMMITTED"
+                or row["current_attempt"] != attempt_id or row["lease_gen"] != generation):
+            raise LedgerError("stale lease generation")
+        self._check_inputs(row["task_id"], manifest_digest, versions)
+        return json.loads(row["summary"])
+
     def commit_result(self, attempt_id, generation, now=0.0, valid_keys=None, manifest_digest=None,
                       versions=None, schema=None, require_evidence=False, evidence_check=None):
         """Commit staged results atomically. Idempotent per (task,key,digest); differing digests are conflicts.
@@ -307,15 +368,23 @@ class RunLedger:
         summary = {"committed": [], "duplicate": [], "conflict": [], "rejected": [], "reasons": {}}
         refs = {}
         try:
+            with self._tx():
+                receipt = self._receipt(attempt_id, generation, manifest_digest, versions)
+                if receipt is not None:
+                    return receipt
             if self.artifact_dir is not None:
                 for s_ in self.db.execute("SELECT key,payload FROM staging WHERE attempt_id=?", (attempt_id,)).fetchall():
                     refs[s_["key"]] = self.put_artifact(s_["payload"])
             with self._tx():
-                self._require_current(attempt_id, generation)
+                receipt = self._receipt(attempt_id, generation, manifest_digest, versions)
+                if receipt is not None:
+                    return receipt
+                self._require_current(attempt_id, generation, now)
                 tid = self._attempt_task(attempt_id)
                 self._check_inputs(tid, manifest_digest, versions)
                 allowed = {r[0] for r in self.db.execute("SELECT key FROM obligations WHERE task_id=?", (tid,))}
                 staged = self.db.execute("SELECT key,digest,payload FROM staging WHERE attempt_id=?", (attempt_id,)).fetchall()
+                staged_digests = {s["key"]: s["digest"] for s in staged}
                 self._hit("before_commit")
                 for s in staged:
                     if s["key"] not in allowed:
@@ -354,6 +423,9 @@ class RunLedger:
                 self._set_task(tid, new, "RESULT_COMMITTED", now, expires=None, worker=None)
                 self._checkpoint(tid, attempt_id, new, "RESULT_COMMITTED")
                 self._event(tid, "COMMIT", {k: len(v) for k, v in summary.items()}, now)
+                self.db.execute("INSERT INTO commit_receipts VALUES(?,?,?,?)",
+                                (attempt_id, generation, json.dumps(staged_digests, sort_keys=True),
+                                 json.dumps(summary, sort_keys=True)))
                 self._hit("before_tx_end")
         except LedgerError as exc:
             if "stale lease" in str(exc):
@@ -391,7 +463,7 @@ class RunLedger:
             f = self.artifact_dir / f"{a['digest']}.json"
             if not f.exists():
                 probs.append(("ARTIFACT_MISSING", k))
-            elif digest_of(f.read_text(encoding="utf-8")) != a["digest"]:
+            elif sha256(f.read_bytes()).hexdigest() != a["digest"]:
                 probs.append(("ARTIFACT_CORRUPT", k))
         return probs
 
@@ -495,6 +567,8 @@ class RunLedger:
         probs = [] if res == ["ok"] else [f"db: integrity_check {res[:3]}"]
         have = {r[0] for r in self.db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
         probs += [f"db: missing table {t}" for t in REQUIRED_TABLES if t not in have]
+        if probs:
+            return probs
         for q, msg in (("SELECT task_id FROM tasks WHERE plan_id NOT IN (SELECT plan_id FROM plans)", "task without plan"),
                        ("SELECT task_id FROM results WHERE task_id NOT IN (SELECT task_id FROM tasks)", "result without task"),
                        ("SELECT task_id FROM artifacts a WHERE NOT EXISTS "
@@ -506,6 +580,49 @@ class RunLedger:
         """Rebuild per-task state and remaining obligations from the ledger alone."""
         return {r["task_id"]: {"state": r["state"], "remaining": self.remaining(r["task_id"])}
                 for r in self.db.execute("SELECT task_id, state FROM tasks ORDER BY task_id").fetchall()}
+
+    def _valid_results(self, task_id):
+        done, invalid = set(), set()
+        for row in self.db.execute("""SELECT r.key, r.digest, r.payload, a.task_id attempt_task, a.state
+                FROM results r LEFT JOIN attempts a USING(attempt_id) WHERE r.task_id=?""", (task_id,)):
+            if (not isinstance(row["payload"], str) or digest_of(row["payload"]) != row["digest"]
+                    or row["attempt_task"] != task_id or row["state"] != "COMMITTED"):
+                invalid.add(row["key"])
+            else:
+                done.add(row["key"])
+        return done, invalid
+
+    def preview_task(self, task_id, offset=0, limit=50):
+        """Read-only, bounded recovery information for the execution management view."""
+        if type(offset) is not int or offset < 0 or type(limit) is not int or not 1 <= limit <= 100:
+            raise LedgerError("invalid preview page")
+        row = self.db.execute("""SELECT t.*, p.digest plan_digest, p.state plan_state FROM tasks t
+            JOIN plans p USING(plan_id) WHERE task_id=?""", (task_id,)).fetchone()
+        if row is None:
+            raise LedgerError("unknown task")
+        expected = {r[0] for r in self.db.execute("SELECT key FROM obligations WHERE task_id=?", (task_id,))}
+        done, invalid = self._valid_results(task_id)
+        problems = ["RESULT_INTEGRITY_FAILED:" + key for key in sorted(invalid)]
+        problems += [kind + ":" + key for kind, key in self.verify_artifacts(task_id)]
+        remaining = sorted(expected - done)
+        checkpoint = self.db.execute("SELECT * FROM checkpoints WHERE task_id=? ORDER BY sequence DESC LIMIT 1",
+                                     (task_id,)).fetchone()
+        attempts = [dict(r) for r in self.db.execute("""SELECT attempt_id,worker,generation,state FROM attempts
+            WHERE task_id=? ORDER BY generation DESC LIMIT 20""", (task_id,))]
+        dependencies = [dict(r) for r in self.db.execute("""SELECT d.depends_on, t.state FROM task_deps d
+            LEFT JOIN tasks t ON t.task_id=d.depends_on WHERE d.task_id=? ORDER BY d.depends_on""", (task_id,))]
+        inp = self.db.execute("SELECT input_digest,source_version,viewpoint_version,contract_version "
+                              "FROM task_inputs WHERE task_id=?", (task_id,)).fetchone()
+        return {"taskId": task_id, "planId": row["plan_id"], "planDigest": row["plan_digest"],
+                "planState": row["plan_state"], "state": row["state"], "reason": row["reason"],
+                "scopeDigest": row["scope_digest"], "leaseGeneration": row["lease_gen"],
+                "leaseExpires": row["expires"], "input": dict(inp) if inp else None,
+                "expectedCount": len(expected), "committedCount": len(done & expected),
+                "remainingCount": len(remaining), "remaining": remaining[offset:offset + limit],
+                "nextOffset": offset + limit if offset + limit < len(remaining) else None,
+                "attempts": attempts, "checkpoint": dict(checkpoint) if checkpoint else None,
+                "dependencies": dependencies, "policy": self.get_task_policy(task_id),
+                "problems": problems, "requiresRevalidation": True}
 
     def _try_state(self, tid, new, reason, now):
         cur = self.db.execute("SELECT state FROM tasks WHERE task_id=?", (tid,)).fetchone()[0]
@@ -520,8 +637,10 @@ class RunLedger:
         blocked/stale/waiting. plan_digests {plan_id: digest}; current_versions {task_id: {source_version,
         viewpoint_version, contract_version}}; checks {"budget": bool, "model_capable": bool,
         "approved": bool | {task_id: bool}} are re-checked at restart (False blocks)."""
-        self.expire_leases(now, force=force)
         report = {"tasks": {}, "problems": self.startup_check(), "blocked": {}, "stale": {}, "waiting": {}}
+        if report["problems"]:
+            return report
+        self.expire_leases(now, force=force, task_ids=list(expected))
         checks = checks or {}
         for pid, dg in (plan_digests or {}).items():
             row = self.db.execute("SELECT digest FROM plans WHERE plan_id=?", (pid,)).fetchone()
@@ -535,30 +654,47 @@ class RunLedger:
                     report["stale"][r[0]] = "PLAN_DIGEST_CHANGED"
         for tid, keys in expected.items():
             keys = set(keys)
-            t = self.db.execute("SELECT state FROM tasks WHERE task_id=?", (tid,)).fetchone()
+            t = self.db.execute("SELECT state, scope_digest FROM tasks WHERE task_id=?", (tid,)).fetchone()
             if t is None:
                 report["problems"].append(f"{tid}: missing task")
                 continue
             state = t["state"]
             stored = {r[0] for r in self.db.execute("SELECT key FROM obligations WHERE task_id=?", (tid,))}
-            done = {r[0] for r in self.db.execute("SELECT key FROM results WHERE task_id=?", (tid,))}
+            done, invalid = self._valid_results(tid)
+            for key in sorted(invalid):
+                report["problems"].append(f"{tid}: result integrity failed {key}")
             if stored != keys:
                 report["problems"].append(f"{tid}: obligation set differs from expected")
-            if not done <= keys:
+            if not (done | invalid) <= keys:
                 report["problems"].append(f"{tid}: result outside expected set")
             cps = self.db.execute("SELECT * FROM checkpoints WHERE task_id=? ORDER BY sequence", (tid,)).fetchall()
+            checkpoint_problems = len(report["problems"])
             if cps and [c["sequence"] for c in cps] != list(range(1, len(cps) + 1)):
                 report["problems"].append(f"{tid}: checkpoint sequence not contiguous")
             cp = cps[-1] if cps else None
             if cp is not None and cp["committed_count"] > len(done):
                 report["problems"].append(f"{tid}: checkpoint claims more than committed results")
             inp = self.db.execute("SELECT * FROM task_inputs WHERE task_id=?", (tid,)).fetchone()
+            for item in cps:
+                attempt = self.db.execute("SELECT task_id,generation FROM attempts WHERE attempt_id=?",
+                                          (item["attempt_id"],)).fetchone()
+                if (item["scope_digest"] != t["scope_digest"] or attempt is None
+                        or attempt["task_id"] != tid or attempt["generation"] != item["lease_gen"]
+                        or item["committed_count"] + item["remaining_count"] != len(stored)):
+                    report["problems"].append(f"{tid}: checkpoint scope or attempt differs")
+                    break
             if cp is not None and inp is not None and cp["input_digest"] != inp["input_digest"]:
                 report["problems"].append(f"{tid}: checkpoint input digest differs")
             if cp is not None:
                 known = {r[0] for r in self.db.execute("SELECT artifact_ref FROM artifacts WHERE task_id=?", (tid,))}
-                if not set(json.loads(cp["result_artifact_refs"])) <= known:
+                try:
+                    cp_refs = json.loads(cp["result_artifact_refs"])
+                    refs_valid = isinstance(cp_refs, list) and all(isinstance(r, str) for r in cp_refs)
+                except (ValueError, TypeError):
+                    refs_valid = False
+                if not refs_valid or not set(cp_refs) <= known:
                     report["problems"].append(f"{tid}: checkpoint artifact refs unknown")
+            checkpoint_invalid = len(report["problems"]) > checkpoint_problems
             want = (current_versions or {}).get(tid)
             if want and inp is not None and tid not in report["stale"]:
                 for k in ("source_version", "viewpoint_version", "contract_version"):
@@ -571,9 +707,15 @@ class RunLedger:
             else:
                 reason = None
                 aprobs = self.verify_artifacts(tid)
-                if aprobs:
+                if invalid:
+                    reason = "RESULT_INTEGRITY_FAILED"
+                elif aprobs:
                     reason = aprobs[0][0]
                     report["problems"] += [f"{tid}: {k} {key}" for k, key in aprobs]
+                elif checkpoint_invalid:
+                    reason = "CHECKPOINT_INTEGRITY_FAILED"
+                elif stored != keys or not done <= keys:
+                    reason = "OBLIGATION_SET_MISMATCH"
                 elif checks.get("budget") is False:
                     reason = "BUDGET_UNAVAILABLE"
                 elif checks.get("model_capable") is False:
@@ -588,7 +730,7 @@ class RunLedger:
                     report["waiting"][tid] = unmet
                 if reason:
                     report["blocked"][tid] = reason
-                    if state in ("READY", "PARTIAL", "RUNNING"):
+                    if state in ("READY", "PARTIAL", "RUNNING", "COMPLETE"):
                         self._try_state(tid, "BLOCKED", reason, now)
             cur = self.db.execute("SELECT state FROM tasks WHERE task_id=?", (tid,)).fetchone()[0]
             staged = self.db.execute("""SELECT COUNT(*) FROM staging s JOIN attempts a USING(attempt_id)

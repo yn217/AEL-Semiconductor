@@ -263,7 +263,8 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
     '<option value="release">待機解除</option><option value="claim">取得</option><option value="submit">結果検査・保存</option>'+
     '<option value="failure">失敗記録</option><option value="pause">中断</option><option value="cancel">取消</option>'+
     '<option value="recover">復旧</option><option value="dispatch">優先キューから取得</option></select> <button data-rt-exec>操作</button>'+
-    '<p data-rt-status role="status"></p><pre data-rt-result></pre></details>')
+    '<button data-rt-inspect>再開範囲を確認</button> <button data-rt-next disabled>残件の次ページ</button> '+
+    '<p data-rt-recovery role="status"></p><p data-rt-status role="status"></p><pre data-rt-result></pre></details>')
   dialog.insertAdjacentHTML('beforeend','<details><summary>SEC-028 変更影響</summary>'+
     '<p>旧世代と現行世代の差分、依存探索、再評価対象を確認します。</p>'+
     '<label>Plan ID <input data-ch-id style="width:24rem"></label> '+
@@ -390,20 +391,33 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
   cgRun('xsave',async()=>cgSave('exception','completion-exception-save'))
   cgRun('xreviewpreview',async()=>cgPreview('xreview','completion-exception-review-preview',{exceptionId:cgVal('xid')},'xreview'))
   cgRun('xreview',async()=>cgSave('xreview','completion-exception-review'))
-  let rtToken=null
+  let rtToken=null,rtNext=null,rtReviewed=null
   const rtVal=k=>$('[data-rt-'+k+']').value.trim()
   const rtShow=r=>{
     if(r.jobId)$('[data-rt-id]').value=r.jobId
     if(r.policyId)$('[data-rt-pid]').value=r.policyId
     $('[data-rt-status]').textContent=r.state||'取得完了'
     $('[data-rt-result]').textContent=JSON.stringify(r,null,2)
+    const p=r.recovery
+    rtReviewed=p?r.jobId:null;rtNext=p?.nextOffset??null
+    $('[data-rt-next]').disabled=rtNext===null
+    $('[data-rt-recovery]').textContent=p
+      ?'処理確定 '+p.committedCount+' / '+p.expectedCount+' · 残件 '+p.remainingCount+
+        ' · '+p.state+' · checkpoint '+(p.checkpoint?.sequence??'なし')+
+        (p.problems.length?' · 要確認 '+p.problems.join(', '):'')+' · 再開時に版と依存を再検査します。'
+      :r.recovery===null?'実行台帳はまだありません。':''
   }
   const rtRun=(k,fn)=>{$('[data-rt-'+k+']').onclick=async()=>{try{await fn()}catch(e){$('[data-rt-status]').textContent=e.message}}}
-  const rtClear=()=>{rtToken=null;$('[data-rt-save]').disabled=true}
+  const rtClear=()=>{rtToken=null;rtNext=null;rtReviewed=null;$('[data-rt-save]').disabled=true
+    $('[data-rt-next]').disabled=true;$('[data-rt-recovery]').textContent=''}
   for(const k of ['json','op','id','pid'])$('[data-rt-'+k+']').oninput=rtClear
   rtRun('catalog',async()=>rtShow(await graphRequest('retry-catalog',{})))
   rtRun('page',async()=>rtShow(await graphRequest('retry-page',{})))
   rtRun('ready',async()=>rtShow(await graphRequest('retry-ready',{})))
+  rtRun('inspect',async()=>rtShow(await graphRequest('retry-detail',{jobId:rtVal('id')})))
+  rtRun('next',async()=>{
+    if(rtNext!==null)rtShow(await graphRequest('retry-detail',{jobId:rtVal('id'),offset:rtNext}))
+  })
   rtRun('preview',async()=>{
     rtClear();const op=rtVal('op'), data=JSON.parse(rtVal('json'))
     const payload=op==='review'?{policyId:rtVal('pid')}:data
@@ -420,6 +434,7 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
   })
   rtRun('exec',async()=>{
     const op=rtVal('action'), data=JSON.parse(rtVal('json'))
+    if(op==='recover'&&rtReviewed!==rtVal('id'))throw Error('先に再開範囲を確認してください。')
     rtShow(await graphRequest('retry-'+op,{...data,jobId:rtVal('id')}))
   })
   $('[data-ch-run]').onclick=async()=>{

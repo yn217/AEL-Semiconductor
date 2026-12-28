@@ -51,6 +51,10 @@ class RetryWorkbenchTests(unittest.TestCase):
                 job = pv["job"]
                 self.assertEqual(len(job["entries"]), 2)
                 lease = call("retry-claim", "worker", jobId=jid)
+                preview = call("retry-detail", jobId=jid)["recovery"]
+                self.assertEqual((preview["state"], preview["expectedCount"], preview["remainingCount"]),
+                                 ("RUNNING", 2, 2))
+                self.assertTrue(preview["requiresRevalidation"])
                 e = job["entries"][0]
                 m = manifest(root, shard, parent, job, jid, lease["attempt"], {x["key"] for x in job["entries"]})
                 args = dict(jobId=jid, inputDigest=jid, attempt=lease["attempt"], generation=lease["generation"],
@@ -58,6 +62,8 @@ class RetryWorkbenchTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     call("retry-submit", "other", **args)
                 self.assertEqual(call("retry-submit", "worker", **args)["state"], "PARTIAL")
+                preview = call("retry-detail", jobId=jid)["recovery"]
+                self.assertEqual((preview["committedCount"], preview["remainingCount"]), (1, 1))
                 call("retry-release", jobId=jid)
                 second = call("retry-claim", "worker", jobId=jid)
                 self.assertGreater(second["generation"], lease["generation"])
