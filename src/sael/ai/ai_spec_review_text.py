@@ -9,9 +9,13 @@ import re
 def review_fifo_text(text, *, complete=True):
     if not isinstance(text, str):
         raise TypeError("specification must be text")
+    if not isinstance(complete, bool):
+        raise TypeError("complete must be a boolean")
     lines = text.splitlines()
     scope = {"kind": "provided_specification", "lineCount": len(lines), "complete": complete}
-    base = {"targetKey": "FIFO-FULL-SIMULTANEOUS", "ruleId": "AUX-PRECEDENCE",
+    # SR-04 explicitly covers simultaneous events and priority in docs/26.
+    # Auxiliary procedures remain unknown until their rule set is adopted.
+    base = {"targetKey": "FIFO-FULL-SIMULTANEOUS", "ruleId": "SR-04",
             "affectedRefs": ["FIFO-FULL-SIMULTANEOUS"], "searchScope": scope,
             "missingUnits": [] if complete else ["unretrieved specification units"],
             "alternativeInterpretations": [], "proposedDisposition": "human_review"}
@@ -32,8 +36,13 @@ def review_fifo_text(text, *, complete=True):
             continue
         # Match explicit priority or acceptance pairs. A mention alone is
         # insufficient to establish either decision.
-        read_wins = bool(re.search(r"read\s*(を)?\s*優先|prioriti[sz]e\s+read", line))
-        write_wins = bool(re.search(r"write\s*(を)?\s*優先|prioriti[sz]e\s+write", line))
+        def priority(operation):
+            match = re.search(
+                rf"{operation}\s*(を)?\s*優先(?:する(?!とは限らない)|とする|し(?!ない)|[。。、, .]|$)"
+                rf"|\bprioriti[sz]e\s+{operation}\b(?!\s+(?:never|not))", line)
+            return bool(match and not re.search(r"(?:not|never|don't)\s+$", line[:match.start()]))
+        read_wins = priority("read")
+        write_wins = priority("write")
         read_reject = bool(re.search(r"read\s*(は|を)?\s*(受理しない|拒否|抑止)", line))
         write_reject = bool(re.search(r"write\s*(は|を)?\s*(受理しない|拒否|抑止)", line))
         if read_wins or (write_reject and re.search(r"read\s*(は|を)?\s*(受理する|許可|受け付け)", line)):
@@ -56,7 +65,8 @@ def review_fifo_text(text, *, complete=True):
     # A general rule may resolve the boundary. Leave it for human review
     # instead of claiming a missing rule from a narrow phrase match.
     general = [a for a in anchors if re.search(r"常に|すべて|全て|always|all cases", a["text"], re.I)
-               and re.search(r"read|write", a["text"], re.I)]
+               and re.search(r"read|write", a["text"], re.I)
+               and re.search(r"優先|prioriti[sz]|受理|accept|reject", a["text"], re.I)]
     relevant = [a for a in anchors if re.search(r"full|満杯", a["text"], re.I)]
     relevant = relevant or [a for a in anchors if re.search(r"read|write", a["text"], re.I)]
     return [dict(base, classification="ambiguous" if general else "missing_candidate",

@@ -47,7 +47,7 @@ RULES = [
     _aux("TOTALITY", "条件の全域/排他", ["条件表"], ["model", "human"], "条件の対象範囲と重複・未定義領域を記録"),
     _aux("PRECEDENCE", "明示優先", ["同時条件"], ["model", "human"], "同時成立時の優先根拠または未決を記録"),
     _aux("RETENTION", "保持", ["状態・保持規則"], ["model", "human"], "更新しない条件と保持対象の根拠を記録"),
-    _aux("SIDEEFFECT", "副作用", [], [UNKNOWN], UNKNOWN),
+    _aux("SIDEEFFECT", "副作用", ["更新対象"], ["model", "human"], "副作用の対象と根拠または未決を記録"),
     _aux("MULTIUPDATE", "複数更新", ["更新対象"], ["model", "human"], "同時更新の対象と競合判断を記録"),
     _aux("ORDER", "順序/overlap", ["順序規則"], ["model", "human"], "順序と重複の適用条件を記録"),
     _aux("RESOURCE", "資源同一性", ["資源定義"], ["model", "human"], "同一・異なる資源の区別と根拠を記録"),
@@ -101,7 +101,7 @@ def validate_library(rules=RULES):
             errors.append("duplicate rule " + str(rule.get("id")))
         seen.add(rule.get("id"))
     missing = {"SR-%02d" % n for n in range(1, 13)} - seen
-    missing |= {"AUX-" + code for code in ("TOTALITY", "PRECEDENCE", "RETENTION", "MULTIUPDATE",
+    missing |= {"AUX-" + code for code in ("TOTALITY", "PRECEDENCE", "RETENTION", "SIDEEFFECT", "MULTIUPDATE",
                                           "ORDER", "RESOURCE", "INTERVENTION", "CONFIG", "TIMING")} - seen
     if missing:
         errors.append("missing " + ",".join(sorted(missing)))
@@ -145,6 +145,10 @@ def validate_plan(plan, rules=RULES):
                             plan["requirementRefs"], plan["caseRefs"], plan["ruleSetVersion"])
     if plan["scopeDigest"] != expected:
         errors.append("scopeDigest does not match plan scope")
+    if plan["id"] != "RP-" + expected[:16]:
+        errors.append("id does not match plan scope")
+    if set(plan["sourceUnitRefs"]) & set(plan["requirementRefs"]):
+        errors.append("source unit and requirement IDs must be distinct")
     return errors
 
 
@@ -168,6 +172,13 @@ def issue_target_keys(plan, rules=RULES, applicability=None, case_scoped_rules=(
     unknown_rules = (scoped | exp_scoped) - known
     if unknown_rules:
         raise ValueError("unknown scoped rules: " + ",".join(sorted(unknown_rules)))
+    if scoped & exp_scoped:
+        raise ValueError("a rule cannot be both case-scoped and expectation-scoped")
+    targets = set(plan["sourceUnitRefs"] + plan["requirementRefs"])
+    for pair, value in applicability.items():
+        if (not isinstance(pair, tuple) or len(pair) != 2 or pair[0] not in targets or pair[1] not in known
+                or value not in ("applicable", "not_applicable", UNKNOWN)):
+            raise ValueError("applicability refers to an invalid target or rule")
     if (scoped or exp_scoped) and not plan["caseRefs"]:
         raise ValueError("case-scoped rules require caseRefs")
     pairs = []
@@ -214,7 +225,9 @@ def accept_model_key(key, issued):
 
 def reusable(prior, plan):
     """A prior judgement is reused only under the identical rule set and scope."""
-    return all(prior.get(k) == plan[k] for k in ("snapshotId", "profileId", "ruleSetVersion", "scopeDigest"))
+    return (isinstance(prior, dict) and isinstance(plan, dict)
+            and all(isinstance(plan.get(k), str) and bool(plan[k]) and prior.get(k) == plan[k]
+                    for k in ("snapshotId", "profileId", "ruleSetVersion", "scopeDigest")))
 
 
 # 80章 7.2: FindingCandidate の正規化。判定は候補であり、欠落の確定ではない。
@@ -371,7 +384,7 @@ def reviewer_input(role, target_key, rule_id, source_units, allowed_materials, *
     payload = {'targetKey': target_key, 'ruleId': rule_id, 'sourceUnits': units,
                'allowedMaterials': materials}
     manifest = {'role': role, 'inputKeys': sorted(payload), 'peerConclusionIncluded': False,
-                'sourceUnits': units, 'allowedMaterials': materials, 'inputDigest': digest(payload)}
+                'sourceUnits': list(units), 'allowedMaterials': list(materials), 'inputDigest': digest(payload)}
     return payload, manifest
 
 
@@ -407,7 +420,8 @@ def review_spec_text(text, *, complete=True, rules=RULES):
         if f['classification'] in _DEFINITIVE and _lacks_completion(f['ruleId'], rules):
             f = dict(f, classification='incomplete_search', requestedClassification=f['classification'],
                      determination=UNKNOWN)
-        out.append(f)
+        out.append(dict(f, confirmed=False, determination=f.get('determination',
+                        UNKNOWN if f['classification'] in ('incomplete_search', 'ambiguous') else 'candidate')))
     return out
 
 
@@ -446,12 +460,19 @@ def normalize_reviewer_finding(finding, rules=RULES):
                                and not isinstance(a.get('line'), bool) and a['line'] > 0)
             for a in anchors):
         raise ReviewError('sourceAnchorRefs must contain reference strings or line anchors')
+    scope = finding['searchScope']
+    if not isinstance(scope, (dict, list)) and scope is not None:
+        raise ReviewError('searchScope must be an object, list, or null')
+    alternatives = finding.get('alternativeInterpretations', [])
+    if not isinstance(alternatives, list) or any(_blank(v) for v in alternatives):
+        raise ReviewError('alternativeInterpretations must contain nonempty strings')
     counterexample = finding.get('counterexample')
     if counterexample is not None and (not isinstance(counterexample, dict) or any(
             _blank(counterexample.get(k)) for k in _COUNTEREXAMPLE)):
         raise ReviewError('counterexample must carry ' + ','.join(_COUNTEREXAMPLE))
     requested = cls
-    if finding['missingUnits'] or not finding['searchScope']:
+    scope_units = scope.get('units', scope.get('sourceUnitRefs')) if isinstance(scope, dict) else scope
+    if finding['missingUnits'] or not scope or scope_units == []:
         cls = 'incomplete_search'
     if cls in ('missing_candidate', 'conflict_candidate') and not finding['sourceAnchorRefs']:
         cls = 'incomplete_search'
@@ -459,7 +480,9 @@ def normalize_reviewer_finding(finding, rules=RULES):
         cls = 'ambiguous'
     if cls in _DEFINITIVE and _lacks_completion(finding['ruleId'], rules):
         cls = 'incomplete_search'
-    out = dict(finding, classification=cls, affectedRefs=sorted(set(finding['affectedRefs'])))
+    allowed = set(FINDING_KEYS) | {'counterexample', 'alternativeInterpretations', 'proposedDisposition'}
+    out = {k: v for k, v in finding.items() if k in allowed}
+    out.update(classification=cls, affectedRefs=sorted(set(finding['affectedRefs'])), confirmed=False)
     if cls != requested:
         out['requestedClassification'] = requested
     return out
@@ -508,13 +531,13 @@ def integrate(a_findings, b_findings, mechanical=(), issued_keys=None, rules=RUL
     return {'bundles': out, 'mechanicalEvidence': machine}
 
 
-def integrate_independent_reviews(plan, issued_key, source_units, allowed_materials, runs, *, mechanical=()):
+def integrate_independent_reviews(plan, issued_key, source_units, allowed_materials, runs, *, mechanical=(), rules=RULES):
     """Integrate one Core target using independently recorded A/B input manifests.
 
     A missing reviewer leaves the target pending. An empty findings list is a
     completed response only when its input manifest matches the authorized input.
     """
-    errors = validate_plan(plan)
+    errors = validate_plan(plan, rules)
     if errors:
         raise ReviewError('; '.join(errors))
     if _errors('reviewTargetKey', issued_key):
@@ -524,11 +547,14 @@ def integrate_independent_reviews(plan, issued_key, source_units, allowed_materi
             or issued_key['profileId'] != plan['profileId']
             or issued_key['targetId'] not in plan['sourceUnitRefs'] + plan['requirementRefs']
             or issued_key.get('caseRef') is not None and issued_key['caseRef'] not in plan['caseRefs']
-            or issued_key['ruleId'] not in {r['id'] for r in RULES}):
+            or issued_key['ruleId'] not in {r['id'] for r in rules}
+            or issued_key.get('expectationRef') is not None and issued_key.get('caseRef') is None):
         raise ReviewError('target key does not belong to this plan')
     units, materials = list(source_units), list(allowed_materials)
-    if (any(_blank(u) or u not in plan['sourceUnitRefs'] for u in units)
-            or len(set(units)) != len(units) or any(_blank(m) for m in materials)):
+    if (not units or not materials or any(_blank(u) or u not in plan['sourceUnitRefs'] for u in units)
+            or len(set(units)) != len(units) or any(_blank(m) for m in materials)
+            or len(set(materials)) != len(materials)
+            or issued_key['targetId'] in plan['sourceUnitRefs'] and issued_key['targetId'] not in units):
         raise ReviewError('invalid authorized review inputs')
     if not isinstance(runs, dict) or set(runs) - {'A', 'B'}:
         raise ReviewError('review runs must be keyed by A or B')
@@ -544,15 +570,30 @@ def integrate_independent_reviews(plan, issued_key, source_units, allowed_materi
         _, expected = reviewer_input(role, issued_key['keyId'], issued_key['ruleId'], units, materials)
         if run.get('manifest') != expected:
             raise ReviewError(role + ': input manifest differs from authorized independent input')
+        checked_findings = []
         for f in run['findings']:
             if (not isinstance(f, dict) or f.get('targetKey') != issued_key['keyId']
                     or f.get('ruleId') != issued_key['ruleId']):
                 raise ReviewError(role + ': finding belongs to another target')
+            f = dict(f)
+            scope = f.get('searchScope')
+            scope_units = scope.get('units', scope.get('sourceUnitRefs')) if isinstance(scope, dict) else scope
+            if scope_units is None and f.get('classification') in _DEFINITIVE:
+                # A claim of "all" does not establish which units were searched.
+                f['searchScope'] = None
+            if isinstance(scope_units, list):
+                if any(_blank(u) or u not in plan['sourceUnitRefs'] for u in scope_units):
+                    raise ReviewError(role + ': search scope outside plan')
+                if isinstance(f.get('missingUnits'), list) and all(not _blank(u) for u in f['missingUnits']):
+                    f['missingUnits'] = list(dict.fromkeys(f['missingUnits']
+                        + [u for u in scope_units if u not in units]))
+            checked_findings.append(f)
         manifests[role] = expected
-        findings[role] = run['findings']
-    result = integrate(findings['A'], findings['B'], mechanical, issued_keys=[issued_key])
-    return dict(result, manifests=manifests, pendingReviewers=pending,
-                state='partial' if pending else 'awaiting_human_review', autoApproved=False)
+        findings[role] = checked_findings
+    result = integrate(findings['A'], findings['B'], mechanical, issued_keys=[issued_key], rules=rules)
+    unretrieved = [u for u in plan['sourceUnitRefs'] if u not in units]
+    return dict(result, manifests=manifests, pendingReviewers=pending, unretrievedUnits=unretrieved,
+                state='partial' if pending or unretrieved else 'awaiting_human_review', autoApproved=False)
 
 
 RUN_KEYS = ('inputDigest', 'modelVersion', 'promptVersion', 'attempt', 'outputRef', 'diagnostics')
@@ -563,16 +604,24 @@ def run_two_stage(plan, keys, reviewer_a, reviewer_b, target_key, rule_id, sourc
     """Run A and B on the same input. Each reviewer is a callable that receives only the payload."""
     if validate_plan(plan, rules):
         raise ReviewError('plan does not match the rule library')
-    if not any(k['keyId'] == target_key and k['ruleId'] == rule_id and k['planId'] == plan['id']
-               for k in keys):
+    keys = list(keys)
+    key = next((k for k in keys if k['keyId'] == target_key and k['ruleId'] == rule_id
+                and k['planId'] == plan['id']), None)
+    if key is None:
         raise ReviewError('target key not issued for this plan: ' + str(target_key))
+    # Materialize iterators once and validate the scope before either reviewer runs.
+    source_units, allowed_materials = list(source_units), list(allowed_materials)
+    integrate_independent_reviews(plan, key, source_units, allowed_materials, {}, rules=rules)
     payload_a, manifest_a = reviewer_input('A', target_key, rule_id, source_units, allowed_materials)
     payload_b, manifest_b = reviewer_input('B', target_key, rule_id, source_units, allowed_materials)
     if manifest_a['inputDigest'] != manifest_b['inputDigest']:
         raise ReviewError('A and B inputs differ')
-    a_findings = reviewer_a(dict(payload_a))
-    b_findings = reviewer_b(dict(payload_b))
-    integration = integrate(a_findings, b_findings, issued_keys=keys, rules=rules)
+    a_findings = list(reviewer_a(payload_a))
+    b_findings = list(reviewer_b(payload_b))
+    integration = integrate_independent_reviews(plan, key, source_units, allowed_materials, {
+        'A': {'manifest': manifest_a, 'findings': list(a_findings)},
+        'B': {'manifest': manifest_b, 'findings': list(b_findings)},
+    }, rules=rules)
     return {'inputDigest': manifest_a['inputDigest'], 'manifests': [manifest_a, manifest_b],
             'integration': integration}
 
@@ -617,11 +666,20 @@ def budget_slice(keys, done, budget):
 
 def validate_finding_evidence(finding, spec):
     """Errors for a finding whose evidence is absent from the spec or whose version differs. [] means usable."""
+    if not isinstance(finding, dict) or not isinstance(spec, dict):
+        return ['finding and specification must be objects']
     errors = []
     if not spec.get('snapshotId') or finding.get('snapshotId') != spec.get('snapshotId'):
         errors.append('snapshot version mismatch')
-    lines = spec.get('text', '').splitlines()
-    for ref in finding.get('sourceAnchorRefs', []):
+    if spec.get('profileId') is not None and finding.get('profileId') != spec.get('profileId'):
+        errors.append('profile version mismatch')
+    if not isinstance(spec.get('text'), str):
+        return errors + ['specification text unavailable']
+    lines = spec['text'].splitlines()
+    refs = finding.get('sourceAnchorRefs')
+    if not isinstance(refs, list) or not refs:
+        return errors + ['source anchors unavailable']
+    for ref in refs:
         line = ref.get('line') if isinstance(ref, dict) else None
         if isinstance(line, bool) or not isinstance(line, int) or not 1 <= line <= len(lines):
             errors.append('source anchor not found: ' + repr(ref))
@@ -633,13 +691,18 @@ def validate_finding_evidence(finding, spec):
 
 def register_candidate(finding):
     """Register an AI finding as a candidate only; approval fields are never taken from the input."""
-    c = {k: v for k, v in finding.items() if k not in ('status', 'approvedBy', 'approvedAt')}
-    c.update(status='candidate', approvedBy=None, approvedAt=None, autoApproved=False)
+    c = {k: v for k, v in finding.items() if k not in (
+        'status', 'approvedBy', 'approvedAt', 'approved', 'confirmed', 'reviewState', 'reviewActor', 'autoApproved')}
+    c.update(status='candidate', approvedBy=None, approvedAt=None, autoApproved=False, confirmed=False)
+    if c.get('proposedDisposition') in ('approved', 'passed', 'accepted'):
+        c['proposedDisposition'] = 'human_review'
     return c
 
 
 def falsification_outcome(bundle, falsification_succeeded, record=None):
     """Failed falsification never rejects the candidate; it goes to human review."""
+    if not isinstance(falsification_succeeded, bool):
+        raise ReviewError('falsification outcome must be a boolean')
     if record is not None and (not isinstance(record, dict) or not record
                                or any(_blank(v) for v in record.values())):
         raise ReviewError('falsification record must have nonblank fields')
@@ -653,6 +716,8 @@ def falsification_outcome(bundle, falsification_succeeded, record=None):
 
 def review_verdict(reviewed_digest, current_digest, *, human_approved=False, revised_by_ai=False):
     """Pass requires human approval on the unchanged input; AI edits cannot create a pass."""
+    if _blank(reviewed_digest) or _blank(current_digest):
+        return 'unknown'
     if revised_by_ai or current_digest != reviewed_digest:
         return 'stale' if human_approved else 'unknown'
-    return 'passed' if human_approved else 'unknown'
+    return 'passed' if human_approved is True else 'unknown'

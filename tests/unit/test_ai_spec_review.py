@@ -352,19 +352,23 @@ class SpecTextRuleVersionTest(unittest.TestCase):
         self.assertEqual(out[0]['classification'], 'incomplete_search')
         self.assertEqual(out[0]['determination'], 'unknown')
 
-    def test_unsettled_precedence_downgraded_for_conflict_and_missing(self):
+    def test_simultaneous_priority_uses_documented_sr04(self):
         conflict = r.review_spec_text(self.CONFLICT)[0]
-        self.assertEqual(conflict['classification'], 'incomplete_search')
-        self.assertEqual(conflict['requestedClassification'], 'conflict_candidate')
-        self.assertEqual(conflict['determination'], 'unknown')
+        self.assertEqual(conflict['ruleId'], 'SR-04')
+        self.assertEqual(conflict['classification'], 'conflict_candidate')
         missing = r.review_spec_text('FIFO full時、同時のread/writeの扱いは未定。')[0]
-        self.assertEqual(missing['classification'], 'incomplete_search')
-        self.assertEqual(missing['determination'], 'unknown')
+        self.assertEqual(missing['classification'], 'missing_candidate')
+        rules = copy.deepcopy(r.RULES)
+        next(rule for rule in rules if rule['id'] == 'SR-04')['completion'] = 'unknown'
+        uncertain = r.review_spec_text(self.CONFLICT, rules=rules)[0]
+        self.assertEqual(uncertain['classification'], 'incomplete_search')
+        self.assertEqual(uncertain['requestedClassification'], 'conflict_candidate')
+        self.assertEqual(uncertain['determination'], 'unknown')
 
     def test_conflict_kept_when_precedence_rule_has_completion_criteria(self):
         rules = copy.deepcopy(r.RULES)
         for rule in rules:
-            if rule['id'] == 'AUX-PRECEDENCE':
+            if rule['id'] == 'SR-04':
                 rule['completion'] = 'docs/80 の完了条件'
         self.assertEqual(r.review_spec_text(self.CONFLICT, rules=rules)[0]['classification'],
                          'conflict_candidate')

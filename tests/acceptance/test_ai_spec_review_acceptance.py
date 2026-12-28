@@ -1,9 +1,6 @@
 """Acceptance tests for docs/80 section 5 and 7.4 (AI-80-01..04, SR-D01..D06).
 
-Expectations come from the spec text, not from implementation output. The four
-tests marked expectedFailure need a spec decision first: docs/80 gives AUX-PRECEDENCE
-no completion criteria, so its missing/conflict candidates are downgraded. They are
-not skipped; remove the marker once that decision is recorded.
+Expectations come from the spec text, not from implementation output.
 """
 import sys
 import tempfile
@@ -36,7 +33,6 @@ def missing(findings):
 
 
 class Ai80(unittest.TestCase):
-    @unittest.expectedFailure
     def test_ai_80_01_missing_full_rule_detected_and_normal_not_flagged(self):
         review = need(self, "review_spec_text")
         self.assertTrue(missing(review(SPEC_NO_FULL_RULE)))
@@ -103,20 +99,17 @@ class Ai80(unittest.TestCase):
 
 
 class SrD(unittest.TestCase):
-    @unittest.expectedFailure
     def test_sr_d01_normal_full_simultaneous_not_missing(self):
         review = need(self, "review_spec_text")
         self.assertFalse(missing(review(SPEC_WITH_RULE)))
         self.assertTrue(missing(review(SPEC_NO_FULL_RULE)))
 
-    @unittest.expectedFailure
     def test_sr_d02_isolated_fixture_gives_missing_candidate(self):
         review = need(self, "review_spec_text")
         isolated = SPEC_NO_FULL_RULE.replace("Empty状態でreadは無視する。", "Empty状態の動作は別章。")
         self.assertTrue(missing(review(isolated)))
         self.assertFalse(missing(review(SPEC_WITH_RULE)))
 
-    @unittest.expectedFailure
     def test_sr_d03_conflict_vs_duplicate(self):
         review = need(self, "review_spec_text")
         self.assertNotIn("conflict_candidate", {f["classification"] for f in review(SPEC_DUP)})

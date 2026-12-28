@@ -16,7 +16,7 @@ class ReviewContractTest(unittest.TestCase):
     def test_auxiliary_rules_have_checkable_metadata_and_are_required(self):
         proposal = review.propose_auxiliary_rule_set()
         aux = [rule for rule in proposal if rule["origin"] == "doc80-auxiliary"]
-        self.assertEqual(len(aux), 9)
+        self.assertEqual(len(aux), 10)
         for rule in aux:
             self.assertTrue(rule["requiredMaterials"])
             self.assertNotEqual(rule["methods"], ["unknown"])
