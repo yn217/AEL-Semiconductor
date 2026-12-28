@@ -115,6 +115,16 @@ class AI7904NoAutoApprove(unittest.TestCase):
         drafted = {k: {'state': 'draft'} for k in CHAPTERS}
         self.assertFalse(need('plan_completion')(plan(), drafted)['complete'])
 
+    def test_plan_complete_when_all_chapters_approved_by_designer(self):
+        approved = {k: {'state': 'approved', 'reviewActor': {'kind': 'designer', 'id': 'yn217'}} for k in CHAPTERS}
+        units = [{'id': 'u1', 'fetched': True, 'digest': 'h', 'snapshotId': 's', 'profileId': 'default'}]
+        self.assertTrue(need('plan_completion')(plan(), approved, source_units=units)['complete'])
+
+    def test_plan_incomplete_when_chapters_approved_by_ai(self):
+        approved = {k: {'state': 'approved', 'reviewActor': {'kind': 'ai', 'id': 'model'}} for k in CHAPTERS}
+        units = [{'id': 'u1', 'fetched': True, 'digest': 'h', 'snapshotId': 's', 'profileId': 'default'}]
+        self.assertFalse(need('plan_completion')(plan(), approved, source_units=units)['complete'])
+
 
 class AUTD01Chapters(unittest.TestCase):
     def test_all_nine_chapters_have_judgement(self):
@@ -124,6 +134,16 @@ class AUTD01Chapters(unittest.TestCase):
             self.assertIsInstance(v['applicable'], bool, k)
             if not v['applicable']:
                 self.assertTrue(v['reason'].strip(), k)
+
+    def test_not_applicable_chapter_records_reason(self):
+        p = dict(plan(), chapterApplicability={'interface': {'applicable': False, 'reason': '単独IP'}})
+        self.assertEqual(need('chapter_applicability')(p)['interface'],
+                         {'applicable': False, 'reason': '単独IP', 'judgementState': 'recorded'})
+
+    def test_not_applicable_without_reason_rejected(self):
+        p = dict(plan(), chapterApplicability={'interface': {'applicable': False, 'reason': ' '}})
+        with self.assertRaises(ValueError):
+            need('chapter_applicability')(p)
 
 
 class AUTD02Figure(unittest.TestCase):
