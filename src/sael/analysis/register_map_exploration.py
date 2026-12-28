@@ -133,6 +133,69 @@ def _hit(register, address):
     return base <= address < base + (register["width"] + 7) // 8
 
 
+def _bus_access(axis, register, case, structural):
+    """Evaluate an explicitly supplied, single-register write context.
+
+    The context must describe this exact register. Address and size in the
+    exploration case must agree with the bus request; no read policy is inferred.
+    """
+    from sael.core.csr_bus_write import analyze_write
+
+    context = case['busAccess']
+    if axis not in ('hit_miss', 'alignment', 'permission') or not isinstance(context, dict):
+        raise ValueError('busAccess requires a hit_miss, alignment or permission write case')
+    block, request, policy = (context.get(k) for k in ('block', 'request', 'policy'))
+    if not all(isinstance(x, dict) for x in (block, request, policy)):
+        raise ValueError('busAccess needs block, request and policy')
+    regs = block.get('registers')
+    if (not isinstance(regs, list) or len(regs) != 1 or not isinstance(regs[0], dict)
+            or not isinstance(register.get('name'), str) or not register['name']
+            or 'offsetBytes' not in register or regs[0].get('name') != register['name']
+            or regs[0].get('offsetBytes') != register['offsetBytes']
+            or regs[0].get('widthBits') != register['width'] or regs[0].get('fields') != register['fields']):
+        raise ValueError('busAccess block must describe the explored register exactly')
+    if (request.get('address') != case.get('address')
+            or ('size' in case and request.get('sizeBytes') != case['size'])
+            or ('access' in case and case['access'] != 'write')):
+        raise ValueError('busAccess request conflicts with case inputs')
+    result = analyze_write(block, request, policy)
+    if structural:
+        return {}, result
+    derived = {}
+    if result.get('response') is not None:
+        derived['response'] = result['response']
+    effects = result.get('effects')
+    old = request.get('old')
+    width = register['width']
+    if (not isinstance(effects, dict) or type(old) is not int or not 0 <= old < 1 << width):
+        return derived, result
+    fields = [f for f in register['fields'] if f.get('aliasOf') is None]
+    owned = sum(_field_bits(f) for f in fields)  # structural checks exclude overlapping canonical fields
+    if effects['status'] == 'held':
+        derived['fieldUpdate'] = {f['name']: (old & _field_bits(f)) >> f['lsb'] for f in fields}
+        derived['nonTargetBits'] = dict(mask=owned, value=old & owned)
+    elif effects['status'] == 'analyzed':
+        rows = effects['fields']
+        if all(r['next'] is not None for r in rows):
+            derived['fieldUpdate'] = {r['name']: r['next'] for r in rows}
+        size, address, enables = request['sizeBytes'], request['address'], request['byteEnable']
+        start = block['baseBytes'] + register['offsetBytes']
+        lanes = 0
+        for i in range(size):
+            if enables >> i & 1:
+                lane = address - start + i
+                if block['endianness'] == 'big':
+                    lane = width // 8 - 1 - lane
+                lanes |= 255 << (8 * lane)
+        writable = 0
+        for f in fields:
+            if f.get('access') in ('RW', 'WO', 'W1C', 'W1S'):
+                writable |= _field_bits(f)
+        untouched = owned & ~(writable & lanes)
+        derived['nonTargetBits'] = dict(mask=untouched, value=old & untouched)
+    return derived, result
+
+
 def build_case(axis, register, case, index, structural):
     if axis not in AXES:
         raise ValueError("unknown axis")
@@ -140,11 +203,19 @@ def build_case(axis, register, case, index, structural):
     if missing:
         raise ValueError(f"{axis} case needs inputs: {', '.join(missing)}")
     _check_inputs(register, case)
-    derived = _derived(axis, register, case, structural)
+    bus_result = None
+    if 'busAccess' in case:
+        derived, bus_result = _bus_access(axis, register, case, structural)
+        if not case.get('anchorRefs'):
+            derived = {}
+    else:
+        derived = _derived(axis, register, case, structural)
     given = case.get("expected", {})
     if set(given) - set(EXPECTATIONS):
         raise ValueError("unknown expectation key")
     anchors = list(case.get("anchorRefs", [])) + list(case.get("priorityAnchorRefs", []))
+    if bus_result is not None:
+        anchors += list(bus_result.get('sourceAnchors', []))
     expectations = {}
     for key in EXPECTATIONS:
         if key in given:
@@ -161,11 +232,18 @@ def build_case(axis, register, case, index, structural):
             expectations[key] = _expectation()
     inputs = {k: v for k, v in case.items() if k not in ("expected", "anchorRefs", "priorityAnchorRefs")}
     if axis == "hit_miss":
-        hit = _hit(register, case["address"])
+        if bus_result is not None:
+            start = case['busAccess']['block']['baseBytes'] + register['offsetBytes']
+            hit = start <= case['address'] < start + (register['width'] + 7) // 8
+        else:
+            hit = _hit(register, case["address"])
         if hit is not None:
             inputs["hit"] = hit
-    return dict(id=f"CSR-{axis}-{index}", axis=axis, status="draft", behaviorVerified=False,
-                inputs=inputs, unownedMask=_unowned_mask(register), expectations=expectations)
+    result = dict(id=f"CSR-{axis}-{index}", axis=axis, status="draft", behaviorVerified=False,
+                  inputs=inputs, unownedMask=_unowned_mask(register), expectations=expectations)
+    if bus_result is not None:
+        result['busAccessResult'] = bus_result
+    return result
 
 
 def _missing_sides(axis, built):
