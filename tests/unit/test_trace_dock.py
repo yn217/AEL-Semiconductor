@@ -68,6 +68,17 @@ class TraceDockTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.index.trace_dock_page("REQ", query="x" * 129)
 
+    def test_reason_search_and_empty_page_keep_state_counts(self):
+        rows = list(self.index.records.values())
+        rows = [dict(row, rationale='Unique acceptance justification') if row['id'] == 'TR-204' else row
+                for row in rows]
+        index = BrowseIndex(rows)
+        page = index.trace_dock_page('REQ', 0, 'stale', 'justification')
+        self.assertEqual((page['total'], page['items'][0]['trace']['id']), (1, 'TR-204'))
+        empty = index.trace_dock_page('REQ', 0, 'approved', 'justification')
+        self.assertEqual((empty['total'], empty['counts']['stale'], empty['counts']['all']), (0, 1, 1))
+        self.assertEqual(index.trace_dock_page('REQ', 1000, 'stale', 'justification')['counts'], page['counts'])
+
     def test_search_filters_before_paging_and_combines_with_state(self):
         for query in ('RTL.SV', 'guard', 'ANC', 'TR-'):
             first = self.index.trace_dock_page('REQ', 0, 'stale', query)

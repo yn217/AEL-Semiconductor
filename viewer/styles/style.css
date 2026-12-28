@@ -248,6 +248,8 @@ article button,#links button{font:12px Consolas,monospace;margin:3px 3px 3px 0}
 #related-stepper small{color:var(--dim)}
 .source-location-jump{align-self:flex-start;margin:3px 10px;font-size:12px;flex-shrink:0}
 .source-location-jump[hidden]{display:none}
+.spec-range-navigation[hidden]{display:none}
+.spec-range-navigation:not([hidden]){display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:4px;padding:4px}
 .source-caret-status{font-variant-numeric:tabular-nums;flex:0 0 auto;white-space:nowrap}
 .source-caret-status[hidden]{display:none}
 .linked-column-panel{flex-shrink:0;max-height:110px;overflow:auto;padding:5px 10px;border-bottom:1px solid var(--line)}

@@ -27,6 +27,7 @@ def main():
                 page.goto(url)
                 page.locator('#jump option[value="REQ-FIFO-003"]').wait_for(state='attached')
                 page.locator('#jump').select_option('REQ-FIFO-003')
+                expect(page.get_by_role('navigation', name='関連仕様範囲の移動')).to_be_hidden()
                 page.get_by_role('button', name='関連仕様ファイル', exact=True).click()
                 dialog = page.get_by_role('dialog', name='関連仕様ファイル')
                 dialog.get_by_role('button', name='範囲一覧').first.click()

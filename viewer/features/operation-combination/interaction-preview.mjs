@@ -91,9 +91,15 @@ function interactionCsvRow(row,includeStatus){
     .map(formatDecisionCsvCell).join(',')
 }
 export function crossDomainMarker(c){return c.crossDomain?' · 別domain・時刻未展開':''}
-export function interactionExport(cases,kind,gapsOnly,truncated=false,includeStatus=false){
+// Export the same population as the current pair or multi-operation list.
+export function interactionExportScope({pair,kind,multiOps=null}){
+  if(multiOps!==null)return {params:{multi:'1',...(multiOps.length?{ops:multiOps.join(',')}:{})},label:'3動作以上'}
+  if(pair)return {params:{left:pair[0],right:pair[1],relation:kind},label:pair[0]+' / '+pair[1]+' · '+(relationLabels[kind]||kind)}
+  return {params:{},label:'全動作の候補'}
+}
+export function interactionExport(cases,kind,gapsOnly,truncated=false,includeStatus=false,scope=null){
   const rows=cases.map(c=>interactionExportRow(c,includeStatus))
-  if(kind==='json')return JSON.stringify({gapsOnly,verified:false,truncated,count:rows.length,cases:rows},null,2)+'\n'
+  if(kind==='json')return JSON.stringify({gapsOnly,verified:false,truncated,...(scope?{scope}:{}),count:rows.length,cases:rows},null,2)+'\n'
   const lines=[['case_id','title','specification_gaps',...(includeStatus?['specification_state','plan_state','execution_state']:[])].map(formatDecisionCsvCell).join(',')]
   for(const r of rows)lines.push(interactionCsvRow(r,includeStatus))
   if(truncated)lines.push(['(truncated)','出力は上限で打ち切られています','',...(includeStatus?['','','']:[])].map(formatDecisionCsvCell).join(','))
@@ -101,11 +107,12 @@ export function interactionExport(cases,kind,gapsOnly,truncated=false,includeSta
 }
 
 // Stream immutable, filtered pages without retaining the complete result.
-export async function streamInteractionExport(fetchPage,write,kind,gapsOnly,signal,progress=()=>{},includeStatus=false){
+export async function streamInteractionExport(fetchPage,write,kind,gapsOnly,signal,progress=()=>{},includeStatus=false,scope=null){
   const check=()=>{if(signal.aborted)throw Error('出力を中止しました。')}
   let cursor=0,total=null,count=0
   check()
-  await write(kind==='json'?' {"gapsOnly":'+JSON.stringify(gapsOnly)+',"verified":false,"truncated":false,"cases":[':
+  await write(kind==='json'?' {"gapsOnly":'+JSON.stringify(gapsOnly)+',"verified":false,"truncated":false,'+
+    (scope?'"scope":'+JSON.stringify(scope)+',':'')+'"cases":[':
     interactionExport([], 'csv', gapsOnly,false,includeStatus))
   while(true){
     check()
@@ -273,7 +280,7 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
     <div data-kind-tabs role="group" aria-label="時間関係"></div>
     <label><input type="checkbox" data-gaps> 仕様不足のある候補のみ</label>
     <label>実行状態 <select data-execution>${executionOptions()}</select></label>
-    <button data-export-csv>CSV 出力</button><button data-export-json>JSON 出力</button>
+    <span data-export-scope></span><button data-export-csv>CSV 出力</button><button data-export-json>JSON 出力</button>
     <button data-export-cancel hidden>出力を中止</button>
     <label><input type="checkbox" data-draft-view> 保存候補を表示</label><p role="status"></p>
     <details><summary>修正案の一括レビュー</summary><section data-bundle-items></section>
@@ -490,10 +497,12 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
       }
       el('matrix').append(table)
       if(selectedPair&&!data.cells.some(c=>isSelectedRelationPair(selectedPair,c.left,c.right,kind)))selectedPair=null
+      showExportScope()
       if(selectedPair)return cases(...selectedPair,0)
     }catch(error){fail(error,signal)}
   }
   async function cases(left,right,start){
+    showExportScope()
     const signal=begin()
     for(const cell of el('matrix').querySelectorAll('button[data-left]'))
       cell.setAttribute('aria-pressed',String(isSelectedRelationPair([left,right],cell.dataset.left,cell.dataset.right,kind)))
@@ -506,10 +515,15 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
       if(data.next!==null)list.append(action('次の候補',()=>cases(left,right,data.next)))
     }catch(error){fail(error,signal)}
   }
-  let multiMode=false
+  let multiMode=false, multiSelection=[]
+  function showExportScope(){
+    el('export-scope').textContent='出力範囲 · '+interactionExportScope({pair:selectedPair,kind,
+      multiOps:multiMode?multiSelection:null}).label
+  }
   async function multiCases(ops,start=0){
     const signal=begin()
-    selectedPair=null;multiMode=true
+    selectedPair=null;multiMode=true;multiSelection=[...ops]
+    showExportScope()
     el('cases').replaceChildren();el('timeline').replaceChildren();el('detail').replaceChildren()
     try{
       const data=await get({multi:'1',start:String(start),size:'20',...(ops.length?{ops:ops.join(',')}:{ }),
@@ -949,14 +963,15 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
     exportController?.abort()
     const active=exportController=new AbortController(), signal=active.signal
     const gaps=gapsOnly, draft=el('draft-view').checked?draftRevision:null, execution=el('execution').value
+    const scope=interactionExportScope({pair:selectedPair,kind,multiOps:multiMode?multiSelection:null})
     let expectedDigest=digest, writable=null
     el('export-csv').disabled=el('export-json').disabled=true
     el('export-cancel').hidden=false
-    status.textContent='出力を準備中…'
+    status.textContent=scope.label+' · 出力を準備中…'
     try{
       const fetchPage=async(start,size)=>{
         const query=new URLSearchParams({snapshot:snapshot.snapshotId,start:String(start),size:String(size),
-          ...(gaps?{gaps:'1'}:{}),...(draft?{draft:String(draft)}:{}),...(execution?{execution}:{})})
+          ...scope.params,...(gaps?{gaps:'1'}:{}),...(draft?{draft:String(draft)}:{}),...(execution?{execution}:{})})
         const response=await request('/api/v1/interaction-preview?'+query,{signal,
           headers:{'X-SAEL-Session':snapshot.session||''}})
         if(!response.ok)throw Error('出力ページを取得できません。')
@@ -973,10 +988,10 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
         if(signal.aborted)return
         writable=await handle.createWritable()
         const result=await streamInteractionExport(fetchPage,chunk=>writable.write(chunk),type,gaps,signal,
-          ({count,total})=>{status.textContent='出力中 · '+count+' / '+total+' 件'},Boolean(execution))
+          ({count,total})=>{status.textContent=scope.label+' · 出力中 · '+count+' / '+total+' 件'},Boolean(execution),scope.params)
         if(signal.aborted)throw Error('出力を中止しました。')
         await writable.close();writable=null
-        status.textContent=result.count+' 件を出力しました。'
+        status.textContent=scope.label+' · '+result.count+' 件を出力しました。'
         return
       }
       const all=[]
@@ -990,11 +1005,11 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
         if(page===19){truncated=true;status.textContent='上限（2,000件）で打ち切りました。出力は不完全です。'}
       }
       if(signal.aborted)return
-      const text=interactionExport(all,type,gaps,truncated,Boolean(execution))
+      const text=interactionExport(all,type,gaps,truncated,Boolean(execution),scope.params)
       const url=URL.createObjectURL(new Blob([text],{type:type==='json'?'application/json':'text/csv;charset=utf-8'}))
       const a=document.createElement('a');a.href=url;a.download='interaction-cases.'+type;a.click()
       setTimeout(()=>URL.revokeObjectURL(url),1000)
-      if(!status.textContent.includes('不完全'))status.textContent=all.length+' 件を出力しました。'
+      if(!status.textContent.includes('不完全'))status.textContent=scope.label+' · '+all.length+' 件を出力しました。'
     }catch(error){
       if(writable){try{await writable.abort()}catch{}}
       if(!signal.aborted&&error.name!=='AbortError')status.textContent=error.message

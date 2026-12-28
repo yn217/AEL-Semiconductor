@@ -52,7 +52,7 @@ export function setupTraceDock({loadPage,loadSources,loadEvidence,jump,review}){
       event.preventDefault();changeTab(next,true)
     }
   }
-  const label={approved:'承認済み',proposed:'候補',stale:'失効',rejected:'却下'}
+  const label={approved:'承認済み',proposed:'候補',reproposed:'再候補',deferred:'保留',stale:'失効',rejected:'却下'}
   // Counts cover the complete matching result, including rows outside the current page.
   const statusLinks=document.createElement('div')
   statusLinks.className='trace-status-links'
@@ -78,7 +78,8 @@ export function setupTraceDock({loadPage,loadSources,loadEvidence,jump,review}){
       (span?' · L'+span.startLine+':'+span.startColumn+'–'+span.endLine+':'+span.endColumn:''))
     target.disabled=!item.anchor?.valid||!span
     target.onclick=()=>jump(item.anchor,{id:item.owner})
-    detail.append(target,node('p',item.trace.rationale||'理由は未登録です。'))
+    detail.append(target,node('p','役割 · '+(item.ref.role||'未登録')),
+      node('p','関連付け理由 · '+(item.trace.rationale?.trim()||'未登録')))
     const metadata=node('details','')
     metadata.append(node('summary','関連付けの情報'),
       node('p',(item.trace.from?.id||item.owner)+' → '+(item.trace.to?.id||'未登録')+

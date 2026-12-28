@@ -1362,7 +1362,7 @@ class BrowseIndex:
                         for ref_index, ref in enumerate(trace["anchors"]):
                             anchor = self.anchors.get(ref["anchorId"], {})
                             artifact = self.records.get(anchor.get("artifact"), {})
-                            fields = (owner, trace["id"], ref.get("role"), ref["anchorId"],
+                            fields = (owner, trace["id"], trace.get("rationale"), trace.get("relation"), ref.get("role"), ref["anchorId"],
                                       artifact.get("id"), artifact.get("path"))
                             if any(query in str(field).casefold() for field in fields if field is not None):
                                 selected_refs.append(ref_index)
@@ -1412,7 +1412,7 @@ class BrowseIndex:
             page = cursor["pages"].get(start)
             if page is None:
                 if start >= total:
-                    return dict(items=[], total=total, offset=start)
+                    return dict(items=[], total=total, offset=start, counts=dict(index["counts"]))
                 if cursor["iterator"] is None or start < cursor["position"] or start - cursor["position"] >= DOCK_CHECKPOINT_STRIDE:
                     checkpoint = start // DOCK_CHECKPOINT_STRIDE
                     cursor.update(iterator=entries(index["points"][state][checkpoint]),

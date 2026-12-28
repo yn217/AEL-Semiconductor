@@ -53,6 +53,17 @@ class GapJournalTest(unittest.TestCase):
         self.assertEqual([(e['applied'], e['reviewAfter']) for e in self.journal.history('G')],
                          [(False, 'candidate'), (True, 'confirmed')])
 
+    def test_retry_after_later_action_returns_current_head_without_rewriting_history(self):
+        first = self.action('A')
+        self.submit(first, True)
+        later = dict(self.action('B'), previousActionId='A', action='accept_risk')
+        current, applied = self.submit(later, True)
+        self.assertTrue(applied)
+        history = self.journal.history('G')
+        self.assertEqual(self.submit(first, False), (current, True))
+        self.assertEqual(self.journal.read('G').head, 'B')
+        self.assertEqual(self.journal.history('G'), history)
+
     def test_history_is_rebuilt_from_rows_stored_before_the_log(self):
         self.submit(self.action('A'), True)
         with closing(sqlite3.connect(self.path)) as db, db:

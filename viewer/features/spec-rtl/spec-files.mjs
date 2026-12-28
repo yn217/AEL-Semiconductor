@@ -40,6 +40,7 @@ export function setupSpecFiles({button,endpoint,locationsEndpoint,getOwner,choos
   let controller=null,owner=null,start=0,query='',selectedFile=null,fileOffset=0
   let cursor=null,neighborRequest=null
   const navigation=document.createElement('nav'),previous=document.createElement('button'),next=document.createElement('button')
+  navigation.className='spec-range-navigation'
   const position=document.createElement('small')
   navigation.setAttribute('aria-label','関連仕様範囲の移動');navigation.hidden=true
   position.setAttribute('aria-live','polite');position.setAttribute('aria-atomic','true')

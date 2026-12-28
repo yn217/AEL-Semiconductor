@@ -247,7 +247,9 @@ class GapJournal:
                     if not state or (state.revision, state.digest) != (
                             action['gapRevision'], action['gapDigest']):
                         raise GapConflict('Action belongs to an older gap version')
-                    return _state(prior[2]), True
+                    # A later action may already have advanced the head. A retry
+                    # acknowledges the original action without returning stale UI state.
+                    return state, True
             row = db.execute('SELECT state FROM gap_state WHERE gap_id=?', (action['gapRef'],)).fetchone()
             if not row:
                 raise KeyError(action['gapRef'])
