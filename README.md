@@ -235,6 +235,7 @@ FIFO fixture の固定レビューキュー、原文抜粋、判断 Draft を実
 | `specifications/` | [機能別仕様索引](specifications/INDEX.md)。旧 `docs/` パスは互換用に維持 |
 
 全体回帰: `python tools/regression_suite.py --report regression.json`。CIは `.github/workflows/regression.yml`(ubuntu/windows)。前提が無い工程は `not-run` と理由を記録し、合格とは扱わない。
+レポートには基準 SHA、HEAD、追跡済み差分を記録する。対象を絞る場合は `--stage ID`、基準を指定する場合は `--baseline SHA` を使用する。移行手順と限定実行結果は [移行ガイド](inventory/MIGRATION-GUIDE.md) を参照する。
 
 ## GUIプロトタイプ
 
