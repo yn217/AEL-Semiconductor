@@ -1,9 +1,11 @@
 import {signalEventWindow} from '../features/waveform/waveform-values.mjs'
+import {yieldToEventLoop} from '../services/cooperative-yield.mjs'
 
 // Signal objects belong to a single immutable API response. Keep a small LRU
 // of viewports so reversing a pan does not rescan a dense trace.
 export function createWaveRenderCache(){
   const entries=new WeakMap()
+  const pending=new WeakMap()
   const blockCaches=new WeakMap(), blockSize=256
   function* indexedTransitions(signal,window,start,end,width){
     let cache=blockCaches.get(signal)
@@ -28,7 +30,7 @@ export function createWaveRenderCache(){
     }
     if(window.cutoffEvent)yield [String(signal.validBefore),null]
   }
-  return (signal,start,end,width)=>{
+  function render(signal,start,end,width){
     let recent=entries.get(signal)
     if(!recent){recent=[];entries.set(signal,recent)}
     const hit=recent.findIndex(e=>e.start===start&&e.end===end&&e.width===width)
@@ -49,6 +51,37 @@ export function createWaveRenderCache(){
     if(recent.length>3)recent.pop()
     return entry
   }
+  // Dense first-time windows are reduced cooperatively. A newer viewport
+  // supersedes the old job without publishing its partial buckets.
+  render.tryRender=(signal,start,end,width,onReady)=>{
+    const old=pending.get(signal)
+    if(old&&(old.start!==start||old.end!==end||old.width!==width))pending.delete(signal)
+    const recent=entries.get(signal)||[]
+    if(recent.some(e=>e.start===start&&e.end===end&&e.width===width))return render(signal,start,end,width)
+    const window=signalEventWindow(signal,start,end)
+    if(window.count<=8192||end<=start||width<1)return render(signal,start,end,width)
+    if(pending.has(signal))return null
+    const job={start,end,width};pending.set(signal,job)
+    async function prepare(){
+      const work=aggregatePixelSteps(window.initial,indexedTransitions(signal,window,start,end,width),start,end,width)
+      await yieldToEventLoop()
+      let step
+      do{
+        if(pending.get(signal)!==job)return
+        step=work.next()
+        if(!step.done)await yieldToEventLoop()
+      }while(!step.done)
+      if(pending.get(signal)!==job)return
+      let cache=entries.get(signal)
+      if(!cache){cache=[];entries.set(signal,cache)}
+      cache.unshift({start,end,width,window,events:[[String(start),window.initial]],buckets:step.value})
+      if(cache.length>3)cache.pop()
+      pending.delete(signal);onReady?.()
+    }
+    prepare().catch(()=>{if(pending.get(signal)===job){pending.delete(signal);onReady?.(true)}})
+    return null
+  }
+  return render
 }
 
 // Summarize transitions sharing a screen pixel. Times remain integer ticks.
@@ -58,6 +91,13 @@ export function wavePixels(events,start,end,width){
 }
 
 function aggregatePixels(initial,transitions,start,end,width){
+  const work=aggregatePixelSteps(initial,transitions,start,end,width)
+  let step
+  do{step=work.next()}while(!step.done)
+  return step.value
+}
+
+function* aggregatePixelSteps(initial,transitions,start,end,width){
   if(end<=start||width<1)return []
   const pixels=Math.floor(width), pixelScale=BigInt(pixels), span=end-start, buckets=[]
   let previous=initial
@@ -80,7 +120,10 @@ function aggregatePixels(initial,transitions,start,end,width){
     if(bucket.min===null||less(bits,bucket.min))bucket.min=bits
     if(bucket.max===null||less(bucket.max,bits))bucket.max=bits
   }
+  let processed=0
   for(const item of transitions){
+    processed+=Array.isArray(item)?1:256
+    if(processed>=2048){processed=0;yield}
     const [time,value]=Array.isArray(item)?item:[item.tick,null]
     const tick=BigInt(time)
     if(tick<start){previous=value;continue}

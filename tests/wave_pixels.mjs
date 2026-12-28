@@ -55,4 +55,14 @@ for(const [start,end,width] of [[0n,2300n,2],[10n,2200n,3],[128n,1024n,1],[200n,
   assert.deepEqual(indexed(denseSignal,start,end,width).buckets,
     wavePixels(signalEvents(denseSignal,start,end),start,end,width))
 }
+const huge={initial:'0',changes:Array.from({length:20000},(_,i)=>[String(i),String(i%2)])}
+const asyncRender=createWaveRenderCache()
+let obsolete=false
+assert.equal(asyncRender.tryRender(huge,0n,20000n,10,()=>{obsolete=true}),null)
+await new Promise((resolve,reject)=>{
+  assert.equal(asyncRender.tryRender(huge,1n,20000n,10,failed=>failed?reject(Error('aggregation failed')):resolve()),null)
+})
+assert.equal(obsolete,false)
+assert.deepEqual(asyncRender.tryRender(huge,1n,20000n,10).buckets,
+  wavePixels(signalEvents(huge,1n,20000n),1n,20000n,10))
 console.log('Wave pixel aggregation: PASS')

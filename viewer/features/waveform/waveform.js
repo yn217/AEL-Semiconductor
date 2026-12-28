@@ -54,6 +54,7 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
   const canvas=panel.querySelector('canvas'), ctx=canvas.getContext('2d')
   let cursorGeometry=null, paintedViewport=null, scrollFrame=null, linksWave=null
   const renderSignal=createWaveRenderCache()
+  let denseRedraw=null
   const cursorValue=createWaveCursorReader(), formattedValues=new WeakMap()
   const cursorTick=document.createElement('span'), cursorValues=document.createElement('span')
   let cursorSummary=null, cursorWave=null, summarySignal=null, activeSignal=null, signalOptionsKey=''
@@ -331,7 +332,17 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
       }
       const y=26+i*lane
       ctx.fillStyle='#dceaf2';ctx.fillText(signal.name.slice(-24),5,y+20)
-      const {events,buckets}=renderSignal(signal,start,end,width-label-12)
+      const drawingWave=wave
+      const painted=renderSignal.tryRender(signal,start,end,width-label-12,failed=>{
+        if(wave!==drawingWave||!panel.open)return
+        if(failed){$('status').textContent='波形集約に失敗しました。';return}
+        if(denseRedraw===null)denseRedraw=requestAnimationFrame(()=>{denseRedraw=null;draw(true)})
+      })
+      if(!painted){
+        ctx.fillStyle='#83929c';ctx.fillText('波形を集約中…',label,y+20)
+        continue
+      }
+      const {events,buckets}=painted
       if(buckets){
         let from=label, value=events[0][1]
         const segment=(left,right,v)=>{
