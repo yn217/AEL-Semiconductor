@@ -345,6 +345,32 @@ export function highlightLinesInWindow(index,first,last){
         i+=4
       }
     }
+  }else if(index.visibleSingle){
+    // Highlight indexes contain sorted, disjoint spans. Only the last span
+    // starting on a line can extend beyond it, even for a dense source line.
+    const items=index.items
+    let lo=0,hi=items.length
+    while(lo<hi){
+      const mid=(lo+hi)>>>1
+      if(items[mid].snapshot.span.endLine<first)lo=mid+1
+      else hi=mid
+    }
+    for(let i=lo;i<items.length;){
+      const line=items[i].snapshot.span.startLine
+      if(line>last)break
+      let left=i+1
+      if(left<items.length&&items[left].snapshot.span.startLine===line){
+        let right=items.length
+        while(left<right){
+          const mid=(left+right)>>>1
+          if(items[mid].snapshot.span.startLine<=line)left=mid+1
+          else right=mid
+        }
+      }
+      const span=items[left-1].snapshot.span
+      add(line,span.endLine-Number(span.endLine>line&&span.endColumn===1))
+      i=left
+    }
   }else{
     let lo=0,hi=index.items.length
     while(lo<hi){

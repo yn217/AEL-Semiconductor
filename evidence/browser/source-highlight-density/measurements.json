@@ -1,0 +1,22 @@
+[
+  {
+    "reads": 2600,
+    "lines": [
+      4,
+      5,
+      6
+    ],
+    "elapsedMs": 3.1999998092651367,
+    "iterations": 100
+  },
+  {
+    "reads": 2600,
+    "lines": [
+      4,
+      5,
+      6
+    ],
+    "elapsedMs": 4.5,
+    "iterations": 100
+  }
+]
