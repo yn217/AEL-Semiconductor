@@ -971,6 +971,7 @@ include viewer/rendering/sv-lex-jobs.mjs
 include viewer/rendering/sv-lex.mjs
 include viewer/rendering/sv-outline.mjs
 include viewer/rendering/trace-edges.mjs
+include viewer/rendering/trace-scroll-geometry.mjs
 include viewer/rendering/trace-viewport.mjs
 include viewer/rendering/wave-pixels.mjs
 include viewer/services/artifact-catalog.mjs
