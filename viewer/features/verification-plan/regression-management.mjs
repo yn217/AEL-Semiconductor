@@ -1,9 +1,11 @@
 const EXEC=['queued','running','completed','infra_error','timeout','canceled','not_run']
-const SECRET_KEY=/(token|secret|password|passwd|apikey|api_key|credential|auth)/i
-const SECRET_WORD='(?:token|secret|password|passwd|api[-_]?key|credential|auth)'
+const SECRET_KEY=/(token|secret|password|passwd|apikey|api_key|credential|auth|access[-_]?key)/i
+const SECRET_WORD='(?:token|secret|password|passwd|api[-_]?key|credential|auth|access[-_]?key)'
 const SECRET_ARG=new RegExp(`^([+-]{1,2}[^=\\s]*${SECRET_WORD}[^=\\s]*)(=(.*))?$`,'i')
 const SECRET_KV=new RegExp(`^([^=\\s:]*${SECRET_WORD}[^=\\s:]*)=(.*)$`,'i')
-const SECRET_HEADER=/^((?:proxy-)?authorization|cookie|x-api-key)\s*:/i
+const SECRET_HEADER_VALUE=/((?:proxy-)?authorization|cookie|x-api-key)(\s*:\s*)[\s\S]*$/i
+const SECRET_URL_USERINFO=/(\/\/[^\/\s:@]+:)[^\/\s@]+@/g
+const TIMESTAMP=/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})$/
 
 export const targetKey=a=>[a.testRef,a.profileId,a.seed].map(v=>v==null?'unknown':String(v)).join('|')
 
@@ -30,6 +32,13 @@ export function verdict(a){
   return a.exitCode===0?'pass':'unknown'
 }
 
+export function startMillis(a){
+  const s=a?.start
+  if(typeof s!=='string'||!TIMESTAMP.test(s))return null
+  const t=Date.parse(s)
+  return Number.isNaN(t)?null:t
+}
+
 export function buildBatchView(batch){
   const rows=new Map()
   for(const a of batch?.attempts||[]){
@@ -42,11 +51,14 @@ export function buildBatchView(batch){
     if(!rows.has(k))rows.set(k,{key:k,testRef:t.testRef,profileId:t.profileId,seed:t.seed,attempts:[]})
   }
   const out=[...rows.values()].map(r=>{
-    const attempts=[...r.attempts].sort((x,y)=>String(x.start).localeCompare(String(y.start)))
+    const times=r.attempts.map(startMillis)
+    const known=times.every(t=>t!==null)
+    const newest=known?Math.max(...times):null
+    const ordered=known&&times.filter(t=>t===newest).length===1
+    const attempts=known?[...r.attempts].sort((x,y)=>startMillis(x)-startMillis(y)):[...r.attempts]
     const history=attempts.map(a=>({attemptId:a.attemptId,runId:a.runId??null,retryOf:a.retryOf??null,
       executionStatus:executionStatus(a),verdict:verdict(a),start:a.start??null,end:a.end??null}))
     const latest=attempts[attempts.length-1]
-    const ordered=attempts.every(a=>typeof a.start==='string'&&a.start.length>0)
     const firstFail=history.find(h=>h.verdict==='fail')||null
     return {...r,attempts,history,latestAttemptId:latest&&ordered?latest.attemptId:null,
       latestVerdict:!latest?'not_run':ordered?verdict(latest):'unknown',firstFailAttemptId:firstFail?.attemptId??null}
@@ -137,10 +149,10 @@ export function reproCommand(attempt){
   if(!c||!Array.isArray(c.argv))return {available:false,reason:'command unavailable'}
   const argv=[];let hide=false
   for(const raw of c.argv){
-    const s=String(raw)
     if(hide){argv.push('***');hide=false;continue}
+    const s=String(raw).replace(SECRET_URL_USERINFO,'$1***@')
     const m=SECRET_ARG.exec(s),kv=SECRET_KV.exec(s)
-    if(SECRET_HEADER.test(s))argv.push(s.replace(/:.*$/,': ***'))
+    if(SECRET_HEADER_VALUE.test(s))argv.push(s.replace(SECRET_HEADER_VALUE,'$1$2***'))
     else if(m){
       if(m[2]!==undefined)argv.push(m[1]+'=***')
       else{argv.push(s);hide=true}
