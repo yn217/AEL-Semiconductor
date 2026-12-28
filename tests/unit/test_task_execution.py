@@ -27,7 +27,7 @@ class TaskExecutionTests(unittest.TestCase):
         plan = TaskRouter(large_context_threshold=1, envelope_reserve=0).plan(
             task, [provider], external_send_enabled=True)
         state = self.make_state(provider, SimpleNamespace(provider_id="ASTRA", model_id="A", is_local=False))
-        model = SimpleNamespace(config={"projectId": task.project_id}, snapshot_id="snap", profile="default", sources={})
+        model = SimpleNamespace(config={"projectId": task.project_id}, snapshot_id="snap", profile="default", sources={}, root=ROOT / "examples/sync_fifo")
         state.versions = (model,)
         self.assertTrue(state.task_slots.acquire(blocking=False))
         state.task_jobs["JOB"] = dict(jobId="JOB", taskId=task.task_id, snapshotId="snap", profileId="default",
@@ -59,7 +59,7 @@ class TaskExecutionTests(unittest.TestCase):
             task_cache=Path(temporary.name) / "jobs.sqlite", task_providers=(astra, other),
             task_adapters=adapters, external_send_enabled=True))
         model = SimpleNamespace(config={"projectId": task.project_id}, snapshot_id="snap",
-                                profile="default", sources={})
+                                profile="default", sources={}, root=ROOT / "examples/sync_fifo")
         state.versions = (model,)
         self.assertTrue(state.task_slots.acquire(blocking=False))
         state.task_jobs["JOB"] = dict(jobId="JOB", taskId=task.task_id, snapshotId="snap",
@@ -111,7 +111,7 @@ class TaskExecutionTests(unittest.TestCase):
             task_cache=Path(temporary.name) / "jobs.sqlite", task_providers=(astra, other),
             task_adapters=adapters, external_send_enabled=True))
         model = SimpleNamespace(config={"projectId": task.project_id}, snapshot_id="snap",
-                                profile="default", sources={})
+                                profile="default", sources={}, root=ROOT / "examples/sync_fifo")
         state.versions = (model,)
         self.assertTrue(state.task_slots.acquire(blocking=False))
         state.task_jobs["JOB-FAIR"] = dict(jobId="JOB-FAIR", taskId=task.task_id, snapshotId="snap",
@@ -146,7 +146,7 @@ class TaskExecutionTests(unittest.TestCase):
             profileId="default", state="queued", completedUnits=0, totalUnits=4,
             message="queued", data=None, diagnostics=[], _task=task, _plan=plan,
             _model=SimpleNamespace(config={"projectId": task.project_id}, snapshot_id="snap",
-                                   profile="default", sources={}), _finishedAssignments=set(), _cancelRequested=False)
+                                   profile="default", sources={}, root=ROOT / "examples/sync_fifo"), _finishedAssignments=set(), _cancelRequested=False)
         state.versions = (state.task_jobs["JOB"]["_model"],)
         all_started, release, lock = Event(), Event(), Lock()
         count = 0
@@ -279,7 +279,7 @@ class TaskExecutionTests(unittest.TestCase):
             task, [provider], external_send_enabled=True)
         adapter = SimpleNamespace(provider_id="ASTRA", model_id=provider.model_id, is_local=False)
         state = self.make_state(provider, adapter)
-        model = SimpleNamespace(config={"projectId": task.project_id}, snapshot_id="snap", profile="default", sources={})
+        model = SimpleNamespace(config={"projectId": task.project_id}, snapshot_id="snap", profile="default", sources={}, root=ROOT / "examples/sync_fifo")
         state.versions = (model,)
         self.assertTrue(state.task_slots.acquire(blocking=False))
         state.task_jobs["JOB-FAILURES"] = dict(jobId="JOB-FAILURES", taskId=task.task_id,
@@ -347,7 +347,7 @@ class TaskExecutionTests(unittest.TestCase):
                     active -= 1
 
         model = SimpleNamespace(config={"projectId": task.project_id}, snapshot_id=task.snapshot_id,
-                                profile=task.profile_id, sources={})
+                                profile=task.profile_id, sources={}, root=ROOT / "examples/sync_fifo")
         state.versions = (model,)
         with patch.object(serve.task_router, "execute_assignment", side_effect=execute):
             state.task_jobs["JOB-PARALLEL"].update(_task=task, _plan=plan, _model=model,
@@ -419,7 +419,7 @@ class TaskExecutionTests(unittest.TestCase):
         state.versions = (SimpleNamespace(snapshot_id="snap"),)
         self.assertTrue(state.task_slots.acquire(blocking=False))
         model = SimpleNamespace(config={"projectId": task.project_id}, snapshot_id="snap",
-                                profile="default", sources={})
+                                profile="default", sources={}, root=ROOT / "examples/sync_fifo")
         state.task_jobs["JOB-RESUME"] = {"jobId": "JOB-RESUME", "taskId": task.task_id,
             "snapshotId": "snap", "profileId": "default", "state": "queued", "completedUnits": 0,
             "totalUnits": 6, "message": "queued", "data": None, "diagnostics": [],
@@ -481,7 +481,7 @@ class TaskExecutionTests(unittest.TestCase):
             task, [provider], external_send_enabled=True)
         adapter = SimpleNamespace(provider_id="ASTRA", model_id=provider.model_id, is_local=False)
         model = SimpleNamespace(config={"projectId": task.project_id}, snapshot_id="snap",
-                                profile="default", sources={})
+                                profile="default", sources={}, root=ROOT / "examples/sync_fifo")
         with TemporaryDirectory() as temporary:
             server = SimpleNamespace(project=ROOT / "examples/sync_fifo", task_cache=Path(temporary) / "jobs.sqlite",
                 task_providers=(provider,), task_adapters={"ASTRA": adapter}, external_send_enabled=True)
@@ -522,7 +522,7 @@ class TaskExecutionTests(unittest.TestCase):
             task, [provider], external_send_enabled=True)
         adapter = SimpleNamespace(provider_id="ASTRA", model_id=provider.model_id, is_local=False)
         model = SimpleNamespace(config={"projectId": task.project_id}, snapshot_id="snap",
-                                profile="default", sources={})
+                                profile="default", sources={}, root=ROOT / "examples/sync_fifo")
         with TemporaryDirectory() as temporary:
             cache = Path(temporary) / "task-jobs.sqlite"
             first = serve.State(SimpleNamespace(project=ROOT / "examples/sync_fifo", task_cache=cache,
@@ -590,7 +590,7 @@ class TaskExecutionTests(unittest.TestCase):
         state.versions = (SimpleNamespace(snapshot_id="snap"),)
         self.assertTrue(state.task_slots.acquire(blocking=False))
         model = SimpleNamespace(config={"projectId": task.project_id}, snapshot_id="snap",
-                                profile="default", sources={})
+                                profile="default", sources={}, root=ROOT / "examples/sync_fifo")
         state.task_jobs["JOB-STALE"] = {"jobId": "JOB-STALE", "taskId": task.task_id,
             "snapshotId": "snap", "profileId": "default", "state": "queued", "completedUnits": 0,
             "totalUnits": 6, "message": "queued", "data": None, "diagnostics": [],
