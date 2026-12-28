@@ -77,6 +77,16 @@ class ChapterTemplateTest(unittest.TestCase):
     def test_self_reference_is_cycle(self):
         self.assertEqual(a.resolve_cross_references({"scope": ["scope"]})["cyclicChapters"], ["scope"])
 
+    def test_undefined_chapter_reference_is_unknown(self):
+        self.assertEqual(a.resolve_cross_references({"interface": ["scope"]})["state"]["interface"], "resolved")
+        self.assertEqual(a.resolve_cross_references({"interface": ["nowhere"]})["state"]["interface"], "unknown")
+
+    def test_confirmed_source_ref_must_be_in_inventory(self):
+        self.assertEqual(a.judge_chapter("scope", full("scope"), {"su1"})["state"], "confirmed")
+        bad = a.judge_chapter("scope", full("scope", **{"前提": {"status": "confirmed", "sourceUnitRefs": ["no-such-unit"]}}), {"su1"})
+        self.assertEqual(bad["state"], "invalid")
+        self.assertEqual(bad["items"]["前提"]["diagnostics"], ["source_ref_not_in_inventory"])
+
 
 class AuthoringTest(unittest.TestCase):
     def test_stage_order(self):

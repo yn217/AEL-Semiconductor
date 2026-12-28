@@ -219,7 +219,7 @@ def _stripped(value):
     return value.strip() if isinstance(value, str) else ""
 
 
-def judge_item(entry):
+def judge_item(entry, source_unit_ids=None):
     """項目1件の判定。根拠・理由が足りなければ確定扱いにしない。"""
     if not isinstance(entry, dict):
         return {"status": UNKNOWN, "diagnostics": ["no_judgement"]}
@@ -230,22 +230,22 @@ def judge_item(entry):
         return {"status": NOT_APPLICABLE, "reason": _stripped(entry["reason"]), "diagnostics": []}
     if status == CONFIRMED:
         refs = entry.get('sourceUnitRefs')
-        if not _text_list(refs):
+        if not _text_list(refs) or not refs:
             return {"status": INVALID, "diagnostics": ["confirmed_without_source_ref"]}
-        if not refs:
-            return {"status": INVALID, "diagnostics": ["confirmed_without_source_ref"]}
+        if source_unit_ids is not None and any(ref not in source_unit_ids for ref in refs):
+            return {"status": INVALID, "diagnostics": ["source_ref_not_in_inventory"]}
         return {"status": CONFIRMED, "sourceUnitRefs": refs, "diagnostics": []}
     return {"status": UNKNOWN, "diagnostics": ["unresolved" if status in (None, "tbd", UNKNOWN) else "unsupported_status"]}
 
 
-def judge_chapter(chapter_key, draft=None):
+def judge_chapter(chapter_key, draft=None, source_unit_ids=None):
     """章の状態。章draftが存在するだけでは confirmed にしない。"""
     if chapter_key not in CHAPTER_TEMPLATE:
         raise ValueError(f"unknown chapter key: {chapter_key!r}")
     required = CHAPTER_TEMPLATE[chapter_key]
     items_in = draft.get("items") if isinstance(draft, dict) else None
     items_in = items_in if isinstance(items_in, dict) else {}
-    items = {name: judge_item(items_in.get(name)) for name in required}
+    items = {name: judge_item(items_in.get(name), source_unit_ids) for name in required}
     extra = sorted(set(items_in) - set(required))
     statuses = {i["status"] for i in items.values()}
     if draft is None:
@@ -260,11 +260,11 @@ def judge_chapter(chapter_key, draft=None):
             "draftExists": draft is not None, "unexpectedItems": extra}
 
 
-def judge_all_chapters(drafts):
+def judge_all_chapters(drafts, source_unit_ids=None):
     """AUT-D01: 全9章の適用判断記録。draftのない章も unjudged として必ず載せる。"""
     drafts = drafts or {}
     unknown_keys = sorted(set(drafts) - set(CHAPTER_TEMPLATE))
-    chapters = [judge_chapter(k, drafts.get(k)) for k in CHAPTER_TEMPLATE]
+    chapters = [judge_chapter(k, drafts.get(k), source_unit_ids) for k in CHAPTER_TEMPLATE]
     complete = all(c["state"] == "confirmed" for c in chapters) and not unknown_keys
     return {"templateVersion": TEMPLATE_VERSION, "chapters": chapters,
             "unknownChapterKeys": unknown_keys, "complete": complete}
@@ -302,8 +302,14 @@ def resolve_cross_references(references):
         return seen
 
     cyclic = sorted(k for k in graph if k in reachable(k))
+    def state(k):
+        if k in cyclic:
+            return "awaiting_approval"
+        if any(t not in CHAPTER_TEMPLATE for t in refs[k]):
+            return "unknown"
+        return "resolved"
     return {"candidates": refs, "cyclicChapters": cyclic,
-            "state": {k: ("awaiting_approval" if k in cyclic else "resolved") for k in graph},
+            "state": {k: state(k) for k in graph},
             "unknownReferences": dangling}
 
 
@@ -422,10 +428,12 @@ def plan_completion(plan, chapter_results, *, source_units=None):
     states = {k: (chapter_results or {}).get(k, {}).get("state") for k in CHAPTER_TEMPLATE}
     units = source_units if source_units is not None else plan.get('sourceUnits')
     inventory = inventory_status(units) if isinstance(units, list) else {"complete": False, "pending": []}
+    unit_ids = {u.get('id') for u in units} if isinstance(units, list) else set()
     def approved(key):
         result = (chapter_results or {}).get(key) or {}
         actor = result.get('reviewActor') or {}
-        return result.get('state') == 'approved' and isinstance(actor, dict) and actor.get('kind') == 'designer' and _text(actor.get('id'))
+        return (result.get('state') == 'approved' and isinstance(actor, dict) and actor.get('kind') == 'designer'
+                and _text(actor.get('id')) and judge_chapter(key, result, unit_ids)['state'] == CONFIRMED)
     complete = not validate_plan(plan) and inventory['complete'] and all(approved(k) for k in CHAPTER_TEMPLATE)
     return {"complete": complete, "states": states, 'inventory': inventory}
 
@@ -544,11 +552,16 @@ def evaluate_harness(plan, source_units, drafts, *, snapshot_id, profile_id):
         for candidate in candidates if isinstance(candidates, list) else []:
             if isinstance(candidate, dict):
                 errors.extend(check_evidence(candidate, source_index, snapshot_id=snapshot_id, profile_id=profile_id))
+    judgements = judge_all_chapters(chapters, set(source_index))
+    for chapter in judgements['chapters']:
+        if chapter['state'] == INVALID:
+            errors.append(f"{chapter['chapterKey']}: invalid item judgement")
+    unjudged = [c['chapterKey'] for c in judgements['chapters'] if c['state'] in (UNKNOWN, 'unjudged')]
     missing = [key for key in CHAPTER_TEMPLATE if key not in chapters]
     widths = check_interface_widths(chapters.values())
     return dict(state='blocked' if errors or not inventory['complete'] or missing or widths else 'awaiting_review',
                 inventory=inventory, missingChapters=missing, diagnostics=errors, interfaceConflicts=widths,
-                published=False)
+                unjudgedChapters=unjudged, published=False)
 
 
 if __name__ == '__main__':

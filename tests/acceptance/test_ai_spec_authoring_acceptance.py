@@ -116,9 +116,16 @@ class AI7904NoAutoApprove(unittest.TestCase):
         self.assertFalse(need('plan_completion')(plan(), drafted)['complete'])
 
     def test_plan_complete_when_all_chapters_approved_by_designer(self):
-        approved = {k: {'state': 'approved', 'reviewActor': {'kind': 'designer', 'id': 'yn217'}} for k in CHAPTERS}
+        approved = {k: {'state': 'approved', 'reviewActor': {'kind': 'designer', 'id': 'yn217'},
+                        'items': {n: {'status': 'confirmed', 'sourceUnitRefs': ['u1']} for n in a.CHAPTER_TEMPLATE[k]}}
+                    for k in CHAPTERS}
         units = [{'id': 'u1', 'fetched': True, 'digest': 'h', 'snapshotId': 's', 'profileId': 'default'}]
         self.assertTrue(need('plan_completion')(plan(), approved, source_units=units)['complete'])
+
+    def test_plan_incomplete_when_approved_chapter_has_unjudged_items(self):
+        approved = {k: {'state': 'approved', 'reviewActor': {'kind': 'designer', 'id': 'yn217'}} for k in CHAPTERS}
+        units = [{'id': 'u1', 'fetched': True, 'digest': 'h', 'snapshotId': 's', 'profileId': 'default'}]
+        self.assertFalse(need('plan_completion')(plan(), approved, source_units=units)['complete'])
 
     def test_plan_incomplete_when_chapters_approved_by_ai(self):
         approved = {k: {'state': 'approved', 'reviewActor': {'kind': 'ai', 'id': 'model'}} for k in CHAPTERS}

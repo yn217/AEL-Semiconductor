@@ -112,6 +112,17 @@ class AuthoringModelTests(unittest.TestCase):
         self.assertEqual(result['inventory']['pending'], ['u1'])
         self.assertTrue(result['diagnostics'])
 
+    def test_harness_reports_unjudged_and_blocks_invalid_items(self):
+        units = [dict(id='u1', fetched=True, digest='h', snapshotId='s', profileId='default')]
+        drafts = [dict(draft(), id='D-scope', chapterKey='scope', requirementCandidates=[], decisions=[])]
+        result = a.evaluate_harness(plan(), units, drafts, snapshot_id='s', profile_id='default')
+        self.assertIn('scope', result['unjudgedChapters'])
+        bad = copy.deepcopy(drafts)
+        bad[0]['items'] = {'前提': {'status': 'confirmed'}}
+        result = a.evaluate_harness(plan(), units, bad, snapshot_id='s', profile_id='default')
+        self.assertEqual(result['state'], 'blocked')
+        self.assertIn('scope', result['diagnostics'][-1])
+
     def test_diff_approval_is_bound_to_content_and_base(self):
         diff = dict(id='d', baseDigest='base', changes=['a'])
         approval = dict(diffId='d', baseDigest='base', diffDigest=a.diff_digest(diff),
