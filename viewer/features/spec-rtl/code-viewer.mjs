@@ -21,6 +21,16 @@ export function acceptViewerResponse(result,snapshot,artifact,profile){
   return {ok:true}
 }
 
+// Source coordinates count Unicode code points, while DOM strings use UTF-16.
+export function columnHighlightParts(text,start,span,line){
+  const chars=Array.from(text)
+  if(!span||line<span.startLine||line>span.endLine)return [text,'','']
+  const from=Math.max(0,Math.min(chars.length,line===span.startLine?span.startColumn-start:0))
+  const to=Math.max(from,Math.min(chars.length,line===span.endLine?span.endColumn-start:chars.length))
+  if(from===to)return [text,'','']
+  return [chars.slice(0,from).join(''),chars.slice(from,to).join(''),chars.slice(to).join('')]
+}
+
 export function viewerFiles(files){
   const kinds={rtl:'RTL',uvm:'UVM',test:'UVM',sva:'SVA'}
   return files.filter(f=>kinds[f.artifactKind]&&/\.(sv|svh|v|vh)$/i.test(f.path)).map(f=>({id:f.id,path:f.path,hash:f.hash,kind:kinds[f.artifactKind]}))
@@ -194,7 +204,13 @@ export function setupCodeViewer(button,{request,snapshot,files,currentSnapshot=(
       columnPanel.querySelector('input').value=String(start)
       columnPanel.querySelector('[data-col-prev]').disabled=start===1
       columnPanel.querySelector('[data-col-next]').disabled=!columnNext
-      pre.textContent=result.text
+      const searchSpan=searchTarget?.artifactRef===data.artifact&&searchTarget.version===data.version&&searchTarget.line===line
+        ?{startLine:line,endLine:line,startColumn:searchTarget.column,endColumn:searchTarget.column+searchTarget.length}:null
+      const selected=anchors().find(a=>a.id===st.selectedAnchor)?.span
+      const [before,hit,after]=columnHighlightParts(result.text,start,searchSpan||selected,line)
+      pre.replaceChildren(document.createTextNode(before))
+      if(hit){const mark=document.createElement('mark');mark.textContent=hit;pre.append(mark)}
+      pre.append(document.createTextNode(after))
       status.textContent=`L${line} · 列 ${start} · 原文の部分表示`
     }catch(error){if(error.name!=='AbortError')status.textContent=error.message}
   }
@@ -464,6 +480,9 @@ export function setupCodeViewer(button,{request,snapshot,files,currentSnapshot=(
   }
   const load=async()=>{
     closeColumns()
+    const searchControls=q('[data-cv-search]').querySelectorAll('input,button:not([data-cv-search-next])')
+    nextSearch.disabled=true
+    for(const control of searchControls)control.disabled=true
     definitionRequest?.abort();popupHost.hidden=true
     active?.abort()
     const controller=active=new AbortController(),asked=currentSnapshot(),artifact=select.value
@@ -485,6 +504,7 @@ export function setupCodeViewer(button,{request,snapshot,files,currentSnapshot=(
       const pinned=st.pinned.get(artifact)
       if(pinned&&pinned!==data.version){showToolbar('stale',data);status.textContent='ファイルの版が変わりました。再読込してください';st.pinned.delete(artifact);q('[data-cv-retry]').hidden=false;return}
       st.pinned.set(artifact,data.version)
+      for(const control of searchControls)control.disabled=false
       st.data=data;dialog.dataset.cvStale='false';dialog.dataset.cvVersion=data.version;dialog.dataset.cvKind=data.kind;dialog.dataset.cvMode=st.mode
       dialog.dataset.cvFirst=String(data.window.first);dialog.dataset.cvLast=String(data.window.last);dialog.dataset.cvTotal=String(data.totalLines)
       if(pendingAnchor){
@@ -520,15 +540,23 @@ export function setupCodeViewer(button,{request,snapshot,files,currentSnapshot=(
     const controller=searchRequest=new AbortController()
     results.textContent='検索中…'
     try{
-      const query=new URLSearchParams({artifact:data.artifact,hash:data.version,term,
-        line:String(cursor?.line||1),column:String(cursor?.column||1)})
-      const response=await request('/api/v1/source-search?'+query,{signal:controller.signal,
-        headers:{'X-SAEL-Session':snapshot.session||''}})
-      if(!response.ok)throw Error('検索できません。再試行できます。')
-      const page=await response.json()
+      let page,position=cursor
+      // A bounded server page can contain no hits and still have a cursor.
+      // Advance a few pages automatically, then offer explicit continuation.
+      for(let i=0;i<8;i++){
+        const query=new URLSearchParams({artifact:data.artifact,hash:data.version,term,
+          line:String(position?.line||1),column:String(position?.column||1)})
+        const response=await request('/api/v1/source-search?'+query,{signal:controller.signal,
+          headers:{'X-SAEL-Session':snapshot.session||''}})
+        if(!response.ok)throw Error('検索できません。再試行できます。')
+        page=await response.json()
+        if(controller.signal.aborted||page.items.length||!page.next)break
+        if(position&&position.line===page.next.line&&position.column===page.next.column)throw Error('検索位置が進みません。')
+        position=page.next
+      }
       if(controller.signal.aborted||currentSnapshot()!==data.snapshotId)return
       results.replaceChildren();searchCursor=page.next;nextSearch.disabled=!searchCursor
-      if(!page.items.length)results.textContent='一致なし'
+      if(!page.items.length)results.textContent=page.next?'未検索の範囲があります。次の結果で継続できます。':'一致なし'
       for(const item of page.items){
         const b=add(document,results,'button',`L${item.line}:${item.column} ${item.preview}`)
         b.onclick=()=>{

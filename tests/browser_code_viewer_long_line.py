@@ -57,6 +57,16 @@ def main():
                     expect(panel.locator('pre')).to_contain_text('信号')
                     panel.locator('[data-col-next]').click()
                     expect(panel.locator('input')).to_have_value('4097')
+                    panel.locator('[data-col-close]').click()
+                    dialog.locator('[data-cv-search] input').fill('END-LONG-LINE')
+                    dialog.locator('[data-cv-search] button').first.click()
+                    result = dialog.locator('[data-cv-results] button').first
+                    try:
+                        result.wait_for(state='visible', timeout=8000)
+                    except Exception as error:
+                        raise AssertionError(ascii(dialog.locator('[data-cv-results]').inner_text()[:200])) from error
+                    result.click()
+                    expect(panel.locator('pre mark')).to_have_text('END-LONG-LINE')
                     if output := os.environ.get('SAEL_UI_EVIDENCE'):
                         directory = Path(output)
                         directory.mkdir(parents=True, exist_ok=True)
