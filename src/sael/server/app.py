@@ -7278,11 +7278,21 @@ class WorkbenchHTTPServer(ThreadingHTTPServer):
         super().server_bind()
 
 
+def load_ai_work_policy(environ=os.environ):
+    path = environ.get('SAEL_AI_WORK_POLICY')
+    if not path:
+        return None
+    return json.loads(Path(path).read_text(encoding='utf-8'))
+
+
 def run(project=PROJECT,port=8765,profile=None,*,task_providers=(),task_adapters=None,
         external_send_enabled=False,provider_config=None,open_browser=False,project_roots=(),ai_work_policy=None,
         send_policy=None):
-    if ai_work_policy is None and os.environ.get('SAEL_AI_WORK_POLICY'):
-        ai_work_policy = json.loads(Path(os.environ['SAEL_AI_WORK_POLICY']).read_text(encoding='utf-8'))
+    if ai_work_policy is None:
+        ai_work_policy = load_ai_work_policy()
+    if ai_work_policy is None:
+        print("AI work policy is not configured: AI candidate dispatch is refused (no_policy). "
+              "AEL does not enforce external editing.", file=sys.stderr, flush=True)
     if send_policy is None and os.environ.get('SAEL_SEND_POLICY'):
         from sael.integration import security_confidentiality
         send_policy = security_confidentiality.parse_policy(

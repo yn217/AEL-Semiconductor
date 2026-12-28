@@ -239,5 +239,55 @@ class MissingPolicyInputsTest(unittest.TestCase):
         self.assertEqual(cm.exception.verdict["status"], "incomplete")
 
 
+class ProductEntryPolicyTest(unittest.TestCase):
+    """Server entry: SAEL_AI_WORK_POLICY supplies the policy; an unset variable must refuse dispatch."""
+
+    def wrapped(self, provider, policy_value):
+        from serve import SnapshotTaskAdapter
+        return SnapshotTaskAdapter(provider, lambda: None, None, policy_value)
+
+    def dispatch(self, adapter):
+        from types import SimpleNamespace
+        import task_router
+        reads = []
+        task = SimpleNamespace(sensitivity="internal", kind="propose_rtl_links")
+        assignment = SimpleNamespace(provider_id=adapter.provider_id, model_id="m", is_local=adapter.is_local)
+        adapter.model_id = "m"
+        return task_router.execute_assignment(None, task, None, assignment,
+                                              lambda ref: reads.append(ref) or b"", adapter), reads
+
+    def test_policy_from_environment_file_allows_dispatch(self):
+        import json, os, tempfile
+        from serve import load_ai_work_policy
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "policy.json")
+            with open(path, "w", encoding="utf-8") as handle:
+                json.dump(policy(), handle)
+            with patch.dict(os.environ, {"SAEL_AI_WORK_POLICY": path}):
+                loaded = load_ai_work_policy()
+        import task_router
+        provider = FakeProvider()
+        provider.generate = lambda task, mat: setattr(provider, "calls", provider.calls + 1) or {}
+        with patch.object(task_router.TaskRouter, "materialize", return_value="mat"), \
+             patch.object(task_router, "validate_rtl_response", return_value="v"):
+            self.assertEqual(self.dispatch(self.wrapped(provider, loaded))[0], "v")
+        self.assertEqual(provider.calls, 1)
+
+    def test_unset_environment_refuses_before_read_or_provider(self):
+        import os
+        from unittest.mock import patch
+        from ai_policy_gate import PolicyNotReady
+        from serve import load_ai_work_policy
+        with patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("SAEL_AI_WORK_POLICY", None)
+            loaded = load_ai_work_policy()
+        self.assertIsNone(loaded)
+        provider = FakeProvider()
+        with self.assertRaises(PolicyNotReady) as cm:
+            self.dispatch(self.wrapped(provider, loaded))
+        self.assertEqual((cm.exception.verdict["status"], provider.calls), ("no_policy", 0))
+
+
 if __name__ == "__main__":
     unittest.main()
