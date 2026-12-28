@@ -12,7 +12,7 @@ from reference_scoreboard import assess_independence, classify_evidence, cross_r
 
 def board(**kw):
     p = dict(orderingRule=dict(sameId="ordered", crossId="free"), resetRule="flush", timeoutRule=dict(deadline=10),
-             fieldRules={})
+             fieldRules=dict(d=dict(metric="exact"), e=dict(metric="exact")))
     p.update(kw)
     return sb.Scoreboard(p)
 
@@ -128,6 +128,14 @@ class Scoreboard(unittest.TestCase):
         s.accept("A", {"x": 1.0, "y": 100.0}, "spec"); s.accept("B", {"x": 1.0, "y": 100.0}, "spec")
         self.assertEqual(s.respond("A", {"x": 1.5, "y": 110.0})["classification"], "match")  # boundary inclusive
         self.assertEqual(s.respond("B", {"x": 1.6, "y": 110.0})["classification"], "value_mismatch")
+
+    def test_field_without_comparison_rule_is_unknown(self):
+        s = board(fieldRules=dict(d=dict(metric="exact")))
+        s.accept("A", {"d": 1, "x": 2}, "spec")
+        self.assertEqual(s.respond("A", {"d": 1, "x": 2})["classification"], "unknown")
+        s = board(fieldRules=dict(d=dict(metric="exact"), x=dict(metric="exact")))
+        s.accept("B", {"d": 1, "x": 2}, "spec")
+        self.assertEqual(s.respond("B", {"d": 1, "x": 2})["classification"], "match")
 
     def test_numeric_unstated_limits_unknown(self):
         s = board(fieldRules=dict(x=dict(metric="abs")))

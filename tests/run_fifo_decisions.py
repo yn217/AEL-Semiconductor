@@ -94,7 +94,8 @@ def score_decisions(observed):
     from reference_scoreboard import Scoreboard
     doc = json.loads(ORACLE.read_text(encoding='utf8'))
     digest = sha256(ORACLE.read_bytes()).hexdigest()
-    board = Scoreboard(dict(orderingRule=dict(sameId='ordered', crossId='free'), resetRule='flush', fieldRules={}))
+    rules = {name: dict(metric='exact') for row in doc['rows'] for name in row['expected']}
+    board = Scoreboard(dict(orderingRule=dict(sameId='ordered', crossId='free'), resetRule='flush', fieldRules=rules))
     for row in doc['rows']:
         board.accept(row['id'], row['expected'], 'spec', source_refs=[ORACLE.name + '@' + digest, *row['requirementRefs']])
     for row_id, fields in observed.items():

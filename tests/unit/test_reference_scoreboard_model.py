@@ -4,7 +4,8 @@ from pathlib import Path
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from model_loader import check_reference_scoreboard
+from model_loader import check_reference_bindings, check_reference_scoreboard, preserve_unknown_attributes
+import reference_scoreboard as sb
 
 MODEL = {
     "id": "RM-1", "versionDigest": "sha256:" + "a" * 64,
@@ -13,10 +14,10 @@ MODEL = {
     "independenceNotes": {"sharesRtl": False},
 }
 POLICY = {
-    "identityScope": "per-id", "matchingRule": "key+epoch", "orderingRule": "same-id-ordered",
+    "identityScope": "per-id", "matchingRule": "key+epoch", "orderingRule": {"sameId": "ordered", "crossId": "free"},
     "fieldRules": [{"fieldRef": "data", "metric": "exact"},
                    {"fieldRef": "v", "metric": "abs", "limit": 0, "zeroReferencePolicy": "x"}],
-    "timeoutRule": {}, "resetRule": {},
+    "timeoutRule": {"deadline": 10}, "resetRule": "flush",
 }
 TXN = {"key": "k1", "epoch": 0, "acceptOrder": 0, "expectedFields": {"data": 1}, "sourceRefs": ["anc:spec-1"]}
 RESULT = {"expectedRef": "k1@0", "actualRef": "a1", "classification": "matched",
@@ -90,6 +91,42 @@ class ReferenceScoreboardTest(unittest.TestCase):
         self.assertTrue(check_reference_scoreboard(result(classification="wrong-value")))
         item = result(classification="wrong-value", fieldMismatches=[{"fieldRef": "data"}])
         self.assertEqual(check_reference_scoreboard(item), [])
+
+    def test_runtime_result_is_candidate_match_result(self):
+        policy = dict(POLICY, fieldRules=[{"fieldRef": "data", "metric": "exact"}])
+        board = sb.Scoreboard(sb.to_runtime_policy(policy))
+        board.accept("k1", {"data": 1}, "spec", source_refs=["anc:spec-1"])
+        board.respond("k1", {"data": 2}, ref="a1")
+        txn = dict(key="k1", epoch=0, acceptOrder=1, expectedFields={"data": 1}, sourceRefs=["anc:spec-1"])
+        doc_ = doc(comparisonPolicies=[policy], expectedTransactions=[txn],
+                   matchResults=[sb.to_match_result(board.results[0])])
+        self.assertEqual(doc_["matchResults"][0]["classification"], "wrong-value")
+        self.assertEqual(check_reference_scoreboard(doc_), [])
+        self.assertEqual(check_reference_bindings(doc_, {"anc:spec-1"}, {"art:model.py"}, {"data"}), [])
+
+    def test_runtime_policy_rejects_duplicate_field_ref(self):
+        rule = {"fieldRef": "data", "metric": "exact"}
+        with self.assertRaises(ValueError):
+            sb.to_runtime_policy(dict(POLICY, fieldRules=[rule, rule]))
+
+    def test_references_must_resolve(self):
+        txn = dict(TXN, expectedFields={"data": 1})
+        obj = doc(expectedTransactions=[txn], matchResults=[dict(RESULT, expectedRef="k1@0#0")])
+        self.assertEqual(check_reference_bindings(obj, {"anc:spec-1"}, {"art:model.py"}, {"data", "v"}), [])
+        errors = check_reference_bindings(obj, set(), set(), {"v"})
+        self.assertEqual(len(errors), 4, errors)
+        mismatch = doc(matchResults=[dict(RESULT, classification="wrong-value", fieldMismatches=[{"fieldRef": "zz"}])])
+        self.assertTrue(check_reference_bindings(mismatch, {"anc:spec-1"}, {"art:model.py"}, {"data"}))
+        unknown = doc(matchResults=[{"classification": "unknown", "fieldMismatches": [], "timeEvidence": {}}])
+        self.assertEqual(check_reference_bindings(unknown, {"anc:spec-1"}, {"art:model.py"}, {"data", "v"}), [])
+
+    def test_unknown_attributes_are_kept_and_reported(self):
+        plain = preserve_unknown_attributes(doc())
+        self.assertEqual((plain["status"], plain["unknownAttributes"]), ("checked", []))
+        raw = preserve_unknown_attributes(doc(referenceModels=[dict(MODEL, vendorTag={"x": 1})]))
+        self.assertEqual(raw["status"], "unknown")
+        self.assertEqual(raw["unknownAttributes"], [dict(path="referenceModels/0", name="vendorTag", raw={"x": 1})])
+        self.assertEqual(check_reference_scoreboard(raw["document"]), [])
 
 
 if __name__ == "__main__":

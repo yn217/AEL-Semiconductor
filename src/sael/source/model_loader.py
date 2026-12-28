@@ -1355,6 +1355,59 @@ def check_reference_scoreboard(obj):
     return errors
 
 
+_SCOREBOARD_TYPED_LISTS = {"referenceModels": "ReferenceModel", "comparisonPolicies": "ComparisonPolicy",
+                           "expectedTransactions": "ExpectedTransaction", "matchResults": "MatchResult"}
+
+
+def preserve_unknown_attributes(obj):
+    """Move attributes outside the candidate schema aside, keeping raw values, so they are reported as unknown."""
+    defs = _scoreboard_validator().schema["$defs"]
+    unknown = []
+
+    def strip(path, item, typ):
+        if not isinstance(item, dict):
+            return item
+        kept = {}
+        for name, value in item.items():
+            if name in defs[typ]["properties"]:
+                kept[name] = value
+            else:
+                unknown.append(dict(path=path, name=name, raw=value))
+        return kept
+
+    doc = dict(obj)
+    for key, typ in _SCOREBOARD_TYPED_LISTS.items():
+        if isinstance(obj.get(key), list):
+            doc[key] = [strip(f"{key}/{i}", item, typ) for i, item in enumerate(obj[key])]
+    for i, policy in enumerate(doc.get("comparisonPolicies", [])):
+        if isinstance(policy, dict) and isinstance(policy.get("fieldRules"), list):
+            policy["fieldRules"] = [strip(f"comparisonPolicies/{i}/fieldRules/{j}", rule, "FieldRule")
+                                    for j, rule in enumerate(policy["fieldRules"])]
+    return dict(document=doc, unknownAttributes=unknown, status="unknown" if unknown else "checked")
+
+
+def check_reference_bindings(obj, anchors, artifacts, fields):
+    """Return errors for references in a well-formed candidate that do not resolve to the given names."""
+    errors = []
+    keys = {f"{t['key']}@{t['epoch']}#{t['acceptOrder']}" for t in obj.get("expectedTransactions", [])}
+    for i, m in enumerate(obj.get("referenceModels", [])):
+        if m["implementationArtifactRef"] not in artifacts:
+            errors.append(f"referenceModels/{i}: unresolved implementationArtifactRef {m['implementationArtifactRef']!r}")
+        errors += [f"referenceModels/{i}: unresolved sourceAnchorRef {r!r}"
+                   for r in m["sourceAnchorRefs"] if r not in anchors]
+    for i, t in enumerate(obj.get("expectedTransactions", [])):
+        errors += [f"expectedTransactions/{i}: unresolved sourceRef {r!r}" for r in t["sourceRefs"] if r not in anchors]
+    for i, p in enumerate(obj.get("comparisonPolicies", [])):
+        errors += [f"comparisonPolicies/{i}: unresolved fieldRef {r['fieldRef']!r}"
+                   for r in p["fieldRules"] if r["fieldRef"] not in fields]
+    for i, m in enumerate(obj.get("matchResults", [])):
+        if "expectedRef" in m and m["expectedRef"] not in keys:
+            errors.append(f"matchResults/{i}: unresolved expectedRef {m['expectedRef']!r}")
+        errors += [f"matchResults/{i}: unresolved fieldRef {f.get('fieldRef')!r}"
+                   for f in m["fieldMismatches"] if f.get("fieldRef") is not None and f["fieldRef"] not in fields]
+    return errors
+
+
 class Model:
     def __init__(self, project, profile, strict):
         self.root = Path(project).resolve()

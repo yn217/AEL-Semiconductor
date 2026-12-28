@@ -49,10 +49,21 @@
       "properties": {
         "identityScope": {"$ref": "#/$defs/text"},
         "matchingRule": {"$ref": "#/$defs/text"},
-        "orderingRule": {"$ref": "#/$defs/text"},
+        "orderingRule": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "sameId": {"enum": ["ordered", "unordered"]},
+            "crossId": {"enum": ["ordered", "free"]}
+          }
+        },
         "fieldRules": {"type": "array", "items": {"$ref": "#/$defs/FieldRule"}},
-        "timeoutRule": {"type": "object"},
-        "resetRule": {"type": "object"}
+        "timeoutRule": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {"deadline": {"type": "integer", "minimum": 0}}
+        },
+        "resetRule": {"enum": ["flush", "retain"]}
       }
     },
     "ExpectedTransaction": {
@@ -75,7 +86,8 @@
         "expectedRef": {"$ref": "#/$defs/text"},
         "actualRef": {"$ref": "#/$defs/text"},
         "classification": {"enum": ["matched", "wrong-value", "order-violation", "extra",
-                                    "duplicate", "unmatched", "missing", "unknown"]},
+                                    "duplicate", "unmatched", "missing", "unknown",
+                                    "ambiguous", "stale-epoch", "flushed"]},
         "fieldMismatches": {"type": "array", "items": {"type": "object"}},
         "timeEvidence": {"type": "object"}
       }
