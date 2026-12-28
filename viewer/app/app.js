@@ -590,7 +590,7 @@ bindLazyButton(signalFlowButton,async()=>{
     const file=files.find(f=>f.id===span.artifactId)
     if(!file?.hash)throw Error('原文の版を確認できません。')
     const params=new URLSearchParams({snapshot:snapshot.snapshotId,artifact:file.id,offset:String(span.start),version:file.hash})
-    const response=await fetch('/api/v1/preview-position?'+params)
+    const response=await fetch('/api/v1/preview-position?'+params,{headers:{'X-SAEL-Session':snapshot.session||''}})
     if(!response.ok)throw Error('原文位置を取得できません。')
     const {line,column}=await response.json()
     window.dispatchEvent(new CustomEvent('sael:source-jump',{detail:{artifact:file.id,search:true,
