@@ -975,8 +975,7 @@ class Source:
         else:
             rows, truncated, _ = entry
         # Cached pages and shared results must still match the current file.
-        with self.path.open('rb') as stream:
-            self.check(stream)
+        self.check_cached_path()
         return dict(rows=list(rows), truncated=list(truncated))
 
     def _preview_reusing(self, first, size):
@@ -989,8 +988,7 @@ class Source:
         if not pages:
             return self._preview(first, size)
         # Cached text may outlive a file replacement, including a fully covered request.
-        with self.path.open('rb') as stream:
-            self.check(stream)
+        self.check_cached_path()
         result, truncated_lines = [], []
         cursor = first
         pages.sort(key=lambda page: page[0])
@@ -1009,8 +1007,7 @@ class Source:
                 result.extend(rows[cursor - start:stop - start])
                 truncated_lines.extend(line for line in truncated if cursor <= line < stop)
             cursor = stop
-        with self.path.open('rb') as stream:
-            self.check(stream)
+        self.check_cached_path()
         return dict(rows=result, truncated=truncated_lines)
 
     def _preview(self, first, size):

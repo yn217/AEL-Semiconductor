@@ -11,6 +11,20 @@ from source_index import Changed, Source, PREVIEW_CACHE_BYTES, PREVIEW_CACHE_PAG
 
 
 class SourcePreviewCacheTest(unittest.TestCase):
+    def test_cached_windows_validate_without_reopening_source(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'source.sv'
+            path.write_text(''.join(f'assign x{i} = y;\n' for i in range(500)), encoding='utf8')
+            source = Source(path, version(path.stat()))
+            source.preview(1, 192)
+            source.preview(193, 192)
+            with patch.object(Path, 'open', side_effect=AssertionError('cached window reopened file')):
+                self.assertEqual(len(source.preview(1, 192)['rows']), 192)
+                self.assertEqual(len(source.preview(100, 192)['rows']), 192)
+            path.write_text('changed source', encoding='utf8')
+            with self.assertRaises(Changed):
+                source.preview(100, 192)
+
     def test_overlapping_windows_read_only_missing_lines(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / 'source.txt'
