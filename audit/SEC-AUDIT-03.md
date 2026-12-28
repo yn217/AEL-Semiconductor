@@ -75,3 +75,17 @@
 
 ## 仕様との矛盾
 docs/ は変更していません。矛盾の報告は、上記 SEC-012 の本文との不一致のみです。
+
+## 現行実装との再照合
+
+以下はコードと試験ファイルの静的照合であり、この監査で受入試験は再実行していない。
+
+| 要求 | 実装と証跡 | 未確認の受入 |
+| --- | --- | --- |
+| SEC-009 | [ai_task_planner.py](../src/sael/ai/ai_task_planner.py) の境界解決、割当検査、再分割。commit `d169d20c` は長い継続鎖を反復処理。[test_planner_boundary_depth.py](../tests/unit/test_planner_boundary_depth.py)、[test_ai_task_planner.py](../tests/unit/test_ai_task_planner.py) | 実 provider の入力制約と意味境界を含む大規模割当、権限拒否時の残件維持は未確認。 |
+| SEC-010 | [token_budget.py](../src/sael/core/token_budget.py) の予算・校正・再分割。commit `3dac70e5` は不正な見積値と補正係数を拒否。[test_token_budget_integrity.py](../tests/unit/test_token_budget_integrity.py) | 実モデルの使用量と推定の一致、品質比較、未知使用量での運用は未確認。 |
+| SEC-011 | [run_ledger.py](../src/sael/verification/run_ledger.py)、[retry_workbench.py](../src/sael/ai/retry_workbench.py)。commit `016d5ab3` は replay fencing と復旧証跡を強化。[test_run_ledger_recovery_receipts.py](../tests/unit/test_run_ledger_recovery_receipts.py)、[test_retry_workbench.py](../tests/unit/test_retry_workbench.py) | 実プロセス kill、同時 lease、disk full、外部手動 handoff を含む障害受入は未確認。 |
+| SEC-012 | [output_completeness.py](../src/sael/ai/output_completeness.py) の期待義務と返却の照合、診断保持。commit `088dce64`。[test_output_completeness.py](../tests/unit/test_output_completeness.py)、[output_diagnostics_view.test.mjs](../tests/output_diagnostics_view.test.mjs) | 実 provider の切断・部分応答・再送から人手判定までの連続受入は未確認。 |
+| SEC-013 | [ai_structured_output.py](../src/sael/ai/ai_structured_output.py) の strict parse、義務・範囲検査。commit `91fd3ce8` は範囲外 unprocessed を拒否。[test_structured_range_integrity.py](../tests/unit/test_structured_range_integrity.py)、[test_ai_structured_output.py](../tests/unit/test_ai_structured_output.py) | 実 provider JSONL 切断、raw 証跡の復旧、旧 API との全経路互換は未確認。 |
+
+コードの存在と単体試験の所在を確認した。受入全体の VERIFIED 判定は保留する。

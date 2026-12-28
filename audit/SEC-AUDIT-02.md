@@ -99,3 +99,16 @@
 - イシュー本文の演算子一覧と実装(ビット演算・case equality)が不一致。docs/ は変更していない。
 - 受入項目(観点漏れ検出、複合IP、SAT反例など)の試験は全て未実行。
 - 独立レビュー、別OS実行は未達。
+
+## 現行実装との再照合
+
+以下はコードと試験ファイルの静的照合であり、この監査で受入試験は再実行していない。
+
+| 要求 | 実装と証跡 | 未確認の受入 |
+| --- | --- | --- |
+| SEC-005 | [extraction_perspectives.py](../src/sael/analysis/extraction_perspectives.py) と [perspective_workbench.py](../src/sael/core/perspective_workbench.py) に観点 revision と義務の引継ぎ検査。commit `c4d0892c`。[test_perspective_contract_integrity.py](../tests/unit/test_perspective_contract_integrity.py) | 実原文の全 occurrence × 観点 × Pass の期待集合と人手承認結果の照合は未確認。 |
+| SEC-006 | [ip_perspective_packs.py](../src/sael/core/ip_perspective_packs.py) の pack 重複・継承循環検査。commit `638e3d4a`。[test_ip_pack_integrity.py](../tests/unit/test_ip_pack_integrity.py)、[test_ip_perspective_packs.py](../tests/unit/test_ip_perspective_packs.py) | 複合 IP の実案件における適用根拠、標準と製品仕様の優先関係、全 pack の人手承認は未確認。 |
+| SEC-007 | [requirement_atoms.py](../src/sael/traceability/requirement_atoms.py) の guard AST と時相義務検査、等価性検査。commit `2fd59ea0`。[test_requirement_atom_guard_integrity.py](../tests/unit/test_requirement_atom_guard_integrity.py)、[test_requirement_atoms_ext.py](../tests/unit/test_requirement_atoms_ext.py) | 自然文の暗黙条件を補完しないこと、例外・優先・hold を含む原文対照の全件受入は未確認。 |
+| SEC-008 | [requirement_origin.py](../src/sael/traceability/requirement_origin.py) の依存探索と stale 伝播。commit `b77b5d8d`。[test_origin_dependency_depth.py](../tests/unit/test_origin_dependency_depth.py) | 実仕様変更を起点とした推論・承認・下流証跡の一括失効と再審査の受入は未確認。 |
+
+観点や推論の候補生成と承認済み要求を区別する。VERIFIED の判定には対応する受入実行証跡が必要。

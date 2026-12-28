@@ -75,3 +75,16 @@ docs/ は変更していない。今回 docs/ の該当節(原文棚卸し契約
 - 全テスト未実行(権限拒否)。VERIFIED 判定なし。
 - model_loader.py / project_init.py / source_archive.py / spec_import.py は全文未精査。
 - 独立レビュー、別 OS 実行、既存 Issue/PR 照合は未実施。
+
+## 現行実装との再照合
+
+以下はコードと試験ファイルの静的照合であり、この監査で受入試験は再実行していない。上記の調査時点の不足記述は履歴として残す。
+
+| 要求 | 実装と証跡 | 未確認の受入 |
+| --- | --- | --- |
+| SEC-001 | [spec_inventory.py](../src/sael/core/spec_inventory.py)、[spec_inventory_sources.py](../src/sael/core/spec_inventory_sources.py) に原本 inventory と原本 digest 保持。commit `e6d89afc`。 [test_spec_inventory_preservation.py](../tests/unit/test_spec_inventory_preservation.py) | 実 PDF/DOCX の破損・暗号化・上限超過、実プロセス kill と再開後の原本非変更を組み合わせた受入は未確認。 |
+| SEC-002 | inventory の原文位置と原本状態を再利用。上記 inventory 試験を参照。 | PDF の画像のみの領域、座標・読み順、脚注、DOCX 結合セル・図表の実ファイル網羅は未確認。未解析領域を完了と見なせない。 |
+| SEC-003 | [source_identity.py](../src/sael/source/source_identity.py)、[source_identity_import.py](../src/sael/core/source_identity_import.py)。commit `eb40f428` は identity preview/manifest を parser 入力へ拘束。[test_source_identity_integrity.py](../tests/unit/test_source_identity_integrity.py) | 実文書の移動・分割・結合・曖昧一致と承認継承を一連で再現する受入は未確認。 |
+| SEC-004 | [source_coverage_ledger.py](../src/sael/source/source_coverage_ledger.py) の所有権・根拠検査。commit `5ff1bb8b`。[test_source_coverage_integrity.py](../tests/unit/test_source_coverage_integrity.py)、[test_source_coverage_ledger.py](../tests/unit/test_source_coverage_ledger.py) | 未解析原文を含む大規模分母、障害復旧、既存 verification coverage との全経路互換は未確認。 |
+
+判定は IMPLEMENTED/PARTIAL のコード確認範囲に限定する。VERIFIED には各要求の受入実行結果と実原本の証跡が必要。
