@@ -22,7 +22,7 @@ const server=http.createServer((req,res)=>{
   requests.push({method:req.method,url:req.url,session:req.headers['x-sael-session']})
   if(req.url==='/'){res.setHeader('content-type','text/html');return res.end(pageHtml)}
   const pathname=new URL(req.url,'http://localhost').pathname
-  if(['/features/waveform/eda.js','/features/waveform/eda-adapter.mjs','/styles/style.css'].includes(pathname)){
+  if(['/features/waveform/eda.js','/features/waveform/eda-adapter.mjs','/features/waveform/sta-review.js','/styles/style.css'].includes(pathname)){
     res.setHeader('content-type',pathname.endsWith('.css')?'text/css':'text/javascript')
     return res.end(fs.readFileSync(path.join(root,pathname.slice(1))))
   }

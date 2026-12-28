@@ -154,6 +154,9 @@ export function setupCodeViewer(button,{request,snapshot,files,currentSnapshot=(
     '<div data-cv-toolbar></div><p role="status" data-cv-status></p><button data-cv-retry hidden>再試行</button>'+
     '<form data-cv-search><input type="search" maxlength="128" aria-label="原文検索"><button>検索</button><button type="button" data-cv-search-next>次の結果</button></form><div data-cv-results></div>'+
     '<div data-cv-location></div><div data-cv-anchors><button data-cv-prev-anchor>前のアンカー</button><button data-cv-next-anchor>次のアンカー</button></div>'+
+    '<section data-cv-columns hidden><form><label>列 <input type="number" min="1" required></label><button>表示</button>'+
+    '<button type="button" data-col-prev>前</button><button type="button" data-col-next>次</button>'+
+    '<button type="button" data-col-close>閉じる</button></form><p role="status"></p><pre></pre></section>'+
     '<div data-cv-body class="cv-body"></div><div data-cv-popup hidden></div>'
   document.body.append(dialog)
   const q=s=>dialog.querySelector(s)
@@ -168,6 +171,42 @@ export function setupCodeViewer(button,{request,snapshot,files,currentSnapshot=(
   const foldWindows=new WeakMap(),folded=new Map(),history=[]
   let historyIndex=-1,foldEnabled=false,foldRequest=null,searchRequest=null,searchCursor=null,searchTerm='',searchTarget=null
   let active=null,definitionRequest=null,pendingReveal=false,pendingAnchor=null,paintedData=null
+  const columnPanel=q('[data-cv-columns]')
+  let columnRequest=null,columnLine=null,columnStart=1,columnNext=null
+  const closeColumns=()=>{columnRequest?.abort();columnPanel.hidden=true;columnLine=null}
+  const showColumns=async(line,start=1)=>{
+    const data=st.data
+    if(!data||!Number.isSafeInteger(start)||start<1)return
+    columnRequest?.abort()
+    const controller=columnRequest=new AbortController()
+    columnLine=line;columnPanel.hidden=false
+    const status=columnPanel.querySelector('[role=status]'),pre=columnPanel.querySelector('pre')
+    status.textContent='取得中…';pre.textContent=''
+    columnPanel.querySelector('[data-col-next]').disabled=true
+    try{
+      const query=new URLSearchParams({artifact:data.artifact,hash:data.version,line:String(line),column:String(start)})
+      const response=await request('/api/v1/source-columns?'+query,{signal:controller.signal,
+        headers:{'X-SAEL-Session':snapshot.session||''}})
+      if(!response.ok)throw Error('指定列を取得できません。')
+      const result=await response.json()
+      if(controller.signal.aborted||st.data!==data||currentSnapshot()!==data.snapshotId)return
+      columnStart=start;columnNext=result.next
+      columnPanel.querySelector('input').value=String(start)
+      columnPanel.querySelector('[data-col-prev]').disabled=start===1
+      columnPanel.querySelector('[data-col-next]').disabled=!columnNext
+      pre.textContent=result.text
+      status.textContent=`L${line} · 列 ${start} · 原文の部分表示`
+    }catch(error){if(error.name!=='AbortError')status.textContent=error.message}
+  }
+  columnPanel.querySelector('form').onsubmit=event=>{event.preventDefault();showColumns(columnLine,Number(columnPanel.querySelector('input').value))}
+  columnPanel.querySelector('[data-col-prev]').onclick=()=>showColumns(columnLine,Math.max(1,columnStart-4096))
+  columnPanel.querySelector('[data-col-next]').onclick=()=>{if(columnNext)showColumns(columnLine,columnNext)}
+  columnPanel.querySelector('[data-col-close]').onclick=closeColumns
+  const revealColumn=target=>{
+    const data=st.data,line=target?.line,column=target?.column||1
+    if(data?.truncated?.includes(line)&&column>Array.from(data.lines[line-data.window.first]||'').length)
+      showColumns(line,Math.max(1,column-24))
+  }
   const anchors=()=>Array.isArray(st.data?.anchors)?st.data.anchors:[]
   const showLocation=()=>renderLocationBar(document,location,sourceLocationBarModel(st.cursor,anchors(),st.selectedAnchor))
   const showToolbar=(state,data=st.data)=>renderToolbar(document,toolbar,codeToolbarModel({
@@ -202,6 +241,7 @@ export function setupCodeViewer(button,{request,snapshot,files,currentSnapshot=(
     if(same&&target.line>=data.window.first&&target.line<=data.window.last){
       if(unfold(target))paint()
       showLocation()
+      revealColumn(target)
       const row=body.querySelector(`[data-line="${target.line}"]`)
       if(row){const box=row.getBoundingClientRect(),viewport=body.getBoundingClientRect()
         if(box.top<viewport.top||box.bottom>viewport.bottom)row.scrollIntoView({block:'nearest'})}
@@ -216,6 +256,7 @@ export function setupCodeViewer(button,{request,snapshot,files,currentSnapshot=(
     const a=anchors().find(x=>x.id===id)
     if(!a)return
     st.selectedAnchor=id;st.cursor={line:a.span.startLine,column:a.span.startColumn}
+    revealColumn(st.cursor)
     unfold(st.cursor)
     paint();showLocation()
     const row=body.querySelector(`[data-line="${a.span.startLine}"]`)
@@ -341,6 +382,10 @@ export function setupCodeViewer(button,{request,snapshot,files,currentSnapshot=(
         add(document,row,'span',labels.join(' / '),{coverageLabel:''})
       }
       const code=add(document,row,'span',text,{code:''})
+      if(data.truncated?.includes(line)){
+        const more=add(document,row,'button','列を開く…',{columnMore:String(line)})
+        more.onclick=()=>showColumns(line,1)
+      }
       const searchDecoration=searchTarget?.artifactRef===data.artifact&&searchTarget.version===data.version&&searchTarget.line===line
         ?[{id:'search',layer:'search',span:{startLine:line,endLine:line,startColumn:searchTarget.column,
           endColumn:searchTarget.column+searchTarget.length}}]:[]
@@ -379,7 +424,8 @@ export function setupCodeViewer(button,{request,snapshot,files,currentSnapshot=(
   }
   const colorWindow=async(data,controller)=>{
     // Bound lexical work and DOM size for generated, very long source lines.
-    if(data.lines.some(line=>line.length>16384)||data.lines.reduce((n,line)=>n+line.length,0)>131072){
+    // A truncated line may change the lexer state in its omitted tail.
+    if(data.truncated?.length||data.lines.some(line=>line.length>16384)||data.lines.reduce((n,line)=>n+line.length,0)>131072){
       dialog.dataset.cvSyntax='partial';return
     }
     try{
@@ -417,6 +463,7 @@ export function setupCodeViewer(button,{request,snapshot,files,currentSnapshot=(
     }catch(error){if(!controller.signal.aborted&&st.data===data){dialog.dataset.cvFold='unknown';status.textContent=error.message}}
   }
   const load=async()=>{
+    closeColumns()
     definitionRequest?.abort();popupHost.hidden=true
     active?.abort()
     const controller=active=new AbortController(),asked=currentSnapshot(),artifact=select.value
@@ -452,6 +499,7 @@ export function setupCodeViewer(button,{request,snapshot,files,currentSnapshot=(
       if(foldEnabled)loadFolds(data)
       if(pendingReveal&&st.cursor){
         body.querySelector(`[data-line="${st.cursor.line}"]`)?.scrollIntoView({block:'nearest'})
+        revealColumn(st.cursor)
         pendingReveal=false
       }
       status.textContent=st.mode==='focus'
@@ -572,7 +620,7 @@ export function setupCodeViewer(button,{request,snapshot,files,currentSnapshot=(
     if(!sourceJumpMatchesArtifact(d,list.find(f=>f.id===d?.artifact)))return
     if(d?.span)reveal({artifactRef:d.artifact,line:d.span.startLine,column:d.span.startColumn})
   })
-  dialog.addEventListener('close',()=>{active?.abort();foldRequest?.abort();searchRequest?.abort();definitionRequest?.abort()})
+  dialog.addEventListener('close',()=>{active?.abort();foldRequest?.abort();searchRequest?.abort();definitionRequest?.abort();closeColumns()})
   button.onclick=()=>{dialog.showModal();load()}
   return reveal
 }

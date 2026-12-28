@@ -1,4 +1,5 @@
 import {renderAdapterOverview,renderAdapterRow} from './eda-adapter.mjs'
+import {setupStaReview} from './sta-review.js'
 
 export function setupEda(snapshot,requirement,files,trigger=null){
   const button=trigger||document.createElement('button');button.textContent='EDA 制約'
@@ -21,7 +22,8 @@ export function setupEda(snapshot,requirement,files,trigger=null){
     '<label>時間単位 <select data-sta-unit><option value="">未指定</option><option>ns</option><option>ps</option><option>fs</option><option>us</option><option>ms</option><option>s</option></select></label> '+
     '<label>モード <input data-sta-mode maxlength="128"></label> <label>コーナー <input data-sta-corner maxlength="128"></label> '+
     '<button data-sta-open>プレビュー</button></fieldset><p data-sta-status role="status"></p><div data-sta-rows></div>'+
-    '<nav><button data-sta-prev>前へ</button><button data-sta-next>次へ</button></nav></details>'+
+    '<nav><button data-sta-prev>前へ</button><button data-sta-next>次へ</button></nav>'+
+    '<section data-sta-review hidden></section></details>'+
     '<details data-diagnostics><summary>EDA 診断 / SARIF</summary><select data-category aria-label="診断分類">'+
     '<option value="">全分類</option><option>lint</option><option>cdc</option><option>rdc</option>'+
     '<option>sta</option><option>power</option><option>other</option></select>'+
@@ -34,12 +36,14 @@ export function setupEda(snapshot,requirement,files,trigger=null){
   let offset=0,next=null,ticket=0,sdcTicket=0,sdcOffset=0,sdcNext=null,sdcTimer=null
   let diagTicket=0,diagOffset=0,diagNext=null
   let staTicket=0,staOffset=0,staNext=null
+  const staReview=setupStaReview($('sta-review'),snapshot,requirement)
   function node(tag,text){const n=document.createElement(tag);n.textContent=text;return n}
   for(const file of files.filter(f=>['log','other'].includes(f.artifactKind))){
     const option=node('option',file.path);option.value=file.id;$('sta-file').append(option)
   }
   $('sta-open').disabled=!$('sta-file').value
-  async function loadSta(start=0){
+  async function loadSta(start=0,newSearch=false){
+    if(newSearch)staReview.reset()
     const t=++staTicket;staOffset=start
     const params=new URLSearchParams({format:$('sta-format').value,tool:$('sta-tool').value.trim(),
       toolVersion:$('sta-version').value.trim(),conditionsDigest:$('sta-digest').value.trim(),offset:String(start)})
@@ -53,6 +57,7 @@ export function setupEda(snapshot,requirement,files,trigger=null){
         {headers:{'X-SAEL-Session':snapshot.session||''}})
       if(!response.ok)throw Error('報告を取得できません。条件と原文の版を確認してください。')
       const data=await response.json();if(t!==staTicket||!dialog.open)return
+      if(newSearch)staReview.reset(data.metadata,data.artifactId)
       staNext=data.nextOffset
       $('sta-status').textContent=data.total+' 件 · '+data.status+' · 未解析行 '+data.unsupportedLineCount+' 件 · 実行未確認'
       $('sta-prev').disabled=!start;$('sta-next').disabled=staNext===null
@@ -72,11 +77,14 @@ export function setupEda(snapshot,requirement,files,trigger=null){
             quote.textContent=(await response.json())[0]||''
           }catch{quote.textContent='原文を取得できません。'}
         }
-        card.append(source,quote);$('sta-rows').append(card)
+        card.append(source,quote);staReview.add(card,row);$('sta-rows').append(card)
       }
     }catch(e){if(t===staTicket)$('sta-status').textContent=e.message}
   }
-  $('sta-open').onclick=()=>loadSta()
+  $('sta-open').onclick=()=>loadSta(0,true)
+  for(const field of dialog.querySelector('[data-sta] fieldset').querySelectorAll('input,select')){
+    field.oninput=()=>{staTicket++;staReview.reset();$('sta-rows').replaceChildren();$('sta-status').textContent='条件を変更しました。再プレビューしてください。';staNext=null;$('sta-prev').disabled=true;$('sta-next').disabled=true}
+  }
   $('sta-prev').onclick=()=>loadSta(Math.max(0,staOffset-100))
   $('sta-next').onclick=()=>{if(staNext!==null)loadSta(staNext)}
   async function loadDiagnostics(start=0){

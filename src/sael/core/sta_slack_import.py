@@ -5,6 +5,7 @@ Bindings name exact path fields and slack lines in a pinned report. They never
 turn path slack into WNS/TNS or assert that the tool ran successfully.
 """
 import argparse
+from copy import deepcopy
 from decimal import Decimal
 import json
 from pathlib import Path
@@ -29,7 +30,7 @@ def normalize(model, template, artifact, request):
             or not re.fullmatch(r'[a-f0-9]{64}', request['conditionsDigest'])
             or any(not isinstance(request[k], str) or not request[k].strip() for k in ('mode', 'corner'))):
         raise ValueError('Report context does not match the current snapshot or format')
-    run = loader.read_object(Path(template))
+    run = deepcopy(template) if isinstance(template, dict) else loader.read_object(Path(template))
     loader.validate(run)
     source = model.sources.get(artifact)
     if (run['kind'] != 'EvidenceRun' or run['profileId'] != model.profile or not source

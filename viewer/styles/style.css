@@ -717,6 +717,12 @@ dialog input[type=search]{writing-mode:horizontal-tb;appearance:auto;width:100%;
 .eda-dialog [data-sta] [data-sta-open] { justify-self: start; }
 .eda-dialog [data-sta-rows] article { border: 1px solid var(--line); border-radius: 6px; padding: 10px; margin: 8px 0; overflow-wrap: anywhere; }
 @media (max-width: 540px) { .eda-dialog [data-sta] fieldset { grid-template-columns: minmax(0, 1fr); } }
+.eda-dialog [data-sta-review]:not([hidden]) { display: grid; gap: 8px; margin-top: 12px; }
+.eda-dialog [data-sta-review] label { display: flex; flex-direction: column; gap: 4px; }
+.eda-dialog [data-sta-review] textarea { width: 100%; box-sizing: border-box; resize: vertical; }
+.eda-dialog [data-candidate-json]:empty { display: none; }
+.eda-dialog [data-candidate-json] { max-height: 320px; overflow: auto; }
+.eda-dialog [data-sta-rows] fieldset label:has(input[type=checkbox]) { flex-direction: row; align-items: center; }
 .uvm-dialog { width: min(850px, 94vw); max-height: 80vh; overflow: auto; padding: 16px; }
 .uvm-dialog header, .uvm-controls, .uvm-dialog nav { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
 .uvm-dialog header button { margin-left: auto; }

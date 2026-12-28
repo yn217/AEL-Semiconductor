@@ -20,6 +20,9 @@
   padding: .2rem .45rem; border: 1px solid var(--cv-border); border-radius: .25rem;
 }
 #code-viewer [data-cv-status] { margin: 0; color: var(--cv-muted); }
+#code-viewer [data-cv-columns]:not([hidden]) { border: 1px solid var(--cv-muted); padding: .5rem; }
+#code-viewer [data-cv-columns] pre { overflow: auto; max-height: 20vh; white-space: pre; margin: .4rem 0 0; }
+#code-viewer [data-column-more] { margin-inline: .5rem; }
 #code-viewer .cv-body {
   height: min(65vh, 760px); overflow: auto; border: 1px solid var(--cv-border);
   font: 13px/1.55 ui-monospace, Consolas, monospace; tab-size: 4;

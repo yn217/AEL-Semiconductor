@@ -4151,16 +4151,19 @@ class Handler(BaseHTTPRequestHandler):
             if not 1 <= first <= max(source.lines, 1) or not 1 <= size <= 192:
                 return self.error(400, "Invalid code viewer window")
             try:
-                lines = source.read(first, size)
+                # Bound every physical line as well as the window. Generated
+                # RTL may contain a single multi-megabyte line.
+                preview = source.preview(first, size)
+                lines, truncated = preview["rows"], preview["truncated"]
             except ValueError:
-                return self.error(400, "Invalid or oversized code viewer window")
+                return self.error(400, "Invalid code viewer window")
             except (OSError, source_index.Changed):
                 return self.error(409, "Snapshot changed")
             view = code_viewer_view.read_view(model.snapshot_id, model.profile, code_view[2], record,
                                               source.hash, source.lines, first, lines)
             anchors = code_viewer_view.anchor_window(model, code_view[2], source.hash, first, first + len(lines) - 1)
             neighbors = code_viewer_view.anchor_neighbors(model, code_view[2], source.hash, first, first + len(lines) - 1)
-            view.update(anchorNeighbors=neighbors if code_view[2] not in model.stale else None,
+            view.update(truncated=truncated, anchorNeighbors=neighbors if code_view[2] not in model.stale else None,
                         anchors=anchors if code_view[2] not in model.stale else None,
                         anchorsStatus="resolved" if code_view[2] not in model.stale else "unknown",
                         reason=None if code_view[2] not in model.stale else "stale_source")
@@ -6555,7 +6558,7 @@ class Handler(BaseHTTPRequestHandler):
                              "/api/v1/tasks/reviews/execute", "/api/v1/rtl-semantic-review",
                              "/api/v1/verification-semantic-review", "/api/v1/spec-review", "/api/v1/coverage-resolution",
                              "/api/v1/formal-workbench", "/api/v1/signoff-preview", "/api/v1/impact-evidence-review", "/api/v1/source-identity-review", "/api/v1/review-threads") and not re.fullmatch(
-                                 r"(?:/api/v1/diagram/selection-resolve|/api/v1/elaboration/jobs/[A-Z][A-Z0-9_-]*/cancel|/api/v1/tasks/(?:(?:rtl|patterns)/jobs/[A-Z][A-Z0-9_-]*/(?:cancel|resume)|(?:rtl|requirements|patterns)/plan-jobs/[A-Z][A-Z0-9_-]*/cancel))", self.path) and self.path != "/api/v1/pattern-editor/draft":
+                                 r"(?:/api/v1/diagram/selection-resolve|/api/v1/elaboration/jobs/[A-Z][A-Z0-9_-]*/cancel|/api/v1/tasks/(?:(?:rtl|patterns)/jobs/[A-Z][A-Z0-9_-]*/(?:cancel|resume)|(?:rtl|requirements|patterns)/plan-jobs/[A-Z][A-Z0-9_-]*/cancel))", self.path) and self.path not in ("/api/v1/pattern-editor/draft", "/api/v1/sta-slack-candidate"):
             return self.error(404,"Unknown route")
         if self.headers.get("X-SAEL-Confirm") != "yes":
             return self.error(403,"Explicit confirmation required")
@@ -6574,6 +6577,22 @@ class Handler(BaseHTTPRequestHandler):
             body = json.loads(raw_body,object_pairs_hook=model_loader.unique, parse_constant=reject_constant)
             if not isinstance(body,dict):
                 return self.error(400,"Expected object")
+            if self.path == "/api/v1/sta-slack-candidate":
+                from sael.integration.sta_slack_review import candidate
+                with self.state.lock:
+                    model = self.state.versions[0] if self.state.versions else None
+                if not model or body.get("snapshotId") != model.snapshot_id or body.get("profileId") != model.profile:
+                    return self.error(409, "Snapshot or profile changed")
+                try:
+                    result = candidate(model, body)
+                except Changed:
+                    return self.error(409, "Report changed")
+                except (ValueError, TypeError, KeyError, OSError) as exc:
+                    return self.error(400, str(exc))
+                with self.state.lock:
+                    if not self.state.versions or self.state.versions[0] is not model:
+                        return self.error(409, "Snapshot or profile changed")
+                return self.send(encode(result))
             if self.path == "/api/v1/fsm-draft-preview":
                 from sael.analysis.fsm_view_model import preview_draft
                 with self.state.lock:
