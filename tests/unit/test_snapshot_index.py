@@ -163,6 +163,57 @@ class T(unittest.TestCase):
         si.build_index(self.p, snap("S1", "t2"), tables())
         self.assertEqual(a, si.logical_dump(self.p))
 
+    def test_rebuilding_current_snapshot_keeps_previous_paging_alive(self):
+        si.build_index(self.p, snap("S1"), tables(5))
+        first = si.list_records(self.p, "S1", b"k", limit=2)
+        si.build_index(self.p, snap("S2"), tables())
+        si.build_index(self.p, snap("S2", "later"), tables())
+        rest = si.list_records(self.p, "S1", b"k", cursor=first["nextCursor"])
+        self.assertEqual([item["entityId"] for item in rest["items"]], ["R2", "R3", "R4"])
+        self.assertTrue(si.status(self.p)["latestSucceeded"])
+
+    def test_reused_snapshot_id_cannot_change_pinned_content(self):
+        si.build_index(self.p, snap("S1"), tables())
+        si.build_index(self.p, snap("S2"), tables())
+        with self.assertRaisesRegex(si.IndexBuildError, "different content"):
+            si.build_index(self.p, snap("S1"), tables(4))
+        self.assertEqual(sids(self.p), ["S2"])
+        self.assertEqual(sids(si._prev(self.p)), ["S1"])
+        self.assertFalse(si.status(self.p)["latestSucceeded"])
+
+    def test_interruption_cannot_report_previous_build_as_latest_success(self):
+        si.build_index(self.p, snap("S1"), tables())
+        lock = self.p.with_name(self.p.name + ".lock")
+        lock.write_text("", encoding="utf8")
+        try:
+            state = si.status(self.p)
+            self.assertTrue(state["buildLockPresent"])
+            self.assertFalse(state["latestSucceeded"])
+            with self.assertRaises(si.IndexBusy):
+                si.build_index(self.p, snap("S2"), tables())
+            self.assertEqual(si.list_records(self.p, "S1", b"k")["snapshotId"], "S1")
+        finally:
+            lock.unlink()
+
+    def test_in_progress_and_invalid_state_are_never_published_as_ready(self):
+        si.build_index(self.p, snap("S1"), tables())
+        observed = []
+        si.build_index(self.p, snap("S2"), tables(), before_publish=lambda: observed.append(si.status(self.p)))
+        self.assertEqual(observed[0]["lastAttempt"]["outcome"], "indexing")
+        self.assertFalse(observed[0]["latestSucceeded"])
+        self.assertEqual(observed[0]["current"]["snapshotId"], "S1")
+        invalid = dict(snap("S3"), state="indexing")
+        with self.assertRaisesRegex(si.IndexBuildError, "ready or partial"):
+            si.build_index(self.p, invalid, tables())
+        self.assertEqual(sids(self.p), ["S2"])
+        self.assertFalse(si.status(self.p)["latestSucceeded"])
+
+    def test_readonly_paths_with_uri_characters(self):
+        path = self.p.with_name("index #1.db")
+        si.build_index(path, snap("S1"), tables())
+        self.assertEqual(si.status(path)["current"]["snapshotId"], "S1")
+        self.assertEqual(si.list_records(path, "S1", b"k")["snapshotId"], "S1")
+
     def test_paging_pinned_to_snapshot_and_previous_retained(self):
         key = b"k"
         si.build_index(self.p, snap("S1"), tables(5))

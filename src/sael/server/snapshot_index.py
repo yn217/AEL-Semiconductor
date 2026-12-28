@@ -2,6 +2,7 @@
 
 from sael.project.resources import RESOURCE_ROOT
 import base64
+from contextlib import closing
 import hashlib
 import hmac
 import json
@@ -112,6 +113,8 @@ def _insert(db, table, rows, cancel=None):
 
 
 def _write(path, snapshot, tables, cancel, force_m2=False):
+    if snapshot.get("state", "ready") not in ("ready", "partial"):
+        raise IndexBuildError("only ready or partial snapshots may be published")
     db = sqlite3.connect(path, isolation_level=None)
     try:
         db.executescript(DDL_PATH.read_text(encoding="utf8"))
@@ -164,19 +167,40 @@ def build_index(db_path, snapshot, tables, cancel=None, before_publish=None, *, 
         raise IndexBusy("another index build is running") from None
     os.close(fd)
     try:
-        if staging.exists():
-            staging.unlink()
         try:
+            _record_attempt(db_path, "indexing", snapshot["snapshot_id"])
+            if staging.exists():
+                staging.unlink()
             _write(staging, snapshot, tables, cancel, force_m2)
             if before_publish:
                 before_publish()
             if cancel and cancel():
                 raise IndexBuildError("canceled")
-            _publish(staging, db_path)
+            # A repeated build of the current snapshot must not evict the
+            # previous snapshot. Reusing an ID for different data also breaks
+            # cursors already issued for that immutable snapshot.
+            current_matches = False
+            for retained in (db_path, _prev(db_path)):
+                if not retained.exists():
+                    continue
+                with closing(_open_ro(retained)) as db:
+                    row = db.execute("SELECT snapshot_id FROM snapshot").fetchone()
+                if row and row[0] == snapshot["snapshot_id"]:
+                    if logical_dump(staging) != logical_dump(retained):
+                        raise IndexBuildError("snapshot ID already identifies different content")
+                    current_matches = retained == db_path
+                    break
+            if current_matches:
+                staging.unlink()
+            else:
+                _publish(staging, db_path)
             _record_attempt(db_path, "published", snapshot["snapshot_id"])
         except BaseException as exc:
-            if db_path.exists() or _prev(db_path).exists():
+            try:
                 _record_attempt(db_path, "failed", snapshot["snapshot_id"], type(exc).__name__)
+            except OSError:
+                # Preserve the original failure if the status file cannot be written.
+                pass
             for suffix in ("", "-journal", "-wal", "-shm"):
                 p = staging.with_name(staging.name + suffix)
                 if p.exists():
@@ -189,7 +213,7 @@ def build_index(db_path, snapshot, tables, cancel=None, before_publish=None, *, 
 
 def logical_dump(db_path):
     """Content of every table except snapshot.created_at, order-independent, for rebuild comparison."""
-    db = sqlite3.connect(f"file:{Path(db_path).as_posix()}?mode=ro", uri=True)
+    db = _open_ro(db_path)
     try:
         out = {}
         for t in TABLES + ("search_fts",):
@@ -207,7 +231,9 @@ def logical_dump(db_path):
 
 
 def _open_ro(path):
-    return sqlite3.connect(f"file:{Path(path).as_posix()}?mode=ro", uri=True)
+    db = sqlite3.connect(Path(path).resolve().as_uri() + "?mode=ro", uri=True)
+    db.execute("PRAGMA foreign_keys=ON")
+    return db
 
 
 def _find(db_path, snapshot_id):
@@ -216,7 +242,7 @@ def _find(db_path, snapshot_id):
         if p.exists():
             db = _open_ro(p)
             row = db.execute("SELECT state FROM snapshot WHERE snapshot_id=?", (snapshot_id,)).fetchone()
-            if row:
+            if row and row[0] in ("ready", "partial"):
                 return db, row[0]
             db.close()
     raise SnapshotGone(f"snapshot {snapshot_id} is no longer retained; reindex")
@@ -234,8 +260,10 @@ def status(db_path):
         finally:
             db.close()
     last = json.loads(_status(db_path).read_text(encoding="utf8")) if _status(db_path).exists() else None
+    lock_present = db_path.with_name(db_path.name + ".lock").exists()
     return {"current": current, "lastAttempt": last,
-            "latestSucceeded": bool(last and last["outcome"] == "published" and current
+            "buildLockPresent": lock_present,
+            "latestSucceeded": bool(not lock_present and last and last["outcome"] == "published" and current
                                     and current["snapshotId"] == last["snapshotId"])}
 
 
