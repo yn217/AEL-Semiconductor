@@ -241,10 +241,14 @@ assert.equal(directThree.groups.length,3)
 assert.equal(directThree.overflow,true)
 {
   const childOwner={id:'CHILD',parent:'REQ',sourceAnchors:['S0']}
-  const children=traceEndpointGroups({targets:manyDest.slice(0,5).map((a,i)=>({
+  const childTargets={targets:manyDest.slice(0,5).map((a,i)=>({
     anchor:a,refs:[{t:{id:'T'+i,reviewState:'approved'},node:childOwner}]
-  }))},{id:'REQ',sourceAnchors:['S0']},id=>id==='CHILD'?childOwner:manyDb.get(id),{artifact:'RTL'})
-  assert.equal(children.groups.length,3)
+  }))}
+  const lookup=id=>id==='CHILD'?childOwner:manyDb.get(id)
+  const parent=traceEndpointGroups(childTargets,{id:'REQ',sourceAnchors:['S0']},lookup,{artifact:'RTL'})
+  assert.equal(parent.groups.length,0,'child links stay in the list when the parent is selected')
+  const children=traceEndpointGroups(childTargets,childOwner,lookup,{artifact:'RTL'})
+  assert.equal(children.groups.length,3,'direct links of the selected child can be drawn')
   assert.equal(children.overflow,true)
 }
 assert.ok(directLimited.overflow)

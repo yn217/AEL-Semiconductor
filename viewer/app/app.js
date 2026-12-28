@@ -128,7 +128,7 @@ function queueRemoteEdges(){
     remoteEdgeKey=key
     try{
       const query=new URLSearchParams({artifact:context.artifact,first:String(first),last:String(last),state:context.state,
-        grouped:'1',direct:context.onlyAnchor?'0':'1'})
+        grouped:'1',direct:'1'})
       if(context.onlyAnchor)query.set('onlyAnchor',context.onlyAnchor)
       query.set('sourceArtifact',specView.art)
       query.set('sourceFirst',String(spec.first));query.set('sourceLast',String(spec.last))
@@ -5415,7 +5415,7 @@ function render(jump){
     setRemoteEdges(null)
     // Child links remain navigable through the related-range bar. Connectors
     // belong only to the displayed requirement, including during navigation.
-    const options={artifact:codeFile,onlyAnchor:explicitRTL?.anchor.id||null,directOnly:!explicitRTL,
+    const options={artifact:codeFile,onlyAnchor:explicitRTL?.anchor.id||null,directOnly:true,
       includeProposed:previewMode.candidateShown||explicitCandidate}
     const pattern=rightKind==='pattern'&&!leftPattern&&!specTabs.current&&raw&&
       ps.find(p=>p.id===selectedPattern&&p.requirements?.includes(r.id))

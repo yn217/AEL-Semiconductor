@@ -382,8 +382,10 @@ export function groupTraceEndpoints(edges){
 }
 
 // Resolve each trace as endpoint sets, avoiding a source × destination product.
+// The overlay shows direct links by default. Child links remain available in
+// the related-range list and must not appear to be direct parent connections.
 export function traceEndpointGroups(impact,requirement,lookup,options={}){
-  const {artifact,onlyAnchor,includeProposed=false,directOnly=false,acceptSource=()=>true,acceptDest=()=>true,destinationWindow,
+  const {artifact,onlyAnchor,includeProposed=false,directOnly=true,acceptSource=()=>true,acceptDest=()=>true,destinationWindow,
     sourceArtifact,sourceWindow,sourceIndex}=options
   const groups=new Map(), sourcesByOwner=new Map(), belongs=new Map([[requirement.id,true]])
   let sourceCount=0,destCount=0,work=0
