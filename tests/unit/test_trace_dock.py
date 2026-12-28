@@ -42,6 +42,22 @@ class TraceDockTest(unittest.TestCase):
         self.assertEqual(self.index.implementation("REQ")["direct"] +
                          self.index.implementation("REQ")["indirect"], 100)
 
+    def test_deferred_and_reproposed_states_are_paged_and_listed(self):
+        rows = [row for row in self.index.records.values() if row["kind"] != "Trace"]
+        rows += [dict(id=f"TR-{state}", kind="Trace", relation="implemented_by", reviewState=state,
+                      **{"from": {"id": "CHILD"}, "to": {"id": "ART"}},
+                      anchors=[dict(anchorId="ANC", role="guard")])
+                 for state in ("deferred", "reproposed")]
+        index = BrowseIndex(rows)
+        page = index.trace_dock_page("REQ", 0, "all")
+        self.assertEqual((page["counts"]["deferred"], page["counts"]["reproposed"]), (1, 1))
+        self.assertEqual(len(index.trace_dock_page("REQ", 0, "deferred")["items"]), 1)
+        self.assertEqual(len(index.trace_dock_page("REQ", 0, "reproposed")["items"]), 1)
+        self.assertEqual(index.review_trace_page(state="deferred")["total"], 1)
+        self.assertEqual(index.review_trace_page(state="reproposed")["total"], 1)
+        with self.assertRaises(ValueError):
+            index.review_trace_page(state="unknown")
+
     def test_invalid_parameters(self):
         with self.assertRaises(ValueError):
             self.index.trace_dock_page("REQ", 0, "unknown")

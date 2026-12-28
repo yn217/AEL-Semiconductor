@@ -5,7 +5,7 @@ import {createReviewHolds} from './review-holds.mjs'
 import {traceCandidateDiff} from './trace-candidate-diff.mjs'
 import {bindResultListNavigation} from '../../components/result-list-navigation.mjs'
 // The server checks the snapshot and target digest again under its write lock.
-const states = {proposed:'候補', approved:'承認済み', rejected:'却下', stale:'要再確認', invalid:'欠損'}
+const states = {proposed:'候補', reproposed:'再提案', approved:'承認済み', rejected:'却下', deferred:'保留', stale:'要再確認', invalid:'欠損'}
 const endpoint = e => [e.id, e.fieldId].filter(Boolean).join('/')
 const uid = prefix => prefix + '-' + crypto.randomUUID().toUpperCase()
 
