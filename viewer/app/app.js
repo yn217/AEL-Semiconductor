@@ -2678,7 +2678,8 @@ bindLazyButton(atomicButton,async()=>{
 },error=>{$('notice').textContent=error.message})
 bindLazyButton(ipPerspectiveButton,async()=>{
   const {setupIpPerspectiveView}=await import('../services/ip-perspective-view.mjs')
-  setupIpPerspectiveView(ipPerspectiveButton,{request:fetch,snapshot})
+  setupIpPerspectiveView(ipPerspectiveButton,{request:fetch,snapshot,
+    onComparison:(left,right)=>selectionContext.compare(left,right),clearComparison:()=>selectionContext.clearComparison()})
 },error=>{$('notice').textContent=error.message})
 bindLazyButton(perspectiveButton,async()=>{
   const {setupPerspectiveView}=await import('../services/perspective-view.mjs')

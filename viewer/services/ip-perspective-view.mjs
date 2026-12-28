@@ -1,4 +1,4 @@
-export function setupIpPerspectiveView(button,{request,snapshot}){
+export function setupIpPerspectiveView(button,{request,snapshot,onComparison=()=>{},clearComparison=()=>{}}){
   const dialog=document.createElement('dialog')
   dialog.className='decision-preview'
   dialog.setAttribute('aria-label','IP別抽出観点')
@@ -27,17 +27,19 @@ export function setupIpPerspectiveView(button,{request,snapshot}){
     const q=s=>compare.querySelector('[data-'+s+']')
     let controller=null
     q('close').onclick=()=>compare.close()
-    compare.onclose=()=>{controller?.abort();compare.remove()}
-    for(const key of ['producer','consumer'])q(key).oninput=()=>{controller?.abort();controller=null;q('result').textContent='';q('status').textContent=''}
+    compare.onclose=()=>{controller?.abort();clearComparison();compare.remove()}
+    for(const key of ['producer','consumer'])q(key).oninput=()=>{controller?.abort();controller=null;clearComparison();q('result').textContent='';q('status').textContent=''}
     q('run').onclick=async()=>{
       controller?.abort();const active=controller=new AbortController()
       const params=new URLSearchParams({snapshot:snapshot.snapshotId,producer:q('producer').value.trim(),consumer:q('consumer').value.trim()})
       q('status').textContent='比較中…';q('result').textContent=''
       try{
         const response=await request('/api/v1/scoped-interface-compare?'+params,{signal:active.signal,headers:{'X-SAEL-Session':snapshot.session||''}})
+        if(response.status===401||response.status===403){window.dispatchEvent(new Event('sael:permission-revoked'));return}
         const body=await response.json()
         if(controller!==active||active.signal.aborted)return
         if(!response.ok)throw Error(body.message||'候補を比較できません')
+        onComparison(body.data.producer.identity,body.data.consumer.identity)
         q('result').textContent=JSON.stringify(body.data,null,2);q('status').textContent='候補比較 · 未承認'
       }catch(error){if(controller===active&&!active.signal.aborted)q('status').textContent=error.message}
     }
