@@ -6,23 +6,28 @@ import {yieldToEventLoop} from '../services/cooperative-yield.mjs'
 export function createWaveRenderCache(){
   const entries=new WeakMap()
   const pending=new WeakMap()
-  const blockCaches=new WeakMap(), blockSize=256
+  const blockCaches=new WeakMap()
   function* indexedTransitions(signal,window,start,end,width){
     let cache=blockCaches.get(signal)
     if(!cache){cache=new Map();blockCaches.set(signal,cache)}
     const changes=signal.changes, pixels=BigInt(Math.max(1,Math.floor(width))), span=end-start
+    const blockSize=window.count/Number(pixels)<512?32:256
     const pixel=t=>Math.min(Number(pixels)-1,Number((BigInt(t)-start)*pixels/span))
     for(let i=window.firstIndex;i<window.lastIndex;){
       if(i%blockSize===0&&i+blockSize<=window.lastIndex&&
           pixel(changes[i][0])===pixel(changes[i+blockSize-1][0])){
-        let summary=cache.get(i)
-        if(!cache.has(i)){
+        const key=blockSize+':'+i
+        let summary=cache.get(key)
+        if(!cache.has(key)){
           const initial=i?changes[i-1][1]:signal.initial
-          function* block(){for(let j=i;j<i+blockSize;j++)yield changes[j]}
-          const first=BigInt(changes[i][0]), last=BigInt(changes[i+blockSize-1][0])
-          summary=aggregatePixels(initial,block(),first,last>first?last:first+1n,1)[0]||null
+          summary=scalarBlock(changes,i,blockSize,initial)
+          if(summary===undefined){
+            function* block(){for(let j=i;j<i+blockSize;j++)yield changes[j]}
+            const first=BigInt(changes[i][0]), last=BigInt(changes[i+blockSize-1][0])
+            summary=aggregatePixels(initial,block(),first,last>first?last:first+1n,1)[0]||null
+          }
           if(cache.size>=8192)cache.delete(cache.keys().next().value)
-          cache.set(i,summary)
+          cache.set(key,summary)
         }
         if(summary)yield {tick:changes[i][0],summary}
         i+=blockSize
@@ -82,6 +87,26 @@ export function createWaveRenderCache(){
     return null
   }
   return render
+}
+
+// Scalar clocks and control signals dominate large traces. Summarize them
+// without allocating a pixel aggregator for each block. Wide buses use the
+// general path so their exact extrema and unknown values are retained.
+function scalarBlock(changes,start,count,initial){
+  const scalar=v=>v===null||typeof v==='string'&&v.length===1
+  if(!scalar(initial))return undefined
+  let previous=initial,first,transitions=0,zero=false,one=false,unknown=false
+  function include(value){if(value==='0')zero=true;else if(value==='1')one=true;else unknown=true}
+  for(let i=start;i<start+count;i++){
+    const value=changes[i][1]
+    if(!scalar(value))return undefined
+    if(value===previous)continue
+    if(!transitions){first=previous;include(previous)}
+    transitions++;include(value);previous=value
+  }
+  if(!transitions)return null
+  return {count:transitions,first,last:previous,min:zero?0n:one?1n:null,
+    max:one?1n:zero?0n:null,unknown}
 }
 
 // Summarize transitions sharing a screen pixel. Times remain integer ticks.
