@@ -29,7 +29,7 @@ def reach_with_closure(task, expressions, models):
         selected = {r for r in refs if isinstance(r, str)} if isinstance(refs, list) else set()
         for item in result.get("assumptions", []):
             item["used"] = item.get("reviewState") == "approved" and item.get("id") in selected
-    if not isinstance(task, dict) or result["status"] != "bounded_no_witness":
+    if not isinstance(task, dict) or result["status"] not in ("bounded_no_witness", "unreachable_proven_scoped"):
         return result
 
     model, errors = normalize_transition_model(models.get(task["transitionModelRef"]))
