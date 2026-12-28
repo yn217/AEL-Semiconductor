@@ -6,11 +6,11 @@ const {createInterface}=require('node:readline')
 const {resolve}=require('node:path')
 
 async function run(){
-  const server=spawn(process.env.AEL_PYTHON||'python',['-u','-c','from serve import run; run(port=0)'],
+  const server=process.env.AEL_WORKBENCH_URL?null:spawn(process.env.AEL_PYTHON||'python',['-u','-c','from serve import run; run(port=0)'],
     {cwd:resolve(__dirname,'..')})
   let browser
   try{
-    const url=await new Promise((ok,fail)=>{
+    const url=process.env.AEL_WORKBENCH_URL||await new Promise((ok,fail)=>{
       const timer=setTimeout(()=>fail(Error('Server startup timed out')),30000)
       server.once('error',fail)
       createInterface({input:server.stdout}).on('line',line=>{
@@ -30,7 +30,9 @@ async function run(){
       setupVerificationSignoff(button,{snapshot:{snapshotId:'S1',profileId:'P1'},request:async(path,opts)=>{
         window.signoffLog.push(path,JSON.parse(opts.body).snapshot)
         return {ok:true,json:async()=>({snapshotId:'S1',profileId:'P1',
-          report:{overall:'incomplete'},table:[{ip:'fifo',profile:'P1',gateRef:'G1',status:'incomplete',
+          report:{overall:'pass',signedOff:false,scopeApprovalCurrent:false,missingStages:['checkpoint'],
+            auditFindings:[{code:'EVIDENCE_AUDIT_NOT_CURRENT_PASS'}],baseline:{snapshotId:'S1',profileRefs:['P1']}},
+          table:[{ip:'fifo',profile:'P1',gateRef:'G1',status:'incomplete',
             ratio:'1/2',unmet:['O2'],evidenceRefs:['E1'],ownerRef:'alice',riskRefs:['R1']}],
           details:{G1:[{obligationRef:'O1',checkpointRef:'C1',sourceAnchor:'A1',codeRef:'RTL1',evidenceRefs:['E1']},
             {obligationRef:'O2',checkpointRef:null,sourceAnchor:null,codeRef:null,evidenceRefs:[]}]}})}
@@ -42,6 +44,8 @@ async function run(){
     await dlg.locator('[data-evaluate]').click()
     const row=dlg.locator('[data-gate="G1"]')
     await row.waitFor()
+    assert.match(await dlg.locator('p[data-status]').innerText(),/Sign-off 未成立/)
+    assert.match(await dlg.locator('[data-summary]').innerText(),/checkpoint/)
     assert.equal(await row.getAttribute('data-status'),'incomplete')
     assert.match(await row.innerText(),/1\/2/)
     await row.click()
@@ -55,6 +59,6 @@ async function run(){
     assert.equal(await dlg.isVisible(),false)
     assert.deepEqual(await page.evaluate(()=>window.signoffLog),['/api/v1/signoff-preview','S1','A1'])
     console.log('verification signoff browser ok')
-  }finally{if(browser)await browser.close();server.kill()}
+  }finally{if(browser)await browser.close();server?.kill()}
 }
 run().catch(e=>{console.error(e);process.exitCode=1})

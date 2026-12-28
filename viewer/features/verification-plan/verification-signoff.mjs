@@ -1,5 +1,17 @@
 const LABEL={pass:'合格',fail:'不合格',incomplete:'未完了',NA:'対象外'}
 
+export function signoffSummary(report){
+  const findings=Array.isArray(report.auditFindings)?report.auditFindings:[]
+  return {
+    gate:LABEL[report.overall]||'未判定',
+    signed:report.signedOff===true,
+    scope:report.scopeApprovalCurrent===true,
+    missing:Array.isArray(report.missingStages)?report.missingStages:[],
+    findings:findings.map(f=>[f.code,f.field].filter(Boolean).join(' · ')||'未判定'),
+    baseline:report.baseline||{}
+  }
+}
+
 // Color is never the only cue: status text and a data attribute are always present.
 export function renderGateTable(rows,{onSelect}={}){
   const table=document.createElement('table')
@@ -71,31 +83,42 @@ export function setupVerificationSignoff(button,{request,snapshot}){
     '<p>版固定した sign-off JSON を読み込み、ゲートと証跡を確認します。判定の保存や承認は行いません。</p>'+
     '<label>評価文書 <input type="file" accept=".json,application/json" data-file></label>'+
     '<button data-evaluate>評価</button> <button data-export disabled>結果を出力</button>'+
-    '<p role="status" data-status></p><div data-table></div><section data-detail></section>'
+    '<p role="status" data-status></p><section data-summary aria-label="Sign-off の確認事項"></section><div data-table></div><section data-detail></section>'
   document.body.append(dialog)
   const q=s=>dialog.querySelector(s)
   let report=null, generation=0
   q('[data-close]').onclick=()=>dialog.close()
   q('[data-file]').onchange=()=>{
     generation++;report=null;q('[data-export]').disabled=true
-    q('[data-table]').replaceChildren();q('[data-detail]').textContent='';q('[data-status]').textContent=''
+    q('[data-table]').replaceChildren();q('[data-summary]').replaceChildren();q('[data-detail]').textContent='';q('[data-status]').textContent=''
   }
   q('[data-evaluate]').onclick=async()=>{
     const file=q('[data-file]').files[0], current=++generation
-    report=null;q('[data-export]').disabled=true;q('[data-table]').replaceChildren();q('[data-detail]').textContent=''
+    report=null;q('[data-export]').disabled=true;q('[data-table]').replaceChildren();q('[data-summary]').replaceChildren();q('[data-detail]').textContent=''
     if(!file||file.size>900000){q('[data-status]').textContent='900 KB 以下の JSON を選択してください。';return}
     q('[data-status]').textContent='評価中…'
     try{
-      const document=JSON.parse(await file.text())
+      const inputDocument=JSON.parse(await file.text())
       const response=await request('/api/v1/signoff-preview',{method:'POST',
         headers:{'Content-Type':'application/json','X-SAEL-Session':snapshot.session||'','X-SAEL-Confirm':'yes'},
-        body:JSON.stringify({snapshot:snapshot.snapshotId,document})})
+        body:JSON.stringify({snapshot:snapshot.snapshotId,document:inputDocument})})
       if(!response.ok)throw Error('評価できませんでした ('+response.status+')')
       const data=await response.json()
       if(current!==generation)return
       if(data.snapshotId!==snapshot.snapshotId||data.profileId!==snapshot.profileId)throw Error('版が一致しません')
       report=data.report
-      q('[data-status]').textContent='ゲート判定 '+(LABEL[report.overall]||'unknown')+' · 入力文書のプレビュー'
+      const summary=signoffSummary(report), host=q('[data-summary]')
+      q('[data-status]').textContent='ゲート判定 '+summary.gate+' · '+(summary.signed?'Sign-off 済み':'Sign-off 未成立')+' · 入力文書のプレビュー'
+      for(const [label,value] of [
+        ['対象版',summary.baseline.snapshotId||'未設定'],
+        ['profile',(summary.baseline.profileRefs||[]).join(', ')||'未設定'],
+        ['採用基準',summary.baseline.policyVersion||'未設定'],
+        ['範囲承認',summary.scope?'現行版で確認済み':'未確認'],
+        ['不足工程',summary.missing.join(', ')||'報告なし'],
+        ['証跡監査',summary.findings.join(' / ')||'指摘報告なし']
+      ]){
+        const line=document.createElement('p');line.textContent=label+' · '+value;host.append(line)
+      }
       q('[data-table]').append(renderGateTable(data.table,{onSelect:id=>{
         renderGateDetails(q('[data-detail]'),id,data.details[id]||[])
       }}))
