@@ -29,6 +29,10 @@
   display: grid; grid-template-columns: 2.4rem 4.5rem minmax(max-content, 1fr);
   min-width: max-content;
 }
+#code-viewer .cv-body [data-line][data-coverage] {
+  grid-template-columns: 2.4rem 4.5rem minmax(12rem, max-content) minmax(max-content, 1fr);
+}
+#code-viewer [data-coverage-label] { color: var(--cv-muted); padding: 0 .45rem; }
 #code-viewer [data-gutter], #code-viewer [data-line-no] {
   position: sticky; background: var(--cv-bg); color: var(--cv-muted);
   text-align: right; padding: 0 .45rem; border: 0; font: inherit;

@@ -1,6 +1,7 @@
 // Shared read-only code viewer UI for RTL/UVM/SVA (docs/69 6.1). Renders the pure models of rtl-viewer.mjs.
 // Unknown values (scope, level, anchors, definitions) are shown as 未判定, never as confirmed values.
 import {codeToolbarModel,sourceLocationBarModel,stepAnchor,traceGutterModel,symbolPopupModel,focusRange,lineSegments,decorateLines,utf16Index,indexDecorations} from './rtl-viewer.mjs'
+import {currentCoverageGutter,GUTTER_MARK,METRICS} from '../coverage/code-coverage.mjs'
 const UNKNOWN='未判定'
 const PAGE=192
 const add=(doc,parent,tag,text,data={})=>{
@@ -198,6 +199,7 @@ export function setupCodeViewer(button,{request,snapshot,files,currentSnapshot=(
   const paint=()=>{
     const data=st.data
     body.replaceChildren()
+    const fileCoverage=data.kind==='RTL'?currentCoverageGutter(currentSnapshot(),profileId??snapshot.profileId)[data.artifact]:null
     const suppliedByLine=indexDecorations(currentDecorations(data),data.window.first,data.window.last)
     const byLine=new Map()
     for(const a of anchors())for(let n=Math.max(a.startLine,data.window.first);n<=Math.min(a.endLine,data.window.last);n++){
@@ -212,6 +214,11 @@ export function setupCodeViewer(button,{request,snapshot,files,currentSnapshot=(
       renderGutterCell(document,gutter,Array.isArray(data.anchors)?traceGutterModel(byLine.get(line)||[],line):null)
       gutter.onclick=()=>showCandidates(line)
       add(document,row,'span',String(line),{lineNo:''})
+      if(fileCoverage){
+        row.dataset.coverage='true'
+        const labels=METRICS.filter(k=>fileCoverage[line]?.[k]).map(k=>`${k} ${GUTTER_MARK[fileCoverage[line][k]]}`)
+        add(document,row,'span',labels.join(' / '),{coverageLabel:''})
+      }
       const code=add(document,row,'span',text,{code:''})
       const decorations=[...(suppliedByLine.get(line)||[]),...(byLine.get(line)||[]).map(a=>({id:a.id,span:a.span,
         layer:a.id===st.selectedAnchor?'primary':'secondary'}))]
@@ -324,5 +331,14 @@ export function setupCodeViewer(button,{request,snapshot,files,currentSnapshot=(
     selectAnchor(id)
   }
   q('[data-close]').onclick=()=>dialog.close()
+  window.addEventListener('sael:coverage-gutter',()=>{if(st.data&&dialog.open)paint()})
   button.onclick=()=>{dialog.showModal();load()}
+  return target=>{
+    if(!list.some(f=>f.id===target?.artifactRef&&f.kind==='RTL')||!Number.isSafeInteger(target.line)||target.line<1)return false
+    select.value=target.artifactRef;st.mode='full';focusBox.hidden=true
+    st.first=Math.floor((target.line-1)/PAGE)*PAGE+1
+    st.cursor={line:target.line,column:1};st.selectedAnchor=null;st.data=null;pendingReveal=true
+    if(!dialog.open)dialog.showModal()
+    load();return true
+  }
 }

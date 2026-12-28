@@ -8,12 +8,12 @@ class El {
 }
 const doc={createElement:t=>new El(t)}
 const sp=(s,e=s,a='rtl/f.sv')=>[{artifactRef:a,startLine:s,endLine:e}]
-const R=(id,metricKind,s,extra={})=>({id,metricKind,instanceRef:'top.u',sourceSpans:sp(s),...extra})
+const R=(id,metricKind,s,extra={})=>({id,metricKind,instanceRef:'top.u',artifactRef:'rtl/f.sv',sourceSpans:sp(s),...extra})
 const report={runId:'r1',snapshot:'S',profile:'P',regions:[
   R('l1','line',1),R('b1','branch',3,{branchOutcome:'true'}),R('b2','branch',3,{branchOutcome:'false'}),
   R('t1','toggle',4,{toggleDirection:'0->1'}),R('f1','fsm',5,{fsmStateOrTransition:'IDLE->RUN'}),R('bad','line',99),
   R('b3','branch',6)],
- exclusions:[{id:'EX-1',approval:'approved'}],
+ exclusions:[{id:'EX-1',approval:'approved',snapshotId:'S',profileId:'P',anchor:{artifactRef:'rtl/f.sv',startLine:4,endLine:4}}],
  measurements:[{regionRef:'l1',status:'measured',hitCount:3},{regionRef:'b1',status:'measured',hitCount:1},
   {regionRef:'b2',status:'measured',hitCount:0},{regionRef:'t1',status:'excluded',exclusionRef:'EX-1'},
   {regionRef:'f1',status:'unmeasured'},{regionRef:'bad',status:'measured',hitCount:5},{regionRef:'b3',status:'measured',hitCount:1}]}

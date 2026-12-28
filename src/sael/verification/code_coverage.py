@@ -36,8 +36,9 @@ def import_run(report, source_lengths=None):
             raise ValueError(f"invalid hitCount for {key}")
         spans = reg.get("sourceSpans") or []
         limit = lengths.get(reg.get("artifactRef"))
-        resolved = bool(spans) and limit is not None and all(
-            isinstance(s, (list, tuple)) and len(s) == 2 and 1 <= s[0] <= s[1] <= limit for s in spans)
+        resolved = bool(spans) and type(limit) is int and all(
+            isinstance(s, (list, tuple)) and len(s) == 2 and all(type(n) is int for n in s)
+            and 1 <= s[0] <= s[1] <= limit for s in spans)
         status = reg.get("status")
         if status is None:
             status = "unmeasured" if hit is None else "measured"
@@ -69,7 +70,9 @@ def check_compatible(a, b, proof=None):
         if not (proof and proof.get("adapterId") and proof.get("toolVersionsCompatible")):
             reasons.append("toolVersion differs")
     for k in ("snapshotId", "profileId"):
-        if a.get(k) != b.get(k):
+        if not a.get(k) or not b.get(k):
+            reasons.append(f"{k} missing")
+        elif a.get(k) != b.get(k):
             reasons.append(f"{k} differs")
     if a.get("metricDefinitions") is None or b.get("metricDefinitions") is None:
         reasons.append("metricDefinitions missing")
@@ -80,6 +83,15 @@ def check_compatible(a, b, proof=None):
                       and {a["runId"], b["runId"]} <= set(proof["compatibleRuns"]))
         if not proven:
             reasons.append("metric universe differs")
+    # Equal tool keys alone do not establish equal source locations or outcomes.
+    identity_fields = ("artifactRef", "sourceSpans", "branchOutcome", "toggleDirection",
+                       "fsmStateOrTransition", "toolAttributes")
+    for key in _universe(a) & _universe(b):
+        left, right = a["regions"][key], b["regions"][key]
+        fields = identity_fields if left["spanResolved"] and right["spanResolved"] else tuple(
+            k for k in identity_fields if k != "sourceSpans")
+        if any(left.get(k) != right.get(k) for k in fields):
+            reasons.append("region definition differs: " + str(key))
     return reasons
 
 
@@ -90,21 +102,20 @@ def merge(runs, rule=None, proof=None):
     """
     if rule not in MERGE_RULES:
         return dict(merged=False, reasons=["tool merge rule is not specified"], regions={}, runIds=[])
-    unique, digests, identities = [], set(), {}
+    unique, identities = [], {}
     duplicates, not_evidence = [], []
     for run in runs:
         if run.get("provenance") == "demo" or run.get("runStatus") == "not_run":
             not_evidence.append(run["runId"])
             continue
         rid, digest = run["runId"], run["contentDigest"]
-        if rid in identities and identities[rid] != digest:
-            return dict(merged=False, reasons=["conflicting content for runId " + rid], regions={},
-                        runIds=list(identities), duplicates=duplicates, notEvidence=not_evidence)
-        identities[rid] = digest
-        if digest in digests:
-            duplicates.append(run["runId"])
+        if rid in identities:
+            if identities[rid] != digest:
+                return dict(merged=False, reasons=["conflicting content for runId " + rid], regions={},
+                            runIds=list(identities), duplicates=duplicates, notEvidence=not_evidence)
+            duplicates.append(rid)
             continue
-        digests.add(run["contentDigest"])
+        identities[rid] = digest
         unique.append(run)
     if not unique:
         return dict(merged=False, reasons=["no runs"], regions={}, runIds=[], duplicates=duplicates,
@@ -190,6 +201,8 @@ def compare_tools(runs, rules=None, proofs=None):
 
 def _column(group, rule, proof):
     if len(group) == 1:
+        if group[0].get("provenance") == "demo" or group[0].get("runStatus") == "not_run":
+            return dict(merged=False, reasons=["not execution evidence"], summary={}, runIds=[])
         return dict(merged=True, reasons=[], summary=summarize(group[0]["regions"]), runIds=[group[0]["runId"]])
     result = merge(group, rule, proof)
     result["summary"] = summarize(result["regions"]) if result["merged"] else {}

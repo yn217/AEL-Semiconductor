@@ -18,7 +18,7 @@ def reg(key, kind, hit, spans=((1, 2),), inst="top"):
 
 def make(rid, regions, **over):
     base = dict(runId=rid, toolId="vcs", toolVersion="1", compileDigest="c1", instrumentationDigest="i1",
-                sourceDigest="s1", regions=regions,
+                sourceDigest="s1", snapshotId="s1", profileId="p1", regions=regions,
                 metricDefinitions=[dict(metricKind=k, toolDefinition={}) for k in cc.METRICS])
     base.update(over)
     return cc.import_run(base, LEN)
@@ -58,9 +58,10 @@ class Acceptance(unittest.TestCase):
 
     def test_ccov_d04_same_run_not_double_counted(self):
         a = make("a", [reg("L1", "line", 3)])
-        m = cc.merge([a, make("a", [reg("L1", "line", 3)]), make("a2", [reg("L1", "line", 3)])], "sum")
+        m = cc.merge([a, make("a", [reg("L1", "line", 3)])], "sum")
         self.assertEqual(m["regions"][("line", "top", "L1")]["hitCount"], 3)
         self.assertEqual(len(m["runIds"]), 1)
+        self.assertEqual(cc.merge([a, make("a2", [reg("L1", "line", 3)])], "sum")["regions"][("line", "top", "L1")]["hitCount"], 6)
         both = cc.merge([a, make("b", [reg("L1", "line", 4)])], "sum")
         self.assertEqual(both["regions"][("line", "top", "L1")]["hitCount"], 7)
 
@@ -120,8 +121,8 @@ class Acceptance(unittest.TestCase):
         self.assertEqual(cc.regions_for_source_line(r, "rtl/other.sv", 1), [])
 
     def test_snapshot_profile_unspecified_vs_specified_not_mixed(self):
-        a, b = make("a", FIXTURE, snapshotId="s1"), make("b", FIXTURE)
-        self.assertIn("snapshotId differs", cc.merge([a, b], "sum")["reasons"])
+        a, b = make("a", FIXTURE), make("b", FIXTURE, snapshotId=None)
+        self.assertIn("snapshotId missing", cc.merge([a, b], "sum")["reasons"])
 
     def test_only_demo_runs_yield_no_merge(self):
         m = cc.merge([make("d", FIXTURE, provenance="demo")], "sum")

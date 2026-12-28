@@ -1,5 +1,13 @@
 // Code coverage view model (docs/58 §9.4). Pure: no fetch, no inferred PASS, no cross-metric averages.
 export const METRICS=['line','statement','branch','condition','toggle','fsm']
+let coverageGutter=null
+export function currentCoverageGutter(snapshot,profile){
+  return coverageGutter?.snapshot===snapshot&&coverageGutter?.profile===profile?coverageGutter.gutter:{}
+}
+function publishCoverageGutter(snapshot,profile,gutter){
+  coverageGutter={snapshot,profile,gutter}
+  window.dispatchEvent(new CustomEvent('sael:coverage-gutter',{detail:{snapshot,profile,gutter}}))
+}
 const OUTCOME={branch:'branchOutcome',toggle:'toggleDirection',fsm:'fsmStateOrTransition'}
 
 export function validSpan(span,lineCounts){
@@ -17,12 +25,16 @@ export function jumpTarget(region,lineCounts){
 
 const hasToolAttributes=o=>!!o?.toolAttributes&&Object.keys(o.toolAttributes).length>0
 
-function regionState(r,m,located,exclusions,waivers){
+function regionState(r,m,located,exclusions,waivers,snapshot,profile){
   if(hasToolAttributes(r)||hasToolAttributes(m))return 'unknown'
   if(!m||m.status==='unmeasured')return 'unmeasured'
   if(m.exclusionRef){
     const ex=exclusions.get(m.exclusionRef)
-    return ex?.approval==='approved'&&waivers.has(m.exclusionRef)&&!(m.hitCount>0)?'excluded':'unknown'
+    const a=ex?.anchor
+    const anchored=a&&a.artifactRef===r.artifactRef&&Array.isArray(r.sourceSpans)&&r.sourceSpans.length>0&&
+      r.sourceSpans.every(s=>s.startLine>=a.startLine&&s.endLine<=a.endLine)
+    return ex?.approval==='approved'&&ex.snapshotId===snapshot&&ex.profileId===profile&&
+      anchored&&waivers.has(m.exclusionRef)&&!(m.hitCount>0)?'excluded':'unknown'
   }
   if(m.status!=='measured'||!Number.isSafeInteger(m.hitCount)||m.hitCount<0||!located)return 'unknown'
   return m.hitCount>0?'hit':'hit0'
@@ -73,7 +85,7 @@ export function buildCoverageView(report,{snapshot,profile,lineCounts={},waiverI
   }
   for(const r of regions.values()){
     const target=jumpTarget(r,lineCounts), m=measures.get(r.id), conflict=conflicts.has(r.id)
-    const state=conflict?'unknown':regionState(r,m,!!target,exclusions,waivers)
+    const state=conflict?'unknown':regionState(r,m,!!target,exclusions,waivers,snapshot,profile)
     const inst=typeof r.instanceRef==='string'&&r.instanceRef?r.instanceRef:null
     const parts=inst?inst.split('.'):['(instance unknown)']
     for(let i=1;i<=parts.length;i++)cellOf(parts.slice(0,i).join('.'),r.metricKind)[state]++
@@ -170,15 +182,17 @@ export function setupCodeCoverage(button,{request,snapshot,currentSnapshot=()=>s
   const dialog=document.createElement('dialog')
   dialog.id='code-coverage-view';dialog.className='decision-preview';dialog.setAttribute('aria-label','Code Coverage')
   dialog.innerHTML='<header><strong>Code Coverage</strong><button data-cc-reload>再読込</button><button data-close>閉じる</button></header>'+
+    '<label>Run <select data-cc-run><option value="">自動選択</option></select></label>'+
     '<p role="status" data-cc-status></p><div data-cc-body></div><div data-cc-waiver></div>'
   document.body.append(dialog)
   const status=dialog.querySelector('[data-cc-status]'),body=dialog.querySelector('[data-cc-body]'),waiverHost=dialog.querySelector('[data-cc-waiver]')
+  const runSelect=dialog.querySelector('[data-cc-run]')
   const jumpLog=[]
   dialog.dataset.ccJumpLog='[]'
   let active=null
   const showWaiver=async ref=>{
     waiverHost.replaceChildren()
-    const waiver=waivers().find(w=>w.id===ref)
+    const waiver=waivers().find(w=>w.id===ref||w.targetId===ref)
     if(!waiver){add(document,waiverHost,'p',`${UNDECIDED}: 65章のWaiver記録が見つかりません (${ref})`,{ccWaiverMissing:ref});return}
     const {evaluateWaivers,renderWaivers}=await import('../verification-plan/verification-waiver.mjs')
     renderWaivers(waiverHost,evaluateWaivers([waiver],[],{profileId,now:new Date().toISOString(),digests:{}}))
@@ -187,17 +201,29 @@ export function setupCodeCoverage(button,{request,snapshot,currentSnapshot=()=>s
     active?.abort()
     const controller=active=new AbortController(),asked=currentSnapshot()
     status.textContent='取得中…';dialog.dataset.ccStale='true'
+    publishCoverageGutter(asked,profileId,{})
     try{
-      const response=await request(`/api/code-coverage/${asked}`,{signal:controller.signal,headers:{'X-SAEL-Session':snapshot.session||''}})
+      const selected=runSelect.value
+      const query=selected?'?'+new URLSearchParams({run:selected}):''
+      const response=await request(`/api/code-coverage/${asked}${query}`,{signal:controller.signal,headers:{'X-SAEL-Session':snapshot.session||''}})
       if(!response.ok)throw new Error(response.status===409?'スナップショットを再読込してください':'取得できません')
       const data=await response.json()
       if(controller.signal.aborted||asked!==currentSnapshot())return
       if(!acceptCodeCoverageResponse(data,asked).ok)throw new Error('版が一致しない応答を破棄しました')
       dialog.dataset.ccVersion=data.snapshotId;dialog.dataset.ccStale='false'
       body.replaceChildren();waiverHost.replaceChildren()
-      if(data.status!=='ok'||!data.report){status.textContent=`${UNDECIDED}: ${data.reason||''}`;return}
-      status.textContent=`取得済み (profile ${data.profileId})`
-      const view=buildCoverageView(data.report,{snapshot:data.snapshotId,profile:data.profileId,lineCounts:data.lineCounts,waiverIds:waivers().map(w=>w.id)})
+      runSelect.replaceChildren()
+      const option=(value,label)=>{const el=document.createElement('option');el.value=value;el.textContent=label;runSelect.append(el)}
+      option('','自動選択')
+      for(const id of data.runs||[])option(id,id)
+      runSelect.value=(data.runs||[]).includes(selected)?selected:''
+      runSelect.hidden=!(data.runs||[]).length
+      const diagnostics=(data.diagnostics||[]).map(d=>`${d.file||d.runId||''} ${d.reason}`).join(' / ')
+      if(data.status!=='ok'||!data.report){status.textContent=`${UNDECIDED}: ${data.reason||''}`+(diagnostics?' / '+diagnostics:'');return}
+      status.textContent=`候補表示 (profile ${data.profileId})`
+      if(diagnostics)status.textContent+=' / '+diagnostics
+      const view=buildCoverageView(data.report,{snapshot:data.snapshotId,profile:data.profileId,lineCounts:data.lineCounts,waiverIds:data.approvedExclusions||[]})
+      publishCoverageGutter(asked,data.profileId,view.gutter)
       body.append(renderCodeCoverage(document,view,{
         onJump:target=>{jumpLog.push(target);dialog.dataset.ccJumpLog=JSON.stringify(jumpLog);dialog.close();jump?.(target)},
         onExclusion:showWaiver}))
@@ -207,6 +233,7 @@ export function setupCodeCoverage(button,{request,snapshot,currentSnapshot=()=>s
   }
   dialog.querySelector('[data-close]').onclick=()=>dialog.close()
   dialog.querySelector('[data-cc-reload]').onclick=load
+  runSelect.onchange=load
   button.onclick=()=>{dialog.showModal();load()}
 }
 

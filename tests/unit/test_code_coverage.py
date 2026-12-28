@@ -15,12 +15,27 @@ def reg(key, kind="line", hit=1, spans=((1, 2),), inst="top"):
 
 def run(rid, regions, **over):
     base = dict(runId=rid, toolId="vcs", toolVersion="1", compileDigest="c", instrumentationDigest="i",
-                sourceDigest="s", regions=regions, metricDefinitions=[dict(metricKind="line", toolDefinition={})])
+                sourceDigest="s", snapshotId="s1", profileId="p1", regions=regions, metricDefinitions=[dict(metricKind="line", toolDefinition={})])
     base.update(over)
     return import_run(base, LEN)
 
 
 class CodeCoverageTest(unittest.TestCase):
+    def test_same_key_different_source_region_is_incompatible(self):
+        a = run('a', [reg('x', spans=((1, 2),))])
+        b = run('b', [reg('x', spans=((3, 4),))])
+        self.assertFalse(merge([a, b], 'sum')['merged'])
+        self.assertTrue(any('region definition' in reason for reason in check_compatible(a, b)))
+
+    def test_single_demo_is_not_evidence(self):
+        demo = run('demo', [reg('x')], provenance='demo')
+        result = compare_tools([demo])
+        self.assertFalse(any(column.get('summary') for column in result.values()))
+
+    def test_malformed_span_is_unknown(self):
+        imported = run('r', [dict(reg('x'), sourceSpans=[['bad', 2], [1]])])
+        self.assertEqual(next(iter(imported['regions'].values()))['status'], 'unknown')
+
     def test_conflicting_run_identity(self):
         a = run('same', [reg('x', hit=1)])
         conflict = run('same', [reg('x', hit=2)])
@@ -160,7 +175,7 @@ class CodeCoverageTest(unittest.TestCase):
         self.assertEqual(m["regions"][("line", "top", "x")]["hitCount"], 3)
         self.assertEqual(m["duplicates"], ["a"])
         same_content = merge([a, copy], "sum")
-        self.assertEqual(same_content["regions"][("line", "top", "x")]["hitCount"], 3)
+        self.assertEqual(same_content["regions"][("line", "top", "x")]["hitCount"], 6)
 
     def test_sum_and_union(self):
         a, b = run("a", [reg("x", hit=0), reg("y", hit=2)]), run("b", [reg("x", hit=4), reg("y", hit=3)])
