@@ -209,6 +209,24 @@ class ActualUsage(unittest.TestCase):
                                                          'outputTokens': 6000}, d)])['input'], 1.25)
         self.assertEqual(calibrate([self.measured({'inputTokens': 9000, 'outputTokens': 6000}, d)])['input'], 1.0)
 
+    def test_unknown_accounting_cannot_calibrate(self):
+        definition = dict(DEF_SEP, cached='UNKNOWN', reasoning=None)
+        result = calibrate([self.measured({'inputTokens': 15000, 'outputTokens': 7500}, definition)])
+        self.assertEqual(result['samples'], {'input': 0, 'output': 0})
+        self.assertEqual({d['code'] for d in result['diagnostics']},
+                         {'INPUT_NOT_COMPARABLE', 'USAGE_DEFINITION_MISMATCH'})
+
+    def test_separate_profile_excludes_reasoning_from_provider_output(self):
+        profile = dict(PROFILE, reasoningAccounting='SEPARATE')
+        measured = self.measured({'inputTokens': 12000, 'outputTokens': 7500, 'reasoningTokens': 2500},
+                                 profile=profile, reasoning=2500)
+        result = calibrate([measured])
+        self.assertAlmostEqual(result['observed']['output']['max'], 5000 / 6000)
+        missing = self.measured({'outputTokens': 7500}, profile=profile, reasoning=2500)
+        self.assertEqual(calibrate([missing])['samples']['output'], 0)
+        invalid = self.measured({'outputTokens': 10, 'reasoningTokens': 20}, profile=profile, reasoning=2500)
+        self.assertEqual(calibrate([invalid])['samples']['output'], 0)
+
     def test_profile_revision_filter(self):
         m = self.measured({'inputTokens': 15000, 'outputTokens': 7500})
         self.assertEqual(calibrate([m], profile_revision=2)['samples']['input'], 0)

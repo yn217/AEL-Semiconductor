@@ -279,9 +279,27 @@ def record_actual(manifest, usage, definition):
 def _actual_input(a):
     if a['inputTokens'] is None:
         return None
-    if a['definition']['cached'] == 'SEPARATE':
+    cached = a['definition']['cached']
+    if cached == 'SEPARATE':
         return None if a['cachedInputTokens'] is None else a['inputTokens'] + a['cachedInputTokens']
-    return a['inputTokens']
+    if cached == 'INCLUDED_IN_INPUT':
+        return a['inputTokens']
+    return None
+
+
+def _actual_output(a, accounting):
+    """Normalize provider output to the profile's accounting without guessing usage."""
+    output, reasoning = a['outputTokens'], a['reasoningTokens']
+    definition = a['definition']['reasoning']
+    if output is None or definition not in ('IN_OUTPUT', 'SEPARATE'):
+        return None
+    if accounting == 'IN_OUTPUT':
+        return output if definition == 'IN_OUTPUT' else None if reasoning is None else output + reasoning
+    if definition == 'SEPARATE':
+        return output
+    if reasoning is None or reasoning > output:
+        return None
+    return output - reasoning
 
 
 def calibrate(manifests, profile_revision=None):
@@ -304,18 +322,13 @@ def calibrate(manifests, profile_revision=None):
             diag.append({'code': 'INPUT_NOT_COMPARABLE', 'taskId': m['taskId']})
         else:
             ratios['input'].append(got / sum(parts))
-        # an output estimate that includes reasoning is only comparable with usage that also includes it
-        in_output = m['reasoningAccounting'] == 'IN_OUTPUT'
-        reasoning_in_out = a['definition']['reasoning'] == 'IN_OUTPUT'
+        output = _actual_output(a, m['reasoningAccounting'])
         if a['outputTokens'] is None or not base.get('output'):
             diag.append({'code': 'OUTPUT_NOT_COMPARABLE', 'taskId': m['taskId']})
-        elif in_output and not reasoning_in_out:
-            if a['reasoningTokens'] is None:
-                diag.append({'code': 'USAGE_DEFINITION_MISMATCH', 'taskId': m['taskId']})
-            else:
-                ratios['output'].append((a['outputTokens'] + a['reasoningTokens']) / base['output'])
+        elif output is None:
+            diag.append({'code': 'USAGE_DEFINITION_MISMATCH', 'taskId': m['taskId']})
         else:
-            ratios['output'].append(a['outputTokens'] / base['output'])
+            ratios['output'].append(output / base['output'])
     cand = {'kind': 'CORRECTION_CANDIDATE', 'approved': False, 'diagnostics': diag,
             'samples': {k: len(v) for k, v in ratios.items()},
             'observed': {k: {'min': min(v), 'max': max(v)} for k, v in ratios.items() if v}}
