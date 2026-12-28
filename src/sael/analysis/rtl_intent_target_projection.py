@@ -83,6 +83,31 @@ def target_from_syntax(target, candidates):
     return result
 
 
+def target_from_elaboration(item, syntax_target, candidates, *, ir_ref):
+    """Bind syntax observations to the frontend's resolved instance and port widths.
+
+    Internal symbols remain unknown unless the frontend supplied their types.
+    The frontend result digest identifies the elaborated hierarchy evidence.
+    """
+    if not isinstance(item.get("path"), str) or not item["path"] or not ir_ref:
+        raise ValueError("resolved instance and elaboration evidence required")
+    result = target_from_syntax(syntax_target, candidates)
+    widths = {}
+    for port in item.get("ports", []):
+        name, width = port.get("name"), (port.get("width") or {}).get("resolved")
+        if not isinstance(name, str) or not name or name in widths:
+            raise ValueError("invalid or duplicate elaborated port")
+        widths[name] = width if type(width) is int and width > 0 else None
+    names = {s["name"] for s in result["symbolRefs"]} | set(widths)
+    result.update(instanceRef=item["path"], parseLevel="elaborated", elaboratedIrRef=ir_ref,
+                  symbolRefs=[dict(name=n, width=widths.get(n),
+                                   widthSource="elaborated" if widths.get(n) else "unknown") for n in sorted(names)])
+    problems = check_target(result)
+    if problems:
+        raise ValueError("; ".join(problems))
+    return result
+
+
 def candidate_from_syntax(candidate, target, *, artifact_id, source_text):
     """Bind parser byte spans to the supplied artifact bytes; never infer requirements."""
     raw = source_text.encode("utf-8")
@@ -99,7 +124,8 @@ def candidate_from_syntax(candidate, target, *, artifact_id, source_text):
     limitations.extend("scope " + key + ": " + value for key, value in target["coveredScope"].items()
                        if value != "absent")
     result = dict(kind="implemented_behavior_candidate", id="rtl:" + _digest(
-                      [target["snapshotId"], target["profileId"], artifact_id, candidate["id"]]),
+                      [target["snapshotId"], target["profileId"], target.get("instanceRef"),
+                       target.get("processRef"), artifact_id, candidate["id"]]),
                   origin="rtl_observation", guardRefs=[g["id"] for g in candidate.get("guardRefs", [])],
                   readRefs=list(candidate.get("readRefs", [])), writeRefs=list(candidate.get("writeRefs", [])),
                   effectRefs=list(candidate.get("effectRefs", [])),

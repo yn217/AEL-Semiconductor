@@ -66,10 +66,11 @@ def check_candidate(candidate, target):
 
 
 def select_input(targets):
+    targets = list(targets)
     if len({(t.get("snapshotId"), t.get("profileId")) for t in targets}) > 1:
         raise ValueError("targets belong to different snapshots or profiles")
     elaborated = [t for t in targets if t["parseLevel"] == "elaborated"]
-    return elaborated or list(targets)
+    return elaborated or targets
 
 
 # Candidates are RTL observations, never specification truth. Guard evaluation,
@@ -298,7 +299,9 @@ class _Source:
         return line + 1, column
 
     def span(self, node):
-        start, end = node.sourceRange.start.offset, node.sourceRange.end.offset
+        return self.byte_span(node.sourceRange.start.offset, node.sourceRange.end.offset)
+
+    def byte_span(self, start, end):
         (a, b), (c, d) = self.position(start), self.position(end)
         return dict(startByte=start, endByte=end, startLine=a, startColumn=b, endLine=c, endColumn=d)
 
@@ -460,14 +463,15 @@ class _Extractor:
             self.expression_statement(node.expr, guards, ctx)
         elif kind in ("ForLoopStatement", "LoopStatement", "DoWhileStatement", "ForeachLoopStatement"):
             self.limitations.append("loop_not_unrolled")
-            loop = self.guard_entry(node, "<loop iteration>", "true", "loop", 0, id(node), evaluable=False)
+            loop = self.guard_entry(node, "<loop iteration>", "true", "loop", 0,
+                                    node.sourceRange.start.offset, evaluable=False)
             body = getattr(node, "statement", None)
             self.walk(body, guards + [loop], ctx)
         elif kind not in ("EmptyStatement", "ReturnStatement"):
             self.limitations.append("statement_not_extracted:" + kind)
 
     def conditional(self, node, guards, ctx):
-        chain, order = id(node), 0
+        chain, order = node.sourceRange.start.offset, 0
         previous = []
         current = node
         while current is not None and current.kind.name == "ConditionalStatement":
@@ -495,33 +499,46 @@ class _Extractor:
 
     def case(self, node, guards, ctx):
         syntax = self.syntax
-        chain = id(node)
+        chain = node.sourceRange.start.offset
         selector = self.src.text(node.expr)
         keyword = node.caseKeyword.rawText
         wildcard = keyword in ("casez", "casex")
         qualifier = getattr(node, "uniqueOrPriority", None)
         if qualifier is not None and getattr(qualifier, "rawText", ""):
             self.limitations.append("qualified_case:" + qualifier.rawText)
-        previous, order = [], 0
-        for item in node.items:
-            if not isinstance(item, syntax.SyntaxNode):
-                continue
-            negated = [dict(e, polarity="false", origin="preceding_condition_negated") for e in previous]
+        items = [item for item in node.items if isinstance(item, syntax.SyntaxNode)]
+        entries = []
+        for order, item in enumerate(items):
             if item.kind.name == "DefaultCaseItem":
                 entry = self.guard_entry(item, "default", "true", "case_default", order, chain)
                 entry["expr"] = "1"
+                token = item.defaultKeyword.range
+                entry["span"] = self.src.byte_span(token.start.offset, token.end.offset)
             else:
-                values = [self.src.text(e) for e in item.expressions if isinstance(e, syntax.SyntaxNode)]
+                expressions = [e for e in item.expressions if isinstance(e, syntax.SyntaxNode)]
+                values = [self.src.text(e) for e in expressions]
                 if wildcard:
                     text = " || ".join(f"({selector}) ?= ({v})" for v in values)
                 else:
                     text = " || ".join(f"({selector}) == ({v})" for v in values)
                 entry = self.guard_entry(item, text, "true", "case_item", order, chain,
                                          evaluable=not wildcard)
+                if expressions:
+                    entry["span"] = self.src.byte_span(expressions[0].sourceRange.start.offset,
+                                                        expressions[-1].sourceRange.end.offset)
+                entry["selectorSpan"] = self.src.span(node.expr)
+            entries.append(entry)
+        previous = []
+        for item, entry in zip(items, entries):
+            # A default matches only when no explicit case item matches, even
+            # when the default appears first in the source.
+            excluded = ([e for e in entries if e["origin"] == "case_item"]
+                        if entry["origin"] == "case_default" else previous)
+            negated = [dict(e, polarity="false", origin="preceding_condition_negated") for e in excluded]
             self.walk(item.clause, guards + negated + [entry], ctx)
-            previous.append(entry)
-            order += 1
-        if not any(e["origin"] == "case_default" for e in previous):
+            if entry["origin"] == "case_item":
+                previous.append(entry)
+        if not any(e["origin"] == "case_default" for e in entries):
             self.limitations.append("case_without_default")
 
     def expression_statement(self, expression, guards, ctx):
@@ -606,6 +623,8 @@ class _Extractor:
             limitations.append("guard evaluates false under current parameters; unreachable here")
         spans = [dict(role="assignment", **self.src.span(node))]
         spans += [dict(role="guard", guardId=e["id"], **e["span"]) for e in composed["entries"] if e["span"]]
+        spans += [dict(role="guard_selector", guardId=e["id"], **e["selectorSpan"])
+                  for e in composed["entries"] if e.get("selectorSpan")]
         self.candidates.append(dict(
             id=f"rtl:{self.name}:{node.sourceRange.start.offset}", origin=ORIGIN, role=role, tags=tags,
             module=self.name, block=ctx["block"], blockKind=ctx["blockKind"],
@@ -642,7 +661,9 @@ class _Extractor:
             writeRefs=[], effectRefs=[callee], assignedValue=None, parameterRefs=[],
             timing=dict(ctx["timing"]),
             sourceSpans=[dict(role="effect", **self.src.span(node))]
-            + [dict(role="guard", guardId=e["id"], **e["span"]) for e in composed["entries"] if e["span"]],
+            + [dict(role="guard", guardId=e["id"], **e["span"]) for e in composed["entries"] if e["span"]]
+            + [dict(role="guard_selector", guardId=e["id"], **e["selectorSpan"])
+               for e in composed["entries"] if e.get("selectorSpan")],
             parseQuality="L1", limitations=limitations + ["dynamic propagation and protocol intent not asserted"],
             matchedRequirementRefs=[]))
 
@@ -712,9 +733,9 @@ def _extract_text(text, *, snapshot_id=None, profile_id=None, module=None, param
     return result
 
 
-def validate_evidence(candidate, sources, snapshot_id):
+def validate_evidence(candidate, sources, snapshot_id, profile_id=None):
     from rtl_intent_workbench import validate_evidence as validate
-    return validate(candidate, sources, snapshot_id)
+    return validate(candidate, sources, snapshot_id, profile_id=profile_id)
 
 
 # ---------------------------------------------------------------- reverse lookup

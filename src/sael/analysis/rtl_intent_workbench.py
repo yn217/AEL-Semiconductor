@@ -24,7 +24,8 @@ def _compare(candidate, spec, snapshot_id, profile_id):
 
 def extract_sources(sources, snapshot_id, profile_id, *, spec=None, budget=None, resume=None):
     import rtl_intent_extraction as rtl
-    from sael.analysis.rtl_intent_target_projection import target_from_syntax, candidate_from_syntax
+    from sael.analysis.rtl_intent_target_projection import (
+        target_from_syntax, target_from_elaboration, candidate_from_syntax)
     if not snapshot_id or not profile_id:
         raise ValueError("snapshot_id and profile_id are required")
     if not all(isinstance(p, str) and isinstance(t, str) for p, t in sources.items()):
@@ -81,6 +82,7 @@ def extract_sources(sources, snapshot_id, profile_id, *, spec=None, budget=None,
     if not done <= keys:
         raise ValueError("cursor has unknown targets")
     remaining = budget
+    instance_syntax = {}
     for target in targets:
         item = target.pop("_item")
         key = target["key"]
@@ -94,19 +96,41 @@ def extract_sources(sources, snapshot_id, profile_id, *, spec=None, budget=None,
         path, module, instance = target["path"], target["module"], target["instanceRef"]
         syntax_target = next(t for t in parsed[path]["targets"] if t["module"] == module)
         originals = [c for c in parsed[path]["candidates"] if c["module"] == module]
+        if instance and item.get("parameters"):
+            params = {name: rtl.evaluate(value) for name, value in item["parameters"].items()
+                      if isinstance(value, str)}
+            known = {name: value for name, value in params.items() if value is not None}
+            cache_key = (path, module, tuple(sorted(known.items())))
+            if cache_key not in instance_syntax:
+                instance_syntax[cache_key] = rtl._extract_text(sources[path], snapshot_id=snapshot_id,
+                    profile_id=profile_id, module=module, parameters=known)
+            instance_result = instance_syntax[cache_key]
+            if instance_result["targets"]:
+                syntax_target = instance_result["targets"][0]
+                originals = [c for c in instance_result["candidates"] if c["module"] == module]
+            unknown = set(item["parameters"]) - set(known)
+            if unknown:
+                originals = [dict(c, composedGuard=dict(c["composedGuard"], evaluation="unknown"),
+                                  limitations=c["limitations"] + ["instance parameter value unresolved"])
+                             if unknown.intersection(c["parameterRefs"]) else c for c in originals]
         artifact_ref = "src:" + _digest(path)
         artifact_refs[artifact_ref] = path
         try:
-            target["extractionTarget"] = target_from_syntax(syntax_target, originals)
+            if instance and ir.get("status") == "elaborated" and ir.get("normalizedDigest"):
+                target["extractionTarget"] = target_from_elaboration(item, syntax_target, originals,
+                    ir_ref="elab:" + ir["normalizedDigest"])
+            else:
+                target["extractionTarget"] = target_from_syntax(syntax_target, originals)
             target["sourceArtifactRef"] = artifact_ref
         except ValueError as exc:
             limitations.append("target projection unavailable: " + str(exc))
         # The elaborated instance supplies its own resolved widths.
         ports = {p["name"]: p.get("width", {}).get("resolved") for p in item.get("ports", [])}
-        for original in parsed[path]["candidates"]:
+        for original in originals:
             if original["module"] != module:
                 continue
             c = dict(original, id=_digest([key, original["id"]]), instanceRef=instance or "",
+                     snapshotId=snapshot_id, profileId=profile_id,
                      approval="candidate", adopted=False)
             timing = original["timing"]
             c["timing"] = ("nba" if timing.get("kind") == "sequential" and timing.get("assignment") == "nba"
@@ -139,15 +163,21 @@ def extract_sources(sources, snapshot_id, profile_id, *, spec=None, budget=None,
                 cursor=dict(digest=identity, done=sorted(done)) if partial else None)
 
 
-def validate_evidence(candidate, sources, snapshot_id):
+def validate_evidence(candidate, sources, snapshot_id, *, profile_id=None):
     errors = []
+    if not isinstance(candidate, dict) or not isinstance(sources, dict):
+        return dict(accepted=False, errors=["invalid candidate or sources"])
+    if candidate.get("snapshotId", snapshot_id) != snapshot_id:
+        errors.append("candidate snapshot mismatch")
+    if profile_id is not None and candidate.get("profileId") != profile_id:
+        errors.append("candidate profile mismatch")
     source_cache = {}
     spans = candidate.get("sourceSpans", [])
-    if not spans:
-        errors.append("missing source spans")
+    if not isinstance(spans, list) or not spans or any(not isinstance(s, dict) for s in spans):
+        return dict(accepted=False, errors=errors + ["missing or invalid source spans"])
     for span in spans:
         path = span.get("path")
-        if path not in sources or span.get("snapshotId") != snapshot_id:
+        if not isinstance(path, str) or not isinstance(sources.get(path), str) or span.get("snapshotId") != snapshot_id:
             errors.append("missing source or snapshot mismatch")
             continue
         text = sources[path]
@@ -160,4 +190,26 @@ def validate_evidence(candidate, sources, snapshot_id):
             errors.append("source changed or invalid span")
         elif span.get("contentDigest") != hashlib.sha256(raw[start:end]).hexdigest():
             errors.append("source span content changed")
+    guards = candidate.get("guardRefs", [])
+    if not isinstance(guards, list):
+        errors.append("invalid guard references")
+        guards = []
+    for guard in guards:
+        if not isinstance(guard, dict) or not guard.get("span"):
+            errors.append("guard span missing")
+            continue
+        span = guard["span"]
+        if not isinstance(span, dict):
+            errors.append("invalid guard span")
+            continue
+        if not any(s.get("role") == "guard" and s.get("guardId") == guard.get("id") and
+                   s.get("startByte") == span.get("startByte") and s.get("endByte") == span.get("endByte")
+                   for s in spans):
+            errors.append("guard source span missing")
+        selector = guard.get("selectorSpan")
+        if selector and (not isinstance(selector, dict) or not any(
+                s.get("role") == "guard_selector" and s.get("guardId") == guard.get("id") and
+                s.get("startByte") == selector.get("startByte") and s.get("endByte") == selector.get("endByte")
+                for s in spans)):
+            errors.append("guard selector source span missing")
     return dict(accepted=not errors, errors=errors)

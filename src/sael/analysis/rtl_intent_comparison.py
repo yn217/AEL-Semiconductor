@@ -20,19 +20,27 @@ def compare_candidate(candidate, spec, snapshot_id, profile_id):
             or spec.get("snapshotId") != snapshot_id or spec.get("profileId") != profile_id):
         result["reasons"].append("approved, current specification evidence required")
         return result
+    if (candidate.get("snapshotId", snapshot_id), candidate.get("profileId", profile_id)) != (snapshot_id, profile_id):
+        result["reasons"].append("candidate snapshot or profile mismatch")
+        return result
     expectations = spec.get("expectations")
     if not isinstance(expectations, list):
         result["reasons"].append("structured expectations required")
         return result
     writes = set(candidate.get("writeRefs", ())) | set(candidate.get("effectRefs", ()))
-    relevant = [e for e in expectations if isinstance(e, dict) and e.get("signal") in writes]
+    same_signal = [e for e in expectations if isinstance(e, dict) and e.get("signal") in writes]
+    if not candidate.get("instanceRef") and any(e.get("instanceRef") for e in same_signal):
+        result["reasons"].append("instance scope unresolved")
+        return result
+    relevant = [e for e in same_signal if not e.get("instanceRef") or e["instanceRef"] == candidate.get("instanceRef")]
     if not relevant:
         result.update(result="no_spec_found" if spec.get("searchComplete") is True else "incomplete_search")
         return result
     outcomes = []
     for item in relevant:
         kind = item.get("kind")
-        if not (item.get("id") and item.get("evidenceRef") and
+        if not (item.get("id") and item.get("evidenceRef") and item.get("approved", True) is True and
+                item.get("snapshotId", snapshot_id) == snapshot_id and item.get("profileId", profile_id) == profile_id and
                 kind in ("necessary_guard", "guard_equivalent", "assignment_value")):
             outcomes.append("unknown")
             continue
