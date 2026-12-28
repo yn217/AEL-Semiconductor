@@ -44,7 +44,7 @@
    "legacy_path": "schemas/agent-orchestration-candidate.schema.json",
    "area": "schemas",
    "status": "candidate",
-   "sha256": "f19f2498120c43fa55a8399d340f1bbe82c49b4a9a4d4eb9ea59724e2377172d"
+   "sha256": "e8c6441984e30c015fe9e995764ae08f7c95e76f910baad15f1db384ee5bba15"
   },
   {
    "path": "contracts/schemas/ai-provider-adapter-candidate.schema.json",

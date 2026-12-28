@@ -324,6 +324,26 @@ def numeric_candidate_rows(table_id, profile_id, registered):
     return out, registrations
 
 
+def fsm_candidate_rows(table_id, profile_id, registered):
+    """Register doc 41 s9.3 FSM candidates that are not yet explored as unverified rows.
+
+    Only unexplored and stale candidates are registered. Returns (rows, registrations) with candidate id -> row id.
+    """
+    out, registrations = [], {}
+    for item in registered:
+        if item["explorationState"] not in ("unexplored", "stale"):
+            continue
+        selections = {"fsmKind": item["kind"], "fsmCandidate": item["id"]}
+        row_id = case_id(table_id, profile_id, selections)
+        out.append(dict(id=row_id, selections=selections, candidateId=item["id"],
+                        unknownChannels=list(item["unknownChannels"]),
+                        specificationState="unknown", gapKind=gap_kind("unknown"),
+                        candidateValue=None, verified=False,
+                        obligationRefs=list(item["obligationRefs"]), traceRefs=[], evidenceRefs=[]))
+        registrations[item["id"]] = row_id
+    return out, registrations
+
+
 def configuration_candidate_rows(table_id, profile_id, candidates):
     """Register 44 s9.3 configuration candidates (configuration_exploration.explore()) as unverified rows.
 

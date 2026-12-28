@@ -6,8 +6,10 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from types import SimpleNamespace
 from fsm_contract_exploration import explore_fsm
-from interaction_cases import register_fsm_candidates
+from interaction_cases import fsm_candidate_queue, mark_fsm_stale, register_fsm_candidates
 from coverage_report import map_fsm_candidates
+from decision_table import fsm_candidate_rows
+from exploration_plan import new_cursor
 
 FSM = dict(
     states=[dict(id='IDLE'), dict(id='RUN'), dict(id='DONE')], events=['start', 'abort', 'reset'],
@@ -62,12 +64,14 @@ class ExploreTests(unittest.TestCase):
         r = explore_fsm(FSM)
         t = next(t for t in of(r, 'state_event') if t['scope'] == dict(state='RUN', event='reset'))
         self.assertEqual(t['aspects']['state']['expected'], 'unknown')
-        self.assertTrue(t['obligationRefs'])  # the undefined-gap candidate is linked, not resolved
+        self.assertEqual(t['obligationRefs'], [])  # the undefined-gap candidate is kept apart from 09 obligations
+        self.assertTrue(t['gapRefs'])
 
     def test_simultaneous_start_reset_links_to_the_priority_gap(self):
         r = explore_fsm(FSM)
         t = next(t for t in of(r, 'start_x_abort_reset') if t['scope'] == dict(state='IDLE', events=['start', 'reset']))
-        self.assertTrue(t['obligationRefs'])
+        self.assertEqual(t['obligationRefs'], [])
+        self.assertTrue(t['gapRefs'])
         self.assertEqual(t['aspects']['state']['expected'], 'unknown')
         no_link = next(t for t in of(r, 'start_x_abort_reset') if t['scope']['events'] == ['start', 'abort'])
         self.assertEqual(no_link['gap'], 'no_09_obligation_mapped')
@@ -163,6 +167,67 @@ class ExploreTests(unittest.TestCase):
         self.assertNotIn(known, res['obligationsWithoutCandidate'])
         empty = map_fsm_candidates(SimpleNamespace(profile='p', by_kind={'VerificationObligation': []}), reg)
         self.assertEqual(empty['mapped'], {})
+
+    def test_transition_without_source_anchor_leaves_expectations_unknown(self):
+        f = deepcopy(FSM)
+        del f['transitions'][0]['sourceAnchors']
+        t = next(t for t in of(explore_fsm(f), 'state_event') if t['scope'] == dict(state='IDLE', event='start'))
+        self.assertEqual(t['aspects']['state'], dict(expected='unknown', basis='not_stated'))
+        anchored = next(t for t in of(explore_fsm(FSM), 'state_event') if t['scope'] == dict(state='IDLE', event='start'))
+        self.assertEqual(anchored['aspects']['state'], dict(expected='RUN', basis='spec'))
+        self.assertEqual(anchored['sourceAnchors'], ['A1'])
+        self.assertIsNone(anchored['instanceScope'])
+        scoped = explore_fsm(dict(FSM, instanceScope='u_fifo'))
+        self.assertEqual(of(scoped, 'state_event')[0]['instanceScope'], 'u_fifo')
+
+    def test_implicit_hold_keeps_the_state_only_when_stated(self):
+        def unlisted_reset(result):
+            return next(t for t in of(result, 'state_event') if t['scope'] == dict(state='RUN', event='reset'))
+        held = unlisted_reset(explore_fsm(dict(FSM, holdPolicy='implicit_hold')))
+        self.assertEqual(held['aspects']['state'], dict(expected='RUN', basis='spec'))
+        self.assertEqual(held['aspects']['output'], dict(expected='unknown', basis='not_stated'))
+        self.assertEqual(unlisted_reset(explore_fsm(FSM))['aspects']['state']['expected'], 'unknown')
+
+    def test_actions_are_judged_as_resource_apart_from_state(self):
+        f = deepcopy(FSM)
+        f['transitions'][0]['actions'] = ['cnt=1']
+        t = next(t for t in of(explore_fsm(f), 'state_event') if t['scope'] == dict(state='IDLE', event='start'))
+        self.assertEqual(t['aspects']['resource'], dict(expected=['cnt=1'], basis='spec'))
+        self.assertEqual(t['aspects']['state']['expected'], 'RUN')
+        abort = next(t for t in of(explore_fsm(f), 'state_event') if t['scope'] == dict(state='RUN', event='abort'))
+        self.assertEqual(abort['aspects']['resource']['expected'], 'unknown')
+
+    def test_changed_spec_marks_registrations_stale(self):
+        reg = register_fsm_candidates(explore_fsm(dict(FSM, profileId='p'))['targets'], 'p')['registered']
+        changed = deepcopy(FSM)
+        changed['transitions'][0]['outputs'] = 'busy=1'
+        new_digest = explore_fsm(dict(changed, profileId='p'))['targets'][0]['specDigest']
+        self.assertEqual({x['explorationState'] for x in mark_fsm_stale(reg, new_digest)}, {'stale'})
+        same = explore_fsm(dict(FSM, profileId='p'))['targets'][0]['specDigest']
+        self.assertEqual({x['explorationState'] for x in mark_fsm_stale(reg, same)}, {'unexplored'})
+
+    def test_gap_only_target_is_not_linked_to_09(self):
+        r = explore_fsm(dict(FSM, profileId='p'))
+        gap_only = next(t for t in of(r, 'state_event') if t['scope'] == dict(state='RUN', event='reset'))
+        self.assertEqual((gap_only['obligationRefs'], gap_only['gap']), ([], 'no_09_obligation_mapped'))
+        linked = next(t for t in of(r, 'state_event') if t['scope'] == dict(state='IDLE', event='start'))
+        self.assertTrue(linked['obligationRefs'])
+        self.assertEqual(linked['gapRefs'], [])
+
+    def test_33_rows_and_35_queue_skip_out_of_scope_and_page_by_cursor(self):
+        r = explore_fsm(dict(FSM, profileId='p', outOfScope=[dict(target='done_x_restart', reason='n/a', anchors=['A-X'])]))
+        reg = register_fsm_candidates(r['targets'], 'p')['registered']
+        expected = sorted(x['id'] for x in reg if x['explorationState'] == 'unexplored')
+        rows, registrations = fsm_candidate_rows('T33', 'p', reg)
+        self.assertEqual(set(registrations), set(expected))
+        self.assertTrue(all(row['verified'] is False and row['specificationState'] == 'unknown' for row in rows))
+        plan, cursor, seen = dict(id='P', revision=1), new_cursor('P', 1), []
+        while not cursor['exhausted']:
+            items, cursor = fsm_candidate_queue(plan, cursor, reg, size=3)
+            seen += [item['value'] for item in items]
+        self.assertEqual(seen, expected)
+        with self.assertRaises(ValueError):
+            fsm_candidate_queue(dict(id='OTHER', revision=1), new_cursor('P', 1), reg)
 
 
 if __name__ == '__main__':
