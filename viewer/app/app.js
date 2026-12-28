@@ -6088,7 +6088,7 @@ for(const [value,label] of PALETTE_SCOPES)quickScope.add(new Option(label,value)
 let quickTicket=0, quickTimer,quickOffset=0,quickTotal=0,quickOpener=null
 function quickContext(){
   const owner=rightKind==='rtl'?(pinned||current):current
-  return {relatedTarget:owner?owner.id+' · '+rightKind:null}
+  return {relatedTarget:owner?owner.id+' · '+rightKind:null,projectTarget:snapshot.projectId+' · '+snapshot.snapshotId}
 }
 function openQuick(scope='all'){
   quickOpener=document.activeElement
@@ -7188,6 +7188,9 @@ const sourceSearch=createLazySourceSearch(id=>{
   return view&&$(id)?.contains(view.node)?view.file:null
 },searchArtifacts.list,worker,searchArtifacts.get)
 sourceSearch.setSession(snapshot.session,snapshot.snapshotId)
+  paneCommands.register({id:'search.source',label:'プロジェクト全体の原文を検索',scope:'project',
+    ariaLabel:'プロジェクト全体の原文を検索',palette:true,target:'project',
+    enabledPredicate:()=>true,execute:()=>sourceSearch.openGlobal()})
   const specTraceButton=$('spec-trace-open')
   const updateSpecTrace=()=>{specTraceButton.hidden=$('right-kind').value!=='rtl'}
   $('right-kind').addEventListener('change',updateSpecTrace)

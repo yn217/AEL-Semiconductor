@@ -19,6 +19,7 @@ export function paletteCommands(registry,context,term=''){
 // Navigation commands must not silently acquire a different target while the palette is open.
 export function paletteTarget(command,context){
   if(command.target==='related')return context.relatedTarget||'対象なし'
+  if(command.target==='project')return context.projectTarget||'プロジェクト'
   if(command.target==='spec')return '仕様ペイン'
   if(command.target==='right')return '比較ペイン'
   return 'ワークベンチ'

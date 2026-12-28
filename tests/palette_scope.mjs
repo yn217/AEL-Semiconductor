@@ -19,6 +19,8 @@ registry.register({id:'related.next',label:'次の関連',scope:'workbench',aria
 registry.register({id:'private',label:'非公開',scope:'workbench',ariaLabel:'非公開',
   enabledPredicate:()=>true,execute:()=>++executions})
 const before={allowed:true,relatedTarget:'REQ-1 · rtl'},after={allowed:false,relatedTarget:'REQ-2 · rtl'}
+assert.equal(paletteTarget({target:'project'},{projectTarget:'FIFO · rev1'}),'FIFO · rev1')
+assert.equal(samePaletteTarget({target:'project'},{projectTarget:'rev1'},{projectTarget:'rev2'}),false)
 const [command]=paletteCommands(registry,before,'次の関連')
 assert.equal(command.status,'enabled')
 assert.equal(command.binding,'F8')

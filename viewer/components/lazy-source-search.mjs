@@ -61,6 +61,7 @@ export function createLazySourceSearch(getFile,getFiles,worker,getArtifact){
   return {
     setSession(nextSession,nextSnapshot){session=nextSession;snapshot=nextSnapshot;view?.setSession(session,snapshot)},
     open(target,term){request(search=>search.open(target,term))},
+    openGlobal(){request(search=>search.openGlobal())},
     openTrace(id){request(search=>search.openTrace(id))}
   }
 }
