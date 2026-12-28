@@ -171,7 +171,7 @@
    "legacy_path": "schemas/design-decision-candidate.schema.json",
    "area": "schemas",
    "status": "candidate",
-   "sha256": "27bfe64322f13c9b58cb63e5f7a290e0c7af4f46cccff35b0b21dd08fcf32f55"
+   "sha256": "88f0bcf2298c44186714532733ba1bf75a025623d41b6b4555dfd8960879c9f9"
   },
   {
    "path": "contracts/schemas/dft-contract-candidate.schema.json",

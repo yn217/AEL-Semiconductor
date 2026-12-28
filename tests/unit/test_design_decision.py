@@ -12,7 +12,8 @@ import design_decision as dd
 
 BASE = {
     "kind": "DesignDecision", "id": "DD-FIFO-FULL", "revision": 1, "owner": "designer", "title": "Full write policy",
-    "componentRef": "SYNC_FIFO", "question": "Write when full?",
+    "profileId": "RTL", "componentRef": "SYNC_FIFO", "instancePath": None, "assumptionRefs": ["ASM-1"],
+    "question": "Write when full?",
     "alternatives": [
         {"id": "ALT-DROP", "description": "Reject write", "tradeoffs": "", "disposition": "selected"},
         {"id": "ALT-OVER", "description": "Overwrite", "tradeoffs": "loses data", "disposition": "rejected"}],
@@ -56,6 +57,12 @@ class DesignDecision(unittest.TestCase):
         out = dd.read_records(cases)
         self.assertEqual(out["rows"], [])
         self.assertEqual(len(out["diagnostics"]), 6)
+
+    def test_approval_input_cannot_forge_approved(self):
+        self.assertEqual(dd.read_records([make()])["rows"][0]["approval"], "not_evaluated")
+        out = dd.read_records([make(approval="approved")])
+        self.assertEqual(out["rows"], [])
+        self.assertEqual(out["diagnostics"][0]["status"], "invalid")
 
     def test_duplicate_revision_reported(self):
         out = dd.read_records([make(), make()])
@@ -102,6 +109,30 @@ class DesignDecision(unittest.TestCase):
         second = make(id='DD-OTHER', componentRef='OTHER')
         result = dd.read_records([first, second])
         self.assertEqual([r['id'] for r in result['rows']], ['DD-OTHER'])
+
+    def test_scope_fields_are_required_and_typed(self):
+        scoped = make(instancePath="u_fifo")
+        self.assertEqual(dd.validate(scoped), [])
+        missing = copy.deepcopy(BASE)
+        del missing["profileId"]
+        self.assertTrue(dd.validate(missing))
+        self.assertTrue(dd.validate(make(assumptionRefs="ASM-1")))
+
+    def test_supersedes_requires_same_scope(self):
+        old = make(instancePath="u_fifo")
+        same = make(revision=2, instancePath="u_fifo", supersedesRef={"id": "DD-FIFO-FULL", "revision": 1})
+        self.assertEqual([r["version"] for r in dd.read_records([old, same])["rows"]], ["current", "superseded"])
+        other = make(revision=2, instancePath="u_other", supersedesRef={"id": "DD-FIFO-FULL", "revision": 1})
+        result = dd.read_records([old, other])
+        self.assertEqual([r["revision"] for r in result["rows"]], [1])
+        self.assertIn("supersedesRef cycle or scope mismatch", result["diagnostics"][0]["errors"])
+
+    def test_missing_supersedes_target_is_diagnosed(self):
+        missing = make(id="DD-NEW", supersedesRef={"id": "DD-ABSENT", "revision": 1})
+        result = dd.read_records([missing])
+        self.assertEqual([(g["status"], g["id"]) for g in result["diagnostics"]], [("unresolved", "DD-NEW")])
+        linked = dd.read_records([make(), make(id="DD-NEW", supersedesRef={"id": "DD-FIFO-FULL", "revision": 1})])
+        self.assertEqual(linked["diagnostics"], [])
 
     def test_read_endpoint_checks_snapshot_and_resolves_project_records(self):
         from sael.server.api_read import View

@@ -11,6 +11,10 @@ UNKNOWN = "unknown"
 _SCHEMA = json.loads((RESOURCE_ROOT / "contracts" / "schemas" / "design-decision-candidate.schema.json").read_text(encoding="utf-8"))
 
 
+def _scope(decision):
+    return (decision["profileId"], decision["componentRef"], decision["instancePath"])
+
+
 def validate(decision):
     """Return a list of error strings (empty = valid)."""
     from jsonschema import Draft202012Validator
@@ -71,7 +75,7 @@ def read_records(decisions, requirements=None, anchors=None):
         target = (ref["id"], ref["revision"])
         if target not in by_revision:
             diagnostics.append({"id": key[0], "revision": key[1], "status": "unresolved", "errors": ["supersedesRef unavailable"]})
-        elif by_revision[target]["componentRef"] != d["componentRef"]:
+        elif _scope(by_revision[target]) != _scope(d):
             invalid_links.add(key)
         seen, cursor = set(), key
         while cursor in by_revision:
@@ -84,7 +88,7 @@ def read_records(decisions, requirements=None, anchors=None):
                 break
             cursor = (link["id"], link["revision"])
     for key in sorted(invalid_links):
-        diagnostics.append({"id": key[0], "revision": key[1], "status": "invalid", "errors": ["supersedesRef cycle or component mismatch"]})
+        diagnostics.append({"id": key[0], "revision": key[1], "status": "invalid", "errors": ["supersedesRef cycle or scope mismatch"]})
     valid = [d for d in valid if (d["id"], d["revision"]) not in invalid_links]
     replaced = {(r["id"], r["revision"]) for d in valid if (r := d["supersedesRef"])}
     rows = []
@@ -92,7 +96,8 @@ def read_records(decisions, requirements=None, anchors=None):
         chosen = next((a for a in d["alternatives"] if a["id"] == d["selectedAlternativeId"]), None)
         rows.append({
             "id": d["id"], "revision": d["revision"], "title": d["title"],
-            "owner": d["owner"], "componentRef": d["componentRef"], "question": d["question"],
+            "owner": d["owner"], "profileId": d["profileId"], "componentRef": d["componentRef"],
+            "instancePath": d["instancePath"], "question": d["question"],
             "alternatives": [dict(a) for a in d["alternatives"]],
             "selectedAlternativeId": d["selectedAlternativeId"], "supersedesRef": d["supersedesRef"],
             "version": "current" if d["revision"] == latest[d["id"]] and (d["id"], d["revision"]) not in replaced else "superseded",
@@ -101,6 +106,7 @@ def read_records(decisions, requirements=None, anchors=None):
             "rationale": d["rationale"], "rationaleKnown": d["rationale"] != UNKNOWN,
             "rationaleConfirmed": False,
             "sourceAnchorRefs": list(d["sourceAnchorRefs"]), "requirementRefs": list(d["requirementRefs"]),
+            "assumptionRefs": list(d["assumptionRefs"]),
             "unresolvedRequirementRefs": [r for r in d["requirementRefs"] if known is not None and r not in known],
             "unresolvedSourceAnchorRefs": [r for r in d["sourceAnchorRefs"] if known_anchors is not None and r not in known_anchors],
             "approval": "not_evaluated",
