@@ -7,7 +7,7 @@ _POLARITY = {'active_high': 'high', 'active_low': 'low', 'high': 'high', 'low': 
 _REN = {'renotify': 're_pend', 'no_renotify': 'stay_clear', 're_pend': 're_pend', 'stay_clear': 'stay_clear'}
 
 
-def analyze_interrupt_source(source, facts, trace, *, snapshot, profile, cross_checks=None):
+def analyze_interrupt_source(source, facts, trace, *, snapshot, profile, cross_checks=None, samples=None, sample_scope=None):
     """Use explicitly anchored, scoped facts for rules absent from §9.1.
 
     Facts may specify clearSetPriority, levelRenotify or resetPending.
@@ -48,6 +48,11 @@ def analyze_interrupt_source(source, facts, trace, *, snapshot, profile, cross_c
     if not supported:
         findings.append(dict(code='PENDING_RULE_UNKNOWN', status='unknown', sourceAnchorRefs=sorted(set(anchors))))
     rows = core.trace_view(spec, trace, sorted(set(anchors))) if supported else []
+    comparison = None
+    if supported and samples is not None:
+        scope = sample_scope if isinstance(sample_scope, dict) else {}
+        comparison = core.compare_sampled_trace(spec, trace, samples, snapshot=snapshot, profile=profile,
+            sample_snapshot=scope.get('snapshotId'), sample_profile=scope.get('profileId'), anchors=sorted(set(anchors)))
     return dict(status='candidate' if supported else 'unknown', sourceId=source['id'],
                 snapshot=snapshot, profile=profile, rules=spec, findings=findings,
-                observations=rows, behaviorVerified=False)
+                observations=rows, sampleComparison=comparison, behaviorVerified=False)

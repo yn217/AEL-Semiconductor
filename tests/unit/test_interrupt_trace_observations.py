@@ -23,3 +23,17 @@ class InterruptTraceTests(unittest.TestCase):
                                                expected=dict(rawEvent=1, mask=0, ack=1, pending=1, irq=1))])
         self.assertEqual(rows[0]['comparison']['ack'], 'mismatch')
         self.assertEqual(rows[0]['comparison']['pending'], 'match')
+
+    def test_sampled_trace_is_separate_and_missing_samples_are_unknown(self):
+        stimuli = [dict(cycle=0, event=0, mask=0, reset=1), dict(cycle=1, event=1, mask=0)]
+        samples = [dict(cycle=0, rawEvent=0, pending=0, mask=0, irq=0, ack=0),
+                   dict(cycle=1, rawEvent=1, pending=1, mask=0, irq=1, ack=0)]
+        scope = dict(snapshot="S", profile="P", sample_snapshot="S", sample_profile="P")
+        self.assertEqual(irq.compare_sampled_trace(self.spec, stimuli, samples, **scope)['status'], 'match')
+        samples[1]['irq'] = 0
+        self.assertEqual(irq.compare_sampled_trace(self.spec, stimuli, samples, **scope)['status'], 'mismatch')
+        self.assertEqual(irq.compare_sampled_trace(self.spec, stimuli, samples[:1], **scope)['status'], 'unknown')
+        self.assertEqual(irq.compare_sampled_trace(self.spec, stimuli, samples,
+                         **dict(scope, sample_profile="other"))['status'], 'stale')
+        with self.assertRaises(ValueError):
+            irq.compare_sampled_trace(self.spec, stimuli, samples + samples[:1], **scope)

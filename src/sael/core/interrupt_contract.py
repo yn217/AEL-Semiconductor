@@ -233,6 +233,46 @@ def arbitrate(pendings, order=None):
     return dict(status="determined", winner=min(active, key=order.index))
 
 
+def compare_sampled_trace(spec, stimuli, samples, *, snapshot, profile, sample_snapshot, sample_profile, anchors=()):
+    """Compare independently supplied observations against the specification model.
+
+    Cycles must start at zero and be contiguous to preserve pending history.
+    Missing or unknown samples never establish a match.
+    """
+    if not snapshot or not profile or (snapshot, profile) != (sample_snapshot, sample_profile):
+        return dict(status="stale", reason="scope_mismatch", rows=[])
+    if not isinstance(stimuli, list) or not isinstance(samples, list):
+        raise ValueError("stimuli and samples must be lists")
+    if any(not isinstance(row, dict) or type(row.get("cycle")) is not int or row["cycle"] != i
+           for i, row in enumerate(stimuli)):
+        raise ValueError("stimulus cycles must be contiguous from zero")
+    indexed = {}
+    for sample in samples:
+        if (not isinstance(sample, dict) or type(sample.get("cycle")) is not int
+                or not 0 <= sample["cycle"] < len(stimuli) or sample["cycle"] in indexed):
+            raise ValueError("invalid or duplicate sample cycle")
+        indexed[sample["cycle"]] = sample
+    predictions = trace_view(spec, stimuli, anchors)
+    rows, mismatch, unknown = [], False, not bool(predictions)
+    for prediction in predictions:
+        cycle = prediction["cycle"]
+        sample = indexed.get(cycle, {})
+        expected = prediction["observed"]
+        comparison = {}
+        for key in ("rawEvent", "pending", "mask", "irq", "ack"):
+            actual = sample.get(key)
+            if type(actual) is not int or actual not in (0, 1) or expected[key] == UNKNOWN:
+                comparison[key] = UNKNOWN
+                unknown = True
+            else:
+                comparison[key] = "match" if actual == expected[key] else "mismatch"
+                mismatch |= comparison[key] == "mismatch"
+        rows.append(dict(cycle=cycle, expected=expected, sampled={k: sample.get(k) for k in comparison},
+                         comparison=comparison, sourceAnchorRefs=list(anchors)))
+    return dict(status="mismatch" if mismatch else UNKNOWN if unknown else "match", rows=rows,
+                snapshot=snapshot, profile=profile, lane="sample_comparison")
+
+
 def step_all(specs, pendings, events, prev_events, masks, clears=None, reset=0):
     """Several sources: an ack for one source never touches another source's pending (IRQ-D05)."""
     clears = clears or {}
