@@ -3,6 +3,7 @@
 Structural acceptance is not semantic correctness (L7 review stays pending)."""
 import json
 import hashlib
+import math
 from dataclasses import dataclass
 
 CONTRACT_VERSION = "candidate-1"
@@ -49,15 +50,32 @@ def _bad_constant(name):
     raise Reject("L1", "NON_FINITE_NUMBER", detail=name)
 
 
+def _finite_float(value):
+    number = float(value)
+    if not math.isfinite(number):
+        raise Reject("L1", "NON_FINITE_NUMBER")
+    return number
+
+
+def _scalar_string(value):
+    try:
+        value.encode("utf-8")
+    except UnicodeEncodeError:
+        raise Reject("L1", "INVALID_UNICODE_SCALAR")
+
+
 def _depth(value, limit, level=1):
     if level > limit:
         raise Reject("L1", "NESTING_TOO_DEEP")
     if isinstance(value, dict):
-        for v in value.values():
+        for k, v in value.items():
+            _scalar_string(k)
             _depth(v, limit, level + 1)
     elif isinstance(value, list):
         for v in value:
             _depth(v, limit, level + 1)
+    elif isinstance(value, str):
+        _scalar_string(value)
 
 
 def parse_strict(raw, policy=Policy()):
@@ -72,7 +90,7 @@ def parse_strict(raw, policy=Policy()):
     if text.startswith("﻿"):
         raise Reject("L0", "BOM")
     try:
-        value = json.loads(text, object_pairs_hook=_dup_hook, parse_constant=_bad_constant)
+        value = json.loads(text, object_pairs_hook=_dup_hook, parse_constant=_bad_constant, parse_float=_finite_float)
     except Reject:
         raise
     except RecursionError:
@@ -454,7 +472,15 @@ def ingest(raw, manifest, policy=Policy()):
             _keys(trailer, ("type", "returnedCount"), ("declaredUnprocessed", "complete", "metadata"), "/trailer")
             if not _is_int(trailer["returnedCount"]):
                 raise Reject("L2", "TYPE_MISMATCH", "/trailer/returnedCount")
-            result["streamComplete"] = True
+            if "complete" in trailer and not isinstance(trailer["complete"], bool):
+                raise Reject("L2", "TYPE_MISMATCH", "/trailer/complete")
+            if "declaredUnprocessed" in trailer:
+                _list(trailer["declaredUnprocessed"], "/trailer/declaredUnprocessed", policy)
+            result["streamComplete"] = not (
+                trailer.get("complete") is False or trailer.get("declaredUnprocessed")
+            )
+            if not result["streamComplete"]:
+                result["diagnostics"].append({"code": "TRAILER_DECLARED_INCOMPLETE"})
             if trailer["returnedCount"] != len(body):
                 result["diagnostics"].append({"code": "TRAILER_COUNT_MISMATCH",
                                               "declared": trailer["returnedCount"], "actual": len(body)})
@@ -471,7 +497,8 @@ def ingest(raw, manifest, policy=Policy()):
 def convert_json_array(text, manifest):
     """Adapter: a fully parsed JSON array becomes JSONL. Broken arrays are never repaired."""
     try:
-        value = json.loads(text, object_pairs_hook=_dup_hook, parse_constant=_bad_constant)
+        value = json.loads(text, object_pairs_hook=_dup_hook, parse_constant=_bad_constant, parse_float=_finite_float)
+        _depth(value, Policy().max_depth)
     except (Reject, ValueError, RecursionError) as exc:
         return None, {"code": "ARRAY_UNPARSEABLE", "detail": str(exc)}
     if not isinstance(value, list) or not all(isinstance(v, dict) for v in value):
