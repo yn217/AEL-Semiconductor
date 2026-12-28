@@ -189,6 +189,14 @@ def evaluate_gate(gate_id, spec, data, snapshot, dep_results, policy_revision, n
     if data.get("snapshotDigest") != snapshot:
         return done("STALE", "SNAPSHOT_MISMATCH")
 
+    # An approved non-applicability decision cannot hide integrity violations.
+    if data.get("sourceHashMismatch"):
+        ev["hard"] = True
+        return done("FAIL", "SOURCE_HASH_MISMATCH")
+    if data.get("expectedSetDigest") and data["expectedSetDigest"] != set_digest(set(data.get("expected", []))):
+        ev["hard"] = True
+        return done("FAIL", "EXPECTED_SET_TAMPERED")
+
     if data.get("notApplicable") is not None:
         na = data["notApplicable"]
         if not (isinstance(na, dict) and na.get("basis") and _is_human(na.get("approver"))):
