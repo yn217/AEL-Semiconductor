@@ -40,8 +40,8 @@ def _records(values, label, digest):
 def _human_approval(review):
     return (isinstance(review, dict) and review.get("state") == "approved"
             and review.get("reviewerKind") == "human"
-            and isinstance(review.get("reviewerId"), str) and bool(review["reviewerId"])
-            and isinstance(review.get("evidenceRef"), str) and bool(review["evidenceRef"]))
+            and isinstance(review.get("reviewerId"), str) and bool(review["reviewerId"].strip())
+            and isinstance(review.get("evidenceRef"), str) and bool(review["evidenceRef"].strip()))
 
 
 def evaluate_targets(scope, dimensions, *, cursor_exhausted, missing_materials):
@@ -90,9 +90,12 @@ def evaluate_targets(scope, dimensions, *, cursor_exhausted, missing_materials):
             if applicability == "undecided":
                 undecided_keys.add(key)
                 continue
-            if state == "evaluated" and isinstance(row.get("evidenceRef"), str) and row["evidenceRef"]:
+            if state == "evaluated" and isinstance(row.get("evidenceRef"), str) and row["evidenceRef"].strip():
                 evaluated.add(key)
-                if _human_approval(row.get("review")):
+                review = row.get("review")
+                self_review = (isinstance(review, dict) and row.get("evaluatorKind") == "human"
+                               and row.get("evaluatorId") and row["evaluatorId"] == review.get("reviewerId"))
+                if _human_approval(review) and not self_review:
                     reviewed.add(key)
             elif state == "blocked":
                 blocked.add(key)
@@ -103,7 +106,7 @@ def evaluate_targets(scope, dimensions, *, cursor_exhausted, missing_materials):
         undecided += len(undecided_keys)
         rows[name] = dict(expectedCount=None if planned is None else str(len(planned)),
                           enumeratedCount=str(len(targets)), evaluatedCount=str(len(evaluated)),
-                          reviewedCount=str(len(reviewed)), excludedCount=str(len(approved)),
+                          reviewedCount=str(len(reviewed)), excludedCount=str(len(exclusions)),
                           excludedApprovedCount=str(len(approved)), unknownCount=str(len(unknown | undecided_keys)),
                           blockedCount=str(len(blocked)), failedCount=str(len(failed)))
         ledger[name] = {k: sorted(v) for k, v in dict(

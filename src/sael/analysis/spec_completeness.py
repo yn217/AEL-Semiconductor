@@ -190,8 +190,8 @@ NOTE = 'Completion does not prove the absence of unknown requirements.'
 def _dec_count(value, name):
     if value is None:
         return None
-    if not isinstance(value, str) or not value.isascii() or not value.isdigit():
-        raise ValueError(name + ' must be a decimal string or null')
+    if not isinstance(value, str) or not _DECIMAL.fullmatch(value):
+        raise ValueError(name + ' must be a canonical decimal string or null')
     return int(value)
 
 
@@ -202,6 +202,10 @@ def _ratio(numerator, denominator, why_missing):
         return dict(rate=None, reason='denominator is zero')
     return dict(rate=float(Fraction(numerator, denominator)), numerator=str(numerator),
                 denominator=str(denominator), reason=None)
+
+
+class CountConsistencyError(ValueError):
+    """Counts cannot describe the same target set."""
 
 
 def gate_dimension_rates(dim):
@@ -219,6 +223,11 @@ def gate_dimension_rates(dim):
             raise ValueError('approved exclusions exceed expectedCount')
         applicable = expected - approved
     evaluated = c['evaluatedCount']
+    if evaluated is not None:
+        if c['enumeratedCount'] is not None and evaluated > c['enumeratedCount']:
+            raise CountConsistencyError('evaluatedCount exceeds enumeratedCount')
+        if c['reviewedCount'] is not None and c['reviewedCount'] > evaluated:
+            raise CountConsistencyError('reviewedCount exceeds evaluatedCount')
     if applicable is not None:
         for k in ('enumeratedCount', 'evaluatedCount', 'reviewedCount'):
             ceiling = expected if k == 'enumeratedCount' else applicable
@@ -254,7 +263,9 @@ def _blockers(name, r):
             out.append(name + ': ' + k + ' unknown')
         elif c[k]:
             out.append(name + ': ' + k + ' is ' + str(c[k]))
-    if r['unapprovedExclusions'] not in (None, '0'):
+    if r['unapprovedExclusions'] is None:
+        out.append(name + ': exclusion decisions unknown')
+    elif r['unapprovedExclusions'] != '0':
         out.append(name + ': unapproved exclusion candidates remain')
     return out
 
@@ -267,8 +278,18 @@ def evaluate(scope, dimensions, gate):
         raise ValueError('dimensions must be a non-empty object keyed by known dimension names')
     if not isinstance(gate, dict):
         raise ValueError('gate must be an object')
-    rates = {n: gate_dimension_rates(d) for n, d in dimensions.items()}
     blockers, unknown = [], []
+    rates = {}
+    for name, dim in dimensions.items():
+        try:
+            rates[name] = gate_dimension_rates(dim)
+        except CountConsistencyError as error:
+            blockers.append(name + ': ' + str(error))
+            unavailable = dict(rate=None, reason='inconsistent counts')
+            rates[name] = dict(applicable=None, enumeration=unavailable, evaluation=unavailable,
+                               review=unavailable, unapprovedExclusions=None, counts={})
+    if 'approvalState' in scope and scope['approvalState'] != 'approved':
+        blockers.append('scope is not approved')
     for key in ('scopeFixed', 'cursorExhausted'):
         v = gate.get(key)
         if v is None:
