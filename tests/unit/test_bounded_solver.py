@@ -217,6 +217,20 @@ class BoundedReachabilityTests(unittest.TestCase):
                 got = reach(model)
                 self.assertEqual((got['status'], got['started']), ('unknown', False), (key, bad))
                 self.assertIn(code, [d['code'] for d in got['diagnostics']])
+
+    def test_initial_set_empty_by_predicate_is_unknown_not_unsat(self):
+        empty = reach(dict(chain(3), initial=['n == 99']))
+        self.assertEqual(empty['status'], 'unknown')
+        self.assertIn('INITIAL_SET_EMPTY', [d['code'] for d in empty['diagnostics']])
+        self.assertEqual(reach(chain(3))['status'], 'sat')
+
+    def test_contradictory_approved_assumptions_are_unknown_not_unsat(self):
+        model = dict(chain(3), assumptions=[dict(id='A', expr='n == 1', reviewState='approved'),
+                                            dict(id='B', expr='n == 2', reviewState='approved')],
+                     assumptionRefs=['A', 'B'])
+        got = reach(model)
+        self.assertEqual((got['status'], got['assumptionStatus']), ('unknown', 'inconsistent'))
+        self.assertIn('ASSUMPTION_NOT_CONSISTENT', [d['code'] for d in got['diagnostics']])
         # no transitions needed at k=0, but an undefined initial set still blocks even there
         self.assertEqual(reach(dict(chain(0, target='n == 0'), transition=[]))['status'], 'sat')
         self.assertEqual(reach(dict(chain(0, target='n == 0'), initial=[]))['status'], 'unknown')
