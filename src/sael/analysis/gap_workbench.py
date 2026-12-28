@@ -9,7 +9,7 @@ import sqlite3
 from gap_journal import GapJournal
 from gap_review import GapConflict, GapState, current_view
 from interaction_preview import gap_candidates, load_interaction
-from interaction_cases import interaction_diagnostics
+from interaction_cases import interaction_diagnostics, sequence_diagnostics
 from model_loader import safe_path
 import gap_drafts
 from sael.analysis.gap_questions_candidate import question_for_manual_gap
@@ -40,7 +40,8 @@ def _candidate(model, gap_id):
     return gap, state
 
 
-def review_states(model):
+def review_states(model, gaps):
+    """Return current review states, marking superseded decisions stale."""
     journal = _journal(model.root)
     if not journal.path.exists():
         return {}
@@ -51,13 +52,30 @@ def review_states(model):
                                      'WHERE seq IN (SELECT MAX(seq) FROM gap_log GROUP BY gap_id)'))
         except sqlite3.OperationalError:
             latest = {}
+    by_id = {gap['id']: gap for gap in gaps}
     states = {}
+    evaluator = None
     for gap_id, raw in rows.items():
         state = json.loads(raw)
-        if state['profile'] != model.profile:
+        gap = by_id.get(gap_id)
+        if state['profile'] != model.profile or gap is None:
             continue
+        review = state['review']
+        if gap.get('archived'):
+            if state['disposition'] == 'resolved':
+                if evaluator is None:
+                    evaluator = GapEvaluation(model)
+                try:
+                    digest, present = evaluator.evaluate({k: v for k, v in gap.items() if k != 'archived'})
+                    if (present or state['recheck_snapshot'] != model.snapshot_id
+                            or state['recheck_digest'] != digest):
+                        review = 'stale'
+                except GapConflict:
+                    review = 'stale'
+        elif state['digest'] != _digest(gap):
+            review = 'stale'
         actor = json.loads(latest[gap_id]).get('actorId') if gap_id in latest else None
-        states[gap_id] = dict(review=state['review'], assignee=actor)
+        states[gap_id] = dict(review=review, assignee=actor)
     return states
 
 
@@ -158,10 +176,13 @@ class GapEvaluation:
         if case_id not in self.cases:
             raise GapConflict('Original case is unavailable')
         if case_id not in self.diagnostics:
-            expectations = self.cases[case_id]['expectations']
+            case = self.cases[case_id]
+            expectations = case['expectations']
             anchors = {a for e in expectations for a in e['sourceAnchorRefs']
                        if a in self.model.resolved and a in self.model.anchor_spans}
             findings = interaction_diagnostics(expectations, anchors)
+            if expectations and 'steps' in case:
+                findings.extend(sequence_diagnostics(case['steps'], expectations))
             if not expectations:
                 findings.append(dict(code='no_expectation', expectationIds=[]))
             by_code, by_endpoint = {}, {}
@@ -177,6 +198,8 @@ class GapEvaluation:
         wanted = set(gap['expectationRefs'])
         for case_id in gap['caseRefs']:
             ids, diagnostics, by_code, by_endpoint = self.case(case_id)
+            if gap['code'] == 'discontinuous_literals' and 'steps' not in self.cases[case_id]:
+                raise GapConflict('Original timing steps are unavailable')
             if not wanted <= ids:
                 raise GapConflict('Original expectations are unavailable')
             indexes = (sorted({i for endpoint in wanted for i in by_endpoint.get((gap['code'], endpoint), ())})

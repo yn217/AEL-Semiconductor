@@ -185,6 +185,31 @@ class GapWorkbenchTest(unittest.TestCase):
             self.assertEqual(historical['state']['review'], 'stale')
             self.assertEqual(historical['actions'], ['reopen'])
 
+    def test_sequence_gap_recheck_uses_same_timing_diagnostic_as_discovery(self):
+        gap = dict(self.gap, code='discontinuous_literals', expectationRefs=['E1', 'E2'])
+        expectations = [dict(id='E1', stepRef='S0', phase='post', observable='q', value='0',
+                             sourceAnchorRefs=['A']),
+                        dict(id='E2', stepRef='S1', phase='pre', observable='q', value='1',
+                             sourceAnchorRefs=['A'])]
+        case = dict(expectations=expectations, steps=[dict(id='S0', domainRef='clk', edge=0),
+                                                     dict(id='S1', domainRef='clk', edge=1)])
+        with patch.object(gap_workbench, 'load_interaction', return_value=({}, {'C': case}, {}, 'preview')):
+            _, present = gap_workbench.evaluate_basis(self.model, gap)
+            self.assertTrue(present)
+            expectations[1]['value'] = '0'
+            _, present = gap_workbench.evaluate_basis(self.model, gap)
+            self.assertFalse(present)
+            del case['steps']
+            with self.assertRaises(GapConflict):
+                gap_workbench.evaluate_basis(self.model, gap)
+
+    def test_list_review_state_marks_changed_basis_stale(self):
+        gap_workbench.submit(self.model, self.body(gap_workbench.view(self.model, self.gap['id'])))
+        self.assertEqual(gap_workbench.review_states(self.model, [self.gap])[self.gap['id']]['review'], 'confirmed')
+        self.gap['snapshotId'] = 'S2'
+        self.assertEqual(gap_workbench.review_states(self.model, [self.gap])[self.gap['id']]['review'], 'stale')
+        self.assertEqual(gap_workbench.view(self.model, self.gap['id'])['state']['review'], 'stale')
+
     def test_resolve_from_superseded_snapshot_or_recheck_is_refused(self):
         self.gap.update(code='missing_value')
         initial = gap_workbench.view(self.model, self.gap['id'])

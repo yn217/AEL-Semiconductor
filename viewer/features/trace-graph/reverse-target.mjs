@@ -28,7 +28,9 @@ export function setupReverseTarget({button,currentTarget,request,openRequirement
         const item=document.createElement('p'), go=document.createElement('button')
         go.textContent=row.requirement;go.onclick=()=>{dialog.close();openRequirement(row.requirement)}
         item.append(go,document.createTextNode(' · '+row.relation+' · '+row.state+' · '+row.via+
-          (row.versionMatches?'':' · 版不一致')));list.append(item)
+          (row.role?' · '+row.role:'')+(row.versionMatches?'':' · 版不一致')))
+        if(row.rationale){const reason=document.createElement('small');reason.textContent=' · '+row.rationale;item.append(reason)}
+        list.append(item)
       }
       prev.disabled=start===0;next.disabled=start+20>=total
     }catch(error){if(!signal.aborted)status.textContent=error.message}

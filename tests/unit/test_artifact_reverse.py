@@ -1,5 +1,7 @@
 import sys
 import unittest
+from threading import Lock
+from types import SimpleNamespace
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -13,6 +15,30 @@ from sael.traceability.artifact_reverse import reverse_target_page, forward_targ
 
 
 class ArtifactReverseTest(unittest.TestCase):
+    def test_chained_reverse_never_promotes_unapproved_links(self):
+        for state in ('deferred', 'reproposed', 'proposed', 'stale', 'rejected', 'unknown'):
+            index = SimpleNamespace(impact_lock=Lock(), records={
+                'REQ': {'kind': 'Requirement'}, 'RTL': {'kind': 'Artifact'},
+                'VP': {'kind': 'VerificationPattern'},
+                'V': {'id': 'V', 'kind': 'Trace', 'from': {'id': 'REQ'}, 'to': {'id': 'VP'},
+                      'relation': 'verified_by', 'reviewState': 'approved'},
+                'T': {'id': 'T', 'kind': 'Trace', 'from': {'id': 'VP'}, 'to': {'id': 'RTL'},
+                      'relation': 'observed_by', 'reviewState': state, 'anchors': []}}, anchors={})
+            self.assertEqual(reverse_target_page(index, 'RTL')['items'][0]['state'], state)
+
+    def test_reverse_target_preserves_trace_role_and_rationale(self):
+        index = SimpleNamespace(impact_lock=Lock(), records={
+            'REQ': {'kind': 'Requirement'},
+            'RTL': {'kind': 'Artifact'},
+            'TR': {'id': 'TR', 'kind': 'Trace', 'from': {'id': 'REQ'}, 'to': {'id': 'RTL'},
+                   'relation': 'implemented_by', 'reviewState': 'proposed',
+                   'rationale': 'Updates the occupancy counter',
+                   'anchors': [{'anchorId': 'A', 'role': 'implementation'}]}},
+            anchors={'A': {'artifact': 'RTL'}})
+        row = reverse_target_page(index, 'RTL')['items'][0]
+        self.assertEqual((row['requirement'], row['role'], row['rationale'], row['state']),
+                         ('REQ', 'implementation', 'Updates the occupancy counter', 'proposed'))
+
     def test_real_fixture_matches_independent_reconciliation(self):
         fixture = fixtures.ResultAndCoverageLinkTest()
         model = fixture.build()

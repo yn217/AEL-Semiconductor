@@ -53,10 +53,18 @@ def reverse_target_page(index, target, start=0, size=20):
         return [t for t in incoming.get(pattern, ()) if t['relation'] == 'verified_by'
                 and index.records.get(t['from']['id'], {}).get('kind') == 'Requirement']
     rows = {}
-    def add(req, via, relation, state, version_matches=True):
+    def add(req, via, relation, state, version_matches=True, role=None, rationale=None):
         if index.records.get(req, {}).get('kind') == 'Requirement':
             rows[req, via, relation] = dict(requirement=req, via=via, relation=relation,
-                state=state, versionMatches=version_matches)
+                state=state, versionMatches=version_matches, role=role, rationale=rationale)
+    def target_roles(trace):
+        roles = set()
+        for ref in trace.get('anchors', ()):
+            aid = ref.get('anchorId') if isinstance(ref, dict) else ref
+            anchor = index.anchors.get(aid, {})
+            if isinstance(ref, dict) and anchor.get('artifact') == target and ref.get('role'):
+                roles.add(ref['role'])
+        return ', '.join(sorted(roles)) or None
     if record['kind'] == 'Artifact':
         for req, anchor in sources.get(target, ()):
             add(req, anchor, 'source', 'source')
@@ -64,13 +72,15 @@ def reverse_target_page(index, target, start=0, size=20):
         src, rel = trace['from']['id'], trace['relation']
         state = trace['reviewState']
         if rel in ('implemented_by', 'verified_by'):
-            add(src, trace['id'], rel, state)
+            add(src, trace['id'], rel, state, role=target_roles(trace), rationale=trace.get('rationale'))
         elif rel in ('observed_by', 'realized_by', 'evidenced_by'):
             for verifier in requirements_for(src):
                 # Preserve the least trusted link in the chain.
                 states = (state, verifier['reviewState'])
-                combined = next((s for s in ('rejected', 'stale', 'proposed') if s in states), 'approved')
-                add(verifier['from']['id'], trace['id'] + '/' + verifier['id'], rel, combined)
+                combined = next((s for s in ('rejected', 'stale', 'deferred', 'reproposed', 'proposed')
+                                 if s in states), 'approved' if all(s == 'approved' for s in states) else 'unknown')
+                add(verifier['from']['id'], trace['id'] + '/' + verifier['id'], rel, combined,
+                    role=target_roles(trace), rationale=trace.get('rationale'))
     if record['kind'] == 'EvidenceRun':
         for result in record.get('results', ()):
             for verifier in requirements_for(result['patternId']):
