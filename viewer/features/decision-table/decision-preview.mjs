@@ -140,6 +140,15 @@ export function decisionEvidenceTarget(data,snapshot,target){
   if(evidenceJumpBlock(data,snapshot)||!target?.artifact||!target?.span)return null
   return {...target,sourceContext:{snapshotId:data.snapshotId,profileId:data.profileId,projectId:snapshot.projectId}}
 }
+// A newer selection or a closed dialog invalidates any pending draft lookup.
+export function createDecisionRequestGate(){
+  let current=null
+  return {
+    begin(){current?.abort();current=new AbortController();return current.signal},
+    cancel(){current?.abort();current=null},
+    isCurrent(signal){return !!current&&current.signal===signal&&!signal.aborted}
+  }
+}
 export function evidenceLinkState(id,anchor,blocked){
   return {text:id+(anchor?' · 原文へ':' · 根拠未解決'),disabled:!anchor||!!blocked}
 }
@@ -418,6 +427,7 @@ export function setupDecisionPreview(button,{request,snapshot}){
   let rebasing=false
   const draftView=dialog.querySelector('[data-draft-view]')
   let draftRevision=null
+  const draftLookup=createDecisionRequestGate()
   dialog.querySelector('[data-edit]').onclick=async()=>{
     draftContext=null;rebasing=false;rebaseDraft.hidden=true;saveDraft.disabled=true;draftText.value=''
     editor.querySelector('[data-reason]').value=''
@@ -455,7 +465,7 @@ export function setupDecisionPreview(button,{request,snapshot}){
       draftContext=await response.json()
       rebasing=false
       draftStatus.textContent='候補版 '+draftContext.revision+' を保存しました。未承認です。'
-      draftRevision=draftContext.revision
+      draftLookup.cancel();draftRevision=draftContext.revision
       draftView.checked=true
       digest=null;reviewDigest=null;history.length=0;filters.clear()
       editor.close();page(0n)
@@ -1238,15 +1248,25 @@ export function setupDecisionPreview(button,{request,snapshot}){
   }
   cancelCsv.onclick=()=>{cancelled=exportController;exportController?.abort()}
   draftView.onchange=async()=>{
+    const signal=draftLookup.begin()
+    controller?.abort();matrixController?.abort();matrixStop?.abort()
+    draftRevision=null
     if(draftView.checked){
+      status.textContent='保存候補を取得中…'
       try{
         const response=await request('/api/v1/decision-draft?'+new URLSearchParams({snapshot:snapshot.snapshotId}),{
-          headers:{'X-SAEL-Session':snapshot.session||''}})
+          signal,headers:{'X-SAEL-Session':snapshot.session||''}})
         if(!response.ok)throw Error('保存候補を取得できません。')
         const ctx=await response.json()
+        if(!draftLookup.isCurrent(signal)||!draftView.checked)return
         if(!ctx.revision||ctx.stale)throw Error('現行版の保存候補がありません。')
         draftRevision=ctx.revision
-      }catch(error){draftView.checked=false;status.textContent=error.message;return}
+      }catch(error){
+        if(!draftLookup.isCurrent(signal))return
+        draftView.checked=false;digest=null;reviewDigest=null;await page(0n)
+        if(draftLookup.isCurrent(signal))status.textContent=error.message
+        return
+      }
     }
     digest=null;reviewDigest=null;history.length=0;filters.clear();filterLabels();page(0n)
   }
@@ -1267,7 +1287,7 @@ export function setupDecisionPreview(button,{request,snapshot}){
       for(const cell of body.querySelectorAll('td'))cell.setAttribute('aria-selected','false')
     }
   })
-  dialog.addEventListener('close',()=>{controller?.abort();matrixController?.abort();exportController?.abort();exportCsv.disabled=false})
+  dialog.addEventListener('close',()=>{draftLookup.cancel();controller?.abort();matrixController?.abort();exportController?.abort();exportCsv.disabled=false})
   prev.onclick=()=>{if(history.length)page(history.pop())}
   next.onclick=()=>{if(following!==null){history.push(offset);page(BigInt(following))}}
 }
