@@ -61,10 +61,21 @@ def evaluate(gold, run, source_texts):
         raise ValueError("execution log does not match results")
     if run.get("inputDigest") != digest(run.get("inputPack")):
         raise ValueError("input digest mismatch")
-    leak = quality.gold_leaks(run.get("inputPack") or {}, dict(goldDigest=gold["digest"],
-                              goldIds=[i["id"] for c in cases for i in c.get("required", [])]))
-    if leak["leaked"]:
+    needles = [gold["digest"], *[i["id"] for c in cases for i in c.get("required", [])]]
+    def contains_gold(value):
+        if isinstance(value, str):
+            return any(n and n in value for n in needles)
+        if isinstance(value, dict):
+            return any(contains_gold(k) or contains_gold(v) for k, v in value.items())
+        if isinstance(value, (list, tuple)):
+            return any(contains_gold(v) for v in value)
+        return False
+    if contains_gold(run.get("inputPack")):
         raise ValueError("gold leaked into generation input")
+    supplied = {}
+    for unit in (run.get("inputPack") or {}).get("units", []):
+        if isinstance(unit, dict) and unit.get("representation", "raw") == "raw":
+            supplied.setdefault(unit.get("unitId"), []).append(unit.get("text"))
     invalid, verified = [], []
     for entry in entries:
         cleaned = []
@@ -74,6 +85,9 @@ def evaluate(gold, run, source_texts):
             anchor = candidate.get("anchor")
             reason = ("source_missing" if actual is None else
                       "digest_mismatch" if actual != candidate.get("sourceDigest") else
+                      "source_not_in_input" if not any(isinstance(part, str) and part in text
+                          and isinstance(anchor, str) and anchor in part
+                          for part in supplied.get(candidate.get("sourceRef"), [])) else
                       "anchor_missing" if not isinstance(anchor, str) or not anchor or anchor not in text else None)
             if reason:
                 invalid.append(dict(caseId=entry["caseId"], anchor=anchor, reason=reason))

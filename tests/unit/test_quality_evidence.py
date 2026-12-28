@@ -34,6 +34,21 @@ def fixture():
 
 
 class QualityEvidenceTests(unittest.TestCase):
+    def test_evidence_must_be_supplied_as_raw_input(self):
+        gold, run, sources = fixture()
+        run["inputPack"]["units"][0]["representation"] = "summary"
+        run["inputDigest"] = digest(run["inputPack"])
+        report = evaluate(gold, run, sources)
+        self.assertEqual(report["metrics"]["recall"]["value"], 0)
+        self.assertEqual({f["reason"] for f in report["provenanceFailures"]}, {"source_not_in_input"})
+
+    def test_nested_gold_leak_is_rejected(self):
+        gold, run, sources = fixture()
+        run["inputPack"]["metadata"] = {"nested": [gold["digest"]]}
+        run["inputDigest"] = digest(run["inputPack"])
+        with self.assertRaisesRegex(ValueError, "gold leaked"):
+            evaluate(gold, run, sources)
+
     def test_measured_false_alarm_miss_and_duplicates(self):
         gold, run, sources = fixture()
         report = evaluate(gold, run, sources)
