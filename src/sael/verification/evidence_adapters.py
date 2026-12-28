@@ -98,7 +98,7 @@ def register_reports(reports, snapshot_id, profile_id, runs=None):
     rejected, duplicates, seen = [], [], {}
     for index, report in enumerate(reports if isinstance(reports, list) else []):
         kind = report.get('kind') if isinstance(report, dict) else None
-        adapter = ADAPTERS.get(kind)
+        adapter = ADAPTERS.get(kind) if isinstance(kind, str) else None
         if adapter is None:
             rejected.append(dict(index=index, kind=kind, reason='unknown_report_kind'))
             continue

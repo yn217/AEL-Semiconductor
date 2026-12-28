@@ -82,6 +82,11 @@ class AdapterTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             normalize_coverage(FORMAL, 'S', 'default')
 
+    def test_unhashable_kind_is_rejected_not_crashing(self):
+        out = register_reports([dict(kind=['uvm'])], 'S', 'default')
+        self.assertEqual(out['registered'], dict(coverage=[], formal=[], uvm=[]))
+        self.assertEqual(out['rejected'][0]['reason'], 'unknown_report_kind')
+
     def test_record_keeps_input_digest_scope_and_classification_per_entry(self):
         out = register_reports([cov(), FORMAL, dict(kind='uvm', snapshotId='S', profileId='default', runId='R',
                                                     runState='completed', log='')], 'S', 'default')
