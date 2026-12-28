@@ -39,6 +39,25 @@ class AxiWorkbenchExportTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "scenario trace"):
                 export.scenario_results(runs, "ART-LOG")
 
+    def test_early_w_and_reset_require_observed_ledger_phases(self):
+        edge = export.bench.awa.edge
+        aw = dict(id=1, addr=0x1000, len=0)
+        beat = dict(data=0xB, last=1)
+        grant = lambda: edge(s_awvalid=[1, 0], s_awready=[1, 0], s_aw=[aw, None])
+        pending = lambda: edge(m_awvalid=1, m_awready=1, m_aw=aw,
+                               s_wvalid=[1, 0], s_w=[beat, None])
+        write = lambda: edge(s_wvalid=[1, 0], s_wready=[1, 0], s_w=[beat, None],
+                             m_wvalid=1, m_wready=1, m_w=beat)
+        reset = lambda: edge(rst_n=0)
+        traces = [grant(), reset(), grant(), pending(), reset(),
+                  grant(), pending(), write(), reset()]
+        with patch.object(export.bench, 'parse_trace', return_value=traces):
+            results = export.checkpoint_results('END', 'ART-LOG')
+        self.assertTrue({'VP-AWA-03', 'VP-AWA-08'} <= {r['patternId'] for r in results})
+        with patch.object(export.bench, 'parse_trace', return_value=traces[:5]):
+            results = export.checkpoint_results('END', 'ART-LOG')
+        self.assertNotIn('VP-AWA-08', {r['patternId'] for r in results})
+
     def test_scenario_results_merge_without_duplicate_checkpoints(self):
         runs = [(["sim", "+SCN=both"], "END\n"), (["sim", "+SCN=stall"], "END\n")]
         with patch.object(export.bench, "parse_trace", return_value=self.observations()):

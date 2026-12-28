@@ -34,7 +34,14 @@ def checkpoint_results(text, artifact_id):
     """Only report checkpoints for conditions actually observed in the trace."""
     edges = bench.parse_trace(text)
     oracle = bench.awa.Oracle()
+    early_cycles, reset_phases = set(), set()
     for cycle, edge in enumerate(edges):
+        # Observe the independent ledger before this edge changes its phase.
+        if edge["rst_n"] and oracle.phase == "AW" and oracle.owner is not None:
+            if edge["s_wvalid"][oracle.owner]:
+                early_cycles.add(cycle)
+        if not edge["rst_n"] and oracle.phase in {"AW", "W", "B"}:
+            reset_phases.add(oracle.phase)
         oracle.step(cycle, edge)
     if not edges or "END" not in text or oracle.violations:
         raise ValueError("Incomplete trace or environment violation")
@@ -58,6 +65,14 @@ def checkpoint_results(text, artifact_id):
             results.append(dict(patternId=pattern, checkpointId="CP-01", artifactId=artifact_id,
                                 status="fail" if failed else "pass",
                                 reason=f"{check}: {len(observations)} observations, failed cycles {failed}"))
+    # Early W must be presented by the owner before target AW acceptance.
+    # Reset coverage requires actual interruption of all three active phases.
+    if early_cycles:
+        results.append(dict(patternId="VP-AWA-03", checkpointId="CP-01", artifactId=artifact_id,
+                            status="pass", reason=f"no-w-before-target-aw: {len(early_cycles)} early W edges"))
+    if reset_phases == {"AW", "W", "B"}:
+        results.append(dict(patternId="VP-AWA-08", checkpointId="CP-01", artifactId=artifact_id,
+                            status="pass", reason="reset-handshakes-held-off: interrupted AW, W and B"))
     # Never publish partial PASS results when another oracle check failed.
     if any(r["status"] == "fail" for r in oracle.results):
         raise ValueError("Oracle reported a failure; inspect the simulator trace")
@@ -156,7 +171,7 @@ def run(project):
             started = now()
             subprocess.run(build, check=True, capture_output=True, text=True, timeout=300)
             simulations = []
-            for scenario in ("both", "stall", "wlast", "bstall"):
+            for scenario in ("both", "stall", "early", "wlast", "bstall", "reset"):
                 command = [str(work / "obj_dir/sim"), "+SCN=" + scenario, "+SEED=1"]
                 simulation = subprocess.run(command, check=True, capture_output=True, text=True, timeout=300)
                 simulations.append((command, simulation.stdout + simulation.stderr))
@@ -164,7 +179,7 @@ def run(project):
         log = "\n".join(text for _, text in simulations)
         log_id = "ART-LOG-" + token
         results = scenario_results(simulations, log_id)
-        required = {"VP-AWA-01", "VP-AWA-02", "VP-AWA-04", "VP-AWA-05", "VP-AWA-06", "VP-AWA-07"}
+        required = {"VP-AWA-01", "VP-AWA-02", "VP-AWA-03", "VP-AWA-04", "VP-AWA-05", "VP-AWA-06", "VP-AWA-07", "VP-AWA-08"}
         if {result["patternId"] for result in results} != required:
             raise ValueError("The FX-03/04 scenarios did not exercise every required checkpoint")
         artifact(log_id, f"verif/trace-{token}.log", log.encode(), "log")
