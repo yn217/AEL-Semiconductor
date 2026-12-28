@@ -15,6 +15,17 @@ import model_loader
 
 
 class ProjectionTest(unittest.TestCase):
+    def test_cancellation_stops_projection_and_input_verification(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder) / "fifo"
+            shutil.copytree(Path(__file__).resolve().parents[2] / "examples/sync_fifo", root)
+            model = model_loader.load(root)
+            with self.assertRaisesRegex(snapshot_projection.snapshot_index.IndexBuildError, "canceled"):
+                snapshot_projection.build(model, "index.sqlite3", cancel=lambda: True)
+            self.assertFalse((root / "index.sqlite3").exists())
+            with self.assertRaisesRegex(snapshot_projection.snapshot_index.IndexBuildError, "canceled"):
+                snapshot_projection.verify_inputs(model, cancel=lambda: True)
+
     def test_record_and_search_projections_stream_on_demand(self):
         record = dict(kind="Requirement", title="R", statement="body")
         model = SimpleNamespace(root=Path.cwd(), fatal=False, records={"R": record}, paths={}, sources={},

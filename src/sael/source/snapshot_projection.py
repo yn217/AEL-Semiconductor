@@ -15,15 +15,26 @@ import snapshot_index
 from source_index import version
 
 
-def project(model):
+def _check_cancel(cancel):
+    if cancel and cancel():
+        raise snapshot_index.IndexBuildError("canceled")
+
+
+def project(model, cancel=None):
     if model.fatal:
         raise ValueError("Invalid project")
     tables = {name: [] for name in ("record", "artifact", "anchor", "anchor_span", "trace",
                                    "trace_anchor", "pattern_checkpoint", "obligation",
                                    "checkpoint_obligation", "evidence_result", "diagnostic", "search_fts")}
 
+    def items():
+        for position, item in enumerate(model.records.items()):
+            if position % 128 == 0:
+                _check_cancel(cancel)
+            yield item
+
     def records():
-        for key, record in model.records.items():
+        for key, record in items():
             path = model.paths.get(key)
             source_path = path.relative_to(model.root).as_posix() if path else "record:" + key
             yield dict(entity_id=key, kind=record["kind"], title=record.get("title", key),
@@ -31,14 +42,14 @@ def project(model):
                 source_path=source_path, json=json.dumps(record, ensure_ascii=False, separators=(",", ":")))
 
     def search_rows():
-        for key, record in model.records.items():
+        for key, record in items():
             body = " ".join(str(record[k]) for k in ("statement", "description", "rationale", "condition") if k in record)
             yield dict(entity_id=key, title=record.get("title", key), body=body, identifiers=key)
 
     tables["record"] = records()
     tables["search_fts"] = search_rows()
     artifacts = set()
-    for key, record in model.records.items():
+    for key, record in items():
         if record["kind"] != "Artifact" or key not in model.sources:
             continue
         source = model.sources[key]
@@ -46,7 +57,7 @@ def project(model):
         tables["artifact"].append(dict(artifact_id=key, path=record["path"], content_hash=source.hash,
                                        artifact_kind=record["artifactKind"], parse_level="L0"))
     anchors = set()
-    for key, record in model.records.items():
+    for key, record in items():
         if record["kind"] != "Anchor" or record["artifact"] not in artifacts:
             continue
         artifact = record["artifact"]
@@ -64,6 +75,7 @@ def project(model):
                     tables["anchor_span"].append(dict(anchor_id=key, ordinal=0, artifact_id=artifact,
                         start_byte=start, end_byte=end, span_json=json.dumps(span, separators=(",", ":"))))
     for key in model.valid_traces:
+        _check_cancel(cancel)
         record = model.records[key]
         left, right = record["from"], record["to"]
         if left["id"] not in model.records or right["id"] not in model.records:
@@ -78,14 +90,14 @@ def project(model):
                 tables["trace_anchor"].append(dict(trace_id=key, ordinal=ordinal,
                     anchor_id=anchor["anchorId"], role=anchor["role"]))
     obligations = set()
-    for key, record in model.records.items():
+    for key, record in items():
         if record["kind"] == "VerificationObligation" and record["requirementId"] in model.records:
             obligations.add(key)
             tables["obligation"].append(dict(obligation_id=key, requirement_id=record["requirementId"],
                 acceptance_id=record["acceptanceId"], viewpoint=record["viewpoint"],
                 applicability=record["applicability"]))
     checkpoints = set()
-    for key, record in model.records.items():
+    for key, record in items():
         if record["kind"] != "VerificationPattern":
             continue
         for checkpoint in record.get("expected", []):
@@ -96,7 +108,7 @@ def project(model):
                 if obligation in obligations:
                     tables["checkpoint_obligation"].append(dict(pattern_id=key,
                         checkpoint_id=checkpoint["id"], obligation_id=obligation))
-    for key, record in model.records.items():
+    for key, record in items():
         if record["kind"] != "EvidenceRun" or record.get("profileId") != model.profile:
             continue
         for result in record.get("results", []):
@@ -107,6 +119,7 @@ def project(model):
                     provenance=record["provenance"], reason=result["reason"]))
     seen_diagnostics = set()
     for diagnostic in model.diagnostics:
+        _check_cancel(cancel)
         diagnostic_id = model_loader.digest(diagnostic)
         if diagnostic_id in seen_diagnostics:
             continue
@@ -123,7 +136,7 @@ def project(model):
     return snapshot, tables
 
 
-def verify_inputs(model):
+def verify_inputs(model, cancel=None):
     """Verify the published snapshot's input set and raw bytes before publication."""
     from sael.integration.security_confidentiality import open_checked
 
@@ -136,6 +149,7 @@ def verify_inputs(model):
             raise error
 
         for directory, dirs, files in os.walk(sidecar, onerror=fail):
+            _check_cancel(cancel)
             base = Path(directory)
             dirs[:] = sorted(d for d in dirs if not model.ignored(base / d))
             for name in dirs:
@@ -148,6 +162,7 @@ def verify_inputs(model):
             raise ValueError("Project input set changed during indexing")
 
     def verify_file(job):
+        _check_cancel(cancel)
         path, expected, source = job
         digest = hashlib.sha256()
         with open_checked(model.root, path.relative_to(model.root).as_posix()) as stream:
@@ -155,6 +170,7 @@ def verify_inputs(model):
             if source:
                 source.check(stream)
             while chunk := stream.read(1024 * 1024):
+                _check_cancel(cancel)
                 digest.update(chunk)
             if source:
                 source.check(stream)
@@ -176,7 +192,7 @@ def verify_inputs(model):
             list(workers.map(verify_file, batch))
 
 
-def build(model, relative):
+def build(model, relative, cancel=None):
     destination = model_loader.safe_path(model.root, relative)
     if destination.exists():
         try:
@@ -188,7 +204,8 @@ def build(model, relative):
         except sqlite3.Error as exc:
             raise ValueError("Destination is not a readable snapshot index") from exc
     destination.parent.mkdir(parents=True, exist_ok=True)
-    snapshot, tables = project(model)
+    snapshot, tables = project(model, cancel)
 
-    snapshot_index.build_index(destination, snapshot, tables, before_publish=lambda: verify_inputs(model))
+    snapshot_index.build_index(destination, snapshot, tables, cancel=cancel,
+                               before_publish=lambda: verify_inputs(model, cancel))
     return dict(path=relative, snapshotId=model.snapshot_id, records=len(model.records))
