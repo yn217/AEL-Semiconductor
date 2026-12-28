@@ -57,6 +57,10 @@ class AgentTask:
     leaseUntil: str = None
     outputRefs: tuple = ()
     diagnostics: tuple = ()
+    snapshotId: str = None
+    profileId: str = None
+    modelVersion: str = None
+    promptVersion: str = None
 
     @property
     def status(self):
@@ -82,6 +86,10 @@ def _dependency(item):
 def _validated(task):
     for name in ("id", "taskKind", "targetKey", "inputDigest", "contextManifestRef", "budgetRef"):
         _text(getattr(task, name), name)
+    provenance = ("snapshotId", "profileId", "modelVersion", "promptVersion")
+    if any(getattr(task, key) is not None for key in provenance):
+        for key in provenance:
+            _text(getattr(task, key), key)
     if task.role not in ROLES:
         raise OrchestrationError("invalid_role", f"unknown role {task.role!r}")
     if (type(task.priority) is not int or type(task.cost) is not int or task.cost < 0
@@ -287,6 +295,11 @@ class Orchestrator:
                 status, reason = needs_input_as, "needs_input"
             if status not in COMMIT_STATUSES:
                 raise OrchestrationError("invalid_transition", f"running -> {status}")
+            for name, values in (("outputRefs", outputRefs), ("diagnostics", diagnostics)):
+                keys = [v.get("id") if isinstance(v, dict) else v for v in values] if isinstance(values, (list, tuple)) else []
+                if (not isinstance(values, (list, tuple)) or any(not isinstance(v, str) or not v.strip() for v in keys)
+                        or len(keys) != len(set(keys))):
+                    raise OrchestrationError("invalid_field", name + " must contain unique non-empty references")
             if status == "blocked" and not diagnostics:
                 raise OrchestrationError("missing_diagnostics", "blocked requires an explicit diagnostic")
             if status in ("proposed", "needs_review") and not outputRefs:
@@ -338,6 +351,16 @@ class Orchestrator:
                 raise OrchestrationError("not_stale", "input digest unchanged")
             return self._put(replace(task, state="stale", leaseToken=None, leaseUntil=None, reason="input_changed"),
                              "stale", newInputDigest=new_input_digest)
+
+    def cancel(self, task_id, expected_revision, reason):
+        """Cancel a task with a CAS revision, invalidating any outstanding lease."""
+        _text(reason, "cancel reason")
+        with self._lock:
+            task = self._cas(task_id, expected_revision)
+            if task.state in ("canceled", "stale", "reviewed"):
+                raise OrchestrationError("invalid_transition", f"{task.state} -> canceled")
+            return self._put(replace(task, state="canceled", leaseToken=None, leaseUntil=None,
+                                     reason=reason), "canceled")
 
 
 @dataclass(frozen=True)

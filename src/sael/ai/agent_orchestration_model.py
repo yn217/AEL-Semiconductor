@@ -46,6 +46,10 @@ def validate_context(task, manifest):
         reasons.append("target-mismatch")
     if not manifest.get("inputDigest"):
         reasons.append("input-version-missing")
+    for field in ("snapshotId", "profileId", "modelVersion", "promptVersion"):
+        expected = getattr(task, field, None)
+        if expected is not None and manifest.get(field) != expected:
+            reasons.append(field + "-mismatch")
     if task.role == "counter_reviewer" and not refs.get("source"):
         reasons.append("source-evidence-missing")
     if task.role == "counter_reviewer" and "target" in refs and list(refs["target"]) != [task.targetKey]:

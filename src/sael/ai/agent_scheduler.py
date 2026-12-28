@@ -52,6 +52,37 @@ class Scheduler:
                     inputDigest=task.inputDigest, inputs={k: list(v) for k, v in inputs.items()},
                     referenceStatus="resolved" if resolve_ref is not None else "unknown")
 
+    def prepare_provider_context(self, task_id, manifest, *, resolve_ref, current_digest, capabilities=()):
+        """Prepare a provider request only from current, resolved and version-pinned inputs.
+
+        materialize_context also supports inspection without a source index. This
+        stricter entry point is the boundary for any subsequent provider call.
+        """
+        task = self.engine.get(task_id)
+        fields = ("snapshotId", "profileId", "modelVersion", "promptVersion")
+        if (not callable(resolve_ref) or not isinstance(current_digest, str) or not current_digest.strip()
+                or any(not isinstance(getattr(task, key), str) or not getattr(task, key).strip() for key in fields)):
+            raise OrchestrationError("context_rejected", "provider provenance and resolver are required")
+        cache = {}
+
+        def resolve(ref):
+            if ref not in cache:
+                record = resolve_ref(ref)
+                if (not isinstance(record, dict) or record.get("snapshotId") != task.snapshotId
+                        or record.get("profileId") != task.profileId):
+                    return None
+                cache[ref] = record
+            return cache[ref]
+
+        context = self.materialize_context(task_id, manifest, capabilities=capabilities,
+                                           resolve_ref=resolve, current_digest=current_digest)
+        if task.role == "counter_reviewer":
+            for kind, refs in context["inputs"].items():
+                if any(cache[ref].get("kind") != kind or cache[ref].get("originRole") in
+                       ("author", "linker", "planner", "integrator") for ref in refs):
+                    raise OrchestrationError("context_rejected", "counter-review input is not independent")
+        return dict(context, **{key: getattr(task, key) for key in fields})
+
     def dispatch(self, now):
         """Reserve before returning leases. An unknown priority direction stops dispatch."""
         self._time(now)
@@ -133,6 +164,7 @@ class Scheduler:
     def expire(self, now):
         self._time(now)
         with self._lock, self.engine._lock:
+            self._reconcile_reservations()
             expired = self.engine.expire_leases(now)
             for task_id in expired:
                 if task_id in self.budget._held:
@@ -147,6 +179,27 @@ class Scheduler:
                                      "retry_exhausted")
             return expired
 
+    def _reconcile_reservations(self):
+        # A canceled or stale worker may already have spent its reservation.
+        # Charge the full amount until its actual spend can be reconciled.
+        for task_id, amount in tuple(self.budget._held.items()):
+            if self.engine.get(task_id).state != "running":
+                self.budget.settle(task_id, amount)
+
+    def cancel(self, task_id, revision, reason):
+        with self._lock, self.engine._lock:
+            task = self.engine.cancel(task_id, revision, reason)
+            self._not_before.pop(task_id, None)
+            self._reconcile_reservations()
+            return task
+
+    def mark_stale(self, task_id, revision, new_input_digest):
+        with self._lock, self.engine._lock:
+            task = self.engine.mark_stale(task_id, revision, new_input_digest)
+            self._not_before.pop(task_id, None)
+            self._reconcile_reservations()
+            return task
+
     @staticmethod
     def _time(now):
         if type(now) not in (int, float) or not isfinite(now):
@@ -154,6 +207,7 @@ class Scheduler:
 
     def checkpoint(self, artifacts, cursor):
         with self._lock, self.engine._lock:
+            self._reconcile_reservations()
             return dict(tasks=[dict(asdict(t), reviewed_dependencies=sorted(t.reviewed_dependencies))
                                for t in self.engine._tasks.values()],
                         log=list(self.engine.attempt_log()), artifacts=dict(artifacts), cursor=cursor,

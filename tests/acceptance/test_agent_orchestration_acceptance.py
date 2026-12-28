@@ -47,7 +47,7 @@ def gen_run(n=1, **kw):
 
 
 def candidate(key, **kw):
-    c = {'preconditions': ['idle'], 'stimulus': ['push'], 'expected': ['full=1'], 'observables': ['full'],
+    c = {'preconditions': ['idle'], 'stimulus': ['push'], 'expected': [{'checkpoint': 'after_push', 'check': 'full=1'}], 'observables': ['full'],
          'obligationRefs': [json.loads(key)[0]], 'profiles': ['P1'], 'method': 'sim', 'limitations': [],
          'sourceAnchorRefs': ['A1'], 'expectedOrigin': 'approved_spec', 'detectionRationale': 'flag stuck'}
     c.update(kw)
