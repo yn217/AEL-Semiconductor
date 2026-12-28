@@ -26,7 +26,8 @@ const request=async(url,opts)=>{
   }
   return {ok:true,json:async()=>({snapshotId:'S',profileId:'P',threads:[thread]})}
 }
-setupReviewComments(button,{request,snapshot,getSelection:()=>({anchorRefs:['A'],targetRefs:['R']}),openAnchor:(...a)=>jumps.push(a)})
+let selection={anchorRefs:['A'],targetRefs:['R']}
+const view=setupReviewComments(button,{request,snapshot,getSelection:()=>selection,openAnchor:(...a)=>jumps.push(a)})
 const drawer=document.body.children[0], flush=()=>new Promise(r=>setTimeout(r,0))
 button.click();await flush()
 assert.equal(drawer.hidden,false);assert.equal(compare.scrollTop,57)
@@ -44,6 +45,14 @@ assert.ok(find('T2 · open'))
 assert.equal([...drawer.walk()].find(n=>n.tag==='textarea').value,'draft')
 find('前のページ').click();await flush();assert.ok(find('T · open'))
 paged=false
+// The project queue remains usable when an old thread's anchor no longer exists.
+selection=null;view.refresh();await flush()
+const scope=[...drawer.walk()].find(n=>n.attrs['aria-label']==='レビュー指摘の範囲')
+scope.value='project';scope.onchange();await flush()
+const query=new URL(calls.at(-1).url,'http://local').searchParams
+assert.equal(query.has('anchor'),false);assert.equal(query.has('target'),false)
+assert.ok(find('T · open'));assert.ok(find('返信'))
+assert.ok(find('指摘を作成するには比較画面で原文アンカーを選択してください。'))
 let finish;pending=new Promise(r=>finish=r);button.click();button.click();button.click()
 finish({ok:true,json:async()=>({snapshotId:'wrong',profileId:'P',threads:[]})});await flush()
 assert.equal(drawer.hidden,true);assert.equal(compare.scrollTop,57)

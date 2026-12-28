@@ -147,14 +147,23 @@ export function setupReviewComments(button,{request=fetch,snapshot,getSelection,
   const action=(label,fn)=>{const n=el('button',label);n.type='button';n.onclick=fn;return n}
   const headers={'X-SAEL-Session':snapshot.session||''}
   let sequence=0, threads=[], selected=null, selection=null, draft='', actor='', replyTo=null
-  let queueFilter='all', pageOffset=0, pageInfo={total:0,offset:0,nextOffset:null,counts:null}
+  let queueFilter='all', scope='selection', pageOffset=0, pageInfo={total:0,offset:0,nextOffset:null,counts:null}
   const pageSize=50
   let finding={kind:'',evidence:'',reason:''}
   const savedDrafts=new Map()
   const editDrafts=new Map()
   const status=el('p');status.setAttribute('role','status')
   const body=el('div'), controls=el('div')
-  drawer.append(action('閉じる',()=>toggle(false)),status,body,controls)
+  const scopeControl=el('select');scopeControl.setAttribute('aria-label','レビュー指摘の範囲')
+  for(const [value,label] of [['selection','選択中の原文'],['project','プロジェクト全体']]){
+    const option=el('option',label);option.value=value;scopeControl.append(option)
+  }
+  scopeControl.value=scope
+  scopeControl.onchange=()=>{
+    scope=scopeControl.value==='project'?'project':'selection'
+    selected=null;pageOffset=0;void load(0)
+  }
+  drawer.append(action('閉じる',()=>toggle(false)),scopeControl,status,body,controls)
   function toggle(open){
     drawer.hidden=!open;button.setAttribute('aria-expanded',String(open))
     if(open)load();else sequence++
@@ -169,11 +178,14 @@ export function setupReviewComments(button,{request=fetch,snapshot,getSelection,
       selected=null;threads=[];offset=0;pageOffset=0;body.replaceChildren();controls.replaceChildren()
     }
     selection=nextSelection
-    if(!selection?.anchorRefs?.length){status.textContent='比較画面で原文アンカーを選択してください。';body.replaceChildren();controls.replaceChildren();return}
+    if(scope==='selection'&&!selection?.anchorRefs?.length){status.textContent='比較画面で原文アンカーを選択してください。';body.replaceChildren();controls.replaceChildren();return}
     status.textContent='コメントを取得中…'
     try{
-      const q=new URLSearchParams({snapshot:snapshot.snapshotId,anchor:selection.anchorRefs[0]})
-      if(selection.targetRefs?.[0])q.set('target',selection.targetRefs[0])
+      const q=new URLSearchParams({snapshot:snapshot.snapshotId})
+      if(scope==='selection'){
+        q.set('anchor',selection.anchorRefs[0])
+        if(selection.targetRefs?.[0])q.set('target',selection.targetRefs[0])
+      }
       q.set('offset',String(offset));q.set('limit',String(pageSize))
       if(queueFilter!=='all')q.set('status',queueFilter)
       const r=await request('/api/v1/review-threads?'+q,{headers});if(!r.ok)throw Error('コメントを取得できません。')
@@ -183,7 +195,9 @@ export function setupReviewComments(button,{request=fetch,snapshot,getSelection,
         return load(Math.floor((data.total-1)/pageSize)*pageSize)
       threads=data.threads;pageOffset=data.total===0?0:offset
       pageInfo={total:data.total??threads.length,offset:data.offset??offset,nextOffset:data.nextOffset??null,counts:data.counts??null}
-      selected=threads.find(t=>t.id===selected?.id)||threads[0]||null
+      const next=threads.find(t=>t.id===selected?.id)||threads[0]||null
+      if(next?.id!==selected?.id)replyTo=null
+      selected=next
       status.textContent='';render()
     }catch(e){if(ticket===sequence)status.textContent=e.message}
   }
@@ -209,6 +223,7 @@ export function setupReviewComments(button,{request=fetch,snapshot,getSelection,
     const queue=el('nav');queue.setAttribute('aria-label','レビュー指摘一覧')
     for(const [index,t] of visible.entries()){
       const item=action(t.id+' · '+t.status,()=>{
+        if(selected?.id!==t.id)replyTo=null
         selected=t;render();body.querySelectorAll('nav button')[index]?.focus()
       })
       item.setAttribute('aria-pressed',String(selected?.id===t.id))
@@ -293,6 +308,9 @@ export function setupReviewComments(button,{request=fetch,snapshot,getSelection,
       controls.append(submit)
       return
     }
+    if(!selection?.anchorRefs?.length){
+      controls.append(el('p','指摘を作成するには比較画面で原文アンカーを選択してください。'))
+    }else{
     controls.append(action('スレッド作成',()=>post('create',{body:draft})))
     const findingBox=el('fieldset'), legend=el('legend','仕様レビュー指摘を作成')
     const kind=el('select');kind.setAttribute('aria-label','指摘分類')
@@ -322,6 +340,7 @@ export function setupReviewComments(button,{request=fetch,snapshot,getSelection,
       void post('create',{body},true)
     }))
     controls.append(findingBox)
+    }
     if(selected){
       controls.append(action('返信'+(replyTo?' · '+replyTo:''),()=>post('reply',{body:draft,...(replyTo?{replyTo}:{})})))
       for(const c of selected.comments)controls.append(action(c.id+' に返信',()=>{replyTo=c.id;render()}))
