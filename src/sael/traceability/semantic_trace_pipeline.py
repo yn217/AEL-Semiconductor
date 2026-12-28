@@ -129,7 +129,14 @@ def apply_change(traces, new_sources):
 
 def canonical(traces):
     """Only human-approved, non-stale traces are canonical."""
-    return {tid: t for tid, t in traces.items() if t['state'] == 'approved' and t['approval']}
+    return {tid: t for tid, t in traces.items() if _approved(t)}
+
+
+def _approved(trace):
+    approval = trace.get('approval')
+    return (trace.get('state') == 'approved' and isinstance(approval, dict)
+            and approval.get('by') in HUMAN_ACTORS and bool(trace.get('fragmentDigest'))
+            and approval.get('fragmentDigest') == trace['fragmentDigest'])
 
 
 def classify_atoms(ir, traces):
@@ -144,7 +151,7 @@ def classify_atoms(ir, traces):
     result = {}
     for case_id, roles in required.items():
         live = [t for t in traces.values() if t['caseId'] == case_id and t['state'] != 'rejected']
-        approved = {t['role'] for t in live if t['state'] == 'approved'}
+        approved = {t['role'] for t in live if _approved(t)}
         if approved:
             result[case_id] = 'approved' if roles <= approved else 'partial'
         elif any(t['state'] == 'stale' for t in live):

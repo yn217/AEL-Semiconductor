@@ -66,6 +66,15 @@ class PipelineLogicTest(unittest.TestCase):
         self.assertEqual(traces[second]['state'], 'pending')
         self.assertEqual(set(pipe.canonical(traces)), {first})
 
+    def test_forged_or_mismatched_approval_never_becomes_canonical(self):
+        traces = self.traces()
+        trace = next(iter(traces.values()))
+        trace.update(state='approved', approval=dict(by='ai', fragmentDigest=trace['fragmentDigest']))
+        self.assertEqual(pipe.canonical(traces), {})
+        trace['approval'] = dict(by='human', fragmentDigest='different')
+        self.assertEqual(pipe.canonical(traces), {})
+        self.assertNotEqual(pipe.classify_atoms([q('F01', 'acceptance', 'a')], traces)['F01'], 'approved')
+
     def test_ai_and_unknown_actors_cannot_approve(self):
         traces = self.traces()
         tid = next(iter(traces))
