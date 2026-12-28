@@ -13,8 +13,7 @@ import ip_perspective_packs as ip
 import planner_budget
 import token_budget
 from ip_perspective_view import build_page, binding
-from source_identity import manifest_digest
-from source_identity_import import structure_elements
+from source_identity_import import registered_manifest_digest
 from source_coverage_store import SourceCoverageStore
 
 SCHEMA = """
@@ -46,7 +45,7 @@ def source_metadata(scope, identity, structures):
                 manifest['source']['hash'] != digest):
             diagnostics.append(dict(code='STRUCTURE_STALE', documentId=doc['sourceId']))
             continue
-        md = manifest_digest(structure_elements(manifest))
+        md = registered_manifest_digest(identity, manifest)
         rows = identity.execute('SELECT local_id,occurrence_id,content_hash,text FROM occurrences '
             'WHERE document_id=? AND revision_id=? AND manifest_digest=?',
             (doc['sourceId'], doc['revisionId'], md)).fetchall()

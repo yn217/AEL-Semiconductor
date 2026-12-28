@@ -6,8 +6,8 @@ import json
 from pathlib import Path
 
 from document_structure import MAX_TEXT
-from source_identity import Conflict, SourceLedger, manifest_digest
-from source_identity_import import stable_source_hash, structure_elements
+from source_identity import Conflict, SourceLedger
+from source_identity_import import stable_source_hash, structure_elements, registered_manifest_digest
 
 
 def digest(text):
@@ -58,7 +58,8 @@ def preview(model, ledger, manifest, path):
     if manifest.get("format") != "markdown" or source_hash != manifest["source"]["hash"]:
         raise Conflict("source does not match Markdown manifest")
     elements = structure_elements(manifest)
-    doc, rev, md = manifest["documentId"], manifest["revisionId"], manifest_digest(elements)
+    doc, rev = manifest["documentId"], manifest["revisionId"]
+    md = registered_manifest_digest(ledger.db, manifest, elements)
     registered = ledger.revision(doc, rev, md)
     if not registered or registered["source_hash"] != source_hash:
         raise Conflict("manifest is not registered with this source hash")
@@ -200,7 +201,7 @@ def main():
     ledger = SourceLedger(args.db)
     try:
         if args.resolve_anchor:
-            revision = (manifest["revisionId"], manifest_digest(structure_elements(manifest)))
+            revision = (manifest["revisionId"], registered_manifest_digest(ledger.db, manifest))
             result = resolve_range(ledger, args.resolve_anchor, args.source, revision,
                                    origin_revision=args.origin_revision)
             print(json.dumps(result, ensure_ascii=False))
