@@ -2010,11 +2010,12 @@ contextButton.type='button';contextButton.textContent='作業対象と根拠'
 engineeringToolsButton.after(contextButton)
 bindLazyButton(contextButton,async()=>{
   const {mountEngineeringContext}=await import('../features/workflow/engineering-context.mjs')
-  const dialog=document.createElement('dialog'),host=document.createElement('div')
+  const {mountTaskWorkEvidence}=await import('../features/workflow/task-work-evidence.mjs')
+  const dialog=document.createElement('dialog'),host=document.createElement('div'),taskHost=document.createElement('div')
   dialog.setAttribute('aria-label','作業対象と根拠')
-  dialog.style.cssText='width:min(650px,94vw);max-height:88vh;overflow:auto'
+  dialog.style.cssText='width:min(1000px,94vw);max-height:88vh;overflow:auto'
   const close=document.createElement('button');close.textContent='閉じる';close.onclick=()=>dialog.close()
-  dialog.append(host,close);document.body.append(dialog)
+  dialog.append(taskHost,host,close);document.body.append(dialog)
   function contextForSelection(){
     if(current?.kind!=='Requirement')return null
     const anchors=spec(current).slice(0,256).map(a=>{
@@ -2024,9 +2025,32 @@ bindLazyButton(contextButton,async()=>{
     }).filter(Boolean)
     const links=[...previewPatterns(current.id)].slice(0,12).map(p=>({
       id:p.id,label:p.id+' · 検証パタン',area:'verification'}))
-    return {snapshotId:snapshot.snapshotId,profileId:snapshot.profileId,requirementId:current.id,
-      title:current.title,statement:current.statement,anchors,links}
+    return {snapshotId:snapshot.snapshotId,profileId:snapshot.profileId,session:snapshot.session,requirementId:current.id,
+      title:current.title,statement:current.statement,anchors,links,
+      patterns:[...new Map([...previewPatterns(current.id)].map(p=>[p.id,p])).values()]}
   }
+  const jumpSource=(a,ctx)=>{
+    if(ctx.snapshotId!==snapshot.snapshotId||ctx.profileId!==snapshot.profileId)return
+    dialog.close()
+    window.dispatchEvent(new CustomEvent('sael:source-jump',{detail:{artifact:a.artifact,
+      hash:a.hash,span:a.span,search:true,relatedIds:[ctx.requirementId]}}))
+  }
+  const taskEvidence=mountTaskWorkEvidence(taskHost,{request:fetch,jumpSource,
+    openTool:async(tool,ctx,pattern,checkpoint)=>{
+      if(ctx.snapshotId!==snapshot.snapshotId||ctx.profileId!==snapshot.profileId||current?.id!==ctx.requirementId)return false
+      if(tool==='rtl'){dialog.close();selectRightKind('rtl',true);return true}
+      if(tool==='pattern'||tool==='verification-sources-open'){
+        if(!pattern||!await selectCatalogPattern(pattern.id,ctx.requirementId))return false
+        if(current?.id!==ctx.requirementId)return false
+        if(checkpoint&&pattern.expected?.some(c=>c.id===checkpoint.id)){
+          selectedCheckpoint=checkpoint.id;preserveSpecScroll=true;render()
+        }
+        if(tool==='pattern'){dialog.close();return true}
+      }
+      const control=$(tool)
+      if(!control||control.disabled||control.hidden)return false
+      dialog.close();control.click();return true
+    }})
   const controller=mountEngineeringContext(host,{request:fetch,
     openArea:(area,ctx,link)=>{
       if(ctx.snapshotId!==snapshot.snapshotId||ctx.profileId!==snapshot.profileId)return
@@ -2045,16 +2069,13 @@ bindLazyButton(contextButton,async()=>{
         else $('notice').textContent='この対象では関連する作業を開けません。'
       }
     },
-    jumpSource:(a,ctx)=>{
-      dialog.close()
-      window.dispatchEvent(new CustomEvent('sael:source-jump',{detail:{artifact:a.artifact,
-        hash:a.hash,span:a.span,search:true,relatedIds:[ctx.requirementId]}}))
-    }
+    jumpSource
   })
+  dialog.addEventListener('close',()=>taskEvidence.stop())
   window.addEventListener('sael:requirement-change',()=>{
-    if(dialog.open)controller.update(contextForSelection())
+    if(dialog.open){const ctx=contextForSelection();controller.update(ctx);taskEvidence.update(ctx)}
   })
-  contextButton.onclick=()=>{controller.update(contextForSelection());dialog.showModal()}
+  contextButton.onclick=()=>{const ctx=contextForSelection();controller.update(ctx);taskEvidence.update(ctx);dialog.showModal()}
 },error=>{$('notice').textContent=error.message})
 const externalViewsButton=document.createElement('button')
 externalViewsButton.type='button';externalViewsButton.textContent='図・波形・MCP'
@@ -2541,6 +2562,7 @@ bindLazyButton($('interaction-preview-open'),ensureInteractionPreview,error=>{$(
 const inventoryButton=document.createElement('button')
 inventoryButton.id='source-inventory-open'
 const planButton=document.createElement('button')
+planButton.id='verification-plan-open'
 planButton.textContent='検証計画'
 $('verification-commands').append(planButton)
 const verificationSourceButton=document.createElement('button')
@@ -2741,6 +2763,7 @@ bindLazyButton(physicalButton,async()=>{
   setupPhysical(physicalButton,{request:fetch,snapshot})
 })
 const ecoButton=document.createElement('button')
+ecoButton.id='eco-review-open'
 ecoButton.textContent='ECO再検証'
 physicalButton.after(ecoButton)
 bindLazyButton(ecoButton,async()=>{
@@ -7583,7 +7606,7 @@ window.addEventListener('sael:open-spec-editor',async event=>{
   modal.append(close,choices,host);document.body.append(modal)
   const editor=createSpecEditor({draftId:detail.draftId,artifactId:detail.artifactId,baseSnapshotId:snapshot.snapshotId,baseDigest:detail.baseDigest})
   if(detail.edit)editor.startEdit()
-  specEditorViewer=mountSpecEditor(document,host,{editor,elements:detail.elements||[],snapshotId:snapshot.snapshotId,rightKind:detail.rightKind||'rtl',rightText:detail.rightText,impact:detail.impact,currentDigest:detail.currentDigest,baseText:detail.baseText,currentText:detail.currentText,sourceText:detail.sourceText,views:detail.views,check:detail.check,newOp:detail.newOp,onSelect:detail.onSelect})
+  specEditorViewer=mountSpecEditor(document,host,{editor,elements:detail.elements||[],snapshotId:snapshot.snapshotId,rightKind:detail.rightKind||'rtl',rightText:detail.rightText,impact:detail.impact,currentDigest:detail.currentDigest,baseText:detail.baseText,currentText:detail.currentText,sourceText:detail.sourceText,views:detail.views,check:detail.check,newOp:detail.newOp,onSelect:s=>{detail.onSelect?.(s);publishSelectionContext(selectionContext.pane('spec','SourceOccurrence',s.id))}})
   const scope=specDraftScope(detail.artifactId)
   const retained=sessionSpecDrafts.read(scope)
   if(retained&&typeof detail.check==='function'){

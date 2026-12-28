@@ -1,0 +1,8 @@
+.task-work-evidence { padding: .75rem; border: 1px solid var(--border, #888); margin-block: .5rem; }
+.task-work-evidence .task-evidence-columns { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .75rem; }
+.task-work-evidence section { min-width: 0; padding: .5rem; border: 1px solid var(--border, #888); }
+.task-work-evidence pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 14rem; overflow: auto; }
+.task-work-evidence nav { display: flex; flex-wrap: wrap; gap: .4rem; margin-block: .5rem; }
+.task-work-evidence select { max-width: 100%; }
+.task-work-evidence [data-inventory] { max-height: 10rem; overflow: auto; }
+@media (max-width: 700px) { .task-work-evidence .task-evidence-columns { grid-template-columns: 1fr; } }
