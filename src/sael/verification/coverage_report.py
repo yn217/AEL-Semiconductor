@@ -59,6 +59,7 @@ def report(model, by="requirement", run_id=None, *, summary_only=False, requirem
         if ob["profileId"] == profile and ob.get("lifecycle") != "deprecated":
             obligations[(ob["requirementId"], ob["acceptanceId"])].append(ob)
     if run_id and not any(r["runId"] == run_id and r["profileId"] == profile and r.get("lifecycle") != "deprecated"
+                          and r["provenance"] != "synthetic"
                           and getattr(model, "runs", {}).get(r["id"]) == "current"
                           for r in model.by_kind["EvidenceRun"]):
         raise ValueError("selected run is unknown or not current for this profile")
@@ -149,7 +150,9 @@ def report(model, by="requirement", run_id=None, *, summary_only=False, requirem
                     keys = {(p["id"], cp["id"]) for p, cp in mapping}
                     candidates = {rid for key in keys for rid, _ in runs[key]}
                     selected = next(iter(candidates)) if len(candidates) == 1 else None
-                    outcomes = [next((status for rid, status in runs[key] if rid == selected), None) for key in keys]
+                    results = [[status for rid, status in runs[key] if rid == selected] for key in keys]
+                    # Duplicate results cannot establish a verdict, even if they agree.
+                    outcomes = [values[0] if len(values) == 1 else None for values in results]
                     evaluated = implementation and bool(keys) and selected is not None and all(
                         status in ("pass", "fail") for status in outcomes)
                     passed = evaluated and all(status == "pass" for status in outcomes)
@@ -157,6 +160,7 @@ def report(model, by="requirement", run_id=None, *, summary_only=False, requirem
                         if not plan: issues.append("plan_unapproved_or_missing")
                         if plan and not implemented: issues.append("implementation_unapproved_or_missing")
                         if len(candidates) > 1: issues.append("select_baseline_run")
+                        if any(len(values) > 1 for values in results): issues.append("duplicate_checkpoint_result")
                         if not evaluated: issues.append("evaluation_incomplete")
                         if any(status == "fail" for key in keys for _, status in runs[key]): issues.append("fail")
                     return dict(requirementId=req["id"], acceptanceId=ac["id"],

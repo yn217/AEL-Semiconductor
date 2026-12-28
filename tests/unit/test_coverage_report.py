@@ -30,6 +30,19 @@ def fixture():
 
 
 class CoverageReportTest(unittest.TestCase):
+    def test_duplicate_and_synthetic_results_cannot_establish_pass(self):
+        model = fixture()
+        results = model.by_kind["EvidenceRun"][0]["results"]
+        results.append(dict(results[0], status="fail"))
+        row = report(model)["rows"][0]
+        self.assertFalse(row["evaluated"])
+        self.assertFalse(row["passed"])
+        self.assertIn("duplicate_checkpoint_result", row["reasons"])
+        self.assertIn("fail", row["reasons"])
+        model.by_kind["EvidenceRun"][0]["provenance"] = "synthetic"
+        with self.assertRaises(ValueError):
+            report(model, run_id="R1")
+
     def test_mixed_and_zero_applicable_denominators(self):
         model = fixture()
         rates = report(model)["summary"]["rates"]
