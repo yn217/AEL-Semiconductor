@@ -9,6 +9,7 @@ position is not implemented (no ratified rule), so any move reads as stale.
 """
 from hashlib import sha256
 import json
+from collections import Counter, defaultdict
 
 from semantic_fixture_eval import evaluate
 
@@ -148,15 +149,20 @@ def classify_atoms(ir, traces):
     required = {}
     for query in ir:
         required.setdefault(query['caseId'], set()).add(query['role'])
+    by_case = defaultdict(list)
+    for trace in traces.values():
+        if trace['state'] != 'rejected':
+            by_case[trace['caseId']].append(trace)
     result = {}
     for case_id, roles in required.items():
-        live = [t for t in traces.values() if t['caseId'] == case_id and t['state'] != 'rejected']
+        live = by_case.get(case_id, ())
         approved = {t['role'] for t in live if _approved(t)}
+        counts = Counter(t['role'] for t in live)
         if approved:
             result[case_id] = 'approved' if roles <= approved else 'partial'
         elif any(t['state'] == 'stale' for t in live):
             result[case_id] = 'stale'
-        elif any(sum(1 for t in live if t['role'] == r) > 1 for r in roles):
+        elif any(counts[r] > 1 for r in roles):
             result[case_id] = 'ambiguous'
         elif live:
             result[case_id] = 'candidate_only'
