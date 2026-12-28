@@ -143,7 +143,13 @@ export function setupSourceDiff(snapshot,worker,openImpactCheckpoint=()=>{}){
     options(data.ids.map(id=>filesById.get(id)).filter(Boolean));select.disabled=false
   })
   el('close').onclick=()=>dialog.close()
-  dialog.onclose=()=>{request?.abort();retestDraft.hide();ticket++;cancelSearch();select.disabled=false}
+  dialog.onclose=()=>{
+    // A close event can arrive after the dialog has already been reopened.
+    if(dialog.open)return
+    request?.abort();cancelColumns()
+    if(columnsDialog.open)columnsDialog.close()
+    retestDraft.hide();ticket++;cancelSearch();select.disabled=false
+  }
   document.getElementById('diff-open').onclick=()=>dialog.showModal()
   function cell(line,text,kind,truncated=false,openFull=null){
     const node=document.createElement('div')
