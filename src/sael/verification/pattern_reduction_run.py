@@ -10,6 +10,7 @@ import json
 import os
 import re
 import sys
+import tempfile
 from itertools import combinations
 
 from sael.verification.pattern_detection_evidence import evaluate_detection
@@ -133,16 +134,27 @@ def evaluate(job):
 
 def save_run(record, run_dir):
     """Write a new record; an existing run is never overwritten."""
+    run_id = record.get("runId")
+    if not isinstance(run_id, str) or not RUN_ID_PATTERN.fullmatch(run_id):
+        raise ValueError("invalid runId")
     os.makedirs(run_dir, exist_ok=True)
     body = {k: v for k, v in record.items() if k != "recordDigest"}
     stored = dict(body, recordDigest=_sha(body))
-    path = os.path.join(run_dir, record["runId"] + ".json")
-    if os.path.exists(path):
-        raise FileExistsError(path)
-    tmp = path + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(stored, f, ensure_ascii=False, indent=2, sort_keys=True)
-    os.replace(tmp, path)
+    payload = json.dumps(stored, ensure_ascii=False, indent=2, sort_keys=True)
+    path = os.path.join(run_dir, run_id + ".json")
+    # Publish a complete file without replacing a concurrent writer's record.
+    with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=run_dir, delete=False) as f:
+        tmp = f.name
+        try:
+            f.write(payload)
+        except BaseException:
+            f.close()
+            os.unlink(tmp)
+            raise
+    try:
+        os.link(tmp, path)
+    finally:
+        os.unlink(tmp)
     return path
 
 

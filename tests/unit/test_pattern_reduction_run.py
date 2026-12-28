@@ -34,6 +34,12 @@ def obligation(oid):
 
 
 class NormalRunTest(unittest.TestCase):
+    def test_save_rejects_path_traversal_before_writing(self):
+        with tempfile.TemporaryDirectory() as d:
+            with self.assertRaises(ValueError):
+                save_run(dict(runId="../outside"), d)
+            self.assertEqual(list(Path(d).iterdir()), [])
+
     def test_candidates_and_mapping(self):
         r = evaluate(job())
         self.assertEqual(r["status"], "ok")
