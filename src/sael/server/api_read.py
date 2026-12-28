@@ -790,6 +790,16 @@ class View:
             data = chiplet_view.view_for(RESOURCE_ROOT / "examples" / "chiplet_contract",
                                          p.get("targetProfile", m.profile), p.get("targetSnapshot", self.snapshot))
             require(data is not None, 404, "Chiplet contract fixture unavailable")
+        elif route == "regression-management":
+            from sael.verification.regression_project import project_view
+            if p.get("targetProfile", m.profile) != m.profile or p.get("targetSnapshot", self.snapshot) != self.snapshot:
+                data = dict(status="rejected", reason="requested_scope_mismatch", batches=[],
+                            snapshotId=self.snapshot, profileId=m.profile)
+            elif getattr(m, "root", None) is None:
+                data = dict(status="unknown", reason="regression_not_registered", batches=[],
+                            snapshotId=self.snapshot, profileId=m.profile)
+            else:
+                data = project_view(m.root, self.snapshot, m.profile)
         elif route == "failure-analysis":
             # docs/62 9.3: Core builds the three-column view; the viewer only draws it.
             import failure_analysis

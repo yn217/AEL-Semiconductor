@@ -4,6 +4,7 @@ from collections import deque
 import hashlib
 import json
 from pathlib import Path
+import re
 
 from sael.analysis import failure_analysis_model as fm
 from sael.analysis import signal_dataflow as sdf
@@ -41,7 +42,7 @@ def _in_run(record, session):
             and str(record.get("provenance") or "").lower() not in ("demo", "synthetic"))
 
 
-def _evidence_values(source, session):
+def _evidence_values(source, session, tick=None):
     """Unwrap scoped adapter evidence; reject foreign runs before comparing values."""
     if not isinstance(source, dict):
         return None
@@ -50,7 +51,34 @@ def _evidence_values(source, session):
             return None
         if not _in_run(source, session):
             return None
-        return source["values"]
+        values = source["values"]
+        if "coveredRanges" in source:
+            # A held value cannot cross a dump gap or an unverified range boundary.
+            ranges = source["coveredRanges"]
+            if _time(tick) is None or not isinstance(ranges, list):
+                return None
+            previous, start = 0, None
+            for pair in ranges:
+                if (not isinstance(pair, (list, tuple)) or len(pair) != 2
+                        or any(_time(t) is None for t in pair) or pair[0] < previous or pair[0] >= pair[1]):
+                    return None
+                previous = pair[1]
+                if pair[0] <= tick < pair[1]:
+                    start = pair[0]
+            if start is None:
+                return None
+            def normalized(changes):
+                result = {}
+                for t, value in changes.items():
+                    if isinstance(t, str) and re.fullmatch(r"(?:0|[1-9][0-9]{0,127})", t):
+                        t = int(t)
+                    if _time(t) is not None and start <= t <= tick:
+                        if t in result:
+                            return {}  # Ambiguous duplicate time.
+                        result[t] = value
+                return result
+            return {ref: normalized(changes) for ref, changes in values.items() if isinstance(changes, dict)}
+        return values
     return source  # In-process caller supplies the run-local map.
 
 
@@ -170,7 +198,7 @@ def verify_values(failure, wave, log):
         for ref in refs:
             if ref not in source:
                 missing.append(f"{kind}:{ref}")
-            elif failure.get("eventTime") is None or _known(failure["actual"]) is None:
+            elif _time(failure.get("eventTime")) is None or _known(failure["actual"]) is None:
                 checks.append(dict(ref=ref, result=UNKNOWN))
             else:
                 value = _held_value(source[ref], failure["eventTime"])
@@ -261,11 +289,14 @@ def analyze(session, run, row, events, graph, wave=None, log=None):
     ok, reasons = check_freshness(session, run)
     if not ok:
         return dict(state="blocked", reasons=reasons, candidates=[])
+    if any(k in row and row[k] != session.get(k) for k in ("runId", "snapshotId", "profileId")):
+        return dict(state="blocked", reasons=["checkpoint_scope_mismatch"], candidates=[])
     failure = restore_failure(row, run["runId"])
     mismatches = prior_mismatches(failure, [e for e in events if _in_run(e, session)])
     paths = upstream_paths(graph, failure["instanceRef"])
     notes = {} if isinstance(graph, dict) else dependency_notes(graph)
-    verification = verify_values(failure, _evidence_values(wave, session), _evidence_values(log, session))
+    verification = verify_values(failure, _evidence_values(wave, session, failure.get("eventTime")),
+                                 _evidence_values(log, session, failure.get("eventTime")))
     return dict(state="analyzed", failure=failure, mismatches=mismatches, verification=verification,
                 candidates=build_candidates(failure, mismatches, paths, verification, notes),
                 reproduction="requires_explicit_63_operation", reproductionRequest=reproduction_request(failure))
