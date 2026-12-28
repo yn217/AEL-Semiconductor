@@ -1,4 +1,5 @@
 import {mountStructuredPreview} from './structured-edit-preview.mjs'
+import {decodeSpecDraft} from './spec-editor-setup.mjs'
 
 // SpecEditorShell (docs/67 §6.1): a Viewer inside the shared CompareWorkspace.
 // Pure state functions plus a small DOM renderer. No persistent Inspector.
@@ -16,7 +17,7 @@ const rightKinds = new Set(['rtl','pattern','diff','merge'])
 const editingStates = new Set(['editing','dirty','review_ready'])
 const selectionSources = {chapter:'navigator',table_cell:'gutter',anchor:'gutter'}
 
-const validSpan = span => !!span && Number.isInteger(span.start) && Number.isInteger(span.end) &&
+const validSpan = span => !!span && Number.isSafeInteger(span.start) && Number.isSafeInteger(span.end) &&
   span.start >= 0 && span.end > span.start
 
 // Preserve gaps and whitespace in the canonical UTF-8 source. Invalid mappings remain read-only.
@@ -296,7 +297,7 @@ export function mountSpecEditor(doc, host, {editor, elements = [], snapshotId, t
     restoreDraft:typeof check==='function'?async file=>{
       try{
         if(file.size>2_000_000)throw Error('Draft ファイルが大きすぎます')
-        const saved=JSON.parse(await file.text())
+        const saved=decodeSpecDraft(JSON.parse(await file.text()),check.profileId)
         await restoreSpecDraft(editor,saved,async draft=>{
           const result=await check(draft)
           if(editing)throw Error('原文の編集中です。反映または取消の後に再開してください')
@@ -443,12 +444,17 @@ export function createSpecEditor({draftId,artifactId,baseSnapshotId,baseDigest})
     if(!ALLOWED[state].includes(next))throw Error(`遷移不可: ${state}→${next}`)
     state=next
   }
-  const overlap=(a,b)=>a.range&&b.range&&a.range.start<b.range.end&&b.range.start<a.range.end
+  const overlap=(a,b)=>a.range&&b.range&&(
+    (a.range.start===a.range.end&&b.range.start===b.range.end&&a.range.start===b.range.start)||
+    (a.range.start<b.range.end&&b.range.start<a.range.end))
   function push(op){
     requireIdle()
     if(state!=='editing'&&state!=='dirty'&&state!=='review_ready')throw Error('編集中ではありません: '+state)
     if(!KINDS.includes(op.kind))throw Error('未知のkind: '+op.kind)
-    if(op.range&&!(op.range.start<=op.range.end))throw Error('範囲が不正です')
+    if(typeof op.id!=='string'||!op.id||ops.some(o=>o.id===op.id))throw Error('操作 ID が不正または重複しています')
+    if(op.range&&(!Number.isSafeInteger(op.range.start)||!Number.isSafeInteger(op.range.end)||
+      op.range.start<0||op.range.end<op.range.start))throw Error('範囲が不正です')
+    if(['replace_span','delete_span'].includes(op.kind)&&!validSpan(op.range))throw Error('原文範囲が必要です')
     if(ops.some(o=>overlap(o,op)))throw Error('重複範囲の編集は拒否します')
     undo.push([...ops]);ops.push(copy(op));redo=[];revision++
     if(state!=='dirty')go('dirty')
@@ -514,9 +520,10 @@ export function createSpecEditor({draftId,artifactId,baseSnapshotId,baseDigest})
       go('validating')
       let r
       try{r=await check(this.draft)}catch(e){go('dirty');throw e}
-      if(r.status===409){diagnostics=[];go('conflict');return state}
-      diagnostics=r.diagnostics??[]
-      go(r.ok&&!diagnostics.length?'review_ready':'dirty')
+      if(r?.status===409){diagnostics=[];go('conflict');return state}
+      const malformed=r?.diagnostics!==undefined&&!Array.isArray(r.diagnostics)
+      diagnostics=malformed?['検査結果の形式が不正です']:r?.diagnostics??[]
+      go(r?.ok===true&&!(r.status>=400)&&!diagnostics.length?'review_ready':'dirty')
       return state
     },
     async submit(send){
@@ -525,8 +532,9 @@ export function createSpecEditor({draftId,artifactId,baseSnapshotId,baseDigest})
       submitting=true
       try{
         const r=await send(this.draft)
-        if(r.status===409){go('conflict');return state}
-        if(r.ok===false||r.status>=400)throw Error('レビュー依頼の保存に失敗しました')
+        if(r?.status===409){go('conflict');return state}
+        if(!r||r.ok===false||r.status>=400||!(r.ok===true||(r.status>=200&&r.status<300)))
+          throw Error('レビュー依頼の保存に失敗しました')
         go('submitted');return state
       }finally{submitting=false}
     }

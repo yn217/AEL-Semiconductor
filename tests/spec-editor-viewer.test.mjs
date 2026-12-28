@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {createSpecEditor,mountSpecEditor,mapSourceElements} from '../viewer/features/spec-rtl/spec-editor.mjs'
 
-class El{constructor(t){this.tag=t;this.children=[];this.dataset={};this.attrs={};this.textContent='';this.handlers={}}
+class El{constructor(t){this.tag=t;this.children=[];this.dataset={};this.attrs={};this.style={};this.textContent='';this.handlers={}}
   addEventListener(n,f){this.handlers[n]=f} click(){this.handlers.click?.()}
   append(...c){this.children.push(...c)} replaceChildren(...c){this.children=c} setAttribute(k,v){this.attrs[k]=v}
   all(){return this.children.flatMap(c=>[c,...c.all()])}}

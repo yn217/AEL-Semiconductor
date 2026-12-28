@@ -16,7 +16,7 @@ test('setup uses pinned maps and rejects changed snapshots and overlapping draft
   assert.equal(detail.newOp(element).replacement,'new')
   const op={id:'draft:1',kind:'replace_span',targetAnchorRef:'A1',expectedOldDigest:'a'.repeat(64),
     range:{start:0,end:3},replacement:'new',affectedEntityRefs:['R1']}
-  const draft={baseSnapshotId:'S',baseDigest:payload.baseDigest,operations:[op]}
+  const draft={artifactId:'A',baseSnapshotId:'S',baseDigest:payload.baseDigest,operations:[op]}
   assert.equal((await detail.check(draft)).ok,true)
   assert.equal((await detail.check({...draft,operations:[op,op]})).ok,false)
   current='S2'
