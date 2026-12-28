@@ -211,6 +211,11 @@ def _blank(value):
     return not isinstance(value, str) or not value.strip()
 
 
+def _lacks_completion(rule_id, rules):
+    rule = next((x for x in rules if x['id'] == rule_id), None)
+    return rule is None or rule['completion'] == UNKNOWN
+
+
 def normalize_finding(raw, *, known_anchors=None, issued_keys=None, plan=None, rules=RULES):
     """Return {'ok', 'finding', 'errors'}. 不正入力は拒否し、根拠不足は弱い分類へ下げる。
 
@@ -355,10 +360,16 @@ def classify_search_result(missing_units=()):
             'missingUnits': list(missing_units)}
 
 
-def review_spec_text(text, *, complete=True):
+def review_spec_text(text, *, complete=True, rules=RULES):
     """Review supplied FIFO specification text for explicit boundary rules."""
     from ai_spec_review_text import review_fifo_text
-    return review_fifo_text(text, complete=complete)
+    out = []
+    for f in review_fifo_text(text, complete=complete):
+        if f['classification'] in _DEFINITIVE and _lacks_completion(f['ruleId'], rules):
+            f = dict(f, classification='incomplete_search', requestedClassification=f['classification'],
+                     determination=UNKNOWN)
+        out.append(f)
+    return out
 
 
 def merge_reviewer_findings(a_findings, b_findings):
@@ -375,7 +386,7 @@ def merge_reviewer_findings(a_findings, b_findings):
     return list(merged.values())
 
 
-def normalize_reviewer_finding(finding):
+def normalize_reviewer_finding(finding, rules=RULES):
     if not isinstance(finding, dict):
         raise ReviewError('finding must be an object')
     missing = [k for k in FINDING_KEYS if k not in finding]
@@ -396,14 +407,26 @@ def normalize_reviewer_finding(finding):
                                and not isinstance(a.get('line'), bool) and a['line'] > 0)
             for a in anchors):
         raise ReviewError('sourceAnchorRefs must contain reference strings or line anchors')
+    counterexample = finding.get('counterexample')
+    if counterexample is not None and (not isinstance(counterexample, dict) or any(
+            _blank(counterexample.get(k)) for k in _COUNTEREXAMPLE)):
+        raise ReviewError('counterexample must carry ' + ','.join(_COUNTEREXAMPLE))
+    requested = cls
     if finding['missingUnits'] or not finding['searchScope']:
         cls = 'incomplete_search'
     if cls in ('missing_candidate', 'conflict_candidate') and not finding['sourceAnchorRefs']:
         cls = 'incomplete_search'
-    return dict(finding, classification=cls, affectedRefs=sorted(set(finding['affectedRefs'])))
+    if cls == 'conflict_candidate' and counterexample is None:
+        cls = 'ambiguous'
+    if cls in _DEFINITIVE and _lacks_completion(finding['ruleId'], rules):
+        cls = 'incomplete_search'
+    out = dict(finding, classification=cls, affectedRefs=sorted(set(finding['affectedRefs'])))
+    if cls != requested:
+        out['requestedClassification'] = requested
+    return out
 
 
-def integrate(a_findings, b_findings, mechanical=(), issued_keys=None):
+def integrate(a_findings, b_findings, mechanical=(), issued_keys=None, rules=RULES):
     """Union of A and B; same diagnosis is bundled, one-sided findings are kept.
 
     With issued_keys, a finding whose targetKey Core did not issue (e.g. another plan or profile) is refused.
@@ -412,7 +435,7 @@ def integrate(a_findings, b_findings, mechanical=(), issued_keys=None):
     bundles = {}
     for side, findings in (('A', a_findings), ('B', b_findings)):
         for raw in findings:
-            f = normalize_reviewer_finding(raw)
+            f = normalize_reviewer_finding(raw, rules)
             if issued is not None:
                 key = issued.get(f['targetKey'])
                 if key is None or key['ruleId'] != f['ruleId']:

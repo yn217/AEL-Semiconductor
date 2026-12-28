@@ -275,5 +275,53 @@ class UnspecifiedRuleAndVersionTest(unittest.TestCase):
         self.assertIn('ruleSetVersion does not match the rule library', result['errors'])
 
 
+class ReviewerCounterexampleTest(unittest.TestCase):
+    def test_conflict_keeps_full_counterexample(self):
+        f = r.normalize_reviewer_finding(finding('conflict_candidate', counterexample=CE))
+        self.assertEqual(f['classification'], 'conflict_candidate')
+        self.assertEqual(f['counterexample'], CE)
+
+    def test_conflict_without_or_partial_counterexample(self):
+        self.assertEqual(r.normalize_reviewer_finding(finding('conflict_candidate'))['classification'],
+                         'ambiguous')
+        with self.assertRaises(r.ReviewError):
+            r.normalize_reviewer_finding(finding('conflict_candidate', counterexample=dict(CE, basis=' ')))
+
+    def test_rule_without_completion_criteria_is_not_asserted(self):
+        f = r.normalize_reviewer_finding(finding('no_finding_candidate', ruleId='AUX-TOTALITY'))
+        self.assertEqual(f['classification'], 'incomplete_search')
+        self.assertEqual(f['requestedClassification'], 'no_finding_candidate')
+        self.assertEqual(r.normalize_reviewer_finding(finding('no_finding_candidate'))['classification'],
+                         'no_finding_candidate')
+
+    def test_integrate_applies_same_rule_under_given_library(self):
+        out = r.integrate([finding('no_finding_candidate', ruleId='AUX-TOTALITY')], [])
+        self.assertEqual(out['bundles'][0]['classifications'], ['incomplete_search'])
+
+
+class SpecTextRuleVersionTest(unittest.TestCase):
+    CONFLICT = 'FIFO full時、同時のread/writeではread優先。\nFIFO full時、同時のread/writeではwrite優先。'
+
+    def test_explicit_single_priority_yields_no_candidate(self):
+        self.assertEqual(r.review_spec_text('FIFO full時、同時のread/writeではread優先。'), [])
+
+    def test_unsettled_precedence_downgraded_for_conflict_and_missing(self):
+        conflict = r.review_spec_text(self.CONFLICT)[0]
+        self.assertEqual(conflict['classification'], 'incomplete_search')
+        self.assertEqual(conflict['requestedClassification'], 'conflict_candidate')
+        self.assertEqual(conflict['determination'], 'unknown')
+        missing = r.review_spec_text('FIFO full時、同時のread/writeの扱いは未定。')[0]
+        self.assertEqual(missing['classification'], 'incomplete_search')
+        self.assertEqual(missing['determination'], 'unknown')
+
+    def test_conflict_kept_when_precedence_rule_has_completion_criteria(self):
+        rules = copy.deepcopy(r.RULES)
+        for rule in rules:
+            if rule['id'] == 'AUX-PRECEDENCE':
+                rule['completion'] = 'docs/80 の完了条件'
+        self.assertEqual(r.review_spec_text(self.CONFLICT, rules=rules)[0]['classification'],
+                         'conflict_candidate')
+
+
 if __name__ == '__main__':
     unittest.main()
