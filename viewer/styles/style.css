@@ -369,6 +369,7 @@ body[data-source-size="xlarge"] #spec .raw{font-size:19px}
 .md-rendered.md-heading{font-weight:650;color:var(--text);padding-top:12px;padding-bottom:5px}
 .md-h1{font-size:1.55em}.md-h2{font-size:1.32em}.md-h3{font-size:1.15em}
 .md-syntax{display:none}
+.md-syntax.md-syntax-selected{display:inline}
 .md-math-preview{margin-inline-start:.5em;font-size:.8em;padding:1px 5px;vertical-align:baseline}
 .md-diagram-inline{display:block;margin:4px 0 8px 4em;white-space:normal}
 .md-diagram-inline summary{cursor:pointer;color:var(--a);font-size:.9em;width:fit-content}

@@ -87,4 +87,19 @@ for(const {row,needle,table} of cases){
   check(!html.includes('<mark>'),'out-of-range selection must not highlight')
 }
 
+{
+  const heading='### 仕様'
+  const selected=markdownLine(heading,[[1,3]]).html
+  check(selected.includes('md-syntax-selected')&&marked(selected)==='##','selected heading syntax is visible')
+  check(!markdownLine(heading,[[4,6]]).html.includes('md-syntax-selected'),'ordinary heading text keeps syntax hidden')
+  const link='[信号](rtl/fifo.sv)'
+  const [a,b]=selectionOf(link,'fifo.sv')
+  const target=markdownLine(link,[[a,b]],false,null,false,()=>'ART-RTL').html
+  check(target.includes('md-syntax-selected')&&marked(target)==='fifo.sv','selected link destination is visible')
+  const comment='<!-- REQ-FIFO-003 -->本文'
+  const [c,d]=selectionOf(comment,'REQ-FIFO-003')
+  const hidden=markdownLine(comment,[[c,d]],false,null,false,null,comment.indexOf('本文')).html
+  check(hidden.includes('md-syntax-selected')&&marked(hidden)==='REQ-FIFO-003','selected comment is visible')
+}
+
 console.log('Markdown source range: PASS')

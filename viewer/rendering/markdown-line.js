@@ -251,6 +251,18 @@ export function markdownLine(text,intervals=[],fenced=false,resolveDiagram=null,
     segment(pos,end,false)
     return result
   }
+  // A source anchor can point at Markdown syntax itself, such as a link
+  // destination or a heading marker. Reveal that syntax only while selected
+  // so its exact source highlight remains visible in rendered view.
+  function selectedSyntax(start,end){
+    const index=firstMark(start)
+    return index<marks.length&&marks[index][0]<end
+  }
+  function syntax(start,end){
+    const selected=selectedSyntax(start,end)
+    return '<span class="md-syntax'+(selected?' md-syntax-selected':'')+'"'+
+      (selected?'':' aria-hidden="true"')+'>'+piece(start,end)+'</span>'
+  }
   let inlineCodeRuns=null
   function inline(start,end){
     let result='',plain=start
@@ -262,10 +274,9 @@ export function markdownLine(text,intervals=[],fenced=false,resolveDiagram=null,
         const id=match&&resolveArtifact(match.target)
         if(id&&/^[A-Z][A-Z0-9_-]*$/.test(id)){
           const {labelEnd,linkEnd}=match
-          result+=piece(plain,i)+'<span class="md-syntax" aria-hidden="true">'+piece(i,i+1)+
-            '</span><button type="button" class="md-artifact-link" data-artifact-open="'+id+'">'+
-            piece(i+1,labelEnd)+'</button><span class="md-syntax" aria-hidden="true">'+
-            piece(labelEnd,linkEnd)+'</span>'
+          result+=piece(plain,i)+syntax(i,i+1)+
+            '<button type="button" class="md-artifact-link" data-artifact-open="'+id+'">'+
+            piece(i+1,labelEnd)+'</button>'+syntax(labelEnd,linkEnd)
           i=linkEnd-1;plain=linkEnd;continue
         }
       }
@@ -275,9 +286,8 @@ export function markdownLine(text,intervals=[],fenced=false,resolveDiagram=null,
         const closingEnd=inlineCodeRuns.get(i), width=openingEnd-i
         if(closingEnd!==undefined&&closingEnd<=end){
           const close=closingEnd-width
-          result+=piece(plain,i)+'<span class="md-syntax" aria-hidden="true">'+piece(i,openingEnd)+
-            '</span><code>'+piece(openingEnd,close)+'</code><span class="md-syntax" aria-hidden="true">'+
-            piece(close,closingEnd)+'</span>'
+          result+=piece(plain,i)+syntax(i,openingEnd)+
+            '<code>'+piece(openingEnd,close)+'</code>'+syntax(close,closingEnd)
           i=closingEnd-1;plain=closingEnd
         }else i=openingEnd-1
         continue
@@ -299,9 +309,8 @@ export function markdownLine(text,intervals=[],fenced=false,resolveDiagram=null,
       }
       if(close+token.length>end){unclosed.add(token);continue}
       const tag=token==='`'?'code':token==='**'?'strong':'em'
-      result+=piece(plain,i)+'<span class="md-syntax" aria-hidden="true">'+piece(i,i+token.length)+
-        '</span><'+tag+'>'+piece(i+token.length,close)+'</'+tag+'><span class="md-syntax" aria-hidden="true">'+
-        piece(close,close+token.length)+'</span>'
+      result+=piece(plain,i)+syntax(i,i+token.length)+
+        '<'+tag+'>'+piece(i+token.length,close)+'</'+tag+'>'+syntax(close,close+token.length)
       i=close+token.length-1;plain=i+1
     }
     return result+piece(plain,end)
@@ -313,7 +322,8 @@ export function markdownLine(text,intervals=[],fenced=false,resolveDiagram=null,
     return '<span class="md-cell"'+(interactive&&start<end?' role="button" tabindex="-1" title="矢印でセル移動、Enterで関連範囲を選択" data-cell-start="'+start+
       '" data-cell-end="'+end+'"':'')+'>'+inline(a,b)+'</span>'
   }
-  if(commentEnd!==null)return {className:'md-comment',html:inline(commentEnd,length)}
+  if(commentEnd!==null)return {className:'md-comment',
+    html:(selectedSyntax(0,commentEnd)?syntax(0,commentEnd):'')+inline(commentEnd,length)}
   if(fenced||/^ {0,3}(?:```|~~~)/.test(text))return {className:'md-fence',html:piece(0,length)}
   const image=/^ {0,3}!\[([^\]\r\n]*)\]\(([^()\s]+)\)\s*$/.exec(text)
   const diagram=image&&resolveDiagram?.(image[2])
@@ -326,7 +336,7 @@ export function markdownLine(text,intervals=[],fenced=false,resolveDiagram=null,
   if(heading){
     const n=heading[0].length
     return {className:'md-heading md-h'+heading[1].length,
-      html:'<span class="md-syntax" aria-hidden="true">'+piece(0,n)+'</span><span>'+inline(n,length)+'</span>'}
+      html:syntax(0,n)+'<span>'+inline(n,length)+'</span>'}
   }
   if(table||(/^\s*\|/.test(text)&&/\|\s*$/.test(text))){
     if(table){
@@ -353,8 +363,7 @@ export function markdownLine(text,intervals=[],fenced=false,resolveDiagram=null,
   const quote=/^ {0,3}>\s?/.exec(text)
   if(quote){
     const end=quote[0].length
-    return {className:'md-quote',html:'<span class="md-syntax" aria-hidden="true">'+piece(0,end)+
-      '</span>'+inline(end,length)}
+    return {className:'md-quote',html:syntax(0,end)+inline(end,length)}
   }
   return {className:/^\s*```/.test(text)?'md-fence':'',html:inline(0,length)}
 }
