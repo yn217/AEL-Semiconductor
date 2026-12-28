@@ -5,7 +5,7 @@ import {formatWaveValue} from './wave-radix.mjs'
 import {createWaveRenderCache} from '../../rendering/wave-pixels.mjs'
 import {buildSignalTable} from '../../components/accessibility.mjs'
 import {createWaveResizeScheduler} from './wave-resize.mjs'
-import {declaredRange,parseWaveSlice,projectWaveSlices} from './wave-slices.mjs'
+import {declaredRange,parseWaveSlice,projectWaveSlices,orderWaveSignals} from './wave-slices.mjs'
 import {buildHierarchy} from './waveform-analysis.mjs'
 
 export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementContext=()=>null},trigger=null){
@@ -21,7 +21,8 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
     '<div class="wave-controls"><label>ファイル <select data-file></select></label>'+
     '<button data-cancel hidden>索引を停止</button><button data-retry hidden>再試行</button></div>'+
     '<div class="wave-layout"><aside><label>信号検索 <input data-search type="search" maxlength="256"></label>'+
-    '<div data-chosen></div><div data-signals></div><button data-more hidden>次の信号</button></aside>'+
+    '<div data-chosen></div><div class="wave-controls"><button data-save-view disabled>表示設定を保存</button>'+
+    '<button data-restore-view disabled>保存した表示設定を適用</button><small data-view-status role="status"></small></div><div data-signals></div><button data-more hidden>次の信号</button></aside>'+
     '<main><form data-window><label>開始 tick <input data-start value="0" inputmode="numeric"></label>'+
     '<label>終了 tick <input data-end value="0" inputmode="numeric"></label><button>表示</button>'+
     '<button type="button" data-earlier>前の区間</button><button type="button" data-later>次の区間</button>'+
@@ -62,6 +63,7 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
   const headers={'X-SAEL-Session':snapshot.session||''}
   let generation=0, current=null, wave=null, rawWave=null, offset=0, search='', cursor=null, pendingSignalId=null, pendingSignalName=null
   const slices=new Map()
+  const savedViews=new Map()
   const markers=new Map()
   const expected=new Map()
   function expectedRows(){return expected.get(select.value)||[]}
@@ -142,6 +144,7 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
       }
       $('cancel').hidden=true;$('retry').hidden=true;current=data.meta
       if(kind==='signals'){
+        $('restore-view').disabled=!savedViews.has(select.value)
         if(!$('end').dataset.edited)$('end').value=current.end
         updateWindowControls()
         const box=$('signals');box.replaceChildren()
@@ -177,25 +180,44 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
           else{pendingSignalId=null;pendingSignalName=null;$('status').textContent='指定された信号は現在の索引にありません。'}
         }
       }else{
-        rawWave=withUnobservedCutoff(data);wave=projectWaveSlices(rawWave,slices);draw()
+        rawWave=orderWaveSignals(withUnobservedCutoff(data),chosen.keys());wave=projectWaveSlices(rawWave,slices);draw()
         if(pendingCursor!==null){setCursor(pendingCursor);pendingCursor=null}
         $('status').textContent='時刻単位 '+current.scale+(data.truncated?' · 上限に達しました。区間を狭めてください。':'')
       }
     }catch(error){if(!controller.signal.aborted&&ticket===generation){$('status').textContent=error.message;$('retry').hidden=false}}
     finally{if(activeRequests.get(kind)===controller)activeRequests.delete(kind)}
   }
-  function loadWave(preserveCursor=false){
-    const restore=preserveCursor?(cursor??pendingCursor):null
-    activeRequests.get('wave')?.abort();clearTimeout(timers.get('wave'));timers.delete('wave')
-    activeSeek?.abort();activeSeek=null;seekGeneration++
-    wave=null;rawWave=null;cursor=null;pendingCursor=restore
-    $('links').replaceChildren();$('cursor').textContent='カーソル未選択';draw()
-    $('tick').value='';$('prev-change').disabled=$('next-change').disabled=true
-    $('add-marker').disabled=true;showMarkers()
-    $('add-expected').disabled=true;showExpected()
-    const expectedSelect=$('expected-signal');expectedSelect.replaceChildren()
-    for(const [id,s] of chosen){const opt=node('option',s.name);opt.value=String(id);expectedSelect.append(opt)}
+  function moveSignal(id,delta){
+    const entries=[...chosen],index=entries.findIndex(([key])=>key===id),target=index+delta
+    if(index<0||target<0||target>=entries.length)return
+    ;[entries[index],entries[target]]=[entries[target],entries[index]]
+    chosen.clear();for(const entry of entries)chosen.set(...entry)
+    if(rawWave){
+      rawWave=orderWaveSignals(rawWave,chosen.keys());wave=projectWaveSlices(rawWave,slices)
+      draw();if(cursor!==null)setCursor(cursor)
+    }
+    renderChosen()
+    const moved=$('chosen').querySelector('[data-move-id="'+id+'"][data-direction="'+delta+'"]')
+    ;(moved?.disabled?$('chosen').querySelector('[data-move-id="'+id+'"][data-direction="'+(-delta)+'"]'):moved)?.focus()
+    $('view-status').textContent='表示順を変更しました。'
+  }
+  $('save-view').onclick=()=>{
+    if(!chosen.size||!select.value)return
+    savedViews.set(select.value,{signals:[...chosen],slices:new Map(slices),radix:$('radix').value})
+    $('restore-view').disabled=false;$('view-status').textContent='この画面のセッションに表示設定を保存しました。'
+  }
+  $('restore-view').onclick=()=>{
+    const saved=savedViews.get(select.value)
+    if(!saved)return
+    chosen.clear();for(const entry of saved.signals)chosen.set(...entry)
+    slices.clear();for(const entry of saved.slices)slices.set(...entry)
+    $('radix').value=saved.radix
+    for(const check of $('signals').querySelectorAll('[data-signal-id]'))check.checked=chosen.has(Number(check.dataset.signalId))
+    loadWave(true);$('view-status').textContent='保存した表示設定を適用しました。'
+  }
+  function renderChosen(){
     const chips=$('chosen');chips.replaceChildren()
+    $('save-view').disabled=!chosen.size;$('restore-view').disabled=!savedViews.has(select.value)
     for(const [id,signal] of chosen){
       const remove=node('button',signal.name+' ×')
       remove.onclick=()=>{
@@ -207,6 +229,13 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
       const row=node('div'), input=node('input'), apply=node('button','範囲を表示')
       const range=declaredRange(signal.name,signal.width)
       row.append(remove)
+      const index=[...chosen.keys()].indexOf(id)
+      for(const [delta,label] of [[-1,'上へ'],[1,'下へ']]){
+        const move=node('button',label);move.type='button';move.dataset.moveId=String(id);move.dataset.direction=String(delta)
+        move.setAttribute('aria-label',signal.name+' を'+label)
+        move.disabled=index+delta<0||index+delta>=chosen.size
+        move.onclick=()=>moveSignal(id,delta);row.append(move)
+      }
       if(range){
         input.placeholder='['+range.left+':'+range.right+']'
         input.setAttribute('aria-label',signal.name+' のビット範囲')
@@ -227,6 +256,19 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
       }
       chips.append(row)
     }
+  }
+  function loadWave(preserveCursor=false){
+    const restore=preserveCursor?(cursor??pendingCursor):null
+    activeRequests.get('wave')?.abort();clearTimeout(timers.get('wave'));timers.delete('wave')
+    activeSeek?.abort();activeSeek=null;seekGeneration++
+    wave=null;rawWave=null;cursor=null;pendingCursor=restore
+    $('links').replaceChildren();$('cursor').textContent='カーソル未選択';draw()
+    $('tick').value='';$('prev-change').disabled=$('next-change').disabled=true
+    $('add-marker').disabled=true;showMarkers()
+    $('add-expected').disabled=true;showExpected()
+    const expectedSelect=$('expected-signal');expectedSelect.replaceChildren()
+    for(const [id,s] of chosen){const opt=node('option',s.name);opt.value=String(id);expectedSelect.append(opt)}
+    renderChosen()
     if(!chosen.size){pendingCursor=null;draw();$('links').replaceChildren();return}
     const start=$('start').value,end=$('end').value
     if(!/^\d{1,19}$/.test(start)||!/^\d{1,19}$/.test(end)||BigInt(start)>BigInt(end)){
@@ -254,6 +296,7 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
     pendingSignalId=initial?.signalId??null;pendingSignalName=initial?.name||null;search=(initial?.name||'').slice(-256)
     $('search').value=search;$('start').value='0';$('end').value='0';delete $('end').dataset.edited
     $('links').replaceChildren();$('chosen').replaceChildren();draw()
+    $('save-view').disabled=true;$('restore-view').disabled=true;$('view-status').textContent=''
     updateWindowControls()
     if(select.value)request(search?{search,after:0}:{},'signals')
     else $('status').textContent='プロファイルに登録済みの VCD がありません。'

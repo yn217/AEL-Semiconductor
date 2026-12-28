@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {declaredRange,parseWaveSlice,sliceWaveValue,projectWaveSlices} from '../viewer/features/waveform/wave-slices.mjs'
+import {declaredRange,parseWaveSlice,sliceWaveValue,projectWaveSlices,orderWaveSignals} from '../viewer/features/waveform/wave-slices.mjs'
 
 const descending=declaredRange('top.data[7:4]',4)
 const ascending=declaredRange('top.data[0:3]',4)
@@ -24,4 +24,7 @@ assert.equal(projected.signals[0].name,'top.data[7:6]')
 assert.deepEqual(projected.signals[0].changes,[['2','10']])
 assert.equal(projected.signals[0].validBefore,'9')
 assert.equal(wave.signals[0].width,4)
+const ordered=orderWaveSignals({signals:[{id:1},{id:2},{id:3}]},[3,1,2])
+assert.deepEqual(ordered.signals.map(s=>s.id),[3,1,2])
+assert.deepEqual(orderWaveSignals(wave,[1]).signals[0],wave.signals[0])
 console.log('Wave slices: PASS')

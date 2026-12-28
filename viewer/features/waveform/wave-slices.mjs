@@ -45,3 +45,10 @@ export function projectWaveSlices(wave,slices){
       width:slice.length,initial,changes}
   })}
 }
+
+// Display order is independent of VCD declaration order and signal identity.
+export function orderWaveSignals(wave,ids){
+  if(!wave)return wave
+  const positions=new Map([...ids].map((id,index)=>[id,index]))
+  return {...wave,signals:[...wave.signals].sort((a,b)=>(positions.get(a.id)??Infinity)-(positions.get(b.id)??Infinity))}
+}
