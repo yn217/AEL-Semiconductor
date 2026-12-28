@@ -23,7 +23,7 @@
       "rtlSha256": "248e05ad2670443fb0e48d30da38a4015cffd325c79c97aa4eb74bef6a87d7ad",
       "tool": "Verilator 5.052",
       "svaEnabled": false,
-      "sourceRunCommit": "not-recorded",
+      "sourceRunCommit": "551268edfc8c4b2d9ee9d83b03e416317666b924",
       "sourceRunEnvironment": "WSL2 Linux（docs/22 §6 の記載による。JSONには環境が無い）",
       "sourceRunResult": "baseline と data-order-mutant を含む 10 modes（baseline、data-order-mutant、MUT-01〜08）、全件 passed"
     },
@@ -36,6 +36,20 @@
       "reason": "verilator と make が PATH に無く、preflight で BLOCKED（missingTools: verilator, make）"
     }
   },
+  "mutationMatrix": [
+    {"id": "MUT-01", "mode": "MUT-01", "expectedFail": "FIFO-DT-1-empty-1-0 acceptance"},
+    {"id": "MUT-02", "mode": "MUT-02", "expectedFail": "VP-FIFO-003-01 cycle 19: pointers"},
+    {"id": "MUT-03", "mode": "MUT-03", "expectedFail": "VP-FIFO-003-01 cycle 19: physical memory write"},
+    {"id": "MUT-04", "mode": "MUT-04", "expectedFail": "FIFO-DT-1-middle-1-1 post state"},
+    {"id": "MUT-05", "mode": "MUT-05", "expectedFail": "FIFO-DT-1-full-1-1 acceptance"},
+    {"id": "MUT-06", "mode": "MUT-06", "expectedFail": "FIFO-DT-1-empty-1-1 acceptance"},
+    {"id": "MUT-07", "mode": "MUT-07", "expectedFail": "VP-FIFO-003-01 cycle 17: pointers"},
+    {"id": "MUT-08", "mode": "MUT-08", "expectedFail": "VP-FIFO-002-01 cycle 8: registered response"},
+    {"id": "MUT-09", "mode": null, "analysisTests": ["test_mut09_sva_antecedent_change_is_stale_not_functional_fail"], "expectedFail": null},
+    {"id": "MUT-10", "mode": null, "analysisTests": ["test_mut10_leading_comments_move_the_range_only"], "expectedFail": null},
+    {"id": "MUT-11", "mode": null, "analysisTests": ["test_mut11_duplicate_is_ambiguous_and_deleted_is_missing", "test_mut11_deleted_range_is_not_relocated"], "expectedFail": null},
+    {"id": "MUT-12", "mode": null, "analysisTests": ["test_mut12_changed_version_is_stale_and_not_counted", "test_mut12_deleted_log_file_is_missing_not_current_success", "test_mut12_removed_evidence_is_not_current_success"], "expectedFail": null}
+  ],
   "steps": [
     "python -B -m unittest discover -s tests -p test_fifo_mutation_matrix.py",
     "python -B -m unittest discover -s tests -p test_fifo_issue22_record.py",
@@ -43,7 +57,7 @@
   ],
   "unmet": [
     "現行版の MUT-01〜12 再実行（verilator と make が未導入のため BLOCKED、exit 2）",
-    "MUT-01〜12 の検出期待と実行結果の対応表（MUT-09〜12 は Verilator 実行記録なし）",
+    "MUT-09〜12 の Verilator 実行記録（解析層の試験のみ。mutationMatrix は解析試験名で対応）",
     "独立 oracle 査読（DT-AT-01 の 24行、完了条件 1）",
     "ブラウザ確認（UIA-05、DT-AT-08）",
     "独立レビュー",
