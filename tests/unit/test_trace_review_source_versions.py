@@ -2,6 +2,7 @@
 import shutil
 import tempfile
 import unittest
+import json
 from pathlib import Path
 
 import model_loader
@@ -9,6 +10,37 @@ import reviews
 
 
 class TraceReviewSourceVersionTest(unittest.TestCase):
+    def test_requirement_and_legacy_reviews_cannot_survive_source_change(self):
+        root = Path(__file__).resolve().parents[2]
+        with tempfile.TemporaryDirectory() as temp:
+            project = Path(temp) / "fifo"
+            shutil.copytree(root / "examples/sync_fifo", project)
+            model = model_loader.load(project)
+            target = "REQ-FIFO-003-A"
+            description = reviews.describe(model, model.records[target])
+            rid = reviews.write(project, model, "/api/v1/reviews", dict(
+                expectedSnapshotId=model.snapshot_id, profileId=model.profile,
+                targetId=target, targetDigest=description["targetDigest"],
+                decision="approved", reason="Specification reviewed"))
+            approved = model_loader.load(project)
+            review = approved.records[rid]
+            sources = review["extensions"]["reviewSourceBasis"]
+            self.assertTrue(sources)
+            self.assertEqual(reviews.describe(approved, approved.records[target])["reviewState"], "approved")
+            aid = next(iter(sources.values()))["artifactId"]
+            with (project / approved.records[aid]["path"]).open("a", encoding="utf8") as stream:
+                stream.write("\nAdditional specification note.\n")
+            changed = model_loader.load(project)
+            self.assertEqual(reviews.describe(changed, changed.records[target])["reviewState"], "stale")
+            # Older records without review-time fingerprints fall back to the
+            # anchor snapshot instead of retaining approval after an edit.
+            path = project / ".sael/reviews" / (rid + ".json")
+            legacy = json.loads(path.read_text(encoding="utf8"))
+            del legacy["extensions"]["reviewSourceBasis"]
+            path.write_text(json.dumps(legacy), encoding="utf8")
+            changed = model_loader.load(project)
+            self.assertEqual(reviews.describe(changed, changed.records[target])["reviewState"], "stale")
+
     def test_source_change_requires_review_even_when_anchor_resolves(self):
         root = Path(__file__).resolve().parents[2]
         with tempfile.TemporaryDirectory() as temp:

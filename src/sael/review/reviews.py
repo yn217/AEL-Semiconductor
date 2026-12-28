@@ -167,9 +167,9 @@ def _lacks_specification_basis(model, item):
 _TRACE_REVIEW_FIELDS = ("from", "to", "relation", "role", "rationale", "anchors", "scope")
 
 
-def _trace_review_basis(model, trace):
-    """Keep the reviewed fields and dependency fingerprints with the immutable review."""
-    dependencies = sorted(model.review_dependencies(trace["id"]))
+def _review_sources(model, target):
+    """Capture the source versions behind all transitive review anchors."""
+    dependencies = sorted(model.review_dependencies(target))
     sources = {}
     for key in dependencies:
         record = model.records.get(key, {})
@@ -178,9 +178,15 @@ def _trace_review_basis(model, trace):
             source = model.sources.get(artifact)
             sources[key] = dict(artifactId=artifact, hash=source.hash if source else None,
                                 resolved=key in model.resolved)
+    return sources
+
+
+def _trace_review_basis(model, trace):
+    """Keep the reviewed fields and dependency fingerprints with the immutable review."""
+    dependencies = sorted(model.review_dependencies(trace["id"]))
     return dict(fields={key: deepcopy(trace.get(key)) for key in _TRACE_REVIEW_FIELDS},
                 dependencies={key: loader.digest(model.records.get(key)) for key in dependencies},
-                sources=sources)
+                sources=_review_sources(model, trace["id"]))
 
 
 def _trace_review_changes(model, trace, review):
@@ -317,6 +323,8 @@ def _review(model, body):
                   extensions={"snapshotId": model.snapshot_id, "profileId": model.profile})
     if item["kind"] == "Trace":
         record["extensions"]["traceReviewBasis"] = _trace_review_basis(model, item)
+    else:
+        record["extensions"]["reviewSourceBasis"] = _review_sources(model, key)
     if origin:
         record["reproposalOf"] = origin
         record["extensions"]["reproposalBasis"] = _reproposal_basis(model, item, model.records[origin])
