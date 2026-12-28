@@ -198,6 +198,18 @@ class CrossReferencePinTest(unittest.TestCase):
         self.assertEqual(a.stale_references(pins, dict(drafts, interface={"id": "D2", "x": 1})), ["scope->interface"])
         self.assertEqual(a.stale_references(pins, {"scope": {"id": "D1"}}), ["scope->interface"])
 
+    def test_resume_rejects_mixed_or_stale_partitions(self):
+        state = dict(targets=["A", "B"], done=["A"], pending=["B"], snapshotId="S", profileId="P")
+        resumed = a.resume_run(state, "A", snapshot_id="S", profile_id="P")
+        self.assertEqual(resumed["pending"], ["B"])
+        self.assertEqual(resumed["snapshotId"], "S")
+        for invalid in (dict(state, pending=["A", "B"]), dict(state, pending=[]),
+                        dict(state, pending=["B", "C"]), dict(state, done=["A", "A"])):
+            with self.assertRaises(ValueError):
+                a.resume_run(invalid, "A")
+        with self.assertRaises(ValueError):
+            a.resume_run(state, "A", snapshot_id="S2", profile_id="P")
+
 
 if __name__ == "__main__":
     unittest.main()

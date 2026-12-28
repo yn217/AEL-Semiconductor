@@ -532,13 +532,22 @@ def plan_completion(plan, chapter_results, *, source_units=None):
     return {"complete": complete, "states": states, 'inventory': inventory, 'decisions': decisions}
 
 
-def resume_run(state, interrupted_after):
-    targets, done = state["targets"], set(state["done"])
-    lost = [t for t in targets if t not in done and t not in state["pending"]]
-    if lost:
-        raise ValueError(f"targets lost on resume: {lost}")
-    return {"targets": targets, "done": [t for t in targets if t in done],
-            "pending": [t for t in targets if t not in done], "resumedAfter": interrupted_after}
+def resume_run(state, interrupted_after, *, snapshot_id=None, profile_id=None):
+    """Resume a partitioned run without silently adding, dropping or mixing targets."""
+    if not isinstance(state, dict) or any(not _text_list(state.get(k)) for k in ("targets", "done", "pending")):
+        raise ValueError("invalid resume target lists")
+    targets, done, pending = (state[k] for k in ("targets", "done", "pending"))
+    if any(len(values) != len(set(values)) for values in (targets, done, pending)):
+        raise ValueError("duplicate resume target")
+    if set(done) & set(pending) or set(done) | set(pending) != set(targets):
+        raise ValueError("resume targets must be partitioned into done and pending")
+    if snapshot_id is not None or profile_id is not None:
+        if not (_text(snapshot_id) and _text(profile_id) and
+                (state.get("snapshotId"), state.get("profileId")) == (snapshot_id, profile_id)):
+            raise ValueError("resume snapshot/profile mismatch")
+    completed = set(done)
+    return dict(state, targets=list(targets), done=[t for t in targets if t in completed],
+                pending=[t for t in targets if t not in completed], resumedAfter=interrupted_after)
 
 
 def check_evidence(candidate, source_index, *, snapshot_id=None, profile_id=None):
