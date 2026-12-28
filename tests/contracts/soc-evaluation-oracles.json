@@ -1,0 +1,13 @@
+{
+  "document": "docs/99-soc-evaluation-fixture.md",
+  "section": "8.6",
+  "cases": [
+    {"id":"SOCFX-D01","expected":"Report missing required artifacts without creating them.","tests":["ProductPending.test_socfx_d01_manifest_inventory"]},
+    {"id":"SOCFX-D02","expected":"Apply one mutation to a fixed baseline without changing the baseline.","tests":["ProductPending.test_socfx_d02_baseline_and_single_mutation"]},
+    {"id":"SOCFX-D03","expected":"An incompatible interface width produces a width finding.","tests":["WidthMismatch.test_pair"]},
+    {"id":"SOCFX-D04","expected":"An invalid reset sequence produces a reset-order finding.","tests":["ResetOrder.test_pair"]},
+    {"id":"SOCFX-D05","expected":"Credit leakage and ordering violations produce distinct findings.","tests":["CreditAndOrdering.test_credit_leak_pair","CreditAndOrdering.test_ordering_pair","CreditAndOrdering.test_credit_and_ordering_are_distinct_findings"]},
+    {"id":"SOCFX-D06","expected":"A specification gap remains unknown independently of runtime failures.","tests":["ProductPending.test_socfx_d06_spec_gap_vs_run_fail"]},
+    {"id":"SOCFX-D07","expected":"Unexecuted and demonstration records do not count as achieved.","tests":["ProductPending.test_socfx_d07_not_run_and_demo_excluded"]}
+  ]
+}

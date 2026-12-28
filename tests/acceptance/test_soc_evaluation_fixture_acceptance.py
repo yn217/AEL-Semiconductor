@@ -209,5 +209,16 @@ class ProductPending(unittest.TestCase):
         self.assertEqual(fx.achievement_summary([pending])["achieved"], [])
 
 
+class IndependentAcceptanceMap(unittest.TestCase):
+    def test_socfx_oracles_cover_each_acceptance_id(self):
+        cases = json.loads((ROOT / "tests/contracts/soc-evaluation-oracles.json").read_text(encoding="utf-8"))["cases"]
+        self.assertEqual({c["id"] for c in cases}, {f"SOCFX-D0{i}" for i in range(1, 8)})
+        for case in cases:
+            self.assertTrue(case["expected"] and case["tests"])
+            for reference in case["tests"]:
+                cls, method = reference.split(".", 1)
+                self.assertTrue(method.startswith("test_") and callable(getattr(globals().get(cls), method, None)), reference)
+
+
 if __name__ == "__main__":
     unittest.main()
