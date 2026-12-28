@@ -151,6 +151,15 @@ class ArbitrationContract(unittest.TestCase):
             with self.assertRaises(ValueError):
                 model_loader.load_arbitration_contract(obj, snapshot_id="S", profile="default")
 
+    def test_file_loader_rejects_oversized_sidecar(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "oversized.json"
+            with path.open("wb") as stream:
+                stream.truncate(model_loader.SIDECAR_LIMIT + 1)
+            with self.assertRaisesRegex(ValueError, "4 MiB"):
+                model_loader.load_arbitration_contract(path, snapshot_id="S", profile="default")
+
     def test_common_provenance_fields_are_optional_and_validated(self):
         records = fixture()
         records[0]["origin"] = {"adapter": "spec-md", "version": "1", "inputDigest": "a" * 64}

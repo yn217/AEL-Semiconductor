@@ -1007,7 +1007,8 @@ def check_arbitration_contract(records, *, snapshot_id, profile, anchor_ids=None
 
 def load_arbitration_contract(path, *, snapshot_id, profile, anchor_ids=None, instance_paths=None):
     """Read a candidate JSON array with duplicate-key rejection, then run the same check."""
-    data = Path(path).read_bytes()
+    with Path(path).open("rb") as stream:
+        data = stream.read(SIDECAR_LIMIT + 1)
     if len(data) > SIDECAR_LIMIT:
         raise ValueError("sidecar exceeds 4 MiB")
     def reject_constant(value):
