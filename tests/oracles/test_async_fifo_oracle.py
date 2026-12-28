@@ -32,6 +32,18 @@ def to_events(rows):
 
 
 class GoldVectorTest(unittest.TestCase):
+    def test_out_of_width_samples_and_invalid_probe_are_unknown(self):
+        valid = to_events(GOLD["cases"][0]["events"])
+        edge = next(i for i, event in enumerate(valid) if event["d"] in ("w", "r"))
+        for field, value in (("gray", af.MOD), ("probe", "false"),
+                             ("data" if valid[edge]["d"] == "w" else "rdata", 1 << af.DATA_WIDTH)):
+            events = [dict(event) for event in valid]
+            events[edge][field] = value
+            with self.subTest(field=field):
+                oracle = af.evaluate(events)
+                self.assertEqual(oracle.verdict(), "unknown")
+                self.assertTrue(any("invalid" in f["reason"] for f in oracle.findings))
+
     def test_gold_vectors(self):
         for case in GOLD["cases"]:
             with self.subTest(case["id"]):

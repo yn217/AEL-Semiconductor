@@ -19,6 +19,7 @@ from collections import deque
 from pathlib import Path
 
 DEPTH = 8
+DATA_WIDTH = 32
 MOD = 2 * DEPTH
 ORACLE_VERSION = "async-fifo-oracle/1"
 PROFILE_ID = "async_fifo_depth8"
@@ -83,7 +84,9 @@ class Oracle:
             numeric = ("data", "gray") if d == "w" else ("rdata", "gray") if d == "r" else ()
             if (previous is not None and t < previous or
                     any(type(event.get(k)) is not int or event[k] not in (0, 1) for k in fields[d]) or
-                    any(type(event.get(k)) is not int or event[k] < 0 for k in numeric) or
+                    any(type(event.get(k)) is not int or not 0 <= event[k] <
+                        (MOD if k == "gray" else 1 << DATA_WIDTH) for k in numeric) or
+                    ("probe" in event and (type(event["probe"]) is not int or event["probe"] not in (0, 1))) or
                     ("peerReady" in event and (type(event["peerReady"]) is not int or event["peerReady"] not in (0, 1)))):
                 self._add("unknown", "REQ-AF-005", "invalid or unordered trace sample", t)
                 return self.findings
