@@ -5,9 +5,11 @@ authorization or approval of a cross-domain contract.
 """
 import hashlib
 import json
+import math
 
 from sael.core import interface_contract
 from sael.core.gui_release_workbench import open_checked
+from sael.source.model_loader import unique
 
 
 def read_endpoint(root, path):
@@ -17,7 +19,15 @@ def read_endpoint(root, path):
         raw = stream.read(1024 * 1024 + 1)
     if len(raw) > 1024 * 1024:
         raise ValueError('endpoint document exceeds size limit')
-    doc = json.loads(raw.decode('utf-8-sig'))
+    def reject_constant(value):
+        raise ValueError('non-finite JSON value: ' + value)
+    def finite_float(value):
+        number = float(value)
+        if not math.isfinite(number):
+            reject_constant(value)
+        return number
+    doc = json.loads(raw.decode('utf-8-sig'), object_pairs_hook=unique, parse_constant=reject_constant,
+                     parse_float=finite_float)
     if not isinstance(doc, dict) or not isinstance(doc.get('identity'), dict) or not isinstance(doc.get('endpoint'), dict):
         raise ValueError('identity and endpoint required')
     identity = doc['identity']
@@ -27,6 +37,9 @@ def read_endpoint(root, path):
     endpoint = dict(doc['endpoint'])
     if not isinstance(endpoint.get('id'), str) or not endpoint['id']:
         raise ValueError('endpoint ID required')
+    for alias, key in (('baseSnapshotId', 'snapshotId'), ('profileId', 'profileId')):
+        if alias in endpoint and endpoint[alias] != identity[key]:
+            raise ValueError('endpoint identity conflicts with document')
     for key, expected in (('snapshot', identity['snapshotId']), ('profile', identity['profileId']),
                           ('instanceRef', identity['instanceId']), ('domain', identity['domain'])):
         if key in endpoint and endpoint[key] != expected:

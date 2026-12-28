@@ -34,3 +34,11 @@ class ScopedInterfaceCompareTest(unittest.TestCase):
             (root / 'p.json').write_text(json.dumps(doc), encoding='utf-8')
             with self.assertRaisesRegex(ValueError, 'conflicts'):
                 read_endpoint(root, 'p.json')
+
+    def test_duplicate_and_nonfinite_json_are_rejected(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for raw in ('{"identity":{},"identity":{}}', '{"width":NaN}', '{"width":1e999}'):
+                (root / 'p.json').write_text(raw, encoding='utf-8')
+                with self.assertRaises(ValueError):
+                    read_endpoint(root, 'p.json')
