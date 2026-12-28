@@ -165,6 +165,20 @@ class AcceptanceTest(unittest.TestCase):
                          {(l["kind"], l["ref"]) for l in links["backward"]})
         self.assertIn(("log", "L1"), {(l["kind"], l["ref"]) for l in links["forward"]})
 
+    def test_at03_view_carries_links_for_reported_fail(self):
+        fail = dict(SB, id="F1", runId="R1", snapshotId="S1", profileId="P", provenance="tool")
+        view = fa.build_view(dict(SESSION, id="D1"), [fail], [], [])
+        links = view["reportedFailures"][0]["navigation"]
+        self.assertIn(("log", "L1"), {(l["kind"], l["ref"]) for l in links["forward"]})
+        self.assertEqual(links["backward"][0]["failure"], dict(runId="R1", checkpointRef="CP-SB"))
+
+    def test_at03_fault_prior_run_history_has_no_links(self):
+        prior = dict(SB, id="F0", runId="R0", snapshotId="S1", profileId="P", provenance="tool")
+        fail = dict(SB, id="F1", runId="R1", snapshotId="S1", profileId="P", provenance="tool")
+        view = fa.build_view(dict(SESSION, id="D1"), [prior, fail], [], [])
+        self.assertEqual(len(view["priorRunFailures"]), 1)
+        self.assertNotIn("navigation", view["priorRunFailures"][0])
+
     # --- V62-AT-05: not_run / DEMO excluded
     def test_at05_synthetic_blocked(self):
         for prov in ("synthetic", "demo"):
