@@ -28,6 +28,39 @@ def source_digest(ip):
     return sha256((ROOT / SPECS[ip][0]).read_bytes()).hexdigest()
 
 
+def run_pinned_oracle(request, *, snapshot_id, profile_id):
+    """Evaluate an explicitly pinned trace. Native event payloads remain IP-specific."""
+    def unknown(reason):
+        return dict(status="unknown", reason=reason, results=[], environmentViolations=[])
+
+    if not isinstance(request, dict) or not snapshot_id or not profile_id:
+        return unknown("pinned snapshot and profile required")
+    if (request.get("snapshotId"), request.get("profileId")) != (snapshot_id, profile_id):
+        return unknown("snapshot or profile mismatch")
+    required = request.get("requiredCheckpointIds")
+    if (not isinstance(required, list) or not required or not all(isinstance(x, str) and x for x in required)
+            or len(set(required)) != len(required)):
+        return unknown("explicit unique required checkpoints needed")
+    events = request.get("events")
+    if not isinstance(events, list) or len(events) > 10000:
+        return unknown("invalid or oversized trace")
+    for event in events:
+        if (not isinstance(event, dict) or not isinstance(event.get("domain"), str)
+                or not event["domain"] or "edge" not in event or event.get("phase") not in ("pre", "sample", "post")
+                or not isinstance(event.get("native"), dict)):
+            return unknown("event requires domain, edge, phase and native payload")
+    result = run_oracle(dict(request, events=[e["native"] for e in events]))
+    states = {}
+    for row in result["results"]:
+        key = row.get("checkpointId", row.get("checkpoint", row.get("requirementRef")))
+        if key in required:
+            states.setdefault(key, []).append(row.get("status"))
+    missing = [key for key in required if key not in states]
+    if result["status"] == "pass" and (missing or any(s != "pass" for rows in states.values() for s in rows)):
+        result = dict(result, status="unknown", reason="required checkpoints not all observed")
+    return dict(result, snapshotId=snapshot_id, profileId=profile_id, missingCheckpoints=missing)
+
+
 @lru_cache(maxsize=4)
 def _module(ip):
     spec = spec_from_file_location("sael_ip_oracle_" + ip, ROOT / SPECS[ip][1])

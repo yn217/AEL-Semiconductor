@@ -258,8 +258,12 @@ def pattern_verdict(profile_id, snapshot_id, checkpoints):
             counted = "na" if cp.get("naApproved") is True else None
         elif fresh == "current" and result in ("pass", "fail"):
             counted = result
+        refs = cp.get("sourceAnchorRefs") or []
+        if not isinstance(refs, list) or not all(isinstance(r, str) for r in refs):
+            raise ValueError("invalid source anchors for " + str(cid))
         items.append(dict(id=cid, required=cp.get("required") is True, result=result,
-                          freshness=fresh, counted=counted, mismatch=mismatch))
+                          freshness=fresh, counted=counted, mismatch=mismatch,
+                          sourceAnchorRefs=[] if mismatch else refs))
     required = [i for i in items if i["required"]]
     if not required:
         status, reason = "unknown", "no required checkpoint"

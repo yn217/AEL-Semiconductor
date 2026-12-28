@@ -2657,7 +2657,7 @@ patternVerdictButton.textContent='検証パタン判定'
 dftButton.after(patternVerdictButton)
 bindLazyButton(patternVerdictButton,async()=>{
   const {setupPatternVerdict}=await import('../features/verification-plan/verification-pattern-detail.mjs')
-  setupPatternVerdict(patternVerdictButton,{request:fetch,snapshot})
+  setupPatternVerdict(patternVerdictButton,{request:fetch,snapshot,jump:openAnalysisAnchor})
 })
 const referenceScoreboardButton=document.createElement('button')
 referenceScoreboardButton.textContent='参照モデル独立性'
