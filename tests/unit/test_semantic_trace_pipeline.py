@@ -112,6 +112,31 @@ class PipelineLogicTest(unittest.TestCase):
         self.assertEqual(pipe.apply_change(traces, {}), [tid])
         self.assertEqual(traces[tid]['state'], 'stale')
 
+    def test_atom_classification_approved_and_partial(self):
+        ir = [q('X', 'condition', 'a'), q('X', 'effect', 'd')]
+        runs = {'X': dict(status='resolved', candidates=[
+            dict(role='condition', path='rtl.sv', byteStart=0, byteEnd=18),
+            dict(role='effect', path='rtl.sv', byteStart=19, byteEnd=32)])}
+        traces = pipe.build_traces(runs, self.SRC)
+        self.assertEqual(pipe.classify_atoms(ir, traces), {'X': 'candidate_only'})
+        pipe.approve(traces, 'X:condition:0-18', 'human', self.SRC)
+        self.assertEqual(pipe.classify_atoms(ir, traces), {'X': 'partial'})
+        pipe.approve(traces, 'X:effect:19-32', 'human', self.SRC)
+        self.assertEqual(pipe.classify_atoms(ir, traces), {'X': 'approved'})
+
+    def test_atom_classification_stale_ambiguous_unrelated(self):
+        ir = [q('X', 'condition', 'a'), q('Y', 'condition', 'a'), q('Z', 'condition', 'a')]
+        sources = dict(self.SRC, **{'x.sv': b'assign a = b && c;\n'})
+        runs = {'X': dict(status='resolved', candidates=[dict(role='condition', path='x.sv', byteStart=0, byteEnd=18)]),
+                'Y': dict(status='resolved', candidates=[
+                    dict(role='condition', path='rtl.sv', byteStart=0, byteEnd=18),
+                    dict(role='condition', path='rtl.sv', byteStart=19, byteEnd=32)])}
+        traces = pipe.build_traces(runs, sources)
+        pipe.approve(traces, 'X:condition:0-18', 'human', sources)
+        pipe.apply_change(traces, dict(self.SRC, **{'x.sv': b'assign a = b || c;\n'}))
+        self.assertEqual(pipe.classify_atoms(ir, traces),
+                         {'X': 'stale', 'Y': 'ambiguous', 'Z': 'unrelated'})
+
     def test_rejected_trace_stays_rejected(self):
         traces = self.traces()
         tid = next(iter(traces))

@@ -123,6 +123,32 @@ def canonical(traces):
     return {tid: t for tid, t in traces.items() if t['state'] == 'approved' and t['approval']}
 
 
+def classify_atoms(ir, traces):
+    """Per caseId: approved when every required role has an approved trace; partial when only some do.
+
+    Required roles are the roles listed in ir. Without approval: stale, then ambiguous (several
+    live traces for one role), then candidate_only; a case with no live trace is unrelated.
+    """
+    required = {}
+    for query in ir:
+        required.setdefault(query['caseId'], set()).add(query['role'])
+    result = {}
+    for case_id, roles in required.items():
+        live = [t for t in traces.values() if t['caseId'] == case_id and t['state'] != 'rejected']
+        approved = {t['role'] for t in live if t['state'] == 'approved'}
+        if approved:
+            result[case_id] = 'approved' if roles <= approved else 'partial'
+        elif any(t['state'] == 'stale' for t in live):
+            result[case_id] = 'stale'
+        elif any(sum(1 for t in live if t['role'] == r) > 1 for r in roles):
+            result[case_id] = 'ambiguous'
+        elif live:
+            result[case_id] = 'candidate_only'
+        else:
+            result[case_id] = 'unrelated'
+    return result
+
+
 def measure(fixture, runs, traces, *, approximate=False):
     result = evaluate(fixture, runs, approximate=approximate)
     counts = {s: 0 for s in STATES}
