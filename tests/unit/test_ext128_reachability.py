@@ -59,9 +59,20 @@ class Ext128Tests(unittest.TestCase):
         self.assertFalse(r['exclusionAllowed'])
         self.assertTrue(any('beyond that bound' in x for x in r['limitations']))
 
-    def test_overflow_state_not_reached_within_bound_still_not_proven(self):
+    def test_overflow_state_missed_by_complete_closure_is_scoped_unreachable_not_exclusion(self):
         r = run('over', 10)
-        self.assertEqual(r['status'], 'bounded_no_witness')
+        self.assertEqual((r['status'], r['exploredDepth']), ('unreachable_proven_scoped', 8))
+        self.assertTrue(r['closureComplete'])
+        self.assertIsNone(r['witness'])
+        self.assertFalse(r['exclusionAllowed'])
+        self.assertFalse(r['independentlyChecked'])
+        self.assertTrue(any('scoped to this model' in x for x in r['limitations']))
+
+    def test_unresolved_approved_assumption_blocks_scoped_unreachable(self):
+        a = dict(id='A2', exprRef='missing', origin='human', sourceAnchorRefs=['fifo.md#REQ-FIFO-004'],
+                 reviewState='approved')
+        r = run('over', 10, assumptions=[a])
+        self.assertNotEqual(r['status'], 'unreachable_proven_scoped')
         self.assertFalse(r['closureComplete'])
 
     def test_timeout_is_distinct(self):

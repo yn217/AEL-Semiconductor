@@ -23,7 +23,10 @@ def timeline(events):
         if codes:
             invalid.append(dict(eventRef=event.get("id") if isinstance(event, dict) else None, codes=codes))
             continue
-        groups[(event["origin"], ledger.key_tuple(event))].append(event)
+        key = ledger.key_tuple(event)
+        if key[4] is None:
+            key = key + (event["id"],)
+        groups[(event["origin"], key)].append(event)
 
     transactions = []
     for (origin, key), group in sorted(groups.items(), key=lambda item: repr(item[0])):

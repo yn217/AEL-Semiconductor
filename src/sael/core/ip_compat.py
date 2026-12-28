@@ -9,6 +9,7 @@ import json
 SCHEMA = "ip-compat-check/v0"
 AXES = ("ports", "parameters", "domains")
 _PORT_FIELDS = ("direction", "width", "type")
+NOT_COMPARED_AXES = ("protocol", "addressMap", "ordering", "latency", "capacity", "error", "power", "fwAbi")
 
 
 def describe_release(model, module, release_id, ip_id=None, domains=None):
@@ -23,6 +24,7 @@ def describe_release(model, module, release_id, ip_id=None, domains=None):
         raise ValueError(f"module {module!r} not readable: {info['status']}"
                          + (f" ({info['reason']})" if info.get("reason") else ""))
     release = {"ipId": ip_id or module, "releaseId": release_id,
+               "rtlContentHash": model.sources[info["artifactId"]].hash,
                "ports": info["ports"], "parameters": info["parameters"]}
     if domains is not None:
         release["domains"] = domains
@@ -42,6 +44,9 @@ def render_text(report):
              f"status: {report['status']} (scoped; autoReplace={report['autoReplace']}, "
              f"approved={report['approved']})"]
     lines += [f"reason: {r}" for r in report["reasons"]]
+    if "axisStatus" in report:
+        lines.append(f"axes: {json.dumps(report['axisStatus'], sort_keys=True)}; "
+                     f"not compared: {', '.join(report['notCompared'])}")
     for axis, diffs in report["axes"].items():
         if axis in report.get("missingAxes", ()):
             lines.append(f"{axis}: not provided (not compared)")
@@ -144,6 +149,10 @@ def _diff(old, new, fields):
     return diffs
 
 
+def _unresolved(items):
+    return [i.get("name") for i in items if i.get("type") is None or ("default" in i and i["default"] is None)]
+
+
 def _breaking(diff):
     if diff["change"] != "added":
         return True
@@ -151,7 +160,24 @@ def _breaking(diff):
     return port.get("direction") == "input" and port.get("required", True) is not False
 
 
-def compare_releases(old, new):
+def compatibility_scope(report, consumer):
+    consumer = consumer or {}
+    refs = {key: consumer.get(key) for key in ("consumerProfileRef",)}
+    for key in ("assumptionRefs", "obligationRefs"):
+        values = consumer.get(key, [])
+        if not isinstance(values, list) or not all(isinstance(v, str) and v for v in values):
+            raise ValueError(f"{key} must be a list of non-empty strings")
+        refs[key] = sorted(values)
+    if refs["consumerProfileRef"] is not None and (not isinstance(refs["consumerProfileRef"], str)
+                                                   or not refs["consumerProfileRef"]):
+        raise ValueError("consumerProfileRef must be a non-empty string")
+    scope = {"oldReleaseRef": report["oldRelease"]["digest"], "newReleaseRef": report["newRelease"]["digest"],
+             **refs}
+    scope["scopeDigest"] = release_digest(scope)
+    return scope
+
+
+def compare_releases(old, new, consumer=None):
     """Compare two descriptors {ipId, releaseId, ports, parameters, domains}.
 
     status is incompatible_candidate / compatible_scoped / unknown.
@@ -163,6 +189,7 @@ def compare_releases(old, new):
               "oldRelease": {"releaseId": old["releaseId"], "digest": release_digest(old)},
               "newRelease": {"releaseId": new["releaseId"], "digest": release_digest(new)},
               "autoReplace": False, "approved": False, "axes": {}, "reasons": []}
+    report["compatibilityScope"] = compatibility_scope(report, consumer)
     if old["ipId"] != new["ipId"]:
         report["status"] = "unknown"
         report["reasons"].append("ipId differs; releases are not comparable")
@@ -188,6 +215,10 @@ def compare_releases(old, new):
         axes[axis] = _diff(_by_name(old[axis], axis), _by_name(new[axis], axis), fields[axis])
     ports, params, domains = (axes[axis] for axis in AXES)
     report["axes"] = axes
+    report["notCompared"] = list(NOT_COMPARED_AXES)
+    report["consumerChecks"] = {"stimulusAcceptance": "not_run", "observationContract": "not_run"}
+    unresolved = sorted({name for axis in ("ports", "parameters") if axis not in missing
+                         for name in _unresolved(old[axis]) + _unresolved(new[axis])})
     breaking = any(_breaking(d) for d in ports) or any(d["change"] != "added" for d in domains)
     param_changes = [d for d in params if d["change"] != "added"]
     if breaking:
@@ -196,14 +227,32 @@ def compare_releases(old, new):
     elif missing:
         report["status"] = "unknown"
         report["reasons"].append("axes not provided: " + ", ".join(missing))
+    elif unresolved:
+        report["status"] = "unknown"
+        report["reasons"].append("type or default not read from RTL; not compared: " + ", ".join(unresolved))
     elif param_changes:
         report["status"] = "unknown"
         report["reasons"].append("parameter default/type changed; consumer bindings must be re-checked")
+    elif any(d["change"] == "added" for d in ports):
+        report["status"] = "unknown"
+        report["reasons"].append("port added; consumer-side confirmation required before compatibility")
     else:
         report["status"] = "compatible_scoped"
         report["reasons"].append("no breaking differences on ports/parameters/domains; protocol, "
                                  "timing, address map, and evidence not compared")
+    report["axisStatus"] = {"functional": report["status"], "performance": "not_run", "physical": "not_run"}
     return report
+
+
+def record_status(record, old, new):
+    """not_run without a record; stale once either release's content no longer matches the record."""
+    if record is None:
+        return "not_run"
+    report = record["report"]
+    if (report["oldRelease"]["digest"] != release_digest(old)
+            or report["newRelease"]["digest"] != release_digest(new)):
+        return "stale"
+    return report["status"]
 
 
 if __name__ == "__main__":

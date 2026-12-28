@@ -8,10 +8,12 @@ KINDS = ('invariant', 'forbid_event', 'hold', 'transition')
 PHASES = ('pre_sample', 'sampled', 'post_update')
 ALIAS = re.compile(r"[A-Za-z_][A-Za-z0-9_]*\Z")
 TYPE = re.compile(r"(Bool|UInt|Bits<([1-9][0-9]*)(?:,(signed|unsigned))?>)\Z")
-TOKEN = re.compile(r"\s+|(?P<num>[0-9]+)|(?P<id>[A-Za-z_][A-Za-z0-9_]*)"
+TOKEN = re.compile(r"\s+|(?P<width>[0-9]+'[sS]?[bBoOdDhH][0-9a-fA-F_xXzZ?]+)|(?P<num>[0-9]+)"
+                   r"|(?P<id>[A-Za-z_][A-Za-z0-9_]*)"
                    r"|(?P<unsup><<|>>|&&&|\|\|\|)"
-                   r"|(?P<op>&&|\|\||===|!==|==|!=|<=|>=|[!<>()+-])"
-                   r"|(?P<unsup2>[~&|^*/%?:\[\]{}'=])")
+                   r"|(?P<op>&&|\|\||===|!==|==|!=|<=|>=|[!~<>()+,-])"
+                   r"|(?P<unsup2>[&|^*/%?:\[\]{}'=])")
+LITERAL_DIGITS = {'b': '01xz?', 'o': '01234567xz?', 'd': '0123456789xz?', 'h': '0123456789abcdefxz?'}
 BINARY = {'||': (1, 'or'), '&&': (2, 'and'), '==': (3, 'eq'), '!=': (3, 'ne'),
           '===': (3, 'case_eq'), '!==': (3, 'case_ne'), '<': (4, 'lt'), '<=': (4, 'le'),
           '>': (4, 'gt'), '>=': (4, 'ge'), '+': (5, 'add'), '-': (5, 'sub')}
@@ -28,6 +30,18 @@ class Diagnostic(Exception):
         return dict(code=self.code, message=str(self), startByte=self.start, endByte=self.end)
 
 
+def _width_literal_type(raw, start=0, end=0):
+    width, literal = raw.split("'", 1)
+    signed = literal[0] in 'sS'
+    literal = literal[1:] if signed else literal
+    base, digits = literal[0].lower(), literal[1:].lower().replace('_', '')
+    if not width.strip('0') or not digits or any(d not in LITERAL_DIGITS[base] for d in digits):
+        raise Diagnostic('invalid_literal', 'Invalid literal %r' % raw, start, end)
+    if int(width) > MAX_BITS:
+        raise Diagnostic('limit', 'Literal width exceeds the Bits width budget', start, end)
+    return 'Bits<%d,%s>' % (int(width), 'signed' if signed else 'unsigned')
+
+
 def _tokenize(text):
     tokens, pos = [], 0
     while pos < len(text):
@@ -38,6 +52,8 @@ def _tokenize(text):
         e = len(text[:m.end()].encode())
         if m.lastgroup in ('unsup', 'unsup2'):
             raise Diagnostic('unsupported_operator', 'Unsupported operator %r' % m.group(), s, e)
+        if m.lastgroup == 'width':
+            _width_literal_type(m.group(), s, e)
         if m.group().strip():
             tokens.append((m.group(), m.lastgroup, s, e))
             if len(tokens) > MAX_TOKENS:
@@ -62,9 +78,11 @@ def parse_expression(text):
             raise Diagnostic('syntax', 'Unexpected end of expression', len(text.encode()), len(text.encode()))
         raw, kind, s, e = tokens[cur[0]]
         cur[0] += 1
-        if raw == '!':
+        if raw in ('!', '~'):
             child = node(6, depth + 1)
-            left = dict(kind='not', operand=child, startByte=s, endByte=child['endByte'])
+            left = dict(kind='not' if raw == '!' else 'bit_not', operand=child, startByte=s, endByte=child['endByte'])
+        elif raw == '-':
+            raise Diagnostic('unsupported_operator', 'Unary minus is unsupported', s, e)
         elif raw == '(':
             child = node(1, depth + 1)
             if cur[0] >= len(tokens) or tokens[cur[0]][0] != ')':
@@ -75,8 +93,12 @@ def parse_expression(text):
         elif kind == 'id':
             if raw in ('true', 'false'):
                 left = dict(kind='bool', value=raw == 'true', startByte=s, endByte=e)
+            elif cur[0] < len(tokens) and tokens[cur[0]][0] == '(':
+                raise Diagnostic('unsupported_operator', 'Function call %s is unsupported' % raw, s, e)
             else:
                 left = dict(kind='ref', name=raw, startByte=s, endByte=e)
+        elif kind == 'width':
+            left = dict(kind='bits', type=_width_literal_type(raw, s, e), startByte=s, endByte=e)
         elif kind == 'num':
             if len(raw) > MAX_INTEGER_DIGITS:
                 raise Diagnostic('limit', 'Integer literal exceeds digit budget', s, e)
@@ -108,6 +130,8 @@ def _type(node, types):
         return 'Bool'
     if k == 'int':
         return 'UInt'
+    if k == 'bits':
+        return node['type']
     if k == 'group':
         return _type(node['operand'], types)
     if k == 'not':
@@ -115,6 +139,11 @@ def _type(node, types):
         if t != 'Bool':
             raise Diagnostic('type_mismatch', '! requires Bool, got %s' % t, node['startByte'], node['endByte'])
         return 'Bool'
+    if k == 'bit_not':
+        t = _type(node['operand'], types)
+        if not t.startswith('Bits'):
+            raise Diagnostic('type_mismatch', '~ requires Bits, got %s' % t, node['startByte'], node['endByte'])
+        return t
     lt, rt = _type(node['left'], types), _type(node['right'], types)
     span = (node['startByte'], node['endByte'])
     if k in ('and', 'or'):
