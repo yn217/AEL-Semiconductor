@@ -49,14 +49,14 @@ def _validate_target_candidate(cand, target, anchors):
             continue
         if not isinstance(cand.get(f), list) or not cand[f]:
             bad.append(f'{f} missing or empty')
+        elif any(not isinstance(x, str) or not x for x in cand[f]):
+            bad.append(f'{f} contains an empty or non-text item')
     if not isinstance(cand.get('method'), str) or not cand.get('method'):
         bad.append('method missing')
     if not isinstance(cand.get('limitations'), list):
         bad.append('limitations missing')
     if not isinstance(cand.get('detectionRationale'), str) or not cand.get('detectionRationale'):
         bad.append('detectionRationale missing')
-    if isinstance(cand.get('observables'), list) and any(not isinstance(o, str) or not o for o in cand['observables']):
-        bad.append('observables contain an empty or non-text item')
     origin = cand.get('expectedOrigin')
     if origin not in ORIGINS:
         bad.append('expectedOrigin invalid')
@@ -75,6 +75,8 @@ def _validate_target_candidate(cand, target, anchors):
             cp = item.get('checkpoint')
             if not isinstance(cp, str) or not cp:
                 bad.append('expected item without checkpoint')
+            elif not isinstance(item.get('check'), str) or not item['check']:
+                bad.append('expected item without check')
             elif cp in seen:
                 bad.append(f'expected items share checkpoint {cp}; separate checkpoints are required')
             else:

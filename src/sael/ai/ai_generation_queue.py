@@ -51,59 +51,6 @@ def start_run(conn, run, keys, now, page_size=BATCH_LIMIT * 10):
                     str(start + len(chunk)), start + len(chunk) == len(keys), now)
 
 
-def process_batch(conn, run_id, token, now, lease_until, respond, anchors, max_attempts=MAX_ATTEMPTS, limit=BATCH_LIMIT):
-    """Lease up to `limit` targets, call respond(keys) -> {key: [candidates] | {'refused'|'error': why}}.
-
-    A target without a valid candidate is committed failed and re-queued until max_attempts.
-    Returns the processed keys.
-    """
-    if type(limit) is not int or not 1 <= limit <= BATCH_LIMIT or type(max_attempts) is not int or max_attempts < 1:
-        raise ValueError('invalid batch or retry limit')
-    leased = []
-    for n in range(limit):
-        item = q.acquire(conn, run_id, f'{token}-{n}', now, lease_until)
-        if item is None:
-            break
-        leased.append(item)
-    if not leased:
-        return []
-    try:
-        responses = respond([i['targetKey'] for i in leased])
-        if not isinstance(responses, dict):
-            responses = {}
-    except Exception:
-        responses = {}  # Do not persist provider exception details or credentials.
-    for item in leased:
-        key = item['targetKey']
-        resp = responses.get(key)
-        reason, good = None, []
-        if resp is None:
-            reason = 'missing from model response'
-        elif isinstance(resp, dict) and ('refused' in resp or 'error' in resp):
-            reason = 'refused: %s' % resp['refused'] if 'refused' in resp else 'failed: %s' % resp['error']
-        elif not isinstance(resp, list) or not resp:
-            reason = 'empty response'
-        else:
-            bad = set()
-            for c in resp:
-                errs = validate_candidate(c, key, anchors.get(key, set()))
-                bad.update(errs)
-                if not errs:
-                    good.append(c)
-            if not good:
-                reason = 'no valid candidate: ' + '; '.join(sorted(bad))
-        try:
-            if good:
-                q.commit_item(conn, run_id, key, item['leaseToken'], 'needs_review', now, json.dumps(good, sort_keys=True))
-            else:
-                q.commit_item(conn, run_id, key, item['leaseToken'], 'failed', now, json.dumps({'reason': reason}))
-                if item['attempt'] < max_attempts:
-                    q.retry(conn, run_id, key, now)
-        except QueueError:
-            pass  # lease lost or run stale: the late result changes nothing
-    return [i['targetKey'] for i in leased]
-
-
 def counts(conn, run_id):
     p = q.progress(conn, run_id)
     items = p['items']
@@ -173,9 +120,12 @@ def process_reviewed_batch(conn, run_id, token, now, lease_until, respond, ancho
             except Exception:
                 rejections.append({'index': index, 'reasons': ['duplicate or independent review failed']})
                 continue
-            if not isinstance(checks, dict) or not all(checks.get(k) is True for k in (
-                    'sideEffect', 'retention', 'conditionInversion')):
+            checked = ('sideEffect', 'retention', 'conditionInversion')
+            if not isinstance(checks, dict) or any(checks.get(k) is False for k in checked):
                 rejections.append({'index': index, 'reasons': ['independent review incomplete or rejected']})
+                continue
+            if not all(checks.get(k) is True for k in checked):
+                rejections.append({'index': index, 'reasons': ['independent check unknown']})
                 continue
             records.append({'candidate': candidate, 'duplicates': duplicates,
                             'independent': {'reviewer': reviewer_id, 'generator': generator_id,

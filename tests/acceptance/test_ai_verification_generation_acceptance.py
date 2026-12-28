@@ -201,6 +201,17 @@ class GenD(unittest.TestCase):
         self.assertTrue(validate_candidate(cand(k, expected=['no checkpoint']), k, {'A1'}))
         self.assertTrue(validate_candidate(cand(k, expected=[{'checkpoint': 'cp1', 'check': 'x'}, 'no checkpoint']), k, {'A1'}))
 
+    def test_stimulus_and_preconditions_items_must_be_text(self):
+        k = keys(1)[0]
+        self.assertTrue(validate_candidate(cand(k, stimulus=[123]), k, {'A1'}))
+        self.assertTrue(validate_candidate(cand(k, preconditions=[None]), k, {'A1'}))
+        self.assertEqual(validate_candidate(cand(k, stimulus=['write while full']), k, {'A1'}), [])
+
+    def test_expected_item_without_check_is_rejected(self):
+        k = keys(1)[0]
+        self.assertTrue(validate_candidate(cand(k, expected=[{'checkpoint': 'cp1'}]), k, {'A1'}))
+        self.assertEqual(validate_candidate(cand(k, expected=[{'checkpoint': 'cp1', 'check': 'x'}]), k, {'A1'}), [])
+
     def test_observables_must_be_non_empty_text(self):
         k = keys(1)[0]
         self.assertTrue(validate_candidate(cand(k, observables=[None]), k, {'A1'}))

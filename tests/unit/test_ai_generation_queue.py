@@ -7,7 +7,7 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import exploration_queue as q
-from ai_generation_queue import counts, process_batch, process_reviewed_batch, start_run
+from ai_generation_queue import counts, process_reviewed_batch, start_run
 from ai_verification_generation import target_key
 from unit.test_ai_verification_generation import cand
 
@@ -31,6 +31,10 @@ def options(**over):
                 review=lambda c: dict(sideEffect=True, retention=True, conditionInversion=True),
                 clock=lambda: T(2), model_version='m1', prompt_version='p1')
     return dict(base, **over)
+
+
+def process_batch(conn, run_id, token, now, lease_until, respond, anchors, **over):
+    return process_reviewed_batch(conn, run_id, token, now, lease_until, respond, anchors, **options(**over))
 
 
 class GenQueue(unittest.TestCase):
@@ -143,6 +147,18 @@ class GenQueue(unittest.TestCase):
         self.assertEqual((details[k1]['candidatesGenerated'], details[k1]['modelVersion'], details[k1]['promptVersion']),
                          (1, 'm1', 'p1'))
         self.assertEqual({r['status'] for r in conn.execute('SELECT status FROM exploration_item')}, {'queued'})
+
+    def test_undetermined_independent_check_is_unknown_not_rejected(self):
+        conn = q.open_queue()
+        start_run(conn, RUN, KEYS[:1], T(0))
+        k0 = KEYS[0]
+        review_unknown = dict(sideEffect=True, retention=None, conditionInversion=True)
+        process_reviewed_batch(conn, 'G', 'u', T(1), T(30), lambda ks: {k0: [cand(k0)]}, ANCH,
+                               **options(review=lambda c: review_unknown))
+        details = {r['target_key']: json.loads(r['detail_json'])
+                   for r in conn.execute('SELECT target_key, detail_json FROM exploration_attempt')}
+        self.assertEqual(details[k0]['rejections'], [{'index': 0, 'reasons': ['independent check unknown']}])
+        self.assertEqual(counts(conn, 'G')['targetsProcessed'], 0)
 
     def test_counts_report_generated_valid_and_approved_from_stored_data(self):
         conn = q.open_queue()
