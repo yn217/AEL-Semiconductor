@@ -185,6 +185,11 @@ def _domain(c, out, ctx=None):
         if not d.get("clock") and d.get("instanceRef"):
             out.append(_finding("dom.clock_unknown", "domain", [d["instanceRef"]], "unknown",
                                 "clock domain missing"))
+    for d in c.get("domainRefs") or []:
+        for r in d.get("after") or []:
+            if r not in owner:
+                out.append(_finding("dom.reset_after_undefined", "domain", [d.get("instanceRef"), r], "fail",
+                                    f"reset dependency {r} is not a defined resetRef"))
     state = {}
 
     def visit(n, path):
