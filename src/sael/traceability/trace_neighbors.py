@@ -80,8 +80,12 @@ def neighbors(view, params, offset=0, limit=100):
             anchor = view.records.get(aid, {})
             if (aid not in view.model.resolved or aid in view.denied or anchor.get("artifact") in view.denied):
                 continue
+            snapshot = dict(anchor.get("snapshot") or {})
+            span = view.model.anchor_spans.get(aid)
+            if span is not None:
+                snapshot["span"] = span
             result["sources"].append(dict(ownerId=rid, scope=scope, anchor=dict(id=aid, artifact=anchor.get("artifact"),
-                valid=True, snapshot=anchor.get("snapshot"))))
+                valid=True, snapshot=snapshot)))
         result["remainingCandidates"] = max(0, len(ids) - end)
         result["partial"] = end < len(ids)
         return result, end if end < len(ids) else None

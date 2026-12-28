@@ -26,7 +26,7 @@ def fixture(count=1200):
         v.incoming[target].append(trace)
     v.denied, v.reviewed = set(), set()
     v.model = SimpleNamespace(profile="P", valid_traces={t["id"] for t in traces}, reviews={}, diagnostics=[],
-                              resolved={"ANC"}, by_kind={"Trace": traces})
+                              resolved={"ANC"}, anchor_spans={"ANC": dict(startLine=1)}, by_kind={"Trace": traces})
     v.typed_components = {}
     return v
 
@@ -81,6 +81,13 @@ class TraceNeighborTest(unittest.TestCase):
         for field in ("A", "B"):
             result, _ = neighbors(v, dict(entity="REQ", field=field))
             self.assertEqual([e["traceId"] for e in result["edges"]], ["TR-LOOP"])
+
+    def test_source_uses_resolved_span_without_mutating_record(self):
+        v = fixture(0)
+        v.model.anchor_spans["ANC"] = dict(startLine=42, endLine=43, startColumn=1, endColumn=9)
+        result, _ = neighbors(v, dict(entity="REQ", mode="sources"))
+        self.assertEqual(result["sources"][0]["anchor"]["snapshot"]["span"], v.model.anchor_spans["ANC"])
+        self.assertEqual(v.records["ANC"]["snapshot"]["span"], dict(startLine=1))
 
 
 if __name__ == "__main__":
