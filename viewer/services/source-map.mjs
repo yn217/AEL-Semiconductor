@@ -14,13 +14,21 @@ export function setupSourceMap(button,{request,snapshot}){
     '<section><div style="max-height:52vh;overflow:auto"><table><thead><tr><th>要素</th><th>位置</th><th>状態</th></tr></thead>'+
     '<tbody data-rows></tbody></table></div><nav><button data-prev>前へ</button> <button data-next>次へ</button></nav></section>'+
     '<section><h3>選択要素</h3><pre data-detail style="white-space:pre-wrap;overflow-wrap:anywhere"></pre><div data-requirements></div>'+
+    '<h3>観点別の処理と承認</h3><p data-obligation-summary role="status"></p>'+
+    '<label>観点 <select data-perspective></select></label><pre data-obligation style="white-space:pre-wrap;overflow-wrap:anywhere"></pre>'+
     '<h3>原文</h3><div data-original style="max-height:30vh;overflow:auto;white-space:pre-wrap"></div></section></div>'
   document.body.append(d)
   const $=s=>d.querySelector(s), sc=$('[data-scope]'), src=$('[data-source]'), layer=$('[data-layer]'), status=$('[data-status]')
   let token='',offset=0,next=null,serial=0,abort,selectionSerial=0,pendingEntry=null
   let lookupAbort,lookupSerial=0,lookupOffset=0,lookupNext=null,lookupRef=''
+  let obligationRows=[]
   const node=(tag,text)=>{const e=document.createElement(tag);if(text!=null)e.textContent=String(text);return e}
   function options(select,values){select.replaceChildren();for(const [id,name] of values){const o=node('option',name);o.value=id;select.append(o)}}
+  function showPerspective(){
+    const p=obligationRows.find(x=>x.id===$('[data-perspective]').value)
+    $('[data-obligation]').textContent=p?JSON.stringify(p,null,2):''
+  }
+  $('[data-perspective]').onchange=showPerspective
   async function read(params,signal){
     const q=new URLSearchParams({snapshot:snapshot.snapshotId,...params})
     const res=await request('/api/v1/source-coverage-map?'+q,{signal,headers:{'X-SAEL-Session':snapshot.session||''}})
@@ -73,6 +81,7 @@ export function setupSourceMap(button,{request,snapshot}){
   async function load(reset=false){
     if(reset){token='';offset=0}
     const id=++serial;selectionSerial++;$('[data-original]').replaceChildren();$('[data-detail]').textContent=''
+    obligationRows=[];options($('[data-perspective]'),[]);$('[data-obligation]').textContent='';$('[data-obligation-summary]').textContent=''
     $('[data-requirements]').replaceChildren();abort?.abort();abort=new AbortController()
     status.textContent='取得中…'
     try{
@@ -95,12 +104,23 @@ export function setupSourceMap(button,{request,snapshot}){
         const tr=node('tr'),c=node('td'),b=node('button',r.id);b.type='button'
         b.onclick=async()=>{
           const selected=++selectionSerial, original=$('[data-original]')
+          obligationRows=[];options($('[data-perspective]'),[]);$('[data-obligation]').textContent=''
+          $('[data-obligation-summary]').textContent='観点を取得中…'
           $('[data-detail]').textContent=JSON.stringify(r,null,2);original.textContent='取得中…'
           const links=$('[data-requirements]');links.replaceChildren()
           for(const requirement of r.requirements){
             const link=node('button',requirement+' の関連原文');link.type='button'
             link.onclick=()=>{$('[data-ref]').value=requirement;find(requirement)};links.append(link)
           }
+          read({scope:sc.value,map:token,obligations:r.id},abort.signal).then(data=>{
+            if(selected!==selectionSerial)return
+            if(!data.available){$('[data-obligation-summary]').textContent='対応する観点義務はありません。';return}
+            obligationRows=data.perspectives
+            options($('[data-perspective]'),obligationRows.map(p=>[p.id,p.id+' '+p.name]))
+            $('[data-obligation-summary]').textContent='処理 '+data.processedCount+'/'+data.expectedCount+
+              ' · 承認 '+data.approvedCount+'/'+data.expectedCount+' · '+data.denominatorState
+            showPerspective()
+          }).catch(e=>{if(selected===selectionSerial&&e.name!=='AbortError')$('[data-obligation-summary]').textContent=e.message})
           try{
             const data=await read({scope:sc.value,map:token,entry:r.id},abort.signal)
             if(selected!==selectionSerial)return

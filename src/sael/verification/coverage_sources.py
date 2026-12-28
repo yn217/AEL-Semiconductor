@@ -70,8 +70,12 @@ def describe(root, scope, binding, family, selection):
     if kind in ("documents", "units", "sources"):
         seq = scope[kind if kind != "sources" else "entries"]
         if kind == "sources":
-            seq = [e for e in seq if e.get("processingRole") == "PRIMARY"]
-        token = planner.digest([binding, scope.get("storeVersion"), scope.get("generation"), kind])
+            import source_coverage_ledger as ledger
+            effective = ledger.current_view(scope)["rows"]
+            by_id = {e["entryId"]: e for e in seq}
+            seq = [dict(by_id[r["entryId"]], processingState=r["state"], disposition=r["disposition"],
+                        reviewState=r["review"], requirementRefs=r["requirementRefs"]) for r in effective]
+        token = planner.digest([binding, scope.get("storeVersion"), scope.get("generation"), kind, seq])
         state = "PROVISIONAL" if scope.get("denominatorState") != "FIXED" or scope.get("denominatorIssues") or any(
             u.get("decomposition") != "COMPLETE" for u in scope["units"]) else "FIXED"
         def read(start, limit):
@@ -108,21 +112,7 @@ def describe(root, scope, binding, family, selection):
             state = "PROVISIONAL"
         return dict(token=token, state=state, total=len(seq), blockers=list(scope.get("denominatorIssues") or [])), read
     if kind == "perspectives":
-        import extraction_perspectives as perspectives
-        if selection.get("library", "COMMON") != "COMMON":
-            raise ValueError("only the common perspective library is available")
-        ps = perspectives.active_perspectives(perspectives.common_library())
-        entries = [e for e in scope["entries"] if e.get("processingRole") == "PRIMARY"]
-        token = planner.digest([binding, scope.get("storeVersion"), perspectives.library_digest(perspectives.common_library())])
-        def read(start, limit):
-            out = []
-            for i in range(start, min(start+limit, len(entries)*len(ps))):
-                e, p = entries[i//len(ps)], ps[i % len(ps)]
-                out.append(member(planner.digest([e["entryId"], p["perspectiveId"], p["revision"]]),
-                                  groups=[e["sourceId"], p["perspectiveId"]], refs=[e["entryId"]]))
-            return out
-        return dict(token=token, state="PROVISIONAL", total=len(entries)*len(ps),
-                    blockers=["PERSPECTIVE_RESULT_BINDING_REQUIRED", "IP_PACKS_OUTSIDE_COMMON_POLICY"]), read
+        return perspective_source(root, scope, binding, selection)
     if kind in ("formal", "combination", "sequence", "findings", "graph", "passes", "atomic", "checker", "execution"):
         try:
             return specialized(root, scope, binding, family, kind, selection)
@@ -132,6 +122,93 @@ def describe(root, scope, binding, family, selection):
             return dict(token=planner.digest([binding, family, selection, "unavailable"]), state="UNKNOWN",
                         total=None, blockers=["UPSTREAM_STORE_UNAVAILABLE"]), lambda start, limit: []
     raise ValueError("unsupported source")
+
+
+def perspective_source(root, scope, binding, selection):
+    """Project the selected, revision-bound perspective obligations and stored attempts."""
+    import extraction_perspectives as perspectives
+    import source_coverage_ledger as ledger
+    if selection.get("library", "CURRENT") not in ("CURRENT", "COMMON"):
+        raise ValueError("invalid perspective library")
+    library = perspectives.common_library()
+    key = (scope["coverageScopeId"], scope["generation"])
+    db = None
+    try:
+        db = open_store(root, "perspectives.sqlite3")
+        selected = db.execute("SELECT digest,body FROM selections JOIN libraries USING(scope,generation,digest) "
+                              "WHERE scope=? AND generation=?", key).fetchone()
+    except ValueError as e:
+        if str(e) != "upstream store unavailable":
+            raise
+        selected = None
+    try:
+        if selected and selection.get("library", "CURRENT") != "COMMON":
+            library = json.loads(selected[1])
+            perspectives.validate_library(library)
+            if perspectives.library_digest(library) != selected[0]:
+                raise ValueError("perspective library digest mismatch")
+        digest = perspectives.library_digest(library)
+        ps = perspectives.active_perspectives(library)
+        entries = [r for r in ledger.current_view(scope)["rows"]]
+        by_id = {e["entryId"]: e for e in scope["entries"]}
+        entries = [dict(r, occurrenceId=by_id[r["entryId"]].get("occurrenceId")) for r in entries]
+        version = (0, None)
+        if db:
+            version = db.execute("SELECT COUNT(*),MAX(rowid) FROM results WHERE scope=? AND generation=? AND library=?",
+                                 (*key, digest)).fetchone()
+        token = planner.digest([binding, scope.get("storeVersion"), entries, digest, version])
+        state = "FIXED" if ledger.aggregate(scope)["scope"]["denominatorState"] == "FIXED" else "PROVISIONAL"
+        def read(start, limit):
+            connection = None
+            try:
+                if db is not None:
+                    connection = open_store(root, "perspectives.sqlite3")
+                    connection.execute("BEGIN")
+                    current_version = connection.execute(
+                        "SELECT COUNT(*),MAX(rowid) FROM results WHERE scope=? AND generation=? AND library=?",
+                        (*key, digest)).fetchone()
+                    if current_version != version:
+                        raise ValueError("perspective results changed; rebuild snapshot")
+                results = {}
+                if connection and ps and start < len(entries) * len(ps) and limit:
+                    first = start // len(ps)
+                    last = min(len(entries), (start + limit - 1) // len(ps) + 1)
+                    ids = [e["occurrenceId"] for e in entries[first:last] if e["occurrenceId"]]
+                    for pos in range(0, len(ids), 400):
+                        batch = ids[pos:pos+400]
+                        marks = ",".join("?" for _ in batch)
+                        query = f"""SELECT r.occurrence,r.perspective,r.revision,r.body FROM results r JOIN
+                            (SELECT occurrence,perspective,revision,MAX(attempt) AS attempt FROM results
+                             WHERE scope=? AND generation=? AND library=? AND occurrence IN ({marks})
+                             GROUP BY occurrence,perspective,revision) latest
+                            USING(occurrence,perspective,revision,attempt)
+                            WHERE r.scope=? AND r.generation=? AND r.library=?"""
+                        for occurrence, pid, revision, body in connection.execute(query, (*key, digest, *batch, *key, digest)):
+                            results[(occurrence, pid, revision)] = json.loads(body)
+                out = []
+                for i in range(start, min(start + limit, len(entries) * len(ps))):
+                    e, p = entries[i // len(ps)], ps[i % len(ps)]
+                    result = results.get((e["occurrenceId"], p["perspectiveId"], p["revision"]), {})
+                    complete = result.get("processingState") == "COMPLETE" and not result.get("truncated")
+                    approved = complete and result.get("reviewState") == "APPROVED"
+                    disposition = result.get("disposition", "UNKNOWN")
+                    out.append(member(planner.digest([e["entryId"], p["perspectiveId"], p["revision"]]),
+                        processed=complete, approved=approved,
+                        defined=complete and (disposition == "EXTRACTED" or approved and disposition == "NO_REQUIREMENT"),
+                        excluded=approved and disposition == "NOT_APPLICABLE" and bool(result.get("reason")),
+                        groups=[e["sourceId"], e["unitRef"], p["perspectiveId"]],
+                        refs=[e["entryId"], p["perspectiveId"]],
+                        states=dict(processing="COMPLETE" if complete else "PENDING", semantic=disposition,
+                                    review=result.get("reviewState", "PENDING"), reachability="UNTESTED", execution="NOT_RUN")))
+                return out
+            finally:
+                if connection:
+                    connection.close()
+        return dict(token=token, state=state, total=len(entries)*len(ps),
+                    blockers=list(scope.get("denominatorIssues") or [])), read
+    finally:
+        if db:
+            db.close()
 
 
 def specialized(root, scope, binding, family, kind, selection):

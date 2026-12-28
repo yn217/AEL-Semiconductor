@@ -8,6 +8,20 @@ import coverage_workbench as wb
 from coverage_sources import member
 
 
+def bind_fixture(scope):
+    scope.setdefault("projectId", "project")
+    scope.update(inventoryDigest="inventory", decompositionDigest="decomposition", policyVersion="policy")
+    for document in scope["documents"]:
+        document.setdefault("registration", "REGISTERED")
+    for unit in scope["units"]:
+        unit.setdefault("kind", "page")
+    for entry in scope["entries"]:
+        entry.setdefault("processingState", "PENDING")
+        if entry.get("processingState") == "COMPLETE":
+            entry.setdefault("attemptRefs", ["attempt-" + entry["entryId"]])
+    return scope
+
+
 class CoverageWorkbenchTests(unittest.TestCase):
     def test_historical_comparison_is_scope_bound(self):
         scope = dict(coverageScopeId="scope", projectId="project", snapshotId="old", profileId="p",
@@ -15,13 +29,15 @@ class CoverageWorkbenchTests(unittest.TestCase):
             documents=[dict(sourceId="d", revisionId="r", sha256="h")],
             units=[dict(unitRef="d:1", sourceId="d", decomposition="COMPLETE")],
             entries=[dict(entryId="e", sourceId="d", unitRef="d:1", processingRole="PRIMARY")])
+        bind_fixture(scope)
         with tempfile.TemporaryDirectory() as tmp:
             Path(tmp, ".sael", "coverage").mkdir(parents=True)
             call = lambda op, **p: wb.action(tmp, scope, op, "user", "reason", p)
             old = call("coverage-start", family="COV-003", axis="PROCESSED")["snapshotId"]
             call("coverage-advance", snapshotId=old)
             scope["snapshotId"] = "new"
-            scope["entries"].append(dict(entryId="e2", sourceId="d", unitRef="d:1", processingRole="PRIMARY"))
+            scope["entries"].append(dict(entryId="e2", sourceId="d", unitRef="d:1", processingRole="PRIMARY",
+                                         processingState="PENDING"))
             new = call("coverage-start", family="COV-003", axis="PROCESSED")["snapshotId"]
             call("coverage-advance", snapshotId=new)
             history = call("coverage-history")["snapshots"]
@@ -36,6 +52,7 @@ class CoverageWorkbenchTests(unittest.TestCase):
             denominatorState="FIXED", documents=[dict(sourceId="d", revisionId="r", sha256="h")],
             units=[dict(unitRef="d:1", sourceId="d", decomposition="COMPLETE")],
             entries=[dict(entryId="e", sourceId="d", unitRef="d:1", processingRole="PRIMARY", processingState="PENDING")])
+        bind_fixture(scope)
         with tempfile.TemporaryDirectory() as tmp:
             folder = Path(tmp, ".sael", "coverage")
             folder.mkdir(parents=True)
@@ -48,7 +65,8 @@ class CoverageWorkbenchTests(unittest.TestCase):
             sid = call("coverage-start", family="COV-003", axis="PROCESSED")["snapshotId"]
             call("coverage-advance", snapshotId=sid)
             scope["storeVersion"] = 2
-            scope["entries"][0].update(processingState="COMPLETE", inputDigest="x", resultInputDigest="x")
+            scope["entries"][0].update(processingState="COMPLETE", inputDigest="x", resultInputDigest="x",
+                                       attemptRefs=["attempt-e"])
             refreshed = call("coverage-refresh", snapshotId=sid)
             self.assertEqual(refreshed["stats"]["numerator"], 1)
             self.assertTrue(call("coverage-verify", snapshotId=refreshed["snapshotId"])["matches"])
@@ -62,6 +80,7 @@ class CoverageWorkbenchTests(unittest.TestCase):
             entries=[dict(entryId="e1", sourceId="d", unitRef="d:1", processingRole="PRIMARY",
                           processingState="COMPLETE", inputDigest="x", resultInputDigest="x", reviewState="PENDING"),
                      dict(entryId="e2", sourceId="d", unitRef="d:1", processingRole="PRIMARY", processingState="PARTIAL")])
+        bind_fixture(scope)
         with tempfile.TemporaryDirectory() as tmp:
             Path(tmp, ".sael", "coverage").mkdir(parents=True)
             call = lambda op, **p: wb.action(tmp, scope, op, "user", "reason", p)

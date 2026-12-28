@@ -116,8 +116,8 @@ def refresh_entries(db, root, scope, binding, sid, snap):
         changed = {entry for _, _, entry in events}
     finally:
         source.close()
-    positions = {e["entryId"]: i for i, e in enumerate(
-        e for e in scope["entries"] if e.get("processingRole") == "PRIMARY") if e["entryId"] in changed}
+    from source_coverage_ledger import current_view
+    positions = {e["entryId"]: i for i, e in enumerate(current_view(scope)["rows"]) if e["entryId"] in changed}
     if set(positions) != changed:
         raise ValueError("entry membership changed")
     db.execute("BEGIN IMMEDIATE")

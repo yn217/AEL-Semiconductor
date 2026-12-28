@@ -92,6 +92,69 @@ def source_element(scope, token, entry_id):
     return row, doc
 
 
+def obligations(root, scope, token, entry_id):
+    """Read the selected occurrence's current perspective obligations without creating work."""
+    import json
+    import sqlite3
+    import extraction_perspectives as model
+    from security_confidentiality import check_relative_path
+    from source_coverage_ledger import aggregate
+
+    row, _ = source_element(scope, token, entry_id)
+    entry = next((e for e in scope["entries"] if e["entryId"] == entry_id
+                  and e.get("processingRole") == "PRIMARY"), None)
+    if not entry or not entry.get("occurrenceId"):
+        return dict(mapSnapshotId=token, entryId=entry_id, available=False, reason="NO_PRIMARY_OCCURRENCE")
+    library = model.common_library()
+    db = None
+    results = {}
+    version = (0, None)
+    path = check_relative_path(root, ".sael/coverage/perspectives.sqlite3")
+    for suffix in ("-wal", "-shm", "-journal"):
+        check_relative_path(root, ".sael/coverage/perspectives.sqlite3" + suffix)
+    try:
+        if path.exists():
+            db = sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)
+            db.execute("BEGIN")
+            key = (scope["coverageScopeId"], scope["generation"])
+            selected = db.execute("SELECT digest,body FROM selections JOIN libraries USING(scope,generation,digest) "
+                                  "WHERE scope=? AND generation=?", key).fetchone()
+            if selected:
+                library = json.loads(selected[1])
+                model.validate_library(library)
+                if model.library_digest(library) != selected[0]:
+                    raise ValueError("perspective library changed")
+            digest = model.library_digest(library)
+            version = db.execute("SELECT COUNT(*),MAX(rowid) FROM results WHERE scope=? AND generation=? AND library=?",
+                                 (*key, digest)).fetchone()
+            query = """SELECT r.perspective,r.revision,r.body FROM results r JOIN
+                (SELECT perspective,revision,MAX(attempt) AS attempt FROM results
+                 WHERE scope=? AND generation=? AND library=? AND occurrence=?
+                 GROUP BY perspective,revision) latest USING(perspective,revision,attempt)
+                WHERE r.scope=? AND r.generation=? AND r.library=? AND r.occurrence=?"""
+            occurrence = entry["occurrenceId"]
+            for pid, revision, body in db.execute(query, (*key, digest, occurrence, *key, digest, occurrence)):
+                results[(pid, revision)] = json.loads(body)
+    finally:
+        if db:
+            db.close()
+    perspectives = []
+    for p in model.active_perspectives(library):
+        result = results.get((p["perspectiveId"], p["revision"]))
+        perspectives.append(dict(id=p["perspectiveId"], revision=p["revision"], name=p["name"],
+                                 question=p["question"], result=result))
+    processed = sum(bool(p["result"] and p["result"].get("processingState") == "COMPLETE"
+                         and not p["result"].get("truncated")) for p in perspectives)
+    approved = sum(bool(p["result"] and p["result"].get("processingState") == "COMPLETE"
+                        and not p["result"].get("truncated") and p["result"].get("reviewState") == "APPROVED")
+                   for p in perspectives)
+    return dict(mapSnapshotId=token, entryId=row["id"], occurrenceId=entry["occurrenceId"], available=True,
+                perspectiveSnapshotId=planner.digest([token, model.library_digest(library), version]),
+                denominatorState=aggregate(scope)["scope"]["denominatorState"],
+                expectedCount=len(perspectives), processedCount=processed, approvedCount=approved,
+                perspectives=perspectives)
+
+
 def original_pdf(root, scope, token, entry_id):
     import hashlib
     from document_source import MAX_DOCUMENT
