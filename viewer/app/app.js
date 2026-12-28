@@ -1,5 +1,5 @@
 import {applyGrid,setStatus,installDialogFocusRestoration} from '../components/accessibility.mjs'
-import {readWorkspaceMetadata,restoreWorkspaceState,switchWorkspaceTabToCurrent,workspaceStorageKey,createLayoutSaver,splitPaneWidths,sourceTabViewState,sourceTabPosition} from '../state/workspace-layout.mjs'
+import {readWorkspaceMetadata,restoreWorkspaceState,switchWorkspaceTabToCurrent,workspaceStorageKey,createLayoutSaver,splitPaneWidths,sourceTabViewState,sourceTabPosition,workspacePinnedId} from '../state/workspace-layout.mjs'
 import {bindLazyButton,createLazyFeature} from '../services/lazy-action.mjs'
 import {setupSourceDensity} from '../components/source-density.mjs'
 import {createAnchorResolver} from '../features/spec-rtl/anchor-resolver.mjs'
@@ -6819,7 +6819,7 @@ window.addEventListener('pagehide',splitLayout.flushSave)
     if(historyChanged)showSavedHistory()
     const candidate={formatVersion:1,projectId:context.projectId,context,
       paneRatios:[ratio,100-ratio],layoutMode:stacked?'stacked':'split',panes,
-      filters:{rightKind,selectionId:current?.id,follow,pinned:!!pinned},
+      filters:{rightKind,selectionId:current?.id,follow,pinned:!!pinned,...(pinned?{pinnedId:pinned.id}:{})},
       navigatorState:{open:$('navigator-toggle').getAttribute('aria-expanded')==='true',width:workNav?.getWidth()??240},
       drawerState:{open:!$('trace-dock-body').hidden},history:savedHistory,updatedAt:new Date().toISOString()}
     const safe=restoreWorkspaceState(candidate,context,[context.snapshotId]).state
@@ -6884,7 +6884,13 @@ window.addEventListener('pagehide',splitLayout.flushSave)
       try{
         const sameSnapshot=state.context?.snapshotId===context.snapshotId
         const selectionId=sameSnapshot?state.filters?.selectionId:null
+        const pinId=sameSnapshot?workspacePinnedId(state.filters):null
         if(selectionId&&!known.has(selectionId)&&snapshot.windowed)await fetchWindow(selectionId,access.signal)
+        if(pinId&&pinId!==selectionId&&!known.has(pinId)&&snapshot.windowed){
+          try{await fetchWindow(pinId,access.signal)}catch{
+            if(!access.signal.aborted)$('notice').textContent='固定した要求を取得できませんでした。'
+          }
+        }
         if(access.signal.aborted||navigation!==intent)return
         // Choosing the restored item cancels navigation. Release this guard first.
         if(restoreAccessController===access)restoreAccessController=null
@@ -6895,7 +6901,9 @@ window.addEventListener('pagehide',splitLayout.flushSave)
           choose(item)
           if(['rtl','spec','pattern','sva','log','test','evidence','impact'].includes(state.filters?.rightKind))
             rightKind=state.filters.rightKind
-          follow=state.filters?.follow===true;pinned=state.filters?.pinned?item:null
+          follow=state.filters?.follow===true
+          const pin=known.get(pinId)||db.get(pinId)
+          pinned=pin?.kind==='Requirement'?pin:null
           render()
           // Manual tabs restore their source line and relative offset when
           // their content mounts. A second absolute scroll would overwrite it.

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {defaultWorkspaceState,restoreWorkspaceState,switchWorkspaceTabToCurrent,sourceTabViewState,sourceTabPosition}
+import {defaultWorkspaceState,restoreWorkspaceState,switchWorkspaceTabToCurrent,sourceTabViewState,sourceTabPosition,workspacePinnedId}
   from '../viewer/state/workspace-layout.mjs'
 
 const context={projectId:'P1',profileId:'default',snapshotId:'S2'}
@@ -33,4 +33,11 @@ const saved=restoreWorkspaceState({...defaultWorkspaceState('P1'),context,
 assert.deepEqual(sourceTabPosition(saved.state.panes[0].tabs[0].viewState),position)
 assert.deepEqual(sourceTabPosition({cursor:{line:3},scroll:{left:2,top:11}}),{line:3,scroll:[2,11]})
 assert.deepEqual(sourceTabPosition({cursor:{line:0},rowOffset:5}),{line:null,scroll:null})
+// Navigation can change the selection while the comparison remains pinned.
+const pinnedState=restoreWorkspaceState({...defaultWorkspaceState('P1'),context,
+  filters:{selectionId:'REQ-NEW',pinned:true,pinnedId:'REQ-PIN'}},context,['S2']).state
+assert.equal(workspacePinnedId(pinnedState.filters),'REQ-PIN')
+assert.equal(workspacePinnedId({pinned:true,selectionId:'REQ-OLD'}),'REQ-OLD')
+assert.equal(workspacePinnedId({pinned:true,selectionId:'REQ-NEW',pinnedId:'invalid id'}),null)
+assert.equal(workspacePinnedId({pinned:false,pinnedId:'REQ-PIN'}),null)
 console.log('Workspace state restoration: PASS')
