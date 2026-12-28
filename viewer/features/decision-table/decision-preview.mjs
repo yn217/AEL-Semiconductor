@@ -1199,14 +1199,17 @@ export function setupDecisionPreview(button,{request,snapshot}){
   }
   matrixOutput.onchange=()=>page(0n)
   exportCsv.onclick=async()=>{
+    if(draftView.checked&&!draftRevision){status.textContent='保存候補の読み込み後に出力してください。';return}
     exportController?.abort()
     const active=exportController=new AbortController()
     exportCsv.disabled=true;cancelCsv.hidden=false
     const exportFilters=new Map(filters), exportGaps=gapsOnly.checked, exportSearch=search
+    const exportDraft=draftView.checked?draftRevision:null
+    let exportDigest=digest, exportReviewDigest=reviewDigest
     try{
       const fetchPage=async(cursor,batch,gaps)=>{
         const query=new URLSearchParams({snapshot:snapshot.snapshotId,start:String(cursor),size:String(batch)})
-        if(draftView.checked&&draftRevision)query.set('draft',String(draftRevision))
+        if(exportDraft)query.set('draft',String(exportDraft))
         if(exportFilters.size)query.set('filter',JSON.stringify(Object.fromEntries(exportFilters)))
         if(gaps)query.set('gaps','1')
         if(exportSearch)query.set('q',exportSearch)
@@ -1214,10 +1217,10 @@ export function setupDecisionPreview(button,{request,snapshot}){
           signal:active.signal,headers:{'X-SAEL-Session':snapshot.session||''}})
         if(!response.ok)throw Error('CSV 出力用の候補を取得できません。')
         const data=await response.json()
-        if(data.snapshotId!==snapshot.snapshotId||digest&&digest!==data.previewDigest||
-          reviewDigest&&reviewDigest!==data.reviewDigest)
+        if(data.snapshotId!==snapshot.snapshotId||exportDigest&&exportDigest!==data.previewDigest||
+          exportReviewDigest&&exportReviewDigest!==data.reviewDigest)
           throw Error('候補の版が変わりました。閉じて開き直してください。')
-        digest=data.previewDigest
+        exportDigest=data.previewDigest;exportReviewDigest=data.reviewDigest
         return data
       }
       if(typeof window.showSaveFilePicker==='function'){

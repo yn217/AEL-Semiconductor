@@ -1,6 +1,7 @@
 """DT-AT-08 CSV path: save picker, filter maintenance, cancel discard, and fallback in a browser."""
 import csv
 import io
+import os
 from pathlib import Path
 import re
 import shutil
@@ -59,12 +60,18 @@ class DecisionCsvBrowserTest(unittest.TestCase):
         cls.thread.join()
         cls._folder.cleanup()
 
-    def open_dialog(self, init_script):
+    def open_dialog(self, init_script, light=False):
         context = self.browser.new_context(accept_downloads=True)
         self.addCleanup(context.close)
         page = context.new_page()
         page.add_init_script(init_script)
         page.goto(f"http://127.0.0.1:{self.server.server_port}/")
+        if light:
+            menu = page.locator('details:has(#theme)')
+            menu.locator('summary').click()
+            page.locator('#theme').click()
+            if menu.evaluate('el => el.open'):
+                menu.locator('summary').click()
         page.locator("details:has(#decision-preview-open) > summary").click()
         page.locator("#decision-preview-open").click()
         dialog = page.get_by_role("dialog", name="決定表の候補評価")
@@ -116,6 +123,46 @@ class DecisionCsvBrowserTest(unittest.TestCase):
         self.assertFalse(page.evaluate("window.__csv.closed"))
         expect(dialog.locator("[data-export-csv]")).to_be_enabled()
         expect(cancel).to_be_hidden()
+
+    def test_export_keeps_original_version_when_view_changes(self):
+        from sael.core import decision_drafts
+
+        model = self.server.state.versions[0]
+        table, digest = decision_drafts.base(model)
+        table['title'] += ' draft'
+        decision_drafts.save(model, expected_snapshot=model.snapshot_id, expected_digest=digest,
+                             expected_revision=0, table=table, reason='CSV version regression')
+        stub = SAVE_STUB + """
+          window.showSaveFilePicker = () => new Promise(resolve => {
+            window.finishPicker = () => resolve({createWritable: async () => ({
+              write: async chunk => window.__csv.chunks.push(chunk),
+              close: async () => { window.__csv.closed = true; }, abort: async () => {}
+            })});
+          });
+        """
+        for light, original_draft in ((False, False), (True, True)):
+            page, dialog = self.open_dialog(stub, light=light)
+            if original_draft:
+                with page.expect_response(lambda r: '/api/v1/decision-preview?' in r.url and 'draft=' in r.url):
+                    dialog.locator('[data-draft-view]').check()
+                expect(dialog.locator('tbody td button').first).to_be_visible(timeout=30000)
+            dialog.locator('[data-export-csv]').click()
+            page.wait_for_function('typeof window.finishPicker === "function"')
+            with page.expect_response(lambda r: '/api/v1/decision-preview?' in r.url and
+                                      ('draft=' in r.url) != original_draft):
+                dialog.locator('[data-draft-view]').set_checked(not original_draft)
+            expect(dialog.locator('tbody td button').first).to_be_visible(timeout=30000)
+            if os.environ.get('SAEL_CSV_EVIDENCE'):
+                output = ROOT / 'evidence/browser/decision-csv-version'
+                output.mkdir(parents=True, exist_ok=True)
+                page.screenshot(path=str(output / ('light.png' if light else 'dark.png')))
+            requests = []
+            page.on('request', lambda r: requests.append(r.url) if '/api/v1/decision-preview?' in r.url else None)
+            page.evaluate('window.finishPicker()')
+            expect(dialog.locator('[role=status]')).to_contain_text('CSV を出力しました', timeout=60000)
+            self.assertTrue(page.evaluate('() => window.__csv.closed'))
+            self.assertTrue(requests)
+            self.assertTrue(all(('draft=' in url) == original_draft for url in requests), requests)
 
     def test_fallback_without_save_api_downloads_at_most_200_rows(self):
         page, dialog = self.open_dialog(NO_SAVE_API)
