@@ -120,6 +120,7 @@ def synchronizer_stages(text, *, module, source_signal, destination_signal, cloc
     chain = candidates[0]
     spans = [dict(startByte=n.sourceRange.start.offset, endByte=n.sourceRange.end.offset) for n in chain]
     return dict(status="candidate", rtlStages=len(chain), spans=spans,
+                stageSignals=[n.left.identifier.valueText for n in chain],
                 sourceHash=hashlib.sha256(text.encode('utf8')).hexdigest(), module=module,
                 clockSignal=clock_signal, sourceSignal=source_signal, destinationSignal=destination_signal,
                 safety="not_proven")
