@@ -29,7 +29,10 @@ export function createWorkflowDraftStore(storage,context){
       if(data.size>20)data.delete(data.keys().next().value)
       persist();return true
     },
-    delete(id){const removed=data.delete(id);if(removed)persist();return removed}
+    delete(id,expected){
+      if(arguments.length>1&&data.get(id)!==expected)return false
+      const removed=data.delete(id);if(removed)persist();return removed
+    }
   }
 }
 // Navigation uses existing viewer commands. Opening a workspace never records a decision.
@@ -258,10 +261,10 @@ function showTaskContext(number,choose,progress,drafts,workflow,openWorkflow){
   }
   panel.oninput=()=>{if(version!==null)drafts.set(scenario.id,draft())}
   save.onclick=async()=>{
-    const data=draft(),ticket=++request;save.disabled=true
+    const data=draft(),savedDraft=drafts.get(scenario.id),ticket=++request;save.disabled=true
     const fields=[q('[data-state]'),q('[data-note]'),q('[data-refs]'),q('[data-reload]')]
     fields.forEach(el=>el.disabled=true)
-    try{const r=await progress('write',scenario.id,data);drafts.delete(scenario.id)
+    try{const r=await progress('write',scenario.id,data);drafts.delete(scenario.id,savedDraft)
       if(ticket!==request)return
       if(host.contains(panel)){fill(r);status.textContent='記録済み（承認・検証結果とは別）'}
     }catch(e){if(host.contains(panel)){status.textContent=e.message;save.disabled=false

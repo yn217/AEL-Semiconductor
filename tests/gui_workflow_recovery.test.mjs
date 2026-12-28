@@ -54,3 +54,14 @@ test('comparison restoration validates and projects both endpoints',()=>{
   assert.equal(context.restore(saved),false)
   assert.throws(()=>context.compare(endpoint,{...endpoint,domain:'x'.repeat(257)}))
 })
+
+test('a completed save cannot discard a newer draft for the same scenario',()=>{
+  const store=createWorkflowDraftStore(null,{project:'P',profile:'F',snapshot:'S'})
+  const first={version:1,state:'IN_PROGRESS',note:'first',refs:[]}
+  store.set('SC-01',first)
+  const pending=store.get('SC-01')
+  store.set('SC-01',{...first,note:'newer'})
+  assert.equal(store.delete('SC-01',pending),false)
+  assert.equal(store.get('SC-01').note,'newer')
+  assert.equal(store.delete('SC-01',store.get('SC-01')),true)
+})
