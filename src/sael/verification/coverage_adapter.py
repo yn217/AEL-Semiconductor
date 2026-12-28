@@ -9,7 +9,7 @@ kind (e.g. formal) is refused. Coverage hits are not checkpoint results.
 from functional_coverage import aggregate
 
 KIND = "coverage"
-UNCOUNTED_PROVENANCE = ("demo", "synthetic", "not_run")
+UNCOUNTED_PROVENANCE = ("demo", "synthetic", "not_run", "not_implemented")
 
 
 def _scope(scope, run_id, profile_id, snapshot_id, countable):
@@ -23,6 +23,10 @@ def _scope(scope, run_id, profile_id, snapshot_id, countable):
         raise ValueError("bins must be a list of objects with an id")
     if not isinstance(measurements, list) or not all(isinstance(m, dict) for m in measurements):
         raise ValueError("measurements must be a list of objects")
+    if any(not isinstance(m.get("binRef"), str) or not m["binRef"]
+           or m.get("status") is not None and not isinstance(m["status"], str)
+           for m in measurements):
+        raise ValueError("measurements need a binRef and a string status")
     if len({b["id"] for b in bins}) != len(bins):
         raise ValueError("duplicate bin id")
     other_runs = sorted({str(m.get("runId")) for m in measurements if m.get("runId") != run_id})
@@ -53,8 +57,11 @@ def normalize_report(report, snapshot_id, profile_id):
                  and provenance.strip().lower() not in UNCOUNTED_PROVENANCE)
     scopes, rejected, seen = [], [], set()
     for index, entry in enumerate(report.get("scopes") or []):
-        key = (entry.get("definitionDigest"), entry.get("instanceRef")) if isinstance(entry, dict) else None
         try:
+            if not isinstance(entry, dict) or not all(
+                    isinstance(entry.get(k), str) and entry[k] for k in ("definitionDigest", "instanceRef")):
+                raise ValueError("definitionDigest and instanceRef are required")
+            key = (entry["definitionDigest"], entry["instanceRef"])
             if key in seen:
                 raise ValueError("duplicate scope")
             scopes.append(_scope(entry, run_id, profile_id, snapshot_id, countable))
