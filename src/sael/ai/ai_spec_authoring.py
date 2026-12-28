@@ -353,6 +353,21 @@ def advance(completed, stage):
     return list(completed) + [stage]
 
 
+def run_stages(handlers, completed=()):
+    """Run remaining stages strictly in STAGES order; a failure stops the run and keeps the completed prefix."""
+    done = list(completed)
+    while (stage := next_stage(done)) is not None:
+        handler = handlers.get(stage)
+        if handler is None:
+            return {"completed": done, "failedStage": stage, "error": "no handler registered"}
+        try:
+            handler()
+        except Exception as exc:
+            return {"completed": done, "failedStage": stage, "error": str(exc)}
+        done = advance(done, stage)
+    return {"completed": done, "failedStage": None, "error": None}
+
+
 def regenerate(approved, candidates):
     """Approved requirement IDs are never replaced; differing text becomes a baseDigest diff."""
     new, changes = [], []

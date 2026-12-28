@@ -131,6 +131,18 @@ class AuthoringModelTests(unittest.TestCase):
         self.assertEqual(result['state'], 'blocked')
         self.assertIn('scope', result['diagnostics'][-1])
 
+    def test_duplicate_candidate_ids_rejected(self):
+        d = draft()
+        d['requirementCandidates'] = [candidate(), candidate()]
+        self.assertIn('draft.requirementCandidates: duplicate ids', a.validate_chapter_draft(d))
+
+    def test_harness_blocks_source_unit_from_other_profile(self):
+        units = [dict(id='u1', fetched=True, digest='h', snapshotId='s', profileId='other')]
+        drafts = [dict(draft(), id='D-scope', chapterKey='scope', requirementCandidates=[], decisions=[])]
+        result = a.evaluate_harness(plan(), units, drafts, snapshot_id='s', profile_id='default')
+        self.assertEqual(result['state'], 'blocked')
+        self.assertTrue(any('snapshot/profile mismatch' in e for e in result['diagnostics']))
+
     def test_diff_approval_is_bound_to_content_and_base(self):
         diff = dict(id='d', baseDigest='base', changes=['a'])
         approval = dict(diffId='d', baseDigest='base', diffDigest=a.diff_digest(diff),

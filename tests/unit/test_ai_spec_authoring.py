@@ -121,6 +121,43 @@ class AuthoringTest(unittest.TestCase):
         with self.assertRaises(PermissionError):
             a.apply_source_edit("x")
 
+    def test_run_stages_executes_in_order(self):
+        calls = []
+        handlers = {s: (lambda s=s: calls.append(s)) for s in a.STAGES}
+        r = a.run_stages(handlers)
+        self.assertEqual(calls, list(a.STAGES))
+        self.assertEqual((r["completed"], r["failedStage"]), (list(a.STAGES), None))
+
+    def test_run_stages_stops_at_failure_and_resumes_there(self):
+        def boom():
+            raise RuntimeError("source fetch failed")
+        handlers = {s: (lambda: None) for s in a.STAGES}
+        handlers["chapter_generation"] = boom
+        r = a.run_stages(handlers)
+        self.assertEqual(r["completed"], list(a.STAGES[:a.STAGES.index("chapter_generation")]))
+        self.assertEqual((r["failedStage"], r["error"]), ("chapter_generation", "source fetch failed"))
+        handlers["chapter_generation"] = lambda: None
+        resumed = a.run_stages(handlers, r["completed"])
+        self.assertEqual((resumed["completed"], resumed["failedStage"]), (list(a.STAGES), None))
+
+    def test_run_stages_without_handler_is_not_skipped(self):
+        r = a.run_stages({"inventory": lambda: None})
+        self.assertEqual((r["completed"], r["failedStage"], r["error"]),
+                         (["inventory"], "chapter_assignment", "no handler registered"))
+
+    def test_evidence_from_other_snapshot_or_profile_rejected(self):
+        c = {"sourceRefs": ["u1"], "sourceDigests": {"u1": "sha-1"}}
+        index ={"u1": {"digest": "sha-1", "snapshotId": "s", "profileId": "default"}}
+        self.assertEqual(a.check_evidence(c, index, snapshot_id="s", profile_id="default"), [])
+        self.assertTrue(a.check_evidence(c, index, snapshot_id="other", profile_id="default"))
+        self.assertTrue(a.check_evidence(c, index, snapshot_id="s", profile_id="other"))
+
+    def test_approved_id_kept_when_absent_from_candidates(self):
+        ap = {"R1": {"id": "R1", "text": "a"}}
+        r = a.regenerate(ap, [])
+        self.assertEqual(r["approved"], ap)
+        self.assertEqual((r["newCandidates"], r["changeProposals"]), ([], []))
+
     def test_candidates(self):
         self.assertIn("design_proposal_auto_confirmed",
                       a.check_candidate({"origin": "design_proposal", "state": "confirmed"}))
