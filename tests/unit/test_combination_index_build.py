@@ -16,6 +16,26 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 class CombinationIndexBuildTest(unittest.TestCase):
+    def test_same_snapshot_rejects_changed_typed_projection(self):
+        cases = json.loads((ROOT / "tests/contracts/combination-schema-cases.json").read_text("utf8"))["cases"]
+        record = next(c["record"] for c in cases if c["valid"] and c["record"]["kind"] == "OperationDefinition")
+        row = dict(entity_id=record["id"], kind=record["kind"], title=record["title"], revision=record["revision"],
+                   content_digest=digest(record), source_path="fixture.json", json=json.dumps(record))
+        snap = dict(snapshot_id="S", project_id="P", revision="r", dirty=0, profile_id="default",
+                    profile_digest="d", parser_version="1", schema_version=1, created_at="now")
+        with TemporaryDirectory() as folder:
+            live, clean = Path(folder) / "live.db", Path(folder) / "clean.db"
+            index.build_index(live, snap, {"record": [row]})
+            index.build_index(clean, snap, {"record": [row]})
+            self.assertTrue(index.same_logical_content(live, clean))
+            with closing(sqlite3.connect(live)) as db, db:
+                db.execute("DELETE FROM comb_operation")
+            self.assertFalse(index.same_logical_content(live, clean))
+            with self.assertRaisesRegex(index.IndexBuildError, "different content"):
+                index.build_index(live, snap, {"record": [row]})
+            with closing(sqlite3.connect(live)) as db:
+                self.assertEqual(db.execute("SELECT count(*) FROM comb_operation").fetchone()[0], 0)
+
     def test_cli_builds_new_index_without_overwriting(self):
         with TemporaryDirectory() as folder:
             project = Path(folder) / "project"

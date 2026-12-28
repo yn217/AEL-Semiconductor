@@ -18,6 +18,8 @@ M2_DDL_PATH = DDL_PATH.with_name("combination-index-v2.sql")
 USER_VERSION = 1
 TABLES = ("snapshot", "record", "artifact", "anchor", "anchor_span", "trace", "trace_anchor",
           "pattern_checkpoint", "obligation", "checkpoint_obligation", "evidence_result", "diagnostic")
+M2_TABLES = ("comb_record", "comb_table", "comb_case", "comb_case_cell", "comb_operation",
+             "comb_interaction", "comb_occurrence", "comb_pair", "comb_gap")
 
 
 class IndexBuildError(Exception):
@@ -217,7 +219,8 @@ def logical_dump(db_path):
     db = _open_ro(db_path)
     try:
         out = {}
-        for t in TABLES + ("search_fts",):
+        version = db.execute("PRAGMA user_version").fetchone()[0]
+        for t in TABLES + ("search_fts",) + (M2_TABLES if version >= 2 else ()):
             cur = db.execute(f"SELECT * FROM {t}")
             cols = [d[0] for d in cur.description]
             rows = [dict(zip(cols, r)) for r in cur]
@@ -225,7 +228,7 @@ def logical_dump(db_path):
                 for r in rows:
                     r.pop("created_at")
             out[t] = sorted(json.dumps(r, sort_keys=True) for r in rows)
-        out["user_version"] = db.execute("PRAGMA user_version").fetchone()[0]
+        out["user_version"] = version
         return out
     finally:
         db.close()
@@ -234,10 +237,11 @@ def logical_dump(db_path):
 def same_logical_content(left, right):
     """Compare retained snapshots without materializing every row in Python."""
     with closing(_open_ro(left)) as a, closing(_open_ro(right)) as b:
-        if a.execute("PRAGMA user_version").fetchone() != b.execute("PRAGMA user_version").fetchone():
+        version = a.execute("PRAGMA user_version").fetchone()[0]
+        if version != b.execute("PRAGMA user_version").fetchone()[0]:
             return False
         missing = object()
-        for table in TABLES + ("search_fts",):
+        for table in TABLES + ("search_fts",) + (M2_TABLES if version >= 2 else ()):
             columns = [c[0] for c in a.execute(f"SELECT * FROM {table} LIMIT 0").description]
             other = [c[0] for c in b.execute(f"SELECT * FROM {table} LIMIT 0").description]
             if columns != other:
