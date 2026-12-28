@@ -30,11 +30,12 @@ SCENARIOS = {
     "VP-AF-04 read stop, full, resume": ["+WP=5", "+RP=9", "+RMODE=2"],
     "VP-AF-05 write stop, empty, resume": ["+WP=9", "+RP=5", "+WMODE=2"],
     "VP-AF-06 reset mid-fill": ["+WP=6", "+RP=17", "+RMODE=3", "+RST2=1"],
+    "probe write request before w_ready": ["+WP=5", "+RP=13", "+PROBE=1"],
 }
 
 # Recorded baseline digests: a mutation is only meaningful against this RTL and bench.
 RTL_SHA256 = "d53a70e848f2c964d87e10d2cc6da2e8cc766416fb8c787f4a2772b39920daa0"
-TB_SHA256 = "79b6c12bbeed0b9816eb9f90dc3025b88e8ac31fcd90e7d3c75f62012248a9c8"
+TB_SHA256 = "80c16b237d62df393473de5cafdcc3482c01bd44315072fd064093061578de3e"
 
 # name -> (old text, new text, intended requirement, intended domain).
 # Each old text must occur exactly once in the RTL.
@@ -107,6 +108,12 @@ class TraceParserTest(unittest.TestCase):
     def test_accept_while_full_is_failed(self):
         bad = self.GOOD.replace("full=0 accept=1 gray=0", "full=1 accept=1 gray=0")
         self.assertEqual(oracle.evaluate(parse_trace(bad)).verdict(), "fail")
+
+    def test_early_write_request_is_judged_not_environment_violation(self):
+        probe = "EV w t=26 en=1 data=0 ready=0 peerReady=0 full=0 accept=0 gray=0 probe=1\n"
+        self.assertEqual(oracle.evaluate(parse_trace(self.GOOD.replace("EV w t=32", probe + "EV w t=32"))).findings, [])
+        bad = self.GOOD.replace("EV w t=32", probe.replace("accept=0", "accept=1") + "EV w t=32")
+        self.assertIn("fail", [f["status"] for f in oracle.evaluate(parse_trace(bad)).findings])
 
     def test_empty_trace_is_not_a_pass_for_fw_fr(self):
         o = oracle.evaluate(parse_trace(""))
