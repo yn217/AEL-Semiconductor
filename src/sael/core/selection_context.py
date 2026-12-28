@@ -135,9 +135,15 @@ class SelectionStore:
         """source/target={runId, domain, timebase, cycle}. cycles of other clocks are not equal."""
         if "S03" not in self.modes:
             return dict(status="off")
+        if (not isinstance(source, dict) or not isinstance(target, dict)
+                or any(not isinstance(endpoint.get(key), str) or not endpoint[key].strip()
+                       for endpoint in (source, target) for key in ("runId", "domain", "timebase", "phase"))
+                or type(source.get("cycle")) is not int or source["cycle"] < 0):
+            return dict(status="unsupported", reason="invalid-time-endpoint")
         if source["runId"] != target["runId"]:
             return dict(status="unsupported", reason="different-run")
-        if source["domain"] != target["domain"] or source["timebase"] != target["timebase"]:
+        if (source["domain"] != target["domain"] or source["timebase"] != target["timebase"]
+                or source.get("phase") != target.get("phase")):
             if not conversion:
                 return dict(status="unsupported", reason="clock-or-timebase-mismatch")
             # A conversion is an explicit reviewed mapping between these exact endpoints.

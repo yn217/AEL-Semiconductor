@@ -98,12 +98,15 @@ class Sync(unittest.TestCase):
 
     def test_time(self):  # T27, T28
         s = store()
-        a = dict(runId="R", domain="clk_a", timebase="ns", cycle=5)
+        a = dict(runId="R", domain="clk_a", timebase="ns", phase="sample", cycle=5)
         self.assertEqual(s.sync_time(a, a)["status"], "off")
         s.set_modes(["S03"])
         self.assertEqual(s.sync_time(a, a)["cycle"], 5)
         self.assertEqual(s.sync_time(a, dict(a, domain="clk_b"))["reason"], "clock-or-timebase-mismatch")
         self.assertEqual(s.sync_time(a, dict(a, runId="R2"))["reason"], "different-run")
+        self.assertEqual(s.sync_time(a, dict(a, phase="drive"))["status"], "unsupported")
+        self.assertEqual(s.sync_time(a, dict(a, phase=None))["reason"], "invalid-time-endpoint")
+        self.assertEqual(s.sync_time(dict(a, cycle=-1), a)["reason"], "invalid-time-endpoint")
 
     def test_condition(self):  # T29
         s = store()
