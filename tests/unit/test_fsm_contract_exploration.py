@@ -183,10 +183,31 @@ class ExploreTests(unittest.TestCase):
     def test_implicit_hold_keeps_the_state_only_when_stated(self):
         def unlisted_reset(result):
             return next(t for t in of(result, 'state_event') if t['scope'] == dict(state='RUN', event='reset'))
-        held = unlisted_reset(explore_fsm(dict(FSM, holdPolicy='implicit_hold')))
+        held = unlisted_reset(explore_fsm(dict(FSM, holdPolicy='implicit_hold', policyAnchors=['H1'])))
         self.assertEqual(held['aspects']['state'], dict(expected='RUN', basis='spec'))
         self.assertEqual(held['aspects']['output'], dict(expected='unknown', basis='not_stated'))
         self.assertEqual(unlisted_reset(explore_fsm(FSM))['aspects']['state']['expected'], 'unknown')
+        unanchored = unlisted_reset(explore_fsm(dict(FSM, holdPolicy='implicit_hold')))
+        self.assertEqual(unanchored['aspects']['state'], dict(expected='unknown', basis='not_stated'))
+
+    def test_output_and_resource_are_check_units_apart_from_state(self):
+        f = deepcopy(FSM)
+        f['transitions'][0]['actions'] = ['cnt=1']
+        r = explore_fsm(f)
+        abort = next(t for t in of(r, 'state_event') if t['scope'] == dict(state='RUN', event='abort'))
+        units = {u['aspect']: u for u in abort['checkUnits']}
+        self.assertEqual(units['output'], dict(aspect='output', expected='busy=0', basis='spec', obligationRefs=[],
+                                               gap='no_09_obligation_for_aspect'))
+        self.assertIsNone(units['state']['gap'])
+        self.assertTrue(units['state']['obligationRefs'])
+        start = next(t for t in of(r, 'state_event') if t['scope'] == dict(state='IDLE', event='start'))
+        resource = next(u for u in start['checkUnits'] if u['aspect'] == 'resource')
+        self.assertEqual((resource['expected'], resource['gap']), (['cnt=1'], None))
+        self.assertTrue(resource['obligationRefs'])
+        reg = register_fsm_candidates(r['targets'], None)['registered']
+        self.assertEqual(next(x for x in reg if x['id'] == start['id'])['checkUnits'], start['checkUnits'])
+        rows, _ = fsm_candidate_rows('T33', None, reg)
+        self.assertEqual(next(x for x in rows if x['candidateId'] == start['id'])['checkUnits'], start['checkUnits'])
 
     def test_actions_are_judged_as_resource_apart_from_state(self):
         f = deepcopy(FSM)
