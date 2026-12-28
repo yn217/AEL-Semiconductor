@@ -182,7 +182,7 @@ export function setupCodeViewer(button,{request,snapshot,files,currentSnapshot=(
   const foldWindows=new WeakMap(),folded=new Map(),history=[]
   let historyIndex=-1,foldEnabled=false,foldRequest=null,searchRequest=null,searchCursor=null,searchTerm='',searchTarget=null
   let active=null,definitionRequest=null,pendingReveal=false,pendingAnchor=null,paintedData=null
-  let anchorRequest=null,anchorPages=[0]
+  let anchorRequest=null,anchorPages=[0],candidateRequest=null,extraAnchor=null
   const updateAnchorPages=()=>{
     const next=st.data?.anchorNext
     q('[data-anchor-pages]').hidden=anchorPages.length===1&&next==null
@@ -203,7 +203,7 @@ export function setupCodeViewer(button,{request,snapshot,files,currentSnapshot=(
       if(controller.signal.aborted||st.data!==data||!acceptViewerResponse(page,data.snapshotId,data.artifact,data.profileId).ok||page.version!==data.version)return false
       if(direction>0)anchorPages.push(cursor);else anchorPages.pop()
       data.anchors=page.anchors;data.anchorNext=page.anchorNext
-      st.selectedAnchor=null;updateAnchorPages();paint();showLocation()
+      st.selectedAnchor=null;extraAnchor=null;updateAnchorPages();paint();showLocation()
       if(selectEdge&&anchors().length)selectAnchor(anchors()[direction>0?0:anchors().length-1].id)
       return true
     }catch(error){if(error.name!=='AbortError')status.textContent=error.message;return false}
@@ -252,7 +252,10 @@ export function setupCodeViewer(button,{request,snapshot,files,currentSnapshot=(
     if(data?.truncated?.includes(line)&&column>Array.from(data.lines[line-data.window.first]||'').length)
       showColumns(line,Math.max(1,column-24))
   }
-  const anchors=()=>Array.isArray(st.data?.anchors)?st.data.anchors:[]
+  const anchors=()=>{
+    const rows=Array.isArray(st.data?.anchors)?st.data.anchors:[]
+    return extraAnchor&&!rows.some(a=>a.id===extraAnchor.id)?[...rows,extraAnchor]:rows
+  }
   const showLocation=()=>renderLocationBar(document,location,sourceLocationBarModel(st.cursor,anchors(),st.selectedAnchor))
   const showToolbar=(state,data=st.data)=>renderToolbar(document,toolbar,codeToolbarModel({
     kind:data?.kind,file:data?.file,version:data?.version,profile:data?.profileId??profileId,scope:data?.scope,level:data?.level,state}))
@@ -282,7 +285,7 @@ export function setupCodeViewer(button,{request,snapshot,files,currentSnapshot=(
     if(!same){searchRequest?.abort();searchCursor=null;results.replaceChildren();nextSearch.disabled=true}
     if(recordHistory)remember(target)
     select.value=target.artifactRef;st.mode='full';focusBox.hidden=true
-    st.cursor={line:target.line,column:target.column||1};st.selectedAnchor=null
+    st.cursor={line:target.line,column:target.column||1};st.selectedAnchor=null;extraAnchor=null
     if(same&&target.line>=data.window.first&&target.line<=data.window.last){
       if(unfold(target))paint()
       showLocation()
@@ -297,7 +300,8 @@ export function setupCodeViewer(button,{request,snapshot,files,currentSnapshot=(
     }
     return true
   }
-  const selectAnchor=id=>{
+  const selectAnchor=(id,provided=null)=>{
+    if(provided)extraAnchor=provided
     const a=anchors().find(x=>x.id===id)
     if(!a)return
     st.selectedAnchor=id;st.cursor={line:a.span.startLine,column:a.span.startColumn}
@@ -310,17 +314,42 @@ export function setupCodeViewer(button,{request,snapshot,files,currentSnapshot=(
     record({op:'anchor',id})
   }
   const showCandidates=(line,column=null,selection=null)=>{
-    const hits=selection?overlappingAnchors(anchors(),selection).anchors:anchors().filter(a=>a.startLine<=line&&a.endLine>=line)
     popupHost.replaceChildren();popupHost.hidden=false
-    if(column&&st.data?.kind==='RTL'){
+    candidateRequest?.abort()
+    const addTrace=()=>{if(column&&st.data?.kind==='RTL'){
       const data=st.data,trace=add(document,popupHost,'button','比較画面で追跡')
       trace.onclick=()=>{dialog.close();window.dispatchEvent(new CustomEvent('sael:source-trace',
         {detail:{artifact:data.artifact,hash:data.version,line,column,endColumn:column+1}}))}
-    }
-    if(!hits.length){add(document,popupHost,'p',`${UNKNOWN}: 関連アンカーなし`);return}
-    for(const a of hits){const b=add(document,popupHost,'button',`${a.id} / ${a.state} / ${a.role??UNKNOWN}`)
+    }}
+    const renderHits=(rows,provided=false)=>{
+      const hits=selection?overlappingAnchors(rows,selection).anchors:rows.filter(a=>a.startLine<=line&&a.endLine>=line)
+      if(!hits.length)add(document,popupHost,'p',provided?'この範囲の候補はありません。':`${UNKNOWN}: 関連アンカーなし`)
+      for(const a of hits){const b=add(document,popupHost,'button',`${a.id} / ${a.state} / ${a.role??UNKNOWN}`)
       b.title=(a.traceIds||[]).join(', ')||UNKNOWN
-      b.onclick=()=>{popupHost.hidden=true;selectAnchor(a.id)}}
+        b.onclick=()=>{popupHost.hidden=true;candidateRequest?.abort();selectAnchor(a.id,provided?a:null)}
+      }
+    }
+    if(st.data?.anchorNext==null&&anchorPages.length===1){addTrace();renderHits(anchors());return}
+    // The displayed anchor page may omit candidates on the clicked line.
+    // Query that line directly and page the results independently.
+    const data=st.data, last=selection?.endLine??line, size=Math.min(192,last-line+1)
+    const loadCandidates=async(cursor=0)=>{
+      candidateRequest?.abort()
+      const controller=candidateRequest=new AbortController()
+      popupHost.replaceChildren();add(document,popupHost,'p','関連アンカーを取得中…')
+      try{
+        const query=new URLSearchParams({first:String(line),size:String(size),anchorCursor:String(cursor)})
+        const response=await request(`/api/code-viewer/${data.snapshotId}/${data.artifact}?${query}`,{signal:controller.signal})
+        if(!response.ok)throw Error('関連アンカーを取得できません。')
+        const page=await response.json()
+        if(controller.signal.aborted||st.data!==data||popupHost.hidden||!acceptViewerResponse(page,data.snapshotId,data.artifact,data.profileId).ok||page.version!==data.version)return
+        popupHost.replaceChildren();addTrace();renderHits(page.anchors||[],true)
+        if(last-line+1>size)add(document,popupHost,'p','選択範囲の先頭192行までを表示しています。')
+        if(page.anchorNext!=null){const more=add(document,popupHost,'button','次の候補')
+          more.onclick=()=>loadCandidates(page.anchorNext)}
+      }catch(error){if(error.name!=='AbortError')popupHost.textContent=error.message}
+    }
+    void loadCandidates()
   }
   body.addEventListener('pointerup',()=>queueMicrotask(()=>{
     const selection=window.getSelection()
@@ -509,7 +538,7 @@ export function setupCodeViewer(button,{request,snapshot,files,currentSnapshot=(
   }
   const load=async()=>{
     closeColumns()
-    anchorRequest?.abort();anchorPages=[0]
+    anchorRequest?.abort();candidateRequest?.abort();anchorPages=[0];extraAnchor=null
     const searchControls=q('[data-cv-search]').querySelectorAll('input,button:not([data-cv-search-next])')
     nextSearch.disabled=true
     for(const control of searchControls)control.disabled=true
@@ -680,7 +709,7 @@ export function setupCodeViewer(button,{request,snapshot,files,currentSnapshot=(
     if(!sourceJumpMatchesArtifact(d,list.find(f=>f.id===d?.artifact)))return
     if(d?.span)reveal({artifactRef:d.artifact,line:d.span.startLine,column:d.span.startColumn})
   })
-  dialog.addEventListener('close',()=>{active?.abort();foldRequest?.abort();searchRequest?.abort();definitionRequest?.abort();anchorRequest?.abort();closeColumns()})
+  dialog.addEventListener('close',()=>{active?.abort();foldRequest?.abort();searchRequest?.abort();definitionRequest?.abort();anchorRequest?.abort();candidateRequest?.abort();closeColumns()})
   button.onclick=()=>{dialog.showModal();load()}
   return reveal
 }
