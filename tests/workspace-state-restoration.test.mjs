@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {defaultWorkspaceState,restoreWorkspaceState,switchWorkspaceTabToCurrent}
+import {defaultWorkspaceState,restoreWorkspaceState,switchWorkspaceTabToCurrent,sourceTabViewState,sourceTabPosition}
   from '../viewer/state/workspace-layout.mjs'
 
 const context={projectId:'P1',profileId:'default',snapshotId:'S2'}
@@ -24,4 +24,13 @@ assert.deepEqual(switchWorkspaceTabToCurrent(state.panes[0].tabs[0],context,true
 assert.equal(restoreWorkspaceState(raw,{...context,projectId:'P2'},['S2']).diagnostics[0].code,'project-mismatch')
 assert.equal(restoreWorkspaceState(raw,{...context,profileId:'other'},['S2']).diagnostics[0].code,'profile-mismatch')
 assert.deepEqual(restoreWorkspaceState({...raw,paneRatios:[10,10]},context,['S2']).state.paneRatios,[45,55])
+// A partially clipped source row has a negative offset. Preserve it through
+// the same serialization and validation path used by the workbench.
+const position={line:120,scroll:[42,-7.5]}
+const tabView=sourceTabViewState(position.line,position.scroll)
+const saved=restoreWorkspaceState({...defaultWorkspaceState('P1'),context,
+  panes:[{id:'left',activeTab:'A1',tabs:[{id:'A1',snapshotId:'S2',viewState:tabView}]}]},context,['S2'])
+assert.deepEqual(sourceTabPosition(saved.state.panes[0].tabs[0].viewState),position)
+assert.deepEqual(sourceTabPosition({cursor:{line:3},scroll:{left:2,top:11}}),{line:3,scroll:[2,11]})
+assert.deepEqual(sourceTabPosition({cursor:{line:0},rowOffset:5}),{line:null,scroll:null})
 console.log('Workspace state restoration: PASS')

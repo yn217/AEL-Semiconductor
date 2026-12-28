@@ -1,5 +1,5 @@
 import {applyGrid,setStatus,installDialogFocusRestoration} from '../components/accessibility.mjs'
-import {readWorkspaceMetadata,restoreWorkspaceState,switchWorkspaceTabToCurrent,workspaceStorageKey,createLayoutSaver,splitPaneWidths} from '../state/workspace-layout.mjs'
+import {readWorkspaceMetadata,restoreWorkspaceState,switchWorkspaceTabToCurrent,workspaceStorageKey,createLayoutSaver,splitPaneWidths,sourceTabViewState,sourceTabPosition} from '../state/workspace-layout.mjs'
 import {bindLazyButton,createLazyFeature} from '../services/lazy-action.mjs'
 import {setupSourceDensity} from '../components/source-density.mjs'
 import {createAnchorResolver} from '../features/spec-rtl/anchor-resolver.mjs'
@@ -6797,8 +6797,7 @@ window.addEventListener('pagehide',splitLayout.flushSave)
     let tabSnapshot=context.snapshotId,profile=context.profileId
     try{const scope=JSON.parse(tab.id);tabSnapshot=scope[0];profile=scope[1]}catch{}
     return {id:tab.file.id,snapshotId:tabSnapshot,profileId:profile,
-      viewState:{cursor:{line:tab.line||0},scroll:{left:Math.max(0,tab.scroll?.[0]||0),
-        top:Math.max(0,tab.scroll?.[1]||0)}}}
+      viewState:sourceTabViewState(tab.line,tab.scroll)}
   }
   document.documentElement.dataset.snapshotId=context.snapshotId
   document.documentElement.dataset.workspaceState=stored.status
@@ -6846,9 +6845,9 @@ window.addEventListener('pagehide',splitLayout.flushSave)
       for(const tab of pane.tabs||[]){
         const file=files.find(f=>f.id===tab.id)
         if(tab.status!=='ready'||!file){missing.push({i,tab,file});continue}
-        const v=tab.viewState||{},id=JSON.stringify([context.snapshotId,context.profileId,file.id])
+        const position=sourceTabPosition(tab.viewState),id=JSON.stringify([context.snapshotId,context.profileId,file.id])
         ready.push({id,file:{id:file.id,path:file.path,hash:file.hash,artifactKind:file.artifactKind,lines:file.lines},
-          line:v.cursor?.line||null,scroll:[v.scroll?.left||0,v.scroll?.top||0]})
+          ...position})
       }
       const active=ready.find(t=>t.file.id===pane.activeTab)?.id||null
       managers[i].restore({active,tabs:ready,snapshot:context.snapshotId})
@@ -6898,27 +6897,8 @@ window.addEventListener('pagehide',splitLayout.flushSave)
             rightKind=state.filters.rightKind
           follow=state.filters?.follow===true;pinned=state.filters?.pinned?item:null
           render()
-          const scrollIntent=navigation, scrollGuard=new AbortController()
-          for(const event of ['pointerdown','keydown','wheel','touchstart'])
-            $('workspace').addEventListener(event,()=>scrollGuard.abort(),
-              {capture:true,passive:true,signal:scrollGuard.signal})
-          let attempts=0
-          const restoreScroll=()=>{
-            if(scrollGuard.signal.aborted||navigation!==scrollIntent||current?.id!==item.id){scrollGuard.abort();return}
-            let pending=false
-            for(const [i,ids] of [['spec'],['rtl','verification']].entries()){
-              const pane=state.panes[i]
-              const tab=pane?.tabs.find(t=>t.id===pane.activeTab)
-              if(!tab||tab.status!=='ready')continue
-              const id=ids.find(id=>mounted.get(id)?.art===tab.id)
-              if(!id){pending=true;continue}
-              $(id).scrollTop=tab.viewState.scroll?.top||0
-              $(id).scrollLeft=tab.viewState.scroll?.left||0
-            }
-            if(pending&&++attempts<20)setTimeout(restoreScroll,100)
-            else scrollGuard.abort()
-          }
-          setTimeout(restoreScroll,100)
+          // Manual tabs restore their source line and relative offset when
+          // their content mounts. A second absolute scroll would overwrite it.
         }
         if(state.drawerState?.open&&$('trace-dock-body').hidden){
           const toggle=document.querySelector('[data-trace-toggle]')

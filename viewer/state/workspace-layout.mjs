@@ -88,6 +88,9 @@ export function workspaceViewState(view){
   if(!object(view))return {}
   const result={}
   if(identifier(view.anchor))result.anchor=view.anchor
+  // A source row may be partially clipped above its pane. Its offset is
+  // relative to the pane, so negative values are meaningful.
+  if(finite(view.rowOffset))result.rowOffset=view.rowOffset
   for(const key of ['scroll','cursor']){
     const v=view[key]
     if(finite(v)&&v>=0)result[key]=v
@@ -100,6 +103,26 @@ export function workspaceViewState(view){
   else if(typeof view.search==='string')
     result.search=/^[A-Za-z0-9_]{1,16}$/.test(view.search)?view.search:{active:!!view.search}
   return result
+}
+
+// Manual source tabs capture a line and its position relative to the pane.
+// Keep that offset separate from an absolute scrollTop.
+export function sourceTabViewState(line,scroll){
+  const view={}
+  if(Number.isSafeInteger(line)&&line>0)view.cursor={line}
+  if(Array.isArray(scroll)){
+    if(finite(scroll[0])&&scroll[0]>=0)view.scroll={left:scroll[0]}
+    if(finite(scroll[1]))view.rowOffset=scroll[1]
+  }
+  return view
+}
+
+export function sourceTabPosition(view={}){
+  const line=Number.isSafeInteger(view.cursor?.line)&&view.cursor.line>0?view.cursor.line:null
+  // Earlier workspace versions stored the row offset in scroll.top.
+  const offset=finite(view.rowOffset)?view.rowOffset:finite(view.scroll?.top)?view.scroll.top:null
+  const left=finite(view.scroll?.left)&&view.scroll.left>=0?view.scroll.left:0
+  return {line,scroll:line!==null&&offset!==null?[left,offset]:null}
 }
 
 export function defaultWorkspaceState(projectId){
