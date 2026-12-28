@@ -380,9 +380,15 @@ class InventoryPages:
         offsets = self.offsets if disposition is None else self.by_disposition[disposition]
         rows = []
         with self.lock:
+            position = None
             for offset in offsets[start:start + size]:
-                self.file.seek(offset)
-                rows.append(json.loads(self.file.readline()))
+                # Adjacent records can be read through the file buffer. Filtered
+                # pages still seek when a skipped record creates a gap.
+                if offset != position:
+                    self.file.seek(offset)
+                line = self.file.readline()
+                position = offset + len(line)
+                rows.append(json.loads(line))
         return rows, len(offsets)
 
     def close(self):

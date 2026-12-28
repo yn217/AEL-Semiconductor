@@ -1,5 +1,6 @@
 """L11 / REM-041 / EXP-AT-02 / EXP-D02: SourceUnit inventory keeps unprocessed specification units visible."""
 import json
+import copy
 import hashlib
 import tempfile
 import sys
@@ -357,6 +358,28 @@ class IndexedLineWindows(unittest.TestCase):
         finally:
             store.close()
 
+    def test_inventory_pages_stream_adjacent_records_without_reseeking(self):
+        store = si.InventoryPages()
+        self.addCleanup(store.close)
+        for i in range(500):
+            store.append(dict(id=str(i), disposition='extracted' if i % 2 == 0 else 'unprocessed'))
+        class CountSeeks:
+            def __init__(self, stream):
+                self.stream, self.seeks = stream, 0
+            def seek(self, *args):
+                self.seeks += 1
+                return self.stream.seek(*args)
+            def __getattr__(self, key):
+                return getattr(self.stream, key)
+        reader = store.file = CountSeeks(store.file)
+        rows, total = store.page(100, 200)
+        self.assertEqual((total, [r['id'] for r in rows]), (500, list(map(str, range(100, 300)))))
+        self.assertEqual(reader.seeks, 1)
+        reader.seeks = 0
+        rows, total = store.page(0, 10, 'extracted')
+        self.assertEqual((total, [r['id'] for r in rows]), (250, list(map(str, range(0, 20, 2)))))
+        self.assertEqual(reader.seeks, 10)
+
     def test_empty_paged_inventory_is_incomplete(self):
         paged = si.build_paged("ART", [], [])
         try:
@@ -395,6 +418,23 @@ class Route(unittest.TestCase):
             seen += [u["id"] for u in body["data"]["units"]]
         self.assertEqual(len(seen), first["data"]["unitCount"])
         self.assertEqual(len(seen), len(set(seen)))
+
+    def test_inventory_pages_do_not_rescan_all_snapshot_records(self):
+        class CountItems(dict):
+            scans = 0
+
+            def items(self):
+                self.scans += 1
+                return super().items()
+
+        view = View(self.model)
+        view.records = CountItems(view.records)
+        query = dict(self.q, artifact="ART-SPEC", limit="2")
+        code, first = view.get("/api/v1/source-inventory", query)
+        self.assertEqual(code, 200, first)
+        code, second = view.get("/api/v1/source-inventory", dict(query, cursor=first["nextCursor"]))
+        self.assertEqual(code, 200, second)
+        self.assertEqual(view.records.scans, 0)
 
     def test_disposition_filter_preserves_totals_and_cursor_scope(self):
         _, all_units = self.get(artifact="ART-SPEC", limit="500")
@@ -445,8 +485,9 @@ class Route(unittest.TestCase):
         self.assertTrue(body["data"]["complete"])
         self.assertEqual(body["data"]["unavailableArtifacts"], [])
 
-        view = complete_inventory(View(self.model))
-        view.records = dict(view.records, **{"ART-UNREADABLE": {"kind": "Artifact", "artifactKind": "spec"}})
+        model = copy.copy(self.model)
+        model.records = dict(model.records, **{"ART-UNREADABLE": {"kind": "Artifact", "artifactKind": "spec", "title": "Unreadable"}})
+        view = complete_inventory(View(model))
         code, body = view.get("/api/v1/source-inventory", dict(query, snapshot=view.snapshot))
         self.assertEqual(code, 200, body)
         self.assertEqual(body["data"]["unavailableArtifacts"], ["ART-UNREADABLE"])

@@ -50,6 +50,7 @@ class View:
         self.intervals = defaultdict(list)
         self.patterns = defaultdict(list)
         self.matrix = []
+        unavailable_specs = []
         self.reviewed = {r["targetId"] for r in model.by_kind.get("Review", [])}
         self.denied = {d["entityId"] for d in model.diagnostics if d["ruleId"] == "SEC-001"}
         for rid, r in sorted(model.records.items()):
@@ -57,6 +58,8 @@ class View:
             if scope and model.profile not in scope:
                 continue
             self.records[rid] = r
+            if r["kind"] == "Artifact" and r.get("artifactKind") == "spec" and rid not in model.sources:
+                unavailable_specs.append(rid)
             if r["kind"] == "Trace":
                 self.outgoing[r["from"]["id"]].append(r)
                 self.incoming[r["to"]["id"]].append(r)
@@ -72,6 +75,9 @@ class View:
                 s = model.anchor_spans[rid]
                 self.intervals[r["artifact"]].append(
                     ((s["startLine"], s["startColumn"]), (s["endLine"], s["endColumn"]), rid))
+        # Records are visited in ID order. Snapshot publication fixes source
+        # availability, so each inventory page can reuse this small index.
+        self.unavailable_specs = tuple(unavailable_specs)
         self.interval_indexes = {}
         for art, spans in self.intervals.items():
             spans.sort()
@@ -394,8 +400,7 @@ class View:
             built = self._source_inventory(artifact, source)
             disposition = p.get("disposition")
             require(disposition is None or disposition in ("extracted", "partial", "unprocessed"))
-            unavailable = sorted(rid for rid, r in self.records.items()
-                                 if r.get("kind") == "Artifact" and r.get("artifactKind") == "spec" and rid not in m.sources)
+            unavailable = list(self.unavailable_specs)
             units, total = built["pages"].page(offset, limit, disposition)
             units = [{k: v for k, v in unit.items() if k in SOURCE_UNIT_FIELDS} for unit in units]
             if total > offset + limit:
