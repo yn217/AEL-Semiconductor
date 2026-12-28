@@ -38,10 +38,17 @@ def validate_evidence(evidence):
         problems.append("missing artifactRefs")
         return problems
     valid = True
+    seen_refs = set()
     for ref in refs:
-        if not isinstance(ref, dict) or not _text(ref.get("ref")) or ref.get("kind") not in ARTIFACT_KINDS:
+        if (not isinstance(ref, dict) or not _text(ref.get("ref"))
+                or not isinstance(ref.get("kind"), str) or ref["kind"] not in ARTIFACT_KINDS):
             valid = False
             problems.append("artifact needs ref and kind screenshot/json_expectation/execution_log/test_spec")
+        elif ref["ref"] in seen_refs:
+            valid = False
+            problems.append("duplicate artifact reference")
+        else:
+            seen_refs.add(ref["ref"])
     if valid and not any(r["kind"] == "execution_log" for r in refs):
         problems.append("no execution_log artifact; screenshot, JSON expectation and test spec are not execution records")
     return problems
@@ -52,13 +59,28 @@ def _result(gate, status, reason, diagnostics=()):
             "blockingReason": reason, "diagnostics": list(diagnostics)}
 
 
-def evaluate_gate(gate, evidence_by_ref, commit, fixture_digest, approvals=None):
+def evaluate_gate(gate, evidence_by_ref, commit, fixture_digest, approvals=None, *, profile_id=None, snapshot_id=None):
     """Derive a gate status from evidence. Unjudgeable input returns status 'unknown', never pass.
 
     evidence_by_ref: {evidenceRef: AcceptanceEvidence}. approvals: {approvalRef: human approval record}.
     """
     if not isinstance(gate, dict):
         return _result({}, "unknown", "gate is not an object")
+    if not _text(commit) or not _text(fixture_digest):
+        return _result(gate, "unknown", "current commit and fixture digest are required")
+    if profile_id is not None and not _text(profile_id):
+        return _result(gate, "unknown", "current profile is undefined")
+    if snapshot_id is not None and not _text(snapshot_id):
+        return _result(gate, "unknown", "current snapshot is undefined")
+    for key, supplied in (("profileId", profile_id), ("snapshotId", snapshot_id)):
+        if key in gate and (not _text(gate[key]) or supplied is not None and gate[key] != supplied):
+            return _result(gate, "unknown", f"gate {key} does not match current context")
+    profile_id = profile_id or gate.get("profileId")
+    snapshot_id = snapshot_id or gate.get("snapshotId")
+    if not isinstance(evidence_by_ref, dict):
+        return _result(gate, "unknown", "evidence index is not an object")
+    if approvals is not None and not isinstance(approvals, dict):
+        return _result(gate, "unknown", "approval index is not an object")
     missing = [f for f in ("requirementId", "acceptanceId", "devTaskId", "stage") if not _text(gate.get(f))]
     if missing:
         return _result(gate, "unknown", "missing " + ",".join(missing))
@@ -71,15 +93,21 @@ def evaluate_gate(gate, evidence_by_ref, commit, fixture_digest, approvals=None)
     refs_field = gate.get("evidenceRefs")
     if refs_field is not None and (not isinstance(refs_field, list) or any(not isinstance(r, str) for r in refs_field)):
         return _result(gate, "unknown", "evidenceRefs must be a list of strings")
+    if isinstance(refs_field, list) and (any(not r.strip() for r in refs_field)
+                                       or len(set(refs_field)) != len(refs_field)):
+        return _result(gate, "unknown", "evidenceRefs must be unique non-empty strings")
     if gate.get("blockingReason") is not None and not isinstance(gate.get("blockingReason"), str):
         return _result(gate, "unknown", "blockingReason must be a string")
     if declared == "NA" or applicability in ("NA", "not_applicable"):
         approval = (approvals or {}).get(gate.get("naApprovalRef"))
         binding = ("requirementId", "acceptanceId", "devTaskId", "stage")
-        if (declared != "NA" or not identified_human_approval(approval)
+        if (declared != "NA" or applicability not in ("NA", "not_applicable")
+                or not identified_human_approval(approval)
                 or not _text(approval.get("rationale"))
                 or approval.get("commit") != commit or approval.get("fixtureDigest") != fixture_digest
-                or any(approval.get(field) != gate.get(field) for field in binding)):
+                or any(approval.get(field) != gate.get(field) for field in binding)
+                or (profile_id is not None and approval.get("profileId") != profile_id)
+                or (snapshot_id is not None and approval.get("snapshotId") != snapshot_id)):
             return _result(gate, "unknown", "NA requires current, identified human approval and rationale")
         return _result(gate, "NA", None)
     refs = gate.get("evidenceRefs")
@@ -101,6 +129,13 @@ def evaluate_gate(gate, evidence_by_ref, commit, fixture_digest, approvals=None)
     for ref, record in records:
         if record["commit"] != commit or record["fixtureDigest"] != fixture_digest:
             return _result(gate, "stale", f"{ref} was recorded for another commit or fixture", diagnostics)
+        if profile_id is not None and record.get("profileId") != profile_id:
+            return _result(gate, "stale", f"{ref} has a different or unknown profile", diagnostics)
+        if snapshot_id is not None and record.get("snapshotId") != snapshot_id:
+            return _result(gate, "stale", f"{ref} has a different or unknown snapshot", diagnostics)
+        for field in ("requirementId", "acceptanceId", "devTaskId", "stage"):
+            if field in record and record[field] != gate[field]:
+                return _result(gate, "stale", f"{ref} belongs to another {field}", diagnostics)
     if any(r["result"] == "fail" for _, r in records):
         return _result(gate, "fail", "recorded execution failed", diagnostics)
     if diagnostics:
