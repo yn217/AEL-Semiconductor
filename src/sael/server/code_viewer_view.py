@@ -6,6 +6,18 @@ level or trace anchors for a file, so those are reported as unknown instead of b
 KINDS = {"rtl": "RTL", "uvm": "UVM", "test": "UVM", "sva": "SVA"}
 from bisect import bisect_left, bisect_right
 from array import array
+from threading import Lock, RLock
+
+_lock_creation = Lock()
+
+
+def _index_lock(model):
+    # Concurrent viewer requests share the same immutable snapshot index.
+    with _lock_creation:
+        lock = getattr(model, "_code_view_index_lock", None)
+        if lock is None:
+            lock = model._code_view_index_lock = RLock()
+        return lock
 
 
 def _end_tree(rows):
@@ -49,6 +61,11 @@ def read_view(snapshot_id, profile_id, artifact, record, source_hash, total_line
 
 
 def _anchor_index(model, artifact):
+    with _index_lock(model):
+        return _build_anchor_index(model, artifact)
+
+
+def _build_anchor_index(model, artifact):
     """Index validated, current anchors once per immutable snapshot."""
     index = getattr(model, "_code_view_anchor_index", None)
     if index is None:
@@ -110,16 +127,13 @@ def anchor_window_page(model, artifact, source_hash, first, last, cursor=0, limi
     return items, None
 
 
-def anchor_point_page(model, artifact, source_hash, line, column, cursor=0, limit=256):
-    """Page anchors containing one source position without scanning a dense line.
+def _point_index(model, artifact, rows):
+    # Only one request builds a potentially large point index per snapshot.
+    with _index_lock(model):
+        return _build_point_index(model, artifact, rows)
 
-    The point index is built lazily for artifacts where a column is queried.
-    Its cursor uses the same stable row order as the line-window index.
-    """
-    if (type(line) is not int or line < 1 or type(column) is not int or column < 1
-            or type(cursor) is not int or cursor < 0 or type(limit) is not int or not 1 <= limit <= 256):
-        raise ValueError("Invalid anchor point page")
-    rows, _, _ = _anchor_index(model, artifact)
+
+def _build_point_index(model, artifact, rows):
     indexes = getattr(model, "_code_view_point_indexes", None)
     if indexes is None:
         indexes = model._code_view_point_indexes = {}
@@ -149,7 +163,16 @@ def anchor_point_page(model, artifact, source_hash, line, column, cursor=0, limi
         for i in range(size - 1, 0, -1):
             tree[i] = max(tree[2 * i], tree[2 * i + 1])
         index = indexes[artifact] = starts, tree, compact
-    starts, tree, compact = index
+    return index
+
+
+def anchor_point_page(model, artifact, source_hash, line, column, cursor=0, limit=256):
+    """Page anchors containing one position using a lazy snapshot-bound index."""
+    if (type(line) is not int or line < 1 or type(column) is not int or column < 1
+            or type(cursor) is not int or cursor < 0 or type(limit) is not int or not 1 <= limit <= 256):
+        raise ValueError("Invalid anchor point page")
+    rows, _, _ = _anchor_index(model, artifact)
+    starts, tree, compact = _point_index(model, artifact, rows)
     if cursor > len(rows):
         raise ValueError("Invalid anchor cursor")
     point = (line, column)

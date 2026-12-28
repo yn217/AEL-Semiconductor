@@ -1,4 +1,5 @@
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from types import SimpleNamespace
 
 from sael.server.code_viewer_view import _end_tree, anchor_window_page, anchor_point_page
@@ -39,6 +40,15 @@ class CodeViewerAnchorPagesTest(unittest.TestCase):
         model = SimpleNamespace(_code_view_anchor_index={'rtl': (rows, [1], _end_tree(rows))})
         self.assertEqual(anchor_point_page(model, 'rtl', 'h', 1, col+1)[0], rows)
         self.assertEqual(anchor_point_page(model, 'rtl', 'h', 1, col+2), ([], None))
+
+    def test_parallel_point_requests_share_one_snapshot_index(self):
+        rows = [dict(id='A', startLine=1, endLine=1, version='h',
+                     span=dict(startLine=1, startColumn=1, endLine=1, endColumn=4))]
+        model = SimpleNamespace(_code_view_anchor_index={'rtl': (rows, [1], _end_tree(rows))})
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            pages = list(pool.map(lambda _: anchor_point_page(model, 'rtl', 'h', 1, 2), range(50)))
+        self.assertTrue(all(page == (rows, None) for page in pages))
+        self.assertEqual(len(model._code_view_point_indexes), 1)
 
     def test_dense_overlapping_anchors_are_bounded_and_resumable(self):
         rows = [dict(id=f'A{i}', startLine=1, endLine=100, version='h') for i in range(1000)]
