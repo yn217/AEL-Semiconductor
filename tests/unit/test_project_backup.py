@@ -138,6 +138,21 @@ class BackupTest(unittest.TestCase):
         self.assertEqual(decision["verdict"], "not_evaluated")
         self.assertEqual(decision["notEvaluated"], ["a", "review"])
 
+    def test_release_inspects_database_versions_and_backup_evidence(self):
+        a, c = self.tmp / "a.db", self.tmp / "c.db"
+        mkdb(a); mkdb(c)
+        pb.migrate_databases([a, c], ADD_B, 2)
+        report = pb.inspect_migration_release([a, c], 2, required_checks=("review",))
+        self.assertEqual(report["verdict"], "not_evaluated")
+        self.assertEqual(report["databases"][0]["backupVersion"], 1)
+        report = pb.inspect_migration_release([a, c], 2, ("review",), {"review": True})
+        self.assertEqual(report["verdict"], "ready")
+        c.with_name(c.name + ".bak").write_bytes(b"corrupt")
+        report = pb.inspect_migration_release([a, c], 2, ("review",), {"review": True})
+        self.assertEqual(report["verdict"], "blocked")
+        self.assertEqual(report["databases"][1]["issues"][0]["reason"], "backup_digest_mismatch")
+        self.assertEqual(pb.inspect_migration_release([], 2)["verdict"], "not_evaluated")
+
 
 if __name__ == "__main__":
     unittest.main()

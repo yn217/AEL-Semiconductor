@@ -300,3 +300,44 @@ def release_decision(checks, required_checks=()):
                      {k for k, v in checks.items() if v is not True and v is not False})
     verdict = "blocked" if failed else "not_evaluated" if unknown or not checks else "ready"
     return dict(verdict=verdict, failed=failed, notEvaluated=unknown)
+
+
+def inspect_migration_release(paths, target_version, required_checks=(), external_checks=None):
+    """Collect read-only evidence for a specific offline database set.
+
+    External checks remain the caller's responsibility. A ready verdict covers
+    only the supplied required checks and the database checks listed here.
+    """
+    if type(target_version) is not int or target_version < 0:
+        raise BackupError("invalid_target_version")
+    paths = _offline_paths(paths)
+    checks, databases = {}, []
+    for p in paths:
+        entry = {"database": str(p), "schemaVersion": None, "backupVersion": None, "issues": []}
+        for label, candidate in (("current", p), ("backup", p.with_name(p.name + ".bak"))):
+            try:
+                if label == "backup":
+                    checksum = p.with_name(p.name + ".bak.sha256")
+                    if not candidate.is_file() or not checksum.is_file():
+                        raise BackupError("backup_missing")
+                    if sha256(candidate) != checksum.read_text(encoding="ascii").strip():
+                        raise BackupError("backup_digest_mismatch")
+                _check_database(candidate)
+                with closing(sqlite3.connect(candidate.resolve().as_uri() + "?mode=ro", uri=True)) as db:
+                    version = db.execute("PRAGMA user_version").fetchone()[0]
+                entry["schemaVersion" if label == "current" else "backupVersion"] = version
+                if label == "current" and version != target_version:
+                    raise BackupError("target_version_mismatch")
+                if label == "backup" and version > target_version:
+                    raise BackupError("backup_newer_than_target")
+            except (BackupError, OSError, sqlite3.Error, UnicodeError) as exc:
+                entry["issues"].append({"generation": label, "reason": str(exc)})
+        databases.append(entry)
+    checks["databaseSet"] = all(not d["issues"] for d in databases) if databases else None
+    for name, value in (external_checks or {}).items():
+        if name == "databaseSet":
+            raise BackupError("reserved_check:databaseSet")
+        checks[name] = value
+    required = {"databaseSet", *required_checks}
+    return {"targetVersion": target_version, "databases": databases, "checks": checks,
+            "requiredChecks": sorted(required), **release_decision(checks, required)}
