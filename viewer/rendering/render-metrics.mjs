@@ -21,6 +21,27 @@ export function summarizeSamples(values) {
   return {samples:sorted.length,p50Ms:percentile(.5),p95Ms:percentile(.95),p99Ms:percentile(.99),p99SampleSufficient:sorted.length>=100,maxMs:sorted.at(-1)}
 }
 
+// Store durations only. Long-task attribution can include private URLs.
+export function createLongTaskTracker(Observer=globalThis.PerformanceObserver,capacity=1000){
+  const samples=createTrialBuffer(capacity)
+  let observer=null,count=0,totalMs=0
+  if(Observer?.supportedEntryTypes?.includes('longtask')){
+    try{
+      observer=new Observer(list=>{
+        for(const entry of list.getEntries())if(Number.isFinite(entry.duration)&&entry.duration>=0){
+          samples.push(entry.duration);count++;totalMs+=entry.duration
+        }
+      })
+      observer.observe({type:'longtask'})
+    }catch{observer?.disconnect();observer=null}
+  }
+  return {
+    report:()=>({supported:!!observer,count,totalMs,dropped:samples.dropped,distribution:summarizeSamples(samples.values())}),
+    reset(){samples.clear();count=0;totalMs=0},
+    stop(){observer?.disconnect()}
+  }
+}
+
 // A preview alone is insufficient: both panes must have rendered for the
 // same hydrated requirement before reporting interactive startup.
 export function createInitialPaneReadiness(){
@@ -39,6 +60,7 @@ export function createInitialPaneReadiness(){
 // Opt-in measurements use the same paint notifications as the comparison view.
 export function setupRenderMetrics(snapshot,{initialStartup=true,onStop=()=>{}}={}) {
   const lifetime=new AbortController(), listenerOptions={signal:lifetime.signal}
+  const longTasks=createLongTaskTracker()
   const samples={selectionToHighlight:[],selectionToSpec:[],selectionToRtl:[],explicitLinkToRtl:[]}
   const trialBuffer=createTrialBuffer(), operations={}, opens=new Map()
   let cacheMode='unknown'
@@ -176,7 +198,7 @@ export function setupRenderMetrics(snapshot,{initialStartup=true,onStop=()=>{}}=
       buildDigest:dialog.querySelector('[data-build]').value||null,cacheMode:mode,
       environment:{userAgent:navigator.userAgent,logicalCores:navigator.hardwareConcurrency||null,
         viewport:[innerWidth,innerHeight],devicePixelRatio},
-      rawTrials:trials.map(t=>({...t})),droppedTrialCount:trialBuffer.dropped,
+      rawTrials:trials.map(t=>({...t})),droppedTrialCount:trialBuffer.dropped,longTasks:longTasks.report(),
       mode:initialStartup?'navigation':'enabled during session',
       viewport:[innerWidth,innerHeight],devicePixelRatio,
       firstPaneMs:first,interactiveMs,selectionToHighlight:summarizeSamples(samples.selectionToHighlight),selectionToSpec:summarizeSamples(samples.selectionToSpec),
@@ -207,6 +229,7 @@ export function setupRenderMetrics(snapshot,{initialStartup=true,onStop=()=>{}}=
     for(const counts of Object.values(outcomes))for(const key of Object.keys(counts))counts[key]=0
     for(const values of [...Object.values(samples),...Object.values(phases),...Object.values(operations)])values.length=0
     trialBuffer.clear()
+    longTasks.reset()
     refresh()
   }
   function stop(){
@@ -214,6 +237,7 @@ export function setupRenderMetrics(snapshot,{initialStartup=true,onStop=()=>{}}=
     window.dispatchEvent(new Event('sael:metrics-stopped'))
     finishHighlight('stopped');finish('selection','stopped');finish('link','stopped')
     lifetime.abort()
+    longTasks.stop()
     document.documentElement.removeAttribute('data-render-metrics')
     dialog.close()
     dialog.remove()
