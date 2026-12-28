@@ -1,7 +1,7 @@
 const GROUPS = [
   ['remaining','残存義務'], ['committed','確定済み結果'], ['staged','未確定出力'],
   ['attempts','Attempt 履歴'], ['checkpoints','Checkpoint'], ['dependencies','依存 Task'],
-  ['diagnostics','出力診断'], ['conflicts','競合']
+  ['structuredChecks','構造化出力検証'], ['diagnostics','出力診断'], ['conflicts','競合']
 ]
 
 export function ledgerGroups(data={}) {
@@ -18,8 +18,26 @@ export function ledgerDetail(item) {
   if(typeof item==='string')return item
   const fields=['key','digest','attempt_id','checkpoint_id','task_id','worker','generation','lease_gen',
     'state','sequence','committed_count','remaining_count','scope_digest','input_digest',
-    'depends_on','diagnostic_id','kind','existing_digest']
+    'depends_on','diagnostic_id','kind','existing_digest','attempt','certainty','resolution_state']
   return Object.fromEntries(fields.filter(key=>item?.[key]!=null).map(key=>[key,item[key]]))
+}
+
+// Inspect the recorded attempt only. Never display raw output, adapter logs or
+// diagnostic evidence text in the queue summary.
+export function attemptInspection(data,attemptId) {
+  const checks=(data.structuredChecks||[]).filter(c=>c.attempt===attemptId)
+  const diagnostics=(data.diagnostics||[]).filter(d=>d.attempt_id===attemptId)
+  const fields=(obj,keys)=>Object.fromEntries(keys.filter(k=>obj?.[k]!=null).map(k=>[k,obj[k]]))
+  return {attemptId,committed:(data.committed||[]).filter(r=>r.attempt_id===attemptId).length,
+    staged:(data.staged||[]).filter(r=>r.attempt_id===attemptId).length,
+    checks:checks.map(c=>({
+      counts:fields(c.counts,['expected','accepted','quarantined','missing']),
+      semanticReview:c.semanticReview||'UNKNOWN',
+      missing:Array.isArray(c.missing)?c.missing.filter(id=>typeof id==='string'):[],
+      quarantined:(c.quarantined||[]).map(q=>fields(q,['line','layer','code','obligationId'])),
+      diagnostics:(c.diagnostics||[]).map(d=>fields(d,['code','line','obligationId']))
+    })),
+    diagnostics:diagnostics.map(d=>fields(d,['diagnostic_id','kind','certainty','obligation_key','resolution_state']))}
 }
 
 // Read-only view. Staged output and finished attempts never count as committed results.
@@ -64,12 +82,35 @@ export function renderRunLedger(host,data,task,{onSelectAction}={}) {
     const group=groups.find(g=>g.key===select.value)||groups[0]
     const page=ledgerPage(group.items,offset)
     list.replaceChildren();nav.replaceChildren();detail.textContent=''
+    detail._missingNav?.remove();detail._missingNav=null
     for(const item of page.items){
       const label=typeof item==='string'?item:
-        [item.key??item.attempt_id??item.checkpoint_id??item.depends_on??item.diagnostic_id??'記録',
+        [item.key??item.attempt_id??item.attempt??item.checkpoint_id??item.depends_on??item.diagnostic_id??'記録',
           item.state??item.digest??''].filter(Boolean).join(' · ')
       const button=make('button',label)
-      button.onclick=()=>{detail.textContent=JSON.stringify(ledgerDetail(item),null,2)}
+      button.onclick=()=>{
+        const attemptId=item?.attempt_id??item?.attempt
+        if(!attemptId){detail.textContent=JSON.stringify(ledgerDetail(item),null,2);return}
+        const inspection=attemptInspection(data,attemptId)
+        const checks=inspection.checks.map(c=>({...c,missing:c.missing.slice(0,25),
+          quarantined:c.quarantined.slice(0,25),diagnostics:c.diagnostics.slice(0,25),
+          missingTotal:c.missing.length,quarantinedTotal:c.quarantined.length,diagnosticTotal:c.diagnostics.length}))
+        detail.textContent=JSON.stringify({...ledgerDetail(item),inspection:{...inspection,checks,
+          diagnostics:inspection.diagnostics.slice(0,25),diagnosticTotal:inspection.diagnostics.length}},null,2)
+        if(checks.some(c=>c.missingTotal>25)){
+          const nav=make('div'), missing=checks.flatMap((_,i)=>inspection.checks[i].missing)
+          function missingPage(offset=0){
+            const p=ledgerPage(missing,offset),prev=make('button','前へ'),next=make('button','次へ')
+            prev.disabled=p.previous===null;next.disabled=p.next===null
+            prev.onclick=()=>missingPage(p.previous);next.onclick=()=>missingPage(p.next)
+            nav.replaceChildren(make('p','欠落義務 '+(p.start+1)+'–'+(p.start+p.items.length)+' / '+p.total),
+              make('pre',p.items.join('\n')),prev,next)
+          }
+          detail.after(nav);missingPage()
+          // Remove the previous selection's navigation before showing another.
+          detail._missingNav?.remove();detail._missingNav=nav
+        }else{detail._missingNav?.remove();detail._missingNav=null}
+      }
       list.append(button)
     }
     const prev=make('button','前へ'),next=make('button','次へ')

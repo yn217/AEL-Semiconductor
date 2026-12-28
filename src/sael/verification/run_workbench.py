@@ -101,7 +101,7 @@ def page(root, snapshot, profile, task_id):
                     ('counts', 'quarantined', 'diagnostics', 'missing', 'semanticReview', 'adapterLog')}))
         return dict(initialized=True, state=row['state'], plannerStatus=task['status'], shardDigest=dg,
             attempt=row['attempt_id'], generation=row['lease_gen'], worker=row['worker'], expires=row['expires'],
-            remaining=ledger.remaining(task_id), committed=rows('SELECT key,digest FROM results WHERE task_id=?'),
+            remaining=ledger.remaining(task_id), committed=rows('SELECT key,digest,attempt_id FROM results WHERE task_id=?'),
             shardStates={r[0]: r[1] for r in ledger.db.execute('SELECT state,COUNT(*) FROM tasks GROUP BY state')},
             staged=rows('SELECT s.attempt_id,s.key,s.digest FROM staging s JOIN attempts a USING(attempt_id) WHERE a.task_id=?'),
             diagnostics=rows('SELECT * FROM output_diagnostics WHERE task_id=? ORDER BY attempt_id,diagnostic_id') if has_output else [],
