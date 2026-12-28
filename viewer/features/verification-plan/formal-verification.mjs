@@ -312,6 +312,17 @@ export function setupLocalFormal({request,snapshot}){
     const p=model.progress
     $('progress').textContent=p?'SAT/UNSAT 判定済み '+p.decided+'/'+model.total+' · 未判定 '+p.remaining+
       ' · 結果内訳 '+JSON.stringify(p.statuses)+' · 結果承認率は未評価。判定済み件数は証明成功数を示しません。':''
+    const c=model.coverage
+    if(c){
+      const rate=value=>value==null?'割合なし':(value*100).toFixed(1)+'%'
+      $('progress').textContent='登録モデル内の期待義務 '+c.expected+' · 結果記録 '+c.recorded+
+        ' ('+rate(c.recordedRate)+') · 未記録 '+c.notRecorded+' · SAT/UNSAT '+c.decided+
+        ' ('+rate(c.decidedRate)+') · 未判定 '+c.undecided+' · 結果内訳 '+JSON.stringify(c.statuses)+
+        ' · BMC 判定 '+c.boundedDecided+' · モデル承認 '+(c.modelApproved?'済み':'未承認')+
+        ' · 結果承認率・承認済み除外・プロジェクト全体の分母は未評価。証明成功率は未評価。'+
+        (model.engineStale?' · エンジン版が異なるため再確認が必要。':'')+
+        (c.unexpectedOrdinals.length?' · 対象外の記録 '+c.unexpectedOrdinals.length+' 件を集計から除外。':'')
+    }
   }
   async function models(start=0){
     if(!$('scope').value)return

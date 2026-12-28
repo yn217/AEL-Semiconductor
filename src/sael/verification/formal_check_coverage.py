@@ -13,6 +13,34 @@ def _rate(numerator, denominator):
     return numerator / denominator
 
 
+def model_coverage(obligations, recorded, model_approved):
+    """Coverage of one registered model, using its obligation ordinals only.
+
+    Result review and project-wide expected obligations are not provided by the
+    local ledger. Neither can be inferred from model approval or SAT/UNSAT.
+    """
+    expected = {o["id"] for o in obligations}
+    latest, unexpected = {}, set()
+    for ordinal, status in recorded:
+        if type(ordinal) is not int or not 0 <= ordinal < len(obligations):
+            unexpected.add(ordinal)
+            continue
+        latest[obligations[ordinal]["id"]] = status if isinstance(status, str) and status else "UNKNOWN"
+    statuses = {}
+    for status in latest.values():
+        statuses[status] = statuses.get(status, 0) + 1
+    decided = sum(s in ("SAT", "UNSAT") for s in latest.values())
+    bounded = len({o["id"] for o in obligations if o.get("mode") == "BMC"
+                   and latest.get(o["id"]) in ("SAT", "UNSAT")})
+    return dict(scope="registered_model", expected=len(expected), recorded=len(latest),
+                notRecorded=len(expected - latest.keys()), decided=decided,
+                undecided=len(expected) - decided, statuses=statuses, boundedDecided=bounded,
+                recordedRate=_rate(len(latest), len(expected)),
+                decidedRate=_rate(decided, len(expected)), modelApproved=bool(model_approved),
+                resultApproval="NOT_REVIEWED", approvedRate=None, approvedExclusions=None,
+                projectExpected=None, unexpectedOrdinals=sorted(unexpected, key=str))
+
+
 def summarize(expected, results):
     """expected: iterable of obligation ids, or None when the denominator is unknown.
     results: dicts with obligationId, status, scope, and optional modelReview, assumptionReview,

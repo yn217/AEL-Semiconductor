@@ -60,6 +60,10 @@ class FormalGatewayTests(unittest.TestCase):
             self.assertEqual(package["bundleDigest"], wb.digest(package["bundle"]))
             progress = call("obligations", modelDigest=dg)["model"]["progress"]
             self.assertEqual(progress, dict(decided=1, remaining=0, statuses={"SAT": 1}))
+            coverage = call("obligations", modelDigest=dg)["model"]["coverage"]
+            self.assertEqual((coverage["expected"], coverage["recorded"], coverage["decided"]), (1, 1, 1))
+            self.assertTrue(coverage["modelApproved"])
+            self.assertIsNone(coverage["approvedRate"])
             plan = call("sensitivity-preview", modelDigest=dg, index=0, assumptionId="A1")
             self.assertEqual(plan["assumption"]["id"], "A1")
             with self.assertRaises(ValueError):

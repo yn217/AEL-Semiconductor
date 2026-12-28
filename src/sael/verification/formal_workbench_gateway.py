@@ -8,6 +8,7 @@ import formal_workbench as workbench
 from formal_solver import digest
 from reference_workbench import scope_binding
 from security_confidentiality import check_relative_path
+from .formal_check_coverage import model_coverage
 
 
 OPERATIONS = {"formal-evidence-preview", "formal-preview", "formal-save", "formal-approve-preview",
@@ -38,16 +39,18 @@ def _model(db, scope, model_digest):
         raise ValueError("Formal model digest mismatch")
     approval = db.execute("SELECT reviewer,reason FROM approvals WHERE binding=? AND digest=?",
                           (binding, model_digest)).fetchone()
-    rows = db.execute("SELECT json_extract(body,'$.result'),COUNT(*) FROM results WHERE binding=? AND model=? "
-                      "GROUP BY json_extract(body,'$.result')", (binding, model_digest)).fetchall()
-    statuses = {status or "UNKNOWN": count for status, count in rows}
-    count = sum(statuses.values())
-    decided = statuses.get("SAT", 0) + statuses.get("UNSAT", 0)
+    rows = db.execute("SELECT ordinal,json_extract(body,'$.result') FROM results WHERE binding=? AND model=?",
+                      (binding, model_digest)).fetchall()
+    coverage = model_coverage(spec["obligations"], rows, approval is not None)
+    statuses = coverage["statuses"]
+    count = coverage["recorded"]
+    decided = coverage["decided"]
     return spec, dict(modelDigest=model_digest, author=row[1], reason=row[2],
                       engineStale=spec.get("generator") != workbench.VERSION
                           or spec.get("solverVersion") != workbench.solver_version(),
                       approval=dict(reviewer=approval[0], reason=approval[1]) if approval else None,
                       approximation=spec["approximation"], total=len(spec["obligations"]), completed=count,
+                      coverage=coverage,
                       progress=dict(decided=decided, remaining=len(spec["obligations"])-decided, statuses=statuses))
 
 

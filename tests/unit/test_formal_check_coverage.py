@@ -3,7 +3,7 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from formal_check_coverage import summarize
+from formal_check_coverage import summarize, model_coverage
 
 
 def results(**counts):
@@ -14,6 +14,23 @@ def results(**counts):
 
 
 class CoverageTests(unittest.TestCase):
+    def test_registered_model_coverage_keeps_approval_and_bound_separate(self):
+        obligations = [dict(id='A', mode='BMC'), dict(id='B'), dict(id='C')]
+        c = model_coverage(obligations, [(0, 'UNSAT'), (1, 'TIMEOUT'), (8, 'SAT')], True)
+        self.assertEqual((c['expected'], c['recorded'], c['decided'], c['notRecorded']), (3, 2, 1, 1))
+        self.assertEqual(c['boundedDecided'], 1)
+        self.assertEqual(c['unexpectedOrdinals'], [8])
+        self.assertTrue(c['modelApproved'])
+        self.assertEqual(c['resultApproval'], 'NOT_REVIEWED')
+        self.assertIsNone(c['approvedRate'])
+        self.assertIsNone(c['projectExpected'])
+        self.assertIsNone(model_coverage([], [], False)['decidedRate'])
+
+    def test_registered_model_counts_obligations_once(self):
+        c = model_coverage([dict(id='A'), dict(id='B')], [(0, 'TIMEOUT'), (0, 'SAT')], False)
+        self.assertEqual((c['recorded'], c['decided'], c['notRecorded']), (1, 1, 1))
+        self.assertEqual(c['statuses'], {'SAT': 1})
+
     def test_spec_example_1000_obligations(self):
         res = results(sat=300, unsat=500, unknown=60, timeout=40)
         expected = [r['obligationId'] for r in res] + [f'nr-{i}' for i in range(100)]
