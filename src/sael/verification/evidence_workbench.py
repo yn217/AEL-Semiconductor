@@ -55,7 +55,14 @@ def projection(root, snapshot, profile, shard, ledger):
     finally:
         identity.close()
     requirements, links = {}, []
-    for row in ledger.db.execute('SELECT task_id,key,payload FROM results ORDER BY task_id,key'):
+    task_ids = sorted({t['taskId'] for t in shard['plan'].get('tasks', [])})
+    def scoped_results():
+        for start in range(0, len(task_ids), 500):
+            part = task_ids[start:start + 500]
+            marks = ','.join('?' for _ in part)
+            yield from ledger.db.execute('SELECT task_id,key,payload FROM results WHERE task_id IN (' + marks +
+                                         ') ORDER BY task_id,key', part)
+    for row in scoped_results():
         payload = json.loads(row['payload'])
         record = payload.get('outputRecord')
         if not isinstance(record, dict):
@@ -94,7 +101,7 @@ def evaluate(root, snapshot, profile, shard, ledger, review=None, actor=None, ma
     store = EvidenceStore(path) if has_store else None
     try:
         version = store.version() if store else 0
-        old = store.links() if store else []
+        old = store.links_for_requirements(reqs) if store else []
     finally:
         if store:
             store.close()
@@ -143,7 +150,8 @@ def evaluate(root, snapshot, profile, shard, ledger, review=None, actor=None, ma
         doc = manifest['documents'][sec['documentRevisionId']]
         text = doc['occurrenceTexts'][sec['occurrenceId']][sec['start']:sec['end']]
         source_index.append(dict(sec, text=text[:1000], textTruncated=len(text) > 1000))
-    return dict(version=version, links=links, ledger=report, previewDigest=token, diff=diff, sourceIndex=source_index)
+    return dict(version=version, links=links, ledger=report, previewDigest=token, diff=diff, sourceIndex=source_index,
+                scopeLinkIds=[l['linkId'] for l in old])
 
 
 def action(root, snapshot, profile, shard, ledger, operation, actor, reason, payload):
@@ -163,7 +171,8 @@ def action(root, snapshot, profile, shard, ledger, operation, actor, reason, pay
         path = ledger.db.execute('PRAGMA database_list').fetchone()[2]
         store = EvidenceStore(path)
         try:
-            store.commit(result['links'], result['ledger'], actor, reason, result['version'], result['diff']['digest'])
+            store.commit(result['links'], result['ledger'], actor, reason, result['version'], result['diff']['digest'],
+                         scope_link_ids=result['scopeLinkIds'])
         finally:
             store.close()
     return dict(version=result['version'] + int(commit), previewDigest=result['previewDigest'],

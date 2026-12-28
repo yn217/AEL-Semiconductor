@@ -28,7 +28,11 @@ class EvidenceWorkbenchTest(unittest.TestCase):
                     statement='Reset holds', evidence=[dict(occurrenceId='O', quote='Reset holds')])]))
                 ledger.stage_result(attempt, {'K': json.dumps(record)})
                 ledger.commit_result(attempt, gen)
-                shard = dict(plan=dict(scopeId='scope'), occurrenceRefs={'O': dict(status='available',
+                ledger.db.execute('INSERT INTO results VALUES(?,?,?,?,?)', ('OTHER', 'K', 'digest', 'attempt',
+                    json.dumps(dict(outputRecord=dict(requirements=[dict(localDraftId='OTHER', origin='EXPLICIT',
+                        statement='Other shard', evidence=[dict(occurrenceId='O', quote='Write waits')])])))))
+                ledger.db.commit()
+                shard = dict(plan=dict(scopeId='scope', tasks=[dict(taskId='T')]), occurrenceRefs={'O': dict(status='available',
                     version='R', documentId='S', digest='occ')})
                 scope = dict(documents=[dict(revisionId='R', sourceId='S', sha256='doc')])
                 with patch('origin_workbench.current_scope', return_value=([], scope)):
@@ -37,6 +41,8 @@ class EvidenceWorkbenchTest(unittest.TestCase):
                 self.assertEqual(links[0]['locator']['start'], 0)
                 self.assertEqual(links[0]['quote'], 'Reset holds')
                 self.assertIn('/statement', next(iter(reqs.values()))['fields'])
+                self.assertEqual(len(reqs), 1)
+                self.assertEqual(len(links), 1)
                 report = ew.evidence.build_ledger(links, manifest, reqs, sections, denominator_provisional=True)
                 self.assertEqual(report['sections'][0]['status'], 'PARTIALLY_LINKED')
                 self.assertEqual(report['sections'][1]['status'], 'UNMAPPED')

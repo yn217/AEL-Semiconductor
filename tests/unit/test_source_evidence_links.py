@@ -161,8 +161,10 @@ class LinkTest(unittest.TestCase):
     def test_table_header_and_semantic_rates_separate(self):
         led = self.ledger([link('E1', 'R1', '/effect', 0, 7, semanticStatus='SUPPORTED')])
         m = led['metrics']
-        self.assertEqual(m['semanticReviewRate'], 1)
-        self.assertEqual(m['sectionMappingRate'], .25)
+        self.assertEqual(m['semanticCandidateRate'], 1)
+        self.assertEqual(m['semanticReviewRate'], 0)
+        self.assertEqual(m['sectionMappingRate'], 0)
+        self.assertEqual(led['partiallyLinkedSections'], ['A'])
         self.assertEqual(m['quoteMatchRate'], 1)
 
     def test_scale_index_no_all_pairs(self):

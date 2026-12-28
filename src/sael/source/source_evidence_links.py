@@ -6,6 +6,7 @@ support or completeness. Field names, roles and states are candidates.
 """
 
 import re
+import json
 from bisect import bisect_left
 from collections import defaultdict
 
@@ -171,15 +172,18 @@ def inspect_link(link, manifest, requirements, current_revisions=None, role_fiel
     if doc is None:
         diags.append('L2_REVISION_UNKNOWN')
         loc = 'UNRESOLVED' if link.get('external') else 'INVALID'
-    elif doc.get('digest') != link.get('sourceDigest'):
+    elif not link.get('sourceDigest') or not doc.get('digest') or doc.get('digest') != link.get('sourceDigest'):
         diags.append('L2_DIGEST_MISMATCH')
         loc = 'INVALID'
-    elif doc.get('sourceId') != link.get('sourceId') or \
+    elif not link.get('sourceId') or doc.get('sourceId') != link.get('sourceId') or \
             link.get('occurrenceId') not in doc.get('occurrences', ()):
         diags.append('L1_SOURCE_OR_OCCURRENCE_MISSING')
         loc = 'INVALID'
-    elif locator.get('textView') == 'OCCURRENCE' and link.get('occurrenceDigest') != \
-            doc.get('occurrenceDigests', {}).get(link.get('occurrenceId')):
+    elif locator.get('kind') == 'TEXT_SPAN' and locator.get('textView') not in (None, 'ORIGINAL', 'OCCURRENCE'):
+        diags.append('L3_TEXT_VIEW_UNKNOWN')
+        loc = 'INVALID'
+    elif locator.get('textView') == 'OCCURRENCE' and (not link.get('occurrenceDigest') or
+            link.get('occurrenceDigest') != doc.get('occurrenceDigests', {}).get(link.get('occurrenceId'))):
         diags.append('L2_OCCURRENCE_DIGEST_MISMATCH')
         loc = 'INVALID'
     elif current_revisions and current_revisions.get(link['sourceId']) not in (None, link['documentRevisionId']):
@@ -205,6 +209,15 @@ def inspect_link(link, manifest, requirements, current_revisions=None, role_fiel
                 or type(e) is not int or not 0 <= s < e <= len(text)):
             diags.append('L3_LOCATOR_OUT_OF_RANGE')
             loc = 'INVALID'
+        elif locator.get('textView') != 'OCCURRENCE' and len(doc.get('occurrences', ())) > 1 and \
+                link.get('occurrenceId') not in doc.get('occurrenceRanges', {}):
+            diags.append('L3_OCCURRENCE_RANGE_UNKNOWN')
+            loc = 'UNRESOLVED'
+        elif locator.get('textView') != 'OCCURRENCE' and link.get('occurrenceId') in doc.get('occurrenceRanges', {}) and \
+                not (doc['occurrenceRanges'][link['occurrenceId']][0] <= s < e <=
+                     doc['occurrenceRanges'][link['occurrenceId']][1]):
+            diags.append('L3_OCCURRENCE_RANGE_MISMATCH')
+            loc = 'INVALID'
         else:
             loc = 'VERIFIED'
             quote = _quote_status(text[s:e], link.get('quote', ''))
@@ -218,29 +231,37 @@ def inspect_link(link, manifest, requirements, current_revisions=None, role_fiel
     if allowed is not None and role in SUPPORT_ROLES and role not in allowed:
         diags.append('L5_ROLE_FIELD_MISMATCH')
     review = link.get('reviewStatus', 'PENDING')
-    if review == 'APPROVED' and (link.get('proposedBy') == 'AI' and not link.get('approvedBy')):
-        review = 'PENDING'
+    if review == 'APPROVED' and not (isinstance(link.get('approvedBy'), str) and link['approvedBy'].strip()):
+        review = 'STALE' if loc == 'STALE' else 'PENDING'
         diags.append('REVIEW_APPROVAL_NOT_HUMAN')
+    if review == 'REJECTED' and not (isinstance(link.get('reviewedBy'), str) and link['reviewedBy'].strip()):
+        review = 'PENDING'
+        diags.append('REVIEW_REJECTION_NOT_HUMAN')
     if review == 'APPROVED' and loc != 'VERIFIED':
         review = 'STALE' if loc == 'STALE' else 'PENDING'
         diags.append('REVIEW_APPROVAL_DROPPED')
+    semantic = link.get('semanticStatus', 'PENDING')
+    if semantic not in ('PENDING', 'SUPPORTED', 'PARTIALLY_SUPPORTED', 'CONTRADICTED', 'UNCERTAIN'):
+        diags.append('L6_SEMANTIC_STATUS_UNKNOWN')
+        semantic = 'PENDING'
     return dict(linkId=link.get('linkId'), locationStatus=loc, quoteStatus=quote,
-                semanticStatus=link.get('semanticStatus', 'PENDING'), reviewStatus=review,
+                semanticStatus=semantic, reviewStatus=review,
                 diagnostics=diags, quoteCandidates=ambiguous, locatorRefs=locator_refs,
                 recognitionStatus=recognition)
 
 
 def _is_valid_support(link, res):
     return (link.get('role') in SUPPORT_ROLES and res['locationStatus'] == 'VERIFIED'
-            and not any(d.startswith('L1_') for d in res['diagnostics'])
+            and not any(d.startswith(('L1_', 'L5_')) for d in res['diagnostics'])
             and res['quoteStatus'] in ('EXACT', 'NORMALIZED'))
 
 
 def _dedupe_key(link):
     loc = link.get('locator') or {}
+    location = (('TEXT_SPAN', loc.get('textView') or 'ORIGINAL', loc.get('offsetUnit'), loc.get('start'), loc.get('end'))
+                if loc.get('kind') == 'TEXT_SPAN' else json.dumps(loc, sort_keys=True, separators=(',', ':')))
     return (link.get('requirementDraftId'), link.get('requirementRevision'), link.get('fieldPath'),
-            link.get('documentRevisionId'), link.get('occurrenceId'), loc.get('kind'),
-            loc.get('start'), loc.get('end'), link.get('role'))
+            link.get('documentRevisionId'), link.get('occurrenceId'), location, link.get('role'))
 
 
 def _union_length(ranges):
@@ -314,6 +335,16 @@ def _quote_indexes(links, manifest):
 def build_ledger(links, manifest, requirements, sections, current_revisions=None,
                  denominator_provisional=False, role_field_map=None):
     """Index links both ways and compute unmapped sections / under-evidenced fields."""
+    links, sections = list(links), list(sections)
+    ids = [l.get('linkId') for l in links]
+    if any(not isinstance(i, str) or not i for i in ids) or len(set(ids)) != len(ids):
+        raise ValueError('unique link ids required')
+    section_ids = [s.get('sectionId') for s in sections]
+    if any(not isinstance(i, str) or not i for i in section_ids) or len(set(section_ids)) != len(section_ids):
+        raise ValueError('unique section ids required')
+    if any(not s.get('locator') and (type(s.get('start')) is not int or type(s.get('end')) is not int or
+           not 0 <= s['start'] < s['end']) for s in sections):
+        raise ValueError('invalid section range')
     results, seen, duplicates = {}, {}, []
     quote_indexes = _quote_indexes(links, manifest)
     by_field, by_section = defaultdict(list), defaultdict(list)
@@ -332,7 +363,9 @@ def build_ledger(links, manifest, requirements, sections, current_revisions=None
 
     valid = [l for l in links if results[l['linkId']]['counted'] and _is_valid_support(l, results[l['linkId']])]
     contradicts = [l for l in links if l.get('role') == 'CONTRADICTS'
-                   and results[l['linkId']]['locationStatus'] == 'VERIFIED']
+                   and results[l['linkId']]['counted'] and results[l['linkId']]['locationStatus'] == 'VERIFIED'
+                   and results[l['linkId']]['quoteStatus'] in ('EXACT', 'NORMALIZED')
+                   and not any(d.startswith(('L1_', 'L5_')) for d in results[l['linkId']]['diagnostics'])]
     for l in valid + contradicts:
         by_field[(l['requirementDraftId'], l['fieldPath'])].append(l['linkId'])
 
@@ -343,10 +376,17 @@ def build_ledger(links, manifest, requirements, sections, current_revisions=None
         if r['counted'] and r['quoteStatus'] == 'NOT_TEXT' and r['locationStatus'] == 'VERIFIED' \
                 and l.get('role') in SUPPORT_ROLES:
             non_text[(l['requirementDraftId'], l['fieldPath'])].append(l['linkId'])
-    index = defaultdict(list)
+    index, non_text_index = defaultdict(list), defaultdict(list)
     for l in valid + contradicts:
         if l['locator'].get('kind') in TEXT_KINDS:
-            index[(l['documentRevisionId'], l['occurrenceId'])].append(l)
+            index[(l['documentRevisionId'], l['occurrenceId'], l['locator'].get('textView') or 'ORIGINAL')].append(l)
+    for l in links:
+        r = results[l['linkId']]
+        if (r['counted'] and r['locationStatus'] == 'VERIFIED' and r['quoteStatus'] == 'NOT_TEXT'
+                and l.get('role') in SUPPORT_ROLES | {'CONTRADICTS'}
+                and not any(d.startswith(('L1_', 'L5_')) for d in r['diagnostics'])):
+            loc_key = json.dumps(l['locator'], sort_keys=True, separators=(',', ':'))
+            non_text_index[(l['documentRevisionId'], l['occurrenceId'], loc_key)].append(l)
     starts, maxend = {}, {}
     for k, ls in index.items():
         ls.sort(key=lambda l: l['locator']['start'])
@@ -356,10 +396,19 @@ def build_ledger(links, manifest, requirements, sections, current_revisions=None
             m = max(m, l['locator']['end'])
             run.append(m)
         maxend[k] = run
-    section_rows = []
+    section_rows, coverage_spans, denominator_spans = [], defaultdict(list), defaultdict(list)
     for sec in sections:
+        if sec.get('locator'):
+            loc_key = json.dumps(sec['locator'], sort_keys=True, separators=(',', ':'))
+            hits = non_text_index.get((sec['documentRevisionId'], sec['occurrenceId'], loc_key), [])
+            status = ('CONFLICT' if any(l['role'] == 'CONTRADICTS' for l in hits) else
+                      'NON_TEXT_CANDIDATE' if hits else sec.get('disposition') or 'UNMAPPED')
+            section_rows.append(dict(sectionId=sec['sectionId'], status=status, linkIds=[l['linkId'] for l in hits],
+                                     coveredCodePoints=0, length=0))
+            by_section[sec['sectionId']] = [l['linkId'] for l in hits]
+            continue
         hits, spans, conflict = [], [], False
-        k = (sec['documentRevisionId'], sec['occurrenceId'])
+        k = (sec['documentRevisionId'], sec['occurrenceId'], sec.get('textView') or 'ORIGINAL')
         ls = index.get(k, [])
         i = bisect_left(starts.get(k, []), sec['end'])
         cand = []
@@ -380,12 +429,13 @@ def build_ledger(links, manifest, requirements, sections, current_revisions=None
         if conflict:
             status = 'CONFLICT'
         elif spans:
-            status = ('PARTIALLY_LINKED' if sec.get('granularity') == 'SENTENCE_CANDIDATE' and covered < length
-                      else 'EXTRACTED')
+            status = 'PARTIALLY_LINKED' if covered < length else 'EXTRACTED'
         else:
             status = sec.get('disposition') or 'UNMAPPED'
         section_rows.append(dict(sectionId=sec['sectionId'], status=status, linkIds=hits,
                                  coveredCodePoints=covered, length=length))
+        coverage_spans[k].extend(spans)
+        denominator_spans[k].append((sec['start'], sec['end']))
 
     field_rows = []
     for rid, req in requirements.items():
@@ -394,26 +444,41 @@ def build_ledger(links, manifest, requirements, sections, current_revisions=None
             support = [i for i in ids if link_by_id[i]['role'] != 'CONTRADICTS']
             contra = [i for i in ids if link_by_id[i]['role'] == 'CONTRADICTS']
             origin = spec.get('origin', 'EXPLICIT')
+            if origin == 'INFERRED':
+                support = [i for i in support if link_by_id[i]['role'] == 'DERIVATION_PREMISE']
             if contra:
                 status = 'CONTRADICTORY_EVIDENCE'
-            elif support:
-                status = 'EVIDENCED'
-            elif spec.get('absent') or spec.get('unspecified'):
-                status = 'NOT_APPLICABLE'
-            elif non_text.get((rid, path)):
-                status = 'NON_TEXT_CANDIDATE_ONLY'
+            elif origin == 'INFERRED' and support:
+                status = ('INFERENCE_PREMISES_EVIDENCED' if spec.get('assumptions') else
+                          'INFERENCE_ASSUMPTIONS_MISSING')
             elif origin == 'INFERRED':
                 status = 'INFERENCE_PREMISE_MISSING'
+            elif support:
+                status = 'EVIDENCED'
+            elif spec.get('absent'):
+                status = 'EXPLICIT_ABSENCE_WITHOUT_EVIDENCE'
+            elif spec.get('unspecified'):
+                status = 'UNSPECIFIED'
+            elif non_text.get((rid, path)):
+                status = 'NON_TEXT_CANDIDATE_ONLY'
             else:
                 status = 'NO_EVIDENCE'
             field_rows.append(dict(requirementDraftId=rid, fieldPath=path, origin=origin,
                                    status=status, supportLinkIds=support, contradictLinkIds=contra,
                                    nonTextCandidateLinkIds=non_text.get((rid, path), [])))
-    needing = [f for f in field_rows if f['status'] != 'NOT_APPLICABLE']
+    needing = [f for f in field_rows if f['status'] != 'UNSPECIFIED']
     approvable = dict.fromkeys(requirements, True)
+    semantic_approvable = dict.fromkeys(requirements, True)
     for f in needing:
-        if f['origin'] == 'EXPLICIT' and f['status'] != 'EVIDENCED':
+        if (f['origin'] == 'EXPLICIT' and f['status'] != 'EVIDENCED' or
+                f['origin'] == 'INFERRED' and f['status'] != 'INFERENCE_PREMISES_EVIDENCED'):
             approvable[f['requirementDraftId']] = False
+        if f['origin'] in ('EXPLICIT', 'INFERRED') and not any(
+                results[i]['semanticStatus'] == 'SUPPORTED' and results[i]['reviewStatus'] == 'APPROVED'
+                for i in f['supportLinkIds']):
+            semantic_approvable[f['requirementDraftId']] = False
+    for rid in requirements:
+        semantic_approvable[rid] = semantic_approvable[rid] and approvable[rid]
 
     def rate(n, d):
         return None if d == 0 else n / d
@@ -422,13 +487,16 @@ def build_ledger(links, manifest, requirements, sections, current_revisions=None
     text_res = [r for r in all_res if r['quoteStatus'] != 'NOT_TEXT']
     metrics = dict(
         sectionMappingRate=rate(sum(r['status'] == 'EXTRACTED' for r in section_rows), len(section_rows)),
-        fieldEvidenceRate=rate(sum(f['status'] == 'EVIDENCED' for f in needing), len(needing)),
+        fieldEvidenceRate=rate(sum(f['status'] in ('EVIDENCED', 'INFERENCE_PREMISES_EVIDENCED') for f in needing), len(needing)),
         locationVerifiedRate=rate(sum(r['locationStatus'] == 'VERIFIED' for r in all_res), len(all_res)),
         quoteMatchRate=rate(sum(r['quoteStatus'] in ('EXACT', 'NORMALIZED') for r in text_res), len(text_res)),
-        semanticReviewRate=rate(sum(r['semanticStatus'] in ('SUPPORTED', 'PARTIALLY_SUPPORTED', 'CONTRADICTED')
-                                    for r in all_res), len(all_res)),
-        characterCoverage=rate(sum(r['coveredCodePoints'] for r in section_rows),
-                               sum(r['length'] for r in section_rows)),
+        semanticReviewRate=rate(sum(r['reviewStatus'] in ('APPROVED', 'REJECTED') and
+                                   r['semanticStatus'] in ('SUPPORTED', 'PARTIALLY_SUPPORTED', 'CONTRADICTED', 'UNCERTAIN')
+                                   for r in all_res), len(all_res)),
+        semanticCandidateRate=rate(sum(r['semanticStatus'] in ('SUPPORTED', 'PARTIALLY_SUPPORTED', 'CONTRADICTED', 'UNCERTAIN')
+                                       for r in all_res), len(all_res)),
+        characterCoverage=rate(sum(_union_length(v) for v in coverage_spans.values()),
+                               sum(_union_length(v) for v in denominator_spans.values())),
         denominatorProvisional=denominator_provisional,
         note='Rates are separate; 100% linked does not guarantee zero extraction misses.')
     return dict(
@@ -436,7 +504,7 @@ def build_ledger(links, manifest, requirements, sections, current_revisions=None
         sourceToRequirements={sid: sorted({(link_by_id[i]['requirementDraftId'], link_by_id[i]['fieldPath'])
                                            for i in ids}) for sid, ids in by_section.items()},
         requirementToSources={f'{rid}{path}': ids for (rid, path), ids in by_field.items()},
-        sections=section_rows, fields=field_rows, approvable=approvable,
+        sections=section_rows, fields=field_rows, approvable=approvable, semanticallyApprovable=semantic_approvable,
         reviewObligations=review_obligations(links, results),
         l5Configured=role_field_map is not None,
         unmappedSections=[r['sectionId'] for r in section_rows if r['status'] == 'UNMAPPED'],
