@@ -34,18 +34,21 @@ def read_payload(model, artifact_id):
             raise ValueError("invalid anchor position")
         return starts[line - 1] + len(lines[line - 1][:column - 1].encode("utf-8"))
 
-    refs = {}
+    refs, anchor_impact = {}, {}
     impact = dict(requirements=set(), anchors=set(), patterns=set())
     for record in model.records.values():
         if record.get("kind") in ("Requirement", "VerificationPattern", "VerificationObligation"):
             for aid in record.get("sourceAnchors", []):
                 refs.setdefault(aid, []).append(record["id"])
                 if model.records.get(aid, {}).get("artifact") == artifact_id:
+                    local = anchor_impact.setdefault(aid, dict(requirements=set(), anchors={aid}, patterns=set()))
                     impact["anchors"].add(aid)
                     if record["kind"] == "Requirement":
                         impact["requirements"].add(record["id"])
+                        local["requirements"].add(record["id"])
                     elif record["kind"] == "VerificationPattern":
                         impact["patterns"].add(record["id"])
+                        local["patterns"].add(record["id"])
     elements = []
     for aid, anchor in model.records.items():
         if anchor.get("kind") != "Anchor" or anchor.get("artifact") != artifact_id:
@@ -63,6 +66,8 @@ def read_payload(model, artifact_id):
         part = raw[start:end]
         elements.append(dict(id=aid, kind="anchor", text=part.decode("utf-8"),
                              affectedEntityRefs=sorted(refs.get(aid, [])),
+                             impact={key: sorted(value) for key, value in
+                                     anchor_impact.get(aid, dict(requirements=set(), anchors={aid}, patterns=set())).items()},
                              sourceMap=dict(resolved=True, anchorRef=aid, byteSpan=dict(start=start, end=end),
                                             digest=hashlib.sha256(part).hexdigest())))
     elements.sort(key=lambda e: (e["sourceMap"]["byteSpan"]["start"], e["id"]))

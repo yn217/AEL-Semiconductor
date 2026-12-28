@@ -130,7 +130,7 @@ export function setupCodeViewer(button,{request,snapshot,files,currentSnapshot=(
   const record=entry=>{log.push(entry);dialog.dataset.cvLog=JSON.stringify(log)}
   dialog.dataset.cvLog='[]'
   const st={mode:'full',first:1,focus:null,data:null,cursor:null,selectedAnchor:null,pinned:new Map()}
-  let active=null,definitionRequest=null,pendingReveal=false
+  let active=null,definitionRequest=null,pendingReveal=false,pendingAnchor=null
   const anchors=()=>Array.isArray(st.data?.anchors)?st.data.anchors:[]
   const showLocation=()=>renderLocationBar(document,location,sourceLocationBarModel(st.cursor,anchors(),st.selectedAnchor))
   const showToolbar=(state,data=st.data)=>renderToolbar(document,toolbar,codeToolbarModel({
@@ -249,7 +249,7 @@ export function setupCodeViewer(button,{request,snapshot,files,currentSnapshot=(
     if(st.mode==='focus'){
       const f=st.focus
       if(!f||f.diagnostic){status.textContent=`${UNKNOWN}: 範囲が不正です`;body.replaceChildren();return}
-      first=f.startLine;size=Math.min(PAGE,f.endLine-f.startLine+1)
+      first=Math.max(f.startLine,st.first);size=Math.min(PAGE,f.endLine-first+1)
     }
     status.textContent='取得中…';showToolbar('loading',st.data);dialog.dataset.cvStale='true'
     try{
@@ -263,6 +263,10 @@ export function setupCodeViewer(button,{request,snapshot,files,currentSnapshot=(
       st.pinned.set(artifact,data.version)
       st.data=data;dialog.dataset.cvStale='false';dialog.dataset.cvVersion=data.version;dialog.dataset.cvKind=data.kind;dialog.dataset.cvMode=st.mode
       dialog.dataset.cvFirst=String(data.window.first);dialog.dataset.cvLast=String(data.window.last);dialog.dataset.cvTotal=String(data.totalLines)
+      if(pendingAnchor){
+        st.selectedAnchor=pendingAnchor.id;st.cursor={line:pendingAnchor.line,column:pendingAnchor.column}
+        pendingAnchor=null
+      }
       showToolbar('ready',data);paint();showLocation()
       if(pendingReveal&&st.cursor){
         body.querySelector(`[data-line="${st.cursor.line}"]`)?.scrollIntoView({block:'nearest'})
@@ -277,23 +281,45 @@ export function setupCodeViewer(button,{request,snapshot,files,currentSnapshot=(
       if(error.name!=='AbortError'){status.textContent=error.message;showToolbar('error',st.data);body.replaceChildren()}
     }
   }
-  select.onchange=()=>{st.first=1;st.data=null;st.cursor=null;st.selectedAnchor=null;popupHost.hidden=true;load()}
+  select.onchange=()=>{pendingAnchor=null;pendingReveal=false;st.first=1;st.data=null;st.cursor=null;st.selectedAnchor=null;popupHost.hidden=true;load()}
   for(const b of dialog.querySelectorAll('[data-cv-mode]'))b.onclick=()=>{
     st.mode=b.dataset.cvMode;focusBox.hidden=st.mode!=='focus'
-    if(st.mode==='full'){st.focus=null;load()}else status.textContent='集中する行範囲を指定してください'
+    if(st.mode==='full'){st.focus=null;st.first=1;load()}else status.textContent='集中する行範囲を指定してください'
   }
   q('[data-cv-apply]').onclick=()=>{
     const s=Number(q('[data-cv-start]').value),e=Number(q('[data-cv-end]').value)
     st.focus=focusRange(select.value,{startLine:s,endLine:e},st.data?.totalLines)
+    if(!st.focus.diagnostic)st.first=st.focus.startLine
     record({op:'focus',...(st.focus.diagnostic?{diagnostic:st.focus.diagnostic}:{startLine:s,endLine:e})})
     load()
   }
-  q('[data-cv-prev-page]').onclick=()=>{if(st.mode==='full'&&st.first>1){st.first=Math.max(1,st.first-PAGE);load()}}
+  q('[data-cv-prev-page]').onclick=()=>{
+    const min=st.mode==='focus'?(st.focus?.startLine??1):1
+    if(st.first>min){st.first=Math.max(min,st.first-PAGE);load()}
+  }
   q('[data-cv-next-page]').onclick=()=>{
-    if(st.mode==='full'&&st.data&&st.first+PAGE<=st.data.totalLines){st.first+=PAGE;load()}
+    const max=st.mode==='focus'?(st.focus?.endLine??0):(st.data?.totalLines??0)
+    if(st.data&&st.first+PAGE<=max){st.first+=PAGE;load()}
   }
   for(const [sel,dir] of [['[data-cv-prev-anchor]',-1],['[data-cv-next-anchor]',1]])q(sel).onclick=()=>{
-    const id=stepAnchor(anchors(),st.selectedAnchor,dir)
+    const current=anchors(), index=current.findIndex(a=>a.id===st.selectedAnchor)
+    if(index<0&&current.length){
+      selectAnchor(current[dir>0?0:current.length-1].id);return
+    }
+    const next=index<0?null:current[index+dir]
+    const neighbor=st.data?.anchorNeighbors?.[dir<0?'before':'after']
+    if(next){selectAnchor(next.id);return}
+    if(neighbor){
+      if(st.mode==='focus'&&(neighbor.line<st.focus.startLine||neighbor.line>st.focus.endLine)){
+        status.textContent='集中範囲外のアンカーです';return
+      }
+      pendingAnchor=neighbor;pendingReveal=true
+      st.first=st.mode==='focus'
+        ?Math.max(st.focus.startLine,st.focus.startLine+Math.floor((neighbor.line-st.focus.startLine)/PAGE)*PAGE)
+        :Math.floor((neighbor.line-1)/PAGE)*PAGE+1
+      load();return
+    }
+    const id=stepAnchor(current,st.selectedAnchor,dir)
     if(id==null){status.textContent=`${UNKNOWN}: アンカーがありません`;return}
     selectAnchor(id)
   }

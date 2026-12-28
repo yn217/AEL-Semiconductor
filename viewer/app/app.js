@@ -62,7 +62,7 @@ import {codeIndentGuides} from '../rendering/code-indent.mjs'
 import {setupSvFolding} from '../rendering/sv-folding.mjs'
 import {visibleFoldedSourceRows} from '../features/spec-rtl/source-window.mjs'
 import {keepSelectionVisible} from '../state/keep-selection.mjs'
-import {dirtyRowRuns,restoreSourceJump,validSourceJumpSpan,changedHighlightRows,rtlPreviewMode,preferRtlEndpoint,comparisonSourceFile,verificationPreviewMode,candidatePreviewOwner,createSvContextCache,createDetachedWindowCache,slidingSourceFirst,renderSourceMetadataFailure,withPrimaryRange,includePrimaryPaint,createDefaultArtifactLookup,initialRequirement} from '../features/spec-rtl/source-window.mjs'
+import {dirtyRowRuns,restoreSourceJump,validSourceJumpSpan,changedHighlightRows,rtlPreviewMode,preferRtlEndpoint,comparisonSourceFile,verificationPreviewMode,candidatePreviewOwner,createSvContextCache,createDetachedWindowCache,slidingSourceFirst,renderSourceMetadataFailure,withPrimaryRange,includePrimaryPaint,primaryPaintSpan,createDefaultArtifactLookup,initialRequirement} from '../features/spec-rtl/source-window.mjs'
 window.dispatchEvent(new Event('sael:modules-ready'))
 const $ = id => document.getElementById(id)
 let accessRevoked=false
@@ -3729,7 +3729,7 @@ function source(art,active,rows,first,selectedIndex,mappedLines=null,truncated=n
     // event map for this common case; overlapping primary boundaries still
     // use the general path below.
     if(matched.length===1){
-      const range=singlePaintRange(matched[0],n,length,primary?.snapshot?.span)
+      const range=singlePaintRange(matched[0],n,length,primaryPaintSpan(primary,art))
       if(range){
         const {start,end,primary:overlaps}=range
         const render=(a,b)=>{
@@ -3755,7 +3755,7 @@ function source(art,active,rows,first,selectedIndex,mappedLines=null,truncated=n
         traceEvents.set(end,(traceEvents.get(end)||0)-1)
       }
     }
-    const primarySpan=primary?.snapshot?.span
+    const primarySpan=primaryPaintSpan(primary,art)
     let primaryStart=0,primaryEnd=0
     if(primarySpan&&primarySpan.startLine<=n&&primarySpan.endLine>=n){
       primaryStart=Math.max(0,primarySpan.startLine===n?primarySpan.startColumn-1:0)
