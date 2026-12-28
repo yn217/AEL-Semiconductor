@@ -158,13 +158,17 @@ def check_oracle(oracle):
 
 def check_compatible(a, b):
     """SYS-99-02: manifests with different profileRefs are rejected, not merged."""
+    if not isinstance(a, dict) or not isinstance(b, dict):
+        return dict(status="unknown", code="NO_CONTEXT")
     pa, pb = a.get("profileRefs"), b.get("profileRefs")
-    if not pa or not pb or "unspecified" in pa or "unspecified" in pb:
+    if any(not isinstance(p, list) or not p or any(not isinstance(v, str) or not v.strip() for v in p)
+           or "unspecified" in p for p in (pa, pb)):
         return dict(status="unknown", code="NO_PROFILE")
     if set(pa) != set(pb):
         return dict(status="rejected", code="PROFILE_MISMATCH")
     if "snapshotId" in a or "snapshotId" in b:
-        if not a.get("snapshotId") or not b.get("snapshotId"):
+        if any(not isinstance(x.get("snapshotId"), str) or not x["snapshotId"].strip()
+               or x["snapshotId"] == "unspecified" for x in (a, b)):
             return dict(status="unknown", code="NO_SNAPSHOT")
         if a["snapshotId"] != b["snapshotId"]:
             return dict(status="rejected", code="SNAPSHOT_MISMATCH")
@@ -178,9 +182,27 @@ def audit_fixture(root, repository_root):
     if not isinstance(manifest, dict):
         return {"status": "unknown", "findings": [_f("MANIFEST_UNREADABLE")]}
     findings = []
-    for ref, expected in manifest.get("artifactDigests", {}).items():
-        path = (repo / ref).resolve()
-        if Path(ref).is_absolute() or repo not in path.parents:
+    pinned = manifest.get("artifactDigests")
+    if not isinstance(pinned, dict):
+        return {"status": "invalid", "findings": [_f("BAD_ARTIFACT_DIGESTS")]}
+    layout = inventory(root)
+    findings.extend(_f("LAYOUT_MISSING", directory=d) for d in layout["missing"])
+    prefix = "examples/soc_eval/"
+    # A copied fixture must be checked against its own files, not the repository's
+    # original fixture at the same logical path.
+    for path in sorted(root.rglob("*")):
+        if path.is_file() and path != root / "manifest.json":
+            ref = prefix + path.relative_to(root).as_posix()
+            if ref not in pinned:
+                findings.append(_f("ARTIFACT_UNLISTED", ref=ref))
+    for ref, expected in pinned.items():
+        if not isinstance(ref, str) or not ref or Path(ref).is_absolute() or "\\" in ref or ".." in Path(ref).parts:
+            findings.append(_f("ARTIFACT_OUTSIDE_REPOSITORY", ref=ref))
+            continue
+        base = root if ref.startswith(prefix) else repo
+        relative = ref[len(prefix):] if ref.startswith(prefix) else ref
+        path = (base / relative).resolve()
+        if base not in path.parents:
             findings.append(_f("ARTIFACT_OUTSIDE_REPOSITORY", ref=ref))
             continue
         try:
@@ -228,7 +250,7 @@ def audit_fixture(root, repository_root):
     except (OSError, ValueError, KeyError, TypeError) as exc:
         findings.append(_f("FIXTURE_UNREADABLE", reason=type(exc).__name__))
     return {"status": "invalid" if findings else "verified_inventory", "findings": findings,
-            "layout": inventory(root), "executionStatus": manifest.get("executionStatus"),
+            "layout": layout, "executionStatus": manifest.get("executionStatus"),
             "profileStatus": "unknown" if "unspecified" in manifest.get("profileRefs", []) else "declared"}
 
 
@@ -604,6 +626,8 @@ def credit_findings(ledgers, events):
     """Credit-leak / double-return findings, kept apart from ordering findings."""
     found = []
     for e in events:
+        if not isinstance(e, dict) or e.get("op") not in ("consume", "release") or e.get("vc") not in ledgers:
+            raise ValueError("invalid_credit_event")
         led = ledgers[e["vc"]]
         r = led.consume() if e["op"] == "consume" else led.release()
         if r == "over_release":
@@ -617,6 +641,10 @@ def credit_findings(ledgers, events):
 def ordering_findings(events):
     t, found = TransactionTable(), []
     for e in events:
+        if (not isinstance(e, dict) or e.get("op") not in ("request", "respond")
+                or not isinstance(e.get("id"), str) or not e["id"]
+                or not isinstance(e.get("tag"), str) or not e["tag"]):
+            raise ValueError("invalid_order_event")
         if e["op"] == "request":
             t.request(e["id"], e["tag"])
             continue
@@ -676,6 +704,14 @@ def baseline_unresolved(artifacts):
 
 
 def detect_findings(artifacts):
+    """Malformed or absent detector inputs are unassessed, never a clean control."""
+    try:
+        return _detect_findings(artifacts)
+    except (KeyError, ValueError, TypeError, AttributeError, IndexError):
+        return None
+
+
+def _detect_findings(artifacts):
     """Run every detector over one artifact set; each finding is tagged static_spec or runtime_fail.
 
     Missing/unparsable artifacts yield None (not run), never an empty (clean) result.
@@ -797,9 +833,12 @@ def scale_record(manifest, contract):
     fixture_id = manifest.get("fixtureId")
     if not fixture_id or fixture_id == FIXED_96_FIXTURE_ID:
         raise ValueError("scale measurement must name a fixture other than the fixed 96-item data")
-    return dict(fixtureId=fixture_id,
+    bindings = contract.get("ipBindings", [])
+    return dict(fixtureId=fixture_id, instanceCount=len(bindings),
+                definitionCount=len({b["definitionRef"] for b in bindings if b.get("definitionRef")}),
+                performanceStatus="not_run",
                 records=len(manifest.get("artifactDigests", {})) + len(manifest.get("oracleRefs", []))
-                + len(manifest.get("mutationRefs", [])) + len(contract.get("ipBindings", [])))
+                + len(manifest.get("mutationRefs", [])) + len(bindings))
 
 
 def scenario_for(root, kind, target_profile=None, version=None):
@@ -846,7 +885,10 @@ def scenario_for(root, kind, target_profile=None, version=None):
                        and isinstance(c.get("to"), dict) and c["from"].get("instanceRef") and c["to"].get("instanceRef"))
     elif kind == "scale-measurement":
         measurement = scale_record(manifest, contract)
-        out["measurement"] = dict(records=measurement["records"], kind="inventory")
+        out["measurement"] = dict(records=measurement["records"], kind="inventory",
+                                  instanceCount=measurement["instanceCount"],
+                                  definitionCount=measurement["definitionCount"],
+                                  performanceStatus=measurement["performanceStatus"])
         out["fixtureId"] = measurement["fixtureId"]
         records.append(dict(id=measurement["fixtureId"], stage="rtl"))
     return out
