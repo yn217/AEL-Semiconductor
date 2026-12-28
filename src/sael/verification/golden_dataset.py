@@ -27,13 +27,20 @@ def digest(data):
 
 def validate_manifest(entries):
     errors = []
-    families = {}
+    families, case_ids = {}, set()
     for i, e in enumerate(entries):
         where = e.get('caseId', f'#{i}')
+        if where in case_ids:
+            errors.append(f'{where}: duplicate caseId')
+        case_ids.add(where)
         errors += [f'{where}: missing {k}' for k in REQUIRED if not e.get(k)]
         if e.get('split') and e['split'] not in SPLITS:
             errors.append(f'{where}: bad split {e["split"]}')
-        errors += [f'{where}: bad ipKind {k}' for k in e.get('ipKinds', ()) if k not in IP_KINDS]
+        kinds = e.get('ipKinds', ())
+        if not isinstance(kinds, (list, tuple)) or any(not isinstance(k, str) for k in kinds):
+            errors.append(f'{where}: ipKinds must be a list of strings')
+        else:
+            errors += [f'{where}: bad ipKind {k}' for k in kinds if k not in IP_KINDS]
         if e.get('reviewState') == 'APPROVED' and e.get('author') and e.get('author') == e.get('approver'):
             errors.append(f'{where}: author and approver must differ')
         if e.get('familyId') and e.get('split'):
