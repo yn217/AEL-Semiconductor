@@ -96,6 +96,22 @@ class T(unittest.TestCase):
         self.assertEqual(r["state"], "discarded")
         self.assertIsNone(s.overlay)
 
+    def test_discard_uses_epoch_recorded_at_request(self):
+        s = sess()
+        s.request_selection("c1")
+        s.local_selection_changed()
+        r = s.on_message(msg(), {"e1": ["L1"]})
+        self.assertEqual((r["state"], r["reason"]), ("discarded", "selection_changed"))
+        self.assertIsNone(s.overlay)
+
+    def test_reflected_token_is_noop_under_new_message_id(self):
+        s = sess()
+        s.request_selection("c1")
+        self.assertEqual(s.on_message(msg(), {"e1": ["L1"]})["state"], "resolved")
+        again = s.on_message(msg(messageId="m2"), {"e1": ["L2"]})
+        self.assertEqual((again["state"], again["reason"]), ("ignored", "reflected"))
+        self.assertEqual(s.overlay["target"], "L1")
+
     def test_offline_keeps_overlay(self):
         s = sess()
         s.on_message(msg(), {"e1": ["L1"]})

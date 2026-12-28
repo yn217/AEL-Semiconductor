@@ -83,6 +83,17 @@ class ReadView(unittest.TestCase):
         self.assertEqual(item["findings"], [dict(code="TARGET_PROTECTION_MISSING", id="FI-1", anchorRef="ANC-1",
                                                  span={"start": 1, "end": 4})])
 
+    def test_exclusion_with_reason_and_anchor_is_not_applicable(self):
+        item = rv.read_view(S, P, [prot(), fault(outOfScope=True, outOfScopeReason="not injected in this IP")])["injections"][0]
+        self.assertEqual((item["applicability"], item["execution"], item["exclusionReason"], item["anchorRef"]),
+                         ("not_applicable", "notRecorded", "not injected in this IP", "ANC-1"))
+        self.assertEqual(item["rows"], [])
+
+    def test_exclusion_without_reason_stays_applicable_by_its_own_judgement(self):
+        item = rv.read_view(S, P, [prot(), fault(outOfScope=True, outOfScopeReason=" ")])["injections"][0]
+        self.assertEqual(item["applicability"], "applicable")
+        self.assertNotIn("exclusionReason", item)
+
     def test_missing_protection_target_and_empty_records(self):
         v = rv.read_view(S, P, [fault()])
         self.assertEqual([f["code"] for f in v["injections"][0]["findings"]], ["TARGET_PROTECTION_MISSING"])

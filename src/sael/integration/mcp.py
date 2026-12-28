@@ -36,7 +36,10 @@ TOOLS = {
     "verify_selection": ("Check an external SelectionMessage against the pinned snapshot, profile and artifact digest; never resolves or writes",
                          schema({"messageId": STRING, "correlationToken": STRING, "snapshotId": STRING,
                                  "profileId": STRING, "selectionKind": STRING,
-                                 "artifactRef": schema({"artifactId": STRING, "revisionDigest": STRING},
+                                 "originClientId": STRING, "originPaneId": STRING, "cause": STRING,
+                                 "selectionPayload": {"type": "object"},
+                                 "artifactRef": schema({"artifactId": STRING, "revisionDigest": STRING,
+                                                        "toolId": STRING, "profileId": STRING, "kind": STRING},
                                                        ["artifactId", "revisionDigest"])},
                                 ["messageId", "correlationToken", "snapshotId", "profileId",
                                  "selectionKind", "artifactRef"])),
@@ -100,7 +103,8 @@ class Server:
 
     def verify(self, args):
         m = self.model
-        ref = args["artifactRef"]
+        ref = dict(args["artifactRef"])
+        ref.setdefault("profileId", args["profileId"])
         if args["snapshotId"] != m.snapshot_id or args["profileId"] != m.profile:
             state, reason = "stale", "snapshot or profile differs from the pinned one"
         elif args["correlationToken"] in self.seen_tokens:
@@ -109,9 +113,8 @@ class Server:
             state, reason = "unsupported", "unknown selectionKind"
         elif ref["artifactId"] not in m.sources:
             state, reason = "missing", "artifact unavailable in this profile"
-        elif not artifact_version_matches(dict(ref, profileId=args["profileId"]), m.profile,
-                                          m.sources[ref["artifactId"]].hash):
-            state, reason = "stale", "artifact digest differs"
+        elif not artifact_version_matches(ref, m.profile, m.sources[ref["artifactId"]].hash):
+            state, reason = "stale", "artifact digest or profile differs"
         else:
             state, reason = "unsupported", "version verified; no approved payload mapping exists"
         if state not in ("ignored",):

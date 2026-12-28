@@ -12,6 +12,7 @@ from pattern_reduction_run import _sha, evaluate, main, rerun_matches, save_run,
 
 
 def pattern(pid, covers, cost=1):
+    covers = [dict(key=c, basis="exact", sourceRefs=["spec#1"]) if isinstance(c, str) else c for c in covers]
     return dict(id=pid, covers=covers, cost=cost, costUnit="case", profileId="p", signatureVersion="1",
                 resetAssumption="r", transactionId="t", resourceCoordinate="c", terminationCondition="e")
 

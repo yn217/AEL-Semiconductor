@@ -65,4 +65,29 @@ assert.equal(rasRowsModel({injections: [{run: 'injection', findings: [], rows: [
 assert.equal(acceptRasResponse({snapshotId: 'a'}, 'a').ok, true)
 assert.equal(acceptRasResponse({snapshotId: 'b'}, 'a').reason, 'snapshot-mismatch')
 assert.equal(acceptRasResponse(null, 'a').ok, false)
+
+// selecting a row syncs its id and source position; switching clears the previous selection
+const selectHost = new El('div')
+const selected = []
+renderRasComparison(doc, selectHost, {controls: [], injections: [
+  {id: 'FI-1', run: 'injection', targetRef: 'P1', stale: false, anchorRef: 'ANC-1', span: {start: 1, end: 2}, findings: [], rows: []},
+  {id: 'FI-2', run: 'injection', targetRef: 'P1', stale: false, findings: [], rows: []}]},
+  () => {}, sel => selected.push(sel))
+const selectTables = selectHost.all(e => e.tag === 'table')
+selectTables[0].children[0].children[0].onclick()
+assert.deepEqual(selected.at(-1), {id: 'FI-1', run: 'injection', targetRef: 'P1', stale: false, anchorRef: 'ANC-1', span: {start: 1, end: 2}})
+assert.equal(selectTables[0].dataset.selected, 'true')
+selectTables[1].children[0].children[0].onclick()
+assert.equal(selectTables[0].dataset.selected, '')
+assert.equal(selected.at(-1).id, 'FI-2')
+assert.equal(selected.at(-1).anchorRef, null)
+
+// a stale row never hands out its source position as current evidence
+const staleHost = new El('div')
+const staleSelected = []
+renderRasComparison(doc, staleHost, {controls: [], injections: [
+  {id: 'FI-3', run: 'injection', targetRef: 'P1', stale: true, anchorRef: 'ANC-3', span: {start: 0, end: 1}, findings: [], rows: []}]},
+  () => {}, sel => staleSelected.push(sel))
+staleHost.all(e => e.tag === 'table')[0].children[0].children[0].onclick()
+assert.deepEqual(staleSelected[0], {id: 'FI-3', run: 'injection', targetRef: 'P1', stale: true, anchorRef: null, span: null})
 console.log('ras contract gui ok')
