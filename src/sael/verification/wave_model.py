@@ -66,6 +66,12 @@ def check_ranges(ranges):
         previous_end = end
 
 
+def check_time_range(obj):
+    """TimeRange is the half-open [start,end) shape used by coveredRanges."""
+    check_ranges([obj])
+    return obj
+
+
 def gaps(ranges):
     check_ranges(ranges)
     return [{"start": a["end"], "end": b["start"]} for a, b in zip(ranges, ranges[1:]) if a["end"] < b["start"]]
@@ -143,14 +149,16 @@ def value_at(artifact, events, signal_id, tick):
     if not candidates:
         return {"state": "unknown", "reason": "no-prior-value"}
     last_tick = max(e["tick"] for e in candidates)
-    # Adjacent ranges (end == next start) have no dump gap between them (see gaps()),
-    # so the chain of adjacent ranges is one continuous coverage.
+    # Adjacent ranges (end == next start) have no dump gap between them (see gaps()).
     chain_start = covering["start"]
     for r in reversed(artifact["coveredRanges"]):
         if r["end"] == chain_start:
             chain_start = r["start"]
     if last_tick < chain_start:
         return {"state": "unknown", "reason": "dump-gap"}
+    if last_tick < covering["start"]:
+        # docs/61 9.1 gives no rule for carrying a value across adjacent ranges.
+        return {"state": "unknown", "reason": "unverified-carry"}
     latest = [e for e in candidates if e["tick"] == last_tick]
     if any(e["value"] != latest[0]["value"] for e in latest):
         # docs/61 9.1 gives no rule for ordering events within one tick except

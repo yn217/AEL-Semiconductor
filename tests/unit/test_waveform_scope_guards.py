@@ -12,7 +12,7 @@ class WaveScopeGuards(unittest.TestCase):
     def test_ambiguous_binding_and_expected_unknown(self):
         bindings = [dict(waveSignalId="s", rtlSignalRef=r, quality="exact") for r in ("a", "b")]
         self.assertIsNone(wave_model.rtl_for_signal(bindings, "s"))
-        artifact = dict(coveredRanges=[dict(start=0, end=10)])
+        artifact = dict(format="vcd", coveredRanges=[dict(start=0, end=10)])
         events = [dict(signalId="s", tick=1, value=dict(kind="logic", bits="1"))]
         self.assertEqual(wave_model.compare_expected({"s": dict(tick=1, bits="x")}, artifact, events)["s"]["state"], "unknown")
 
