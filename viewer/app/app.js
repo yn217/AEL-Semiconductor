@@ -913,6 +913,12 @@ head.querySelector('strong').textContent=snapshot.projectTitle||snapshot.project
 head.querySelector('strong').title=snapshot.projectId||''
 head.querySelector('small').textContent=snapshot.profileId||''
 head.querySelector('small').title=(snapshot.profile?.topModules||[]).join(', ')
+const projectContext=head.querySelector('#project-context')
+projectContext.querySelector('summary').textContent='版 '+(snapshot.snapshotId?.slice(0,10)||'未取得')
+for(const [field,value] of Object.entries({
+  project:snapshot.projectId,profile:snapshot.profileId,revision:snapshot.snapshotId,
+  tops:(snapshot.profile?.topModules||[]).join(', ')
+}))projectContext.querySelector('[data-context-'+field+']').textContent=value||'未指定'
 head.querySelector('em').hidden=!snapshot.demo
 document.title='SAEL · '+(snapshot.projectTitle||snapshot.projectId||'比較ビュー')
 document.title='SAEL · '+head.querySelector('strong').textContent
