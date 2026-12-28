@@ -11,7 +11,7 @@ export const toolbarActions = Object.freeze([
 ])
 export const draftStates = Object.freeze(['read_only','editing','dirty','validating','review_ready','submitted','conflict','discarded'])
 const rightKinds = new Set(['rtl','pattern','diff','merge'])
-const editingStates = new Set(['editing','dirty','validating','review_ready'])
+const editingStates = new Set(['editing','dirty','review_ready'])
 const selectionSources = {chapter:'navigator',table_cell:'gutter',anchor:'gutter'}
 
 const validSpan = span => !!span && Number.isInteger(span.start) && Number.isInteger(span.end) &&
@@ -131,6 +131,8 @@ function renderPanes(doc, root, model, input, handlers){
     label.textContent='選択した原文の置換候補'
     field.rows=10;field.value=input.editing.text
     field.addEventListener?.('input',()=>handlers.editText?.(field.value))
+    field.addEventListener?.('compositionstart',()=>handlers.composition?.(true))
+    field.addEventListener?.('compositionend',()=>{handlers.editText?.(field.value);handlers.composition?.(false)})
     label.append(field);right.append(label)
     for(const [caption,fn] of [['Draft に反映',handlers.applyEdit],['取消',handlers.cancelEdit]]){
       const button=doc.createElement('button');button.textContent=caption
@@ -296,8 +298,10 @@ export function mountSpecEditor(doc, host, {editor, elements = [], snapshotId, t
       draw()
     }:null,
     editText:value=>{if(editing)editing.text=value},
-    cancelEdit:()=>{editing=null;draw()},
+    composition:active=>{if(editing)editing.composing=active},
+    cancelEdit:()=>{if(editing?.composing)return;editing=null;draw()},
     applyEdit:()=>{
+      if(editing?.composing)return
       try{
         if(!editing)throw Error('編集対象がありません')
         const {element,text,original}=editing, map=element.sourceMap
@@ -312,7 +316,7 @@ export function mountSpecEditor(doc, host, {editor, elements = [], snapshotId, t
         const prior=editor.draft.operations.find(x=>x.targetAnchorRef===map.anchorRef&&x.kind==='replace_span')
         if(prior)editor.amend(prior.id,{...op,id:prior.id})
         else editor.apply(op)
-        diff=diffView({oldText:original,candidate:text,impact:impact??{}})
+        diff=diffView({oldText:original,candidate:text,impact:element.impact??impact??{}})
         editing=null;right='diff';lastError=null
       }catch(error){lastError=error.message}
       draw()
@@ -324,6 +328,7 @@ export function mountSpecEditor(doc, host, {editor, elements = [], snapshotId, t
     return r
   }
   function action(id){
+    if(editor.state==='validating'){lastError='検査中です。';return}
     if(editing){lastError='編集中の原文を Draft に反映するか取り消してください。';draw();return}
     lastError = null
     try {
@@ -341,7 +346,7 @@ export function mountSpecEditor(doc, host, {editor, elements = [], snapshotId, t
         if(!op)throw Error('差分を表示する Draft 編集を選択してください')
         const t = typeof currentDigest === 'string'
           ? threeWay({base: baseText??sourceText, theirs: currentText, mine: typeof sourceText==='string'
-            ? applyDraftToSource(sourceText,operations) : op.replacement, baseDigest: editor.draft.baseDigest, currentDigest})
+            ? applyDraftToSource(sourceText,editor.draft.operations) : op.replacement, baseDigest: editor.draft.baseDigest, currentDigest})
           : {conflict: false}
         if(t.conflict){ right = 'merge'; merge = t }
         else {
@@ -351,10 +356,27 @@ export function mountSpecEditor(doc, host, {editor, elements = [], snapshotId, t
           const hasSource=typeof sourceText==='string'
           const candidate=op.kind==='delete_span'?'':hasSource&&op.kind==='insert_before'?(op.replacement??'')+original:
             hasSource&&op.kind==='insert_after'?original+(op.replacement??''):op.replacement??''
-          right='diff'; merge=null; diff=diffView({oldText:original,candidate,impact:impact??{}})
+          const target=currentElements().find(e=>e.sourceMap?.anchorRef===op.targetAnchorRef)
+          right='diff'; merge=null; diff=diffView({oldText:original,candidate,impact:target?.impact??impact??{}})
         }
       }
-      else if(id === 'validate') return editor.validate(check ?? (async () => ({ok:false, diagnostics:['check_unavailable']}))).then(draw)
+      else if(id === 'validate') {
+        let response
+        const validation=editor.validate(async draft=>{
+          response=await (check ?? (async () => ({ok:false, diagnostics:['check_unavailable']})))(draft)
+          return response
+        })
+        draw()
+        return validation
+        .then(state=>{
+          if(state==='conflict'){
+            right='merge'
+            merge={base:baseText??sourceText,theirs:response?.currentText??currentText,
+              mine:typeof sourceText==='string'?applyDraftToSource(sourceText,editor.draft.operations):'unknown'}
+          }
+          draw()
+        }).catch(error=>{lastError=error.message;draw()})
+      }
       else if(id==='add'&&typeof sourceText==='string'){
         if(!sel||!elementEditability(sel,{readOnly:false}).editable||
           !/^[a-f0-9]{64}$/.test(sel.sourceMap.digest??'')||!sel.sourceMap.anchorRef)
@@ -404,46 +426,51 @@ const ALLOWED={
 const KINDS=['replace_span','insert_before','insert_after','delete_span','sidecar_update']
 
 export function createSpecEditor({draftId,artifactId,baseSnapshotId,baseDigest}){
-  let state='read_only',revision=0,diagnostics=[],composing=null,saved=null
+  let state='read_only',revision=0,diagnostics=[],composing=null,saved=null,submitting=false
   let ops=[],undo=[],redo=[]
+  const copy=value=>structuredClone(value)
+  const requireIdle=()=>{if(submitting)throw Error('レビュー依頼を保存中です')}
   const go=next=>{
     if(!ALLOWED[state].includes(next))throw Error(`遷移不可: ${state}→${next}`)
     state=next
   }
   const overlap=(a,b)=>a.range&&b.range&&a.range.start<b.range.end&&b.range.start<a.range.end
   function push(op){
+    requireIdle()
     if(state!=='editing'&&state!=='dirty'&&state!=='review_ready')throw Error('編集中ではありません: '+state)
     if(!KINDS.includes(op.kind))throw Error('未知のkind: '+op.kind)
     if(op.range&&!(op.range.start<=op.range.end))throw Error('範囲が不正です')
     if(ops.some(o=>overlap(o,op)))throw Error('重複範囲の編集は拒否します')
-    undo.push([...ops]);ops.push(op);redo=[];revision++
+    undo.push([...ops]);ops.push(copy(op));redo=[];revision++
     if(state!=='dirty')go('dirty')
   }
   return {
     get state(){return state},
-    get draft(){return {draftId,artifactId,baseSnapshotId,baseDigest,revision,operations:[...ops],diagnostics:[...diagnostics],status:state}},
+    get draft(){return {draftId,artifactId,baseSnapshotId,baseDigest,revision,operations:copy(ops),diagnostics:copy(diagnostics),status:state}},
     startEdit(){go('editing')},
     apply(op){
       if(composing){composing.push(op);return}
       push(op)
     },
     amend(id,op){
+      requireIdle()
       if(composing||!['dirty','review_ready'].includes(state))throw Error('変更できない状態です')
       const index=ops.findIndex(x=>x.id===id)
       if(index<0||op.id!==id||op.kind!==ops[index].kind||op.targetAnchorRef!==ops[index].targetAnchorRef||
         op.expectedOldDigest!==ops[index].expectedOldDigest||op.range?.start!==ops[index].range?.start||
         op.range?.end!==ops[index].range?.end||typeof op.replacement!=='string')
         throw Error('変更対象が一致しません')
-      undo.push([...ops]);ops=ops.map((x,i)=>i===index?op:x);redo=[];revision++
+      undo.push([...ops]);ops=ops.map((x,i)=>i===index?copy(op):x);redo=[];revision++
       if(state==='review_ready')go('dirty')
     },
     remove(id){
+      requireIdle()
       if(composing||!['dirty','review_ready'].includes(state))throw Error('変更できない状態です')
       if(!ops.some(x=>x.id===id))throw Error('変更対象がありません')
       undo.push([...ops]);ops=ops.filter(x=>x.id!==id);redo=[];revision++
       if(state==='review_ready')go('dirty')
     },
-    compositionStart(){composing=[]},
+    compositionStart(){requireIdle();composing=[]},
     compositionEnd(){
       const group=composing;composing=null
       if(!group?.length)return
@@ -453,23 +480,26 @@ export function createSpecEditor({draftId,artifactId,baseSnapshotId,baseDigest})
       push({...group[group.length-1],id:first.id,range:first.range})
     },
     undo(){
+      if(submitting)return false
       if(composing||!undo.length||!['editing','dirty','review_ready'].includes(state))return false
       redo.push([...ops]);ops=undo.pop();revision++;if(state==='review_ready')go('dirty');return true
     },
     redo(){
+      if(submitting)return false
       if(composing||!redo.length||!['editing','dirty','review_ready'].includes(state))return false
       undo.push([...ops]);ops=redo.pop();revision++;if(state==='review_ready')go('dirty');return true
     },
-    save(){saved=JSON.stringify(ops);return {draftId,canonicalChanged:false}},
+    save(){requireIdle();saved=JSON.stringify(ops);return {draftId,canonicalChanged:false}},
     get isUnsaved(){return JSON.stringify(ops)!==(saved??'[]')},
     close(choice){
+      requireIdle()
       if(!this.isUnsaved)return {closed:true,kept:ops.length}
       if(choice==='save'){this.save();return {closed:true,kept:ops.length}}
       if(choice==='discard'){this.discard();return {closed:true,kept:0}}
       if(choice==='cancel'||choice===undefined)return {closed:false,kept:ops.length}
       throw Error('選択は save/discard/cancel のいずれかです')
     },
-    discard(){go('discarded');ops=[];undo=[];redo=[]},
+    discard(){requireIdle();go('discarded');ops=[];undo=[];redo=[]},
     async validate(check){
       if(composing)throw Error('IME確定前は検査できません')
       go('validating')
@@ -482,10 +512,14 @@ export function createSpecEditor({draftId,artifactId,baseSnapshotId,baseDigest})
     },
     async submit(send){
       if(state!=='review_ready')throw Error('検査済みではありません')
-      const r=await send(this.draft)
-      if(r.status===409){go('conflict');return state}
-      if(r.ok===false||r.status>=400)throw Error('レビュー依頼の保存に失敗しました')
-      go('submitted');return state
+      requireIdle()
+      submitting=true
+      try{
+        const r=await send(this.draft)
+        if(r.status===409){go('conflict');return state}
+        if(r.ok===false||r.status>=400)throw Error('レビュー依頼の保存に失敗しました')
+        go('submitted');return state
+      }finally{submitting=false}
     }
   }
 }

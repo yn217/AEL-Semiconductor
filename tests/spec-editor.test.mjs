@@ -92,3 +92,17 @@ test('draft preview applies UTF-8 byte ranges and preserves insert context',()=>
   assert.throws(()=>applyDraftToSource('あ',[{kind:'delete_span',range:{start:1,end:3}}]))
 })
 
+test('pending review submission locks the validated draft and rejects duplicate submissions',async()=>{
+  const e=mk();e.startEdit();e.apply(op('1',0,1));await e.validate(async()=>({ok:true}))
+  let finish, sent
+  const pending=e.submit(draft=>{sent=draft;return new Promise(resolve=>{finish=resolve})})
+  assert.equal(e.undo(),false)
+  assert.throws(()=>e.apply(op('2',2,3)),/保存中/)
+  assert.throws(()=>e.discard(),/保存中/)
+  await assert.rejects(()=>e.submit(async()=>({status:200})),/保存中/)
+  sent.operations[0].replacement='external mutation'
+  assert.equal(e.draft.operations[0].replacement,'z')
+  finish({status:409});assert.equal(await pending,'conflict')
+  assert.equal(e.draft.operations.length,1)
+})
+

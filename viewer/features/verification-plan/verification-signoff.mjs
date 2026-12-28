@@ -21,6 +21,46 @@ export function renderGateTable(rows,{onSelect}={}){
   return table
 }
 
+export function renderGateDetails(host,gate,rows){
+  host.replaceChildren()
+  const doc=host.ownerDocument
+  const add=(parent,tag,text)=>{const el=doc.createElement(tag);el.textContent=text;parent.append(el);return el}
+  const button=(parent,label,action)=>{const el=add(parent,'button',label);el.type='button';el.onclick=action;return el}
+  add(host,'h3',`Gate ${gate}`)
+  if(!rows?.length){add(host,'p','義務の根拠がありません。');return}
+  const list=add(host,'div','')
+  const detail=add(host,'section','')
+  const show=row=>{
+    detail.replaceChildren()
+    add(detail,'h4',`義務 ${row.obligationRef}`)
+    if(row.checkpointRef)button(detail,`checkpoint ${row.checkpointRef}`,()=>checkpoint(row))
+    else add(detail,'p','checkpoint 未設定')
+    button(detail,'義務一覧に戻る',()=>detail.replaceChildren())
+  }
+  const checkpoint=row=>{
+    detail.replaceChildren()
+    add(detail,'h4',`checkpoint ${row.checkpointRef}`)
+    for(const [label,ref] of [['仕様原文',row.sourceAnchor],['コード',row.codeRef],
+      ...(row.evidenceRefs||[]).map(ref=>['証跡',ref])]){
+      if(!ref){add(detail,'p',`${label} 未設定`);continue}
+      if(label==='証跡'){
+        button(detail,`${label} ${ref}`,()=>{
+          const related=rows.filter(r=>r.evidenceRefs?.includes(ref))
+          detail.replaceChildren();add(detail,'h4',`証跡 ${ref}`)
+          for(const r of related)button(detail,`義務 ${r.obligationRef}`,()=>show(r))
+        })
+      }else{
+        button(detail,`${label} ${ref}`,()=>{
+          host.closest('dialog')?.close()
+          window.dispatchEvent(new CustomEvent('sael:anchor-jump',{detail:{id:ref}}))
+        })
+      }
+    }
+    button(detail,`義務 ${row.obligationRef} に戻る`,()=>show(row))
+  }
+  for(const row of rows)button(list,`義務 ${row.obligationRef}`,()=>show(row))
+}
+
 // Evaluate only the explicitly selected local document. Nothing is saved or signed here.
 export function setupVerificationSignoff(button,{request,snapshot}){
   const dialog=document.createElement('dialog')
@@ -31,7 +71,7 @@ export function setupVerificationSignoff(button,{request,snapshot}){
     '<p>版固定した sign-off JSON を読み込み、ゲートと証跡を確認します。判定の保存や承認は行いません。</p>'+
     '<label>評価文書 <input type="file" accept=".json,application/json" data-file></label>'+
     '<button data-evaluate>評価</button> <button data-export disabled>結果を出力</button>'+
-    '<p role="status" data-status></p><div data-table></div><pre data-detail style="white-space:pre-wrap"></pre>'
+    '<p role="status" data-status></p><div data-table></div><section data-detail></section>'
   document.body.append(dialog)
   const q=s=>dialog.querySelector(s)
   let report=null, generation=0
@@ -57,7 +97,7 @@ export function setupVerificationSignoff(button,{request,snapshot}){
       report=data.report
       q('[data-status]').textContent='ゲート判定 '+(LABEL[report.overall]||'unknown')+' · 入力文書のプレビュー'
       q('[data-table]').append(renderGateTable(data.table,{onSelect:id=>{
-        q('[data-detail]').textContent=JSON.stringify(data.details[id]||[],null,2)
+        renderGateDetails(q('[data-detail]'),id,data.details[id]||[])
       }}))
       q('[data-export]').disabled=false
     }catch(error){if(current===generation)q('[data-status]').textContent=error.message}

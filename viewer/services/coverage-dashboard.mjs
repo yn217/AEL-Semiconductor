@@ -24,11 +24,11 @@ export function setupCoverageDashboard(button,{request,snapshot,openRequirement=
     '<p>指標ごとの期待集合を表示します。総合完成度は算出しません。</p>'+
     '<label>対象範囲 <select data-scope></select></label> <button data-refresh>更新</button>'+
     '<p data-context></p><nav><button data-overview>指標一覧</button> <button data-matrix>章・観点マトリクス</button> '+
-    '<button data-registered>登録義務の網羅性</button> <button data-quality>AI 抽出評価</button> <button data-gates>Completion Gate</button> <button data-back>戻る</button></nav>'+
+    '<button data-registered>登録義務の網羅性</button> <button data-metric>義務指標の詳細</button> <button data-quality>AI 抽出評価</button> <button data-gates>Completion Gate</button> <button data-back>戻る</button></nav>'+
     '<p role="status" data-status></p><section data-content></section>'
   document.body.append(dialog)
   const $=s=>dialog.querySelector(s), content=$('[data-content]'), status=$('[data-status]'), scope=$('[data-scope]')
-  let generation=0, controller, state={mode:'overview'}, history=[], overview, resolution=null
+  let generation=0, controller, state={mode:'overview'}, history=[], overview, resolution=null, metricCache=null
   const el=(tag,text)=>{const e=document.createElement(tag);if(text!=null)e.textContent=String(text);return e}
   const action=(label,fn)=>{const b=el('button',label);b.type='button';b.onclick=fn;return b}
   async function api(mode,extra={},signal){
@@ -116,6 +116,68 @@ export function setupCoverageDashboard(button,{request,snapshot,openRequirement=
     status.textContent='取得中…';content.replaceChildren()
     $('[data-back]').disabled=!history.length
     try{
+      if(state.mode==='metric'){
+        const headers={'X-SAEL-Session':snapshot.session||''}
+        const base='/api/browse/'+snapshot.snapshotId+'/coverage-dashboard'
+        const read=async(path)=>{
+          const response=await request(path,{signal,headers})
+          if(!response.ok)throw Error(response.status===409?'集計の版が変わりました。再取得してください。':'指標を取得できません。')
+          return response.json()
+        }
+        const runQuery=state.run?'?'+new URLSearchParams({run:state.run}):''
+        const board=await read(base+runQuery)
+        if(id!==generation)return
+        if(board.snapshotId!==snapshot.snapshotId||board.profileId!==snapshot.profileId)throw Error('集計の版が一致しません。')
+        const run=el('select');run.setAttribute('aria-label','実行範囲')
+        for(const value of ['',...board.runs]){
+          const opt=el('option',value||'実行指定なし');opt.value=value;run.append(opt)
+        }
+        run.value=state.run||'';run.onchange=()=>{state.run=run.value;state.memberPage=0;load()}
+        const metric=el('select');metric.setAttribute('aria-label','義務指標')
+        for(const value of ['applicability','plan','implementation','evaluated','passed']){
+          const opt=el('option',value);opt.value=value;metric.append(opt)
+        }
+        metric.value=state.metric||'plan';metric.onchange=()=>{state.metric=metric.value;state.memberPage=0;load()}
+        content.append(el('h3','登録義務の指標詳細 · profile 全体'),run,metric)
+        const q=new URLSearchParams({metric:metric.value,digest:board.scopeDigest})
+        if(state.run)q.set('run',state.run)
+        const cacheKey=board.scopeDigest+'/'+metric.value
+        const response=metricCache?.key===cacheKey?metricCache.response:await read(base+'/members?'+q)
+        metricCache={key:cacheKey,response}
+        if(id!==generation)return
+        const data=response.data
+        if(response.snapshotId!==snapshot.snapshotId||data.scopeDigest!==board.scopeDigest)throw Error('集計と詳細の範囲が一致しません。')
+        status.textContent='範囲 '+data.scopeDigest+' · 分母 '+(data.rate?.denominator??'不明')+
+          ' · 内訳 '+JSON.stringify(data.denominatorBreakdown)+' · 未判定 '+data.unknownCount
+        content.append(action('同一範囲を CSV 出力',async()=>{
+          try{
+            const exported=await read(base+'/export?'+q)
+            if(id!==generation||exported.data.scopeDigest!==board.scopeDigest)return
+            const url=URL.createObjectURL(new Blob([exported.data.csv],{type:'text/csv;charset=utf-8'}))
+            const a=el('a');a.href=url;a.download='coverage-'+metric.value+'.csv';a.click()
+            setTimeout(()=>URL.revokeObjectURL(url),1000)
+          }catch(error){if(id===generation)status.textContent=error.message}
+        }))
+        const pageSize=100
+        const page=Math.max(0,Math.min(state.memberPage||0,Math.max(0,Math.ceil(data.members.length/pageSize)-1)))
+        const visible=data.members.slice(page*pageSize,(page+1)*pageSize)
+        content.append(table(['要求','義務','分母','達成','根拠','Checkpoint / Compare'],visible.map(row=>{
+          const req=action(row.requirementId,()=>{dialog.close();openRequirement(row.requirementId)})
+          const cps=el('div')
+          for(const cp of row.checkpoints)cps.append(action(cp.patternId+' / '+cp.checkpointId,()=>{
+            dialog.close();openPattern(cp.patternId,row.requirementId)
+          }))
+          cps.append(action('Compare',()=>{dialog.close();openRequirement(row.compare.requirementId)}))
+          return [req,row.obligationId??'未登録',String(row.inDenominator),row.unknown?'未判定':String(row.met),
+            row.reasons.join(' / '),cps]
+        })))
+        const nav=el('nav')
+        if(page>0)nav.append(action('前へ',()=>{state.memberPage=page-1;load()}))
+        nav.append(el('span',` ${page*pageSize+1}–${Math.min((page+1)*pageSize,data.members.length)} / ${data.members.length} `))
+        if((page+1)*pageSize<data.members.length)nav.append(action('次へ',()=>{state.memberPage=page+1;load()}))
+        content.append(nav)
+        return
+      }
       if(state.mode==='registered'){
         const q=new URLSearchParams({snapshot:snapshot.snapshotId,offset:String(state.offset||0),gaps:state.gaps?'1':'0'})
         const response=await request('/api/v1/registered-coverage?'+q,{signal,headers:{'X-SAEL-Session':snapshot.session||''}})
@@ -262,12 +324,13 @@ export function setupCoverageDashboard(button,{request,snapshot,openRequirement=
   $('[data-close]').onclick=()=>dialog.close()
   dialog.addEventListener('close',()=>{generation++;controller?.abort();resolution?.dispose();resolution=null})
   $('[data-overview]').onclick=()=>navigate({mode:'overview'})
+  $('[data-metric]').onclick=()=>navigate({mode:'metric',metric:'plan',run:''})
   $('[data-registered]').onclick=()=>navigate({mode:'registered',offset:0,gaps:true})
   $('[data-gates]').onclick=()=>navigate({mode:'gates'})
   $('[data-quality]').onclick=()=>navigate({mode:'quality'})
   $('[data-matrix]').onclick=()=>{if(state.sid)navigate({mode:'matrix',sid:state.sid,offset:0});else status.textContent='指標一覧の「行列」から対象を選択してください。'}
   $('[data-back]').onclick=()=>{if(history.length){state=history.pop();load()}}
-  $('[data-refresh]').onclick=load
-  scope.onchange=()=>{history=[];state={mode:'overview'};load()}
+  $('[data-refresh]').onclick=()=>{metricCache=null;load()}
+  scope.onchange=()=>{metricCache=null;history=[];state={mode:'overview'};load()}
   button.onclick=()=>{dialog.showModal();load()}
 }
