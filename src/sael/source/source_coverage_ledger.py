@@ -63,7 +63,10 @@ def validate_scope(scope):
         count = unit.get('elementCount')
         if count is not None and (type(count) is not int or count < 0):
             raise ValueError('invalid elementCount: ' + unit['unitRef'])
+        if unit['sourceId'] not in seen:
+            raise ValueError('unit references unknown source: ' + unit['unitRef'])
         unit_ids.add(unit['unitRef'])
+    unit_sources = {unit['unitRef']: unit['sourceId'] for unit in units}
     ids = set()
     for entry in entries:
         if not isinstance(entry, dict) or not _str(entry.get('entryId')) or entry['entryId'] in ids:
@@ -77,10 +80,30 @@ def validate_scope(scope):
         for key in ('attemptRefs', 'requirementRefs', 'unprocessedRanges'):
             if not isinstance(entry.get(key, []), list):
                 raise ValueError(key + ' must be a list: ' + entry['entryId'])
+        if entry['processingRole'] == 'PRIMARY' and entry['sourceId'] != unit_sources[entry['unitRef']]:
+            raise ValueError('primary entry references a different source: ' + entry['entryId'])
+        for key in ('attemptRefs', 'requirementRefs'):
+            if not all(_str(ref) for ref in entry.get(key, [])):
+                raise ValueError('invalid ' + key + ': ' + entry['entryId'])
+    by_id = {entry['entryId']: entry for entry in entries}
     for entry in entries:
         parent = entry.get('parentId')
         if parent is not None and parent not in ids:
             raise ValueError('unknown parentId: ' + entry['entryId'])
+        if parent is not None and (by_id[parent]['unitRef'] != entry['unitRef']
+                                   or by_id[parent]['sourceId'] != entry['sourceId']):
+            raise ValueError('parent belongs to a different source unit: ' + entry['entryId'])
+    # Walk each chain once. Cycles otherwise remove every member as a container.
+    checked = set()
+    for entry_id in by_id:
+        chain = set()
+        current = entry_id
+        while current is not None and current not in checked:
+            if current in chain:
+                raise ValueError('cyclic entry containment: ' + current)
+            chain.add(current)
+            current = by_id[current].get('parentId')
+        checked.update(chain)
     return scope
 
 
@@ -93,6 +116,8 @@ def _effective(entry):
             or entry.get('resultContextDigest') is not None and entry.get('contextDigest') != entry['resultContextDigest']:
         state, reasons = 'STALE', ['INPUT_CHANGED']
     if state == 'COMPLETE':
+        if not entry.get('attemptRefs'):
+            state, disposition, reasons = 'PARTIAL', 'UNKNOWN', ['PROCESSING_EVIDENCE_MISSING']
         if disposition in NEEDS_REASON and not (_str(entry.get('reason')) and _str(entry.get('sourcePosition'))):
             disposition, reasons = 'UNKNOWN', ['REASON_OR_POSITION_MISSING']
         elif disposition == 'EXTRACTED' and not entry.get('requirementRefs'):
@@ -258,7 +283,13 @@ def validate_result(manifest, result):
     problems, accepted = [], []
     if not isinstance(result, dict) or not isinstance(result.get('items'), list):
         return dict(accepted=[], problems=[dict(kind='INVALID_JSON')], missing=sorted(manifest['primaryIds']), hold=True)
+    if not all(_str(rid) for rid in manifest['primaryIds']):
+        raise ValueError('manifest IDs must be nonempty strings')
     expected, seen = set(manifest['primaryIds']), set()
+    if len(expected) != len(manifest['primaryIds']) or not all(
+            _str(rid) and _str(manifest['inputDigests'].get(rid)) for rid in expected):
+        raise ValueError('manifest requires unique IDs and input digests')
+    duplicate_ids = set()
     if result.get('truncated') is True:
         problems.append(dict(kind='TRUNCATED'))
     for item in result['items']:
@@ -269,6 +300,7 @@ def validate_result(manifest, result):
         bad = None
         if rid in seen:
             bad = 'DUPLICATE_ID'
+            duplicate_ids.add(rid)
         elif rid not in expected:
             bad = 'RANGE_OR_UNKNOWN_ID' if rid in manifest.get('knownIds', ()) else 'UNKNOWN_ID'
         elif item.get('revisionId') != manifest['revisionId']:
@@ -286,5 +318,6 @@ def validate_result(manifest, result):
     if missing:
         problems.append(dict(kind='MISSING_IDS', ids=missing))
     unsafe = any(p['kind'] in ('INVALID_ITEM', 'TRUNCATED') for p in problems)
-    return dict(accepted=sorted(accepted) if not unsafe else [], problems=problems, missing=missing,
+    accepted = sorted(set(accepted) - duplicate_ids) if not unsafe else []
+    return dict(accepted=accepted, problems=problems, missing=missing,
                 hold=unsafe, partial=bool(accepted) and bool(problems) and not unsafe)
