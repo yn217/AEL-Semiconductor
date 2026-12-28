@@ -1,7 +1,7 @@
-// Explicit, local-only STA candidate review. No evidence is published here.
+// Explicit, local-only STA/CDC candidate review. No evidence is published here.
 export function setupStaReview(root,snapshot,requirement){
   const el=(tag,text='')=>{const e=document.createElement(tag);e.textContent=text;return e}
-  root.innerHTML='<p>完全な STA パスを選び、要求・対象範囲・domain を指定してください。</p>'+
+  root.innerHTML='<p data-review-help></p>'+
     '<label>空の draft EvidenceRun テンプレート JSON <textarea data-template rows="5" spellcheck="false"></textarea></label>'+
     '<label>JSON ファイルから読込 <input data-template-file type="file" accept=".json,application/json"></label>'+
     '<button data-candidate>候補を確認</button><p data-candidate-status role="status"></p>'+
@@ -14,26 +14,33 @@ export function setupStaReview(root,snapshot,requirement){
     $('candidate-json').textContent='';$('candidate-status').textContent=''
   }
   function reset(meta=null,id=null){
-    invalidate();context=meta;artifact=id;selected.clear();root.hidden=!meta||meta.format!=='primetime-slack-subset'
+    invalidate();context=meta;artifact=id;selected.clear();root.hidden=!meta||!['primetime-slack-subset','cdc-rule-subset'].includes(meta.format)
+    $('review-help').textContent=meta?.format==='cdc-rule-subset'?'完全な CDC 交差を選び、要求を指定してください。waiver は原報告の記載です。':
+      '完全な STA パスを選び、要求・対象範囲・domain を指定してください。'
     $('candidate').disabled=true
   }
   function add(card,row){
-    if(!context||context.format!=='primetime-slack-subset'||!row.complete||!row.fieldLines.slack)return
+    const cdc=context?.format==='cdc-rule-subset'
+    if(!context||!row.complete||(!cdc&&!row.fieldLines.slack))return
     const box=el('fieldset'), label=el('label'), check=el('input')
     check.type='checkbox';label.append(check,document.createTextNode(' 候補に含める'))
-    const inputs={}, prior=selected.get(row.fieldLines.slack)
+    const line=cdc?row.startLine:row.fieldLines.slack
+    const inputs={}, prior=selected.get(line)
     check.checked=!!prior
     box.append(label)
-    for(const [key,title,initial] of [['requirementId','要求 ID',requirement()||''],['scope','対象範囲',''],['domain','Domain','']]){
+    const fields=[['requirementId','要求 ID',requirement()||'']]
+    if(!cdc)fields.push(['scope','対象範囲',''],['domain','Domain',''])
+    for(const [key,title,initial] of fields){
       const field=el('label',title+' '), input=el('input')
       input.value=prior?.[key]??initial;input.maxLength=128;input.disabled=!prior;field.append(input);box.append(field);inputs[key]=input
       input.oninput=()=>{invalidate();update()}
     }
-    const line=row.fieldLines.slack
     const update=()=>{
       if(check.checked){
-        const binding={slackLine:line}
-        for(const key of ['startpoint','endpoint','pathGroup','checkType','launchClock','captureClock'])binding[key]=row[key]
+        const binding=cdc?{startLine:line}:{slackLine:line}
+        const keys=cdc?['rule','source','destination','sourceDomain','destinationDomain','crossing','waiver']:
+          ['startpoint','endpoint','pathGroup','checkType','launchClock','captureClock']
+        for(const key of keys)binding[key]=row[key]
         for(const key of Object.keys(inputs))binding[key]=inputs[key].value.trim()
         selected.set(line,binding)
       }else selected.delete(line)
@@ -51,13 +58,15 @@ export function setupStaReview(root,snapshot,requirement){
   $('candidate').onclick=async()=>{
     invalidate();const rev=revision
     try{
-      if(!context?.timeUnit||!context?.mode||!context?.corner)throw Error('時間単位、モード、コーナーを指定して再プレビューしてください。')
-      if([...selected.values()].some(b=>!b.requirementId||!b.scope||!b.domain))throw Error('選択した全パスに要求・対象範囲・Domain が必要です。')
+      const cdc=context?.format==='cdc-rule-subset'
+      if(!context?.mode||(!cdc&&(!context?.timeUnit||!context?.corner)))throw Error('必要な報告条件を指定して再プレビューしてください。')
+      if([...selected.values()].some(b=>!b.requirementId||(!cdc&&(!b.scope||!b.domain))))throw Error('選択した項目の要求・対象範囲を確認してください。')
       const template=JSON.parse($('template').value)
-      const {offset,...request}=context
+      const {offset,timeUnit,corner,...base}=context
+      const request=cdc?base:{...base,timeUnit,corner}
       request.bindings=[...selected.values()]
       $('candidate-status').textContent='候補を検証中…'
-      const response=await fetch('/api/v1/sta-slack-candidate',{method:'POST',headers:{'Content-Type':'application/json',
+      const response=await fetch(cdc?'/api/v1/cdc-rule-candidate':'/api/v1/sta-slack-candidate',{method:'POST',headers:{'Content-Type':'application/json',
         'X-SAEL-Session':snapshot.session||'','X-SAEL-Confirm':'yes'},body:JSON.stringify({snapshotId:snapshot.snapshotId,
         profileId:snapshot.profileId,artifactId:artifact,template,request})})
       if(!response.ok){
@@ -66,7 +75,7 @@ export function setupStaReview(root,snapshot,requirement){
       }
       const data=await response.json();if(rev!==revision)return
       result=data;$('candidate-json').textContent=JSON.stringify(data.candidate,null,2)
-      $('candidate-status').textContent=data.summary.selected+' パス · 未選択 '+data.summary.unselectedRecords+' 件 · 未保存・未承認'
+      $('candidate-status').textContent=data.summary.selected+' 件 · 未選択 '+data.summary.unselectedRecords+' 件 · 未保存・未承認'
       $('export').hidden=false;$('summary').hidden=false
     }catch(e){if(rev===revision)$('candidate-status').textContent=e.message}
   }
@@ -74,7 +83,7 @@ export function setupStaReview(root,snapshot,requirement){
     const url=URL.createObjectURL(new Blob([JSON.stringify(value,null,2)+'\n'],{type:'application/json'}))
     const a=el('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)
   }
-  $('export').onclick=()=>{if(result)download(result.candidate,'sta-candidate.json')}
-  $('summary').onclick=()=>{if(result)download(result.summary,'sta-provenance.json')}
+  $('export').onclick=()=>{if(result)download(result.candidate,context.format==='cdc-rule-subset'?'cdc-candidate.json':'sta-candidate.json')}
+  $('summary').onclick=()=>{if(result)download(result.summary,context.format==='cdc-rule-subset'?'cdc-provenance.json':'sta-provenance.json')}
   reset();return {reset,add}
 }

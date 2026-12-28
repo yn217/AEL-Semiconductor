@@ -4592,6 +4592,21 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(encode(address_space_view.read_view(
                 model.snapshot_id, model.profile,
                 [r for kind in address_space_view.KINDS for r in model.by_kind.get(kind, [])])))
+        domain_analysis_route = re.fullmatch(r"/api/clock-reset-analysis/([a-f0-9]{64})", request_url.path)
+        if domain_analysis_route:
+            from sael.core import clock_reset_analysis_view, clock_reset_view
+            model = next((m for m in versions if m.snapshot_id == domain_analysis_route[1]), None)
+            if model is None:
+                return self.error(409, "Reload the snapshot")
+            try:
+                pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=1)
+            except ValueError:
+                return self.error(400, "Invalid mode query")
+            if len(pairs) != 1 or pairs[0][0] != "mode" or not pairs[0][1] or len(pairs[0][1]) > 128:
+                return self.error(400, "A declared mode is required")
+            return self.send(encode(clock_reset_analysis_view.read_analysis(
+                model.snapshot_id, model.profile,
+                [r for kind in clock_reset_view.KINDS for r in model.by_kind.get(kind, [])], pairs[0][1])))
         domain_route = re.fullmatch(r"/api/clock-reset-domain/([a-f0-9]{64})", request_url.path)
         if domain_route:
             import sael.core.clock_reset_view as clock_reset_view
@@ -6558,7 +6573,7 @@ class Handler(BaseHTTPRequestHandler):
                              "/api/v1/tasks/reviews/execute", "/api/v1/rtl-semantic-review",
                              "/api/v1/verification-semantic-review", "/api/v1/spec-review", "/api/v1/coverage-resolution",
                              "/api/v1/formal-workbench", "/api/v1/signoff-preview", "/api/v1/impact-evidence-review", "/api/v1/source-identity-review", "/api/v1/review-threads") and not re.fullmatch(
-                                 r"(?:/api/v1/diagram/selection-resolve|/api/v1/elaboration/jobs/[A-Z][A-Z0-9_-]*/cancel|/api/v1/tasks/(?:(?:rtl|patterns)/jobs/[A-Z][A-Z0-9_-]*/(?:cancel|resume)|(?:rtl|requirements|patterns)/plan-jobs/[A-Z][A-Z0-9_-]*/cancel))", self.path) and self.path not in ("/api/v1/pattern-editor/draft", "/api/v1/sta-slack-candidate"):
+                                 r"(?:/api/v1/diagram/selection-resolve|/api/v1/elaboration/jobs/[A-Z][A-Z0-9_-]*/cancel|/api/v1/tasks/(?:(?:rtl|patterns)/jobs/[A-Z][A-Z0-9_-]*/(?:cancel|resume)|(?:rtl|requirements|patterns)/plan-jobs/[A-Z][A-Z0-9_-]*/cancel))", self.path) and self.path not in ("/api/v1/pattern-editor/draft", "/api/v1/sta-slack-candidate", "/api/v1/cdc-rule-candidate"):
             return self.error(404,"Unknown route")
         if self.headers.get("X-SAEL-Confirm") != "yes":
             return self.error(403,"Explicit confirmation required")
@@ -6577,8 +6592,11 @@ class Handler(BaseHTTPRequestHandler):
             body = json.loads(raw_body,object_pairs_hook=model_loader.unique, parse_constant=reject_constant)
             if not isinstance(body,dict):
                 return self.error(400,"Expected object")
-            if self.path == "/api/v1/sta-slack-candidate":
-                from sael.integration.sta_slack_review import candidate
+            if self.path in ("/api/v1/sta-slack-candidate", "/api/v1/cdc-rule-candidate"):
+                if self.path == "/api/v1/sta-slack-candidate":
+                    from sael.integration.sta_slack_review import candidate
+                else:
+                    from sael.integration.cdc_rule_review import candidate
                 with self.state.lock:
                     model = self.state.versions[0] if self.state.versions else None
                 if not model or body.get("snapshotId") != model.snapshot_id or body.get("profileId") != model.profile:

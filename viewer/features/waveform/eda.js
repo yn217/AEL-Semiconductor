@@ -64,8 +64,12 @@ export function setupEda(snapshot,requirement,files,trigger=null){
       for(const row of data.items){
         const card=node('article','')
         card.append(node('strong','L'+row.startLine+'–'+row.endLine+' · '+(row.complete?'項目あり':'不足項目あり')))
-        const fields=Object.entries(row.fieldLines).map(([key,line])=>key+' '+(row[key]??'')+' (L'+line+')')
-        if(row.waiver)fields.push('waiver '+row.waiver.state+' '+(row.waiver.id||''))
+        const fields=Object.entries(row.fieldLines).filter(([key])=>!key.startsWith('waiver'))
+          .map(([key,line])=>key+' '+(row[key]??'')+' (L'+line+')')
+        if(row.waiver){
+          const w=row.waiver
+          fields.push('waiver '+[w.state,w.id,w.reason,w.reviewer,w.expires].filter(Boolean).join(' · '))
+        }
         card.append(node('p',fields.join(' · ')))
         if(row.missingFields.length)card.append(node('p','不足 '+row.missingFields.join(' · ')))
         const source=node('button','報告原文 L'+row.startLine),quote=node('pre')
