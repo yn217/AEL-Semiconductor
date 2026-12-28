@@ -11,7 +11,7 @@ import soc_evaluation_fixture as sf
 
 M = dict(fixtureId="soc_eval", version="0.1", stage="M5", profileRefs=["p1"], artifactDigests={}, oracleRefs=["O1"],
          mutationRefs=[], executionStatus="not_run")
-O = dict(id="O1", targetRefs=["t"], initialState={}, stimuli=["s"], expectedObservations=["e"], allowedOutcomes=["pass"],
+O = dict(id="O1", targetRefs=["t"], initialState={}, stimuli=[{"op": "push", "value": 1}], expectedObservations=["e"], allowedOutcomes=["pass"],
          sourceAnchors=[dict(file="f", anchor="a")], reviewRefs=["r"])
 
 
