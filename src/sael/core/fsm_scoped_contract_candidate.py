@@ -25,33 +25,19 @@ def check_scoped_fsm_candidates(records, *, snapshot, profile, instance_path, an
     if not records:
         return dict(status="unknown", summaries={}, diagnostics=[("FSM-SCOPE", "", "No records supplied")],
                     unchecked=[], approved=False)
-    summaries, diagnostics = check_fsm_candidates(records)
+    summaries, diagnostics = check_fsm_candidates(records, anchor_ids=anchor_ids)
     if any(d[0] == "FSM-SCH" for d in diagnostics):
         return dict(status="invalid", summaries={}, diagnostics=diagnostics, unchecked=[], approved=False)
 
     diagnostics = list(diagnostics)
-    unchecked = []
-    catalog = None if anchor_ids is None else set(anchor_ids)
-    blocked = False
+    blocked = any(d[0] == "FSM-ANCHOR" for d in diagnostics)
     for record in records:
-        rid = record["id"]
         if (record["snapshotId"], record["profileId"], record["instancePath"]) != (
             snapshot, profile, list(instance_path)
         ):
-            diagnostics.append(("FSM-SCOPE", rid, "Record does not match requested scope"))
+            diagnostics.append(("FSM-SCOPE", record["id"], "Record does not match requested scope"))
             blocked = True
-        refs = set(record["sourceAnchors"])
-        if record["kind"] == "Transition":
-            refs.update(record["priorityAnchors"])
-        if record["kind"] == "Fsm":
-            for field in ("resetRule", "illegalStatePolicy"):
-                refs.update(record[field].get("anchors", []))
-        if catalog is None:
-            unchecked.append(rid)
-        else:
-            for ref in sorted(refs - catalog):
-                diagnostics.append(("FSM-ANCHOR", rid, "Unresolved source anchor: " + ref))
-                blocked = True
+    unchecked = [] if anchor_ids is not None else [record["id"] for record in records]
 
     return dict(status="invalid" if diagnostics else "candidate", summaries={} if blocked else summaries,
                 diagnostics=diagnostics, unchecked=unchecked, approved=False)

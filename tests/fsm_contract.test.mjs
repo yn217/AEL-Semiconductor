@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {acceptResponse, fsmView, moveState, selectionFor} from '../viewer/features/contracts/fsm-contract.mjs'
+import {acceptResponse, fsmView, moveState, selectionFor, transitionMatrix} from '../viewer/features/contracts/fsm-contract.mjs'
 
 const entry = {id: 'FSM-A', status: 'ok',
   fsm: {id: 'FSM-A',
@@ -42,4 +42,15 @@ const selected = {fsmId: 'FSM-A', kind: 'edge', id: 'T1'}
 assert.deepEqual(selectionFor(selected, 'FSM-A'), selected)
 assert.equal(selectionFor(selected, 'FSM-B'), null)
 assert.equal(selectionFor(null, 'FSM-A'), null)
+
+// state x event matrix: transitions land on their pair, unlisted pairs stay 未判定
+const matrixFsm = {states: [{id: 'S0', label: 'IDLE'}, {id: 'S1'}],
+  transitions: [{id: 'T1', from: 'S0', to: 'S1', event: 'start'}, {id: 'T2', from: 'S0', to: 'S1', event: 'start'},
+                {id: 'T3', from: 'S1', to: 'S0'}]}
+const matrix = transitionMatrix(matrixFsm)
+assert.deepEqual(matrix.events.map(e => e.label), ['start', '未判定'])
+assert.deepEqual(matrix.rows[0].cells.map(c => c.text), ['T1, T2', '未判定'])
+assert.deepEqual(matrix.rows[1].cells.map(c => c.transitions), [[], ['T3']])
+assert.equal(matrix.rows[1].label, 'S1')
+assert.deepEqual(transitionMatrix({states: [], transitions: []}).rows, [])
 console.log('fsm contract gui ok')

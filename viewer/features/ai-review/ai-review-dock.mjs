@@ -1,7 +1,6 @@
-import {createAiDecisionSession,renderAiEvidenceComparison} from './ai-judgment-evidence.mjs'
+import {renderAiEvidenceComparison} from './ai-judgment-evidence.mjs'
 import {aiDockPlacement,aiDockAvailableWidth,clampAiDockSize} from './ai-dock-placement.mjs'
 import {renderJudgmentList} from './ai-judgment-list.mjs'
-import {renderQuestionList} from './ai-question-list.mjs'
 import {createAiReviewSelection} from './ai-review-selection.mjs'
 // Read-only list of AI judgments and their grounds. No input fields, no network
 // access and no approval path; results stay in this page session.
@@ -10,10 +9,9 @@ export function setupAiReviewDock(toggle,workspace,{snapshot,openEvidence}){
   panel.id='ai-review-dock';panel.hidden=true;panel.setAttribute('aria-label','AI判断一覧')
   toggle.setAttribute('aria-controls',panel.id);toggle.setAttribute('aria-expanded','false')
   const area=workspace.parentElement, results=new Map()
-  const decisionSession=createAiDecisionSession()
   const selection=createAiReviewSelection(snapshot,openEvidence)
   window.addEventListener('sael:permission-revoked',()=>selection.revoke(),{once:true})
-  let questions=[], splitterEl=null
+  let splitterEl=null
   area.after(panel)
   let requirement=null, pinned=null, follow=true, preferredPlacement='right', placement='bottom', maximized=false, size=240, rightSize=280
   const node=(tag,text)=>{const el=document.createElement(tag);el.textContent=text;return el}
@@ -69,9 +67,8 @@ export function setupAiReviewDock(toggle,workspace,{snapshot,openEvidence}){
     const revision=selection.revision()
     const evidence=(finding,result)=>selection.open(revision,finding,result)
     content.append(node('p',follow?'対象 · '+(requirement?.id||'未選択'):'固定対象 · '+scope.split('/').at(-1)))
-    if(rows.length)content.append(renderAiEvidenceComparison(document,rows,{session:decisionSession,onEvidence:evidence}))
+    if(rows.length)content.append(renderAiEvidenceComparison(document,rows,{onEvidence:evidence}))
     content.append(renderJudgmentList(document,rows,{onEvidence:evidence}))
-    content.append(renderQuestionList(document,questions.filter(q=>q.requirementId===scope.split('/').at(-1))))
     const splitter=node('div','');splitter.className='ai-dock-splitter';splitter.tabIndex=0
     splitter.setAttribute('role','separator');splitter.setAttribute('aria-label','AI判断パネルの寸法')
     splitter.setAttribute('aria-orientation',placement==='right'?'vertical':'horizontal')
@@ -126,9 +123,6 @@ export function setupAiReviewDock(toggle,workspace,{snapshot,openEvidence}){
   new ResizeObserver(scheduleLayout).observe(area)
   new MutationObserver(scheduleLayout).observe(workspace,{attributes:true,attributeFilter:['class']})
   window.addEventListener('resize',scheduleLayout)
-  window.addEventListener('sael:ai-questions',({detail})=>{
-    questions=Array.isArray(detail?.items)?detail.items:[];render()
-  })
   window.addEventListener('sael:ai-review',({detail:result})=>{
     if(!result||result.snapshotId!==snapshot.snapshotId||result.profileId!==snapshot.profileId||!result.requirementId)return
     const scope=key(result.requirementId), rows=results.get(scope)||[]

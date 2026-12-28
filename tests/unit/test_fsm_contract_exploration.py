@@ -76,8 +76,16 @@ class ExploreTests(unittest.TestCase):
         r = explore_fsm(dict(FSM, axes=dict(space=['free', 'full'], error=['none', 'error'])))
         self.assertEqual(len(of(r, 'state_event')), 36)
         self.assertEqual({t['aspects']['state']['expected'] for t in of(r, 'state_event')}, {'unknown'})
-        self.assertEqual([a['axis'] for a in r['axesNotDeclared']], ['reset'])
+        self.assertEqual([a['axis'] for a in r['axesNotDeclared']], ['reset', 'timing'])
         self.assertEqual(r['axesDeclared'], ['space', 'error'])
+
+    def test_timing_axis_multiplies_and_is_registered_with_its_value(self):
+        r = explore_fsm(dict(FSM, axes=dict(timing=['same_cycle', 'next_cycle'])))
+        self.assertEqual(len(of(r, 'state_event')), 18)
+        self.assertEqual(r['axesDeclared'], ['timing'])
+        self.assertEqual({t['axisValues']['timing'] for t in of(r, 'state_event')}, {'same_cycle', 'next_cycle'})
+        registered = register_fsm_candidates(r['targets'], None)['registered']
+        self.assertIn('same_cycle', {x['axisValues']['timing'] for x in registered if x['kind'] == 'state_event'})
 
     def test_out_of_scope_needs_an_anchor_otherwise_it_stays_unexplored(self):
         f = deepcopy(FSM)

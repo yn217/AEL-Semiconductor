@@ -13,8 +13,10 @@ def fixture():
     common = dict(**scope, width=8, domainRefs=["clk"], resetPolarity="active_low",
                   resetKind="async", protocolVersion="1", signedness="unsigned",
                   byteOrder="little", protocolRef="rv", sourceAnchors=["spec#L1"])
-    p = dict(common, id="p", instanceRef="top.a", direction="out", completion="valid&&ready")
-    c = dict(common, id="c", instanceRef="top.b", direction="in", accept="valid&&ready")
+    p = dict(common, id="p", instanceRef="top.a", direction="out", completion="valid&&ready",
+             sourceText="producer spec text")
+    c = dict(common, id="c", instanceRef="top.b", direction="in", accept="valid&&ready",
+             sourceText="consumer spec text")
     b = dict(scope, id="b", producerRef="p", consumerRef="c",
              bitMappings=[dict(producerSlice=dict(msb=7, lsb=0), consumerSlice=dict(msb=7, lsb=0))])
     clause = dict(scope, domain="clk", event="edge", lifecycle="approved", sourceAnchors=["spec#L2"])
@@ -50,11 +52,21 @@ class IpCrossConsistencyTest(unittest.TestCase):
         for name in ("width", "reset", "signedness", "byteOrder", "handshake", "bitMapping"):
             self.assertEqual(result[name]["status"], "mismatch", name)
 
+    def test_diagnostics_link_to_both_source_texts(self):
+        b, e, clauses, ctx = fixture()
+        result = compare_boundary(b, e, clauses, ctx)
+        self.assertEqual(result["sources"]["producer"]["sourceText"], "producer spec text")
+        self.assertEqual(result["sources"]["consumer"]["sourceText"], "consumer spec text")
+        refs = checks(result)["width"]["sourceRefs"]
+        self.assertEqual(refs["producer"], dict(endpointRef="p", sourceAnchors=["spec#L1"]))
+        self.assertEqual(refs["consumer"], dict(endpointRef="c", sourceAnchors=["spec#L1"]))
+
     def test_scope_source_and_instance_gates(self):
         for field, value, reason in (
             ("profile", "other", "scope_unconfirmed_or_differs"),
             ("instanceRef", "top.a", "distinct_instances_unconfirmed"),
             ("sourceAnchors", [], "source_unconfirmed"),
+            ("sourceText", "", "source_text_unconfirmed"),
         ):
             b, e, clauses, ctx = fixture()
             e[1][field] = value

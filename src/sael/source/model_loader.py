@@ -424,11 +424,26 @@ def fsm_candidate_validator():
     return Draft202012Validator(schema)
 
 
-def check_fsm_candidates(records):
+def _fsm_anchor_problems(records, anchor_ids):
+    problems = []
+    for record in records:
+        refs = set(record["sourceAnchors"])
+        if record["kind"] == "Transition":
+            refs.update(record["priorityAnchors"])
+        if record["kind"] == "Fsm":
+            for field in ("resetRule", "illegalStatePolicy"):
+                refs.update(record[field].get("anchors", []))
+        for ref in sorted(refs - anchor_ids):
+            problems.append(("FSM-ANCHOR", record["id"], "Unresolved source anchor: " + ref))
+    return problems
+
+
+def check_fsm_candidates(records, anchor_ids=None):
     """Schema-check candidate FSM records, then run the Core consistency checks.
 
     Schema failures are returned as FSM-SCH diagnostics and skip the cross-record
-    checks, so malformed records never produce summaries.
+    checks, so malformed records never produce summaries. Source anchors are
+    resolved only when anchor_ids (the Anchor record ids) is given.
     """
     from semiconductor_model import check_fsm_records
     diagnostics = []
@@ -439,7 +454,10 @@ def check_fsm_candidates(records):
             diagnostics.append(("FSM-SCH", rid, error.message[:240]))
     if diagnostics:
         return {}, diagnostics
-    return check_fsm_records(records)
+    summaries, found = check_fsm_records(records)
+    if anchor_ids is not None:
+        found = found + _fsm_anchor_problems(records, set(anchor_ids))
+    return summaries, found
 
 
 DFT_KINDS = ("TestMode", "ScanChain", "MemoryTest")
