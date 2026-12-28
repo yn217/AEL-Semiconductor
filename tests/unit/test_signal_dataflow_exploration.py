@@ -128,7 +128,8 @@ class ExplorationTest(unittest.TestCase):
         r = self.run_q(edges, selection=(0, 0), maxDepth=1)
         self.assertEqual((r["status"], r["reason"]), ("partial", "maxDepth"))
         r = self.run_q(edges, selection=(0, 0), nodeBudget=2)
-        self.assertEqual((r["status"], r["reason"], len(r["edges"])), ("partial", "nodeBudget", 2))
+        # The root consumes one of the two node slots.
+        self.assertEqual((r["status"], r["reason"], len(r["edges"])), ("partial", "nodeBudget", 1))
         with self.assertRaises(ValueError):
             self.run_q(edges, direction="sideways")
         with self.assertRaises(ValueError):

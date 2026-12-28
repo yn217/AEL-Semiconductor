@@ -578,6 +578,22 @@ const profileHierarchy=document.createElement('button')
 profileHierarchy.textContent='プロファイル階層'
 profileHierarchy.hidden=!(snapshot.profile?.topModules||[]).length
 $('aux-toggle').after(profileHierarchy)
+const signalFlowButton=document.createElement('button')
+signalFlowButton.textContent='信号・データフロー追跡'
+profileHierarchy.after(signalFlowButton)
+bindLazyButton(signalFlowButton,async()=>{
+  const {setupSignalDataflow}=await import('../features/waveform/signal-dataflow-workbench.mjs')
+  setupSignalDataflow({button:signalFlowButton,context:()=>snapshot,request:fetch,openSource:async span=>{
+    const file=files.find(f=>f.id===span.artifactId)
+    if(!file?.hash)throw Error('原文の版を確認できません。')
+    const params=new URLSearchParams({snapshot:snapshot.snapshotId,artifact:file.id,offset:String(span.start),version:file.hash})
+    const response=await fetch('/api/v1/preview-position?'+params)
+    if(!response.ok)throw Error('原文位置を取得できません。')
+    const {line,column}=await response.json()
+    window.dispatchEvent(new CustomEvent('sael:source-jump',{detail:{artifact:file.id,search:true,
+      span:{startLine:line,startColumn:column,endLine:line,endColumn:column+1}}}))
+  }})
+},error=>{$('notice').textContent=error.message})
 profileHierarchy.onclick=()=>{
   const dialog=document.createElement('dialog'), panel=document.createElement('div')
   dialog.setAttribute('aria-label','プロファイル階層')
@@ -734,12 +750,24 @@ timelineButton.textContent='Transactionタイムライン'
 diagnosticsButton.before(timelineButton)
 bindLazyButton(timelineButton,async()=>{
   const {setupTransactionTimeline}=await import('../features/waveform/transaction-timeline.mjs')
-  setupTransactionTimeline(timelineButton,{request:fetch,snapshot,jump:(kind,ref)=>{
-    const anchor=byKind('Anchor').find(a=>a.id===ref&&a.valid)
-    const file=files.find(f=>f.id===ref||f.path===ref)
-    if(!anchor&&!file){$('notice').textContent='リンク先を解決できません: '+kind+' '+ref;return}
-    window.dispatchEvent(new CustomEvent('sael:source-jump',{
-      detail:anchor?{artifact:anchor.artifact,span:anchor.snapshot.span,search:true,relatedIds:[ref]}:{artifact:file.id,search:true}}))
+  setupTransactionTimeline(timelineButton,{request:fetch,snapshot,jump:async(kind,ref)=>{
+    try{
+      if(kind==='wave'){
+        const file=files.find(f=>f.id===ref||f.path===ref)
+        const viewer=await ensureWaveform()
+        if(!file||!viewer?.openFile(file.id))throw Error('波形を解決できません: '+ref)
+      }else if(kind==='pattern'){
+        if(snapshot.windowed&&!db.get(ref))await fetchWindow(ref)
+        const pattern=db.get(ref)||known.get(ref)
+        const owner=pattern?.requirements?.[0]
+        if(pattern?.kind!=='VerificationPattern'||!owner||!await openCatalogItem(owner)||!await selectCatalogPattern(ref,owner))
+          throw Error('検証パタンを解決できません: '+ref)
+      }else if(!await openAnalysisAnchor(ref)){
+        const file=files.find(f=>f.id===ref||f.path===ref)
+        if(!file)throw Error('リンク先を解決できません: '+ref)
+        window.dispatchEvent(new CustomEvent('sael:source-jump',{detail:{artifact:file.id,search:true}}))
+      }
+    }catch(error){$('notice').textContent=error.message}
   }})
 },error=>{$('notice').textContent=error.message})
 const uvmEnvironmentSource=files.find(f=>f.artifactKind==='uvm'&&/\.svh?$/i.test(f.path))||files.find(f=>f.artifactKind==='test'&&/\.svh?$/i.test(f.path))
@@ -1000,30 +1028,29 @@ const graphHost={
   openSource:({anchor})=>window.dispatchEvent(new CustomEvent('sael:source-jump',{
     detail:{artifact:anchor.artifact,span:anchor.snapshot.span,search:true,relatedIds:[graphOwner]}})),
   openReviewDrawer:edge=>document.dispatchEvent(new CustomEvent('sael:review-trace',{detail:edge.reviewTraceId||edge.traceId})),
-  neighbors:async ref=>{
-    if(graphKinds.get(ref.id)!=='requirement')throw Error('この種別の近傍は取得できません')
-    const response=await fetch(browse+'trace-dock/'+ref.id+'?'+new URLSearchParams({start:'0',state:'all',q:''}))
-    if(!response.ok)throw Error('関連付けを取得できません。')
-    const page=await response.json(), nodes=new Map(), edges=[]
-    let skipped=0
-    for(const item of page.items){
-      const artifactId=item.artifact?.id||item.anchor?.artifact
-      if(!artifactId){skipped++;continue}
-      const record=db.get(artifactId)
-      nodes.set(item.owner,{entityRef:{id:item.owner},kind:'requirement',label:item.owner})
-      graphKinds.set(item.owner,'requirement')
-      nodes.set(artifactId,{entityRef:{id:artifactId},kind:record?.artifactKind||'unknown',label:item.artifact?.path||artifactId})
-      graphKinds.set(artifactId,record?.artifactKind||'unknown')
-      if(item.anchor?.valid&&item.anchor.snapshot?.span){
-        const list=graphSources.get(artifactId)||[]
-        if(!list.some(s=>s.id===item.anchor.id))list.push(graphSource(item.anchor,(item.artifact?.path||artifactId)+' · L'+item.anchor.snapshot.span.startLine))
-        graphSources.set(artifactId,list)
-      }
-      edges.push({traceId:item.trace.id+'@'+artifactId,reviewTraceId:item.trace.id,from:{id:item.owner},to:{id:artifactId},
-        relation:item.trace.relation,role:item.ref?.role,reviewState:item.trace.reviewState})
+  neighbors:async (ref,{cursor=0}={})=>{
+    const {loadTraceNeighbors}=await import('../features/trace-graph/trace-neighbors.mjs')
+    const snapshotId=snapshot.snapshotId,profileId=snapshot.profileId,base=browse
+    const kindFor=id=>{
+      const record=db.get(id)
+      return record?.artifactKind||({Requirement:'requirement',VerificationPattern:'pattern',EvidenceRun:'evidence'})[record?.kind]||graphKinds.get(id)||'unknown'
     }
-    return {snapshotId:snapshot.snapshotId,profileId:snapshot.profileId,nodes:[...nodes.values()],edges,
-      remaining:Math.max(0,page.total-page.items.length)+skipped}
+    return loadTraceNeighbors({ref,kind:kindFor(ref.id),snapshotId,profileId,cursor,
+      get:async(path,optional=false)=>{
+        const response=await fetch(base+path)
+        if(snapshot.snapshotId!==snapshotId||snapshot.profileId!==profileId)throw Error('版が変わりました。')
+        if(optional&&response.status===404)return null
+        if(!response.ok)throw Error('関連付けを取得できません。')
+        return response.json()
+      },nodeFor:endpoint=>{
+        const record=db.get(endpoint.id),kind=kindFor(endpoint.id)
+        graphKinds.set(endpoint.id,kind)
+        return {entityRef:endpoint,kind,label:record?.title||record?.path||endpoint.id,quality:'unknown'}
+      },rememberSource:(id,anchor)=>{
+        const list=graphSources.get(id)||[]
+        if(!list.some(s=>s.id===anchor.id))list.push(graphSource(anchor,id+' · L'+anchor.snapshot.span.startLine))
+        graphSources.set(id,list)
+      }})
   }
 }
 async function graphSync(requirement){
@@ -2114,7 +2141,9 @@ function storeScroll(){
 }
 function recordView(jump){
   if(accessRevoked)return
+  const priorAnchor=lastJump?.id
   lastJump=jump
+  if(priorAnchor!==jump?.id)window.dispatchEvent(new CustomEvent('sael:anchor-selection-change'))
   if(!restoring){
     const prev=visits[pos]
     if(!prev||prev.current!==current||prev.raw!==raw||prev.follow!==follow||prev.candidatePreview!==candidatePreview||
@@ -2410,11 +2439,13 @@ $('rtl').addEventListener('sv-fold-changed',()=>{
 })
 const searchArtifacts=createArtifactCatalog(()=>snapshot.records)
 $('interaction-preview-open').hidden=!snapshot.interactionPreview
-bindLazyButton($('interaction-preview-open'),async()=>{
+const ensureInteractionPreview=createLazyFeature(async()=>{
   const {setupInteractionPreview}=await import('../features/operation-combination/interaction-preview.mjs')
-  setupInteractionPreview($('interaction-preview-open'),{request:fetch,snapshot,artifactCatalog:searchArtifacts,
-    openPattern:(id,requirementId)=>openCatalogItem(id,{requirementId})})
-},error=>{$('notice').textContent=error.message})
+  return setupInteractionPreview($('interaction-preview-open'),{request:fetch,snapshot,artifactCatalog:searchArtifacts,
+    openPattern:(id,requirementId)=>openCatalogItem(id,{requirementId}),
+    openPatternFromCase:async origin=>(await ensurePatternWorkbench()).openFromCase(origin)})
+})
+bindLazyButton($('interaction-preview-open'),ensureInteractionPreview,error=>{$('notice').textContent=error.message})
 const inventoryButton=document.createElement('button')
 inventoryButton.id='source-inventory-open'
 const planButton=document.createElement('button')
@@ -2690,15 +2721,21 @@ bindLazyButton(signoffButton,async()=>{
 const patternWorkbenchButton=document.createElement('button')
 patternWorkbenchButton.textContent='検証パタン作成'
 signoffButton.after(patternWorkbenchButton)
-bindLazyButton(patternWorkbenchButton,async()=>{
+const ensurePatternWorkbench=createLazyFeature(async()=>{
   const {setupPatternWorkbench}=await import('../features/verification-plan/pattern-editor.mjs')
-  setupPatternWorkbench(patternWorkbenchButton,{records,profileId:snapshot.profileId,onAnchor:id=>
-    window.dispatchEvent(new CustomEvent('sael:anchor-jump',{detail:{id}}))})
-},error=>{$('notice').textContent=error.message})
+  return setupPatternWorkbench(patternWorkbenchButton,{records,profileId:snapshot.profileId,sessionId:snapshot.session,snapshotId:snapshot.snapshotId,onAnchor:id=>
+    window.dispatchEvent(new CustomEvent('sael:anchor-jump',{detail:{id}})),
+    onCase:async id=>{
+      try{(await ensureInteractionPreview()).openCase(id)}
+      catch(error){$('notice').textContent=error.message}
+    }})
+})
+bindLazyButton(patternWorkbenchButton,ensurePatternWorkbench,error=>{$('notice').textContent=error.message})
 const specEditorButton=document.createElement('button')
 specEditorButton.textContent='仕様書作成エディタ'
 patternWorkbenchButton.after(specEditorButton)
 const reviewCommentsButton=document.createElement('button')
+reviewCommentsButton.id='review-thread-toggle'
 reviewCommentsButton.textContent='レビューコメント'
 specEditorButton.after(reviewCommentsButton)
 let reviewCommentsView=null
@@ -2706,16 +2743,18 @@ bindLazyButton(reviewCommentsButton,async()=>{
   const {setupReviewComments}=await import('../features/gap-review/review-comments.mjs')
   reviewCommentsView=setupReviewComments(reviewCommentsButton,{request:fetch,snapshot,
     getSelection:()=>{
-      const anchor=lastJump?.valid&&db.get(lastJump.id)?.kind==='Anchor'?lastJump:
-        (current?.sourceAnchors||[]).map(id=>db.get(id)).find(a=>a?.kind==='Anchor'&&a.valid)
+      const anchors=(current?.sourceAnchors||[]).map(id=>db.get(id)).filter(a=>a?.kind==='Anchor'&&a.valid)
+      const anchor=anchors.find(a=>a.id===lastJump?.id)||anchors[0]
       return {anchorRefs:anchor?[anchor.id]:[],targetRefs:current?.id?[current.id]:[]}
     },
+    openTarget:id=>void openCatalogItem(id),
     openAnchor:(id,revision)=>{
       if(revision!==snapshot.snapshotId){$('notice').textContent='旧版のアンカーです。';return}
       void openAnalysisAnchor(id)
     }})
 },error=>{$('notice').textContent=error.message})
 window.addEventListener('sael:requirement-change',()=>reviewCommentsView?.refresh())
+window.addEventListener('sael:anchor-selection-change',()=>reviewCommentsView?.refresh())
 const aiGenerationButton=document.createElement('button')
 aiGenerationButton.id='ai-generation-toggle'
 aiGenerationButton.textContent='AI検証項目'
@@ -5918,6 +5957,11 @@ quickInput.onkeydown=e=>{
   if(e.key==='Enter'){e.preventDefault();quickResults.querySelector('button:not(:disabled)')?.click()}
   if(e.key==='ArrowDown'){e.preventDefault();quickResults.querySelector('button:not(:disabled)')?.focus()}
 }
+quickOpen.addEventListener('keydown',event=>{
+  if(event.key==='Escape'&&!event.isComposing&&event.keyCode!==229){
+    event.preventDefault();event.stopPropagation();quickOpen.close()
+  }
+})
 quickOpen.querySelector('[data-close]').onclick=()=>quickOpen.close()
 quickOpen.addEventListener('close',()=>{clearTimeout(quickTimer);quickTicket++})
 async function openCatalogItem(id,impact=null){
@@ -6150,6 +6194,7 @@ for(const button of document.querySelectorAll('[data-related-step]'))
   button.onclick=()=>stepRelated(Number(button.dataset.relatedStep))
 
 document.onkeydown=e=>{
+  if(e.isComposing||e.keyCode===229||e.getModifierState?.('AltGraph'))return
   selectionLookup.cancel()
   if(e.target.closest('dialog[open]')||document.querySelector('dialog:modal'))return
   const focusPane=paneFocusShortcut(e,{spec:paneCommands.binding('pane.spec'),right:paneCommands.binding('pane.right')})

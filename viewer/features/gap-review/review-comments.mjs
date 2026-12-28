@@ -103,7 +103,7 @@ export function editComment(thread,commentId,body,{expectedRevision,now}){
 // A thread from another snapshot is shown stale with its original anchors; never relocated, never counted as passing.
 export function threadView(thread,{snapshotId,profileId}){
   const stale=thread.status==='stale'||thread.baseSnapshotId!==snapshotId
-  return {status:stale&&thread.status!=='resolved'?'stale':thread.status,stale,profileMismatch:thread.profileId!==profileId,
+  return {status:stale?'stale':thread.status,stale,profileMismatch:thread.profileId!==profileId,
     anchorRefs:thread.anchorRefs,relocated:false,passes:false}
 }
 
@@ -137,7 +137,7 @@ export function anchorView(thread,currentSnapshotId,candidates={}){
 }
 
 // The drawer is fixed over the workbench so opening it never remounts comparison panes.
-export function setupReviewComments(button,{request=fetch,snapshot,getSelection,openAnchor}){
+export function setupReviewComments(button,{request=fetch,snapshot,getSelection,openAnchor,openTarget}){
   button.id='review-thread-toggle';button.textContent='レビューコメント';button.setAttribute('aria-expanded','false')
   const drawer=document.createElement('section');drawer.className='review-thread-drawer'
   drawer.hidden=true;drawer.setAttribute('aria-label','レビューコメント')
@@ -150,6 +150,7 @@ export function setupReviewComments(button,{request=fetch,snapshot,getSelection,
   let queueFilter='all'
   let finding={kind:'',evidence:'',reason:''}
   const savedDrafts=new Map()
+  const editDrafts=new Map()
   const status=el('p');status.setAttribute('role','status')
   const body=el('div'), controls=el('div')
   drawer.append(action('閉じる',()=>toggle(false)),status,body,controls)
@@ -218,6 +219,8 @@ export function setupReviewComments(button,{request=fetch,snapshot,getSelection,
       body.append(view)
       if(openAnchor)for(const anchor of selected.anchorRefs)
         body.append(action('原文へ · '+anchor,()=>openAnchor(anchor,selected.baseSnapshotId)))
+      if(openTarget)for(const target of selected.targetRefs)
+        body.append(action('関連成果物へ · '+target,()=>openTarget(target)))
     }else body.append(el('p','この原文のコメントはありません。'))
     const who=el('input');who.placeholder='投稿者';who.value=actor;who.oninput=()=>actor=who.value
     const text=el('textarea');text.placeholder='コメントまたは解決理由';text.value=draft;text.oninput=()=>draft=text.value
@@ -225,14 +228,37 @@ export function setupReviewComments(button,{request=fetch,snapshot,getSelection,
     const stale=selected&&selected.baseSnapshotId!==snapshot.snapshotId
     if(stale){
       controls.append(el('p','旧版のアンカーは保持されています。現行アンカーを確認して明示的に再関連付けしてください。'))
-      const inputs=new Map()
+      const inputs=new Map(), threadId=selected.id, ticket=sequence
+      const submit=action('対応を確認して再関連付け',()=>{
+        const anchors=Object.fromEntries([...inputs].map(([old,input])=>[old,input.value.trim()]))
+        if(Object.values(anchors).some(v=>!v)){status.textContent='すべての対応先を明示的に選択してください。';return}
+        void post('reanchor',{anchors})
+      })
       for(const old of selected.anchorRefs){
         const label=el('label',old+' → '), input=el('input')
-        input.value=selected.anchorRefs.length===1?(selection.anchorRefs[0]||''):''
+        input.value='';input.placeholder='現行アンカー ID'
         label.append(input);controls.append(label);inputs.set(old,input)
+        const preview=el('section');controls.append(preview)
+        preview.append(action('再アンカー候補と差分を取得 · '+old,async()=>{
+          preview.replaceChildren(el('p','候補を取得中…'))
+          try{
+            const q=new URLSearchParams({snapshot:snapshot.snapshotId,thread:threadId,anchor:old})
+            const r=await request('/api/v1/review-thread-reanchor?'+q,{headers})
+            if(!r.ok)throw Error('候補を取得できません。')
+            const data=await r.json()
+            if(ticket!==sequence||selected?.id!==threadId||drawer.hidden)return
+            preview.replaceChildren(el('p','候補 · '+data.status))
+            if(data.oldSpan)preview.append(el('p','旧位置 L'+data.oldSpan.startLine+'–'+data.oldSpan.endLine),el('pre',data.originalText))
+            for(const span of data.candidates||[]){
+              preview.append(el('p','現行位置 L'+span.startLine+'–'+span.endLine+' · 原文一致候補'))
+              for(const id of span.registeredAnchors||[])
+                preview.append(action('対応先に選択 · '+id,()=>{input.value=id;status.textContent='対応先を選択しました。保存前に確認してください。'}))
+            }
+            if(!data.candidates?.length)preview.append(el('p','対応候補は未判定です。'))
+          }catch(error){if(ticket===sequence)preview.replaceChildren(el('p',error.message))}
+        }))
       }
-      controls.append(action('対応を確認して再関連付け',()=>post('reanchor',{
-        anchors:Object.fromEntries([...inputs].map(([old,input])=>[old,input.value.trim()]))})))
+      controls.append(submit)
       return
     }
     controls.append(action('スレッド作成',()=>post('create',{body:draft})))
@@ -275,7 +301,14 @@ export function setupReviewComments(button,{request=fetch,snapshot,getSelection,
       for(const c of selected.comments)
         controls.append(action(c.id+' を編集',()=>{
           if(c.actorId!==actor){status.textContent='編集できるのは投稿者本人のみです。';return}
-          post('edit',{commentId:c.id,body:draft})
+          const key=selected.id+' / '+c.id
+          const editor=el('textarea');editor.value=editDrafts.get(key)??c.body;editor.setAttribute('aria-label','編集するコメント')
+          editor.oninput=()=>editDrafts.set(key,editor.value)
+          const box=el('section');box.append(editor,action('編集を保存',()=>{
+            editDrafts.set(key,editor.value);void post('edit',{commentId:c.id,body:editor.value})
+          }),
+            action('編集を取消',()=>box.remove()))
+          controls.append(box);editor.focus()
         }))
     }
     controls.append(action('再取得',load))
@@ -296,7 +329,8 @@ export function setupReviewComments(button,{request=fetch,snapshot,getSelection,
       if(!r.ok)throw Error('投稿できません。入力を保持しています。')
       const data=await r.json();selected=data.thread
       if(isFinding)finding={kind:'',evidence:'',reason:''}
-      else {draft='';replyTo=null}
+      else if(operation==='edit')editDrafts.delete(selected.id+' / '+extra.commentId)
+      else if(['create','reply','resolve'].includes(operation)){draft='';replyTo=null}
       await load()
     }catch(e){if(ticket===sequence)status.textContent=e.message}
   }

@@ -119,8 +119,12 @@ def sanitize_request(payload):
     if not isinstance(payload, dict):
         raise ValueError("invalid provider payload")
     for key in ("tools", "tool_choice", "file_ids", "files", "shell", "attachments"):
-        if payload.get(key):
+        if key in payload:
             raise ValueError("provider payload requests forbidden capability: " + key)
+    # The adapter sends serialized text. Structured input can contain file or
+    # tool references that would bypass the manifest's artifact checks.
+    if "input" in payload and not isinstance(payload["input"], str):
+        raise ValueError("provider input must be serialized text")
     return payload
 
 

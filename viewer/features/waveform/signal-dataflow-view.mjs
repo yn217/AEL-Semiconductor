@@ -4,7 +4,7 @@ import {overlayPath,editorConnection,endpointKey} from './signal-dataflow.mjs'
 const UNDECIDED='未判定'
 const label=v=>v==='unknown'||!v?UNDECIDED:v
 
-export function mountSignalDataflowView({root,doc,diagram,path,snapshotId,profileId,onSource,operationLog=[]}){
+export function mountSignalDataflowView({root,doc,diagram,path,snapshotId,profileId,onSource,operationLog=[],selectedDependencyRefs}){
   const el=(tag,attrs={},text)=>{
     const n=doc.createElement(tag)
     for(const [k,v] of Object.entries(attrs))n.setAttribute(k,v)
@@ -31,10 +31,11 @@ export function mountSignalDataflowView({root,doc,diagram,path,snapshotId,profil
   const hl=el('ul',{'data-highlight-list':''})
   const dependencies=new Map((path?.edges||[]).map(e=>[e.dependencyRef,e]))
   for(const h of o.highlightEdges){
+    if(selectedDependencyRefs&&!selectedDependencyRefs.has(h.dependencyRef))continue
     const dep=dependencies.get(h.dependencyRef)
     hl.append(el('li',{'data-highlight-edge':h.edgeId,'data-certainty':h.certainty,'data-kind':h.kind},
       `${h.dependencyRef} ${label(h.kind)} ${label(h.certainty)}`+
-      (dep?.guardRefs?.length?' 条件: '+dep.guardRefs.join(', ')+'（選択状態は未判定）':'')))
+      (dep?.guardRefs?.length?' 条件: '+dep.guardRefs.map(g=>path.guardLabels?.[g]||g).join(', ')+'（選択状態は未判定）':'')))
   }
   parts.push(hl)
   const endpoints=el('ul',{'data-endpoints':''})
@@ -49,7 +50,7 @@ export function mountSignalDataflowView({root,doc,diagram,path,snapshotId,profil
       endpoints.append(row)
     }
     for(const guard of dep.guardRefs||[])
-      endpoints.append(el('li',{'data-guard-ref':guard},'条件: '+guard+'（選択状態は未判定）'))
+      endpoints.append(el('li',{'data-guard-ref':guard},'条件: '+(path.guardLabels?.[guard]||guard)+'（選択状態は未判定）'))
   }
   parts.push(endpoints)
   const un=el('ul',{'data-unsupported-list':''})

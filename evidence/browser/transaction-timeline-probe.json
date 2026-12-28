@@ -1,0 +1,164 @@
+{
+ "passed": true,
+ "requests": [
+  [
+   "time",
+   0,
+   1023
+  ],
+  [
+   "time",
+   1024,
+   1033
+  ],
+  [
+   "time",
+   1034,
+   1289
+  ],
+  [
+   "time",
+   0,
+   1023
+  ],
+  [
+   "time",
+   0,
+   1023
+  ],
+  [
+   "time",
+   1024,
+   1033
+  ]
+ ],
+ "log": [
+  {
+   "view": [
+    0,
+    1023
+   ]
+  },
+  {
+   "fetch": [
+    0,
+    1023
+   ],
+   "events": 6,
+   "status": "ok"
+  },
+  {
+   "fetch": [
+    1024,
+    1033
+   ],
+   "events": 0,
+   "status": "ok"
+  },
+  {
+   "select": "a1"
+  },
+  {
+   "search": "b1",
+   "hits": 1
+  },
+  {
+   "filter": "T2"
+  },
+  {
+   "filter": ""
+  },
+  {
+   "collapse": "u0"
+  },
+  {
+   "collapse": "u0"
+  },
+  {
+   "cursor": 29
+  },
+  {
+   "selection": [
+    29,
+    125
+   ]
+  },
+  {
+   "view": [
+    266,
+    1289
+   ]
+  },
+  {
+   "fetch": [
+    1034,
+    1289
+   ],
+   "events": 0,
+   "status": "ok"
+  },
+  {
+   "view": [
+    148,
+    660
+   ]
+  },
+  {
+   "view": [
+    0,
+    1023
+   ]
+  },
+  {
+   "view": [
+    0,
+    1023
+   ]
+  },
+  {
+   "fetch": [
+    0,
+    1023
+   ],
+   "events": 6,
+   "status": "ok"
+  },
+  {
+   "fetch": [
+    1024,
+    1033
+   ],
+   "events": 0,
+   "status": "ok"
+  },
+  {
+   "select": "a1"
+  },
+  {
+   "navigate": "rtl",
+   "ref": "RTL-1",
+   "event": "a1"
+  },
+  {
+   "restore": "a1"
+  },
+  {
+   "select": "a1"
+  },
+  {
+   "select": "a1"
+  },
+  {
+   "select": "a1"
+  },
+  {
+   "select": "a1"
+  },
+  {
+   "select": "a1"
+  },
+  {
+   "select": "a1"
+  }
+ ]
+}
