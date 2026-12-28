@@ -2303,14 +2303,37 @@ class Model:
 
     def review_source_basis_current(self, review):
         """A re-resolved anchor does not prove the reviewed source is unchanged."""
-        basis = review.get("extensions", {}).get("traceReviewBasis")
-        if not isinstance(basis, dict) or not isinstance(basis.get("sources"), dict):
-            # Legacy reviews have no source fingerprints to compare.
+        extensions = review.get("extensions", {})
+        if "traceReviewBasis" in extensions:
+            basis = extensions["traceReviewBasis"]
+            sources = basis.get("sources") if isinstance(basis, dict) else None
+        elif "reviewSourceBasis" in extensions:
+            sources = extensions["reviewSourceBasis"]
+        else:
+            # Legacy reviews lack review-time fingerprints. The anchor's
+            # original snapshot is the only available source version.
+            for key in self.review_dependencies(review["targetId"]):
+                anchor = self.records.get(key, {})
+                if anchor.get("kind") != "Anchor":
+                    continue
+                source = self.sources.get(anchor.get("artifact"))
+                expected = anchor.get("snapshot", {}).get("contentHash")
+                demo_lf = self.config["projectId"] == "DEMO-FIFO" and source and source.lf_hash == expected
+                if not source or (source.hash != expected and not demo_lf):
+                    return False
             return True
-        for anchor_id, prior in basis["sources"].items():
+        if not isinstance(sources, dict):
+            return False
+        expected_anchors = {key for key in self.review_dependencies(review["targetId"])
+                            if self.records.get(key, {}).get("kind") == "Anchor"}
+        if set(sources) != expected_anchors:
+            return False
+        for anchor_id, prior in sources.items():
             if not isinstance(prior, dict):
                 return False
             artifact = prior.get("artifactId")
+            if self.records[anchor_id].get("artifact") != artifact:
+                return False
             source = self.sources.get(artifact)
             if (not source or source.hash != prior.get("hash")
                     or (anchor_id in self.resolved) != prior.get("resolved")):

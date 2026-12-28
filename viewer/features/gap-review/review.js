@@ -50,7 +50,10 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
     <section id="review-global-list" hidden>
       <label>要求・ID・担当・理由 <input id="review-global-query" type="search"></label>
       <label>状態 <select id="review-global-state"><option value="proposed">候補</option>
-        <option value="stale">要再確認</option><option value="all">すべて</option></select></label>
+        <option value="reproposed">再提案</option><option value="deferred">保留</option>
+        <option value="stale">要再確認</option><option value="invalid">欠損</option>
+        <option value="approved">承認済み</option><option value="rejected">却下</option>
+        <option value="all">すべて</option></select></label>
       <button id="review-global-refresh">候補一覧を更新</button>
       <div id="review-global-items" tabindex="-1" aria-label="レビュー候補一覧"></div>
       <button id="review-global-target-prev">一覧内の前の対象を確認</button>
@@ -408,7 +411,7 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
         const button=old.get(row.id)||document.createElement('button')
         old.delete(row.id)
         button.dataset.traceId=row.id
-        const caption=[row.id,row.from.id+' → '+row.to.id,row.relation,
+        const caption=[row.id,states[row.reviewState]||row.reviewState,row.from.id+' → '+row.to.id,row.relation,
           row.owner||'担当未設定','v'+row.revision,row.rationale||''].join(' · ')
         if(button.textContent!==caption)button.textContent=caption
         button.onclick=()=>selectTrace(row.id,row.id+' → '+endpoint(row.to),row.from.id)

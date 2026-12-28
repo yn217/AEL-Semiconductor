@@ -79,6 +79,8 @@ class TraceDockTest(unittest.TestCase):
         self.assertIsNone(page['items'][0]['anchor'])
         self.assertEqual(index.trace_dock_page('REQ', state='invalid', query='ART-MISSING')['total'], 1)
         self.assertEqual(index.trace_dock_page('REQ', state='approved')['total'], 0)
+        self.assertEqual(index.review_trace_page(state='invalid')['total'], 1)
+        self.assertEqual(index.review_trace_page(state='proposed')['total'], 0)
 
     def test_anchorless_trace_is_listed_as_unresolved_without_mutating_source(self):
         trace = dict(id='TR-EMPTY', kind='Trace', relation='implemented_by', reviewState='proposed',

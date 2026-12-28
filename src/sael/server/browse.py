@@ -165,7 +165,7 @@ class BrowseIndex:
             kind, key = row["kind"], row["id"]
             if kind == "Trace":
                 self.review_trace_ids.append(key)
-                listed_state = "proposed" if row["reviewState"] == "invalid" else row["reviewState"]
+                listed_state = row["reviewState"]
                 self.review_ids_by_state[listed_state].append(key)
                 src = row["from"]["id"]
                 for anchor_id in {ref["anchorId"] for ref in row["anchors"]}:
@@ -2453,7 +2453,7 @@ class BrowseIndex:
         return result
 
     def review_trace_page(self, query="", state="proposed", start=0, size=20, relation=None):
-        if (len(query) > 128 or state not in ("proposed", "reproposed", "deferred", "stale", "approved", "rejected", "all")
+        if (len(query) > 128 or state not in ("proposed", "reproposed", "deferred", "stale", "approved", "rejected", "invalid", "all")
                 or relation not in (None, "implemented_by")
                 or not 0 <= start <= 10**9 or not 1 <= size <= 100):
             raise ValueError("Invalid review page")
