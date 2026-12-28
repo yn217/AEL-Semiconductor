@@ -4,6 +4,7 @@ and 8.3 scale/anomaly rules (pure decisions; unknown inputs yield 'unknown').
 import ctypes
 import hashlib
 import json
+import math
 import os
 import platform
 from itertools import islice
@@ -167,6 +168,7 @@ def product_size(radices):
 
 def combination_page(radices, cursor, limit):
     """One page of the cartesian product by ordinal; only `limit` tuples are built."""
+    radices = tuple(radices)
     total = product_size(radices)
     if type(cursor) is not int or not 0 <= cursor <= total:
         raise ValueError('invalid cursor')
@@ -190,6 +192,8 @@ def resource_decision(budget, measured):
         return dict(state='unknown', diagnostic='budget_not_determined')
     if measured is None:
         return dict(state='unknown', diagnostic='not_measured')
+    if any(type(v) not in (int, float) or v < 0 or not math.isfinite(v) for v in (limit, measured)):
+        return dict(state='unknown', diagnostic='invalid_measurement_or_budget')
     if measured > limit:
         return dict(state='limit_reached', diagnostic='limit_reached', partial=True)
     return dict(state='within_limit', diagnostic=None, partial=False)
@@ -204,8 +208,16 @@ def apply_limit(current_snapshot, candidate, limit_reached):
 
 
 def index_digest(entries):
-    blob = json.dumps(sorted(entries.items()), sort_keys=True, separators=(',', ':'))
-    return hashlib.sha256(blob.encode()).hexdigest()
+    """Hash the canonical JSON sequence without materializing a second full index."""
+    h = hashlib.sha256()
+    h.update(b'[')
+    for i, key in enumerate(sorted(entries)):
+        if i:
+            h.update(b',')
+        row = json.dumps([key, entries[key]], sort_keys=True, separators=(',', ':'), allow_nan=False)
+        h.update(row.encode())
+    h.update(b']')
+    return h.hexdigest()
 
 
 def incremental_index_check(incremental, full):
@@ -232,6 +244,8 @@ def check_measurement_set(measurements):
 
 def stress_count(iterable_factory, page=MAX_PAGE_ITEMS):
     """Walk a lazy sequence by pages, holding at most one page; returns (count, max_page)."""
+    if type(page) is not int or not 1 <= page <= MAX_PAGE_ITEMS:
+        raise ValueError('invalid page size')
     it, count, biggest = iterable_factory(), 0, 0
     while True:
         chunk = list(islice(it, page))
