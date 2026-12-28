@@ -5,6 +5,25 @@ Anything not established is "unknown", never a definite value. The manifest regi
 (docs/55 section 8), so the Core route passes no manifest and the runtime tab stays unknown.
 """
 import uvm_environment as env
+import json
+from pathlib import Path
+from sael.source.model_loader import safe_path
+
+
+def project_manifest(project, run_id):
+    """Read an optional project-supplied candidate manifest without executing tools."""
+    if not run_id:
+        return None
+    path = safe_path(Path(project), "analysis/uvm-run-manifests.json")
+    if not path.is_file():
+        return None
+    if path.stat().st_size > 4 * 1024 * 1024:
+        raise ValueError("UVM manifest file too large")
+    data = json.loads(path.read_text(encoding="utf-8"))
+    matches = [m for m in data.get("manifests", []) if isinstance(m, dict) and m.get("runId") == run_id]
+    if len(matches) > 1:
+        raise ValueError("duplicate UVM run manifest")
+    return matches[0] if matches else None
 
 
 def registered_run(model, ref):
@@ -81,13 +100,18 @@ def read_view(snapshot_id, profile_id, source_id, items, run_id=None, manifest=N
     static = env.build_static(items or [])
     classes = list(static["classes"].values())
     evidence = _static_evidence(items, profile_id)
+    runtime = _runtime(static, snapshot_id, profile_id, run_id, manifest)
+    if runtime["status"] == "ok":
+        facts = dict(manifest, profile=profile_id)
+        evidence = dict(roleTraces=env.build_traces(items or [], profile_id, facts, snapshot_id)["traces"],
+                        staticCheckpoints=env.build_checkpoints(items or [], profile_id, facts, snapshot_id)["checkpoints"])
     if not classes:
         return dict(snapshotId=snapshot_id, profileId=profile_id, sourceId=source_id, status="unknown",
                     reason="no UVM class in this source", static=dict(tree=[], classes=[], connections=[], constructions=[]),
                     registeredRun=registered_run(model, run_id),
-                    runtime=_runtime(static, snapshot_id, profile_id, run_id, manifest), **evidence)
+                    runtime=runtime, **evidence)
     return dict(snapshotId=snapshot_id, profileId=profile_id, sourceId=source_id, status="ok", reason=None,
                 static=dict(tree=env.static_tree(static), classes=classes, connections=static["connections"],
                             constructions=static["constructions"]),
                 registeredRun=registered_run(model, run_id),
-                runtime=_runtime(static, snapshot_id, profile_id, run_id, manifest), **evidence)
+                runtime=runtime, **evidence)
