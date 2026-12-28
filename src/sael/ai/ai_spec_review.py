@@ -553,10 +553,14 @@ def register_candidate(finding):
     return c
 
 
-def falsification_outcome(bundle, falsification_succeeded):
+def falsification_outcome(bundle, falsification_succeeded, record=None):
     """Failed falsification never rejects the candidate; it goes to human review."""
+    if record is not None and (not isinstance(record, dict) or not record
+                               or any(_blank(v) for v in record.values())):
+        raise ReviewError('falsification record must have nonblank fields')
     bundle = dict(bundle)
     bundle['falsification'] = 'succeeded' if falsification_succeeded else 'failed'
+    bundle['falsificationRecord'] = None if record is None else dict(record)
     bundle['proposedDisposition'] = 'human_review'
     bundle['autoRejected'] = False
     return bundle

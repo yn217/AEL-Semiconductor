@@ -208,6 +208,15 @@ class TwoStageTest(unittest.TestCase):
         self.assertEqual(b['proposedDisposition'], 'human_review')
         self.assertFalse(b['autoRejected'])
 
+    def test_falsification_record_is_kept_and_blank_refused(self):
+        bundle = r.integrate([finding()], [])['bundles'][0]
+        record = {'method': 'Full時に同時read/writeを与える', 'result': '反例を再現できず'}
+        kept = r.falsification_outcome(bundle, False, record)
+        self.assertEqual(kept['falsificationRecord'], record)
+        self.assertEqual(kept['proposedDisposition'], 'human_review')
+        with self.assertRaises(r.ReviewError):
+            r.falsification_outcome(bundle, False, {'method': 'Full時', 'result': ' '})
+
     def test_ai_revision_cannot_pass(self):
         self.assertEqual(r.review_verdict('d1', 'd1'), 'unknown')
         self.assertEqual(r.review_verdict('d1', 'd1', human_approved=True), 'passed')
@@ -336,6 +345,12 @@ class SpecTextRuleVersionTest(unittest.TestCase):
 
     def test_explicit_single_priority_yields_no_candidate(self):
         self.assertEqual(r.review_spec_text('FIFO full時、同時のread/writeではread優先。'), [])
+
+    def test_text_outside_fifo_is_unknown_not_no_finding(self):
+        out = r.review_spec_text('UART parity behaviour is not decided.')
+        self.assertEqual(len(out), 1)
+        self.assertEqual(out[0]['classification'], 'incomplete_search')
+        self.assertEqual(out[0]['determination'], 'unknown')
 
     def test_unsettled_precedence_downgraded_for_conflict_and_missing(self):
         conflict = r.review_spec_text(self.CONFLICT)[0]
