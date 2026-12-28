@@ -25,7 +25,21 @@ class PatternCatalogEvidenceTest(unittest.TestCase):
         result = summarize(index, CheckpointEvidence(model), 'VP', 'p', {'T1', 'T2', 'T3'})
         self.assertEqual(result['checkpointStates'], dict(demo=1, stale=1, fail=1, not_run=1))
         self.assertEqual(result['approvedImplementationLinks'], 1)
+        self.assertEqual(result['verdict'], 'fail')
         self.assertTrue(result['profileApplicable'])
         other = summarize(index, CheckpointEvidence(model), 'VP', 'other', {'T3'})
         self.assertFalse(other['profileApplicable'])
         self.assertEqual(other['checkpointStates'], {})
+        self.assertEqual(other['verdict'], 'unknown')
+
+    def test_links_and_run_completion_do_not_supply_missing_checkpoint_verdicts(self):
+        model = SimpleNamespace(profile='p', runs={'R': 'current'}, by_kind={'EvidenceRun': [
+            dict(id='R', runId='R', profileId='p', provenance='tool',
+                 results=[dict(patternId='VP', checkpointId='A', status='pass', reason='observed')])]})
+        index = SimpleNamespace(patterns={'VP': {'profiles': ['p'], 'expected': [{'id': 'A'}, {'id': 'B'}]}},
+            non_implementation_links={'VP': [dict(id='T', relation='realized_by', reviewState='approved', scope=['p'])]})
+        summary = summarize(index, CheckpointEvidence(model), 'VP', 'p', {'T'})
+        self.assertEqual((summary['verdict'], summary['approvedImplementationLinks']), ('incomplete', 1))
+        model.by_kind['EvidenceRun'][0]['results'].append(
+            dict(patternId='VP', checkpointId='B', status='pass', reason='observed'))
+        self.assertEqual(summarize(index, CheckpointEvidence(model), 'VP', 'p', set())['verdict'], 'pass')

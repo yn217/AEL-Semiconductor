@@ -112,7 +112,8 @@ export function setupPatternCatalog(button,{snapshot,owner,select}){
         const labels={pass:'PASS',fail:'FAIL',not_run:'未実行',stale:'旧版',demo:'DEMO',
           blocked:'保留',inconclusive:'判定不能',multiple:'複数実行'}
         const v=item.verification
-        content.textContent=!v.profileApplicable?'現在のProfile対象外':'承認済み実装リンク '+v.approvedImplementationLinks+' · '+
+        const verdict={pass:'PASS',fail:'FAIL',incomplete:'未完了',unknown:'未判定',NA:'適用外'}
+        content.textContent=!v.profileApplicable?'現在のProfile対象外':'パタン判定 '+(verdict[v.verdict]||'未判定')+' · 承認済み実装リンク '+v.approvedImplementationLinks+' · '+
           (Object.entries(v.checkpointStates).map(([state,count])=>(labels[state]||state)+' '+count).join(' / ')||'期待なし')
       }else content.textContent=Array.isArray(item[key])?item[key].join(' / ')+(key==='expected'&&item.expectedCount>2?' …':''):item[key]
       content.title=content.textContent;td.append(content);tr.append(td)
