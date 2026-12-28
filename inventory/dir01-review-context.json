@@ -1,0 +1,43 @@
+{
+  "schema": "dir01-review-context/v1",
+  "baseline": "736186ce90338eba85a76f10aa2c2a8151f1c3f2",
+  "observed_at_utc": "2026-12-28T06:02:46Z",
+  "open_prs": [
+    {
+      "number": 594,
+      "head_sha": "fba8c0d3cbefb2baea7265505d19f9ba87e5cb52",
+      "paths": ["AGENTS.md", "docs/specification-governance-20261219.md"]
+    },
+    {
+      "number": 685,
+      "head_sha": "749d318899715f0a048fc0a3d35e5b6cd3644559",
+      "paths": ["evidence/browser/README.md"]
+    },
+    {
+      "number": 686,
+      "head_sha": "7f7b3a6f9626168bffd802ef28bd0946decc4322",
+      "paths": ["tests/approve_scale_links.py", "tests/test_approve_scale_links.py"]
+    },
+    {
+      "number": 688,
+      "head_sha": "757b12227854fe4fb2fdec006f6d33214af993f7",
+      "paths": ["evidence/core/README.md"]
+    },
+    {
+      "number": 791,
+      "head_sha": "1d483ce3b4458feb04013caf9a35ef07b31a2a94",
+      "paths": ["tools/run-issues.ps1"]
+    }
+  ],
+  "coordination": "No tracked files are moved by DIR-01. Recheck open PRs and coordinate with their owners before any later move of the listed paths.",
+  "baseline_tests": [
+    {
+      "command": "python -m unittest discover -s tests/regression -p test_dir08_path_map.py",
+      "method": "Executed in a temporary directory extracted from git archive of the baseline commit",
+      "environment": "win32 Python 3.10.9",
+      "exit_code": 0,
+      "tests": 10,
+      "result": "pass"
+    }
+  ]
+}
