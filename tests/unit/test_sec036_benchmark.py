@@ -43,3 +43,15 @@ class BenchmarkTest(unittest.TestCase):
         self.assertIsNone(report["successfulWallMs"]["p95"])
         with self.assertRaises(ValueError):
             measure(10, samples=0)
+
+    def test_checkpoint_rejects_corrupt_coordinates_and_swapped_status(self):
+        for sql in ("UPDATE obligations SET perspective=9 WHERE id=0",
+                    "UPDATE obligations SET processed=1-processed WHERE id IN "
+                    "(SELECT MIN(id) FROM obligations GROUP BY processed)"):
+            with self.subTest(sql=sql), tempfile.TemporaryDirectory() as root:
+                path = Path(root) / "bench.sqlite3"
+                run(path, 10, batch=100, interrupt_at=1)
+                with closing(sqlite3.connect(path)) as db, db:
+                    db.execute(sql)
+                with self.assertRaisesRegex(ValueError, "checkpoint"):
+                    run(path, 10)

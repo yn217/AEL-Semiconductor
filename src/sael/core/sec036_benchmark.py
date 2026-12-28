@@ -30,7 +30,8 @@ def coordinates(ordinal):
 
 
 def run(path, pages, seed=17, batch=5000, interrupt_at=None):
-    if pages not in (10, 50, 100, 500, 1000, 2000) or not 1 <= batch <= 20000:
+    if (type(pages) is not int or pages not in (10, 50, 100, 500, 1000, 2000)
+            or type(batch) is not int or not 1 <= batch <= 20000 or type(seed) is not int):
         raise ValueError("invalid benchmark size")
     count = pages * ELEMENTS * PERSPECTIVES * PASSES
     manifest = dict(version=VERSION, pages=pages, seed=seed, elements=ELEMENTS,
@@ -60,6 +61,18 @@ def run(path, pages, seed=17, batch=5000, interrupt_at=None):
             if not 0 <= cursor <= count or n != cursor or processed != processed_count or (
                     cursor and (low != 0 or high != cursor - 1)):
                 raise ValueError("checkpoint does not match stored obligations")
+            # Counts alone cannot detect swapped statuses or damaged coordinates.
+            # Verify the deterministic mapping in SQLite without materializing rows.
+            invalid = db.execute("""
+                SELECT 1 FROM obligations WHERE
+                  page IS NOT (id / ?) OR element IS NOT ((id / ?) % ?) OR
+                  perspective IS NOT ((id / ?) % ?) OR pass IS NOT (id % ?) OR
+                  processed IS NOT ((((id * 1103515245 + ?) & 2147483647) % 11) < 8)
+                LIMIT 1
+            """, (ELEMENTS * PERSPECTIVES * PASSES, PERSPECTIVES * PASSES, ELEMENTS,
+                  PASSES, PERSPECTIVES, PASSES, (seed * 12345) & 0x7fffffff)).fetchone()
+            if invalid:
+                raise ValueError("checkpoint obligation content mismatch")
         recovery_ms = (time.perf_counter() - recovery_start) * 1000 if row else None
         if db.execute("SELECT 1 FROM obligations WHERE revision<>0 LIMIT 1").fetchone():
             raise ValueError("completed benchmark database; use a fresh path")
