@@ -720,12 +720,7 @@ coherencyButton.textContent='コヒーレンシ'
 diagnosticsButton.before(coherencyButton)
 bindLazyButton(coherencyButton,async()=>{
   const {setupCoherency}=await import('../features/contracts/coherency-contract.mjs')
-  setupCoherency(coherencyButton,{request:fetch,snapshot,jump:(anchorId)=>{
-    const anchor=byKind('Anchor').find(a=>a.id===anchorId&&a.valid)
-    if(!anchor){$('notice').textContent='根拠anchorを解決できません: '+anchorId;return}
-    window.dispatchEvent(new CustomEvent('sael:source-jump',{
-      detail:{artifact:anchor.artifact,span:anchor.snapshot.span,search:true,relatedIds:[anchorId]}}))
-  }})
+  setupCoherency(coherencyButton,{request:fetch,snapshot,jump:openAnalysisAnchor})
 },error=>{$('notice').textContent=error.message})
 const orderingButton=document.createElement('button')
 orderingButton.textContent='Transaction Ordering'
