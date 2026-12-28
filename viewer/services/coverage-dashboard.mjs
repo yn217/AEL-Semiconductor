@@ -69,18 +69,29 @@ export function setupCoverageDashboard(button,{request,snapshot,openRequirement=
       const cells=data.items.filter(r=>!query||[r.document,r.group].some(v=>String(v).toLocaleLowerCase().includes(query)))
       const rowKey=state.transposed?'group':'document', colKey=state.transposed?'document':'group'
       const rows=[...new Set(cells.map(r=>r[rowKey]))], cols=[...new Set(cells.map(r=>r[colKey]))]
-      const lookup=new Map(cells.map(r=>[JSON.stringify([r[rowKey],r[colKey]]),r]))
+      const columnIndex=new Map(cols.map((col,index)=>[col,index]))
+      const rowCells=new Map(rows.map(row=>[row,new Map()]))
+      for(const cell of cells)rowCells.get(cell[rowKey]).set(columnIndex.get(cell[colKey]),cell)
       const wrap=el('div');wrap.style.cssText='overflow:auto;max-height:52vh'
       const t=el('table'), h=el('thead'), hr=el('tr'), body=el('tbody'), buttons=new Map()
+      t.style.cssText='table-layout:auto;width:max-content;min-width:100%;white-space:nowrap'
+      let focused=null
       for(const label of [state.transposed?'グループ / 文書':'文書 / グループ',...cols]){
         const th=el('th',label);th.style.cssText='position:sticky;top:0;background:var(--panel);z-index:1';hr.append(th)
       }
       h.append(hr);t.append(h,body)
       rows.forEach((row,i)=>{
         const tr=el('tr'), th=el('th',row);th.scope='row';tr.append(th)
-        cols.forEach((col,j)=>{
-          const td=el('td'), r=lookup.get(JSON.stringify([row,col]))
-          if(r){
+        // Collapse consecutive absent cells into one spanning cell.
+        const gap=count=>{
+          if(!count)return
+          const td=el('td','—');td.colSpan=count
+          td.setAttribute('aria-label','該当なし · '+count+' 列');tr.append(td)
+        }
+        let nextColumn=0
+        for(const [j,r] of [...rowCells.get(row)].sort((a,b)=>a[0]-b[0])){
+            gap(j-nextColumn)
+            const td=el('td')
             const b=action(r.numerator+'/'+r.denominator,()=>navigate({mode:'detail',sid:state.sid,
               view:'denominator',group:r.group,document:r.document,offset:0}))
             b.title='承認 '+r.approved+' · 承認対象外 '+r.excluded
@@ -88,7 +99,8 @@ export function setupCoverageDashboard(button,{request,snapshot,openRequirement=
             buttons.set(i+','+j,b)
             b.tabIndex=buttons.size===1?0:-1
             b.onfocus=()=>{
-              for(const control of buttons.values())control.tabIndex=control===b?0:-1
+              if(focused&&focused!==b)focused.tabIndex=-1
+              b.tabIndex=0;focused=b
             }
             b.onkeydown=e=>{
               if(e.altKey||e.metaKey||e.shiftKey)return
@@ -98,9 +110,9 @@ export function setupCoverageDashboard(button,{request,snapshot,openRequirement=
             td.append(b)
             td.append(action('残件',()=>navigate({mode:'detail',sid:state.sid,
               view:'remaining',group:r.group,document:r.document,offset:0})))
-          }else td.textContent='—'
-          tr.append(td)
-        })
+            tr.append(td);nextColumn=j+1
+        }
+        gap(cols.length-nextColumn)
         body.append(tr)
       })
       wrap.append(t);area.append(wrap)
