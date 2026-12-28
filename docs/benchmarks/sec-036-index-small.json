@@ -1,0 +1,59 @@
+{
+  "samples": [
+    {
+      "manifest": {
+        "version": "SEC036-INDEX-2",
+        "pages": 10,
+        "seed": 17,
+        "elements": 17,
+        "perspectives": 30,
+        "passes": 3,
+        "expected": 15300
+      },
+      "digest": "5110f9a345f055bca972930a6a15982c78d2f78890a9f67a4f154e3eac40f0fa",
+      "state": "MEASURED",
+      "correctness": "PASS",
+      "ingestMs": 228.75,
+      "resumedFrom": 0,
+      "aggregateMs": 3.12,
+      "deltaMs": 19.38,
+      "rebuildMs": 2.6,
+      "recoveryMs": null,
+      "processedBefore": 11127,
+      "processedAfter": 10014,
+      "changed": 1113,
+      "queryPlan": [
+        "SEARCH obligations USING COVERING INDEX obligation_state (processed=?)"
+      ],
+      "python": "3.10.9",
+      "os": "Windows-10-10.0.19045-SP0",
+      "sqlite": "3.39.4",
+      "cacheState": "UNCONTROLLED",
+      "sampleCount": 1,
+      "databaseBytes": 712704,
+      "wallMs": 441.13,
+      "cpuMs": 312.5,
+      "processPeakRssBytes": 19050496
+    }
+  ],
+  "sampleCount": 1,
+  "failedCount": 0,
+  "successfulWallMs": {
+    "p50": 441.13,
+    "p95": 441.13,
+    "p99": 441.13,
+    "max": 441.13,
+    "mean": 441.13
+  },
+  "percentileMethod": "nearest-rank; successful runs only",
+  "environment": {
+    "platform": "Windows-10-10.0.19045-SP0",
+    "machine": "AMD64",
+    "processor": "Intel64 Family 6 Model 165 Stepping 5, GenuineIntel",
+    "python": "3.10.9",
+    "sqlite": "3.39.4"
+  },
+  "cacheState": "UNCONTROLLED",
+  "rssScope": "process lifetime high-water",
+  "note": "Small sample percentiles have limited statistical meaning."
+}
