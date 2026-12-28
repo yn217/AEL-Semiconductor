@@ -3344,6 +3344,43 @@ class Handler(BaseHTTPRequestHandler):
                 return self.error(400, "Invalid generation window")
             data = ai_generation_view.page(model, params["requirement"], int(offset))
             return self.send(encode(dict(snapshotId=model.snapshot_id, profileId=model.profile, data=data)))
+        if static_path == "/api/v1/review-thread-reanchor":
+            import sael.review.review_comment_store as comment_store
+            from sael.core.resolver import relocate_from_baseline
+            pairs = parse_qsl(urlsplit(self.path).query, keep_blank_values=True, max_num_fields=3)
+            params = dict(pairs)
+            current = self.state.versions[0] if self.state.versions else None
+            if (not current or len(params) != len(pairs) or set(params) != {"snapshot", "thread", "anchor"}
+                    or params["snapshot"] != current.snapshot_id):
+                return self.error(409, "Reload the snapshot")
+            try:
+                anchor = comment_store.thread_anchor_binding(self.state.project, current, params["thread"], params["anchor"])
+                if not anchor or anchor.get("locator", {}).get("type") != "range":
+                    return self.send(encode(dict(status="unknown", candidates=[], reason="Original anchor unavailable")))
+                artifact = anchor["artifact"]
+                source = current.sources.get(artifact)
+                digest = anchor["snapshot"]["contentHash"]
+                baseline = self.state.source_for(artifact, digest) or self.state.archive.get_normalized(artifact, digest)
+                if baseline is None and source and source.lf_hash == digest:
+                    baseline = source
+                if not baseline or not source:
+                    return self.send(encode(dict(status="unknown", candidates=[], reason="Baseline unavailable")))
+                if not self.state.relocation_slots.acquire(blocking=False):
+                    return self.error(503, "Relocation busy")
+                try:
+                    result = relocate_from_baseline(source, anchor, baseline)
+                    old_span = anchor["snapshot"]["span"]
+                    text = baseline.range_text(old_span["startLine"], old_span["startColumn"],
+                                               old_span["endLine"], old_span["endColumn"], max_bytes=65536)
+                    for span in result["candidates"]:
+                        span["registeredAnchors"] = [aid for aid, candidate in current.anchor_spans.items()
+                            if candidate == {k: v for k, v in span.items() if k != "registeredAnchors"}
+                            and current.records[aid].get("artifact") == artifact]
+                    return self.send(encode(dict(result, oldSpan=old_span, originalText=text, artifactId=artifact)))
+                finally:
+                    self.state.relocation_slots.release()
+            except (ValueError, KeyError, OSError, source_index.Changed) as exc:
+                return self.error(409, str(exc))
         if static_path == "/api/v1/review-threads":
             import sael.review.review_comment_store as review_comment_store
             pairs = parse_qsl(urlsplit(self.path).query, keep_blank_values=True, max_num_fields=3)

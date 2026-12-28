@@ -2114,7 +2114,9 @@ function storeScroll(){
 }
 function recordView(jump){
   if(accessRevoked)return
+  const priorAnchor=lastJump?.id
   lastJump=jump
+  if(priorAnchor!==jump?.id)window.dispatchEvent(new CustomEvent('sael:anchor-selection-change'))
   if(!restoring){
     const prev=visits[pos]
     if(!prev||prev.current!==current||prev.raw!==raw||prev.follow!==follow||prev.candidatePreview!==candidatePreview||
@@ -2699,6 +2701,7 @@ const specEditorButton=document.createElement('button')
 specEditorButton.textContent='仕様書作成エディタ'
 patternWorkbenchButton.after(specEditorButton)
 const reviewCommentsButton=document.createElement('button')
+reviewCommentsButton.id='review-thread-toggle'
 reviewCommentsButton.textContent='レビューコメント'
 specEditorButton.after(reviewCommentsButton)
 let reviewCommentsView=null
@@ -2706,16 +2709,18 @@ bindLazyButton(reviewCommentsButton,async()=>{
   const {setupReviewComments}=await import('../features/gap-review/review-comments.mjs')
   reviewCommentsView=setupReviewComments(reviewCommentsButton,{request:fetch,snapshot,
     getSelection:()=>{
-      const anchor=lastJump?.valid&&db.get(lastJump.id)?.kind==='Anchor'?lastJump:
-        (current?.sourceAnchors||[]).map(id=>db.get(id)).find(a=>a?.kind==='Anchor'&&a.valid)
+      const anchors=(current?.sourceAnchors||[]).map(id=>db.get(id)).filter(a=>a?.kind==='Anchor'&&a.valid)
+      const anchor=anchors.find(a=>a.id===lastJump?.id)||anchors[0]
       return {anchorRefs:anchor?[anchor.id]:[],targetRefs:current?.id?[current.id]:[]}
     },
+    openTarget:id=>void openCatalogItem(id),
     openAnchor:(id,revision)=>{
       if(revision!==snapshot.snapshotId){$('notice').textContent='旧版のアンカーです。';return}
       void openAnalysisAnchor(id)
     }})
 },error=>{$('notice').textContent=error.message})
 window.addEventListener('sael:requirement-change',()=>reviewCommentsView?.refresh())
+window.addEventListener('sael:anchor-selection-change',()=>reviewCommentsView?.refresh())
 const aiGenerationButton=document.createElement('button')
 aiGenerationButton.id='ai-generation-toggle'
 aiGenerationButton.textContent='AI検証項目'
