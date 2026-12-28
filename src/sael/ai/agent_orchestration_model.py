@@ -45,6 +45,8 @@ def validate_context(task, manifest):
         reasons.append("target-mismatch")
     if not manifest.get("inputDigest"):
         reasons.append("input-version-missing")
+    if task.role == "counter_reviewer" and not refs.get("source"):
+        reasons.append("source-evidence-missing")
     if reasons and result["status"] != "unknown":
         return {"status": "rejected", "reasons": reasons}
     if any(r != "human-authority-defers-to-existing-permissions" for r in reasons):
