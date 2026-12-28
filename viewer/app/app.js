@@ -6815,7 +6815,9 @@ window.addEventListener('pagehide',splitLayout.flushSave)
   document.documentElement.dataset.workspaceState=stored.status
   if(stored.diagnostics?.some(d=>d.code==='field'))
     $('notice').textContent='保存設定の一部が破損していたため、既定値を適用しました。'
+  let workspaceScrollTimer=0
   persistWorkspace=()=>{
+    clearTimeout(workspaceScrollTimer);workspaceScrollTimer=0
     if(restoringWorkspace)return
     const {ratio,stacked}=splitLayout.getState()
     const panes=[specTabs,artifactTabs].map((manager,i)=>{
@@ -6837,13 +6839,20 @@ window.addEventListener('pagehide',splitLayout.flushSave)
     const safe=restoreWorkspaceState(candidate,context,[context.snapshotId]).state
     saver.schedule(key,JSON.stringify(safe))
   }
+  // Scrolling can emit many events per frame. Build and validate the full
+  // workspace only after scrolling settles, just as storage writes are coalesced.
+  function queueWorkspaceScroll(){
+    if(restoringWorkspace)return
+    clearTimeout(workspaceScrollTimer)
+    workspaceScrollTimer=setTimeout(persistWorkspace,300)
+  }
   window.addEventListener('sael:split-settled',persistWorkspace)
   window.addEventListener('sael:workspace-navigation-changed',persistWorkspace)
-  for(const id of ['spec','rtl','verification'])$(id).addEventListener('scroll',persistWorkspace,{passive:true})
+  for(const id of ['spec','rtl','verification'])$(id).addEventListener('scroll',queueWorkspaceScroll,{passive:true})
   new MutationObserver(persistWorkspace).observe($('trace-dock-body'),{attributes:true,attributeFilter:['hidden']})
   for(const id of ['spec-tabs','artifact-tabs'])new MutationObserver(persistWorkspace)
     .observe($(id),{childList:true,subtree:true})
-  window.addEventListener('pagehide',saver.flush)
+  window.addEventListener('pagehide',()=>{if(workspaceScrollTimer)persistWorkspace();saver.flush()})
   if(stored.status==='ok'&&(!linkState.has('req')||linkState.get('req')===stored.state.filters?.selectionId)){
     const state=stored.state
     splitLayout.setOrientation(state.layoutMode==='stacked')
