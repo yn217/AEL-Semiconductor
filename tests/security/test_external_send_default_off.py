@@ -362,7 +362,7 @@ class ExternalSend(unittest.TestCase):
                                 requirementIds=["REQ-FIFO-003-A"], externalAllowed=True)
             self.assertEqual((body["data"]["status"], body["data"]["assignments"]), ("needs_input", []))
             self.serve_with(external_send_enabled=True, ai_work_policy=work_policy(),
-                            send_policy=send_policy("CFG-REMOTE", ("ART-RTL",)))            # task key off
+                            send_policy=send_policy("CFG-REMOTE", ("ART-RTL", "ART-SPEC")))  # task key off
             _, body = self.post("/api/v1/tasks/rtl/plan", snapshotId=self.model.snapshot_id, artifactId="ART-RTL",
                                 requirementIds=["REQ-FIFO-003-A"])
             self.assertEqual((body["data"]["status"], body["data"]["assignments"]), ("needs_input", []))

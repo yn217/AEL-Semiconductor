@@ -13,7 +13,6 @@ FIXED_ROLE = ("You propose draft candidates only. You never approve, accept, or 
               "Return only one JSON object matching the supplied output schema, with no other text. "
               "For every target key return candidates, evidenceRefs, unresolved and limitations; "
               "when evidence is insufficient list the reason in unresolved instead of guessing.")
-_TRUNCATED = frozenset({"length", "max_output_tokens", "incomplete"})
 
 
 def load_output_schema():
@@ -102,7 +101,7 @@ def check_response(text, target_keys, allowed_artifact_ids, finish_reason=None, 
     targets, artifacts = set(target_keys), set(allowed_artifact_ids)
     base = {"approved": False, "committed": [], "rejected": [], "unprocessed": sorted(targets),
             "display": {}}
-    if finish_reason in _TRUNCATED:
+    if finish_reason not in (None, "stop"):
         return dict(base, status="partial", diagnostics=["truncated response not adopted"])
     try:
         data = json.loads(text, object_pairs_hook=_no_duplicates)
