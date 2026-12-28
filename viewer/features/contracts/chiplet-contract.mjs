@@ -33,6 +33,13 @@ export function buildDieTree(dies=[]){
   return {roots,problems}
 }
 
+export function dieDepths(roots=[]){
+  const out=[]
+  const walk=(n,depth)=>{out.push({id:n.id,depth});n.children.forEach(c=>walk(c,depth+1))}
+  roots.forEach(n=>walk(n,0))
+  return out
+}
+
 // Evidence recorded against another snapshot/profile is shown but is not a current pass.
 export function currentEvidence(logs=[],pin){
   return logs.map(l=>({...l,current:l.snapshot===pin?.snapshot&&l.profile===pin?.profile}))
@@ -44,6 +51,52 @@ export function buildChipletView(payload,pin){
   const links=(payload?.links||[]).map(l=>({id:l.id,contract:l.contract,state:l.state,lanes:l.lanes,judgement:l.judgement,
     sourceAnchorRefs:anchors(l.sourceAnchorRefs),rtlAnchorRefs:anchors(l.rtlAnchorRefs)}))
   return {pin:pinCheck(payload,pin),dies:buildDieTree(payload?.dies),links,logs:payload?.logs||[],exploration:payload?.exploration}
+}
+
+export function shownValue(v){return v===undefined||v===null?UNKNOWN:typeof v==='object'?JSON.stringify(v):String(v)}
+
+export function logPair(row){return {left:shownValue(row.left?.value),right:shownValue(row.right?.value)}}
+
+function table(head,rows){
+  const t=document.createElement('table'),thead=document.createElement('tr'),body=document.createElement('tbody')
+  for(const h of head){const th=document.createElement('th');th.textContent=h;thead.append(th)}
+  t.append(thead,body)
+  for(const {attrs,cells} of rows){
+    const tr=document.createElement('tr');Object.assign(tr.dataset,attrs)
+    for(const c of cells){const td=document.createElement('td');td.textContent=shownValue(c);tr.append(td)}
+    body.append(tr)
+  }
+  return t
+}
+
+function drawContractTable(link){
+  const t=table(['項目','a','b','結果'],link.contract.rows.map(r=>({attrs:{ccContractField:r.field,ccContractResult:shownValue(r.result)},
+    cells:[r.field,r.a,r.b,r.result]})))
+  t.dataset.ccContract=link.id
+  return t
+}
+
+function drawLaneTable(link){
+  const t=table(['lane','width','status','repairMapping'],link.lanes.rows.map(r=>({attrs:{ccLane:shownValue(r.id),ccLaneStatus:shownValue(r.status)},
+    cells:[r.id,r.width,r.status,r.repairMapping]})))
+  t.dataset.ccLanes=link.id
+  return t
+}
+
+function drawStateTable(link){
+  const s=link.state
+  const t=table(['link','active','trainingState','acceptAllowed','recovery'],[{attrs:{ccLinkState:shownValue(link.id)},
+    cells:[link.id,s.active,s.trainingState,s.acceptAllowed,s.recovery]}])
+  t.dataset.ccLinkStateTable=link.id
+  return t
+}
+
+function drawFindings(link){
+  const findings=link.judgement?.findings||[]
+  const t=table(['finding','severity','state','values'],findings.map(f=>({attrs:{ccFinding:shownValue(f.code)},
+    cells:[f.code,f.severity,f.state,f.values]})))
+  t.dataset.ccFindingsTable=link.id
+  return t
 }
 
 export function setupChipletContract(button,{request,snapshot,profileId,jump}){
@@ -58,15 +111,14 @@ export function setupChipletContract(button,{request,snapshot,profileId,jump}){
   const log=[];dialog.dataset.ccLog='[]'
   const record=e=>{log.push(e);dialog.dataset.ccLog=JSON.stringify(log)}
   const clear=()=>{for(const s of ['[data-cc-dies]','[data-cc-links]','[data-cc-logs]','[data-cc-exploration]'])q(s).replaceChildren()}
-  const text=v=>v===undefined||v===null?UNKNOWN:String(v)
+  const text=shownValue
   function draw(view){
     clear()
     const tree=view.dies
-    const walk=(n,depth)=>{
-      const p=document.createElement('p');p.dataset.ccDie=n.id;p.textContent=' '.repeat(depth*2)+n.id
-      q('[data-cc-dies]').append(p);n.children.forEach(c=>walk(c,depth+1))
+    for(const {id,depth} of dieDepths(tree.roots)){
+      const p=document.createElement('p');p.dataset.ccDie=id;p.dataset.ccDieDepth=depth;p.textContent=id
+      p.style.paddingLeft=`${depth*1.5}em`;q('[data-cc-dies]').append(p)
     }
-    tree.roots.forEach(n=>walk(n,0))
     for(const pr of tree.problems){const p=document.createElement('p');p.dataset.ccDieProblem=pr.id;p.textContent=pr.id+': '+pr.problem;q('[data-cc-dies]').append(p)}
     for(const l of view.links){
       const b=document.createElement('button')
@@ -87,7 +139,9 @@ export function setupChipletContract(button,{request,snapshot,profileId,jump}){
         }
         record({select:'link',id:l.id,sourceAnchorRefs:l.sourceAnchorRefs,rtlAnchorRefs:l.rtlAnchorRefs})
       })
-      q('[data-cc-links]').append(b)
+      const box=document.createElement('section');box.dataset.ccLinkBox=l.id
+      box.append(b,drawStateTable(l),drawContractTable(l),drawLaneTable(l),drawFindings(l))
+      q('[data-cc-links]').append(box)
     }
     const plan=view.exploration
     if(plan){
@@ -99,7 +153,9 @@ export function setupChipletContract(button,{request,snapshot,profileId,jump}){
       }
     }
     for(const r of view.logs){
-      const p=document.createElement('p');p.dataset.ccLogRow=r.id;p.dataset.ccLogResult=r.result;p.textContent=`${r.id} ${r.result}`
+      const {left,right}=logPair(r),p=document.createElement('p')
+      p.dataset.ccLogRow=text(r.id);p.dataset.ccLogResult=text(r.result);p.dataset.ccLogLeft=left;p.dataset.ccLogRight=right
+      p.textContent=`${text(r.id)} 左: ${left} / 右: ${right} → ${text(r.result)}`
       q('[data-cc-logs]').append(p)
     }
   }

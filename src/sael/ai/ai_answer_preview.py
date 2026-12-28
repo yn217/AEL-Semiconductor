@@ -81,8 +81,10 @@ def question_bundle(model, request):
             unavailable.append(dict(anchorId=anchor_id, reason='range_unavailable'))
             continue
         citations.append(dict(anchorId=anchor_id, artifactId=anchor['artifact'], span=span, quote=quote))
+    source_digests = [dict(anchorId=c['anchorId'], sha256=sha256(c['quote'].encode('utf8')).hexdigest())
+                      for c in citations]
     return dict(request, citations=citations, unavailableAnchors=unavailable, verificationPatterns=patterns,
-                provenance='local source anchors; review before sharing')
+                sourceDigests=source_digests, provenance='local source anchors; review before sharing')
 
 
 def answer_digest(answer):

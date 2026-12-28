@@ -139,6 +139,9 @@ class WaveModel(unittest.TestCase):
 
     def test_format_and_schema_version_differences(self):
         m.check_artifact(artifact(format="some-future-format"))
+        self.assertEqual(m.value_at(artifact(format="some-future-format"), [event(2, "1")], "s1", 5),
+                         {"state": "unknown", "reason": "unsupported-format"})
+        self.assertEqual(m.value_at(artifact(format="vcd"), [event(2, "1")], "s1", 5)["state"], "known")
         for bad in ({"format": ""}, {"format": 1}, {"format": None}, {"schemaVersion": "2"}, {"tickUnit": "1Ns"}):
             self.rejects(m.check_artifact, artifact(**bad))
         self.rejects(m.check_event, event(1, "0", schemaVersion=2))

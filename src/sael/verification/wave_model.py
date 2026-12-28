@@ -10,6 +10,8 @@ UNIT_FS = {"fs": 1, "ps": 10**3, "ns": 10**6, "us": 10**9, "ms": 10**12, "s": 10
 UNIT_RE = re.compile(r"(1|10|100)(fs|ps|ns|us|ms|s)")
 SCHEMA = RESOURCE_ROOT / "contracts" / "schemas" / "waveform-analysis-candidate.schema.json"
 
+SUPPORTED_FORMATS = {"vcd"}
+
 ARTIFACT_KEYS = {"artifactRef", "runId", "format", "tickUnit", "sourceDigest", "signalTableRef", "coveredRanges"}
 BINDING_KEYS = {"waveSignalId", "instancePath", "declaredRange", "type", "aliasGroup", "rtlSignalRef", "quality"}
 EVENT_KEYS = {"signalId", "tick", "value", "region", "sequenceWithinTick"}
@@ -132,6 +134,8 @@ def value_at(artifact, events, signal_id, tick):
     """Value of a signal at `tick`. Ticks in a dump gap, or whose latest value lies
     before the covering range, are unknown; gaps are never filled from earlier values."""
     _tick(tick, "tick")
+    if artifact["format"] not in SUPPORTED_FORMATS:
+        return {"state": "unknown", "reason": "unsupported-format"}
     covering = next((r for r in artifact["coveredRanges"] if r["start"] <= tick < r["end"]), None)
     if covering is None:
         return {"state": "unknown", "reason": "dump-gap"}

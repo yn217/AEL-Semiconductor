@@ -61,6 +61,32 @@ class QuestionLedgerTests(unittest.TestCase):
         with self.assertRaises(ValueError): led.ask(self.model, dict(self.request('x'), requirementId='REQ-NONE'))
         with self.assertRaises(KeyError): led.history('QA-none')
 
+    def test_bundle_and_answer_record_fields(self):
+        led = QuestionLedger()
+        q = led.ask(self.model, self.request())
+        self.assertEqual(q['id'], q['questionId'])
+        self.assertTrue(q['sourceDigests'])
+        self.assertTrue(all(len(d['sha256']) == 64 for d in q['sourceDigests']))
+        self.assertTrue(q['createdAt'])
+        qid = q['questionId']
+        led.answer(qid, 1, 'designer', 'Use the registered condition')
+        q = led.reevaluate(self.model, qid, 2, self.ai)
+        record = q['reevaluation']
+        self.assertTrue(record['id'].startswith('AR-'))
+        self.assertEqual((record['questionRef'], record['limitations'], len(record['findings'])), (qid, ['l'], 1))
+        self.assertEqual(record['citations'][0]['status'], 'exact_match')
+        self.assertTrue(record['importedAt'])
+
+    def test_follow_up_inherits_parent_answer_and_scope(self):
+        led = QuestionLedger()
+        parent = led.ask(self.model, self.request())['questionId']
+        with self.assertRaises(ValueError): led.ask(self.model, self.request('F?'), parent=parent)
+        led.answer(parent, 1, 'designer', 'a')
+        child = led.ask(self.model, self.request('F?'), parent=parent)
+        self.assertEqual(child['parentAnswerRef'], dict(questionId=parent, answerVersion=2))
+        self.assertEqual((child['requirementId'], child['targetRefs']), (self.req, [self.trace]))
+        with self.assertRaises(ValueError): led.ask(self.model, dict(self.request('G?'), targetRefs=[]), parent=parent)
+
     def test_stale_marker(self):
         led = QuestionLedger()
         led.ask(self.model, self.request())
