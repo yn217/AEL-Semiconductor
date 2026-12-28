@@ -1,0 +1,483 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://sael.local/schemas/chiplet-instance-candidate.schema.json",
+  "title": "SAEL chiplet candidate with common instance scope (docs/53 9.1)",
+  "oneOf": [
+    {
+      "$ref": "#/$defs/die"
+    },
+    {
+      "$ref": "#/$defs/link"
+    },
+    {
+      "$ref": "#/$defs/lane"
+    },
+    {
+      "$ref": "#/$defs/trainingRule"
+    }
+  ],
+  "$defs": {
+    "id": {
+      "type": "string",
+      "pattern": "^[A-Z][A-Z0-9_-]*$"
+    },
+    "profile": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.-]+$"
+    },
+    "idList": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/id"
+      },
+      "uniqueItems": true
+    },
+    "fact": {
+      "description": "Specified value, or an explicit unknown / notApplicable. Unknown is never 0.",
+      "type": "object",
+      "properties": {
+        "status": {
+          "enum": [
+            "specified",
+            "unknown",
+            "notApplicable"
+          ]
+        },
+        "value": {
+          "type": [
+            "string",
+            "integer",
+            "boolean",
+            "object",
+            "array"
+          ]
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "status"
+      ],
+      "if": {
+        "properties": {
+          "status": {
+            "const": "specified"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "value"
+        ],
+        "not": {
+          "required": [
+            "reason"
+          ]
+        }
+      },
+      "else": {
+        "required": [
+          "reason"
+        ],
+        "not": {
+          "required": [
+            "value"
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "positiveFact": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/fact"
+        },
+        {
+          "properties": {
+            "value": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      ]
+    },
+    "booleanFact": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/fact"
+        },
+        {
+          "properties": {
+            "value": {
+              "type": "boolean"
+            }
+          }
+        }
+      ]
+    },
+    "idFact": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/fact"
+        },
+        {
+          "properties": {
+            "value": {
+              "$ref": "#/$defs/id"
+            }
+          }
+        }
+      ]
+    },
+    "die": {
+      "type": "object",
+      "properties": {
+        "schemaVersion": {
+          "const": 1
+        },
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "lifecycle": {
+          "enum": [
+            "draft",
+            "reviewed",
+            "approved",
+            "deprecated"
+          ]
+        },
+        "owner": {
+          "type": "string",
+          "minLength": 1
+        },
+        "profileId": {
+          "$ref": "#/$defs/profile"
+        },
+        "baseSnapshotId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "sourceAnchorRefs": {
+          "$ref": "#/$defs/idList",
+          "minItems": 1
+        },
+        "kind": {
+          "const": "Die"
+        },
+        "instanceRefs": {
+          "$ref": "#/$defs/idList"
+        },
+        "domainRefs": {
+          "$ref": "#/$defs/idList"
+        },
+        "instancePath": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "minItems": 1
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "id",
+        "title",
+        "revision",
+        "lifecycle",
+        "owner",
+        "profileId",
+        "baseSnapshotId",
+        "sourceAnchorRefs",
+        "kind",
+        "instanceRefs",
+        "domainRefs",
+        "instancePath"
+      ],
+      "additionalProperties": false
+    },
+    "link": {
+      "type": "object",
+      "properties": {
+        "schemaVersion": {
+          "const": 1
+        },
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "lifecycle": {
+          "enum": [
+            "draft",
+            "reviewed",
+            "approved",
+            "deprecated"
+          ]
+        },
+        "owner": {
+          "type": "string",
+          "minLength": 1
+        },
+        "profileId": {
+          "$ref": "#/$defs/profile"
+        },
+        "baseSnapshotId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "sourceAnchorRefs": {
+          "$ref": "#/$defs/idList",
+          "minItems": 1
+        },
+        "kind": {
+          "const": "Link"
+        },
+        "endpoints": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/id"
+          },
+          "minItems": 2,
+          "maxItems": 2,
+          "uniqueItems": true
+        },
+        "laneRefs": {
+          "$ref": "#/$defs/idList"
+        },
+        "payloadFormat": {
+          "$ref": "#/$defs/fact"
+        },
+        "clockRelation": {
+          "$ref": "#/$defs/fact"
+        },
+        "creditContract": {
+          "$ref": "#/$defs/fact"
+        },
+        "retryContract": {
+          "$ref": "#/$defs/fact"
+        },
+        "trainingFsmRef": {
+          "$ref": "#/$defs/idFact"
+        },
+        "instancePath": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "minItems": 1
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "id",
+        "title",
+        "revision",
+        "lifecycle",
+        "owner",
+        "profileId",
+        "baseSnapshotId",
+        "sourceAnchorRefs",
+        "kind",
+        "endpoints",
+        "laneRefs",
+        "payloadFormat",
+        "clockRelation",
+        "creditContract",
+        "retryContract",
+        "trainingFsmRef",
+        "instancePath"
+      ],
+      "additionalProperties": false
+    },
+    "lane": {
+      "type": "object",
+      "properties": {
+        "schemaVersion": {
+          "const": 1
+        },
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "lifecycle": {
+          "enum": [
+            "draft",
+            "reviewed",
+            "approved",
+            "deprecated"
+          ]
+        },
+        "owner": {
+          "type": "string",
+          "minLength": 1
+        },
+        "profileId": {
+          "$ref": "#/$defs/profile"
+        },
+        "baseSnapshotId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "sourceAnchorRefs": {
+          "$ref": "#/$defs/idList",
+          "minItems": 1
+        },
+        "kind": {
+          "const": "Lane"
+        },
+        "width": {
+          "$ref": "#/$defs/positiveFact"
+        },
+        "status": {
+          "$ref": "#/$defs/fact"
+        },
+        "repairMapping": {
+          "$ref": "#/$defs/fact"
+        },
+        "instancePath": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "minItems": 1
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "id",
+        "title",
+        "revision",
+        "lifecycle",
+        "owner",
+        "profileId",
+        "baseSnapshotId",
+        "sourceAnchorRefs",
+        "kind",
+        "width",
+        "status",
+        "repairMapping",
+        "instancePath"
+      ],
+      "additionalProperties": false
+    },
+    "trainingRule": {
+      "type": "object",
+      "properties": {
+        "schemaVersion": {
+          "const": 1
+        },
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "lifecycle": {
+          "enum": [
+            "draft",
+            "reviewed",
+            "approved",
+            "deprecated"
+          ]
+        },
+        "owner": {
+          "type": "string",
+          "minLength": 1
+        },
+        "profileId": {
+          "$ref": "#/$defs/profile"
+        },
+        "baseSnapshotId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "sourceAnchorRefs": {
+          "$ref": "#/$defs/idList",
+          "minItems": 1
+        },
+        "kind": {
+          "const": "TrainingRule"
+        },
+        "state": {
+          "type": "string",
+          "minLength": 1
+        },
+        "trigger": {
+          "$ref": "#/$defs/fact"
+        },
+        "next": {
+          "$ref": "#/$defs/fact"
+        },
+        "acceptAllowed": {
+          "$ref": "#/$defs/booleanFact"
+        },
+        "recovery": {
+          "$ref": "#/$defs/fact"
+        },
+        "instancePath": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "minItems": 1
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "id",
+        "title",
+        "revision",
+        "lifecycle",
+        "owner",
+        "profileId",
+        "baseSnapshotId",
+        "sourceAnchorRefs",
+        "kind",
+        "state",
+        "trigger",
+        "next",
+        "acceptAllowed",
+        "recovery",
+        "instancePath"
+      ],
+      "additionalProperties": false
+    }
+  }
+}
