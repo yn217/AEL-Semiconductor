@@ -8,12 +8,15 @@ from sael.review import spec_review_store as store
 
 
 def fixture(root):
-    records = {"ART": {"path": "spec.md"}}
+    import source_index
+    path = Path(root) / "spec.md"
+    path.write_text("x\n" * 65, encoding="utf8")
+    records = {"ART": {"kind": "Artifact", "artifactKind": "spec", "path": "spec.md"}}
     spans = {}
     requirements = []
     for i in range(65):
         anchor = f"A{i:02}"
-        records[anchor] = {"artifact": "ART"}
+        records[anchor] = {"kind": "Anchor", "artifact": "ART"}
         spans[anchor] = dict(startLine=i+1, startColumn=1, endLine=i+1, endColumn=2)
         r = dict(kind="Requirement", id=f"R{i:02}", title=f"Requirement {i}",
                  applicability={"profiles": ["default"]}, sourceAnchors=[anchor],
@@ -21,7 +24,7 @@ def fixture(root):
         records[r["id"]] = r
         requirements.append(r)
     return SimpleNamespace(root=Path(root), records=records, anchor_spans=spans,
-                           resolved=set(spans), sources={}, by_kind={"Requirement": requirements},
+                           resolved=set(spans), sources={"ART": source_index.open_source(path)}, by_kind={"Requirement": requirements},
                            snapshot_id="S1", profile="default")
 
 
@@ -33,6 +36,15 @@ def approve(model, ob):
 
 
 class QueueStoreTest(unittest.TestCase):
+    def test_changed_source_cannot_be_approved(self):
+        with tempfile.TemporaryDirectory() as root:
+            model = fixture(root)
+            ob = store.page(model, "source_quality")["items"][0]["obligation"]
+            (Path(root) / "spec.md").write_text("changed source\n", encoding="utf8")
+            with self.assertRaisesRegex(ValueError, "Source changed"):
+                approve(model, ob)
+            self.assertEqual(store.page(model, "source_quality")["summary"]["counts"]["approved"], 0)
+
     def test_frozen_membership_order_and_live_counts(self):
         with tempfile.TemporaryDirectory() as root:
             m = fixture(root)

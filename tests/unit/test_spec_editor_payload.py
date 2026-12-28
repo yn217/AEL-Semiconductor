@@ -17,7 +17,8 @@ class PayloadTest(unittest.TestCase):
                                      check=lambda stream: None)
             records = {'A': dict(kind='Artifact', artifactKind='spec'),
                        'AN1': dict(kind='Anchor', artifact='A'), 'AN2': dict(kind='Anchor', artifact='A'),
-                       'R1': dict(id='R1', kind='Requirement', sourceAnchors=['AN1']),
+                       'R1': dict(id='R1', kind='Requirement', title='Write', statement='Accept writes',
+                                  applicability=dict(profiles=['P']), sourceAnchors=['AN1']),
                        'R2': dict(id='R2', kind='Requirement', sourceAnchors=['AN2']),
                        'P2': dict(id='P2', kind='VerificationPattern', sourceAnchors=['AN2'])}
             spans = {key: dict(startLine=n, startColumn=1, endLine=n, endColumn=4)
@@ -27,6 +28,7 @@ class PayloadTest(unittest.TestCase):
             result = payload.read_payload(model, 'A')
             self.assertEqual(result['elements'][0]['impact'],
                              dict(requirements=['R1'], anchors=['AN1'], patterns=[]))
+            self.assertEqual(result['elements'][0]['relatedRequirements'][0]['statement'], 'Accept writes')
             self.assertEqual(result['elements'][1]['impact'],
                              dict(requirements=['R2'], anchors=['AN2'], patterns=['P2']))
 

@@ -183,6 +183,28 @@ def history(model, target, kind, target_digest, before=None):
     return dict(items=items, next=items[-1]["version"] if len(rows) > 50 else None)
 
 
+def verify_current_basis(model, anchors):
+    """Approval must refer to the registered source bytes that the reviewer saw."""
+    import hashlib
+    import source_index
+    artifacts = {model.records.get(a, {}).get("artifact") for a in anchors}
+    for artifact in artifacts:
+        source = model.sources.get(artifact)
+        if source is None or artifact in getattr(model, "stale", set()):
+            raise ValueError("Source changed or unavailable; reload before approval")
+        try:
+            digest = hashlib.sha256()
+            with source.path.open("rb") as stream:
+                source.check(stream)
+                while chunk := stream.read(1024 * 1024):
+                    digest.update(chunk)
+                source.check(stream)
+            if digest.hexdigest() != source.hash:
+                raise ValueError("Source changed; reload before approval")
+        except (OSError, source_index.Changed) as exc:
+            raise ValueError("Source changed or unavailable; reload before approval") from exc
+
+
 def write(model, payload, actor):
     required = {"snapshotId", "profileId", "targetId", "targetDigest", "kind", "version", "action",
                 "reason", "approvedScope", "key", "confirmed"}
@@ -206,6 +228,8 @@ def write(model, payload, actor):
     ob = obligation(model, payload["targetId"], payload["kind"])
     if payload["action"] == "approve" and not anchor_basis(model, ob["expectedBasis"])["approvable"]:
         raise ValueError("Resolved source basis required")
+    if payload["action"] == "approve":
+        verify_current_basis(model, ob["expectedBasis"])
     fingerprint = decisions.digest([payload, actor])
     with closing(database(model)) as db:
         db.execute("BEGIN IMMEDIATE")

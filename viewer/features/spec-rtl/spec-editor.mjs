@@ -1,4 +1,4 @@
-import {mountStructuredPreview} from './structured-edit-preview.mjs'
+import {mountStructuredPreview,findStructuredBlock} from './structured-edit-preview.mjs'
 import {decodeSpecDraft} from './spec-editor-setup.mjs'
 
 // SpecEditorShell (docs/67 §6.1): a Viewer inside the shared CompareWorkspace.
@@ -13,7 +13,7 @@ export const toolbarActions = Object.freeze([
   {id:'redo',label:'redo'},{id:'validate',label:'検査'},{id:'diff',label:'差分確認'}
 ])
 export const draftStates = Object.freeze(['read_only','editing','dirty','validating','review_ready','submitted','conflict','discarded'])
-const rightKinds = new Set(['rtl','pattern','diff','merge'])
+const rightKinds = new Set(['rtl','pattern','diff','merge','requirements'])
 const editingStates = new Set(['editing','dirty','review_ready'])
 const selectionSources = {chapter:'navigator',table_cell:'gutter',anchor:'gutter'}
 
@@ -108,6 +108,7 @@ function renderPanes(doc, root, model, input, handlers){
         if(result.accepted){
           left.querySelectorAll?.('[aria-pressed]').forEach(node=>node.setAttribute('aria-pressed','false'))
           row.setAttribute('aria-pressed','true')
+          if(model.rightKind==='requirements')showRequirements(element)
         }
       }
       row.addEventListener?.('click', select)
@@ -128,6 +129,21 @@ function renderPanes(doc, root, model, input, handlers){
     return el
   }
   const list = v => Array.isArray(v) ? (v.length ? v.join(', ') : 'なし') : 'unknown'
+  function showRequirements(element){
+    right.replaceChildren()
+    const records=element?.relatedRequirements
+    const heading=doc.createElement('h3');heading.textContent='選択原文の関連要求';right.append(heading)
+    if(!records?.length){
+      const empty=doc.createElement('p');empty.textContent='選択した原文に対応する要求はありません。';right.append(empty);return
+    }
+    for(const record of records){
+      const item=doc.createElement('section'), title=doc.createElement('strong'), body=doc.createElement('pre')
+      title.textContent=[record.id,record.title].filter(Boolean).join(' · ')
+      body.style.whiteSpace='pre-wrap'
+      body.textContent=JSON.stringify(record,null,2)
+      item.append(title,body);right.append(item)
+    }
+  }
   if(input.editing){
     right.dataset.inlineEdit=''
     const label=doc.createElement('label'), field=doc.createElement('textarea')
@@ -138,9 +154,13 @@ function renderPanes(doc, root, model, input, handlers){
     field.addEventListener?.('compositionend',()=>{handlers.editText?.(field.value);handlers.composition?.(false)})
     label.append(field);right.append(label)
     if(input.editing.structured){
+      const hadBlock=!!findStructuredBlock(field.value)
       mountStructuredPreview(doc,right,input.editing.structured,rendered=>{
         if(input.editing.composing)return
-        field.value+=(field.value?'\n\n':'')+rendered
+        const block=findStructuredBlock(field.value)
+        if(hadBlock&&!block)throw Error('構造化メモの位置が変わりました。編集欄を確認してください。')
+        if(block)field.value=field.value.slice(0,block.start)+rendered+field.value.slice(block.end)
+        else field.value+=(field.value?'\n\n':'')+rendered
         handlers.editText?.(field.value)
       })
     }
@@ -148,6 +168,8 @@ function renderPanes(doc, root, model, input, handlers){
       const button=doc.createElement('button');button.textContent=caption
       button.addEventListener?.('click',fn);right.append(button)
     }
+  } else if(model.rightKind === 'requirements'){
+    showRequirements(input.selectedElement)
   } else if(model.rightKind === 'diff'){
     const d = input.diff
     right.dataset.diff = ''
@@ -172,6 +194,10 @@ function renderPanes(doc, root, model, input, handlers){
     }
   } else {
     right.textContent = model.rightKind === 'unknown' ? 'unknown' : (input.rightText ?? 'unknown')
+  }
+  if(!input.editing&&handlers.showRelated&&model.rightKind!=='requirements'){
+    const button=doc.createElement('button');button.type='button';button.textContent='選択原文の関連要求を表示'
+    button.addEventListener?.('click',handlers.showRelated);right.append(button)
   }
   panes.append(left, right)
   root.append(panes)
@@ -286,14 +312,21 @@ export async function restoreSpecDraft(editor,saved,check){
 export function mountSpecEditor(doc, host, {editor, elements = [], snapshotId, tab = 'source', rightKind = 'rtl', rightText, impact, check, onSelect, newOp, currentDigest, baseText, currentText, sourceText, views}){
   let right = rightKind, diff = null, merge = null, lastSelection = null, lastError = null, editing=null
   const currentElements=()=>mapSourceElements(sourceText,views?.[tab]??elements).elements
-  const draw = () => renderSpecEditorShell(doc, host, {
+  const draw = () => {
+    const positions=['left','right'].map(name=>{
+      const pane=host.querySelector?.('[data-pane="'+name+'"]')
+      return pane?{top:pane.scrollTop,left:pane.scrollLeft,kind:pane.dataset.kind}:null
+    })
+    const result=renderSpecEditorShell(doc, host, {
     tab, snapshotId, rightKind: right, rightText, elements:currentElements(),
     sourceText:tab==='source'?sourceText:undefined, diff, threeWay: merge, draftState: editor.state,
-    selectedId:lastSelection?.id,editing,error:lastError,canEditSource:typeof sourceText==='string'
+    selectedId:lastSelection?.id,selectedElement:currentElements().find(e=>String(e.id)===lastSelection?.id),
+    editing,error:lastError,canEditSource:typeof sourceText==='string'
   }, {select, action, tab:id=>{
     if(editing&&id!==tab){lastError='編集中の原文を Draft に反映するか取り消してください。';draw();return}
     tab=id;lastSelection=null;draw()
   },
+    showRelated:()=>{right='requirements';draw()},
     restoreDraft:typeof check==='function'?async file=>{
       try{
         if(file.size>2_000_000)throw Error('Draft ファイルが大きすぎます')
@@ -331,6 +364,14 @@ export function mountSpecEditor(doc, host, {editor, elements = [], snapshotId, t
       }catch(error){lastError=error.message}
       draw()
     }})
+    for(const [i,name] of ['left','right'].entries()){
+      const pane=host.querySelector?.('[data-pane="'+name+'"]'), previous=positions[i]
+      if(pane&&previous&&previous.kind===pane.dataset.kind){
+        pane.scrollTop=previous.top;pane.scrollLeft=previous.left
+      }
+    }
+    return result
+  }
   function select(kind, source, id){
     if(editing){lastError='編集中の原文を Draft に反映するか取り消してください。';return {accepted:false,reason:'pending_edit'}}
     const r = acceptSelection(kind, source, id)
@@ -394,7 +435,8 @@ export function mountSpecEditor(doc, host, {editor, elements = [], snapshotId, t
         const span=sel.sourceMap.byteSpan
         const original=new TextDecoder('utf-8',{fatal:true}).decode(new TextEncoder().encode(sourceText).slice(span.start,span.end))
         const prior=editor.draft.operations.find(x=>x.targetAnchorRef===sel.sourceMap.anchorRef&&x.kind==='replace_span')
-        editing={element:sel,text:prior?.replacement??original,original,structured:{kind:'REQ',values:{}}}
+        const text=prior?.replacement??original, block=findStructuredBlock(text)
+        editing={element:sel,text,original,structured:{kind:block?.kind??'REQ',values:block?{[block.kind]:block.values}:{}}}
       }
       else if(id === 'add' || id === 'delete'){
         if(!sel || !elementEditability(sel, {readOnly: false}).editable) throw Error('編集可能な要素を選択してください')
@@ -417,7 +459,7 @@ export function mountSpecEditor(doc, host, {editor, elements = [], snapshotId, t
     draw()
   }
   draw()
-  return {select: (k, s, i) => { const r = select(k, s, i); draw(); return r }, action, redraw: draw,
+  return {select: (k, s, i) => { const r = select(k, s, i); if(r.accepted)draw(); return r }, action, redraw: draw,
     hasPendingEdit:()=>!!editing,
     get error(){ return lastError }, get selection(){ return lastSelection }}
 }

@@ -102,7 +102,15 @@ def read_payload(model, artifact_id):
         except (KeyError, TypeError, ValueError):
             continue
         part = raw[start:end]
-        elements.append(dict(id=aid, kind="anchor", text=part.decode("utf-8"),
+        requirements = []
+        for rid in sorted(refs.get(aid, [])):
+            record = model.records.get(rid, {})
+            if record.get("kind") != "Requirement" or model.profile not in record.get("applicability", {}).get("profiles", []):
+                continue
+            requirements.append({key: record[key] for key in (
+                "id", "title", "statement", "applicability", "condition", "effect", "exceptions",
+                "timing", "sourceAnchors", "priority") if key in record})
+        elements.append(dict(id=aid, kind="anchor", text=part.decode("utf-8"), relatedRequirements=requirements,
                              affectedEntityRefs=sorted(refs.get(aid, [])),
                              impact={key: sorted(value) for key, value in
                                      anchor_impact.get(aid, dict(requirements=set(), anchors={aid}, patterns=set())).items()},

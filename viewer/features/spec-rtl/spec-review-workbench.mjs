@@ -51,7 +51,7 @@ export function setupSpecReview(button, {request, snapshot, getRequirement}) {
   const el = name => dialog.querySelector('[data-' + name + ']')
   let offset = 0, next = null, selected = null, page = null, generation = 0, previewGeneration = 0, busy = false
   let savedItem = null, queueId = null, previewController = null
-  let split='horizontal', revealed=false
+  let split='horizontal', revealed=false, basisLoaded=false
   const drafts = new Map(), history = createReviewDraftHistory()
   const navigation = createReviewNavigation()
   const sessionDrafts = createReviewSessionDrafts(sessionStorage, snapshot)
@@ -118,13 +118,13 @@ export function setupSpecReview(button, {request, snapshot, getRequirement}) {
     if (accessLost) return
     el('save').disabled = busy || !selected || (el('source-first').checked&&!revealed) || !el('confirm').checked ||
       ((correctionOf !== null || el('action').value !== 'approve') && !el('reason').value.trim()) ||
-      (el('action').value === 'approve' && !selected.anchors.length)
+      (el('action').value === 'approve' && !basisLoaded)
     el('keep').disabled = busy || !selected
     el('restore').hidden = !selected || !sessionDrafts.read(selected.obligation)
     el('restore').disabled = busy
     const reason = busy ? '記録処理中です。' : !selected ? '対象を選択してください。' :
       el('source-first').checked&&!revealed ? '原文確認後に要求と判断対象を表示してください。' :
-      el('action').value === 'approve' && !selected.anchors.length ? '承認には解決済みの原文位置が必要です。' :
+      el('action').value === 'approve' && !basisLoaded ? '承認には原文根拠の取得と確認が必要です。' :
       (correctionOf !== null || el('action').value !== 'approve') && !el('reason').value.trim() ? '判断理由を入力してください。' :
       !el('confirm').checked ? '対象版・原文・判断範囲を確認してください。' : ''
     el('blocker').textContent = reason
@@ -138,6 +138,7 @@ export function setupSpecReview(button, {request, snapshot, getRequirement}) {
   function choose(item) {
     previewController?.abort()
     selected = item
+    basisLoaded=false
     for (const row of el('queue').querySelectorAll('button[data-obligation]')) {
       const active = row.dataset.obligation === item.obligation.id
       row.tabIndex = active ? 0 : -1
@@ -180,6 +181,9 @@ export function setupSpecReview(button, {request, snapshot, getRequirement}) {
     preview.setAttribute('aria-label', '原文抜粋')
     async function excerpt(anchor) {
       const ticket = ++previewGeneration
+      basisLoaded=false
+      el('confirm').checked=false
+      update()
       preview.textContent = '原文取得中…'
       try {
         const span = anchor.span
@@ -195,7 +199,11 @@ export function setupSpecReview(button, {request, snapshot, getRequirement}) {
         }
         if (!response.ok) throw Error('原文を取得できません')
         const result = await response.json()
-        if (ticket === previewGeneration) preview.textContent = result.text
+        if (ticket === previewGeneration) {
+          preview.textContent = result.text
+          basisLoaded=typeof result.text==='string'&&result.text.length>0
+          update()
+        }
       } catch (error) {
         if (ticket === previewGeneration) preview.textContent = error.message
       }

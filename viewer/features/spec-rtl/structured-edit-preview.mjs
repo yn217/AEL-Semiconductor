@@ -22,6 +22,32 @@ export function structuredPreview(kind,values){
   return lines.join('\n')
 }
 
+// Recognize only blocks emitted by structuredPreview. Other Markdown remains untouched.
+export function findStructuredBlock(text){
+  if(typeof text!=='string')return null
+  const headings=/^### (REQ|ACCEPT)\r?$/gm
+  let match, found=null
+  while((match=headings.exec(text))){
+    const kind=match[1], start=match.index
+    const rest=text.slice(start).split('\n'), values={}
+    if(rest.length<fields[kind].length+1)continue
+    let valid=true
+    for(const [i,[key,label]] of fields[kind].entries()){
+      const line=rest[i+1].replace(/\r$/,''), prefix='- '+label+' · '
+      if(!line.startsWith(prefix)){valid=false;break}
+      const value=line.slice(prefix.length)
+      const mode=valueKinds.find(k=>k==='value'?value.startsWith(labels[k]+' · '):value===labels[k])
+      if(!mode){valid=false;break}
+      values[key]=mode==='value'?{kind:mode,value:value.slice(labels.value.length+3)}:{kind:mode}
+    }
+    if(!valid)continue
+    const block=rest.slice(0,fields[kind].length+1).join('\n').replace(/\r$/,'')
+    if(structuredPreview(kind,values)!==block.replace(/\r\n/g,'\n'))continue
+    found={start,end:start+block.length,kind,values}
+  }
+  return found
+}
+
 export function mountStructuredPreview(doc,parent,state,onInsert){
   const section=doc.createElement('details'), summary=doc.createElement('summary')
   summary.textContent='構造化メモから Markdown を作成'
@@ -36,7 +62,7 @@ export function mountStructuredPreview(doc,parent,state,onInsert){
   select.value=state.kind
   preview.style.whiteSpace='pre-wrap'
   show.type=insert.type='button';show.textContent='変換内容を確認'
-  insert.textContent='選択原文の Draft に追記';insert.disabled=true
+  insert.textContent='編集欄に反映';insert.disabled=true
   status.setAttribute('role','status')
   let rendered=null
   function invalidate(){rendered=null;insert.disabled=true;preview.textContent='';status.textContent=''}
@@ -64,8 +90,10 @@ export function mountStructuredPreview(doc,parent,state,onInsert){
   }
   insert.onclick=()=>{
     if(!rendered)return
-    onInsert(rendered);insert.disabled=true;rendered=null
-    status.textContent='編集欄の末尾に追記しました。原文との対応を確認してください。'
+    try{
+      onInsert(rendered);insert.disabled=true;rendered=null
+      status.textContent='編集欄に反映しました。原文との対応を確認してください。'
+    }catch(error){status.textContent=error.message}
   }
   section.append(select,form,show,preview,insert,status);draw()
 }
