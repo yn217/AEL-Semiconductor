@@ -14,11 +14,16 @@ const button=new Element('button'), compare=new Element('main');compare.scrollTo
 const snapshot={snapshotId:'S',profileId:'P',session:'token'}
 const thread={id:'T',revision:1,baseSnapshotId:'S',profileId:'P',targetRefs:['R'],anchorRefs:['A'],status:'open',
   comments:[{id:'C',actorId:'alice',createdAt:'now',body:'text',revision:1}],historyRefs:[]}
-let calls=[],pending=null, jumps=[]
+let calls=[],pending=null, paged=false, jumps=[]
 const request=async(url,opts)=>{
   calls.push({url,opts})
   if(opts.method==='POST')return {ok:false,status:409}
   if(pending)return pending
+  if(paged){
+    const offset=+new URL(url,'http://local').searchParams.get('offset')
+    return {ok:true,json:async()=>({snapshotId:'S',profileId:'P',threads:[{...thread,id:offset?'T2':'T'}],
+      total:51,offset,nextOffset:offset?null:50,counts:{open:51,resolved:0,stale:0,reopened:0}})}
+  }
   return {ok:true,json:async()=>({snapshotId:'S',profileId:'P',threads:[thread]})}
 }
 setupReviewComments(button,{request,snapshot,getSelection:()=>({anchorRefs:['A'],targetRefs:['R']}),openAnchor:(...a)=>jumps.push(a)})
@@ -32,6 +37,13 @@ inputs[0].value='alice';inputs[0].oninput();inputs[1].value='draft';inputs[1].on
 find('返信').click();await flush();await flush()
 assert.equal([...drawer.walk()].find(n=>n.tag==='textarea').value,'draft')
 assert.equal(JSON.parse(calls.find(c=>c.opts.method==='POST').opts.body).expectedRevision,1)
+// The queue can reach threads beyond the first page without losing the draft.
+paged=true;button.click();button.click();await flush()
+find('次のページ').click();await flush()
+assert.ok(find('T2 · open'))
+assert.equal([...drawer.walk()].find(n=>n.tag==='textarea').value,'draft')
+find('前のページ').click();await flush();assert.ok(find('T · open'))
+paged=false
 let finish;pending=new Promise(r=>finish=r);button.click();button.click();button.click()
 finish({ok:true,json:async()=>({snapshotId:'wrong',profileId:'P',threads:[]})});await flush()
 assert.equal(drawer.hidden,true);assert.equal(compare.scrollTop,57)

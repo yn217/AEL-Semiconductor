@@ -3421,14 +3421,24 @@ class Handler(BaseHTTPRequestHandler):
                 return self.error(409, str(exc))
         if static_path == "/api/v1/review-threads":
             import sael.review.review_comment_store as review_comment_store
-            pairs = parse_qsl(urlsplit(self.path).query, keep_blank_values=True, max_num_fields=3)
+            try:
+                pairs = parse_qsl(urlsplit(self.path).query, keep_blank_values=True, max_num_fields=6)
+            except ValueError:
+                return self.error(400, "Invalid thread query")
             params = dict(pairs)
             current = self.state.versions[0] if self.state.versions else None
             if (not current or params.get("snapshot") != current.snapshot_id or len(params) != len(pairs)
-                    or set(params) - {"snapshot", "anchor", "target"}):
+                    or set(params) - {"snapshot", "anchor", "target", "offset", "limit", "status"}):
                 return self.error(409, "Reload the snapshot")
-            threads = review_comment_store.list_threads(self.state.project, current, params.get("anchor"), params.get("target"))
-            return self.send(encode(dict(snapshotId=current.snapshot_id, profileId=current.profile, threads=threads)))
+            try:
+                offset, limit = params.get("offset", "0"), params.get("limit", "1000")
+                if not re.fullmatch(r"0|[1-9][0-9]{0,8}", offset) or not re.fullmatch(r"[1-9][0-9]{0,3}", limit):
+                    raise ValueError("Invalid thread page")
+                page = review_comment_store.thread_page(self.state.project, current, params.get("anchor"),
+                    params.get("target"), int(offset), int(limit), params.get("status"))
+            except ValueError:
+                return self.error(400, "Invalid thread page")
+            return self.send(encode(dict(snapshotId=current.snapshot_id, profileId=current.profile, **page)))
         if static_path == "/api/v1/run-workbench":
             params = dict(parse_qsl(urlsplit(self.path).query, max_num_fields=3))
             if (set(params) - {"snapshot", "task", "package"} or not self.state.versions or

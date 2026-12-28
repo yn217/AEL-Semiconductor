@@ -1243,6 +1243,24 @@
                 "minLength": 1,
                 "maxLength": 200
               }
+            },
+            {
+              "name": "offset",
+              "in": "query",
+              "required": false,
+              "schema": { "type": "integer", "minimum": 0 }
+            },
+            {
+              "name": "limit",
+              "in": "query",
+              "required": false,
+              "schema": { "type": "integer", "minimum": 1, "maximum": 1000 }
+            },
+            {
+              "name": "status",
+              "in": "query",
+              "required": false,
+              "schema": { "enum": ["open", "resolved", "stale", "reopened"] }
             }
           ],
           "responses": {
@@ -1269,7 +1287,11 @@
                           "type": "object",
                           "additionalProperties": true
                         }
-                      }
+                      },
+                      "total": { "type": "integer", "minimum": 0 },
+                      "offset": { "type": "integer", "minimum": 0 },
+                      "nextOffset": { "type": ["integer", "null"] },
+                      "counts": { "type": "object", "additionalProperties": { "type": "integer", "minimum": 0 } }
                     },
                     "required": [
                       "snapshotId",

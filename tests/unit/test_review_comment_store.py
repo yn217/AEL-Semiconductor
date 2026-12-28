@@ -11,18 +11,24 @@ from reviews import Conflict
 
 class CommentStoreTest(unittest.TestCase):
     def test_filter_is_applied_before_result_limit(self):
-        model = SimpleNamespace(profile='P')
+        model = SimpleNamespace(profile='P', snapshot_id='S')
         with tempfile.TemporaryDirectory() as tmp, patch.object(store, 'cache_dir', return_value=Path(tmp)):
             db = store._connect(tmp)
             try:
-                records = [dict(id='old', anchorRefs=['A'], targetRefs=['R'])]
-                records += [dict(id=str(i), anchorRefs=['B'], targetRefs=['X']) for i in range(1001)]
+                records = [dict(id='old', anchorRefs=['A'], targetRefs=['R'], baseSnapshotId='S', status='open')]
+                records += [dict(id=str(i), anchorRefs=['B'], targetRefs=['X'], baseSnapshotId='S', status='open')
+                            for i in range(1001)]
                 db.executemany('INSERT INTO threads VALUES (?,?,?,?)',
                                [(r['id'], 'P', 1, json.dumps(r)) for r in records])
                 db.commit()
             finally:
                 db.close()
             self.assertEqual([t['id'] for t in store.list_threads(tmp, model, anchor='A')], ['old'])
+            page = store.thread_page(tmp, model, anchor='B', offset=1000, limit=10)
+            self.assertEqual((len(page['threads']), page['total'], page['nextOffset']), (1, 1001, None))
+            model.snapshot_id = 'S2'
+            stale = store.thread_page(tmp, model, anchor='B', status='stale', limit=2)
+            self.assertEqual((stale['total'], stale['nextOffset'], stale['counts']['stale']), (1001, 2, 1001))
 
     def test_reanchor_swap_is_simultaneous(self):
         model = SimpleNamespace(snapshot_id='S1', profile='P', resolved={'A', 'B'},

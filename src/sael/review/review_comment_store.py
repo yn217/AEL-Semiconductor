@@ -22,17 +22,31 @@ def _public(thread):
 
 
 def list_threads(project, model, anchor=None, target=None):
+    return thread_page(project, model, anchor, target, limit=1000)['threads']
+
+
+def thread_page(project, model, anchor=None, target=None, offset=0, limit=50, status=None):
+    if (type(offset) is not int or offset < 0 or type(limit) is not int or not 1 <= limit <= 1000
+            or status not in (None, 'open', 'resolved', 'stale', 'reopened')):
+        raise ValueError('Invalid thread page')
+    counts = dict.fromkeys(('open', 'resolved', 'stale', 'reopened'), 0)
+    total, result = 0, []
     with closing(_connect(project)) as db:
         rows = db.execute('SELECT body FROM threads WHERE profile=? ORDER BY rowid DESC', (model.profile,))
-        result = []
         for row in rows:
             thread = json.loads(row[0])
             if ((anchor is None and target is None) or (anchor is not None and anchor in thread['anchorRefs'])
                     or (target is not None and target in thread['targetRefs'])):
-                result.append(_public(thread))
-                if len(result) == 1000:
-                    break
-    return result
+                state = 'stale' if thread['baseSnapshotId'] != model.snapshot_id else thread['status']
+                if state in counts:
+                    counts[state] += 1
+                if status is not None and state != status:
+                    continue
+                if offset <= total < offset + limit:
+                    result.append(_public(thread))
+                total += 1
+    return dict(threads=result, total=total, offset=offset, counts=counts,
+                nextOffset=offset + len(result) if offset + len(result) < total else None)
 
 
 def preview_diff(original, candidate):

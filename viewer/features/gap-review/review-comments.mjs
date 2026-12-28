@@ -147,7 +147,8 @@ export function setupReviewComments(button,{request=fetch,snapshot,getSelection,
   const action=(label,fn)=>{const n=el('button',label);n.type='button';n.onclick=fn;return n}
   const headers={'X-SAEL-Session':snapshot.session||''}
   let sequence=0, threads=[], selected=null, selection=null, draft='', actor='', replyTo=null
-  let queueFilter='all'
+  let queueFilter='all', pageOffset=0, pageInfo={total:0,offset:0,nextOffset:null,counts:null}
+  const pageSize=50
   let finding={kind:'',evidence:'',reason:''}
   const savedDrafts=new Map()
   const editDrafts=new Map()
@@ -159,13 +160,13 @@ export function setupReviewComments(button,{request=fetch,snapshot,getSelection,
     if(open)load();else sequence++
   }
   button.onclick=()=>toggle(drawer.hidden)
-  async function load(){
+  async function load(offset=pageOffset){
     const ticket=++sequence, nextSelection=getSelection?.()||null
     if(selectionKey(selection)!==selectionKey(nextSelection)){
       savedDrafts.set(selectionKey(selection),{draft,finding,replyTo})
       const saved=savedDrafts.get(selectionKey(nextSelection))
       draft=saved?.draft??'';finding=saved?.finding??{kind:'',evidence:'',reason:''};replyTo=saved?.replyTo??null
-      selected=null;threads=[];body.replaceChildren();controls.replaceChildren()
+      selected=null;threads=[];offset=0;pageOffset=0;body.replaceChildren();controls.replaceChildren()
     }
     selection=nextSelection
     if(!selection?.anchorRefs?.length){status.textContent='比較画面で原文アンカーを選択してください。';body.replaceChildren();controls.replaceChildren();return}
@@ -173,10 +174,16 @@ export function setupReviewComments(button,{request=fetch,snapshot,getSelection,
     try{
       const q=new URLSearchParams({snapshot:snapshot.snapshotId,anchor:selection.anchorRefs[0]})
       if(selection.targetRefs?.[0])q.set('target',selection.targetRefs[0])
+      q.set('offset',String(offset));q.set('limit',String(pageSize))
+      if(queueFilter!=='all')q.set('status',queueFilter)
       const r=await request('/api/v1/review-threads?'+q,{headers});if(!r.ok)throw Error('コメントを取得できません。')
       const data=await r.json();if(ticket!==sequence||drawer.hidden)return
       if(data.snapshotId!==snapshot.snapshotId||data.profileId!==snapshot.profileId)throw Error('表示版が変更されました。')
-      threads=data.threads;selected=threads.find(t=>t.id===selected?.id)||threads[0]||null
+      if(Number.isInteger(data.total)&&data.total>0&&offset>=data.total)
+        return load(Math.floor((data.total-1)/pageSize)*pageSize)
+      threads=data.threads;pageOffset=data.total===0?0:offset
+      pageInfo={total:data.total??threads.length,offset:data.offset??offset,nextOffset:data.nextOffset??null,counts:data.counts??null}
+      selected=threads.find(t=>t.id===selected?.id)||threads[0]||null
       status.textContent='';render()
     }catch(e){if(ticket===sequence)status.textContent=e.message}
   }
@@ -187,15 +194,16 @@ export function setupReviewComments(button,{request=fetch,snapshot,getSelection,
     const visible=queueFilter==='all'?threads:threads.filter(t=>stateOf(t)===queueFilter)
     if(selected&&!visible.some(t=>t.id===selected.id))selected=visible[0]||null
     for(const key of ['all',...THREAD_STATUSES]){
-      const option=el('option',(key==='all'?'すべて':key)+' · '+(key==='all'?threads.length:threads.filter(t=>stateOf(t)===key).length))
+      const count=key==='all'?(pageInfo.counts?Object.values(pageInfo.counts).reduce((a,b)=>a+b,0):threads.length)
+        :(pageInfo.counts?.[key]??threads.filter(t=>stateOf(t)===key).length)
+      const option=el('option',(key==='all'?'すべて':key)+' · '+count)
       option.value=key;filter.append(option)
     }
     filter.value=queueFilter
     filter.onchange=()=>{
       queueFilter=filter.value
-      const next=queueFilter==='all'?threads:threads.filter(t=>stateOf(t)===queueFilter)
-      selected=next.find(t=>t.id===selected?.id)||next[0]||null
-      render();body.querySelector('select')?.focus()
+      selected=null;pageOffset=0
+      void load(0)
     }
     body.append(filter)
     const queue=el('nav');queue.setAttribute('aria-label','レビュー指摘一覧')
@@ -213,6 +221,12 @@ export function setupReviewComments(button,{request=fetch,snapshot,getSelection,
       queue.append(item)
     }
     body.append(queue)
+    const pages=el('nav');pages.setAttribute('aria-label','指摘一覧のページ')
+    const prev=action('前のページ',()=>load(Math.max(0,pageOffset-pageSize)))
+    const next=action('次のページ',()=>load(pageInfo.nextOffset))
+    prev.disabled=pageOffset===0;next.disabled=pageInfo.nextOffset===null
+    pages.append(prev,el('span',pageInfo.total?`${pageOffset+1}–${Math.min(pageOffset+threads.length,pageInfo.total)} / ${pageInfo.total}`:'0'),next)
+    body.append(pages)
     if(!visible.length)body.append(el('p','この状態の指摘はありません。'))
     if(selected){
       const view=el('div');view.innerHTML=renderThreadDrawer(selected,{snapshotId:snapshot.snapshotId,profileId:snapshot.profileId})
@@ -329,7 +343,7 @@ export function setupReviewComments(button,{request=fetch,snapshot,getSelection,
           controls.append(box);editor.focus()
         }))
     }
-    controls.append(action('再取得',load))
+    controls.append(action('再取得',()=>load()))
   }
   async function previewAnchor(anchor,host,candidate){
     const ticket=sequence, threadId=selected?.id
@@ -373,6 +387,7 @@ export function setupReviewComments(button,{request=fetch,snapshot,getSelection,
       const data=await r.json()
       if(ticket!==sequence||selectionKey(selection)!==selectionKey(getSelection?.()))return
       selected=data.thread
+      if(operation==='create'){pageOffset=0;queueFilter='all'}
       if(isFinding)finding={kind:'',evidence:'',reason:''}
       else if(operation==='edit')editDrafts.delete(selected.id+' / '+extra.commentId)
       else if(['create','reply','resolve'].includes(operation)){draft='';replyTo=null}
