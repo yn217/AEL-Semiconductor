@@ -52,8 +52,7 @@ def main():
                         expect(editor.get_by_role("heading", name="選択原文の関連要求")).to_be_visible()
                         editor.locator('[data-action="add"]').click()
                         editor.get_by_label("選択した原文の置換候補").fill("FIFO の仕様候補")
-                        details = editor.locator("details").filter(has_text="構造化メモ")
-                        details.locator("summary").click()
+                        editor.get_by_text('構造化メモから Markdown を作成', exact=True).click()
                         editor.get_by_text('数値の幅と上下限を確認', exact=True).click()
                         editor.get_by_label('幅 (bit)', exact=True).fill('8')
                         editor.get_by_label('符号', exact=True).select_option('unsigned')
@@ -69,7 +68,8 @@ def main():
                         if os.environ.get("SAEL_SCREENSHOT_DIR"):
                             directory = Path(os.environ["SAEL_SCREENSHOT_DIR"])
                             directory.mkdir(parents=True, exist_ok=True)
-                            editor.get_by_role('button', name='境界をプレビュー').scroll_into_view_if_needed()
+                            editor.get_by_text('数値の幅と上下限を確認', exact=True).evaluate(
+                                "e => e.parentElement.scrollIntoView({block:'center'})")
                             page.screenshot(path=str(directory / "spec-numeric-preview-dark.png"))
                             page.locator('#theme').evaluate('e => e.click()')
                             page.screenshot(path=str(directory / "spec-numeric-preview-light.png"))

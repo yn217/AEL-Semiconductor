@@ -1,3 +1,5 @@
+import {mountNumericConstraintPreview} from './numeric-constraint-preview.mjs'
+
 // A manually authored sidecar is rendered only after an explicit preview and insertion.
 export const valueKinds=['blank','undefined','dont_care','value','not_applicable']
 const fields={
@@ -54,6 +56,7 @@ export function mountStructuredPreview(doc,parent,state,onInsert){
   section.append(summary);parent.append(section)
   state.kind??='REQ';state.values??={}
   const select=doc.createElement('select'), form=doc.createElement('div'), preview=doc.createElement('pre')
+  form.style.cssText='display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:6px;margin:8px 0'
   const show=doc.createElement('button'), insert=doc.createElement('button'), status=doc.createElement('p')
   select.setAttribute('aria-label','要求種別')
   for(const kind of Object.keys(fields)){
@@ -70,6 +73,7 @@ export function mountStructuredPreview(doc,parent,state,onInsert){
     form.replaceChildren()
     for(const [key,label] of fields[state.kind]){
       const row=doc.createElement('label'), mode=doc.createElement('select'), input=doc.createElement('input')
+      row.style.cssText='display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:4px;align-items:center'
       row.textContent=label+' '
       for(const k of valueKinds){
         const option=doc.createElement('option');option.value=k;option.textContent=labels[k];mode.append(option)
@@ -95,5 +99,12 @@ export function mountStructuredPreview(doc,parent,state,onInsert){
       status.textContent='編集欄に反映しました。原文との対応を確認してください。'
     }catch(error){status.textContent=error.message}
   }
-  section.append(select,form,show,preview,insert,status);draw()
+  section.append(select,form)
+  mountNumericConstraintPreview(doc,section,value=>{
+    const entry=state.values[state.kind]??={}
+    entry.width={kind:'value',value}
+    invalidate();draw()
+    status.textContent='幅欄に反映しました。Markdown の変換内容を確認してください。'
+  })
+  section.append(show,preview,insert,status);draw()
 }
