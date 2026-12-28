@@ -2834,7 +2834,9 @@ bindLazyButton(specEditorButton,async()=>{
   picker.onclose=()=>picker.remove()
   picker.querySelector('[data-open]').onclick=async()=>{
     try{
-      const detail=await createSpecEditorDetail({snapshot,artifactId:select.value,request:fetch,edit:true})
+      const detail=await createSpecEditorDetail({snapshot,artifactId:select.value,request:fetch,edit:true,
+        currentSnapshot:()=>document.documentElement.dataset.snapshotId||snapshot.snapshotId,
+        currentProfile:()=>snapshot.profileId})
       const rtl=files.find(f=>f.id===mounted.get('rtl')?.art&&f.artifactKind==='rtl')
       if(rtl){
         try{
@@ -7320,6 +7322,7 @@ window.addEventListener('sael:permission-revoked',()=>sessionSpecDrafts?.clear()
 const specDraftScope=artifactId=>({projectId:snapshot.projectId,profileId:snapshot.profileId,snapshotId:snapshot.snapshotId,artifactId})
 window.addEventListener('sael:open-spec-editor',async event=>{
   const {createSpecEditor,mountSpecEditor,createSessionSpecDrafts,restoreSpecDraft}=await import('../features/spec-rtl/spec-editor.mjs')
+  const {encodeSpecDraft}=await import('../features/spec-rtl/spec-editor-setup.mjs')
   sessionSpecDrafts??=createSessionSpecDrafts()
   const detail=event.detail||{}
   document.getElementById('spec-editor-dialog')?.remove()
@@ -7368,7 +7371,8 @@ window.addEventListener('sael:open-spec-editor',async event=>{
       }
       finish()
     }],['Draft を保存',()=>{
-      const url=URL.createObjectURL(new Blob([JSON.stringify(editor.draft,null,2)],{type:'application/json'}))
+      const saved=encodeSpecDraft(editor.draft,snapshot.profileId)
+      const url=URL.createObjectURL(new Blob([JSON.stringify(saved,null,2)],{type:'application/json'}))
       const a=document.createElement('a');a.href=url;a.download=detail.artifactId+'-draft.json';a.click();URL.revokeObjectURL(url);finish()
     }],['破棄',finish],['取消',()=>{choices.hidden=true}]]){
       const b=document.createElement('button');b.textContent=label;b.onclick=action;choices.append(b)
