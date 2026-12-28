@@ -1,5 +1,5 @@
 import {request as fetch} from '../../services/connection.mjs'
-import {createWaveCursorReader,signalEventPreview,evaluateWaveEdge} from './waveform-values.mjs'
+import {createWaveCursorReader,signalEventPreview,evaluateWaveEdge,withUnobservedCutoff} from './waveform-values.mjs'
 import {moveWindow,zoomWindow,waveTickAt,waveLaneAt,waveLaneViewport} from './wave-window.mjs'
 import {formatWaveValue} from './wave-radix.mjs'
 import {createWaveRenderCache} from '../../rendering/wave-pixels.mjs'
@@ -166,7 +166,7 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
           else{pendingSignalId=null;pendingSignalName=null;$('status').textContent='指定された信号は現在の索引にありません。'}
         }
       }else{
-        rawWave=data;wave=projectWaveSlices(data,slices);draw()
+        rawWave=withUnobservedCutoff(data);wave=projectWaveSlices(rawWave,slices);draw()
         if(pendingCursor!==null){setCursor(pendingCursor);pendingCursor=null}
         $('status').textContent='時刻単位 '+current.scale+(data.truncated?' · 上限に達しました。区間を狭めてください。':'')
       }

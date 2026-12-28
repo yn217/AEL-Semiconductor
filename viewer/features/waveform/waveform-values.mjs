@@ -125,6 +125,16 @@ export function adjacentChange(signals,tick,direction,start,end){
   }
   return best
 }
+// Times after the recording end are unobserved, so they share the cutoff used for truncated streams.
+export function withUnobservedCutoff(wave){
+  return {...wave,signals:wave.signals.map(signal=>{
+    if(signal.unobservedFrom==null)return signal
+    const from=String(signal.unobservedFrom)
+    const cutoff=signal.validBefore==null||BigInt(from)<BigInt(signal.validBefore)?from:signal.validBefore
+    return {...signal,validBefore:cutoff}
+  })}
+}
+
 export function evaluateWaveEdge(signals,clockId,tick,start,end){
   tick=BigInt(tick);start=BigInt(start);end=BigInt(end)
   const clock=signals.find(s=>s.id===clockId)

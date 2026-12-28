@@ -1,5 +1,16 @@
 import assert from 'node:assert/strict'
-import {valueAt,signalEvents,adjacentChange,createWaveCursorReader} from '../viewer/features/waveform/waveform-values.mjs'
+import {valueAt,signalEvents,adjacentChange,createWaveCursorReader,withUnobservedCutoff} from '../viewer/features/waveform/waveform-values.mjs'
+const afterRecord=withUnobservedCutoff({signals:[{initial:'0',changes:[['5','1']],unobservedFrom:11,validBefore:null}]}).signals[0]
+assert.equal(valueAt(afterRecord,10n),'1')
+assert.equal(valueAt(afterRecord,11n),null)
+assert.equal(valueAt(afterRecord,20n),null)
+const earlierCut=withUnobservedCutoff({signals:[{initial:'0',changes:[['5','1']],unobservedFrom:11,validBefore:'8'}]}).signals[0]
+assert.equal(earlierCut.validBefore,'8')
+const unrecorded=withUnobservedCutoff({signals:[{initial:null,changes:[],unobservedFrom:20,validBefore:null}]}).signals[0]
+assert.equal(valueAt(unrecorded,20n),null)
+assert.deepEqual(signalEvents(afterRecord,8n,20n),[['8','1'],['11',null],['20',null]])
+const observed=withUnobservedCutoff({signals:[{initial:'0',changes:[['5','1']],unobservedFrom:null,validBefore:null}]}).signals[0]
+assert.equal(valueAt(observed,20n),'1')
 const signal={initial:null,changes:[['5','0'],['10','1'],['10','x'],['9223372036854775807','z']]}
 for(const [tick,expected] of [[0n,null],[5n,'0'],[9n,'0'],[10n,'x'],[9223372036854775807n,'z']])
   assert.equal(valueAt(signal,tick),expected)
