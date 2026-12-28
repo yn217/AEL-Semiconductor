@@ -41,6 +41,7 @@ import {setupArtifactTabs} from '../components/artifact-tabs.js'
 import {syncMarkdownCellTabStops} from '../components/markdown-cell-navigation.mjs'
 import {paneFocusShortcut,focusSourcePane} from '../features/spec-rtl/source-window.mjs'
 import {createCommandRegistry} from '../state/command-registry.mjs'
+import {bindResultListNavigation} from '../components/result-list-navigation.mjs'
 import {PALETTE_SCOPES,paletteCommands,paletteTarget,samePaletteTarget} from '../state/palette-scope.mjs'
 import {setupLinkOverlay} from '../rendering/link-overlay.js'
 import {setupAnchorScrollSync,createScrollAnchorResolver} from '../rendering/anchor-scroll-sync.mjs'
@@ -4173,7 +4174,7 @@ async function loadCompareEvidence(container,pattern,checkpoint,start=0,dedicate
   const key=[pattern,checkpoint,start,statusFilter||'all'].join('/')
   container.textContent='実行証跡を取得中…'
   try{
-    const {compareEvidenceRuns,renderEvidenceAudit,displayEvidenceValue}=await import('../features/verification-plan/result-evidence-audit.mjs')
+    const {compareEvidenceRuns,renderEvidenceAudit,displayEvidenceValue,checkpointAuditLabel}=await import('../features/verification-plan/result-evidence-audit.mjs')
     if(controller.signal.aborted)return
     let data=compareEvidenceCache.get(key)
     if(!data){
@@ -4254,6 +4255,8 @@ async function loadCompareEvidence(container,pattern,checkpoint,start=0,dedicate
       const audit=document.createElement('details'), auditTitle=document.createElement('summary')
       auditTitle.textContent='証跡の確認事項'
       audit.append(auditTitle,renderEvidenceAudit(item));row.append(audit)
+      const auditLabel=checkpointAuditLabel(item.resultAudit)
+      if(auditLabel){const note=document.createElement('small');note.textContent=' · '+auditLabel;row.append(note)}
       const warningLabels={synthetic_pass:'合成データの PASS',noncurrent_pass:'現行版以外の PASS',
         command_unverified:'コマンド記録未照合'}
       if(item.warnings?.length){
@@ -6003,7 +6006,12 @@ window.addEventListener('sael:source-jump',async event=>{
     return
   }
   const targetPane=artifact.artifactKind==='spec'?'spec':artifact.artifactKind==='rtl'?'rtl':'verification'
-  if(!selectionContext.canReveal(targetPane,true))return
+  // The right pane owns the RTL pin even when a jump would switch it to
+  // verification. Explicit navigation may proceed only after the user unpins.
+  const pinAtJump=pinned
+  if(pinAtJump&&targetPane!=='spec'&&
+    !confirm('RTLペインは '+pinAtJump.id+' に固定中です。固定を解除して移動しますか？'))return
+  if((!pinAtJump||targetPane==='spec')&&!selectionContext.canReveal(targetPane,true))return
   // An explicit source jump supersedes any pending requirement navigation,
   // even when its own requirement is already cached.
   cancelNavigation()
@@ -6033,6 +6041,14 @@ window.addEventListener('sael:source-jump',async event=>{
     }
   }
   const kind=artifact.artifactKind
+  if(pinAtJump&&targetPane!=='spec'){
+    if(pinned!==pinAtJump){
+      $('notice').textContent='固定状態が変わりました。移動先を選び直してください。'
+      return
+    }
+    pinned=null
+    selectionContext.paneView('rtl',{pinned:false})
+  }
   if(requirement&&selectionContext.value().primary?.id!==requirement.id)
     publishSelectionContext(selectionContext.select(requirement.kind,requirement.id))
   const selectionPane=kind==='spec'?'spec':kind==='rtl'?'rtl':'verification'
@@ -6125,8 +6141,8 @@ quickOpen.querySelector('[data-next]').onclick=()=>{if(quickOffset+100<quickTota
 quickInput.onkeydown=e=>{
   if(e.isComposing||e.keyCode===229)return
   if(e.key==='Enter'){e.preventDefault();quickResults.querySelector('button:not(:disabled)')?.click()}
-  if(e.key==='ArrowDown'){e.preventDefault();quickResults.querySelector('button:not(:disabled)')?.focus()}
 }
+bindResultListNavigation(quickInput,quickResults,{enabled:()=>quickOpen.open})
 quickOpen.addEventListener('keydown',event=>{
   if(event.key==='Escape'&&!event.isComposing&&event.keyCode!==229){
     event.preventDefault();event.stopPropagation();quickOpen.close()

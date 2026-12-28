@@ -107,7 +107,7 @@ export function createSelectionContext(project){
     },
     canReveal(name,explicit=false){
       const view=paneViews[name]
-      return paneNames.includes(name)&&(explicit||!view||!view.pinned&&view.follow)
+      return paneNames.includes(name)&&!view?.pinned&&(explicit||!view||view.follow)
     },
     pane(pane,kind,id,anchor=null){
       if(!['spec','rtl','verification'].includes(pane))return value()

@@ -8,8 +8,21 @@ export function auditEvidence(run = {}) {
   if (run.commandCheck !== 'matched') notes.push('コマンド記録の一致を確認できません。')
   if (!run.artifactId) notes.push('原文への参照が記録されていません。')
   if (run.status === 'pass') notes.push('記録された PASS です。Checker の非空比較や義務充足は別途確認してください。')
+  if (run.resultAudit?.status === 'SUSPECT') notes.push('PASS の証跡に要確認事項があります。記録された結果は独立した判定です。')
+  for(const reason of run.resultAudit?.reasons||[]){
+    const labels={synthetic:'合成データです。',noncurrent:'現行版の証跡ではありません。',
+      command_unverified:'コマンド記録が未照合です。',source_locator_missing:'原文範囲が不足しています。',
+      comparison_counts_not_recorded:'非空比較数と終了時の未比較数は記録されていません。'}
+    if(labels[reason])notes.push(labels[reason])
+  }
   if (run.status === 'fail') notes.push('FAIL は観測結果です。原因は未確定です。')
   return {current, synthetic, notes}
+}
+
+export function checkpointAuditLabel(audit){
+  if(audit?.status==='SUSPECT')return 'PASS 証跡に要確認事項'
+  if(audit?.status==='UNVERIFIED')return 'PASS の非空比較は未確認'
+  return ''
 }
 
 function flatten(manifest) {

@@ -10,6 +10,28 @@ EXEC_STATES = ("NOT_RUN", "QUEUED", "RUNNING", "COMPLETED", "ABORTED", "TIMEOUT"
 EVIDENCE_STATES = ("CURRENT", "STALE", "PARTIAL", "MISSING", "SYNTHETIC")
 
 
+def audit_checkpoint_record(status, freshness, provenance, command_check, artifact_id, span):
+    """Audit a v1 recorded checkpoint without inventing comparison counts.
+
+    The v1 result records a verdict and source locator, not checker sampling or
+    comparison counts. Even a current command-matched PASS remains unverified.
+    """
+    if status != 'pass':
+        return dict(status='NOT_APPLICABLE', reasons=[])
+    reasons = []
+    if provenance == 'synthetic' or freshness == 'demo':
+        reasons.append('synthetic')
+    elif freshness != 'current':
+        reasons.append('noncurrent')
+    if command_check != 'matched':
+        reasons.append('command_unverified')
+    if not artifact_id or not span:
+        reasons.append('source_locator_missing')
+    risk = bool(reasons)
+    reasons.append('comparison_counts_not_recorded')
+    return dict(status='SUSPECT' if risk else 'UNVERIFIED', reasons=reasons)
+
+
 def obligation_rates(expected, executed, passed, approved, excluded):
     """E=expected, R=executed, P=passed, A=approved, X=excluded (sets of ids).
 

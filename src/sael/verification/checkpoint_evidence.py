@@ -2,6 +2,7 @@
 from collections import defaultdict
 import hashlib
 import json
+from .verification_result_gui import audit_checkpoint_record
 
 
 class CheckpointEvidence:
@@ -31,6 +32,8 @@ class CheckpointEvidence:
                 self.rows[key].append(dict(runId=run["runId"], recordId=run["id"], profileId=run["profileId"],
                     freshness=state, provenance=run["provenance"], status=result["status"],
                     commandCheck=command, warnings=warnings, manifest=manifest,
+                    resultAudit=audit_checkpoint_record(result["status"], state, run["provenance"], command,
+                                                       result.get("artifactId"), result.get("span")),
                     reason=result["reason"], artifactId=result.get("artifactId"), span=result.get("span")))
         for key, items in self.rows.items():
             items.sort(key=lambda item: (item["runId"], item["recordId"]))

@@ -1,3 +1,4 @@
+import {checkpointAuditLabel,renderEvidenceAudit} from '../verification-plan/result-evidence-audit.mjs'
 // FAIL analysis display (docs/62 9.3). Core (failure_analysis.build_view) decides every state; this module only
 // draws the three columns and never recomputes confirmation, order or unknown. Missing values show as 'unknown'.
 export const UNKNOWN='unknown'
@@ -299,6 +300,11 @@ export function setupFailureAnalysis(button,{request,snapshot,profileId,waveFile
         title.textContent=item.runId+' · '+item.status+' · '+item.freshness+' · '+item.provenance
         detail.textContent=item.reason||'理由未記録'
         row.append(title,detail)
+        const auditLabel=checkpointAuditLabel(item.resultAudit)
+        if(auditLabel){
+          const audit=document.createElement('details'),summary=document.createElement('summary')
+          summary.textContent=auditLabel;audit.append(summary,renderEvidenceAudit(item));row.append(audit)
+        }
         const label=document.createElement('label'),box=document.createElement('input')
         box.type='checkbox';box.dataset.runChoice='';box.checked=compared.has(item.recordId)
         box.onchange=()=>{
