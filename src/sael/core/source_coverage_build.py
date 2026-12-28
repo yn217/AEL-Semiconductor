@@ -164,7 +164,8 @@ def main():
             digest = doc.get('sha256')
             if not digest:
                 continue
-            path = args.structures / ('manifest-' + digest[:16] + '.json')
+            from sael.core.document_structure import existing_manifest_path
+            path = existing_manifest_path(args.structures, doc['documentId'], doc.get('revisionId'), digest)
             if path.is_file():
                 structures[doc['documentId']] = json.loads(path.read_text(encoding='utf8'))
             if doc['documentId'] in structures:

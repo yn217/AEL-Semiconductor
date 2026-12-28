@@ -49,7 +49,8 @@ def inspect(root, structures_dir, identity_db, candidates=(), results=(), scope_
             digest = doc.get("sha256")
             if not source_ok or not isinstance(digest, str) or len(digest) != 64:
                 continue
-            path = structures_dir / ("manifest-" + digest[:16] + ".json")
+            from sael.core.document_structure import existing_manifest_path
+            path = existing_manifest_path(structures_dir, did, doc.get("revisionId"), digest)
             try:
                 path = model_loader.safe_path(root, str(path.relative_to(root)))
                 structure = json.loads(path.read_text(encoding="utf8"))

@@ -196,6 +196,24 @@ def inspect(root, rel, cancel_event=None):
         doc.update(status="CANCELLED")
         doc["diagnostics"].append(dict(code="CANCELLED"))
         return doc
+    # Parsing opens the source separately. Bind the parsed inventory to the
+    # same bytes that supplied its revision, even if the source changed between reads.
+    try:
+        final_digest, final_size = checked_hash(root, rel, MAX_DOCUMENT, cancel_event)
+        if (final_digest, final_size) != (digest, size):
+            raise SourceChanged("source changed during parsing")
+    except SourceChanged:
+        doc.update(status="STALE")
+        doc["diagnostics"].append(dict(code="CHANGED_DURING_READ"))
+        return doc
+    except IndexCancelled:
+        doc.update(status="CANCELLED")
+        doc["diagnostics"].append(dict(code="CANCELLED"))
+        return doc
+    except (OSError, ValueError) as e:
+        doc.update(status="BLOCKED")
+        doc["diagnostics"].append(dict(code="RECHECK_FAILED", note=type(e).__name__))
+        return doc
     doc["status"] = "REGISTERED"
     settings = [doc["sha256"], fmt, PARSER_ID, PARSER_VERSION, MD_BLOCK_LINES,
                 doc["unitKind"], doc["expectedUnitCount"]]

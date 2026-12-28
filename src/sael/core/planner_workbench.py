@@ -36,7 +36,8 @@ def source_metadata(scope, identity, structures):
     by_occ, diagnostics = {}, []
     for doc in scope['documents']:
         digest = doc.get('sha256')
-        path = Path(structures) / ('manifest-' + digest[:16] + '.json') if digest else None
+        from sael.core.document_structure import existing_manifest_path
+        path = existing_manifest_path(structures, doc['sourceId'], doc.get('revisionId'), digest) if digest else None
         if not path or not path.is_file():
             diagnostics.append(dict(code='STRUCTURE_UNAVAILABLE', documentId=doc['sourceId']))
             continue

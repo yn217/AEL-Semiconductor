@@ -404,6 +404,10 @@ def check_results(scope_id, occurrences, library, results, input_digests=None, s
             stale.append(r)
             continue
         errors = _result_errors(r, source_texts.get(occ), (source_images or {}).get(occ))
+        evidence = r.get('sourceEvidence')
+        if verify_texts and source_texts.get(occ) is None and isinstance(evidence, list) and any(
+                isinstance(e, dict) and 'quote' in e for e in evidence):
+            errors.append('source_text_unavailable')
         if errors:
             invalid.append(dict(result=r, errors=errors))
         if 'invalid_attempt' in errors:

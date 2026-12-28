@@ -918,9 +918,62 @@ class UnitStore:
 
 def atomic_write(path, text):
     path = Path(path)
-    tmp = path.with_name(path.name + ".tmp")
-    tmp.write_text(text, encoding="utf-8")
-    os.replace(tmp, path)
+    import tempfile
+    tmp = None
+    try:
+        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent,
+                                         prefix=".stage-", delete=False) as stream:
+            tmp = Path(stream.name)
+            stream.write(text)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(tmp, path)
+    finally:
+        if tmp is not None:
+            tmp.unlink(missing_ok=True)
+
+
+def manifest_path(directory, document_id, revision_id, source_hash, tracked_view="FINAL", expected_units=None):
+    """Separate identical source bytes belonging to different logical documents or views."""
+    binding = [document_id, revision_id, source_hash, PARSER_VERSION, tracked_view, expected_units]
+    key = hashlib.sha256(json.dumps(binding, separators=(",", ":")).encode()).hexdigest()[:24]
+    return Path(directory) / f"manifest-{source_hash[:16]}-{key}.json"
+
+
+def existing_manifest_path(directory, document_id, revision_id, source_hash):
+    """Prefer the bound manifest; legacy files still require identity validation by the caller."""
+    path = manifest_path(directory, document_id, revision_id, source_hash)
+    return path if path.is_file() else Path(directory) / f"manifest-{source_hash[:16]}.json"
+
+
+def publish_manifest(directory, manifest, tracked_view):
+    """Publish once per binding, rejecting conflicting results for the same input."""
+    import tempfile
+    source_hash = manifest["source"]["hash"]
+    path = manifest_path(directory, manifest["documentId"], manifest["revisionId"], source_hash, tracked_view,
+                         manifest.get("expectedUnitCountOverride"))
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = None
+    try:
+        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent,
+                                         prefix=".stage-", delete=False) as stream:
+            tmp = Path(stream.name)
+            json.dump(manifest, stream, sort_keys=True)
+            stream.flush()
+            os.fsync(stream.fileno())
+        try:
+            os.link(tmp, path)
+        except FileExistsError:
+            previous = json.loads(path.read_text(encoding="utf-8"))
+            # Resume counters and execution diagnostics may differ without changing the structure.
+            fields = ("documentId", "revisionId", "parserVersion", "source", "trackedChangeView",
+                      "expectedUnits", "elements", "status")
+            if any(previous.get(k) != manifest.get(k) for k in fields):
+                raise ValueError("Conflicting structure manifest for the same source binding")
+    finally:
+        if tmp is not None:
+            tmp.unlink(missing_ok=True)
+    return path
 
 
 def _pdf(b, data, diagnostics, expected_units, store=None, cancel_event=None):
@@ -1115,6 +1168,8 @@ def decompose(path, *, document_id="DOC-001", revision_id="REV-001", expected_ha
     if b.expected is not None and not failure:
         manifest["expectedUnits"] = b.expected
         manifest["blankUnits"] = b.blank
+    if expected_units is not None:
+        manifest["expectedUnitCountOverride"] = expected_units
     if fmt == "docx" and not failure:
         manifest["trackedChangeView"] = TRACKED_VIEWS[tracked_view]
     link_table_continuations(manifest)
@@ -1131,7 +1186,7 @@ def decompose(path, *, document_id="DOC-001", revision_id="REV-001", expected_ha
         manifest["resume"] = dict(reusedUnits=store.reused if store else 0, computedUnits=store.computed if store else 0)
         if not failure:
             Path(out_dir).mkdir(parents=True, exist_ok=True)
-            atomic_write(Path(out_dir) / f"manifest-{digest[:16]}.json", json.dumps(manifest, sort_keys=True))
+            publish_manifest(out_dir, manifest, tracked_view)
     return manifest
 
 

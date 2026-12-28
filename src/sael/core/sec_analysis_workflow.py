@@ -47,7 +47,9 @@ def registered_documents(root, structures_dir, identity_db, snapshot):
             digest = doc.get("sha256")
             if not digest or document_source.file_hash(source) != digest:
                 raise ValueError("source missing or changed: " + doc["documentId"])
-            path = model_loader.safe_path(root, str((directory / ("manifest-" + digest[:16] + ".json")).relative_to(root)))
+            from sael.core.document_structure import existing_manifest_path
+            path = model_loader.safe_path(root, str(existing_manifest_path(
+                directory, doc["documentId"], doc.get("revisionId"), digest).relative_to(root)))
             structure = json.loads(path.read_text(encoding="utf8"))
             if (structure.get("documentId") != doc["documentId"] or structure.get("revisionId") != doc["revisionId"]
                     or structure.get("source", {}).get("hash") != digest):

@@ -183,6 +183,8 @@ def carry_forward(db, key, digest, library, bindings):
 
 def import_results(db, scope, library, results, bindings):
     """Bindings map occurrence IDs to source text and its hash, obtained from the identity ledger."""
+    if any(isinstance(r, dict) and r.get('reviewState') != 'PENDING' for r in results):
+        raise ValueError('imported results must await independent human review')
     model.validate_library(library)
     digest = model.library_digest(library)
     occurrences = primary(scope)

@@ -32,8 +32,11 @@ def _str(value):
 
 def ratio(numerator, denominator, state, scope_digest):
     """Zero denominator is None (no target), never 100%; a provisional ratio is flagged, never a final completion rate."""
+    percent = round(100 * numerator / denominator, 2) if denominator else None
+    if denominator and numerator < denominator:
+        percent = min(percent, 99.99)
     return dict(numerator=numerator, denominator=denominator, state=state, scopeDigest=scope_digest,
-                percent=round(100 * numerator / denominator, 2) if denominator else None,
+                percent=percent,
                 provisional=state != 'FIXED', complete=bool(denominator) and numerator == denominator and state == 'FIXED')
 
 
@@ -165,11 +168,16 @@ def aggregate(scope, *, view=None):
                           policy=scope['policyVersion'], entries=[r['entryId'] for r in rows]))
     unresolved = sorted(d['sourceId'] for d in documents if d.get('unresolvedReferences'))
     observed = Counter(r['unitRef'] for r in rows)
-    covered_docs = {u['sourceId'] for u in units}
+    unit_counts = Counter(u['sourceId'] for u in units)
+    document_mismatches = sorted(d['sourceId'] for d in documents
+                                 if d.get('expectedUnitCount') is not None
+                                 and (type(d['expectedUnitCount']) is not int
+                                      or d['expectedUnitCount'] != unit_counts[d['sourceId']]))
     decomposed_all = bool(documents) and not scope.get('denominatorIssues') and all(
         u['decomposition'] == 'COMPLETE' and type(u.get('elementCount')) is int
         and u['elementCount'] == observed[u['unitRef']] for u in units
-    ) and all(d['sourceId'] in covered_docs or d.get('expectedUnitCount') == 0 for d in documents)
+    ) and not document_mismatches and all(unit_counts[d['sourceId']] or d.get('expectedUnitCount') == 0
+                                         for d in documents)
     state = 'FIXED' if scope.get('denominatorState') == 'FIXED' and decomposed_all and not unresolved \
         and all(d['registration'] == 'REGISTERED' for d in documents) else 'PROVISIONAL'
     if scope.get('denominatorState') == 'SUPERSEDED':
@@ -199,6 +207,7 @@ def aggregate(scope, *, view=None):
                           note='review targets are all current COMPLETE elements, including NO_REQUIREMENT and NOT_APPLICABLE'),
         unresolvedRegions=dict(count=len(regions), pages=len({r['unitRef'] for r in regions}), regions=regions),
         unitsWithUnknownElementCount=unknown_count_units,
+        documentsWithUnitCountMismatch=document_mismatches,
         unitsWithElementCountMismatch=sorted(u['unitRef'] for u in units
                                              if u.get('elementCount') is not None
                                              and u['elementCount'] != observed[u['unitRef']]),
@@ -217,11 +226,15 @@ def find_unprocessed(scope, *, view=None):
     """Differences between the expected set and what is validly processed, classified; re-queue candidates included."""
     view = current_view(scope) if view is None else view
     items = []
+    unit_counts = Counter(u['sourceId'] for u in scope.get('units', []))
     for d in scope.get('documents', []):
         if d['registration'] != 'REGISTERED':
             items.append(dict(ref=d['sourceId'], category=d['registration']))
         if d.get('unresolvedReferences'):
             items.append(dict(ref=d['sourceId'], category='UNRESOLVED_REFERENCE'))
+        if d.get('expectedUnitCount') is not None and d['expectedUnitCount'] != unit_counts[d['sourceId']]:
+            items.append(dict(ref=d['sourceId'], category='DOCUMENT_UNIT_COUNT_MISMATCH',
+                              expected=d['expectedUnitCount'], observed=unit_counts[d['sourceId']]))
     observed = Counter(r['unitRef'] for r in view['rows'])
     for u in scope.get('units', []):
         if u['decomposition'] != 'COMPLETE':
