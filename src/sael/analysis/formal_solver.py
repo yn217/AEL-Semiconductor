@@ -140,28 +140,49 @@ class Compiler:
         """Export scalar model values, completing unconstrained scalars when needed.
 
         Completion supplies a valid arbitrary assignment in the solver model.
-        Array values remain unknown until a serializable representation exists.
+        Arrays are exported only as a constant default and finite stores.
+        Other solver array representations remain unknown.
         """
         z = self.z
         out = {}
+        def scalar(t, x):
+            if z.is_true(x) or z.is_false(x):
+                return z.is_true(x)
+            if z.is_int_value(x):
+                return x.as_long()
+            if z.is_bv_value(x):
+                a = x.as_long()
+                return a - (1 << t[1]) if t[2] and a >= 1 << (t[1]-1) else a
+            if t[0] == "enum" and str(x) in [str(q) for q in self.sorts[t][1]]:
+                return t[1][[str(q) for q in self.sorts[t][1]].index(str(x))]
+            return None
+
+        def array(t, x):
+            entries = {}
+            stores = 0
+            while z.is_store(x) and stores < 4096:
+                stores += 1
+                index = scalar(t[1], x.arg(1))
+                value = scalar(t[2], x.arg(2))
+                if index is None or value is None:
+                    return None
+                entries.setdefault(index, value)  # outermost store wins
+                x = x.arg(0)
+            if not z.is_const_array(x):
+                return None
+            default = scalar(t[2], x.arg(0))
+            if default is None:
+                return None
+            return dict(default=default, entries=[dict(index=i, value=entries[i]) for i in sorted(entries)])
+
         for n, v in env.items():
             t = self.types[n]
             x = model.eval(v, model_completion=False)
-            if t[0] in ('bool', 'int', 'bv', 'enum') and z.eq(x, v):
+            if t[0] in ('bool', 'int', 'bv', 'enum', 'array') and z.eq(x, v):
                 x = model.eval(v, model_completion=True)
                 if completed is not None:
                     completed.append(n)
-            if z.is_true(x) or z.is_false(x):
-                out[n] = z.is_true(x)
-            elif z.is_int_value(x):
-                out[n] = x.as_long()
-            elif z.is_bv_value(x):
-                a = x.as_long()
-                out[n] = a - (1 << t[1]) if t[2] and a >= 1 << (t[1]-1) else a
-            elif t[0] == "enum" and str(x) in [str(q) for q in self.sorts[t][1]]:
-                out[n] = t[1][[str(q) for q in self.sorts[t][1]].index(str(x))]
-            else:
-                out[n] = None
+            out[n] = array(t, x) if t[0] == 'array' else scalar(t, x)
         return out
 
 
@@ -258,6 +279,7 @@ def _solve_query(request, deadline=None, started_at=None):
                     witness.append(c.values(m, frame, names_completed))
                     completed.extend(dict(time=time_index, symbol=n) for n in names_completed)
                 return dict(result="SAT", depth=i, witness=witness, modelCompletion=completed,
+                            witnessComplete=all(v is not None for frame in witness for v in frame.values()),
                             solver=z3.get_version_string(), inputDigest=digest(request), smtlib=s.sexpr(),
                             smtQueries=queries, elapsedMs=int((time.monotonic()-started)*1000))
             s.pop()
@@ -297,6 +319,7 @@ def _solve_query(request, deadline=None, started_at=None):
         completed = []
         out["witness"] = c.values(s.model(), env, completed)
         out["modelCompletion"] = completed
+        out["witnessComplete"] = all(v is not None for v in out["witness"].values())
     elif r == z3.unknown:
         out.update(result="TIMEOUT" if "timeout" in s.reason_unknown() else "UNKNOWN", reason=s.reason_unknown())
     return out
@@ -380,6 +403,7 @@ def _solve_many(request):
                 completed = []
                 result["witness"] = c.values(s.model(), env, completed)
                 result["modelCompletion"] = completed
+                result["witnessComplete"] = all(v is not None for v in result["witness"].values())
             elif r == z3.unknown:
                 result.update(result="TIMEOUT" if "timeout" in s.reason_unknown() else "UNKNOWN",
                               reason=s.reason_unknown())

@@ -77,6 +77,20 @@ def replay(expr, types, values):
     nodes = 0
 
     def scalar(t, value):
+        if t[0] == "array":
+            if not (isinstance(value, dict) and set(value) == {"default", "entries"}
+                    and isinstance(value["entries"], list) and len(value["entries"]) <= 4096):
+                raise Unsupported("invalid or unassigned array")
+            default = scalar(t[2], value["default"])
+            entries = {}
+            for entry in value["entries"]:
+                if not isinstance(entry, dict) or set(entry) != {"index", "value"}:
+                    raise Unsupported("invalid array entry")
+                index = scalar(t[1], entry["index"])
+                if index in entries:
+                    raise Unsupported("duplicate array index")
+                entries[index] = scalar(t[2], entry["value"])
+            return default, entries
         if t == ("bool",) and type(value) is bool:
             return value
         if t == ("int",) and type(value) is int:
@@ -115,6 +129,19 @@ def replay(expr, types, values):
             return boolean, not vs[0] or vs[1]
         if name == "ite" and len(ts) == 3 and ts[0] == boolean and ts[1] == ts[2]:
             return args[1] if vs[0] else args[2]
+        if name == "select" and len(ts) == 2 and ts[0][0] == "array" and ts[0][1] == ts[1]:
+            default, entries = vs[0]
+            return ts[0][2], entries.get(vs[1], default)
+        if name == "store" and len(ts) == 3 and ts[0][0] == "array" and ts[0][1:] == tuple(ts[1:]):
+            default, entries = vs[0]
+            return ts[0], (default, {**entries, vs[1]: vs[2]})
+        if name in ("eq", "ne") and len(ts) == 2 and ts[0] == ts[1] and ts[0][0] == "array":
+            (a, left), (b, right) = vs
+            indices = set(left) | set(right)
+            equal = all(left.get(i, a) == right.get(i, b) for i in indices)
+            if a != b and not (ts[0][1][0] == "bv" and len(indices) == 1 << ts[0][1][1]):
+                equal = False
+            return boolean, equal if name == "eq" else not equal
         if (name in ("eq", "ne", "lt", "le", "gt", "ge") and len(ts) == 2
                 and ts[0] == ts[1] and ts[0][0] != "array"
                 and (name in ("eq", "ne") or ts[0][0] in ("int", "bv"))):
