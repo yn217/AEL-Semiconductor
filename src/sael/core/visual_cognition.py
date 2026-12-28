@@ -98,9 +98,25 @@ def shorten_ids(ids: list, max_len: int = 24) -> list:
             shown.append(s[:head] + "…" + s[len(s) - (keep - head):])
     out = []
     counts = Counter(shown)
+    # A short hash can itself collide. Allocate unique labels for distinct IDs,
+    # including IDs whose original (unshortened) text resembles a suffix.
+    reserved = set(shown)
+    labels = {}
+    used = set()
     for s, d in zip(ids, shown):
+        if s in labels:
+            continue
+        candidate = d
         if d != s and counts[d] > 1:
-            d = f"{d} #{abs(hash_id(s)) % 10000:04d}"
+            candidate = f"{d} #{abs(hash_id(s)) % 10000:04d}"
+        base, number = candidate, 2
+        while candidate in used or (candidate != d and candidate in reserved):
+            candidate = f"{base} ({number})"
+            number += 1
+        labels[s] = candidate
+        used.add(candidate)
+    for s, d in zip(ids, shown):
+        d = labels[s]
         out.append({"id": s, "display": d, "full": s, "truncated": d != s})
     return out
 

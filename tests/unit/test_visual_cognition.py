@@ -63,6 +63,15 @@ class VisualCognition(unittest.TestCase):
         self.assertEqual(r[2]["display"], "short")
         self.assertFalse(r[2]["truncated"])
 
+    def test_display_hash_collision_does_not_merge_distinct_ids(self):
+        from unittest.mock import patch
+        ids = ["abcdefgh-middle-one-uvwxyz", "abcdefgh-middle-two-uvwxyz",
+               "abcdefgh-middle-three-uvwxyz"]
+        with patch.object(vc, "hash_id", return_value=1):
+            labels = vc.shorten_ids(ids + [ids[0]], 12)
+        self.assertEqual(len({row["display"] for row in labels}), 3)
+        self.assertEqual(labels[0]["display"], labels[3]["display"])
+
     def test_confusable_chars(self):
         marks = vc.confusable_marks("O0l1I")
         self.assertEqual([m[2] for m in marks],

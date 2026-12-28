@@ -2,12 +2,31 @@
 const styles={
   APPROVED:['✓','approved'],PASS:['✓','pass'],REJECTED:['✗','failed'],FAIL:['✗','failed'],
   STALE:['!','warning'],DEFERRED:['◷','warning'],DECISION_PROPOSED:['◇','candidate'],
-  PENDING:['○','pending'],UNKNOWN:['?','pending']
+  PENDING:['○','pending'],UNKNOWN:['?','pending'],NOT_RUN:['–','pending'],
+  NOT_APPLICABLE:['∅','pending'],PARTIAL:['◐','warning'],LOADING:['◷','pending'],
+  PERMISSION_DENIED:['⊘','warning'],AI_CANDIDATE:['◇','candidate']
 }
+export const statusAxes=Object.freeze([
+  ['spec_definition','仕様定義'],['rtl_mapping','RTL対応'],['semantic_match','意味一致'],
+  ['verification_plan','検証計画'],['checker','checker'],['execution','実行'],['result','結果'],
+  ['evidence_freshness','証跡鮮度'],['human_approval','人間承認']
+])
 export function statusBadge(doc,state){
-  const [symbol,kind]=styles[state]||['·','pending']
+  const [symbol,kind]=Object.hasOwn(styles,state)?styles[state]:['?','pending']
   const badge=doc.createElement('span')
   badge.className='status-badge status-'+kind
   badge.textContent=symbol+' '+String(state||'UNKNOWN')
   return badge
+}
+
+// Each axis is presented separately, including missing values.
+export function statusAxisList(doc,values={}){
+  const list=doc.createElement('dl')
+  for(const [key,label] of statusAxes){
+    const term=doc.createElement('dt'), value=doc.createElement('dd')
+    term.textContent=label
+    value.append(statusBadge(doc,values[key]||'UNKNOWN'))
+    list.append(term,value)
+  }
+  return list
 }

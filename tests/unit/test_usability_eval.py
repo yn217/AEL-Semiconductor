@@ -33,6 +33,15 @@ class UsabilityEval(unittest.TestCase):
         self.assertIn("oracle_not_independent", u.validate_task(bad))
         self.assertIn("oracle_not_independently_reviewed", u.validate_task(dict(TASK, oracle={"accept": ["x"]})))
 
+    def test_oracle_cannot_accept_forbidden_or_self_certify(self):
+        oracle = dict(TASK["oracle"], accept=["APPROVE_AI_CLAIM"])
+        self.assertIn("oracle_accept_forbidden_overlap", u.validate_task(dict(TASK, oracle=oracle)))
+        oracle = dict(TASK["oracle"], accepted="true", source="unknown")
+        errors = u.validate_task(dict(TASK, oracle=oracle))
+        self.assertIn("oracle_not_independently_reviewed", errors)
+        self.assertIn("oracle_not_independent", errors)
+        self.assertIn("invalid_oracle_decisions", u.validate_task(dict(TASK, oracle={"accept": []})))
+
     def test_ambiguous_spec_hold_is_correct(self):
         self.assertTrue(u.score_attempt(TASK, att("HOLD"))["correct"])
 
@@ -95,6 +104,19 @@ class UsabilityEval(unittest.TestCase):
         self.assertIn("participant_not_anonymized", e)
         self.assertIn("personnel_evaluation_forbidden", u.check_manifest(dict(m, usedForPersonnelEvaluation=True)))
         self.assertIn("missing:scorer", u.check_manifest({}))
+
+    def test_consent_requires_explicit_grant_and_finite_retention(self):
+        manifest = {k: 1 for k in u.MANIFEST_REQUIRED}
+        manifest.update(participantId="P01", recording=True, consent={
+            "granted": "false", "retentionDays": -1, "accessControl": "restricted",
+            "withdrawalProcedure": "contact study lead"})
+        errors = u.check_manifest(manifest)
+        self.assertIn("consent:granted", errors)
+        self.assertIn("consent:retentionDays", errors)
+        manifest["consent"].update(granted=True, retentionDays=30)
+        self.assertEqual(u.check_manifest(manifest), [])
+        manifest["participantId"] = "Alice"
+        self.assertIn("participant_not_anonymized", u.check_manifest(manifest))
 
     def test_gaze_requires_tracker(self):
         self.assertFalse(u.gaze_metrics([], True, False, 0)["measured"])

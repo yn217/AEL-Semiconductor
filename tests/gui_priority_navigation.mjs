@@ -1,0 +1,46 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {createReviewNavigation} from '../viewer/components/review-navigation.mjs'
+import {informationSection} from '../viewer/components/information-priority.mjs'
+import {statusAxisList,statusBadge} from '../viewer/components/status-badge.mjs'
+
+class Element{
+  constructor(tag){this.tag=tag;this.dataset={};this.children=[];this.attrs={}}
+  append(...nodes){this.children.push(...nodes)}
+  setAttribute(key,value){this.attrs[key]=value}
+}
+const doc={createElement:tag=>new Element(tag)}
+
+test('critical information remains visible and history is progressive',()=>{
+  const content=new Element('p')
+  assert.equal(informationSection(doc,{level:'L0',label:'context',content}).tag,'section')
+  assert.equal(informationSection(doc,{level:'L2',critical:true,label:'warning',content}).tag,'section')
+  const history=informationSection(doc,{level:'L3',label:'history',content})
+  assert.equal(history.tag,'details')
+  assert.equal(history.children[0].tag,'summary')
+  assert.equal(history.open,false)
+  assert.throws(()=>informationSection(doc,{level:'L9'}))
+})
+
+test('review history restores location, branches, and bounds memory',()=>{
+  const nav=createReviewNavigation(2)
+  nav.visit({id:'a',offset:0,queueScroll:5})
+  nav.visit({id:'b',offset:50})
+  assert.deepEqual(nav.step(-1),{id:'a',offset:0,queueScroll:5})
+  nav.visit({id:'c',offset:0})
+  assert.equal(nav.canStep(1),false)
+  nav.visit({id:'d',offset:0})
+  assert.equal(nav.step(-1).id,'c')
+  assert.equal(nav.canStep(-1),false)
+  nav.reset()
+  assert.equal(nav.step(1),null)
+})
+
+test('status axes keep approval, result and AI candidate independent',()=>{
+  const list=statusAxisList(doc,{result:'PASS',human_approval:'PENDING',semantic_match:'AI_CANDIDATE'})
+  assert.equal(list.children.length,18)
+  assert.equal(list.children[5].children[0].textContent,'◇ AI_CANDIDATE')
+  assert.equal(list.children[13].children[0].textContent,'✓ PASS')
+  assert.equal(list.children[17].children[0].textContent,'○ PENDING')
+  assert.equal(statusBadge(doc,'NOT_APPLICABLE').textContent,'∅ NOT_APPLICABLE')
+})

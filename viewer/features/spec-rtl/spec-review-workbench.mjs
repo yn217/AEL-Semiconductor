@@ -3,6 +3,9 @@ import {createReviewDraftHistory} from './review-draft-history.mjs'
 import {createReviewSessionDrafts, clearReviewSessionDrafts} from './review-session-drafts.mjs'
 import {restoreDecisionFocus} from '../../components/accessibility.mjs'
 import {mountComparisonLayout,workflowStep} from '../workflow/comparison-layout.mjs'
+import {createReviewNavigation} from '../../components/review-navigation.mjs'
+import {statusBadge} from '../../components/status-badge.mjs'
+import {informationSection} from '../../components/information-priority.mjs'
 
 export function setupSpecReview(button, {request, snapshot, getRequirement}) {
   const dialog = document.createElement('dialog')
@@ -17,13 +20,16 @@ export function setupSpecReview(button, {request, snapshot, getRequirement}) {
     <label>表示順 <select data-order><option value="source">原文順</option><option value="priority">優先度順</option></select></label></div>
     <p data-summary></p>
     <p data-status role="status"></p>
+    <label><input type="checkbox" data-help checked> 操作の説明を表示</label>
+    <p data-help-text>対象版を確認し、原文と要求を比較してから判断を記録してください。判断履歴は必要に応じて開けます。</p>
     <label><input type="checkbox" data-source-first> 原文を先に確認する</label>
     <button type="button" data-reveal hidden>要求と判断対象を表示</button>
     <button data-return hidden>記録した対象に戻る</button>
     <button data-restart>対象一覧を更新</button>
     <div class="spec-review-workspace">
       <aside class="spec-review-queue"><strong>レビュー対象</strong><section data-queue></section>
-        <nav><button data-prev>前へ</button><button data-next>次へ</button></nav></aside>
+        <nav><button data-prev>前のページ</button><button data-next>次のページ</button>
+        <button data-history-back disabled>探索前に戻る</button><button data-history-forward disabled>探索を進む</button></nav></aside>
       <div class="spec-review-main"><section data-detail></section>
     <form data-form>
       <label>判断 <select data-action>
@@ -47,7 +53,41 @@ export function setupSpecReview(button, {request, snapshot, getRequirement}) {
   let savedItem = null, queueId = null, previewController = null
   let split='horizontal', revealed=false
   const drafts = new Map(), history = createReviewDraftHistory()
+  const navigation = createReviewNavigation()
   const sessionDrafts = createReviewSessionDrafts(sessionStorage, snapshot)
+  el('help').onchange=()=>{el('help-text').hidden=!el('help').checked}
+  function location(){
+    if(!selected)return null
+    return {id:selected.obligation.id,offset,queueScroll:el('queue').scrollTop,
+      detailScroll:el('detail').scrollTop}
+  }
+  function remember(){
+    navigation.update(location())
+  }
+  function visit(){
+    navigation.visit(location())
+    updateNavigation()
+  }
+  function updateNavigation(){
+    el('history-back').disabled=!navigation.canStep(-1)
+    el('history-forward').disabled=!navigation.canStep(1)
+  }
+  async function stepHistory(delta){
+    remember()
+    const entry=navigation.step(delta)
+    if(!entry)return
+    if(offset!==entry.offset || !page?.items.some(i=>i.obligation.id===entry.id)){
+      await load(entry.offset,entry.id,false)
+    }else choose(page.items.find(i=>i.obligation.id===entry.id))
+    if(selected?.obligation.id===entry.id){
+      el('queue').scrollTop=entry.queueScroll
+      el('detail').scrollTop=entry.detailScroll
+      el('queue').querySelector('[aria-current="true"]')?.focus({preventScroll:true})
+    }
+    updateNavigation()
+  }
+  el('history-back').onclick=()=>stepHistory(-1)
+  el('history-forward').onclick=()=>stepHistory(1)
   window.addEventListener('sael:permission-revoked', () => revokeAccess(), {once:true})
   let correctionOf = null
   let accessLost = false
@@ -110,12 +150,18 @@ export function setupSpecReview(button, {request, snapshot, getRequirement}) {
     const ob = item.obligation
     const detail = el('detail')
     detail.replaceChildren()
+    const context=document.createElement('p')
+    context.textContent='対象 '+ob.targetId+' · snapshot '+snapshot.snapshotId+' · 判断 v'+ob.version+
+      ' · '+snapshot.profileId+' · '+ob.targetDigest+' '
+    context.append(statusBadge(document, ({approved:'APPROVED',rejected:'REJECTED',
+      expired:'STALE',on_hold:'DEFERRED',pending:'PENDING'})[ob.state] || 'UNKNOWN'))
+    detail.append(informationSection(document,{level:'L0',label:'現在のレビュー対象',content:context}))
     const title = document.createElement('h3')
     title.textContent = ob.targetId + ' · ' + item.title
     const text = document.createElement('p')
     text.textContent = item.statement
     const state = document.createElement('p')
-    state.textContent = ob.reviewKind + ' · ' + ob.state + ' · v' + ob.version + ' · ' + ob.targetDigest
+    state.textContent = ob.reviewKind + ' · v' + ob.version
     const panes=document.createElement('div'), requirementPane=document.createElement('section'), sourcePane=document.createElement('section')
     requirementPane.setAttribute('aria-label','要求と判断対象')
     sourcePane.setAttribute('aria-label','原文根拠')
@@ -192,7 +238,7 @@ export function setupSpecReview(button, {request, snapshot, getRequirement}) {
     el('confirm').checked = false
     update()
   }
-  async function load(start = 0, preferredId = null) {
+  async function load(start = 0, preferredId = null, recordLocation = true) {
     if (accessLost) return
     const ticket = ++generation
     selected = null
@@ -224,12 +270,13 @@ export function setupSpecReview(button, {request, snapshot, getRequirement}) {
           item.obligation.targetId + ' · ' + item.title + ' · ' + item.obligation.state
         row.dataset.obligation = item.obligation.id
         row.tabIndex = -1
-        row.onclick = () => choose(item)
+        row.onclick = () => {remember();choose(item);visit()}
         el('queue').append(row)
       }
       const initial = (preferredId && result.items.find(item => item.obligation.id === preferredId)) ||
         result.items.find(item => item.obligation.targetId === getRequirement?.()) || result.items[0]
       if (initial) choose(initial)
+      if (initial && recordLocation) visit()
       el('prev').disabled = !offset
       el('next').disabled = next === null
     } catch (error) {
@@ -250,21 +297,25 @@ export function setupSpecReview(button, {request, snapshot, getRequirement}) {
     if (backwards || forwards) {
       const start = backwards ? Math.max(0, offset - 50) : next
       if (start === null || start === offset) return
-      await load(start)
+      remember()
+      await load(start,null,false)
       if (accessLost || offset !== start || !page?.items.length) return
       destination = backwards ? page.items.length - 1 : 0
     }
     if (!page?.items[destination]) return
+    remember()
     choose(page.items[destination])
+    visit()
     el('queue').querySelector('[aria-current="true"]')?.focus()
   })
-  el('kind').onchange = () => { queueId = null; load() }
-  for (const name of ['state', 'priority', 'order']) el(name).onchange = () => { queueId = null; load() }
-  el('prev').onclick = () => load(Math.max(0, offset - 50))
-  el('next').onclick = () => { if (next !== null) load(next) }
+  function resetFilters(){queueId=null;navigation.reset();updateNavigation();load()}
+  el('kind').onchange = resetFilters
+  for (const name of ['state', 'priority', 'order']) el(name).onchange = resetFilters
+  el('prev').onclick = () => {remember();load(Math.max(0, offset - 50))}
+  el('next').onclick = () => { if (next !== null) {remember();load(next)} }
   dialog.addEventListener('close', () => { previewController?.abort(); previewGeneration++; generation++ })
   el('close').onclick = () => dialog.close()
-  el('restart').onclick = () => { queueId = null; load() }
+  el('restart').onclick = resetFilters
   el('return').onclick = () => {
     if (!savedItem) return
     choose(savedItem)
@@ -353,13 +404,16 @@ export function setupSpecReview(button, {request, snapshot, getRequirement}) {
         const index = page.items.findIndex(entry => entry.obligation.id === ob.id)
         if (index >= 0 && index + 1 < page.items.length) {
           moved = true
+          remember()
           choose(page.items[index + 1])
+          visit()
           el('status').textContent = '判断を記録しました。次の対象を表示しています。'
           return
         }
         if (next !== null) {
           moved = true
           const destination = next
+          remember()
           await load(destination)
           if (accessLost) return
           if (offset === destination && page?.items.length) choose(page.items[0])
@@ -367,7 +421,7 @@ export function setupSpecReview(button, {request, snapshot, getRequirement}) {
           return
         }
       }
-      await load(offset, ob.id)
+      await load(offset, ob.id, false)
       if (accessLost) return
       el('status').textContent = '判断を記録しました。'
       if (el('state').value !== 'all' && el('state').value !== recorded.state) {
@@ -385,7 +439,7 @@ export function setupSpecReview(button, {request, snapshot, getRequirement}) {
       restoreDecisionFocus(origin, el('status'), document, destination)
     }
   }
-  button.onclick = () => { dialog.showModal(); queueId = null; load() }
+  button.onclick = () => { dialog.showModal(); resetFilters() }
   dialog.showModal()
   load()
 }

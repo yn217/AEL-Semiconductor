@@ -1,3 +1,5 @@
+import {informationSection} from '../../components/information-priority.mjs'
+
 export function renderReviewHistory(container, ob, {post, snapshot, onCorrect}) {
   const section = document.createElement('section')
   const open = document.createElement('button')
@@ -5,7 +7,7 @@ export function renderReviewHistory(container, ob, {post, snapshot, onCorrect}) 
   open.textContent = '判断履歴'
   const list = document.createElement('div')
   section.append(open, list)
-  container.append(section)
+  container.append(informationSection(document,{level:'L3',label:'判断履歴と訂正',content:section}))
   let cursor = null, loaded = false
   async function load() {
     open.disabled = true

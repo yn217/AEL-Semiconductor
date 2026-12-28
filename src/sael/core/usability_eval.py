@@ -24,10 +24,22 @@ def validate_task(task):
         if not task.get(k):
             errs.append(f"missing:{k}")
     o = task.get("oracle") or {}
-    if o and not (o.get("reviewed_by") and o.get("accepted")):
+    if not isinstance(o, dict):
+        return errs + ["invalid_oracle"]
+    if o and not (isinstance(o.get("reviewed_by"), str) and o["reviewed_by"].strip()
+                  and o.get("accepted") is True):
         errs.append("oracle_not_independently_reviewed")
-    if o.get("source") in ("gui", "ai"):
+    if o and o.get("source") not in ("designer", "specification", "independent_human"):
         errs.append("oracle_not_independent")
+    accepted = o.get("accept")
+    forbidden = task.get("forbidden")
+    if (not isinstance(accepted, list) or not accepted
+            or not all(isinstance(x, str) and x for x in accepted)
+            or not isinstance(forbidden, list)
+            or not all(isinstance(x, str) and x for x in forbidden)):
+        errs.append("invalid_oracle_decisions")
+    elif set(accepted) & set(forbidden):
+        errs.append("oracle_accept_forbidden_overlap")
     return errs
 
 
@@ -200,11 +212,18 @@ def check_manifest(m):
         errs.append("gaze_without_eye_tracker")
     if m.get("recording") or m.get("gaze") or m.get("biometrics"):
         c = m.get("consent") or {}
-        for k in ("granted", "retentionDays", "accessControl", "withdrawalProcedure"):
-            if not c.get(k):
+        if not isinstance(c, dict):
+            c = {}
+        valid = {"granted": c.get("granted") is True,
+                 "retentionDays": type(c.get("retentionDays")) is int and c["retentionDays"] > 0,
+                 "accessControl": isinstance(c.get("accessControl"), str) and bool(c["accessControl"].strip()),
+                 "withdrawalProcedure": isinstance(c.get("withdrawalProcedure"), str)
+                     and bool(c["withdrawalProcedure"].strip())}
+        for k, ok in valid.items():
+            if not ok:
                 errs.append(f"consent:{k}")
     pid = str(m.get("participantId", ""))
-    if "@" in pid or " " in pid:
+    if not re.fullmatch(r"P[0-9]{2,12}", pid):
         errs.append("participant_not_anonymized")
     if m.get("usedForPersonnelEvaluation"):
         errs.append("personnel_evaluation_forbidden")
