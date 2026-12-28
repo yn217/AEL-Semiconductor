@@ -7,6 +7,7 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "tests"))
 
 from ai_provider_adapter import Policy, check_send, log_record, policy_from_dict, sanitize_request
 from provider_test_policy import work_policy
@@ -90,6 +91,11 @@ class UndeterminedTests(unittest.TestCase):
     def test_decided_block_has_no_undetermined(self):
         d = check_send(pol(allowExternal=False), REMOTE, MAN, NOW)
         self.assertEqual(d["undetermined"], [])
+
+    def test_missing_approval_ref_is_undetermined_and_blocks(self):
+        d = check_send(pol(approvalRef=None), REMOTE, MAN, NOW)
+        self.assertEqual(d["undetermined"], ["approval-unknown"])
+        self.assertEqual(d["status"], "blocked")
 
     def test_expiry_unknown_is_undetermined(self):
         self.assertEqual(check_send(pol(expiresAt="x"), REMOTE, MAN, NOW)["undetermined"], ["expiry-unknown"])
