@@ -120,23 +120,30 @@ def compare_cycles(a, b, sync_relations=()):
     if not da or not db or type(ca) is not int or type(cb) is not int:
         return "unknown"
     if da != db:
+        orders = set()
         for relation in sync_relations:
-            if not isinstance(relation, dict) or not relation.get("evidenceRefs") or not relation.get("unit"):
+            if not isinstance(relation, dict):
+                continue
+            refs, unit = relation.get("evidenceRefs"), relation.get("unit")
+            if (not isinstance(refs, list) or not refs or any(not isinstance(r, str) or not r.strip() for r in refs)
+                    or not isinstance(unit, str) or not unit.strip()):
                 continue
             clocks = relation.get("domains", {})
-            if da not in clocks or db not in clocks:
+            if not isinstance(clocks, dict) or da not in clocks or db not in clocks:
                 continue
             try:
                 pa, pb = Fraction(str(clocks[da]["period"])), Fraction(str(clocks[db]["period"]))
                 oa, ob = Fraction(str(clocks[da]["offset"])), Fraction(str(clocks[db]["offset"]))
                 if pa <= 0 or pb <= 0:
                     continue
-                ca, cb = oa + pa * ca, ob + pb * cb
-                break
+                ta, tb = oa + pa * ca, ob + pb * cb
+                orders.add("before" if ta < tb else "same" if ta == tb else "after")
             except (KeyError, TypeError, ValueError, ZeroDivisionError):
                 continue
-        else:
+        # Conflicting source-backed schedules cannot establish temporal order.
+        if len(orders) != 1:
             return "unknown"
+        return orders.pop()
     return "before" if ca < cb else "same" if ca == cb else "after"
 
 
