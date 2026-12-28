@@ -135,22 +135,26 @@ export function setupReferenceScoreboard(button,{request,snapshot,openAnchor}){
     '<p>相互参照は model.referenceEntries に id、kind、refs、snapshotId、profileId を登録します。</p>'+
     '<label>rtlDigests JSON <textarea data-rtl rows="2" cols="60">[]</textarea></label> '+
     '<label>evidence JSON <textarea data-evidence rows="4" cols="60">[]</textarea></label> '+
-    '<button data-load>表示</button><p role="status" data-status></p><div data-host></div>'
+    '<button data-load>入力候補を表示</button> <button data-registered>登録済み根拠を取得</button><p role="status" data-status></p><div data-host></div>'
   document.body.append(dialog)
   const $=s=>dialog.querySelector(s)
   let active=null
-  async function load(){
+  async function load(registered=false){
     active?.abort()
     const controller=new AbortController();active=controller
-    const query=new URLSearchParams({profile:snapshot.profileId,snapshot:snapshot.snapshotId,
-      model:$('[data-model]').value,rtlDigests:$('[data-rtl]').value,evidence:$('[data-evidence]').value})
+    const query=new URLSearchParams({profile:snapshot.profileId,snapshot:snapshot.snapshotId})
+    if(!registered){
+      query.set('model',$('[data-model]').value);query.set('rtlDigests',$('[data-rtl]').value)
+      query.set('evidence',$('[data-evidence]').value)
+    }
     $('[data-status]').textContent='取得中…'
     try{
       const response=await request('/api/v1/reference-scoreboard?'+query,{signal:controller.signal,headers:{'X-SAEL-Session':snapshot.session||''}})
       const result=await response.json()
       if(!response.ok)throw Error(result.message||'取得できませんでした')
       if(controller.signal.aborted)return
-      $('[data-status]').textContent=''
+      if(result.snapshotId!==snapshot.snapshotId||result.profileId!==snapshot.profileId)throw Error('版が変更されました')
+      $('[data-status]').textContent=registered&&result.data?.registration?.status!=='ok'?'登録済み根拠は未確認です。':''
       renderReferenceScoreboard($('[data-host]'),result.data,{snapshot:snapshot.snapshotId,profile:snapshot.profileId},
         {openAnchor:openAnchor?async id=>{
           const opened=await openAnchor(id)
@@ -161,8 +165,9 @@ export function setupReferenceScoreboard(button,{request,snapshot,openAnchor}){
       if(!controller.signal.aborted){$('[data-status]').textContent=error.message;$('[data-host]').replaceChildren()}
     }
   }
-  $('[data-load]').onclick=load
+  $('[data-load]').onclick=()=>load(false)
+  $('[data-registered]').onclick=()=>load(true)
   $('[data-close]').onclick=()=>dialog.close()
   dialog.onclose=()=>{active?.abort();active=null}
-  button.onclick=()=>{dialog.showModal();load()}
+  button.onclick=()=>{dialog.showModal();load(true)}
 }

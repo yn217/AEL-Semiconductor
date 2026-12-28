@@ -62,7 +62,11 @@ def apply_operations(source, operations):
             edits.append((rng["end"], rng["end"], rep))
         else:
             edits.append((rng["start"], rng["end"], rep))
-    out = bytearray(source)
-    for s, e, rep in sorted(edits, key=lambda x: (x[0], x[1]), reverse=True):
-        out[s:e] = rep
-    return bytes(out)
+    # Assemble once so a large batch does not shift the remaining source for every edit.
+    # Equal insertion points follow the same order as the former reverse slice writes.
+    parts, cursor = [], 0
+    for _, (start, end, replacement) in sorted(enumerate(edits), key=lambda item: (item[1][0], item[1][1], -item[0])):
+        parts.extend((source[cursor:start], replacement))
+        cursor = end
+    parts.append(source[cursor:])
+    return b"".join(parts)

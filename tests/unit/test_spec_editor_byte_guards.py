@@ -12,6 +12,14 @@ def op(start, end, old):
 
 
 class ByteGuards(unittest.TestCase):
+    def test_batch_assembly_preserves_adjacent_edit_order(self):
+        source = b'abcdef'
+        a = dict(op(0, 2, b'ab'), kind='insert_after', replacement='X')
+        b = dict(op(2, 4, b'cd'), id='draft:2', kind='insert_before', replacement='Y')
+        c = dict(op(4, 6, b'ef'), id='draft:3', replacement='Z')
+        self.assertEqual(session.apply_operations(source, [a, b, c]), b'abYXcdZ')
+        self.assertEqual(source, b'abcdef')
+
     def test_utf8_boundaries_and_original_unchanged(self):
         source = '日本語'.encode()
         self.assertEqual(session.apply_operations(source, [op(0, 3, source[:3])]).decode(), '変更本語')
