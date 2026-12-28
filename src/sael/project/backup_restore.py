@@ -364,11 +364,42 @@ def verify_backup(path):
     return manifest
 
 
+def preview_database_restore(backup, target):
+    """Inspect a multi-DB restore without creating files or activating a generation."""
+    backup, target = Path(backup), Path(target)
+    manifest = verify_backup(backup)
+    blockers = []
+    resolved_backup, resolved_target = backup.resolve(), target.resolve()
+    if (resolved_backup == resolved_target or resolved_backup in resolved_target.parents
+            or resolved_target in resolved_backup.parents):
+        blockers.append("overlapping_paths")
+    exists = target.exists()
+    if exists and not target.is_dir():
+        blockers.append("target_not_directory")
+    if target.with_name(target.name + ".restore-staging").exists() or target.with_name(target.name + ".prev").exists():
+        blockers.append("recovery_required")
+    old_registry = target / "registry.db"
+    if old_registry.is_file():
+        try:
+            if not _request_ids(old_registry) <= _request_ids(backup / "registry.db"):
+                blockers.append("stale_backup")
+        except sqlite3.Error:
+            blockers.append("target_registry_unreadable")
+    return {"backupRef": str(backup), "targetRoot": str(target),
+            "preflightStatus": "blocked" if blockers else "ready",
+            "blockers": blockers, "overwriteApprovalRequired": exists,
+            "files": [{"relativePath": f["relativePath"], "kind": f["kind"],
+                       "byteLength": f["byteLength"]} for f in manifest["files"]],
+            "activationState": "not_activated"}
+
+
 def restore_databases(backup, target, approve_overwrite=False, _fail_at=None):
     """Restore `backup` into directory `target` via a separate staging area.
     Existing target needs approval and must not be newer than the backup (no request-id loss)."""
     backup, target = Path(backup), Path(target)
     manifest = verify_backup(backup)
+    if backup.resolve() == target.resolve() or backup.resolve() in target.resolve().parents or target.resolve() in backup.resolve().parents:
+        raise BackupRejected("overlapping_paths")
     report = {"backupRef": str(backup), "targetRoot": str(target), "activationState": "not_activated"}
     exists = target.exists()
     if exists:
@@ -432,6 +463,9 @@ def main():
     make.add_argument("output", type=Path)
     check = commands.add_parser("verify")
     check.add_argument("backup", type=Path)
+    preview = commands.add_parser("preview")
+    preview.add_argument("backup", type=Path)
+    preview.add_argument("target", type=Path)
     back = commands.add_parser("restore")
     back.add_argument("backup", type=Path)
     back.add_argument("target", type=Path)
@@ -442,6 +476,11 @@ def main():
             create(args.project, args.output)
         elif args.command == "verify":
             verify(args.backup)
+        elif args.command == "preview":
+            report = preview_database_restore(args.backup, args.target)
+            print(json.dumps(report, indent=2))
+            if report["preflightStatus"] != "ready":
+                sys.exit(1)
         else:
             report = restore(args.backup, args.target, args.replace)
             print(json.dumps(report, indent=2))

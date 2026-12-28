@@ -58,6 +58,25 @@ class BackupRestore(unittest.TestCase):
     def snapshot_files(self):
         return {p.name: p.read_bytes() for p in self.src.glob("*.db")}
 
+    def test_preview_is_read_only_and_detects_stale_registry_and_overlap(self):
+        br.create_backup(self.paths, self.bak)
+        before = self.snapshot_files()
+        report = br.preview_database_restore(self.bak, self.src)
+        self.assertEqual(report["preflightStatus"], "ready")
+        self.assertTrue(report["overwriteApprovalRequired"])
+        self.assertEqual(report["activationState"], "not_activated")
+        self.assertEqual(before, self.snapshot_files())
+        self.assertIn("overlapping_paths", br.preview_database_restore(self.bak, self.bak / "child")["blockers"])
+        with self.assertRaisesRegex(br.BackupRejected, "overlapping_paths"):
+            br.restore_databases(self.bak, self.bak / "child")
+        with closing(sqlite3.connect(self.paths["registry"])) as db:
+            db.execute("INSERT INTO request_reservation VALUES(?,?,?,?,?,?,NULL,'p1',1,'committed','res',0)",
+                       ("P", "NEW", "NEWOP", "actor", "act", H))
+            db.commit()
+        report = br.preview_database_restore(self.bak, self.src)
+        self.assertIn("stale_backup", report["blockers"])
+        self.assertFalse(self.src.with_name(self.src.name + ".restore-staging").exists())
+
     def test_manifest_scope_and_duplicate_files_are_verified_before_activation(self):
         br.create_backup(self.paths, self.bak)
         manifest_path = self.bak / "manifest.json"
