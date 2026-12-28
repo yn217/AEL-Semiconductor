@@ -2967,7 +2967,10 @@ async function fetchSourceRows(url,signal){
   if(!response.ok)throw Error(response.status)
   return {status:response.status,rows:await response.json()}
 }
-const sourceRows=createSourceRowLoader(pages,fetchSourceRows)
+const sourceRows=createSourceRowLoader(pages,fetchSourceRows,{onTiming:({phase,outcome,background,ms})=>{
+  if(renderMetrics)window.dispatchEvent(new CustomEvent('sael:render-phase',{
+    detail:{phase:'source-'+phase+'-'+(background?'prefetch':'foreground')+'-'+outcome,ms}}))
+}})
 const sourcePreviews=createSourcePreviewLoader(async(url,signal)=>{
   const response=await fetch(url,{signal,headers:{'X-SAEL-Session':snapshot.session||''}})
   if(!response.ok)throw Error(response.status)

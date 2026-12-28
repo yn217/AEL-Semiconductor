@@ -43,3 +43,19 @@ for(const transport of transports)transport.resolve({status:200,rows:[transport.
 assert.equal((await navigation).rows[0],'selected')
 await Promise.all(warms)
 console.log('Source read scheduler: PASS')
+
+// Queue time and transport time are separate, bounded to metadata only.
+{
+  let now=0,release
+  const timings=[]
+  const measured=createSourceReadScheduler({limit:1,backgroundLimit:1,clock:()=>now,
+    onTiming:event=>timings.push(event)})
+  const signal=new AbortController().signal
+  const first=measured.schedule(()=>new Promise(resolve=>{release=resolve}),signal,true)
+  const second=measured.schedule(()=>Promise.resolve('private source'),signal)
+  now=12;release();await first.promise;await second.promise;await tick()
+  assert.deepEqual(timings.map(({phase,outcome,background,ms})=>[phase,outcome,background,ms]),[
+    ['queue','started',true,0],['transport','completed',true,12],
+    ['queue','started',false,12],['transport','completed',false,0]])
+  assert.ok(timings.every(event=>Object.keys(event).length===4))
+}

@@ -746,18 +746,32 @@ export function createSvContextCache(fetchContext,{maxEntries=16,maxPending=3}={
 // Bound source transports across navigation and speculative reads. Foreground
 // work takes the next free slot; canceled transports keep their slot until
 // they actually settle, even if the transport ignores its abort signal.
-export function createSourceReadScheduler({limit=8,backgroundLimit=3,maxQueued=64}={}){
+export function createSourceReadScheduler({limit=8,backgroundLimit=3,maxQueued=64,
+  clock=()=>performance.now(),onTiming=null}={}){
   if(!Number.isSafeInteger(limit)||limit<1||!Number.isSafeInteger(backgroundLimit)||backgroundLimit<1||
      backgroundLimit>limit||!Number.isSafeInteger(maxQueued)||maxQueued<0)throw RangeError('Invalid source read limits')
   const queue=new Set()
   let active=0,backgroundActive=0
   const abortError=signal=>signal?.reason||new DOMException('Aborted','AbortError')
+  function timing(job,phase,outcome,ms){
+    // Metrics never include source URLs, artifact IDs or response content.
+    if(onTiming&&Number.isFinite(ms)&&ms>=0){
+      try{onTiming({phase,outcome,background:job.background,ms})}catch{}
+    }
+  }
   function start(job){
     queue.delete(job);job.started=true;active++
+    if(onTiming){job.startedAt=clock();timing(job,'queue','started',job.startedAt-job.queuedAt)}
     if(job.background)backgroundActive++
     let result
     try{result=job.task()}catch(error){result=Promise.reject(error)}
-    Promise.resolve(result).then(job.resolve,job.reject).finally(()=>{
+    Promise.resolve(result).then(value=>{
+      if(onTiming)timing(job,'transport','completed',clock()-job.startedAt)
+      job.resolve(value)
+    },error=>{
+      if(onTiming)timing(job,'transport',job.signal.aborted?'cancelled':'failed',clock()-job.startedAt)
+      job.reject(error)
+    }).finally(()=>{
       job.signal.removeEventListener('abort',job.abort)
       job.finished=true
       active--
@@ -778,9 +792,12 @@ export function createSourceReadScheduler({limit=8,backgroundLimit=3,maxQueued=6
     schedule(task,signal,background=false){
       let resolve,reject
       const promise=new Promise((yes,no)=>{resolve=yes;reject=no})
-      const job={task,signal,background,resolve,reject,started:false}
+      const job={task,signal,background,resolve,reject,started:false,queuedAt:onTiming?clock():0}
       const abort=()=>{
-        if(!job.started&&queue.delete(job))reject(abortError(signal))
+        if(!job.started&&queue.delete(job)){
+          if(onTiming)timing(job,'queue','cancelled',clock()-job.queuedAt)
+          reject(abortError(signal))
+        }
       }
       job.abort=abort
       if(signal.aborted)reject(abortError(signal))
@@ -791,6 +808,7 @@ export function createSourceReadScheduler({limit=8,backgroundLimit=3,maxQueued=6
           const victim=!background?[...queue].reverse().find(item=>item.background):null
           if(!victim){reject(Error('Source read queue is full'));return {promise,promote(){}}}
           queue.delete(victim);victim.signal.removeEventListener('abort',victim.abort)
+          if(onTiming)timing(victim,'queue','displaced',clock()-victim.queuedAt)
           victim.reject(Error('Speculative source read displaced'))
         }
         signal.addEventListener('abort',abort,{once:true})
@@ -808,9 +826,9 @@ export function createSourceReadScheduler({limit=8,backgroundLimit=3,maxQueued=6
 
 // Warm reads are shared with navigation. Canceling a navigation leaves the
 // bounded warm read available to another consumer of the same immutable URL.
-export function createSourceRowLoader(pages,fetchRows,{maxWarm=3,maxOversized=128}={}){
+export function createSourceRowLoader(pages,fetchRows,{maxWarm=3,maxOversized=128,onTiming=null}={}){
   const pending=new Map(), flights=new Map(), oversized=new Set()
-  const scheduler=createSourceReadScheduler({backgroundLimit:Math.max(1,Math.min(3,maxWarm))})
+  const scheduler=createSourceReadScheduler({backgroundLimit:Math.max(1,Math.min(3,maxWarm)),onTiming})
   function sharedRead(url,signal,background=false){
     if(signal?.aborted)return Promise.reject(signal.reason||new DOMException('Aborted','AbortError'))
     let flight=flights.get(url)
