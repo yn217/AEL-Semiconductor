@@ -110,7 +110,8 @@ class GapApprovalTest(unittest.TestCase):
         existing = self.journal.read("GAP-1")
         record = dict(GAP, id="GAP-2")
         digest = record_digest(record)
-        action = dict(ACTION, id="GACT-2", gapRef="GAP-2", gapDigest=digest, action="resolve")
+        action = dict(ACTION, id="GACT-2", gapRef="GAP-2", gapDigest=digest, action="resolve",
+                      recheckSnapshotId="S", evaluationDigest="a" * 64)
         with self.assertRaisesRegex(ValueError, "Invalid gap transition"):
             self.approve(action, record=record, digest=digest)
         with self.assertRaises(KeyError):
