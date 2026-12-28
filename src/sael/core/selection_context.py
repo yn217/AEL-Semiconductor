@@ -5,6 +5,7 @@ stay candidates until a separate review action.
 """
 import json
 import hashlib
+from collections import Counter
 from fractions import Fraction
 
 KINDS = ("Document", "SourceOccurrence", "Requirement", "RTLAnchor", "Signal", "ConditionCell",
@@ -260,13 +261,16 @@ class SelectionStore:
 
 def edge_summary(endpoints, visible, limit=20):
     """Off-screen link ends: direction + count; many-to-many keeps the selection centre."""
+    if type(limit) is not int or limit < 0:
+        raise SelectionError("nonnegative edge limit required")
     hidden = [e for e in endpoints if e["id"] not in visible]
+    visible_ends = [e for e in endpoints if e["id"] in visible]
     out = dict(above=sum(1 for e in hidden if e["direction"] == "above"),
                below=sum(1 for e in hidden if e["direction"] == "below"),
-               shown=[e for e in endpoints if e["id"] in visible][:limit])
+               shown=visible_ends[:limit], clippedVisibleCount=max(0, len(visible_ends)-limit))
     out["hiddenCount"] = len(endpoints) - len(out["shown"])
-    out["hiddenByStatus"] = {status: sum(e.get("status", "candidate") == status for e in hidden)
-                             for status in sorted({e.get("status", "candidate") for e in hidden})}
+    out["hiddenByStatus"] = dict(sorted(Counter(e.get("status", "candidate")
+        for e in [*hidden, *visible_ends[limit:]]).items()))
     return out
 
 

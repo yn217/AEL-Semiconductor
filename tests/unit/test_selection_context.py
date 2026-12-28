@@ -161,6 +161,11 @@ class Sync(unittest.TestCase):
         eps = [dict(id=i, direction="above" if i < 3 else "below") for i in range(6)]
         r = sc.edge_summary(eps, {0, 5})
         self.assertEqual((r["above"], r["below"], r["hiddenCount"]), (2, 2, 4))
+        eps[5]["status"] = "approved"
+        clipped = sc.edge_summary(eps, {0, 5}, limit=1)
+        self.assertEqual(clipped["clippedVisibleCount"], 1)
+        self.assertEqual(sum(clipped["hiddenByStatus"].values()), clipped["hiddenCount"])
+        self.assertEqual(clipped["hiddenByStatus"]["approved"], 1)
 
 
 class Restore(unittest.TestCase):
