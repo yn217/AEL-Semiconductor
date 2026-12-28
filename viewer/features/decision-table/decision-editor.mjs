@@ -11,6 +11,21 @@ export function renameDecisionPartition(table,axis,oldId,newId){
   }
 }
 
+// Keep partition descriptions and evidence when editing the list of IDs.
+// Removing a referenced partition requires editing its rules first.
+export function reconcileDecisionPartitions(table,axis,ids){
+  if(!ids.length||ids.some(id=>!/^[A-Za-z0-9_.-]+$/.test(id))||new Set(ids).size!==ids.length)
+    throw Error('区分 ID は重複のない有効な値を1件以上指定してください。')
+  const present=new Set(ids),old=new Map(axis.partitions.map(partition=>[partition.id,partition]))
+  for(const rule of table.rules){
+    if(!Object.hasOwn(rule.selector,axis.id))continue
+    const removed=rule.selector[axis.id].filter(id=>!present.has(id))
+    if(removed.length)throw Error('規則 '+rule.id+' が区分 '+removed.join(', ')+
+      ' を参照しています。規則を編集するか、区分 ID の改名を使用してください。')
+  }
+  return ids.map(id=>old.get(id)||{id})
+}
+
 export function createDecisionEditor(root, raw) {
   const el=(tag,text)=>{const node=document.createElement(tag);if(text!==undefined)node.textContent=text;return node}
   const mode=el('button','JSON を直接編集'), form=el('fieldset')
@@ -78,7 +93,10 @@ export function createDecisionEditor(root, raw) {
             draw()
           }catch(error){alert(error.message)}
         })
-        readItem=()=>{rename(item,id.value.trim());item.partitions=list(partitions.value).map(id=>({id}))}
+        readItem=()=>{
+          const updated=reconcileDecisionPartitions(table,item,list(partitions.value))
+          rename(item,id.value.trim());item.partitions=updated
+        }
       }else if(group==='outputs'){
         readItem=()=>rename(item,id.value.trim())
       }else{

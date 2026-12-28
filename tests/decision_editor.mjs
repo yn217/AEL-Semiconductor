@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {createDecisionEditor,renameDecisionPartition} from '../viewer/features/decision-table/decision-editor.mjs'
+import {createDecisionEditor,renameDecisionPartition,reconcileDecisionPartitions} from '../viewer/features/decision-table/decision-editor.mjs'
 
 class Element {
   constructor(tag){this.tag=tag;this.children=[];this.value='';this.style={};this.parentElement=null}
@@ -24,6 +24,13 @@ assert.deepEqual(renamed.axes[0].partitions,[{id:'0'},{id:'high'}])
 assert.deepEqual(renamed.rules[0].selector.rst,['high'])
 assert.throws(()=>renameDecisionPartition(renamed,renamed.axes[0],'high','0'),/重複/)
 assert.throws(()=>renameDecisionPartition(renamed,renamed.axes[0],'missing','x'),/確認/)
+const described=structuredClone(table)
+described.axes[0].partitions[1].predicateText='Reset asserted'
+described.axes[0].partitions[1].sourceAnchorRefs=['A-1']
+assert.deepEqual(reconcileDecisionPartitions(described,described.axes[0],['1','2']),[
+  {id:'1',predicateText:'Reset asserted',sourceAnchorRefs:['A-1']},{id:'2'}])
+assert.throws(()=>reconcileDecisionPartitions(described,described.axes[0],['0']),/規則 R/)
+assert.throws(()=>reconcileDecisionPartitions(described,described.axes[0],['1','1']),/重複/)
 editor.load(table)
 const [mode,form]=root.children
 // Locate the ID input in the active axis form.
