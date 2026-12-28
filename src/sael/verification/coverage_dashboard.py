@@ -26,14 +26,14 @@ def overview(root, scope):
         if db:
             for sid, family, axis, state, status, stats, created, selection in db.execute(
                 """SELECT id,family,axis,state,status,stats,created,selection FROM
-                (SELECT *,ROW_NUMBER() OVER(PARTITION BY family,axis ORDER BY created DESC,id) AS rank
+                (SELECT *,ROW_NUMBER() OVER(PARTITION BY family,axis,selection ORDER BY created DESC,id) AS rank
                  FROM snapshots WHERE binding=?) WHERE rank=1 ORDER BY created DESC,id""", (binding,)):
-                latest.setdefault((family, axis), dict(snapshotId=sid, family=family, axis=axis, state=state,
+                latest.setdefault((family, axis, selection), dict(snapshotId=sid, family=family, axis=axis, state=state,
                     status=status, stats=json.loads(stats) if stats else None, created=created,
                     selection=json.loads(selection)))
         cards = []
         for family, (name, _) in FAMILIES.items():
-            axes = [v for (f, _), v in latest.items() if f == family]
+            axes = [v for (f, _, _), v in latest.items() if f == family]
             cards.append(dict(family=family, name=name, snapshots=axes))
         return dict(binding=binding, scopeId=scope["coverageScopeId"], snapshot=scope["snapshotId"],
             profile=scope["profileId"], generation=scope["generation"], policy=scope.get("policyVersion"),
