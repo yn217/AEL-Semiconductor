@@ -289,5 +289,57 @@ class ProductEntryPolicyTest(unittest.TestCase):
         self.assertEqual((cm.exception.verdict["status"], provider.calls), ("no_policy", 0))
 
 
+class ResponsesRunClassificationTest(unittest.TestCase):
+    """ResponsesAdapter.run(): the work policy is checked against each material's actual classification."""
+
+    def run_with(self, classification, pol):
+        import os
+        from unittest.mock import patch
+        import providers
+        os.environ["GATE_RUN_KEY"] = "k"
+        self.addCleanup(os.environ.pop, "GATE_RUN_KEY", None)
+        security_confidentiality = providers.security_confidentiality
+        send_policy = security_confidentiality.parse_policy(dict(
+            id="sp1", allowedProviderIds=["remote"], allowedArtifactIds=["a1"],
+            allowedClassification=["internal", "confidential"], allowExternal=True,
+            expiresAt="2999-01-01T00:00:00Z", approvalRef="appr-1"))
+        materials = [{"artifactId": "a1", "classification": classification, "text": "x"}]
+        adapter = providers.ResponsesAdapter(
+            "remote", "m", "https://example.invalid", "GATE_RUN_KEY", is_local=False,
+            send_policy=send_policy, enforce_send_policy=True, ai_policy=pol,
+            ai_policy_external_send_enabled=True,
+            context_resolver=lambda request: {"materials": materials, "allowedArtifactIds": ["a1"]})
+        request = providers.ModelRequest(requestId="r1", taskId="t1", role="r", templateVersion="v1",
+                               contextManifestRef="c1", allowedTargetKeys=("k1",), outputSchemaRef="s1",
+                               maxOutputTokens=100, timeoutMs=1000, policyRef="sp1")
+        with patch.object(providers, "_open_with_retry", side_effect=TimeoutError) as net:
+            result = adapter.run(request)
+        return result, net.call_count
+
+    def test_forbidden_material_classification_is_blocked_before_network(self):
+        result, network_calls = self.run_with(
+            "confidential", policy(allowExternalSend=True, forbidden=dict(sensitivities=["confidential"])))
+        self.assertEqual((result.status, network_calls), ("blocked", 0))
+        self.assertIn("sensitivity confidential is forbidden", result.diagnostics)
+
+    def test_allowed_material_classification_reaches_network(self):
+        result, network_calls = self.run_with(
+            "internal", policy(allowExternalSend=True, forbidden=dict(sensitivities=["confidential"])))
+        self.assertEqual((result.status, network_calls), ("timeout", 1))
+
+
+class ProductNoticeTest(unittest.TestCase):
+    def test_advisory_notice_is_shown_even_when_policy_is_configured(self):
+        from serve import ai_work_policy_notices, ADVISORY_NOTICE
+        self.assertEqual(ai_work_policy_notices(policy()), [ADVISORY_NOTICE])
+
+    def test_unset_policy_shows_no_policy_and_advisory_notices(self):
+        from serve import ai_work_policy_notices, ADVISORY_NOTICE
+        notices = ai_work_policy_notices(None)
+        self.assertEqual(len(notices), 2)
+        self.assertIn("no_policy", notices[0])
+        self.assertEqual(notices[-1], ADVISORY_NOTICE)
+
+
 if __name__ == "__main__":
     unittest.main()
