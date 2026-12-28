@@ -16672,6 +16672,36 @@
         }
       }
     },
+    "/api/clock-reset-analysis/{snapshot}": {
+      "get": {
+        "operationId": "readClockResetAnalysisCandidate",
+        "description": "Read-only mode-specific analysis of snapshot-pinned clock/reset specification candidates. RTL and execution evidence are not supplied; safety is not proven.",
+        "parameters": [
+          {"name": "snapshot", "in": "path", "required": true, "schema": {"type": "string"}},
+          {"name": "mode", "in": "query", "required": true, "schema": {"type": "string", "minLength": 1, "maxLength": 128}}
+        ],
+        "responses": {
+          "200": {
+            "description": "Candidate analysis or unknown when the mode is not declared.",
+            "content": {"application/json": {"schema": {
+              "type": "object",
+              "required": ["snapshotId", "profileId", "status"],
+              "properties": {
+                "snapshotId": {"type": "string"},
+                "profileId": {"type": "string"},
+                "status": {"enum": ["candidate", "unknown"]},
+                "mode": {"type": "string"},
+                "inputLayer": {"const": "specification_candidates"},
+                "rtlEvidenceSupplied": {"const": false},
+                "safety": {"const": "not_proven"}
+              }
+            }}}
+          },
+          "400": {"description": "Missing or invalid mode query.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "409": {"description": "Snapshot unavailable.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        }
+      }
+    },
     "/api/clock-reset-domain/{snapshot}": {
       "get": {
         "operationId": "readClockResetDomain",
@@ -16728,6 +16758,8 @@
                         "type": "string"
                       }
                     },
+                "declaredModes": {"type": "array", "items": {"type": "string"}},
+                "resets": {"type": "array", "items": {"type": "object"}},
                     "cells": {
                       "type": "array",
                       "items": {

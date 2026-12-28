@@ -58,6 +58,23 @@ function crossingRow(doc, crossing, jump, stale) {
   return tr;
 }
 
+export function renderClockResetAnalysis(doc,host,result){
+  host.replaceChildren()
+  const add=(tag,text,parent=host)=>{const e=doc.createElement(tag);e.textContent=text;parent.append(e);return e}
+  if(result?.status!=='candidate'){add('p','未判定: '+shown(result?.reason));return}
+  add('p',`mode ${result.mode} · 仕様候補の分析 · RTL/実行証跡は未照合 · 安全性未証明`)
+  for(const r of result.relations||[])add('p',`${r.a} ↔ ${r.b} · ${shown(r.relation)}`+
+    ((r.diagnostics||[]).length?' · '+r.diagnostics.map(d=>d.message||d.code).join(' / '):''))
+  for(const r of result.resets||[])add('p',`Reset ${shown(r.signalRef)} · 解除 ${shown(r.completion)}`+
+    ((r.diagnostics||[]).length?' · '+r.diagnostics.map(d=>d.message||d.code).join(' / '):''))
+  for(const c of result.crossings||[]){
+    const detail=add('details','')
+    add('summary',`Crossing ${c.id} · 分類 ${shown(c.category)}`,detail)
+    add('pre',JSON.stringify(c,null,2),detail)
+  }
+  if(result.diagnostics?.length)add('pre',JSON.stringify(result.diagnostics,null,2))
+}
+
 export function renderClockResetDomain(doc, host, view, { current, select = () => {}, jump = () => {} } = {}) {
   host.replaceChildren();
   const stale = !view || view.snapshotId !== current;
@@ -139,15 +156,21 @@ export function setupClockResetDomain(button, { request, snapshot, currentSnapsh
   dialog.className = 'decision-preview';
   dialog.setAttribute('aria-label', 'クロックドメイン');
   dialog.innerHTML = '<header><strong>クロックドメイン</strong><button data-crd-reload>再読込</button><button data-close>閉じる</button></header>' +
-    '<p role="status" data-crd-status></p><div data-crd-body></div>';
+    '<p role="status" data-crd-status></p><div data-crd-body></div>'+
+    '<section><h4>モード別 clock/reset 検査</h4><label>mode <select data-crd-mode></select></label> '+
+    '<button data-crd-analyze disabled>仕様候補を検査</button><div data-crd-analysis role="status"></div></section>';
   document.body.append(dialog);
   const status = dialog.querySelector('[data-crd-status]');
   const body = dialog.querySelector('[data-crd-body]');
+  const mode = dialog.querySelector('[data-crd-mode]');
+  const analyze = dialog.querySelector('[data-crd-analyze]');
+  const analysis = dialog.querySelector('[data-crd-analysis]');
   let active = null;
   const load = async () => {
     active?.abort();
     const controller = active = new AbortController();
     const asked = currentSnapshot();
+    mode.replaceChildren();analyze.disabled=true;analysis.replaceChildren();
     status.textContent = '取得中…';
     dialog.dataset.crdStale = 'true';
     try {
@@ -159,6 +182,8 @@ export function setupClockResetDomain(button, { request, snapshot, currentSnapsh
       dialog.dataset.crdVersion = data.snapshotId;
       dialog.dataset.crdStale = 'false';
       status.textContent = data.status === 'ok' ? '取得済み (profile ' + data.profileId + ')' : '未判定: ' + (data.reason || '');
+      for(const m of data.declaredModes||[])mode.add(new Option(m,m));
+      analyze.disabled=!mode.options.length;
       renderClockResetDomain(document, body, data, {
         current: asked,
         select: (key) => {
@@ -173,6 +198,21 @@ export function setupClockResetDomain(button, { request, snapshot, currentSnapsh
     } catch (error) {
       if (error.name !== 'AbortError') { status.textContent = error.message; body.replaceChildren(); }
     }
+  };
+  mode.onchange=()=>{analysis.replaceChildren()};
+  analyze.onclick=async()=>{
+    const asked=currentSnapshot(),selected=mode.value,controller=active;
+    if(!selected||dialog.dataset.crdVersion!==asked||!controller)return;
+    analyze.disabled=true;analysis.textContent='検査中…';
+    try{
+      const response=await request('/api/clock-reset-analysis/'+asked+'?mode='+encodeURIComponent(selected),{signal:controller.signal});
+      if(!response.ok)throw new Error('検査結果を取得できません');
+      const data=await response.json();
+      if(controller.signal.aborted||asked!==currentSnapshot()||selected!==mode.value)return;
+      if(data.snapshotId!==asked||data.profileId!==snapshot.profileId)throw new Error('版が一致しない応答を破棄しました');
+      renderClockResetAnalysis(document,analysis,data);
+    }catch(error){if(error.name!=='AbortError')analysis.textContent=error.message}
+    finally{if(!controller.signal.aborted)analyze.disabled=!mode.value}
   };
   dialog.querySelector('[data-close]').onclick = () => dialog.close();
   dialog.querySelector('[data-crd-reload]').onclick = load;

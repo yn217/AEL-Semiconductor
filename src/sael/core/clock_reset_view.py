@@ -120,6 +120,8 @@ def read_view(snapshot_id, profile_id, records):
                                      for mode, values in relations[pair].items()}
         if cell["relation"] == UNKNOWN:
             cell["findingCodes"].append("relation-unknown")
+    from .clock_reset_analysis_view import declared_modes
     return dict(snapshotId=snapshot_id, profileId=profile_id, status="ok", reason=None,
+                declaredModes=declared_modes(snapshot_id, profile_id, accepted),
                 clocks=sorted(domains), resets=resets, cells=list(cells.values()), crossings=crossings,
                 unassigned=unassigned, findings=findings)
