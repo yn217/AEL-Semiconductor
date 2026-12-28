@@ -38,6 +38,11 @@ SCOPE_KEYS = ("scopeId", "projectId", "snapshotId", "profileId", "mode", "instan
 AI_ACTORS = {"ai"}
 
 
+def is_ai_actor(actor):
+    name = str(actor).strip().lower()
+    return name in AI_ACTORS or name.startswith("ai:")
+
+
 class LedgerError(ValueError):
     pass
 
@@ -56,9 +61,10 @@ def validate_candidate(c):
 
 
 def search_complete(manifest):
-    """A zero-hit search proves absence only if nothing was left unprocessed."""
+    """A search can support review only if its declared scope was processed."""
     return bool(manifest) and bool(manifest.get("searchedRanges")) \
-        and not manifest.get("unanalyzedRanges") and not manifest.get("unresolvedReferenceRefs")
+        and not manifest.get("unanalyzedRanges") and not manifest.get("unresolvedReferenceRefs") \
+        and not manifest.get("truncated") and manifest.get("complete", True) is True
 
 
 def same_scope(a, b):
@@ -111,20 +117,43 @@ class FindingLedger:
         return [ids for ids in groups.values() if len(ids) > 1]
 
     def merge(self, keep, drop, actor):
+        if is_ai_actor(actor):
+            raise LedgerError("ai_cannot_merge")
+        if keep == drop or keep not in self.findings or drop not in self.findings:
+            raise LedgerError("invalid_merge_targets")
         a, b = self.findings[keep], self.findings[drop]
+        if a["supersededBy"] is not None or b["supersededBy"] is not None:
+            raise LedgerError("superseded_merge_target")
         if duplicate_key(a) != duplicate_key(b):
             raise LedgerError("not_structural_duplicate")
+        for ref, evidence in (b.get("evidence") or {}).items():
+            if ref in (a.get("evidence") or {}) and a["evidence"][ref] != evidence:
+                raise LedgerError("conflicting_evidence")
         for k in ("originRefs", "evidenceRefs", "detectors"):
             a[k] = a[k] + [x for x in b[k] if x not in a[k]]
+        if b.get("evidence"):
+            a.setdefault("evidence", {}).update(b["evidence"])
+        bases = ([b["source"]] if b.get("source") else []) + b.get("sourceBases", [])
+        if bases:
+            a.setdefault("sourceBases", []).extend(x for x in bases if x not in a.get("sourceBases", []))
         a["mergedFrom"].append({"id": drop, "originRefs": b["originRefs"], "version": b["version"]})
         b["supersededBy"] = keep
+        if a["status"] != "CANDIDATE":
+            self.mark_changed({"merged_evidence"}, {keep})
         self._note("merge", keep, dropped=drop, actor=actor)
 
     def split(self, fid, parts, actor):
         """Split into findings with distinct conditions; the old ID is kept as superseded."""
+        if is_ai_actor(actor):
+            raise LedgerError("ai_cannot_split")
         src = self.findings[fid]
+        if src["supersededBy"] is not None:
+            raise LedgerError("superseded_split_target")
         if len(parts) < 2 or len({_canon(p["condition"]) for p in parts}) != len(parts):
             raise LedgerError("split_needs_distinct_conditions")
+        child_ids = [p["findingId"] for p in parts]
+        if len(set(child_ids)) != len(child_ids) or any(i in self.findings for i in child_ids):
+            raise LedgerError("split_child_exists")
         ids = []
         for p in parts:
             child = {k: src[k] for k in REQUIRED if k not in ("findingId", "condition")}
@@ -145,12 +174,14 @@ class FindingLedger:
     def set_severity(self, fid, severity, actor):
         if severity not in SEVERITIES:
             raise LedgerError("bad_severity")
-        if actor in AI_ACTORS:
+        if is_ai_actor(actor):
             raise LedgerError("ai_cannot_set_severity")
         self.findings[fid]["severity"] = severity
 
     def transition(self, fid, to, actor, **info):
         f = self.findings[fid]
+        if is_ai_actor(actor):
+            raise LedgerError("ai_cannot_transition")
         if to not in NEXT.get(f["status"], ()):
             raise LedgerError(f"illegal_transition:{f['status']}->{to}")
         if to == "CONFIRMED":
@@ -161,6 +192,8 @@ class FindingLedger:
                 raise LedgerError("independent_review_required")
             if info.get("rootCause") not in CAUSES:
                 raise LedgerError("root_cause_required")
+            if info["rootCause"] not in f["causeCandidates"] and not info.get("causeRationale"):
+                raise LedgerError("new_root_cause_needs_rationale")
             if f["symptom"].startswith("UNDEFINED") and not search_complete(info.get("manifest")):
                 raise LedgerError("search_incomplete")
             f["rootCause"] = info["rootCause"]

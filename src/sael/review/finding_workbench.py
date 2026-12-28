@@ -145,17 +145,30 @@ def restore(scope, records):
     return obj
 
 
-def source_changed(root, binding, finding):
-    source = finding.get("source") or {}
+def source_basis_changed(root, binding, source):
+    source = source or {}
     manifest = source.get("manifest") or {}
-    if source.get("kind") != "graph" or not manifest:
-        return False
-    db = readonly(check_relative_path(root, ".sael/coverage/semantic-graph.sqlite3"))
     try:
-        latest = db.execute("SELECT digest FROM versions WHERE binding=? ORDER BY version DESC LIMIT 1", (binding,)).fetchone()
-        return not latest or latest[0] != manifest["graphDigest"]
-    finally:
-        db.close()
+        if not source.get("pointer") or not source.get("digest"):
+            return True
+        if source.get("kind") == "graph":
+            db = readonly(check_relative_path(root, ".sael/coverage/semantic-graph.sqlite3"))
+            try:
+                latest = db.execute("SELECT digest FROM versions WHERE binding=? ORDER BY version DESC LIMIT 1", (binding,)).fetchone()
+                if not latest or latest[0] != manifest.get("graphDigest"):
+                    return True
+            finally:
+                db.close()
+        current = upstream(root, binding, source["pointer"])
+        return current.get("digest") != source["digest"]
+    except (OSError, sqlite3.Error, ValueError, KeyError, IndexError, TypeError):
+        # A missing or unreadable detector artifact cannot preserve a prior decision.
+        return True
+
+
+def source_changed(root, binding, finding):
+    bases = [finding.get("source")] + list(finding.get("sourceBases") or [])
+    return any(source_basis_changed(root, binding, source) for source in bases)
 
 
 def action(root, scope, operation, actor, reason, payload):
@@ -326,9 +339,9 @@ def action(root, scope, operation, actor, reason, payload):
                 if not ev or set(ev) - set(src["evidenceRefs"]):
                     raise ValueError("current source evidence required")
                 f.setdefault("previousBases", []).append(dict(source=f["source"], evidence=f["evidence"],
-                    review=f.get("independentReview"), fixReview=f.get("fixReview")))
+                    sourceBases=f.get("sourceBases", []), review=f.get("independentReview"), fixReview=f.get("fixReview")))
                 f.update(source=src, evidence=ev, evidenceRefs=sorted(ev), originRefs=[src["digest"]],
-                         rootCause=None, resolution=None, independentReview=None, fixReview=None, fix={})
+                         sourceBases=[], rootCause=None, resolution=None, independentReview=None, fixReview=None, fix={})
                 obj.reopen(fid, actor)
             elif op == "transition":
                 fid = command["findingId"]

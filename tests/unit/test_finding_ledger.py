@@ -65,6 +65,9 @@ class LedgerTest(unittest.TestCase):
             self.led.transition("A", "CONFIRMED", "designer", manifest=partial, **kw)
         with self.assertRaisesRegex(LedgerError, "search_incomplete"):
             self.led.transition("A", "CONFIRMED", "designer", manifest={"searchedRanges": []}, **kw)
+        for incomplete in (dict(FULL, truncated=True), dict(FULL, complete=False)):
+            with self.assertRaisesRegex(LedgerError, "search_incomplete"):
+                self.led.transition("A", "CONFIRMED", "designer", manifest=incomplete, **kw)
         with self.assertRaisesRegex(LedgerError, "independent_review"):
             self.led.transition("A", "CONFIRMED", "designer", authority="designer", rootCause="GAP-004",
                                 review={}, manifest=FULL)
@@ -119,6 +122,25 @@ class LedgerTest(unittest.TestCase):
         with self.assertRaises(LedgerError):
             self.led.split("C", [dict(findingId="C1", condition={"a": 1}),
                                  dict(findingId="C2", condition={"a": 1})], "designer")
+
+    def test_merge_cannot_create_cycles_or_inherit_old_confirmation(self):
+        self.confirmed("A")
+        self.led.ingest(cand("B"), {})
+        self.led.merge("A", "B", "designer")
+        self.assertEqual(self.led.findings["A"]["status"], "STALE")
+        with self.assertRaises(LedgerError):
+            self.led.merge("B", "A", "designer")
+        with self.assertRaises(LedgerError):
+            self.led.split("B", [dict(findingId="B1", condition={"x": 1}),
+                                  dict(findingId="B2", condition={"x": 2})], "designer")
+
+    def test_ai_identity_cannot_transition_or_merge(self):
+        self.led.ingest(cand("A"), {})
+        self.led.ingest(cand("B"), {})
+        with self.assertRaises(LedgerError):
+            self.led.transition("A", "TRIAGED", "AI:provider")
+        with self.assertRaises(LedgerError):
+            self.led.merge("A", "B", "AI")
 
     def test_stale_and_reopen(self):
         self.confirmed()

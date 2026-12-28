@@ -10,7 +10,7 @@ class FindingWorkbenchTests(unittest.TestCase):
     def test_review_and_history(self):
         scope = dict(coverageScopeId="scope", snapshotId="s", profileId="p", generation=1,
                      documents=[], entries=[])
-        source = dict(kind="formal", digest="source", evidenceRefs=["e"])
+        source = dict(kind="formal", digest="source", evidenceRefs=["e"], pointer=dict(kind="formal"))
         manifest = dict(searchedRanges=["occ"], unanalyzedRanges=[], unresolvedReferenceRefs=[], truncated=False)
         with tempfile.TemporaryDirectory() as tmp, patch.object(wb, "upstream", return_value=source), \
                 patch.object(wb, "bound_evidence", return_value={"e": {"quote": "text"}}), \
@@ -36,6 +36,18 @@ class FindingWorkbenchTests(unittest.TestCase):
             d = wb.action(tmp, scope, "finding-detail", "designer", "reason", dict(findingId="F1"))
             self.assertEqual(d["finding"]["status"], "CONFIRMED")
             self.assertEqual(len(d["history"]), 6)
+
+    def test_changed_or_missing_detector_invalidates_non_graph_finding(self):
+        finding = dict(source=dict(kind="sequence", digest="old", pointer=dict(kind="sequence", runId="R")))
+        with patch.object(wb, "upstream", return_value=dict(digest="old")):
+            self.assertFalse(wb.source_changed("unused", "binding", finding))
+        with patch.object(wb, "upstream", return_value=dict(digest="new")):
+            self.assertTrue(wb.source_changed("unused", "binding", finding))
+        with patch.object(wb, "upstream", side_effect=ValueError("unavailable")):
+            self.assertTrue(wb.source_changed("unused", "binding", finding))
+        finding["sourceBases"] = [dict(kind="formal", digest="second", pointer=dict(kind="formal"))]
+        with patch.object(wb, "upstream", side_effect=[dict(digest="old"), dict(digest="changed")]):
+            self.assertTrue(wb.source_changed("unused", "binding", finding))
 
 
 if __name__ == "__main__":
