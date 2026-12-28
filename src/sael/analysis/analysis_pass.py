@@ -6,6 +6,7 @@ or cognitive independence, and absence of new findings never proves completeness
 from dataclasses import dataclass, field, replace
 from hashlib import sha256
 import json
+import os
 
 MODES = frozenset({"INDEPENDENT_EXTRACTION", "PERSPECTIVE_EXTRACTION", "ALTERNATIVE_DECOMPOSITION",
                    "NEGATIVE_REVIEW", "DIFFERENTIAL_REVIEW", "ADVERSARIAL_REVIEW"})
@@ -39,7 +40,21 @@ def build_package(items, *, allowed_files=()):
         if kind in FORBIDDEN_KINDS or kind not in ALLOWED_KINDS:
             violations.append({"index": i, "kind": kind, "reason": "prior-result or unknown kind"})
             continue
-        if SECRET_KEYS & {k.lower() for k in it}:
+        pending, secret, visited = [it], False, set()
+        while pending:
+            value = pending.pop()
+            if isinstance(value, (dict, list)):
+                if id(value) in visited:
+                    continue
+                visited.add(id(value))
+            if isinstance(value, dict):
+                if SECRET_KEYS & {str(k).lower() for k in value}:
+                    secret = True
+                    break
+                pending.extend(value.values())
+            elif isinstance(value, list):
+                pending.extend(value)
+        if secret:
             violations.append({"index": i, "kind": kind, "reason": "secret-bearing field"})
             continue
         kept.append(it)
@@ -52,13 +67,26 @@ def build_package(items, *, allowed_files=()):
 def check_access(paths, forbidden_roots):
     """Reject paths under shared outputs/prior results. Only inspects the paths given."""
     bad = []
+    roots = [os.path.normcase(os.path.realpath(str(r))) for r in forbidden_roots]
     for p in paths:
         norm = str(p).replace("\\", "/").rstrip("/")
-        for r in forbidden_roots:
-            root = str(r).replace("\\", "/").rstrip("/")
-            if norm == root or norm.startswith(root + "/"):
+        resolved = os.path.normcase(os.path.realpath(str(p)))
+        for root in roots:
+            try:
+                inside = os.path.commonpath([resolved, root]) == root
+            except ValueError:
+                inside = False
+            if inside:
                 bad.append(norm)
+                break
     return bad
+
+
+def verify_package(package):
+    manifest = package.get("manifest", {})
+    if manifest.get("items") != [_digest(item) for item in package.get("items", [])] \
+            or package.get("digest") != _digest(manifest):
+        raise IsolationError("input package digest mismatch")
 
 
 def independence_record(*, package_denied, session, model_relation, external_memory=UNKNOWN,
@@ -148,6 +176,7 @@ def prepare_pass(p, package, *, session, enforced, external_memory=UNKNOWN, othe
     """Bind a validated package to a pass and record independence axes."""
     if p.mode in REFERENCES_PRIOR:
         raise IsolationError(p.mode + " references prior results and cannot receive a blind package")
+    verify_package(package)
     model_rel = UNKNOWN
     if other_profiles:
         model_rel = "SAME_MODEL" if p.modelProfileRef in other_profiles else "DIFFERENT_MODEL"
@@ -171,7 +200,8 @@ def reclassify_if_contaminated(p, reasons):
 
 def resume(p, package):
     """Resuming must keep the original isolation: the package digest must be unchanged."""
-    if p.packageDigest and package["digest"] != p.packageDigest:
+    verify_package(package)
+    if not p.packageDigest or package["digest"] != p.packageDigest:
         raise IsolationError("package digest changed across resume")
     return replace(p, state="RUNNING")
 
